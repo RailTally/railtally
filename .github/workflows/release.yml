@@ -2,9 +2,9 @@
 #
 #   git tag v0.1.0 && git push origin v0.1.0
 #
-# Images: ghcr.io/railtally/railtally:<version>, :<major>.<minor>, :latest
-# (plus :<major> from 1.0 on). Pin the major in production; before 1.0 pin
-# <major>.<minor>, since 0.x minor releases may contain breaking changes.
+# Images: ghcr.io/railtally/railtally:<version>, :<major>.<minor>, :<major>, :latest.
+# Pin the major in production; before 1.0 pin <major>.<minor> (e.g. :0.1), since
+# 0.x minor releases may contain breaking changes (:0 would follow them).
 name: Release
 
 on:

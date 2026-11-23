@@ -220,7 +220,7 @@ describe('what a token may reach', () => {
       config: DEFAULT_AUTH,
       getDb: () => db,
       remoteAddress: () => undefined,
-      setup: { token: null },
+      setup: { token: null, windowEndsAt: null },
       oidc: null,
       log: silentLogger,
     });
@@ -236,7 +236,7 @@ describe('what a token may reach', () => {
       config: DEFAULT_AUTH,
       getDb: () => db,
       remoteAddress: () => undefined,
-      setup: { token: SETUP_TOKEN },
+      setup: { token: SETUP_TOKEN, windowEndsAt: null },
       oidc: null,
       log: silentLogger,
     });

@@ -314,3 +314,41 @@ describe('OIDC login (with a stand-in provider)', () => {
     expect(db.select().from(schema.sessions).where(eq(schema.sessions.method, 'oidc')).all()).toHaveLength(0);
   });
 });
+
+describe('first-run setup window', () => {
+  const noToken = (extra: Record<string, unknown> = {}) => {
+    const { setupToken: _drop, ...rest } = setupBody(extra);
+    return rest;
+  };
+
+  it('needs no token while the window is open', async () => {
+    const { app, setup } = testApp();
+    setup.windowEndsAt = Date.now() + 60_000;
+    const status = await body(app.request('/api/auth/status'));
+    expect(status.setup).toMatchObject({ windowOpen: true });
+    const res = await app.request('/api/setup', json(noToken()));
+    expect(res.status).toBe(201);
+    expect(setup.windowEndsAt).toBeNull();
+    expect(setup.token).toBeNull();
+  });
+
+  it('falls back to the token once the window has closed', async () => {
+    const { app, setup } = testApp();
+    setup.windowEndsAt = Date.now() - 1;
+    expect((await body(app.request('/api/auth/status'))).setup).toMatchObject({ windowOpen: false });
+    const missing = await app.request('/api/setup', json(noToken()));
+    expect(await body(missing)).toEqual({ error: 'setup_window_closed' });
+    expect((await app.request('/api/setup', json(setupBody({ setupToken: 'guess' })))).status).toBe(403);
+    expect((await app.request('/api/setup', json(setupBody()))).status).toBe(201);
+  });
+
+  it('sends the home page to setup until an administrator exists', async () => {
+    const { app } = testApp();
+    const before = await app.request('/');
+    expect(before.status).toBe(302);
+    expect(before.headers.get('location')).toBe('/setup');
+    await app.request('/api/setup', json(setupBody()));
+    expect((await app.request('/')).status).toBe(200);
+    expect((await body(app.request('/api/auth/status'))).setup).toBeNull();
+  });
+});

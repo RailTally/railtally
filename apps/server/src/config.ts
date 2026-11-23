@@ -32,6 +32,11 @@ const EnvSchema = z.object({
   RAILTALLY_PORT: z.coerce.number().int().min(0).max(65535).default(8080),
   /** Skip the network-share / cloud-folder safety check. Only if you know your storage handles SQLite locking. */
   RAILTALLY_ALLOW_UNSAFE_DB_LOCATION: flag,
+  /**
+   * Minutes after a start with no users during which first-run setup needs no token.
+   * Restarting reopens it. 0 = always require the token printed in the log.
+   */
+  RAILTALLY_SETUP_WINDOW_MINUTES: z.coerce.number().int().min(0).max(1440).default(30),
 
   // --- Login -------------------------------------------------------------
   /** The address people use in their browser, e.g. https://railtally.example.com. */
@@ -88,6 +93,7 @@ export interface Config {
   host: string;
   port: number;
   allowUnsafeDbLocation: boolean;
+  setupWindowMinutes: number;
   auth: AuthConfig;
 }
 
@@ -117,6 +123,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     host: e.RAILTALLY_HOST,
     port: e.RAILTALLY_PORT,
     allowUnsafeDbLocation: e.RAILTALLY_ALLOW_UNSAFE_DB_LOCATION,
+    setupWindowMinutes: e.RAILTALLY_SETUP_WINDOW_MINUTES,
     auth: loadAuthConfig(e),
   };
 }

@@ -53,10 +53,20 @@ import { PendingStore } from './pending.ts';
 import { proxyMatcher } from './proxies.ts';
 import { safeEqual } from './tokens.ts';
 
-/** The one-time first-run token. Printed to the log at startup while no user exists. */
+/**
+ * First-run setup guard, while no user exists:
+ *  - `windowEndsAt`: until then, setup needs no token (opened at each start; restart to reopen).
+ *  - `token`: printed to the log; always works, and is the only way once the window closes.
+ */
 export interface SetupState {
   token: string | null;
+  windowEndsAt: number | null;
+  /** Configured window length; 0 = token only. Shown so the page can say what a restart does. */
+  windowMinutes?: number;
 }
+
+export const setupWindowOpen = (setup: SetupState, now = Date.now()): boolean =>
+  setup.windowEndsAt !== null && now < setup.windowEndsAt;
 
 export interface AuthDeps {
   config: AuthConfig;
@@ -96,7 +106,7 @@ const CreateTokenBody = z.object({
 });
 
 const SetupBody = z.object({
-  setupToken: z.string().max(200),
+  setupToken: z.string().max(200).optional(),
   method: z.enum(AUTH_MODES),
   displayName: z.string().trim().min(1).max(100).optional(),
   email: z.email().max(320).optional(),
@@ -212,6 +222,13 @@ export function createAuth(deps: AuthDeps) {
     const pending = setupRequired ? (pendingSetups.peek(getCookie(c, PENDING)) ?? c.get('headerIdentity')) : null;
     return c.json({
       setupRequired,
+      setup: setupRequired
+        ? {
+            windowOpen: setupWindowOpen(deps.setup),
+            windowEndsAt: deps.setup.windowEndsAt,
+            windowMinutes: deps.setup.windowMinutes ?? 0,
+          }
+        : null,
       modes: config.modes,
       oidc: deps.oidc ? { name: deps.oidc.displayName, loginUrl: '/auth/oidc/login' } : null,
       user: c.get('user'),
@@ -232,9 +249,12 @@ export function createAuth(deps: AuthDeps) {
 
     const ipKey = `setup-ip:${deps.remoteAddress(c) ?? 'unknown'}`;
     if (limiter.isBlocked(ipKey)) return c.json({ error: 'too_many_attempts' }, 429);
-    if (!deps.setup.token || !safeEqual(body.setupToken, deps.setup.token)) {
-      limiter.fail(ipKey);
-      return c.json({ error: 'invalid_setup_token' }, 403);
+    if (!setupWindowOpen(deps.setup)) {
+      if (!body.setupToken) return c.json({ error: 'setup_window_closed' }, 403);
+      if (!deps.setup.token || !safeEqual(body.setupToken, deps.setup.token)) {
+        limiter.fail(ipKey);
+        return c.json({ error: 'invalid_setup_token' }, 403);
+      }
     }
     if (!config.modes.includes(body.method)) return c.json({ error: 'method_not_enabled' }, 400);
 
@@ -279,6 +299,7 @@ export function createAuth(deps: AuthDeps) {
       throw err;
     }
     deps.setup.token = null;
+    deps.setup.windowEndsAt = null;
     deleteCookie(c, PENDING, cookieOpts);
     if (identity.provider === 'local' || identity.provider === 'oidc')
       startSession(c, db, result.user, identity.provider);

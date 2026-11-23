@@ -39,8 +39,24 @@ export const SETUP_PAGE = `<!doctype html>
     <p class="muted" id="or-local" hidden>…or create a local password account below.</p>
   </div>
 
-  <label>Setup token <span class="muted">(printed in the server log)</span>
-    <input name="setupToken" required autocomplete="off" spellcheck="false"></label>
+  <p id="window-open" class="muted" hidden></p>
+
+  <div id="window-closed" class="box" hidden>
+    <strong>The setup window has closed.</strong> For safety, setup only stays open for a while after
+    RailTally starts. Restart RailTally (for Docker: <code>docker restart railtally</code>) and reload this
+    page within <span id="window-minutes">30</span> minutes. If you can read the server log, you can instead
+    paste the setup token from it below.
+  </div>
+
+  <div id="token-only" class="box" hidden>
+    This server is set to need a <strong>setup token</strong>. It is printed in the server log
+    (for Docker: <code>docker logs railtally</code>).
+  </div>
+
+  <div id="token-field" hidden>
+    <label>Setup token <span class="muted">(printed in the server log)</span>
+      <input name="setupToken" autocomplete="off" spellcheck="false"></label>
+  </div>
 
   <div id="local-fields" hidden>
     <label>Username <input name="username" autocomplete="username"></label>
@@ -71,6 +87,21 @@ export const SETUP_PAGE = `<!doctype html>
     return;
   }
   form.hidden = false;
+  const windowOpen = Boolean(status.setup && status.setup.windowOpen);
+  if (windowOpen) {
+    const minutes = Math.max(1, Math.round((status.setup.windowEndsAt - Date.now()) / 60000));
+    $('window-open').textContent = 'Setup is open for about ' + minutes + ' more minute' + (minutes === 1 ? '' : 's') + '.';
+    $('window-open').hidden = false;
+  } else {
+    const minutes = status.setup ? status.setup.windowMinutes : 0;
+    if (minutes > 0) {
+      $('window-minutes').textContent = String(minutes);
+      $('window-closed').hidden = false;
+    } else {
+      $('token-only').hidden = false;
+    }
+    $('token-field').hidden = false;
+  }
   const pending = status.pendingIdentity;
   if (pending) {
     method = pending.provider;
@@ -93,8 +124,8 @@ export const SETUP_PAGE = `<!doctype html>
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(form));
-    const body = { method, setupToken: data.setupToken.trim(), collectionName: data.collectionName,
-      baseCurrency: data.baseCurrency.toUpperCase() };
+    const body = { method, collectionName: data.collectionName, baseCurrency: data.baseCurrency.toUpperCase() };
+    if (data.setupToken && data.setupToken.trim()) body.setupToken = data.setupToken.trim();
     if (data.displayName) body.displayName = data.displayName;
     if (method === 'local') { body.username = data.username; body.password = data.password; }
     $('error').hidden = true;
@@ -107,6 +138,7 @@ export const SETUP_PAGE = `<!doctype html>
     }
     const messages = {
       invalid_setup_token: 'That setup token is wrong. Copy it again from the server log (it changes on every restart).',
+      setup_window_closed: 'The setup window has closed. Restart RailTally, then reload this page.',
       weak_password: 'The password needs at least 10 characters.',
       invalid_username: 'Usernames: letters, numbers, dots, dashes, @ and underscores.',
       no_oidc_identity: 'Your sign-in expired. Sign in again.',

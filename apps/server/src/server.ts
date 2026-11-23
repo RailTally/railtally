@@ -44,7 +44,7 @@ const SESSION_PURGE_INTERVAL = 6 * 60 * 60 * 1000;
  *  3. opens the database and runs migrations (backing up first)
  *  4. flips /healthz to 200 "ready" — or to 503 "failed" if startup failed,
  *     so a health-gated auto-update rolls back instead of serving a broken app
- *  5. if no user exists yet, prints a one-time setup token to the log
+ *  5. if no user exists yet, opens the first-run setup window and prints a fallback token
  */
 export async function startServer(config: Config, options: StartOptions = {}): Promise<RunningServer> {
   const log = options.log ?? consoleLogger;
@@ -53,7 +53,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
 
   let health: Health = { status: 'starting' };
   let db: Db | null = null;
-  const setup: SetupState = { token: null };
+  const setup: SetupState = { token: null, windowEndsAt: null, windowMinutes: config.setupWindowMinutes };
   const oidc =
     options.oidc !== undefined
       ? options.oidc
@@ -93,10 +93,15 @@ export async function startServer(config: Config, options: StartOptions = {}): P
 
     if (userCount(db) === 0) {
       setup.token = randomToken();
-      log.info(
-        `No users yet. First-run setup token (valid until restart): ${setup.token}\n` +
-          `  Use it with POST ${config.auth.publicUrl}/api/setup`,
-      );
+      const minutes = config.setupWindowMinutes;
+      if (minutes > 0) {
+        setup.windowEndsAt = Date.now() + minutes * 60 * 1000;
+        log.info(
+          `No users yet. Open ${config.auth.publicUrl}/setup within ${minutes} minutes to create the administrator ` +
+            '(restart RailTally to reopen the window).',
+        );
+      }
+      log.info(`Fallback first-run setup token (valid until restart): ${setup.token}`);
     }
     health = { status: 'ready', migrationsApplied: result.applied };
   } catch (err) {

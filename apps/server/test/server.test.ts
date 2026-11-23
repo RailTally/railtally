@@ -5,7 +5,7 @@ import { createApp, type Health } from '../src/app.ts';
 import type { Config } from '../src/config.ts';
 import { silentLogger } from '../src/logger.ts';
 import { type RunningServer, startServer, VERSION } from '../src/server.ts';
-import { cleanups, runCleanups, tempConfig } from './helpers.ts';
+import { body, cleanups, runCleanups, tempConfig } from './helpers.ts';
 
 afterEach(runCleanups);
 
@@ -97,5 +97,20 @@ describe('startServer', () => {
     await expect(
       startServer({ ...config, dataDir: cloudDir, dbPath: join(cloudDir, 'x.sqlite') }, { log: silentLogger }),
     ).rejects.toThrow(/cloud-sync folder/);
+  });
+});
+
+describe('setup window at startup', () => {
+  it('opens for the configured minutes on a fresh install, or not at all when set to 0', async () => {
+    const open = await start(tempConfig({ setupWindowMinutes: 30 }));
+    const openStatus = await body(fetch(`${open.url}/api/auth/status`));
+    expect(openStatus.setup.windowOpen).toBe(true);
+    expect(openStatus.setup.windowMinutes).toBe(30);
+    expect(openStatus.setup.windowEndsAt).toBeGreaterThan(Date.now() + 29 * 60_000);
+
+    const closed = await start(tempConfig({ setupWindowMinutes: 0 }));
+    const closedStatus = await body(fetch(`${closed.url}/api/auth/status`));
+    expect(closedStatus.setup).toEqual({ windowOpen: false, windowEndsAt: null, windowMinutes: 0 });
+    expect(closed.setupToken()).toMatch(/^[A-Za-z0-9_-]{43}$/);
   });
 });

@@ -4,6 +4,7 @@ import { type Context, Hono } from 'hono';
 import { csrf } from 'hono/csrf';
 import { HTTPException } from 'hono/http-exception';
 import { secureHeaders } from 'hono/secure-headers';
+import { userCount } from './auth/accounts.ts';
 import type { FailureLimiter } from './auth/limiter.ts';
 import type { OidcProvider } from './auth/oidc.ts';
 import { type AuthEnv, createAuth, type SetupState } from './auth/routes.ts';
@@ -72,7 +73,7 @@ export function createApp(deps: AppDeps) {
     config: authConfig,
     getDb: deps.getDb ?? (() => null),
     remoteAddress: deps.remoteAddress ?? socketAddress,
-    setup: deps.setup ?? { token: null },
+    setup: deps.setup ?? { token: null, windowEndsAt: null },
     oidc: deps.oidc ?? null,
     log: deps.log ?? consoleLogger,
     limiter: deps.limiter,
@@ -81,9 +82,16 @@ export function createApp(deps: AppDeps) {
   app.route('/', auth.routes);
 
   // Placeholders until the web app exists (roadmap 1.16).
-  app.get('/', (c) =>
-    c.json({ name: 'RailTally', version, user: c.get('user'), note: 'The web app is not built yet; use the API.' }),
-  );
+  app.get('/', (c) => {
+    const db = deps.getDb?.();
+    if (db && userCount(db) === 0) return c.redirect('/setup', 302);
+    return c.json({
+      name: 'RailTally',
+      version,
+      user: c.get('user'),
+      note: 'The web app is not built yet; use the API.',
+    });
+  });
   app.get('/setup', (c) => c.html(SETUP_PAGE));
 
   // Everything under /api registered AFTER this line requires a logged-in user.

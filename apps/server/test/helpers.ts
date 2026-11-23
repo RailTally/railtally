@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { type Db, openDatabase, runMigrations } from '@railtally/db';
 import { type AppDeps, createApp, DEFAULT_AUTH } from '../src/app.ts';
 import { FailureLimiter } from '../src/auth/limiter.ts';
+import type { SetupState } from '../src/auth/routes.ts';
 import type { AuthConfig, Config } from '../src/config.ts';
 import { silentLogger } from '../src/logger.ts';
 
@@ -24,6 +25,7 @@ export function tempConfig(overrides: Partial<Config> = {}): Config {
     host: '127.0.0.1',
     port: 0, // any free port
     allowUnsafeDbLocation: false,
+    setupWindowMinutes: 30,
     auth: DEFAULT_AUTH,
     ...overrides,
   };
@@ -46,7 +48,8 @@ export const SETUP_TOKEN = 'test-setup-token';
  */
 export function testApp(auth: Partial<AuthConfig> = {}, extra: Partial<AppDeps> = {}) {
   const db = migratedDb();
-  const setup = { token: SETUP_TOKEN as string | null };
+  // Window closed by default, so tests exercise the token path unless they open it.
+  const setup: SetupState = { token: SETUP_TOKEN, windowEndsAt: null };
   const app = createApp({
     version: '0.0.0-test',
     health: () => ({ status: 'ready', migrationsApplied: 0 }),
