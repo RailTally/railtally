@@ -54,8 +54,12 @@ export function createApp(deps: AppDeps) {
   const app = new Hono<AuthEnv>();
 
   app.use('*', secureHeaders());
-  // Blocks cross-site HTML form posts. JSON requests are already protected by CORS preflight.
-  app.use('*', csrf({ origin: new URL(authConfig.publicUrl).origin }));
+  // Blocks cross-site form-like requests riding on the session cookie. Hono treats a missing
+  // content type as form-like and wants Origin/Sec-Fetch-Site, which browsers always send.
+  // Requests with an Authorization header are exempt: a cross-site page can't attach one
+  // without a CORS preflight, and token clients (MCP, curl) don't send Origin.
+  const csrfCheck = csrf({ origin: new URL(authConfig.publicUrl).origin });
+  app.use('*', (c, next) => (c.req.header('authorization') ? next() : csrfCheck(c, next)));
 
   app.get('/healthz', (c) => {
     const h = health();

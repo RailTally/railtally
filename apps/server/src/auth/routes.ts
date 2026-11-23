@@ -1,15 +1,17 @@
 // Login routes and the middleware that decides who is making each request.
 //
 // Who you are, in order:
-//   1. Trusted header (only from a configured proxy IP; the header is ignored otherwise)
-//   2. Session cookie (local password or OIDC login)
-//
-// API tokens for MCP/scripts come in roadmap step 0.11.
+//   1. API token (`Authorization: Bearer rt_…`), for MCP clients and scripts.
+//      An invalid token is a 401, never a silent fallback to the cookie.
+//   2. Trusted header (only from a configured proxy IP; the header is ignored otherwise)
+//   3. Session cookie (local password or OIDC login)
 
 import type { Db } from '@railtally/db';
+import type { TokenScope } from '@railtally/shared';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
+import { writeAudit } from '../audit.ts';
 import { AUTH_MODES, type AuthConfig } from '../config.ts';
 import type { Logger } from '../logger.ts';
 import {
@@ -25,6 +27,19 @@ import {
   userCount,
   userForSession,
 } from './accounts.ts';
+import {
+  activeTokenCount,
+  authenticateApiToken,
+  createApiToken,
+  listApiTokens,
+  MAX_ACTIVE_TOKENS_PER_USER,
+  maxLevelForRole,
+  membershipsFor,
+  revokeApiToken,
+  SCOPE_LEVELS,
+  scopesForLevel,
+  type TokenAccess,
+} from './api-tokens.ts';
 import { FailureLimiter } from './limiter.ts';
 import type { OidcFlow, OidcProvider } from './oidc.ts';
 import {
@@ -58,6 +73,8 @@ export type AuthEnv = {
     user: AuthUser | null;
     /** A trusted-header identity with no account yet (only meaningful during first-run setup). */
     headerIdentity: ExternalIdentity | null;
+    /** Set when the request authenticated with an API token: what that token may touch. */
+    apiToken: TokenAccess | null;
   };
 };
 
@@ -69,6 +86,13 @@ export function safeReturnTo(value: string | undefined): string {
 const LoginBody = z.object({
   username: z.string().max(200),
   password: z.string().max(MAX_PASSWORD_LENGTH),
+});
+
+const CreateTokenBody = z.object({
+  name: z.string().trim().min(1).max(100),
+  scope: z.enum(SCOPE_LEVELS),
+  collectionId: z.string().max(100).optional(),
+  expiresInDays: z.number().int().min(1).max(3650).nullable().optional(),
 });
 
 const SetupBody = z.object({
@@ -107,11 +131,28 @@ export function createAuth(deps: AuthDeps) {
     setCookie(c, SESSION, token, { ...cookieOpts, maxAge: config.sessionDays * 24 * 60 * 60 });
   };
 
-  /** Runs on every request: fills c.var.user (and headerIdentity). Never rejects by itself. */
+  /**
+   * Runs on every request: fills c.var.user (plus apiToken / headerIdentity).
+   * Only rejects a request that presents a bad API token.
+   */
   const identify: MiddlewareHandler<AuthEnv> = async (c, next) => {
     c.set('user', null);
     c.set('headerIdentity', null);
+    c.set('apiToken', null);
     const db = deps.getDb();
+
+    const bearer = /^Bearer\s+(\S+)\s*$/i.exec(c.req.header('authorization') ?? '');
+    if (bearer) {
+      const found = db ? authenticateApiToken(db, bearer[1] ?? '') : null;
+      if (!found) {
+        c.header('WWW-Authenticate', 'Bearer error="invalid_token"');
+        return c.json({ error: 'invalid_token' }, 401);
+      }
+      c.set('user', found.user);
+      c.set('apiToken', found.access);
+      return next();
+    }
+
     const th = config.trustedHeader;
     if (db && th && trustsPeer(deps.remoteAddress(c))) {
       const subject = c.req.header(th.userHeader)?.trim();
@@ -141,6 +182,26 @@ export function createAuth(deps: AuthDeps) {
     if (c.get('headerIdentity')) return c.json({ error: 'not_invited' }, 403);
     return c.json({ error: 'unauthenticated' }, 401);
   };
+
+  /** For routes a token must never reach (managing tokens, account settings). */
+  const requireInteractive: MiddlewareHandler<AuthEnv> = async (c, next) => {
+    if (c.get('apiToken')) return c.json({ error: 'session_required' }, 403);
+    return requireUser(c, next);
+  };
+
+  /**
+   * Requires a scope from token requests. Browser/proxy logins pass (their limits come
+   * from the membership role, checked by the route). Put after requireUser.
+   */
+  const requireScope =
+    (scope: TokenScope): MiddlewareHandler<AuthEnv> =>
+    async (c, next) => {
+      const token = c.get('apiToken');
+      if (token && !token.scopes.includes(scope)) {
+        return c.json({ error: 'insufficient_scope', required: scope }, 403);
+      }
+      return next();
+    };
 
   const routes = new Hono<AuthEnv>();
 
@@ -262,6 +323,87 @@ export function createAuth(deps: AuthDeps) {
 
   routes.get('/api/me', requireUser, (c) => c.json({ user: c.get('user') }));
 
+  // --- Collections ---------------------------------------------------------
+
+  routes.get('/api/collections', requireUser, requireScope('read'), (c) => {
+    const db = deps.getDb();
+    const user = c.get('user');
+    if (!db || !user) return c.json({ error: 'starting' }, 503);
+    const token = c.get('apiToken');
+    const mine = membershipsFor(db, user.id).filter((m) => !token || m.collectionId === token.collectionId);
+    return c.json({ collections: mine.map((m) => ({ id: m.collectionId, name: m.name, role: m.role })) });
+  });
+
+  // --- API tokens (managed from a real login only) --------------------------
+
+  routes.get('/api/tokens', requireInteractive, (c) => {
+    const db = deps.getDb();
+    const user = c.get('user');
+    if (!db || !user) return c.json({ error: 'starting' }, 503);
+    return c.json({ tokens: listApiTokens(db, user.id) });
+  });
+
+  routes.post('/api/tokens', requireInteractive, async (c) => {
+    const db = deps.getDb();
+    const user = c.get('user');
+    if (!db || !user) return c.json({ error: 'starting' }, 503);
+    const parsed = CreateTokenBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'invalid_request', details: z.flattenError(parsed.error) }, 400);
+    const body = parsed.data;
+
+    const mine = membershipsFor(db, user.id);
+    const membership = body.collectionId
+      ? mine.find((m) => m.collectionId === body.collectionId)
+      : mine.length === 1
+        ? mine[0]
+        : undefined;
+    if (!membership) {
+      return c.json({ error: body.collectionId ? 'collection_not_found' : 'collection_required' }, 400);
+    }
+    if (!scopesForLevel(maxLevelForRole(membership.role)).includes(body.scope)) {
+      return c.json({ error: 'scope_exceeds_role', role: membership.role }, 403);
+    }
+    if (activeTokenCount(db, user.id) >= MAX_ACTIVE_TOKENS_PER_USER) {
+      return c.json({ error: 'too_many_tokens', max: MAX_ACTIVE_TOKENS_PER_USER }, 409);
+    }
+
+    const { token, summary } = createApiToken(db, {
+      userId: user.id,
+      collectionId: membership.collectionId,
+      name: body.name,
+      level: body.scope,
+      expiresInDays: body.expiresInDays ?? null,
+    });
+    writeAudit(db, {
+      collectionId: membership.collectionId,
+      actorKind: 'user',
+      actorUserId: user.id,
+      action: 'create',
+      targetType: 'api_token',
+      targetId: summary.id,
+      changes: { name: [null, summary.name], scopes: [null, summary.scopes] },
+    });
+    // The only time the full token is ever returned.
+    return c.json({ token, ...summary }, 201);
+  });
+
+  routes.delete('/api/tokens/:id', requireInteractive, (c) => {
+    const db = deps.getDb();
+    const user = c.get('user');
+    if (!db || !user) return c.json({ error: 'starting' }, 503);
+    const revoked = revokeApiToken(db, user.id, c.req.param('id'));
+    if (!revoked) return c.json({ error: 'not_found' }, 404);
+    writeAudit(db, {
+      collectionId: revoked.collectionId,
+      actorKind: 'user',
+      actorUserId: user.id,
+      action: 'delete',
+      targetType: 'api_token',
+      targetId: c.req.param('id'),
+    });
+    return c.body(null, 204);
+  });
+
   routes.get('/auth/oidc/login', async (c) => {
     if (!deps.oidc) return c.json({ error: 'not_found' }, 404);
     try {
@@ -312,5 +454,5 @@ export function createAuth(deps: AuthDeps) {
     return c.json({ error: 'not_invited' }, 403);
   });
 
-  return { identify, requireUser, routes };
+  return { identify, requireUser, requireInteractive, requireScope, routes };
 }

@@ -75,6 +75,30 @@ After setup, identities without an account get **403 `not_invited`** (invites co
 
 Everything else under `/api` requires a logged-in user. `/healthz` and `/api/version` are public.
 
+### API tokens (MCP clients, scripts)
+
+Send `Authorization: Bearer rt_…`. A bad, revoked or expired token gets **401** with `WWW-Authenticate`; it never falls back to a cookie.
+
+| Route                    |                                                                              |
+| ------------------------ | ---------------------------------------------------------------------------- |
+| `GET /api/tokens`        | Your tokens (never the token values)                                         |
+| `POST /api/tokens`       | `{ name, scope, collectionId?, expiresInDays? }` → the token, **shown once** |
+| `DELETE /api/tokens/:id` | Revoke                                                                       |
+| `GET /api/collections`   | Your collections; a token sees only its own                                  |
+
+- **Scope levels:** `read` ⊂ `write:draft` ⊂ `write`. `write:draft` is for AI assistants: they can create drafts you approve, nothing more.
+- **One collection per token.** `collectionId` can be left out if you belong to just one.
+- **Never more than your role:** viewers can only create `read` tokens, and a token is cut back immediately if your role is lowered or you're removed.
+- **Managed only from a real login** (browser or proxy). A token can't list, create or revoke tokens, so a leaked one can't mint a stronger one.
+- Only a SHA-256 of each token is stored. The `rt_` prefix lets secret scanners spot one that leaks into a file.
+- Creating and revoking tokens is written to the audit log.
+
+```sh
+curl -H "Authorization: Bearer rt_..." https://railtally.example.com/api/collections
+```
+
+Cross-site request protection applies to cookie logins; requests carrying an `Authorization` header are exempt (a hostile page can't attach one), so token clients don't need to send `Origin`.
+
 ### Example: Authelia forward-auth (trusted header)
 
 Put RailTally behind your proxy's forward-auth, then:
