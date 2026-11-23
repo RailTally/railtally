@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { isIP } from 'node:net';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
 
@@ -6,10 +8,19 @@ export class ConfigError extends Error {
   override name = 'ConfigError';
 }
 
+export const AUTH_MODES = ['local', 'trusted_header', 'oidc'] as const;
+export type AuthMode = (typeof AUTH_MODES)[number];
+
 const flag = z
   .enum(['0', '1', 'true', 'false'])
   .transform((v) => v === '1' || v === 'true')
   .default(false);
+
+const list = (v: string | undefined) =>
+  (v ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
 
 const EnvSchema = z.object({
   /** Folder for the database, attachments and backups. Must be on local disk. */
@@ -21,7 +32,53 @@ const EnvSchema = z.object({
   RAILTALLY_PORT: z.coerce.number().int().min(0).max(65535).default(8080),
   /** Skip the network-share / cloud-folder safety check. Only if you know your storage handles SQLite locking. */
   RAILTALLY_ALLOW_UNSAFE_DB_LOCATION: flag,
+
+  // --- Login -------------------------------------------------------------
+  /** The address people use in their browser, e.g. https://railtally.example.com. */
+  RAILTALLY_PUBLIC_URL: z.url().optional(),
+  /** Comma-separated: local, trusted_header, oidc. */
+  RAILTALLY_AUTH_MODES: z.string().default('local'),
+  RAILTALLY_SESSION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  /** IPs or CIDR ranges of the reverse proxy allowed to send the trusted header. */
+  RAILTALLY_TRUSTED_PROXIES: z.string().optional(),
+  RAILTALLY_TRUSTED_HEADER_USER: z.string().min(1).default('Remote-User'),
+  RAILTALLY_TRUSTED_HEADER_NAME: z.string().min(1).default('Remote-Name'),
+  RAILTALLY_TRUSTED_HEADER_EMAIL: z.string().min(1).default('Remote-Email'),
+  RAILTALLY_OIDC_ISSUER: z.url().optional(),
+  RAILTALLY_OIDC_CLIENT_ID: z.string().min(1).optional(),
+  RAILTALLY_OIDC_CLIENT_SECRET: z.string().min(1).optional(),
+  /** Path to a file holding the client secret (Docker secrets). Used when the plain variable isn't set. */
+  RAILTALLY_OIDC_CLIENT_SECRET_FILE: z.string().min(1).optional(),
+  RAILTALLY_OIDC_SCOPES: z.string().default('openid profile email'),
+  RAILTALLY_OIDC_TOKEN_AUTH: z.enum(['client_secret_basic', 'client_secret_post']).default('client_secret_basic'),
+  /** Button label on the login page. */
+  RAILTALLY_OIDC_NAME: z.string().min(1).default('Single sign-on'),
 });
+
+export interface TrustedHeaderConfig {
+  proxies: string[];
+  userHeader: string;
+  nameHeader: string;
+  emailHeader: string;
+}
+
+export interface OidcConfig {
+  issuer: string;
+  clientId: string;
+  clientSecret: string;
+  scopes: string;
+  tokenAuth: 'client_secret_basic' | 'client_secret_post';
+  displayName: string;
+}
+
+export interface AuthConfig {
+  modes: AuthMode[];
+  /** Origin + optional path prefix, no trailing slash. */
+  publicUrl: string;
+  sessionDays: number;
+  trustedHeader: TrustedHeaderConfig | null;
+  oidc: OidcConfig | null;
+}
 
 export interface Config {
   dataDir: string;
@@ -31,6 +88,18 @@ export interface Config {
   host: string;
   port: number;
   allowUnsafeDbLocation: boolean;
+  auth: AuthConfig;
+}
+
+/** True for a bare IP or an IP/prefix CIDR range. */
+export function isIpOrCidr(value: string): boolean {
+  const [ip, prefix, extra] = value.split('/');
+  if (extra !== undefined || !ip) return false;
+  const family = isIP(ip);
+  if (family === 0) return false;
+  if (prefix === undefined) return true;
+  if (!/^\d+$/.test(prefix)) return false;
+  return Number(prefix) <= (family === 4 ? 32 : 128);
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -48,5 +117,70 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     host: e.RAILTALLY_HOST,
     port: e.RAILTALLY_PORT,
     allowUnsafeDbLocation: e.RAILTALLY_ALLOW_UNSAFE_DB_LOCATION,
+    auth: loadAuthConfig(e),
   };
+}
+
+function loadAuthConfig(e: z.infer<typeof EnvSchema>): AuthConfig {
+  const problems: string[] = [];
+  const modes = [...new Set(list(e.RAILTALLY_AUTH_MODES))];
+  for (const m of modes) {
+    if (!(AUTH_MODES as readonly string[]).includes(m)) {
+      problems.push(`RAILTALLY_AUTH_MODES: unknown mode "${m}" (use ${AUTH_MODES.join(', ')})`);
+    }
+  }
+  if (modes.length === 0) problems.push('RAILTALLY_AUTH_MODES: choose at least one login method');
+
+  const publicUrl = (e.RAILTALLY_PUBLIC_URL ?? `http://localhost:${e.RAILTALLY_PORT}`).replace(/\/+$/, '');
+
+  let trustedHeader: TrustedHeaderConfig | null = null;
+  if (modes.includes('trusted_header')) {
+    const proxies = list(e.RAILTALLY_TRUSTED_PROXIES);
+    if (proxies.length === 0) {
+      problems.push(
+        'RAILTALLY_TRUSTED_PROXIES is required with trusted_header login: list the reverse proxy IPs (e.g. 10.0.0.5). ' +
+          'Without it anyone who can reach RailTally directly could fake the header.',
+      );
+    }
+    for (const p of proxies)
+      if (!isIpOrCidr(p)) problems.push(`RAILTALLY_TRUSTED_PROXIES: "${p}" is not an IP or CIDR`);
+    trustedHeader = {
+      proxies,
+      userHeader: e.RAILTALLY_TRUSTED_HEADER_USER,
+      nameHeader: e.RAILTALLY_TRUSTED_HEADER_NAME,
+      emailHeader: e.RAILTALLY_TRUSTED_HEADER_EMAIL,
+    };
+  }
+
+  let oidc: OidcConfig | null = null;
+  if (modes.includes('oidc')) {
+    let secret = e.RAILTALLY_OIDC_CLIENT_SECRET;
+    if (!secret && e.RAILTALLY_OIDC_CLIENT_SECRET_FILE) {
+      try {
+        secret = readFileSync(e.RAILTALLY_OIDC_CLIENT_SECRET_FILE, 'utf8').trim();
+      } catch {
+        problems.push(`RAILTALLY_OIDC_CLIENT_SECRET_FILE: cannot read ${e.RAILTALLY_OIDC_CLIENT_SECRET_FILE}`);
+      }
+    }
+    if (!e.RAILTALLY_OIDC_ISSUER) problems.push('RAILTALLY_OIDC_ISSUER is required with oidc login');
+    if (!e.RAILTALLY_OIDC_CLIENT_ID) problems.push('RAILTALLY_OIDC_CLIENT_ID is required with oidc login');
+    if (!secret) problems.push('RAILTALLY_OIDC_CLIENT_SECRET (or _FILE) is required with oidc login');
+    if (!e.RAILTALLY_PUBLIC_URL) {
+      problems.push('RAILTALLY_PUBLIC_URL is required with oidc login (it builds the redirect address)');
+    }
+    if (!list(e.RAILTALLY_OIDC_SCOPES.replaceAll(' ', ',')).includes('openid')) {
+      problems.push('RAILTALLY_OIDC_SCOPES must include "openid"');
+    }
+    oidc = {
+      issuer: e.RAILTALLY_OIDC_ISSUER ?? '',
+      clientId: e.RAILTALLY_OIDC_CLIENT_ID ?? '',
+      clientSecret: secret ?? '',
+      scopes: e.RAILTALLY_OIDC_SCOPES,
+      tokenAuth: e.RAILTALLY_OIDC_TOKEN_AUTH,
+      displayName: e.RAILTALLY_OIDC_NAME,
+    };
+  }
+
+  if (problems.length > 0) throw new ConfigError(`Invalid login configuration:\n- ${problems.join('\n- ')}`);
+  return { modes: modes as AuthMode[], publicUrl, sessionDays: e.RAILTALLY_SESSION_DAYS, trustedHeader, oidc };
 }

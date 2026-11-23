@@ -91,6 +91,18 @@ How a user logs in. One user can have several (local password now, OIDC later).
 | `password_hash` | TEXT null | argon2id, `local` only                                |
 |                 |           | Unique (`provider`, `issuer`, `subject`)              |
 
+### `sessions` (no `collection_id`)
+
+Browser logins (local password, OIDC). Trusted-header logins need none, because the proxy vouches for every request. Deleting a row logs that browser out.
+
+| Column                                     | Type      | Notes                                                                         |
+| ------------------------------------------ | --------- | ----------------------------------------------------------------------------- |
+| `id`, `user_id`                            |           |                                                                               |
+| `token_hash`                               | TEXT      | SHA-256 of the cookie value; unique. The cookie value itself is never stored. |
+| `method`                                   | TEXT      | `local`, `oidc`                                                               |
+| `user_agent`                               | TEXT null | For a future "your sessions" list                                             |
+| `created_at`, `last_seen_at`, `expires_at` | INTEGER   | Sliding expiry; expired rows are purged                                       |
+
 ### `memberships`
 
 | Column                           | Type | Notes                               |
@@ -758,3 +770,4 @@ One row per item in each, rebuilt by `/core` whenever an item, its product, road
 | 2026-11-22 | **Sales:** full orders with buyer, fees, shipping charged and shipping paid, so net cash in hand and realized gain/loss are calculated (§6, §9).                                                                                                                                             |
 | 2026-11-22 | Sections 5 (holdings) and 6 (money) approved as drafted.                                                                                                                                                                                                                                     |
 | 2026-11-22 | Translated to Drizzle (`packages/db`), migrations `0000_init` + `0001_search_index`. Small deviations recorded above: no `STRICT` tables, `NO ACTION` foreign keys, empty string instead of null in two unique columns, location names unique per parent, search split into two FTS5 tables. |
+| 2026-11-23 | Added `sessions` (migration `0002_sessions`) for browser logins, so logging out really ends a session. Local passwords use argon2id via Node's built-in `crypto.argon2` (Node ≥ 24.7), stored as a standard PHC string in `user_identities.password_hash`.                                   |

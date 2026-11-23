@@ -1,0 +1,189 @@
+import { describe, expect, it } from 'vitest';
+import { normalizeUsername } from '../src/auth/accounts.ts';
+import { FailureLimiter } from '../src/auth/limiter.ts';
+import { hashPassword, verifyPassword } from '../src/auth/passwords.ts';
+import { PendingStore } from '../src/auth/pending.ts';
+import { proxyMatcher } from '../src/auth/proxies.ts';
+import { safeReturnTo } from '../src/auth/routes.ts';
+import { ConfigError, isIpOrCidr, loadConfig } from '../src/config.ts';
+
+describe('passwords', () => {
+  it('hash to a PHC argon2id string and verify', async () => {
+    const hash = await hashPassword('correct horse battery staple');
+    expect(hash).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+$/);
+    expect(await verifyPassword('correct horse battery staple', hash)).toBe(true);
+    expect(await verifyPassword('correct horse battery stapler', hash)).toBe(false);
+  });
+
+  it('use a fresh salt every time', async () => {
+    expect(await hashPassword('same')).not.toBe(await hashPassword('same'));
+  });
+
+  it('reject malformed stored hashes instead of throwing', async () => {
+    expect(await verifyPassword('x', 'plaintext')).toBe(false);
+    expect(await verifyPassword('x', '$2b$10$bcrypthashlookalike')).toBe(false);
+  });
+});
+
+describe('usernames', () => {
+  it('are trimmed, lowercased and limited to safe characters', () => {
+    expect(normalizeUsername('  Ada.Lovelace ')).toBe('ada.lovelace');
+    expect(normalizeUsername('someone@example.com')).toBe('someone@example.com');
+    expect(normalizeUsername('')).toBeNull();
+    expect(normalizeUsername('has space')).toBeNull();
+    expect(normalizeUsername('-leadingdash')).toBeNull();
+  });
+});
+
+describe('proxyMatcher', () => {
+  const trusts = proxyMatcher(['198.51.100.10', '10.0.0.0/8', 'fd00::/8']);
+
+  it('matches single IPs, CIDR ranges and IPv6', () => {
+    expect(trusts('198.51.100.10')).toBe(true);
+    expect(trusts('10.20.30.40')).toBe(true);
+    expect(trusts('fd12::1')).toBe(true);
+  });
+
+  it('understands IPv4 seen through an IPv6 socket', () => {
+    expect(trusts('::ffff:198.51.100.10')).toBe(true);
+  });
+
+  it('rejects everything else', () => {
+    expect(trusts('198.51.100.11')).toBe(false);
+    expect(trusts('203.0.113.9')).toBe(false);
+    expect(trusts(undefined)).toBe(false);
+    expect(trusts('not-an-ip')).toBe(false);
+    expect(proxyMatcher([])('127.0.0.1')).toBe(false);
+  });
+});
+
+describe('FailureLimiter', () => {
+  it('blocks a key after too many failures and forgets them after the window', () => {
+    let now = 0;
+    const limiter = new FailureLimiter(3, 1000, () => now);
+    limiter.fail('ip:1');
+    limiter.fail('ip:1');
+    expect(limiter.isBlocked('ip:1')).toBe(false);
+    limiter.fail('ip:1');
+    expect(limiter.isBlocked('ip:1')).toBe(true);
+    expect(limiter.isBlocked('ip:2')).toBe(false);
+    now = 1001;
+    expect(limiter.isBlocked('ip:1')).toBe(false);
+  });
+
+  it('blocks when any of several keys is over the limit', () => {
+    const limiter = new FailureLimiter(1);
+    limiter.fail('user:ada');
+    expect(limiter.isBlocked('ip:fresh', 'user:ada')).toBe(true);
+    limiter.reset('user:ada');
+    expect(limiter.isBlocked('ip:fresh', 'user:ada')).toBe(false);
+  });
+});
+
+describe('PendingStore', () => {
+  it('hands each value out once and expires them', () => {
+    let now = 0;
+    const store = new PendingStore<string>(100, () => now);
+    const a = store.put('a');
+    expect(store.peek(a)).toBe('a');
+    expect(store.take(a)).toBe('a');
+    expect(store.take(a)).toBeNull();
+    const b = store.put('b');
+    now = 101;
+    expect(store.take(b)).toBeNull();
+    expect(store.take(undefined)).toBeNull();
+  });
+});
+
+describe('safeReturnTo', () => {
+  it('keeps same-site paths and drops everything else', () => {
+    expect(safeReturnTo('/items?status=owned')).toBe('/items?status=owned');
+    expect(safeReturnTo(undefined)).toBe('/');
+    expect(safeReturnTo('https://evil.example')).toBe('/');
+    expect(safeReturnTo('//evil.example')).toBe('/');
+    expect(safeReturnTo('/\\evil.example')).toBe('/');
+    expect(safeReturnTo('javascript:alert(1)')).toBe('/');
+  });
+});
+
+describe('login configuration', () => {
+  it('defaults to local passwords on localhost', () => {
+    const { auth } = loadConfig({});
+    expect(auth).toEqual({
+      modes: ['local'],
+      publicUrl: 'http://localhost:8080',
+      sessionDays: 30,
+      trustedHeader: null,
+      oidc: null,
+    });
+  });
+
+  it('requires trusted proxies for header login', () => {
+    expect(() => loadConfig({ RAILTALLY_AUTH_MODES: 'trusted_header' })).toThrow(
+      /RAILTALLY_TRUSTED_PROXIES is required/,
+    );
+    expect(() =>
+      loadConfig({ RAILTALLY_AUTH_MODES: 'trusted_header', RAILTALLY_TRUSTED_PROXIES: '198.51.100.10, bogus' }),
+    ).toThrow(/"bogus" is not an IP or CIDR/);
+    const { auth } = loadConfig({
+      RAILTALLY_AUTH_MODES: 'trusted_header,local',
+      RAILTALLY_TRUSTED_PROXIES: '198.51.100.10, 10.0.0.0/8',
+    });
+    expect(auth.modes).toEqual(['trusted_header', 'local']);
+    expect(auth.trustedHeader).toMatchObject({ proxies: ['198.51.100.10', '10.0.0.0/8'], userHeader: 'Remote-User' });
+  });
+
+  it('lists every missing OIDC setting at once', () => {
+    try {
+      loadConfig({ RAILTALLY_AUTH_MODES: 'oidc' });
+      expect.unreachable();
+    } catch (err) {
+      expect(err).toBeInstanceOf(ConfigError);
+      const msg = (err as Error).message;
+      for (const v of [
+        'RAILTALLY_OIDC_ISSUER',
+        'RAILTALLY_OIDC_CLIENT_ID',
+        'RAILTALLY_OIDC_CLIENT_SECRET',
+        'RAILTALLY_PUBLIC_URL',
+      ]) {
+        expect(msg).toContain(v);
+      }
+    }
+  });
+
+  it('accepts a complete OIDC setup and trims the public URL', () => {
+    const { auth } = loadConfig({
+      RAILTALLY_AUTH_MODES: 'oidc,local',
+      RAILTALLY_PUBLIC_URL: 'https://railtally.example.com/',
+      RAILTALLY_OIDC_ISSUER: 'https://auth.example.com',
+      RAILTALLY_OIDC_CLIENT_ID: 'railtally',
+      RAILTALLY_OIDC_CLIENT_SECRET: 's3cret',
+    });
+    expect(auth.publicUrl).toBe('https://railtally.example.com');
+    expect(auth.oidc).toMatchObject({ issuer: 'https://auth.example.com', tokenAuth: 'client_secret_basic' });
+  });
+
+  it('rejects unknown modes and scopes without openid', () => {
+    expect(() => loadConfig({ RAILTALLY_AUTH_MODES: 'ldap' })).toThrow(/unknown mode "ldap"/);
+    expect(() =>
+      loadConfig({
+        RAILTALLY_AUTH_MODES: 'oidc',
+        RAILTALLY_PUBLIC_URL: 'https://r.example',
+        RAILTALLY_OIDC_ISSUER: 'https://a.example',
+        RAILTALLY_OIDC_CLIENT_ID: 'x',
+        RAILTALLY_OIDC_CLIENT_SECRET: 'y',
+        RAILTALLY_OIDC_SCOPES: 'profile email',
+      }),
+    ).toThrow(/must include "openid"/);
+  });
+
+  it('validates IPs and CIDRs', () => {
+    expect(isIpOrCidr('192.168.1.1')).toBe(true);
+    expect(isIpOrCidr('192.168.0.0/16')).toBe(true);
+    expect(isIpOrCidr('::1')).toBe(true);
+    expect(isIpOrCidr('fd00::/8')).toBe(true);
+    expect(isIpOrCidr('192.168.0.0/33')).toBe(false);
+    expect(isIpOrCidr('example.com')).toBe(false);
+    expect(isIpOrCidr('1.2.3.4/8/9')).toBe(false);
+  });
+});

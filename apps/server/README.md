@@ -24,3 +24,83 @@ npm start -w @railtally/server        # or: node apps/server/src/main.ts
 4. `/healthz` → **200 `ready`**, or **503 `failed`** if step 3 failed (so health-gated auto-updates roll back).
 
 Migrations run synchronously, so requests made during step 3 wait rather than see `starting`.
+
+5. If no user exists yet, a one-time **setup token** is printed to the log (valid until restart).
+
+## Login
+
+Choose any combination with `RAILTALLY_AUTH_MODES` (comma-separated), e.g. `oidc,local` to keep a password as a fallback.
+
+| Variable                                             | Default                                        | Notes                                                                                                        |
+| ---------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `RAILTALLY_AUTH_MODES`                               | `local`                                        | `local`, `trusted_header`, `oidc`                                                                            |
+| `RAILTALLY_PUBLIC_URL`                               | `http://localhost:<port>`                      | The address people type. Required for OIDC. `https://` turns on secure `__Host-` cookies.                    |
+| `RAILTALLY_SESSION_DAYS`                             | `30`                                           | Sliding: active sessions are extended                                                                        |
+| `RAILTALLY_TRUSTED_PROXIES`                          | —                                              | **Required for `trusted_header`.** IPs/CIDRs of the reverse proxy. The header is ignored from anywhere else. |
+| `RAILTALLY_TRUSTED_HEADER_USER` / `_NAME` / `_EMAIL` | `Remote-User` / `Remote-Name` / `Remote-Email` | Authelia's defaults                                                                                          |
+| `RAILTALLY_OIDC_ISSUER`                              | —                                              | e.g. `https://auth.example.com`                                                                              |
+| `RAILTALLY_OIDC_CLIENT_ID`                           | —                                              |                                                                                                              |
+| `RAILTALLY_OIDC_CLIENT_SECRET` or `_FILE`            | —                                              | `_FILE` reads it from a file (Docker secrets)                                                                |
+| `RAILTALLY_OIDC_SCOPES`                              | `openid profile email`                         | Must include `openid`                                                                                        |
+| `RAILTALLY_OIDC_TOKEN_AUTH`                          | `client_secret_basic`                          | or `client_secret_post`                                                                                      |
+| `RAILTALLY_OIDC_NAME`                                | `Single sign-on`                               | Login button label                                                                                           |
+
+### First-run setup
+
+While no user exists, `POST /api/setup` creates the admin, the first collection and the owner membership. It needs the token from the log:
+
+```sh
+curl -X POST http://localhost:8080/api/setup -H 'content-type: application/json' -d '{
+  "setupToken": "<from the log>", "method": "local",
+  "username": "admin", "password": "at least 10 characters",
+  "collectionName": "My Collection", "baseCurrency": "USD" }'
+```
+
+- `method: "trusted_header"`: send the request through the proxy; your header identity becomes the admin.
+- `method: "oidc"`: log in at `/auth/oidc/login` first; the provider sends you back to `/setup`, and the pending identity (shown by `GET /api/auth/status`) is used. Same browser, within 10 minutes.
+
+After setup, identities without an account get **403 `not_invited`** (invites come later). Accounts are never linked by email address.
+
+### Endpoints
+
+| Route                                 |                                                                          |
+| ------------------------------------- | ------------------------------------------------------------------------ |
+| `GET /api/auth/status`                | Setup needed? Enabled methods, current user, pending identity            |
+| `POST /api/setup`                     | First run only                                                           |
+| `POST /api/auth/login`                | `{ username, password }`. 10 failures per IP or username in 15 min → 429 |
+| `POST /api/auth/logout`               | Ends the session                                                         |
+| `GET /api/me`                         | Current user, or 401                                                     |
+| `GET /auth/oidc/login?returnTo=/path` | Starts OIDC (PKCE + state + nonce). `returnTo` must be a same-site path. |
+| `GET /auth/oidc/callback`             | Redirect URI to register: `<PUBLIC_URL>/auth/oidc/callback`              |
+
+Everything else under `/api` requires a logged-in user. `/healthz` and `/api/version` are public.
+
+### Example: Authelia forward-auth (trusted header)
+
+Put RailTally behind your proxy's forward-auth, then:
+
+```sh
+RAILTALLY_AUTH_MODES=trusted_header
+RAILTALLY_TRUSTED_PROXIES=10.0.0.5    # the proxy's address as RailTally sees it
+```
+
+Make sure RailTally itself is only reachable through the proxy (bind it to a private network or firewall it).
+
+### Example: Authelia OIDC client
+
+```yaml
+identity_providers:
+  oidc:
+    clients:
+      - client_id: railtally
+        client_name: RailTally
+        client_secret: "$pbkdf2-sha512$..." # hashed; RailTally gets the plain value
+        redirect_uris: ["https://railtally.example.com/auth/oidc/callback"]
+        scopes: [openid, profile, email]
+        token_endpoint_auth_method: client_secret_basic
+        require_pkce: true
+        pkce_challenge_method: S256
+        authorization_policy: two_factor
+```
+
+RailTally reads email and name from the userinfo endpoint when they aren't in the ID token, so no claims policy is needed.

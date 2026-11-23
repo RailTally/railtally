@@ -1,0 +1,316 @@
+import { schema } from '@railtally/db';
+import { eq } from 'drizzle-orm';
+import { afterEach, describe, expect, it } from 'vitest';
+import { FailureLimiter } from '../src/auth/limiter.ts';
+import type { OidcClaims, OidcFlow, OidcProvider } from '../src/auth/oidc.ts';
+import { body, cookieHeader, cookiesFrom, json, runCleanups, SETUP_TOKEN, testApp } from './helpers.ts';
+
+afterEach(runCleanups);
+
+const SESSION = 'railtally_session';
+const setupBody = (extra: Record<string, unknown> = {}) => ({
+  setupToken: SETUP_TOKEN,
+  method: 'local',
+  username: 'Ada',
+  password: 'a long enough password',
+  collectionName: 'My N Scale',
+  baseCurrency: 'USD',
+  ...extra,
+});
+
+describe('first-run setup with a local password', () => {
+  it('reports that setup is required, then creates the admin, collection and a session', async () => {
+    const { app, db, setup } = testApp();
+
+    const status = await body(app.request('/api/auth/status'));
+    expect(status).toMatchObject({ setupRequired: true, modes: ['local'], user: null });
+
+    const res = await app.request('/api/setup', json(setupBody()));
+    expect(res.status).toBe(201);
+    const created = await body(res);
+    expect(created.user).toMatchObject({ displayName: 'ada', isInstanceAdmin: true });
+    expect(created.collection).toMatchObject({ name: 'My N Scale' });
+    expect(setup.token).toBeNull();
+
+    const membership = db.select().from(schema.memberships).get();
+    expect(membership?.role).toBe('owner');
+
+    const cookies = cookiesFrom(res);
+    expect(cookies[SESSION]).toBeDefined();
+    const me = await app.request('/api/me', { headers: { cookie: cookieHeader(cookies) } });
+    expect(me.status).toBe(200);
+    expect((await body(me)).user.displayName).toBe('ada');
+
+    // The stored session is a hash, never the cookie value.
+    const stored = db.select().from(schema.sessions).get();
+    expect(stored?.tokenHash).not.toBe(cookies[SESSION]);
+    expect(stored?.tokenHash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('needs the setup token and a decent password, and only works once', async () => {
+    const { app } = testApp();
+    expect((await app.request('/api/setup', json(setupBody({ setupToken: 'guess' })))).status).toBe(403);
+    const weak = await app.request('/api/setup', json(setupBody({ password: 'short' })));
+    expect(weak.status).toBe(400);
+    expect(await weak.json()).toMatchObject({ error: 'weak_password' });
+    expect((await app.request('/api/setup', json(setupBody({ baseCurrency: 'dollars' })))).status).toBe(400);
+
+    expect((await app.request('/api/setup', json(setupBody()))).status).toBe(201);
+    expect((await app.request('/api/setup', json(setupBody()))).status).toBe(409);
+  });
+
+  it('refuses a method that is not enabled', async () => {
+    const { app } = testApp();
+    const res = await app.request('/api/setup', json(setupBody({ method: 'oidc' })));
+    expect(await res.json()).toEqual({ error: 'method_not_enabled' });
+  });
+});
+
+describe('local login', () => {
+  async function appWithAdmin(limiter?: FailureLimiter) {
+    const t = testApp({}, limiter ? { limiter } : {});
+    await t.app.request('/api/setup', json(setupBody()));
+    return t;
+  }
+
+  it('logs in case-insensitively and logs out', async () => {
+    const { app } = await appWithAdmin();
+    const res = await app.request('/api/auth/login', json({ username: 'ADA', password: 'a long enough password' }));
+    expect(res.status).toBe(200);
+    const cookies = cookiesFrom(res);
+
+    const me = await app.request('/api/me', { headers: { cookie: cookieHeader(cookies) } });
+    expect(me.status).toBe(200);
+
+    const out = await app.request('/api/auth/logout', {
+      method: 'POST',
+      headers: { cookie: cookieHeader(cookies), origin: 'http://localhost:8080' },
+    });
+    expect(out.status).toBe(204);
+    const after = await app.request('/api/me', { headers: { cookie: cookieHeader(cookies) } });
+    expect(after.status).toBe(401);
+  });
+
+  it('gives the same answer for a wrong password and an unknown user', async () => {
+    const { app } = await appWithAdmin();
+    const wrong = await app.request('/api/auth/login', json({ username: 'ada', password: 'nope nope nope' }));
+    const unknown = await app.request('/api/auth/login', json({ username: 'nobody', password: 'nope nope nope' }));
+    expect(wrong.status).toBe(401);
+    expect(unknown.status).toBe(401);
+    expect(await wrong.json()).toEqual(await unknown.json());
+  });
+
+  it('locks out after repeated failures, even with the right password', async () => {
+    const { app } = await appWithAdmin(new FailureLimiter(3));
+    for (let i = 0; i < 3; i++) {
+      await app.request('/api/auth/login', json({ username: 'ada', password: `wrong ${i} password` }));
+    }
+    const res = await app.request('/api/auth/login', json({ username: 'ada', password: 'a long enough password' }));
+    expect(res.status).toBe(429);
+    expect(res.headers.get('retry-after')).toBe('900');
+  });
+
+  it('rejects expired sessions and disabled users', async () => {
+    const { app, db } = await appWithAdmin();
+    const login = await app.request('/api/auth/login', json({ username: 'ada', password: 'a long enough password' }));
+    const cookie = cookieHeader(cookiesFrom(login));
+
+    db.update(schema.sessions)
+      .set({ expiresAt: Date.now() - 1 })
+      .run();
+    expect((await app.request('/api/me', { headers: { cookie } })).status).toBe(401);
+    expect(db.select().from(schema.sessions).all()).toHaveLength(1); // only the setup session remains
+
+    const again = await app.request('/api/auth/login', json({ username: 'ada', password: 'a long enough password' }));
+    db.update(schema.users).set({ disabledAt: Date.now() }).run();
+    const res = await app.request('/api/me', { headers: { cookie: cookieHeader(cookiesFrom(again)) } });
+    expect(res.status).toBe(401);
+  });
+
+  it('is unavailable when local login is turned off', async () => {
+    const { app } = testApp({ modes: ['oidc'] });
+    expect((await app.request('/api/auth/login', json({ username: 'a', password: 'b' }))).status).toBe(404);
+  });
+});
+
+describe('API protection', () => {
+  it('keeps /api private but leaves health, version and login status public', async () => {
+    const { app } = testApp();
+    expect((await app.request('/api/collections')).status).toBe(401);
+    expect((await app.request('/api/me')).status).toBe(401);
+    expect((await app.request('/api/version')).status).toBe(200);
+    expect((await app.request('/api/auth/status')).status).toBe(200);
+    expect((await app.request('/healthz')).status).toBe(200);
+  });
+
+  it('blocks cross-site HTML form posts', async () => {
+    const { app } = testApp();
+    const res = await app.request('/api/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://evil.example' },
+      body: 'username=ada&password=x',
+    });
+    expect(res.status).toBe(403);
+  });
+});
+
+describe('trusted-header login (Authelia forward-auth)', () => {
+  const PROXY = '198.51.100.10';
+  const headerApp = () =>
+    testApp({
+      modes: ['trusted_header'],
+      trustedHeader: {
+        proxies: [PROXY],
+        userHeader: 'Remote-User',
+        nameHeader: 'Remote-Name',
+        emailHeader: 'Remote-Email',
+      },
+    });
+  const fromProxy = (user: string) => ({ 'x-test-peer': PROXY, 'remote-user': user, 'remote-name': 'Ada L' });
+
+  it('sets up and logs in from the proxy without any cookie', async () => {
+    const { app } = headerApp();
+    const status = await body(app.request('/api/auth/status', { headers: fromProxy('ada') }));
+    expect(status.pendingIdentity).toEqual({ provider: 'trusted_header', displayName: 'Ada L', email: null });
+
+    const res = await app.request(
+      '/api/setup',
+      json(
+        { setupToken: SETUP_TOKEN, method: 'trusted_header', collectionName: 'Trains', baseCurrency: 'USD' },
+        fromProxy('ada'),
+      ),
+    );
+    expect(res.status).toBe(201);
+    expect(cookiesFrom(res)).toEqual({});
+
+    const me = await app.request('/api/me', { headers: fromProxy('ada') });
+    expect((await body(me)).user.displayName).toBe('Ada L');
+  });
+
+  it('ignores the header from anyone but the proxy', async () => {
+    const { app } = headerApp();
+    await app.request(
+      '/api/setup',
+      json(
+        { setupToken: SETUP_TOKEN, method: 'trusted_header', collectionName: 'Trains', baseCurrency: 'USD' },
+        fromProxy('ada'),
+      ),
+    );
+    const spoofed = await app.request('/api/me', { headers: { 'x-test-peer': '198.51.100.50', 'remote-user': 'ada' } });
+    expect(spoofed.status).toBe(401);
+  });
+
+  it('refuses people the proxy knows but RailTally does not', async () => {
+    const { app } = headerApp();
+    await app.request(
+      '/api/setup',
+      json(
+        { setupToken: SETUP_TOKEN, method: 'trusted_header', collectionName: 'Trains', baseCurrency: 'USD' },
+        fromProxy('ada'),
+      ),
+    );
+    const res = await app.request('/api/me', { headers: fromProxy('mallory') });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'not_invited' });
+  });
+});
+
+describe('OIDC login (with a stand-in provider)', () => {
+  const ISSUER = 'https://auth.example.com';
+
+  function fakeProvider(claimsFor: (code: string) => OidcClaims): OidcProvider {
+    return {
+      displayName: 'Example SSO',
+      async begin(returnTo) {
+        const flow: OidcFlow = { state: 'st', nonce: 'no', codeVerifier: 'cv', returnTo };
+        return { redirectTo: `${ISSUER}/authorize?state=st`, flow };
+      },
+      async complete(callbackUrl, flow) {
+        if (callbackUrl.searchParams.get('state') !== flow.state) throw new Error('state mismatch');
+        return claimsFor(callbackUrl.searchParams.get('code') ?? '');
+      },
+    };
+  }
+
+  const claims = (subject: string): OidcClaims => ({
+    issuer: ISSUER,
+    subject,
+    email: `${subject}@example.com`,
+    name: subject,
+  });
+
+  async function loginRoundTrip(app: ReturnType<typeof testApp>['app'], code: string, returnTo = '/') {
+    const start = await app.request(`/auth/oidc/login?returnTo=${encodeURIComponent(returnTo)}`);
+    expect(start.status).toBe(302);
+    expect(start.headers.get('location')).toBe(`${ISSUER}/authorize?state=st`);
+    const flowCookie = cookieHeader(cookiesFrom(start));
+    return app.request(`/auth/oidc/callback?code=${code}&state=st`, { headers: { cookie: flowCookie } });
+  }
+
+  it('walks a brand-new install through setup, then logs back in', async () => {
+    const { app } = testApp({ modes: ['oidc'] }, { oidc: fakeProvider(claims) });
+
+    const back = await loginRoundTrip(app, 'ada');
+    expect(back.status).toBe(302);
+    expect(back.headers.get('location')).toBe('/setup');
+    const pending = cookieHeader(cookiesFrom(back));
+
+    const status = await body(app.request('/api/auth/status', { headers: { cookie: pending } }));
+    expect(status.pendingIdentity).toEqual({ provider: 'oidc', displayName: 'ada', email: 'ada@example.com' });
+    expect(status.oidc).toEqual({ name: 'Example SSO', loginUrl: '/auth/oidc/login' });
+
+    const setupRes = await app.request(
+      '/api/setup',
+      json(
+        { setupToken: SETUP_TOKEN, method: 'oidc', collectionName: 'Trains', baseCurrency: 'USD' },
+        { cookie: pending },
+      ),
+    );
+    expect(setupRes.status).toBe(201);
+    expect((await body(setupRes)).user).toMatchObject({ displayName: 'ada', email: 'ada@example.com' });
+
+    const again = await loginRoundTrip(app, 'ada', '/items?status=owned');
+    expect(again.status).toBe(302);
+    expect(again.headers.get('location')).toBe('/items?status=owned');
+    const me = await app.request('/api/me', { headers: { cookie: cookieHeader(cookiesFrom(again)) } });
+    expect((await body(me)).user.displayName).toBe('ada');
+  });
+
+  it('refuses unknown people after setup and never redirects off-site', async () => {
+    const { app } = testApp({ modes: ['oidc'] }, { oidc: fakeProvider(claims) });
+    const first = await loginRoundTrip(app, 'ada');
+    await app.request(
+      '/api/setup',
+      json(
+        { setupToken: SETUP_TOKEN, method: 'oidc', collectionName: 'Trains', baseCurrency: 'USD' },
+        { cookie: cookieHeader(cookiesFrom(first)) },
+      ),
+    );
+
+    const stranger = await loginRoundTrip(app, 'mallory');
+    expect(stranger.status).toBe(403);
+
+    const sneaky = await loginRoundTrip(app, 'ada', 'https://evil.example/phish');
+    expect(sneaky.headers.get('location')).toBe('/');
+  });
+
+  it('rejects a callback with no login in progress', async () => {
+    const { app } = testApp({ modes: ['oidc'] }, { oidc: fakeProvider(claims) });
+    const res = await app.request('/auth/oidc/callback?code=x&state=st');
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'login_expired' });
+  });
+
+  it('reports a failed exchange without logging anyone in', async () => {
+    const failing: OidcProvider = {
+      ...fakeProvider(claims),
+      complete: async () => {
+        throw new Error('invalid_grant');
+      },
+    };
+    const { app, db } = testApp({ modes: ['oidc'] }, { oidc: failing });
+    const res = await loginRoundTrip(app, 'ada');
+    expect(res.status).toBe(401);
+    expect(db.select().from(schema.sessions).where(eq(schema.sessions.method, 'oidc')).all()).toHaveLength(0);
+  });
+});

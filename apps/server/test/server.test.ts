@@ -1,41 +1,22 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApp, type Health } from '../src/app.ts';
 import type { Config } from '../src/config.ts';
-import { type Logger, type RunningServer, startServer, VERSION } from '../src/server.ts';
+import { silentLogger } from '../src/logger.ts';
+import { type RunningServer, startServer, VERSION } from '../src/server.ts';
+import { cleanups, runCleanups, tempConfig } from './helpers.ts';
 
-const silent: Logger = { info: () => {}, error: () => {} };
-const cleanups: (() => Promise<void> | void)[] = [];
-
-afterEach(async () => {
-  for (const fn of cleanups.splice(0).reverse()) await fn();
-});
-
-function tempConfig(overrides: Partial<Config> = {}): Config {
-  const dataDir = mkdtempSync(join(tmpdir(), 'railtally-server-'));
-  cleanups.push(() => rmSync(dataDir, { recursive: true, force: true }));
-  return {
-    dataDir,
-    dbPath: join(dataDir, 'railtally.sqlite'),
-    attachmentsDir: join(dataDir, 'attachments'),
-    backupDir: join(dataDir, 'backups'),
-    host: '127.0.0.1',
-    port: 0, // any free port
-    allowUnsafeDbLocation: false,
-    ...overrides,
-  };
-}
+afterEach(runCleanups);
 
 async function start(config: Config): Promise<RunningServer> {
-  const server = await startServer(config, silent);
+  const server = await startServer(config, { log: silentLogger });
   cleanups.push(() => server.close());
   return server;
 }
 
 describe('/healthz', () => {
-  const app = (h: Health) => createApp({ version: '9.9.9', health: () => h });
+  const app = (h: Health) => createApp({ version: '9.9.9', health: () => h, log: silentLogger });
 
   it('is 503 while starting and after a failed start', async () => {
     const starting = await app({ status: 'starting' }).request('/healthz');
@@ -57,6 +38,12 @@ describe('/healthz', () => {
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: 'not_found' });
   });
+
+  it('sends security headers', async () => {
+    const res = await app({ status: 'starting' }).request('/healthz');
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(res.headers.get('x-frame-options')).toBe('SAMEORIGIN');
+  });
 });
 
 describe('startServer', () => {
@@ -71,9 +58,14 @@ describe('startServer', () => {
     expect(server.db()).not.toBeNull();
   });
 
+  it('issues a setup token only while no user exists', async () => {
+    const server = await start(tempConfig());
+    expect(server.setupToken()).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+
   it('starts again on an up-to-date database without migrating or backing up', async () => {
     const config = tempConfig();
-    const first = await startServer(config, silent);
+    const first = await startServer(config, { log: silentLogger });
     await first.close();
 
     const second = await start(config);
@@ -88,13 +80,15 @@ describe('startServer', () => {
     expect(server.health()).toEqual({ status: 'failed', reason: 'startup_failed' });
     const res = await fetch(`${server.url}/healthz`);
     expect(res.status).toBe(503);
+    // Login endpoints don't touch a database that failed to start.
+    expect((await fetch(`${server.url}/api/auth/status`)).status).toBe(503);
   });
 
   it('refuses an unsafe data folder before listening', async () => {
     const config = tempConfig();
     const cloudDir = join(config.dataDir, 'Dropbox', 'railtally');
     await expect(
-      startServer({ ...config, dataDir: cloudDir, dbPath: join(cloudDir, 'x.sqlite') }, silent),
+      startServer({ ...config, dataDir: cloudDir, dbPath: join(cloudDir, 'x.sqlite') }, { log: silentLogger }),
     ).rejects.toThrow(/cloud-sync folder/);
   });
 });

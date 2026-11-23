@@ -79,6 +79,33 @@ export const userIdentities = sqliteTable(
   ],
 );
 
+/**
+ * Browser login sessions (local password and OIDC). Trusted-header logins don't
+ * need one: the proxy vouches for every request. Deleting a row logs that browser out.
+ */
+export const sessions = sqliteTable(
+  'sessions',
+  {
+    id: id(),
+    userId: text()
+      .notNull()
+      .references(() => users.id),
+    /** SHA-256 of the cookie value. The cookie value itself is never stored. */
+    tokenHash: text().notNull().unique(),
+    /** How the user logged in: `local` or `oidc`. */
+    method: text({ enum: IDENTITY_PROVIDERS }).notNull(),
+    userAgent: text(),
+    createdAt: createdAt(),
+    lastSeenAt: integer().notNull(),
+    expiresAt: integer().notNull(),
+  },
+  (t) => [
+    ...autoChecks('sessions', t),
+    index('sessions_user_idx').on(t.userId),
+    index('sessions_expires_idx').on(t.expiresAt),
+  ],
+);
+
 export const memberships = sqliteTable(
   'memberships',
   {

@@ -4,29 +4,38 @@ import type { AddressInfo } from 'node:net';
 import { serve } from '@hono/node-server';
 import { type Db, openDatabase, runMigrations } from '@railtally/db';
 import { createApp, type Health } from './app.ts';
+import { purgeExpiredSessions, userCount } from './auth/accounts.ts';
+import { createOidcProvider, type OidcProvider } from './auth/oidc.ts';
+import type { SetupState } from './auth/routes.ts';
+import { randomToken } from './auth/tokens.ts';
 import type { Config } from './config.ts';
 import { assertSafeDatabaseLocation } from './db-location.ts';
+import { consoleLogger, type Logger } from './logger.ts';
+
+export type { Logger } from './logger.ts';
+export { consoleLogger } from './logger.ts';
 
 export const VERSION: string = (
   JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
 ).version;
-
-export interface Logger {
-  info(msg: string): void;
-  error(msg: string, err?: unknown): void;
-}
-export const consoleLogger: Logger = {
-  info: (msg) => console.log(msg),
-  error: (msg, err) => console.error(msg, err ?? ''),
-};
 
 export interface RunningServer {
   url: string;
   health(): Health;
   /** The open database, once startup succeeded. */
   db(): Db | null;
+  /** The first-run setup token, while no user exists. */
+  setupToken(): string | null;
   close(): Promise<void>;
 }
+
+export interface StartOptions {
+  log?: Logger;
+  /** Tests only: substitute the identity provider. */
+  oidc?: OidcProvider | null;
+}
+
+const SESSION_PURGE_INTERVAL = 6 * 60 * 60 * 1000;
 
 /**
  * Starts RailTally:
@@ -34,16 +43,33 @@ export interface RunningServer {
  *  2. starts listening, with /healthz answering 503 "starting"
  *  3. opens the database and runs migrations (backing up first)
  *  4. flips /healthz to 200 "ready" — or to 503 "failed" if startup failed,
- *     so a health-gated auto-update rolls back instead of serving a broken app.
+ *     so a health-gated auto-update rolls back instead of serving a broken app
+ *  5. if no user exists yet, prints a one-time setup token to the log
  */
-export async function startServer(config: Config, log: Logger = consoleLogger): Promise<RunningServer> {
+export async function startServer(config: Config, options: StartOptions = {}): Promise<RunningServer> {
+  const log = options.log ?? consoleLogger;
   if (!config.allowUnsafeDbLocation) assertSafeDatabaseLocation(config.dataDir);
   mkdirSync(config.dataDir, { recursive: true });
 
   let health: Health = { status: 'starting' };
   let db: Db | null = null;
+  const setup: SetupState = { token: null };
+  const oidc =
+    options.oidc !== undefined
+      ? options.oidc
+      : config.auth.oidc
+        ? createOidcProvider(config.auth.oidc, `${config.auth.publicUrl}/auth/oidc/callback`)
+        : null;
 
-  const app = createApp({ version: VERSION, health: () => health });
+  const app = createApp({
+    version: VERSION,
+    health: () => health,
+    getDb: () => (health.status === 'ready' ? db : null),
+    auth: config.auth,
+    setup,
+    oidc,
+    log,
+  });
   const server = await new Promise<Server>((resolveListening, reject) => {
     const s = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, () =>
       resolveListening(s as Server),
@@ -53,11 +79,25 @@ export async function startServer(config: Config, log: Logger = consoleLogger): 
   const { port } = server.address() as AddressInfo;
   const url = `http://${config.host.includes(':') ? `[${config.host}]` : config.host}:${port}`;
 
+  let purgeTimer: NodeJS.Timeout | null = null;
   try {
     db = openDatabase(config.dbPath);
     const result = runMigrations(db, { backupDir: config.backupDir });
     if (result.backupPath) log.info(`Backed up database before migrating: ${result.backupPath}`);
     if (result.applied > 0) log.info(`Applied ${result.applied} migration(s)`);
+
+    const openDb = db;
+    purgeExpiredSessions(openDb);
+    purgeTimer = setInterval(() => purgeExpiredSessions(openDb), SESSION_PURGE_INTERVAL);
+    purgeTimer.unref();
+
+    if (userCount(db) === 0) {
+      setup.token = randomToken();
+      log.info(
+        `No users yet. First-run setup token (valid until restart): ${setup.token}\n` +
+          `  Use it with POST ${config.auth.publicUrl}/api/setup`,
+      );
+    }
     health = { status: 'ready', migrationsApplied: result.applied };
   } catch (err) {
     health = { status: 'failed', reason: 'startup_failed' };
@@ -68,8 +108,10 @@ export async function startServer(config: Config, log: Logger = consoleLogger): 
     url,
     health: () => health,
     db: () => db,
+    setupToken: () => setup.token,
     close: () =>
       new Promise<void>((resolveClosed) => {
+        if (purgeTimer) clearInterval(purgeTimer);
         server.close(() => {
           db?.$client.close();
           resolveClosed();

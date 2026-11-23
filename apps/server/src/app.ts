@@ -1,4 +1,14 @@
-import { Hono } from 'hono';
+import { getConnInfo } from '@hono/node-server/conninfo';
+import type { Db } from '@railtally/db';
+import { type Context, Hono } from 'hono';
+import { csrf } from 'hono/csrf';
+import { HTTPException } from 'hono/http-exception';
+import { secureHeaders } from 'hono/secure-headers';
+import type { FailureLimiter } from './auth/limiter.ts';
+import type { OidcProvider } from './auth/oidc.ts';
+import { type AuthEnv, createAuth, type SetupState } from './auth/routes.ts';
+import type { AuthConfig } from './config.ts';
+import { consoleLogger, type Logger } from './logger.ts';
 
 export type Health =
   | { status: 'starting' }
@@ -8,25 +18,80 @@ export type Health =
 export interface AppDeps {
   version: string;
   health: () => Health;
+  getDb?: () => Db | null;
+  auth?: AuthConfig;
+  setup?: SetupState;
+  oidc?: OidcProvider | null;
+  log?: Logger;
+  /** Peer IP of the request. Defaults to the socket address (Node server). */
+  remoteAddress?: (c: Context) => string | undefined;
+  limiter?: FailureLimiter;
 }
+
+export const DEFAULT_AUTH: AuthConfig = {
+  modes: ['local'],
+  publicUrl: 'http://localhost:8080',
+  sessionDays: 30,
+  trustedHeader: null,
+  oidc: null,
+};
+
+const socketAddress = (c: Context): string | undefined => {
+  try {
+    return getConnInfo(c).remote.address;
+  } catch {
+    return undefined;
+  }
+};
 
 /**
  * The HTTP app. Routes stay thin: validate, call core, return JSON.
  * `/healthz` is the container health check: 200 only once migrations have finished.
  */
-export function createApp({ version, health }: AppDeps) {
-  const app = new Hono();
+export function createApp(deps: AppDeps) {
+  const { version, health } = deps;
+  const authConfig = deps.auth ?? DEFAULT_AUTH;
+  const app = new Hono<AuthEnv>();
+
+  app.use('*', secureHeaders());
+  // Blocks cross-site HTML form posts. JSON requests are already protected by CORS preflight.
+  app.use('*', csrf({ origin: new URL(authConfig.publicUrl).origin }));
 
   app.get('/healthz', (c) => {
     const h = health();
     return c.json({ ...h, version }, h.status === 'ready' ? 200 : 503);
   });
-
   app.get('/api/version', (c) => c.json({ name: 'RailTally', version }));
+
+  const auth = createAuth({
+    config: authConfig,
+    getDb: deps.getDb ?? (() => null),
+    remoteAddress: deps.remoteAddress ?? socketAddress,
+    setup: deps.setup ?? { token: null },
+    oidc: deps.oidc ?? null,
+    log: deps.log ?? consoleLogger,
+    limiter: deps.limiter,
+  });
+  app.use('*', auth.identify);
+  app.route('/', auth.routes);
+
+  // Placeholders until the web app exists (roadmap 1.16).
+  app.get('/', (c) =>
+    c.json({ name: 'RailTally', version, user: c.get('user'), note: 'The web app is not built yet; use the API.' }),
+  );
+  app.get('/setup', (c) =>
+    c.json({ note: 'First-run setup: POST /api/setup with the token printed in the server log.' }),
+  );
+
+  // Everything under /api registered AFTER this line requires a logged-in user.
+  // Public API routes must be registered above it.
+  app.use('/api/*', auth.requireUser);
 
   app.notFound((c) => c.json({ error: 'not_found' }, 404));
   app.onError((err, c) => {
-    console.error(err);
+    // Deliberate HTTP errors from middleware (e.g. the CSRF check's 403) pass through as-is.
+    if (err instanceof HTTPException) return err.getResponse();
+    (deps.log ?? consoleLogger).error('Unhandled error', err);
     return c.json({ error: 'internal_error' }, 500);
   });
 

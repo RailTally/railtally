@@ -1,8 +1,9 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type Db, openDatabase, pendingMigrations, runMigrations } from '../src/index.ts';
+import { type Db, MIGRATIONS_DIR, openDatabase, pendingMigrations, runMigrations } from '../src/index.ts';
 
 const dirs: string[] = [];
 const open: Db[] = [];
@@ -23,13 +24,19 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** Pretend the newest migration hasn't run yet, so there is something pending. */
-function rollBackLastMigrationRecord(db: Db) {
-  db.$client.exec(`
-    drop table search_index;
-    drop table search_codes;
-    delete from __drizzle_migrations where created_at = (select max(created_at) from __drizzle_migrations);
-  `);
+/**
+ * Builds a database as an older release left it: every migration except the newest.
+ * Works no matter how many migrations exist, by applying a copy of the migrations
+ * folder whose journal stops one entry short.
+ */
+function migrateAllButNewest(db: Db) {
+  const older = tempDir();
+  cpSync(MIGRATIONS_DIR, older, { recursive: true });
+  const journalPath = join(older, 'meta', '_journal.json');
+  const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as { entries: unknown[] };
+  journal.entries = journal.entries.slice(0, -1);
+  writeFileSync(journalPath, JSON.stringify(journal));
+  migrate(db, { migrationsFolder: older });
 }
 
 describe('runMigrations', () => {
@@ -52,13 +59,12 @@ describe('runMigrations', () => {
   it('backs up an existing database before applying pending migrations', () => {
     const dir = tempDir();
     const db = openTracked(join(dir, 'railtally.sqlite'));
-    runMigrations(db, { backupDir: null });
+    migrateAllButNewest(db);
     db.$client
       .prepare(
         "insert into users (id, display_name, is_instance_admin, created_at, updated_at) values ('u1', 'Test User', 0, 0, 0)",
       )
       .run();
-    rollBackLastMigrationRecord(db);
 
     const result = runMigrations(db, { backupDir: join(dir, 'backups') });
     expect(result.applied).toBe(1);
@@ -76,8 +82,7 @@ describe('runMigrations', () => {
   it('refuses to migrate an existing database without a backup directory', () => {
     const dir = tempDir();
     const db = openTracked(join(dir, 'railtally.sqlite'));
-    runMigrations(db, { backupDir: null });
-    rollBackLastMigrationRecord(db);
+    migrateAllButNewest(db);
     expect(() => runMigrations(db, { backupDir: null })).toThrow(/without a backup/);
   });
 });
