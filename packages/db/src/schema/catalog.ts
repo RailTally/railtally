@@ -1,0 +1,146 @@
+// §4 Catalog — what manufacturers made
+import { sql } from 'drizzle-orm';
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { CATEGORIES, DATE_PRECISIONS, IDENTIFIER_KINDS, PRODUCT_SOURCES } from '@railtally/shared';
+import { collections, standardColumns } from './accounts.ts';
+import {
+  autoChecks,
+  bool,
+  createdAt,
+  id,
+  json,
+  moneyPair,
+  referenceColumns,
+  referenceExtras,
+  rule,
+  type JsonObject,
+} from './helpers.ts';
+import { manufacturers, productLines, referenceValues, retailers, roadNames, scales } from './reference.ts';
+
+export const products = sqliteTable(
+  'products',
+  {
+    ...standardColumns(),
+    category: text({ enum: CATEGORIES }).notNull(),
+    manufacturerId: text().references(() => manufacturers.id),
+    productLineId: text().references(() => productLines.id),
+    catalogNumberRaw: text(),
+    catalogNumberNorm: text(),
+    scaleId: text().references(() => scales.id),
+    name: text().notNull(),
+    description: text(),
+    prototypeModelId: text().references(() => referenceValues.id),
+    carTypeId: text().references(() => referenceValues.id),
+    // As delivered
+    factoryRoadNameId: text().references(() => roadNames.id),
+    factoryRoadNumber: text(),
+    factoryRoadNumberNorm: text(),
+    factoryPaintSchemeId: text().references(() => referenceValues.id),
+    releaseLabel: text(),
+    releaseOn: text(),
+    releasePrecision: text({ enum: DATE_PRECISIONS }),
+    msrpMinor: integer(),
+    msrpCurrency: text(),
+    piecesPerPack: integer().notNull().default(1),
+    isKit: bool(),
+    /** Factory specs; shape per category is defined in core. */
+    attributes: json<JsonObject>()
+      .notNull()
+      .$defaultFn(() => ({})),
+    source: text({ enum: PRODUCT_SOURCES }).notNull().default('local'),
+    communityId: text(),
+    communityRevision: integer(),
+    /** Field names overridden locally on a community product. */
+    localOverrides: json<string[]>()
+      .notNull()
+      .$defaultFn(() => []),
+  },
+  (t) => [
+    ...autoChecks('products', t),
+    moneyPair('products', t.msrpMinor, t.msrpCurrency),
+    rule('products', 'pieces_per_pack', sql`${t.piecesPerPack} >= 1`),
+    // Deliberately NOT unique: core warns about likely duplicates instead.
+    index('products_catalog_idx').on(t.collectionId, t.manufacturerId, t.catalogNumberNorm),
+    index('products_road_number_idx').on(t.collectionId, t.factoryRoadNumberNorm),
+    index('products_community_idx').on(t.collectionId, t.communityId),
+  ],
+);
+
+export const productIdentifiers = sqliteTable(
+  'product_identifiers',
+  {
+    id: id(),
+    collectionId: text()
+      .notNull()
+      .references(() => collections.id),
+    productId: text()
+      .notNull()
+      .references(() => products.id),
+    kind: text({ enum: IDENTIFIER_KINDS }).notNull(),
+    value: text().notNull(),
+    valueNorm: text().notNull(),
+    retailerId: text().references(() => retailers.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    ...autoChecks('product_identifiers', t),
+    // Not unique: manufacturers reuse UPCs across road numbers.
+    index('product_identifiers_value_idx').on(t.collectionId, t.valueNorm),
+    index('product_identifiers_product_idx').on(t.productId),
+  ],
+);
+
+/** What a pack, set or mixed track pack contains. */
+export const productContents = sqliteTable(
+  'product_contents',
+  {
+    id: id(),
+    collectionId: text()
+      .notNull()
+      .references(() => collections.id),
+    parentProductId: text()
+      .notNull()
+      .references(() => products.id),
+    childProductId: text()
+      .notNull()
+      .references(() => products.id),
+    quantity: integer().notNull().default(1),
+    position: integer().notNull().default(0),
+  },
+  (t) => [
+    uniqueIndex('product_contents_uq').on(t.parentProductId, t.childProductId),
+    index('product_contents_child_idx').on(t.childProductId),
+    rule('product_contents', 'not_self', sql`${t.parentProductId} <> ${t.childProductId}`),
+    rule('product_contents', 'quantity', sql`${t.quantity} >= 1`),
+  ],
+);
+
+// Series: schema hook only; no UI until the community phase.
+export const series = sqliteTable(
+  'series',
+  {
+    ...standardColumns(),
+    ...referenceColumns(),
+    manufacturerId: text().references(() => manufacturers.id),
+    description: text(),
+    communityId: text(),
+  },
+  (t) => [...autoChecks('series', t), ...referenceExtras('series', t)],
+);
+
+export const seriesEntries = sqliteTable(
+  'series_entries',
+  {
+    id: id(),
+    collectionId: text()
+      .notNull()
+      .references(() => collections.id),
+    seriesId: text()
+      .notNull()
+      .references(() => series.id),
+    position: integer().notNull(),
+    label: text().notNull(),
+    productId: text().references(() => products.id),
+  },
+  (t) => [index('series_entries_series_idx').on(t.seriesId, t.position)],
+);

@@ -1,0 +1,142 @@
+// §2 Accounts & settings
+import { sql } from 'drizzle-orm';
+import { index, integer, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
+import { COLLECTION_KINDS, IDENTITY_PROVIDERS, MEMBERSHIP_ROLES, UNIT_SYSTEMS, type TokenScope } from '@railtally/shared';
+import { autoChecks, bool, createdAt, id, json, updatedAt } from './helpers.ts';
+
+export const users = sqliteTable(
+  'users',
+  {
+    id: id(),
+    displayName: text().notNull(),
+    email: text(),
+    isInstanceAdmin: bool(),
+    lastLoginAt: integer(),
+    disabledAt: integer(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [...autoChecks('users', t)],
+);
+
+export const collections = sqliteTable(
+  'collections',
+  {
+    id: id(),
+    name: text().notNull(),
+    kind: text({ enum: COLLECTION_KINDS }).notNull().default('personal'),
+    baseCurrency: text().notNull(),
+    units: text({ enum: UNIT_SYSTEMS }).notNull().default('imperial'),
+    timezone: text().notNull().default('UTC'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdBy: text().references((): AnySQLiteColumn => users.id),
+    version: integer().notNull().default(1),
+    deletedAt: integer(),
+  },
+  (t) => [...autoChecks('collections', t)],
+);
+
+/** ★ Standard columns for collection-scoped user data (docs §1.1). */
+export const standardColumns = () => ({
+  id: id(),
+  collectionId: text()
+    .notNull()
+    .references(() => collections.id),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+  createdBy: text().references(() => users.id),
+  version: integer().notNull().default(1),
+  deletedAt: integer(),
+});
+
+export const userIdentities = sqliteTable(
+  'user_identities',
+  {
+    id: id(),
+    userId: text()
+      .notNull()
+      .references(() => users.id),
+    provider: text({ enum: IDENTITY_PROVIDERS }).notNull(),
+    /** OIDC issuer URL; empty string for providers without one (keeps the unique index simple). */
+    issuer: text().notNull().default(''),
+    subject: text().notNull(),
+    passwordHash: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    ...autoChecks('user_identities', t),
+    uniqueIndex('user_identities_subject_uq').on(t.provider, t.issuer, t.subject),
+    index('user_identities_user_idx').on(t.userId),
+  ],
+);
+
+export const memberships = sqliteTable(
+  'memberships',
+  {
+    id: id(),
+    collectionId: text()
+      .notNull()
+      .references(() => collections.id),
+    userId: text()
+      .notNull()
+      .references(() => users.id),
+    role: text({ enum: MEMBERSHIP_ROLES }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [...autoChecks('memberships', t), uniqueIndex('memberships_uq').on(t.collectionId, t.userId)],
+);
+
+/** People who own items but may not log in (club members, lenders). */
+export const members = sqliteTable(
+  'members',
+  {
+    ...standardColumns(),
+    name: text().notNull(),
+    userId: text().references(() => users.id),
+    contactNote: text(),
+  },
+  (t) => [...autoChecks('members', t), index('members_collection_idx').on(t.collectionId)],
+);
+
+export const apiTokens = sqliteTable(
+  'api_tokens',
+  {
+    id: id(),
+    collectionId: text()
+      .notNull()
+      .references(() => collections.id),
+    userId: text()
+      .notNull()
+      .references(() => users.id),
+    name: text().notNull(),
+    tokenPrefix: text().notNull(),
+    /** SHA-256 of the token. The token itself is shown once and never stored. */
+    tokenHash: text().notNull().unique(),
+    scopes: json<TokenScope[]>().notNull(),
+    lastUsedAt: integer(),
+    expiresAt: integer(),
+    revokedAt: integer(),
+    createdAt: createdAt(),
+  },
+  (t) => [...autoChecks('api_tokens', t), index('api_tokens_collection_idx').on(t.collectionId)],
+);
+
+/** Key/value settings. collection_id null = install-wide. Known keys are declared in core. */
+export const settings = sqliteTable(
+  'settings',
+  {
+    id: id(),
+    collectionId: text().references(() => collections.id),
+    key: text().notNull(),
+    value: json<unknown>().notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    ...autoChecks('settings', t),
+    uniqueIndex('settings_collection_key_uq').on(t.collectionId, t.key).where(sql`${t.collectionId} is not null`),
+    uniqueIndex('settings_install_key_uq').on(t.key).where(sql`${t.collectionId} is null`),
+  ],
+);

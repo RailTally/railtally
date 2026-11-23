@@ -1,0 +1,42 @@
+# RailTally
+
+**A self-hosted collection manager for model railroaders.** Catalog your locomotives, rolling stock, structures, track, electronics and accessories, track what you paid and what it's worth, and hand your insurer a complete record, all on your own server or desktop.
+
+> **Status: pre-alpha.** The data model ([docs/data-model.md](docs/data-model.md)) and database layer exist; no server or UI yet.
+
+## What it will do
+
+- **Inventory that knows trains.** Road names with reporting marks and mergers, scales from Z to G, couplers, wheelsets, DCC status, and multi-car packs.
+- **"As delivered" vs "as it is now".** Weathering, repaints, renumbering, custom loads and DCC installs are recorded as modifications with their cost. The original identity is never lost.
+- **The money trail.** Orders with shipping and tax split across items, preorder deposits and balances, sales with fees and net proceeds, dated valuations, and multiple currencies.
+- **Insurance export.** An itemized PDF/CSV with photos and receipts, reporting replacement or actual cash value.
+- **Track by the piece.** Sealed packs, loose pieces and track on the layout, kept as a movement ledger.
+- **Bring your data.** Excel/CSV import with a column-mapping preview and one-click undo. JMRI DecoderPro and OperationsPro roster import and export.
+- **Works at a train show.** An installable PWA that browses offline and queues quick-adds until you're back on Wi-Fi.
+- **AI-assistant ready.** A built-in MCP server, so an assistant can answer "do I already own this car?"
+- **Yours.** One container with one SQLite file, or a desktop app. No account, no cloud.
+
+## Planned stack
+
+TypeScript throughout: Node + Hono/Fastify, SQLite + Drizzle, React + Vite PWA, Electron for desktop. See [docs/data-model.md](docs/data-model.md) for the schema.
+
+## Repository layout
+
+```
+apps/server      API, MCP endpoint, serves the web app
+apps/web         React PWA
+apps/desktop     Electron shell (community-release phase)
+packages/core    business rules: cost allocation, status changes, validation
+packages/db      tables, migrations, seed loader
+packages/shared  types shared by web and server
+packages/importers  Excel/CSV mapping, JMRI XML read/write
+packages/mcp     MCP tools built on core
+seed-data        manufacturers, road names, scales… as editable data files
+test-fixtures    sanitized sample spreadsheets and JMRI files
+docs             design documents
+docker           container build
+```
+
+## License
+
+[AGPL-3.0](LICENSE). You can run, modify and share RailTally freely. If you run a modified version as a service for others, you must share your changes.

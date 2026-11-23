@@ -1,0 +1,19 @@
+{
+  "name": "@railtally/db",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "generate": "drizzle-kit generate"
+  },
+  "dependencies": {
+    "@railtally/shared": "*",
+    "better-sqlite3": "13.2.0",
+    "drizzle-orm": "0.45.4",
+    "uuidv7": "1.2.1"
+  }
+}
