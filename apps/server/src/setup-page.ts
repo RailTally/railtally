@@ -1,0 +1,122 @@
+// A minimal first-run setup form, served at /setup until the real web app exists
+// (roadmap 1.16). Plain HTML + a little script; all dynamic text goes through
+// textContent, never innerHTML.
+
+export const SETUP_PAGE = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RailTally setup</title>
+<style>
+  :root { color-scheme: light dark; --accent: #2f6f4f; }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.5rem; margin-bottom: .25rem; }
+  label { display: block; margin-top: 1rem; font-weight: 600; }
+  input, select { width: 100%; box-sizing: border-box; padding: .5rem; font: inherit; margin-top: .25rem; }
+  button, .button { margin-top: 1.5rem; padding: .6rem 1.2rem; font: inherit; background: var(--accent); color: #fff;
+    border: 0; border-radius: .3rem; cursor: pointer; text-decoration: none; display: inline-block; }
+  .muted { opacity: .75; font-size: .9rem; }
+  .box { border: 1px solid #8884; border-radius: .4rem; padding: 1rem; margin-top: 1rem; }
+  .error { color: #c0392b; font-weight: 600; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1>Set up RailTally</h1>
+<p class="muted">Creates the administrator and your first collection. This page only works until setup is done.</p>
+
+<p id="loading">Loading…</p>
+<div id="done" hidden class="box"><strong>Setup is complete.</strong> <span id="done-who"></span></div>
+
+<form id="form" hidden>
+  <div id="identity" class="box" hidden>You'll be the administrator as <strong id="identity-name"></strong>
+    <span class="muted" id="identity-via"></span></div>
+
+  <div id="sso-first" class="box" hidden>
+    <p>To use single sign-on, sign in first; you'll come back here.</p>
+    <a class="button" id="sso-link" href="/auth/oidc/login?returnTo=/setup">Sign in with <span id="sso-name"></span></a>
+    <p class="muted" id="or-local" hidden>…or create a local password account below.</p>
+  </div>
+
+  <label>Setup token <span class="muted">(printed in the server log)</span>
+    <input name="setupToken" required autocomplete="off" spellcheck="false"></label>
+
+  <div id="local-fields" hidden>
+    <label>Username <input name="username" autocomplete="username"></label>
+    <label>Password <span class="muted">(at least 10 characters)</span>
+      <input name="password" type="password" autocomplete="new-password"></label>
+  </div>
+
+  <label>Your name <span class="muted">(optional)</span> <input name="displayName"></label>
+  <label>Collection name <input name="collectionName" required value="My Collection"></label>
+  <label>Currency <input name="baseCurrency" required value="USD" maxlength="3" pattern="[A-Za-z]{3}"></label>
+
+  <p id="error" class="error" hidden></p>
+  <button type="submit" id="submit">Create administrator</button>
+</form>
+
+<script>
+(async () => {
+  const $ = (id) => document.getElementById(id);
+  const form = $('form');
+  let method = null;
+  const res = await fetch('/api/auth/status');
+  const status = await res.json();
+  $('loading').hidden = true;
+  if (!res.ok) { $('done').hidden = false; $('done-who').textContent = 'The server is still starting; reload in a moment.'; return; }
+  if (!status.setupRequired) {
+    $('done').hidden = false;
+    $('done-who').textContent = status.user ? 'You are signed in as ' + status.user.displayName + '.' : 'Sign in to continue.';
+    return;
+  }
+  form.hidden = false;
+  const pending = status.pendingIdentity;
+  if (pending) {
+    method = pending.provider;
+    $('identity').hidden = false;
+    $('identity-name').textContent = pending.displayName || pending.email || 'this account';
+    $('identity-via').textContent = pending.provider === 'oidc' ? '(single sign-on)' : '(your proxy login)';
+  } else {
+    if (status.oidc) {
+      $('sso-first').hidden = false;
+      $('sso-name').textContent = status.oidc.name;
+    }
+    if (status.modes.includes('local')) {
+      method = 'local';
+      $('local-fields').hidden = false;
+      if (status.oidc) $('or-local').hidden = false;
+    }
+  }
+  if (!method) { $('submit').hidden = true; return; }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(form));
+    const body = { method, setupToken: data.setupToken.trim(), collectionName: data.collectionName,
+      baseCurrency: data.baseCurrency.toUpperCase() };
+    if (data.displayName) body.displayName = data.displayName;
+    if (method === 'local') { body.username = data.username; body.password = data.password; }
+    $('error').hidden = true;
+    const r = await fetch('/api/setup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const out = await r.json().catch(() => ({}));
+    if (r.ok) {
+      form.hidden = true; $('done').hidden = false;
+      $('done-who').textContent = 'Signed in as ' + out.user.displayName + '. Collection "' + out.collection.name + '" is ready.';
+      return;
+    }
+    const messages = {
+      invalid_setup_token: 'That setup token is wrong. Copy it again from the server log (it changes on every restart).',
+      weak_password: 'The password needs at least 10 characters.',
+      invalid_username: 'Usernames: letters, numbers, dots, dashes, @ and underscores.',
+      no_oidc_identity: 'Your sign-in expired. Sign in again.',
+      setup_already_done: 'Setup was already completed.',
+      too_many_attempts: 'Too many wrong tokens. Wait 15 minutes.',
+    };
+    $('error').textContent = messages[out.error] || ('Setup failed: ' + (out.error || r.status));
+    $('error').hidden = false;
+  });
+})();
+</script>
+</body>
+</html>`;

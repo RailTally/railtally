@@ -39,6 +39,13 @@ describe('/healthz', () => {
     expect(await res.json()).toEqual({ error: 'not_found' });
   });
 
+  it('serves the first-run setup page', async () => {
+    const res = await app({ status: 'starting' }).request('/setup');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/html');
+    expect(await res.text()).toContain('Set up RailTally');
+  });
+
   it('sends security headers', async () => {
     const res = await app({ status: 'starting' }).request('/healthz');
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');

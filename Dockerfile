@@ -1,0 +1,65 @@
+# RailTally: one image, one process, one SQLite file.
+#
+#   docker run -d -p 8080:8080 -v railtally-data:/data ghcr.io/railtally/railtally:0
+#
+# Configuration is environment variables (see apps/server/README.md).
+# Keep /data on local disk: the server refuses NFS/SMB/FUSE-backed data folders.
+
+ARG NODE_IMAGE=node:24-alpine
+
+# --- Stage 1: production dependencies only ------------------------------------
+FROM ${NODE_IMAGE} AS deps
+WORKDIR /app
+
+# Manifests first, so dependency layers are cached until they change.
+COPY package.json package-lock.json ./
+COPY apps/server/package.json apps/server/
+COPY packages/db/package.json packages/db/
+COPY packages/shared/package.json packages/shared/
+# (Add each new workspace's package.json here as packages gain one.)
+
+# --omit=dev: the root only has dev tools (TypeScript, Vitest, Biome, drizzle-kit).
+# --ignore-scripts: nothing in production needs an install script, and the SQLite
+# driver ships prebuilt binaries (incl. Alpine/musl), so no compiler is involved.
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+
+# --- Stage 2: runtime ---------------------------------------------------------
+FROM ${NODE_IMAGE}
+ARG VERSION=dev
+ARG REVISION=unknown
+
+LABEL org.opencontainers.image.title="RailTally" \
+      org.opencontainers.image.description="Self-hosted collection manager for model railroaders" \
+      org.opencontainers.image.source="https://github.com/RailTally/railtally" \
+      org.opencontainers.image.licenses="AGPL-3.0-only" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}"
+
+ENV NODE_ENV=production \
+    RAILTALLY_HOST=0.0.0.0 \
+    RAILTALLY_PORT=8080 \
+    RAILTALLY_DATA_DIR=/data
+
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json ./
+COPY packages/shared/package.json packages/shared/
+COPY packages/shared/src packages/shared/src
+COPY packages/db/package.json packages/db/
+COPY packages/db/src packages/db/src
+COPY packages/db/migrations packages/db/migrations
+COPY apps/server/package.json apps/server/
+COPY apps/server/src apps/server/src
+
+# Run as the unprivileged `node` user that the official image provides.
+RUN mkdir -p /data && chown node:node /data
+USER node
+VOLUME ["/data"]
+EXPOSE 8080
+
+# 200 only after migrations finish; 503 while starting or after a failed start.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --start-interval=2s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.RAILTALLY_PORT||8080)+'/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+
+# Node runs the TypeScript directly (type stripping); there is no build step.
+CMD ["node", "apps/server/src/main.ts"]

@@ -1,0 +1,21 @@
+# Only what the image needs goes into the build context.
+**/node_modules
+.git
+.github
+private
+CLAUDE.md
+data
+backups
+attachments
+*.sqlite*
+docs
+test-fixtures
+seed-data
+apps/web
+apps/desktop
+**/test
+**/*.test.ts
+coverage
+.env
+.env.*
+*.log

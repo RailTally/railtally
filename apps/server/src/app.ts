@@ -9,6 +9,7 @@ import type { OidcProvider } from './auth/oidc.ts';
 import { type AuthEnv, createAuth, type SetupState } from './auth/routes.ts';
 import type { AuthConfig } from './config.ts';
 import { consoleLogger, type Logger } from './logger.ts';
+import { SETUP_PAGE } from './setup-page.ts';
 
 export type Health =
   | { status: 'starting' }
@@ -83,9 +84,7 @@ export function createApp(deps: AppDeps) {
   app.get('/', (c) =>
     c.json({ name: 'RailTally', version, user: c.get('user'), note: 'The web app is not built yet; use the API.' }),
   );
-  app.get('/setup', (c) =>
-    c.json({ note: 'First-run setup: POST /api/setup with the token printed in the server log.' }),
-  );
+  app.get('/setup', (c) => c.html(SETUP_PAGE));
 
   // Everything under /api registered AFTER this line requires a logged-in user.
   // Public API routes must be registered above it.
