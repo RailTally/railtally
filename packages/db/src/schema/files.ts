@@ -1,7 +1,8 @@
 // §7 Files
+
+import { ATTACHMENT_TAGS } from '@railtally/shared';
 import { sql } from 'drizzle-orm';
 import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import { ATTACHMENT_TAGS } from '@railtally/shared';
 import { collections, standardColumns } from './accounts.ts';
 import { products } from './catalog.ts';
 import { autoChecks, bool, createdAt, id, rule } from './helpers.ts';

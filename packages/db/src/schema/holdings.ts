@@ -1,14 +1,5 @@
 // §5 Holdings — what you have
-import { sql } from 'drizzle-orm';
-import {
-  index,
-  integer,
-  primaryKey,
-  real,
-  sqliteTable,
-  text,
-  type AnySQLiteColumn,
-} from 'drizzle-orm/sqlite-core';
+
 import {
   ACQUISITION_TYPES,
   BUILD_STATES,
@@ -33,13 +24,16 @@ import {
   TRACK_FLAGS,
   TRACKING_MODES,
 } from '@railtally/shared';
+import { sql } from 'drizzle-orm';
+import { type AnySQLiteColumn, index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { collections, members, standardColumns, users } from './accounts.ts';
 import { products } from './catalog.ts';
-import { autoChecks, bool, createdAt, id, json, moneyPair, rule, type JsonObject } from './helpers.ts';
+import { autoChecks, bool, createdAt, id, type JsonObject, json, moneyPair, rule } from './helpers.ts';
 import { orderLines } from './money.ts';
 import { locations, referenceValues, roadNames } from './reference.ts';
 
-const grade = (c: AnySQLiteColumn) => sql`${c} between ${sql.raw(String(CONDITION_MIN))} and ${sql.raw(String(CONDITION_MAX))}`;
+const grade = (c: AnySQLiteColumn) =>
+  sql`${c} between ${sql.raw(String(CONDITION_MIN))} and ${sql.raw(String(CONDITION_MAX))}`;
 
 export const items = sqliteTable(
   'items',

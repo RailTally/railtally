@@ -1,7 +1,14 @@
 // §2 Accounts & settings
+
+import {
+  COLLECTION_KINDS,
+  IDENTITY_PROVIDERS,
+  MEMBERSHIP_ROLES,
+  type TokenScope,
+  UNIT_SYSTEMS,
+} from '@railtally/shared';
 import { sql } from 'drizzle-orm';
-import { index, integer, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
-import { COLLECTION_KINDS, IDENTITY_PROVIDERS, MEMBERSHIP_ROLES, UNIT_SYSTEMS, type TokenScope } from '@railtally/shared';
+import { type AnySQLiteColumn, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { autoChecks, bool, createdAt, id, json, updatedAt } from './helpers.ts';
 
 export const users = sqliteTable(

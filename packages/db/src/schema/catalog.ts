@@ -1,19 +1,20 @@
 // §4 Catalog — what manufacturers made
+
+import { CATEGORIES, DATE_PRECISIONS, IDENTIFIER_KINDS, PRODUCT_SOURCES } from '@railtally/shared';
 import { sql } from 'drizzle-orm';
 import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import { CATEGORIES, DATE_PRECISIONS, IDENTIFIER_KINDS, PRODUCT_SOURCES } from '@railtally/shared';
 import { collections, standardColumns } from './accounts.ts';
 import {
   autoChecks,
   bool,
   createdAt,
   id,
+  type JsonObject,
   json,
   moneyPair,
   referenceColumns,
   referenceExtras,
   rule,
-  type JsonObject,
 } from './helpers.ts';
 import { manufacturers, productLines, referenceValues, retailers, roadNames, scales } from './reference.ts';
 

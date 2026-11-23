@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { openDatabase, pendingMigrations, runMigrations, type Db } from '../src/index.ts';
+import { type Db, openDatabase, pendingMigrations, runMigrations } from '../src/index.ts';
 
 const dirs: string[] = [];
 const open: Db[] = [];
@@ -53,16 +53,21 @@ describe('runMigrations', () => {
     const dir = tempDir();
     const db = openTracked(join(dir, 'railtally.sqlite'));
     runMigrations(db, { backupDir: null });
-    db.$client.prepare("insert into users (id, display_name, is_instance_admin, created_at, updated_at) values ('u1', 'Test User', 0, 0, 0)").run();
+    db.$client
+      .prepare(
+        "insert into users (id, display_name, is_instance_admin, created_at, updated_at) values ('u1', 'Test User', 0, 0, 0)",
+      )
+      .run();
     rollBackLastMigrationRecord(db);
 
     const result = runMigrations(db, { backupDir: join(dir, 'backups') });
     expect(result.applied).toBe(1);
-    expect(result.backupPath).not.toBeNull();
-    expect(existsSync(result.backupPath!)).toBe(true);
+    const backupPath = result.backupPath;
+    if (backupPath === null) throw new Error('expected a backup to be written');
+    expect(existsSync(backupPath)).toBe(true);
 
     // The backup is the state *before* the migration, with the data intact.
-    const backup = openTracked(result.backupPath!);
+    const backup = openTracked(backupPath);
     expect(pendingMigrations(backup)).toBe(1);
     expect(backup.$client.prepare('select display_name from users').get()).toEqual({ display_name: 'Test User' });
     expect(pendingMigrations(db)).toBe(0);

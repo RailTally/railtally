@@ -1,0 +1,19 @@
+{
+  "name": "@railtally/server",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "start": "node src/main.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.11",
+    "@railtally/db": "*",
+    "hono": "4.13.20",
+    "zod": "4.6.7"
+  }
+}

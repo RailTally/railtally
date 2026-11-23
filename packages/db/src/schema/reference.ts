@@ -1,14 +1,5 @@
 // §3 Reference lists
-import { sql } from 'drizzle-orm';
-import {
-  index,
-  integer,
-  real,
-  sqliteTable,
-  text,
-  uniqueIndex,
-  type AnySQLiteColumn,
-} from 'drizzle-orm/sqlite-core';
+
 import {
   LOCATION_KINDS,
   REFERENCE_LIST_KEYS,
@@ -17,17 +8,19 @@ import {
   SUCCESSION_KINDS,
   TRACK_GAUGE_KINDS,
 } from '@railtally/shared';
+import { sql } from 'drizzle-orm';
+import { type AnySQLiteColumn, index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { collections, standardColumns } from './accounts.ts';
 import {
   autoChecks,
   bool,
   createdAt,
   id,
+  type JsonObject,
   json,
   referenceColumns,
   referenceExtras,
   rule,
-  type JsonObject,
 } from './helpers.ts';
 
 export const scales = sqliteTable(
@@ -41,11 +34,7 @@ export const scales = sqliteTable(
     trackGaugeKind: text({ enum: TRACK_GAUGE_KINDS }).notNull().default('standard'),
     regionNote: text(),
   },
-  (t) => [
-    ...autoChecks('scales', t),
-    ...referenceExtras('scales', t),
-    rule('scales', 'ratio', sql`${t.ratio} > 0`),
-  ],
+  (t) => [...autoChecks('scales', t), ...referenceExtras('scales', t), rule('scales', 'ratio', sql`${t.ratio} > 0`)],
 );
 
 export const manufacturers = sqliteTable(
@@ -71,10 +60,7 @@ export const productLines = sqliteTable(
       .notNull()
       .references(() => manufacturers.id),
   },
-  (t) => [
-    ...autoChecks('product_lines', t),
-    ...referenceExtras('product_lines', t, [t.manufacturerId]),
-  ],
+  (t) => [...autoChecks('product_lines', t), ...referenceExtras('product_lines', t, [t.manufacturerId])],
 );
 
 export const roadNames = sqliteTable(
@@ -139,7 +125,11 @@ export const retailers = sqliteTable(
   (t) => [
     ...autoChecks('retailers', t),
     ...referenceExtras('retailers', t),
-    rule('retailers', 'bp_range', sql`coalesce(${t.defaultDepositBp}, 0) between 0 and 10000 and coalesce(${t.defaultFeeBp}, 0) between 0 and 10000`),
+    rule(
+      'retailers',
+      'bp_range',
+      sql`coalesce(${t.defaultDepositBp}, 0) between 0 and 10000 and coalesce(${t.defaultFeeBp}, 0) between 0 and 10000`,
+    ),
   ],
 );
 

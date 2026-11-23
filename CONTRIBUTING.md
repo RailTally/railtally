@@ -26,7 +26,8 @@ Thanks for your interest! RailTally is in its design phase, and the repository i
 
 ## Working on the code
 
-- `npm install`, `npm test`, `npm run typecheck`. Node ≥ 24 runs the TypeScript directly; imports use explicit `.ts` extensions.
+- `npm install`, then `npm run check` (lint + type check + tests), the same as CI runs on every push. `npm run format` fixes formatting (Biome). Node ≥ 24 runs the TypeScript directly; imports use explicit `.ts` extensions.
+- No C++ compiler needed: the SQLite driver ships prebuilt binaries, and its compile-from-source install script is disabled in `package.json` (`allowScripts`).
 - TypeScript `strict`. Every core rule gets a unit test; importers get fixture-based tests.
 - Fixed value lists live in `packages/shared/src/enums.ts`; database CHECK constraints are generated from them.
 

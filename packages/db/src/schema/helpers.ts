@@ -2,19 +2,19 @@
 // Column names are written camelCase in TypeScript and stored snake_case
 // (drizzle `casing: 'snake_case'`), so `deletedAt` becomes `deleted_at`.
 
-import { sql, type SQL } from 'drizzle-orm';
+import { REFERENCE_ORIGINS } from '@railtally/shared';
+import { type SQL, sql } from 'drizzle-orm';
 import {
+  type AnySQLiteColumn,
   check,
   foreignKey,
   index,
   integer,
+  type SQLiteColumn,
   text,
   uniqueIndex,
-  type AnySQLiteColumn,
-  type SQLiteColumn,
 } from 'drizzle-orm/sqlite-core';
 import { uuidv7 } from 'uuidv7';
-import { REFERENCE_ORIGINS } from '@railtally/shared';
 
 /** New primary key. UUIDv7: time-ordered, safe to create offline. */
 export const newId = (): string => uuidv7();
@@ -67,7 +67,9 @@ export const referenceColumns = () => ({
   globalKey: text(),
   name: text().notNull(),
   nameNorm: text().notNull(),
-  aliases: json<string[]>().notNull().$defaultFn(() => []),
+  aliases: json<string[]>()
+    .notNull()
+    .$defaultFn(() => []),
   hidden: bool(),
   origin: text({ enum: REFERENCE_ORIGINS }).notNull().default('user'),
   userModified: bool(),

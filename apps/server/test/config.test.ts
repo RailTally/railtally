@@ -1,0 +1,65 @@
+import { join, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { ConfigError, loadConfig } from '../src/config.ts';
+import { unsafeLocationReason } from '../src/db-location.ts';
+
+describe('loadConfig', () => {
+  it('uses safe defaults', () => {
+    const c = loadConfig({});
+    expect(c.dataDir).toBe(resolve('./data'));
+    expect(c.dbPath).toBe(join(resolve('./data'), 'railtally.sqlite'));
+    expect(c.backupDir).toBe(join(resolve('./data'), 'backups'));
+    expect(c.host).toBe('127.0.0.1');
+    expect(c.port).toBe(8080);
+    expect(c.allowUnsafeDbLocation).toBe(false);
+  });
+
+  it('reads environment variables', () => {
+    const c = loadConfig({
+      RAILTALLY_DATA_DIR: '/srv/railtally',
+      RAILTALLY_BACKUP_DIR: '/mnt/backups/railtally',
+      RAILTALLY_HOST: '0.0.0.0',
+      RAILTALLY_PORT: '3100',
+      RAILTALLY_ALLOW_UNSAFE_DB_LOCATION: 'true',
+    });
+    expect(c.dataDir).toBe(resolve('/srv/railtally'));
+    expect(c.backupDir).toBe(resolve('/mnt/backups/railtally'));
+    expect(c.host).toBe('0.0.0.0');
+    expect(c.port).toBe(3100);
+    expect(c.allowUnsafeDbLocation).toBe(true);
+  });
+
+  it('explains bad values instead of guessing', () => {
+    expect(() => loadConfig({ RAILTALLY_PORT: 'eighty' })).toThrow(ConfigError);
+    expect(() => loadConfig({ RAILTALLY_PORT: '70000' })).toThrow(/RAILTALLY_PORT/);
+    expect(() => loadConfig({ RAILTALLY_ALLOW_UNSAFE_DB_LOCATION: 'yes please' })).toThrow(ConfigError);
+  });
+});
+
+describe('unsafeLocationReason', () => {
+  const linux = (path: string, fsType?: number) => unsafeLocationReason({ path, platform: 'linux', fsType });
+  const win = (path: string) => unsafeLocationReason({ path, platform: 'win32' });
+
+  it('accepts ordinary local folders', () => {
+    expect(linux('/data', 0xef53)).toBeNull(); // ext4
+    expect(linux('/var/lib/railtally', 0x2fc12fc1)).toBeNull(); // zfs
+    expect(win('C:\\Users\\someone\\AppData\\Roaming\\RailTally')).toBeNull();
+  });
+
+  it('rejects network filesystems on Linux', () => {
+    expect(linux('/mnt/nas/railtally', 0x6969)).toMatch(/NFS/);
+    expect(linux('/mnt/share', 0xff534d42)).toMatch(/CIFS/);
+    expect(linux('/mnt/c/railtally', 0x01021997)).toMatch(/9P/);
+  });
+
+  it('rejects UNC paths and cloud-sync folders', () => {
+    expect(win('\\\\nas\\share\\railtally')).toMatch(/UNC/);
+    expect(win('C:\\Users\\someone\\OneDrive - Contoso\\RailTally')).toMatch(/cloud-sync/);
+    expect(win('C:\\Users\\someone\\Dropbox\\trains')).toMatch(/Dropbox/);
+    expect(linux('/home/someone/Nextcloud/railtally', 0xef53)).toMatch(/Nextcloud/);
+  });
+
+  it('does not flag folders that merely contain those words', () => {
+    expect(win('C:\\Projects\\dropbox-export-tool\\data')).toBeNull();
+  });
+});

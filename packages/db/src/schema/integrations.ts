@@ -1,5 +1,5 @@
 // §8 Integrations & data safety
-import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+
 import {
   ACTOR_KINDS,
   AUDIT_ACTIONS,
@@ -8,9 +8,10 @@ import {
   IMPORT_SOURCE_KINDS,
   IMPORT_STATUSES,
 } from '@railtally/shared';
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { apiTokens, collections, standardColumns, users } from './accounts.ts';
 import { attachments } from './files.ts';
-import { autoChecks, createdAt, id, json, updatedAt, type JsonObject } from './helpers.ts';
+import { autoChecks, createdAt, id, type JsonObject, json, updatedAt } from './helpers.ts';
 
 export const externalRefs = sqliteTable(
   'external_refs',
@@ -53,7 +54,10 @@ export const importMappings = sqliteTable(
     headerFingerprint: text(),
     config: json<JsonObject>().notNull(),
   },
-  (t) => [...autoChecks('import_mappings', t), index('import_mappings_fingerprint_idx').on(t.collectionId, t.headerFingerprint)],
+  (t) => [
+    ...autoChecks('import_mappings', t),
+    index('import_mappings_fingerprint_idx').on(t.collectionId, t.headerFingerprint),
+  ],
 );
 
 export const importBatches = sqliteTable(

@@ -1,6 +1,5 @@
 // §6 Money
-import { sql } from 'drizzle-orm';
-import { index, integer, real, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
+
 import {
   ALLOCATION_METHODS,
   FX_SOURCES,
@@ -12,6 +11,8 @@ import {
   VALUATION_KINDS,
   VALUATION_SOURCES,
 } from '@railtally/shared';
+import { sql } from 'drizzle-orm';
+import { type AnySQLiteColumn, index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { collections, standardColumns, users } from './accounts.ts';
 import { products } from './catalog.ts';
 import { autoChecks, createdAt, id, rule, updatedAt } from './helpers.ts';
@@ -53,7 +54,11 @@ export const orders = sqliteTable(
       'non_negative',
       sql`${t.shippingMinor} >= 0 and ${t.taxMinor} >= 0 and ${t.feesMinor} >= 0 and ${t.discountMinor} >= 0 and ${t.shippingCostMinor} >= 0`,
     ),
-    rule('orders', 'sale_only_fields', sql`${t.direction} = 'sale' or (${t.shippingCostMinor} = 0 and ${t.netReceivedMinor} is null)`),
+    rule(
+      'orders',
+      'sale_only_fields',
+      sql`${t.direction} = 'sale' or (${t.shippingCostMinor} = 0 and ${t.netReceivedMinor} is null)`,
+    ),
     rule('orders', 'fx_rate', sql`${t.fxRateToBase} > 0`),
     index('orders_date_idx').on(t.collectionId, t.orderedOn),
     index('orders_retailer_idx').on(t.retailerId),

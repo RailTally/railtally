@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { getTableConfig, SQLiteTable } from 'drizzle-orm/sqlite-core';
+import { describe, expect, it } from 'vitest';
 import { schema } from '../src/index.ts';
 import { freshDb, seedCollection, sqliteError } from './helpers.ts';
 
@@ -82,36 +82,71 @@ describe('items', () => {
   it('require a draft source exactly when status is draft', () => {
     const db = freshDb();
     const { collection } = seedCollection(db);
-    expect(sqliteError(() => db.insert(schema.items).values({ ...base(collection.id), status: 'draft' }).run())).toMatch(
-      /items_draft_has_source_check/,
-    );
     expect(
       sqliteError(() =>
-        db.insert(schema.items).values({ ...base(collection.id), status: 'draft', draftSource: 'mcp' }).run(),
+        db
+          .insert(schema.items)
+          .values({ ...base(collection.id), status: 'draft' })
+          .run(),
+      ),
+    ).toMatch(/items_draft_has_source_check/);
+    expect(
+      sqliteError(() =>
+        db
+          .insert(schema.items)
+          .values({ ...base(collection.id), status: 'draft', draftSource: 'mcp' })
+          .run(),
       ),
     ).toBeNull();
     expect(
-      sqliteError(() => db.insert(schema.items).values({ ...base(collection.id), draftSource: 'mcp' }).run()),
+      sqliteError(() =>
+        db
+          .insert(schema.items)
+          .values({ ...base(collection.id), draftSource: 'mcp' })
+          .run(),
+      ),
     ).toMatch(/items_draft_has_source_check/);
   });
 
   it('keep condition grades between 1 and 10', () => {
     const db = freshDb();
     const { collection } = seedCollection(db);
-    expect(sqliteError(() => db.insert(schema.items).values({ ...base(collection.id), conditionGrade: 10 }).run())).toBeNull();
-    expect(sqliteError(() => db.insert(schema.items).values({ ...base(collection.id), conditionGrade: 11 }).run())).toMatch(
-      /items_condition_grade_check/,
-    );
-    expect(sqliteError(() => db.insert(schema.items).values({ ...base(collection.id), boxConditionGrade: 0 }).run())).toMatch(
-      /items_box_condition_grade_check/,
-    );
+    expect(
+      sqliteError(() =>
+        db
+          .insert(schema.items)
+          .values({ ...base(collection.id), conditionGrade: 10 })
+          .run(),
+      ),
+    ).toBeNull();
+    expect(
+      sqliteError(() =>
+        db
+          .insert(schema.items)
+          .values({ ...base(collection.id), conditionGrade: 11 })
+          .run(),
+      ),
+    ).toMatch(/items_condition_grade_check/);
+    expect(
+      sqliteError(() =>
+        db
+          .insert(schema.items)
+          .values({ ...base(collection.id), boxConditionGrade: 0 })
+          .run(),
+      ),
+    ).toMatch(/items_box_condition_grade_check/);
   });
 
   it('never store an amount without its currency', () => {
     const db = freshDb();
     const { collection } = seedCollection(db);
     expect(
-      sqliteError(() => db.insert(schema.items).values({ ...base(collection.id), wishlistMaxPriceMinor: 4000 }).run()),
+      sqliteError(() =>
+        db
+          .insert(schema.items)
+          .values({ ...base(collection.id), wishlistMaxPriceMinor: 4000 })
+          .run(),
+      ),
     ).toMatch(/items_wishlist_max_price_minor_currency_check/);
   });
 
@@ -119,7 +154,12 @@ describe('items', () => {
     const db = freshDb();
     const { collection } = seedCollection(db);
     expect(
-      sqliteError(() => db.insert(schema.items).values({ ...base(collection.id), productId: 'does-not-exist' }).run()),
+      sqliteError(() =>
+        db
+          .insert(schema.items)
+          .values({ ...base(collection.id), productId: 'does-not-exist' })
+          .run(),
+      ),
     ).toMatch(/FOREIGN KEY/);
   });
 
@@ -128,7 +168,10 @@ describe('items', () => {
     const { collection } = seedCollection(db);
     expect(
       sqliteError(() =>
-        db.insert(schema.items).values({ ...base(collection.id), role: 'pack', trackingMode: 'lot' }).run(),
+        db
+          .insert(schema.items)
+          .values({ ...base(collection.id), role: 'pack', trackingMode: 'lot' })
+          .run(),
       ),
     ).toMatch(/items_pack_is_unit_check/);
   });
@@ -151,13 +194,13 @@ describe('reference lists', () => {
       .values({ collectionId: collection.id, name: 'Microtrains', nameNorm: 'microtrains' })
       .returning()
       .get();
-    db.update(schema.manufacturers)
-      .set({ mergedIntoId: second.id })
-      .where(eq(schema.manufacturers.id, loser.id))
-      .run();
+    db.update(schema.manufacturers).set({ mergedIntoId: second.id }).where(eq(schema.manufacturers.id, loser.id)).run();
     expect(
       sqliteError(() =>
-        db.insert(schema.manufacturers).values({ ...mtl, name: 'Microtrains', nameNorm: 'microtrains' }).run(),
+        db
+          .insert(schema.manufacturers)
+          .values({ ...mtl, name: 'Microtrains', nameNorm: 'microtrains' })
+          .run(),
       ),
     ).toBeNull();
   });
@@ -166,10 +209,17 @@ describe('reference lists', () => {
     const db = freshDb();
     const { collection } = seedCollection(db);
     const row = { collectionId: collection.id, globalKey: 'scale:n', ratio: 160, gaugeMm: 9 };
-    db.insert(schema.scales).values({ ...row, name: 'N', nameNorm: 'n' }).run();
-    expect(sqliteError(() => db.insert(schema.scales).values({ ...row, name: 'N2', nameNorm: 'n2' }).run())).toMatch(
-      /UNIQUE/,
-    );
+    db.insert(schema.scales)
+      .values({ ...row, name: 'N', nameNorm: 'n' })
+      .run();
+    expect(
+      sqliteError(() =>
+        db
+          .insert(schema.scales)
+          .values({ ...row, name: 'N2', nameNorm: 'n2' })
+          .run(),
+      ),
+    ).toMatch(/UNIQUE/);
   });
 
   it('scope location names to their parent', () => {
@@ -213,17 +263,37 @@ describe('attachment links', () => {
 
     expect(sqliteError(() => db.insert(schema.attachmentLinks).values(link).run())).toMatch(/one_target/);
     expect(
-      sqliteError(() => db.insert(schema.attachmentLinks).values({ ...link, itemId: item.id, orderId: order.id }).run()),
+      sqliteError(() =>
+        db
+          .insert(schema.attachmentLinks)
+          .values({ ...link, itemId: item.id, orderId: order.id })
+          .run(),
+      ),
     ).toMatch(/one_target/);
     expect(
-      sqliteError(() => db.insert(schema.attachmentLinks).values({ ...link, itemId: item.id, isPrimary: true }).run()),
+      sqliteError(() =>
+        db
+          .insert(schema.attachmentLinks)
+          .values({ ...link, itemId: item.id, isPrimary: true })
+          .run(),
+      ),
     ).toBeNull();
     expect(
-      sqliteError(() => db.insert(schema.attachmentLinks).values({ ...link, itemId: item.id, isPrimary: true }).run()),
+      sqliteError(() =>
+        db
+          .insert(schema.attachmentLinks)
+          .values({ ...link, itemId: item.id, isPrimary: true })
+          .run(),
+      ),
     ).toMatch(/UNIQUE/);
     // The same receipt can attach to the order as well.
     expect(
-      sqliteError(() => db.insert(schema.attachmentLinks).values({ ...link, orderId: order.id, tag: 'invoice' }).run()),
+      sqliteError(() =>
+        db
+          .insert(schema.attachmentLinks)
+          .values({ ...link, orderId: order.id, tag: 'invoice' })
+          .run(),
+      ),
     ).toBeNull();
   });
 });
@@ -233,9 +303,14 @@ describe('money', () => {
     const db = freshDb();
     const { collection } = seedCollection(db);
     const order = { collectionId: collection.id, orderedOn: '2026-03-01', currency: 'USD' };
-    expect(sqliteError(() => db.insert(schema.orders).values({ ...order, shippingCostMinor: 850 }).run())).toMatch(
-      /orders_sale_only_fields_check/,
-    );
+    expect(
+      sqliteError(() =>
+        db
+          .insert(schema.orders)
+          .values({ ...order, shippingCostMinor: 850 })
+          .run(),
+      ),
+    ).toMatch(/orders_sale_only_fields_check/);
     expect(
       sqliteError(() =>
         db
@@ -256,14 +331,23 @@ describe('money', () => {
       .get();
     expect(
       sqliteError(() =>
-        db.insert(schema.orderLines).values({ collectionId: collection.id, orderId: order.id, lineNo: 1, kind: 'item' }).run(),
+        db
+          .insert(schema.orderLines)
+          .values({ collectionId: collection.id, orderId: order.id, lineNo: 1, kind: 'item' })
+          .run(),
       ),
     ).toMatch(/item_line_has_item/);
     expect(
       sqliteError(() =>
         db
           .insert(schema.orderLines)
-          .values({ collectionId: collection.id, orderId: order.id, lineNo: 1, kind: 'expense', description: 'Plywood' })
+          .values({
+            collectionId: collection.id,
+            orderId: order.id,
+            lineNo: 1,
+            kind: 'expense',
+            description: 'Plywood',
+          })
           .run(),
       ),
     ).toBeNull();
@@ -277,12 +361,16 @@ describe('settings', () => {
     const other = db.insert(schema.collections).values({ name: 'Club', baseCurrency: 'USD' }).returning().get();
     const key = 'display.condition_scale';
     db.insert(schema.settings).values({ collectionId: collection.id, key, value: 'plain' }).run();
-    expect(sqliteError(() => db.insert(schema.settings).values({ collectionId: other.id, key, value: 'collector' }).run())).toBeNull();
-    expect(sqliteError(() => db.insert(schema.settings).values({ collectionId: collection.id, key, value: 'x' }).run())).toMatch(
+    expect(
+      sqliteError(() => db.insert(schema.settings).values({ collectionId: other.id, key, value: 'collector' }).run()),
+    ).toBeNull();
+    expect(
+      sqliteError(() => db.insert(schema.settings).values({ collectionId: collection.id, key, value: 'x' }).run()),
+    ).toMatch(/UNIQUE/);
+    db.insert(schema.settings).values({ key: 'auth.mode', value: 'local' }).run();
+    expect(sqliteError(() => db.insert(schema.settings).values({ key: 'auth.mode', value: 'oidc' }).run())).toMatch(
       /UNIQUE/,
     );
-    db.insert(schema.settings).values({ key: 'auth.mode', value: 'local' }).run();
-    expect(sqliteError(() => db.insert(schema.settings).values({ key: 'auth.mode', value: 'oidc' }).run())).toMatch(/UNIQUE/);
   });
 });
 
@@ -292,15 +380,40 @@ describe('track movements', () => {
     const { collection } = seedCollection(db);
     const lot = db
       .insert(schema.items)
-      .values({ collectionId: collection.id, category: 'track', trackingMode: 'lot', status: 'owned', statusChangedAt: 0 })
+      .values({
+        collectionId: collection.id,
+        category: 'track',
+        trackingMode: 'lot',
+        status: 'owned',
+        statusChangedAt: 0,
+      })
       .returning()
       .get();
     const mv = { collectionId: collection.id, itemId: lot.id, occurredOn: '2026-02-01', reason: 'purchase' as const };
-    expect(sqliteError(() => db.insert(schema.trackMovements).values({ ...mv, pieces: 4 }).run())).toMatch(/has_bucket/);
-    expect(sqliteError(() => db.insert(schema.trackMovements).values({ ...mv, toBucket: 'sealed', pieces: 0 }).run())).toMatch(
-      /track_movements_pieces_check/,
-    );
-    expect(sqliteError(() => db.insert(schema.trackMovements).values({ ...mv, toBucket: 'sealed', pieces: 8 }).run())).toBeNull();
+    expect(
+      sqliteError(() =>
+        db
+          .insert(schema.trackMovements)
+          .values({ ...mv, pieces: 4 })
+          .run(),
+      ),
+    ).toMatch(/has_bucket/);
+    expect(
+      sqliteError(() =>
+        db
+          .insert(schema.trackMovements)
+          .values({ ...mv, toBucket: 'sealed', pieces: 0 })
+          .run(),
+      ),
+    ).toMatch(/track_movements_pieces_check/);
+    expect(
+      sqliteError(() =>
+        db
+          .insert(schema.trackMovements)
+          .values({ ...mv, toBucket: 'sealed', pieces: 8 })
+          .run(),
+      ),
+    ).toBeNull();
   });
 });
 
@@ -308,9 +421,17 @@ describe('search tables', () => {
   it('find partial catalog numbers and ignore accents', () => {
     const db = freshDb();
     const sqlite = db.$client;
-    sqlite.prepare('insert into search_codes (item_id, collection_id, codes) values (?, ?, ?)').run('i1', 'c1', '176-8521 1768521 BNSF 12345');
-    sqlite.prepare('insert into search_index (item_id, collection_id, body) values (?, ?, ?)').run('i2', 'c1', 'Société Nationale boxcar');
-    expect(sqlite.prepare("select item_id from search_codes where codes match '8521'").all()).toEqual([{ item_id: 'i1' }]);
-    expect(sqlite.prepare("select item_id from search_index where body match 'societe'").all()).toEqual([{ item_id: 'i2' }]);
+    sqlite
+      .prepare('insert into search_codes (item_id, collection_id, codes) values (?, ?, ?)')
+      .run('i1', 'c1', '176-8521 1768521 BNSF 12345');
+    sqlite
+      .prepare('insert into search_index (item_id, collection_id, body) values (?, ?, ?)')
+      .run('i2', 'c1', 'Société Nationale boxcar');
+    expect(sqlite.prepare("select item_id from search_codes where codes match '8521'").all()).toEqual([
+      { item_id: 'i1' },
+    ]);
+    expect(sqlite.prepare("select item_id from search_index where body match 'societe'").all()).toEqual([
+      { item_id: 'i2' },
+    ]);
   });
 });

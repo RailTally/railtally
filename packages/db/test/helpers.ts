@@ -1,4 +1,4 @@
-import { openDatabase, runMigrations, schema, type Db } from '../src/index.ts';
+import { type Db, openDatabase, runMigrations, schema } from '../src/index.ts';
 
 export function freshDb(): Db {
   const db = openDatabase(':memory:');

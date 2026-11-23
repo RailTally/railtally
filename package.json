@@ -13,13 +13,23 @@
   "scripts": {
     "typecheck": "tsc -p .",
     "test": "vitest run",
-    "db:generate": "npm run generate -w @railtally/db"
+    "db:generate": "npm run generate -w @railtally/db",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "check": "npm run lint && npm run typecheck && npm test"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.8",
     "@types/better-sqlite3": "9.6.0",
     "@types/node": "26.6.6",
     "drizzle-kit": "0.31.11",
     "typescript": "7.0.2",
     "vitest": "5.1.1"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.18.20": true,
+    "better-sqlite3@13.2.0": false
   }
 }
