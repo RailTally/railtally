@@ -71,4 +71,26 @@ describe('item routes', () => {
     expect(weighted.children[0].costWeight).toBe(2);
     expect((await body(send('GET', `/items/${pack.id}/pack`))).children).toHaveLength(3);
   });
+
+  it('records modifications on one item or a group, and undoes them on delete', async () => {
+    const { send } = await ownerApp();
+    const a = await body(send('POST', '/items', { category: 'rolling_stock', currentRoadNumber: '100' }));
+    const b = await body(send('POST', '/items', { category: 'rolling_stock' }));
+    const one = await send('POST', `/items/${a.id}/modifications`, {
+      kind: 'renumber',
+      changes: { currentRoadNumber: '101' },
+    });
+    expect(one.status).toBe(201);
+    const mod = await body(one);
+    expect((await body(send('GET', `/items/${a.id}`))).currentRoadNumber).toBe('101');
+
+    const group = await body(
+      send('POST', '/modifications', { itemIds: [a.id, b.id], kind: 'weathering', changes: { isWeathered: true } }),
+    );
+    expect(group.modifications).toHaveLength(2);
+    expect((await body(send('GET', `/items/${a.id}/modifications`))).modifications).toHaveLength(2);
+    expect((await body(send('PATCH', `/modifications/${mod.id}`, { version: 1, description: 'x' }))).version).toBe(2);
+    expect((await send('DELETE', `/modifications/${mod.id}`)).status).toBe(204);
+    expect((await body(send('GET', `/items/${a.id}`))).currentRoadNumber).toBe('100');
+  });
 });

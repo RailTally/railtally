@@ -11,8 +11,14 @@
 //   POST   /api/collections/:collectionId/items/packs       { ...pack fields, children? } -> { pack, children } (201)
 //   GET    /api/collections/:collectionId/items/:id/pack    -> { pack, children }
 //   PUT    /api/collections/:collectionId/items/:id/cost-weights  [{ itemId, costWeight }]
+//   GET    /api/collections/:collectionId/items/:id/modifications
+//   POST   /api/collections/:collectionId/items/:id/modifications { kind, changes?, cost?, … } -> modification (201)
+//   POST   /api/collections/:collectionId/modifications   { itemIds, kind, changes?, cost?, costSplit? } -> { modifications } (201)
+//   PATCH  /api/collections/:collectionId/modifications/:id  { version, description?, performed?, cost?, … }
+//   DELETE /api/collections/:collectionId/modifications/:id  (undoes its changes)
 
 import {
+  addModification,
   changeItemStatus,
   createItem,
   createPack,
@@ -21,9 +27,12 @@ import {
   getPack,
   listItemEvents,
   listItems,
+  listModifications,
+  removeModification,
   restoreItem,
   setCostWeights,
   updateItem,
+  updateModification,
 } from '@railtally/core';
 import type { Db } from '@railtally/db';
 import { CATEGORIES, ITEM_STATUSES, type ItemStatus } from '@railtally/shared';
@@ -31,6 +40,7 @@ import { type Context, Hono } from 'hono';
 import { actorFor, type CollectionEnv, draftOnly, requireCollection } from '../access.ts';
 
 const BASE = '/api/collections/:collectionId/items';
+const MODS = '/api/collections/:collectionId/modifications';
 
 export function itemRoutes(getDb: () => Db | null) {
   const routes = new Hono<CollectionEnv>();
@@ -84,6 +94,27 @@ export function itemRoutes(getDb: () => Db | null) {
   routes.get(`${BASE}/:id/events`, read, (c) =>
     c.json({ events: listItemEvents(c.get('db'), c.get('collection').id, c.req.param('id')) }),
   );
+
+  routes.get(`${BASE}/:id/modifications`, read, (c) =>
+    c.json({ modifications: listModifications(c.get('db'), c.get('collection').id, c.req.param('id')) }),
+  );
+  routes.post(`${BASE}/:id/modifications`, write, async (c) => {
+    const [created] = addModification(c.get('db'), ctx(c), [c.req.param('id')], await body(c));
+    return c.json(created, 201);
+  });
+  routes.post(MODS, write, async (c) => {
+    const input = (await body(c)) as Record<string, unknown> | null;
+    const { itemIds, ...rest } = input ?? {};
+    const ids = Array.isArray(itemIds) ? itemIds.filter((x): x is string => typeof x === 'string') : [];
+    return c.json({ modifications: addModification(c.get('db'), ctx(c), ids, rest) }, 201);
+  });
+  routes.patch(`${MODS}/:id`, write, async (c) =>
+    c.json(updateModification(c.get('db'), ctx(c), c.req.param('id'), await body(c))),
+  );
+  routes.delete(`${MODS}/:id`, write, (c) => {
+    removeModification(c.get('db'), ctx(c), c.req.param('id'));
+    return c.body(null, 204);
+  });
 
   return routes;
 }

@@ -135,6 +135,9 @@ Products are what a manufacturer made; items are the things you have (or want, o
 | `GET items/:id/events`                   | Status changes and delivery-date slips                                                        |
 | `POST items/packs`                       | A pack and its children, from the product's contents or `children: [{ productId, quantity }]` |
 | `PUT items/:id/cost-weights`             | `[{ itemId, costWeight }]`: how the pack's cost is shared                                     |
+| `POST items/:id/modifications`           | Renumber, repaint, coupler swap…: applies `changes` to the item and records before/after      |
+| `POST modifications`                     | `{ itemIds, … }`: the same job on many items; `costSplit: 'total'` splits the cost            |
+| `DELETE modifications/:id`               | Removes it and undoes its changes (refused if those fields changed since)                     |
 
 A token with only the `write:draft` scope (an MCP client) can create, edit and delete **draft** items and nothing else; status changes need `write`.
 

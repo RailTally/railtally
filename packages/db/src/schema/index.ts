@@ -2,6 +2,7 @@
 export * from './accounts.ts';
 export * from './catalog.ts';
 export * from './files.ts';
+export { newId } from './helpers.ts';
 export * from './holdings.ts';
 export * from './integrations.ts';
 export * from './money.ts';
