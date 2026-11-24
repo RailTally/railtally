@@ -6,12 +6,12 @@
 //   2. Trusted header (only from a configured proxy IP; the header is ignored otherwise)
 //   3. Session cookie (local password or OIDC login)
 
+import { writeAudit } from '@railtally/core';
 import type { Db } from '@railtally/db';
 import type { TokenScope } from '@railtally/shared';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
-import { writeAudit } from '../audit.ts';
 import { AUTH_MODES, type AuthConfig } from '../config.ts';
 import type { Logger } from '../logger.ts';
 import {
@@ -397,8 +397,7 @@ export function createAuth(deps: AuthDeps) {
     });
     writeAudit(db, {
       collectionId: membership.collectionId,
-      actorKind: 'user',
-      actorUserId: user.id,
+      actor: { kind: 'user', userId: user.id },
       action: 'create',
       targetType: 'api_token',
       targetId: summary.id,
@@ -416,8 +415,7 @@ export function createAuth(deps: AuthDeps) {
     if (!revoked) return c.json({ error: 'not_found' }, 404);
     writeAudit(db, {
       collectionId: revoked.collectionId,
-      actorKind: 'user',
-      actorUserId: user.id,
+      actor: { kind: 'user', userId: user.id },
       action: 'delete',
       targetType: 'api_token',
       targetId: c.req.param('id'),

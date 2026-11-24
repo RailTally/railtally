@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@hono/node-server": "2.1.11",
+    "@railtally/core": "*",
     "@railtally/db": "*",
     "hono": "4.13.20",
     "openid-client": "6.9.1",

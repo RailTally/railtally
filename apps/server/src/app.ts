@@ -1,4 +1,5 @@
 import { getConnInfo } from '@hono/node-server/conninfo';
+import { isCoreError } from '@railtally/core';
 import type { Db } from '@railtally/db';
 import { type Context, Hono } from 'hono';
 import { csrf } from 'hono/csrf';
@@ -10,6 +11,7 @@ import type { OidcProvider } from './auth/oidc.ts';
 import { type AuthEnv, createAuth, type SetupState } from './auth/routes.ts';
 import type { AuthConfig } from './config.ts';
 import { consoleLogger, type Logger } from './logger.ts';
+import { referenceRoutes } from './routes/reference.ts';
 import { SETUP_PAGE } from './setup-page.ts';
 
 export type Health =
@@ -29,6 +31,15 @@ export interface AppDeps {
   remoteAddress?: (c: Context) => string | undefined;
   limiter?: FailureLimiter;
 }
+
+const CORE_ERROR_STATUS = {
+  validation_failed: 400,
+  forbidden: 403,
+  not_found: 404,
+  name_taken: 409,
+  version_conflict: 409,
+  merge_invalid: 422,
+} as const;
 
 export const DEFAULT_AUTH: AuthConfig = {
   modes: ['local'],
@@ -80,6 +91,8 @@ export function createApp(deps: AppDeps) {
   });
   app.use('*', auth.identify);
   app.route('/', auth.routes);
+  // Data routes check collection membership, role and token scope themselves (access.ts).
+  app.route('/', referenceRoutes(deps.getDb ?? (() => null)));
 
   // Placeholders until the web app exists (roadmap 1.16).
   app.get('/', (c) => {
@@ -102,6 +115,10 @@ export function createApp(deps: AppDeps) {
   app.onError((err, c) => {
     // Deliberate HTTP errors from middleware (e.g. the CSRF check's 403) pass through as-is.
     if (err instanceof HTTPException) return err.getResponse();
+    // Business-rule errors from core carry a stable code; map it to an HTTP status.
+    if (isCoreError(err)) {
+      return c.json({ error: err.code, message: err.message, ...(err.details ?? {}) }, CORE_ERROR_STATUS[err.code]);
+    }
     (deps.log ?? consoleLogger).error('Unhandled error', err);
     return c.json({ error: 'internal_error' }, 500);
   });
