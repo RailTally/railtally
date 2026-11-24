@@ -103,6 +103,24 @@ curl -H "Authorization: Bearer rt_..." https://railtally.example.com/api/collect
 
 Cross-site request protection applies to cookie logins; requests carrying an `Authorization` header are exempt (a hostile page can't attach one), so token clients don't need to send `Origin`.
 
+## Reference lists
+
+`/api/collections/:collectionId/reference/:kind`, where `kind` is one of `scale`, `manufacturer`, `product_line`, `road_name`, `retailer`, `location`, or a list: `car_type`, `prototype_model`, `coupler_type`, `wheel_type`, `axle_length`, `decoder_model`, `track_system`, `paint_scheme`, `packaging_type`, `electronics_role`, `expense_category`, `tag`.
+
+| Route                                     |                                                                               |
+| ----------------------------------------- | ----------------------------------------------------------------------------- |
+| `GET …/:kind?q=&hidden=1&manufacturerId=` | List (search matches names and aliases)                                       |
+| `POST …/:kind`                            | Create                                                                        |
+| `GET …/:kind/:id`                         | One entry (including trashed or merged ones)                                  |
+| `PATCH …/:kind/:id`                       | `{ version, ...fields }`; 409 `version_conflict` if someone else changed it   |
+| `DELETE …/:kind/:id`                      | To trash; `POST …/:id/restore` brings it back                                 |
+| `POST …/:kind/:id/merge`                  | `{ intoId }`: repoints everything to `intoId`, keeps the old name as an alias |
+| `GET …/:kind/:id/usage`                   | Where it is used, per table                                                   |
+
+Members can read; owners and editors can write; API tokens need `read` / `write` and only reach their own collection. Errors: 400 `validation_failed` (with `fields`), 404 `not_found`, 409 `name_taken` (with `existingId`) or `version_conflict`, 422 `merge_invalid`.
+
+Seed data from `seed-data/` loads into the first collection at setup and updates collections at startup when the files change (your edits always win; see `seed-data/README.md`).
+
 ### Example: Authelia forward-auth (trusted header)
 
 Put RailTally behind your proxy's forward-auth, then:
