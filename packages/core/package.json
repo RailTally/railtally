@@ -6,5 +6,11 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@railtally/db": "*",
+    "@railtally/shared": "*",
+    "drizzle-orm": "0.45.4",
+    "zod": "4.6.7"
   }
 }
