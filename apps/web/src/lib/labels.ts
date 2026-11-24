@@ -1,7 +1,7 @@
 // Words people read for the fixed value lists in packages/shared. Keep in sync with enums.ts:
 // the Record types make TypeScript complain when a value is added there and not here.
 
-import type { CATEGORIES, ITEM_STATUSES } from '@railtally/shared';
+import type { CATEGORIES, ITEM_STATUSES, ROAD_NAME_KINDS } from '@railtally/shared';
 
 type Category = (typeof CATEGORIES)[number];
 type Status = (typeof ITEM_STATUSES)[number];
@@ -37,6 +37,17 @@ export const CATEGORY_SLUGS: Record<Category, string> = {
 
 export const categoryFromSlug = (slug: string | undefined): Category | undefined =>
   (Object.entries(CATEGORY_SLUGS) as [Category, string][]).find(([, s]) => s === slug)?.[0];
+
+/** Road name kinds (TypeScript complains if packages/shared adds one and this misses it). */
+export const ROAD_KIND_LABELS: Record<(typeof ROAD_NAME_KINDS)[number], string> = {
+  class1: 'Class I',
+  regional: 'Regional',
+  shortline: 'Shortline',
+  private_owner: 'Private owner / lessor',
+  fictional: 'Fictional / freelanced',
+  fantasy: 'Fantasy (real name, never ran it)',
+};
+export const roadKindOptions = () => Object.entries(ROAD_KIND_LABELS).map(([value, label]) => ({ value, label }));
 
 export const STATUS_LABELS: Record<Status, string> = {
   draft: 'Draft',

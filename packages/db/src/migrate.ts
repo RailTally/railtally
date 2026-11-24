@@ -68,6 +68,23 @@ export function runMigrations(db: Db, options: { backupDir: string | null }): Mi
     backupPath = backupDatabase(db, options.backupDir, `pre-migration-${String(already).padStart(4, '0')}`);
   }
 
-  migrate(db, { migrationsFolder: MIGRATIONS_DIR });
+  // SQLite can't change a CHECK or column in place, so some migrations rebuild a table
+  // (create copy, move rows, drop, rename). With foreign keys on, the drop fails as soon as
+  // other rows point at the table. `PRAGMA foreign_keys` is ignored inside a transaction and
+  // the migrator wraps everything in one, so it's switched off here, before it starts; then
+  // foreign_key_check proves nothing was left dangling (SQLite's documented procedure).
+  const sqlite = db.$client;
+  sqlite.pragma('foreign_keys = OFF');
+  try {
+    migrate(db, { migrationsFolder: MIGRATIONS_DIR });
+    const dangling = sqlite.pragma('foreign_key_check') as unknown[];
+    if (dangling.length > 0) {
+      throw new Error(
+        `Migration left ${dangling.length} broken reference(s); restore the backup${backupPath ? ` (${backupPath})` : ''}.`,
+      );
+    }
+  } finally {
+    sqlite.pragma('foreign_keys = ON');
+  }
   return { applied: pending, backupPath };
 }

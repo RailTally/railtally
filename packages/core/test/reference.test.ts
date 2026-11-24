@@ -65,6 +65,9 @@ describe('creating entries', () => {
   it('keeps fictional roads private by default', () => {
     const { db, ctx } = setup();
     const freelanced = createReference(db, ctx, 'road_name', { name: 'Cascade & Northern', kind: 'fictional' });
+    // Fantasy: a real name on equipment it never ran. Not fictional, so it can be shared.
+    const navy = createReference(db, ctx, 'road_name', { name: 'US Navy', kind: 'fantasy' });
+    expect(navy).toMatchObject({ kind: 'fantasy', isFictional: false, shareWithCommunity: true });
     expect(freelanced).toMatchObject({ isFictional: true, shareWithCommunity: false });
     const real = createReference(db, ctx, 'road_name', { name: 'BNSF Railway', kind: 'class1', reportingMark: 'BNSF' });
     expect(real).toMatchObject({ isFictional: false, shareWithCommunity: true });

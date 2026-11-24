@@ -21,6 +21,7 @@ import { notifications } from '@mantine/notifications';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ApiError, api, inCollection } from '../lib/api.ts';
+import { roadKindOptions } from '../lib/labels.ts';
 import { type RefRow, useReferenceList } from '../lib/queries.ts';
 
 type Field =
@@ -31,13 +32,7 @@ type Field =
   | { key: string; label: string; type: 'manufacturer' }
   | { key: string; label: string; type: 'parent' };
 
-export const ROAD_KINDS = [
-  { value: 'class1', label: 'Class I' },
-  { value: 'regional', label: 'Regional' },
-  { value: 'shortline', label: 'Shortline' },
-  { value: 'private_owner', label: 'Private owner / lessor' },
-  { value: 'fictional', label: 'Fictional / freelanced' },
-];
+export const ROAD_KINDS = roadKindOptions();
 export const RETAILER_KINDS = [
   { value: 'store', label: 'Hobby shop' },
   { value: 'online', label: 'Online store' },

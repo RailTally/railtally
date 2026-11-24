@@ -40,6 +40,39 @@ function migrateAllButNewest(db: Db) {
 }
 
 describe('runMigrations', () => {
+  it('keeps rows that point at a table the newest migration rebuilds (foreign keys stay intact)', () => {
+    const dir = tempDir();
+    const db = openTracked(join(dir, 'railtally.sqlite'));
+    migrateAllButNewest(db);
+    const sql = db.$client;
+    const now = Date.now();
+    sql
+      .prepare(
+        "insert into collections (id, name, base_currency, created_at, updated_at) values ('c1', 'Trains', 'USD', ?, ?)",
+      )
+      .run(now, now);
+    sql
+      .prepare(
+        "insert into road_names (id, collection_id, created_at, updated_at, name, name_norm, aliases, kind) values ('r1', 'c1', ?, ?, 'US Navy', 'usnavy', '[]', 'regional')",
+      )
+      .run(now, now);
+    sql
+      .prepare(
+        "insert into items (id, collection_id, created_at, updated_at, category, status, status_changed_at, current_road_name_id, custom_fields) values ('i1', 'c1', ?, ?, 'locomotive', 'owned', ?, 'r1', '{}')",
+      )
+      .run(now, now, now);
+
+    const result = runMigrations(db, { backupDir: join(dir, 'backups') });
+    expect(result.applied).toBe(1);
+    expect(sql.prepare("select current_road_name_id as r from items where id = 'i1'").get()).toEqual({ r: 'r1' });
+    expect(sql.pragma('foreign_key_check')).toEqual([]);
+    expect(sql.pragma('foreign_keys', { simple: true })).toBe(1);
+    // The rebuilt table still enforces references.
+    expect(() => sql.prepare("update items set current_road_name_id = 'missing' where id = 'i1'").run()).toThrow(
+      /FOREIGN KEY/,
+    );
+  });
+
   it('migrates a new database without a backup, then has nothing pending', () => {
     const dir = tempDir();
     const db = openTracked(join(dir, 'railtally.sqlite'));

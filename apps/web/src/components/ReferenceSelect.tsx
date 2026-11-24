@@ -7,6 +7,7 @@ import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ApiError, api, inCollection } from '../lib/api.ts';
+import { roadKindOptions } from '../lib/labels.ts';
 import { type RefRow, useReferenceList } from '../lib/queries.ts';
 
 const ADD = '__add__:';
@@ -102,13 +103,7 @@ export function ReferenceSelect({
   );
 }
 
-const ROAD_KINDS = [
-  { value: 'class1', label: 'Class I' },
-  { value: 'regional', label: 'Regional' },
-  { value: 'shortline', label: 'Shortline' },
-  { value: 'private_owner', label: 'Private owner / lessor' },
-  { value: 'fictional', label: 'Fictional / freelanced' },
-];
+const ROAD_KINDS = roadKindOptions();
 
 function NewRoadName({
   name,
