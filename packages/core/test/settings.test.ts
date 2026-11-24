@@ -61,6 +61,23 @@ describe('settings', () => {
     expect(listReference(db, ctx.collectionId, 'manufacturer', { scales: [] })).toHaveLength(3);
   });
 
+  it('filters makers by the categories they make, keeping untagged ones', () => {
+    const { db, ctx } = setup();
+    createReference(db, ctx, 'manufacturer', { name: 'Kato', categories: ['locomotive', 'track'] });
+    createReference(db, ctx, 'manufacturer', { name: 'Digitrax', categories: ['electronics'] });
+    createReference(db, ctx, 'manufacturer', { name: 'Small Shop' });
+    const track = listReference(db, ctx.collectionId, 'manufacturer', { category: 'track' }).map((r) => r.name);
+    expect(track.sort()).toEqual(['Kato', 'Small Shop']);
+    expect(
+      listReference(db, ctx.collectionId, 'manufacturer', { category: 'electronics' })
+        .map((r) => r.name)
+        .sort(),
+    ).toEqual(['Digitrax', 'Small Shop']);
+    expect(errorCode(() => createReference(db, ctx, 'manufacturer', { name: 'X', categories: ['boats'] }))).toBe(
+      'validation_failed',
+    );
+  });
+
   it('updates the collection, but not its base currency once there are orders', () => {
     const { db, ctx } = setup();
     const renamed = updateCollection(db, ctx, { version: 1, name: 'My trains', units: 'metric', baseCurrency: 'CAD' });

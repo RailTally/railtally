@@ -12,6 +12,7 @@ import {
   scales,
 } from '@railtally/db/schema';
 import {
+  CATEGORIES,
   LOCATION_KINDS,
   REFERENCE_LIST_KEYS,
   RETAILER_KINDS,
@@ -88,6 +89,8 @@ const TABLE_DEFS: Record<TableKind, Omit<KindDef, 'kind'>> = {
       activeFromYear: year.nullable(),
       activeToYear: year.nullable(),
       catalogNumberHint: text(120),
+      /** Categories they make; null/empty = every category. */
+      categories: z.array(z.enum(CATEGORIES)).max(CATEGORIES.length).nullable(),
     }),
     requiredOnCreate: [],
     links: {},

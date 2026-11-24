@@ -107,6 +107,27 @@ describe('creating products', () => {
     expect(errorCode(() => createProduct(db, ctx, { name: 'No category' }))).toBe('validation_failed');
   });
 
+  it('links track to a track system from the same maker', () => {
+    const { db, ctx, kato, atlas } = world();
+    const unitrack = createReference(db, ctx, 'track_system', { name: 'Kato Unitrack', manufacturerId: kato.id });
+    const straight = createProduct(db, ctx, {
+      category: 'track',
+      name: 'Unitrack 248mm straight',
+      manufacturerId: kato.id,
+      trackSystemId: unitrack.id,
+    }).product;
+    expect(straight.trackSystemId).toBe(unitrack.id);
+    expect(
+      errorCode(() =>
+        createProduct(db, ctx, { category: 'track', name: 'X', manufacturerId: atlas.id, trackSystemId: unitrack.id }),
+      ),
+    ).toBe('validation_failed');
+    // Changing the maker re-checks the system already on the product.
+    expect(errorCode(() => updateProduct(db, ctx, straight.id, { version: 1, manufacturerId: atlas.id }))).toBe(
+      'validation_failed',
+    );
+  });
+
   it('warns (but allows) a likely duplicate catalog number from the same maker', () => {
     const { db, ctx, atlas, kato } = world();
     const first = createProduct(db, ctx, {

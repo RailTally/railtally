@@ -47,6 +47,8 @@ export const manufacturers = sqliteTable(
     activeFromYear: integer(),
     activeToYear: integer(),
     catalogNumberHint: text(),
+    /** Categories they make; null/empty = every category. */
+    categories: json<string[]>(),
   },
   (t) => [...autoChecks('manufacturers', t), ...referenceExtras('manufacturers', t)],
 );

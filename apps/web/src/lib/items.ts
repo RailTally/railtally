@@ -11,6 +11,7 @@ export interface ProductView {
   productLineId: string | null;
   catalogNumberRaw: string | null;
   scaleId: string | null;
+  trackSystemId: string | null;
   factoryRoadNameId: string | null;
   factoryRoadNumber: string | null;
   factoryPaintSchemeId: string | null;

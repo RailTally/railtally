@@ -52,6 +52,7 @@ interface ProductFields {
   catalogNumber: string;
   productName: string;
   scaleId: string | null;
+  trackSystemId: string | null;
   factoryRoadNameId: string | null;
   factoryRoadNumber: string;
 }
@@ -97,6 +98,7 @@ function productFieldsFrom(p: ProductView | null, item: ItemView | null, default
     catalogNumber: p?.catalogNumberRaw ?? '',
     productName: p?.name ?? (item && !p ? (item.name ?? '') : ''),
     scaleId: p ? p.scaleId : defaultScale,
+    trackSystemId: p?.trackSystemId ?? null,
     factoryRoadNameId: p?.factoryRoadNameId ?? null,
     factoryRoadNumber: p?.factoryRoadNumber ?? '',
   };
@@ -231,6 +233,7 @@ function ItemForm(props: {
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const tags = useReferenceList(collectionId, 'tag');
+  const trackSystems = useReferenceList(collectionId, 'track_system');
 
   const setPf = <K extends keyof ProductFields>(k: K, v: ProductFields[K]) => setP((s) => ({ ...s, [k]: v }));
   const setIf = <K extends keyof ItemFields>(k: K, v: ItemFields[K]) => setF((s) => ({ ...s, [k]: v }));
@@ -283,6 +286,7 @@ function ItemForm(props: {
     productLineId: p.productLineId,
     catalogNumber: blankToNull(p.catalogNumber),
     scaleId: p.scaleId,
+    trackSystemId: p.category === 'track' ? p.trackSystemId : null,
     factoryRoadNameId: p.factoryRoadNameId,
     factoryRoadNumber: blankToNull(p.factoryRoadNumber),
   });
@@ -372,6 +376,7 @@ function ItemForm(props: {
           productLineId: product.productLineId,
           catalogNumber: product.catalogNumberRaw,
           scaleId: product.scaleId,
+          trackSystemId: product.trackSystemId,
           factoryRoadNameId: product.factoryRoadNameId,
           factoryRoadNumber: product.factoryRoadNumber,
         };
@@ -487,8 +492,18 @@ function ItemForm(props: {
               'manufacturer',
               'Manufacturer',
               p.manufacturerId,
-              (v) => setP((s) => ({ ...s, manufacturerId: v, productLineId: null })),
-              { mine: true },
+              (v) =>
+                setP((s) => ({
+                  ...s,
+                  manufacturerId: v,
+                  productLineId: null,
+                  // A track system from another maker no longer fits.
+                  trackSystemId:
+                    s.trackSystemId && trackSystems.data?.find((t) => t.id === s.trackSystemId)?.manufacturerId !== v
+                      ? null
+                      : s.trackSystemId,
+                })),
+              { mine: true, category },
             )}
             <TextInput
               label="Catalog number"
@@ -498,6 +513,18 @@ function ItemForm(props: {
               error={errors.catalogNumber}
             />
             {ref('scale', 'Scale', p.scaleId, (v) => setPf('scaleId', v), { creatable: false })}
+            {category === 'track' &&
+              ref(
+                'track_system',
+                'Track system',
+                p.trackSystemId,
+                (v) => {
+                  // Picking a system fills in its maker (Unitrack → Kato).
+                  const maker = trackSystems.data?.find((t) => t.id === v)?.manufacturerId as string | undefined;
+                  setP((s) => ({ ...s, trackSystemId: v, manufacturerId: maker ?? s.manufacturerId }));
+                },
+                { manufacturerId: p.manufacturerId, placeholder: 'Unitrack, Code 55…' },
+              )}
             {ref('product_line', 'Product line', p.productLineId, (v) => setPf('productLineId', v), {
               manufacturerId: p.manufacturerId,
               disabled: !p.manufacturerId || productLocked,

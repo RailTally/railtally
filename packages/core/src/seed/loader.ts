@@ -65,7 +65,7 @@ export const SUCCESSIONS_FILE = 'road_name_successions.csv';
 export const SEED_VERSION_SETTING = 'seed.version';
 
 /** CSV columns that are not plain kind fields. */
-const COMMON_COLUMNS = new Set(['global_key', 'name', 'aliases', 'hidden', 'notes', 'scales']);
+const COMMON_COLUMNS = new Set(['global_key', 'name', 'aliases', 'hidden', 'notes', 'scales', 'categories']);
 /** CSV columns holding another entry's global key, and the field they fill. */
 const LINK_COLUMNS: Record<string, string> = { manufacturer: 'manufacturerId', parent: 'parentId' };
 
@@ -117,6 +117,7 @@ function toInput(
     }
     input.scaleIds = ids;
   }
+  if (rec.categories) input.categories = list(rec.categories);
   const attributes: Record<string, unknown> = {};
   for (const [column, raw] of Object.entries(rec)) {
     if (COMMON_COLUMNS.has(column) || raw === '') continue;

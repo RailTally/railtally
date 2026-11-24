@@ -26,6 +26,8 @@ interface Props extends Omit<SelectProps, 'data' | 'value' | 'onChange'> {
   mine?: boolean;
   /** Product lines: only this maker's, and new ones are created under it. */
   manufacturerId?: string | null;
+  /** Manufacturers: only those that make this category (untagged ones too). */
+  category?: string | null;
   /** Allow adding new entries (default true; scales need more than a name). */
   creatable?: boolean;
 }
@@ -37,11 +39,12 @@ export function ReferenceSelect({
   onChange,
   mine,
   manufacturerId,
+  category,
   creatable = true,
   ...rest
 }: Props) {
   const queryClient = useQueryClient();
-  const list = useReferenceList(collectionId, kind, { mine, manufacturerId });
+  const list = useReferenceList(collectionId, kind, { mine, manufacturerId, category });
   const [search, setSearch] = useState('');
   const [askRoad, setAskRoad] = useState<string | null>(null);
   const canCreate = creatable && kind !== 'scale' && (kind !== 'product_line' || !!manufacturerId);

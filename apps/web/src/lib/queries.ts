@@ -67,12 +67,13 @@ export function useItemSummaries(collectionId: string, f: ItemFilters) {
 export function useReferenceList(
   collectionId: string,
   kind: string,
-  opts: { mine?: boolean; hidden?: boolean; manufacturerId?: string | null } = {},
+  opts: { mine?: boolean; hidden?: boolean; manufacturerId?: string | null; category?: string | null } = {},
 ) {
   const params = new URLSearchParams();
   if (opts.mine) params.set('scales', 'mine');
   if (opts.hidden) params.set('hidden', '1');
   if (opts.manufacturerId) params.set('manufacturerId', opts.manufacturerId);
+  if (opts.category) params.set('category', opts.category);
   return useQuery({
     queryKey: [collectionId, 'reference', kind, params.toString()],
     queryFn: async () =>

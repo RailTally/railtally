@@ -40,6 +40,7 @@ const LINKS: Record<string, ReferenceKind> = {
   scaleId: 'scale',
   prototypeModelId: 'prototype_model',
   carTypeId: 'car_type',
+  trackSystemId: 'track_system',
   factoryRoadNameId: 'road_name',
   factoryPaintSchemeId: 'paint_scheme',
 };
@@ -54,6 +55,7 @@ const FIELDS = {
   description: text(4000).nullable(),
   prototypeModelId: id.nullable(),
   carTypeId: id.nullable(),
+  trackSystemId: id.nullable(),
   factoryRoadNameId: id.nullable(),
   factoryRoadNumber: text(40).nullable(),
   factoryPaintSchemeId: id.nullable(),
@@ -107,6 +109,14 @@ function toColumns(input: Partial<ProductInput>): Partial<typeof products.$infer
 
 function checkProductLinks(db: Db, ctx: Context, values: Record<string, unknown>, manufacturerId: string | null): void {
   checkReferenceLinks(db, ctx.collectionId, LINKS, values);
+  if (typeof values.trackSystemId === 'string' && manufacturerId) {
+    const system = getReference(db, ctx.collectionId, 'track_system', values.trackSystemId);
+    if (system.manufacturerId && system.manufacturerId !== manufacturerId) {
+      throw new CoreError('validation_failed', 'That track system is made by a different manufacturer.', {
+        fields: { trackSystemId: ['belongs to another manufacturer'] },
+      });
+    }
+  }
   if (typeof values.productLineId === 'string') {
     const line = getReference(db, ctx.collectionId, 'product_line', values.productLineId);
     if (line.manufacturerId !== manufacturerId) {
@@ -288,7 +298,11 @@ export function updateProduct(
   checkProductLinks(
     db,
     ctx,
-    { ...patch, productLineId: patch.productLineId !== undefined ? patch.productLineId : before.productLineId },
+    {
+      ...patch,
+      productLineId: patch.productLineId !== undefined ? patch.productLineId : before.productLineId,
+      trackSystemId: patch.trackSystemId !== undefined ? patch.trackSystemId : before.trackSystemId,
+    },
     manufacturerId,
   );
   const after = db.transaction((tx) => {

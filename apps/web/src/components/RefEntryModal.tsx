@@ -21,7 +21,7 @@ import { notifications } from '@mantine/notifications';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ApiError, api, inCollection } from '../lib/api.ts';
-import { roadKindOptions } from '../lib/labels.ts';
+import { categoryOptions, roadKindOptions } from '../lib/labels.ts';
 import { type RefRow, useReferenceList } from '../lib/queries.ts';
 
 type Field =
@@ -29,6 +29,7 @@ type Field =
   | { key: string; label: string; type: 'number'; decimals?: boolean }
   | { key: string; label: string; type: 'select'; options: { value: string; label: string }[]; required?: boolean }
   | { key: string; label: string; type: 'scales' }
+  | { key: string; label: string; type: 'categories' }
   | { key: string; label: string; type: 'manufacturer' }
   | { key: string; label: string; type: 'parent' };
 
@@ -59,6 +60,7 @@ export const KIND_FIELDS: Record<string, Field[]> = {
     { key: 'country', label: 'Country (2 letters)', type: 'text', placeholder: 'US', upper: true },
     { key: 'website', label: 'Website', type: 'text', placeholder: 'https://…' },
     { key: 'scaleIds', label: 'Scales they make', type: 'scales' },
+    { key: 'categories', label: 'Categories they make', type: 'categories' },
   ],
   product_line: [
     { key: 'manufacturerId', label: 'Manufacturer', type: 'manufacturer' },
@@ -130,7 +132,7 @@ export function RefEntryModal({
       let v = values[k];
       if (typeof v === 'string') v = v.trim() === '' ? null : v.trim();
       if (k === 'aliases' && !Array.isArray(v)) v = [];
-      if (k === 'scaleIds' && Array.isArray(v) && v.length === 0) v = null;
+      if ((k === 'scaleIds' || k === 'categories') && Array.isArray(v) && v.length === 0) v = null;
       if (entry && JSON.stringify(v ?? null) === JSON.stringify(entry[k] ?? null)) continue;
       if (!entry && (v === null || v === undefined)) continue;
       body[k] = v;
@@ -219,6 +221,17 @@ export function RefEntryModal({
                   value={Array.isArray(v) ? (v as string[]) : []}
                   onChange={(s) => set(f.key, s)}
                   searchable
+                />
+              );
+            case 'categories':
+              return (
+                <MultiSelect
+                  key={f.key}
+                  label={f.label}
+                  description="The manufacturer dropdown on an item only offers makers tagged for its category. Leave empty to show it everywhere."
+                  data={categoryOptions()}
+                  value={Array.isArray(v) ? (v as string[]) : []}
+                  onChange={(s) => set(f.key, s)}
                 />
               );
             case 'manufacturer':

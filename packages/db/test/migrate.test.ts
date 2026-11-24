@@ -58,13 +58,24 @@ describe('runMigrations', () => {
       .run(now, now);
     sql
       .prepare(
-        "insert into items (id, collection_id, created_at, updated_at, category, status, status_changed_at, current_road_name_id, custom_fields) values ('i1', 'c1', ?, ?, 'locomotive', 'owned', ?, 'r1', '{}')",
+        "insert into manufacturers (id, collection_id, created_at, updated_at, name, name_norm, aliases) values ('m1', 'c1', ?, ?, 'Kato', 'kato', '[]')",
+      )
+      .run(now, now);
+    sql
+      .prepare(
+        "insert into products (id, collection_id, created_at, updated_at, category, name, manufacturer_id, attributes, local_overrides) values ('p1', 'c1', ?, ?, 'locomotive', 'SD40-2', 'm1', '{}', '{}')",
+      )
+      .run(now, now);
+    sql
+      .prepare(
+        "insert into items (id, collection_id, created_at, updated_at, category, status, status_changed_at, current_road_name_id, product_id, custom_fields) values ('i1', 'c1', ?, ?, 'locomotive', 'owned', ?, 'r1', 'p1', '{}')",
       )
       .run(now, now, now);
 
     const result = runMigrations(db, { backupDir: join(dir, 'backups') });
     expect(result.applied).toBe(1);
     expect(sql.prepare("select current_road_name_id as r from items where id = 'i1'").get()).toEqual({ r: 'r1' });
+    expect(sql.prepare("select manufacturer_id as m from products where id = 'p1'").get()).toEqual({ m: 'm1' });
     expect(sql.pragma('foreign_key_check')).toEqual([]);
     expect(sql.pragma('foreign_keys', { simple: true })).toBe(1);
     // The rebuilt table still enforces references.

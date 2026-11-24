@@ -32,6 +32,8 @@ export const products = sqliteTable(
     description: text(),
     prototypeModelId: text().references(() => referenceValues.id),
     carTypeId: text().references(() => referenceValues.id),
+    /** Track: Kato Unitrack, Atlas Code 55… */
+    trackSystemId: text().references(() => referenceValues.id),
     // As delivered
     factoryRoadNameId: text().references(() => roadNames.id),
     factoryRoadNumber: text(),
