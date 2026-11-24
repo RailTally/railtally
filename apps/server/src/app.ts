@@ -11,6 +11,7 @@ import type { OidcProvider } from './auth/oidc.ts';
 import { type AuthEnv, createAuth, type SetupState } from './auth/routes.ts';
 import type { AuthConfig } from './config.ts';
 import { consoleLogger, type Logger } from './logger.ts';
+import { historyRoutes } from './routes/history.ts';
 import { itemRoutes } from './routes/items.ts';
 import { productRoutes } from './routes/products.ts';
 import { referenceRoutes } from './routes/reference.ts';
@@ -100,6 +101,7 @@ export function createApp(deps: AppDeps) {
   app.route('/', referenceRoutes(deps.getDb ?? (() => null)));
   app.route('/', productRoutes(deps.getDb ?? (() => null)));
   app.route('/', itemRoutes(deps.getDb ?? (() => null)));
+  app.route('/', historyRoutes(deps.getDb ?? (() => null)));
 
   // Placeholders until the web app exists (roadmap 1.16).
   app.get('/', (c) => {

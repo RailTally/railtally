@@ -6,4 +6,5 @@ export * from './normalize.ts';
 export * from './products/index.ts';
 export * from './reference/index.ts';
 export * from './seed/index.ts';
+export * from './trash.ts';
 export * from './validation.ts';

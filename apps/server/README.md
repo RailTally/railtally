@@ -141,6 +141,10 @@ Products are what a manufacturer made; items are the things you have (or want, o
 
 A token with only the `write:draft` scope (an MCP client) can create, edit and delete **draft** items and nothing else; status changes need `write`.
 
+## Trash and history
+
+`GET trash` lists everything deleted (items, products, reference entries), newest first; `POST trash/restore { type, id }` brings one back. `GET audit?targetType=items&targetId=…&before=&limit=` is the change history, newest first.
+
 ### Example: Authelia forward-auth (trusted header)
 
 Put RailTally behind your proxy's forward-auth, then:

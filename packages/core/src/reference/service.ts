@@ -115,6 +115,17 @@ export function listReference(db: Db, collectionId: string, kind: ReferenceKind,
   return rows;
 }
 
+/** Entries of this kind in the trash (deleted, not merged away). */
+export function listTrashedReference(db: Db, collectionId: string, kind: ReferenceKind): RefRow[] {
+  const def = kindDef(kind);
+  const t = common(def);
+  return db
+    .select()
+    .from(t)
+    .where(and(...kindFilter(def, collectionId), isNotNull(t.deletedAt), isNull(t.mergedIntoId)))
+    .all() as RefRow[];
+}
+
 /** Any row of this kind in the collection, including hidden, deleted and merged ones. */
 export function getReference(db: Db, collectionId: string, kind: ReferenceKind, id: string): RefRow {
   const def = kindDef(kind);

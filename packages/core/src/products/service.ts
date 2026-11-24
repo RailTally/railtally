@@ -389,18 +389,29 @@ export function addIdentifier(
     .get();
   const identifier =
     existing ??
-    db
-      .insert(productIdentifiers)
-      .values({
+    db.transaction((tx) => {
+      const row = tx
+        .insert(productIdentifiers)
+        .values({
+          collectionId: ctx.collectionId,
+          productId,
+          kind: data.kind,
+          value: cleanText(data.value) ?? data.value,
+          valueNorm,
+          retailerId: data.retailerId ?? null,
+        })
+        .returning()
+        .get();
+      writeAudit(tx as unknown as Db, {
         collectionId: ctx.collectionId,
-        productId,
-        kind: data.kind,
-        value: cleanText(data.value) ?? data.value,
-        valueNorm,
-        retailerId: data.retailerId ?? null,
-      })
-      .returning()
-      .get();
+        actor: ctx.actor,
+        action: 'update',
+        targetType: 'products',
+        targetId: productId,
+        changes: { [`identifier.${data.kind}`]: [null, row.value] },
+      });
+      return row;
+    });
   const others = db
     .select({ productId: productIdentifiers.productId })
     .from(productIdentifiers)
@@ -424,11 +435,23 @@ export function addIdentifier(
 
 export function removeIdentifier(db: Db, ctx: Context, productId: string, identifierId: string): void {
   getLiveProduct(db, ctx.collectionId, productId);
-  const result = db
-    .delete(productIdentifiers)
+  const row = db
+    .select()
+    .from(productIdentifiers)
     .where(and(eq(productIdentifiers.id, identifierId), eq(productIdentifiers.productId, productId)))
-    .run();
-  if (result.changes === 0) throw new CoreError('not_found', 'No such identifier on this product.');
+    .get();
+  if (!row) throw new CoreError('not_found', 'No such identifier on this product.');
+  db.transaction((tx) => {
+    tx.delete(productIdentifiers).where(eq(productIdentifiers.id, identifierId)).run();
+    writeAudit(tx as unknown as Db, {
+      collectionId: ctx.collectionId,
+      actor: ctx.actor,
+      action: 'update',
+      targetType: 'products',
+      targetId: productId,
+      changes: { [`identifier.${row.kind}`]: [row.value, null] },
+    });
+  });
 }
 
 // --- Pack contents ------------------------------------------------------------------

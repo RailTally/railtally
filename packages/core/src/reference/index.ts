@@ -14,6 +14,7 @@ export {
   type InternalCreateOptions,
   type ListOptions,
   listReference,
+  listTrashedReference,
   type RefContext,
   type RefRow,
   referenceUsage,
