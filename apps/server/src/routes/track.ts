@@ -1,10 +1,11 @@
 // Track lots over HTTP (roadmap 1.8).
 //
+//   GET  /api/collections/:collectionId/track                       -> { lots: [{ itemId, name, buckets, totalPieces, ... }] }
 //   GET  /api/collections/:collectionId/items/:id/track             -> { item, piecesPerPack, balance, totalPieces, movements }
 //   POST /api/collections/:collectionId/items/:id/track/movements   { occurredOn, from?, to?, pieces | packs, reason, note? }
 //   POST /api/collections/:collectionId/items/:id/track/open        { occurredOn, packs?, fromBucket? } -> { lots: [...] }
 
-import { getTrackLot, openTrackPacks, recordTrackMovement } from '@railtally/core';
+import { getTrackLot, listTrackLots, openTrackPacks, recordTrackMovement } from '@railtally/core';
 import type { Db } from '@railtally/db';
 import { type Context, Hono } from 'hono';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
@@ -18,6 +19,9 @@ export function trackRoutes(getDb: () => Db | null) {
   const ctx = (c: Context<CollectionEnv>) => ({ collectionId: c.get('collection').id, actor: actorFor(c.var) });
   const body = async (c: Context<CollectionEnv>) => (await c.req.json().catch(() => null)) as unknown;
 
+  routes.get('/api/collections/:collectionId/track', read, (c) =>
+    c.json({ lots: listTrackLots(c.get('db'), c.get('collection').id) }),
+  );
   routes.get(BASE, read, (c) => c.json(getTrackLot(c.get('db'), c.get('collection').id, c.req.param('id'))));
   routes.post(`${BASE}/movements`, write, async (c) =>
     c.json(recordTrackMovement(c.get('db'), ctx(c), c.req.param('id'), await body(c)), 201),

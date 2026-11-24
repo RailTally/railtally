@@ -134,6 +134,48 @@ export function getTrackLot(db: Db, collectionId: string, itemId: string): Track
   };
 }
 
+export interface TrackLotSummary {
+  itemId: string;
+  name: string | null;
+  catalogNumber: string | null;
+  piecesPerPack: number;
+  /** Pieces per bucket (all flags together). */
+  buckets: Record<TrackBucket, number>;
+  forSalePieces: number;
+  totalPieces: number;
+}
+
+/** Every live lot in the collection with its counts, for the track overview. */
+export function listTrackLots(db: Db, collectionId: string): TrackLotSummary[] {
+  const lots = db
+    .select({ id: items.id, name: items.name, productId: items.productId })
+    .from(items)
+    .where(and(eq(items.collectionId, collectionId), eq(items.trackingMode, 'lot'), isNull(items.deletedAt)))
+    .all();
+  return lots
+    .map((lot) => {
+      const product = lot.productId ? getProduct(db, collectionId, lot.productId) : null;
+      const totals = balanceMap(movementsOf(db, lot.id));
+      const buckets = Object.fromEntries(TRACK_BUCKETS.map((b) => [b, 0])) as Record<TrackBucket, number>;
+      let forSale = 0;
+      for (const [k, pieces] of totals) {
+        const [bucket, flag] = k.split('|') as [TrackBucket, TrackFlag];
+        buckets[bucket] += pieces;
+        if (flag === 'for_sale') forSale += pieces;
+      }
+      return {
+        itemId: lot.id,
+        name: lot.name ?? product?.name ?? null,
+        catalogNumber: product?.catalogNumberRaw ?? null,
+        piecesPerPack: product?.piecesPerPack ?? 1,
+        buckets,
+        forSalePieces: forSale,
+        totalPieces: Object.values(buckets).reduce((a, b) => a + b, 0),
+      };
+    })
+    .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', undefined, { numeric: true }));
+}
+
 // --- Writing ------------------------------------------------------------------------
 
 interface PlannedMovement {

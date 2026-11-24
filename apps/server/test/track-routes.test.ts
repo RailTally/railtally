@@ -28,5 +28,7 @@ describe('track routes', () => {
     });
     expect(tooMany.status).toBe(400);
     expect((await body(send('GET', `/items/${lot.id}/track`))).totalPieces).toBe(8);
+    const overview = await body(send('GET', '/track'));
+    expect(overview.lots[0]).toMatchObject({ name: 'Straight', totalPieces: 8, buckets: { sealed: 4, loose: 4 } });
   });
 });

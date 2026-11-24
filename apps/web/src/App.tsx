@@ -8,6 +8,7 @@ import { ItemsPage } from './pages/ItemsPage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
 import { NotFoundPage } from './pages/NotFoundPage.tsx';
 import { PlaceholderPage } from './pages/PlaceholderPage.tsx';
+import { TrackPage } from './pages/TrackPage.tsx';
 
 export function App() {
   const status = useAuthStatus();
@@ -27,7 +28,7 @@ export function App() {
           <Route path="items/new" element={<ItemFormPage />} />
           <Route path="items/:itemId" element={<ItemDetailPage />} />
           <Route path="items/:itemId/edit" element={<ItemFormPage />} />
-          <Route path="track" element={<PlaceholderPage title="Track" />} />
+          <Route path="track" element={<TrackPage />} />
           <Route path="lists" element={<PlaceholderPage title="Lists" />} />
           <Route path="locations" element={<PlaceholderPage title="Locations" />} />
           <Route path="settings" element={<PlaceholderPage title="Settings" />} />

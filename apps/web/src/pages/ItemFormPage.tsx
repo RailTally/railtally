@@ -28,7 +28,7 @@ import {
 import { notifications } from '@mantine/notifications';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ConditionSelect, type FuzzyDate, FuzzyDateInput, type Money, MoneyInput } from '../components/inputs.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
@@ -138,6 +138,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
 
 export function ItemFormPage() {
   const { collectionId = '', itemId } = useParams();
+  const [search] = useSearchParams();
   const editing = Boolean(itemId);
   const settings = useSettings(collectionId);
   const item = useQuery({
@@ -163,6 +164,9 @@ export function ItemFormPage() {
       currency={settings.data.collection.baseCurrency}
       conditionScale={settings.data.settings['display.condition_scale']}
       defaultScale={settings.data.settings['items.default_scale_id']}
+      defaultCategory={
+        categoryOptions().some((o) => o.value === search.get('category')) ? (search.get('category') as Category) : null
+      }
     />
   );
 }
@@ -174,13 +178,17 @@ function ItemForm(props: {
   currency: string;
   conditionScale: 'plain' | 'collector';
   defaultScale: string | null;
+  defaultCategory: Category | null;
 }) {
   const { collectionId, item, product, currency, conditionScale } = props;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const initialP = useMemo(
-    () => productFieldsFrom(product, item, props.defaultScale),
-    [product, item, props.defaultScale],
+    () => ({
+      ...productFieldsFrom(product, item, props.defaultScale),
+      ...(!item && props.defaultCategory ? { category: props.defaultCategory } : {}),
+    }),
+    [product, item, props.defaultScale, props.defaultCategory],
   );
   const initialI = useMemo(() => itemFieldsFrom(item, Boolean(product)), [item, product]);
   const initialD = useMemo(() => detailsFrom(item), [item]);
