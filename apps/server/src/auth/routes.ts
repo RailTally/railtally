@@ -76,6 +76,8 @@ export interface AuthDeps {
   oidc: OidcProvider | null;
   log: Logger;
   limiter?: FailureLimiter;
+  /** Called right after first-run setup creates the first collection (loads seed data). */
+  onCollectionCreated?: (db: Db, collectionId: string) => void;
 }
 
 export type AuthEnv = {
@@ -304,6 +306,12 @@ export function createAuth(deps: AuthDeps) {
     if (identity.provider === 'local' || identity.provider === 'oidc')
       startSession(c, db, result.user, identity.provider);
     log.info(`First-run setup complete: admin "${result.user.displayName}" via ${identity.provider}`);
+    try {
+      deps.onCollectionCreated?.(db, result.collection.id);
+    } catch (err) {
+      // Seed data is a convenience; never fail setup because of it.
+      log.error('Loading seed data into the new collection failed', err);
+    }
     return c.json(result, 201);
   });
 

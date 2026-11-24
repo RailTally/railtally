@@ -1,0 +1,331 @@
+// Seed data (roadmap 1.13): reference lists shipped with RailTally, loaded into each
+// collection and kept up to date across releases WITHOUT ever overwriting your changes.
+//
+// Files (paths relative to the seed directory; see seed-data/README.md):
+//   scales.csv, manufacturers.csv, product_lines.csv, road_names.csv,
+//   road_name_successions.csv, lists/<list_key>.csv (car_type, coupler_type, …)
+//
+// Per entry, matched by global_key:
+//   new in the seed                 -> created (origin 'seed')
+//   seeded, untouched by you        -> updated to the seed's current values
+//   edited by you (user_modified)   -> left alone
+//   merged away or deleted by you   -> left alone (never resurrected)
+//   your own entry with that name   -> adopted: gets the global_key, keeps your values
+
+import type { Db } from '@railtally/db';
+import { roadNameSuccessions, settings } from '@railtally/db/schema';
+import { REFERENCE_LIST_KEYS, SUCCESSION_KINDS } from '@railtally/shared';
+import { and, eq } from 'drizzle-orm';
+import { type Actor, SYSTEM_ACTOR } from '../audit.ts';
+import { CoreError } from '../errors.ts';
+import { normalizeName } from '../normalize.ts';
+import { type KindDef, kindDef, type ReferenceKind } from '../reference/registry.ts';
+import { col, createReference, followMerges, type RefRow, resolveReference } from '../reference/service.ts';
+import { globalKey as globalKeySchema } from '../validation.ts';
+import { csvRecords } from './csv.ts';
+
+/** File name -> CSV text. `version` changes whenever any file changes. */
+export interface SeedSet {
+  version: string;
+  files: Record<string, string>;
+}
+
+export interface SeedReport {
+  version: string;
+  created: number;
+  updated: number;
+  adopted: number;
+  unchanged: number;
+  keptYourEdits: number;
+  keptMergedOrDeleted: number;
+  successionsAdded: number;
+  problems: string[];
+}
+
+/** Load order matters: links point at entries from earlier files. */
+const TABLE_FILES: [string, ReferenceKind][] = [
+  ['scales.csv', 'scale'],
+  ['manufacturers.csv', 'manufacturer'],
+  ['product_lines.csv', 'product_line'],
+  ['road_names.csv', 'road_name'],
+];
+export const SEED_FILE_ORDER: [string, ReferenceKind][] = [
+  ...TABLE_FILES,
+  ...REFERENCE_LIST_KEYS.map((k): [string, ReferenceKind] => [`lists/${k}.csv`, k]),
+];
+export const SUCCESSIONS_FILE = 'road_name_successions.csv';
+
+export const SEED_VERSION_SETTING = 'seed.version';
+
+/** CSV columns that are not plain kind fields. */
+const COMMON_COLUMNS = new Set(['global_key', 'name', 'aliases', 'hidden', 'notes', 'scales']);
+/** CSV columns holding another entry's global key, and the field they fill. */
+const LINK_COLUMNS: Record<string, string> = { manufacturer: 'manufacturerId', parent: 'parentId' };
+
+const camel = (s: string) => s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
+const list = (v: string) =>
+  v
+    .split('|')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+/** "true"/"false" -> boolean, numbers -> number, '' -> undefined, anything else stays text. */
+function coerce(v: string): unknown {
+  if (v === '') return undefined;
+  if (v === 'true') return true;
+  if (v === 'false') return false;
+  if (/^-?\d+(\.\d+)?$/.test(v)) return Number(v);
+  return v;
+}
+
+function liveByKey(db: Db, collectionId: string, kind: ReferenceKind, key: string): RefRow | null {
+  const def = kindDef(kind);
+  const where = [eq(col(def, 'collectionId'), collectionId), eq(col(def, 'globalKey'), key)];
+  if (def.listKey) where.push(eq(col(def, 'listKey'), def.listKey));
+  const row = db
+    .select()
+    .from(def.table)
+    .where(and(...where))
+    .get() as RefRow | undefined;
+  return row ? followMerges(db, collectionId, kind, row) : null;
+}
+
+/** Builds the field values for one seed row (links resolved to ids). */
+function toInput(
+  db: Db,
+  collectionId: string,
+  def: KindDef,
+  rec: Record<string, string>,
+): { input: Record<string, unknown>; problem?: string } {
+  const input: Record<string, unknown> = { name: rec.name };
+  if (rec.aliases) input.aliases = list(rec.aliases);
+  if (rec.hidden) input.hidden = rec.hidden === 'true';
+  if (rec.notes) input.notes = rec.notes;
+  if (rec.scales) {
+    const ids: string[] = [];
+    for (const key of list(rec.scales)) {
+      const scale = liveByKey(db, collectionId, 'scale', key);
+      if (!scale) return { input, problem: `unknown scale ${key}` };
+      ids.push(scale.id);
+    }
+    input.scaleIds = ids;
+  }
+  const attributes: Record<string, unknown> = {};
+  for (const [column, raw] of Object.entries(rec)) {
+    if (COMMON_COLUMNS.has(column) || raw === '') continue;
+    const link = LINK_COLUMNS[column];
+    if (link) {
+      const target = def.links[link];
+      const row = target ? liveByKey(db, collectionId, target, raw) : null;
+      if (!row) return { input, problem: `unknown ${column} ${raw}` };
+      input[link] = row.id;
+    } else if (def.listKey && column !== 'code') {
+      attributes[column] = coerce(raw);
+    } else {
+      input[camel(column)] = coerce(raw);
+    }
+  }
+  if (def.listKey) input.attributes = attributes;
+  return { input };
+}
+
+/** Fields a seed is allowed to change on an untouched seeded entry. */
+function seedPatch(before: RefRow, input: Record<string, unknown>): Record<string, unknown> {
+  const patch: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(input)) {
+    if (JSON.stringify(before[k] ?? null) !== JSON.stringify(v ?? null)) patch[k] = v;
+  }
+  return patch;
+}
+
+export function applySeed(db: Db, collectionId: string, seed: SeedSet, actor: Actor = SYSTEM_ACTOR): SeedReport {
+  const report: SeedReport = {
+    version: seed.version,
+    created: 0,
+    updated: 0,
+    adopted: 0,
+    unchanged: 0,
+    keptYourEdits: 0,
+    keptMergedOrDeleted: 0,
+    successionsAdded: 0,
+    problems: [],
+  };
+  const ctx = { collectionId, actor };
+
+  db.transaction((txRaw) => {
+    const tx = txRaw as unknown as Db;
+    for (const [file, kind] of SEED_FILE_ORDER) {
+      const text = seed.files[file];
+      if (text === undefined) continue;
+      const def = kindDef(kind);
+      const seen = new Set<string>();
+      let records: Record<string, string>[];
+      try {
+        records = csvRecords(text);
+      } catch (e) {
+        report.problems.push(`${file}: ${(e as Error).message}`);
+        continue;
+      }
+      records.forEach((rec, n) => {
+        const where = `${file} line ${n + 2}`;
+        const key = rec.global_key ?? '';
+        if (!globalKeySchema.safeParse(key).success || !key.startsWith(`${def.keyPrefix}:`)) {
+          report.problems.push(`${where}: global_key "${key}" must look like ${def.keyPrefix}:something`);
+          return;
+        }
+        if (seen.has(key)) {
+          report.problems.push(`${where}: duplicate global_key ${key}`);
+          return;
+        }
+        seen.add(key);
+        const { input, problem } = toInput(tx, collectionId, def, rec);
+        if (problem) {
+          report.problems.push(`${where}: ${problem}`);
+          return;
+        }
+        try {
+          upsertOne(tx, ctx, def, key, input, report);
+        } catch (e) {
+          report.problems.push(`${where} (${key}): ${e instanceof CoreError ? e.message : String(e)}`);
+        }
+      });
+    }
+    applySuccessions(tx, collectionId, seed.files[SUCCESSIONS_FILE], report);
+    setSeedVersion(tx, collectionId, seed.version);
+  });
+  return report;
+}
+
+function upsertOne(
+  db: Db,
+  ctx: { collectionId: string; actor: Actor },
+  def: KindDef,
+  key: string,
+  input: Record<string, unknown>,
+  report: SeedReport,
+): void {
+  const where = [eq(col(def, 'collectionId'), ctx.collectionId), eq(col(def, 'globalKey'), key)];
+  if (def.listKey) where.push(eq(col(def, 'listKey'), def.listKey));
+  const existing = db
+    .select()
+    .from(def.table)
+    .where(and(...where))
+    .get() as RefRow | undefined;
+
+  if (existing) {
+    if (existing.deletedAt !== null || existing.mergedIntoId !== null) {
+      report.keptMergedOrDeleted++;
+      return;
+    }
+    if (existing.userModified) {
+      report.keptYourEdits++;
+      return;
+    }
+    const patch = seedPatch(existing, input);
+    if (Object.keys(patch).length === 0) {
+      report.unchanged++;
+      return;
+    }
+    if (patch.name !== undefined) patch.nameNorm = normalizeName(patch.name as string);
+    db.update(def.table)
+      .set({ ...patch, version: existing.version + 1 } as never)
+      .where(eq(col(def, 'id'), existing.id))
+      .run();
+    report.updated++;
+    return;
+  }
+
+  // Your own entry with this name (or alias) already? Link it rather than duplicating.
+  const scope = def.uniqueScope === 'manufacturer' ? (input.manufacturerId as string) : null;
+  const mine = resolveReference(db, ctx.collectionId, def.kind, input.name as string, scope);
+  if (mine && !mine.globalKey) {
+    db.update(def.table)
+      .set({ globalKey: key, userModified: true, version: mine.version + 1 } as never)
+      .where(eq(col(def, 'id'), mine.id))
+      .run();
+    report.adopted++;
+    return;
+  }
+  createReference(db, ctx, def.kind, input, { origin: 'seed', globalKey: key });
+  report.created++;
+}
+
+function applySuccessions(db: Db, collectionId: string, text: string | undefined, report: SeedReport): void {
+  if (text === undefined) return;
+  let records: Record<string, string>[];
+  try {
+    records = csvRecords(text);
+  } catch (e) {
+    report.problems.push(`${SUCCESSIONS_FILE}: ${(e as Error).message}`);
+    return;
+  }
+  records.forEach((rec, n) => {
+    const where = `${SUCCESSIONS_FILE} line ${n + 2}`;
+    const from = liveByKey(db, collectionId, 'road_name', rec.predecessor ?? '');
+    const to = liveByKey(db, collectionId, 'road_name', rec.successor ?? '');
+    const kind = rec.kind as (typeof SUCCESSION_KINDS)[number];
+    if (!from || !to) {
+      // A road you merged or deleted: nothing to link.
+      if (!rec.predecessor || !rec.successor) report.problems.push(`${where}: predecessor and successor are required`);
+      return;
+    }
+    if (!(SUCCESSION_KINDS as readonly string[]).includes(kind)) {
+      report.problems.push(`${where}: kind must be ${SUCCESSION_KINDS.join('/')}`);
+      return;
+    }
+    if (from.id === to.id) return;
+    const result = db
+      .insert(roadNameSuccessions)
+      .values({
+        collectionId,
+        predecessorId: from.id,
+        successorId: to.id,
+        kind,
+        year: rec.year ? Number(rec.year) : null,
+      })
+      .onConflictDoNothing()
+      .run();
+    report.successionsAdded += result.changes;
+  });
+}
+
+export function getSeedVersion(db: Db, collectionId: string): string | null {
+  const row = db
+    .select({ value: settings.value })
+    .from(settings)
+    .where(and(eq(settings.collectionId, collectionId), eq(settings.key, SEED_VERSION_SETTING)))
+    .get();
+  return typeof row?.value === 'string' ? row.value : null;
+}
+
+function setSeedVersion(db: Db, collectionId: string, version: string): void {
+  const updated = db
+    .update(settings)
+    .set({ value: version })
+    .where(and(eq(settings.collectionId, collectionId), eq(settings.key, SEED_VERSION_SETTING)))
+    .run();
+  if (updated.changes === 0) {
+    db.insert(settings).values({ collectionId, key: SEED_VERSION_SETTING, value: version }).run();
+  }
+}
+
+/** Applies the seed only if this collection hasn't seen this exact version yet. */
+export function applySeedIfChanged(db: Db, collectionId: string, seed: SeedSet): SeedReport | null {
+  return getSeedVersion(db, collectionId) === seed.version ? null : applySeed(db, collectionId, seed);
+}
+
+/** Validates a seed set by loading it into a scratch transaction that is rolled back. */
+export function checkSeed(db: Db, collectionId: string, seed: SeedSet): string[] {
+  let problems: string[] = [];
+  try {
+    db.transaction((tx) => {
+      problems = applySeed(tx as unknown as Db, collectionId, seed).problems;
+      throw new RollbackSignal();
+    });
+  } catch (e) {
+    if (!(e instanceof RollbackSignal)) throw e;
+  }
+  return problems;
+}
+
+class RollbackSignal extends Error {}

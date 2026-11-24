@@ -10,7 +10,6 @@ attachments
 *.sqlite*
 docs
 test-fixtures
-seed-data
 apps/web
 apps/desktop
 **/test

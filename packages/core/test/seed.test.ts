@@ -1,0 +1,157 @@
+import { manufacturers, roadNameSuccessions } from '@railtally/db/schema';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  applySeed,
+  applySeedIfChanged,
+  checkSeed,
+  createReference,
+  csvRecords,
+  deleteReference,
+  getSeedVersion,
+  listReference,
+  mergeReference,
+  parseCsv,
+  resolveReference,
+  type SeedSet,
+  updateReference,
+} from '../src/index.ts';
+import { closeAll, setup } from './helpers.ts';
+
+afterEach(closeAll);
+
+describe('parseCsv', () => {
+  it('handles quotes, embedded commas/quotes/newlines, CRLF and a BOM', () => {
+    const text = '﻿a,b,c\r\n1,"two, too","say ""hi"""\r\n"multi\nline",,x\r\n\r\n';
+    expect(parseCsv(text)).toEqual([
+      ['a', 'b', 'c'],
+      ['1', 'two, too', 'say "hi"'],
+      ['multi\nline', '', 'x'],
+    ]);
+  });
+
+  it('maps rows to the header and rejects rows with too many cells', () => {
+    expect(csvRecords('name,code\nBoxcar,XM\nHopper')).toEqual([
+      { name: 'Boxcar', code: 'XM' },
+      { name: 'Hopper', code: '' },
+    ]);
+    expect(() => csvRecords('a\n1,2')).toThrow(/line 2/);
+    expect(() => parseCsv('a,"open')).toThrow(/quoted/);
+  });
+});
+
+const SEED_V1: SeedSet = {
+  version: 'v1',
+  files: {
+    'scales.csv': 'global_key,name,aliases,ratio,gauge_mm\nscale:n,N,N scale,160,9\nscale:ho,HO,H0,87,16.5\n',
+    'manufacturers.csv':
+      'global_key,name,aliases,country\nmfr:atlas,Atlas,Atlas Model Railroad,US\nmfr:kato,Kato,Kato USA,JP\n',
+    'product_lines.csv':
+      'global_key,name,manufacturer\nline:atlas-master,Master,mfr:atlas\nline:atlas-trainman,Trainman,mfr:atlas\n',
+    'road_names.csv':
+      'global_key,name,reporting_mark,kind,active_from_year\nroad:bn,Burlington Northern,BN,class1,1970\nroad:bnsf,BNSF Railway,BNSF,class1,1996\n',
+    'road_name_successions.csv': 'predecessor,successor,year,kind\nroad:bn,road:bnsf,1996,merger\n',
+    'lists/car_type.csv': 'global_key,name,code,aar_code,jmri_type\ncar_type:boxcar,Boxcar,XM,XM,Boxcar\n',
+    'lists/axle_length.csv': 'global_key,name,scales,inches\naxle_length:n-0540,0.540 in,scale:n,0.54\n',
+  },
+};
+
+describe('applySeed', () => {
+  it('loads every list, resolves links by global key, and records the version', () => {
+    const { db, collectionId } = setup();
+    const report = applySeed(db, collectionId, SEED_V1);
+    expect(report.problems).toEqual([]);
+    expect(report).toMatchObject({ created: 10, successionsAdded: 1 });
+
+    const atlas = resolveReference(db, collectionId, 'manufacturer', 'Atlas Model Railroad');
+    expect(atlas).toMatchObject({ globalKey: 'mfr:atlas', origin: 'seed', country: 'US' });
+    const lines = listReference(db, collectionId, 'product_line', { manufacturerId: atlas?.id });
+    expect(lines.map((l) => l.name)).toEqual(['Master', 'Trainman']);
+    expect(listReference(db, collectionId, 'car_type')[0]).toMatchObject({
+      code: 'XM',
+      attributes: { aar_code: 'XM', jmri_type: 'Boxcar' },
+    });
+    const n = resolveReference(db, collectionId, 'scale', 'N');
+    expect(listReference(db, collectionId, 'axle_length')[0]).toMatchObject({
+      scaleIds: [n?.id],
+      attributes: { inches: 0.54 },
+    });
+    expect(db.select().from(roadNameSuccessions).all()).toHaveLength(1);
+    expect(getSeedVersion(db, collectionId)).toBe('v1');
+  });
+
+  it('does nothing when this version was already applied', () => {
+    const { db, collectionId } = setup();
+    applySeed(db, collectionId, SEED_V1);
+    expect(applySeedIfChanged(db, collectionId, SEED_V1)).toBeNull();
+  });
+
+  it('updates untouched seeded entries but never your edits, merges or deletions', () => {
+    const { db, ctx, collectionId } = setup();
+    applySeed(db, collectionId, SEED_V1);
+    const kato = resolveReference(db, collectionId, 'manufacturer', 'Kato');
+    const atlas = resolveReference(db, collectionId, 'manufacturer', 'Atlas');
+    const bn = resolveReference(db, collectionId, 'road_name', 'BN');
+    const ho = resolveReference(db, collectionId, 'scale', 'HO');
+    if (!kato || !atlas || !bn || !ho) throw new Error('seed missing');
+
+    updateReference(db, ctx, 'manufacturer', kato.id, { version: kato.version, aliases: ['My Kato'] }); // your edit
+    mergeReference(db, ctx, 'road_name', bn.id, resolveReference(db, collectionId, 'road_name', 'BNSF')?.id ?? '');
+    deleteReference(db, ctx, 'scale', ho.id);
+
+    const v2: SeedSet = {
+      version: 'v2',
+      files: {
+        ...SEED_V1.files,
+        'manufacturers.csv':
+          'global_key,name,aliases,country\nmfr:atlas,Atlas,Atlas Model Railroad|Atlas O,US\nmfr:kato,Kato,Kato USA|Sekisui Kinzoku,JP\n',
+      },
+    };
+    const report = applySeedIfChanged(db, collectionId, v2);
+    expect(report?.problems).toEqual([]);
+    // Kato (your alias edit) and BNSF (it absorbed BN in your merge) are both yours now.
+    expect(report).toMatchObject({ updated: 1, keptYourEdits: 2, created: 0 });
+    expect(resolveReference(db, collectionId, 'manufacturer', 'Atlas')?.aliases).toEqual([
+      'Atlas Model Railroad',
+      'Atlas O',
+    ]);
+    expect(resolveReference(db, collectionId, 'manufacturer', 'Kato')?.aliases).toEqual(['My Kato']);
+    expect(listReference(db, collectionId, 'scale').map((s) => s.name)).toEqual(['N']); // HO stays deleted
+    expect(listReference(db, collectionId, 'road_name').map((r) => r.name)).toEqual(['BNSF Railway']); // BN stays merged
+  });
+
+  it('adopts an entry you created before the seed instead of duplicating it', () => {
+    const { db, ctx, collectionId } = setup();
+    const mine = createReference(db, ctx, 'manufacturer', { name: 'KATO', notes: 'my notes' });
+    const report = applySeed(db, collectionId, SEED_V1);
+    expect(report.adopted).toBe(1);
+    const rows = db.select().from(manufacturers).all();
+    expect(rows).toHaveLength(2);
+    const adopted = rows.find((r) => r.id === mine.id);
+    expect(adopted).toMatchObject({ globalKey: 'mfr:kato', name: 'KATO', notes: 'my notes', userModified: true });
+  });
+
+  it('reports bad rows clearly and still loads the good ones', () => {
+    const { db, collectionId } = setup();
+    const report = applySeed(db, collectionId, {
+      version: 'bad',
+      files: {
+        'manufacturers.csv': 'global_key,name\nkato,Kato\nmfr:atlas,Atlas\nmfr:atlas,Atlas Again\n',
+        'product_lines.csv': 'global_key,name,manufacturer\nline:x,Master,mfr:nobody\n',
+        'lists/car_type.csv': 'global_key,name,aar_code\ncar_type:boxcar,Boxcar,boxcar\n',
+      },
+    });
+    expect(report.problems).toHaveLength(4);
+    expect(report.problems.join('\n')).toMatch(/manufacturers\.csv line 2: global_key "kato"/);
+    expect(report.problems.join('\n')).toMatch(/duplicate global_key mfr:atlas/);
+    expect(report.problems.join('\n')).toMatch(/unknown manufacturer mfr:nobody/);
+    expect(report.problems.join('\n')).toMatch(/car_type\.csv line 2/);
+    expect(listReference(db, collectionId, 'manufacturer').map((m) => m.name)).toEqual(['Atlas']);
+  });
+
+  it('can be dry-run: checkSeed reports problems and keeps nothing', () => {
+    const { db, collectionId } = setup();
+    expect(checkSeed(db, collectionId, SEED_V1)).toEqual([]);
+    expect(listReference(db, collectionId, 'manufacturer')).toHaveLength(0);
+    expect(getSeedVersion(db, collectionId)).toBeNull();
+  });
+});

@@ -142,7 +142,8 @@ function getLive(db: Db, collectionId: string, kind: ReferenceKind, id: string):
 
 /**
  * Finds the live entry a piece of text refers to: by normalized name first, then by any
- * alias, and finally by the name of an entry that was merged away (following the merge).
+ * alias, then (road names) by reporting mark, and finally by the name of an entry that
+ * was merged away (following the merge).
  * Used by the importer, the seed loader and smart dropdowns.
  */
 export function resolveReference(
@@ -165,6 +166,11 @@ export function resolveReference(
   if (byName) return byName;
   const byAlias = live.find((r) => r.aliases.some((a) => normalizeName(a) === norm));
   if (byAlias) return byAlias;
+  // Spreadsheets often name a road by its bare reporting mark ("ACFX").
+  if (kind === 'road_name') {
+    const byMark = live.find((r) => normalizeName(r.reportingMark as string | null) === norm);
+    if (byMark) return byMark;
+  }
   const merged = db
     .select()
     .from(common(def))

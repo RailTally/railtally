@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { serve } from '@hono/node-server';
+import type { SeedSet } from '@railtally/core';
 import { type Db, openDatabase, runMigrations } from '@railtally/db';
 import { createApp, type Health } from './app.ts';
 import { purgeExpiredSessions, userCount } from './auth/accounts.ts';
@@ -11,6 +12,7 @@ import { randomToken } from './auth/tokens.ts';
 import type { Config } from './config.ts';
 import { assertSafeDatabaseLocation } from './db-location.ts';
 import { consoleLogger, type Logger } from './logger.ts';
+import { loadSeedSet, seedAllCollections, seedCollection } from './seed.ts';
 
 export type { Logger } from './logger.ts';
 export { consoleLogger } from './logger.ts';
@@ -33,6 +35,8 @@ export interface StartOptions {
   log?: Logger;
   /** Tests only: substitute the identity provider. */
   oidc?: OidcProvider | null;
+  /** Seed data to load; defaults to the bundled seed-data folder. null = no seeding. */
+  seed?: SeedSet | null;
 }
 
 const SESSION_PURGE_INTERVAL = 6 * 60 * 60 * 1000;
@@ -61,6 +65,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
         ? createOidcProvider(config.auth.oidc, `${config.auth.publicUrl}/auth/oidc/callback`)
         : null;
 
+  const seed = options.seed !== undefined ? options.seed : loadSeedSet();
   const app = createApp({
     version: VERSION,
     health: () => health,
@@ -69,6 +74,9 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     setup,
     oidc,
     log,
+    onCollectionCreated: (openDb, collectionId) => {
+      if (seed) seedCollection(openDb, collectionId, seed, log);
+    },
   });
   const server = await new Promise<Server>((resolveListening, reject) => {
     const s = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, () =>
@@ -90,6 +98,15 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     purgeExpiredSessions(openDb);
     purgeTimer = setInterval(() => purgeExpiredSessions(openDb), SESSION_PURGE_INTERVAL);
     purgeTimer.unref();
+
+    // Bring existing collections up to the bundled seed version (never touches your edits).
+    if (seed) {
+      try {
+        seedAllCollections(db, seed, log);
+      } catch (err) {
+        log.error('Applying seed data failed; continuing without it', err);
+      }
+    }
 
     if (userCount(db) === 0) {
       setup.token = randomToken();

@@ -30,6 +30,8 @@ export interface AppDeps {
   /** Peer IP of the request. Defaults to the socket address (Node server). */
   remoteAddress?: (c: Context) => string | undefined;
   limiter?: FailureLimiter;
+  /** Called after first-run setup creates a collection (the server loads seed data here). */
+  onCollectionCreated?: (db: Db, collectionId: string) => void;
 }
 
 const CORE_ERROR_STATUS = {
@@ -88,6 +90,7 @@ export function createApp(deps: AppDeps) {
     oidc: deps.oidc ?? null,
     log: deps.log ?? consoleLogger,
     limiter: deps.limiter,
+    onCollectionCreated: deps.onCollectionCreated,
   });
   app.use('*', auth.identify);
   app.route('/', auth.routes);

@@ -345,3 +345,16 @@ describe('merging', () => {
     expect(errorCode(() => mergeReference(db, ctx, 'manufacturer', atlas.id, 'nope'))).toBe('not_found');
   });
 });
+
+describe('road name lookup', () => {
+  it('also matches a bare reporting mark', () => {
+    const { db, ctx } = setup();
+    const furx = createReference(db, ctx, 'road_name', {
+      name: 'First Union Rail',
+      kind: 'private_owner',
+      reportingMark: 'FURX',
+    });
+    expect(resolveReference(db, ctx.collectionId, 'road_name', 'furx')?.id).toBe(furx.id);
+    expect(resolveReference(db, ctx.collectionId, 'manufacturer', 'FURX')).toBeNull();
+  });
+});

@@ -114,3 +114,52 @@ describe('setup window at startup', () => {
     expect(closed.setupToken()).toMatch(/^[A-Za-z0-9_-]{43}$/);
   });
 });
+
+describe('seed data', () => {
+  const seedV1 = {
+    version: 'test-v1',
+    files: { 'manufacturers.csv': 'global_key,name,aliases\nmfr:kato,Kato,Kato USA\nmfr:atlas,Atlas,\n' },
+  };
+  const seedV2 = {
+    version: 'test-v2',
+    files: { 'manufacturers.csv': 'global_key,name,aliases\nmfr:kato,Kato,Kato USA|Sekisui\nmfr:atlas,Atlas,\n' },
+  };
+
+  it('loads into the first collection at setup, and newer seeds apply at startup', async () => {
+    const config = tempConfig();
+    const first = await startServer(config, { log: silentLogger, seed: seedV1 });
+    let firstOpen = true;
+    cleanups.push(() => (firstOpen ? first.close() : undefined));
+
+    const setupRes = await fetch(`${first.url}/api/setup`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        method: 'local',
+        username: 'admin',
+        password: 'a long enough password',
+        collectionName: 'Trains',
+        baseCurrency: 'USD',
+      }),
+    });
+    expect(setupRes.status).toBe(201);
+    const { collection } = await body(setupRes);
+    const cookie =
+      setupRes.headers
+        .getSetCookie()
+        .map((line) => line.split(';')[0] ?? '')
+        .find((pair) => pair.startsWith('railtally_session=') && pair.length > 'railtally_session='.length) ?? '';
+    const list = async (url: string) =>
+      (await body(fetch(`${url}/api/collections/${collection.id}/reference/manufacturer`, { headers: { cookie } })))
+        .items as { name: string; aliases: string[] }[];
+
+    expect((await list(first.url)).map((m) => m.name)).toEqual(['Atlas', 'Kato']);
+    await first.close();
+    firstOpen = false;
+
+    const second = await startServer(config, { log: silentLogger, seed: seedV2 });
+    cleanups.push(() => second.close());
+    const kato = (await list(second.url)).find((m) => m.name === 'Kato');
+    expect(kato?.aliases).toEqual(['Kato USA', 'Sekisui']);
+  });
+});

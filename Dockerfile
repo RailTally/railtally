@@ -53,6 +53,8 @@ COPY packages/db/src packages/db/src
 COPY packages/db/migrations packages/db/migrations
 COPY apps/server/package.json apps/server/
 COPY apps/server/src apps/server/src
+# Reference lists loaded into every collection (scales, manufacturers, road names…).
+COPY seed-data seed-data
 
 # Run as the unprivileged `node` user that the official image provides.
 RUN mkdir -p /data && chown node:node /data
