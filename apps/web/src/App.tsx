@@ -5,6 +5,8 @@ import { lastCollection, useAuthStatus, useCollections } from './lib/auth.ts';
 import { ItemDetailPage } from './pages/ItemDetailPage.tsx';
 import { ItemFormPage } from './pages/ItemFormPage.tsx';
 import { ItemsPage } from './pages/ItemsPage.tsx';
+import { ListsPage } from './pages/ListsPage.tsx';
+import { LocationsPage } from './pages/LocationsPage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
 import { NotFoundPage } from './pages/NotFoundPage.tsx';
 import { PlaceholderPage } from './pages/PlaceholderPage.tsx';
@@ -29,8 +31,8 @@ export function App() {
           <Route path="items/:itemId" element={<ItemDetailPage />} />
           <Route path="items/:itemId/edit" element={<ItemFormPage />} />
           <Route path="track" element={<TrackPage />} />
-          <Route path="lists" element={<PlaceholderPage title="Lists" />} />
-          <Route path="locations" element={<PlaceholderPage title="Locations" />} />
+          <Route path="lists" element={<ListsPage />} />
+          <Route path="locations" element={<LocationsPage />} />
           <Route path="settings" element={<PlaceholderPage title="Settings" />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
