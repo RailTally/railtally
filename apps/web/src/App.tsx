@@ -9,7 +9,7 @@ import { ListsPage } from './pages/ListsPage.tsx';
 import { LocationsPage } from './pages/LocationsPage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
 import { NotFoundPage } from './pages/NotFoundPage.tsx';
-import { PlaceholderPage } from './pages/PlaceholderPage.tsx';
+import { SettingsPage } from './pages/SettingsPage.tsx';
 import { TrackPage } from './pages/TrackPage.tsx';
 
 export function App() {
@@ -33,7 +33,7 @@ export function App() {
           <Route path="track" element={<TrackPage />} />
           <Route path="lists" element={<ListsPage />} />
           <Route path="locations" element={<LocationsPage />} />
-          <Route path="settings" element={<PlaceholderPage title="Settings" />} />
+          <Route path="settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
