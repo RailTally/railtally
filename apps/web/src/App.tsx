@@ -1,0 +1,52 @@
+import { Center, Loader } from '@mantine/core';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { Shell } from './components/Shell.tsx';
+import { lastCollection, useAuthStatus, useCollections } from './lib/auth.ts';
+import { LoginPage } from './pages/LoginPage.tsx';
+import { NotFoundPage } from './pages/NotFoundPage.tsx';
+import { PlaceholderPage } from './pages/PlaceholderPage.tsx';
+
+export function App() {
+  const status = useAuthStatus();
+  if (status.isPending) return <FullScreenLoader />;
+  if (status.data?.setupRequired) {
+    window.location.replace('/setup');
+    return <FullScreenLoader />;
+  }
+  if (!status.data?.user) return <LoginPage status={status.data ?? null} error={status.error} />;
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/c/:collectionId" element={<Shell user={status.data.user} />}>
+          <Route index element={<Navigate to="items" replace />} />
+          <Route path="items" element={<PlaceholderPage title="Items" />} />
+          <Route path="track" element={<PlaceholderPage title="Track" />} />
+          <Route path="lists" element={<PlaceholderPage title="Lists" />} />
+          <Route path="locations" element={<PlaceholderPage title="Locations" />} />
+          <Route path="settings" element={<PlaceholderPage title="Settings" />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}
+
+/** `/` opens the collection used last on this browser, or the first one. */
+function Home() {
+  const collections = useCollections(true);
+  if (collections.isPending) return <FullScreenLoader />;
+  const list = collections.data ?? [];
+  const pick = list.find((c) => c.id === lastCollection()) ?? list[0];
+  if (!pick) return <NotFoundPage message="You're not a member of any collection yet." />;
+  return <Navigate to={`/c/${pick.id}/items`} replace />;
+}
+
+export function FullScreenLoader() {
+  return (
+    <Center h="100vh">
+      <Loader />
+    </Center>
+  );
+}

@@ -26,6 +26,8 @@ export function tempConfig(overrides: Partial<Config> = {}): Config {
     port: 0, // any free port
     allowUnsafeDbLocation: false,
     setupWindowMinutes: 30,
+    // No web app in server tests, whether or not apps/web has been built locally.
+    webDir: join(dataDir, 'no-web-app'),
     auth: DEFAULT_AUTH,
     ...overrides,
   };

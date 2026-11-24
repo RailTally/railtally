@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { isCoreError } from '@railtally/core';
 import type { Db } from '@railtally/db';
@@ -18,6 +20,7 @@ import { productRoutes } from './routes/products.ts';
 import { referenceRoutes } from './routes/reference.ts';
 import { trackRoutes } from './routes/track.ts';
 import { SETUP_PAGE } from './setup-page.ts';
+import { serveWebApp } from './web.ts';
 
 export type Health =
   | { status: 'starting' }
@@ -37,6 +40,8 @@ export interface AppDeps {
   limiter?: FailureLimiter;
   /** Called after first-run setup creates a collection (the server loads seed data here). */
   onCollectionCreated?: (db: Db, collectionId: string) => void;
+  /** Built web app to serve at `/`. Omitted or missing folder = API-only (as in most tests). */
+  webDir?: string;
 }
 
 const CORE_ERROR_STATUS = {
@@ -107,18 +112,24 @@ export function createApp(deps: AppDeps) {
   app.route('/', trackRoutes(deps.getDb ?? (() => null)));
   app.route('/', orderRoutes(deps.getDb ?? (() => null)));
 
-  // Placeholders until the web app exists (roadmap 1.16).
-  app.get('/', (c) => {
-    const db = deps.getDb?.();
-    if (db && userCount(db) === 0) return c.redirect('/setup', 302);
-    return c.json({
-      name: 'RailTally',
-      version,
-      user: c.get('user'),
-      note: 'The web app is not built yet; use the API.',
-    });
-  });
   app.get('/setup', (c) => c.html(SETUP_PAGE));
+
+  // A fresh install goes to first-run setup instead of the app.
+  const setupFirst = (c: Context<AuthEnv>) => {
+    const db = deps.getDb?.();
+    return db && userCount(db) === 0 ? c.redirect('/setup', 302) : undefined;
+  };
+  if (deps.webDir && existsSync(join(deps.webDir, 'index.html'))) {
+    serveWebApp(app, deps.webDir, setupFirst);
+  } else {
+    // API-only (running from source without `npm run build`, and most tests).
+    app.get(
+      '/',
+      (c) =>
+        setupFirst(c) ??
+        c.json({ name: 'RailTally', version, user: c.get('user'), note: 'Web app not built: run npm run build.' }),
+    );
+  }
 
   // Everything under /api registered AFTER this line requires a logged-in user.
   // Public API routes must be registered above it.

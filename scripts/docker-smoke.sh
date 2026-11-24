@@ -51,6 +51,10 @@ code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$base/api/auth/login" -H
   -d '{"username":"admin","password":"smoke test password"}')"
 [ "$code" = "200" ] && echo "ok: login" || { echo "FAIL: login returned $code"; exit 1; }
 
+curl -fsS "$base/c/anything/items" | grep -q 'id="root"' && echo "ok: web app served (deep link)"
+asset="$(curl -fsS "$base/" | sed -nE 's/.*src="(\/assets\/[^"]+\.js)".*/\1/p' | head -n1)"
+[ -n "$asset" ] && curl -fsS -o /dev/null "$base$asset" && echo "ok: web app assets" || { echo "FAIL: web assets"; exit 1; }
+
 docker restart "$name" >/dev/null
 wait_healthy
 curl -fsS "$base/api/auth/status" | grep -q '"setupRequired":false' && echo "ok: data survived a restart"

@@ -17,14 +17,30 @@ COPY apps/server/package.json apps/server/
 COPY packages/db/package.json packages/db/
 COPY packages/shared/package.json packages/shared/
 COPY packages/core/package.json packages/core/
-# Every workspace with a package.json must be listed here, or `npm ci` fails on the lockfile.
+COPY apps/web/package.json apps/web/
+# Every workspace with a package.json must be listed here (and in the web stage), or `npm ci`
+# fails on the lockfile.
 
 # --omit=dev: the root only has dev tools (TypeScript, Vitest, Biome, drizzle-kit).
 # --ignore-scripts: nothing in production needs an install script, and the SQLite
 # driver ships prebuilt binaries (incl. Alpine/musl), so no compiler is involved.
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 
-# --- Stage 2: runtime ---------------------------------------------------------
+# --- Stage 2: build the web app (needs dev tools; only its static output ships) -
+FROM ${NODE_IMAGE} AS web
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY apps/server/package.json apps/server/
+COPY packages/db/package.json packages/db/
+COPY packages/shared/package.json packages/shared/
+COPY packages/core/package.json packages/core/
+COPY apps/web/package.json apps/web/
+RUN npm ci --ignore-scripts
+COPY packages/shared packages/shared
+COPY apps/web apps/web
+RUN npm run build -w @railtally/web
+
+# --- Stage 3: runtime ---------------------------------------------------------
 FROM ${NODE_IMAGE}
 ARG VERSION=dev
 ARG REVISION=unknown
@@ -53,6 +69,7 @@ COPY packages/db/src packages/db/src
 COPY packages/db/migrations packages/db/migrations
 COPY apps/server/package.json apps/server/
 COPY apps/server/src apps/server/src
+COPY --from=web /app/apps/web/dist apps/web/dist
 # Reference lists loaded into every collection (scales, manufacturers, road names…).
 COPY seed-data seed-data
 

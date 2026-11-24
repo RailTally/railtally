@@ -16,6 +16,7 @@ npm start -w @railtally/server        # or: node apps/server/src/main.ts
 | `RAILTALLY_PORT`                     | `8080`           |                                                                                                                                                                              |
 | `RAILTALLY_ALLOW_UNSAFE_DB_LOCATION` | `0`              | `1` skips the storage safety check. Only if you're sure.                                                                                                                     |
 | `RAILTALLY_SETUP_WINDOW_MINUTES`     | `30`             | Minutes after a start with no users during which setup needs no token. `0` = always require the log token.                                                                   |
+| `RAILTALLY_WEB_DIR`                  | `apps/web/dist`  | Folder with the built web app (`npm run build`). If it has no `index.html`, the server runs API-only.                                                                        |
 
 ## Startup
 

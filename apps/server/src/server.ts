@@ -13,6 +13,7 @@ import type { Config } from './config.ts';
 import { assertSafeDatabaseLocation } from './db-location.ts';
 import { consoleLogger, type Logger } from './logger.ts';
 import { loadSeedSet, seedAllCollections, seedCollection } from './seed.ts';
+import { DEFAULT_WEB_DIR } from './web.ts';
 
 export type { Logger } from './logger.ts';
 export { consoleLogger } from './logger.ts';
@@ -74,6 +75,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     setup,
     oidc,
     log,
+    webDir: config.webDir ?? DEFAULT_WEB_DIR,
     onCollectionCreated: (openDb, collectionId) => {
       if (seed) seedCollection(openDb, collectionId, seed, log);
     },

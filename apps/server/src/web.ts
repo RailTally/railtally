@@ -1,0 +1,92 @@
+// Serves the built web app (apps/web/dist) from the same process as the API.
+//
+//  - Files under /assets/ have content hashes in their names, so they're cached for a year.
+//  - Any other GET that isn't an API/auth/health path gets index.html, so deep links like
+//    /c/<id>/items/<id> work after a reload (the web app's router takes over).
+//  - If the folder doesn't exist (tests, or running from source without a build), nothing is
+//    served and the server behaves as an API-only server.
+
+import { readFile, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { Context, Hono, MiddlewareHandler } from 'hono';
+
+export const DEFAULT_WEB_DIR = fileURLToPath(new URL('../../web/dist/', import.meta.url));
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+  '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json',
+  '.map': 'application/json',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+/** Paths the web app must never shadow. */
+const SERVER_PREFIXES = ['/api/', '/auth/', '/healthz', '/setup'];
+
+async function isFile(p: string): Promise<boolean> {
+  try {
+    return (await stat(p)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+export async function webAppAvailable(dir: string): Promise<boolean> {
+  return isFile(path.join(dir, 'index.html'));
+}
+
+/**
+ * Registers static file serving + the SPA fallback. `beforeIndex` runs before index.html is
+ * served for a page request (used to send a fresh install to /setup).
+ */
+export function serveWebApp<E extends { Variables: object }>(
+  app: Hono<E>,
+  dir: string,
+  beforeIndex?: (c: Context<E>) => Response | undefined,
+): void {
+  const root = path.resolve(dir);
+
+  const handler: MiddlewareHandler<E> = async (c, next) => {
+    if (c.req.method !== 'GET' && c.req.method !== 'HEAD') return next();
+    const url = new URL(c.req.url);
+    if (SERVER_PREFIXES.some((p) => url.pathname === p.replace(/\/$/, '') || url.pathname.startsWith(p))) {
+      return next();
+    }
+
+    let pathname: string;
+    try {
+      pathname = decodeURIComponent(url.pathname);
+    } catch {
+      return next();
+    }
+    const candidate = path.resolve(root, `.${pathname}`);
+    const inside = candidate === root || candidate.startsWith(root + path.sep);
+    if (inside && pathname !== '/' && (await isFile(candidate))) {
+      const type = TYPES[path.extname(candidate).toLowerCase()] ?? 'application/octet-stream';
+      const immutable = pathname.startsWith('/assets/');
+      return new Response(c.req.method === 'HEAD' ? null : await readFile(candidate), {
+        headers: {
+          'content-type': type,
+          'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+        },
+      });
+    }
+    // A missing asset is a real 404, not the app shell.
+    if (pathname.startsWith('/assets/') || path.extname(pathname) !== '') return next();
+
+    const early = beforeIndex?.(c);
+    if (early) return early;
+    return new Response(await readFile(path.join(root, 'index.html')), {
+      headers: { 'content-type': TYPES['.html'] as string, 'cache-control': 'no-cache' },
+    });
+  };
+  app.use('*', handler);
+}

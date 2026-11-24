@@ -10,7 +10,8 @@ attachments
 *.sqlite*
 docs
 test-fixtures
-apps/web
+apps/web/dist
+apps/web/node_modules
 apps/desktop
 **/test
 **/*.test.ts

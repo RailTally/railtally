@@ -58,6 +58,8 @@ const EnvSchema = z.object({
   RAILTALLY_OIDC_TOKEN_AUTH: z.enum(['client_secret_basic', 'client_secret_post']).default('client_secret_basic'),
   /** Button label on the login page. */
   RAILTALLY_OIDC_NAME: z.string().min(1).default('Single sign-on'),
+  /** Built web app folder. Defaults to apps/web/dist next to the server code. */
+  RAILTALLY_WEB_DIR: z.string().min(1).optional(),
 });
 
 export interface TrustedHeaderConfig {
@@ -94,6 +96,8 @@ export interface Config {
   port: number;
   allowUnsafeDbLocation: boolean;
   setupWindowMinutes: number;
+  /** Folder with the built web app; null = use the default location. */
+  webDir: string | null;
   auth: AuthConfig;
 }
 
@@ -124,6 +128,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: e.RAILTALLY_PORT,
     allowUnsafeDbLocation: e.RAILTALLY_ALLOW_UNSAFE_DB_LOCATION,
     setupWindowMinutes: e.RAILTALLY_SETUP_WINDOW_MINUTES,
+    webDir: e.RAILTALLY_WEB_DIR ? resolve(e.RAILTALLY_WEB_DIR) : null,
     auth: loadAuthConfig(e),
   };
 }
