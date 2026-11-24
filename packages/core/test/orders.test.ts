@@ -10,11 +10,13 @@ import {
   createProduct,
   createReference,
   deleteOrder,
+  getItemPurchase,
   getOrder,
   listOrders,
   recordTrackMovement,
   removePayment,
   restoreOrder,
+  setItemPrice,
   updateOrder,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
@@ -242,6 +244,53 @@ describe('track movements and order lines', () => {
     const view = recordTrackMovement(db, ctx, lot.id, { ...move, orderLineId: order.lines[0]?.id });
     expect(view.movements[0]?.orderLineId).toBe(order.lines[0]?.id);
     expect(errorCode(() => recordTrackMovement(db, ctx, lot.id, { ...move, orderLineId: 'nope' }))).toBe(
+      'validation_failed',
+    );
+  });
+});
+
+describe('price paid, set from the item', () => {
+  it('creates a one-item purchase when there is none, edits it, and removes it', () => {
+    const { db, ctx, collectionId, a } = world();
+    expect(getItemPurchase(db, collectionId, a.id)).toBeNull();
+    const created = setItemPrice(db, ctx, a.id, { amountMinor: 4500, currency: 'USD' });
+    expect(created).toMatchObject({ lineTotalMinor: 4500, otherLines: 0 });
+    expect(getOrder(db, collectionId, created?.orderId ?? '')).toMatchObject({ totalMinor: 4500, warnings: [] });
+    expect(setItemPrice(db, ctx, a.id, { amountMinor: 3995, currency: 'USD' })?.lineTotalMinor).toBe(3995);
+    expect(getOrder(db, collectionId, created?.orderId ?? '').totalMinor).toBe(3995);
+    expect(setItemPrice(db, ctx, a.id, null)).toBeNull();
+    expect(listOrders(db, collectionId)).toEqual([]);
+  });
+
+  it('keeps an imported opening-balance order consistent, and leaves other lines alone', () => {
+    const { db, ctx, collectionId, a, b } = world();
+    const order = createOrder(db, ctx, {
+      orderedOn: '2026-11-24',
+      currency: 'USD',
+      subtotalMinor: 30000,
+      totalMinor: 30000,
+      lines: [
+        { kind: 'item', itemId: a.id, unitPriceMinor: 18301 },
+        { kind: 'item', itemId: b.id, unitPriceMinor: 11699 },
+      ],
+    });
+    setItemPrice(db, ctx, a.id, { amountMinor: 18000, currency: 'USD' });
+    const after = getOrder(db, collectionId, order.id);
+    expect(after).toMatchObject({ subtotalMinor: 29699, totalMinor: 29699, warnings: [] });
+    expect(after.lines.map((l) => l.lineTotalMinor)).toEqual([18000, 11699]);
+    expect(errorCode(() => setItemPrice(db, ctx, a.id, { amountMinor: 1, currency: 'EUR' }))).toBe('validation_failed');
+    // Removing one item's price drops its line but keeps the order for the other.
+    setItemPrice(db, ctx, a.id, null);
+    expect(getOrder(db, collectionId, order.id)).toMatchObject({
+      totalMinor: 11699,
+      lines: [expect.objectContaining({ itemId: b.id })],
+    });
+  });
+
+  it('refuses items that came in a pack', () => {
+    const { db, ctx } = world();
+    const { children } = createPack(db, ctx, { name: 'Lot', children: [{ category: 'rolling_stock' }] });
+    expect(errorCode(() => setItemPrice(db, ctx, children[0]?.id ?? '', { amountMinor: 1, currency: 'USD' }))).toBe(
       'validation_failed',
     );
   });

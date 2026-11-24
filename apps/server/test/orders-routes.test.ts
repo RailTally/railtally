@@ -32,4 +32,14 @@ describe('order routes', () => {
     expect((await send('POST', `/orders/${order.id}/restore`)).status).toBe(200);
     expect((await body(send('GET', '/orders?direction=purchase'))).items).toHaveLength(1);
   });
+
+  it("reads and sets an item's price paid", async () => {
+    const { send } = await ownerApp();
+    const item = await body(send('POST', '/items', { category: 'structure', name: 'Station' }));
+    expect((await body(send('GET', `/items/${item.id}/purchase`))).purchase).toBeNull();
+    const set = await body(send('PUT', `/items/${item.id}/price`, { amountMinor: 4599, currency: 'USD' }));
+    expect(set.purchase).toMatchObject({ lineTotalMinor: 4599, currency: 'USD' });
+    expect((await body(send('GET', `/items/${item.id}/cost`))).totalMinor).toBe(4599);
+    expect((await body(send('PUT', `/items/${item.id}/price`, null))).purchase).toBeNull();
+  });
 });

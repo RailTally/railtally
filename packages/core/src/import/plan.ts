@@ -37,6 +37,7 @@ export interface PlannedRow {
   /** The existing product line with that name under this manufacturer, if there is one. */
   productLineId: string | null;
   catalogNumber: string | null;
+  scaleId: string | null;
   productName: string;
   /** Key shared by rows that are the same product (same maker + catalog number). */
   productKey: string;
@@ -241,6 +242,17 @@ export function planImport(
       productLine = split.line;
       catalog = split.number;
     }
+    // Scale: the row's Scale column, else the import's default. New scales need a ratio and
+    // gauge, so an unknown scale name is left empty with a warning instead of being added.
+    let scaleId = mapping.defaults.scaleId ?? null;
+    const scaleText = asText(cell('scale'));
+    if (scaleText) {
+      const mapped = valuesOf('scale')?.[scaleText];
+      const found =
+        mapped && mapped !== 'new' ? { id: mapped } : resolveReference(db, collectionId, 'scale', scaleText);
+      if (found) scaleId = found.id;
+      else warnings.push(`Scale "${scaleText}" isn't in your scales list; add it under Lists → Scales first.`);
+    }
     const carTypeText = asText(cell('carType'));
     const carType =
       carTypeText && category === 'rolling_stock'
@@ -368,6 +380,7 @@ export function planImport(
           ? (resolveReference(db, collectionId, 'product_line', productLine, manufacturer.id)?.id ?? null)
           : null,
       catalogNumber: catalog,
+      scaleId,
       productName: productName || 'Unnamed',
       productKey,
       existingProductId,

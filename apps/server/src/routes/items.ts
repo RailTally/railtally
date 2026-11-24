@@ -8,6 +8,8 @@
 //   POST   /api/collections/:collectionId/items/:id/restore
 //   POST   /api/collections/:collectionId/items/:id/status { to, version, effectiveOn?, reason?, cascade? }
 //   GET    /api/collections/:collectionId/items/:id/events
+//   GET    /api/collections/:collectionId/items/:id/purchase -> the item's order line (price paid), or null
+//   PUT    /api/collections/:collectionId/items/:id/price    { amountMinor, currency } | null
 //   GET    /api/collections/:collectionId/items/:id/cost     -> { currency, totalMinor | null, estimated, parts, unknownBecause }
 //   POST   /api/collections/:collectionId/items/packs       { ...pack fields, children? } -> { pack, children } (201)
 //   GET    /api/collections/:collectionId/items/:id/pack    -> { pack, children }
@@ -25,6 +27,7 @@ import {
   createPack,
   deleteItem,
   getItem,
+  getItemPurchase,
   getPack,
   itemCost,
   listItemEvents,
@@ -34,6 +37,7 @@ import {
   removeModification,
   restoreItem,
   setCostWeights,
+  setItemPrice,
   updateItem,
   updateModification,
 } from '@railtally/core';
@@ -96,6 +100,12 @@ export function itemRoutes(getDb: () => Db | null) {
   routes.post(`${BASE}/:id/restore`, write, (c) => c.json(restoreItem(c.get('db'), ctx(c), c.req.param('id'))));
   routes.post(`${BASE}/:id/status`, write, async (c) =>
     c.json(changeItemStatus(c.get('db'), ctx(c), c.req.param('id'), await body(c))),
+  );
+  routes.get(`${BASE}/:id/purchase`, read, (c) =>
+    c.json({ purchase: getItemPurchase(c.get('db'), c.get('collection').id, c.req.param('id')) }),
+  );
+  routes.put(`${BASE}/:id/price`, write, async (c) =>
+    c.json({ purchase: setItemPrice(c.get('db'), ctx(c), c.req.param('id'), await body(c)) }),
   );
   routes.get(`${BASE}/:id/cost`, read, (c) => c.json(itemCost(c.get('db'), c.get('collection').id, c.req.param('id'))));
   routes.get(`${BASE}/:id/events`, read, (c) =>

@@ -161,6 +161,17 @@ describe('importing the sample workbook', () => {
     expect(listProducts(db, collectionId).filter((p) => p.productLineId === master.id).length).toBeGreaterThan(5);
   });
 
+  it('gives every row the chosen scale when the sheet has no Scale column', () => {
+    const { db, ctx, collectionId } = setup();
+    const n = createReference(db, ctx, 'scale', { name: 'N', ratio: 160, gaugeMm: 9 });
+    applyImport(db, ctx, {
+      sheet: sheet('Locomotives'),
+      mapping: { ...LOCOS, defaults: { ...LOCOS.defaults, scaleId: n.id } },
+      sourceKind: 'xlsx',
+    });
+    expect(listProducts(db, collectionId).every((p) => p.scaleId === n.id)).toBe(true);
+  });
+
   it('imports preorders with ETA, seller, order number and deposits', () => {
     const { db, ctx, collectionId } = setup();
     applyImport(db, ctx, { sheet: sheet('Locomotives'), mapping: LOCO_PREORDERS, sourceKind: 'xlsx' });

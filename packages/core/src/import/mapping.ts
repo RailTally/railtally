@@ -17,6 +17,8 @@ export const ImportMapping = z.strictObject({
   defaults: z.strictObject({
     category: z.enum(CATEGORIES),
     status: z.enum(ENUM_VALUES.status),
+    /** Scale for rows without a Scale column (most sheets: everything is one scale). */
+    scaleId: z.string().min(1).max(100).nullable().optional(),
   }),
   columns: z.record(
     column,

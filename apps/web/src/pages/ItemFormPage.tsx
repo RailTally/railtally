@@ -32,8 +32,17 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ConditionSelect, type FuzzyDate, FuzzyDateInput, type Money, MoneyInput } from '../components/inputs.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
-import { DETAILS_FOR_CATEGORY, type ItemView, LABELS, options, type ProductView, ROAD_EDITABLE } from '../lib/items.ts';
+import {
+  DETAILS_FOR_CATEGORY,
+  type ItemPurchase,
+  type ItemView,
+  LABELS,
+  options,
+  type ProductView,
+  ROAD_EDITABLE,
+} from '../lib/items.ts';
 import { categoryOptions, STATUS_LABELS } from '../lib/labels.ts';
+import { formatMoney } from '../lib/money.ts';
 import { type Category, type Status, useReferenceList, useSettings } from '../lib/queries.ts';
 
 interface ProductFields {
@@ -152,14 +161,23 @@ export function ItemFormPage() {
     enabled: Boolean(item.data?.productId),
   });
 
-  const ready = settings.data && (!editing || (item.data && (!item.data.productId || product.data)));
+  const purchase = useQuery({
+    queryKey: [collectionId, 'item', itemId, 'purchase'],
+    queryFn: async () =>
+      (await api<{ purchase: ItemPurchase | null }>(inCollection(collectionId, `/items/${itemId}/purchase`))).purchase,
+    enabled: editing,
+  });
+
+  const ready =
+    settings.data && (!editing || (item.data && purchase.isSuccess && (!item.data.productId || product.data)));
   if (item.isError) return <Text c="red">{item.error.message}</Text>;
   if (!ready) return <Loader />;
   return (
     <ItemForm
-      key={`${itemId ?? 'new'}-${item.data?.version ?? 0}`}
+      key={`${itemId ?? 'new'}-${item.data?.version ?? 0}-${purchase.data?.lineTotalMinor ?? ''}`}
       collectionId={collectionId}
       item={item.data ?? null}
+      purchase={purchase.data ?? null}
       product={product.data ?? null}
       currency={settings.data.collection.baseCurrency}
       conditionScale={settings.data.settings['display.condition_scale']}
@@ -174,6 +192,7 @@ export function ItemFormPage() {
 function ItemForm(props: {
   collectionId: string;
   item: ItemView | null;
+  purchase: ItemPurchase | null;
   product: ProductView | null;
   currency: string;
   conditionScale: 'plain' | 'collector';
@@ -196,6 +215,18 @@ function ItemForm(props: {
   const [f, setF] = useState(initialI);
   const [d, setD] = useState(initialD);
   const [linked, setLinked] = useState<ProductView | null>(product);
+  const purchase = props.purchase;
+  const priceCurrency = purchase?.currency ?? currency;
+  const initialPrice: Money | null = purchase
+    ? { amountMinor: purchase.lineTotalMinor, currency: purchase.currency }
+    : null;
+  const [price, setPrice] = useState<Money | null>(initialPrice);
+  const priceChanged = !same(price?.amountMinor ?? null, initialPrice?.amountMinor ?? null);
+  const inPack = Boolean(item?.partOfItemId);
+  const savePrice = async (id: string) => {
+    if (f.costStatus !== 'paid' || !priceChanged || inPack) return;
+    await api(inCollection(collectionId, `/items/${id}/price`), { method: 'PUT', body: price });
+  };
   const itemsPath = `/c/${collectionId}/items`;
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -323,6 +354,7 @@ function ItemForm(props: {
             ...detailBody(false),
           },
         });
+        await savePrice(created.id);
         await queryClient.invalidateQueries({ queryKey: [collectionId, 'items'] });
         notifications.show({ message: 'Item added' });
         navigate(`${itemsPath}/${created.id}`);
@@ -359,6 +391,7 @@ function ItemForm(props: {
           })
         ).product.id;
       }
+      await savePrice(item.id);
       const changedItem = itemBody((k) => !same(f[k], initialI[k]));
       if (!product && !hasProductInfo && !same(p.productName, initialP.productName)) {
         changedItem.name = blankToNull(p.productName);
@@ -560,15 +593,35 @@ function ItemForm(props: {
             allowDeselect={false}
           />
           <Select
-            label="Cost"
+            label="Price is"
             data={options(LABELS.costStatus)}
             value={f.costStatus}
             onChange={(v) => v && setIf('costStatus', v)}
             allowDeselect={false}
           />
+          {f.costStatus === 'paid' && (
+            <MoneyInput
+              label="Price paid"
+              currency={priceCurrency}
+              value={price}
+              onChange={setPrice}
+              disabled={inPack}
+              description={
+                inPack
+                  ? 'This item came in a pack: its share of the pack price is worked out from the pack.'
+                  : purchase
+                    ? `On ${purchase.orderNumber ? `order ${purchase.orderNumber}` : `the order of ${purchase.orderedOn}`}${
+                        purchase.extrasMinor
+                          ? `, plus ${formatMoney(purchase.extrasMinor, purchase.currency)} shipping/tax from that order`
+                          : ''
+                      }.`
+                    : 'Saved as a purchase for this item (orders get their own screen later).'
+              }
+            />
+          )}
           {f.costStatus === 'estimated' && (
             <MoneyInput
-              label="Estimated cost"
+              label="Estimated price"
               currency={currency}
               value={f.estimatedCost}
               onChange={(v) => setIf('estimatedCost', v)}

@@ -128,6 +128,7 @@ export function applyImport(db: Db, ctx: Context, input: ApplyInput): { batch: B
           manufacturerId,
           productLineId,
           catalogNumber: r.catalogNumber,
+          scaleId: r.scaleId,
           carTypeId,
           factoryRoadNameId: roadNameId,
           factoryRoadNumber: r.roadNumber,

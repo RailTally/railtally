@@ -31,7 +31,7 @@ import { Link, useParams } from 'react-router';
 import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
 import { categoryOptions } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
-import { type Category, useReferenceList } from '../lib/queries.ts';
+import { type Category, useReferenceList, useSettings } from '../lib/queries.ts';
 
 interface UploadedFile {
   fileId: string;
@@ -43,7 +43,7 @@ interface Mapping {
   headerRow: number;
   firstColumn: string;
   lastColumn: string;
-  defaults: { category: Category; status: 'owned' | 'preordered' | 'wishlist' | 'draft' };
+  defaults: { category: Category; status: 'owned' | 'preordered' | 'wishlist' | 'draft'; scaleId?: string | null };
   columns: Record<string, { field: ImportField; values?: Record<string, string | null> }>;
   splitProductLine: boolean;
   saveAs?: string | null;
@@ -130,6 +130,8 @@ export function ImportPage() {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Batch | null>(null);
+  const settings = useSettings(collectionId);
+  const scales = useReferenceList(collectionId, 'scale');
   const [confirmUndo, setConfirmUndo] = useState<Batch | null>(null);
 
   const grid = useQuery({
@@ -165,13 +167,18 @@ export function ImportPage() {
   }, [rows, mapping]);
 
   // A new sheet: guess the table and the column meanings.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new sheet resets the guesses; a settings refresh must not wipe the user's choices
   useEffect(() => {
     if (!grid.data || !file || sheetIndex === null) return;
     const t = detectTable(grid.data.rows);
     const above = (grid.data.rows[t.headerRow - 2] ?? []).map((c) => String(c ?? '')).join(' ');
     setMapping({
       ...t,
-      defaults: { category: guessCategory(grid.data.name), status: /pre.?order/i.test(above) ? 'preordered' : 'owned' },
+      defaults: {
+        category: guessCategory(grid.data.name),
+        status: /pre.?order/i.test(above) ? 'preordered' : 'owned',
+        scaleId: settings.data?.settings['items.default_scale_id'] ?? null,
+      },
       columns: {},
       splitProductLine: true,
     });
@@ -388,6 +395,22 @@ export function ImportPage() {
                       }
                       allowDeselect={false}
                       w={140}
+                    />
+                    <Select
+                      label="Scale"
+                      description="For rows without a Scale column"
+                      placeholder="None"
+                      data={(scales.data ?? [])
+                        .filter((x) => {
+                          const mine = settings.data?.settings['scales.mine'] ?? [];
+                          return mine.length === 0 || mine.includes(x.id);
+                        })
+                        .map((x) => ({ value: x.id, label: x.name }))}
+                      value={mapping.defaults.scaleId ?? null}
+                      onChange={(v) => setMapping({ ...mapping, defaults: { ...mapping.defaults, scaleId: v } })}
+                      clearable
+                      searchable
+                      w={170}
                     />
                   </>
                 )}

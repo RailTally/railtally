@@ -553,3 +553,127 @@ export function removePayment(db: Db, ctx: Context, orderId: string, paymentId: 
   });
   return getOrder(db, ctx.collectionId, orderId);
 }
+
+// --- An item's price paid (edited from the item, until orders get a screen) ---------
+
+export interface ItemPurchase {
+  orderId: string;
+  orderNumber: string | null;
+  orderedOn: string;
+  currency: string;
+  lineId: string;
+  /** What the line says the item cost (for imports: the sheet's cost column). */
+  lineTotalMinor: number;
+  /** Shipping, tax and fees allocated to it, minus discount. */
+  extrasMinor: number;
+  /** Other items on the same order. */
+  otherLines: number;
+}
+
+/** The item's purchase line, if it has one. */
+export function getItemPurchase(db: Db, collectionId: string, itemId: string): ItemPurchase | null {
+  const found = orderLinesForItem(db, collectionId, itemId).find((l) => l.direction === 'purchase');
+  if (!found) return null;
+  const order = getOrderRow(db, collectionId, found.orderId);
+  const l = found.line;
+  const others =
+    db.select({ id: orderLines.id }).from(orderLines).where(eq(orderLines.orderId, order.id)).all().length - 1;
+  return {
+    orderId: order.id,
+    orderNumber: order.orderNumber,
+    orderedOn: order.orderedOn,
+    currency: order.currency,
+    lineId: l.id,
+    lineTotalMinor: l.lineTotalMinor,
+    extrasMinor: l.allocShippingMinor + l.allocTaxMinor + l.allocFeesMinor - l.allocDiscountMinor,
+    otherLines: others,
+  };
+}
+
+const PriceInput = z.strictObject({ amountMinor: amount, currency: currencyCode }).nullable();
+
+/**
+ * Sets what an item cost:
+ *  - it has a purchase line → that line changes; if the order's total matched its lines
+ *    before, the total follows, so imported "opening balance" orders stay consistent
+ *  - it has none → a one-item purchase order is created (dated when it was acquired)
+ *  - null → its line is removed (and an order left empty goes to the trash)
+ */
+export function setItemPrice(db: Db, ctx: Context, itemId: string, input: unknown): ItemPurchase | null {
+  const price = parseInput(PriceInput, input);
+  const item = db
+    .select({
+      id: items.id,
+      partOfItemId: items.partOfItemId,
+      acquiredOn: items.acquiredOn,
+      deletedAt: items.deletedAt,
+    })
+    .from(items)
+    .where(and(eq(items.id, itemId), eq(items.collectionId, ctx.collectionId)))
+    .get();
+  if (!item || item.deletedAt !== null) throw new CoreError('not_found', 'No such item in this collection.');
+  if (item.partOfItemId) {
+    throw new CoreError('validation_failed', 'This item came in a pack: set the price on the pack.', {
+      fields: { amountMinor: ['set on the pack'] },
+    });
+  }
+  const current = getItemPurchase(db, ctx.collectionId, itemId);
+
+  if (!current) {
+    if (!price) return null;
+    createOrder(db, ctx, {
+      orderedOn: item.acquiredOn ?? new Date().toISOString().slice(0, 10),
+      currency: price.currency,
+      status: 'complete',
+      subtotalMinor: price.amountMinor,
+      totalMinor: price.amountMinor,
+      notes: 'Price entered on the item.',
+      lines: [
+        { kind: 'item', itemId, quantity: 1, unitPriceMinor: price.amountMinor, lineTotalMinor: price.amountMinor },
+      ],
+    });
+    return getItemPurchase(db, ctx.collectionId, itemId);
+  }
+
+  const order = getOrder(db, ctx.collectionId, current.orderId);
+  if (price && price.currency !== order.currency) {
+    throw new CoreError(
+      'validation_failed',
+      `This item's order is in ${order.currency}; enter the price in ${order.currency}.`,
+      {
+        fields: { currency: ['different from the order'] },
+      },
+    );
+  }
+  const consistent = !order.warnings.some((w) => w.code === 'total_mismatch' || w.code === 'subtotal_mismatch');
+  const before = current.lineTotalMinor;
+  const after = price?.amountMinor ?? 0;
+  const lines = order.lines
+    .filter((l) => price || l.id !== current.lineId)
+    .map((l) => ({
+      id: l.id,
+      kind: l.kind,
+      itemId: l.itemId,
+      productId: l.productId,
+      expenseCategoryId: l.expenseCategoryId,
+      description: l.description,
+      quantity: l.quantity,
+      unitPriceMinor: l.id === current.lineId ? Math.round(after / Math.max(1, l.quantity)) : l.unitPriceMinor,
+      lineTotalMinor: l.id === current.lineId ? after : l.lineTotalMinor,
+    }));
+  if (lines.length === 0) {
+    deleteOrder(db, ctx, order.id);
+    return null;
+  }
+  updateOrder(db, ctx, order.id, {
+    version: order.version,
+    lines,
+    ...(consistent
+      ? {
+          totalMinor: order.totalMinor + (after - before),
+          ...(order.subtotalMinor !== 0 ? { subtotalMinor: order.subtotalMinor + (after - before) } : {}),
+        }
+      : {}),
+  });
+  return getItemPurchase(db, ctx.collectionId, itemId);
+}

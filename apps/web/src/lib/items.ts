@@ -97,6 +97,17 @@ export interface Modification {
   createdAt: number;
 }
 
+export interface ItemPurchase {
+  orderId: string;
+  orderNumber: string | null;
+  orderedOn: string;
+  currency: string;
+  lineId: string;
+  lineTotalMinor: number;
+  extrasMinor: number;
+  otherLines: number;
+}
+
 export interface ItemCost {
   currency: string;
   totalMinor: number | null;
