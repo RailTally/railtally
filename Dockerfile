@@ -16,7 +16,8 @@ COPY package.json package-lock.json ./
 COPY apps/server/package.json apps/server/
 COPY packages/db/package.json packages/db/
 COPY packages/shared/package.json packages/shared/
-# (Add each new workspace's package.json here as packages gain one.)
+COPY packages/core/package.json packages/core/
+# Every workspace with a package.json must be listed here, or `npm ci` fails on the lockfile.
 
 # --omit=dev: the root only has dev tools (TypeScript, Vitest, Biome, drizzle-kit).
 # --ignore-scripts: nothing in production needs an install script, and the SQLite
@@ -45,6 +46,8 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY packages/shared/package.json packages/shared/
 COPY packages/shared/src packages/shared/src
+COPY packages/core/package.json packages/core/
+COPY packages/core/src packages/core/src
 COPY packages/db/package.json packages/db/
 COPY packages/db/src packages/db/src
 COPY packages/db/migrations packages/db/migrations
