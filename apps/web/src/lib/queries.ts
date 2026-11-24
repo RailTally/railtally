@@ -1,0 +1,107 @@
+// Data hooks shared by screens. Query keys start with the collection id so switching
+// collections never shows another collection's cached data.
+
+import type { CATEGORIES, ITEM_STATUSES } from '@railtally/shared';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { api, inCollection } from './api.ts';
+
+export type Category = (typeof CATEGORIES)[number];
+export type Status = (typeof ITEM_STATUSES)[number];
+
+export interface ItemSummary {
+  id: string;
+  category: Category;
+  status: Status;
+  role: 'normal' | 'pack';
+  trackingMode: 'unit' | 'lot';
+  partOfItemId: string | null;
+  displayName: string | null;
+  productId: string | null;
+  productName: string | null;
+  manufacturerName: string | null;
+  catalogNumber: string | null;
+  scaleName: string | null;
+  roadName: string | null;
+  reportingMark: string | null;
+  roadNumber: string | null;
+  locationName: string | null;
+  conditionGrade: number | null;
+  forSale: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface RefRow {
+  id: string;
+  name: string;
+  aliases: string[];
+  hidden: boolean;
+  version: number;
+  scaleIds: string[] | null;
+  [key: string]: unknown;
+}
+
+export interface ItemFilters {
+  statuses: Status[];
+  category?: string;
+  locationId?: string;
+  tagId?: string;
+  q?: string;
+}
+
+export function useItemSummaries(collectionId: string, f: ItemFilters) {
+  const params = new URLSearchParams({ view: 'summary', limit: '1000' });
+  if (f.statuses.length) params.set('status', f.statuses.join(','));
+  if (f.category) params.set('category', f.category);
+  if (f.locationId) params.set('locationId', f.locationId);
+  if (f.tagId) params.set('tagId', f.tagId);
+  if (f.q?.trim()) params.set('q', f.q.trim());
+  return useQuery({
+    queryKey: [collectionId, 'items', 'summary', params.toString()],
+    queryFn: async () => (await api<{ items: ItemSummary[] }>(inCollection(collectionId, `/items?${params}`))).items,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useReferenceList(
+  collectionId: string,
+  kind: string,
+  opts: { mine?: boolean; hidden?: boolean; manufacturerId?: string | null } = {},
+) {
+  const params = new URLSearchParams();
+  if (opts.mine) params.set('scales', 'mine');
+  if (opts.hidden) params.set('hidden', '1');
+  if (opts.manufacturerId) params.set('manufacturerId', opts.manufacturerId);
+  return useQuery({
+    queryKey: [collectionId, 'reference', kind, params.toString()],
+    queryFn: async () =>
+      (await api<{ items: RefRow[] }>(inCollection(collectionId, `/reference/${kind}?${params}`))).items,
+    staleTime: 60_000,
+  });
+}
+
+export interface CollectionSettings {
+  collection: {
+    id: string;
+    name: string;
+    baseCurrency: string;
+    units: 'imperial' | 'metric';
+    timezone: string;
+    version: number;
+  };
+  settings: {
+    'display.condition_scale': 'plain' | 'collector';
+    'spend_tracking.enabled': boolean;
+    'items.default_scale_id': string | null;
+    'scales.mine': string[];
+    'insurance.default_value_kind': 'replacement' | 'actual_cash' | 'both';
+  };
+}
+
+export function useSettings(collectionId: string) {
+  return useQuery({
+    queryKey: [collectionId, 'settings'],
+    queryFn: () => api<CollectionSettings>(inCollection(collectionId, '/settings')),
+    staleTime: 60_000,
+  });
+}

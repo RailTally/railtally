@@ -97,6 +97,8 @@ export interface ListOptions {
   query?: string;
   /** product_line: only this manufacturer's lines. location/list: only children of this parent. */
   manufacturerId?: string;
+  /** Only entries tagged with one of these scales, or with no scale at all ("My scales"). */
+  scales?: string[];
 }
 
 export function listReference(db: Db, collectionId: string, kind: ReferenceKind, opts: ListOptions = {}): RefRow[] {
@@ -113,6 +115,10 @@ export function listReference(db: Db, collectionId: string, kind: ReferenceKind,
     .all() as RefRow[];
   const q = normalizeName(opts.query);
   if (q) rows = rows.filter((r) => r.nameNorm.includes(q) || r.aliases.some((a) => normalizeName(a)?.includes(q)));
+  const scales = opts.scales ?? [];
+  if (scales.length > 0) {
+    rows = rows.filter((r) => !r.scaleIds || r.scaleIds.length === 0 || r.scaleIds.some((s) => scales.includes(s)));
+  }
   return rows;
 }
 

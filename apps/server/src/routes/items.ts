@@ -28,6 +28,7 @@ import {
   getPack,
   itemCost,
   listItemEvents,
+  listItemSummaries,
   listItems,
   listModifications,
   removeModification,
@@ -59,7 +60,9 @@ export function itemRoutes(getDb: () => Db | null) {
     const status = (c.req.query('status') ?? '')
       .split(',')
       .filter((s): s is ItemStatus => (ITEM_STATUSES as readonly string[]).includes(s));
-    const items = listItems(c.get('db'), c.get('collection').id, {
+    // ?view=summary adds product, maker, road and location names for list screens.
+    const list = c.req.query('view') === 'summary' ? listItemSummaries : listItems;
+    const items = list(c.get('db'), c.get('collection').id, {
       status,
       category: (CATEGORIES as readonly string[]).includes(category ?? '')
         ? (category as (typeof CATEGORIES)[number])

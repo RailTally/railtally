@@ -2,6 +2,7 @@ import { Center, Loader } from '@mantine/core';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { Shell } from './components/Shell.tsx';
 import { lastCollection, useAuthStatus, useCollections } from './lib/auth.ts';
+import { ItemsPage } from './pages/ItemsPage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
 import { NotFoundPage } from './pages/NotFoundPage.tsx';
 import { PlaceholderPage } from './pages/PlaceholderPage.tsx';
@@ -20,7 +21,7 @@ export function App() {
         <Route path="/" element={<Home />} />
         <Route path="/c/:collectionId" element={<Shell user={status.data.user} />}>
           <Route index element={<Navigate to="items" replace />} />
-          <Route path="items" element={<PlaceholderPage title="Items" />} />
+          <Route path="items" element={<ItemsPage />} />
           <Route path="track" element={<PlaceholderPage title="Track" />} />
           <Route path="lists" element={<PlaceholderPage title="Lists" />} />
           <Route path="locations" element={<PlaceholderPage title="Locations" />} />

@@ -18,6 +18,7 @@ import { itemRoutes } from './routes/items.ts';
 import { orderRoutes } from './routes/orders.ts';
 import { productRoutes } from './routes/products.ts';
 import { referenceRoutes } from './routes/reference.ts';
+import { settingsRoutes } from './routes/settings.ts';
 import { trackRoutes } from './routes/track.ts';
 import { SETUP_PAGE } from './setup-page.ts';
 import { serveWebApp } from './web.ts';
@@ -111,6 +112,7 @@ export function createApp(deps: AppDeps) {
   app.route('/', historyRoutes(deps.getDb ?? (() => null)));
   app.route('/', trackRoutes(deps.getDb ?? (() => null)));
   app.route('/', orderRoutes(deps.getDb ?? (() => null)));
+  app.route('/', settingsRoutes(deps.getDb ?? (() => null)));
 
   app.get('/setup', (c) => c.html(SETUP_PAGE));
 

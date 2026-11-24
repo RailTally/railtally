@@ -1,0 +1,161 @@
+// Collection settings (roadmap 1.23). Values live in the `settings` table as key → JSON;
+// every known key is declared here with its type and default, so nothing else invents keys.
+// Collection basics (name, base currency, units, timezone) live on `collections` itself.
+
+import type { Db } from '@railtally/db';
+import { collections, orders, settings } from '@railtally/db/schema';
+import { UNIT_SYSTEMS } from '@railtally/shared';
+import { and, eq, isNull } from 'drizzle-orm';
+import { z } from 'zod';
+import { writeAudit } from './audit.ts';
+import { type Context, checkReferenceLinks, checkVersion, id } from './common.ts';
+import { CoreError } from './errors.ts';
+import { currencyCode, parseInput, requiredText } from './validation.ts';
+
+export const SETTING_DEFS = {
+  /** How condition 1–10 is shown: plain words or the collectors' C-scale. */
+  'display.condition_scale': { schema: z.enum(['plain', 'collector']), default: 'plain' },
+  /** Track non-inventory spend (expense lines, spend totals). */
+  'spend_tracking.enabled': { schema: z.boolean(), default: false },
+  /** Scale pre-filled on new items. */
+  'items.default_scale_id': { schema: id.nullable(), default: null },
+  /** Scales you model. Empty = all. Lists hide makers and lines that only make other scales. */
+  'scales.mine': { schema: z.array(id).max(50), default: [] as string[] },
+  /** Which value an insurance export reports by default. */
+  'insurance.default_value_kind': { schema: z.enum(['replacement', 'actual_cash', 'both']), default: 'replacement' },
+} as const;
+
+export type SettingKey = keyof typeof SETTING_DEFS;
+export type Settings = { -readonly [K in SettingKey]: z.infer<(typeof SETTING_DEFS)[K]['schema']> };
+
+const SettingsPatch = z.strictObject(
+  Object.fromEntries(Object.entries(SETTING_DEFS).map(([k, d]) => [k, d.schema.optional()])) as {
+    [K in SettingKey]: z.ZodOptional<(typeof SETTING_DEFS)[K]['schema']>;
+  },
+);
+
+export function getSettings(db: Db, collectionId: string): Settings {
+  const out = Object.fromEntries(Object.entries(SETTING_DEFS).map(([k, d]) => [k, d.default])) as Settings;
+  for (const row of db.select().from(settings).where(eq(settings.collectionId, collectionId)).all()) {
+    const def = SETTING_DEFS[row.key as SettingKey];
+    if (!def) continue; // internal keys (seed.version…) aren't user settings
+    const parsed = def.schema.safeParse(row.value);
+    if (parsed.success) (out as Record<string, unknown>)[row.key] = parsed.data;
+  }
+  return out;
+}
+
+export function updateSettings(db: Db, ctx: Context, input: unknown): Settings {
+  const patch = parseInput(SettingsPatch, input) as Partial<Settings>;
+  if (patch['items.default_scale_id']) {
+    checkReferenceLinks(db, ctx.collectionId, { 'items.default_scale_id': 'scale' }, patch);
+  }
+  for (const scaleId of patch['scales.mine'] ?? []) {
+    checkReferenceLinks(db, ctx.collectionId, { 'scales.mine': 'scale' }, { 'scales.mine': scaleId });
+  }
+  const before = getSettings(db, ctx.collectionId);
+  db.transaction((tx) => {
+    const changes: Record<string, [unknown, unknown]> = {};
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === undefined) continue;
+      const k = key as SettingKey;
+      const stored = k === 'scales.mine' ? [...new Set(value as string[])] : value;
+      if (JSON.stringify(before[k]) === JSON.stringify(stored)) continue;
+      changes[k] = [before[k], stored];
+      const existing = tx
+        .select({ id: settings.id })
+        .from(settings)
+        .where(and(eq(settings.collectionId, ctx.collectionId), eq(settings.key, k)))
+        .get();
+      if (existing) tx.update(settings).set({ value: stored }).where(eq(settings.id, existing.id)).run();
+      else tx.insert(settings).values({ collectionId: ctx.collectionId, key: k, value: stored }).run();
+    }
+    if (Object.keys(changes).length > 0) {
+      writeAudit(tx as unknown as Db, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'update',
+        targetType: 'settings',
+        targetId: ctx.collectionId,
+        changes,
+      });
+    }
+  });
+  return getSettings(db, ctx.collectionId);
+}
+
+// --- The collection itself ------------------------------------------------------------
+
+export type CollectionRow = typeof collections.$inferSelect;
+
+const UpdateCollection = z
+  .strictObject({
+    version: z.number().int().positive(),
+    name: requiredText(120),
+    baseCurrency: currencyCode,
+    units: z.enum(UNIT_SYSTEMS),
+    timezone: z.string().min(1).max(64),
+  })
+  .partial()
+  .required({ version: true });
+
+export function getCollection(db: Db, collectionId: string): CollectionRow {
+  const row = db.select().from(collections).where(eq(collections.id, collectionId)).get();
+  if (!row || row.deletedAt !== null) throw new CoreError('not_found', 'No such collection.');
+  return row;
+}
+
+/** Renames the collection or changes its currency, units or timezone. */
+export function updateCollection(db: Db, ctx: Context, input: unknown): CollectionRow {
+  const { version, ...patch } = parseInput(UpdateCollection, input);
+  const before = getCollection(db, ctx.collectionId);
+  checkVersion(before.version, version);
+  if (patch.timezone !== undefined && !validTimezone(patch.timezone)) {
+    throw new CoreError('validation_failed', 'Unknown timezone.', { fields: { timezone: ['unknown timezone'] } });
+  }
+  if (patch.baseCurrency !== undefined && patch.baseCurrency !== before.baseCurrency) {
+    // Order exchange rates are "base per foreign unit"; changing the base would silently
+    // reinterpret every one of them.
+    const hasOrders = db
+      .select({ id: orders.id })
+      .from(orders)
+      .where(and(eq(orders.collectionId, ctx.collectionId), isNull(orders.deletedAt)))
+      .get();
+    if (hasOrders) {
+      throw new CoreError('validation_failed', "The base currency can't change once the collection has orders.", {
+        fields: { baseCurrency: ['collection has orders'] },
+      });
+    }
+  }
+  return db.transaction((tx) => {
+    const after = tx
+      .update(collections)
+      .set({ ...patch, version: before.version + 1, updatedAt: Date.now() })
+      .where(eq(collections.id, ctx.collectionId))
+      .returning()
+      .get();
+    const changes: Record<string, [unknown, unknown]> = {};
+    for (const key of Object.keys(patch)) {
+      const k = key as keyof CollectionRow;
+      if (before[k] !== after[k]) changes[key] = [before[k], after[k]];
+    }
+    writeAudit(tx as unknown as Db, {
+      collectionId: ctx.collectionId,
+      actor: ctx.actor,
+      action: 'update',
+      targetType: 'collections',
+      targetId: ctx.collectionId,
+      changes,
+    });
+    return after;
+  });
+}
+
+function validTimezone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
