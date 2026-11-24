@@ -60,6 +60,8 @@ const EnvSchema = z.object({
   RAILTALLY_OIDC_NAME: z.string().min(1).default('Single sign-on'),
   /** Built web app folder. Defaults to apps/web/dist next to the server code. */
   RAILTALLY_WEB_DIR: z.string().min(1).optional(),
+  /** Largest upload accepted, in MB (photos are shrunk after upload; this is the raw file). */
+  RAILTALLY_MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(500).default(30),
 });
 
 export interface TrustedHeaderConfig {
@@ -98,6 +100,7 @@ export interface Config {
   setupWindowMinutes: number;
   /** Folder with the built web app; null = use the default location. */
   webDir: string | null;
+  maxUploadBytes: number;
   auth: AuthConfig;
 }
 
@@ -129,6 +132,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     allowUnsafeDbLocation: e.RAILTALLY_ALLOW_UNSAFE_DB_LOCATION,
     setupWindowMinutes: e.RAILTALLY_SETUP_WINDOW_MINUTES,
     webDir: e.RAILTALLY_WEB_DIR ? resolve(e.RAILTALLY_WEB_DIR) : null,
+    maxUploadBytes: e.RAILTALLY_MAX_UPLOAD_MB * 1024 * 1024,
     auth: loadAuthConfig(e),
   };
 }

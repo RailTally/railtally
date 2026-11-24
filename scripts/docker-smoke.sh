@@ -47,9 +47,19 @@ code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$base/api/setup" -H 'con
   -d "{\"setupToken\":\"$token\",\"method\":\"local\",\"username\":\"admin\",\"password\":\"smoke test password\",\"collectionName\":\"Smoke\",\"baseCurrency\":\"USD\"}")"
 [ "$code" = "201" ] && echo "ok: first-run setup (argon2 works in the image)" || { echo "FAIL: setup returned $code"; exit 1; }
 
-code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$base/api/auth/login" -H 'content-type: application/json' \
+jar="$(mktemp)"
+code="$(curl -s -o /dev/null -w '%{http_code}' -c "$jar" -X POST "$base/api/auth/login" -H 'content-type: application/json' \
   -d '{"username":"admin","password":"smoke test password"}')"
 [ "$code" = "200" ] && echo "ok: login" || { echo "FAIL: login returned $code"; exit 1; }
+
+# Photo processing uses a native library (sharp); prove it works in this image.
+collection="$(curl -fsS -b "$jar" "$base/api/collections" | sed -nE 's/.*"id":"([^"]+)".*/\1/p' | head -n1)"
+jpeg="$(mktemp)"
+echo '/9j/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAAIAAgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAQT/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCKAEr/2Q==' | base64 -d > "$jpeg"
+code="$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" -H "origin: http://localhost:8080" -F "file=@$jpeg;filename=smoke.jpg" \
+  "$base/api/collections/$collection/attachments")"
+[ "$code" = "201" ] && echo "ok: photo upload (sharp works in the image)" || { echo "FAIL: upload returned $code"; exit 1; }
+rm -f "$jar" "$jpeg"
 
 curl -fsS "$base/c/anything/items" | grep -q 'id="root"' && echo "ok: web app served (deep link)"
 asset="$(curl -fsS "$base/" | sed -nE 's/.*src="(\/assets\/[^"]+\.js)".*/\1/p' | head -n1)"

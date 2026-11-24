@@ -17,6 +17,7 @@ npm start -w @railtally/server        # or: node apps/server/src/main.ts
 | `RAILTALLY_ALLOW_UNSAFE_DB_LOCATION` | `0`              | `1` skips the storage safety check. Only if you're sure.                                                                                                                     |
 | `RAILTALLY_SETUP_WINDOW_MINUTES`     | `30`             | Minutes after a start with no users during which setup needs no token. `0` = always require the log token.                                                                   |
 | `RAILTALLY_WEB_DIR`                  | `apps/web/dist`  | Folder with the built web app (`npm run build`). If it has no `index.html`, the server runs API-only.                                                                        |
+| `RAILTALLY_MAX_UPLOAD_MB`            | `30`             | Largest file accepted for upload. Photos are shrunk to 3000 px after upload, so this only limits the raw file.                                                               |
 
 ## Startup
 
@@ -145,6 +146,10 @@ Track lots (`trackingMode: 'lot'`) are counted in pieces: `GET items/:id/track` 
 Orders (`/orders`, purchases and sales) hold lines and payments. Shipping, tax, fees and discount are split across the lines automatically; the response carries `balanceDueMinor`, `netProceedsMinor` (sales) and `warnings` when the receipt doesn't add up. The route file lists every order route. `GET items/:id/cost` gives an item's cost in your base currency (purchase share + modifications), or `null` with the reason when it isn't known.
 
 A token with only the `write:draft` scope (an MCP client) can create, edit and delete **draft** items and nothing else; status changes need `write`.
+
+## Photos and receipts
+
+`POST attachments` (multipart: `file`, and optionally `target` = `item`/`order`/`modification`/`product`, `targetId`, `tag`, `caption`) stores a file and attaches it. Photos (JPEG, PNG, WebP, iPhone HEIC) are cleaned before anything is saved: rotated upright, location and camera data removed, shrunk to 3000 px, with a thumbnail. The original is never kept. PDFs are stored as uploaded. `GET attachments/:id/file` serves it (`?thumb=1` for the thumbnail); `GET attachments?target=item&targetId=…` lists an item's files; `PATCH`/`DELETE attachment-links/:id` change or remove one. Files live in `<data>/attachments/`, content-addressed, so the same receipt is stored once.
 
 ## Trash and history
 

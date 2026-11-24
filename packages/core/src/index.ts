@@ -1,6 +1,7 @@
 export * from './audit.ts';
 export { type Context, checkVersion, type Money, money, splitByWeights } from './common.ts';
 export * from './errors.ts';
+export * from './files/index.ts';
 export * from './items/index.ts';
 export * from './normalize.ts';
 export * from './orders/index.ts';

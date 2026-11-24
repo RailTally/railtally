@@ -11,6 +11,7 @@ import type { SetupState } from './auth/routes.ts';
 import { randomToken } from './auth/tokens.ts';
 import type { Config } from './config.ts';
 import { assertSafeDatabaseLocation } from './db-location.ts';
+import { FileStore } from './files/store.ts';
 import { consoleLogger, type Logger } from './logger.ts';
 import { loadSeedSet, seedAllCollections, seedCollection } from './seed.ts';
 import { DEFAULT_WEB_DIR } from './web.ts';
@@ -76,6 +77,8 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     oidc,
     log,
     webDir: config.webDir ?? DEFAULT_WEB_DIR,
+    files: new FileStore(config.attachmentsDir),
+    maxUploadBytes: config.maxUploadBytes,
     onCollectionCreated: (openDb, collectionId) => {
       if (seed) seedCollection(openDb, collectionId, seed, log);
     },

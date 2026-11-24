@@ -28,6 +28,7 @@ export function tempConfig(overrides: Partial<Config> = {}): Config {
     setupWindowMinutes: 30,
     // No web app in server tests, whether or not apps/web has been built locally.
     webDir: join(dataDir, 'no-web-app'),
+    maxUploadBytes: 30 * 1024 * 1024,
     auth: DEFAULT_AUTH,
     ...overrides,
   };

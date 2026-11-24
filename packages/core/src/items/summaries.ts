@@ -5,6 +5,7 @@
 import type { Db } from '@railtally/db';
 import { locations, manufacturers, products, roadNames, scales } from '@railtally/db/schema';
 import { inArray } from 'drizzle-orm';
+import { primaryPhotos } from '../files/service.ts';
 import { type ItemListOptions, type ItemRow, listItems } from './service.ts';
 
 export interface ItemSummary {
@@ -27,6 +28,8 @@ export interface ItemSummary {
   locationName: string | null;
   conditionGrade: number | null;
   forSale: boolean;
+  /** Attachment id of the primary photo, if any. */
+  primaryPhotoId: string | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -92,6 +95,12 @@ export function listItemSummaries(db: Db, collectionId: string, opts: ItemListOp
       : [],
   );
 
+  const photos = primaryPhotos(
+    db,
+    collectionId,
+    rows.map((r) => r.id),
+  );
+
   return rows.map((r) => {
     const p = r.productId ? prods.get(r.productId) : undefined;
     const road = r.currentRoadNameId ? roads.get(r.currentRoadNameId) : undefined;
@@ -114,6 +123,7 @@ export function listItemSummaries(db: Db, collectionId: string, opts: ItemListOp
       locationName: r.locationId ? (locs.get(r.locationId)?.name ?? null) : null,
       conditionGrade: r.conditionGrade,
       forSale: r.forSale,
+      primaryPhotoId: photos.get(r.id) ?? null,
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,
     };

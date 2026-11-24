@@ -12,7 +12,9 @@ import type { FailureLimiter } from './auth/limiter.ts';
 import type { OidcProvider } from './auth/oidc.ts';
 import { type AuthEnv, createAuth, type SetupState } from './auth/routes.ts';
 import type { AuthConfig } from './config.ts';
+import type { FileStore } from './files/store.ts';
 import { consoleLogger, type Logger } from './logger.ts';
+import { attachmentRoutes } from './routes/attachments.ts';
 import { historyRoutes } from './routes/history.ts';
 import { itemRoutes } from './routes/items.ts';
 import { orderRoutes } from './routes/orders.ts';
@@ -43,6 +45,9 @@ export interface AppDeps {
   onCollectionCreated?: (db: Db, collectionId: string) => void;
   /** Built web app to serve at `/`. Omitted or missing folder = API-only (as in most tests). */
   webDir?: string;
+  /** Where uploaded files live. Omitted = uploads answer 503 (most tests). */
+  files?: FileStore | null;
+  maxUploadBytes?: number;
 }
 
 const CORE_ERROR_STATUS = {
@@ -113,6 +118,10 @@ export function createApp(deps: AppDeps) {
   app.route('/', trackRoutes(deps.getDb ?? (() => null)));
   app.route('/', orderRoutes(deps.getDb ?? (() => null)));
   app.route('/', settingsRoutes(deps.getDb ?? (() => null)));
+  app.route(
+    '/',
+    attachmentRoutes(deps.getDb ?? (() => null), () => deps.files ?? null, deps.maxUploadBytes ?? 30 * 1024 * 1024),
+  );
 
   app.get('/setup', (c) => c.html(SETUP_PAGE));
 
