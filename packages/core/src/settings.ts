@@ -54,6 +54,30 @@ export function updateSettings(db: Db, ctx: Context, input: unknown): Settings {
     checkReferenceLinks(db, ctx.collectionId, { 'scales.mine': 'scale' }, { 'scales.mine': scaleId });
   }
   const before = getSettings(db, ctx.collectionId);
+
+  // The default scale must be one of "My scales" (when any are picked), and with exactly
+  // one scale picked it is the default.
+  if (patch['scales.mine'] !== undefined || patch['items.default_scale_id'] !== undefined) {
+    const mine = [...new Set(patch['scales.mine'] ?? before['scales.mine'])];
+    const wanted =
+      patch['items.default_scale_id'] !== undefined
+        ? patch['items.default_scale_id']
+        : before['items.default_scale_id'];
+    let next = wanted;
+    if (mine.length === 1) next = mine[0] ?? null;
+    else if (mine.length > 1 && wanted && !mine.includes(wanted)) {
+      if (patch['items.default_scale_id']) {
+        throw new CoreError('validation_failed', 'The default scale has to be one of My scales.', {
+          fields: { 'items.default_scale_id': ['not in My scales'] },
+        });
+      }
+      next = null; // it was dropped from My scales
+    }
+    if (next !== before['items.default_scale_id'] || patch['items.default_scale_id'] !== undefined) {
+      patch['items.default_scale_id'] = next;
+    }
+  }
+
   db.transaction((tx) => {
     const changes: Record<string, [unknown, unknown]> = {};
     for (const [key, value] of Object.entries(patch)) {
@@ -67,7 +91,10 @@ export function updateSettings(db: Db, ctx: Context, input: unknown): Settings {
         .from(settings)
         .where(and(eq(settings.collectionId, ctx.collectionId), eq(settings.key, k)))
         .get();
-      if (existing) tx.update(settings).set({ value: stored }).where(eq(settings.id, existing.id)).run();
+      // Clearing a setting (null) removes the row, which brings back the default.
+      if (stored === null) {
+        if (existing) tx.delete(settings).where(eq(settings.id, existing.id)).run();
+      } else if (existing) tx.update(settings).set({ value: stored }).where(eq(settings.id, existing.id)).run();
       else tx.insert(settings).values({ collectionId: ctx.collectionId, key: k, value: stored }).run();
     }
     if (Object.keys(changes).length > 0) {

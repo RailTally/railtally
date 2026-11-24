@@ -113,7 +113,10 @@ function CollectionSection({
   };
 
   return (
-    <Section title="Collection" description={canEdit ? undefined : 'Only the owner can change these.'}>
+    <Section
+      title="Collection"
+      description={canEdit ? 'Saved with the button at the bottom of this box.' : 'Only the owner can change these.'}
+    >
       <TextInput label="Name" value={name} onChange={(e) => setName(e.currentTarget.value)} disabled={!canEdit} />
       <Group grow align="flex-start">
         <Select
@@ -153,7 +156,7 @@ function CollectionSection({
       {canEdit && (
         <Group justify="flex-end">
           <Button onClick={save} loading={busy} disabled={!changed}>
-            Save
+            Save collection details
           </Button>
         </Group>
       )}
@@ -186,7 +189,7 @@ function PreferencesSection({
   };
 
   return (
-    <Section title="Preferences">
+    <Section title="Preferences" description="Changes here save as soon as you make them.">
       <MultiSelect
         label="My scales"
         description="Manufacturers and product lines that only make other scales are hidden from dropdowns. Leave empty to see everything."
@@ -198,12 +201,19 @@ function PreferencesSection({
       />
       <Select
         label="Default scale for new items"
-        data={scaleOptions}
+        description={
+          s['scales.mine'].length === 1
+            ? 'Set automatically: it is your only scale.'
+            : s['scales.mine'].length > 1
+              ? 'Pick one of My scales.'
+              : undefined
+        }
+        data={s['scales.mine'].length ? scaleOptions.filter((o) => s['scales.mine'].includes(o.value)) : scaleOptions}
         value={s['items.default_scale_id']}
         onChange={(v) => update({ 'items.default_scale_id': v })}
         searchable
         clearable
-        disabled={!canEdit}
+        disabled={!canEdit || s['scales.mine'].length === 1}
       />
       <div>
         <Text size="sm" fw={500} mb={4}>

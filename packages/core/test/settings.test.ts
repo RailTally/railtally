@@ -66,6 +66,25 @@ describe('settings', () => {
   });
 });
 
+describe('default scale and My scales', () => {
+  it('fills in the only scale, keeps the default inside My scales, and clears it when dropped', () => {
+    const { db, ctx } = setup();
+    const n = createReference(db, ctx, 'scale', { name: 'N', ratio: 160, gaugeMm: 9 });
+    const ho = createReference(db, ctx, 'scale', { name: 'HO', ratio: 87, gaugeMm: 16.5 });
+    const z = createReference(db, ctx, 'scale', { name: 'Z', ratio: 220, gaugeMm: 6.5 });
+    expect(updateSettings(db, ctx, { 'scales.mine': [n.id] })['items.default_scale_id']).toBe(n.id);
+    const two = updateSettings(db, ctx, { 'scales.mine': [n.id, ho.id] });
+    expect(two['items.default_scale_id']).toBe(n.id);
+    expect(updateSettings(db, ctx, { 'items.default_scale_id': ho.id })['items.default_scale_id']).toBe(ho.id);
+    expect(errorCode(() => updateSettings(db, ctx, { 'items.default_scale_id': z.id }))).toBe('validation_failed');
+    expect(updateSettings(db, ctx, { 'scales.mine': [n.id, z.id] })['items.default_scale_id']).toBeNull();
+    // With no scales picked, any scale can be the default.
+    expect(
+      updateSettings(db, ctx, { 'scales.mine': [], 'items.default_scale_id': z.id })['items.default_scale_id'],
+    ).toBe(z.id);
+  });
+});
+
 describe('item summaries', () => {
   it('resolve product, maker, catalog number, scale, road and location names', () => {
     const { db, ctx } = setup();
