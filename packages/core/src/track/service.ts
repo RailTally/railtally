@@ -1,0 +1,315 @@
+// Track lots (roadmap 1.8): sectional track counted in pieces, not one item per piece.
+//
+//  - A lot is an item with tracking_mode = 'lot'. Its counts are ALWAYS the sum of its
+//    track_movements; nothing else stores a count.
+//  - Buckets: sealed (unopened packs), used_pack (opened, still in the pack), loose,
+//    on_layout. Flags: none, for_sale, set_aside. A balance is per (bucket, flag).
+//  - Movements are always in pieces. Packs are pieces / pieces_per_pack of the product.
+//  - Rules: no bucket goes negative; sealed/used_pack only move whole packs; only some
+//    reasons may bring pieces in from nowhere or send them out to nowhere.
+//  - Opening a mixed pack (a Kato variety pack) takes packs out of `sealed` and puts the
+//    contents into the loose bucket of each contained product's own lot, in one group.
+
+import type { Db } from '@railtally/db';
+import { items, newId, trackMovements } from '@railtally/db/schema';
+import { MOVEMENT_REASONS, TRACK_BUCKETS, TRACK_FLAGS, type TrackBucket, type TrackFlag } from '@railtally/shared';
+import { and, asc, eq, isNull } from 'drizzle-orm';
+import { z } from 'zod';
+import { writeAudit } from '../audit.ts';
+import { type Context, id } from '../common.ts';
+import { CoreError } from '../errors.ts';
+import { createItem, getItem, type ItemView } from '../items/service.ts';
+import { getProduct } from '../products/service.ts';
+import { isoDate, parseInput, text } from '../validation.ts';
+
+export type MovementRow = typeof trackMovements.$inferSelect;
+type Reason = (typeof MOVEMENT_REASONS)[number];
+
+const WHOLE_PACK_BUCKETS: readonly TrackBucket[] = ['sealed', 'used_pack'];
+/** Reasons that may bring pieces in (no `from`) or send them out (no `to`). */
+const MAY_ARRIVE: readonly Reason[] = ['purchase', 'import', 'count_correction', 'open_pack'];
+const MAY_LEAVE: readonly Reason[] = ['sell', 'damage', 'count_correction', 'open_pack'];
+
+const Place = z.strictObject({ bucket: z.enum(TRACK_BUCKETS), flag: z.enum(TRACK_FLAGS).optional() });
+
+const MovementInput = z
+  .strictObject({
+    occurredOn: isoDate,
+    from: Place.nullable().optional(),
+    to: Place.nullable().optional(),
+    pieces: z.number().int().positive().max(1_000_000).optional(),
+    packs: z.number().int().positive().max(100_000).optional(),
+    reason: z.enum(MOVEMENT_REASONS),
+    orderLineId: id.nullable().optional(),
+    note: text(1000).nullable().optional(),
+  })
+  .refine((m) => (m.pieces === undefined) !== (m.packs === undefined), {
+    message: 'give pieces or packs, not both',
+    path: ['pieces'],
+  });
+
+const OpenPackInput = z.strictObject({
+  occurredOn: isoDate,
+  packs: z.number().int().positive().max(10_000).default(1),
+  /** Where the packs come from: `sealed` (default) or `used_pack`. */
+  fromBucket: z.enum(['sealed', 'used_pack']).optional(),
+  note: text(1000).nullable().optional(),
+});
+
+export interface BalanceRow {
+  bucket: TrackBucket;
+  flag: TrackFlag;
+  pieces: number;
+  /** Whole packs plus leftover pieces, for display. */
+  packs: number;
+  extraPieces: number;
+}
+
+export interface TrackView {
+  item: ItemView;
+  piecesPerPack: number;
+  balance: BalanceRow[];
+  totalPieces: number;
+  movements: MovementRow[];
+}
+
+// --- Reading ------------------------------------------------------------------------
+
+function piecesPerPack(db: Db, item: ItemView): number {
+  return item.productId ? getProduct(db, item.collectionId, item.productId).piecesPerPack : 1;
+}
+
+function getLot(db: Db, collectionId: string, itemId: string): ItemView {
+  const item = getItem(db, collectionId, itemId);
+  if (item.deletedAt !== null) throw new CoreError('not_found', 'That item is in the trash.', { itemId });
+  if (item.trackingMode !== 'lot') {
+    throw new CoreError('validation_failed', 'That item is counted as one unit, not as a lot of pieces.', {
+      itemId,
+    });
+  }
+  return item;
+}
+
+function movementsOf(db: Db, itemId: string): MovementRow[] {
+  return db
+    .select()
+    .from(trackMovements)
+    .where(eq(trackMovements.itemId, itemId))
+    .orderBy(asc(trackMovements.occurredOn), asc(trackMovements.createdAt), asc(trackMovements.id))
+    .all();
+}
+
+const key = (bucket: string, flag: string) => `${bucket}|${flag}`;
+
+function balanceMap(movements: MovementRow[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const m of movements) {
+    if (m.toBucket) out.set(key(m.toBucket, m.toFlag), (out.get(key(m.toBucket, m.toFlag)) ?? 0) + m.pieces);
+    if (m.fromBucket) {
+      out.set(key(m.fromBucket, m.fromFlag), (out.get(key(m.fromBucket, m.fromFlag)) ?? 0) - m.pieces);
+    }
+  }
+  return out;
+}
+
+export function getTrackLot(db: Db, collectionId: string, itemId: string): TrackView {
+  const item = getLot(db, collectionId, itemId);
+  const ppp = piecesPerPack(db, item);
+  const movements = movementsOf(db, itemId);
+  const totals = balanceMap(movements);
+  const balance: BalanceRow[] = [];
+  for (const bucket of TRACK_BUCKETS) {
+    for (const flag of TRACK_FLAGS) {
+      const pieces = totals.get(key(bucket, flag)) ?? 0;
+      if (pieces !== 0)
+        balance.push({ bucket, flag, pieces, packs: Math.floor(pieces / ppp), extraPieces: pieces % ppp });
+    }
+  }
+  return {
+    item,
+    piecesPerPack: ppp,
+    balance,
+    totalPieces: balance.reduce((a, b) => a + b.pieces, 0),
+    movements,
+  };
+}
+
+// --- Writing ------------------------------------------------------------------------
+
+interface PlannedMovement {
+  itemId: string;
+  occurredOn: string;
+  from: { bucket: TrackBucket; flag: TrackFlag } | null;
+  to: { bucket: TrackBucket; flag: TrackFlag } | null;
+  pieces: number;
+  reason: Reason;
+  orderLineId?: string | null;
+  note?: string | null;
+}
+
+function invalid(message: string, field = 'pieces'): CoreError {
+  return new CoreError('validation_failed', message, { fields: { [field]: [message] } });
+}
+
+/** Checks one movement against the lot's current balance (plus earlier movements in the same group). */
+function checkMovement(m: PlannedMovement, ppp: number, balance: Map<string, number>): void {
+  if (!m.from && !m.to) throw invalid('A movement needs a from or a to bucket.', 'from');
+  if (m.from && m.to && m.from.bucket === m.to.bucket && m.from.flag === m.to.flag) {
+    throw invalid('From and to are the same place.', 'to');
+  }
+  if (!m.from && !MAY_ARRIVE.includes(m.reason)) {
+    throw invalid(`Pieces can't appear from nowhere with reason "${m.reason}".`, 'from');
+  }
+  if (!m.to && !MAY_LEAVE.includes(m.reason)) {
+    throw invalid(`Pieces can't vanish with reason "${m.reason}".`, 'to');
+  }
+  for (const place of [m.from, m.to]) {
+    if (place && WHOLE_PACK_BUCKETS.includes(place.bucket) && m.pieces % ppp !== 0) {
+      throw invalid(`${place.bucket.replace('_', ' ')} holds whole packs of ${ppp}.`);
+    }
+  }
+  if (m.from) {
+    const have = balance.get(key(m.from.bucket, m.from.flag)) ?? 0;
+    if (have < m.pieces) {
+      throw new CoreError('validation_failed', `Only ${have} pieces in ${m.from.bucket.replace('_', ' ')}.`, {
+        fields: { pieces: ['more than you have'] },
+        available: have,
+      });
+    }
+    balance.set(key(m.from.bucket, m.from.flag), have - m.pieces);
+  }
+  if (m.to) balance.set(key(m.to.bucket, m.to.flag), (balance.get(key(m.to.bucket, m.to.flag)) ?? 0) + m.pieces);
+}
+
+function insertMovements(db: Db, ctx: Context, planned: PlannedMovement[]): MovementRow[] {
+  const groupId = planned.length > 1 ? newId() : null;
+  return db.transaction((tx) =>
+    planned.map((m) => {
+      const row = tx
+        .insert(trackMovements)
+        .values({
+          collectionId: ctx.collectionId,
+          itemId: m.itemId,
+          occurredOn: m.occurredOn,
+          fromBucket: m.from?.bucket ?? null,
+          fromFlag: m.from?.flag ?? 'none',
+          toBucket: m.to?.bucket ?? null,
+          toFlag: m.to?.flag ?? 'none',
+          pieces: m.pieces,
+          reason: m.reason,
+          orderLineId: m.orderLineId ?? null,
+          groupId,
+          note: m.note ?? null,
+          createdBy: ctx.actor.userId ?? null,
+        })
+        .returning()
+        .get();
+      writeAudit(tx as unknown as Db, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'create',
+        targetType: 'track_movements',
+        targetId: row.id,
+        changes: {
+          item: [null, m.itemId],
+          pieces: [null, m.pieces],
+          from: [null, m.from ? key(m.from.bucket, m.from.flag) : null],
+          to: [null, m.to ? key(m.to.bucket, m.to.flag) : null],
+        },
+      });
+      return row;
+    }),
+  );
+}
+
+/** Records one movement (a purchase, moving pieces onto the layout, a sale…). */
+export function recordTrackMovement(db: Db, ctx: Context, itemId: string, input: unknown): TrackView {
+  const data = parseInput(MovementInput, input);
+  const item = getLot(db, ctx.collectionId, itemId);
+  const ppp = piecesPerPack(db, item);
+  const place = (p: z.infer<typeof Place> | null | undefined) =>
+    p ? { bucket: p.bucket, flag: p.flag ?? 'none' } : null;
+  const planned: PlannedMovement = {
+    itemId,
+    occurredOn: data.occurredOn,
+    from: place(data.from),
+    to: place(data.to),
+    pieces: data.pieces ?? (data.packs as number) * ppp,
+    reason: data.reason,
+    orderLineId: data.orderLineId,
+    note: data.note,
+  };
+  checkMovement(planned, ppp, balanceMap(movementsOf(db, itemId)));
+  insertMovements(db, ctx, [planned]);
+  return getTrackLot(db, ctx.collectionId, itemId);
+}
+
+/** The live lot item for a product, creating one (owned, empty) if there is none. */
+function lotForProduct(db: Db, ctx: Context, productId: string): ItemView {
+  const existing = db
+    .select({ id: items.id })
+    .from(items)
+    .where(
+      and(
+        eq(items.collectionId, ctx.collectionId),
+        eq(items.productId, productId),
+        eq(items.trackingMode, 'lot'),
+        isNull(items.deletedAt),
+      ),
+    )
+    .orderBy(asc(items.createdAt))
+    .get();
+  if (existing) return getItem(db, ctx.collectionId, existing.id);
+  return createItem(db, ctx, { productId, trackingMode: 'lot' });
+}
+
+/**
+ * Opens packs. A plain pack's pieces go to its own loose bucket. A mixed pack (its product
+ * has contents) leaves this lot and its contents arrive loose in each contained product's
+ * lot, created if needed. Returns every lot that changed.
+ */
+export function openTrackPacks(db: Db, ctx: Context, itemId: string, input: unknown): TrackView[] {
+  const data = parseInput(OpenPackInput, input);
+  const item = getLot(db, ctx.collectionId, itemId);
+  const ppp = piecesPerPack(db, item);
+  const fromBucket = data.fromBucket ?? 'sealed';
+  const contents = item.productId ? getProduct(db, ctx.collectionId, item.productId).contents : [];
+  const pieces = data.packs * ppp;
+  const base = { occurredOn: data.occurredOn, reason: 'open_pack' as const, note: data.note };
+
+  return db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const planned: PlannedMovement[] = [];
+    if (contents.length === 0) {
+      planned.push({
+        ...base,
+        itemId,
+        from: { bucket: fromBucket, flag: 'none' },
+        to: { bucket: 'loose', flag: 'none' },
+        pieces,
+      });
+    } else {
+      planned.push({ ...base, itemId, from: { bucket: fromBucket, flag: 'none' }, to: null, pieces });
+      for (const c of contents) {
+        const child = lotForProduct(t, ctx, c.childProductId);
+        planned.push({
+          ...base,
+          itemId: child.id,
+          from: null,
+          to: { bucket: 'loose', flag: 'none' },
+          // product_contents.quantity is pieces of the child per parent pack.
+          pieces: c.quantity * data.packs,
+        });
+      }
+    }
+    // Check every movement against its own lot's balance before writing any.
+    const balances = new Map<string, Map<string, number>>();
+    for (const m of planned) {
+      if (!balances.has(m.itemId)) balances.set(m.itemId, balanceMap(movementsOf(t, m.itemId)));
+      const lot = getItem(t, ctx.collectionId, m.itemId);
+      checkMovement(m, piecesPerPack(t, lot), balances.get(m.itemId) as Map<string, number>);
+    }
+    insertMovements(t, ctx, planned);
+    return [...new Set(planned.map((m) => m.itemId))].map((id) => getTrackLot(t, ctx.collectionId, id));
+  });
+}

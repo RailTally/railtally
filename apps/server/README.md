@@ -139,6 +139,8 @@ Products are what a manufacturer made; items are the things you have (or want, o
 | `POST modifications`            | `{ itemIds, … }`: the same job on many items; `costSplit: 'total'` splits the cost                                                                                                    |
 | `DELETE modifications/:id`      | Removes it and undoes its changes (refused if those fields changed since)                                                                                                             |
 
+Track lots (`trackingMode: 'lot'`) are counted in pieces: `GET items/:id/track` shows the balance per bucket (sealed, used pack, loose, on layout) and flag; `POST items/:id/track/movements` records one move; `POST items/:id/track/open` opens packs (a mixed pack fills each contained product's lot).
+
 A token with only the `write:draft` scope (an MCP client) can create, edit and delete **draft** items and nothing else; status changes need `write`.
 
 ## Trash and history

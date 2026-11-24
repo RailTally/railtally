@@ -15,6 +15,7 @@ import { historyRoutes } from './routes/history.ts';
 import { itemRoutes } from './routes/items.ts';
 import { productRoutes } from './routes/products.ts';
 import { referenceRoutes } from './routes/reference.ts';
+import { trackRoutes } from './routes/track.ts';
 import { SETUP_PAGE } from './setup-page.ts';
 
 export type Health =
@@ -102,6 +103,7 @@ export function createApp(deps: AppDeps) {
   app.route('/', productRoutes(deps.getDb ?? (() => null)));
   app.route('/', itemRoutes(deps.getDb ?? (() => null)));
   app.route('/', historyRoutes(deps.getDb ?? (() => null)));
+  app.route('/', trackRoutes(deps.getDb ?? (() => null)));
 
   // Placeholders until the web app exists (roadmap 1.16).
   app.get('/', (c) => {
