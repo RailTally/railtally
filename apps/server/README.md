@@ -145,6 +145,8 @@ A token with only the `write:draft` scope (an MCP client) can create, edit and d
 
 `GET trash` lists everything deleted (items, products, reference entries), newest first; `POST trash/restore { type, id }` brings one back. `GET audit?targetType=items&targetId=…&before=&limit=` is the change history, newest first.
 
+## Login examples
+
 ### Example: Authelia forward-auth (trusted header)
 
 Put RailTally behind your proxy's forward-auth, then:
