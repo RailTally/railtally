@@ -58,6 +58,13 @@ export interface ItemWriteOptions {
   draftOnly?: boolean;
 }
 
+/** Set only by the packs module, never from API input. */
+export interface ItemInternalOptions {
+  role?: 'normal' | 'pack';
+  partOfItemId?: string;
+  costWeight?: number;
+}
+
 const DETAIL_TABLES = {
   equipment: itemEquipment,
   locomotive: itemLocomotive,
@@ -310,7 +317,13 @@ function writeTags(tx: Db, itemId: string, tagIds: string[]): void {
   for (const tagId of new Set(tagIds)) tx.insert(itemTags).values({ itemId, tagId }).run();
 }
 
-export function createItem(db: Db, ctx: Context, input: unknown, opts: ItemWriteOptions = {}): ItemView {
+export function createItem(
+  db: Db,
+  ctx: Context,
+  input: unknown,
+  opts: ItemWriteOptions = {},
+  internal: ItemInternalOptions = {},
+): ItemView {
   const data = parseInput(CreateItem, input);
   const { details, fields, tagIds } = splitInput(data);
   const product = data.productId ? getProduct(db, ctx.collectionId, data.productId) : null;
@@ -321,6 +334,10 @@ export function createItem(db: Db, ctx: Context, input: unknown, opts: ItemWrite
     throw invalid('category', `That product is a ${product.category.replace('_', ' ')}.`);
   }
   checkDetailsAllowed(category, details);
+  const role = internal.role ?? 'normal';
+  if (role === 'pack' && Object.keys(details).length > 0) {
+    throw invalid('role', 'A pack holds other items; put details on its children.');
+  }
 
   const status: ItemStatus = data.status ?? (opts.draftOnly ? 'draft' : 'owned');
   if (opts.draftOnly && status !== 'draft') {
@@ -359,11 +376,15 @@ export function createItem(db: Db, ctx: Context, input: unknown, opts: ItemWrite
         status,
         statusChangedAt: now,
         draftSource,
+        role,
+        partOfItemId: internal.partOfItemId ?? null,
+        costWeight: internal.costWeight ?? 1,
+        trackingMode: role === 'pack' ? 'unit' : (data.trackingMode ?? 'unit'),
         createdBy: ctx.actor.userId ?? null,
       })
       .returning()
       .get();
-    writeDetails(t, row.id, category, details, true);
+    if (role !== 'pack') writeDetails(t, row.id, category, details, true);
     if (tagIds) writeTags(t, row.id, tagIds);
     t.insert(itemEvents)
       .values({
@@ -405,6 +426,9 @@ export function updateItem(
   checkVersion(before.version, version);
   const { details, fields, tagIds } = splitInput(patch);
   checkDetailsAllowed(before.category, details);
+  if (before.role === 'pack' && Object.keys(details).length > 0) {
+    throw invalid('role', 'A pack holds other items; put details on its children.');
+  }
 
   if (!ROAD_EDITABLE.includes(before.status)) {
     const touched = ROAD_FIELDS.filter((f) => fields[f] !== undefined);
@@ -434,7 +458,7 @@ export function updateItem(
       .where(eq(items.id, itemId))
       .returning()
       .get();
-    writeDetails(t, itemId, before.category, details, false);
+    if (before.role !== 'pack') writeDetails(t, itemId, before.category, details, false);
     if (tagIds) writeTags(t, itemId, tagIds);
 
     if ('etaOn' in columns && (updated.etaOn !== before.etaOn || updated.etaPrecision !== before.etaPrecision)) {
@@ -550,36 +574,59 @@ export function deleteItem(db: Db, ctx: Context, itemId: string, opts: ItemWrite
   if (opts.draftOnly && before.status !== 'draft') {
     throw new CoreError('forbidden', 'This token can only delete draft items.');
   }
+  const now = Date.now();
+  // Trashing a pack trashes its live children with the same timestamp, so restore can
+  // bring back exactly those.
+  const children = db
+    .select()
+    .from(items)
+    .where(and(eq(items.partOfItemId, itemId), isNull(items.deletedAt)))
+    .all();
   db.transaction((tx) => {
-    tx.update(items)
-      .set({ deletedAt: Date.now(), version: before.version + 1 })
-      .where(eq(items.id, itemId))
-      .run();
-    writeAudit(tx as unknown as Db, {
-      collectionId: ctx.collectionId,
-      actor: ctx.actor,
-      action: 'delete',
-      targetType: 'items',
-      targetId: itemId,
-    });
+    for (const row of [before, ...children]) {
+      tx.update(items)
+        .set({ deletedAt: now, version: row.version + 1 })
+        .where(eq(items.id, row.id))
+        .run();
+      writeAudit(tx as unknown as Db, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'delete',
+        targetType: 'items',
+        targetId: row.id,
+      });
+    }
   });
 }
 
 export function restoreItem(db: Db, ctx: Context, itemId: string): ItemView {
   const row = getItemRow(db, ctx.collectionId, itemId);
   if (row.deletedAt === null) return getItem(db, ctx.collectionId, itemId);
+  if (row.partOfItemId) {
+    const pack = getItemRow(db, ctx.collectionId, row.partOfItemId);
+    if (pack.deletedAt !== null) {
+      throw new CoreError('validation_failed', 'Restore the pack it belongs to first.', { packId: pack.id });
+    }
+  }
+  const children = db
+    .select()
+    .from(items)
+    .where(and(eq(items.partOfItemId, itemId), eq(items.deletedAt, row.deletedAt)))
+    .all();
   db.transaction((tx) => {
-    tx.update(items)
-      .set({ deletedAt: null, version: row.version + 1 })
-      .where(eq(items.id, itemId))
-      .run();
-    writeAudit(tx as unknown as Db, {
-      collectionId: ctx.collectionId,
-      actor: ctx.actor,
-      action: 'restore',
-      targetType: 'items',
-      targetId: itemId,
-    });
+    for (const r of [row, ...children]) {
+      tx.update(items)
+        .set({ deletedAt: null, version: r.version + 1 })
+        .where(eq(items.id, r.id))
+        .run();
+      writeAudit(tx as unknown as Db, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'restore',
+        targetType: 'items',
+        targetId: r.id,
+      });
+    }
   });
   return getItem(db, ctx.collectionId, itemId);
 }

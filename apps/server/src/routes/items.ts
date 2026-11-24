@@ -8,15 +8,21 @@
 //   POST   /api/collections/:collectionId/items/:id/restore
 //   POST   /api/collections/:collectionId/items/:id/status { to, version, effectiveOn?, reason?, cascade? }
 //   GET    /api/collections/:collectionId/items/:id/events
+//   POST   /api/collections/:collectionId/items/packs       { ...pack fields, children? } -> { pack, children } (201)
+//   GET    /api/collections/:collectionId/items/:id/pack    -> { pack, children }
+//   PUT    /api/collections/:collectionId/items/:id/cost-weights  [{ itemId, costWeight }]
 
 import {
   changeItemStatus,
   createItem,
+  createPack,
   deleteItem,
   getItem,
+  getPack,
   listItemEvents,
   listItems,
   restoreItem,
+  setCostWeights,
   updateItem,
 } from '@railtally/core';
 import type { Db } from '@railtally/db';
@@ -55,6 +61,13 @@ export function itemRoutes(getDb: () => Db | null) {
     return c.json({ items });
   });
 
+  routes.post(`${BASE}/packs`, draft, async (c) =>
+    c.json(createPack(c.get('db'), ctx(c), await body(c), opts(c)), 201),
+  );
+  routes.get(`${BASE}/:id/pack`, read, (c) => c.json(getPack(c.get('db'), c.get('collection').id, c.req.param('id'))));
+  routes.put(`${BASE}/:id/cost-weights`, write, async (c) =>
+    c.json(setCostWeights(c.get('db'), ctx(c), c.req.param('id'), await body(c))),
+  );
   routes.post(BASE, draft, async (c) => c.json(createItem(c.get('db'), ctx(c), await body(c), opts(c)), 201));
   routes.get(`${BASE}/:id`, read, (c) => c.json(getItem(c.get('db'), c.get('collection').id, c.req.param('id'))));
   routes.patch(`${BASE}/:id`, draft, async (c) =>

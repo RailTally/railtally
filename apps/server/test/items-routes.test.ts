@@ -57,4 +57,18 @@ describe('item routes', () => {
     expect((await send('POST', `/items/${draft.id}/status`, { to: 'owned', version: 2 }, draftToken)).status).toBe(403);
     expect((await send('POST', '/items', { category: 'accessory' }, readToken)).status).toBe(403);
   });
+
+  it('creates a pack with children and reweights its cost', async () => {
+    const { send } = await ownerApp();
+    const hopper = (await body(send('POST', '/products', { category: 'rolling_stock', name: 'Hopper' }))).product;
+    const res = await send('POST', '/items/packs', { name: 'Lot', children: [{ productId: hopper.id, quantity: 3 }] });
+    expect(res.status).toBe(201);
+    const { pack, children } = await body(res);
+    expect(children).toHaveLength(3);
+    const weighted = await body(
+      send('PUT', `/items/${pack.id}/cost-weights`, [{ itemId: children[0].id, costWeight: 2 }]),
+    );
+    expect(weighted.children[0].costWeight).toBe(2);
+    expect((await body(send('GET', `/items/${pack.id}/pack`))).children).toHaveLength(3);
+  });
 });
