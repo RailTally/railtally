@@ -1,7 +1,9 @@
 import { Center, Loader } from '@mantine/core';
+import { CATEGORIES } from '@railtally/shared';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { Shell } from './components/Shell.tsx';
 import { lastCollection, useAuthStatus, useCollections } from './lib/auth.ts';
+import { CATEGORY_SLUGS } from './lib/labels.ts';
 import { ItemDetailPage } from './pages/ItemDetailPage.tsx';
 import { ItemFormPage } from './pages/ItemFormPage.tsx';
 import { ItemsPage } from './pages/ItemsPage.tsx';
@@ -27,6 +29,9 @@ export function App() {
         <Route path="/c/:collectionId" element={<Shell user={status.data.user} />}>
           <Route index element={<Navigate to="items" replace />} />
           <Route path="items" element={<ItemsPage />} />
+          {CATEGORIES.filter((c) => c !== 'track').map((c) => (
+            <Route key={c} path={CATEGORY_SLUGS[c]} element={<ItemsPage key={c} category={c} />} />
+          ))}
           <Route path="items/new" element={<ItemFormPage />} />
           <Route path="items/:itemId" element={<ItemDetailPage />} />
           <Route path="items/:itemId/edit" element={<ItemFormPage />} />

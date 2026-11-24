@@ -24,8 +24,15 @@ import { IconChevronDown, IconChevronUp, IconPlus, IconSearch, IconSelector } fr
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { fileUrl } from '../components/Attachments.tsx';
-import { CATEGORY_LABELS, categoryOptions, STATUS_COLORS, STATUS_LABELS, STATUS_VIEWS } from '../lib/labels.ts';
-import { type ItemSummary, useItemSummaries, useReferenceList } from '../lib/queries.ts';
+import {
+  CATEGORY_LABELS,
+  CATEGORY_PLURALS,
+  categoryOptions,
+  STATUS_COLORS,
+  STATUS_LABELS,
+  STATUS_VIEWS,
+} from '../lib/labels.ts';
+import { type Category, type ItemSummary, useItemSummaries, useReferenceList } from '../lib/queries.ts';
 
 const PAGE_SIZE = 50;
 
@@ -48,7 +55,8 @@ export function roadLabel(i: Pick<ItemSummary, 'reportingMark' | 'roadName' | 'r
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-export function ItemsPage() {
+/** All items, or one category's tab when `category` is given (sidebar entries). */
+export function ItemsPage({ category }: { category?: Category } = {}) {
   const { collectionId = '' } = useParams();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -74,7 +82,7 @@ export function ItemsPage() {
 
   const items = useItemSummaries(collectionId, {
     statuses: view?.statuses ?? [],
-    category: params.get('category') ?? undefined,
+    category: category ?? params.get('category') ?? undefined,
     locationId: params.get('location') ?? undefined,
     tagId: params.get('tag') ?? undefined,
     q: debounced,
@@ -99,9 +107,13 @@ export function ItemsPage() {
   return (
     <Stack gap="sm">
       <Group justify="space-between">
-        <Title order={2}>Items</Title>
-        <Button leftSection={<IconPlus size={16} />} component={Link} to="new">
-          Add item
+        <Title order={2}>{category ? CATEGORY_PLURALS[category] : 'All items'}</Title>
+        <Button
+          leftSection={<IconPlus size={16} />}
+          component={Link}
+          to={`/c/${collectionId}/items/new${category ? `?category=${category}` : ''}`}
+        >
+          {category ? `Add ${CATEGORY_LABELS[category].toLowerCase()}` : 'Add item'}
         </Button>
       </Group>
 
@@ -124,15 +136,17 @@ export function ItemsPage() {
           style={{ flex: '1 1 260px' }}
           aria-label="Search items"
         />
-        <Select
-          placeholder="Any category"
-          data={categoryOptions()}
-          value={params.get('category')}
-          onChange={(v) => set('category', v)}
-          clearable
-          w={170}
-          aria-label="Category"
-        />
+        {!category && (
+          <Select
+            placeholder="Any category"
+            data={categoryOptions()}
+            value={params.get('category')}
+            onChange={(v) => set('category', v)}
+            clearable
+            w={170}
+            aria-label="Category"
+          />
+        )}
         <Select
           placeholder="Any location"
           data={(locations.data ?? []).map((l) => ({ value: l.id, label: l.name }))}
@@ -187,7 +201,11 @@ export function ItemsPage() {
             </Table.Thead>
             <Table.Tbody style={{ opacity: items.isPlaceholderData ? 0.6 : 1 }}>
               {pageRows.map((i) => (
-                <Table.Tr key={i.id} onClick={() => navigate(i.id)} style={{ cursor: 'pointer' }}>
+                <Table.Tr
+                  key={i.id}
+                  onClick={() => navigate(`/c/${collectionId}/items/${i.id}`)}
+                  style={{ cursor: 'pointer' }}
+                >
                   <Table.Td py={4}>
                     {i.primaryPhotoId ? (
                       <Image
@@ -205,7 +223,7 @@ export function ItemsPage() {
                   <Table.Td>
                     <Anchor
                       component={Link}
-                      to={i.id}
+                      to={`/c/${collectionId}/items/${i.id}`}
                       onClick={(e) => e.stopPropagation()}
                       c="inherit"
                       fw={500}

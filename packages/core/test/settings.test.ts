@@ -39,6 +39,14 @@ describe('settings', () => {
     expect(errorCode(() => updateSettings(db, ctx, { 'scales.mine': ['nope'] }))).toBe('validation_failed');
     expect(errorCode(() => updateSettings(db, ctx, { 'unknown.key': 1 }))).toBe('validation_failed');
     expect(errorCode(() => updateSettings(db, ctx, { 'display.condition_scale': 'fancy' }))).toBe('validation_failed');
+    expect(
+      updateSettings(db, ctx, { 'display.hidden_categories': ['electronics', 'electronics'] })[
+        'display.hidden_categories'
+      ],
+    ).toEqual(['electronics']);
+    expect(errorCode(() => updateSettings(db, ctx, { 'display.hidden_categories': ['boats'] }))).toBe(
+      'validation_failed',
+    );
   });
 
   it('"My scales" hides makers that only make other scales, but keeps untagged ones', () => {

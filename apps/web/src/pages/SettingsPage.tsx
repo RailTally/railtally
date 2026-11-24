@@ -1,14 +1,17 @@
-// Settings (roadmap 1.23): the collection itself (owner only), how things are shown, which
-// scales you model, and the trash. Display settings save as soon as they change.
+// Settings (roadmap 1.23). One Save button for the whole page (asked for 2026-11-24): change
+// anything, and a bar with Save / Discard appears at the bottom. Collection basics are
+// owner-only; preferences can be changed by owners and editors. The trash acts at once.
 
 import {
   Button,
+  Checkbox,
   Group,
   Loader,
   MultiSelect,
   Paper,
   SegmentedControl,
   Select,
+  SimpleGrid,
   Stack,
   Switch,
   Table,
@@ -17,12 +20,14 @@ import {
   Title,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
+import { CATEGORIES } from '@railtally/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { useParams } from 'react-router';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { useCollections } from '../lib/auth.ts';
-import { type CollectionSettings, useReferenceList, useSettings } from '../lib/queries.ts';
+import { CATEGORY_PLURALS } from '../lib/labels.ts';
+import { type Category, type CollectionSettings, useReferenceList, useSettings } from '../lib/queries.ts';
 
 const CURRENCIES = (() => {
   try {
@@ -41,17 +46,28 @@ const TIMEZONES = (() => {
   }
 })();
 
+type CollectionFields = Pick<CollectionSettings['collection'], 'name' | 'baseCurrency' | 'units' | 'timezone'>;
+type Prefs = CollectionSettings['settings'];
+
+const changedKeys = <T extends object>(a: T, b: T) =>
+  (Object.keys(a) as (keyof T)[]).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+
 export function SettingsPage() {
   const { collectionId = '' } = useParams();
   const settings = useSettings(collectionId);
   const collections = useCollections(true);
   const role = collections.data?.find((c) => c.id === collectionId)?.role;
-  if (!settings.data) return <Loader />;
+  if (!settings.data || !role) return <Loader />;
   return (
-    <Stack gap="md" maw={760} pb="xl">
+    <Stack gap="md" maw={760} pb={96}>
       <Title order={2}>Settings</Title>
-      <CollectionSection collectionId={collectionId} data={settings.data} canEdit={role === 'owner'} />
-      <PreferencesSection collectionId={collectionId} data={settings.data} canEdit={role !== 'viewer'} />
+      <SettingsForm
+        key={`${settings.data.collection.version}-${JSON.stringify(settings.data.settings)}`}
+        collectionId={collectionId}
+        data={settings.data}
+        isOwner={role === 'owner'}
+        canEdit={role !== 'viewer'}
+      />
       <TrashSection collectionId={collectionId} canEdit={role !== 'viewer'} />
     </Stack>
   );
@@ -75,184 +91,241 @@ function Section({ title, description, children }: { title: string; description?
   );
 }
 
-function CollectionSection({
+function SettingsForm({
   collectionId,
   data,
+  isOwner,
   canEdit,
 }: {
   collectionId: string;
   data: CollectionSettings;
+  isOwner: boolean;
   canEdit: boolean;
 }) {
   const queryClient = useQueryClient();
-  const c = data.collection;
-  const [name, setName] = useState(c.name);
-  const [currency, setCurrency] = useState<string | null>(c.baseCurrency);
-  const [units, setUnits] = useState<string>(c.units);
-  const [timezone, setTimezone] = useState<string | null>(c.timezone);
+  const scales = useReferenceList(collectionId, 'scale');
+  const initialC: CollectionFields = {
+    name: data.collection.name,
+    baseCurrency: data.collection.baseCurrency,
+    units: data.collection.units,
+    timezone: data.collection.timezone,
+  };
+  const [c, setC] = useState(initialC);
+  const [p, setP] = useState<Prefs>(data.settings);
   const [busy, setBusy] = useState(false);
-  const changed = name !== c.name || currency !== c.baseCurrency || units !== c.units || timezone !== c.timezone;
+  const setPref = <K extends keyof Prefs>(k: K, v: Prefs[K]) =>
+    setP((s) => {
+      const next = { ...s, [k]: v };
+      // Mirror the server rule: the default scale is one of My scales; one scale = the default.
+      const mine = next['scales.mine'];
+      if (mine.length === 1) next['items.default_scale_id'] = mine[0] ?? null;
+      else if (mine.length > 1 && next['items.default_scale_id'] && !mine.includes(next['items.default_scale_id'])) {
+        next['items.default_scale_id'] = null;
+      }
+      return next;
+    });
+
+  const cChanged = isOwner ? changedKeys(c, initialC) : [];
+  const pChanged = canEdit ? changedKeys(p, data.settings) : [];
+  const dirty = cChanged.length + pChanged.length > 0;
+  const scaleOptions = (scales.data ?? []).map((x) => ({ value: x.id, label: x.name }));
+  const mine = p['scales.mine'];
 
   const save = async () => {
-    const body: Record<string, unknown> = { version: c.version };
-    if (name !== c.name) body.name = name;
-    if (currency !== c.baseCurrency) body.baseCurrency = currency;
-    if (units !== c.units) body.units = units;
-    if (timezone !== c.timezone) body.timezone = timezone;
+    if (!c.name.trim()) {
+      notifications.show({ color: 'red', message: 'The collection needs a name.' });
+      return;
+    }
     setBusy(true);
     try {
-      await api(inCollection(collectionId, ''), { method: 'PATCH', body });
-      await queryClient.invalidateQueries({ queryKey: [collectionId, 'settings'] });
+      if (pChanged.length) {
+        await api(inCollection(collectionId, '/settings'), {
+          method: 'PATCH',
+          body: Object.fromEntries(pChanged.map((k) => [k, p[k]])),
+        });
+      }
+      if (cChanged.length) {
+        await api(inCollection(collectionId, ''), {
+          method: 'PATCH',
+          body: { version: data.collection.version, ...Object.fromEntries(cChanged.map((k) => [k, c[k]])) },
+        });
+      }
+      await queryClient.invalidateQueries({ queryKey: [collectionId] });
       await queryClient.invalidateQueries({ queryKey: ['collections'] });
-      notifications.show({ message: 'Saved' });
+      notifications.show({ message: 'Settings saved' });
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not save.' });
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Section
-      title="Collection"
-      description={canEdit ? 'Saved with the button at the bottom of this box.' : 'Only the owner can change these.'}
-    >
-      <TextInput label="Name" value={name} onChange={(e) => setName(e.currentTarget.value)} disabled={!canEdit} />
-      <Group grow align="flex-start">
-        <Select
-          label="Base currency"
-          description="Costs and totals are shown in this currency. Locked once you have orders."
-          data={CURRENCIES}
-          value={currency}
-          onChange={setCurrency}
-          searchable
-          allowDeselect={false}
-          disabled={!canEdit}
+    <>
+      <Section title="Collection" description={isOwner ? undefined : 'Only the owner can change these.'}>
+        <TextInput
+          label="Name"
+          value={c.name}
+          onChange={(e) => setC({ ...c, name: e.currentTarget.value })}
+          disabled={!isOwner}
         />
-        <Select
-          label="Timezone"
-          data={TIMEZONES}
-          value={timezone}
-          onChange={setTimezone}
-          searchable
-          allowDeselect={false}
-          disabled={!canEdit}
-        />
-      </Group>
-      <div>
-        <Text size="sm" fw={500} mb={4}>
-          Units
-        </Text>
-        <SegmentedControl
-          value={units}
-          onChange={setUnits}
-          disabled={!canEdit}
-          data={[
-            { value: 'imperial', label: 'Imperial (in, ft)' },
-            { value: 'metric', label: 'Metric (mm, m)' },
-          ]}
-        />
-      </div>
-      {canEdit && (
-        <Group justify="flex-end">
-          <Button onClick={save} loading={busy} disabled={!changed}>
-            Save collection details
-          </Button>
+        <Group grow align="flex-start">
+          <Select
+            label="Base currency"
+            description="Costs and totals are shown in this currency. Locked once you have orders."
+            data={CURRENCIES}
+            value={c.baseCurrency}
+            onChange={(v) => v && setC({ ...c, baseCurrency: v })}
+            searchable
+            allowDeselect={false}
+            disabled={!isOwner}
+          />
+          <Select
+            label="Timezone"
+            data={TIMEZONES}
+            value={c.timezone}
+            onChange={(v) => v && setC({ ...c, timezone: v })}
+            searchable
+            allowDeselect={false}
+            disabled={!isOwner}
+          />
         </Group>
-      )}
-    </Section>
-  );
-}
+        <div>
+          <Text size="sm" fw={500} mb={4}>
+            Units
+          </Text>
+          <SegmentedControl
+            value={c.units}
+            onChange={(v) => setC({ ...c, units: v as CollectionFields['units'] })}
+            disabled={!isOwner}
+            data={[
+              { value: 'imperial', label: 'Imperial (in, ft)' },
+              { value: 'metric', label: 'Metric (mm, m)' },
+            ]}
+          />
+        </div>
+      </Section>
 
-function PreferencesSection({
-  collectionId,
-  data,
-  canEdit,
-}: {
-  collectionId: string;
-  data: CollectionSettings;
-  canEdit: boolean;
-}) {
-  const queryClient = useQueryClient();
-  const scales = useReferenceList(collectionId, 'scale');
-  const s = data.settings;
-  const scaleOptions = (scales.data ?? []).map((x) => ({ value: x.id, label: x.name }));
-
-  const update = async (patch: Partial<CollectionSettings['settings']>) => {
-    try {
-      await api(inCollection(collectionId, '/settings'), { method: 'PATCH', body: patch });
-      await queryClient.invalidateQueries({ queryKey: [collectionId] });
-      notifications.show({ message: 'Saved' });
-    } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
-    }
-  };
-
-  return (
-    <Section title="Preferences" description="Changes here save as soon as you make them.">
-      <MultiSelect
-        label="My scales"
-        description="Manufacturers and product lines that only make other scales are hidden from dropdowns. Leave empty to see everything."
-        data={scaleOptions}
-        value={s['scales.mine']}
-        onChange={(v) => update({ 'scales.mine': v })}
-        searchable
-        disabled={!canEdit}
-      />
-      <Select
-        label="Default scale for new items"
-        description={
-          s['scales.mine'].length === 1
-            ? 'Set automatically: it is your only scale.'
-            : s['scales.mine'].length > 1
-              ? 'Pick one of My scales.'
-              : undefined
-        }
-        data={s['scales.mine'].length ? scaleOptions.filter((o) => s['scales.mine'].includes(o.value)) : scaleOptions}
-        value={s['items.default_scale_id']}
-        onChange={(v) => update({ 'items.default_scale_id': v })}
-        searchable
-        clearable
-        disabled={!canEdit || s['scales.mine'].length === 1}
-      />
-      <div>
-        <Text size="sm" fw={500} mb={4}>
-          Condition scale
-        </Text>
-        <SegmentedControl
-          value={s['display.condition_scale']}
-          onChange={(v) => update({ 'display.condition_scale': v as 'plain' | 'collector' })}
+      <Section title="Scales">
+        <MultiSelect
+          label="My scales"
+          description="Manufacturers and product lines that only make other scales are hidden from dropdowns. Leave empty to see everything."
+          data={scaleOptions}
+          value={mine}
+          onChange={(v) => setPref('scales.mine', v)}
+          searchable
           disabled={!canEdit}
-          data={[
-            { value: 'plain', label: 'Plain words (Excellent, Good…)' },
-            { value: 'collector', label: 'Collector grades (C1–C10)' },
-          ]}
         />
-        <Text size="xs" c="dimmed" mt={4}>
-          Only changes how condition is shown and picked; what's stored stays the same.
-        </Text>
-      </div>
-      <Select
-        label="Insurance export value"
-        description="Which value an insurance export reports by default."
-        data={[
-          { value: 'replacement', label: 'Replacement cost' },
-          { value: 'actual_cash', label: 'Actual cash value' },
-          { value: 'both', label: 'Both' },
-        ]}
-        value={s['insurance.default_value_kind']}
-        onChange={(v) => v && update({ 'insurance.default_value_kind': v as 'replacement' | 'actual_cash' | 'both' })}
-        allowDeselect={false}
-        disabled={!canEdit}
-      />
-      <Switch
-        label="Track spending that isn't for items"
-        description="Adds expense lines (paint, tools, club dues) to orders and spend totals."
-        checked={s['spend_tracking.enabled']}
-        onChange={(e) => update({ 'spend_tracking.enabled': e.currentTarget.checked })}
-        disabled={!canEdit}
-      />
-    </Section>
+        <Select
+          label="Default scale for new items"
+          description={
+            mine.length === 1
+              ? 'Set automatically: it is your only scale.'
+              : mine.length > 1
+                ? 'One of My scales.'
+                : undefined
+          }
+          data={mine.length ? scaleOptions.filter((o) => mine.includes(o.value)) : scaleOptions}
+          value={p['items.default_scale_id']}
+          onChange={(v) => setPref('items.default_scale_id', v)}
+          searchable
+          clearable
+          disabled={!canEdit || mine.length === 1}
+        />
+      </Section>
+
+      <Section
+        title="Categories"
+        description="Unticked categories leave the sidebar. Their items stay, and still show under All items."
+      >
+        <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xs">
+          {CATEGORIES.map((cat) => (
+            <Checkbox
+              key={cat}
+              label={CATEGORY_PLURALS[cat]}
+              checked={!p['display.hidden_categories'].includes(cat)}
+              disabled={!canEdit}
+              onChange={(e) =>
+                setPref(
+                  'display.hidden_categories',
+                  e.currentTarget.checked
+                    ? p['display.hidden_categories'].filter((x) => x !== cat)
+                    : [...p['display.hidden_categories'], cat as Category],
+                )
+              }
+            />
+          ))}
+        </SimpleGrid>
+      </Section>
+
+      <Section title="Display and exports">
+        <div>
+          <Text size="sm" fw={500} mb={4}>
+            Condition scale
+          </Text>
+          <SegmentedControl
+            value={p['display.condition_scale']}
+            onChange={(v) => setPref('display.condition_scale', v as Prefs['display.condition_scale'])}
+            disabled={!canEdit}
+            data={[
+              { value: 'plain', label: 'Plain words (Excellent, Good…)' },
+              { value: 'collector', label: 'Collector grades (C1–C10)' },
+            ]}
+          />
+          <Text size="xs" c="dimmed" mt={4}>
+            Only changes how condition is shown and picked; what's stored stays the same.
+          </Text>
+        </div>
+        <Select
+          label="Insurance export value"
+          description="Which value an insurance export reports by default."
+          data={[
+            { value: 'replacement', label: 'Replacement cost' },
+            { value: 'actual_cash', label: 'Actual cash value' },
+            { value: 'both', label: 'Both' },
+          ]}
+          value={p['insurance.default_value_kind']}
+          onChange={(v) => v && setPref('insurance.default_value_kind', v as Prefs['insurance.default_value_kind'])}
+          allowDeselect={false}
+          disabled={!canEdit}
+        />
+        <Switch
+          label="Track spending that isn't for items"
+          description="Adds expense lines (paint, tools, club dues) to orders and spend totals."
+          checked={p['spend_tracking.enabled']}
+          onChange={(e) => setPref('spend_tracking.enabled', e.currentTarget.checked)}
+          disabled={!canEdit}
+        />
+      </Section>
+
+      {dirty && (
+        <Paper
+          withBorder
+          shadow="md"
+          p="sm"
+          radius="md"
+          style={{ position: 'sticky', bottom: 'calc(var(--app-shell-footer-offset, 0rem) + 12px)', zIndex: 5 }}
+        >
+          <Group justify="space-between">
+            <Text size="sm">You have unsaved changes.</Text>
+            <Group gap="xs">
+              <Button
+                variant="default"
+                onClick={() => {
+                  setC(initialC);
+                  setP(data.settings);
+                }}
+              >
+                Discard
+              </Button>
+              <Button onClick={save} loading={busy}>
+                Save settings
+              </Button>
+            </Group>
+          </Group>
+        </Paper>
+      )}
+    </>
   );
 }
 
@@ -289,7 +362,10 @@ function TrashSection({ collectionId, canEdit }: { collectionId: string; canEdit
     }
   };
   return (
-    <Section title="Trash" description="Deleted things stay here until you restore them.">
+    <Section
+      title="Trash"
+      description="Deleted things stay here until you restore them. Restoring happens straight away."
+    >
       {trash.data && trash.data.length === 0 && (
         <Text size="sm" c="dimmed">
           The trash is empty.

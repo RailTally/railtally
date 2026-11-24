@@ -1,28 +1,49 @@
-// The frame around every screen: header (logo, collection switcher, account menu), a
-// sidebar on desktop and a bottom tab bar on phones (decided 2026-11-24).
+// The frame around every screen (layout decided 2026-11-24):
+//  - header: logo, "New item", collection switcher, account menu
+//  - sidebar (desktop): All items, one entry per category (minus the ones hidden in
+//    Settings), then Lists, Locations, Settings
+//  - tab bar (phones): Items, Add, Track, More
 
-import { AppShell, Avatar, Group, Menu, Select, Text, UnstyledButton } from '@mantine/core';
+import { AppShell, Avatar, Button, Divider, Group, Menu, Select, Text, UnstyledButton } from '@mantine/core';
+import { CATEGORIES } from '@railtally/shared';
 import {
+  IconBolt,
   IconBuildingWarehouse,
+  IconDots,
+  IconHome,
+  IconLayoutGrid,
   IconList,
   IconLogout,
   IconMapPin,
+  IconPlus,
   IconSettings,
   IconTrack,
   IconTrain,
+  IconTrees,
+  IconTruck,
+  type TablerIcon,
 } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import { NavLink, Outlet, useNavigate, useParams } from 'react-router';
+import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router';
 import { api } from '../lib/api.ts';
 import { rememberCollection, type User, useCollections } from '../lib/auth.ts';
+import { CATEGORY_PLURALS, CATEGORY_SLUGS } from '../lib/labels.ts';
+import { type Category, useSettings } from '../lib/queries.ts';
 import { NotFoundPage } from '../pages/NotFoundPage.tsx';
 import { LogoMark } from './Logo.tsx';
 import classes from './Shell.module.css';
 
-const SECTIONS = [
-  { to: 'items', label: 'Items', icon: IconTrain },
-  { to: 'track', label: 'Track', icon: IconTrack },
+export const CATEGORY_ICONS: Record<Category, TablerIcon> = {
+  locomotive: IconTrain,
+  rolling_stock: IconTruck,
+  structure: IconHome,
+  track: IconTrack,
+  electronics: IconBolt,
+  accessory: IconTrees,
+};
+
+const TOOLS = [
   { to: 'lists', label: 'Lists', icon: IconList },
   { to: 'locations', label: 'Locations', icon: IconMapPin },
   { to: 'settings', label: 'Settings', icon: IconSettings },
@@ -33,7 +54,11 @@ export function Shell({ user }: { user: User }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const collections = useCollections(true);
+  const settings = useSettings(collectionId);
   const current = collections.data?.find((c) => c.id === collectionId);
+  const hidden = settings.data?.settings['display.hidden_categories'] ?? [];
+  const categories = CATEGORIES.filter((c) => !hidden.includes(c));
+  const canAdd = current?.role !== 'viewer';
 
   useEffect(() => {
     if (current) rememberCollection(current.id);
@@ -66,6 +91,11 @@ export function Shell({ user }: { user: User }) {
             </Text>
           </Group>
           <Group gap="sm" wrap="nowrap">
+            {canAdd && (
+              <Button size="xs" leftSection={<IconPlus size={14} />} component={Link} to="items/new" visibleFrom="sm">
+                New item
+              </Button>
+            )}
             {(collections.data?.length ?? 0) > 1 ? (
               <Select
                 aria-label="Collection"
@@ -78,7 +108,7 @@ export function Shell({ user }: { user: User }) {
                 onChange={(id) => id && navigate(`/c/${id}/items`)}
               />
             ) : (
-              <Text size="sm" c="dimmed" visibleFrom="sm">
+              <Text size="sm" c="dimmed" visibleFrom="md">
                 {current?.name}
               </Text>
             )}
@@ -101,7 +131,21 @@ export function Shell({ user }: { user: User }) {
       </AppShell.Header>
 
       <AppShell.Navbar p="xs">
-        {SECTIONS.map((s) => (
+        <NavLink to="items" end className={classes.link}>
+          <IconLayoutGrid size={18} stroke={1.6} />
+          <span>All items</span>
+        </NavLink>
+        {categories.map((c) => {
+          const Icon = CATEGORY_ICONS[c];
+          return (
+            <NavLink key={c} to={CATEGORY_SLUGS[c]} className={classes.link}>
+              <Icon size={18} stroke={1.6} />
+              <span>{CATEGORY_PLURALS[c]}</span>
+            </NavLink>
+          );
+        })}
+        <Divider my="xs" />
+        {TOOLS.map((s) => (
           <NavLink key={s.to} to={s.to} className={classes.link}>
             <s.icon size={18} stroke={1.6} />
             <span>{s.label}</span>
@@ -115,12 +159,52 @@ export function Shell({ user }: { user: User }) {
 
       <AppShell.Footer>
         <nav className={classes.tabs}>
-          {SECTIONS.map((s) => (
-            <NavLink key={s.to} to={s.to} className={classes.tab}>
-              <s.icon size={20} stroke={1.6} />
-              <span>{s.label}</span>
+          <NavLink to="items" end className={classes.tab}>
+            <IconLayoutGrid size={20} stroke={1.6} />
+            <span>Items</span>
+          </NavLink>
+          {canAdd ? (
+            <NavLink to="items/new" className={classes.tab}>
+              <IconPlus size={22} stroke={2} />
+              <span>Add</span>
             </NavLink>
-          ))}
+          ) : (
+            <span />
+          )}
+          {categories.includes('track') ? (
+            <NavLink to="track" className={classes.tab}>
+              <IconTrack size={20} stroke={1.6} />
+              <span>Track</span>
+            </NavLink>
+          ) : (
+            <span />
+          )}
+          <Menu position="top-end" withinPortal>
+            <Menu.Target>
+              <UnstyledButton className={classes.tab} aria-label="More">
+                <IconDots size={20} stroke={1.6} />
+                <span>More</span>
+              </UnstyledButton>
+            </Menu.Target>
+            <Menu.Dropdown>
+              {categories
+                .filter((c) => c !== 'track')
+                .map((c) => {
+                  const Icon = CATEGORY_ICONS[c];
+                  return (
+                    <Menu.Item key={c} component={Link} to={CATEGORY_SLUGS[c]} leftSection={<Icon size={16} />}>
+                      {CATEGORY_PLURALS[c]}
+                    </Menu.Item>
+                  );
+                })}
+              <Menu.Divider />
+              {TOOLS.map((s) => (
+                <Menu.Item key={s.to} component={Link} to={s.to} leftSection={<s.icon size={16} />}>
+                  {s.label}
+                </Menu.Item>
+              ))}
+            </Menu.Dropdown>
+          </Menu>
         </nav>
       </AppShell.Footer>
     </AppShell>

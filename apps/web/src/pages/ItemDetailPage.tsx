@@ -41,7 +41,7 @@ import {
   NEXT_STATUSES,
   type ProductView,
 } from '../lib/items.ts';
-import { CATEGORY_LABELS, STATUS_COLORS, STATUS_LABELS } from '../lib/labels.ts';
+import { CATEGORY_LABELS, CATEGORY_PLURALS, CATEGORY_SLUGS, STATUS_COLORS, STATUS_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
 import { type Status, useReferenceList, useSettings } from '../lib/queries.ts';
 
@@ -146,8 +146,8 @@ export function ItemDetailPage() {
 
   return (
     <Stack maw={960} gap="md" pb="xl">
-      <Anchor component={Link} to=".." relative="path" size="sm">
-        ← Items
+      <Anchor component={Link} to={`/c/${collectionId}/${CATEGORY_SLUGS[i.category]}`} size="sm">
+        ← {CATEGORY_PLURALS[i.category]}
       </Anchor>
       <Group justify="space-between" align="flex-start">
         <div>

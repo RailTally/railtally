@@ -4,7 +4,7 @@
 
 import type { Db } from '@railtally/db';
 import { collections, orders, settings } from '@railtally/db/schema';
-import { UNIT_SYSTEMS } from '@railtally/shared';
+import { CATEGORIES, UNIT_SYSTEMS } from '@railtally/shared';
 import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { writeAudit } from './audit.ts';
@@ -21,6 +21,8 @@ export const SETTING_DEFS = {
   'items.default_scale_id': { schema: id.nullable(), default: null },
   /** Scales you model. Empty = all. Lists hide makers and lines that only make other scales. */
   'scales.mine': { schema: z.array(id).max(50), default: [] as string[] },
+  /** Categories left out of the sidebar (their items still exist and show under All items). */
+  'display.hidden_categories': { schema: z.array(z.enum(CATEGORIES)).max(CATEGORIES.length), default: [] as string[] },
   /** Which value an insurance export reports by default. */
   'insurance.default_value_kind': { schema: z.enum(['replacement', 'actual_cash', 'both']), default: 'replacement' },
 } as const;
@@ -83,7 +85,7 @@ export function updateSettings(db: Db, ctx: Context, input: unknown): Settings {
     for (const [key, value] of Object.entries(patch)) {
       if (value === undefined) continue;
       const k = key as SettingKey;
-      const stored = k === 'scales.mine' ? [...new Set(value as string[])] : value;
+      const stored = Array.isArray(value) ? [...new Set(value as string[])] : value;
       if (JSON.stringify(before[k]) === JSON.stringify(stored)) continue;
       changes[k] = [before[k], stored];
       const existing = tx

@@ -15,6 +15,29 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   accessory: 'Accessory',
 };
 
+/** Sidebar and page titles. */
+export const CATEGORY_PLURALS: Record<Category, string> = {
+  locomotive: 'Locomotives',
+  rolling_stock: 'Rolling stock',
+  structure: 'Structures',
+  track: 'Track',
+  electronics: 'Electronics',
+  accessory: 'Accessories',
+};
+
+/** URL segment per category (/c/<id>/locomotives). */
+export const CATEGORY_SLUGS: Record<Category, string> = {
+  locomotive: 'locomotives',
+  rolling_stock: 'rolling-stock',
+  structure: 'structures',
+  track: 'track',
+  electronics: 'electronics',
+  accessory: 'accessories',
+};
+
+export const categoryFromSlug = (slug: string | undefined): Category | undefined =>
+  (Object.entries(CATEGORY_SLUGS) as [Category, string][]).find(([, s]) => s === slug)?.[0];
+
 export const STATUS_LABELS: Record<Status, string> = {
   draft: 'Draft',
   wishlist: 'Wishlist',

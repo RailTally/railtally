@@ -23,8 +23,10 @@ import { notifications } from '@mantine/notifications';
 import { IconPlus } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { ApiError, api, inCollection } from '../lib/api.ts';
+import { STATUS_LABELS } from '../lib/labels.ts';
+import { useItemSummaries } from '../lib/queries.ts';
 
 type Bucket = 'sealed' | 'used_pack' | 'loose' | 'on_layout';
 
@@ -171,6 +173,7 @@ export function TrackPage() {
       >
         {open && <LotPanel collectionId={collectionId} lot={open} />}
       </Drawer>
+      <SingleTrack collectionId={collectionId} />
     </Stack>
   );
 }
@@ -317,5 +320,45 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
         ))}
       </Stack>
     </Stack>
+  );
+}
+
+/** Track kept as single items (a turnout with its own serial, a bridge): not counted in pieces. */
+function SingleTrack({ collectionId }: { collectionId: string }) {
+  const navigate = useNavigate();
+  const items = useItemSummaries(collectionId, { statuses: ['owned', 'preordered', 'wishlist'], category: 'track' });
+  const singles = (items.data ?? []).filter((i) => i.trackingMode === 'unit' && i.role === 'normal');
+  if (singles.length === 0) return null;
+  return (
+    <>
+      <Title order={4} mt="md">
+        Tracked one by one
+      </Title>
+      <Table highlightOnHover>
+        <Table.Tbody>
+          {singles.map((i) => (
+            <Table.Tr
+              key={i.id}
+              onClick={() => navigate(`/c/${collectionId}/items/${i.id}`)}
+              style={{ cursor: 'pointer' }}
+            >
+              <Table.Td>
+                <Text size="sm" fw={500}>
+                  {i.displayName ?? 'Unnamed track'}
+                </Text>
+              </Table.Td>
+              <Table.Td>
+                <Text size="sm" c="dimmed">
+                  {[i.manufacturerName, i.catalogNumber].filter(Boolean).join(' · ')}
+                </Text>
+              </Table.Td>
+              <Table.Td>
+                <Text size="sm">{STATUS_LABELS[i.status]}</Text>
+              </Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+    </>
   );
 }

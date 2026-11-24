@@ -95,6 +95,7 @@ export interface CollectionSettings {
     'spend_tracking.enabled': boolean;
     'items.default_scale_id': string | null;
     'scales.mine': string[];
+    'display.hidden_categories': Category[];
     'insurance.default_value_kind': 'replacement' | 'actual_cash' | 'both';
   };
 }
