@@ -150,6 +150,15 @@ export function ListsPage() {
               style={{ flex: 1, maxWidth: 360 }}
             />
             <Group gap="sm">
+              <Button
+                variant="default"
+                size="xs"
+                component="a"
+                href={`/api/collections/${collectionId}/export/reference/${kind}.csv`}
+                download
+              >
+                Export CSV
+              </Button>
               <Switch
                 label="Show hidden"
                 checked={showHidden}

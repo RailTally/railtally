@@ -20,7 +20,7 @@ import {
   UnstyledButton,
 } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
-import { IconChevronDown, IconChevronUp, IconPlus, IconSearch, IconSelector } from '@tabler/icons-react';
+import { IconChevronDown, IconChevronUp, IconDownload, IconPlus, IconSearch, IconSelector } from '@tabler/icons-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { fileUrl } from '../components/Attachments.tsx';
@@ -108,13 +108,32 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
     <Stack gap="sm">
       <Group justify="space-between">
         <Title order={2}>{category ? CATEGORY_PLURALS[category] : 'All items'}</Title>
-        <Button
-          leftSection={<IconPlus size={16} />}
-          component={Link}
-          to={`/c/${collectionId}/items/new${category ? `?category=${category}` : ''}`}
-        >
-          {category ? `Add ${CATEGORY_LABELS[category].toLowerCase()}` : 'Add item'}
-        </Button>
+        <Group gap="xs">
+          <Button
+            variant="default"
+            leftSection={<IconDownload size={16} />}
+            component="a"
+            href={`/api/collections/${collectionId}/export/items.csv?${new URLSearchParams(
+              Object.entries({
+                status: (view?.statuses ?? []).join(','),
+                category: category ?? params.get('category') ?? '',
+                locationId: params.get('location') ?? '',
+                tagId: params.get('tag') ?? '',
+                q: debounced,
+              }).filter(([, v]) => v),
+            )}`}
+            download
+          >
+            Export CSV
+          </Button>
+          <Button
+            leftSection={<IconPlus size={16} />}
+            component={Link}
+            to={`/c/${collectionId}/items/new${category ? `?category=${category}` : ''}`}
+          >
+            {category ? `Add ${CATEGORY_LABELS[category].toLowerCase()}` : 'Add item'}
+          </Button>
+        </Group>
       </Group>
 
       <Tabs value={view?.value ?? 'owned'} onChange={(v) => set('view', v === 'owned' ? null : v)}>

@@ -15,6 +15,7 @@ import type { AuthConfig } from './config.ts';
 import type { FileStore } from './files/store.ts';
 import { consoleLogger, type Logger } from './logger.ts';
 import { attachmentRoutes } from './routes/attachments.ts';
+import { exportRoutes } from './routes/exports.ts';
 import { historyRoutes } from './routes/history.ts';
 import { importRoutes } from './routes/imports.ts';
 import { itemRoutes } from './routes/items.ts';
@@ -119,6 +120,7 @@ export function createApp(deps: AppDeps) {
   app.route('/', trackRoutes(deps.getDb ?? (() => null)));
   app.route('/', orderRoutes(deps.getDb ?? (() => null)));
   app.route('/', settingsRoutes(deps.getDb ?? (() => null)));
+  app.route('/', exportRoutes(deps.getDb ?? (() => null)));
   app.route(
     '/',
     attachmentRoutes(deps.getDb ?? (() => null), () => deps.files ?? null, deps.maxUploadBytes ?? 30 * 1024 * 1024),
