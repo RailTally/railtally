@@ -25,6 +25,7 @@ describe('order routes', () => {
       send('POST', `/orders/${order.id}/payments`, { kind: 'payment', paidOn: '2026-11-20', amountMinor: 2995 }),
     );
     expect(paid.balanceDueMinor).toBe(0);
+    expect((await body(send('GET', `/items/${item.id}/cost`))).totalMinor).toBe(2995);
 
     expect((await send('DELETE', `/orders/${order.id}`)).status).toBe(204);
     expect((await body(send('GET', '/trash'))).items.map((t: { type: string }) => t.type)).toEqual(['order']);

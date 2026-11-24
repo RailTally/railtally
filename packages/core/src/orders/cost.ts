@@ -1,0 +1,222 @@
+// Item cost (roadmap 1.10), in the collection's base currency (docs/data-model.md §9).
+//
+//   cost = purchase share + modification costs
+//
+//  - Purchase share: the item's purchase line (line total + allocated shipping, tax and
+//    fees − allocated discount). An item that came in a pack gets the pack line's share by
+//    cost_weight. Converted with the order's own fx_rate_to_base, else the dated rate table.
+//  - No purchase line: a gift or free item costs 0; an estimated cost is used (and marked
+//    estimated); otherwise the cost is unknown: null, never 0.
+//  - Modification costs are converted at their date.
+//  - Any part that can't be converted (no rate) makes the total null, with a reason.
+//
+// Rates are "base units per one unit of the other currency", in major units (1 EUR = 1.08
+// USD → 1.08). Conversions round half-to-even to the target's minor units.
+
+import type { Db } from '@railtally/db';
+import { collections, exchangeRates, modifications, orderLines, orders } from '@railtally/db/schema';
+import { and, desc, eq, isNull, lte } from 'drizzle-orm';
+import { z } from 'zod';
+import { CoreError } from '../errors.ts';
+import { packCostShares } from '../items/packs.ts';
+import { getItem } from '../items/service.ts';
+import { currencyCode, isoDate, parseInput } from '../validation.ts';
+
+export interface CostPart {
+  source: 'purchase' | 'gift' | 'estimate' | 'modification';
+  /** The order or modification this came from. */
+  sourceId: string | null;
+  amountMinor: number;
+  currency: string;
+  /** In base currency; null when no rate was available. */
+  baseMinor: number | null;
+}
+
+export interface ItemCost {
+  currency: string;
+  /** Null when the cost is unknown or a part could not be converted. */
+  totalMinor: number | null;
+  estimated: boolean;
+  parts: CostPart[];
+  /** Why totalMinor is null, if it is. */
+  unknownBecause: ('no_purchase' | 'missing_rate')[];
+}
+
+// --- Currency helpers ---------------------------------------------------------------
+
+const digitsCache = new Map<string, number>();
+
+/** Minor-unit digits of a currency (USD 2, JPY 0, KWD 3). */
+export function minorDigits(currency: string): number {
+  let d = digitsCache.get(currency);
+  if (d === undefined) {
+    d = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
+    digitsCache.set(currency, d);
+  }
+  return d;
+}
+
+/** Rounds half to even ("banker's rounding"), so repeated conversions don't drift up. */
+export function roundHalfEven(x: number): number {
+  const floor = Math.floor(x);
+  const diff = x - floor;
+  const eps = 1e-9;
+  if (diff > 0.5 + eps) return floor + 1;
+  if (diff < 0.5 - eps) return floor;
+  return floor % 2 === 0 ? floor : floor + 1;
+}
+
+/** Converts minor units of `from` into minor units of `to` at `rate` (to per one from, major units). */
+export function convertMinor(amountMinor: number, from: string, to: string, rate: number): number {
+  if (from === to) return amountMinor;
+  const scale = 10 ** (minorDigits(to) - minorDigits(from));
+  return roundHalfEven(amountMinor * rate * scale);
+}
+
+/** The latest rate on or before `onDate` (direct, or the inverse of the opposite pair). */
+export function findRate(db: Db, from: string, to: string, onDate: string): number | null {
+  if (from === to) return 1;
+  const pick = (a: string, b: string) =>
+    db
+      .select({ rate: exchangeRates.rate, onDate: exchangeRates.onDate })
+      .from(exchangeRates)
+      .where(and(eq(exchangeRates.fromCurrency, a), eq(exchangeRates.toCurrency, b), lte(exchangeRates.onDate, onDate)))
+      .orderBy(desc(exchangeRates.onDate))
+      .get();
+  const direct = pick(from, to);
+  const inverse = pick(to, from);
+  if (direct && (!inverse || direct.onDate >= inverse.onDate)) return direct.rate;
+  return inverse ? 1 / inverse.rate : null;
+}
+
+const RateInput = z.strictObject({
+  onDate: isoDate,
+  fromCurrency: currencyCode,
+  toCurrency: currencyCode,
+  rate: z.number().positive().max(1_000_000),
+});
+
+/** Adds or replaces the rate for one day and currency pair (install-wide). */
+export function setExchangeRate(db: Db, input: unknown): typeof exchangeRates.$inferSelect {
+  const data = parseInput(RateInput, input);
+  if (data.fromCurrency === data.toCurrency) {
+    throw new CoreError('validation_failed', 'A rate needs two different currencies.', {
+      fields: { toCurrency: ['same as fromCurrency'] },
+    });
+  }
+  return db
+    .insert(exchangeRates)
+    .values({ ...data, source: 'manual' })
+    .onConflictDoUpdate({
+      target: [exchangeRates.onDate, exchangeRates.fromCurrency, exchangeRates.toCurrency],
+      set: { rate: data.rate },
+    })
+    .returning()
+    .get();
+}
+
+// --- Cost ---------------------------------------------------------------------------
+
+function baseCurrency(db: Db, collectionId: string): string {
+  const row = db
+    .select({ base: collections.baseCurrency })
+    .from(collections)
+    .where(eq(collections.id, collectionId))
+    .get();
+  if (!row) throw new CoreError('not_found', 'No such collection.');
+  return row.base;
+}
+
+/** The live purchase line for an item, with its order. */
+function purchaseLine(db: Db, collectionId: string, itemId: string) {
+  return db
+    .select({ line: orderLines, order: orders })
+    .from(orderLines)
+    .innerJoin(orders, eq(orders.id, orderLines.orderId))
+    .where(
+      and(
+        eq(orderLines.collectionId, collectionId),
+        eq(orderLines.itemId, itemId),
+        eq(orders.direction, 'purchase'),
+        isNull(orders.deletedAt),
+      ),
+    )
+    .get();
+}
+
+const lineCost = (l: typeof orderLines.$inferSelect) =>
+  l.lineTotalMinor + l.allocShippingMinor + l.allocTaxMinor + l.allocFeesMinor - l.allocDiscountMinor;
+
+export function itemCost(db: Db, collectionId: string, itemId: string): ItemCost {
+  const item = getItem(db, collectionId, itemId);
+  const base = baseCurrency(db, collectionId);
+  const parts: CostPart[] = [];
+  const unknown = new Set<ItemCost['unknownBecause'][number]>();
+  let estimated = false;
+
+  const toBase = (amount: number, currency: string, onDate: string, orderRate?: number | null) => {
+    if (currency === base) return amount;
+    const rate = orderRate ?? findRate(db, currency, base, onDate);
+    if (rate === null) {
+      unknown.add('missing_rate');
+      return null;
+    }
+    return convertMinor(amount, currency, base, rate);
+  };
+
+  // 1. What it cost to acquire.
+  let found = purchaseLine(db, collectionId, itemId);
+  let amount: number | null = found ? lineCost(found.line) : null;
+  if (!found && item.partOfItemId) {
+    found = purchaseLine(db, collectionId, item.partOfItemId);
+    if (found) {
+      const share = packCostShares(db, collectionId, item.partOfItemId, lineCost(found.line)).find(
+        (s) => s.itemId === itemId,
+      );
+      amount = share?.amountMinor ?? 0;
+    }
+  }
+  if (found && amount !== null) {
+    parts.push({
+      source: 'purchase',
+      sourceId: found.order.id,
+      amountMinor: amount,
+      currency: found.order.currency,
+      baseMinor: toBase(amount, found.order.currency, found.order.orderedOn, found.order.fxRateToBase),
+    });
+  } else if (item.costStatus === 'gift' || item.costStatus === 'free') {
+    parts.push({ source: 'gift', sourceId: null, amountMinor: 0, currency: base, baseMinor: 0 });
+  } else if (item.estimatedCostMinor !== null && item.estimatedCostCurrency) {
+    estimated = true;
+    const on = item.acquiredOn ?? new Date(item.createdAt).toISOString().slice(0, 10);
+    parts.push({
+      source: 'estimate',
+      sourceId: null,
+      amountMinor: item.estimatedCostMinor,
+      currency: item.estimatedCostCurrency,
+      baseMinor: toBase(item.estimatedCostMinor, item.estimatedCostCurrency, on),
+    });
+  } else {
+    unknown.add('no_purchase');
+  }
+
+  // 2. What was spent on it since.
+  for (const mod of db
+    .select()
+    .from(modifications)
+    .where(and(eq(modifications.itemId, itemId), isNull(modifications.deletedAt)))
+    .all()) {
+    if (mod.costMinor === null || !mod.costCurrency) continue;
+    const on = mod.performedOn ?? new Date(mod.createdAt).toISOString().slice(0, 10);
+    parts.push({
+      source: 'modification',
+      sourceId: mod.id,
+      amountMinor: mod.costMinor,
+      currency: mod.costCurrency,
+      baseMinor: toBase(mod.costMinor, mod.costCurrency, on),
+    });
+  }
+
+  const total = unknown.size > 0 ? null : parts.reduce((sum, p) => sum + (p.baseMinor as number), 0);
+  return { currency: base, totalMinor: total, estimated, parts, unknownBecause: [...unknown] };
+}

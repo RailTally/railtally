@@ -8,6 +8,7 @@
 //   POST   /api/collections/:collectionId/items/:id/restore
 //   POST   /api/collections/:collectionId/items/:id/status { to, version, effectiveOn?, reason?, cascade? }
 //   GET    /api/collections/:collectionId/items/:id/events
+//   GET    /api/collections/:collectionId/items/:id/cost     -> { currency, totalMinor | null, estimated, parts, unknownBecause }
 //   POST   /api/collections/:collectionId/items/packs       { ...pack fields, children? } -> { pack, children } (201)
 //   GET    /api/collections/:collectionId/items/:id/pack    -> { pack, children }
 //   PUT    /api/collections/:collectionId/items/:id/cost-weights  [{ itemId, costWeight }]
@@ -25,6 +26,7 @@ import {
   deleteItem,
   getItem,
   getPack,
+  itemCost,
   listItemEvents,
   listItems,
   listModifications,
@@ -92,6 +94,7 @@ export function itemRoutes(getDb: () => Db | null) {
   routes.post(`${BASE}/:id/status`, write, async (c) =>
     c.json(changeItemStatus(c.get('db'), ctx(c), c.req.param('id'), await body(c))),
   );
+  routes.get(`${BASE}/:id/cost`, read, (c) => c.json(itemCost(c.get('db'), c.get('collection').id, c.req.param('id'))));
   routes.get(`${BASE}/:id/events`, read, (c) =>
     c.json({ events: listItemEvents(c.get('db'), c.get('collection').id, c.req.param('id')) }),
   );
