@@ -63,6 +63,7 @@ interface Plan {
     roadNumber: string | null;
     status: string;
     costMinor: number | null;
+    notes: string | null;
     warnings: string[];
   }[];
 }
@@ -541,10 +542,12 @@ export function ImportPage() {
                     <Table.Tr>
                       <Table.Th>Row</Table.Th>
                       <Table.Th>Name</Table.Th>
+                      <Table.Th>Product line</Table.Th>
                       <Table.Th>Catalog #</Table.Th>
                       <Table.Th>Road #</Table.Th>
                       <Table.Th>Cost</Table.Th>
                       <Table.Th>Notes</Table.Th>
+                      <Table.Th>Warnings</Table.Th>
                     </Table.Tr>
                   </Table.Thead>
                   <Table.Tbody>
@@ -552,9 +555,15 @@ export function ImportPage() {
                       <Table.Tr key={r.row} style={{ opacity: r.skip ? 0.5 : 1 }}>
                         <Table.Td>{r.row}</Table.Td>
                         <Table.Td>{r.productName}</Table.Td>
-                        <Table.Td>{[r.productLine, r.catalogNumber].filter(Boolean).join(' ')}</Table.Td>
+                        <Table.Td>{r.productLine}</Table.Td>
+                        <Table.Td>{r.catalogNumber}</Table.Td>
                         <Table.Td>{r.roadNumber}</Table.Td>
                         <Table.Td>{r.costMinor === null ? '—' : formatMoney(r.costMinor, plan.currency)}</Table.Td>
+                        <Table.Td>
+                          <Text size="xs" lineClamp={2}>
+                            {r.notes}
+                          </Text>
+                        </Table.Td>
                         <Table.Td>
                           {r.skip && (
                             <Badge size="xs" color="gray">
