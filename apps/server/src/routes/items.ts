@@ -1,0 +1,76 @@
+// Items over HTTP (roadmap 1.5).
+//
+//   GET    /api/collections/:collectionId/items            ?status=owned,wishlist&category=&productId=&locationId=&tagId=&limit=&offset=
+//   POST   /api/collections/:collectionId/items            -> item (201). `write:draft` tokens create drafts only.
+//   GET    /api/collections/:collectionId/items/:id
+//   PATCH  /api/collections/:collectionId/items/:id        { version, ...fields }
+//   DELETE /api/collections/:collectionId/items/:id
+//   POST   /api/collections/:collectionId/items/:id/restore
+//   POST   /api/collections/:collectionId/items/:id/status { to, version, effectiveOn?, reason?, cascade? }
+//   GET    /api/collections/:collectionId/items/:id/events
+
+import {
+  changeItemStatus,
+  createItem,
+  deleteItem,
+  getItem,
+  listItemEvents,
+  listItems,
+  restoreItem,
+  updateItem,
+} from '@railtally/core';
+import type { Db } from '@railtally/db';
+import { CATEGORIES, ITEM_STATUSES, type ItemStatus } from '@railtally/shared';
+import { type Context, Hono } from 'hono';
+import { actorFor, type CollectionEnv, draftOnly, requireCollection } from '../access.ts';
+
+const BASE = '/api/collections/:collectionId/items';
+
+export function itemRoutes(getDb: () => Db | null) {
+  const routes = new Hono<CollectionEnv>();
+  const read = requireCollection(getDb, 'read');
+  const draft = requireCollection(getDb, 'write:draft');
+  const write = requireCollection(getDb, 'write');
+  const ctx = (c: Context<CollectionEnv>) => ({ collectionId: c.get('collection').id, actor: actorFor(c.var) });
+  const opts = (c: Context<CollectionEnv>) => ({ draftOnly: draftOnly(c.var) });
+  const body = async (c: Context<CollectionEnv>) => (await c.req.json().catch(() => null)) as unknown;
+  const num = (v: string | undefined) => (v && /^\d+$/.test(v) ? Number(v) : undefined);
+
+  routes.get(BASE, read, (c) => {
+    const category = c.req.query('category');
+    const status = (c.req.query('status') ?? '')
+      .split(',')
+      .filter((s): s is ItemStatus => (ITEM_STATUSES as readonly string[]).includes(s));
+    const items = listItems(c.get('db'), c.get('collection').id, {
+      status,
+      category: (CATEGORIES as readonly string[]).includes(category ?? '')
+        ? (category as (typeof CATEGORIES)[number])
+        : undefined,
+      productId: c.req.query('productId'),
+      locationId: c.req.query('locationId'),
+      tagId: c.req.query('tagId'),
+      limit: num(c.req.query('limit')),
+      offset: num(c.req.query('offset')),
+    });
+    return c.json({ items });
+  });
+
+  routes.post(BASE, draft, async (c) => c.json(createItem(c.get('db'), ctx(c), await body(c), opts(c)), 201));
+  routes.get(`${BASE}/:id`, read, (c) => c.json(getItem(c.get('db'), c.get('collection').id, c.req.param('id'))));
+  routes.patch(`${BASE}/:id`, draft, async (c) =>
+    c.json(updateItem(c.get('db'), ctx(c), c.req.param('id'), await body(c), opts(c))),
+  );
+  routes.delete(`${BASE}/:id`, draft, (c) => {
+    deleteItem(c.get('db'), ctx(c), c.req.param('id'), opts(c));
+    return c.body(null, 204);
+  });
+  routes.post(`${BASE}/:id/restore`, write, (c) => c.json(restoreItem(c.get('db'), ctx(c), c.req.param('id'))));
+  routes.post(`${BASE}/:id/status`, write, async (c) =>
+    c.json(changeItemStatus(c.get('db'), ctx(c), c.req.param('id'), await body(c))),
+  );
+  routes.get(`${BASE}/:id/events`, read, (c) =>
+    c.json({ events: listItemEvents(c.get('db'), c.get('collection').id, c.req.param('id')) }),
+  );
+
+  return routes;
+}

@@ -1,0 +1,60 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { body, json, ownerApp, runCleanups } from './helpers.ts';
+
+afterEach(runCleanups);
+
+describe('item routes', () => {
+  it('create, edit, change status, read history, trash and restore', async () => {
+    const { send } = await ownerApp();
+    const created = await send('POST', '/items', {
+      category: 'locomotive',
+      name: 'GP38-2',
+      status: 'preordered',
+      eta: { on: '2026-03-01', precision: 'month' },
+      locomotive: { dccStatus: 'dcc_ready' },
+    });
+    expect(created.status).toBe(201);
+    const item = await body(created);
+    expect(item).toMatchObject({ status: 'preordered', locomotive: { dccStatus: 'dcc_ready' } });
+
+    const patched = await body(send('PATCH', `/items/${item.id}`, { version: 1, currentRoadNumber: '0042' }));
+    expect(patched).toMatchObject({ currentRoadNumber: '0042', version: 2 });
+
+    const bad = await send('POST', `/items/${item.id}/status`, { to: 'sold', version: 2 });
+    expect(bad.status).toBe(400);
+    const owned = await body(send('POST', `/items/${item.id}/status`, { to: 'owned', version: 2 }));
+    expect(owned.status).toBe('owned');
+
+    const events = await body(send('GET', `/items/${item.id}/events`));
+    expect(events.events.map((e: { toStatus: string }) => e.toStatus)).toEqual(['preordered', 'owned']);
+
+    expect((await send('GET', '/items?status=owned,wishlist')).status).toBe(200);
+    expect((await body(send('GET', '/items?status=wishlist'))).items).toEqual([]);
+
+    expect((await send('DELETE', `/items/${item.id}`)).status).toBe(204);
+    expect((await body(send('GET', '/items'))).items).toEqual([]);
+    expect((await body(send('POST', `/items/${item.id}/restore`))).deletedAt).toBeNull();
+  });
+
+  it('lets write:draft tokens create and edit drafts only', async () => {
+    const { app, cookie, send } = await ownerApp();
+    const token = async (scope: string) =>
+      (await body(app.request('/api/tokens', json({ name: scope, scope }, { cookie })))).token as string;
+    const draftToken = { authorization: `Bearer ${await token('write:draft')}` };
+    const readToken = { authorization: `Bearer ${await token('read')}` };
+
+    const res = await send('POST', '/items', { category: 'accessory', name: 'Figures' }, draftToken);
+    expect(res.status).toBe(201);
+    const draft = await body(res);
+    expect(draft).toMatchObject({ status: 'draft', draftSource: 'mcp' });
+    expect((await send('PATCH', `/items/${draft.id}`, { version: 1, notes: 'from chat' }, draftToken)).status).toBe(
+      200,
+    );
+
+    const owned = await body(send('POST', '/items', { category: 'accessory' }));
+    expect((await send('PATCH', `/items/${owned.id}`, { version: 1, notes: 'x' }, draftToken)).status).toBe(403);
+    expect((await send('POST', '/items', { category: 'accessory', status: 'owned' }, draftToken)).status).toBe(403);
+    expect((await send('POST', `/items/${draft.id}/status`, { to: 'owned', version: 2 }, draftToken)).status).toBe(403);
+    expect((await send('POST', '/items', { category: 'accessory' }, readToken)).status).toBe(403);
+  });
+});

@@ -1,0 +1,585 @@
+// Items (roadmap 1.5): the things you actually have (or want, or had).
+//
+//  - An item may point at a product (what was made) and then inherits its category and,
+//    unless given, its factory road name/number/paint as both "delivered" and "current".
+//  - Category decides which detail records exist (equipment, locomotive, structure,
+//    electronics). They are created with the item, so "convert to owned" copies nothing.
+//  - Status changes only through changeItemStatus, which enforces the allowed transitions
+//    and writes an item_events row. ETA changes also write an item_events row.
+//  - Current road name/number/paint may be edited directly only while the item is
+//    draft, wishlist or preordered. After that they change through a modification.
+//  - Callers with only `write:draft` access (MCP tokens) create and edit draft items only.
+
+import type { Db } from '@railtally/db';
+import {
+  itemElectronics,
+  itemEquipment,
+  itemEvents,
+  itemLocomotive,
+  itemStructure,
+  items,
+  itemTags,
+  members,
+} from '@railtally/db/schema';
+import type { CATEGORIES, ItemStatus } from '@railtally/shared';
+import { and, asc, desc, eq, inArray, isNull, type SQL } from 'drizzle-orm';
+import { writeAudit } from '../audit.ts';
+import { type Context, checkReferenceLinks, checkVersion } from '../common.ts';
+import { CoreError } from '../errors.ts';
+import { normalizeRoadNumber } from '../normalize.ts';
+import { getProduct } from '../products/service.ts';
+import { parseInput } from '../validation.ts';
+import {
+  ChangeStatus,
+  CreateItem,
+  type CreateItemInput,
+  DETAIL_LINKS,
+  DETAILS_FOR_CATEGORY,
+  ITEM_LINKS,
+  UpdateItem,
+  type UpdateItemInput,
+} from './schemas.ts';
+
+export type ItemRow = typeof items.$inferSelect;
+export type ItemEventRow = typeof itemEvents.$inferSelect;
+type Category = (typeof CATEGORIES)[number];
+type DetailKey = 'equipment' | 'locomotive' | 'structure' | 'electronics';
+
+export interface ItemView extends ItemRow {
+  equipment: typeof itemEquipment.$inferSelect | null;
+  locomotive: typeof itemLocomotive.$inferSelect | null;
+  structure: typeof itemStructure.$inferSelect | null;
+  electronics: typeof itemElectronics.$inferSelect | null;
+  tagIds: string[];
+}
+
+export interface ItemWriteOptions {
+  /** The caller may only create/edit drafts (an API token with `write:draft` but not `write`). */
+  draftOnly?: boolean;
+}
+
+const DETAIL_TABLES = {
+  equipment: itemEquipment,
+  locomotive: itemLocomotive,
+  structure: itemStructure,
+  electronics: itemElectronics,
+} as const;
+
+const DETAIL_KEYS = Object.keys(DETAIL_TABLES) as DetailKey[];
+
+/** Statuses in which the current road name/number/paint may still be typed in directly. */
+const ROAD_EDITABLE: readonly ItemStatus[] = ['draft', 'wishlist', 'preordered'];
+const ROAD_FIELDS = ['currentRoadNameId', 'currentRoadNumber', 'currentPaintSchemeId'] as const;
+
+const GONE: readonly ItemStatus[] = ['sold', 'traded', 'given_away', 'lost', 'disposed'];
+
+/** Allowed status moves (docs/data-model.md §10.1). Draft can go anywhere except back to draft. */
+const TRANSITIONS: Record<ItemStatus, readonly ItemStatus[]> = {
+  draft: ['wishlist', 'preordered', 'owned', ...GONE],
+  wishlist: ['preordered', 'owned'],
+  preordered: ['owned', 'wishlist'],
+  owned: GONE,
+  sold: ['owned'],
+  traded: ['owned'],
+  given_away: ['owned'],
+  lost: ['owned'],
+  disposed: ['owned'],
+};
+
+export function canTransition(from: ItemStatus, to: ItemStatus): boolean {
+  return TRANSITIONS[from].includes(to);
+}
+
+// --- Mapping ------------------------------------------------------------------------
+
+type ItemFields = Omit<CreateItemInput, DetailKey | 'tagIds'>;
+
+/** API-shaped input -> item columns. Only keys present in the input are returned. */
+function toColumns(input: Partial<ItemFields>): Partial<typeof items.$inferInsert> {
+  const out: Record<string, unknown> = {};
+  const pair = (value: unknown, a: string, b: string, ka: string, kb: string) => {
+    const v = value as Record<string, unknown> | null;
+    out[a] = v?.[ka] ?? null;
+    out[b] = v?.[kb] ?? null;
+  };
+  for (const [key, value] of Object.entries(input)) {
+    if (value === undefined) continue;
+    switch (key) {
+      case 'eta':
+        pair(value, 'etaOn', 'etaPrecision', 'on', 'precision');
+        break;
+      case 'acquired':
+        pair(value, 'acquiredOn', 'acquiredPrecision', 'on', 'precision');
+        break;
+      case 'wishlistMaxPrice':
+        pair(value, 'wishlistMaxPriceMinor', 'wishlistCurrency', 'amountMinor', 'currency');
+        break;
+      case 'estimatedCost':
+        pair(value, 'estimatedCostMinor', 'estimatedCostCurrency', 'amountMinor', 'currency');
+        break;
+      case 'askingPrice':
+        pair(value, 'askingPriceMinor', 'askingCurrency', 'amountMinor', 'currency');
+        break;
+      case 'deliveredRoadNumber':
+        out.deliveredRoadNumber = value;
+        out.deliveredRoadNumberNorm = normalizeRoadNumber(value as string | null);
+        break;
+      case 'currentRoadNumber':
+        out.currentRoadNumber = value;
+        out.currentRoadNumberNorm = normalizeRoadNumber(value as string | null);
+        break;
+      default:
+        out[key] = value;
+    }
+  }
+  return out as Partial<typeof items.$inferInsert>;
+}
+
+function splitInput<T extends Record<string, unknown>>(data: T) {
+  const details: Partial<Record<DetailKey, Record<string, unknown>>> = {};
+  const fields: Record<string, unknown> = {};
+  let tagIds: string[] | undefined;
+  for (const [key, value] of Object.entries(data)) {
+    if ((DETAIL_KEYS as string[]).includes(key)) details[key as DetailKey] = value as Record<string, unknown>;
+    else if (key === 'tagIds') tagIds = value as string[];
+    else fields[key] = value;
+  }
+  return { details, fields, tagIds };
+}
+
+// --- Checks -------------------------------------------------------------------------
+
+function invalid(field: string, message: string): CoreError {
+  return new CoreError('validation_failed', message, { fields: { [field]: [message] } });
+}
+
+function checkDetailsAllowed(category: Category, details: Partial<Record<DetailKey, unknown>>): void {
+  const allowed = DETAILS_FOR_CATEGORY[category];
+  for (const key of Object.keys(details) as DetailKey[]) {
+    if (!allowed.includes(key)) throw invalid(key, `A ${category.replace('_', ' ')} item has no ${key} details.`);
+  }
+}
+
+function checkItemLinks(
+  db: Db,
+  ctx: Context,
+  itemId: string | null,
+  fields: Record<string, unknown>,
+  details: Partial<Record<DetailKey, Record<string, unknown>>>,
+  tagIds: string[] | undefined,
+): void {
+  checkReferenceLinks(db, ctx.collectionId, ITEM_LINKS, fields);
+  for (const [key, values] of Object.entries(details)) {
+    checkReferenceLinks(db, ctx.collectionId, DETAIL_LINKS[key] ?? {}, values ?? {});
+  }
+  for (const tagId of tagIds ?? []) checkReferenceLinks(db, ctx.collectionId, { tagIds: 'tag' }, { tagIds: tagId });
+  if (typeof fields.ownerMemberId === 'string') {
+    const member = db
+      .select({ id: members.id })
+      .from(members)
+      .where(
+        and(
+          eq(members.id, fields.ownerMemberId),
+          eq(members.collectionId, ctx.collectionId),
+          isNull(members.deletedAt),
+        ),
+      )
+      .get();
+    if (!member) throw invalid('ownerMemberId', 'ownerMemberId is not a member of this collection.');
+  }
+  if (typeof fields.mountedOnItemId === 'string') {
+    if (fields.mountedOnItemId === itemId) throw invalid('mountedOnItemId', 'An item cannot be mounted on itself.');
+    getLiveItemRow(db, ctx.collectionId, fields.mountedOnItemId);
+  }
+  if (typeof fields.productId === 'string') {
+    const p = getProduct(db, ctx.collectionId, fields.productId);
+    if (p.deletedAt !== null) throw invalid('productId', 'That product is in the trash.');
+  }
+}
+
+// --- Reading ------------------------------------------------------------------------
+
+function getItemRow(db: Db, collectionId: string, itemId: string): ItemRow {
+  const row = db
+    .select()
+    .from(items)
+    .where(and(eq(items.id, itemId), eq(items.collectionId, collectionId)))
+    .get();
+  if (!row) throw new CoreError('not_found', 'No such item in this collection.', { itemId });
+  return row;
+}
+
+function getLiveItemRow(db: Db, collectionId: string, itemId: string): ItemRow {
+  const row = getItemRow(db, collectionId, itemId);
+  if (row.deletedAt !== null) throw new CoreError('not_found', 'That item is in the trash.', { itemId });
+  return row;
+}
+
+export function getItem(db: Db, collectionId: string, itemId: string): ItemView {
+  const row = getItemRow(db, collectionId, itemId);
+  const detail = <K extends DetailKey>(key: K) => {
+    const table = DETAIL_TABLES[key];
+    return (db.select().from(table).where(eq(table.itemId, itemId)).get() ?? null) as ItemView[K];
+  };
+  const tagIds = db
+    .select({ tagId: itemTags.tagId })
+    .from(itemTags)
+    .where(eq(itemTags.itemId, itemId))
+    .all()
+    .map((r) => r.tagId)
+    .sort();
+  return {
+    ...row,
+    equipment: detail('equipment'),
+    locomotive: detail('locomotive'),
+    structure: detail('structure'),
+    electronics: detail('electronics'),
+    tagIds,
+  };
+}
+
+export interface ItemListOptions {
+  status?: ItemStatus[];
+  category?: Category;
+  productId?: string;
+  locationId?: string;
+  tagId?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export function listItems(db: Db, collectionId: string, opts: ItemListOptions = {}): ItemRow[] {
+  const where: SQL[] = [eq(items.collectionId, collectionId), isNull(items.deletedAt)];
+  if (opts.status && opts.status.length > 0) where.push(inArray(items.status, opts.status));
+  if (opts.category) where.push(eq(items.category, opts.category));
+  if (opts.productId) where.push(eq(items.productId, opts.productId));
+  if (opts.locationId) where.push(eq(items.locationId, opts.locationId));
+  if (opts.tagId) {
+    const tagged = db
+      .select({ itemId: itemTags.itemId })
+      .from(itemTags)
+      .where(eq(itemTags.tagId, opts.tagId))
+      .all()
+      .map((r) => r.itemId);
+    if (tagged.length === 0) return [];
+    where.push(inArray(items.id, tagged));
+  }
+  return db
+    .select()
+    .from(items)
+    .where(and(...where))
+    .orderBy(desc(items.createdAt), asc(items.id))
+    .limit(Math.min(opts.limit ?? 200, 1000))
+    .offset(opts.offset ?? 0)
+    .all();
+}
+
+export function listItemEvents(db: Db, collectionId: string, itemId: string): ItemEventRow[] {
+  getItemRow(db, collectionId, itemId);
+  return db
+    .select()
+    .from(itemEvents)
+    .where(eq(itemEvents.itemId, itemId))
+    .orderBy(asc(itemEvents.occurredAt), asc(itemEvents.id))
+    .all();
+}
+
+// --- Writing ------------------------------------------------------------------------
+
+function writeDetails(
+  tx: Db,
+  itemId: string,
+  category: Category,
+  details: Partial<Record<DetailKey, Record<string, unknown>>>,
+  creating: boolean,
+): void {
+  for (const key of DETAILS_FOR_CATEGORY[category]) {
+    const table = DETAIL_TABLES[key];
+    const values = details[key] ?? {};
+    const exists = !creating && tx.select({ id: table.itemId }).from(table).where(eq(table.itemId, itemId)).get();
+    if (!exists)
+      tx.insert(table)
+        .values({ itemId, ...values })
+        .run();
+    else if (Object.keys(values).length > 0) tx.update(table).set(values).where(eq(table.itemId, itemId)).run();
+  }
+}
+
+function writeTags(tx: Db, itemId: string, tagIds: string[]): void {
+  tx.delete(itemTags).where(eq(itemTags.itemId, itemId)).run();
+  for (const tagId of new Set(tagIds)) tx.insert(itemTags).values({ itemId, tagId }).run();
+}
+
+export function createItem(db: Db, ctx: Context, input: unknown, opts: ItemWriteOptions = {}): ItemView {
+  const data = parseInput(CreateItem, input);
+  const { details, fields, tagIds } = splitInput(data);
+  const product = data.productId ? getProduct(db, ctx.collectionId, data.productId) : null;
+
+  const category = data.category ?? product?.category;
+  if (!category) throw invalid('category', 'Pick a category or a product.');
+  if (product && data.category && data.category !== product.category) {
+    throw invalid('category', `That product is a ${product.category.replace('_', ' ')}.`);
+  }
+  checkDetailsAllowed(category, details);
+
+  const status: ItemStatus = data.status ?? (opts.draftOnly ? 'draft' : 'owned');
+  if (opts.draftOnly && status !== 'draft') {
+    throw new CoreError('forbidden', 'This token can only create draft items.');
+  }
+  if (status !== 'draft' && data.draftSource) {
+    throw invalid('draftSource', 'Only draft items have a draft source.');
+  }
+  const draftSource = status === 'draft' ? (data.draftSource ?? (opts.draftOnly ? 'mcp' : 'quick_add')) : null;
+
+  // Road identity defaults: delivered <- product's factory values, current <- delivered.
+  const delivered = {
+    deliveredRoadNameId:
+      data.deliveredRoadNameId !== undefined ? data.deliveredRoadNameId : (product?.factoryRoadNameId ?? null),
+    deliveredRoadNumber:
+      data.deliveredRoadNumber !== undefined ? data.deliveredRoadNumber : (product?.factoryRoadNumber ?? null),
+  };
+  const current = {
+    currentRoadNameId: data.currentRoadNameId !== undefined ? data.currentRoadNameId : delivered.deliveredRoadNameId,
+    currentRoadNumber: data.currentRoadNumber !== undefined ? data.currentRoadNumber : delivered.deliveredRoadNumber,
+    currentPaintSchemeId:
+      data.currentPaintSchemeId !== undefined ? data.currentPaintSchemeId : (product?.factoryPaintSchemeId ?? null),
+  };
+  const allFields = { ...fields, ...delivered, ...current };
+  checkItemLinks(db, ctx, null, allFields, details, tagIds);
+
+  const now = Date.now();
+  const id = db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const row = t
+      .insert(items)
+      .values({
+        ...toColumns({ ...allFields, status: undefined, category: undefined, draftSource: undefined }),
+        collectionId: ctx.collectionId,
+        category,
+        status,
+        statusChangedAt: now,
+        draftSource,
+        createdBy: ctx.actor.userId ?? null,
+      })
+      .returning()
+      .get();
+    writeDetails(t, row.id, category, details, true);
+    if (tagIds) writeTags(t, row.id, tagIds);
+    t.insert(itemEvents)
+      .values({
+        collectionId: ctx.collectionId,
+        itemId: row.id,
+        kind: 'status',
+        fromStatus: null,
+        toStatus: status,
+        occurredAt: now,
+        actorUserId: ctx.actor.userId ?? null,
+      })
+      .run();
+    writeAudit(t, {
+      collectionId: ctx.collectionId,
+      actor: ctx.actor,
+      action: 'create',
+      targetType: 'items',
+      targetId: row.id,
+      changes: { status: [null, status], name: [null, row.name] },
+    });
+    return row.id;
+  });
+  return getItem(db, ctx.collectionId, id);
+}
+
+export function updateItem(
+  db: Db,
+  ctx: Context,
+  itemId: string,
+  input: unknown,
+  opts: ItemWriteOptions = {},
+): ItemView {
+  const { version, ...patch } = parseInput(UpdateItem, input) as UpdateItemInput;
+  const before = getItem(db, ctx.collectionId, itemId);
+  if (before.deletedAt !== null) throw new CoreError('not_found', 'That item is in the trash.', { itemId });
+  if (opts.draftOnly && before.status !== 'draft') {
+    throw new CoreError('forbidden', 'This token can only edit draft items.');
+  }
+  checkVersion(before.version, version);
+  const { details, fields, tagIds } = splitInput(patch);
+  checkDetailsAllowed(before.category, details);
+
+  if (!ROAD_EDITABLE.includes(before.status)) {
+    const touched = ROAD_FIELDS.filter((f) => fields[f] !== undefined);
+    if (touched.length > 0) {
+      throw new CoreError(
+        'validation_failed',
+        'The current road name, number and paint change through a modification once an item is owned.',
+        { fields: Object.fromEntries(touched.map((f) => [f, ['record a modification instead']])) },
+      );
+    }
+  }
+  if (patch.productId) {
+    const product = getProduct(db, ctx.collectionId, patch.productId);
+    if (product.category !== before.category) {
+      throw invalid('productId', `That product is a ${product.category.replace('_', ' ')}, this item is not.`);
+    }
+  }
+  checkItemLinks(db, ctx, itemId, fields, details, tagIds);
+
+  const columns = toColumns(fields);
+  const now = Date.now();
+  db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const updated = t
+      .update(items)
+      .set({ ...columns, version: before.version + 1, updatedAt: now })
+      .where(eq(items.id, itemId))
+      .returning()
+      .get();
+    writeDetails(t, itemId, before.category, details, false);
+    if (tagIds) writeTags(t, itemId, tagIds);
+
+    if ('etaOn' in columns && (updated.etaOn !== before.etaOn || updated.etaPrecision !== before.etaPrecision)) {
+      t.insert(itemEvents)
+        .values({
+          collectionId: ctx.collectionId,
+          itemId,
+          kind: 'eta',
+          fromEtaOn: before.etaOn,
+          toEtaOn: updated.etaOn,
+          etaPrecision: updated.etaPrecision,
+          occurredAt: now,
+          actorUserId: ctx.actor.userId ?? null,
+        })
+        .run();
+    }
+
+    const changes: Record<string, [unknown, unknown]> = {};
+    for (const key of Object.keys(columns)) {
+      const k = key as keyof ItemRow;
+      if (JSON.stringify(before[k]) !== JSON.stringify(updated[k])) changes[key] = [before[k], updated[k]];
+    }
+    for (const [key, values] of Object.entries(details)) {
+      const prior = (before[key as DetailKey] ?? {}) as Record<string, unknown>;
+      for (const [field, value] of Object.entries(values ?? {})) {
+        if (JSON.stringify(prior[field] ?? null) !== JSON.stringify(value)) {
+          changes[`${key}.${field}`] = [prior[field] ?? null, value];
+        }
+      }
+    }
+    if (tagIds && JSON.stringify([...new Set(tagIds)].sort()) !== JSON.stringify(before.tagIds)) {
+      changes.tagIds = [before.tagIds, [...new Set(tagIds)].sort()];
+    }
+    if (Object.keys(changes).length > 0) {
+      writeAudit(t, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'update',
+        targetType: 'items',
+        targetId: itemId,
+        changes,
+      });
+    }
+  });
+  return getItem(db, ctx.collectionId, itemId);
+}
+
+/**
+ * Moves an item to a new status. With `cascade`, pack children that were in the same
+ * status move too (selling a 3-pack sells the three cars).
+ */
+export function changeItemStatus(db: Db, ctx: Context, itemId: string, input: unknown): ItemView {
+  const data = parseInput(ChangeStatus, input);
+  const before = getLiveItemRow(db, ctx.collectionId, itemId);
+  checkVersion(before.version, data.version);
+  if (before.status === data.to) return getItem(db, ctx.collectionId, itemId);
+  if (!canTransition(before.status, data.to)) {
+    throw new CoreError('validation_failed', `An item can't go from ${before.status} to ${data.to}.`, {
+      fields: { to: [`not allowed from ${before.status}`] },
+      allowed: TRANSITIONS[before.status],
+    });
+  }
+  const now = Date.now();
+  const children = data.cascade
+    ? db
+        .select()
+        .from(items)
+        .where(and(eq(items.partOfItemId, itemId), eq(items.status, before.status), isNull(items.deletedAt)))
+        .all()
+    : [];
+
+  db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    for (const row of [before, ...children]) {
+      t.update(items)
+        .set({
+          status: data.to,
+          statusChangedAt: now,
+          draftSource: data.to === 'draft' ? row.draftSource : null,
+          version: row.version + 1,
+          updatedAt: now,
+        })
+        .where(eq(items.id, row.id))
+        .run();
+      t.insert(itemEvents)
+        .values({
+          collectionId: ctx.collectionId,
+          itemId: row.id,
+          kind: 'status',
+          fromStatus: row.status,
+          toStatus: data.to,
+          occurredAt: now,
+          effectiveOn: data.effectiveOn ?? null,
+          reason: data.reason ?? null,
+          actorUserId: ctx.actor.userId ?? null,
+        })
+        .run();
+      writeAudit(t, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'update',
+        targetType: 'items',
+        targetId: row.id,
+        changes: { status: [row.status, data.to] },
+      });
+    }
+  });
+  return getItem(db, ctx.collectionId, itemId);
+}
+
+export function deleteItem(db: Db, ctx: Context, itemId: string, opts: ItemWriteOptions = {}): void {
+  const before = getLiveItemRow(db, ctx.collectionId, itemId);
+  if (opts.draftOnly && before.status !== 'draft') {
+    throw new CoreError('forbidden', 'This token can only delete draft items.');
+  }
+  db.transaction((tx) => {
+    tx.update(items)
+      .set({ deletedAt: Date.now(), version: before.version + 1 })
+      .where(eq(items.id, itemId))
+      .run();
+    writeAudit(tx as unknown as Db, {
+      collectionId: ctx.collectionId,
+      actor: ctx.actor,
+      action: 'delete',
+      targetType: 'items',
+      targetId: itemId,
+    });
+  });
+}
+
+export function restoreItem(db: Db, ctx: Context, itemId: string): ItemView {
+  const row = getItemRow(db, ctx.collectionId, itemId);
+  if (row.deletedAt === null) return getItem(db, ctx.collectionId, itemId);
+  db.transaction((tx) => {
+    tx.update(items)
+      .set({ deletedAt: null, version: row.version + 1 })
+      .where(eq(items.id, itemId))
+      .run();
+    writeAudit(tx as unknown as Db, {
+      collectionId: ctx.collectionId,
+      actor: ctx.actor,
+      action: 'restore',
+      targetType: 'items',
+      targetId: itemId,
+    });
+  });
+  return getItem(db, ctx.collectionId, itemId);
+}
