@@ -10,6 +10,7 @@ import {
   IconBolt,
   IconBuildingWarehouse,
   IconDots,
+  IconFileImport,
   IconHome,
   IconLayoutGrid,
   IconList,
@@ -46,6 +47,7 @@ export const CATEGORY_ICONS: Record<Category, TablerIcon> = {
 const TOOLS = [
   { to: 'lists', label: 'Lists', icon: IconList },
   { to: 'locations', label: 'Locations', icon: IconMapPin },
+  { to: 'import', label: 'Import', icon: IconFileImport },
   { to: 'settings', label: 'Settings', icon: IconSettings },
 ] as const;
 

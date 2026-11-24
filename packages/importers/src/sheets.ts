@@ -1,0 +1,158 @@
+// Reads spreadsheets into plain grids of cell values (roadmap 1.27).
+//
+//  - .xlsx: unzipped with fflate and read straight from the XML. Formula cells give the
+//    result Excel saved with the file (an import never recalculates). Dates arrive as
+//    Excel serial numbers; the mapping step converts them when the target is a date.
+//  - .csv: RFC 4180, via core's CSV parser.
+//
+// Browser-safe (no Node APIs), so the desktop app or a future in-browser preview can use it.
+
+import { parseCsv } from '@railtally/core';
+import { unzipSync } from 'fflate';
+
+export type CellValue = string | number | boolean | null;
+
+export interface Sheet {
+  name: string;
+  /** rows[0] is spreadsheet row 1; rows[r][0] is column A. Ragged rows are padded with null. */
+  rows: CellValue[][];
+}
+
+export class SpreadsheetError extends Error {}
+
+const MAX_ROWS = 10_000;
+const MAX_COLS = 200;
+
+/** "A" → 0, "AF" → 31 */
+export function columnIndex(letters: string): number {
+  let n = 0;
+  for (const ch of letters.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64);
+  return n - 1;
+}
+
+/** 0 → "A", 31 → "AF" */
+export function columnLetters(index: number): string {
+  let n = index + 1;
+  let out = '';
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    out = String.fromCharCode(65 + rem) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
+}
+
+const decoder = new TextDecoder();
+const decodeXml = (s: string) =>
+  s
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, d: string) => String.fromCodePoint(Number(d)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(Number.parseInt(h, 16)))
+    .replace(/&amp;/g, '&');
+
+/** All <t> text inside a fragment (handles rich text runs). */
+const textOf = (xml: string) => decodeXml([...xml.matchAll(/<t(?:\s[^>]*)?>([^<]*)<\/t>/g)].map((m) => m[1]).join(''));
+
+export function readXlsx(bytes: Uint8Array): Sheet[] {
+  let files: Record<string, Uint8Array>;
+  try {
+    files = unzipSync(bytes);
+  } catch {
+    throw new SpreadsheetError("That file isn't a readable .xlsx workbook.");
+  }
+  const read = (path: string) => {
+    const f = files[path];
+    return f ? decoder.decode(f) : null;
+  };
+  const workbook = read('xl/workbook.xml');
+  const rels = read('xl/_rels/workbook.xml.rels');
+  if (!workbook || !rels) throw new SpreadsheetError("That file isn't a readable .xlsx workbook.");
+
+  const targets = new Map<string, string>();
+  for (const m of rels.matchAll(/<Relationship\b[^>]*>/g)) {
+    const id = /\bId="([^"]+)"/.exec(m[0])?.[1];
+    const target = /\bTarget="([^"]+)"/.exec(m[0])?.[1];
+    if (id && target) targets.set(id, target.startsWith('/') ? target.slice(1) : `xl/${target}`);
+  }
+  const shared = [...(read('xl/sharedStrings.xml') ?? '').matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) =>
+    textOf(m[1] ?? ''),
+  );
+
+  const sheets: Sheet[] = [];
+  for (const m of workbook.matchAll(/<sheet\b[^>]*>/g)) {
+    const name = decodeXml(/\bname="([^"]*)"/.exec(m[0])?.[1] ?? '');
+    const rid = /\br:id="([^"]+)"/.exec(m[0])?.[1];
+    const path = rid ? targets.get(rid) : undefined;
+    const xml = path ? read(path) : null;
+    if (!xml) continue;
+    const rows: CellValue[][] = [];
+    for (const c of xml.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      const attrs = c[1] ?? '';
+      const body = c[2] ?? '';
+      const ref = /\br="([A-Z]+)(\d+)"/.exec(attrs);
+      if (!ref) continue;
+      const row = Number(ref[2]) - 1;
+      const col = columnIndex(ref[1] ?? 'A');
+      if (row >= MAX_ROWS || col >= MAX_COLS) continue;
+      const type = /\bt="([^"]+)"/.exec(attrs)?.[1] ?? 'n';
+      const v = /<v>([\s\S]*?)<\/v>/.exec(body)?.[1];
+      let value: CellValue = null;
+      if (type === 'inlineStr') value = textOf(body);
+      else if (v === undefined) value = null;
+      else if (type === 's') value = shared[Number(v)] ?? null;
+      else if (type === 'str') value = decodeXml(v);
+      else if (type === 'b') value = v === '1';
+      else if (type === 'e') value = null;
+      else value = Number.isFinite(Number(v)) ? Number(v) : decodeXml(v);
+      if (typeof value === 'string' && value.trim() === '') value = null;
+      const r = rows[row] ?? [];
+      r[col] = value;
+      rows[row] = r;
+    }
+    // Blank rows leave holes in `rows`; a plain loop treats them as empty (spread would give NaN).
+    let width = 0;
+    for (let i = 0; i < rows.length; i++) width = Math.max(width, rows[i]?.length ?? 0);
+    sheets.push({ name, rows: Array.from({ length: rows.length }, (_, i) => pad(rows[i] ?? [], width)) });
+  }
+  if (sheets.length === 0) throw new SpreadsheetError('That workbook has no sheets.');
+  return sheets;
+}
+
+function pad(row: CellValue[], width: number): CellValue[] {
+  return Array.from({ length: width }, (_, i) => row[i] ?? null);
+}
+
+export function readCsv(text: string, name = 'CSV'): Sheet[] {
+  const grid = parseCsv(text).slice(0, MAX_ROWS);
+  const width = Math.min(MAX_COLS, Math.max(0, ...grid.map((r) => r.length)));
+  return [
+    {
+      name,
+      rows: grid.map((r) =>
+        Array.from({ length: width }, (_, i) => {
+          const v = (r[i] ?? '').trim();
+          if (v === '') return null;
+          return /^-?\d+(\.\d+)?$/.test(v) && !/^0\d/.test(v) ? Number(v) : v;
+        }),
+      ),
+    },
+  ];
+}
+
+/** Reads either format, deciding by the bytes (a zip is an .xlsx). */
+export function readSpreadsheet(bytes: Uint8Array, filename = 'upload'): Sheet[] {
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b) return readXlsx(bytes);
+  const text = new TextDecoder().decode(bytes);
+  if (text.includes('\u0000')) throw new SpreadsheetError('Only .xlsx and .csv files can be imported.');
+  return readCsv(text, filename.replace(/\.[^.]+$/, '') || 'CSV');
+}
+
+/** Excel serial date (1900 system) → YYYY-MM-DD. */
+export function excelDate(serial: number): string | null {
+  if (!Number.isFinite(serial) || serial < 1 || serial > 2_958_465) return null;
+  const ms = Math.round((serial - 25569) * 86_400_000);
+  return new Date(ms).toISOString().slice(0, 10);
+}

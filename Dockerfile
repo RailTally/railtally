@@ -17,6 +17,7 @@ COPY apps/server/package.json apps/server/
 COPY packages/db/package.json packages/db/
 COPY packages/shared/package.json packages/shared/
 COPY packages/core/package.json packages/core/
+COPY packages/importers/package.json packages/importers/
 COPY apps/web/package.json apps/web/
 # Every workspace with a package.json must be listed here (and in the web stage), or `npm ci`
 # fails on the lockfile.
@@ -34,6 +35,7 @@ COPY apps/server/package.json apps/server/
 COPY packages/db/package.json packages/db/
 COPY packages/shared/package.json packages/shared/
 COPY packages/core/package.json packages/core/
+COPY packages/importers/package.json packages/importers/
 COPY apps/web/package.json apps/web/
 RUN npm ci --ignore-scripts
 COPY packages/shared packages/shared
@@ -64,6 +66,8 @@ COPY packages/shared/package.json packages/shared/
 COPY packages/shared/src packages/shared/src
 COPY packages/core/package.json packages/core/
 COPY packages/core/src packages/core/src
+COPY packages/importers/package.json packages/importers/
+COPY packages/importers/src packages/importers/src
 COPY packages/db/package.json packages/db/
 COPY packages/db/src packages/db/src
 COPY packages/db/migrations packages/db/migrations

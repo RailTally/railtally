@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { Shell } from './components/Shell.tsx';
 import { lastCollection, useAuthStatus, useCollections } from './lib/auth.ts';
 import { CATEGORY_SLUGS } from './lib/labels.ts';
+import { ImportPage } from './pages/ImportPage.tsx';
 import { ItemDetailPage } from './pages/ItemDetailPage.tsx';
 import { ItemFormPage } from './pages/ItemFormPage.tsx';
 import { ItemsPage } from './pages/ItemsPage.tsx';
@@ -39,6 +40,7 @@ export function App() {
           <Route path="lists" element={<ListsPage />} />
           <Route path="locations" element={<LocationsPage />} />
           <Route path="settings" element={<SettingsPage />} />
+          <Route path="import" element={<ImportPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />

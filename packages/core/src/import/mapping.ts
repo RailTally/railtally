@@ -1,0 +1,48 @@
+// What an import mapping says (roadmap 1.27): which rows and columns of a sheet hold the
+// table, what each column means, and how to translate its values. Stored in
+// import_mappings.config so the same workbook maps itself next time.
+
+import { CATEGORIES, ENUM_VALUES, IMPORT_FIELD_KEYS } from '@railtally/shared';
+import { z } from 'zod';
+import { text } from '../validation.ts';
+
+const column = z.string().regex(/^[A-Z]{1,3}$/, 'a column letter like A or AF');
+
+export const ImportMapping = z.strictObject({
+  headerRow: z.number().int().min(1).max(10_000),
+  firstColumn: column,
+  lastColumn: column,
+  /** Optional last data row (inclusive); otherwise every row below the header. */
+  lastRow: z.number().int().min(1).max(10_000).optional(),
+  defaults: z.strictObject({
+    category: z.enum(CATEGORIES),
+    status: z.enum(ENUM_VALUES.status),
+  }),
+  columns: z.record(
+    column,
+    z.strictObject({
+      field: z.enum(IMPORT_FIELD_KEYS),
+      /**
+       * Raw cell text → what it means. For enums: the enum value. For references: an
+       * existing entry id, "new" to add it, or null to leave the field empty.
+       */
+      values: z.record(z.string().max(200), z.string().max(100).nullable()).optional(),
+    }),
+  ),
+  /** "Master 40004747" → product line "Master", catalog number "40004747". Default on. */
+  splitProductLine: z.boolean().default(true),
+  /** Name a mapping to reuse it for the same layout next time. */
+  saveAs: text(80).nullable().optional(),
+});
+
+export type ImportMappingInput = z.input<typeof ImportMapping>;
+export type ImportMappingConfig = z.output<typeof ImportMapping>;
+
+export {
+  type CellValue,
+  ENUM_VALUES,
+  headerFingerprint,
+  IMPORT_FIELDS,
+  type ImportField,
+  suggestField,
+} from '@railtally/shared';

@@ -151,6 +151,10 @@ A token with only the `write:draft` scope (an MCP client) can create, edit and d
 
 `POST attachments` (multipart: `file`, and optionally `target` = `item`/`order`/`modification`/`product`, `targetId`, `tag`, `caption`) stores a file and attaches it. Photos (JPEG, PNG, WebP, iPhone HEIC) are cleaned before anything is saved: rotated upright, location and camera data removed, shrunk to 3000 px, with a thumbnail. The original is never kept. PDFs are stored as uploaded. `GET attachments/:id/file` serves it (`?thumb=1` for the thumbnail); `GET attachments?target=item&targetId=…` lists an item's files; `PATCH`/`DELETE attachment-links/:id` change or remove one. Files live in `<data>/attachments/`, content-addressed, so the same receipt is stored once.
 
+## Importing spreadsheets
+
+The web app's **Import** page walks through it; the API underneath: `POST imports/files` (upload .xlsx/.csv) → `GET imports/files/:fileId/sheets/:index` (grid preview) → `POST imports/plan` (what would happen, nothing written) → `POST imports` (do it) → `POST imports/:id/undo`. The route file documents the shapes; the mapping format is `ImportMapping` in `packages/core/src/import/mapping.ts`.
+
 ## Trash and history
 
 `GET trash` lists everything deleted (items, products, orders, reference entries), newest first; `POST trash/restore { type, id }` brings one back. `GET audit?targetType=items&targetId=…&before=&limit=` is the change history, newest first.

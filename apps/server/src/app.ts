@@ -16,6 +16,7 @@ import type { FileStore } from './files/store.ts';
 import { consoleLogger, type Logger } from './logger.ts';
 import { attachmentRoutes } from './routes/attachments.ts';
 import { historyRoutes } from './routes/history.ts';
+import { importRoutes } from './routes/imports.ts';
 import { itemRoutes } from './routes/items.ts';
 import { orderRoutes } from './routes/orders.ts';
 import { productRoutes } from './routes/products.ts';
@@ -121,6 +122,10 @@ export function createApp(deps: AppDeps) {
   app.route(
     '/',
     attachmentRoutes(deps.getDb ?? (() => null), () => deps.files ?? null, deps.maxUploadBytes ?? 30 * 1024 * 1024),
+  );
+  app.route(
+    '/',
+    importRoutes(deps.getDb ?? (() => null), () => deps.files ?? null, deps.maxUploadBytes ?? 30 * 1024 * 1024),
   );
 
   app.get('/setup', (c) => c.html(SETUP_PAGE));

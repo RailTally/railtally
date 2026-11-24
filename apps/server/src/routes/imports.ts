@@ -1,0 +1,154 @@
+// Spreadsheet import over HTTP (roadmap 1.27–1.28). The uploaded file is kept (content-
+// addressed, like photos) so each step re-reads it instead of holding state in memory.
+//
+//   POST /api/collections/:collectionId/imports/files            multipart: file (.xlsx/.csv)
+//                                                                  -> { fileId, filename, sheets: [{ index, name, rowCount, columnCount }] }
+//   GET  /api/collections/:collectionId/imports/files/:fileId/sheets/:index   ?rows=60  -> { name, rows }
+//   POST /api/collections/:collectionId/imports/plan             { fileId, sheet, mapping } -> plan (nothing written)
+//   POST /api/collections/:collectionId/imports                  { fileId, sheet, mapping } -> { batch, plan } (201)
+//   GET  /api/collections/:collectionId/imports                  -> { items: batches }
+//   POST /api/collections/:collectionId/imports/:id/undo         -> { removed, keptReferences }
+//   GET  /api/collections/:collectionId/import-mappings          ?fingerprint=
+
+import { createHash } from 'node:crypto';
+import {
+  applyImport,
+  getAttachment,
+  listImportBatches,
+  listImportMappings,
+  planImport,
+  registerAttachment,
+  undoImport,
+} from '@railtally/core';
+import type { Db } from '@railtally/db';
+import { readSpreadsheet, type Sheet, SpreadsheetError } from '@railtally/importers';
+import { type Context, Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
+import type { FileStore } from '../files/store.ts';
+
+const BASE = '/api/collections/:collectionId';
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+export function importRoutes(getDb: () => Db | null, getStore: () => FileStore | null, maxUploadBytes: number) {
+  const routes = new Hono<CollectionEnv>();
+  const read = requireCollection(getDb, 'read');
+  const write = requireCollection(getDb, 'write');
+  const ctx = (c: Context<CollectionEnv>) => ({ collectionId: c.get('collection').id, actor: actorFor(c.var) });
+
+  /** The stored upload, read back into sheets. */
+  const load = async (c: Context<CollectionEnv>, fileId: string) => {
+    const store = getStore();
+    if (!store) throw new SpreadsheetError('Storage is not ready.');
+    const a = getAttachment(c.get('db'), c.get('collection').id, fileId);
+    const bytes = await store.read(a.sha256);
+    if (!bytes) throw new SpreadsheetError('The uploaded file is missing from storage. Upload it again.');
+    return { attachment: a, sheets: readSpreadsheet(new Uint8Array(bytes), a.originalFilename ?? 'upload') };
+  };
+  const pickSheet = (sheets: Sheet[], index: unknown): Sheet => {
+    const s = sheets[Number(index)];
+    if (!s) throw new SpreadsheetError('No such sheet in that file.');
+    return s;
+  };
+  const fail = (c: Context<CollectionEnv>, err: unknown) => {
+    if (err instanceof SpreadsheetError) return c.json({ error: 'unsupported_file', message: err.message }, 415);
+    throw err;
+  };
+
+  routes.post(
+    `${BASE}/imports/files`,
+    write,
+    bodyLimit({
+      maxSize: maxUploadBytes,
+      onError: (c) => c.json({ error: 'too_large', message: 'That file is too large.' }, 413),
+    }),
+    async (c) => {
+      const store = getStore();
+      if (!store) return c.json({ error: 'starting' }, 503);
+      const form = await c.req.parseBody().catch(() => null);
+      const file = form?.file;
+      if (!(file instanceof File)) return c.json({ error: 'validation_failed', message: 'Choose a file.' }, 400);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let sheets: Sheet[];
+      try {
+        sheets = readSpreadsheet(bytes, file.name);
+      } catch (err) {
+        return fail(c, err);
+      }
+      const sha256 = createHash('sha256').update(bytes).digest('hex');
+      await store.put(sha256, bytes, null);
+      const isXlsx = bytes[0] === 0x50 && bytes[1] === 0x4b;
+      const a = registerAttachment(c.get('db'), ctx(c), {
+        sha256,
+        sizeBytes: bytes.length,
+        mimeType: isXlsx ? XLSX : 'text/csv',
+        originalFilename: file.name.slice(0, 255) || null,
+        hasThumbnail: false,
+        metadataStripped: false,
+      });
+      return c.json(
+        {
+          fileId: a.id,
+          filename: file.name,
+          kind: isXlsx ? 'xlsx' : 'csv',
+          sheets: sheets.map((s, index) => ({
+            index,
+            name: s.name,
+            rowCount: s.rows.length,
+            columnCount: s.rows[0]?.length ?? 0,
+          })),
+        },
+        201,
+      );
+    },
+  );
+
+  routes.get(`${BASE}/imports/files/:fileId/sheets/:index`, read, async (c) => {
+    try {
+      const { sheets } = await load(c, c.req.param('fileId'));
+      const s = pickSheet(sheets, c.req.param('index'));
+      const limit = Math.min(Number(c.req.query('rows') ?? 60) || 60, 500);
+      return c.json({ name: s.name, rowCount: s.rows.length, rows: s.rows.slice(0, limit) });
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  const body = async (c: Context<CollectionEnv>) =>
+    ((await c.req.json().catch(() => null)) ?? {}) as { fileId?: string; sheet?: number; mapping?: unknown };
+
+  routes.post(`${BASE}/imports/plan`, write, async (c) => {
+    const b = await body(c);
+    try {
+      const { sheets } = await load(c, String(b.fileId ?? ''));
+      return c.json(planImport(c.get('db'), c.get('collection').id, pickSheet(sheets, b.sheet), b.mapping));
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  routes.post(`${BASE}/imports`, write, async (c) => {
+    const b = await body(c);
+    try {
+      const { sheets, attachment } = await load(c, String(b.fileId ?? ''));
+      const result = applyImport(c.get('db'), ctx(c), {
+        sheet: pickSheet(sheets, b.sheet),
+        mapping: b.mapping,
+        sourceKind: attachment.mimeType === XLSX ? 'xlsx' : 'csv',
+        sourceFilename: attachment.originalFilename,
+        sourceAttachmentId: attachment.id,
+      });
+      return c.json(result, 201);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  routes.get(`${BASE}/imports`, read, (c) => c.json({ items: listImportBatches(c.get('db'), c.get('collection').id) }));
+  routes.post(`${BASE}/imports/:id/undo`, write, (c) => c.json(undoImport(c.get('db'), ctx(c), c.req.param('id'))));
+  routes.get(`${BASE}/import-mappings`, read, (c) =>
+    c.json({ items: listImportMappings(c.get('db'), c.get('collection').id, c.req.query('fingerprint')) }),
+  );
+
+  return routes;
+}

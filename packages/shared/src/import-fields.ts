@@ -1,0 +1,85 @@
+// The fields a spreadsheet column can be imported into, and first guesses from header text
+// (roadmap 1.27). Shared by core (planning) and the web app (the mapping screen).
+
+import { CATEGORIES } from './enums.ts';
+
+export type CellValue = string | number | boolean | null;
+
+export const IMPORT_FIELDS = {
+  ignore: { label: "Don't import", type: 'none' },
+  category: { label: 'Category', type: 'enum' },
+  status: { label: 'Status', type: 'enum' },
+  manufacturer: { label: 'Manufacturer', type: 'ref', kind: 'manufacturer' },
+  catalogNumber: { label: 'Catalog number', type: 'text' },
+  productName: { label: 'Name / model', type: 'text' },
+  carType: { label: 'Car type', type: 'ref', kind: 'car_type' },
+  roadName: { label: 'Road name', type: 'ref', kind: 'road_name' },
+  roadNumber: { label: 'Road number', type: 'text' },
+  dccStatus: { label: 'DCC', type: 'enum' },
+  axleLength: { label: 'Axle length', type: 'ref', kind: 'axle_length' },
+  wheelDiameter: { label: 'Wheel diameter (in)', type: 'number' },
+  wheelType: { label: 'Wheel type', type: 'ref', kind: 'wheel_type' },
+  resistorWheels: { label: 'Resistor wheels', type: 'bool' },
+  capacity: { label: 'Capacity (lb)', type: 'number' },
+  cost: { label: 'Cost paid (incl. shipping)', type: 'money' },
+  deposit: { label: 'Deposit paid', type: 'money' },
+  eta: { label: 'Expected (preorders)', type: 'date' },
+  vendor: { label: 'Seller', type: 'ref', kind: 'retailer' },
+  orderNumber: { label: 'Order number', type: 'text' },
+  notes: { label: 'Notes', type: 'text' },
+} as const;
+
+export type ImportField = keyof typeof IMPORT_FIELDS;
+export const IMPORT_FIELD_KEYS = Object.keys(IMPORT_FIELDS) as [ImportField, ...ImportField[]];
+
+/** Enum targets a value map can choose from. */
+export const ENUM_VALUES = {
+  category: CATEGORIES,
+  status: ['owned', 'preordered', 'wishlist', 'draft'],
+  dccStatus: ['dc_only', 'dcc_ready', 'dcc_installed', 'dcc_sound'],
+} as const;
+
+const HINTS: [RegExp, ImportField][] = [
+  [/^(manufacturer|manufacture|maker|brand|mfr)$/, 'manufacturer'],
+  [/(catalog|model|part|item|stock|sku)\s*(number|no|#)|^cat\s*#?$/, 'catalogNumber'],
+  [/^(engine model|model|description|name|item|title)$/, 'productName'],
+  [/car type|^type$/, 'carType'],
+  [/road\s*name|railroad|^road$|^owner$/, 'roadName'],
+  [/road\s*(number|no|#)|^number$/, 'roadNumber'],
+  [/^dcc/, 'dccStatus'],
+  [/axle/, 'axleLength'],
+  [/wheel\s*(diameter|dia|size)/, 'wheelDiameter'],
+  [/wheel\s*type|^wheels?$/, 'wheelType'],
+  [/resistor/, 'resistorWheels'],
+  [/capacity/, 'capacity'],
+  [/extended cost|total cost|landed|^cost$|price paid|paid/, 'cost'],
+  [/deposit/, 'deposit'],
+  [/^eta$|expected|due|release/, 'eta'],
+  [/vendor|seller|merchant|store|shop|dealer/, 'vendor'],
+  [/order\s*(number|no|#)/, 'orderNumber'],
+  [/notes?|comments?|remarks/, 'notes'],
+  [/^category$|^kind$/, 'category'],
+  [/^status$/, 'status'],
+];
+
+/** A first guess at what each header means. Unknown headers → ignore. */
+export function suggestField(header: CellValue): ImportField {
+  const h = String(header ?? '')
+    .toLowerCase()
+    .replace(/[?:.]/g, '')
+    .trim();
+  if (!h) return 'ignore';
+  for (const [re, field] of HINTS) if (re.test(h)) return field;
+  return 'ignore';
+}
+
+/** Identifies a header layout, to offer a saved mapping when the same sheet comes back. */
+export function headerFingerprint(headers: CellValue[]): string {
+  return headers
+    .map((h) =>
+      String(h ?? '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, ''),
+    )
+    .join('|');
+}

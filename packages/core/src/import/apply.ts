@@ -1,0 +1,331 @@
+// Carries out an import plan in one transaction, and undoes it (roadmap 1.28).
+//
+//  - New list entries, products, items and orders are created through the normal core
+//    services (same validation and audit as typing them in).
+//  - Costs (decided 2026-11-24): owned rows with a cost go on one "opening balance" purchase
+//    order for the import, one line per item, so each item's cost equals the sheet's
+//    figure. Preorder rows go on one order per seller + order number, with deposits as
+//    payments.
+//  - Every created record is listed in import_batch_rows with its sheet and row, which is
+//    what undo uses and what answers "which spreadsheet row made this?".
+//  - Undo trashes what the import created (newest first). A list entry is only removed if
+//    nothing outside the import uses it.
+
+import type { Db } from '@railtally/db';
+import { importBatches, importBatchRows, importMappings } from '@railtally/db/schema';
+import { and, desc, eq, sql } from 'drizzle-orm';
+import type { Context } from '../common.ts';
+import { CoreError } from '../errors.ts';
+import { createItem, deleteItem } from '../items/service.ts';
+import { addPayment, createOrder, deleteOrder } from '../orders/service.ts';
+import { createProduct, deleteProduct } from '../products/service.ts';
+import { referencingColumns } from '../reference/foreign-keys.ts';
+import { isReferenceKind, kindDef, type ReferenceKind } from '../reference/registry.ts';
+import { createReference, deleteReference } from '../reference/service.ts';
+import { reindexItems } from '../search.ts';
+import { type CellValue, headerFingerprint, type ImportMappingConfig } from './mapping.ts';
+import { type ImportPlan, planImport, type RefPick } from './plan.ts';
+
+export type BatchRow = typeof importBatches.$inferSelect;
+
+/** Extra fields a new list entry needs when the sheet only gives a name. */
+const NEW_DEFAULTS: Partial<Record<ReferenceKind, Record<string, unknown>>> = {
+  road_name: { kind: 'regional' },
+  retailer: { kind: 'store' },
+};
+
+export interface ApplyInput {
+  sheet: { name: string; rows: CellValue[][] };
+  mapping: unknown;
+  sourceKind: 'xlsx' | 'csv';
+  sourceFilename?: string | null;
+  sourceAttachmentId?: string | null;
+}
+
+export function applyImport(db: Db, ctx: Context, input: ApplyInput): { batch: BatchRow; plan: ImportPlan } {
+  const plan = planImport(db, ctx.collectionId, input.sheet, input.mapping);
+  const mapping = input.mapping as ImportMappingConfig;
+  const live = plan.rows.filter((r) => !r.skip);
+  if (live.length === 0) throw new CoreError('validation_failed', 'Nothing to import: every row was skipped.');
+  const today = new Date().toISOString().slice(0, 10);
+
+  const batchId = db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    let mappingId: string | null = null;
+    if (mapping.saveAs) {
+      mappingId = t
+        .insert(importMappings)
+        .values({
+          collectionId: ctx.collectionId,
+          name: mapping.saveAs,
+          sourceKind: input.sourceKind,
+          sheetName: input.sheet.name,
+          headerFingerprint: headerFingerprint(plan.headers.map((h) => h.header)),
+          config: mapping as unknown as Record<string, unknown>,
+          createdBy: ctx.actor.userId ?? null,
+        })
+        .returning()
+        .get().id;
+    }
+    const batch = t
+      .insert(importBatches)
+      .values({
+        collectionId: ctx.collectionId,
+        sourceKind: input.sourceKind,
+        sourceFilename: input.sourceFilename ?? null,
+        sourceAttachmentId: input.sourceAttachmentId ?? null,
+        mappingId,
+        status: 'applied',
+        appliedAt: Date.now(),
+        createdBy: ctx.actor.userId ?? null,
+        summary: {
+          sheet: plan.sheet,
+          ...plan.counts,
+          totalCostMinor: plan.totalCostMinor,
+          currency: plan.currency,
+          newReferences: plan.newReferences.length,
+        },
+      })
+      .returning()
+      .get();
+    const record = (targetType: string, targetId: string, row: number | null) =>
+      t
+        .insert(importBatchRows)
+        .values({ batchId: batch.id, targetType, targetId, action: 'created', sourceSheet: plan.sheet, sourceRow: row })
+        .run();
+
+    // 1. List entries the sheet mentions but the collection doesn't have yet.
+    const created = new Map<string, string>(); // `${kind}:${name}` → id
+    const pick = (kind: ReferenceKind, p: RefPick, row: number, scope: Record<string, unknown> = {}): string | null => {
+      if (!p) return null;
+      if ('id' in p) return p.id;
+      const key = `${kind}:${p.new.toLowerCase()}:${JSON.stringify(scope)}`;
+      const existing = created.get(key);
+      if (existing) return existing;
+      const ref = createReference(t, ctx, kind, { name: p.new, ...NEW_DEFAULTS[kind], ...p.extra, ...scope });
+      created.set(key, ref.id);
+      record(kind, ref.id, row);
+      return ref.id;
+    };
+
+    // 2. Products (one per maker + catalog number), then items.
+    const products = new Map<string, string>();
+    const itemByRow = new Map<number, string>();
+    for (const r of live) {
+      const manufacturerId = pick('manufacturer', r.manufacturer, r.row);
+      const roadNameId = pick('road_name', r.roadName, r.row);
+      let productId = r.existingProductId ?? products.get(r.productKey) ?? null;
+      if (!productId) {
+        const productLineId =
+          r.productLineId ??
+          (r.productLine && manufacturerId
+            ? pick('product_line', { new: r.productLine }, r.row, { manufacturerId })
+            : null);
+        const carTypeId = pick('car_type', r.carType, r.row);
+        productId = createProduct(t, ctx, {
+          category: r.category,
+          name: r.productName,
+          manufacturerId,
+          productLineId,
+          catalogNumber: r.catalogNumber,
+          carTypeId,
+          factoryRoadNameId: roadNameId,
+          factoryRoadNumber: r.roadNumber,
+        }).product.id;
+        products.set(r.productKey, productId);
+        record('product', productId, r.row);
+      }
+      const equipment =
+        r.category === 'rolling_stock' || r.category === 'locomotive'
+          ? Object.fromEntries(
+              Object.entries({
+                carTypeId: r.category === 'rolling_stock' ? pick('car_type', r.carType, r.row) : null,
+                axleLengthId: pick('axle_length', r.axleLength, r.row),
+                wheelTypeId: pick('wheel_type', r.wheelType, r.row),
+                wheelDiameterIn: r.wheelDiameter,
+                resistorWheels: r.resistorWheels,
+                capacity: r.capacity,
+                capacityUnit: r.capacity !== null ? 'lb' : null,
+              }).filter(([, v]) => v !== null),
+            )
+          : undefined;
+      const item = createItem(t, ctx, {
+        productId,
+        status: r.status,
+        ...(r.status === 'draft' ? { draftSource: 'import' } : {}),
+        deliveredRoadNameId: roadNameId,
+        deliveredRoadNumber: r.roadNumber,
+        currentRoadNameId: roadNameId,
+        currentRoadNumber: r.roadNumber,
+        acquisitionType: r.costMinor === 0 ? 'gift' : 'purchase',
+        costStatus: r.costMinor === 0 ? 'gift' : r.costMinor === null ? 'unknown' : 'paid',
+        ...(r.eta && r.status === 'preordered' ? { eta: { on: `${r.eta.slice(0, 7)}-01`, precision: 'month' } } : {}),
+        ...(r.notes ? { notes: r.notes } : {}),
+        ...(equipment && Object.keys(equipment).length ? { equipment } : {}),
+        ...(r.category === 'locomotive' && r.dccStatus ? { locomotive: { dccStatus: r.dccStatus } } : {}),
+      });
+      itemByRow.set(r.row, item.id);
+      record('item', item.id, r.row);
+    }
+
+    // 3. Orders: one opening balance for owned items, one per seller + order number for preorders.
+    const groups = new Map<string, typeof live>();
+    for (const r of live) {
+      if (r.costMinor === null || r.costMinor === 0) continue;
+      const key = r.status === 'owned' ? 'opening' : `${JSON.stringify(r.vendor)}|${r.orderNumber ?? ''}`;
+      groups.set(key, [...(groups.get(key) ?? []), r]);
+    }
+    for (const [key, rows] of groups) {
+      const opening = key === 'opening';
+      const first = rows[0];
+      const lines = rows.map((r) => ({
+        kind: 'item' as const,
+        itemId: itemByRow.get(r.row),
+        quantity: 1,
+        unitPriceMinor: r.costMinor ?? 0,
+        lineTotalMinor: r.costMinor ?? 0,
+      }));
+      const total = lines.reduce((a, l) => a + l.lineTotalMinor, 0);
+      const order = createOrder(t, ctx, {
+        orderedOn: today,
+        currency: plan.currency,
+        status: opening ? 'complete' : 'open',
+        retailerId: opening || !first ? null : pick('retailer', first.vendor, first.row),
+        orderNumber: opening ? null : (first?.orderNumber ?? null),
+        subtotalMinor: total,
+        totalMinor: total,
+        notes: opening
+          ? `Opening balance: costs imported from ${input.sourceFilename ?? 'a spreadsheet'} (${plan.sheet}).`
+          : `Preorder imported from ${input.sourceFilename ?? 'a spreadsheet'} (${plan.sheet}).`,
+        lines,
+      });
+      record('order', order.id, first?.row ?? null);
+      const deposit = rows.reduce((a, r) => a + (r.depositMinor ?? 0), 0);
+      if (!opening && deposit > 0) {
+        addPayment(t, ctx, order.id, { kind: 'deposit', paidOn: today, amountMinor: deposit });
+      }
+    }
+    return batch.id;
+  });
+  reindexItems(
+    db,
+    db
+      .select({ id: importBatchRows.targetId })
+      .from(importBatchRows)
+      .where(and(eq(importBatchRows.batchId, batchId), eq(importBatchRows.targetType, 'item')))
+      .all()
+      .map((r) => r.id),
+  );
+  return { batch: getImportBatch(db, ctx.collectionId, batchId), plan };
+}
+
+export function getImportBatch(db: Db, collectionId: string, batchId: string): BatchRow {
+  const row = db
+    .select()
+    .from(importBatches)
+    .where(and(eq(importBatches.id, batchId), eq(importBatches.collectionId, collectionId)))
+    .get();
+  if (!row) throw new CoreError('not_found', 'No such import.');
+  return row;
+}
+
+export function listImportBatches(db: Db, collectionId: string): BatchRow[] {
+  return db
+    .select()
+    .from(importBatches)
+    .where(eq(importBatches.collectionId, collectionId))
+    .orderBy(desc(importBatches.createdAt))
+    .limit(100)
+    .all();
+}
+
+/** Saved mappings, best match first when a header fingerprint is given. */
+export function listImportMappings(db: Db, collectionId: string, fingerprint?: string) {
+  const all = db
+    .select()
+    .from(importMappings)
+    .where(and(eq(importMappings.collectionId, collectionId), sql`${importMappings.deletedAt} is null`))
+    .orderBy(desc(importMappings.createdAt))
+    .all();
+  return fingerprint
+    ? [
+        ...all.filter((m) => m.headerFingerprint === fingerprint),
+        ...all.filter((m) => m.headerFingerprint !== fingerprint),
+      ]
+    : all;
+}
+
+/** Where a record came from, if an import made it. */
+export function importSourceOf(db: Db, targetType: string, targetId: string) {
+  return (
+    db
+      .select({ batchId: importBatchRows.batchId, sheet: importBatchRows.sourceSheet, row: importBatchRows.sourceRow })
+      .from(importBatchRows)
+      .where(and(eq(importBatchRows.targetType, targetType), eq(importBatchRows.targetId, targetId)))
+      .get() ?? null
+  );
+}
+
+/**
+ * Live rows in `table` whose `column` points at `refId` and that don't belong to the import.
+ * A row belongs to the import when its own id, its item or its order is one the import made.
+ * Tables without a way to tell are counted in full (the entry is then kept, the safe side).
+ */
+function countOutside(db: Db, table: string, column: string, refId: string, batchIds: string[]): number {
+  const cols = new Set(db.all<{ name: string }>(sql`select name from pragma_table_info(${table})`).map((c) => c.name));
+  const owner = cols.has('id') ? 'id' : cols.has('item_id') ? 'item_id' : cols.has('order_id') ? 'order_id' : null;
+  const notOurs =
+    owner && batchIds.length
+      ? sql` and ${sql.identifier(owner)} not in (${sql.join(
+          batchIds.map((i) => sql`${i}`),
+          sql`, `,
+        )})`
+      : sql``;
+  const live = cols.has('deleted_at') ? sql` and deleted_at is null` : sql``;
+  const row = db.get<{ n: number }>(
+    sql`select count(*) as n from ${sql.identifier(table)} where ${sql.identifier(column)} = ${refId}${notOurs}${live}`,
+  );
+  return row?.n ?? 0;
+}
+
+/** Trashes everything an import created. Returns how many records were removed and kept. */
+export function undoImport(db: Db, ctx: Context, batchId: string): { removed: number; keptReferences: string[] } {
+  const batch = getImportBatch(db, ctx.collectionId, batchId);
+  if (batch.status !== 'applied')
+    throw new CoreError('validation_failed', 'That import is not applied, so it cannot be undone.');
+  const rows = db.select().from(importBatchRows).where(eq(importBatchRows.batchId, batchId)).all();
+  const ids = rows.map((r) => r.targetId);
+  const of = (type: string) => rows.filter((r) => r.targetType === type).map((r) => r.targetId);
+  let removed = 0;
+  const keptReferences: string[] = [];
+
+  db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const ignoreGone = (fn: () => void) => {
+      try {
+        fn();
+        removed++;
+      } catch (e) {
+        if (!(e instanceof CoreError && e.code === 'not_found')) throw e;
+      }
+    };
+    for (const id of of('order')) ignoreGone(() => deleteOrder(t, ctx, id));
+    for (const id of of('item')) ignoreGone(() => deleteItem(t, ctx, id));
+    for (const id of of('product')) ignoreGone(() => deleteProduct(t, ctx, id));
+    // List entries last, and only when nothing outside this import points at them.
+    const refRows = rows.filter((r) => isReferenceKind(r.targetType)).reverse();
+    for (const r of refRows) {
+      const kind = r.targetType as ReferenceKind;
+      const usedElsewhere = referencingColumns(kindDef(kind).table).some(
+        (ref) => !ref.isMergePointer && countOutside(t, ref.table, ref.column, r.targetId, ids) > 0,
+      );
+      if (usedElsewhere) keptReferences.push(r.targetId);
+      else ignoreGone(() => deleteReference(t, ctx, kind, r.targetId));
+    }
+    t.update(importBatches)
+      .set({ status: 'undone', undoneAt: Date.now(), version: batch.version + 1 })
+      .where(eq(importBatches.id, batchId))
+      .run();
+  });
+  return { removed, keptReferences };
+}

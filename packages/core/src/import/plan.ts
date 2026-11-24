@@ -1,0 +1,414 @@
+// Turns a sheet + mapping into a plan: which products, items, list entries and orders an
+// import would create, with warnings, without writing anything (roadmap 1.27 preview).
+// applyImport (apply.ts) carries out exactly this plan.
+
+import type { Db } from '@railtally/db';
+import { collections } from '@railtally/db/schema';
+import type { CATEGORIES } from '@railtally/shared';
+import { eq } from 'drizzle-orm';
+import { normalizeCatalogNumber, normalizeName } from '../normalize.ts';
+import { minorDigits, roundHalfEven } from '../orders/cost.ts';
+import { findPossibleDuplicates } from '../products/service.ts';
+import type { ReferenceKind } from '../reference/registry.ts';
+import { resolveReference } from '../reference/service.ts';
+import { parseInput } from '../validation.ts';
+import {
+  type CellValue,
+  ENUM_VALUES,
+  IMPORT_FIELDS,
+  type ImportField,
+  ImportMapping,
+  type ImportMappingConfig,
+} from './mapping.ts';
+
+type Category = (typeof CATEGORIES)[number];
+
+/** A list entry the import refers to: an existing one, or one it will add. */
+export type RefPick = { id: string } | { new: string; extra?: Record<string, unknown> } | null;
+
+export interface PlannedRow {
+  /** Spreadsheet row number (1-based). */
+  row: number;
+  skip: string | null;
+  category: Category;
+  status: 'owned' | 'preordered' | 'wishlist' | 'draft';
+  manufacturer: RefPick;
+  productLine: string | null;
+  /** The existing product line with that name under this manufacturer, if there is one. */
+  productLineId: string | null;
+  catalogNumber: string | null;
+  productName: string;
+  /** Key shared by rows that are the same product (same maker + catalog number). */
+  productKey: string;
+  existingProductId: string | null;
+  carType: RefPick;
+  roadName: RefPick;
+  roadNumber: string | null;
+  dccStatus: string | null;
+  axleLength: RefPick;
+  wheelDiameter: number | null;
+  wheelType: RefPick;
+  resistorWheels: boolean | null;
+  capacity: number | null;
+  costMinor: number | null;
+  depositMinor: number | null;
+  eta: string | null;
+  vendor: RefPick;
+  orderNumber: string | null;
+  notes: string | null;
+  warnings: string[];
+}
+
+export interface ImportPlan {
+  sheet: string;
+  currency: string;
+  headers: { column: string; header: CellValue }[];
+  rows: PlannedRow[];
+  /** List entries the import would add. `raw` is the cell text, `field` its column's field. */
+  newReferences: { kind: ReferenceKind; name: string; raw: string; field: ImportField }[];
+  counts: { rows: number; skipped: number; items: number; newProducts: number; orders: number };
+  /** Sum of the cost column over imported rows, for comparing with the sheet's own total. */
+  totalCostMinor: number;
+}
+
+const colIndex = (letters: string) => {
+  let n = 0;
+  for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64);
+  return n - 1;
+};
+const colLetters = (index: number) => {
+  let n = index + 1;
+  let out = '';
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    out = String.fromCharCode(65 + rem) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
+};
+
+/** Excel serial date (1900 system) → YYYY-MM-DD. */
+export function excelDate(serial: number): string | null {
+  if (!Number.isFinite(serial) || serial < 1 || serial > 2_958_465) return null;
+  return new Date(Math.round((serial - 25569) * 86_400_000)).toISOString().slice(0, 10);
+}
+
+const asText = (v: CellValue): string | null => {
+  if (v === null || v === undefined) return null;
+  const s = String(v).trim();
+  return s === '' ? null : s;
+};
+
+/** "First Union Rail (FURX)" → name + reporting mark. */
+export function splitReportingMark(value: string): { name: string; mark: string | null } {
+  const m = /^(.*?)\s*\(([A-Z][A-Z&]{1,5})\)\s*$/.exec(value);
+  return m?.[1] ? { name: m[1].trim(), mark: m[2] ?? null } : { name: value, mark: null };
+}
+
+/** "Master 40004747" → { line: "Master", number: "40004747" }. */
+export function splitProductLine(value: string): { line: string | null; number: string } {
+  const m = /^([A-Za-z][A-Za-z.&'-]*(?:\s+[A-Za-z][A-Za-z.&'-]*)?)\s+([A-Za-z]?\d[\w\-./ ]*)$/.exec(value.trim());
+  return m?.[1] && m[2] ? { line: m[1], number: m[2].trim() } : { line: null, number: value.trim() };
+}
+
+/** Reads typical DCC wording ("Built-in w/sound", "DCC ready", "DC") into a DCC status. */
+export function guessDcc(value: string): string | null {
+  const v = value.toLowerCase();
+  if (/sound/.test(v)) return 'dcc_sound';
+  if (/ready|plug/.test(v)) return 'dcc_ready';
+  if (/dcc|decoder|built.?in|installed/.test(v)) return 'dcc_installed';
+  if (/\bdc\b|analog/.test(v)) return 'dc_only';
+  return null;
+}
+
+function guessEnum(field: 'category' | 'status' | 'dccStatus', raw: string): string | null {
+  if (field === 'dccStatus') return guessDcc(raw);
+  const v = normalizeName(raw) ?? '';
+  const options = ENUM_VALUES[field] as readonly string[];
+  const direct = options.find((o) => normalizeName(o) === v);
+  if (direct) return direct;
+  if (field === 'category') {
+    if (/loco|engine/.test(v)) return 'locomotive';
+    if (/car|rolling|freight|passenger/.test(v)) return 'rolling_stock';
+    if (/build|structure/.test(v)) return 'structure';
+  }
+  if (field === 'status') {
+    if (/pre.?order|ordered/.test(v)) return 'preordered';
+    if (/wish|want/.test(v)) return 'wishlist';
+    if (/have|own|received|yes/.test(v)) return 'owned';
+  }
+  return null;
+}
+
+/** Name candidates for an axle length cell like 0.553 (seed names look like "0.553 in"). */
+function axleNames(raw: CellValue): string[] {
+  const n = typeof raw === 'number' ? raw : Number(String(raw).replace(/[^\d.]/g, ''));
+  if (!Number.isFinite(n) || n <= 0) return [String(raw)];
+  const fixed = n.toFixed(Math.max(3, (String(n).split('.')[1] ?? '').length));
+  return [`${fixed} in`, fixed, `.${fixed.split('.')[1]}`];
+}
+
+export function planImport(
+  db: Db,
+  collectionId: string,
+  sheet: { name: string; rows: CellValue[][] },
+  mappingInput: unknown,
+): ImportPlan {
+  const mapping: ImportMappingConfig = parseInput(ImportMapping, mappingInput);
+  const currency =
+    db.select({ c: collections.baseCurrency }).from(collections).where(eq(collections.id, collectionId)).get()?.c ??
+    'USD';
+  const digits = minorDigits(currency);
+  const first = colIndex(mapping.firstColumn);
+  const last = Math.max(first, colIndex(mapping.lastColumn));
+  const headerCells = sheet.rows[mapping.headerRow - 1] ?? [];
+  const headers = Array.from({ length: last - first + 1 }, (_, i) => ({
+    column: colLetters(first + i),
+    header: headerCells[first + i] ?? null,
+  }));
+  const fieldColumn = new Map<ImportField, string>();
+  for (const [col, spec] of Object.entries(mapping.columns)) {
+    const idx = colIndex(col);
+    if (spec.field !== 'ignore' && idx >= first && idx <= last && !fieldColumn.has(spec.field)) {
+      fieldColumn.set(spec.field, col);
+    }
+  }
+
+  const newRefs = new Map<string, { kind: ReferenceKind; name: string; raw: string; field: ImportField }>();
+  const resolveRef = (
+    field: ImportField,
+    kind: ReferenceKind,
+    raw: string,
+    values: Record<string, string | null> | undefined,
+    scope?: string | null,
+  ): RefPick => {
+    if (values && raw in values) {
+      const v = values[raw];
+      if (v === null || v === undefined) return null;
+      if (v !== 'new') return { id: v };
+    } else {
+      const found = resolveReference(db, collectionId, kind, raw, scope);
+      if (found) return { id: found.id };
+    }
+    const key = `${kind}:${normalizeName(raw)}`;
+    if (!newRefs.has(key)) newRefs.set(key, { kind, name: raw, raw, field });
+    return { new: raw };
+  };
+
+  const toMinor = (v: CellValue): number | null | undefined => {
+    if (v === null) return null;
+    const n = typeof v === 'number' ? v : Number(String(v).replace(/[$,\s]/g, ''));
+    return Number.isFinite(n) ? roundHalfEven(n * 10 ** digits) : undefined;
+  };
+
+  const productKeys = new Set<string>();
+  const rows: PlannedRow[] = [];
+  const lastRow = Math.min(mapping.lastRow ?? sheet.rows.length, sheet.rows.length);
+  for (let r = mapping.headerRow; r < lastRow; r++) {
+    const cells = sheet.rows[r] ?? [];
+    const slice = cells.slice(first, last + 1);
+    if (slice.every((c) => c === null || c === undefined || String(c).trim() === '')) continue;
+    const cell = (f: ImportField): CellValue => {
+      const col = fieldColumn.get(f);
+      return col ? (cells[colIndex(col)] ?? null) : null;
+    };
+    const valuesOf = (f: ImportField) => {
+      const col = fieldColumn.get(f);
+      return col ? mapping.columns[col]?.values : undefined;
+    };
+    const warnings: string[] = [];
+    const enumOf = (f: 'category' | 'status' | 'dccStatus'): string | null => {
+      const raw = asText(cell(f));
+      if (!raw) return null;
+      const mapped = valuesOf(f)?.[raw];
+      if (mapped !== undefined) return mapped;
+      const guess = guessEnum(f, raw);
+      if (!guess) warnings.push(`${IMPORT_FIELDS[f].label}: "${raw}" not understood, left empty.`);
+      return guess;
+    };
+
+    const category = (enumOf('category') as Category | null) ?? mapping.defaults.category;
+    const status = (enumOf('status') as PlannedRow['status'] | null) ?? mapping.defaults.status;
+    const makerText = asText(cell('manufacturer'));
+    const manufacturer = makerText
+      ? resolveRef('manufacturer', 'manufacturer', makerText, valuesOf('manufacturer'))
+      : null;
+
+    let catalog = asText(cell('catalogNumber'));
+    let productLine: string | null = null;
+    if (catalog && mapping.splitProductLine) {
+      const split = splitProductLine(catalog);
+      productLine = split.line;
+      catalog = split.number;
+    }
+    const carTypeText = asText(cell('carType'));
+    const carType =
+      carTypeText && category === 'rolling_stock'
+        ? resolveRef('carType', 'car_type', carTypeText, valuesOf('carType'))
+        : null;
+    const productName = asText(cell('productName')) ?? carTypeText ?? catalog ?? '';
+
+    const roadText = asText(cell('roadName'));
+    let roadName: RefPick = null;
+    if (roadText) {
+      const chosen = valuesOf('roadName');
+      if (chosen && roadText in chosen) {
+        roadName = resolveRef('roadName', 'road_name', roadText, chosen);
+      } else {
+        // "First Union Rail (FURX)": try the whole text, the bare name, then the mark.
+        const { name, mark } = splitReportingMark(roadText);
+        const found =
+          resolveReference(db, collectionId, 'road_name', roadText) ??
+          resolveReference(db, collectionId, 'road_name', name) ??
+          (mark ? resolveReference(db, collectionId, 'road_name', mark) : null);
+        if (found) roadName = { id: found.id };
+        else {
+          newRefs.set(`road_name:${normalizeName(name)}`, {
+            kind: 'road_name',
+            name,
+            raw: roadText,
+            field: 'roadName',
+          });
+          roadName = { new: name, extra: mark ? { reportingMark: mark } : {} };
+        }
+      }
+    }
+
+    const axleRaw = cell('axleLength');
+    let axleLength: RefPick = null;
+    if (axleRaw !== null && category === 'rolling_stock') {
+      const names = axleNames(axleRaw);
+      const mapped = valuesOf('axleLength')?.[String(axleRaw)];
+      const name = names[0] ?? String(axleRaw);
+      if (mapped === null) axleLength = null;
+      else if (mapped !== undefined && mapped !== 'new') axleLength = { id: mapped };
+      else {
+        // Choices are keyed by the cell text ("0.544"); new entries get a seed-style name ("0.544 in").
+        const found =
+          mapped === 'new'
+            ? null
+            : names.map((n) => resolveReference(db, collectionId, 'axle_length', n)).find(Boolean);
+        if (found) axleLength = { id: found.id };
+        else {
+          newRefs.set(`axle_length:${normalizeName(name)}`, {
+            kind: 'axle_length',
+            name,
+            raw: String(axleRaw),
+            field: 'axleLength',
+          });
+          axleLength = { new: name };
+        }
+      }
+    }
+
+    const wheelText = asText(cell('wheelType'));
+    const wheelType =
+      wheelText && category !== 'locomotive'
+        ? resolveRef('wheelType', 'wheel_type', wheelText, valuesOf('wheelType'))
+        : null;
+    const vendorText = asText(cell('vendor'));
+    const vendor = vendorText ? resolveRef('vendor', 'retailer', vendorText, valuesOf('vendor')) : null;
+
+    const numberOf = (f: ImportField): number | null => {
+      const v = cell(f);
+      if (v === null) return null;
+      const n = typeof v === 'number' ? v : Number(String(v).replace(/[^\d.-]/g, ''));
+      if (!Number.isFinite(n)) {
+        warnings.push(`${IMPORT_FIELDS[f].label}: "${v}" is not a number, left empty.`);
+        return null;
+      }
+      return n;
+    };
+    const costMinor = toMinor(cell('cost'));
+    if (costMinor === undefined) warnings.push(`Cost "${cell('cost')}" is not an amount, left empty.`);
+    const depositMinor = toMinor(cell('deposit'));
+    const etaRaw = cell('eta');
+    let eta: string | null = null;
+    if (etaRaw !== null) {
+      eta =
+        typeof etaRaw === 'number'
+          ? excelDate(etaRaw)
+          : /^\d{4}-\d{2}-\d{2}/.test(String(etaRaw))
+            ? String(etaRaw).slice(0, 10)
+            : null;
+      if (!eta) warnings.push(`Expected date "${etaRaw}" not understood, left empty.`);
+    }
+    const resistorText = asText(cell('resistorWheels'));
+    const wheelDiameter = numberOf('wheelDiameter');
+    const capacity = numberOf('capacity');
+
+    const makerKey = manufacturer
+      ? 'id' in manufacturer
+        ? manufacturer.id
+        : `new:${normalizeName(manufacturer.new)}`
+      : '-';
+    const catalogNorm = normalizeCatalogNumber(catalog);
+    const productKey = catalogNorm ? `${makerKey}|${catalogNorm}` : `row:${r + 1}`;
+    const existingProductId =
+      manufacturer && 'id' in manufacturer && catalogNorm
+        ? (findPossibleDuplicates(db, collectionId, manufacturer.id, catalogNorm)[0] ?? null)
+        : null;
+
+    const skip =
+      !makerText && !catalog && !productName ? 'Nothing to identify the item (no maker, number or name).' : null;
+    if (!skip && costMinor === null && status === 'owned')
+      warnings.push('No cost: the item will show its cost as unknown.');
+    if (!skip && costMinor === 0) warnings.push('Cost is 0: imported as a gift.');
+    if (!skip && !existingProductId) productKeys.add(productKey);
+
+    rows.push({
+      row: r + 1,
+      skip,
+      category,
+      status,
+      manufacturer,
+      productLine,
+      productLineId:
+        productLine && manufacturer && 'id' in manufacturer
+          ? (resolveReference(db, collectionId, 'product_line', productLine, manufacturer.id)?.id ?? null)
+          : null,
+      catalogNumber: catalog,
+      productName: productName || 'Unnamed',
+      productKey,
+      existingProductId,
+      carType,
+      roadName,
+      roadNumber: asText(cell('roadNumber')),
+      dccStatus: category === 'locomotive' ? enumOf('dccStatus') : null,
+      axleLength,
+      wheelDiameter: wheelDiameter === null ? null : Math.round(wheelDiameter),
+      wheelType,
+      resistorWheels: resistorText ? /^(y|yes|true|1|x)$/i.test(resistorText) : null,
+      capacity: capacity === null ? null : Math.round(capacity),
+      costMinor: costMinor ?? null,
+      depositMinor: depositMinor ?? null,
+      eta,
+      vendor,
+      orderNumber: asText(cell('orderNumber')),
+      notes: asText(cell('notes')),
+      warnings,
+    });
+  }
+
+  const live = rows.filter((r) => !r.skip);
+  const groups = new Set(
+    live
+      .filter((r) => r.costMinor !== null)
+      .map((r) => (r.status === 'owned' ? 'opening' : `${JSON.stringify(r.vendor)}|${r.orderNumber ?? ''}`)),
+  );
+  return {
+    sheet: sheet.name,
+    currency,
+    headers,
+    rows,
+    newReferences: [...newRefs.values()],
+    counts: {
+      rows: rows.length,
+      skipped: rows.length - live.length,
+      items: live.length,
+      newProducts: productKeys.size,
+      orders: groups.size,
+    },
+    totalCostMinor: live.reduce((a, r) => a + (r.costMinor ?? 0), 0),
+  };
+}
