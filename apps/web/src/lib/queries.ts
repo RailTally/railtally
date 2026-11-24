@@ -27,6 +27,7 @@ export interface ItemSummary {
   locationName: string | null;
   conditionGrade: number | null;
   forSale: boolean;
+  primaryPhotoId: string | null;
   createdAt: number;
   updatedAt: number;
 }

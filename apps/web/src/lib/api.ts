@@ -56,5 +56,17 @@ function friendly(code: string): string {
   }
 }
 
+/** Multipart upload (files). Same error handling as api(). */
+export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
+  const res = await fetch(path, { method: 'POST', credentials: 'same-origin', body: form });
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    const code = typeof data.error === 'string' ? data.error : `http_${res.status}`;
+    const message = typeof data.message === 'string' ? data.message : friendly(code);
+    throw new ApiError(res.status, code, message, data);
+  }
+  return data as T;
+}
+
 /** `/api/collections/<id>` + path. */
 export const inCollection = (collectionId: string, path: string) => `/api/collections/${collectionId}${path}`;

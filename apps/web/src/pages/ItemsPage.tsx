@@ -4,8 +4,10 @@
 import {
   Anchor,
   Badge,
+  Box,
   Button,
   Group,
+  Image,
   Pagination,
   ScrollArea,
   Select,
@@ -21,6 +23,7 @@ import { useDebouncedValue } from '@mantine/hooks';
 import { IconChevronDown, IconChevronUp, IconPlus, IconSearch, IconSelector } from '@tabler/icons-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { fileUrl } from '../components/Attachments.tsx';
 import { CATEGORY_LABELS, categoryOptions, STATUS_COLORS, STATUS_LABELS, STATUS_VIEWS } from '../lib/labels.ts';
 import { type ItemSummary, useItemSummaries, useReferenceList } from '../lib/queries.ts';
 
@@ -158,9 +161,10 @@ export function ItemsPage() {
         <EmptyState filtered={filtered} view={view?.label ?? ''} />
       ) : (
         <ScrollArea type="auto">
-          <Table miw={820} striped={false} stickyHeader>
+          <Table miw={880} striped={false} stickyHeader>
             <Table.Thead>
               <Table.Tr>
+                <Table.Th w={48} aria-label="Photo" />
                 {COLUMNS.map((c) => (
                   <Table.Th key={c.key}>
                     <UnstyledButton onClick={() => toggleSort(c.key)} aria-label={`Sort by ${c.label}`}>
@@ -184,6 +188,20 @@ export function ItemsPage() {
             <Table.Tbody style={{ opacity: items.isPlaceholderData ? 0.6 : 1 }}>
               {pageRows.map((i) => (
                 <Table.Tr key={i.id} onClick={() => navigate(i.id)} style={{ cursor: 'pointer' }}>
+                  <Table.Td py={4}>
+                    {i.primaryPhotoId ? (
+                      <Image
+                        src={fileUrl(collectionId, i.primaryPhotoId, true)}
+                        alt=""
+                        w={40}
+                        h={30}
+                        radius="xs"
+                        fit="cover"
+                      />
+                    ) : (
+                      <Box w={40} h={30} bg="var(--mantine-color-default-hover)" style={{ borderRadius: 2 }} />
+                    )}
+                  </Table.Td>
                   <Table.Td>
                     <Anchor
                       component={Link}

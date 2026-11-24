@@ -27,9 +27,11 @@ import { IconArrowsExchange, IconChevronDown, IconEdit, IconPencilBolt, IconTras
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { Attachments } from '../components/Attachments.tsx';
 import { type FuzzyDate, FuzzyDateInput, type Money, MoneyInput } from '../components/inputs.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
+import { useCollections } from '../lib/auth.ts';
 import {
   type ItemCost,
   type ItemEvent,
@@ -128,6 +130,7 @@ export function ItemDetailPage() {
   const carType = useNames(collectionId, 'car_type');
   const decoder = useNames(collectionId, 'decoder_model');
   const [dialog, setDialog] = useState<'status' | 'mod' | 'delete' | null>(null);
+  const role = useCollections(true).data?.find((c) => c.id === collectionId)?.role;
 
   if (item.isError) return <Text c="red">{item.error.message}</Text>;
   if (!item.data || !settings.data) return <Loader />;
@@ -282,6 +285,13 @@ export function ItemDetailPage() {
           )}
         </Card>
       </SimpleGrid>
+
+      <Attachments
+        collectionId={collectionId}
+        target="item"
+        targetId={i.id}
+        canEdit={role !== 'viewer' && !i.deletedAt}
+      />
 
       {[i.locomotive, i.equipment, i.structure, i.electronics].some(hasDetail) && (
         <Card title="Details">

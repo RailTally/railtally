@@ -115,11 +115,12 @@ export function attachmentRoutes(getDb: () => Db | null, getStore: () => FileSto
     const headers: Record<string, string> = {
       'cache-control': 'private, max-age=31536000, immutable',
       etag,
-      // A stored file must never run as a page in RailTally's origin.
-      'content-security-policy': "sandbox; default-src 'none'",
       'content-type': thumb ? 'image/webp' : a.mimeType,
       'content-disposition': `inline; filename="${(a.originalFilename ?? 'file').replace(/[^\w.\- ]/g, '_')}"`,
     };
+    // A stored file must never run as a page in RailTally's origin. (Not for PDFs: browsers
+    // refuse to show a PDF in a sandboxed page, and their PDF viewers isolate it themselves.)
+    if (a.mimeType !== 'application/pdf' || thumb) headers['content-security-policy'] = "sandbox; default-src 'none'";
     if (c.req.header('if-none-match') === etag) return new Response(null, { status: 304, headers });
     const bytes = await store.read(a.sha256, thumb);
     if (!bytes) return c.json({ error: 'not_found', message: 'The file is missing from storage.' }, 404);
