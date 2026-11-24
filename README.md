@@ -16,9 +16,9 @@
 - **AI-assistant ready.** A built-in MCP server, so an assistant can answer "do I already own this car?"
 - **Yours.** One container with one SQLite file, or a desktop app. No account, no cloud.
 
-## Planned stack
+## Stack
 
-TypeScript throughout: Node + Hono/Fastify, SQLite + Drizzle, React + Vite PWA, Electron for desktop. See [docs/data-model.md](docs/data-model.md) for the schema.
+TypeScript throughout: Node + Hono, SQLite + Drizzle, React + Vite + Mantine for the web app (PWA later), Electron for desktop. See [docs/data-model.md](docs/data-model.md) for the schema.
 
 ## Repository layout
 
