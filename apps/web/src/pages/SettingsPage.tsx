@@ -24,8 +24,9 @@ import { CATEGORIES } from '@railtally/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { useParams } from 'react-router';
+import { type BackupsData, BackupsSection, type Schedule, useBackups } from '../components/BackupsSection.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
-import { useCollections } from '../lib/auth.ts';
+import { useAuthStatus, useCollections } from '../lib/auth.ts';
 import { CATEGORY_PLURALS } from '../lib/labels.ts';
 import { type Category, type CollectionSettings, useReferenceList, useSettings } from '../lib/queries.ts';
 
@@ -57,14 +58,17 @@ export function SettingsPage() {
   const settings = useSettings(collectionId);
   const collections = useCollections(true);
   const role = collections.data?.find((c) => c.id === collectionId)?.role;
-  if (!settings.data || !role) return <Loader />;
+  const isAdmin = Boolean(useAuthStatus().data?.user?.isInstanceAdmin);
+  const backups = useBackups(isAdmin);
+  if (!settings.data || !role || (isAdmin && !backups.data)) return <Loader />;
   return (
     <Stack gap="md" maw={760} pb={96}>
       <Title order={2}>Settings</Title>
       <SettingsForm
-        key={`${settings.data.collection.version}-${JSON.stringify(settings.data.settings)}`}
+        key={`${settings.data.collection.version}-${JSON.stringify(settings.data.settings)}-${JSON.stringify(backups.data?.schedule ?? null)}`}
         collectionId={collectionId}
         data={settings.data}
+        backups={isAdmin ? (backups.data ?? null) : null}
         isOwner={role === 'owner'}
         canEdit={role !== 'viewer'}
       />
@@ -94,11 +98,13 @@ function Section({ title, description, children }: { title: string; description?
 function SettingsForm({
   collectionId,
   data,
+  backups,
   isOwner,
   canEdit,
 }: {
   collectionId: string;
   data: CollectionSettings;
+  backups: BackupsData | null;
   isOwner: boolean;
   canEdit: boolean;
 }) {
@@ -112,6 +118,7 @@ function SettingsForm({
   };
   const [c, setC] = useState(initialC);
   const [p, setP] = useState<Prefs>(data.settings);
+  const [schedule, setSchedule] = useState<Schedule | null>(backups?.schedule ?? null);
   const [busy, setBusy] = useState(false);
   const setPref = <K extends keyof Prefs>(k: K, v: Prefs[K]) =>
     setP((s) => {
@@ -127,7 +134,8 @@ function SettingsForm({
 
   const cChanged = isOwner ? changedKeys(c, initialC) : [];
   const pChanged = canEdit ? changedKeys(p, data.settings) : [];
-  const dirty = cChanged.length + pChanged.length > 0;
+  const scheduleChanged = Boolean(backups && schedule && JSON.stringify(schedule) !== JSON.stringify(backups.schedule));
+  const dirty = cChanged.length + pChanged.length > 0 || scheduleChanged;
   const scaleOptions = (scales.data ?? []).map((x) => ({ value: x.id, label: x.name }));
   const mine = p['scales.mine'];
 
@@ -143,6 +151,10 @@ function SettingsForm({
           method: 'PATCH',
           body: Object.fromEntries(pChanged.map((k) => [k, p[k]])),
         });
+      }
+      if (scheduleChanged && schedule) {
+        await api('/api/admin/archives/schedule', { method: 'PUT', body: schedule });
+        await queryClient.invalidateQueries({ queryKey: ['admin-archives'] });
       }
       if (cChanged.length) {
         await api(inCollection(collectionId, ''), {
@@ -298,6 +310,8 @@ function SettingsForm({
         />
       </Section>
 
+      {backups && schedule && <BackupsSection data={backups} schedule={schedule} onSchedule={setSchedule} />}
+
       {dirty && (
         <Paper
           withBorder
@@ -314,6 +328,7 @@ function SettingsForm({
                 onClick={() => {
                   setC(initialC);
                   setP(data.settings);
+                  setSchedule(backups?.schedule ?? null);
                 }}
               >
                 Discard

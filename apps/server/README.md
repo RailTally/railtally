@@ -155,6 +155,16 @@ A token with only the `write:draft` scope (an MCP client) can create, edit and d
 
 The web app's **Import** page walks through it; the API underneath: `POST imports/files` (upload .xlsx/.csv) → `GET imports/files/:fileId/sheets/:index` (grid preview) → `POST imports/plan` (what would happen, nothing written) → `POST imports` (do it) → `POST imports/:id/undo`. The route file documents the shapes; the mapping format is `ImportMapping` in `packages/core/src/import/mapping.ts`.
 
+## Backups (archives)
+
+An archive is one `.zip` with the whole install: a consistent database snapshot (taken while RailTally runs) and every photo and receipt. The administrator manages them under **Settings → Backups**: automatic archives (off, daily, weekly, monthly or every N days, at a set time, keeping the newest N), "Archive now", download, and restore.
+
+Restore **replaces everything** (all collections, accounts and photos). The current state is archived first as a "before-restore" archive, so a wrong restore can be undone. Archives from a newer RailTally are refused; update first.
+
+Archives default to `<data>/archives` (inside the Docker volume). To keep copies off the machine, set the folder to a mounted NAS or USB path: zips are fine on network shares (the live database is not). Archives contain password hashes and everything else, so protect that folder like the data folder.
+
+API (admin, browser session only): `GET /api/admin/archives`, `PUT /api/admin/archives/schedule`, `POST /api/admin/archives`, `GET /api/admin/archives/:name`, `POST /api/admin/archives/:name/restore`, `POST /api/admin/restore` (body: the zip, `content-type: application/zip`).
+
 ## Trash and history
 
 `GET trash` lists everything deleted (items, products, orders, reference entries), newest first; `POST trash/restore { type, id }` brings one back. `GET audit?targetType=items&targetId=…&before=&limit=` is the change history, newest first.

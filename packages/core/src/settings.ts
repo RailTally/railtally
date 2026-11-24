@@ -113,6 +113,73 @@ export function updateSettings(db: Db, ctx: Context, input: unknown): Settings {
   return getSettings(db, ctx.collectionId);
 }
 
+// --- Install-wide settings (collection_id null) ------------------------------------------
+
+export const ArchiveSchedule = z.strictObject({
+  /** off, or how often a scheduled archive is written. */
+  mode: z.enum(['off', 'daily', 'weekly', 'monthly', 'custom']),
+  /** For mode "custom": every N days. */
+  everyDays: z.number().int().min(1).max(365),
+  /** Local time of day to run, HH:MM (server's timezone). */
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'use HH:MM'),
+  /** How many scheduled archives to keep; older ones are deleted. */
+  keep: z.number().int().min(1).max(365),
+  /** Folder for archives; null = <data folder>/archives. */
+  folder: z.string().min(1).max(500).nullable(),
+});
+export type ArchiveScheduleValue = z.infer<typeof ArchiveSchedule>;
+
+const INSTALL_DEFS = {
+  'archive.schedule': {
+    schema: ArchiveSchedule,
+    default: { mode: 'daily', everyDays: 1, time: '03:00', keep: 7, folder: null } as ArchiveScheduleValue,
+  },
+  /** When the last scheduled archive ran (epoch ms). Written by the server, not by people. */
+  'archive.last_run': { schema: z.number().int().nonnegative(), default: 0 },
+} as const;
+
+export type InstallSettingKey = keyof typeof INSTALL_DEFS;
+type InstallValue<K extends InstallSettingKey> = z.infer<(typeof INSTALL_DEFS)[K]['schema']>;
+
+export function getInstallSetting<K extends InstallSettingKey>(db: Db, key: K): InstallValue<K> {
+  const row = db
+    .select({ value: settings.value })
+    .from(settings)
+    .where(and(isNull(settings.collectionId), eq(settings.key, key)))
+    .get();
+  const parsed = INSTALL_DEFS[key].schema.safeParse(row?.value);
+  return (parsed.success ? parsed.data : INSTALL_DEFS[key].default) as InstallValue<K>;
+}
+
+export function setInstallSetting<K extends InstallSettingKey>(db: Db, key: K, value: unknown): InstallValue<K> {
+  const parsed = parseInput(INSTALL_DEFS[key].schema, value) as InstallValue<K>;
+  const existing = db
+    .select({ id: settings.id })
+    .from(settings)
+    .where(and(isNull(settings.collectionId), eq(settings.key, key)))
+    .get();
+  if (existing) db.update(settings).set({ value: parsed }).where(eq(settings.id, existing.id)).run();
+  else db.insert(settings).values({ collectionId: null, key, value: parsed }).run();
+  return parsed;
+}
+
+/** When the next scheduled archive is due after `lastRun` (epoch ms), or null when off. */
+export function nextArchiveDue(schedule: ArchiveScheduleValue, lastRun: number, now = Date.now()): number | null {
+  if (schedule.mode === 'off') return null;
+  const days = { daily: 1, weekly: 7, monthly: 30, custom: schedule.everyDays }[schedule.mode];
+  const [h, m] = schedule.time.split(':').map(Number) as [number, number];
+  if (!lastRun) {
+    // Never run: due at today's time (already past = due straight away).
+    const today = new Date(now);
+    today.setHours(h, m, 0, 0);
+    return today.getTime();
+  }
+  const next = new Date(lastRun);
+  next.setDate(next.getDate() + days);
+  next.setHours(h, m, 0, 0);
+  return next.getTime();
+}
+
 // --- The collection itself ------------------------------------------------------------
 
 export type CollectionRow = typeof collections.$inferSelect;

@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { isCoreError } from '@railtally/core';
@@ -7,6 +8,7 @@ import { type Context, Hono } from 'hono';
 import { csrf } from 'hono/csrf';
 import { HTTPException } from 'hono/http-exception';
 import { secureHeaders } from 'hono/secure-headers';
+import type { ArchiveService } from './archive-service.ts';
 import { userCount } from './auth/accounts.ts';
 import type { FailureLimiter } from './auth/limiter.ts';
 import type { OidcProvider } from './auth/oidc.ts';
@@ -14,6 +16,7 @@ import { type AuthEnv, createAuth, type SetupState } from './auth/routes.ts';
 import type { AuthConfig } from './config.ts';
 import type { FileStore } from './files/store.ts';
 import { consoleLogger, type Logger } from './logger.ts';
+import { archiveRoutes } from './routes/archives.ts';
 import { attachmentRoutes } from './routes/attachments.ts';
 import { exportRoutes } from './routes/exports.ts';
 import { historyRoutes } from './routes/history.ts';
@@ -50,6 +53,10 @@ export interface AppDeps {
   /** Where uploaded files live. Omitted = uploads answer 503 (most tests). */
   files?: FileStore | null;
   maxUploadBytes?: number;
+  /** Install archives (admin). Omitted in most tests. */
+  archives?: ArchiveService | null;
+  /** Where uploaded archives are spooled before a restore. */
+  tempDir?: string;
 }
 
 const CORE_ERROR_STATUS = {
@@ -121,6 +128,10 @@ export function createApp(deps: AppDeps) {
   app.route('/', orderRoutes(deps.getDb ?? (() => null)));
   app.route('/', settingsRoutes(deps.getDb ?? (() => null)));
   app.route('/', exportRoutes(deps.getDb ?? (() => null)));
+  app.route(
+    '/',
+    archiveRoutes(() => deps.archives ?? null, deps.tempDir ?? join(tmpdir(), 'railtally-restore')),
+  );
   app.route(
     '/',
     attachmentRoutes(deps.getDb ?? (() => null), () => deps.files ?? null, deps.maxUploadBytes ?? 30 * 1024 * 1024),

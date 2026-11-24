@@ -15,6 +15,7 @@
     "@railtally/core": "*",
     "@railtally/db": "*",
     "@railtally/importers": "*",
+    "fflate": "0.8.3",
     "heic-decode": "2.1.0",
     "hono": "4.13.20",
     "openid-client": "6.9.1",

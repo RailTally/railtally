@@ -1,0 +1,199 @@
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { strToU8, zipSync } from 'fflate';
+import sharp from 'sharp';
+import { afterEach, describe, expect, it } from 'vitest';
+import { silentLogger } from '../src/logger.ts';
+import { startServer } from '../src/server.ts';
+import { body, cleanups, runCleanups, tempConfig } from './helpers.ts';
+
+afterEach(runCleanups);
+
+async function running() {
+  const config = tempConfig();
+  const server = await startServer(config, { log: silentLogger, seed: null });
+  cleanups.push(() => server.close());
+  const res = await fetch(`${server.url}/api/setup`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      method: 'local',
+      username: 'admin',
+      password: 'a long enough password',
+      collectionName: 'Trains',
+      baseCurrency: 'USD',
+    }),
+  });
+  const { collection } = await body(res);
+  const cookie =
+    res.headers
+      .getSetCookie()
+      .map((l) => l.split(';')[0] ?? '')
+      .find((p) => p.startsWith('railtally_session=') && p.length > 'railtally_session='.length) ?? '';
+  const origin = 'http://localhost:8080';
+  const call = (method: string, path: string, payload?: unknown, extra: Record<string, string> = {}) =>
+    fetch(`${server.url}${path}`, {
+      method,
+      headers: { cookie, origin, ...(payload === undefined ? {} : { 'content-type': 'application/json' }), ...extra },
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+    });
+  const items = async () =>
+    (await body(call('GET', `/api/collections/${collection.id}/items`))).items as { name: string }[];
+  return { server, config, collection, cookie, origin, call, items };
+}
+
+describe('archives', () => {
+  it('archives everything, restores it, and keeps a copy of what was there before', async () => {
+    const t = await running();
+    const c = `/api/collections/${t.collection.id}`;
+    const item = await body(t.call('POST', `${c}/items`, { category: 'structure', name: 'Station' }));
+    const photo = await sharp({ create: { width: 64, height: 48, channels: 3, background: '#2e5e47' } })
+      .jpeg()
+      .toBuffer();
+    const form = new FormData();
+    form.set('file', new File([new Uint8Array(photo)], 'p.jpg'));
+    form.set('target', 'item');
+    form.set('targetId', item.id);
+    const up = await body(
+      fetch(`${t.server.url}${c}/attachments`, {
+        method: 'POST',
+        headers: { cookie: t.cookie, origin: t.origin },
+        body: form,
+      }),
+    );
+
+    const made = await t.call('POST', '/api/admin/archives');
+    expect(made.status).toBe(201);
+    const archive = await body(made);
+    expect(archive.name).toMatch(/^railtally-manual-\d{8}-\d{6}\.zip$/);
+
+    // Change things after the archive: a new item, and the photo removed.
+    await t.call('POST', `${c}/items`, { category: 'structure', name: 'Added later' });
+    await t.call('DELETE', `${c}/attachment-links/${up.link.id}`);
+    expect((await t.items()).map((i) => i.name).sort()).toEqual(['Added later', 'Station']);
+
+    const restored = await t.call('POST', `/api/admin/archives/${archive.name}/restore`);
+    expect(restored.status).toBe(200);
+    expect((await t.items()).map((i) => i.name)).toEqual(['Station']);
+    const files = await body(t.call('GET', `${c}/attachments?target=item&targetId=${item.id}`));
+    expect(files.items).toHaveLength(1);
+    expect((await t.call('GET', `${c}/attachments/${up.attachment.id}/file`)).status).toBe(200);
+
+    const list = await body(t.call('GET', '/api/admin/archives'));
+    expect(list.archives.map((a: { name: string }) => a.name.split('-')[1])).toEqual(
+      expect.arrayContaining(['manual', 'before']),
+    );
+
+    // Download, then restore that file by upload: the "before-restore" state comes back.
+    const before = list.archives.find((a: { name: string }) => a.name.startsWith('railtally-before-restore-'));
+    const zip = new Uint8Array(await (await t.call('GET', `/api/admin/archives/${before.name}`)).arrayBuffer());
+    const byUpload = await fetch(`${t.server.url}/api/admin/restore`, {
+      method: 'POST',
+      headers: { cookie: t.cookie, origin: t.origin, 'content-type': 'application/zip' },
+      body: zip,
+    });
+    // The session lives in the database, and the before-restore copy still has it.
+    expect(byUpload.status).toBe(200);
+    expect((await t.items()).map((i) => i.name).sort()).toEqual(['Added later', 'Station']);
+  });
+
+  it('refuses archives with unexpected files, from another app, or from a newer version', async () => {
+    const t = await running();
+    const upload = (bytes: Uint8Array) =>
+      fetch(`${t.server.url}/api/admin/restore`, {
+        method: 'POST',
+        headers: { cookie: t.cookie, origin: t.origin, 'content-type': 'application/zip' },
+        body: bytes,
+      });
+    const evil = zipSync({ 'manifest.json': strToU8('{"app":"RailTally"}'), '../../evil.txt': strToU8('x') });
+    expect(await body(upload(evil))).toMatchObject({ error: 'archive_failed' });
+    const other = zipSync({ 'manifest.json': strToU8('{"app":"Other"}'), 'railtally.sqlite': strToU8('x') });
+    expect((await upload(other)).status).toBe(400);
+    expect((await upload(strToU8('not a zip'))).status).toBe(400);
+
+    // Newer version: an archive whose database has an extra migration recorded.
+    const made = await body(t.call('POST', '/api/admin/archives'));
+    const folder = (await body(t.call('GET', '/api/admin/archives'))).folder as string;
+    const real = readFileSync(join(folder, made.name));
+    const { unzipSync } = await import('fflate');
+    const files = unzipSync(new Uint8Array(real));
+    const dbPath = join(folder, 'patched.sqlite');
+    writeFileSync(dbPath, files['railtally.sqlite'] as Uint8Array);
+    const { default: Database } = await import('better-sqlite3');
+    const raw = new Database(dbPath);
+    raw.prepare('insert into __drizzle_migrations (hash, created_at) values (?, ?)').run('future', Date.now() + 1e9);
+    raw.close();
+    const newer = zipSync({ ...files, 'railtally.sqlite': new Uint8Array(readFileSync(dbPath)) });
+    const res = await body(upload(newer));
+    expect(res.message).toMatch(/newer RailTally/);
+    // Nothing was replaced by the refused restores.
+    expect((await t.call('GET', '/healthz')).status).toBe(200);
+  });
+
+  it('is for the administrator only, and validates the schedule', async () => {
+    const t = await running();
+    const bad = await t.call('PUT', '/api/admin/archives/schedule', {
+      mode: 'hourly',
+      everyDays: 1,
+      time: '03:00',
+      keep: 7,
+      folder: null,
+    });
+    expect(bad.status).toBe(400);
+    const ok = await body(
+      t.call('PUT', '/api/admin/archives/schedule', {
+        mode: 'custom',
+        everyDays: 3,
+        time: '02:30',
+        keep: 5,
+        folder: null,
+      }),
+    );
+    expect(ok.schedule).toMatchObject({ mode: 'custom', everyDays: 3 });
+    expect(typeof ok.nextRun).toBe('number');
+    const unwritable = await t.call('PUT', '/api/admin/archives/schedule', {
+      mode: 'daily',
+      everyDays: 1,
+      time: '03:00',
+      keep: 7,
+      folder: join(t.config.dataDir, 'railtally.sqlite', 'sub'),
+    });
+    expect(unwritable.status).toBe(400);
+    expect((await fetch(`${t.server.url}/api/admin/archives`)).status).toBe(401);
+  });
+});
+
+describe('scheduled archives', () => {
+  it('runs when due, keeps only the newest N, and skips when off', async () => {
+    const { createArchiveService } = await import('../src/archive-service.ts');
+    const { openDatabase, runMigrations } = await import('@railtally/db');
+    const { setInstallSetting } = await import('@railtally/core');
+    const config = tempConfig();
+    const db = openDatabase(config.dbPath);
+    runMigrations(db, { backupDir: null });
+    cleanups.push(() => {
+      db.$client.close();
+    });
+    const svc = createArchiveService({
+      dataDir: config.dataDir,
+      dbPath: config.dbPath,
+      attachmentsDir: config.attachmentsDir,
+      version: 'test',
+      log: silentLogger,
+      getDb: () => db,
+      reopen: async (swap) => swap(),
+    });
+    setInstallSetting(db, 'archive.schedule', { mode: 'daily', everyDays: 1, time: '00:00', keep: 2, folder: null });
+    const day = 24 * 60 * 60 * 1000;
+    const start = new Date('2026-12-01T12:00:00').getTime();
+    for (let d = 0; d < 4; d++) {
+      expect(await svc.tick(start + d * day)).not.toBeNull();
+      await new Promise((r) => setTimeout(r, 1100)); // archive names have one-second resolution
+    }
+    expect(await svc.tick(start + 3 * day + 60_000)).toBeNull(); // not due again yet
+    const scheduled = readdirSync(join(config.dataDir, 'archives')).filter((n) => n.startsWith('railtally-scheduled-'));
+    expect(scheduled).toHaveLength(2);
+    setInstallSetting(db, 'archive.schedule', { mode: 'off', everyDays: 1, time: '00:00', keep: 2, folder: null });
+    expect(await svc.tick(start + 10 * day)).toBeNull();
+  }, 20_000);
+});

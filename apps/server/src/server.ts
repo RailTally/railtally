@@ -1,10 +1,12 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import type { SeedSet } from '@railtally/core';
 import { type Db, openDatabase, runMigrations } from '@railtally/db';
 import { createApp, type Health } from './app.ts';
+import { type ArchiveService, createArchiveService } from './archive-service.ts';
 import { purgeExpiredSessions, userCount } from './auth/accounts.ts';
 import { createOidcProvider, type OidcProvider } from './auth/oidc.ts';
 import type { SetupState } from './auth/routes.ts';
@@ -42,6 +44,8 @@ export interface StartOptions {
 }
 
 const SESSION_PURGE_INTERVAL = 6 * 60 * 60 * 1000;
+/** How often the archive schedule is checked. */
+const ARCHIVE_CHECK_INTERVAL = 5 * 60 * 1000;
 
 /**
  * Starts RailTally:
@@ -68,6 +72,50 @@ export async function startServer(config: Config, options: StartOptions = {}): P
         : null;
 
   const seed = options.seed !== undefined ? options.seed : loadSeedSet();
+
+  /** Opens the database, migrates, seeds. Used at startup and after a restore. */
+  const openAndPrepare = () => {
+    const opened = openDatabase(config.dbPath);
+    const result = runMigrations(opened, { backupDir: config.backupDir });
+    if (result.backupPath) log.info(`Backed up database before migrating: ${result.backupPath}`);
+    if (result.applied > 0) log.info(`Applied ${result.applied} migration(s)`);
+    purgeExpiredSessions(opened);
+    if (seed) {
+      try {
+        seedAllCollections(opened, seed, log);
+      } catch (err) {
+        log.error('Applying seed data failed; continuing without it', err);
+      }
+    }
+    return { opened, applied: result.applied };
+  };
+
+  const archives: ArchiveService = createArchiveService({
+    dataDir: config.dataDir,
+    dbPath: config.dbPath,
+    attachmentsDir: config.attachmentsDir,
+    version: VERSION,
+    log,
+    getDb: () => (health.status === 'ready' ? db : null),
+    reopen: async (swap) => {
+      health = { status: 'starting' };
+      db?.$client.close();
+      db = null;
+      try {
+        await swap();
+      } finally {
+        try {
+          const { opened, applied } = openAndPrepare();
+          db = opened;
+          health = { status: 'ready', migrationsApplied: applied };
+        } catch (err) {
+          health = { status: 'failed', reason: 'startup_failed' };
+          log.error('Reopening the database after a restore failed', err);
+        }
+      }
+    },
+  });
+
   const app = createApp({
     version: VERSION,
     health: () => health,
@@ -79,6 +127,8 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     webDir: config.webDir ?? DEFAULT_WEB_DIR,
     files: new FileStore(config.attachmentsDir),
     maxUploadBytes: config.maxUploadBytes,
+    archives,
+    tempDir: join(config.dataDir, 'tmp'),
     onCollectionCreated: (openDb, collectionId) => {
       if (seed) seedCollection(openDb, collectionId, seed, log);
     },
@@ -93,25 +143,18 @@ export async function startServer(config: Config, options: StartOptions = {}): P
   const url = `http://${config.host.includes(':') ? `[${config.host}]` : config.host}:${port}`;
 
   let purgeTimer: NodeJS.Timeout | null = null;
+  let archiveTimer: NodeJS.Timeout | null = null;
   try {
-    db = openDatabase(config.dbPath);
-    const result = runMigrations(db, { backupDir: config.backupDir });
-    if (result.backupPath) log.info(`Backed up database before migrating: ${result.backupPath}`);
-    if (result.applied > 0) log.info(`Applied ${result.applied} migration(s)`);
-
-    const openDb = db;
-    purgeExpiredSessions(openDb);
-    purgeTimer = setInterval(() => purgeExpiredSessions(openDb), SESSION_PURGE_INTERVAL);
+    // Opens, migrates (backing up first) and brings collections up to the bundled seed
+    // version (which never touches your edits).
+    const { opened, applied } = openAndPrepare();
+    db = opened;
+    const result = { applied };
+    // Timers read `db` each time, so they follow the database across a restore.
+    purgeTimer = setInterval(() => db && purgeExpiredSessions(db), SESSION_PURGE_INTERVAL);
     purgeTimer.unref();
-
-    // Bring existing collections up to the bundled seed version (never touches your edits).
-    if (seed) {
-      try {
-        seedAllCollections(db, seed, log);
-      } catch (err) {
-        log.error('Applying seed data failed; continuing without it', err);
-      }
-    }
+    archiveTimer = setInterval(() => void archives.tick(), ARCHIVE_CHECK_INTERVAL);
+    archiveTimer.unref();
 
     if (userCount(db) === 0) {
       setup.token = randomToken();
@@ -139,6 +182,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     close: () =>
       new Promise<void>((resolveClosed) => {
         if (purgeTimer) clearInterval(purgeTimer);
+        if (archiveTimer) clearInterval(archiveTimer);
         server.close(() => {
           db?.$client.close();
           resolveClosed();

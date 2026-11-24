@@ -5,6 +5,7 @@ export interface User {
   id: string;
   displayName: string;
   email: string | null;
+  isInstanceAdmin?: boolean;
 }
 
 export interface AuthStatus {
