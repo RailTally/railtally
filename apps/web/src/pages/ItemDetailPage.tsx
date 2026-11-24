@@ -1,0 +1,709 @@
+// Item page (roadmap 1.18–1.19): a read view with an Edit button (decided 2026-11-24).
+// Shows "as delivered" next to "as it is now", the details for its category, its cost, and
+// one history list of status changes, delivery-date slips and modifications.
+
+import {
+  Anchor,
+  Badge,
+  Button,
+  Checkbox,
+  Group,
+  Loader,
+  Menu,
+  Modal,
+  Paper,
+  Select,
+  SimpleGrid,
+  Stack,
+  Text,
+  Textarea,
+  TextInput,
+  Timeline,
+  Title,
+} from '@mantine/core';
+import { notifications } from '@mantine/notifications';
+import { conditionLabel, MODIFICATION_KINDS } from '@railtally/shared';
+import { IconArrowsExchange, IconChevronDown, IconEdit, IconPencilBolt, IconTrash } from '@tabler/icons-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { type ReactNode, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { type FuzzyDate, FuzzyDateInput, type Money, MoneyInput } from '../components/inputs.tsx';
+import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
+import { ApiError, api, inCollection } from '../lib/api.ts';
+import {
+  type ItemCost,
+  type ItemEvent,
+  type ItemView,
+  LABELS,
+  type Modification,
+  NEXT_STATUSES,
+  type ProductView,
+} from '../lib/items.ts';
+import { CATEGORY_LABELS, STATUS_COLORS, STATUS_LABELS } from '../lib/labels.ts';
+import { formatMoney } from '../lib/money.ts';
+import { type Status, useReferenceList, useSettings } from '../lib/queries.ts';
+
+const MOD_LABELS: Record<(typeof MODIFICATION_KINDS)[number], string> = {
+  weathering: 'Weathering',
+  repaint: 'Repaint',
+  reletter: 'Reletter',
+  renumber: 'Renumber',
+  custom_load: 'Custom load',
+  coupler_swap: 'Coupler swap',
+  wheel_swap: 'Wheel swap',
+  truck_swap: 'Truck swap',
+  dcc_install: 'DCC install',
+  sound_install: 'Sound install',
+  lighting: 'Lighting',
+  detailing: 'Detailing',
+  kitbash: 'Kitbash',
+  repair: 'Repair',
+  maintenance: 'Maintenance',
+  other: 'Other',
+};
+
+const FIELD_LABELS: Record<string, string> = {
+  current_road_name_id: 'Road name',
+  current_road_number: 'Road number',
+  current_paint_scheme_id: 'Paint scheme',
+  is_weathered: 'Weathered',
+  condition_grade: 'Condition',
+};
+
+function useNames(collectionId: string, kind: string) {
+  const list = useReferenceList(collectionId, kind, { hidden: true });
+  return (id: string | null | undefined) => (id ? (list.data?.find((r) => r.id === id)?.name ?? '…') : null);
+}
+
+const dateText = (on: string | null, precision: string | null) => {
+  if (!on) return null;
+  if (precision === 'year') return on.slice(0, 4);
+  if (precision === 'month' || precision === 'quarter') {
+    return new Date(`${on}T00:00:00Z`).toLocaleDateString(undefined, {
+      year: 'numeric',
+      month: 'long',
+      timeZone: 'UTC',
+    });
+  }
+  return new Date(`${on}T00:00:00Z`).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
+};
+
+export function ItemDetailPage() {
+  const { collectionId = '', itemId = '' } = useParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const settings = useSettings(collectionId);
+  const item = useQuery({
+    queryKey: [collectionId, 'item', itemId],
+    queryFn: () => api<ItemView>(inCollection(collectionId, `/items/${itemId}`)),
+  });
+  const product = useQuery({
+    queryKey: [collectionId, 'product', item.data?.productId],
+    queryFn: () => api<ProductView>(inCollection(collectionId, `/products/${item.data?.productId}`)),
+    enabled: Boolean(item.data?.productId),
+  });
+  const events = useQuery({
+    queryKey: [collectionId, 'item', itemId, 'events'],
+    queryFn: async () =>
+      (await api<{ events: ItemEvent[] }>(inCollection(collectionId, `/items/${itemId}/events`))).events,
+  });
+  const mods = useQuery({
+    queryKey: [collectionId, 'item', itemId, 'modifications'],
+    queryFn: async () =>
+      (await api<{ modifications: Modification[] }>(inCollection(collectionId, `/items/${itemId}/modifications`)))
+        .modifications,
+  });
+  const cost = useQuery({
+    queryKey: [collectionId, 'item', itemId, 'cost'],
+    queryFn: () => api<ItemCost>(inCollection(collectionId, `/items/${itemId}/cost`)),
+  });
+  const road = useNames(collectionId, 'road_name');
+  const maker = useNames(collectionId, 'manufacturer');
+  const scale = useNames(collectionId, 'scale');
+  const location = useNames(collectionId, 'location');
+  const tag = useNames(collectionId, 'tag');
+  const packaging = useNames(collectionId, 'packaging_type');
+  const coupler = useNames(collectionId, 'coupler_type');
+  const wheel = useNames(collectionId, 'wheel_type');
+  const carType = useNames(collectionId, 'car_type');
+  const decoder = useNames(collectionId, 'decoder_model');
+  const [dialog, setDialog] = useState<'status' | 'mod' | 'delete' | null>(null);
+
+  if (item.isError) return <Text c="red">{item.error.message}</Text>;
+  if (!item.data || !settings.data) return <Loader />;
+  const i = item.data;
+  const p = product.data;
+  const scaleSetting = settings.data.settings['display.condition_scale'];
+  const title = i.name ?? p?.name ?? `Unnamed ${CATEGORY_LABELS[i.category].toLowerCase()}`;
+  const refresh = () => queryClient.invalidateQueries({ queryKey: [collectionId] });
+  const isRolling = i.category === 'locomotive' || i.category === 'rolling_stock';
+
+  const roadText = (nameId: string | null, number: string | null) =>
+    [road(nameId), number].filter(Boolean).join(' ') || '—';
+
+  return (
+    <Stack maw={960} gap="md" pb="xl">
+      <Anchor component={Link} to=".." relative="path" size="sm">
+        ← Items
+      </Anchor>
+      <Group justify="space-between" align="flex-start">
+        <div>
+          <Group gap="xs">
+            <Title order={2}>{title}</Title>
+            <Badge variant="light" color={STATUS_COLORS[i.status]}>
+              {STATUS_LABELS[i.status]}
+            </Badge>
+            {i.deletedAt && <Badge color="red">In the trash</Badge>}
+          </Group>
+          <Text c="dimmed" size="sm">
+            {[CATEGORY_LABELS[i.category], maker(p?.manufacturerId), p?.catalogNumberRaw, scale(p?.scaleId)]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+        </div>
+        {!i.deletedAt && (
+          <Group gap="xs">
+            <Button leftSection={<IconEdit size={16} />} component={Link} to="edit">
+              Edit
+            </Button>
+            <Menu position="bottom-end">
+              <Menu.Target>
+                <Button variant="default" rightSection={<IconChevronDown size={14} />}>
+                  More
+                </Button>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item leftSection={<IconArrowsExchange size={14} />} onClick={() => setDialog('status')}>
+                  Change status
+                </Menu.Item>
+                <Menu.Item leftSection={<IconPencilBolt size={14} />} onClick={() => setDialog('mod')}>
+                  Record a modification
+                </Menu.Item>
+                <Menu.Divider />
+                <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => setDialog('delete')}>
+                  Move to trash
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+          </Group>
+        )}
+      </Group>
+
+      {isRolling && (
+        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+          <Card title="As delivered">
+            <Fact label="Road and number" value={roadText(i.deliveredRoadNameId, i.deliveredRoadNumber)} />
+          </Card>
+          <Card title="As it is now">
+            <Fact label="Road and number" value={roadText(i.currentRoadNameId, i.currentRoadNumber)} />
+            <Fact label="Weathered" value={i.isWeathered ? 'Yes' : 'No'} />
+          </Card>
+        </SimpleGrid>
+      )}
+
+      <SimpleGrid cols={{ base: 1, sm: 2 }}>
+        <Card title="Your copy">
+          <Fact label="Condition" value={conditionLabel(i.conditionGrade, scaleSetting)} />
+          <Fact
+            label="Box"
+            value={
+              [packaging(i.packagingTypeId), conditionLabel(i.boxConditionGrade, scaleSetting)]
+                .filter(Boolean)
+                .join(', ') || null
+            }
+          />
+          <Fact label="Location" value={location(i.locationId)} />
+          <Fact
+            label="Acquired"
+            value={[
+              dateText(i.acquiredOn, i.acquiredPrecision),
+              LABELS.acquisitionType[i.acquisitionType as keyof typeof LABELS.acquisitionType],
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          />
+          {i.status === 'preordered' && <Fact label="Expected" value={dateText(i.etaOn, i.etaPrecision)} />}
+          {i.status === 'wishlist' && (
+            <Fact
+              label="Most I'll pay"
+              value={
+                i.wishlistMaxPriceMinor != null
+                  ? formatMoney(i.wishlistMaxPriceMinor, i.wishlistCurrency ?? 'USD')
+                  : null
+              }
+            />
+          )}
+          <Fact label="Serial number" value={i.serialNumber} />
+          <Fact label="Tags" value={i.tagIds.map((t) => tag(t)).join(', ') || null} />
+          {i.forSale && (
+            <Fact
+              label="For sale"
+              value={i.askingPriceMinor != null ? formatMoney(i.askingPriceMinor, i.askingCurrency ?? 'USD') : 'Yes'}
+            />
+          )}
+        </Card>
+        <Card title="Cost">
+          {cost.data ? (
+            <>
+              <Text fz="xl" fw={600}>
+                {cost.data.totalMinor == null ? 'Unknown' : formatMoney(cost.data.totalMinor, cost.data.currency)}
+                {cost.data.estimated && (
+                  <Badge ml="xs" variant="light" color="brass" size="sm">
+                    Estimate
+                  </Badge>
+                )}
+              </Text>
+              {cost.data.totalMinor == null && (
+                <Text size="sm" c="dimmed">
+                  {cost.data.unknownBecause.includes('missing_rate')
+                    ? 'An exchange rate is missing for a foreign-currency cost.'
+                    : 'No purchase recorded. Mark it as a gift, or give an estimate when editing.'}
+                </Text>
+              )}
+              {cost.data.parts.map((part, n) => (
+                <Fact
+                  // biome-ignore lint/suspicious/noArrayIndexKey: parts have no id and never reorder
+                  key={n}
+                  label={
+                    part.source === 'modification'
+                      ? 'Modification'
+                      : part.source === 'purchase'
+                        ? 'Purchase'
+                        : part.source === 'gift'
+                          ? 'Gift'
+                          : 'Estimate'
+                  }
+                  value={formatMoney(part.amountMinor, part.currency)}
+                />
+              ))}
+            </>
+          ) : (
+            <Loader size="sm" />
+          )}
+        </Card>
+      </SimpleGrid>
+
+      {[i.locomotive, i.equipment, i.structure, i.electronics].some(hasDetail) && (
+        <Card title="Details">
+          <SimpleGrid cols={{ base: 1, sm: 3 }} spacing={4}>
+            {i.locomotive && (
+              <>
+                <Fact label="DCC" value={LABELS.dccStatus[i.locomotive.dccStatus as keyof typeof LABELS.dccStatus]} />
+                <Fact label="Decoder" value={decoder(i.locomotive.decoderModelId as string | null)} />
+                <Fact
+                  label="Address"
+                  value={
+                    [i.locomotive.shortAddress, i.locomotive.longAddress].filter((x) => x != null).join(' / ') || null
+                  }
+                />
+              </>
+            )}
+            {i.equipment && (
+              <>
+                {i.category === 'rolling_stock' && (
+                  <Fact label="Car type" value={carType(i.equipment.carTypeId as string | null)} />
+                )}
+                <Fact
+                  label="Couplers"
+                  value={
+                    [
+                      coupler(i.equipment.couplerTypeId as string | null),
+                      i.equipment.couplersConverted ? 'converted' : null,
+                    ]
+                      .filter(Boolean)
+                      .join(', ') || null
+                  }
+                />
+                <Fact label="Wheels" value={wheel(i.equipment.wheelTypeId as string | null)} />
+                <Fact label="Weight" value={i.equipment.weightG != null ? `${i.equipment.weightG} g` : null} />
+                <Fact label="Built" value={i.equipment.builtLabel as string | null} />
+              </>
+            )}
+            {i.structure && (
+              <>
+                <Fact
+                  label="Build state"
+                  value={LABELS.buildState[i.structure.buildState as keyof typeof LABELS.buildState]}
+                />
+                <Fact
+                  label="Construction"
+                  value={LABELS.construction[i.structure.construction as keyof typeof LABELS.construction]}
+                />
+                <Fact label="Lighted" value={i.structure.lighted ? 'Yes' : null} />
+              </>
+            )}
+            {i.electronics && (
+              <>
+                <Fact label="Firmware" value={i.electronics.firmwareVersion as string | null} />
+                <Fact label="Hardware" value={i.electronics.hardwareRevision as string | null} />
+              </>
+            )}
+          </SimpleGrid>
+        </Card>
+      )}
+
+      {(i.notes || i.conditionNote) && (
+        <Card title="Notes">
+          {i.conditionNote && <Text size="sm">Condition: {i.conditionNote}</Text>}
+          {i.notes && (
+            <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
+              {i.notes}
+            </Text>
+          )}
+        </Card>
+      )}
+
+      <Card title="History">
+        <History events={events.data ?? []} mods={mods.data ?? []} roadName={road} />
+      </Card>
+
+      {dialog === 'status' && (
+        <StatusDialog collectionId={collectionId} item={i} onClose={() => setDialog(null)} onDone={refresh} />
+      )}
+      {dialog === 'mod' && (
+        <ModificationDialog
+          collectionId={collectionId}
+          item={i}
+          currency={settings.data.collection.baseCurrency}
+          onClose={() => setDialog(null)}
+          onDone={refresh}
+        />
+      )}
+      {dialog === 'delete' && (
+        <Modal opened onClose={() => setDialog(null)} title="Move to trash?">
+          <Stack>
+            <Text size="sm">
+              {i.role === 'pack' ? 'The pack and the items in it go to the trash. ' : ''}You can restore it from the
+              trash later.
+            </Text>
+            <Group justify="flex-end">
+              <Button variant="default" onClick={() => setDialog(null)}>
+                Cancel
+              </Button>
+              <Button
+                color="red"
+                onClick={async () => {
+                  try {
+                    await api(inCollection(collectionId, `/items/${i.id}`), { method: 'DELETE' });
+                    await refresh();
+                    notifications.show({ message: 'Moved to trash' });
+                    navigate('..', { relative: 'path' });
+                  } catch (err) {
+                    notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
+                  }
+                }}
+              >
+                Move to trash
+              </Button>
+            </Group>
+          </Stack>
+        </Modal>
+      )}
+    </Stack>
+  );
+}
+
+/** True when a detail record has anything filled in (rows exist from creation, mostly empty). */
+function hasDetail(d: Record<string, unknown> | null): boolean {
+  if (!d) return false;
+  return Object.entries(d).some(
+    ([k, v]) =>
+      k !== 'itemId' &&
+      v !== null &&
+      v !== false &&
+      !(Array.isArray(v) && v.length === 0) &&
+      !(typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).length === 0),
+  );
+}
+
+function Card({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Paper withBorder p="md" radius="md">
+      <Title order={5} mb="xs">
+        {title}
+      </Title>
+      <Stack gap={4}>{children}</Stack>
+    </Paper>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: ReactNode | null | undefined }) {
+  if (value == null || value === '') return null;
+  return (
+    <Group gap="xs" wrap="nowrap" align="flex-start">
+      <Text size="sm" c="dimmed" w={130} style={{ flexShrink: 0 }}>
+        {label}
+      </Text>
+      <Text size="sm">{value}</Text>
+    </Group>
+  );
+}
+
+function History({
+  events,
+  mods,
+  roadName,
+}: {
+  events: ItemEvent[];
+  mods: Modification[];
+  roadName: (id: string | null) => string | null;
+}) {
+  const show = (field: string, v: unknown) => {
+    if (v == null) return '—';
+    if (field.endsWith('road_name_id')) return roadName(v as string) ?? '—';
+    if (typeof v === 'boolean') return v ? 'yes' : 'no';
+    return String(v);
+  };
+  const entries = [
+    ...events.map((e) => ({
+      at: e.occurredAt,
+      key: e.id,
+      title:
+        e.kind === 'status'
+          ? e.fromStatus
+            ? `${STATUS_LABELS[e.fromStatus]} → ${STATUS_LABELS[e.toStatus as Status]}`
+            : `Added as ${STATUS_LABELS[e.toStatus as Status].toLowerCase()}`
+          : `Expected date moved: ${e.fromEtaOn ?? 'none'} → ${e.toEtaOn ?? 'none'}`,
+      body: [e.effectiveOn && `on ${e.effectiveOn}`, e.reason].filter(Boolean).join(' · '),
+    })),
+    ...mods.map((m) => ({
+      at: m.createdAt,
+      key: m.id,
+      title: `${MOD_LABELS[m.kind as keyof typeof MOD_LABELS] ?? m.kind}${m.performedOn ? ` (${m.performedOn.slice(0, m.performedPrecision === 'year' ? 4 : m.performedPrecision === 'day' ? 10 : 7)})` : ''}`,
+      body: [
+        m.description,
+        ...m.changes.map(
+          (c) =>
+            `${FIELD_LABELS[c.field] ?? c.field.replace(/_/g, ' ')}: ${show(c.field, c.before)} → ${show(c.field, c.after)}`,
+        ),
+        m.costMinor != null ? formatMoney(m.costMinor, m.costCurrency ?? 'USD') : null,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    })),
+  ].sort((a, b) => b.at - a.at);
+  if (entries.length === 0)
+    return (
+      <Text size="sm" c="dimmed">
+        Nothing yet.
+      </Text>
+    );
+  return (
+    <Timeline bulletSize={12} lineWidth={2}>
+      {entries.map((e) => (
+        <Timeline.Item
+          key={e.key}
+          title={
+            <Text size="sm" fw={500}>
+              {e.title}
+            </Text>
+          }
+        >
+          {e.body && (
+            <Text size="sm" c="dimmed">
+              {e.body}
+            </Text>
+          )}
+          <Text size="xs" c="dimmed">
+            {new Date(e.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+          </Text>
+        </Timeline.Item>
+      ))}
+    </Timeline>
+  );
+}
+
+function StatusDialog({
+  collectionId,
+  item,
+  onClose,
+  onDone,
+}: {
+  collectionId: string;
+  item: ItemView;
+  onClose: () => void;
+  onDone: () => Promise<unknown>;
+}) {
+  const choices = NEXT_STATUSES[item.status];
+  const [to, setTo] = useState<Status | null>(choices[0] ?? null);
+  const [effectiveOn, setEffectiveOn] = useState(new Date().toISOString().slice(0, 10));
+  const [reason, setReason] = useState('');
+  const [cascade, setCascade] = useState(true);
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal opened onClose={onClose} title="Change status">
+      <Stack>
+        <Select
+          label="New status"
+          data={choices.map((s) => ({ value: s, label: STATUS_LABELS[s] }))}
+          value={to}
+          onChange={(v) => setTo(v as Status)}
+          allowDeselect={false}
+        />
+        <TextInput
+          label="When"
+          type="date"
+          value={effectiveOn}
+          onChange={(e) => setEffectiveOn(e.currentTarget.value)}
+        />
+        <TextInput
+          label="Note"
+          placeholder="Arrived from the shop"
+          value={reason}
+          onChange={(e) => setReason(e.currentTarget.value)}
+        />
+        {item.role === 'pack' && (
+          <Checkbox
+            label="Also change the items in this pack"
+            checked={cascade}
+            onChange={(e) => setCascade(e.currentTarget.checked)}
+          />
+        )}
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            loading={busy}
+            disabled={!to}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await api(inCollection(collectionId, `/items/${item.id}/status`), {
+                  method: 'POST',
+                  body: {
+                    to,
+                    version: item.version,
+                    ...(effectiveOn ? { effectiveOn } : {}),
+                    ...(reason.trim() ? { reason: reason.trim() } : {}),
+                    ...(item.role === 'pack' ? { cascade } : {}),
+                  },
+                });
+                await onDone();
+                onClose();
+              } catch (err) {
+                notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Change status
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}
+
+function ModificationDialog({
+  collectionId,
+  item,
+  currency,
+  onClose,
+  onDone,
+}: {
+  collectionId: string;
+  item: ItemView;
+  currency: string;
+  onClose: () => void;
+  onDone: () => Promise<unknown>;
+}) {
+  const [kind, setKind] = useState<string | null>(null);
+  const [kindError, setKindError] = useState<string | null>(null);
+  const [performed, setPerformed] = useState<FuzzyDate | null>(null);
+  const [description, setDescription] = useState('');
+  const [cost, setCost] = useState<Money | null>(null);
+  const [roadNameId, setRoadNameId] = useState<string | null>(item.currentRoadNameId);
+  const [roadNumber, setRoadNumber] = useState(item.currentRoadNumber ?? '');
+  const [weathered, setWeathered] = useState(item.isWeathered);
+  const [busy, setBusy] = useState(false);
+  const rolling = item.category === 'locomotive' || item.category === 'rolling_stock';
+  return (
+    <Modal opened onClose={onClose} title="Record a modification" size="lg">
+      <Stack>
+        <Select
+          label="What was done"
+          data={MODIFICATION_KINDS.map((k) => ({ value: k, label: MOD_LABELS[k] }))}
+          placeholder="Pick one"
+          value={kind}
+          error={kindError}
+          onChange={(v) => {
+            setKind(v);
+            setKindError(null);
+            if (v === 'weathering') setWeathered(true);
+          }}
+          allowDeselect={false}
+        />
+        <FuzzyDateInput label="When" value={performed} onChange={setPerformed} />
+        <Textarea
+          label="Description"
+          autosize
+          minRows={2}
+          value={description}
+          onChange={(e) => setDescription(e.currentTarget.value)}
+        />
+        {rolling && (
+          <SimpleGrid cols={{ base: 1, sm: 2 }}>
+            <ReferenceSelect
+              collectionId={collectionId}
+              kind="road_name"
+              label="Road name now"
+              value={roadNameId}
+              onChange={setRoadNameId}
+            />
+            <TextInput
+              label="Road number now"
+              value={roadNumber}
+              onChange={(e) => setRoadNumber(e.currentTarget.value)}
+            />
+          </SimpleGrid>
+        )}
+        {rolling && (
+          <Checkbox label="Weathered" checked={weathered} onChange={(e) => setWeathered(e.currentTarget.checked)} />
+        )}
+        <MoneyInput label="Cost (parts or labour)" currency={currency} value={cost} onChange={setCost} maw={240} />
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            loading={busy}
+            onClick={async () => {
+              if (!kind) {
+                setKindError('Pick what was done');
+                return;
+              }
+              const changes: Record<string, unknown> = {};
+              if (rolling && roadNameId !== item.currentRoadNameId) changes.currentRoadNameId = roadNameId;
+              if (rolling && (roadNumber.trim() || null) !== item.currentRoadNumber)
+                changes.currentRoadNumber = roadNumber.trim() || null;
+              if (rolling && weathered !== item.isWeathered) changes.isWeathered = weathered;
+              setBusy(true);
+              try {
+                await api(inCollection(collectionId, `/items/${item.id}/modifications`), {
+                  method: 'POST',
+                  body: {
+                    kind,
+                    ...(performed ? { performed } : {}),
+                    ...(description.trim() ? { description: description.trim() } : {}),
+                    ...(cost ? { cost } : {}),
+                    changes,
+                  },
+                });
+                await onDone();
+                onClose();
+              } catch (err) {
+                notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Save modification
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}

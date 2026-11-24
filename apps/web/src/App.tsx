@@ -2,6 +2,8 @@ import { Center, Loader } from '@mantine/core';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { Shell } from './components/Shell.tsx';
 import { lastCollection, useAuthStatus, useCollections } from './lib/auth.ts';
+import { ItemDetailPage } from './pages/ItemDetailPage.tsx';
+import { ItemFormPage } from './pages/ItemFormPage.tsx';
 import { ItemsPage } from './pages/ItemsPage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
 import { NotFoundPage } from './pages/NotFoundPage.tsx';
@@ -22,6 +24,9 @@ export function App() {
         <Route path="/c/:collectionId" element={<Shell user={status.data.user} />}>
           <Route index element={<Navigate to="items" replace />} />
           <Route path="items" element={<ItemsPage />} />
+          <Route path="items/new" element={<ItemFormPage />} />
+          <Route path="items/:itemId" element={<ItemDetailPage />} />
+          <Route path="items/:itemId/edit" element={<ItemFormPage />} />
           <Route path="track" element={<PlaceholderPage title="Track" />} />
           <Route path="lists" element={<PlaceholderPage title="Lists" />} />
           <Route path="locations" element={<PlaceholderPage title="Locations" />} />
