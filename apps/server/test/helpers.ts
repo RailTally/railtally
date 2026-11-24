@@ -90,3 +90,36 @@ export const json = (body: unknown, headers: Record<string, string> = {}) => ({
   headers: { 'content-type': 'application/json', ...headers },
   body: JSON.stringify(body),
 });
+
+/**
+ * A test app with an owner already set up and signed in. `send` makes a JSON request
+ * under /api/collections/<the owner's collection> as that owner (like a browser would).
+ */
+export async function ownerApp(extra: Partial<AppDeps> = {}) {
+  const t = testApp({}, extra);
+  const res = await t.app.request(
+    '/api/setup',
+    json({
+      setupToken: SETUP_TOKEN,
+      method: 'local',
+      username: 'ada',
+      password: 'a long enough password',
+      collectionName: 'Trains',
+      baseCurrency: 'USD',
+    }),
+  );
+  const created = await body(res);
+  const cookie = cookieHeader(cookiesFrom(res));
+  const collectionId = created.collection.id as string;
+  const send = (method: string, path: string, payload?: unknown, headers: Record<string, string> = { cookie }) =>
+    t.app.request(`/api/collections/${collectionId}${path}`, {
+      method,
+      headers: {
+        origin: 'http://localhost:8080',
+        ...headers,
+        ...(payload === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+    });
+  return { ...t, cookie, collectionId, userId: created.user.id as string, send };
+}

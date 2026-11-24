@@ -11,6 +11,7 @@ import type { OidcProvider } from './auth/oidc.ts';
 import { type AuthEnv, createAuth, type SetupState } from './auth/routes.ts';
 import type { AuthConfig } from './config.ts';
 import { consoleLogger, type Logger } from './logger.ts';
+import { productRoutes } from './routes/products.ts';
 import { referenceRoutes } from './routes/reference.ts';
 import { SETUP_PAGE } from './setup-page.ts';
 
@@ -96,6 +97,7 @@ export function createApp(deps: AppDeps) {
   app.route('/', auth.routes);
   // Data routes check collection membership, role and token scope themselves (access.ts).
   app.route('/', referenceRoutes(deps.getDb ?? (() => null)));
+  app.route('/', productRoutes(deps.getDb ?? (() => null)));
 
   // Placeholders until the web app exists (roadmap 1.16).
   app.get('/', (c) => {
