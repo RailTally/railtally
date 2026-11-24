@@ -148,6 +148,22 @@ describe('applySeed', () => {
     expect(listReference(db, collectionId, 'manufacturer').map((m) => m.name)).toEqual(['Atlas']);
   });
 
+  it('holds updates to the same cleaning as creates (no phantom changes)', () => {
+    const { db, collectionId } = setup();
+    const seed = (version: string): SeedSet => ({
+      version,
+      files: {
+        'manufacturers.csv': 'global_key,name,aliases\nmfr:im,InterMountain Railway,InterMountain|Intermountain\n',
+      },
+    });
+    applySeed(db, collectionId, seed('a'));
+    const again = applySeed(db, collectionId, seed('b'));
+    expect(again).toMatchObject({ updated: 0, unchanged: 1 });
+    expect(resolveReference(db, collectionId, 'manufacturer', 'InterMountain Railway')?.aliases).toEqual([
+      'InterMountain',
+    ]);
+  });
+
   it('can be dry-run: checkSeed reports problems and keeps nothing', () => {
     const { db, collectionId } = setup();
     expect(checkSeed(db, collectionId, SEED_V1)).toEqual([]);

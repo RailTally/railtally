@@ -20,7 +20,14 @@ import { type Actor, SYSTEM_ACTOR } from '../audit.ts';
 import { CoreError } from '../errors.ts';
 import { normalizeName } from '../normalize.ts';
 import { type KindDef, kindDef, type ReferenceKind } from '../reference/registry.ts';
-import { col, createReference, followMerges, type RefRow, resolveReference } from '../reference/service.ts';
+import {
+  cleanReferenceInput,
+  col,
+  createReference,
+  followMerges,
+  type RefRow,
+  resolveReference,
+} from '../reference/service.ts';
 import { globalKey as globalKeySchema } from '../validation.ts';
 import { csvRecords } from './csv.ts';
 
@@ -221,7 +228,8 @@ function upsertOne(
       report.keptYourEdits++;
       return;
     }
-    const patch = seedPatch(existing, input);
+    // Same validation and cleaning as a create, so the comparison is like-for-like.
+    const patch = seedPatch(existing, cleanReferenceInput(def.kind, input));
     if (Object.keys(patch).length === 0) {
       report.unchanged++;
       return;

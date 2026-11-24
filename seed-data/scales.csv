@@ -1,0 +1,16 @@
+global_key,name,aliases,ratio,gauge_mm,track_gauge_kind,region_note
+scale:z,Z,Z scale,220,6.5,standard,
+scale:n,N,N scale,160,9,standard,North America and continental Europe (1:160)
+scale:n-jp,N (Japan),Japanese N,150,9,standard,Japanese N is 1:150 (Shinkansen models are 1:160)
+scale:n-uk,N (UK),British N,148,9,standard,British N is 1:148
+scale:nn3,Nn3,,160,6.5,narrow,3 ft narrow gauge in N
+scale:tt,TT,TT scale,120,12,standard,
+scale:oo,OO,00,76,16.5,standard,British 4 mm/ft (1:76.2) on 16.5 mm track
+scale:ho,HO,H0|HO scale,87,16.5,standard,1:87.1
+scale:hon3,HOn3,H0m,87,10.5,narrow,3 ft narrow gauge in HO
+scale:hon30,HOn30,HOe|H0e,87,9,narrow,Narrow gauge in HO running on N-gauge (9 mm) track
+scale:s,S,S scale,64,22.4,standard,
+scale:o,O,O scale,48,31.75,standard,North American O (1:48)
+scale:on30,On30,,48,16.5,narrow,Narrow gauge in O running on HO-gauge (16.5 mm) track
+scale:g,G,Large scale|G scale,22,45,standard,45 mm gauge; models range from about 1:20.3 to 1:32
+scale:1,Gauge 1,1 gauge|Scale 1,32,45,standard,1:32 on 45 mm track

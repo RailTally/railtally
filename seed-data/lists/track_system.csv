@@ -1,0 +1,16 @@
+global_key,name,aliases,manufacturer,scales,rail_code
+track_system:kato-unitrack,Kato Unitrack,Unitrack,mfr:kato,scale:n|scale:ho,
+track_system:atlas-code-55,Atlas Code 55,,mfr:atlas,scale:n,55
+track_system:atlas-code-80,Atlas Code 80,,mfr:atlas,scale:n,80
+track_system:peco-code-55,Peco Code 55,,mfr:peco,scale:n,55
+track_system:peco-code-80,Peco Code 80,,mfr:peco,scale:n,80
+track_system:micro-engineering-code-55,Micro Engineering Code 55,,mfr:micro-engineering,scale:n,55
+track_system:tomix-fine-track,Tomix Fine Track,Fine Track,mfr:tomix,scale:n|scale:n-jp,
+track_system:atlas-code-83,Atlas Code 83,,mfr:atlas,scale:ho,83
+track_system:atlas-code-100,Atlas Code 100,,mfr:atlas,scale:ho,100
+track_system:peco-code-75,Peco Code 75,,mfr:peco,scale:ho|scale:oo,75
+track_system:peco-code-83,Peco Code 83,,mfr:peco,scale:ho,83
+track_system:peco-code-100,Peco Code 100,,mfr:peco,scale:ho|scale:oo,100
+track_system:bachmann-ez-track,Bachmann E-Z Track,E-Z Track|EZ Track,mfr:bachmann,scale:n|scale:ho,
+track_system:marklin-c-track,Märklin C track,C Gleis|C-Track,mfr:marklin,scale:ho,
+track_system:roco-geoline,Roco geoLINE,geoLine,mfr:roco,scale:ho,

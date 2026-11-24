@@ -304,6 +304,16 @@ function withDefaults(def: KindDef, data: Record<string, unknown>): Record<strin
   return out;
 }
 
+/**
+ * Runs input through the same validation and cleaning as createReference, without
+ * writing anything. The seed loader uses it so updates are held to the same rules
+ * (and compare equal to what create would have stored).
+ */
+export function cleanReferenceInput(kind: ReferenceKind, input: unknown): Record<string, unknown> {
+  const def = kindDef(kind);
+  return withDefaults(def, parseInput(createSchema(def), input) as Record<string, unknown>);
+}
+
 export function createReference(
   db: Db,
   ctx: RefContext,

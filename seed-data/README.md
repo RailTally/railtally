@@ -21,8 +21,8 @@ All files are CSV (UTF-8, first line is the header). Open them in a spreadsheet 
 | ------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `global_key` | yes      | Stable id, never changes once published: `<prefix>:<slug>`, lowercase. Prefixes: `scale`, `mfr`, `line`, `road`, and the list name for lists (`car_type:boxcar`). |
 | `name`       | yes      | As people write it.                                                                                                                                               |
-| `aliases`    | no       | Other spellings, separated by `                                                                                                                                   | `: `MTL               | Micro Trains                    | Kadee Micro-trains`. Used by search and the spreadsheet importer. |
-| `scales`     | no       | Scale `global_key`s this entry applies to, `                                                                                                                      | `-separated (`scale:n | scale:z`). Empty = every scale. |
+| `aliases`    | no       | Other spellings, separated by a pipe (`\|`), e.g. `MTL\|Micro Trains\|Kadee Micro-trains`. Used by search and the spreadsheet importer.                           |
+| `scales`     | no       | Scale `global_key`s this entry applies to, pipe-separated (`scale:n\|scale:z`). Empty = every scale.                                                              |
 | `hidden`     | no       | `true` to ship it hidden from dropdowns.                                                                                                                          |
 | `notes`      | no       | Short factual note.                                                                                                                                               |
 

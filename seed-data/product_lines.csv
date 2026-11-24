@@ -1,0 +1,20 @@
+global_key,name,aliases,manufacturer
+line:atlas-master,Master,Atlas Master,mfr:atlas
+line:atlas-trainman,Trainman,Atlas Trainman,mfr:atlas
+line:atlas-classic,Classic,Atlas Classic,mfr:atlas
+line:atlas-o,Atlas O,,mfr:atlas
+line:athearn-genesis,Genesis,Athearn Genesis,mfr:athearn
+line:athearn-rtr,Ready-to-Roll,RTR|Ready to Roll|Athearn RTR,mfr:athearn
+line:athearn-roundhouse,Roundhouse,Athearn Roundhouse,mfr:athearn
+line:bachmann-spectrum,Spectrum,Bachmann Spectrum,mfr:bachmann
+line:bli-paragon,Paragon,Paragon2|Paragon3|Paragon4,mfr:broadway-limited
+line:life-like-proto-2000,Proto 2000,P2K,mfr:life-like
+line:life-like-proto-1000,Proto 1000,P1K,mfr:life-like
+line:scaletrains-rivet-counter,Rivet Counter,ScaleTrains Rivet Counter,mfr:scaletrains
+line:scaletrains-operator,Operator,ScaleTrains Operator,mfr:scaletrains
+line:scaletrains-museum-quality,Museum Quality,,mfr:scaletrains
+line:trix-minitrix,Minitrix,,mfr:trix
+line:walthers-mainline,Mainline,Walthers Mainline,mfr:walthers
+line:walthers-proto,Proto,Walthers Proto,mfr:walthers
+line:walthers-cornerstone,Cornerstone,Walthers Cornerstone,mfr:walthers
+line:walthers-scenemaster,SceneMaster,Walthers SceneMaster,mfr:walthers

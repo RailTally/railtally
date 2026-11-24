@@ -1,0 +1,6 @@
+global_key,name,aliases,manufacturer,sound
+decoder_model:esu-loksound-5,ESU LokSound 5,LokSound 5,mfr:esu,true
+decoder_model:esu-lokpilot-5,ESU LokPilot 5,LokPilot 5,mfr:esu,false
+decoder_model:soundtraxx-tsunami2,Soundtraxx Tsunami2,Tsunami 2,mfr:soundtraxx,true
+decoder_model:soundtraxx-econami,Soundtraxx Econami,Econami,mfr:soundtraxx,true
+decoder_model:tcs-wowsound,TCS WOWSound,WOW Sound,mfr:tcs,true

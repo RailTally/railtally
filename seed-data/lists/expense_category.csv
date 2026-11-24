@@ -1,0 +1,11 @@
+global_key,name,aliases,tracks_as_parts
+expense_category:parts,Parts,Wheels and couplers|Detail parts,true
+expense_category:benchwork,Benchwork,Lumber
+expense_category:wiring,Wiring and electrical,Wire|Electrical supplies,
+expense_category:scenery,Scenery materials,Scenery,
+expense_category:paint,Paint and weathering,Paint|Weathering supplies,
+expense_category:tools,Tools,,
+expense_category:software,Software,,
+expense_category:books,Books and media,Magazines|Books,
+expense_category:club,Club dues,Membership,
+expense_category:events,Shows and events,Train show|Convention,

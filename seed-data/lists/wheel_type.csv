@@ -1,0 +1,7 @@
+global_key,name,aliases,manufacturer,material,low_profile
+wheel_type:plastic,Plastic,Plastic wheels,,plastic,
+wheel_type:metal,Metal,Metal wheels,,metal,
+wheel_type:mtl-metal,Micro-Trains metal,MTL metal,mfr:micro-trains,metal,
+wheel_type:fvm-metal,Fox Valley Models metal,FVM metal,mfr:fox-valley,metal,true
+wheel_type:atlas-metal,Atlas metal,,mfr:atlas,metal,
+wheel_type:intermountain-metal,InterMountain metal,,mfr:intermountain,metal,

@@ -1,0 +1,8 @@
+global_key,name,aliases
+packaging_type:jewel-case,Jewel case,Clear plastic case
+packaging_type:foam-tray,Foam tray,Foam insert
+packaging_type:original-box,Original box,Box
+packaging_type:sleeve,Sleeve,Cardboard sleeve
+packaging_type:blister,Blister pack,
+packaging_type:display-case,Display case,
+packaging_type:none,No packaging,Loose|Unboxed

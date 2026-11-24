@@ -1,0 +1,12 @@
+global_key,name,aliases
+electronics_role:command-station,Command station,DCC command station
+electronics_role:booster,Booster,Power booster
+electronics_role:throttle,Throttle,Cab|Handheld
+electronics_role:power-supply,Power supply,PSU
+electronics_role:accessory-decoder,Accessory decoder,Turnout decoder|Stationary decoder
+electronics_role:detector,Occupancy detector,Block detector
+electronics_role:signal-controller,Signal controller,
+electronics_role:reverser,Auto-reverser,Reversing module|Reverser
+electronics_role:circuit-breaker,Circuit breaker,Power district manager
+electronics_role:computer-interface,Computer interface,USB interface|LocoNet interface
+electronics_role:computer,Computer,Layout computer

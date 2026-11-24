@@ -1,0 +1,10 @@
+global_key,name,aliases,manufacturer,scales,mount
+coupler_type:mtl-body,Micro-Trains body-mount,MTL body mount,mfr:micro-trains,scale:n,body
+coupler_type:mtl-truck,Micro-Trains truck-mount,MTL truck mount,mfr:micro-trains,scale:n,truck
+coupler_type:rapido,Rapido,Rapido hook-and-horn|Hook and horn,,scale:n,
+coupler_type:mchenry,McHenry,McHenry knuckle,mfr:athearn,,
+coupler_type:kato-knuckle,Kato knuckle,Kato coupler,mfr:kato,,
+coupler_type:accumate,AccuMate,Accumate,mfr:accurail,,
+coupler_type:kadee-5,Kadee #5,Kadee 5,mfr:kadee,scale:ho,
+coupler_type:kadee-148,Kadee #148,Kadee 148 whisker|Kadee whisker,mfr:kadee,scale:ho,
+coupler_type:x2f,X2F (horn-hook),X2F|Horn hook,,scale:ho,
