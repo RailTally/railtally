@@ -1,0 +1,248 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  addModification,
+  addPayment,
+  allocateExtras,
+  CoreError,
+  createItem,
+  createOrder,
+  createPack,
+  createProduct,
+  createReference,
+  deleteOrder,
+  getOrder,
+  listOrders,
+  recordTrackMovement,
+  removePayment,
+  restoreOrder,
+  updateOrder,
+} from '../src/index.ts';
+import { closeAll, setup } from './helpers.ts';
+
+afterEach(closeAll);
+
+function errorCode(fn: () => unknown): string | null {
+  try {
+    fn();
+    return null;
+  } catch (e) {
+    return e instanceof CoreError ? e.code : `not a CoreError: ${String(e)}`;
+  }
+}
+
+function world() {
+  const s = setup();
+  const shop = createReference(s.db, s.ctx, 'retailer', { name: 'Hobby Shop', kind: 'store' });
+  const a = createItem(s.db, s.ctx, { category: 'rolling_stock' });
+  const b = createItem(s.db, s.ctx, { category: 'rolling_stock' });
+  const c = createItem(s.db, s.ctx, { category: 'rolling_stock' });
+  return { ...s, shop, a, b, c };
+}
+
+describe('allocation', () => {
+  it('splits extras evenly or by price, always adding up exactly', () => {
+    const order = {
+      shippingMinor: 1000,
+      taxMinor: 101,
+      feesMinor: 0,
+      discountMinor: 300,
+      shippingCostMinor: 0,
+      allocationMethod: 'even' as const,
+    };
+    const lines = [{ lineTotalMinor: 3000 }, { lineTotalMinor: 1000 }, { lineTotalMinor: 0 }];
+    const even = allocateExtras(order, lines);
+    expect(even.map((x) => x.allocShippingMinor)).toEqual([334, 333, 333]);
+    expect(even.map((x) => x.allocTaxMinor)).toEqual([34, 34, 33]);
+    const byPrice = allocateExtras({ ...order, allocationMethod: 'by_price' }, lines);
+    expect(byPrice.map((x) => x.allocShippingMinor)).toEqual([750, 250, 0]);
+    expect(byPrice.map((x) => x.allocDiscountMinor)).toEqual([225, 75, 0]);
+    expect(byPrice.reduce((sum, x) => sum + x.allocTaxMinor, 0)).toBe(101);
+    // All lines free: by_price falls back to even.
+    expect(
+      allocateExtras({ ...order, allocationMethod: 'by_price' }, [{ lineTotalMinor: 0 }, { lineTotalMinor: 0 }]).map(
+        (x) => x.allocShippingMinor,
+      ),
+    ).toEqual([500, 500]);
+  });
+});
+
+describe('purchase orders', () => {
+  it('stores lines and allocations, and warns (never fixes) when the receipt does not add up', () => {
+    const { db, ctx, shop, a, b } = world();
+    const order = createOrder(db, ctx, {
+      retailerId: shop.id,
+      orderedOn: '2026-11-20',
+      currency: 'USD',
+      allocationMethod: 'by_price',
+      subtotalMinor: 6000,
+      shippingMinor: 800,
+      taxMinor: 480,
+      totalMinor: 7280,
+      lines: [
+        { kind: 'item', itemId: a.id, unitPriceMinor: 4500 },
+        { kind: 'item', itemId: b.id, unitPriceMinor: 1500 },
+      ],
+    });
+    expect(order.warnings).toEqual([]);
+    expect(order.lines.map((l) => [l.lineNo, l.lineTotalMinor, l.allocShippingMinor, l.allocTaxMinor])).toEqual([
+      [1, 4500, 600, 360],
+      [2, 1500, 200, 120],
+    ]);
+    expect(order.balanceDueMinor).toBe(7280);
+
+    const off = updateOrder(db, ctx, order.id, { version: 1, totalMinor: 7300 });
+    expect(off.totalMinor).toBe(7300);
+    expect(off.warnings).toEqual([expect.objectContaining({ code: 'total_mismatch', expected: 7280, actual: 7300 })]);
+  });
+
+  it('keeps line ids across edits and refuses to drop a line something points at', () => {
+    const { db, ctx, a, b, c } = world();
+    const order = createOrder(db, ctx, {
+      orderedOn: '2026-11-20',
+      currency: 'USD',
+      lines: [
+        { kind: 'item', itemId: a.id, unitPriceMinor: 100 },
+        { kind: 'parts', description: 'Trucks', quantity: 2, unitPriceMinor: 900 },
+      ],
+    });
+    const [lineA, parts] = order.lines;
+    const edited = updateOrder(db, ctx, order.id, {
+      version: 1,
+      lines: [
+        { id: parts?.id, kind: 'parts', description: 'Trucks', quantity: 2, unitPriceMinor: 900 },
+        { id: lineA?.id, kind: 'item', itemId: a.id, unitPriceMinor: 120 },
+        { kind: 'item', itemId: b.id, unitPriceMinor: 50 },
+      ],
+    });
+    expect(edited.lines.map((l) => [l.id === parts?.id, l.id === lineA?.id, l.lineNo, l.lineTotalMinor])).toEqual([
+      [true, false, 1, 1800],
+      [false, true, 2, 120],
+      [false, false, 3, 50],
+    ]);
+
+    addModification(db, ctx, [c.id], { kind: 'truck_swap' });
+    db.$client.prepare('update modifications set source_order_line_id = ?').run(parts?.id);
+    expect(errorCode(() => updateOrder(db, ctx, order.id, { version: 2, lines: [] }))).toBe('validation_failed');
+  });
+
+  it('keeps an item on one purchase, and pack children off purchase lines', () => {
+    const { db, ctx, a } = world();
+    const line = { kind: 'item', itemId: a.id, unitPriceMinor: 100 };
+    const first = createOrder(db, ctx, { orderedOn: '2026-11-20', currency: 'USD', lines: [line] });
+    expect(errorCode(() => createOrder(db, ctx, { orderedOn: '2026-11-21', currency: 'USD', lines: [line] }))).toBe(
+      'validation_failed',
+    );
+    expect(
+      errorCode(() => createOrder(db, ctx, { orderedOn: '2026-11-21', currency: 'USD', lines: [line, line] })),
+    ).toBe('validation_failed');
+    // Deleting the first frees the item; restoring it then conflicts.
+    deleteOrder(db, ctx, first.id);
+    createOrder(db, ctx, { orderedOn: '2026-11-21', currency: 'USD', lines: [line] });
+    expect(errorCode(() => restoreOrder(db, ctx, first.id))).toBe('validation_failed');
+
+    const { children } = createPack(db, ctx, { name: 'Lot', children: [{ category: 'rolling_stock' }] });
+    const child = { kind: 'item', itemId: children[0]?.id, unitPriceMinor: 1 };
+    expect(errorCode(() => createOrder(db, ctx, { orderedOn: '2026-11-21', currency: 'USD', lines: [child] }))).toBe(
+      'validation_failed',
+    );
+  });
+
+  it('checks header rules: fx rate, sale-only fields, kinds', () => {
+    const { db, ctx, a } = world();
+    expect(errorCode(() => createOrder(db, ctx, { orderedOn: '2026-11-20', currency: 'USD', fxRateToBase: 1.1 }))).toBe(
+      'validation_failed',
+    );
+    expect(createOrder(db, ctx, { orderedOn: '2026-11-20', currency: 'JPY', fxRateToBase: 0.0067 }).fxRateToBase).toBe(
+      0.0067,
+    );
+    expect(
+      errorCode(() => createOrder(db, ctx, { orderedOn: '2026-11-20', currency: 'USD', shippingCostMinor: 500 })),
+    ).toBe('validation_failed');
+    expect(
+      errorCode(() => createOrder(db, ctx, { orderedOn: '2026-11-20', currency: 'USD', lines: [{ kind: 'item' }] })),
+    ).toBe('validation_failed');
+    expect(
+      errorCode(() =>
+        createOrder(db, ctx, {
+          orderedOn: '2026-11-20',
+          currency: 'USD',
+          lines: [{ kind: 'expense', itemId: a.id }],
+        }),
+      ),
+    ).toBe('validation_failed');
+  });
+
+  it('tracks payments, refunds and the balance due', () => {
+    const { db, ctx, a } = world();
+    const order = createOrder(db, ctx, {
+      orderedOn: '2026-11-20',
+      currency: 'USD',
+      totalMinor: 10_000,
+      lines: [{ kind: 'item', itemId: a.id, unitPriceMinor: 10_000 }],
+    });
+    addPayment(db, ctx, order.id, { kind: 'deposit', paidOn: '2026-11-20', amountMinor: 2000 });
+    const paid = addPayment(db, ctx, order.id, { kind: 'balance', paidOn: '2026-11-28', amountMinor: 8000 });
+    expect(paid.balanceDueMinor).toBe(0);
+    const refunded = addPayment(db, ctx, order.id, { kind: 'refund', paidOn: '2026-12-01', amountMinor: 1500 });
+    expect(refunded.balanceDueMinor).toBe(1500);
+    const eur = addPayment(db, ctx, order.id, {
+      kind: 'payment',
+      paidOn: '2026-12-01',
+      amountMinor: 1,
+      currency: 'EUR',
+    });
+    expect(eur.warnings.map((w) => w.code)).toContain('payment_other_currency');
+    expect(removePayment(db, ctx, order.id, eur.payments.at(-1)?.id ?? '').payments).toHaveLength(3);
+  });
+});
+
+describe('sales', () => {
+  it('calculates net proceeds and flags a different amount received', () => {
+    const { db, ctx, a, b } = world();
+    const sale = createOrder(db, ctx, {
+      direction: 'sale',
+      orderedOn: '2026-11-22',
+      currency: 'USD',
+      shippingMinor: 1000,
+      feesMinor: 780,
+      shippingCostMinor: 850,
+      totalMinor: 7000,
+      lines: [
+        { kind: 'item', itemId: a.id, unitPriceMinor: 4000 },
+        { kind: 'item', itemId: b.id, unitPriceMinor: 2000 },
+      ],
+    });
+    expect(sale.warnings).toEqual([]);
+    expect(sale.netProceedsMinor).toBe(6000 + 1000 - 780 - 850);
+    const received = updateOrder(db, ctx, sale.id, { version: 1, netReceivedMinor: 5300 });
+    expect(received.netProceedsMinor).toBe(5300);
+    expect(received.warnings.map((w) => w.code)).toEqual(['net_received_differs']);
+    // The same item can be on one purchase and one sale.
+    createOrder(db, ctx, {
+      orderedOn: '2026-11-01',
+      currency: 'USD',
+      lines: [{ kind: 'item', itemId: a.id, unitPriceMinor: 3000 }],
+    });
+    expect(listOrders(db, ctx.collectionId, { direction: 'sale' })).toHaveLength(1);
+    expect(getOrder(db, ctx.collectionId, sale.id).lines).toHaveLength(2);
+  });
+});
+
+describe('track movements and order lines', () => {
+  it('accepts an order line from this collection only', () => {
+    const { db, ctx } = world();
+    const straight = createProduct(db, ctx, { category: 'track', name: 'Straight', piecesPerPack: 4 }).product;
+    const lot = createItem(db, ctx, { productId: straight.id, trackingMode: 'lot' });
+    const order = createOrder(db, ctx, {
+      orderedOn: '2026-11-20',
+      currency: 'USD',
+      lines: [{ kind: 'item', itemId: lot.id, quantity: 3, unitPriceMinor: 899 }],
+    });
+    const move = { occurredOn: '2026-11-20', to: { bucket: 'sealed' }, packs: 3, reason: 'purchase' };
+    const view = recordTrackMovement(db, ctx, lot.id, { ...move, orderLineId: order.lines[0]?.id });
+    expect(view.movements[0]?.orderLineId).toBe(order.lines[0]?.id);
+    expect(errorCode(() => recordTrackMovement(db, ctx, lot.id, { ...move, orderLineId: 'nope' }))).toBe(
+      'validation_failed',
+    );
+  });
+});

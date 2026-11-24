@@ -141,11 +141,13 @@ Products are what a manufacturer made; items are the things you have (or want, o
 
 Track lots (`trackingMode: 'lot'`) are counted in pieces: `GET items/:id/track` shows the balance per bucket (sealed, used pack, loose, on layout) and flag; `POST items/:id/track/movements` records one move; `POST items/:id/track/open` opens packs (a mixed pack fills each contained product's lot).
 
+Orders (`/orders`, purchases and sales) hold lines and payments. Shipping, tax, fees and discount are split across the lines automatically; the response carries `balanceDueMinor`, `netProceedsMinor` (sales) and `warnings` when the receipt doesn't add up. The route file lists every order route.
+
 A token with only the `write:draft` scope (an MCP client) can create, edit and delete **draft** items and nothing else; status changes need `write`.
 
 ## Trash and history
 
-`GET trash` lists everything deleted (items, products, reference entries), newest first; `POST trash/restore { type, id }` brings one back. `GET audit?targetType=items&targetId=…&before=&limit=` is the change history, newest first.
+`GET trash` lists everything deleted (items, products, orders, reference entries), newest first; `POST trash/restore { type, id }` brings one back. `GET audit?targetType=items&targetId=…&before=&limit=` is the change history, newest first.
 
 ## Login examples
 

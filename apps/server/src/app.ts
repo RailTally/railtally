@@ -13,6 +13,7 @@ import type { AuthConfig } from './config.ts';
 import { consoleLogger, type Logger } from './logger.ts';
 import { historyRoutes } from './routes/history.ts';
 import { itemRoutes } from './routes/items.ts';
+import { orderRoutes } from './routes/orders.ts';
 import { productRoutes } from './routes/products.ts';
 import { referenceRoutes } from './routes/reference.ts';
 import { trackRoutes } from './routes/track.ts';
@@ -104,6 +105,7 @@ export function createApp(deps: AppDeps) {
   app.route('/', itemRoutes(deps.getDb ?? (() => null)));
   app.route('/', historyRoutes(deps.getDb ?? (() => null)));
   app.route('/', trackRoutes(deps.getDb ?? (() => null)));
+  app.route('/', orderRoutes(deps.getDb ?? (() => null)));
 
   // Placeholders until the web app exists (roadmap 1.16).
   app.get('/', (c) => {

@@ -1,0 +1,555 @@
+// Orders (roadmap 1.9): purchases and sales, their lines, and payments.
+//
+//  - Shipping, tax, fees, discount (and, on sales, your shipping cost) are split across the
+//    lines with largest-remainder rounding, evenly or by line price. The split is stored on
+//    each line (alloc_* columns) and rewritten whenever the order changes, so it always adds
+//    up to the order exactly.
+//  - The receipt's own numbers are kept as entered. When lines + extras don't add up to the
+//    total, core returns a warning; it never "fixes" the total.
+//  - An item can be on at most one live purchase and one live sale.
+//  - Lines keep their ids across edits (send `id` to keep a line), because track
+//    movements and modifications may point at them.
+
+import type { Db } from '@railtally/db';
+import { collections, items, modifications, orderLines, orders, payments, trackMovements } from '@railtally/db/schema';
+import {
+  ALLOCATION_METHODS,
+  ORDER_DIRECTIONS,
+  ORDER_LINE_KINDS,
+  ORDER_STATUSES,
+  PAYMENT_KINDS,
+} from '@railtally/shared';
+import { and, asc, desc, eq, inArray, isNull, type SQL } from 'drizzle-orm';
+import { z } from 'zod';
+import { writeAudit } from '../audit.ts';
+import { type Context, checkReferenceLinks, checkVersion, id, splitByWeights } from '../common.ts';
+import { CoreError } from '../errors.ts';
+import { getProduct } from '../products/service.ts';
+import { currencyCode, isoDate, parseInput, text } from '../validation.ts';
+
+export type OrderRow = typeof orders.$inferSelect;
+export type OrderLineRow = typeof orderLines.$inferSelect;
+export type PaymentRow = typeof payments.$inferSelect;
+
+export interface OrderWarning {
+  code: 'subtotal_mismatch' | 'total_mismatch' | 'net_received_differs' | 'payment_other_currency';
+  message: string;
+  expected?: number;
+  actual?: number;
+}
+
+export interface OrderView extends OrderRow {
+  lines: OrderLineRow[];
+  payments: PaymentRow[];
+  linesTotalMinor: number;
+  /** total − payments + refunds, in the order's currency. */
+  balanceDueMinor: number;
+  /** Sales only: net_received if known, otherwise the calculated cash in hand. */
+  netProceedsMinor: number | null;
+  warnings: OrderWarning[];
+}
+
+const amount = z.number().int().min(0).max(1_000_000_000_000);
+
+const LineInput = z.strictObject({
+  id: id.optional(),
+  kind: z.enum(ORDER_LINE_KINDS),
+  itemId: id.nullable().optional(),
+  productId: id.nullable().optional(),
+  expenseCategoryId: id.nullable().optional(),
+  description: text(500).nullable().optional(),
+  quantity: z.number().int().min(1).max(100_000).default(1),
+  unitPriceMinor: amount.default(0),
+  /** Defaults to quantity × unit price. Give it when the line had its own discount. */
+  lineTotalMinor: amount.optional(),
+});
+
+const ORDER_FIELDS = {
+  direction: z.enum(ORDER_DIRECTIONS),
+  retailerId: id.nullable(),
+  orderNumber: text(80).nullable(),
+  orderedOn: isoDate,
+  status: z.enum(ORDER_STATUSES),
+  currency: currencyCode,
+  fxRateToBase: z.number().positive().max(1_000_000).nullable(),
+  subtotalMinor: amount,
+  shippingMinor: amount,
+  taxMinor: amount,
+  feesMinor: amount,
+  discountMinor: amount,
+  shippingCostMinor: amount,
+  totalMinor: amount,
+  netReceivedMinor: amount.nullable(),
+  allocationMethod: z.enum(ALLOCATION_METHODS),
+  notes: text(4000).nullable(),
+  lines: z.array(LineInput).max(1000),
+};
+
+const CreateOrder = z.strictObject(ORDER_FIELDS).partial().required({ orderedOn: true, currency: true });
+const UpdateOrder = z
+  .strictObject({ version: z.number().int().positive(), ...ORDER_FIELDS })
+  .omit({ direction: true })
+  .partial()
+  .required({ version: true });
+
+const PaymentInput = z.strictObject({
+  kind: z.enum(PAYMENT_KINDS),
+  paidOn: isoDate,
+  amountMinor: amount,
+  currency: currencyCode.optional(),
+  method: text(60).nullable().optional(),
+  note: text(500).nullable().optional(),
+});
+
+type LineIn = z.infer<typeof LineInput>;
+
+// --- Calculations -------------------------------------------------------------------
+
+const EXTRAS = [
+  ['shippingMinor', 'allocShippingMinor'],
+  ['taxMinor', 'allocTaxMinor'],
+  ['feesMinor', 'allocFeesMinor'],
+  ['discountMinor', 'allocDiscountMinor'],
+  ['shippingCostMinor', 'allocShippingCostMinor'],
+] as const;
+
+/** The alloc_* values for each line (same order as `lines`). */
+export function allocateExtras(
+  order: Pick<OrderRow, (typeof EXTRAS)[number][0] | 'allocationMethod'>,
+  lines: Pick<OrderLineRow, 'lineTotalMinor'>[],
+): Record<(typeof EXTRAS)[number][1], number>[] {
+  const totals = lines.map((l) => l.lineTotalMinor);
+  const weights = order.allocationMethod === 'by_price' && totals.some((t) => t > 0) ? totals : lines.map(() => 1);
+  const out = lines.map(() => ({
+    allocShippingMinor: 0,
+    allocTaxMinor: 0,
+    allocFeesMinor: 0,
+    allocDiscountMinor: 0,
+    allocShippingCostMinor: 0,
+  }));
+  for (const [field, alloc] of EXTRAS) {
+    splitByWeights(order[field], weights).forEach((share, i) => {
+      (out[i] as Record<string, number>)[alloc] = share;
+    });
+  }
+  return out;
+}
+
+function checks(order: OrderRow, lines: OrderLineRow[], pays: PaymentRow[]) {
+  const linesTotal = lines.reduce((a, l) => a + l.lineTotalMinor, 0);
+  const warnings: OrderWarning[] = [];
+  if (order.subtotalMinor !== 0 && order.subtotalMinor !== linesTotal) {
+    warnings.push({
+      code: 'subtotal_mismatch',
+      message: 'The lines do not add up to the subtotal on the receipt.',
+      expected: linesTotal,
+      actual: order.subtotalMinor,
+    });
+  }
+  // A buyer pays lines + shipping + tax − discount. On a purchase you also pay any fees.
+  const expectedTotal =
+    linesTotal +
+    order.shippingMinor +
+    order.taxMinor -
+    order.discountMinor +
+    (order.direction === 'purchase' ? order.feesMinor : 0);
+  if (lines.length > 0 && order.totalMinor !== expectedTotal) {
+    warnings.push({
+      code: 'total_mismatch',
+      message: 'Lines plus shipping, tax, fees and discount do not match the total.',
+      expected: expectedTotal,
+      actual: order.totalMinor,
+    });
+  }
+  let netProceeds: number | null = null;
+  if (order.direction === 'sale') {
+    const calculated =
+      linesTotal - order.discountMinor + order.shippingMinor - order.feesMinor - order.shippingCostMinor;
+    netProceeds = order.netReceivedMinor ?? calculated;
+    if (order.netReceivedMinor !== null && order.netReceivedMinor !== calculated) {
+      warnings.push({
+        code: 'net_received_differs',
+        message: 'What reached your account differs from the calculated proceeds.',
+        expected: calculated,
+        actual: order.netReceivedMinor,
+      });
+    }
+  }
+  let paid = 0;
+  for (const p of pays) {
+    if (p.currency !== order.currency) {
+      warnings.push({
+        code: 'payment_other_currency',
+        message: 'A payment is in another currency; it is not counted in the balance.',
+      });
+      continue;
+    }
+    paid += p.kind === 'refund' ? -p.amountMinor : p.amountMinor;
+  }
+  return { linesTotal, balanceDue: order.totalMinor - paid, netProceeds, warnings };
+}
+
+// --- Reading ------------------------------------------------------------------------
+
+function getOrderRow(db: Db, collectionId: string, orderId: string): OrderRow {
+  const row = db
+    .select()
+    .from(orders)
+    .where(and(eq(orders.id, orderId), eq(orders.collectionId, collectionId)))
+    .get();
+  if (!row) throw new CoreError('not_found', 'No such order in this collection.', { orderId });
+  return row;
+}
+
+export function getOrder(db: Db, collectionId: string, orderId: string): OrderView {
+  const order = getOrderRow(db, collectionId, orderId);
+  const lines = db
+    .select()
+    .from(orderLines)
+    .where(eq(orderLines.orderId, orderId))
+    .orderBy(asc(orderLines.lineNo))
+    .all();
+  const pays = db
+    .select()
+    .from(payments)
+    .where(eq(payments.orderId, orderId))
+    .orderBy(asc(payments.paidOn), asc(payments.id))
+    .all();
+  const c = checks(order, lines, pays);
+  return {
+    ...order,
+    lines,
+    payments: pays,
+    linesTotalMinor: c.linesTotal,
+    balanceDueMinor: c.balanceDue,
+    netProceedsMinor: c.netProceeds,
+    warnings: c.warnings,
+  };
+}
+
+export interface OrderListOptions {
+  direction?: (typeof ORDER_DIRECTIONS)[number];
+  status?: (typeof ORDER_STATUSES)[number];
+  retailerId?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export function listOrders(db: Db, collectionId: string, opts: OrderListOptions = {}): OrderRow[] {
+  const where: SQL[] = [eq(orders.collectionId, collectionId), isNull(orders.deletedAt)];
+  if (opts.direction) where.push(eq(orders.direction, opts.direction));
+  if (opts.status) where.push(eq(orders.status, opts.status));
+  if (opts.retailerId) where.push(eq(orders.retailerId, opts.retailerId));
+  return db
+    .select()
+    .from(orders)
+    .where(and(...where))
+    .orderBy(desc(orders.orderedOn), desc(orders.id))
+    .limit(Math.min(opts.limit ?? 200, 1000))
+    .offset(opts.offset ?? 0)
+    .all();
+}
+
+/** Live order lines (purchase or sale) that point at this item. */
+export function orderLinesForItem(db: Db, collectionId: string, itemId: string) {
+  return db
+    .select({ line: orderLines, direction: orders.direction, currency: orders.currency, orderId: orders.id })
+    .from(orderLines)
+    .innerJoin(orders, eq(orders.id, orderLines.orderId))
+    .where(and(eq(orderLines.collectionId, collectionId), eq(orderLines.itemId, itemId), isNull(orders.deletedAt)))
+    .all();
+}
+
+// --- Writing ------------------------------------------------------------------------
+
+function invalid(field: string, message: string): CoreError {
+  return new CoreError('validation_failed', message, { fields: { [field]: [message] } });
+}
+
+function checkHeader(db: Db, ctx: Context, o: Partial<OrderRow>): void {
+  checkReferenceLinks(db, ctx.collectionId, { retailerId: 'retailer' }, o);
+  const base = db
+    .select({ base: collections.baseCurrency })
+    .from(collections)
+    .where(eq(collections.id, ctx.collectionId))
+    .get()?.base;
+  if (o.currency === base && o.fxRateToBase != null) {
+    throw invalid('fxRateToBase', 'No exchange rate is needed when the order is in your base currency.');
+  }
+  if (o.direction !== 'sale' && ((o.shippingCostMinor ?? 0) !== 0 || o.netReceivedMinor != null)) {
+    throw invalid('shippingCostMinor', 'Shipping cost and net received are for sales only.');
+  }
+}
+
+function checkLines(db: Db, ctx: Context, orderId: string | null, direction: string, lines: LineIn[]): void {
+  const seen = new Set<string>();
+  lines.forEach((line, i) => {
+    const at = (f: string) => `lines.${i}.${f}`;
+    if (line.kind === 'item' && !line.itemId) throw invalid(at('itemId'), 'An item line needs an item.');
+    if (line.kind !== 'item' && line.itemId) throw invalid(at('itemId'), 'Only item lines point at an item.');
+    if (line.expenseCategoryId)
+      checkReferenceLinks(
+        db,
+        ctx.collectionId,
+        { [at('expenseCategoryId')]: 'expense_category' },
+        { [at('expenseCategoryId')]: line.expenseCategoryId },
+      );
+    if (line.itemId) {
+      if (seen.has(line.itemId)) throw invalid(at('itemId'), 'That item is on this order twice.');
+      seen.add(line.itemId);
+      const item = db
+        .select({ id: items.id, deletedAt: items.deletedAt, partOfItemId: items.partOfItemId })
+        .from(items)
+        .where(and(eq(items.id, line.itemId), eq(items.collectionId, ctx.collectionId)))
+        .get();
+      if (!item || item.deletedAt !== null) throw invalid(at('itemId'), 'No such item in this collection.');
+      if (item.partOfItemId && direction === 'purchase') {
+        throw invalid(at('itemId'), 'That item came in a pack; put the pack on the order instead.');
+      }
+      const elsewhere = orderLinesForItem(db, ctx.collectionId, line.itemId).filter(
+        (o) => o.direction === direction && o.orderId !== orderId,
+      );
+      if (elsewhere.length > 0) {
+        throw new CoreError('validation_failed', `That item is already on another ${direction}.`, {
+          fields: { [at('itemId')]: ['already on another order'] },
+          orderId: elsewhere[0]?.orderId,
+        });
+      }
+    }
+    if (line.productId) {
+      const p = getProduct(db, ctx.collectionId, line.productId);
+      if (p.deletedAt !== null) throw invalid(at('productId'), 'That product is in the trash.');
+    }
+  });
+}
+
+/** Writes lines (keeping ids of lines sent with `id`) and recomputes allocations. */
+function writeLines(tx: Db, ctx: Context, order: OrderRow, input: LineIn[] | undefined): void {
+  const existing = tx.select().from(orderLines).where(eq(orderLines.orderId, order.id)).all();
+  if (input !== undefined) {
+    const keep = new Set(input.map((l) => l.id).filter((x): x is string => !!x));
+    for (const lineId of keep) {
+      if (!existing.some((e) => e.id === lineId)) throw invalid('lines', 'A line id does not belong to this order.');
+    }
+    const dropped = existing.filter((e) => !keep.has(e.id)).map((e) => e.id);
+    if (dropped.length > 0) {
+      const usedByTrack = tx
+        .select({ id: trackMovements.id })
+        .from(trackMovements)
+        .where(inArray(trackMovements.orderLineId, dropped))
+        .get();
+      const usedByMod = tx
+        .select({ id: modifications.id })
+        .from(modifications)
+        .where(and(inArray(modifications.sourceOrderLineId, dropped), isNull(modifications.deletedAt)))
+        .get();
+      if (usedByTrack || usedByMod) {
+        throw invalid('lines', 'A removed line is used by track movements or modifications.');
+      }
+      tx.delete(orderLines).where(inArray(orderLines.id, dropped)).run();
+    }
+    // Park kept lines on unique negative numbers first, so renumbering never collides
+    // with the (order, line_no) unique index.
+    tx.select({ id: orderLines.id })
+      .from(orderLines)
+      .where(eq(orderLines.orderId, order.id))
+      .all()
+      .forEach((r, i) => {
+        tx.update(orderLines)
+          .set({ lineNo: -1 - i })
+          .where(eq(orderLines.id, r.id))
+          .run();
+      });
+    input.forEach((l, i) => {
+      const values = {
+        kind: l.kind,
+        itemId: l.itemId ?? null,
+        productId: l.productId ?? null,
+        expenseCategoryId: l.expenseCategoryId ?? null,
+        description: l.description ?? null,
+        quantity: l.quantity,
+        unitPriceMinor: l.unitPriceMinor,
+        lineTotalMinor: l.lineTotalMinor ?? l.quantity * l.unitPriceMinor,
+        lineNo: i + 1,
+      };
+      if (l.id) tx.update(orderLines).set(values).where(eq(orderLines.id, l.id)).run();
+      else
+        tx.insert(orderLines)
+          .values({ ...values, collectionId: ctx.collectionId, orderId: order.id })
+          .run();
+    });
+  }
+  const lines = tx
+    .select()
+    .from(orderLines)
+    .where(eq(orderLines.orderId, order.id))
+    .orderBy(asc(orderLines.lineNo))
+    .all();
+  allocateExtras(order, lines).forEach((alloc, i) => {
+    tx.update(orderLines)
+      .set(alloc)
+      .where(eq(orderLines.id, (lines[i] as OrderLineRow).id))
+      .run();
+  });
+}
+
+export function createOrder(db: Db, ctx: Context, input: unknown): OrderView {
+  const { lines, ...header } = parseInput(CreateOrder, input);
+  const direction = header.direction ?? 'purchase';
+  checkHeader(db, ctx, { ...header, direction });
+  checkLines(db, ctx, null, direction, lines ?? []);
+  const orderId = db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const order = t
+      .insert(orders)
+      .values({ ...header, direction, collectionId: ctx.collectionId, createdBy: ctx.actor.userId ?? null })
+      .returning()
+      .get();
+    writeLines(t, ctx, order, lines ?? []);
+    writeAudit(t, {
+      collectionId: ctx.collectionId,
+      actor: ctx.actor,
+      action: 'create',
+      targetType: 'orders',
+      targetId: order.id,
+      changes: { totalMinor: [null, order.totalMinor], lines: [null, (lines ?? []).length] },
+    });
+    return order.id;
+  });
+  return getOrder(db, ctx.collectionId, orderId);
+}
+
+export function updateOrder(db: Db, ctx: Context, orderId: string, input: unknown): OrderView {
+  const { version, lines, ...patch } = parseInput(UpdateOrder, input);
+  const before = getOrderRow(db, ctx.collectionId, orderId);
+  if (before.deletedAt !== null) throw new CoreError('not_found', 'That order is in the trash.', { orderId });
+  checkVersion(before.version, version);
+  const merged = { ...before, ...patch };
+  checkHeader(db, ctx, merged);
+  if (lines) checkLines(db, ctx, orderId, before.direction, lines);
+  db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const after = t
+      .update(orders)
+      .set({ ...patch, version: before.version + 1, updatedAt: Date.now() })
+      .where(eq(orders.id, orderId))
+      .returning()
+      .get();
+    writeLines(t, ctx, after, lines);
+    const changes: Record<string, [unknown, unknown]> = {};
+    for (const key of Object.keys(patch)) {
+      const k = key as keyof OrderRow;
+      if (JSON.stringify(before[k]) !== JSON.stringify(after[k])) changes[key] = [before[k], after[k]];
+    }
+    if (lines) changes.lines = [null, lines.length];
+    writeAudit(t, {
+      collectionId: ctx.collectionId,
+      actor: ctx.actor,
+      action: 'update',
+      targetType: 'orders',
+      targetId: orderId,
+      changes,
+    });
+  });
+  return getOrder(db, ctx.collectionId, orderId);
+}
+
+export function deleteOrder(db: Db, ctx: Context, orderId: string): void {
+  const before = getOrderRow(db, ctx.collectionId, orderId);
+  if (before.deletedAt !== null) return;
+  db.transaction((tx) => {
+    tx.update(orders)
+      .set({ deletedAt: Date.now(), version: before.version + 1 })
+      .where(eq(orders.id, orderId))
+      .run();
+    writeAudit(tx as unknown as Db, {
+      collectionId: ctx.collectionId,
+      actor: ctx.actor,
+      action: 'delete',
+      targetType: 'orders',
+      targetId: orderId,
+    });
+  });
+}
+
+export function restoreOrder(db: Db, ctx: Context, orderId: string): OrderView {
+  const row = getOrderRow(db, ctx.collectionId, orderId);
+  if (row.deletedAt === null) return getOrder(db, ctx.collectionId, orderId);
+  const lines = db.select().from(orderLines).where(eq(orderLines.orderId, orderId)).all();
+  // Restoring must not put an item on two live orders of the same direction.
+  checkLines(
+    db,
+    ctx,
+    orderId,
+    row.direction,
+    lines
+      .filter((l) => l.itemId)
+      .map((l) => ({ id: l.id, kind: 'item' as const, itemId: l.itemId, quantity: l.quantity, unitPriceMinor: 0 })),
+  );
+  db.transaction((tx) => {
+    tx.update(orders)
+      .set({ deletedAt: null, version: row.version + 1 })
+      .where(eq(orders.id, orderId))
+      .run();
+    writeAudit(tx as unknown as Db, {
+      collectionId: ctx.collectionId,
+      actor: ctx.actor,
+      action: 'restore',
+      targetType: 'orders',
+      targetId: orderId,
+    });
+  });
+  return getOrder(db, ctx.collectionId, orderId);
+}
+
+// --- Payments -----------------------------------------------------------------------
+
+export function addPayment(db: Db, ctx: Context, orderId: string, input: unknown): OrderView {
+  const data = parseInput(PaymentInput, input);
+  const order = getOrderRow(db, ctx.collectionId, orderId);
+  if (order.deletedAt !== null) throw new CoreError('not_found', 'That order is in the trash.', { orderId });
+  db.transaction((tx) => {
+    const row = tx
+      .insert(payments)
+      .values({
+        ...data,
+        currency: data.currency ?? order.currency,
+        collectionId: ctx.collectionId,
+        orderId,
+        createdBy: ctx.actor.userId ?? null,
+      })
+      .returning()
+      .get();
+    writeAudit(tx as unknown as Db, {
+      collectionId: ctx.collectionId,
+      actor: ctx.actor,
+      action: 'update',
+      targetType: 'orders',
+      targetId: orderId,
+      changes: { [`payment.${row.kind}`]: [null, row.amountMinor] },
+    });
+  });
+  return getOrder(db, ctx.collectionId, orderId);
+}
+
+export function removePayment(db: Db, ctx: Context, orderId: string, paymentId: string): OrderView {
+  getOrderRow(db, ctx.collectionId, orderId);
+  const row = db
+    .select()
+    .from(payments)
+    .where(and(eq(payments.id, paymentId), eq(payments.orderId, orderId)))
+    .get();
+  if (!row) throw new CoreError('not_found', 'No such payment on this order.');
+  db.transaction((tx) => {
+    tx.delete(payments).where(eq(payments.id, paymentId)).run();
+    writeAudit(tx as unknown as Db, {
+      collectionId: ctx.collectionId,
+      actor: ctx.actor,
+      action: 'update',
+      targetType: 'orders',
+      targetId: orderId,
+      changes: { [`payment.${row.kind}`]: [row.amountMinor, null] },
+    });
+  });
+  return getOrder(db, ctx.collectionId, orderId);
+}

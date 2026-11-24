@@ -3,6 +3,7 @@ export { type Context, checkVersion, type Money, money, splitByWeights } from '.
 export * from './errors.ts';
 export * from './items/index.ts';
 export * from './normalize.ts';
+export * from './orders/index.ts';
 export * from './products/index.ts';
 export * from './reference/index.ts';
 export * from './search.ts';

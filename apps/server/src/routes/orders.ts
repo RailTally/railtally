@@ -1,0 +1,68 @@
+// Orders over HTTP (roadmap 1.9).
+//
+//   GET    /api/collections/:collectionId/orders              ?direction=&status=&retailerId=&limit=&offset=
+//   POST   /api/collections/:collectionId/orders              { orderedOn, currency, lines?, ... } -> order (201)
+//   GET    /api/collections/:collectionId/orders/:id          -> order with lines, payments, balance, warnings
+//   PATCH  /api/collections/:collectionId/orders/:id          { version, ...fields, lines? }
+//   DELETE /api/collections/:collectionId/orders/:id
+//   POST   /api/collections/:collectionId/orders/:id/restore
+//   POST   /api/collections/:collectionId/orders/:id/payments { kind, paidOn, amountMinor, currency?, method?, note? }
+//   DELETE /api/collections/:collectionId/orders/:id/payments/:paymentId
+
+import {
+  addPayment,
+  createOrder,
+  deleteOrder,
+  getOrder,
+  listOrders,
+  removePayment,
+  restoreOrder,
+  updateOrder,
+} from '@railtally/core';
+import type { Db } from '@railtally/db';
+import { ORDER_DIRECTIONS, ORDER_STATUSES } from '@railtally/shared';
+import { type Context, Hono } from 'hono';
+import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
+
+const BASE = '/api/collections/:collectionId/orders';
+
+const oneOf = <T extends string>(list: readonly T[], v: string | undefined): T | undefined =>
+  (list as readonly string[]).includes(v ?? '') ? (v as T) : undefined;
+
+export function orderRoutes(getDb: () => Db | null) {
+  const routes = new Hono<CollectionEnv>();
+  const read = requireCollection(getDb, 'read');
+  const write = requireCollection(getDb, 'write');
+  const ctx = (c: Context<CollectionEnv>) => ({ collectionId: c.get('collection').id, actor: actorFor(c.var) });
+  const body = async (c: Context<CollectionEnv>) => (await c.req.json().catch(() => null)) as unknown;
+  const num = (v: string | undefined) => (v && /^\d+$/.test(v) ? Number(v) : undefined);
+
+  routes.get(BASE, read, (c) =>
+    c.json({
+      items: listOrders(c.get('db'), c.get('collection').id, {
+        direction: oneOf(ORDER_DIRECTIONS, c.req.query('direction')),
+        status: oneOf(ORDER_STATUSES, c.req.query('status')),
+        retailerId: c.req.query('retailerId'),
+        limit: num(c.req.query('limit')),
+        offset: num(c.req.query('offset')),
+      }),
+    }),
+  );
+  routes.post(BASE, write, async (c) => c.json(createOrder(c.get('db'), ctx(c), await body(c)), 201));
+  routes.get(`${BASE}/:id`, read, (c) => c.json(getOrder(c.get('db'), c.get('collection').id, c.req.param('id'))));
+  routes.patch(`${BASE}/:id`, write, async (c) =>
+    c.json(updateOrder(c.get('db'), ctx(c), c.req.param('id'), await body(c))),
+  );
+  routes.delete(`${BASE}/:id`, write, (c) => {
+    deleteOrder(c.get('db'), ctx(c), c.req.param('id'));
+    return c.body(null, 204);
+  });
+  routes.post(`${BASE}/:id/restore`, write, (c) => c.json(restoreOrder(c.get('db'), ctx(c), c.req.param('id'))));
+  routes.post(`${BASE}/:id/payments`, write, async (c) =>
+    c.json(addPayment(c.get('db'), ctx(c), c.req.param('id'), await body(c)), 201),
+  );
+  routes.delete(`${BASE}/:id/payments/:paymentId`, write, (c) =>
+    c.json(removePayment(c.get('db'), ctx(c), c.req.param('id'), c.req.param('paymentId'))),
+  );
+  return routes;
+}

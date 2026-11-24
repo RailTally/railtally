@@ -1,23 +1,24 @@
 // Trash and history (roadmap 1.11).
 //
 //  - Deleting anything moves it to the trash (deleted_at set); nothing is hard-deleted.
-//    listTrash shows items, products and reference entries in one list, newest first;
+//    listTrash shows items, products, orders and reference entries in one list, newest first;
 //    restoreFromTrash brings one back through its own service (same checks as restore).
 //  - Children of a trashed pack are listed under their pack, not on their own: they come
 //    back with it.
 //  - listAudit reads the change history, for one record or the whole collection.
 
 import type { Db } from '@railtally/db';
-import { auditLog, items, products } from '@railtally/db/schema';
+import { auditLog, items, orders, products } from '@railtally/db/schema';
 import { and, desc, eq, isNotNull, lt, type SQL } from 'drizzle-orm';
 import type { Context } from './common.ts';
 import { CoreError } from './errors.ts';
 import { restoreItem } from './items/service.ts';
+import { restoreOrder } from './orders/service.ts';
 import { restoreProduct } from './products/service.ts';
 import { isReferenceKind, REFERENCE_KINDS } from './reference/registry.ts';
 import { listTrashedReference, restoreReference } from './reference/service.ts';
 
-export type TrashType = 'item' | 'product' | (typeof REFERENCE_KINDS)[number];
+export type TrashType = 'item' | 'product' | 'order' | (typeof REFERENCE_KINDS)[number];
 
 export interface TrashEntry {
   type: TrashType;
@@ -68,6 +69,14 @@ export function listTrash(db: Db, collectionId: string): TrashEntry[] {
     out.push({ type: 'product', id: p.id, name: p.name, deletedAt: p.deletedAt as number });
   }
 
+  for (const o of db
+    .select({ id: orders.id, number: orders.orderNumber, on: orders.orderedOn, deletedAt: orders.deletedAt })
+    .from(orders)
+    .where(and(eq(orders.collectionId, collectionId), isNotNull(orders.deletedAt)))
+    .all()) {
+    out.push({ type: 'order', id: o.id, name: o.number ?? o.on, deletedAt: o.deletedAt as number });
+  }
+
   for (const kind of REFERENCE_KINDS) {
     for (const r of listTrashedReference(db, collectionId, kind)) {
       out.push({ type: kind, id: r.id, name: r.name, deletedAt: r.deletedAt as number });
@@ -79,6 +88,7 @@ export function listTrash(db: Db, collectionId: string): TrashEntry[] {
 export function restoreFromTrash(db: Db, ctx: Context, type: string, id: string): unknown {
   if (type === 'item') return restoreItem(db, ctx, id);
   if (type === 'product') return restoreProduct(db, ctx, id);
+  if (type === 'order') return restoreOrder(db, ctx, id);
   if (isReferenceKind(type)) return restoreReference(db, ctx, type, id);
   throw new CoreError('validation_failed', `Nothing of type ${type} can be in the trash.`, {
     fields: { type: ['unknown type'] },

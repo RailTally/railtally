@@ -11,7 +11,7 @@
 //    contents into the loose bucket of each contained product's own lot, in one group.
 
 import type { Db } from '@railtally/db';
-import { items, newId, trackMovements } from '@railtally/db/schema';
+import { items, newId, orderLines, trackMovements } from '@railtally/db/schema';
 import { MOVEMENT_REASONS, TRACK_BUCKETS, TRACK_FLAGS, type TrackBucket, type TrackFlag } from '@railtally/shared';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
@@ -239,6 +239,14 @@ export function recordTrackMovement(db: Db, ctx: Context, itemId: string, input:
     orderLineId: data.orderLineId,
     note: data.note,
   };
+  if (data.orderLineId) {
+    const line = db
+      .select({ id: orderLines.id })
+      .from(orderLines)
+      .where(and(eq(orderLines.id, data.orderLineId), eq(orderLines.collectionId, ctx.collectionId)))
+      .get();
+    if (!line) throw invalid('No such order line in this collection.', 'orderLineId');
+  }
   checkMovement(planned, ppp, balanceMap(movementsOf(db, itemId)));
   insertMovements(db, ctx, [planned]);
   return getTrackLot(db, ctx.collectionId, itemId);
