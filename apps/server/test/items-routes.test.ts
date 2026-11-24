@@ -30,6 +30,8 @@ describe('item routes', () => {
 
     expect((await send('GET', '/items?status=owned,wishlist')).status).toBe(200);
     expect((await body(send('GET', '/items?status=wishlist'))).items).toEqual([]);
+    expect((await body(send('GET', '/items?q=0042'))).items.map((i: { id: string }) => i.id)).toEqual([item.id]);
+    expect((await body(send('GET', '/items?q=gp38'))).items).toHaveLength(1);
 
     expect((await send('DELETE', `/items/${item.id}`)).status).toBe(204);
     expect((await body(send('GET', '/items'))).items).toEqual([]);

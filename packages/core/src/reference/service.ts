@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { type Actor, diffFields, writeAudit } from '../audit.ts';
 import { CoreError } from '../errors.ts';
 import { normalizeName } from '../normalize.ts';
+import { reindexCollection } from '../search.ts';
 import { aliases as aliasesSchema, globalKey, parseInput, requiredText, text } from '../validation.ts';
 import { referencingColumns, sqlTableName } from './foreign-keys.ts';
 import { type CommonTable, type KindDef, kindDef, type ReferenceKind } from './registry.ts';
@@ -395,7 +396,7 @@ export function updateReference(db: Db, ctx: RefContext, kind: ReferenceKind, id
   }
   ensureUniqueName(db, def, ctx.collectionId, nameNorm, scopeValue(def, merged), id);
 
-  return db.transaction((tx) => {
+  const result = db.transaction((tx) => {
     const t = common(def);
     const after = tx
       .update(def.table)
@@ -419,9 +420,14 @@ export function updateReference(db: Db, ctx: RefContext, kind: ReferenceKind, id
         changes,
       });
     }
-    return after;
+    return { after, changes };
   });
+  // Names, aliases, marks and the location tree appear in item search text.
+  if (SEARCHED_FIELDS.some((f) => f in result.changes)) reindexCollection(db, ctx.collectionId);
+  return result.after;
 }
+
+const SEARCHED_FIELDS = ['name', 'aliases', 'reportingMark', 'parentId'];
 
 /** Moves an entry to the trash. Anything pointing at it keeps pointing at it. */
 export function deleteReference(db: Db, ctx: RefContext, kind: ReferenceKind, id: string): void {

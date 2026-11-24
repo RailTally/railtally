@@ -17,6 +17,7 @@ import { CoreError } from '../errors.ts';
 import { cleanText, normalizeCatalogNumber, normalizeIdentifier, normalizeRoadNumber } from '../normalize.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
 import { getReference } from '../reference/service.ts';
+import { reindexProductItems } from '../search.ts';
 import { fuzzyDate, PRODUCT_ATTRIBUTES, parseInput, requiredText, text } from '../validation.ts';
 
 export type ProductRow = typeof products.$inferSelect;
@@ -314,6 +315,7 @@ export function updateProduct(
     }
     return updated;
   });
+  reindexProductItems(db, productId);
   return { product: getProduct(db, ctx.collectionId, productId), warnings: duplicateWarnings(db, after) };
 }
 
@@ -412,6 +414,7 @@ export function addIdentifier(
       });
       return row;
     });
+  if (!existing) reindexProductItems(db, productId);
   const others = db
     .select({ productId: productIdentifiers.productId })
     .from(productIdentifiers)
@@ -452,6 +455,7 @@ export function removeIdentifier(db: Db, ctx: Context, productId: string, identi
       changes: { [`identifier.${row.kind}`]: [row.value, null] },
     });
   });
+  reindexProductItems(db, productId);
 }
 
 // --- Pack contents ------------------------------------------------------------------

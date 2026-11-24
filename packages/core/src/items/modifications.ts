@@ -31,6 +31,7 @@ import { CoreError } from '../errors.ts';
 import { normalizeRoadNumber } from '../normalize.ts';
 import { toSnake } from '../reference/foreign-keys.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
+import { reindexItems } from '../search.ts';
 import { fuzzyDate, parseInput, text } from '../validation.ts';
 import {
   DETAIL_LINKS,
@@ -286,6 +287,7 @@ export function addModification(db: Db, ctx: Context, itemIds: string[], input: 
       return row;
     });
   });
+  reindexItems(db, ids);
   return created;
 }
 
@@ -358,4 +360,5 @@ export function removeModification(db: Db, ctx: Context, modificationId: string)
       changes: Object.fromEntries(mod.changes.map((c) => [c.field, [c.after, c.before]])),
     });
   });
+  reindexItems(db, [mod.itemId]);
 }

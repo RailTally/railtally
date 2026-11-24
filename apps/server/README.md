@@ -125,19 +125,19 @@ Seed data from `seed-data/` loads into the first collection at setup and updates
 
 Products are what a manufacturer made; items are the things you have (or want, or had). Both live under `/api/collections/:collectionId/`, with the same list / create / get / `PATCH {version, …}` / `DELETE` / `POST …/:id/restore` shape as reference lists. The route files (`src/routes/products.ts`, `src/routes/items.ts`) list every route at the top.
 
-| Route                                    |                                                                                               |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `GET products/barcode/:value`            | Products carrying that barcode, in any printed form                                           |
-| `POST products/:id/identifiers`          | Add a UPC/EAN/SKU; warns when another product has the same code                               |
-| `PUT products/:id/contents`              | `[{ childProductId, quantity }]`: what a set contains                                         |
-| `GET items?status=owned,wishlist&tagId=` | Filter by status (comma list), `category`, `productId`, `locationId`, `tagId`                 |
-| `POST items/:id/status`                  | `{ to, version, effectiveOn?, reason?, cascade? }`; only allowed transitions (400 else)       |
-| `GET items/:id/events`                   | Status changes and delivery-date slips                                                        |
-| `POST items/packs`                       | A pack and its children, from the product's contents or `children: [{ productId, quantity }]` |
-| `PUT items/:id/cost-weights`             | `[{ itemId, costWeight }]`: how the pack's cost is shared                                     |
-| `POST items/:id/modifications`           | Renumber, repaint, coupler swap…: applies `changes` to the item and records before/after      |
-| `POST modifications`                     | `{ itemIds, … }`: the same job on many items; `costSplit: 'total'` splits the cost            |
-| `DELETE modifications/:id`               | Removes it and undoes its changes (refused if those fields changed since)                     |
+| Route                           |                                                                                                                                                                                       |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET products/barcode/:value`   | Products carrying that barcode, in any printed form                                                                                                                                   |
+| `POST products/:id/identifiers` | Add a UPC/EAN/SKU; warns when another product has the same code                                                                                                                       |
+| `PUT products/:id/contents`     | `[{ childProductId, quantity }]`: what a set contains                                                                                                                                 |
+| `GET items?q=8521&status=owned` | `q` searches names, makers, roads, notes, tags, locations and catalog/road numbers (old ones too); also filter by status (comma list), `category`, `productId`, `locationId`, `tagId` |
+| `POST items/:id/status`         | `{ to, version, effectiveOn?, reason?, cascade? }`; only allowed transitions (400 else)                                                                                               |
+| `GET items/:id/events`          | Status changes and delivery-date slips                                                                                                                                                |
+| `POST items/packs`              | A pack and its children, from the product's contents or `children: [{ productId, quantity }]`                                                                                         |
+| `PUT items/:id/cost-weights`    | `[{ itemId, costWeight }]`: how the pack's cost is shared                                                                                                                             |
+| `POST items/:id/modifications`  | Renumber, repaint, coupler swap…: applies `changes` to the item and records before/after                                                                                              |
+| `POST modifications`            | `{ itemIds, … }`: the same job on many items; `costSplit: 'total'` splits the cost                                                                                                    |
+| `DELETE modifications/:id`      | Removes it and undoes its changes (refused if those fields changed since)                                                                                                             |
 
 A token with only the `write:draft` scope (an MCP client) can create, edit and delete **draft** items and nothing else; status changes need `write`.
 

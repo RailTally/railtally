@@ -28,6 +28,7 @@ import { type Context, checkReferenceLinks, checkVersion } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { normalizeRoadNumber } from '../normalize.ts';
 import { getProduct } from '../products/service.ts';
+import { reindexItems, searchItems } from '../search.ts';
 import { parseInput } from '../validation.ts';
 import {
   ChangeStatus,
@@ -251,6 +252,8 @@ export interface ItemListOptions {
   productId?: string;
   locationId?: string;
   tagId?: string;
+  /** Search text (words and codes); results come back best match first. */
+  q?: string;
   limit?: number;
   offset?: number;
 }
@@ -271,13 +274,28 @@ export function listItems(db: Db, collectionId: string, opts: ItemListOptions = 
     if (tagged.length === 0) return [];
     where.push(inArray(items.id, tagged));
   }
+  const limit = Math.min(opts.limit ?? 200, 1000);
+  const offset = opts.offset ?? 0;
+  if (opts.q?.trim()) {
+    const order = searchItems(db, collectionId, opts.q, { status: opts.status, limit: 500 }).map((h) => h.itemId);
+    if (order.length === 0) return [];
+    where.push(inArray(items.id, order));
+    const rank = new Map(order.map((id, i) => [id, i]));
+    return db
+      .select()
+      .from(items)
+      .where(and(...where))
+      .all()
+      .sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0))
+      .slice(offset, offset + limit);
+  }
   return db
     .select()
     .from(items)
     .where(and(...where))
     .orderBy(desc(items.createdAt), asc(items.id))
-    .limit(Math.min(opts.limit ?? 200, 1000))
-    .offset(opts.offset ?? 0)
+    .limit(limit)
+    .offset(offset)
     .all();
 }
 
@@ -407,6 +425,7 @@ export function createItem(
     });
     return row.id;
   });
+  reindexItems(db, [id]);
   return getItem(db, ctx.collectionId, id);
 }
 
@@ -503,6 +522,7 @@ export function updateItem(
       });
     }
   });
+  reindexItems(db, [itemId]);
   return getItem(db, ctx.collectionId, itemId);
 }
 
@@ -597,6 +617,7 @@ export function deleteItem(db: Db, ctx: Context, itemId: string, opts: ItemWrite
       });
     }
   });
+  reindexItems(db, [itemId, ...children.map((c) => c.id)]);
 }
 
 export function restoreItem(db: Db, ctx: Context, itemId: string): ItemView {
@@ -628,5 +649,6 @@ export function restoreItem(db: Db, ctx: Context, itemId: string): ItemView {
       });
     }
   });
+  reindexItems(db, [itemId, ...children.map((c) => c.id)]);
   return getItem(db, ctx.collectionId, itemId);
 }

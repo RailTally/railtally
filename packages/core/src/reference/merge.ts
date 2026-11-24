@@ -16,6 +16,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import { writeAudit } from '../audit.ts';
 import { CoreError } from '../errors.ts';
 import { normalizeName } from '../normalize.ts';
+import { reindexCollection } from '../search.ts';
 import { referencingColumns, sqlTableName, TABLES_WITH_SCALE_IDS } from './foreign-keys.ts';
 import { type CommonTable, kindDef, type ReferenceKind } from './registry.ts';
 import { col, getReference, listReference, type RefContext, type RefRow } from './service.ts';
@@ -56,7 +57,9 @@ export function mergeReference(
   winnerId: string,
 ): RefRow {
   if (loserId === winnerId) throw new CoreError('merge_invalid', 'An entry cannot be merged into itself.');
-  return db.transaction((tx) => mergeInTx(tx as unknown as Db, ctx, kind, loserId, winnerId));
+  const result = db.transaction((tx) => mergeInTx(tx as unknown as Db, ctx, kind, loserId, winnerId));
+  reindexCollection(db, ctx.collectionId);
+  return result;
 }
 
 /**
