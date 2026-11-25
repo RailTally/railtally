@@ -1,5 +1,6 @@
 // Orders list (roadmap 2.1): every purchase, newest first (decided 2026-11-25), with the
 // balance still owed highlighted. A switch narrows it to orders that still owe money.
+// The Sales tab (2.7) lists sales with their cash in hand; sales start from "Sell".
 
 import {
   Anchor,
@@ -12,6 +13,7 @@ import {
   Stack,
   Switch,
   Table,
+  Tabs,
   Text,
   TextInput,
   Title,
@@ -31,6 +33,8 @@ export function OrdersPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const owing = params.get('owing') === '1';
+  const sales = params.get('tab') === 'sales';
+  const direction = sales ? 'sale' : 'purchase';
   const [search, setSearch] = useState('');
   const [q] = useDebouncedValue(search.trim().toLowerCase(), 200);
   const [page, setPage] = useState(1);
@@ -38,15 +42,23 @@ export function OrdersPage() {
   const role = useCollections(true).data?.find((c) => c.id === collectionId)?.role;
 
   const rows = useMemo(() => {
-    let list = (orders.data ?? []).filter((o) => o.direction === 'purchase');
-    if (owing) list = list.filter((o) => o.balanceDueMinor > 0 && o.status !== 'cancelled');
+    let list = (orders.data ?? []).filter((o) => o.direction === direction);
+    if (owing && !sales) list = list.filter((o) => o.balanceDueMinor > 0 && o.status !== 'cancelled');
     if (q) {
       list = list.filter((o) =>
         [o.retailerName, o.orderNumber, o.notes, o.orderedOn].some((v) => v?.toLowerCase().includes(q)),
       );
     }
     return list;
-  }, [orders.data, owing, q]);
+  }, [orders.data, owing, q, direction, sales]);
+  const saleTotals = useMemo(() => {
+    const byCurrency = new Map<string, number>();
+    for (const o of orders.data ?? []) {
+      if (o.direction !== 'sale' || o.status === 'cancelled') continue;
+      byCurrency.set(o.currency, (byCurrency.get(o.currency) ?? 0) + (o.netProceedsMinor ?? 0));
+    }
+    return [...byCurrency].map(([currency, minor]) => formatMoney(minor, currency)).join(' + ');
+  }, [orders.data]);
   const owed = useMemo(() => {
     const byCurrency = new Map<string, number>();
     for (const o of orders.data ?? []) {
@@ -63,12 +75,24 @@ export function OrdersPage() {
     <Stack>
       <Group justify="space-between">
         <Title order={2}>Orders</Title>
-        {role !== 'viewer' && (
+        {role !== 'viewer' && !sales && (
           <Button component={Link} to="new" leftSection={<IconPlus size={16} />}>
             New order
           </Button>
         )}
       </Group>
+      <Tabs
+        value={sales ? 'sales' : 'purchases'}
+        onChange={(v) => {
+          setParams(v === 'sales' ? { tab: 'sales' } : {}, { replace: true });
+          setPage(1);
+        }}
+      >
+        <Tabs.List>
+          <Tabs.Tab value="purchases">Purchases</Tabs.Tab>
+          <Tabs.Tab value="sales">Sales</Tabs.Tab>
+        </Tabs.List>
+      </Tabs>
       <Group>
         <TextInput
           placeholder="Search retailer, order number, notes"
@@ -80,16 +104,23 @@ export function OrdersPage() {
           }}
           style={{ flex: 1, minWidth: 200 }}
         />
-        <Switch
-          label="Only orders with a balance due"
-          checked={owing}
-          onChange={(e) => {
-            setParams(e.currentTarget.checked ? { owing: '1' } : {}, { replace: true });
-            setPage(1);
-          }}
-        />
+        {!sales && (
+          <Switch
+            label="Only orders with a balance due"
+            checked={owing}
+            onChange={(e) => {
+              setParams(e.currentTarget.checked ? { owing: '1' } : {}, { replace: true });
+              setPage(1);
+            }}
+          />
+        )}
       </Group>
-      {owed && (
+      {sales && saleTotals && (
+        <Text size="sm">
+          Cash in hand from sales: <b>{saleTotals}</b>
+        </Text>
+      )}
+      {!sales && owed && (
         <Text size="sm">
           Still owed on open orders: <b>{owed}</b>
         </Text>
@@ -101,9 +132,11 @@ export function OrdersPage() {
         <Text c="red">{orders.error.message}</Text>
       ) : rows.length === 0 ? (
         <Text c="dimmed">
-          {orders.data?.length
-            ? 'No orders match.'
-            : 'No orders yet. Prices you enter on items and imported costs show up here as orders.'}
+          {sales
+            ? 'No sales yet. Use Sell on an owned item (or tick several on the Owned tab) to record one.'
+            : orders.data?.length
+              ? 'No orders match.'
+              : 'No orders yet. Prices you enter on items and imported costs show up here as orders.'}
         </Text>
       ) : (
         <>
@@ -112,11 +145,11 @@ export function OrdersPage() {
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th>Date</Table.Th>
-                  <Table.Th>Retailer</Table.Th>
+                  <Table.Th>{sales ? 'Sold to' : 'Retailer'}</Table.Th>
                   <Table.Th>Order #</Table.Th>
                   <Table.Th ta="right">Items</Table.Th>
-                  <Table.Th ta="right">Total</Table.Th>
-                  <Table.Th ta="right">Balance due</Table.Th>
+                  <Table.Th ta="right">{sales ? 'Buyer paid' : 'Total'}</Table.Th>
+                  <Table.Th ta="right">{sales ? 'Cash in hand' : 'Balance due'}</Table.Th>
                   <Table.Th>Status</Table.Th>
                 </Table.Tr>
               </Table.Thead>
@@ -143,7 +176,11 @@ export function OrdersPage() {
                       {formatMoney(o.totalMinor, o.currency)}
                     </Table.Td>
                     <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
-                      {o.status !== 'cancelled' && o.balanceDueMinor > 0 ? (
+                      {sales ? (
+                        <Text span fw={500}>
+                          {formatMoney(o.netProceedsMinor, o.currency)}
+                        </Text>
+                      ) : o.status !== 'cancelled' && o.balanceDueMinor > 0 ? (
                         <Text span fw={600} c="red.7">
                           {formatMoney(o.balanceDueMinor, o.currency)}
                         </Text>

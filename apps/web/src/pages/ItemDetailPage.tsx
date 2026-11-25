@@ -25,6 +25,7 @@ import { notifications } from '@mantine/notifications';
 import { conditionLabel, MODIFICATION_KINDS } from '@railtally/shared';
 import {
   IconArrowsExchange,
+  IconCash,
   IconChevronDown,
   IconEdit,
   IconPackageImport,
@@ -39,12 +40,15 @@ import { Card, Fact } from '../components/Facts.tsx';
 import { type FuzzyDate, FuzzyDateInput, type Money, MoneyInput } from '../components/inputs.tsx';
 import { ReceiveModal } from '../components/ReceiveModal.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
+import { SellModal } from '../components/SellModal.tsx';
+import { ValueCard } from '../components/ValueCard.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { useCollections } from '../lib/auth.ts';
 import {
   type ItemCost,
   type ItemEvent,
   type ItemPurchase,
+  type ItemSale,
   type ItemView,
   LABELS,
   type Modification,
@@ -146,7 +150,12 @@ export function ItemDetailPage() {
   const wheel = useNames(collectionId, 'wheel_type');
   const carType = useNames(collectionId, 'car_type');
   const decoder = useNames(collectionId, 'decoder_model');
-  const [dialog, setDialog] = useState<'status' | 'mod' | 'delete' | 'receive' | null>(null);
+  const [dialog, setDialog] = useState<'status' | 'mod' | 'delete' | 'receive' | 'sell' | null>(null);
+  const sale = useQuery({
+    queryKey: [collectionId, 'item', itemId, 'sale'],
+    queryFn: async () =>
+      (await api<{ sale: ItemSale | null }>(inCollection(collectionId, `/items/${itemId}/sale`))).sale,
+  });
   const purchaseOrder = useOrder(collectionId, purchase.data?.orderId);
   const role = useCollections(true).data?.find((c) => c.id === collectionId)?.role;
 
@@ -196,6 +205,11 @@ export function ItemDetailPage() {
             <Button leftSection={<IconEdit size={16} />} component={Link} to="edit">
               Edit
             </Button>
+            {i.status === 'owned' && role !== 'viewer' && (
+              <Button variant="default" leftSection={<IconCash size={16} />} onClick={() => setDialog('sell')}>
+                Sell
+              </Button>
+            )}
             <Menu position="bottom-end">
               <Menu.Target>
                 <Button variant="default" rightSection={<IconChevronDown size={14} />}>
@@ -334,6 +348,44 @@ export function ItemDetailPage() {
         </Card>
       </SimpleGrid>
 
+      <SimpleGrid cols={{ base: 1, sm: 2 }}>
+        <ValueCard
+          collectionId={collectionId}
+          itemId={i.id}
+          baseCurrency={settings.data.collection.baseCurrency}
+          canEdit={role !== 'viewer' && !i.deletedAt}
+        />
+        {sale.data && (
+          <Card title="Sold">
+            <Fact
+              label="Sold"
+              value={
+                <Anchor component={Link} to={`../../orders/${sale.data.orderId}`} relative="path" size="sm">
+                  {[sale.data.buyerName, dateText(sale.data.orderedOn, 'day')].filter(Boolean).join(' · ')}
+                </Anchor>
+              }
+            />
+            <Fact label="Price" value={formatMoney(sale.data.priceMinor, sale.data.currency)} />
+            <Fact label="Cash in hand" value={formatMoney(sale.data.proceedsMinor, sale.data.currency)} />
+            <Fact
+              label="Gain or loss"
+              value={
+                sale.data.gainMinor == null ? (
+                  <Text span c="dimmed" size="sm">
+                    Unknown (no cost recorded)
+                  </Text>
+                ) : (
+                  <Text span size="sm" fw={600} c={sale.data.gainMinor < 0 ? 'red.7' : 'green.8'}>
+                    {sale.data.gainMinor < 0 ? '−' : '+'}
+                    {formatMoney(Math.abs(sale.data.gainMinor), sale.data.baseCurrency)}
+                  </Text>
+                )
+              }
+            />
+          </Card>
+        )}
+      </SimpleGrid>
+
       <Attachments
         collectionId={collectionId}
         target="item"
@@ -415,6 +467,13 @@ export function ItemDetailPage() {
         <History events={events.data ?? []} mods={mods.data ?? []} roadName={road} />
       </Card>
 
+      <SellModal
+        opened={dialog === 'sell'}
+        collectionId={collectionId}
+        currency={settings.data.collection.baseCurrency}
+        items={[{ id: i.id, displayName: title, askingPriceMinor: i.forSale ? i.askingPriceMinor : null }]}
+        onClose={() => setDialog(null)}
+      />
       <ReceiveModal
         opened={dialog === 'receive'}
         collectionId={collectionId}

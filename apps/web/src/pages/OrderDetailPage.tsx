@@ -103,17 +103,32 @@ export function OrderDetailPage() {
     { key: 'allocFeesMinor', label: 'Fees' },
     { key: 'allocDiscountMinor', label: 'Discount' },
   ] as const;
-  const shownCols = cols.filter((c) => o.lines.some((l) => l[c.key] !== 0));
+  const isSale = o.direction === 'sale';
+  const shownCols = isSale ? [] : cols.filter((c) => o.lines.some((l) => l[c.key] !== 0));
+  const gain = (minor: number | null) =>
+    minor == null ? (
+      <Text span c="dimmed" size="sm">
+        Unknown
+      </Text>
+    ) : (
+      <Text span size="sm" fw={600} c={minor < 0 ? 'red.7' : 'green.8'}>
+        {minor < 0 ? '−' : '+'}
+        {formatMoney(Math.abs(minor), o.baseCurrency)}
+      </Text>
+    );
+  const totalGain = o.lines.every((l) => l.kind !== 'item' || l.gainMinor != null)
+    ? o.lines.reduce((a, l) => a + (l.gainMinor ?? 0), 0)
+    : null;
 
   return (
     <Stack>
-      <Anchor component={Link} to=".." relative="path" size="sm">
-        ← Orders
+      <Anchor component={Link} to={isSale ? '..?tab=sales' : '..'} relative="path" size="sm">
+        ← {isSale ? 'Sales' : 'Orders'}
       </Anchor>
       <Group justify="space-between" align="flex-start">
         <div>
           <Title order={2}>
-            {retailer ?? 'Order'} · {orderDate(o.orderedOn)}
+            {isSale ? `Sale${retailer ? ` to ${retailer}` : ''}` : (retailer ?? 'Order')} · {orderDate(o.orderedOn)}
           </Title>
           <Group gap="xs" mt={4}>
             <Badge variant="light" color={ORDER_STATUS_COLORS[o.status]}>
@@ -144,7 +159,7 @@ export function OrderDetailPage() {
               </Menu.Target>
               <Menu.Dropdown>
                 <Menu.Item color="red" leftSection={<IconTrash size={16} />} onClick={() => setDialog('delete')}>
-                  Delete order
+                  {isSale ? 'Delete sale (items go back to Owned)' : 'Delete order'}
                 </Menu.Item>
               </Menu.Dropdown>
             </Menu>
@@ -177,8 +192,17 @@ export function OrderDetailPage() {
                   {c.label}
                 </Table.Th>
               ))}
-              <Table.Th ta="right">Cost</Table.Th>
-              {foreign && <Table.Th ta="right">In {o.baseCurrency}</Table.Th>}
+              {isSale ? (
+                <>
+                  <Table.Th ta="right">Cash in hand</Table.Th>
+                  <Table.Th ta="right">Gain or loss</Table.Th>
+                </>
+              ) : (
+                <>
+                  <Table.Th ta="right">Cost</Table.Th>
+                  {foreign && <Table.Th ta="right">In {o.baseCurrency}</Table.Th>}
+                </>
+              )}
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -210,10 +234,21 @@ export function OrderDetailPage() {
                     {c.key === 'allocDiscountMinor' ? `−${money(l[c.key])}` : money(l[c.key])}
                   </Table.Td>
                 ))}
-                <Table.Td ta="right" fw={600}>
-                  {money(l.costMinor)}
-                </Table.Td>
-                {foreign && <Table.Td ta="right">{formatMoney(l.costBaseMinor, o.baseCurrency)}</Table.Td>}
+                {isSale ? (
+                  <>
+                    <Table.Td ta="right" fw={600}>
+                      {money(l.proceedsMinor)}
+                    </Table.Td>
+                    <Table.Td ta="right">{l.kind === 'item' ? gain(l.gainMinor) : null}</Table.Td>
+                  </>
+                ) : (
+                  <>
+                    <Table.Td ta="right" fw={600}>
+                      {money(l.costMinor)}
+                    </Table.Td>
+                    {foreign && <Table.Td ta="right">{formatMoney(l.costBaseMinor, o.baseCurrency)}</Table.Td>}
+                  </>
+                )}
               </Table.Tr>
             ))}
             {o.lines.length === 0 && (
@@ -230,30 +265,46 @@ export function OrderDetailPage() {
       </ScrollArea>
 
       <SimpleGrid cols={{ base: 1, sm: 2 }}>
-        <Card title="Totals">
-          <Fact label="Items and parts" value={money(o.linesTotalMinor)} />
-          {o.shippingMinor !== 0 && <Fact label="Shipping" value={money(o.shippingMinor)} />}
-          {o.taxMinor !== 0 && <Fact label="Tax" value={money(o.taxMinor)} />}
-          {o.feesMinor !== 0 && <Fact label="Fees" value={money(o.feesMinor)} />}
-          {o.discountMinor !== 0 && <Fact label="Discount" value={`−${money(o.discountMinor)}`} />}
-          <Fact label="Total" value={<b>{money(o.totalMinor)}</b>} />
-          {foreign && (
-            <Fact
-              label={`Cost you in ${o.baseCurrency}`}
-              value={
-                o.totalBaseMinor == null ? (
-                  <Text span c="red" size="sm">
-                    Not entered yet. Edit the order to add it.
-                  </Text>
-                ) : (
-                  formatMoney(o.totalBaseMinor, o.baseCurrency)
-                )
-              }
-            />
-          )}
-          <Fact label="Split extras" value={o.allocationMethod === 'by_price' ? 'By price' : 'Evenly across lines'} />
-          <Fact label="Notes" value={o.notes} />
-        </Card>
+        {isSale ? (
+          <Card title="Totals">
+            <Fact label="Sale prices" value={money(o.linesTotalMinor)} />
+            {o.discountMinor !== 0 && <Fact label="Discount" value={`−${money(o.discountMinor)}`} />}
+            {o.shippingMinor !== 0 && <Fact label="Shipping charged" value={money(o.shippingMinor)} />}
+            {o.taxMinor !== 0 && <Fact label="Tax collected" value={`${money(o.taxMinor)} (passed on)`} />}
+            <Fact label="Buyer paid" value={money(o.totalMinor)} />
+            {o.feesMinor !== 0 && <Fact label="Fees" value={`−${money(o.feesMinor)}`} />}
+            {o.shippingCostMinor !== 0 && <Fact label="Postage you paid" value={`−${money(o.shippingCostMinor)}`} />}
+            {o.netReceivedMinor != null && <Fact label="Actually received" value={money(o.netReceivedMinor)} />}
+            <Fact label="Cash in hand" value={<b>{money(o.netProceedsMinor)}</b>} />
+            <Fact label="Gain or loss" value={gain(totalGain)} />
+            <Fact label="Notes" value={o.notes} />
+          </Card>
+        ) : (
+          <Card title="Totals">
+            <Fact label="Items and parts" value={money(o.linesTotalMinor)} />
+            {o.shippingMinor !== 0 && <Fact label="Shipping" value={money(o.shippingMinor)} />}
+            {o.taxMinor !== 0 && <Fact label="Tax" value={money(o.taxMinor)} />}
+            {o.feesMinor !== 0 && <Fact label="Fees" value={money(o.feesMinor)} />}
+            {o.discountMinor !== 0 && <Fact label="Discount" value={`−${money(o.discountMinor)}`} />}
+            <Fact label="Total" value={<b>{money(o.totalMinor)}</b>} />
+            {foreign && (
+              <Fact
+                label={`Cost you in ${o.baseCurrency}`}
+                value={
+                  o.totalBaseMinor == null ? (
+                    <Text span c="red" size="sm">
+                      Not entered yet. Edit the order to add it.
+                    </Text>
+                  ) : (
+                    formatMoney(o.totalBaseMinor, o.baseCurrency)
+                  )
+                }
+              />
+            )}
+            <Fact label="Split extras" value={o.allocationMethod === 'by_price' ? 'By price' : 'Evenly across lines'} />
+            <Fact label="Notes" value={o.notes} />
+          </Card>
+        )}
         <Card
           title="Payments"
           action={

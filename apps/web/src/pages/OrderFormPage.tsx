@@ -2,6 +2,8 @@
 // pop-up) and parts; shipping, tax, fees and discount are split across them by core. The
 // total follows the lines until you type your own (the receipt's number wins). An order in
 // another currency asks what it cost you in your own currency (decided 2026-11-25).
+// Editing a sale (2.7) changes prices and fees only; its items stay as sold. Expense lines
+// (2.8) appear when spend tracking is on in Settings.
 
 import {
   ActionIcon,
@@ -38,8 +40,9 @@ interface LineState {
   /** Stable key for React; also the server id for existing lines. */
   key: string;
   id?: string;
-  kind: 'item' | 'parts';
+  kind: 'item' | 'parts' | 'expense';
   itemId: string | null;
+  expenseCategoryId: string | null;
   description: string;
   quantity: number;
   /** Line total (price for the whole line), minor units. */
@@ -48,6 +51,17 @@ interface LineState {
 
 let keySeq = 0;
 const newKey = () => `new-${++keySeq}`;
+
+/** An empty line of the given kind. */
+const blank = (kind: LineState['kind']): LineState => ({
+  key: newKey(),
+  kind,
+  itemId: null,
+  expenseCategoryId: null,
+  description: '',
+  quantity: 1,
+  totalMinor: null,
+});
 
 const STATUSES: OrderStatus[] = ['complete', 'open', 'partially_received', 'cancelled'];
 
@@ -86,6 +100,8 @@ export function OrderFormPage() {
   const [fees, setFees] = useState<number | null>(null);
   const [discount, setDiscount] = useState<number | null>(null);
   const [allocation, setAllocation] = useState<'even' | 'by_price'>('by_price');
+  const [postage, setPostage] = useState<number | null>(null);
+  const [netReceived, setNetReceived] = useState<number | null>(null);
   const [total, setTotal] = useState<number | null>(null);
   const [totalTouched, setTotalTouched] = useState(false);
   const [totalBase, setTotalBase] = useState<number | null>(null);
@@ -96,6 +112,8 @@ export function OrderFormPage() {
 
   const cur = currency ?? base;
   const foreign = cur !== base;
+  const isSale = existing.data?.direction === 'sale';
+  const spendOn = settings.data?.settings['spend_tracking.enabled'] ?? false;
 
   // Fill the form once: from the order when editing, or with ?item= when starting from an item.
   useEffect(() => {
@@ -108,14 +126,16 @@ export function OrderFormPage() {
       setOrderedOn(o.orderedOn);
       setStatus(o.status);
       setCurrency(o.currency);
+      const spend = settings.data.settings['spend_tracking.enabled'];
       setLines(
         o.lines
-          .filter((l) => l.kind !== 'expense')
+          .filter((l) => spend || l.kind !== 'expense')
           .map((l) => ({
             key: l.id,
             id: l.id,
-            kind: l.kind as 'item' | 'parts',
+            kind: l.kind,
             itemId: l.itemId,
+            expenseCategoryId: l.expenseCategoryId,
             description: l.description ?? '',
             quantity: l.quantity,
             totalMinor: l.lineTotalMinor,
@@ -125,6 +145,8 @@ export function OrderFormPage() {
       setTax(o.taxMinor || null);
       setFees(o.feesMinor || null);
       setDiscount(o.discountMinor || null);
+      setPostage(o.shippingCostMinor || null);
+      setNetReceived(o.netReceivedMinor);
       setAllocation(o.allocationMethod);
       setTotal(o.totalMinor);
       // Keep following the lines if the saved total already matched them.
@@ -134,13 +156,14 @@ export function OrderFormPage() {
     } else {
       setCurrency(base);
       const item = params.get('item');
-      setLines([{ key: newKey(), kind: 'item', itemId: item, description: '', quantity: 1, totalMinor: null }]);
+      setLines([{ ...blank('item'), itemId: item }]);
     }
     setLoaded(true);
   }, [loaded, settings.data, editing, existing.data, params, base]);
 
   const linesTotal = lines.reduce((a, l) => a + (l.totalMinor ?? 0), 0);
-  const calculated = linesTotal + (shipping ?? 0) + (tax ?? 0) + (fees ?? 0) - (discount ?? 0);
+  // A buyer pays lines + shipping + tax − discount; on a purchase you also pay any fees.
+  const calculated = linesTotal + (shipping ?? 0) + (tax ?? 0) + (isSale ? 0 : (fees ?? 0)) - (discount ?? 0);
   const shownTotal = totalTouched ? total : calculated;
 
   const usedItems = new Set(lines.map((l) => l.itemId).filter(Boolean));
@@ -168,12 +191,15 @@ export function OrderFormPage() {
     lines.forEach((l) => {
       if (l.kind === 'item' && !l.itemId) errs[`line-${l.key}`] = 'Pick an item, or remove this line';
       if (l.kind === 'parts' && !l.description.trim()) errs[`line-${l.key}`] = 'Say what the parts were';
+      if (l.kind === 'expense' && !l.description.trim() && !l.expenseCategoryId)
+        errs[`line-${l.key}`] = 'Pick a category or say what it was';
     });
     if (shownTotal == null) errs.total = 'Enter the total';
     setErrors(errs);
     if (Object.keys(errs).length) return;
+    // With spend tracking off, expense lines aren't shown, so send them back unchanged.
     const keptExpenses = (existing.data?.lines ?? [])
-      .filter((l) => l.kind === 'expense')
+      .filter((l) => !spendOn && l.kind === 'expense')
       .map((l) => ({
         id: l.id,
         kind: l.kind,
@@ -197,13 +223,15 @@ export function OrderFormPage() {
       subtotalMinor: linesTotal + keptExpenses.reduce((a, l) => a + l.lineTotalMinor, 0),
       totalMinor: shownTotal ?? 0,
       ...(foreign ? { totalBaseMinor: totalBase } : {}),
+      ...(isSale ? { shippingCostMinor: postage ?? 0, netReceivedMinor: netReceived } : {}),
       notes: notes.trim() || null,
       lines: [
         ...lines.map((l) => ({
           ...(l.id ? { id: l.id } : {}),
           kind: l.kind,
           itemId: l.kind === 'item' ? l.itemId : null,
-          description: l.kind === 'parts' ? l.description.trim() : null,
+          expenseCategoryId: l.kind === 'expense' ? l.expenseCategoryId : null,
+          description: l.kind === 'item' ? null : l.description.trim() || null,
           quantity: l.quantity,
           unitPriceMinor: Math.round((l.totalMinor ?? 0) / Math.max(1, l.quantity)),
           lineTotalMinor: l.totalMinor ?? 0,
@@ -222,7 +250,7 @@ export function OrderFormPage() {
       queryClient.setQueryData([collectionId, 'order', saved.id], saved);
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'orders'] });
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'item'] });
-      notifications.show({ message: editing ? 'Order saved' : 'Order added' });
+      notifications.show({ message: isSale ? 'Sale saved' : editing ? 'Order saved' : 'Order added' });
       navigate(editing ? '..' : `../${saved.id}`, { relative: 'path' });
     } catch (err) {
       if (err instanceof ApiError) {
@@ -249,17 +277,17 @@ export function OrderFormPage() {
   return (
     <Stack maw={900}>
       <Anchor component={Link} to=".." relative="path" size="sm">
-        ← {editing ? 'Back to the order' : 'Orders'}
+        ← {isSale ? 'Back to the sale' : editing ? 'Back to the order' : 'Orders'}
       </Anchor>
-      <Title order={2}>{editing ? 'Edit order' : 'New order'}</Title>
+      <Title order={2}>{isSale ? 'Edit sale' : editing ? 'Edit order' : 'New order'}</Title>
 
       <Paper withBorder p="md" radius="md">
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
           <ReferenceSelect
             collectionId={collectionId}
             kind="retailer"
-            label="Bought from"
-            placeholder="Store, website, show vendor…"
+            label={isSale ? 'Sold to / through' : 'Bought from'}
+            placeholder={isSale ? 'eBay, a show, a club member…' : 'Store, website, show vendor…'}
             value={retailerId}
             onChange={setRetailerId}
           />
@@ -271,13 +299,15 @@ export function OrderFormPage() {
             error={errors.orderedOn}
             onChange={(e) => setOrderedOn(e.currentTarget.value)}
           />
-          <Select
-            label="Status"
-            data={STATUSES.map((s) => ({ value: s, label: ORDER_STATUS_LABELS[s] }))}
-            value={status}
-            allowDeselect={false}
-            onChange={(v) => setStatus((v ?? 'complete') as OrderStatus)}
-          />
+          {!isSale && (
+            <Select
+              label="Status"
+              data={STATUSES.map((s) => ({ value: s, label: ORDER_STATUS_LABELS[s] }))}
+              value={status}
+              allowDeselect={false}
+              onChange={(v) => setStatus((v ?? 'complete') as OrderStatus)}
+            />
+          )}
           <Select
             label="Currency"
             description={foreign ? undefined : 'Change only if you paid in another currency (e.g. cash abroad).'}
@@ -292,12 +322,34 @@ export function OrderFormPage() {
 
       <Paper withBorder p="md" radius="md">
         <Title order={5} mb="sm">
-          What you bought
+          {isSale ? 'What you sold' : 'What you bought'}
         </Title>
         <Stack gap="xs">
           {lines.map((l) => (
             <Group key={l.key} align="flex-start" wrap="nowrap" gap="xs">
-              {l.kind === 'item' ? (
+              {l.kind === 'item' && isSale ? (
+                <Text size="sm" style={{ flex: 1 }} pt={6}>
+                  {itemOptions.find((o) => o.value === l.itemId)?.label ?? 'Item'}
+                </Text>
+              ) : l.kind === 'expense' ? (
+                <Group gap="xs" style={{ flex: 1 }} wrap="nowrap" align="flex-start">
+                  <ReferenceSelect
+                    collectionId={collectionId}
+                    kind="expense_category"
+                    placeholder="Category"
+                    value={l.expenseCategoryId}
+                    onChange={(v) => setLine(l.key, { expenseCategoryId: v })}
+                    w={{ base: 120, sm: 180 }}
+                  />
+                  <TextInput
+                    placeholder="What, e.g. 2 gal. earth paint"
+                    value={l.description}
+                    onChange={(e) => setLine(l.key, { description: e.currentTarget.value })}
+                    error={errors[`line-${l.key}`]}
+                    style={{ flex: 1 }}
+                  />
+                </Group>
+              ) : l.kind === 'item' ? (
                 <Select
                   placeholder="Pick an item…"
                   searchable
@@ -336,28 +388,30 @@ export function OrderFormPage() {
                 value={asMoney(l.totalMinor)}
                 onChange={(m) => setLine(l.key, { totalMinor: money(m) })}
               />
-              <ActionIcon
-                variant="subtle"
-                color="gray"
-                mt={6}
-                aria-label="Remove line"
-                onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}
-              >
-                <IconTrash size={16} />
-              </ActionIcon>
+              {!(isSale && l.kind === 'item') && (
+                <ActionIcon
+                  variant="subtle"
+                  color="gray"
+                  mt={6}
+                  aria-label="Remove line"
+                  onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}
+                >
+                  <IconTrash size={16} />
+                </ActionIcon>
+              )}
             </Group>
           ))}
-          <Group gap="xs">
+          {isSale && (
+            <Text size="xs" c="dimmed">
+              To sell more items, use Sell on them. To undo a sale, delete it from its page.
+            </Text>
+          )}
+          <Group gap="xs" display={isSale ? 'none' : undefined}>
             <Button
               size="xs"
               variant="light"
               leftSection={<IconPlus size={14} />}
-              onClick={() =>
-                setLines((ls) => [
-                  ...ls,
-                  { key: newKey(), kind: 'item', itemId: null, description: '', quantity: 1, totalMinor: null },
-                ])
-              }
+              onClick={() => setLines((ls) => [...ls, blank('item')])}
             >
               Existing item
             </Button>
@@ -373,17 +427,22 @@ export function OrderFormPage() {
               size="xs"
               variant="subtle"
               leftSection={<IconPlus size={14} />}
-              onClick={() =>
-                setLines((ls) => [
-                  ...ls,
-                  { key: newKey(), kind: 'parts', itemId: null, description: '', quantity: 1, totalMinor: null },
-                ])
-              }
+              onClick={() => setLines((ls) => [...ls, blank('parts')])}
             >
               Parts
             </Button>
+            {spendOn && (
+              <Button
+                size="xs"
+                variant="subtle"
+                leftSection={<IconPlus size={14} />}
+                onClick={() => setLines((ls) => [...ls, blank('expense')])}
+              >
+                Expense
+              </Button>
+            )}
           </Group>
-          {editing && existing.data?.lines.some((l) => l.kind === 'expense') && (
+          {!spendOn && editing && existing.data?.lines.some((l) => l.kind === 'expense') && (
             <Text size="xs" c="dimmed">
               This order also has expense lines; they are kept as they are.
             </Text>
@@ -397,12 +456,17 @@ export function OrderFormPage() {
         </Title>
         <SimpleGrid cols={{ base: 2, sm: 4 }}>
           <MoneyInput
-            label="Shipping"
+            label={isSale ? 'Shipping charged' : 'Shipping'}
             currency={cur}
             value={asMoney(shipping)}
             onChange={(m) => setShipping(money(m))}
           />
-          <MoneyInput label="Tax" currency={cur} value={asMoney(tax)} onChange={(m) => setTax(money(m))} />
+          <MoneyInput
+            label={isSale ? 'Tax collected' : 'Tax'}
+            currency={cur}
+            value={asMoney(tax)}
+            onChange={(m) => setTax(money(m))}
+          />
           <MoneyInput label="Fees" currency={cur} value={asMoney(fees)} onChange={(m) => setFees(money(m))} />
           <MoneyInput
             label="Discount"
@@ -410,6 +474,23 @@ export function OrderFormPage() {
             value={asMoney(discount)}
             onChange={(m) => setDiscount(money(m))}
           />
+          {isSale && (
+            <>
+              <MoneyInput
+                label="Postage you paid"
+                currency={cur}
+                value={asMoney(postage)}
+                onChange={(m) => setPostage(money(m))}
+              />
+              <MoneyInput
+                label="Actually received"
+                description="If you know it"
+                currency={cur}
+                value={asMoney(netReceived)}
+                onChange={(m) => setNetReceived(money(m))}
+              />
+            </>
+          )}
         </SimpleGrid>
         <SimpleGrid cols={{ base: 1, sm: 2 }} mt="sm">
           <Select
@@ -424,7 +505,7 @@ export function OrderFormPage() {
           />
           <div>
             <MoneyInput
-              label="Total"
+              label={isSale ? 'Buyer paid' : 'Total'}
               description={totalTouched ? 'As on the receipt' : 'Follows the lines until you type your own'}
               currency={cur}
               value={asMoney(shownTotal)}
@@ -475,7 +556,7 @@ export function OrderFormPage() {
           Cancel
         </Button>
         <Button loading={busy} onClick={save}>
-          {editing ? 'Save order' : 'Add order'}
+          {isSale ? 'Save sale' : editing ? 'Save order' : 'Add order'}
         </Button>
       </Group>
 
@@ -489,7 +570,7 @@ export function OrderFormPage() {
           setLines((ls) => [
             // A blank item line (the starting one) is filled instead of adding another.
             ...ls.filter((l) => !(l.kind === 'item' && !l.itemId && l.totalMinor == null)),
-            { key: quickAddFor ?? newKey(), kind: 'item', itemId, description: '', quantity: 1, totalMinor: null },
+            { ...blank('item'), key: quickAddFor ?? newKey(), itemId },
           ]);
           setQuickAddFor(null);
         }}

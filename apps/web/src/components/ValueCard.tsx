@@ -1,0 +1,292 @@
+// The item page's Value card (roadmap 2.6, decided 2026-11-25): the latest value of each
+// kind with its date and source, "Add value", and the older values as history.
+
+import { Anchor, Button, Collapse, Group, Modal, Select, Stack, Text, Textarea, TextInput } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
+import { IconPlus, IconX } from '@tabler/icons-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { ApiError, api, inCollection } from '../lib/api.ts';
+import { fuzzyDateLabel } from '../lib/items.ts';
+import { formatMoney } from '../lib/money.ts';
+import { Card } from './Facts.tsx';
+import { type Money, MoneyInput } from './inputs.tsx';
+
+export type ValuationKind = 'replacement' | 'actual_cash' | 'market' | 'appraisal';
+export type ValuationSource = 'manual' | 'msrp' | 'retailer_price' | 'sold_listing' | 'appraisal';
+
+export interface Valuation {
+  id: string;
+  version: number;
+  kind: ValuationKind;
+  amountMinor: number;
+  currency: string;
+  asOfOn: string;
+  source: ValuationSource;
+  sourceUrl: string | null;
+  note: string | null;
+}
+
+export const VALUATION_KIND_LABELS: Record<ValuationKind, string> = {
+  replacement: 'Replacement',
+  actual_cash: 'Actual cash',
+  market: 'Market',
+  appraisal: 'Appraisal',
+};
+
+const KIND_HELP: Record<ValuationKind, string> = {
+  replacement: 'What it would cost to buy the same thing again today.',
+  actual_cash: 'Replacement value minus wear (what many insurers pay out).',
+  market: 'What it would sell for today.',
+  appraisal: 'A professional appraisal.',
+};
+
+export const SOURCE_LABELS: Record<ValuationSource, string> = {
+  manual: 'My estimate',
+  msrp: 'MSRP / list price',
+  retailer_price: 'Retailer price',
+  sold_listing: 'Sold listing',
+  appraisal: 'Appraisal',
+};
+
+const KINDS: ValuationKind[] = ['replacement', 'actual_cash', 'market', 'appraisal'];
+
+export function ValueCard({
+  collectionId,
+  itemId,
+  baseCurrency,
+  canEdit,
+}: {
+  collectionId: string;
+  itemId: string;
+  baseCurrency: string;
+  canEdit: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const key = [collectionId, 'item', itemId, 'valuations'];
+  const list = useQuery({
+    queryKey: key,
+    queryFn: async () =>
+      (await api<{ valuations: Valuation[] }>(inCollection(collectionId, `/items/${itemId}/valuations`))).valuations,
+  });
+  const [adding, setAdding] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const rows = list.data ?? [];
+  // Newest first from the server, so the first of each kind is the current one.
+  const current = KINDS.map((k) => rows.find((r) => r.kind === k)).filter((r): r is Valuation => !!r);
+  const older = rows.filter((r) => !current.includes(r));
+
+  const remove = async (v: Valuation) => {
+    try {
+      await api(inCollection(collectionId, `/valuations/${v.id}`), { method: 'DELETE' });
+      await queryClient.invalidateQueries({ queryKey: key });
+    } catch (err) {
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not remove it.' });
+    }
+  };
+
+  const row = (v: Valuation, dim: boolean) => (
+    <Group key={v.id} gap="xs" wrap="nowrap" justify="space-between" align="flex-start">
+      <Text size="sm" c={dim ? 'dimmed' : undefined} style={{ minWidth: 0 }}>
+        <Text span fw={dim ? 400 : 500} size="sm" w={90} display="inline-block">
+          {VALUATION_KIND_LABELS[v.kind]}
+        </Text>{' '}
+        <b>{formatMoney(v.amountMinor, v.currency)}</b>{' '}
+        <Text span c="dimmed" size="xs">
+          {fuzzyDateLabel(v.asOfOn, 'day')} · {SOURCE_LABELS[v.source]}
+          {v.sourceUrl && (
+            <>
+              {' · '}
+              <Anchor href={v.sourceUrl} target="_blank" rel="noopener noreferrer" size="xs">
+                link
+              </Anchor>
+            </>
+          )}
+          {v.note && ` · ${v.note}`}
+        </Text>
+      </Text>
+      {canEdit && (
+        <Button
+          size="compact-xs"
+          variant="subtle"
+          color="gray"
+          aria-label="Remove this value"
+          onClick={() => remove(v)}
+        >
+          <IconX size={14} />
+        </Button>
+      )}
+    </Group>
+  );
+
+  return (
+    <Card
+      title="Value"
+      action={
+        canEdit && (
+          <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setAdding(true)}>
+            Add value
+          </Button>
+        )
+      }
+    >
+      {current.length === 0 ? (
+        <Text size="sm" c="dimmed">
+          No values yet. Add a replacement value for insurance, or a market value to see what it's worth.
+        </Text>
+      ) : (
+        current.map((v) => row(v, false))
+      )}
+      {older.length > 0 && (
+        <>
+          <Anchor component="button" type="button" size="xs" mt={4} onClick={() => setShowHistory((x) => !x)}>
+            {showHistory ? 'Hide' : 'Show'} older values ({older.length})
+          </Anchor>
+          <Collapse expanded={showHistory}>
+            <Stack gap={2}>{older.map((v) => row(v, true))}</Stack>
+          </Collapse>
+        </>
+      )}
+      <AddValueModal
+        opened={adding}
+        collectionId={collectionId}
+        itemId={itemId}
+        baseCurrency={baseCurrency}
+        onClose={() => setAdding(false)}
+        onSaved={async () => {
+          setAdding(false);
+          await queryClient.invalidateQueries({ queryKey: key });
+        }}
+      />
+    </Card>
+  );
+}
+
+function AddValueModal({
+  opened,
+  collectionId,
+  itemId,
+  baseCurrency,
+  onClose,
+  onSaved,
+}: {
+  opened: boolean;
+  collectionId: string;
+  itemId: string;
+  baseCurrency: string;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const today = new Date().toISOString().slice(0, 10);
+  const [kind, setKind] = useState<ValuationKind>('replacement');
+  const [amount, setAmount] = useState<Money | null>(null);
+  const [asOfOn, setAsOfOn] = useState(today);
+  const [source, setSource] = useState<ValuationSource>('retailer_price');
+  const [url, setUrl] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const reset = () => {
+    setAmount(null);
+    setAsOfOn(today);
+    setUrl('');
+    setNote('');
+    setError(null);
+  };
+
+  const save = async () => {
+    if (!amount) {
+      setError('Enter the amount');
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(asOfOn)) {
+      setError('Date as 2026-11-25');
+      return;
+    }
+    if (url.trim() && !/^https?:\/\//i.test(url.trim())) {
+      setError('The link should start with https://');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await api(inCollection(collectionId, `/items/${itemId}/valuations`), {
+        method: 'POST',
+        body: {
+          kind,
+          amountMinor: amount.amountMinor,
+          currency: baseCurrency,
+          asOfOn,
+          source,
+          sourceUrl: url.trim() || null,
+          note: note.trim() || null,
+        },
+      });
+      reset();
+      onSaved();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not save it.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      opened={opened}
+      onClose={() => {
+        reset();
+        onClose();
+      }}
+      title="Add a value"
+    >
+      <Stack>
+        <Select
+          label="Kind"
+          description={KIND_HELP[kind]}
+          data={KINDS.map((k) => ({ value: k, label: VALUATION_KIND_LABELS[k] }))}
+          value={kind}
+          allowDeselect={false}
+          onChange={(v) => setKind((v ?? 'replacement') as ValuationKind)}
+        />
+        <Group grow align="flex-start">
+          <MoneyInput label="Amount" currency={baseCurrency} value={amount} onChange={setAmount} />
+          <TextInput
+            label="As of"
+            placeholder="2026-11-25"
+            value={asOfOn}
+            onChange={(e) => setAsOfOn(e.currentTarget.value)}
+          />
+        </Group>
+        <Select
+          label="Where it came from"
+          data={(Object.keys(SOURCE_LABELS) as ValuationSource[]).map((s) => ({ value: s, label: SOURCE_LABELS[s] }))}
+          value={source}
+          allowDeselect={false}
+          onChange={(v) => setSource((v ?? 'manual') as ValuationSource)}
+        />
+        <TextInput
+          label="Link"
+          placeholder="https://… (the listing or price page)"
+          value={url}
+          onChange={(e) => setUrl(e.currentTarget.value)}
+        />
+        <Textarea label="Note" autosize minRows={1} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
+        {error && (
+          <Text c="red" size="sm">
+            {error}
+          </Text>
+        )}
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button loading={busy} onClick={save}>
+            Add value
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}

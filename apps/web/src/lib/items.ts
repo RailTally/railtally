@@ -182,3 +182,14 @@ export function fuzzyDateLabel(on: string | null, precision: string | null): str
     return d.toLocaleDateString(undefined, { year: 'numeric', month: 'long', timeZone: 'UTC' });
   return d.toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
 }
+
+export interface ItemSale {
+  orderId: string;
+  orderedOn: string;
+  buyerName: string | null;
+  currency: string;
+  priceMinor: number;
+  proceedsMinor: number;
+  gainMinor: number | null;
+  baseCurrency: string;
+}

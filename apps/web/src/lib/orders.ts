@@ -38,6 +38,7 @@ export interface OrderSummary extends OrderRow {
   otherLineCount: number;
   balanceDueMinor: number;
   totalBaseMinor: number | null;
+  netProceedsMinor: number | null;
 }
 
 export interface OrderLine {
@@ -57,6 +58,8 @@ export interface OrderLine {
   allocDiscountMinor: number;
   costMinor: number;
   costBaseMinor: number | null;
+  proceedsMinor: number | null;
+  gainMinor: number | null;
 }
 
 export interface Payment {

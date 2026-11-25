@@ -28,6 +28,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { fileUrl } from '../components/Attachments.tsx';
 import { ReceiveModal } from '../components/ReceiveModal.tsx';
+import { SellModal } from '../components/SellModal.tsx';
 import { useCollections } from '../lib/auth.ts';
 import { fuzzyDateLabel, PRIORITY_LABELS } from '../lib/items.ts';
 import {
@@ -39,7 +40,7 @@ import {
   STATUS_VIEWS,
 } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
-import { type Category, type ItemSummary, useItemSummaries, useReferenceList } from '../lib/queries.ts';
+import { type Category, type ItemSummary, useItemSummaries, useReferenceList, useSettings } from '../lib/queries.ts';
 
 const PAGE_SIZE = 50;
 
@@ -106,6 +107,10 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
   const columns = columnsFor(viewKey);
   const role = useCollections(true).data?.find((c) => c.id === collectionId)?.role;
   const canReceive = viewKey === 'preordered' && role !== 'viewer';
+  const canSell = viewKey === 'owned' && role !== 'viewer';
+  const canSelect = canReceive || canSell;
+  const [selling, setSelling] = useState(false);
+  const settings = useSettings(collectionId);
   // biome-ignore lint/correctness/useExhaustiveDependencies: clear selection and sort when the tab changes
   useEffect(() => {
     setSelected(new Set());
@@ -248,9 +253,13 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
         />
       </Group>
 
-      {canReceive && selected.size > 0 && (
+      {canSelect && selected.size > 0 && (
         <Group gap="xs">
-          <Button onClick={() => setReceiving(true)}>Mark arrived ({selected.size})</Button>
+          {canReceive ? (
+            <Button onClick={() => setReceiving(true)}>Mark arrived ({selected.size})</Button>
+          ) : (
+            <Button onClick={() => setSelling(true)}>Sell ({selected.size})</Button>
+          )}
           <Button variant="subtle" color="gray" onClick={() => setSelected(new Set())}>
             Clear selection
           </Button>
@@ -271,7 +280,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
           <Table miw={880} striped={false} stickyHeader>
             <Table.Thead>
               <Table.Tr>
-                {canReceive && (
+                {canSelect && (
                   <Table.Th w={36}>
                     <Checkbox
                       aria-label="Select all on this page"
@@ -318,7 +327,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
                   onClick={() => navigate(`/c/${collectionId}/items/${i.id}`)}
                   style={{ cursor: 'pointer' }}
                 >
-                  {canReceive && (
+                  {canSelect && (
                     <Table.Td onClick={(e) => e.stopPropagation()}>
                       <Checkbox
                         aria-label="Select"
@@ -384,6 +393,13 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
         </ScrollArea>
       )}
 
+      <SellModal
+        opened={selling}
+        collectionId={collectionId}
+        currency={settings.data?.collection.baseCurrency ?? 'USD'}
+        items={(items.data ?? []).filter((i) => selected.has(i.id))}
+        onClose={() => setSelling(false)}
+      />
       <ReceiveModal
         opened={receiving}
         collectionId={collectionId}
