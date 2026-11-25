@@ -119,6 +119,10 @@ const NAMED: [RegExp, string][] = [
   [/^(CS Class|CZ Class|ČSD|ČSSR)/, 'CZ'],
   [/^(Vossloh|MaK |Voith|Gmeinder|Jung |Deutz )/, 'DE'],
   [/^CAF /, 'ES'],
+  [/^(TU\d|ChME\d|ChS\d|VL\d{2})/, 'RU'],
+  [/^(SöStB|NStB|ÖNWB|ÖLEG|KEB |BWB |KFJB|ÖSWB|EPJ )/, 'AT'],
+  [/^LG /, 'LT'],
+  [/^Beira Railway/, 'MZ'],
   [
     /^(BR |British Rail|LMS|LNER|GWR|LB&SCR|LSWR|SECR|SE&CR|L&YR|LNWR|LMS|Midland Railway|GNR |GER |NER |GCR |Caledonian|North British Railway|Highland Railway|GNSR|G&SWR|Furness|Taff Vale|Barry Railway|Cambrian|Metropolitan Railway|London Underground|LT&SR|North Staffordshire|Rhymney|Hull and Barnsley|Ffestiniog|Welsh Highland|Talyllyn|Vale of Rheidol|Southern Railway \(UK\)|SR )/,
     'GB',
@@ -305,6 +309,17 @@ const SPELLING: [RegExp, string][] = [
   [/Spokane, Porland/g, 'Spokane, Portland'],
 ];
 
+/**
+ * "South Australian Railways T class locomotives" -> "South Australian Railways T class": a class
+ * name with a plural tacked on. Only when the name says "class" or has a model code (DHL100);
+ * other "... locomotives" names are groupings and are left out by reject().
+ */
+function cleanName(name: string): string {
+  const trimmed = name.replace(/\s+(steam |diesel |electric )?locomotives$/i, '');
+  if (trimmed === name) return name;
+  return /\bclass\b/i.test(trimmed) || /\b[A-Z]{1,4}\d{2,}\b/.test(trimmed) ? trimmed : name;
+}
+
 /** Latin script (accents fine), digits, punctuation and symbols only. */
 const ENGLISH_NAME = /^[\p{Script=Latin}\p{N}\p{P}\p{S}\p{Zs}]+$/u;
 
@@ -341,6 +356,8 @@ function reject(c: Candidate): string | null {
   const na = regionOf(c.country) === 'north_america';
   if (!ENGLISH_NAME.test(c.name)) return 'name not in English';
   if (!c.country) return 'no country';
+  // "190 steam locomotive": no railway or maker in the name, unclear in a dropdown.
+  if (/^\d[\w.]*\s+(steam |diesel |electric )?locomotive$/i.test(c.name)) return 'unclear name';
   if (FAMILIES.has(c.name)) return 'series or family';
   if (/\bNo\.\s*\d/.test(c.name)) return 'single engine';
   // A slash is a pair only in North American builder names ("EMC EA/EB"); elsewhere it is often
@@ -349,6 +366,8 @@ function reject(c: Candidate): string | null {
     return 'combined entry';
   // "U-1-a and U-1-b", "EP-1, EF-1, EF-2…": several classes in one entry.
   if (/[A-Z]{1,3}-?\d[\w-]*(,\s+[A-Z]|\s+and\s+[A-Z]{1,3}-?\d)/.test(c.name)) return 'combined entry';
+  // "Bristol and Exeter Railway 0-4-0T locomotives" is a grouping; real classes named that way
+  // ("SAR T class locomotives") had the plural trimmed in cleanName().
   if (/-based\b|\bline$|\blocomotives$/i.test(c.name)) return 'family or description';
   // "FNM 61 and 62": two engines, not a class.
   if (/\d+\s+and\s+\d+$/.test(c.name)) return 'single engine';
@@ -403,6 +422,13 @@ function countryOf(name: string, ops: string[], own: string[]): string | null {
     for (const c of list) counts.set(c, (counts.get(c) ?? 0) + 1);
     return [...counts].sort((a, z) => z[1] - a[1] || a[0].localeCompare(z[0]))[0]?.[0] ?? null;
   };
+  // A North American builder's model that ran in North America at all is North American, even
+  // when more of its recorded operators were abroad (ALCO RS-3 went to Brazil and Mexico too).
+  if (NA_LINE.test(name)) {
+    const homes = [...ops, ...own].filter((c) => regionOf(c) === 'north_america');
+    // Canadian builders' lines (MLW, GMD, CLC) are Canadian; the others count as US on a tie.
+    if (homes.length) return /^(MLW|GMD|CLC)\b/.test(name) ? 'CA' : homes.includes('US') ? 'US' : top(homes);
+  }
   const found = top(ops) ?? top(own);
   if (found) return found;
   if (NA_LINE.test(name) && !NA_EXPORT.test(name)) return /^(MLW|GMD|CLC)\b/.test(name) ? 'CA' : 'US';
@@ -439,9 +465,8 @@ async function main() {
 
   const candidates: Candidate[] = (await sparql(MODELS)).map((b) => {
     const m = qid(b.m?.value ?? '');
-    const name = SPELLING.reduce(
-      (n, [re, fix]) => n.replace(re, fix),
-      (b.label?.value ?? '').trim().replace(/\s+/g, ' '),
+    const name = cleanName(
+      SPELLING.reduce((n, [re, fix]) => n.replace(re, fix), (b.label?.value ?? '').trim().replace(/\s+/g, ' ')),
     );
     return {
       qid: m,
@@ -516,7 +541,7 @@ async function main() {
       .join(', ')}`,
   );
   for (const [why, names] of Object.entries(left).sort((a, z) => z[1].length - a[1].length)) {
-    console.log(`Left out, ${why}: ${names.length}${dryRun ? `\n  ${names.slice(0, 30).join(' | ')}` : ''}`);
+    console.log(`Left out, ${why}: ${names.length}${dryRun ? `\n  ${names.slice(0, 120).join(' | ')}` : ''}`);
   }
   if (dryRun) return;
   writeFileSync(FILE, toCsv(HEADER, [...curated, ...rows]));

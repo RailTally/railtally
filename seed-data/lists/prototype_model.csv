@@ -1,5 +1,4 @@
 global_key,name,aliases,builder,wheel_arrangement,first_built,country,notes
-prototype_model:wd-q11421557,1 steam locomotive,,W. G. Bagnall Ltd.,,,JP,Wikidata Q11421557
 prototype_model:wd-q55412554,2ES5S,,Novocherkassk Electric Locomotive Plant,,,RU,Wikidata Q55412554
 prototype_model:wd-q111295312,2ES8/3ES8,,Ural Locomotives,Bo′Bo′+Bo′Bo′,2023,RU,Wikidata Q111295312
 prototype_model:wd-q1244370,2ES10,,Ural Locomotives,Bo′Bo′+Bo′Bo′,,RU,Wikidata Q1244370
@@ -10,10 +9,6 @@ prototype_model:wd-q116687036,3TE28,,Bryansk Machine-Building Plant,,2022,RU,Wik
 prototype_model:wd-q4031576,4E1,,,,,GE,Wikidata Q4031576
 prototype_model:wd-q4031562,4E10,,,,,GE,Wikidata Q4031562
 prototype_model:wd-q16548802,5AT Advanced Technology Steam Locomotive,,,4-6-0,,GB,Wikidata Q16548802
-prototype_model:wd-q11421507,110 steam locomotive,,Yorkshire Engine Company,2-4-0,1872,JP,Wikidata Q11421507
-prototype_model:wd-q21505856,127 locomotive,,Škoda,Bo+Bo+Bo,1984,CZ,Wikidata Q21505856
-prototype_model:wd-q112846403,130T steam locomotive,,"Nasmyth, Wilson and Company",2-6-0T,,ES,Wikidata Q112846403
-prototype_model:wd-q11421554,190 steam locomotive,,Dübs and Company,2-4-0,1872,JP,Wikidata Q11421554
 prototype_model:wd-q1365277,AB Ge 4/4,,Stadler,Bo′Bo′,1994,CH,Wikidata Q1365277
 prototype_model:wd-q11421782,AB10,,,,,JP,Wikidata Q11421782
 prototype_model:wd-q1973135,ABB ALP-44,,ABB Group,B-B,,US,Wikidata Q1973135
@@ -23,14 +18,14 @@ prototype_model:wd-q1422450,"Albertsbahn – Elbe, Windberg, Steiger, Freiberg, 
 prototype_model:wd-q76337246,Albertsbahn “Glückauf” to “Neue Hoffnung”,,Sächsische Maschinenfabrik,0-6-0,,DE,Wikidata Q76337246
 prototype_model:wd-q4652260,ALCO 300,300,ALCO,B-B,,US,Wikidata Q4652260
 prototype_model:wd-q4652303,ALCO boxcab,,,,,US,Wikidata Q4652303
-prototype_model:wd-q4652264,ALCO Century 415,Century 415,ALCO,Bo-Bo,,AU,Wikidata Q4652264
-prototype_model:wd-q432663,ALCO Century 420,Century 420,ALCO,B-B,,MX,Wikidata Q432663
-prototype_model:wd-q432664,ALCO Century 424,Century 424,ALCO / MLW,B-B,,CA,Wikidata Q432664
+prototype_model:wd-q4652264,ALCO Century 415,Century 415,ALCO,B-B,,US,Wikidata Q4652264
+prototype_model:wd-q432663,ALCO Century 420,Century 420,ALCO,B-B,,US,Wikidata Q432663
+prototype_model:wd-q432664,ALCO Century 424,Century 424,ALCO / MLW,B-B,,US,Wikidata Q432664
 prototype_model:wd-q432665,ALCO Century 425,Century 425,ALCO,B-B,,US,Wikidata Q432665
 prototype_model:wd-q4652263,ALCO Century 430,Century 430,ALCO,B-B,,US,Wikidata Q4652263
 prototype_model:wd-q4652262,ALCO Century 624,Century 624,ALCO,C-C,,US,Wikidata Q4652262
-prototype_model:wd-q4652267,ALCO Century 628,Century 628,ALCO / A. E. Goodwin,Co-Co,,AU,Wikidata Q4652267
-prototype_model:wd-q4652266,ALCO Century 630,Century 630,ALCO / MLW,C-C,,CA,Wikidata Q4652266
+prototype_model:wd-q4652267,ALCO Century 628,Century 628,ALCO / A. E. Goodwin,C-C,,US,Wikidata Q4652267
+prototype_model:wd-q4652266,ALCO Century 630,Century 630,ALCO / MLW,C-C,,US,Wikidata Q4652266
 prototype_model:wd-q4652270,ALCO Century 636,Century 636,ALCO / A. E. Goodwin,C-C,,US,Wikidata Q4652270
 prototype_model:wd-q432666,ALCO Century 855,Century 855,ALCO,,1964,US,Wikidata Q432666
 prototype_model:wd-q294367,ALCO DH643,DH643,ALCO,C-C,,US,Wikidata Q294367
@@ -41,17 +36,17 @@ prototype_model:wd-q4652278,ALCO DL531,DL531,A. E. Goodwin,Co-Co,,AU,Wikidata Q4
 prototype_model:wd-q4652279,ALCO DL560C,DL560C,ALCO / Banaras Locomotive Works,Co-Co,,IN,Wikidata Q4652279
 prototype_model:wd-q4652285,ALCO FA,,ALCO,B-B,,US,Wikidata Q4652285
 prototype_model:wd-q2819238,ALCO MRS-1,MRS-1,ALCO,C-C,,US,Wikidata Q2819238
-prototype_model:wd-q294370,ALCO PA,,ALCO,(A1A)(A1A),,BR,Wikidata Q294370
-prototype_model:wd-q432673,ALCO RS-1,RS-1,ALCO,Bo′Bo′,1941,BR,Wikidata Q432673
-prototype_model:wd-q4652282,ALCO RS-2,RS-2,ALCO / MLW,B-B,,CA,Wikidata Q4652282
-prototype_model:wd-q2066268,ALCO RS-3,RS-3,ALCO / MLW,Bo′Bo′,1950,BR,Wikidata Q2066268
+prototype_model:wd-q294370,ALCO PA,,ALCO,A1A-A1A,,US,Wikidata Q294370
+prototype_model:wd-q432673,ALCO RS-1,RS-1,ALCO,B-B,1941,US,Wikidata Q432673
+prototype_model:wd-q4652282,ALCO RS-2,RS-2,ALCO / MLW,B-B,,US,Wikidata Q4652282
+prototype_model:wd-q2066268,ALCO RS-3,RS-3,ALCO / MLW,B-B,1950,US,Wikidata Q2066268
 prototype_model:wd-q9555705,ALCO RS-8,RS-8,ALCO,Bo′Bo′,,BR,Wikidata Q9555705
-prototype_model:wd-q4652288,ALCO RS-11,RS-11,ALCO,B-B,,MX,Wikidata Q4652288
+prototype_model:wd-q4652288,ALCO RS-11,RS-11,ALCO,B-B,,US,Wikidata Q4652288
 prototype_model:wd-q4652286,ALCO RS-27,RS-27,ALCO,B-B,,US,Wikidata Q4652286
 prototype_model:wd-q4652284,ALCO RS-32,RS-32,ALCO,B-B,,US,Wikidata Q4652284
 prototype_model:wd-q4652287,ALCO RS-36,RS-36,ALCO,B-B,,US,Wikidata Q4652287
 prototype_model:wd-q499473,ALCO RSC-1,RSC-1,ALCO,(A1A)(A1A),1946,BR,Wikidata Q499473
-prototype_model:wd-q4032929,ALCO RSC-2,RSC-2,ALCO,(A1A)(A1A),1946,DZ,Wikidata Q4032929
+prototype_model:wd-q4032929,ALCO RSC-2,RSC-2,ALCO,A1A-A1A,1946,US,Wikidata Q4032929
 prototype_model:wd-q4652293,ALCO RSC-3,RSC-3,ALCO,A1A-A1A,,US,Wikidata Q4652293
 prototype_model:wd-q1945885,ALCO RSD-1,RSD-1,ALCO,C-C,1942,US,Wikidata Q1945885
 prototype_model:wd-q4652291,ALCO RSD-4,RSD-4,ALCO,C-C,,US,Wikidata Q4652291
@@ -67,10 +62,10 @@ prototype_model:wd-q4652297-s-2,ALCO S-2,S-2,ALCO,B-B,,US,Wikidata Q4652297
 prototype_model:wd-q4652300-s-3,ALCO S-3,S-3,ALCO,B-B,,US,Wikidata Q4652300
 prototype_model:wd-q4652297-s-4,ALCO S-4,S-4,ALCO,B-B,,US,Wikidata Q4652297
 prototype_model:wd-q4652298,ALCO S-5,S-5,ALCO,B-B,,US,Wikidata Q4652298
-prototype_model:wd-q4652299,ALCO S-6,S-6,ALCO,B-B,,MX,Wikidata Q4652299
+prototype_model:wd-q4652299,ALCO S-6,S-6,ALCO,B-B,,US,Wikidata Q4652299
 prototype_model:wd-q4652301-sb-8,ALCO SB-8,SB-8,ALCO,B-B+B-B,,US,Wikidata Q4652301
 prototype_model:wd-q4652301-ssb-9,ALCO SSB-9,SSB-9,ALCO,B-B+B-B,,US,Wikidata Q4652301
-prototype_model:wd-q4652308,ALCO T-6,T-6,ALCO,B-B,,MX,Wikidata Q4652308
+prototype_model:wd-q4652308,ALCO T-6,T-6,ALCO,B-B,,US,Wikidata Q4652308
 prototype_model:wd-q12478104,ALCO-GE UM 106T,-GE UM 106T,GE,,1953,ID,Wikidata Q12478104
 prototype_model:wd-q3836013,Alifana locomotives V 1–3,,Societé de La Meuse,0-6-0T,,IT,Wikidata Q3836013
 prototype_model:wd-q432706,ALP-45DP,,ALSTOM Transportation Germany,B-B,,CA,Wikidata Q432706
@@ -299,7 +294,7 @@ prototype_model:wd-q4850583,Baldwin RP-210,RP-210,Baldwin,,,US,Wikidata Q4850583
 prototype_model:wd-q4850585,Baldwin RS-4-TC,RS-4-TC,Baldwin,B-B,,US,Wikidata Q4850585
 prototype_model:wd-q4850584,Baldwin RS-12,RS-12,Baldwin,B-B,,US,Wikidata Q4850584
 prototype_model:wd-q4850592,Baldwin RT-624,RT-624,Baldwin,C-C,,US,Wikidata Q4850592
-prototype_model:wd-q4850595,Baldwin S-8,S-8,Baldwin,Bo′Bo′,,CU,Wikidata Q4850595
+prototype_model:wd-q4850595,Baldwin S-8,S-8,Baldwin,B-B,,US,Wikidata Q4850595
 prototype_model:wd-q4850593,Baldwin S-12,S-12,Baldwin,B-B,,US,Wikidata Q4850593
 prototype_model:wd-q4850607,Baldwin VO-660,VO-660,Baldwin,B-B,,US,Wikidata Q4850607
 prototype_model:wd-q4850608,Baldwin VO-1000,VO-1000,Baldwin,B-B,,US,Wikidata Q4850608
@@ -485,7 +480,9 @@ prototype_model:wd-q795792,BEB IVa,,První Českomoravská továrna na stroje,0-
 prototype_model:wd-q795794,BEB V,,Sächsische Maschinenfabrik,2-4-0,1870,CZ,Wikidata Q795794
 prototype_model:wd-q795799,BEB Va,,První Českomoravská továrna na stroje / Škoda,2-10-2T,,CZ,Wikidata Q795799
 prototype_model:wd-q4879923,Beep,,Baldwin,B-B,,US,Wikidata Q4879923
+prototype_model:wd-q796946,Beira Railway 1 to 3,,,0-6-0,,MZ,Wikidata Q796946
 prototype_model:wd-q796899,Beira Railway class F2,,Falcon Engine & Car Works Ltd.,4-4-0,,MZ,Wikidata Q796899
+prototype_model:wd-q173989,Beira Railway class F4,,Falcon Engine & Car Works Ltd.,4-4-0,,MZ,Wikidata Q173989
 prototype_model:wd-q105686300,Belgian State Railways Type 1,,,2-4-0,,BE,Wikidata Q105686300
 prototype_model:wd-q1822070,Belgian State Railways Type 7,,Ateliers du Thiriau,4-6-0,1921,BE,Wikidata Q1822070
 prototype_model:wd-q16681477,Belgian State Railways Type 10,,Établissement Zimmermann-Hanrez et Cie,4-6-2,1910,BE,Wikidata Q16681477
@@ -1072,10 +1069,13 @@ prototype_model:wd-q29075768,China Railways TH10,,ALCO,4-6-0,,CN,Wikidata Q29075
 prototype_model:wd-q10939788,China Railways Tiansuo class,,"CRRC Datong Co., Ltd.",,,CN,Wikidata Q10939788
 prototype_model:wd-q10889961,China Railways Xianxing class,,"CRRC Qishuyan Co., Ltd.",Co′Co′,,CN,Wikidata Q10889961
 prototype_model:wd-q30632556,China Railways YJ,,"CRRC Shandong Co., Ltd. / CRRC Tangshan Co., Ltd.",2-6-2,,CN,Wikidata Q30632556
+prototype_model:wd-q2621127,ChME3,,,Co′Co′,1963,RU,Wikidata Q2621127
 prototype_model:wd-q24088496,Chongnyonjol Kinyom-class locomotive,,Kim Chong-tae Electric Locomotive Works,Bo′Bo′,,KP,Wikidata Q24088496
 prototype_model:wd-q16164210,Chōsen Railway 630 class,,Kisha Seizo / Nippon Sharyo,2-6-2T,1930,KP,Wikidata Q16164210
 prototype_model:wd-q16164233,Chōsen Railway 660 class,,Kisha Seizo / Nippon Sharyo,2-6-2,1937,KR,Wikidata Q16164233
 prototype_model:wd-q11650238,Choshi Electric Railway Deki 3,,,,,JP,Wikidata Q11650238
+prototype_model:wd-q4506531,ChS1,,Škoda Transportation,,,RU,Wikidata Q4506531
+prototype_model:wd-q123166585,ChS2K,,,,,RU,Wikidata Q123166585
 prototype_model:wd-q5011642,CIÉ 001 class,,Metropolitan-Vickers,Co-Co,1955,IE,Wikidata Q5011642
 prototype_model:wd-q5011643,CIÉ 101 class,,Birmingham Railway Carriage and Wagon Company,,1956,IE,Wikidata Q5011643
 prototype_model:wd-q5011644,CIÉ 113 class,,Inchicore Works,Bo-Bo,1950,IE,Wikidata Q5011644
@@ -1666,6 +1666,7 @@ prototype_model:wd-q45641807,EMC SW,,EMD,B-B,,US,Wikidata Q45641807
 prototype_model:wd-q45222490,EMC T,,EMD,B-B+B-B,1936,US,Wikidata Q45222490
 prototype_model:wd-q5323385,EMC TA,,EMD,B-B,,US,Wikidata Q5323385
 prototype_model:wd-q987382,EMD AEM-7,AEM-7,EMD / ASEA,B-B,1978,US,Wikidata Q987382
+prototype_model:wd-q10287223,EMD B12,B12,,B-B,,US,Wikidata Q10287223
 prototype_model:wd-q83371052,EMD BL1,BL1,EMD,B-B,,US,Wikidata Q83371052
 prototype_model:wd-q5323394,EMD BL2,BL2,EMD,B-B,,US,Wikidata Q5323394
 prototype_model:wd-q108550826,EMD BL20-2,BL20-2,EMD,B-B,1992,US,Wikidata Q108550826
@@ -1732,6 +1733,7 @@ prototype_model:wd-q5323440,EMD GP49,GP49,EMD,B-B,,US,Wikidata Q5323440
 prototype_model:wd-q376985,EMD GP50,GP50,EMD,B-B,,US,Wikidata Q376985
 prototype_model:wd-q5323442,EMD GP59,GP59,EMD,B-B,,US,Wikidata Q5323442
 prototype_model:wd-q4037797,EMD GP60,GP60,EMD,B-B,,US,Wikidata Q4037797
+prototype_model:wd-q5816158,EMD GR12,GR12,EMD,,,US,Wikidata Q5816158
 prototype_model:wd-q747005,EMD GT22HW-2,GT22HW-2,Đuro Đaković,,,HR,Wikidata Q747005
 prototype_model:wd-q6502817,EMD GT26CW-2,GT26CW-2,General Motors Diesel Division,Co′Co′,,MA,Wikidata Q6502817
 prototype_model:wd-q12478107,EMD GT38ACe,GT38ACe,EMD,Co′Co′,,ID,Wikidata Q12478107
@@ -1757,7 +1759,7 @@ prototype_model:wd-q126923747,EMD SD10,SD10,EMD,C-C,,US,Wikidata Q126923747
 prototype_model:wd-q5323459,EMD SD18,SD18,EMD,C-C,,US,Wikidata Q5323459
 prototype_model:wd-q5323458,EMD SD22ECO,SD22ECO,EMD,,,US,Wikidata Q5323458
 prototype_model:wd-q5323460,EMD SD24,SD24,EMD,C-C,,US,Wikidata Q5323460
-prototype_model:wd-q5323461,EMD SD28,SD28,EMD,Co′Co′,,KR,Wikidata Q5323461
+prototype_model:wd-q5323461,EMD SD28,SD28,EMD,C-C,,US,Wikidata Q5323461
 prototype_model:wd-q19876170,EMD SD30C-ECO,SD30C-ECO,EMD,C-C,,US,Wikidata Q19876170
 prototype_model:wd-q5323462,EMD SD32ECO,SD32ECO,EMD,C-C,,US,Wikidata Q5323462
 prototype_model:wd-q5323463,EMD SD35,SD35,EMD,C-C,,US,Wikidata Q5323463
@@ -1779,14 +1781,14 @@ prototype_model:wd-q1094109,EMD SD60,SD60,General Motors,C-C,,US,Wikidata Q10941
 prototype_model:wd-q124417925,EMD SD70ACe,SD70ACe,EMD,,,US,Wikidata Q124417925
 prototype_model:wd-q24088476,EMD SD70ACu,SD70ACu,EMD,C-C,,US,Wikidata Q24088476
 prototype_model:wd-q131981397,EMD SD70MAC,SD70MAC,,,,US,Wikidata Q131981397
-prototype_model:wd-q5323472,EMD SD75I,SD75I,EMD,C-C,,CA,Wikidata Q5323472
+prototype_model:wd-q5323472,EMD SD75I,SD75I,EMD,C-C,,US,Wikidata Q5323472
 prototype_model:wd-q5323473,EMD SD75M,SD75M,EMD,C-C,,US,Wikidata Q5323473
 prototype_model:wd-q5323474,EMD SD80MAC,SD80MAC,EMD,C-C,,US,Wikidata Q5323474
 prototype_model:wd-q198904,EMD SD89MAC,SD89MAC,EMD,C-C,,US,Wikidata Q198904
 prototype_model:wd-q5323476,EMD SD90MAC,SD90MAC,EMD,C-C,,US,Wikidata Q5323476
 prototype_model:wd-q5323477,EMD SDL39,SDL39,EMD,C-C,,US,Wikidata Q5323477
 prototype_model:wd-q5323478,EMD SDP35,SDP35,EMD,C-C,,US,Wikidata Q5323478
-prototype_model:wd-q5323479,EMD SDP40,SDP40,EMD,C-C,,MX,Wikidata Q5323479
+prototype_model:wd-q5323479,EMD SDP40,SDP40,EMD,C-C,,US,Wikidata Q5323479
 prototype_model:wd-q5323480,EMD SDP40F,SDP40F,EMD,C-C,1973,US,Wikidata Q5323480
 prototype_model:wd-q5323481,EMD SDP45,SDP45,EMD,,,US,Wikidata Q5323481
 prototype_model:wd-q5323482,EMD SW1,SW1,EMD,,,US,Wikidata Q5323482
@@ -1955,7 +1957,7 @@ prototype_model:wd-q5426709,FM Erie-built,Erie-built,FM,A1A-A1A,,US,Wikidata Q54
 prototype_model:wd-q5426714,FM H-10-44,H-10-44,FM,B-B,,US,Wikidata Q5426714
 prototype_model:wd-q5426713,FM H-12-44,H-12-44,FM,B-B,,US,Wikidata Q5426713
 prototype_model:wd-q5426717,FM H-12-44TS,H-12-44TS,FM,B-B,,US,Wikidata Q5426717
-prototype_model:wd-q5426719,FM H-12-46,H-12-46,CLC,A1A-A1A,,CA,Wikidata Q5426719
+prototype_model:wd-q5426719,FM H-12-46,H-12-46,CLC,A1A-A1A,,US,Wikidata Q5426719
 prototype_model:wd-q5426720,FM H-15-44,H-15-44,FM,B-B,,US,Wikidata Q5426720
 prototype_model:wd-q5426721,FM H-16-44,H-16-44,FM / CLC,B-B,,US,Wikidata Q5426721
 prototype_model:wd-q5426722,FM H-16-66,H-16-66,FM,C-C,,US,Wikidata Q5426722
@@ -2283,6 +2285,7 @@ prototype_model:wd-q5511838,G&SWR 187 Class,,Neilson and Company,,,GB,Wikidata Q
 prototype_model:wd-q55612166,G&SWR 279 class,,NBL,0-6-0,1913,GB,Wikidata Q55612166
 prototype_model:wd-q5511843,G&SWR 403 Class,,NBL,2-6-0,1915,GB,Wikidata Q5511843
 prototype_model:wd-q24088452,G&SWR 540 class,,NBL,4-6-4T,1922,GB,Wikidata Q24088452
+prototype_model:wd-q5512913,GA DE900,,Stadler Rail Valencia,Bo′Bo′,1994,IL,Wikidata Q5512913
 prototype_model:wd-q5978276,GAIA locomotive,,Fiat Ferroviaria,Co′Co′,1962,AR,Wikidata Q5978276
 prototype_model:wd-q4101961,Ganz DVM-4,,MÁVAG,Bo′Bo′,,RU,Wikidata Q4101961
 prototype_model:wd-q5513014,GCR Class 1,,Gorton Works,4-6-0,1912,GB,Wikidata Q5513014
@@ -2343,10 +2346,11 @@ prototype_model:wd-q5513280,GE Dash 9-40CW,Dash 9-40CW,GE,C-C,,US,Wikidata Q5513
 prototype_model:wd-q211431,GE Dash 9-44CW,Dash 9-44CW,GE,C-C,,US,Wikidata Q211431
 prototype_model:wd-q1007014,GE E60,E60,GE,C-C,,US,Wikidata Q1007014
 prototype_model:wd-q5513293,GE P30CH,P30CH,GE,C-C,1975,US,Wikidata Q5513293
-prototype_model:wd-q134533647,GE P42DC,P42DC,GE,,,CA,Wikidata Q134533647
+prototype_model:wd-q134533647,GE P42DC,P42DC,GE,,,US,Wikidata Q134533647
 prototype_model:wd-q5513294,GE PowerHaul,PowerHaul,GE,,,US,Wikidata Q5513294
 prototype_model:wd-q5513320,GE three-power boxcab,three-power boxcab,ALCO,B-B,,US,Wikidata Q5513320
 prototype_model:wd-q10287207,GE U6B,U6B,GE,B-B,,US,Wikidata Q10287207
+prototype_model:wd-q1485319,GE U12,U12,GE,C-C,,US,Wikidata Q1485319
 prototype_model:wd-q5513299,GE U17C,U17C,GE,Co′Co′,,SY,Wikidata Q5513299
 prototype_model:wd-q17999174,GE U18A1A,U18A1A,,,,US,Wikidata Q17999174
 prototype_model:wd-q16787414,GE U18B,U18B,GE,B-B,,US,Wikidata Q16787414
@@ -2415,7 +2419,7 @@ prototype_model:wd-q5513751,GMD GMD1,GMD1,GMD,,,CA,Wikidata Q5513751
 prototype_model:wd-q5513756,GMD GMDH-1,GMDH-1,General Motors,B-B,,CA,Wikidata Q5513756
 prototype_model:wd-q5513753,GMD GMDH-3,GMDH-3,GMD,,,CA,Wikidata Q5513753
 prototype_model:wd-q5513755,GMD NF110,NF110,GMD,C-C,1952,CA,Wikidata Q5513755
-prototype_model:wd-q5513757,GMD NF210,NF210,GMD,Co′Co′,,BO,Wikidata Q5513757
+prototype_model:wd-q5513757,GMD NF210,NF210,GMD,C-C,,CA,Wikidata Q5513757
 prototype_model:wd-q5513758,GMD SD40-2F,SD40-2F,GMD,C-C,,CA,Wikidata Q5513758
 prototype_model:wd-q5513762,GMD SW1200MG,SW1200MG,GMD,B-B,,CA,Wikidata Q5513762
 prototype_model:wd-q15812472,Gmeinder 440 PS type,,Gmeinder,,1958,DE,Wikidata Q15812472
@@ -2908,13 +2912,28 @@ prototype_model:wd-q98873530,Indian locomotive class ZDM-5,,Chittaranjan Locomot
 prototype_model:wd-q120690324,Indian locomotive class ZE,,,2-8-2,,IN,Wikidata Q120690324
 prototype_model:wd-q48734773,Indian locomotives class WDG-4G,,,,,IN,Wikidata Q48734773
 prototype_model:wd-q12060725,Indian Railways WCAM class,,,,,IN,Wikidata Q12060725
+prototype_model:wd-q19737625,Indonesian B12 class,,Beyer Peacock / Werkspoor,0-4-0T,,ID,Wikidata Q19737625
+prototype_model:wd-q19942453,Indonesian B13 class,,Hanomag,2-4-0T,,ID,Wikidata Q19942453
+prototype_model:wd-q19942454,Indonesian B17 class,,Hohenzollern Locomotive Works,0-4-0T,,ID,Wikidata Q19942454
+prototype_model:wd-q12472988,Indonesian B20 class,,Beyer Peacock / Werkspoor,0-4-0T,,ID,Wikidata Q12472988
+prototype_model:wd-q56394435,Indonesian B27 class,,Sächsische Maschinenfabrik,0-4-2T,,ID,Wikidata Q56394435
+prototype_model:wd-q12472990,Indonesian B52 class,,Sächsische Maschinenfabrik,0-4-0,,ID,Wikidata Q12472990
+prototype_model:wd-q56393635,Indonesian BB8 class,,Nippon Sharyo,0-4-4-2T,,ID,Wikidata Q56393635
+prototype_model:wd-q56400180,Indonesian BB10 class,,Sächsische Maschinenfabrik,0-4-4-2T,,ID,Wikidata Q56400180
 prototype_model:wd-q17999173,Indonesian BB300 class,,Lokomotiv- und Waggonbaufabrik Krupp,B′B′,1958,ID,Wikidata Q17999173
 prototype_model:wd-q12472996,Indonesian BB301 class,,Lokomotiv- und Waggonbaufabrik Krupp,B′B′,1964,ID,Wikidata Q12472996
 prototype_model:wd-q12472997,Indonesian BB302 class,,Henschel & Sohn,B′B′,1970,ID,Wikidata Q12472997
 prototype_model:wd-q12472998,Indonesian BB303 class,,Henschel & Sohn,B′B′,1973,ID,Wikidata Q12472998
 prototype_model:wd-q12472999,Indonesian BB304 class,,Lokomotiv- und Waggonbaufabrik Krupp,B′B′,,ID,Wikidata Q12472999
 prototype_model:wd-q12473000,Indonesian BB306 class,,Henschel & Sohn,B′B′,1984,ID,Wikidata Q12473000
+prototype_model:wd-q56400178,Indonesian C11 class,,Sächsische Maschinenfabrik,2-6-0T,,ID,Wikidata Q56400178
+prototype_model:wd-q56400182,Indonesian C14 class,,Beyer Peacock,0-6-0T,,ID,Wikidata Q56400182
+prototype_model:wd-q12478099,Indonesian C15 class,,Sächsische Maschinenfabrik / Werkspoor,0-6-0T,,ID,Wikidata Q12478099
+prototype_model:wd-q56417087,Indonesian C16 class,,Sächsische Maschinenfabrik,0-6-0T,,ID,Wikidata Q56417087
+prototype_model:wd-q56400183,Indonesian C17 class,,Sächsische Maschinenfabrik,0-6-0T,,ID,Wikidata Q56400183
 prototype_model:wd-q28111484,Indonesian C18 class locomotive,,Sächsische Maschinenfabrik,0-6-0T,,ID,Wikidata Q28111484
+prototype_model:wd-q56394440,Indonesian C29 class,,Hanomag,0-6-0T,,ID,Wikidata Q56394440
+prototype_model:wd-q57834222,Indonesian C33 class,,Esslingen,2-6-0T,,ID,Wikidata Q57834222
 prototype_model:wd-q120006836,Indonesian C301 class,,Spoorijzer,,1962,ID,Wikidata Q120006836
 prototype_model:wd-q12479706,Indonesian D300 class,,Lokomotiv- und Waggonbaufabrik Krupp,,1958,ID,Wikidata Q12479706
 prototype_model:wd-q12479705,Indonesian D301 class,,Lokomotiv- und Waggonbaufabrik Krupp,,1962,ID,Wikidata Q12479705
@@ -2981,6 +3000,7 @@ prototype_model:wd-q983783,JGR Class 860,,Imperial Railway Bureau,2-4-2T,1893,JP
 prototype_model:wd-q11421564,JGR Class 2120,,"Dübs and Company / NBL / Sharp, Stewart and Company",0-6-2,1890,JP,Wikidata Q11421564
 prototype_model:wd-q11421609,JGR Class 3900,,Esslingen,0-6-0T,1892,JP,Wikidata Q11421609
 prototype_model:wd-q6108172,JGR Class 5100,,Kitson and Company,,,JP,Wikidata Q6108172
+prototype_model:wd-q10915931,JGR Class A3,,Avonside Engine Company,2-4-0T,1872,JP,Wikidata Q10915931
 prototype_model:wd-q11421749,JGR DC10 class,,Lokomotiv- und Waggonbaufabrik Krupp,,,JP,Wikidata Q11421749
 prototype_model:wd-q11421750,JGR DC11 class,,BBC / Esslingen / MAN SE,,,JP,Wikidata Q11421750
 prototype_model:wd-q11421751,JGR DD10 class,,Kawasaki Railcar Manufacturing,(A1A)(A1A),,JP,Wikidata Q11421751
@@ -3387,6 +3407,7 @@ prototype_model:wd-q28127394,KLW SE10B,SE10B,KLW,B-B,,US,Wikidata Q28127394
 prototype_model:wd-q28127396,KLW SE15B,SE15B,KLW,B-B,,US,Wikidata Q28127396
 prototype_model:wd-q28127397,KLW SE24B,SE24B,KLW,B-B,,US,Wikidata Q28127397
 prototype_model:wd-q28127398,KLW SE32C,SE32C,KLW,C-C,,US,Wikidata Q28127398
+prototype_model:wd-q48851322,KNR Pureo7-200 class,,Porter,2-6-2T,,KR,Wikidata Q48851322
 prototype_model:wd-q11421578,Kobu Railway K3 class,,Brooks Locomotive Works,2-6-2T,1897,JP,Wikidata Q11421578
 prototype_model:wd-q141758848,Korail 2100 Class Diesel Locomotive,,EMD,,,KR,Wikidata Q141758848
 prototype_model:wd-q492547,Korail 8500 class,,Hyundai Rotem,Co′Co′,,KR,Wikidata Q492547
@@ -3557,7 +3578,8 @@ prototype_model:wd-q1818360,Lenz type x,,Maschinenfabrik Christian Hagans,0-4-0T
 prototype_model:wd-q96602508,Lenz type z,,Esslingen,0-6-2T,,DE,Wikidata Q96602508
 prototype_model:wd-q6125737,"Lérida, Reus y Tarragona 20 to 22",,Hanomag,0-6-0,1883,ES,Wikidata Q6125737
 prototype_model:wd-q1798035,LEW E 211 001,,LEW Hennigsdorf,Bo′Bo′,,DE,Wikidata Q1798035
-prototype_model:wd-q1245938,LG Gp class,,Škoda,4-6-2,1939,CZ,Wikidata Q1245938
+prototype_model:wd-q155479,LG ER20 class,,Siemens,Co′Co′,,LT,Wikidata Q155479
+prototype_model:wd-q1245938,LG Gp class,,Škoda,4-6-2,1939,LT,Wikidata Q1245938
 prototype_model:wd-q1798058,LG P4 class,,Škoda,2-8-2,1939,LT,Wikidata Q1798058
 prototype_model:wd-q1272759,LG P5 class,,Škoda,0-10-0,,LT,Wikidata Q1272759
 prototype_model:wd-q640110,LG Tk class,,Škoda,2-4-4T,1932,LT,Wikidata Q640110
@@ -4060,7 +4082,7 @@ prototype_model:wd-q6861828,Milwaukee Road class L2,,"ALCO / Baldwin / Chicago, 
 prototype_model:wd-q79268857,Milwaukee Road class S3,,ALCO,4-8-4,1944,US,Wikidata Q79268857
 prototype_model:wd-q48755602,Minamiaso Railway BD16,,"Hokuriku Heavy Industries, Ltd.",,,JP,Wikidata Q48755602
 prototype_model:wd-q48755568,Minamiaso Railway Class DB10,,Kyosan Kogyo,,,JP,Wikidata Q48755568
-prototype_model:wd-q123692366,MLW DL-535E,DL-535E,MLW / Bombardier,C-C,1969,US,Wikidata Q123692366
+prototype_model:wd-q123692366,MLW DL-535E,DL-535E,MLW / Bombardier,C-C,1969,CA,Wikidata Q123692366
 prototype_model:wd-q6716673,MLW M-420,M-420,MLW,B-B,,CA,Wikidata Q6716673
 prototype_model:wd-q109535815,MLW M-636,M-636,MLW / A. E. Goodwin / Commonwealth Engineering,C-C,,CA,Wikidata Q109535815
 prototype_model:wd-q123554876,MLW M-640,M-640,MLW,,1971,CA,Wikidata Q123554876
@@ -4276,6 +4298,7 @@ prototype_model:wd-q16926777,New Zealand DH class locomotive,,GE,Bo-Bo,1978,NZ,W
 prototype_model:wd-q7015302,New Zealand DJ class locomotive,,Mitsubishi,Bo-Bo-Bo,1968,NZ,Wikidata Q7015302
 prototype_model:wd-q7015303,New Zealand DL class locomotive,,"CRRC Dalian Co., Ltd.",Co-Co,2010,NZ,Wikidata Q7015303
 prototype_model:wd-q109236751,New Zealand DM class locomotive,,Stadler,Co-Co,,NZ,Wikidata Q109236751
+prototype_model:wd-q7015309,New Zealand DQ and QR class,,Clyde Engineering,Co-Co,,NZ,Wikidata Q7015309
 prototype_model:wd-q16926808,New Zealand DSC class locomotive,,Addington Railway Workshops,Bo-Bo,1959,NZ,Wikidata Q16926808
 prototype_model:wd-q6956192,New Zealand DSG class locomotive,,Toshiba,Bo-Bo,1981,NZ,Wikidata Q6956192
 prototype_model:wd-q16926813,New Zealand DX class locomotive,,GE,Co-Co,1972,NZ,Wikidata Q16926813
@@ -4584,7 +4607,10 @@ prototype_model:wd-q24993776,NSR H class,,Stoke railway works,,,GB,Wikidata Q249
 prototype_model:wd-q23070593,NSR H1 class,,Stoke railway works,,,GB,Wikidata Q23070593
 prototype_model:wd-q20870420,NSR M Class,,,,,GB,Wikidata Q20870420
 prototype_model:wd-q20870423,NSR New L Class,,Stoke railway works,0-6-2T,1908,GB,Wikidata Q20870423
+prototype_model:wd-q1961546,NStB – Tetschen to Laun,,Wiener Neustädter Lokomotivfabrik,4-4-0,,AT,Wikidata Q1961546
+prototype_model:wd-q1961544,NStB – Turnau to Chrudim,,Lokomotivfabrik der StEG,4-4-0,,AT,Wikidata Q1961544
 prototype_model:wd-q1961548,NStB – Weltrus to Kladrup,,Wiener Neustädter Lokomotivfabrik,4-2-0,,AT,Wikidata Q1961548
+prototype_model:wd-q1961534,NStB “Melnik” to “Sazawa”,,Ateliers de Mulhouse,4-2-0,,AT,Wikidata Q1961534
 prototype_model:wd-q1961541,NStB 1 to 6,,Wiener Neustädter Lokomotivfabrik,4-2-0,,AT,Wikidata Q1961541
 prototype_model:wd-q1961529,NStB 7 to 10,,Norris Locomotive Works,4-2-0,,AT,Wikidata Q1961529
 prototype_model:wd-q1800013,NStB 11 to 21,,Wiener Neustädter Lokomotivfabrik,4-2-0,,AT,Wikidata Q1800013
@@ -4592,6 +4618,7 @@ prototype_model:wd-q1961539,NStB 26 to 28,,Norris Locomotive Works,4-2-0,,AT,Wik
 prototype_model:wd-q1961536,NStB 29 to 45,,John Cockerill & Cie.,4-2-0,,AT,Wikidata Q1961536
 prototype_model:wd-q1711981,NStB 46 to 52,,John Cockerill & Cie.,4-2-0,,AT,Wikidata Q1711981
 prototype_model:wd-q1213797,NStB 61 to 66,,Maffei,4-4-0,1847,AT,Wikidata Q1213797
+prototype_model:wd-q267552,NStB 88 to 96,,Lokomotivfabrik der StEG,4-4-0,,AT,Wikidata Q267552
 prototype_model:wd-q1961527,NStB 99 to 104,,John Cockerill & Cie.,4-4-0,,AT,Wikidata Q1961527
 prototype_model:wd-q1961531,NStB 105 to 116,,John Cockerill & Cie.,4-4-0,,AT,Wikidata Q1961531
 prototype_model:wd-q1961687,NWE 21 → DR 99 6001-4,,Lokomotiv- und Waggonbaufabrik Krupp,2-6-2T,1939,DE,Wikidata Q1961687
@@ -4742,6 +4769,7 @@ prototype_model:wd-q1286578,Oldenburg T 0,,,2-2-0T,,DE,Wikidata Q1286578
 prototype_model:wd-q1706948,Oldenburg T 1,,Hohenzollern Locomotive Works / Lokomotivfabrik Krauss & Comp.,,,DE,Wikidata Q1706948
 prototype_model:wd-q281865,Oldenburg T 2,,Hanomag,0-4-0T,1896,DE,Wikidata Q281865
 prototype_model:wd-q2018719,Oldenburg T 5.1,,Hanomag,2-4-2T,,DE,Wikidata Q2018719
+prototype_model:wd-q293803,ÖLEG A,,Lokomotivfabrik Krauss & Comp.,0-4-0T,,AT,Wikidata Q293803
 prototype_model:wd-q775531,ÖLEG G,,Lokomotivfabrik Krauss & Comp.,0-6-0T,,AT,Wikidata Q775531
 prototype_model:wd-q1425972,OMEG He class,,Henschel & Sohn,4-6-2,,DE,Wikidata Q1425972
 prototype_model:wd-q3347631,ONCF Class DF 100,,,C′C′,1968,MA,Wikidata Q3347631
@@ -4758,6 +4786,9 @@ prototype_model:wd-q29789522,ONFJ 23 to 26,,Henschel & Sohn,4-4-0,,DK,Wikidata Q
 prototype_model:wd-q293819,ÖNWB Ib,,Floridsdorf,4-4-0,,AT,Wikidata Q293819
 prototype_model:wd-q570972,ÖNWB Ic and Id,,Wiener Neustädter Lokomotivfabrik,4-4-0,,AT,Wikidata Q570972
 prototype_model:wd-q293817,ÖNWB IIa,,Maffei,4-4-0,1857,AT,Wikidata Q293817
+prototype_model:wd-q293822,ÖNWB XIX,,Lokomotivfabrik der StEG,4-6-0,,AT,Wikidata Q293822
+prototype_model:wd-q293824,ÖNWB XVIb,,Lokomotivfabrik der StEG,4-4-2,,AT,Wikidata Q293824
+prototype_model:wd-q293823,ÖNWB XVII,,Lokomotivfabrik der StEG,4-6-0,,AT,Wikidata Q293823
 prototype_model:wd-q19295660,OPE1A,,,,,KZ,Wikidata Q19295660
 prototype_model:wd-q110630568,Operail C30-M,,Operail,Co′Co′,2018,EE,Wikidata Q110630568
 prototype_model:wd-q2806499,Orléans – Rouen 1 to 10,,Schneider et Cie,0-6-0T,1868,FR,Wikidata Q2806499
@@ -5638,10 +5669,13 @@ prototype_model:wd-q17190707,SEK class A.101,,Lokomotiv- und Waggonbaufabrik Kru
 prototype_model:wd-q31284739,SEK class A.321,,ALCO,Co′Co′,1966,GR,Wikidata Q31284739
 prototype_model:wd-q39388988,SEK class A.9401,,Mitsubishi,B′B′,1967,GR,Wikidata Q39388988
 prototype_model:wd-q2268389,Selkirk locomotive,,MLW,2-10-4,1929,CA,Wikidata Q2268389
+prototype_model:wd-q28731184,Sentetsu 4-Wheel class,,Hohenzollern Locomotive Works,0-4-0T,,KR,Wikidata Q28731184
+prototype_model:wd-q12605216,Sentetsu Amei-class,,ALCO,4-4-0,,KR,Wikidata Q12605216
 prototype_model:wd-q28731179,Sentetsu Barui-class locomotive,,Baldwin,4-6-4T,,KR,Wikidata Q28731179
 prototype_model:wd-q28775642,Sentetsu Goroi-class locomotive,,Kisha Seizo,2-4-2T,,KP,Wikidata Q28775642
 prototype_model:wd-q48814424,Sentetsu Matei-class locomotive,,Kisha Seizo,4-8-2,,KR,Wikidata Q48814424
 prototype_model:wd-q47360497,Sentetsu Mateni-class locomotive,,Kawasaki Railcar Manufacturing,4-8-2,,KP,Wikidata Q47360497
+prototype_model:wd-q28803148,Sentetsu Mika class,,,2-8-2,,KR,Wikidata Q28803148
 prototype_model:wd-q48814606,Sentetsu Mikai-class locomotive,,Baldwin,2-8-2,,KR,Wikidata Q48814606
 prototype_model:wd-q48814604,Sentetsu Mikani-class locomotive,,ALCO,2-8-2,,KR,Wikidata Q48814604
 prototype_model:wd-q47266710,Sentetsu Mikasa-class locomotive,,Hitachi / Kawasaki Railcar Manufacturing / Kisha Seizo,2-8-2,,KR,Wikidata Q47266710
@@ -5652,7 +5686,16 @@ prototype_model:wd-q48814771,Sentetsu Pashiko-class locomotive,,Kawasaki Railcar
 prototype_model:wd-q48814730,Sentetsu Pashini-class locomotive,,ALCO,4-6-2,,KP,Wikidata Q48814730
 prototype_model:wd-q48814751,Sentetsu Pashisa-class locomotive,,Kawasaki Railcar Manufacturing,4-6-2,,KR,Wikidata Q48814751
 prototype_model:wd-q47367672,Sentetsu Pashishi-class locomotive,,Kawasaki Railcar Manufacturing / Nippon Sharyo,4-6-2,,KR,Wikidata Q47367672
+prototype_model:wd-q47422039,Sentetsu Pureha-class,,Hitachi / Kisha Seizo,2-6-2T,,KR,Wikidata Q47422039
+prototype_model:wd-q48814792,Sentetsu Purei-class,,Baldwin,2-6-2T,,KR,Wikidata Q48814792
+prototype_model:wd-q48814815,Sentetsu Pureko-class,,Baldwin,2-6-2T,,KR,Wikidata Q48814815
+prototype_model:wd-q48743271,Sentetsu Purena-class,,Hitachi / Kawasaki Railcar Manufacturing / Nippon Sharyo,2-6-2T,,KR,Wikidata Q48743271
+prototype_model:wd-q48814799,Sentetsu Pureni-class,,ALCO / Nippon Sharyo,2-6-2T,,KR,Wikidata Q48814799
+prototype_model:wd-q48814817,Sentetsu Purero-class,,O&K,2-6-2T,,KR,Wikidata Q48814817
+prototype_model:wd-q48814811,Sentetsu Puresa-class,,Borsig,2-6-2T,1911,KR,Wikidata Q48814811
+prototype_model:wd-q48814812,Sentetsu Pureshi-class,,,2-6-2T,,KR,Wikidata Q48814812
 prototype_model:wd-q28776545,Sentetsu Satai-class locomotive,,Nippon Sharyo,2-10-2T,,KR,Wikidata Q28776545
+prototype_model:wd-q28777703,Sentetsu Sorii-class,,Baldwin,2-8-0,,KR,Wikidata Q28777703
 prototype_model:wd-q47461262,Sentetsu Tehoi-class locomotive,,Baldwin,4-6-0,,KR,Wikidata Q47461262
 prototype_model:wd-q48815183,Sentetsu Tehoko-class locomotive,,"ALCO / CRRC Dalian Co., Ltd.",4-6-0,,KR,Wikidata Q48815183
 prototype_model:wd-q48815099,Sentetsu Tehoni-class locomotive,,ALCO / Baldwin,4-6-0,,KR,Wikidata Q48815099
@@ -6040,6 +6083,8 @@ prototype_model:wd-q7562620,Soo Line B-4 class,,ALCO,0-6-0,,US,Wikidata Q7562620
 prototype_model:wd-q96739708,Soo Line D-2 class,,ALCO,2-6-0,1903,US,Wikidata Q96739708
 prototype_model:wd-q27921294,Soo Line H-23,,ALCO,4-6-2,1923,US,Wikidata Q27921294
 prototype_model:wd-q7562624,Soo Line L-1 class,,ALCO,2-8-2,1913,US,Wikidata Q7562624
+prototype_model:wd-q1315423,SöStB – Bazin to Rákos,,Wiener Neustädter Lokomotivfabrik,2-4-0,,AT,Wikidata Q1315423
+prototype_model:wd-q221714,SöStB – Marchegg bis Rosenau,,Lokomotivfabrik der StEG,2-4-0,,AT,Wikidata Q221714
 prototype_model:wd-q1966096,"South African ""Natal"" 0-4-0WT",,,,,ZA,Wikidata Q1966096
 prototype_model:wd-q7565496,South African Class 1 4-8-0,,NBL,4-8-0,1904,ZA,Wikidata Q7565496
 prototype_model:wd-q7565493,South African Class 1A 4-8-0,,NBL,4-8-0,1910,ZA,Wikidata Q7565493
@@ -6322,6 +6367,7 @@ prototype_model:wd-q18379703,South Australian Railways P class,,Beyer Peacock / 
 prototype_model:wd-q66736913,South Australian Railways Q class,,Dübs and Company / James Martin and Company,4-4-0,1885,AU,Wikidata Q66736913
 prototype_model:wd-q18379702,South Australian Railways R class,,Dübs and Company / Islington Railway Workshops / James Martin and Company,4-6-0,1886,AU,Wikidata Q18379702
 prototype_model:wd-q19582103,South Australian Railways S class,,James Martin and Company,4-4-0,1894,AU,Wikidata Q19582103
+prototype_model:wd-q7566152,South Australian Railways T class,,Islington Railway Workshops / James Martin and Company / Walkers Limited,4-8-0,1903,AU,Wikidata Q7566152
 prototype_model:wd-q66100304,South Australian Railways U class,,Beyer Peacock,2-6-0,1876,AU,Wikidata Q66100304
 prototype_model:wd-q23926727,South Australian Railways V class,,Beyer Peacock / James Martin and Company,0-4-4T,1877,AU,Wikidata Q23926727
 prototype_model:wd-q7566153,South Australian Railways W class,,Beyer Peacock,2-6-0,,AU,Wikidata Q7566153
@@ -6587,6 +6633,7 @@ prototype_model:wd-q7674949,Taff Vale Railway O4 class,,"Beyer Peacock / Manning
 prototype_model:wd-q123689989,Tågab class Z70,,,,,SE,Wikidata Q123689989
 prototype_model:wd-q109344969,Taiwan Railway R0 diesel-electric locomotive,,Hitachi Kasado Works,Co′Co′,1959,TW,Wikidata Q109344969
 prototype_model:wd-q109349360,Taiwan Railway R200 diesel locomotive,,Stadler,Co′Co′,,TW,Wikidata Q109349360
+prototype_model:wd-q10915801,Taiwan Sugar Dema-class,,Diepholzer Maschinenfabrik Fritz Schöttler,,,TW,Wikidata Q10915801
 prototype_model:wd-q1231707,Talgo Travca,,Talgo,Bo′Bo′,,ES,Wikidata Q1231707
 prototype_model:wd-q18666282,Tanganyika Railway DL class,,Beyer Peacock,4-8-0,,TZ,Wikidata Q18666282
 prototype_model:wd-q18666283,Tanganyika Railway GA class,,Beyer Peacock,,,TZ,Wikidata Q18666283
@@ -6701,6 +6748,7 @@ prototype_model:wd-q15899235,TRA Class DT650,,,2-8-2,,TW,Wikidata Q15899235
 prototype_model:wd-q22101271,TRA Class EK900,,,0-10-0T,,TW,Wikidata Q22101271
 prototype_model:wd-q22101050,TRA CT230 class,,,2-6-0,,TW,Wikidata Q22101050
 prototype_model:wd-q24083193,TRA CT240 class,,ALCO,4-6-2,,TW,Wikidata Q24083193
+prototype_model:wd-q10915895,TRA DHL100,,Niigata Engineering / TRSC,Bo′Bo′,2002,TW,Wikidata Q10915895
 prototype_model:wd-q48935761,TRA DL1000 class,,,B,1960,TW,Wikidata Q48935761
 prototype_model:wd-q30945179,TRA DL2500 class,,"Shin-Sung System Co.,Ltd.",B,2016,TW,Wikidata Q30945179
 prototype_model:wd-q10915908,TRA DT560 class,,ALCO,2-8-0,,TW,Wikidata Q10915908
@@ -6720,9 +6768,18 @@ prototype_model:wd-q10915928,TRA S300,,,,,TW,Wikidata Q10915928
 prototype_model:wd-q10915930,TRA S400 Diesel locomotive,,,,,TW,Wikidata Q10915930
 prototype_model:wd-q113017290,Tramway de Saint-Romain-de-Colbosc 1 to 3,,Corpet-Louvet,0-4-0T,1897,FR,Wikidata Q113017290
 prototype_model:wd-q23783953,TT G 2/2,,SLM,0-4-0T,1884,CH,Wikidata Q23783953
+prototype_model:wd-q4449083,TU1,,Kaluga machine-building plant,Bo′Bo′,1955,RU,Wikidata Q4449083
 prototype_model:wd-q1060317,TU2 diesel locomotive,,Kaluga machine-building plant,Bo′Bo′,1956,RU,Wikidata Q1060317
-prototype_model:wd-q27929514,TU5E,,Kambarka Engineering Works,,1966,VN,Wikidata Q27929514
-prototype_model:wd-q943029,TU7 diesel locomotive,,Kambarka Engineering Works,B′B′,1972,VN,Wikidata Q943029
+prototype_model:wd-q27929350,TU2M,,Kambarka Engineering Works,Bo′Bo′,1959,RU,Wikidata Q27929350
+prototype_model:wd-q908334,TU4,,Kambarka Engineering Works,B′B′,1961,RU,Wikidata Q908334
+prototype_model:wd-q4449084,TU5,,Kambarka Engineering Works,B′B′,1964,RU,Wikidata Q4449084
+prototype_model:wd-q27929514,TU5E,,Kambarka Engineering Works,,1966,RU,Wikidata Q27929514
+prototype_model:wd-q4449085,TU6 diesel locomotive,,Istye mechanical engineering factory / Kambarka Engineering Works,Bo′Bo′,1964,RU,Wikidata Q4449085
+prototype_model:wd-q27929548,TU6A,,Kambarka Engineering Works,,1972,RU,Wikidata Q27929548
+prototype_model:wd-q28031071,TU6D,,Kambarka Engineering Works,,,RU,Wikidata Q28031071
+prototype_model:wd-q28031514,TU6P,,Kambarka Engineering Works,,,RU,Wikidata Q28031514
+prototype_model:wd-q943029,TU7 diesel locomotive,,Kambarka Engineering Works,B′B′,1972,RU,Wikidata Q943029
+prototype_model:wd-q4163275,TU8 diesel locomotive,,Kambarka Engineering Works,B′B′,1982,RU,Wikidata Q4163275
 prototype_model:wd-q10846697,Turkmenistan Railways CKD9A,,"CRRC Ziyang Co., Ltd.",Co′Co′,2005,TM,Wikidata Q10846697
 prototype_model:wd-q18666291,Uganda Railway G class,,"Nasmyth, Wilson and Company",4-8-0,,KE,Wikidata Q18666291
 prototype_model:wd-q18666292,Uganda Railway GB class,,NBL,4-8-0,1919,KE,Wikidata Q18666292
@@ -6834,10 +6891,12 @@ prototype_model:wd-q25387871,Virginian Railway EL-3A,,ALCO / Westinghouse,,1925,
 prototype_model:wd-q4039137,Virginian Railway EL-C,,GE,C-C,1955,US,Wikidata Q4039137
 prototype_model:wd-q838594,VL8,,Novocherkassk Electric Locomotive Plant,Bo′Bo′+Bo′Bo′,,RU,Wikidata Q838594
 prototype_model:wd-q1244462,VL10,,Novocherkassk Electric Locomotive Plant,Bo′Bo′+Bo′Bo′,,RU,Wikidata Q1244462
-prototype_model:wd-q1244473,VL11,,,Bo′Bo′+Bo′Bo′,,GE,Wikidata Q1244473
+prototype_model:wd-q123187757,VL10k,,,,,RU,Wikidata Q123187757
+prototype_model:wd-q123197984,VL10U,,,,,RU,Wikidata Q123197984
+prototype_model:wd-q1244473,VL11,,,Bo′Bo′+Bo′Bo′,,RU,Wikidata Q1244473
 prototype_model:wd-q838592,VL15,,,Bo′Bo′Bo′+Bo′Bo′Bo′,,RU,Wikidata Q838592
 prototype_model:wd-q2382839,VL23,,Novocherkassk Electric Locomotive Plant,Co′Co′,,RU,Wikidata Q2382839
-prototype_model:wd-q113505682,VL40M,,,,,KZ,Wikidata Q113505682
+prototype_model:wd-q113505682,VL40M,,,,,RU,Wikidata Q113505682
 prototype_model:wd-q1244508,VL80,,Novocherkassk Electric Locomotive Plant,Bo′Bo′+Bo′Bo′,,RU,Wikidata Q1244508
 prototype_model:wd-q1105753,VL85,,Novocherkassk Electric Locomotive Plant,Bo′Bo′Bo′+Bo′Bo′Bo′,,RU,Wikidata Q1105753
 prototype_model:wd-q2530530,Voith Gravita,,Voith Group,,2010,DE,Wikidata Q2530530
