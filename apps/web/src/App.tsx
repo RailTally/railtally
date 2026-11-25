@@ -12,6 +12,9 @@ import { ListsPage } from './pages/ListsPage.tsx';
 import { LocationsPage } from './pages/LocationsPage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
 import { NotFoundPage } from './pages/NotFoundPage.tsx';
+import { OrderDetailPage } from './pages/OrderDetailPage.tsx';
+import { OrderFormPage } from './pages/OrderFormPage.tsx';
+import { OrdersPage } from './pages/OrdersPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
 import { TrackPage } from './pages/TrackPage.tsx';
 
@@ -37,6 +40,10 @@ export function App() {
           <Route path="items/:itemId" element={<ItemDetailPage />} />
           <Route path="items/:itemId/edit" element={<ItemFormPage />} />
           <Route path="track" element={<TrackPage />} />
+          <Route path="orders" element={<OrdersPage />} />
+          <Route path="orders/new" element={<OrderFormPage />} />
+          <Route path="orders/:orderId" element={<OrderDetailPage />} />
+          <Route path="orders/:orderId/edit" element={<OrderFormPage key="edit" />} />
           <Route path="lists" element={<ListsPage />} />
           <Route path="locations" element={<LocationsPage />} />
           <Route path="settings" element={<SettingsPage />} />

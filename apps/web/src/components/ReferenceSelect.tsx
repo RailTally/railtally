@@ -15,6 +15,7 @@ const ADD = '__add__:';
 /** Extra fields a kind needs when created from a dropdown, beyond its name. */
 const CREATE_DEFAULTS: Record<string, Record<string, unknown>> = {
   location: { kind: 'storage' },
+  retailer: { kind: 'store' },
 };
 
 interface Props extends Omit<SelectProps, 'data' | 'value' | 'onChange'> {

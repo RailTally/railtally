@@ -1,0 +1,138 @@
+// Orders (roadmap 2.1–2.2): types mirroring core's OrderView / OrderSummary, labels and hooks.
+// All money maths (splits, costs, balance, base-currency totals) comes from the server.
+
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { api, inCollection } from './api.ts';
+
+export type OrderStatus = 'open' | 'partially_received' | 'complete' | 'cancelled';
+export type PaymentKind = 'deposit' | 'payment' | 'balance' | 'refund' | 'adjustment';
+export type LineKind = 'item' | 'parts' | 'expense';
+
+export interface OrderRow {
+  id: string;
+  collectionId: string;
+  direction: 'purchase' | 'sale';
+  retailerId: string | null;
+  orderNumber: string | null;
+  orderedOn: string;
+  status: OrderStatus;
+  currency: string;
+  fxRateToBase: number | null;
+  subtotalMinor: number;
+  shippingMinor: number;
+  taxMinor: number;
+  feesMinor: number;
+  discountMinor: number;
+  shippingCostMinor: number;
+  totalMinor: number;
+  netReceivedMinor: number | null;
+  allocationMethod: 'even' | 'by_price';
+  notes: string | null;
+  version: number;
+  deletedAt: number | null;
+}
+
+export interface OrderSummary extends OrderRow {
+  retailerName: string | null;
+  itemCount: number;
+  otherLineCount: number;
+  balanceDueMinor: number;
+  totalBaseMinor: number | null;
+}
+
+export interface OrderLine {
+  id: string;
+  lineNo: number;
+  kind: LineKind;
+  itemId: string | null;
+  productId: string | null;
+  expenseCategoryId: string | null;
+  description: string | null;
+  quantity: number;
+  unitPriceMinor: number;
+  lineTotalMinor: number;
+  allocShippingMinor: number;
+  allocTaxMinor: number;
+  allocFeesMinor: number;
+  allocDiscountMinor: number;
+  costMinor: number;
+  costBaseMinor: number | null;
+}
+
+export interface Payment {
+  id: string;
+  kind: PaymentKind;
+  paidOn: string;
+  amountMinor: number;
+  currency: string;
+  method: string | null;
+  note: string | null;
+}
+
+export interface OrderWarning {
+  code: string;
+  message: string;
+  expected?: number;
+  actual?: number;
+}
+
+export interface OrderView extends OrderRow {
+  lines: OrderLine[];
+  payments: Payment[];
+  linesTotalMinor: number;
+  balanceDueMinor: number;
+  totalBaseMinor: number | null;
+  baseCurrency: string;
+  netProceedsMinor: number | null;
+  warnings: OrderWarning[];
+}
+
+export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  open: 'Open',
+  partially_received: 'Partly received',
+  complete: 'Complete',
+  cancelled: 'Cancelled',
+};
+
+export const ORDER_STATUS_COLORS: Record<OrderStatus, string> = {
+  open: 'blue',
+  partially_received: 'brass',
+  complete: 'green',
+  cancelled: 'gray',
+};
+
+export const PAYMENT_KIND_LABELS: Record<PaymentKind, string> = {
+  deposit: 'Deposit',
+  payment: 'Payment',
+  balance: 'Balance paid',
+  refund: 'Refund',
+  adjustment: 'Adjustment',
+};
+
+export const LINE_KIND_LABELS: Record<LineKind, string> = {
+  item: 'Item',
+  parts: 'Parts',
+  expense: 'Expense',
+};
+
+export function useOrderSummaries(collectionId: string) {
+  return useQuery({
+    queryKey: [collectionId, 'orders', 'summary'],
+    queryFn: async () =>
+      (await api<{ items: OrderSummary[] }>(inCollection(collectionId, '/orders?view=summary&limit=1000'))).items,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useOrder(collectionId: string, orderId: string | undefined) {
+  return useQuery({
+    queryKey: [collectionId, 'order', orderId],
+    queryFn: () => api<OrderView>(inCollection(collectionId, `/orders/${orderId}`)),
+    enabled: Boolean(orderId),
+  });
+}
+
+/** "2026-11-20" → "Nov 20, 2026" in the reader's locale. */
+export function orderDate(on: string): string {
+  return new Date(`${on}T00:00:00Z`).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
+}

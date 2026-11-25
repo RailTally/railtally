@@ -106,6 +106,11 @@ export interface ItemPurchase {
   lineId: string;
   lineTotalMinor: number;
   extrasMinor: number;
+  shippingMinor: number;
+  taxMinor: number;
+  feesMinor: number;
+  discountMinor: number;
+  retailerName: string | null;
   otherLines: number;
 }
 

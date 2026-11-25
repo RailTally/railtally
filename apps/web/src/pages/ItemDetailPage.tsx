@@ -28,6 +28,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Attachments } from '../components/Attachments.tsx';
+import { Card, Fact } from '../components/Facts.tsx';
 import { type FuzzyDate, FuzzyDateInput, type Money, MoneyInput } from '../components/inputs.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
@@ -35,6 +36,7 @@ import { useCollections } from '../lib/auth.ts';
 import {
   type ItemCost,
   type ItemEvent,
+  type ItemPurchase,
   type ItemView,
   LABELS,
   type Modification,
@@ -118,6 +120,11 @@ export function ItemDetailPage() {
   const cost = useQuery({
     queryKey: [collectionId, 'item', itemId, 'cost'],
     queryFn: () => api<ItemCost>(inCollection(collectionId, `/items/${itemId}/cost`)),
+  });
+  const purchase = useQuery({
+    queryKey: [collectionId, 'item', itemId, 'purchase'],
+    queryFn: async () =>
+      (await api<{ purchase: ItemPurchase | null }>(inCollection(collectionId, `/items/${itemId}/purchase`))).purchase,
   });
   const road = useNames(collectionId, 'road_name');
   const maker = useNames(collectionId, 'manufacturer');
@@ -259,26 +266,34 @@ export function ItemDetailPage() {
               {cost.data.totalMinor == null && (
                 <Text size="sm" c="dimmed">
                   {cost.data.unknownBecause.includes('missing_rate')
-                    ? 'An exchange rate is missing for a foreign-currency cost.'
-                    : 'No purchase recorded. Mark it as a gift, or give an estimate when editing.'}
+                    ? 'Bought in another currency: enter what it cost you on the order.'
+                    : 'No purchase recorded. Put it on an order, mark it as a gift, or give an estimate when editing.'}
                 </Text>
               )}
-              {cost.data.parts.map((part, n) => (
-                <Fact
-                  // biome-ignore lint/suspicious/noArrayIndexKey: parts have no id and never reorder
-                  key={n}
-                  label={
-                    part.source === 'modification'
-                      ? 'Modification'
-                      : part.source === 'purchase'
-                        ? 'Purchase'
-                        : part.source === 'gift'
-                          ? 'Gift'
-                          : 'Estimate'
-                  }
-                  value={formatMoney(part.amountMinor, part.currency)}
-                />
-              ))}
+              {purchase.data && <PurchaseFacts purchase={purchase.data} />}
+              {cost.data.parts
+                .filter((part) => !(part.source === 'purchase' && purchase.data))
+                .map((part, n) => (
+                  <Fact
+                    // biome-ignore lint/suspicious/noArrayIndexKey: parts have no id and never reorder
+                    key={n}
+                    label={
+                      part.source === 'modification'
+                        ? 'Modification'
+                        : part.source === 'purchase'
+                          ? 'Purchase'
+                          : part.source === 'gift'
+                            ? 'Gift'
+                            : 'Estimate'
+                    }
+                    value={formatMoney(part.amountMinor, part.currency)}
+                  />
+                ))}
+              {!purchase.data && purchase.isSuccess && role !== 'viewer' && !i.deletedAt && !i.partOfItemId && (
+                <Anchor component={Link} to={`../../orders/new?item=${i.id}`} relative="path" size="sm" mt={4}>
+                  Put it on an order
+                </Anchor>
+              )}
             </>
           ) : (
             <Loader size="sm" />
@@ -423,29 +438,6 @@ function hasDetail(d: Record<string, unknown> | null): boolean {
       v !== false &&
       !(Array.isArray(v) && v.length === 0) &&
       !(typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).length === 0),
-  );
-}
-
-function Card({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <Paper withBorder p="md" radius="md">
-      <Title order={5} mb="xs">
-        {title}
-      </Title>
-      <Stack gap={4}>{children}</Stack>
-    </Paper>
-  );
-}
-
-function Fact({ label, value }: { label: string; value: ReactNode | null | undefined }) {
-  if (value == null || value === '') return null;
-  return (
-    <Group gap="xs" wrap="nowrap" align="flex-start">
-      <Text size="sm" c="dimmed" w={130} style={{ flexShrink: 0 }}>
-        {label}
-      </Text>
-      <Text size="sm">{value}</Text>
-    </Group>
   );
 }
 
@@ -715,5 +707,35 @@ function ModificationDialog({
         </Group>
       </Stack>
     </Modal>
+  );
+}
+
+function PurchaseFacts({ purchase: pu }: { purchase: ItemPurchase }) {
+  const m = (minor: number) => formatMoney(minor, pu.currency);
+  const when = new Date(`${pu.orderedOn}T00:00:00Z`).toLocaleDateString(undefined, {
+    dateStyle: 'medium',
+    timeZone: 'UTC',
+  });
+  return (
+    <>
+      <Fact
+        label="Bought"
+        value={
+          <Anchor component={Link} to={`../../orders/${pu.orderId}`} relative="path" size="sm">
+            {[pu.retailerName, when, pu.orderNumber && `#${pu.orderNumber}`].filter(Boolean).join(' · ')}
+          </Anchor>
+        }
+      />
+      <Fact label="Price" value={m(pu.lineTotalMinor)} />
+      {pu.shippingMinor !== 0 && <Fact label="Shipping share" value={m(pu.shippingMinor)} />}
+      {pu.taxMinor !== 0 && <Fact label="Tax share" value={m(pu.taxMinor)} />}
+      {pu.feesMinor !== 0 && <Fact label="Fees share" value={m(pu.feesMinor)} />}
+      {pu.discountMinor !== 0 && <Fact label="Discount share" value={`−${m(pu.discountMinor)}`} />}
+      {pu.otherLines > 0 && (
+        <Text size="xs" c="dimmed">
+          Shared with {pu.otherLines} other {pu.otherLines === 1 ? 'line' : 'lines'} on the order.
+        </Text>
+      )}
+    </>
   );
 }
