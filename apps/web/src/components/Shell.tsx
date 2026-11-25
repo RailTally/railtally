@@ -37,7 +37,7 @@ import {
   IconTruck,
   type TablerIcon,
 } from '@tabler/icons-react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router';
 import { api } from '../lib/api.ts';
@@ -70,6 +70,12 @@ export function Shell({ user }: { user: User }) {
   const queryClient = useQueryClient();
   const collections = useCollections(true);
   const settings = useSettings(collectionId);
+  // The version the server is running (not the one the page was built with).
+  const version = useQuery({
+    queryKey: ['version'],
+    queryFn: () => api<{ version: string }>('/api/version'),
+    staleTime: Number.POSITIVE_INFINITY,
+  }).data?.version;
   const current = collections.data?.find((c) => c.id === collectionId);
   const hidden = settings.data?.settings['display.hidden_categories'] ?? [];
   const categories = CATEGORIES.filter((c) => !hidden.includes(c));
@@ -170,6 +176,11 @@ export function Shell({ user }: { user: User }) {
             <span>{s.label}</span>
           </NavLink>
         ))}
+        {version && (
+          <Text size="xs" c="dimmed" mt="auto" px="sm" pb={4}>
+            RailTally {version}
+          </Text>
+        )}
       </AppShell.Navbar>
 
       <AppShell.Main>
@@ -222,6 +233,7 @@ export function Shell({ user }: { user: User }) {
                   {s.label}
                 </Menu.Item>
               ))}
+              {version && <Menu.Label>RailTally {version}</Menu.Label>}
             </Menu.Dropdown>
           </Menu>
         </nav>
