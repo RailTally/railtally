@@ -525,11 +525,13 @@ function ItemForm(props: {
                 },
                 { manufacturerId: p.manufacturerId, placeholder: 'Unitrack, Code 55…' },
               )}
-            {ref('product_line', 'Product line', p.productLineId, (v) => setPf('productLineId', v), {
-              manufacturerId: p.manufacturerId,
-              disabled: !p.manufacturerId || productLocked,
-              placeholder: p.manufacturerId ? undefined : 'Pick a manufacturer first',
-            })}
+            {/* Track uses the track system instead; still shown if a track product already has a line. */}
+            {(category !== 'track' || p.productLineId) &&
+              ref('product_line', 'Product line', p.productLineId, (v) => setPf('productLineId', v), {
+                manufacturerId: p.manufacturerId,
+                disabled: !p.manufacturerId || productLocked,
+                placeholder: p.manufacturerId ? undefined : 'Pick a manufacturer first',
+              })}
             {(category === 'locomotive' || category === 'rolling_stock') && (
               <>
                 {ref('road_name', 'Road name (as made)', p.factoryRoadNameId, (v) => setPf('factoryRoadNameId', v))}
