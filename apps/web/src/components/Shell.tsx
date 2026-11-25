@@ -34,7 +34,6 @@ import {
   IconTrack,
   IconTrain,
   IconTrees,
-  IconTruck,
   type TablerIcon,
 } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -45,12 +44,13 @@ import { rememberCollection, type User, useCollections } from '../lib/auth.ts';
 import { CATEGORY_PLURALS, CATEGORY_SLUGS } from '../lib/labels.ts';
 import { type Category, useSettings } from '../lib/queries.ts';
 import { NotFoundPage } from '../pages/NotFoundPage.tsx';
+import { IconBoxcar } from './icons.ts';
 import { LogoMark } from './Logo.tsx';
 import classes from './Shell.module.css';
 
 export const CATEGORY_ICONS: Record<Category, TablerIcon> = {
   locomotive: IconTrain,
-  rolling_stock: IconTruck,
+  rolling_stock: IconBoxcar,
   structure: IconHome,
   track: IconTrack,
   electronics: IconBolt,
