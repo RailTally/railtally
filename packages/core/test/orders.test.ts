@@ -12,6 +12,8 @@ import {
   deleteOrder,
   getItemPurchase,
   getOrder,
+  itemCost,
+  listOrderSummaries,
   listOrders,
   recordTrackMovement,
   removePayment,
@@ -293,5 +295,86 @@ describe('price paid, set from the item', () => {
     expect(errorCode(() => setItemPrice(db, ctx, children[0]?.id ?? '', { amountMinor: 1, currency: 'USD' }))).toBe(
       'validation_failed',
     );
+  });
+});
+
+describe('foreign-currency orders (what it cost you in base)', () => {
+  it('turns the base total into the order rate, and item costs follow it', () => {
+    const { db, ctx, a, b } = world();
+    const order = createOrder(db, ctx, {
+      orderedOn: '2026-11-20',
+      currency: 'EUR',
+      totalMinor: 10000,
+      totalBaseMinor: 10850,
+      lines: [
+        { kind: 'item', itemId: a.id, unitPriceMinor: 6000 },
+        { kind: 'item', itemId: b.id, unitPriceMinor: 4000 },
+      ],
+    });
+    expect(order.fxRateToBase).toBeCloseTo(1.085, 10);
+    expect(order.totalBaseMinor).toBe(10850);
+    expect(order.baseCurrency).toBe('USD');
+    expect(itemCost(db, ctx.collectionId, a.id).totalMinor).toBe(6510);
+    expect(itemCost(db, ctx.collectionId, b.id).totalMinor).toBe(4340);
+  });
+
+  it('works across currencies with different decimals (JPY)', () => {
+    const { db, ctx } = world();
+    const order = createOrder(db, ctx, {
+      orderedOn: '2026-11-20',
+      currency: 'JPY',
+      totalMinor: 15000,
+      totalBaseMinor: 9990,
+    });
+    expect(order.totalBaseMinor).toBe(9990);
+  });
+
+  it('needs a total first, refuses zero, and drops the rate when switched to base', () => {
+    const { db, ctx } = world();
+    expect(
+      errorCode(() => createOrder(db, ctx, { orderedOn: '2026-11-20', currency: 'EUR', totalBaseMinor: 500 })),
+    ).toBe('validation_failed');
+    expect(
+      errorCode(() =>
+        createOrder(db, ctx, { orderedOn: '2026-11-20', currency: 'EUR', totalMinor: 500, totalBaseMinor: 0 }),
+      ),
+    ).toBe('validation_failed');
+    const o = createOrder(db, ctx, { orderedOn: '2026-11-20', currency: 'EUR', totalMinor: 500, totalBaseMinor: 540 });
+    const usd = updateOrder(db, ctx, o.id, { version: o.version, currency: 'USD' });
+    expect(usd.fxRateToBase).toBeNull();
+    expect(usd.totalBaseMinor).toBe(500);
+  });
+
+  it('a foreign order without a base total has an unknown base total', () => {
+    const { db, ctx } = world();
+    const o = createOrder(db, ctx, { orderedOn: '2026-11-20', currency: 'EUR', totalMinor: 500 });
+    expect(o.totalBaseMinor).toBeNull();
+  });
+});
+
+describe('order summaries (list screen)', () => {
+  it('adds retailer name, line counts and balance due', () => {
+    const { db, ctx, shop, a, b } = world();
+    const o = createOrder(db, ctx, {
+      orderedOn: '2026-11-20',
+      currency: 'USD',
+      retailerId: shop.id,
+      totalMinor: 5000,
+      lines: [
+        { kind: 'item', itemId: a.id, unitPriceMinor: 3000 },
+        { kind: 'item', itemId: b.id, unitPriceMinor: 1500 },
+        { kind: 'parts', description: 'Couplers', unitPriceMinor: 500 },
+      ],
+    });
+    addPayment(db, ctx, o.id, { kind: 'deposit', paidOn: '2026-11-20', amountMinor: 2000 });
+    addPayment(db, ctx, o.id, { kind: 'refund', paidOn: '2026-11-21', amountMinor: 500 });
+    const [row] = listOrderSummaries(db, ctx.collectionId);
+    expect(row).toMatchObject({
+      retailerName: 'Hobby Shop',
+      itemCount: 2,
+      otherLineCount: 1,
+      balanceDueMinor: 3500,
+      totalBaseMinor: 5000,
+    });
   });
 });

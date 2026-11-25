@@ -1,6 +1,6 @@
 // Orders over HTTP (roadmap 1.9).
 //
-//   GET    /api/collections/:collectionId/orders              ?direction=&status=&retailerId=&limit=&offset=
+//   GET    /api/collections/:collectionId/orders              ?direction=&status=&retailerId=&limit=&offset=&view=summary
 //   POST   /api/collections/:collectionId/orders              { orderedOn, currency, lines?, ... } -> order (201)
 //   GET    /api/collections/:collectionId/orders/:id          -> order with lines, payments, balance, warnings
 //   PATCH  /api/collections/:collectionId/orders/:id          { version, ...fields, lines? }
@@ -14,6 +14,7 @@ import {
   createOrder,
   deleteOrder,
   getOrder,
+  listOrderSummaries,
   listOrders,
   removePayment,
   restoreOrder,
@@ -37,17 +38,19 @@ export function orderRoutes(getDb: () => Db | null) {
   const body = async (c: Context<CollectionEnv>) => (await c.req.json().catch(() => null)) as unknown;
   const num = (v: string | undefined) => (v && /^\d+$/.test(v) ? Number(v) : undefined);
 
-  routes.get(BASE, read, (c) =>
-    c.json({
-      items: listOrders(c.get('db'), c.get('collection').id, {
+  routes.get(BASE, read, (c) => {
+    // ?view=summary adds retailer name, line counts and balance due for the list screen.
+    const list = c.req.query('view') === 'summary' ? listOrderSummaries : listOrders;
+    return c.json({
+      items: list(c.get('db'), c.get('collection').id, {
         direction: oneOf(ORDER_DIRECTIONS, c.req.query('direction')),
         status: oneOf(ORDER_STATUSES, c.req.query('status')),
         retailerId: c.req.query('retailerId'),
         limit: num(c.req.query('limit')),
         offset: num(c.req.query('offset')),
       }),
-    }),
-  );
+    });
+  });
   routes.post(BASE, write, async (c) => c.json(createOrder(c.get('db'), ctx(c), await body(c)), 201));
   routes.get(`${BASE}/:id`, read, (c) => c.json(getOrder(c.get('db'), c.get('collection').id, c.req.param('id'))));
   routes.patch(`${BASE}/:id`, write, async (c) =>

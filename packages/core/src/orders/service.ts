@@ -7,11 +7,23 @@
 //  - The receipt's own numbers are kept as entered. When lines + extras don't add up to the
 //    total, core returns a warning; it never "fixes" the total.
 //  - An item can be on at most one live purchase and one live sale.
+//  - Foreign currency (decided 2026-11-25): no rate tables. An order in another currency
+//    is given `totalBaseMinor`, what it cost in the collection's base currency (the card
+//    statement, or your own conversion for cash); core turns that into fx_rate_to_base.
 //  - Lines keep their ids across edits (send `id` to keep a line), because track
 //    movements and modifications may point at them.
 
 import type { Db } from '@railtally/db';
-import { collections, items, modifications, orderLines, orders, payments, trackMovements } from '@railtally/db/schema';
+import {
+  collections,
+  items,
+  modifications,
+  orderLines,
+  orders,
+  payments,
+  retailers,
+  trackMovements,
+} from '@railtally/db/schema';
 import {
   ALLOCATION_METHODS,
   ORDER_DIRECTIONS,
@@ -26,6 +38,7 @@ import { type Context, checkReferenceLinks, checkVersion, id, splitByWeights } f
 import { CoreError } from '../errors.ts';
 import { getProduct } from '../products/service.ts';
 import { currencyCode, isoDate, parseInput, text } from '../validation.ts';
+import { convertMinor, minorDigits } from './cost.ts';
 
 export type OrderRow = typeof orders.$inferSelect;
 export type OrderLineRow = typeof orderLines.$inferSelect;
@@ -44,6 +57,9 @@ export interface OrderView extends OrderRow {
   linesTotalMinor: number;
   /** total − payments + refunds, in the order's currency. */
   balanceDueMinor: number;
+  /** The total in the collection's base currency (same as total when the order is in base). Null when a foreign order has no rate. */
+  totalBaseMinor: number | null;
+  baseCurrency: string;
   /** Sales only: net_received if known, otherwise the calculated cash in hand. */
   netProceedsMinor: number | null;
   warnings: OrderWarning[];
@@ -83,6 +99,8 @@ const ORDER_FIELDS = {
   allocationMethod: z.enum(ALLOCATION_METHODS),
   notes: text(4000).nullable(),
   lines: z.array(LineInput).max(1000),
+  /** Foreign-currency orders: what the total came to in base currency. Sets fxRateToBase. */
+  totalBaseMinor: amount.nullable(),
 };
 
 const CreateOrder = z.strictObject(ORDER_FIELDS).partial().required({ orderedOn: true, currency: true });
@@ -216,8 +234,16 @@ export function getOrder(db: Db, collectionId: string, orderId: string): OrderVi
     .orderBy(asc(payments.paidOn), asc(payments.id))
     .all();
   const c = checks(order, lines, pays);
+  const base = baseCurrencyOf(db, collectionId);
   return {
     ...order,
+    baseCurrency: base,
+    totalBaseMinor:
+      order.currency === base
+        ? order.totalMinor
+        : order.fxRateToBase === null
+          ? null
+          : convertMinor(order.totalMinor, order.currency, base, order.fxRateToBase),
     lines,
     payments: pays,
     linesTotalMinor: c.linesTotal,
@@ -250,6 +276,62 @@ export function listOrders(db: Db, collectionId: string, opts: OrderListOptions 
     .all();
 }
 
+export interface OrderSummary extends OrderRow {
+  retailerName: string | null;
+  /** Item lines on the order. */
+  itemCount: number;
+  /** Lines that are not items (parts, expenses). */
+  otherLineCount: number;
+  balanceDueMinor: number;
+  totalBaseMinor: number | null;
+}
+
+/** listOrders plus what a list screen shows: retailer name, line counts, balance due. */
+export function listOrderSummaries(db: Db, collectionId: string, opts: OrderListOptions = {}): OrderSummary[] {
+  const rows = listOrders(db, collectionId, opts);
+  if (rows.length === 0) return [];
+  const ids = rows.map((r) => r.id);
+  const base = baseCurrencyOf(db, collectionId);
+  const retailerNames = new Map(
+    db
+      .select({ id: retailers.id, name: retailers.name })
+      .from(retailers)
+      .where(eq(retailers.collectionId, collectionId))
+      .all()
+      .map((r) => [r.id, r.name]),
+  );
+  const lineCounts = new Map<string, { items: number; other: number }>();
+  for (const l of db
+    .select({ orderId: orderLines.orderId, kind: orderLines.kind })
+    .from(orderLines)
+    .where(inArray(orderLines.orderId, ids))
+    .all()) {
+    const c = lineCounts.get(l.orderId) ?? { items: 0, other: 0 };
+    if (l.kind === 'item') c.items++;
+    else c.other++;
+    lineCounts.set(l.orderId, c);
+  }
+  const paid = new Map<string, number>();
+  for (const p of db.select().from(payments).where(inArray(payments.orderId, ids)).all()) {
+    const order = rows.find((r) => r.id === p.orderId);
+    if (!order || p.currency !== order.currency) continue;
+    paid.set(p.orderId, (paid.get(p.orderId) ?? 0) + (p.kind === 'refund' ? -p.amountMinor : p.amountMinor));
+  }
+  return rows.map((r) => ({
+    ...r,
+    retailerName: r.retailerId ? (retailerNames.get(r.retailerId) ?? null) : null,
+    itemCount: lineCounts.get(r.id)?.items ?? 0,
+    otherLineCount: lineCounts.get(r.id)?.other ?? 0,
+    balanceDueMinor: r.totalMinor - (paid.get(r.id) ?? 0),
+    totalBaseMinor:
+      r.currency === base
+        ? r.totalMinor
+        : r.fxRateToBase === null
+          ? null
+          : convertMinor(r.totalMinor, r.currency, base, r.fxRateToBase),
+  }));
+}
+
 /** Live order lines (purchase or sale) that point at this item. */
 export function orderLinesForItem(db: Db, collectionId: string, itemId: string) {
   return db
@@ -266,13 +348,52 @@ function invalid(field: string, message: string): CoreError {
   return new CoreError('validation_failed', message, { fields: { [field]: [message] } });
 }
 
-function checkHeader(db: Db, ctx: Context, o: Partial<OrderRow>): void {
-  checkReferenceLinks(db, ctx.collectionId, { retailerId: 'retailer' }, o);
+function baseCurrencyOf(db: Db, collectionId: string): string {
   const base = db
     .select({ base: collections.baseCurrency })
     .from(collections)
-    .where(eq(collections.id, ctx.collectionId))
+    .where(eq(collections.id, collectionId))
     .get()?.base;
+  if (!base) throw new CoreError('not_found', 'No such collection.');
+  return base;
+}
+
+/**
+ * The rate (base units per one unit of `currency`, major units) that makes `totalMinor`
+ * come to `totalBaseMinor`. Null clears it; same currency needs none.
+ */
+export function rateFromBaseTotal(
+  totalMinor: number,
+  currency: string,
+  totalBaseMinor: number | null,
+  base: string,
+): number | null {
+  if (totalBaseMinor === null || currency === base) return null;
+  if (totalMinor === 0) {
+    if (totalBaseMinor === 0) return null;
+    throw invalid('totalBaseMinor', 'Enter the order total first, then what it cost you.');
+  }
+  if (totalBaseMinor === 0) throw invalid('totalBaseMinor', 'What it cost you must be more than zero.');
+  return totalBaseMinor / 10 ** minorDigits(base) / (totalMinor / 10 ** minorDigits(currency));
+}
+
+/** Turns `totalBaseMinor` (if sent) into fxRateToBase on the header. */
+function withBaseTotal<T extends { totalBaseMinor?: number | null; fxRateToBase?: number | null }>(
+  db: Db,
+  ctx: Context,
+  header: T,
+  totalMinor: number,
+  currency: string,
+): Omit<T, 'totalBaseMinor'> {
+  const { totalBaseMinor, ...rest } = header;
+  if (totalBaseMinor === undefined) return rest;
+  const base = baseCurrencyOf(db, ctx.collectionId);
+  return { ...rest, fxRateToBase: rateFromBaseTotal(totalMinor, currency, totalBaseMinor, base) };
+}
+
+function checkHeader(db: Db, ctx: Context, o: Partial<OrderRow>): void {
+  checkReferenceLinks(db, ctx.collectionId, { retailerId: 'retailer' }, o);
+  const base = baseCurrencyOf(db, ctx.collectionId);
   if (o.currency === base && o.fxRateToBase != null) {
     throw invalid('fxRateToBase', 'No exchange rate is needed when the order is in your base currency.');
   }
@@ -394,7 +515,8 @@ function writeLines(tx: Db, ctx: Context, order: OrderRow, input: LineIn[] | und
 }
 
 export function createOrder(db: Db, ctx: Context, input: unknown): OrderView {
-  const { lines, ...header } = parseInput(CreateOrder, input);
+  const { lines, ...raw } = parseInput(CreateOrder, input);
+  const header = withBaseTotal(db, ctx, raw, raw.totalMinor ?? 0, raw.currency);
   const direction = header.direction ?? 'purchase';
   checkHeader(db, ctx, { ...header, direction });
   checkLines(db, ctx, null, direction, lines ?? []);
@@ -420,8 +542,11 @@ export function createOrder(db: Db, ctx: Context, input: unknown): OrderView {
 }
 
 export function updateOrder(db: Db, ctx: Context, orderId: string, input: unknown): OrderView {
-  const { version, lines, ...patch } = parseInput(UpdateOrder, input);
+  const { version, lines, ...raw } = parseInput(UpdateOrder, input);
   const before = getOrderRow(db, ctx.collectionId, orderId);
+  const patch = withBaseTotal(db, ctx, raw, raw.totalMinor ?? before.totalMinor, raw.currency ?? before.currency);
+  // Switching an order to the base currency drops its rate.
+  if (raw.currency !== undefined && raw.currency === baseCurrencyOf(db, ctx.collectionId)) patch.fxRateToBase = null;
   if (before.deletedAt !== null) throw new CoreError('not_found', 'That order is in the trash.', { orderId });
   checkVersion(before.version, version);
   const merged = { ...before, ...patch };
