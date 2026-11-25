@@ -22,7 +22,7 @@ interface Props extends Omit<SelectProps, 'data' | 'value' | 'onChange'> {
   kind: string;
   value: string | null | undefined;
   onChange: (id: string | null) => void;
-  /** Only makers/lines for "My scales" (the setting). */
+  /** Only entries for "My scales" and "My regions" (the settings). */
   mine?: boolean;
   /** Product lines: only this maker's, and new ones are created under it. */
   manufacturerId?: string | null;
@@ -51,8 +51,14 @@ export function ReferenceSelect({
 
   const rows = list.data ?? [];
   const data = rows.map((r) => ({ value: r.id, label: r.name }));
-  // Keep a selected entry visible even when the "My scales" filter would hide it.
-  if (value && !rows.some((r) => r.id === value)) data.unshift({ value, label: '(current selection)' });
+  // Keep a selected entry visible, by name, even when "My scales" / "My regions" hides it
+  // (the unfiltered list is only fetched in that case).
+  const hiddenSelection = Boolean(mine && value && list.data && !rows.some((r) => r.id === value));
+  const unfiltered = useReferenceList(collectionId, kind, { manufacturerId, category, enabled: hiddenSelection });
+  if (value && !rows.some((r) => r.id === value)) {
+    const label = unfiltered.data?.find((r) => r.id === value)?.name ?? '(current selection)';
+    data.unshift({ value, label });
+  }
   const typed = search.trim();
   const exists = rows.some((r) => r.name.toLowerCase() === typed.toLowerCase());
   if (canCreate && typed && !exists) data.push({ value: `${ADD}${typed}`, label: `Add "${typed}"` });

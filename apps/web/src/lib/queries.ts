@@ -67,7 +67,13 @@ export function useItemSummaries(collectionId: string, f: ItemFilters) {
 export function useReferenceList(
   collectionId: string,
   kind: string,
-  opts: { mine?: boolean; hidden?: boolean; manufacturerId?: string | null; category?: string | null } = {},
+  opts: {
+    mine?: boolean;
+    hidden?: boolean;
+    manufacturerId?: string | null;
+    category?: string | null;
+    enabled?: boolean;
+  } = {},
 ) {
   const params = new URLSearchParams();
   // "Mine" = the collection's My scales and My regions (each applies only where it makes sense).
@@ -83,6 +89,7 @@ export function useReferenceList(
     queryFn: async () =>
       (await api<{ items: RefRow[] }>(inCollection(collectionId, `/reference/${kind}?${params}`))).items,
     staleTime: 60_000,
+    enabled: opts.enabled ?? true,
   });
 }
 

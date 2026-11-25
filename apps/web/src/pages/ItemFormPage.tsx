@@ -534,7 +534,9 @@ function ItemForm(props: {
               })}
             {(category === 'locomotive' || category === 'rolling_stock') && (
               <>
-                {ref('road_name', 'Road name (as made)', p.factoryRoadNameId, (v) => setPf('factoryRoadNameId', v))}
+                {ref('road_name', 'Road name (as made)', p.factoryRoadNameId, (v) => setPf('factoryRoadNameId', v), {
+                  mine: true,
+                })}
                 <TextInput
                   label="Road number (as made)"
                   placeholder="06510"
@@ -571,7 +573,9 @@ function ItemForm(props: {
           )}
           {item && (category === 'locomotive' || category === 'rolling_stock') && roadEditable && (
             <>
-              {ref('road_name', 'Road name (now)', f.currentRoadNameId, (v) => setIf('currentRoadNameId', v))}
+              {ref('road_name', 'Road name (now)', f.currentRoadNameId, (v) => setIf('currentRoadNameId', v), {
+                mine: true,
+              })}
               <TextInput
                 label="Road number (now)"
                 value={f.currentRoadNumber}

@@ -20,7 +20,7 @@ import {
   Title,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { CATEGORIES } from '@railtally/shared';
+import { CATEGORIES, REGIONS } from '@railtally/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { useParams } from 'react-router';
@@ -250,6 +250,33 @@ function SettingsForm({
           clearable
           disabled={!canEdit || mine.length === 1}
         />
+      </Section>
+
+      <Section
+        title="My regions"
+        description="Road name dropdowns offer railways from these regions (plus any with no country). Adding a region loads its railways and locomotive models when you save; unticking one only hides them, nothing is deleted. Lists and search still show everything."
+      >
+        <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="xs">
+          {REGIONS.map((region) => {
+            const regions = p['regions.mine'];
+            const checked = regions.includes(region.key);
+            return (
+              <Checkbox
+                key={region.key}
+                label={region.label}
+                checked={checked}
+                // At least one region: with none, the next seed would fall back to North America.
+                disabled={!canEdit || (checked && regions.length === 1)}
+                onChange={(e) =>
+                  setPref(
+                    'regions.mine',
+                    e.currentTarget.checked ? [...regions, region.key] : regions.filter((x) => x !== region.key),
+                  )
+                }
+              />
+            );
+          })}
+        </SimpleGrid>
       </Section>
 
       <Section
