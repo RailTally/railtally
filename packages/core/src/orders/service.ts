@@ -51,11 +51,18 @@ export interface OrderWarning {
   actual?: number;
 }
 
+export interface OrderLineView extends OrderLineRow {
+  /** Line total + its share of shipping, tax and fees − its share of the discount. */
+  costMinor: number;
+  /** costMinor in base currency; null when a foreign order has no rate. */
+  costBaseMinor: number | null;
+}
+
 export interface OrderView extends OrderRow {
-  lines: OrderLineRow[];
+  lines: OrderLineView[];
   payments: PaymentRow[];
   linesTotalMinor: number;
-  /** total − payments + refunds, in the order's currency. */
+  /** total − payments + refunds, in the order's currency (see balanceDue). */
   balanceDueMinor: number;
   /** The total in the collection's base currency (same as total when the order is in base). Null when a foreign order has no rate. */
   totalBaseMinor: number | null;
@@ -153,6 +160,16 @@ export function allocateExtras(
   return out;
 }
 
+/**
+ * total − payments + refunds. A complete or cancelled order with no payments recorded counts
+ * as settled: most purchases are paid at once, and imported or item-entered prices never
+ * record payments. Open orders owe their total until payments are added.
+ */
+export function balanceDue(order: Pick<OrderRow, 'status' | 'totalMinor'>, hasPayments: boolean, paid: number): number {
+  if (!hasPayments && (order.status === 'complete' || order.status === 'cancelled')) return 0;
+  return order.totalMinor - paid;
+}
+
 function checks(order: OrderRow, lines: OrderLineRow[], pays: PaymentRow[]) {
   const linesTotal = lines.reduce((a, l) => a + l.lineTotalMinor, 0);
   const warnings: OrderWarning[] = [];
@@ -204,7 +221,7 @@ function checks(order: OrderRow, lines: OrderLineRow[], pays: PaymentRow[]) {
     }
     paid += p.kind === 'refund' ? -p.amountMinor : p.amountMinor;
   }
-  return { linesTotal, balanceDue: order.totalMinor - paid, netProceeds, warnings };
+  return { linesTotal, balanceDue: balanceDue(order, pays.length > 0, paid), netProceeds, warnings };
 }
 
 // --- Reading ------------------------------------------------------------------------
@@ -235,16 +252,20 @@ export function getOrder(db: Db, collectionId: string, orderId: string): OrderVi
     .all();
   const c = checks(order, lines, pays);
   const base = baseCurrencyOf(db, collectionId);
+  const toBase = (minor: number) =>
+    order.currency === base
+      ? minor
+      : order.fxRateToBase === null
+        ? null
+        : convertMinor(minor, order.currency, base, order.fxRateToBase);
   return {
     ...order,
     baseCurrency: base,
-    totalBaseMinor:
-      order.currency === base
-        ? order.totalMinor
-        : order.fxRateToBase === null
-          ? null
-          : convertMinor(order.totalMinor, order.currency, base, order.fxRateToBase),
-    lines,
+    totalBaseMinor: toBase(order.totalMinor),
+    lines: lines.map((l) => {
+      const cost = l.lineTotalMinor + l.allocShippingMinor + l.allocTaxMinor + l.allocFeesMinor - l.allocDiscountMinor;
+      return { ...l, costMinor: cost, costBaseMinor: toBase(cost) };
+    }),
     payments: pays,
     linesTotalMinor: c.linesTotal,
     balanceDueMinor: c.balanceDue,
@@ -312,7 +333,9 @@ export function listOrderSummaries(db: Db, collectionId: string, opts: OrderList
     lineCounts.set(l.orderId, c);
   }
   const paid = new Map<string, number>();
+  const hasPayments = new Set<string>();
   for (const p of db.select().from(payments).where(inArray(payments.orderId, ids)).all()) {
+    hasPayments.add(p.orderId);
     const order = rows.find((r) => r.id === p.orderId);
     if (!order || p.currency !== order.currency) continue;
     paid.set(p.orderId, (paid.get(p.orderId) ?? 0) + (p.kind === 'refund' ? -p.amountMinor : p.amountMinor));
@@ -322,7 +345,7 @@ export function listOrderSummaries(db: Db, collectionId: string, opts: OrderList
     retailerName: r.retailerId ? (retailerNames.get(r.retailerId) ?? null) : null,
     itemCount: lineCounts.get(r.id)?.items ?? 0,
     otherLineCount: lineCounts.get(r.id)?.other ?? 0,
-    balanceDueMinor: r.totalMinor - (paid.get(r.id) ?? 0),
+    balanceDueMinor: balanceDue(r, hasPayments.has(r.id), paid.get(r.id) ?? 0),
     totalBaseMinor:
       r.currency === base
         ? r.totalMinor
@@ -691,6 +714,11 @@ export interface ItemPurchase {
   lineTotalMinor: number;
   /** Shipping, tax and fees allocated to it, minus discount. */
   extrasMinor: number;
+  shippingMinor: number;
+  taxMinor: number;
+  feesMinor: number;
+  discountMinor: number;
+  retailerName: string | null;
   /** Other items on the same order. */
   otherLines: number;
 }
@@ -711,6 +739,14 @@ export function getItemPurchase(db: Db, collectionId: string, itemId: string): I
     lineId: l.id,
     lineTotalMinor: l.lineTotalMinor,
     extrasMinor: l.allocShippingMinor + l.allocTaxMinor + l.allocFeesMinor - l.allocDiscountMinor,
+    shippingMinor: l.allocShippingMinor,
+    taxMinor: l.allocTaxMinor,
+    feesMinor: l.allocFeesMinor,
+    discountMinor: l.allocDiscountMinor,
+    retailerName: order.retailerId
+      ? (db.select({ name: retailers.name }).from(retailers).where(eq(retailers.id, order.retailerId)).get()?.name ??
+        null)
+      : null,
     otherLines: others,
   };
 }

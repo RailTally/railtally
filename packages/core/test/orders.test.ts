@@ -378,3 +378,43 @@ describe('order summaries (list screen)', () => {
     });
   });
 });
+
+describe('per-line cost', () => {
+  it('reports each line with its share of extras, in order and base currency', () => {
+    const { db, ctx, a, b } = world();
+    const o = createOrder(db, ctx, {
+      orderedOn: '2026-11-20',
+      currency: 'EUR',
+      shippingMinor: 1000,
+      totalMinor: 11000,
+      totalBaseMinor: 12100,
+      lines: [
+        { kind: 'item', itemId: a.id, unitPriceMinor: 6000 },
+        { kind: 'item', itemId: b.id, unitPriceMinor: 4000 },
+      ],
+    });
+    expect(o.lines.map((l) => l.costMinor)).toEqual([6500, 4500]);
+    expect(o.lines.map((l) => l.costBaseMinor)).toEqual([7150, 4950]);
+    expect(getItemPurchase(db, ctx.collectionId, a.id)).toMatchObject({ shippingMinor: 500, taxMinor: 0 });
+  });
+});
+
+describe('balance due', () => {
+  it('treats a complete order with no payments as paid, an open one as owing', () => {
+    const { db, ctx } = world();
+    const done = createOrder(db, ctx, {
+      orderedOn: '2026-11-20',
+      currency: 'USD',
+      status: 'complete',
+      totalMinor: 900,
+    });
+    const open = createOrder(db, ctx, { orderedOn: '2026-11-20', currency: 'USD', status: 'open', totalMinor: 900 });
+    expect(done.balanceDueMinor).toBe(0);
+    expect(open.balanceDueMinor).toBe(900);
+    const part = addPayment(db, ctx, done.id, { kind: 'payment', paidOn: '2026-11-20', amountMinor: 400 });
+    expect(part.balanceDueMinor).toBe(500);
+    const summaries = listOrderSummaries(db, ctx.collectionId);
+    expect(summaries.find((o) => o.id === open.id)?.balanceDueMinor).toBe(900);
+    expect(summaries.find((o) => o.id === done.id)?.balanceDueMinor).toBe(500);
+  });
+});
