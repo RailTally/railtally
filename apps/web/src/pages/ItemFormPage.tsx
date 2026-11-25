@@ -591,12 +591,21 @@ function ItemForm(props: {
                 value={f.wishlistMaxPrice}
                 onChange={(v) => setIf('wishlistMaxPrice', v)}
               />
-              <NumberInput
-                label="Priority (1 = highest)"
-                min={1}
-                max={9}
-                value={f.wishlistPriority ?? ''}
-                onChange={(v) => setIf('wishlistPriority', v === '' ? null : Number(v))}
+              <Select
+                label="Priority"
+                placeholder="Not set"
+                clearable
+                data={[
+                  { value: '1', label: 'High' },
+                  { value: '2', label: 'Medium' },
+                  { value: '3', label: 'Low' },
+                  // Keep an older finer level visible rather than hiding it.
+                  ...(f.wishlistPriority != null && f.wishlistPriority > 3
+                    ? [{ value: String(f.wishlistPriority), label: `Level ${f.wishlistPriority}` }]
+                    : []),
+                ]}
+                value={f.wishlistPriority == null ? null : String(f.wishlistPriority)}
+                onChange={(v) => setIf('wishlistPriority', v == null ? null : Number(v))}
               />
             </>
           )}

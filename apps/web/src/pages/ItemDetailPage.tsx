@@ -23,13 +23,21 @@ import {
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { conditionLabel, MODIFICATION_KINDS } from '@railtally/shared';
-import { IconArrowsExchange, IconChevronDown, IconEdit, IconPencilBolt, IconTrash } from '@tabler/icons-react';
+import {
+  IconArrowsExchange,
+  IconChevronDown,
+  IconEdit,
+  IconPackageImport,
+  IconPencilBolt,
+  IconTrash,
+} from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Attachments } from '../components/Attachments.tsx';
 import { Card, Fact } from '../components/Facts.tsx';
 import { type FuzzyDate, FuzzyDateInput, type Money, MoneyInput } from '../components/inputs.tsx';
+import { ReceiveModal } from '../components/ReceiveModal.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { useCollections } from '../lib/auth.ts';
@@ -41,10 +49,12 @@ import {
   LABELS,
   type Modification,
   NEXT_STATUSES,
+  PRIORITY_LABELS,
   type ProductView,
 } from '../lib/items.ts';
 import { CATEGORY_LABELS, CATEGORY_PLURALS, CATEGORY_SLUGS, STATUS_COLORS, STATUS_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
+import { useOrder } from '../lib/orders.ts';
 import { type Status, useReferenceList, useSettings } from '../lib/queries.ts';
 
 const MOD_LABELS: Record<(typeof MODIFICATION_KINDS)[number], string> = {
@@ -136,7 +146,8 @@ export function ItemDetailPage() {
   const wheel = useNames(collectionId, 'wheel_type');
   const carType = useNames(collectionId, 'car_type');
   const decoder = useNames(collectionId, 'decoder_model');
-  const [dialog, setDialog] = useState<'status' | 'mod' | 'delete' | null>(null);
+  const [dialog, setDialog] = useState<'status' | 'mod' | 'delete' | 'receive' | null>(null);
+  const purchaseOrder = useOrder(collectionId, purchase.data?.orderId);
   const role = useCollections(true).data?.find((c) => c.id === collectionId)?.role;
 
   if (item.isError) return <Text c="red">{item.error.message}</Text>;
@@ -173,6 +184,15 @@ export function ItemDetailPage() {
         </div>
         {!i.deletedAt && (
           <Group gap="xs">
+            {i.status === 'preordered' && role !== 'viewer' && (
+              <Button
+                variant="light"
+                leftSection={<IconPackageImport size={16} />}
+                onClick={() => setDialog('receive')}
+              >
+                Mark arrived
+              </Button>
+            )}
             <Button leftSection={<IconEdit size={16} />} component={Link} to="edit">
               Edit
             </Button>
@@ -232,7 +252,20 @@ export function ItemDetailPage() {
               .filter(Boolean)
               .join(' · ')}
           />
-          {i.status === 'preordered' && <Fact label="Expected" value={dateText(i.etaOn, i.etaPrecision)} />}
+          {i.status === 'preordered' && (
+            <Fact
+              label="Expected"
+              value={[
+                dateText(i.etaOn, i.etaPrecision) ?? 'Not known',
+                i.slipCount > 0 && `pushed back ${i.slipCount} ${i.slipCount === 1 ? 'time' : 'times'}`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            />
+          )}
+          {i.status === 'wishlist' && i.wishlistPriority != null && (
+            <Fact label="Priority" value={PRIORITY_LABELS[i.wishlistPriority] ?? `Level ${i.wishlistPriority}`} />
+          )}
           {i.status === 'wishlist' && (
             <Fact
               label="Most I'll pay"
@@ -382,6 +415,28 @@ export function ItemDetailPage() {
         <History events={events.data ?? []} mods={mods.data ?? []} roadName={road} />
       </Card>
 
+      <ReceiveModal
+        opened={dialog === 'receive'}
+        collectionId={collectionId}
+        items={[
+          {
+            id: i.id,
+            displayName: title,
+            purchase:
+              purchase.data && purchaseOrder.data
+                ? {
+                    orderId: purchase.data.orderId,
+                    retailerName: purchase.data.retailerName,
+                    orderNumber: purchase.data.orderNumber,
+                    currency: purchase.data.currency,
+                    orderBalanceDueMinor: purchaseOrder.data.balanceDueMinor,
+                  }
+                : null,
+          },
+        ]}
+        onClose={() => setDialog(null)}
+        onDone={() => setDialog(null)}
+      />
       {dialog === 'status' && (
         <StatusDialog collectionId={collectionId} item={i} onClose={() => setDialog(null)} onDone={refresh} />
       )}

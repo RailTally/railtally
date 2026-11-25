@@ -22,6 +22,7 @@ export interface ProductView {
 type Detail = Record<string, unknown> | null;
 
 export interface ItemView {
+  slipCount: number;
   id: string;
   version: number;
   category: Category;
@@ -167,3 +168,17 @@ export const LABELS = {
 } as const;
 
 export const options = (map: Record<string, string>) => Object.entries(map).map(([value, label]) => ({ value, label }));
+
+/** Wishlist priority: 1 = high (decided 2026-11-25); stored as a number so finer levels can come later. */
+export const PRIORITY_LABELS: Record<number, string> = { 1: 'High', 2: 'Medium', 3: 'Low' };
+
+/** A fuzzy date for reading: "Mar 15, 2027", "March 2027", "Q1 2027", "2027". */
+export function fuzzyDateLabel(on: string | null, precision: string | null): string | null {
+  if (!on) return null;
+  const d = new Date(`${on}T00:00:00Z`);
+  if (precision === 'year') return on.slice(0, 4);
+  if (precision === 'quarter') return `Q${Math.floor(d.getUTCMonth() / 3) + 1} ${on.slice(0, 4)}`;
+  if (precision === 'month')
+    return d.toLocaleDateString(undefined, { year: 'numeric', month: 'long', timeZone: 'UTC' });
+  return d.toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
+}

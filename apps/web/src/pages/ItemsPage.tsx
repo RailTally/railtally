@@ -1,11 +1,14 @@
 // Item list (roadmap 1.17): a dense, sortable table (decided 2026-11-24), opening on owned
 // items. Filters live in the URL so a reload or a shared link keeps them.
+// The Preordered and Wishlist tabs get their own columns (decided 2026-11-25): expected
+// date, slips, retailer and balance due with "Mark arrived"; most I'll pay and priority.
 
 import {
   Anchor,
   Badge,
   Box,
   Button,
+  Checkbox,
   Group,
   Image,
   Pagination,
@@ -24,6 +27,9 @@ import { IconChevronDown, IconChevronUp, IconDownload, IconPlus, IconSearch, Ico
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { fileUrl } from '../components/Attachments.tsx';
+import { ReceiveModal } from '../components/ReceiveModal.tsx';
+import { useCollections } from '../lib/auth.ts';
+import { fuzzyDateLabel, PRIORITY_LABELS } from '../lib/items.ts';
 import {
   CATEGORY_LABELS,
   CATEGORY_PLURALS,
@@ -32,21 +38,50 @@ import {
   STATUS_LABELS,
   STATUS_VIEWS,
 } from '../lib/labels.ts';
+import { formatMoney } from '../lib/money.ts';
 import { type Category, type ItemSummary, useItemSummaries, useReferenceList } from '../lib/queries.ts';
 
 const PAGE_SIZE = 50;
 
-type SortKey = 'displayName' | 'manufacturerName' | 'catalogNumber' | 'road' | 'scaleName' | 'locationName' | 'status';
+interface Column {
+  key: string;
+  label: string;
+  /** Sort value. */
+  value: (i: ItemSummary) => string;
+  align?: 'right';
+}
 
-const COLUMNS: { key: SortKey; label: string; value: (i: ItemSummary) => string }[] = [
-  { key: 'displayName', label: 'Name', value: (i) => i.displayName ?? '' },
-  { key: 'manufacturerName', label: 'Maker', value: (i) => i.manufacturerName ?? '' },
-  { key: 'catalogNumber', label: 'Catalog #', value: (i) => i.catalogNumber ?? '' },
-  { key: 'road', label: 'Road and number', value: (i) => roadLabel(i) },
-  { key: 'scaleName', label: 'Scale', value: (i) => i.scaleName ?? '' },
-  { key: 'locationName', label: 'Location', value: (i) => i.locationName ?? '' },
-  { key: 'status', label: 'Status', value: (i) => STATUS_LABELS[i.status] },
-];
+const pad = (n: number | null | undefined, missing: number) => String(n ?? missing).padStart(12, '0');
+
+const NAME: Column = { key: 'displayName', label: 'Name', value: (i) => i.displayName ?? '' };
+const MAKER: Column = { key: 'manufacturerName', label: 'Maker', value: (i) => i.manufacturerName ?? '' };
+const CATALOG: Column = { key: 'catalogNumber', label: 'Catalog #', value: (i) => i.catalogNumber ?? '' };
+const ROAD: Column = { key: 'road', label: 'Road and number', value: (i) => roadLabel(i) };
+const SCALE: Column = { key: 'scaleName', label: 'Scale', value: (i) => i.scaleName ?? '' };
+const LOCATION: Column = { key: 'locationName', label: 'Location', value: (i) => i.locationName ?? '' };
+const STATUS: Column = { key: 'status', label: 'Status', value: (i) => STATUS_LABELS[i.status] };
+const EXPECTED: Column = { key: 'eta', label: 'Expected', value: (i) => i.etaOn ?? '9999' };
+const SLIPS: Column = { key: 'slips', label: 'Pushed back', value: (i) => pad(i.slipCount, 0), align: 'right' };
+const RETAILER: Column = { key: 'retailer', label: 'From', value: (i) => i.purchase?.retailerName ?? '' };
+const DUE: Column = {
+  key: 'due',
+  label: 'Order balance',
+  value: (i) => pad(i.purchase?.orderBalanceDueMinor, 0),
+  align: 'right',
+};
+const MAX_PRICE: Column = {
+  key: 'maxPrice',
+  label: "Most I'll pay",
+  value: (i) => pad(i.wishlistMaxPriceMinor, 999999999999),
+  align: 'right',
+};
+const PRIORITY: Column = { key: 'priority', label: 'Priority', value: (i) => pad(i.wishlistPriority, 9) };
+
+function columnsFor(view: string): Column[] {
+  if (view === 'preordered') return [NAME, MAKER, CATALOG, ROAD, EXPECTED, SLIPS, RETAILER, DUE];
+  if (view === 'wishlist') return [NAME, MAKER, CATALOG, ROAD, SCALE, MAX_PRICE, PRIORITY];
+  return [NAME, MAKER, CATALOG, ROAD, SCALE, LOCATION, STATUS];
+}
 
 export function roadLabel(i: Pick<ItemSummary, 'reportingMark' | 'roadName' | 'roadNumber'>): string {
   const road = i.reportingMark ?? i.roadName;
@@ -63,8 +98,19 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
   const view = STATUS_VIEWS.find((v) => v.value === params.get('view')) ?? STATUS_VIEWS[0];
   const [search, setSearch] = useState(params.get('q') ?? '');
   const [debounced] = useDebouncedValue(search, 250);
-  const [sort, setSort] = useState<{ key: SortKey; desc: boolean } | null>(null);
+  const [sort, setSort] = useState<{ key: string; desc: boolean } | null>(null);
   const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [receiving, setReceiving] = useState(false);
+  const viewKey = view?.value ?? 'owned';
+  const columns = columnsFor(viewKey);
+  const role = useCollections(true).data?.find((c) => c.id === collectionId)?.role;
+  const canReceive = viewKey === 'preordered' && role !== 'viewer';
+  // biome-ignore lint/correctness/useExhaustiveDependencies: clear selection and sort when the tab changes
+  useEffect(() => {
+    setSelected(new Set());
+    setSort(null);
+  }, [viewKey]);
 
   const set = (key: string, value: string | null) => {
     const next = new URLSearchParams(params);
@@ -92,16 +138,30 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
 
   const rows = useMemo(() => {
     const list = items.data ?? [];
-    if (!sort) return list; // server order: best search match first, else newest first
-    const col = COLUMNS.find((c) => c.key === sort.key);
+    // Default order: wishlist by priority, preorders by expected date, else the server's
+    // (best search match first, else newest first).
+    const fallback = viewKey === 'wishlist' ? PRIORITY : viewKey === 'preordered' ? EXPECTED : null;
+    if (!sort && fallback) return [...list].sort((a, b) => collator.compare(fallback.value(a), fallback.value(b)));
+    if (!sort) return list;
+    const col = columns.find((c) => c.key === sort.key);
     if (!col) return list;
     const sorted = [...list].sort((a, b) => collator.compare(col.value(a), col.value(b)));
     return sort.desc ? sorted.reverse() : sorted;
-  }, [items.data, sort]);
+  }, [items.data, sort, viewKey, columns]);
   const pageRows = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  // An order's balance is shown once, on its first row on the page.
+  const firstOfOrder = new Set<string>();
+  const seenOrders = new Set<string>();
+  for (const i of pageRows) {
+    const o = i.purchase?.orderId;
+    if (o && !seenOrders.has(o)) {
+      seenOrders.add(o);
+      firstOfOrder.add(i.id);
+    }
+  }
   const filtered = Boolean(debounced || params.get('category') || params.get('location') || params.get('tag'));
 
-  const toggleSort = (key: SortKey) =>
+  const toggleSort = (key: string) =>
     setSort((s) => (s?.key !== key ? { key, desc: false } : s.desc ? null : { key, desc: true }));
 
   return (
@@ -188,6 +248,20 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
         />
       </Group>
 
+      {canReceive && selected.size > 0 && (
+        <Group gap="xs">
+          <Button onClick={() => setReceiving(true)}>Mark arrived ({selected.size})</Button>
+          <Button variant="subtle" color="gray" onClick={() => setSelected(new Set())}>
+            Clear selection
+          </Button>
+        </Group>
+      )}
+      {canReceive && selected.size === 0 && (items.data?.length ?? 0) > 0 && (
+        <Text size="xs" c="dimmed">
+          Tick the items that arrived, then Mark arrived.
+        </Text>
+      )}
+
       {items.isError && <Text c="red">{items.error.message}</Text>}
 
       {items.data && rows.length === 0 ? (
@@ -197,9 +271,28 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
           <Table miw={880} striped={false} stickyHeader>
             <Table.Thead>
               <Table.Tr>
+                {canReceive && (
+                  <Table.Th w={36}>
+                    <Checkbox
+                      aria-label="Select all on this page"
+                      checked={pageRows.length > 0 && pageRows.every((i) => selected.has(i.id))}
+                      indeterminate={
+                        pageRows.some((i) => selected.has(i.id)) && !pageRows.every((i) => selected.has(i.id))
+                      }
+                      onChange={(e) => {
+                        const next = new Set(selected);
+                        for (const i of pageRows) {
+                          if (e.currentTarget.checked) next.add(i.id);
+                          else next.delete(i.id);
+                        }
+                        setSelected(next);
+                      }}
+                    />
+                  </Table.Th>
+                )}
                 <Table.Th w={48} aria-label="Photo" />
-                {COLUMNS.map((c) => (
-                  <Table.Th key={c.key}>
+                {columns.map((c) => (
+                  <Table.Th key={c.key} ta={c.align}>
                     <UnstyledButton onClick={() => toggleSort(c.key)} aria-label={`Sort by ${c.label}`}>
                       <Group gap={4} wrap="nowrap">
                         <Text fw={600} size="sm">
@@ -225,6 +318,20 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
                   onClick={() => navigate(`/c/${collectionId}/items/${i.id}`)}
                   style={{ cursor: 'pointer' }}
                 >
+                  {canReceive && (
+                    <Table.Td onClick={(e) => e.stopPropagation()}>
+                      <Checkbox
+                        aria-label="Select"
+                        checked={selected.has(i.id)}
+                        onChange={(e) => {
+                          const next = new Set(selected);
+                          if (e.currentTarget.checked) next.add(i.id);
+                          else next.delete(i.id);
+                          setSelected(next);
+                        }}
+                      />
+                    </Table.Td>
+                  )}
                   <Table.Td py={4}>
                     {i.primaryPhotoId ? (
                       <Image
@@ -265,24 +372,28 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
                       </Badge>
                     )}
                   </Table.Td>
-                  <Table.Td>{i.manufacturerName}</Table.Td>
-                  <Table.Td ff="monospace" fz="xs">
-                    {i.catalogNumber}
-                  </Table.Td>
-                  <Table.Td>{roadLabel(i)}</Table.Td>
-                  <Table.Td>{i.scaleName}</Table.Td>
-                  <Table.Td>{i.locationName}</Table.Td>
-                  <Table.Td>
-                    <Badge variant="light" color={STATUS_COLORS[i.status]} size="sm">
-                      {STATUS_LABELS[i.status]}
-                    </Badge>
-                  </Table.Td>
+                  {columns.slice(1).map((c) => (
+                    <Table.Td key={c.key} ta={c.align} style={c.align ? { whiteSpace: 'nowrap' } : undefined}>
+                      {cell(c.key, i, firstOfOrder.has(i.id))}
+                    </Table.Td>
+                  ))}
                 </Table.Tr>
               ))}
             </Table.Tbody>
           </Table>
         </ScrollArea>
       )}
+
+      <ReceiveModal
+        opened={receiving}
+        collectionId={collectionId}
+        items={(items.data ?? []).filter((i) => selected.has(i.id))}
+        onClose={() => setReceiving(false)}
+        onDone={() => {
+          setReceiving(false);
+          setSelected(new Set());
+        }}
+      />
 
       <Group justify="space-between">
         <Text size="sm" c="dimmed">
@@ -306,4 +417,74 @@ function EmptyState({ filtered, view }: { filtered: boolean; view: string }) {
       </Text>
     </Stack>
   );
+}
+
+function cell(key: string, i: ItemSummary, firstOfOrder: boolean) {
+  switch (key) {
+    case 'manufacturerName':
+      return i.manufacturerName;
+    case 'catalogNumber':
+      return (
+        <Text span ff="monospace" fz="xs">
+          {i.catalogNumber}
+        </Text>
+      );
+    case 'road':
+      return roadLabel(i);
+    case 'scaleName':
+      return i.scaleName;
+    case 'locationName':
+      return i.locationName;
+    case 'status':
+      return (
+        <Badge variant="light" color={STATUS_COLORS[i.status]} size="sm">
+          {STATUS_LABELS[i.status]}
+        </Badge>
+      );
+    case 'eta':
+      return (
+        fuzzyDateLabel(i.etaOn, i.etaPrecision) ?? (
+          <Text span c="dimmed" size="sm">
+            Not known
+          </Text>
+        )
+      );
+    case 'slips':
+      return i.slipCount > 0 ? (
+        <Badge variant="light" color={i.slipCount >= 3 ? 'red' : 'brass'} size="sm">
+          {i.slipCount}×
+        </Badge>
+      ) : (
+        <Text span c="dimmed">
+          —
+        </Text>
+      );
+    case 'retailer':
+      return i.purchase?.retailerName ?? null;
+    case 'due':
+      if (!i.purchase || !firstOfOrder) return null;
+      return i.purchase.orderBalanceDueMinor > 0 ? (
+        <Text span size="sm" fw={500}>
+          {formatMoney(i.purchase.orderBalanceDueMinor, i.purchase.currency)}
+        </Text>
+      ) : (
+        <Text span c="dimmed" size="sm">
+          Paid
+        </Text>
+      );
+    case 'maxPrice':
+      return i.wishlistMaxPriceMinor != null ? formatMoney(i.wishlistMaxPriceMinor, i.wishlistCurrency ?? 'USD') : null;
+    case 'priority':
+      return i.wishlistPriority != null ? (
+        <Badge
+          variant="light"
+          size="sm"
+          color={i.wishlistPriority <= 1 ? 'red' : i.wishlistPriority === 2 ? 'brass' : 'gray'}
+        >
+          {PRIORITY_LABELS[i.wishlistPriority] ?? `Level ${i.wishlistPriority}`}
+        </Badge>
+      ) : null;
+    default:
+      return null;
+  }
 }

@@ -9,7 +9,7 @@
 //    a completed order with no payments at all counts as settled; see orders balanceDue.)
 
 import type { Db } from '@railtally/db';
-import { itemEvents, items, orderLines, orders } from '@railtally/db/schema';
+import { items, orderLines, orders } from '@railtally/db/schema';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { type Context, checkReferenceLinks, id } from '../common.ts';
@@ -18,25 +18,7 @@ import { addPayment, getOrder, updateOrder } from '../orders/service.ts';
 import { isoDate, parseInput } from '../validation.ts';
 import { changeItemStatus, updateItem } from './service.ts';
 
-/** True when an expected date moved later. */
-export function isSlip(fromOn: string | null, toOn: string | null): boolean {
-  return fromOn !== null && toOn !== null && toOn > fromOn;
-}
-
-/** How many times each item's expected date was pushed back. */
-export function slipCounts(db: Db, collectionId: string, itemIds: string[]): Map<string, number> {
-  const out = new Map<string, number>();
-  if (itemIds.length === 0) return out;
-  const rows = db
-    .select({ itemId: itemEvents.itemId, from: itemEvents.fromEtaOn, to: itemEvents.toEtaOn })
-    .from(itemEvents)
-    .where(
-      and(eq(itemEvents.collectionId, collectionId), eq(itemEvents.kind, 'eta'), inArray(itemEvents.itemId, itemIds)),
-    )
-    .all();
-  for (const r of rows) if (isSlip(r.from, r.to)) out.set(r.itemId, (out.get(r.itemId) ?? 0) + 1);
-  return out;
-}
+export { isSlip, slipCounts } from './service.ts';
 
 const ReceiveInput = z.strictObject({
   itemIds: z.array(id).min(1).max(500),

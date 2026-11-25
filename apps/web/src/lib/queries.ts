@@ -27,6 +27,19 @@ export interface ItemSummary {
   locationName: string | null;
   conditionGrade: number | null;
   forSale: boolean;
+  etaOn: string | null;
+  etaPrecision: 'day' | 'month' | 'quarter' | 'year' | null;
+  slipCount: number;
+  wishlistMaxPriceMinor: number | null;
+  wishlistCurrency: string | null;
+  wishlistPriority: number | null;
+  purchase: {
+    orderId: string;
+    retailerName: string | null;
+    orderNumber: string | null;
+    currency: string;
+    orderBalanceDueMinor: number;
+  } | null;
   primaryPhotoId: string | null;
   createdAt: number;
   updatedAt: number;
