@@ -3,7 +3,7 @@
 // when the administrator has turned online lookups on. A railroad that is already in your
 // list is offered as a merge instead, so the lookup never makes a duplicate.
 
-import { Badge, Button, Group, Paper, Stack, Text, TextInput } from '@mantine/core';
+import { Anchor, Badge, Button, Group, Paper, Stack, Text, TextInput } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { IconWorldSearch } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -117,7 +117,11 @@ export function RoadLookup({
           </Button>
         </Group>
         <Text size="xs" c="dimmed">
-          Only what you type here is sent to Wikidata.
+          Results from{' '}
+          <Anchor href="https://www.wikidata.org" target="_blank" rel="noreferrer" size="xs">
+            Wikidata
+          </Anchor>{' '}
+          (CC0). Only what you type here is sent to it.
         </Text>
         {results?.length === 0 && <Text size="sm">Nothing found. Try the reporting mark or a shorter name.</Text>}
         {results?.map((c) => (
@@ -137,6 +141,9 @@ export function RoadLookup({
                 <Text size="xs" c="dimmed">
                   {[c.country, years(c), c.description].filter(Boolean).join(' · ')}
                 </Text>
+                <Anchor href={`https://www.wikidata.org/wiki/${c.qid}`} target="_blank" rel="noreferrer" size="xs">
+                  View on Wikidata ({c.qid})
+                </Anchor>
                 {c.successors.length > 0 && (
                   <Text size="xs">Merged into {c.successors.map((s) => s.name).join(', ')}</Text>
                 )}

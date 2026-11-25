@@ -19,7 +19,16 @@ import {
   Title,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { IconDots, IconGitMerge, IconPencil, IconPlus, IconSearch, IconTrash } from '@tabler/icons-react';
+import {
+  IconDots,
+  IconEye,
+  IconEyeOff,
+  IconGitMerge,
+  IconPencil,
+  IconPlus,
+  IconSearch,
+  IconTrash,
+} from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
@@ -95,6 +104,24 @@ export function ListsPage() {
       await api(inCollection(collectionId, `/reference/${kind}/${r.id}`), { method: 'DELETE' });
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'reference', kind] });
       notifications.show({ message: `"${r.name}" moved to the trash` });
+    } catch (err) {
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
+    }
+  };
+
+  // Hidden entries stay on existing items but are no longer offered in dropdowns.
+  const toggleHidden = async (r: RefRow) => {
+    try {
+      await api(inCollection(collectionId, `/reference/${kind}/${r.id}`), {
+        method: 'PATCH',
+        body: { version: r.version, hidden: !r.hidden },
+      });
+      await queryClient.invalidateQueries({ queryKey: [collectionId, 'reference', kind] });
+      notifications.show({
+        message: r.hidden
+          ? `"${r.name}" is offered in dropdowns again`
+          : `"${r.name}" is hidden from dropdowns. Turn on "Show hidden" to find it.`,
+      });
     } catch (err) {
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
     }
@@ -212,6 +239,12 @@ export function ListsPage() {
                         <Menu.Dropdown>
                           <Menu.Item leftSection={<IconPencil size={14} />} onClick={() => setEditing(r)}>
                             Edit
+                          </Menu.Item>
+                          <Menu.Item
+                            leftSection={r.hidden ? <IconEye size={14} /> : <IconEyeOff size={14} />}
+                            onClick={() => toggleHidden(r)}
+                          >
+                            {r.hidden ? 'Unhide' : 'Hide'}
                           </Menu.Item>
                           <Menu.Item leftSection={<IconGitMerge size={14} />} onClick={() => setMerging(r)}>
                             Merge into…

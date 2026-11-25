@@ -40,3 +40,9 @@ docker           container build
 ## License
 
 [AGPL-3.0](LICENSE). You can run, modify and share RailTally freely. If you run a modified version as a service for others, you must share your changes.
+
+The starter lists in `seed-data/` are dedicated to the public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)).
+
+## Data sources
+
+Most built-in road names, with their reporting marks, years and mergers, come from [Wikidata](https://www.wikidata.org) (CC0). The optional "Look up online" button for road names also searches Wikidata, and only when an administrator has turned it on. Thanks to the Wikidata community.
