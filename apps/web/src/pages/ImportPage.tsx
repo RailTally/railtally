@@ -49,6 +49,9 @@ interface Mapping {
   saveAs?: string | null;
 }
 
+/** A list entry a planned row points at: an existing one, or one the import will add. */
+type RefPick = { id: string } | { new: string } | null;
+
 interface Plan {
   currency: string;
   counts: { rows: number; skipped: number; items: number; newProducts: number; orders: number };
@@ -58,6 +61,8 @@ interface Plan {
     row: number;
     skip: string | null;
     productName: string;
+    manufacturer: RefPick;
+    roadName: RefPick;
     catalogNumber: string | null;
     productLine: string | null;
     roadNumber: string | null;
@@ -132,6 +137,8 @@ export function ImportPage() {
   const [done, setDone] = useState<Batch | null>(null);
   const settings = useSettings(collectionId);
   const scales = useReferenceList(collectionId, 'scale');
+  const makers = useReferenceList(collectionId, 'manufacturer');
+  const roads = useReferenceList(collectionId, 'road_name');
   const [confirmUndo, setConfirmUndo] = useState<Batch | null>(null);
 
   const grid = useQuery({
@@ -564,9 +571,11 @@ export function ImportPage() {
                   <Table.Thead>
                     <Table.Tr>
                       <Table.Th>Row</Table.Th>
-                      <Table.Th>Name</Table.Th>
+                      <Table.Th>Manufacturer</Table.Th>
+                      <Table.Th>Model</Table.Th>
                       <Table.Th>Product line</Table.Th>
                       <Table.Th>Catalog #</Table.Th>
+                      <Table.Th>Road name</Table.Th>
                       <Table.Th>Road #</Table.Th>
                       <Table.Th>Cost</Table.Th>
                       <Table.Th>Notes</Table.Th>
@@ -577,9 +586,11 @@ export function ImportPage() {
                     {plan.rows.map((r) => (
                       <Table.Tr key={r.row} style={{ opacity: r.skip ? 0.5 : 1 }}>
                         <Table.Td>{r.row}</Table.Td>
+                        <Table.Td>{refName(r.manufacturer, makers.data)}</Table.Td>
                         <Table.Td>{r.productName}</Table.Td>
                         <Table.Td>{r.productLine}</Table.Td>
                         <Table.Td>{r.catalogNumber}</Table.Td>
+                        <Table.Td>{refName(r.roadName, roads.data)}</Table.Td>
                         <Table.Td>{r.roadNumber}</Table.Td>
                         <Table.Td>{r.costMinor === null ? '—' : formatMoney(r.costMinor, plan.currency)}</Table.Td>
                         <Table.Td>
@@ -727,6 +738,13 @@ function Stat({ label, value }: { label: string; value: string | number }) {
 }
 
 /** The sheet as a grid, with the chosen table highlighted. */
+/** Display name for a planned row's list entry ("(new)" marks one the import will add). */
+function refName(pick: RefPick, rows: { id: string; name: string }[] | undefined): string {
+  if (!pick) return '';
+  if ('new' in pick) return `${pick.new} (new)`;
+  return rows?.find((r) => r.id === pick.id)?.name ?? '';
+}
+
 function Grid({ rows, mapping }: { rows: CellValue[][]; mapping: Mapping }) {
   const width = Math.min(Math.max(0, ...rows.map((r) => r.length)), 40);
   const first = index(mapping.firstColumn);
