@@ -28,10 +28,12 @@ import { IconFileSpreadsheet, IconUpload } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { RefEntryModal } from '../components/RefEntryModal.tsx';
 import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
 import { categoryOptions } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
 import { type Category, useReferenceList, useSettings } from '../lib/queries.ts';
+import { LIST_GROUPS } from './ListsPage.tsx';
 
 interface UploadedFile {
   fileId: string;
@@ -135,6 +137,7 @@ export function ImportPage() {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Batch | null>(null);
+  const [created, setCreated] = useState<CreatedRef[]>([]);
   const settings = useSettings(collectionId);
   const scales = useReferenceList(collectionId, 'scale');
   const makers = useReferenceList(collectionId, 'manufacturer');
@@ -259,11 +262,12 @@ export function ImportPage() {
     if (!mapping) return;
     setBusy(true);
     try {
-      const res = await api<{ batch: Batch }>(inCollection(collectionId, '/imports'), {
+      const res = await api<{ batch: Batch; createdReferences: CreatedRef[] }>(inCollection(collectionId, '/imports'), {
         method: 'POST',
         body: { fileId: file?.fileId, sheet: sheetIndex, mapping },
       });
       setDone(res.batch);
+      setCreated(res.createdReferences);
       setStep(4);
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
     } catch (err) {
@@ -294,6 +298,7 @@ export function ImportPage() {
     setMapping(null);
     setPlan(null);
     setDone(null);
+    setCreated([]);
     setStep(0);
   };
 
@@ -642,6 +647,7 @@ export function ImportPage() {
                   Total cost {formatMoney(done.summary.totalCostMinor ?? 0, done.summary.currency ?? 'USD')}. Each item
                   remembers the spreadsheet row it came from.
                 </Text>
+                {created.length > 0 && <NewEntries collectionId={collectionId} entries={created} />}
                 <Group>
                   <Button component={Link} to={`/c/${collectionId}/items`}>
                     See items
@@ -738,6 +744,74 @@ function Stat({ label, value }: { label: string; value: string | number }) {
 }
 
 /** The sheet as a grid, with the chosen table highlighted. */
+interface CreatedRef {
+  kind: string;
+  id: string;
+  name: string;
+}
+
+const KIND_ONE = new Map(LIST_GROUPS.flatMap((g) => g.kinds.map((k) => [k.kind, k.one] as const)));
+
+/**
+ * The list entries this import added, with only a name. Offer to fill in the rest now
+ * (a road name's kind and reporting mark, a maker's categories…) instead of hunting for
+ * them in Lists later.
+ */
+function NewEntries({ collectionId, entries }: { collectionId: string; entries: CreatedRef[] }) {
+  const [editing, setEditing] = useState<CreatedRef | null>(null);
+  // Road names first: they are the ones that almost always need a kind or reporting mark.
+  const sorted = [...entries].sort((a, b) => Number(b.kind === 'road_name') - Number(a.kind === 'road_name'));
+  return (
+    <Paper withBorder p="md" radius="md">
+      <Stack gap="xs">
+        <div>
+          <Text fw={600}>New list entries ({entries.length})</Text>
+          <Text size="sm" c="dimmed">
+            These were added with just a name. Fill in the details now, or later under Lists.
+          </Text>
+        </div>
+        {sorted.map((e) => (
+          <Group key={e.id} justify="space-between" wrap="nowrap">
+            <Text size="sm">
+              <Text span c="dimmed" size="sm">
+                {KIND_ONE.get(e.kind) ?? e.kind}:
+              </Text>{' '}
+              {e.name}
+            </Text>
+            <Button size="xs" variant="light" onClick={() => setEditing(e)}>
+              Edit
+            </Button>
+          </Group>
+        ))}
+      </Stack>
+      {editing && <EditCreated collectionId={collectionId} entry={editing} onClose={() => setEditing(null)} />}
+    </Paper>
+  );
+}
+
+function EditCreated({
+  collectionId,
+  entry,
+  onClose,
+}: {
+  collectionId: string;
+  entry: CreatedRef;
+  onClose: () => void;
+}) {
+  const list = useReferenceList(collectionId, entry.kind);
+  const row = list.data?.find((r) => r.id === entry.id);
+  if (!row) return null;
+  return (
+    <RefEntryModal
+      collectionId={collectionId}
+      kind={entry.kind}
+      kindLabel={KIND_ONE.get(entry.kind) ?? 'Entry'}
+      entry={row}
+      onClose={onClose}
+    />
+  );
+}
+
 /** Display name for a planned row's list entry ("(new)" marks one the import will add). */
 function refName(pick: RefPick, rows: { id: string; name: string }[] | undefined): string {
   if (!pick) return '';

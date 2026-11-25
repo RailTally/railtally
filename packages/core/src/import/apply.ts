@@ -42,7 +42,19 @@ export interface ApplyInput {
   sourceAttachmentId?: string | null;
 }
 
-export function applyImport(db: Db, ctx: Context, input: ApplyInput): { batch: BatchRow; plan: ImportPlan } {
+/** A list entry the import added, so the screen can offer to finish filling it in. */
+export interface CreatedReference {
+  kind: ReferenceKind;
+  id: string;
+  name: string;
+}
+
+export function applyImport(
+  db: Db,
+  ctx: Context,
+  input: ApplyInput,
+): { batch: BatchRow; plan: ImportPlan; createdReferences: CreatedReference[] } {
+  const createdReferences: CreatedReference[] = [];
   const plan = planImport(db, ctx.collectionId, input.sheet, input.mapping);
   const mapping = input.mapping as ImportMappingConfig;
   const live = plan.rows.filter((r) => !r.skip);
@@ -104,6 +116,7 @@ export function applyImport(db: Db, ctx: Context, input: ApplyInput): { batch: B
       if (existing) return existing;
       const ref = createReference(t, ctx, kind, { name: p.new, ...NEW_DEFAULTS[kind], ...p.extra, ...scope });
       created.set(key, ref.id);
+      createdReferences.push({ kind, id: ref.id, name: p.new });
       record(kind, ref.id, row);
       return ref.id;
     };
@@ -217,7 +230,7 @@ export function applyImport(db: Db, ctx: Context, input: ApplyInput): { batch: B
       .all()
       .map((r) => r.id),
   );
-  return { batch: getImportBatch(db, ctx.collectionId, batchId), plan };
+  return { batch: getImportBatch(db, ctx.collectionId, batchId), plan, createdReferences };
 }
 
 export function getImportBatch(db: Db, collectionId: string, batchId: string): BatchRow {

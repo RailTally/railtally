@@ -185,6 +185,21 @@ describe('importing the sample workbook', () => {
     expect(withDeposit?.balanceDueMinor).toBeLessThan(withDeposit?.totalMinor ?? 0);
   });
 
+  it('lists the list entries it added, once each, so they can be finished off', () => {
+    const { db, ctx } = setup();
+    createReference(db, ctx, 'manufacturer', { name: 'Atlas' });
+    const { createdReferences } = applyImport(db, ctx, {
+      sheet: sheet('Locomotives'),
+      mapping: LOCO_PREORDERS,
+      sourceKind: 'xlsx',
+    });
+    const roads = createdReferences.filter((r) => r.kind === 'road_name').map((r) => r.name);
+    expect(roads).toContain('Patapsco and Back Rivers');
+    expect(new Set(createdReferences.map((r) => r.id)).size).toBe(createdReferences.length);
+    // Entries that were already in the lists (Atlas) are not offered.
+    expect(createdReferences.some((r) => r.kind === 'manufacturer' && r.name === 'Atlas')).toBe(false);
+  });
+
   it('imports rolling stock: one product for the 17 identical hoppers, wheels and axles as details', () => {
     const { db, ctx, collectionId } = setup();
     const { plan } = applyImport(db, ctx, { sheet: sheet('Rolling Stock'), mapping: CARS, sourceKind: 'xlsx' });
