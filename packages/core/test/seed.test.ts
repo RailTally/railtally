@@ -9,12 +9,14 @@ import {
   deleteReference,
   getReference,
   getSeedVersion,
+  getSettings,
   listReference,
   mergeReference,
   parseCsv,
   resolveReference,
   type SeedSet,
   updateReference,
+  updateSettings,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
@@ -77,7 +79,7 @@ describe('applySeed', () => {
       attributes: { inches: 0.54 },
     });
     expect(db.select().from(roadNameSuccessions).all()).toHaveLength(1);
-    expect(getSeedVersion(db, collectionId)).toBe('v1');
+    expect(getSeedVersion(db, collectionId)).toBe('v1:north_america'); // version + the regions loaded
   });
 
   it('does nothing when this version was already applied', () => {
@@ -160,6 +162,57 @@ describe('applySeed', () => {
     });
     expect(resolveReference(db, collectionId, 'road_name', 'Cedar Hollow')?.id).toBe(made.id);
     expect(resolveReference(db, collectionId, 'road_name', 'GV')?.name).toBe('Cedar Hollow Railroad');
+  });
+
+  it('loads road names and prototype models only for the collection regions; adding one loads it', () => {
+    const { db, ctx, collectionId } = setup();
+    const seed: SeedSet = {
+      version: 'r1',
+      files: {
+        'road_names.csv':
+          'global_key,name,kind,country\n' +
+          'road:up,Union Pacific,class1,US\n' +
+          'road:br,British Railways,regional,GB\n' +
+          'road:x,Somewhere Light Railway,shortline,\n',
+        'lists/prototype_model.csv':
+          'global_key,name,country\nprototype_model:sd40-2,EMD SD40-2,US\nprototype_model:class-37,British Rail Class 37,GB\n',
+      },
+    };
+    updateSettings(db, ctx, { 'regions.mine': ['uk_ireland'] });
+    const first = applySeedIfChanged(db, collectionId, seed);
+    expect(first).toMatchObject({ created: 3, outsideRegions: 2, problems: [] });
+    const names = (kind: 'road_name' | 'prototype_model') =>
+      listReference(db, collectionId, kind)
+        .map((r) => r.name)
+        .sort();
+    expect(names('road_name')).toEqual(['British Railways', 'Somewhere Light Railway']); // no country = always
+    expect(names('prototype_model')).toEqual(['British Rail Class 37']);
+    expect(applySeedIfChanged(db, collectionId, seed)).toBeNull(); // nothing new
+
+    // Adding North America loads it; nothing already there is touched or removed.
+    updateSettings(db, ctx, { 'regions.mine': ['uk_ireland', 'north_america'] });
+    expect(applySeedIfChanged(db, collectionId, seed)).toMatchObject({ created: 2, outsideRegions: 0 });
+    expect(names('road_name')).toEqual(['British Railways', 'Somewhere Light Railway', 'Union Pacific']);
+
+    // Removing a region never deletes what it loaded (items may use it); dropdowns filter it.
+    updateSettings(db, ctx, { 'regions.mine': ['north_america'] });
+    applySeedIfChanged(db, collectionId, seed);
+    expect(names('road_name')).toHaveLength(3);
+
+    // Validation checks every region's rows.
+    expect(checkSeed(db, collectionId, seed)).toEqual([]);
+  });
+
+  it('gives a collection that never chose regions North America (what earlier versions seeded)', () => {
+    const { db, collectionId } = setup();
+    applySeedIfChanged(db, collectionId, {
+      version: 'r1',
+      files: {
+        'road_names.csv': 'global_key,name,kind,country\nroad:up,Union Pacific,class1,US\nroad:br,BR,regional,GB\n',
+      },
+    });
+    expect(getSettings(db, collectionId)['regions.mine']).toEqual(['north_america']);
+    expect(listReference(db, collectionId, 'road_name').map((r) => r.name)).toEqual(['Union Pacific']);
   });
 
   it('reports bad rows clearly and still loads the good ones', () => {

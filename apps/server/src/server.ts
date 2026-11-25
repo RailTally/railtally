@@ -132,6 +132,10 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     onCollectionCreated: (openDb, collectionId) => {
       if (seed) seedCollection(openDb, collectionId, seed, log);
     },
+    // The stored seed version includes the regions, so this loads exactly the newly added ones.
+    onRegionsChanged: (openDb, collectionId) => {
+      if (seed) seedCollection(openDb, collectionId, seed, log);
+    },
   });
   const server = await new Promise<Server>((resolveListening, reject) => {
     const s = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, () =>

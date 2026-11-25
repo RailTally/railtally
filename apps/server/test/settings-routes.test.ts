@@ -34,3 +34,15 @@ describe('settings routes', () => {
     expect(res.items[0]).toMatchObject({ displayName: 'BR 218', manufacturerName: 'Fleischmann' });
   });
 });
+
+describe('My regions', () => {
+  it('asks the server to load newly added regions when "My regions" changes', async () => {
+    const calls: string[] = [];
+    const { send, collectionId } = await ownerApp({ onRegionsChanged: (_db, id) => calls.push(id) });
+    await send('PATCH', '/settings', { 'spend_tracking.enabled': true });
+    expect(calls).toEqual([]); // other settings don't reload anything
+    const res = await body(send('PATCH', '/settings', { 'regions.mine': ['north_america', 'japan'] }));
+    expect(res.settings['regions.mine']).toEqual(['north_america', 'japan']);
+    expect(calls).toEqual([collectionId]);
+  });
+});

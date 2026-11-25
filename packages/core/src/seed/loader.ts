@@ -15,7 +15,7 @@
 
 import type { Db } from '@railtally/db';
 import { roadNameSuccessions, settings } from '@railtally/db/schema';
-import { REFERENCE_LIST_KEYS, SUCCESSION_KINDS } from '@railtally/shared';
+import { REFERENCE_LIST_KEYS, regionOf, SUCCESSION_KINDS } from '@railtally/shared';
 import { and, eq } from 'drizzle-orm';
 import { type Actor, SYSTEM_ACTOR } from '../audit.ts';
 import { CoreError } from '../errors.ts';
@@ -29,6 +29,7 @@ import {
   type RefRow,
   resolveReference,
 } from '../reference/service.ts';
+import { getSettings, updateSettings } from '../settings.ts';
 import { globalKey as globalKeySchema } from '../validation.ts';
 import { csvRecords } from './csv.ts';
 
@@ -47,8 +48,28 @@ export interface SeedReport {
   keptYourEdits: number;
   keptMergedOrDeleted: number;
   successionsAdded: number;
+  /** Road names and prototype models skipped because their region isn't one of the collection's. */
+  outsideRegions: number;
   problems: string[];
 }
+
+/** Kinds whose seed rows are loaded per region ("My regions"); `country` column decides. */
+const REGIONAL_KINDS = new Set<ReferenceKind>(['road_name', 'prototype_model']);
+
+/**
+ * The regions this collection's seed loads: its "My regions" setting. Collections that never
+ * chose (created before regions existed, or without picking) get North America, which is what
+ * earlier versions seeded, saved so it shows in Settings.
+ */
+export function seedRegions(db: Db, collectionId: string, actor: Actor = SYSTEM_ACTOR): string[] {
+  const mine = getSettings(db, collectionId)['regions.mine'];
+  if (mine.length) return [...mine].sort();
+  updateSettings(db, { collectionId, actor }, { 'regions.mine': ['north_america'] });
+  return ['north_america'];
+}
+
+/** What a collection records as "seen": the seed files' version plus the regions loaded. */
+const seenVersion = (seed: SeedSet, regions: string[]) => `${seed.version}:${regions.join(',')}`;
 
 /** Load order matters: links point at entries from earlier files. */
 const TABLE_FILES: [string, ReferenceKind][] = [
@@ -147,7 +168,18 @@ function seedPatch(before: RefRow, input: Record<string, unknown>): Record<strin
   return patch;
 }
 
-export function applySeed(db: Db, collectionId: string, seed: SeedSet, actor: Actor = SYSTEM_ACTOR): SeedReport {
+export interface ApplySeedOptions {
+  /** Regions to load road names and prototype models for. Default: the collection's (seedRegions). 'all' = every row (validation). */
+  regions?: string[] | 'all';
+}
+
+export function applySeed(
+  db: Db,
+  collectionId: string,
+  seed: SeedSet,
+  actor: Actor = SYSTEM_ACTOR,
+  opts: ApplySeedOptions = {},
+): SeedReport {
   const report: SeedReport = {
     version: seed.version,
     created: 0,
@@ -157,12 +189,20 @@ export function applySeed(db: Db, collectionId: string, seed: SeedSet, actor: Ac
     keptYourEdits: 0,
     keptMergedOrDeleted: 0,
     successionsAdded: 0,
+    outsideRegions: 0,
     problems: [],
   };
   const ctx = { collectionId, actor };
 
   db.transaction((txRaw) => {
     const tx = txRaw as unknown as Db;
+    const regions = opts.regions === 'all' ? null : (opts.regions ?? seedRegions(tx, collectionId, actor));
+    // Rows with no country, or one outside every region, load everywhere.
+    const outside = (kind: ReferenceKind, rec: Record<string, string>) => {
+      if (!regions || !REGIONAL_KINDS.has(kind)) return false;
+      const region = regionOf(rec.country);
+      return region !== null && !regions.includes(region);
+    };
     for (const [file, kind] of SEED_FILE_ORDER) {
       const text = seed.files[file];
       if (text === undefined) continue;
@@ -188,6 +228,10 @@ export function applySeed(db: Db, collectionId: string, seed: SeedSet, actor: Ac
           return;
         }
         seen.add(key);
+        if (outside(kind, rec)) {
+          report.outsideRegions++;
+          return;
+        }
         const { input, problem } = toInput(tx, collectionId, def, rec);
         if (problem) {
           report.problems.push(`${where}: ${problem}`);
@@ -201,7 +245,7 @@ export function applySeed(db: Db, collectionId: string, seed: SeedSet, actor: Ac
       });
     }
     applySuccessions(tx, collectionId, seed.files[SUCCESSIONS_FILE], report);
-    setSeedVersion(tx, collectionId, seed.version);
+    setSeedVersion(tx, collectionId, regions ? seenVersion(seed, regions) : seed.version);
   });
   return report;
 }
@@ -391,9 +435,15 @@ function setSeedVersion(db: Db, collectionId: string, version: string): void {
   }
 }
 
-/** Applies the seed only if this collection hasn't seen this exact version yet. */
+/**
+ * Applies the seed only if this collection hasn't seen this exact version for its current
+ * regions yet. Adding a region to "My regions" therefore loads it on the next call.
+ */
 export function applySeedIfChanged(db: Db, collectionId: string, seed: SeedSet): SeedReport | null {
-  return getSeedVersion(db, collectionId) === seed.version ? null : applySeed(db, collectionId, seed);
+  const regions = seedRegions(db, collectionId);
+  return getSeedVersion(db, collectionId) === seenVersion(seed, regions)
+    ? null
+    : applySeed(db, collectionId, seed, SYSTEM_ACTOR, { regions });
 }
 
 /** Validates a seed set by loading it into a scratch transaction that is rolled back. */
@@ -401,7 +451,7 @@ export function checkSeed(db: Db, collectionId: string, seed: SeedSet): string[]
   let problems: string[] = [];
   try {
     db.transaction((tx) => {
-      problems = applySeed(tx as unknown as Db, collectionId, seed).problems;
+      problems = applySeed(tx as unknown as Db, collectionId, seed, SYSTEM_ACTOR, { regions: 'all' }).problems;
       throw new RollbackSignal();
     });
   } catch (e) {

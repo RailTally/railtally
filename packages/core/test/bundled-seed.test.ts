@@ -32,10 +32,12 @@ function bundledSeed(): SeedSet {
 // The real lists are big (~880 road names, ~620 prototype models): loading them takes a
 // couple of seconds, more on slow CI machines.
 describe('bundled seed data', { timeout: 20_000 }, () => {
-  it('loads with no problems at all', () => {
+  it('loads with no problems at all, in every region', () => {
     const { db, collectionId } = setup();
-    const report = applySeed(db, collectionId, bundledSeed());
+    // Every region's rows, so a broken row in any region fails CI (collections load only theirs).
+    const report = applySeed(db, collectionId, bundledSeed(), undefined, { regions: 'all' });
     expect(report.problems).toEqual([]);
+    expect(report.outsideRegions).toBe(0);
     expect(report.created).toBeGreaterThan(250);
     expect(report.successionsAdded).toBeGreaterThan(40);
   });

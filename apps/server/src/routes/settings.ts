@@ -11,7 +11,8 @@ import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
 
 const BASE = '/api/collections/:collectionId';
 
-export function settingsRoutes(getDb: () => Db | null) {
+/** onRegionsChanged: called after "My regions" changes, so the server can load a newly added region. */
+export function settingsRoutes(getDb: () => Db | null, onRegionsChanged?: (db: Db, collectionId: string) => void) {
   const routes = new Hono<CollectionEnv>();
   const read = requireCollection(getDb, 'read');
   const write = requireCollection(getDb, 'write');
@@ -27,9 +28,15 @@ export function settingsRoutes(getDb: () => Db | null) {
       install: { onlineLookup: getInstallSetting(c.get('db'), 'lookup.online') },
     });
   });
-  routes.patch(`${BASE}/settings`, write, async (c) =>
-    c.json({ settings: updateSettings(c.get('db'), ctx(c), await body(c)) }),
-  );
+  routes.patch(`${BASE}/settings`, write, async (c) => {
+    const input = await body(c);
+    const settings = updateSettings(c.get('db'), ctx(c), input);
+    // A newly added region loads its railways and locomotive models now (a few seconds).
+    if (input && typeof input === 'object' && 'regions.mine' in input) {
+      onRegionsChanged?.(c.get('db'), c.get('collection').id);
+    }
+    return c.json({ settings });
+  });
   routes.patch(BASE, write, async (c) => {
     if (c.get('collection').role !== 'owner') {
       return c.json({ error: 'forbidden', reason: 'only the owner can change the collection itself' }, 403);

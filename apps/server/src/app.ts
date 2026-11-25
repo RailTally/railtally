@@ -50,6 +50,8 @@ export interface AppDeps {
   limiter?: FailureLimiter;
   /** Called after first-run setup creates a collection (the server loads seed data here). */
   onCollectionCreated?: (db: Db, collectionId: string) => void;
+  /** Called after a collection's "My regions" changes (the server loads newly added regions). */
+  onRegionsChanged?: (db: Db, collectionId: string) => void;
   /** Built web app to serve at `/`. Omitted or missing folder = API-only (as in most tests). */
   webDir?: string;
   /** Where uploaded files live. Omitted = uploads answer 503 (most tests). */
@@ -130,7 +132,7 @@ export function createApp(deps: AppDeps) {
   app.route('/', historyRoutes(deps.getDb ?? (() => null)));
   app.route('/', trackRoutes(deps.getDb ?? (() => null)));
   app.route('/', orderRoutes(deps.getDb ?? (() => null)));
-  app.route('/', settingsRoutes(deps.getDb ?? (() => null)));
+  app.route('/', settingsRoutes(deps.getDb ?? (() => null), deps.onRegionsChanged));
   const wikidata = deps.wikidata ?? createWikidataClient(version);
   app.route(
     '/',
