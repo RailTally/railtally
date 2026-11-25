@@ -10,6 +10,11 @@
 //  - Foreign currency (decided 2026-11-25): no rate tables. An order in another currency
 //    is given `totalBaseMinor`, what it cost in the collection's base currency (the card
 //    statement, or your own conversion for cash); core turns that into fx_rate_to_base.
+//  - Sales (2.7): each sold line gets its share of the cash in hand (net received if known,
+//    else price + shipping charged − fees − postage paid − discount; tax is passed through)
+//    and a realized gain = that share in base currency − the item's cost (null when the
+//    cost is unknown). recordSale creates the sale and marks the items sold; deleting a sale
+//    puts its items back to owned, restoring it marks them sold again.
 //  - Lines keep their ids across edits (send `id` to keep a line), because track
 //    movements and modifications may point at them.
 
@@ -36,9 +41,10 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import { type Context, checkReferenceLinks, checkVersion, id, splitByWeights } from '../common.ts';
 import { CoreError } from '../errors.ts';
+import { changeItemStatus, updateItem } from '../items/service.ts';
 import { getProduct } from '../products/service.ts';
 import { currencyCode, isoDate, parseInput, text } from '../validation.ts';
-import { convertMinor, minorDigits } from './cost.ts';
+import { convertMinor, itemCost, minorDigits } from './cost.ts';
 
 export type OrderRow = typeof orders.$inferSelect;
 export type OrderLineRow = typeof orderLines.$inferSelect;
@@ -56,6 +62,10 @@ export interface OrderLineView extends OrderLineRow {
   costMinor: number;
   /** costMinor in base currency; null when a foreign order has no rate. */
   costBaseMinor: number | null;
+  /** Sales: this line's share of the cash in hand (order currency). */
+  proceedsMinor: number | null;
+  /** Sales, item lines: proceeds in base currency − the item's cost. Null when unknown. */
+  gainMinor: number | null;
 }
 
 export interface OrderView extends OrderRow {
@@ -170,6 +180,27 @@ export function balanceDue(order: Pick<OrderRow, 'status' | 'totalMinor'>, hasPa
   return order.totalMinor - paid;
 }
 
+/**
+ * Each sale line's share of the cash in hand: what the line brought in (price − discount +
+ * shipping charged − fees − postage, as allocated), scaled so the shares add up to `net`
+ * exactly (net received may differ from the calculation).
+ */
+export function lineProceeds(
+  lines: Pick<
+    OrderLineRow,
+    'lineTotalMinor' | 'allocDiscountMinor' | 'allocShippingMinor' | 'allocFeesMinor' | 'allocShippingCostMinor'
+  >[],
+  net: number,
+): number[] {
+  const own = lines.map(
+    (l) => l.lineTotalMinor - l.allocDiscountMinor + l.allocShippingMinor - l.allocFeesMinor - l.allocShippingCostMinor,
+  );
+  const calculated = own.reduce((a, b) => a + b, 0);
+  if (calculated === net) return own;
+  const weights = own.some((x) => x > 0) ? own.map((x) => Math.max(0, x)) : lines.map(() => 1);
+  return splitByWeights(net, weights);
+}
+
 function checks(order: OrderRow, lines: OrderLineRow[], pays: PaymentRow[]) {
   const linesTotal = lines.reduce((a, l) => a + l.lineTotalMinor, 0);
   const warnings: OrderWarning[] = [];
@@ -262,10 +293,21 @@ export function getOrder(db: Db, collectionId: string, orderId: string): OrderVi
     ...order,
     baseCurrency: base,
     totalBaseMinor: toBase(order.totalMinor),
-    lines: lines.map((l) => {
-      const cost = l.lineTotalMinor + l.allocShippingMinor + l.allocTaxMinor + l.allocFeesMinor - l.allocDiscountMinor;
-      return { ...l, costMinor: cost, costBaseMinor: toBase(cost) };
-    }),
+    lines: (() => {
+      const proceeds = order.direction === 'sale' ? lineProceeds(lines, c.netProceeds ?? 0) : null;
+      return lines.map((l, i) => {
+        const cost =
+          l.lineTotalMinor + l.allocShippingMinor + l.allocTaxMinor + l.allocFeesMinor - l.allocDiscountMinor;
+        const share = proceeds ? (proceeds[i] ?? 0) : null;
+        let gain: number | null = null;
+        if (share !== null && l.kind === 'item' && l.itemId) {
+          const shareBase = toBase(share);
+          const itemCostBase = itemCost(db, collectionId, l.itemId).totalMinor;
+          gain = shareBase === null || itemCostBase === null ? null : shareBase - itemCostBase;
+        }
+        return { ...l, costMinor: cost, costBaseMinor: toBase(cost), proceedsMinor: share, gainMinor: gain };
+      });
+    })(),
     payments: pays,
     linesTotalMinor: c.linesTotal,
     balanceDueMinor: c.balanceDue,
@@ -305,6 +347,8 @@ export interface OrderSummary extends OrderRow {
   otherLineCount: number;
   balanceDueMinor: number;
   totalBaseMinor: number | null;
+  /** Sales: cash in hand (net received if known, else calculated). */
+  netProceedsMinor: number | null;
 }
 
 /** listOrders plus what a list screen shows: retailer name, line counts, balance due. */
@@ -321,15 +365,16 @@ export function listOrderSummaries(db: Db, collectionId: string, opts: OrderList
       .all()
       .map((r) => [r.id, r.name]),
   );
-  const lineCounts = new Map<string, { items: number; other: number }>();
+  const lineCounts = new Map<string, { items: number; other: number; total: number }>();
   for (const l of db
-    .select({ orderId: orderLines.orderId, kind: orderLines.kind })
+    .select({ orderId: orderLines.orderId, kind: orderLines.kind, lineTotalMinor: orderLines.lineTotalMinor })
     .from(orderLines)
     .where(inArray(orderLines.orderId, ids))
     .all()) {
-    const c = lineCounts.get(l.orderId) ?? { items: 0, other: 0 };
+    const c = lineCounts.get(l.orderId) ?? { items: 0, other: 0, total: 0 };
     if (l.kind === 'item') c.items++;
     else c.other++;
+    c.total += l.lineTotalMinor;
     lineCounts.set(l.orderId, c);
   }
   const paid = new Map<string, number>();
@@ -352,6 +397,11 @@ export function listOrderSummaries(db: Db, collectionId: string, opts: OrderList
         : r.fxRateToBase === null
           ? null
           : convertMinor(r.totalMinor, r.currency, base, r.fxRateToBase),
+    netProceedsMinor:
+      r.direction === 'sale'
+        ? (r.netReceivedMinor ??
+          (lineCounts.get(r.id)?.total ?? 0) - r.discountMinor + r.shippingMinor - r.feesMinor - r.shippingCostMinor)
+        : null,
   }));
 }
 
@@ -602,6 +652,38 @@ export function updateOrder(db: Db, ctx: Context, orderId: string, input: unknow
   return getOrder(db, ctx.collectionId, orderId);
 }
 
+/** Moves a sale's items between sold and owned (deleting / restoring the sale). */
+function moveSaleItems(
+  tx: Db,
+  ctx: Context,
+  orderId: string,
+  from: 'sold' | 'owned',
+  to: 'sold' | 'owned',
+  on: string,
+) {
+  const itemIds = tx
+    .select({ itemId: orderLines.itemId })
+    .from(orderLines)
+    .where(eq(orderLines.orderId, orderId))
+    .all()
+    .map((r) => r.itemId)
+    .filter((x): x is string => !!x);
+  if (itemIds.length === 0) return;
+  for (const row of tx
+    .select({ id: items.id, version: items.version })
+    .from(items)
+    .where(and(inArray(items.id, itemIds), eq(items.status, from), isNull(items.deletedAt)))
+    .all()) {
+    changeItemStatus(tx, ctx, row.id, {
+      to,
+      version: row.version,
+      effectiveOn: on,
+      reason: to === 'owned' ? 'Sale deleted' : 'Sale restored',
+      cascade: true,
+    });
+  }
+}
+
 export function deleteOrder(db: Db, ctx: Context, orderId: string): void {
   const before = getOrderRow(db, ctx.collectionId, orderId);
   if (before.deletedAt !== null) return;
@@ -610,6 +692,9 @@ export function deleteOrder(db: Db, ctx: Context, orderId: string): void {
       .set({ deletedAt: Date.now(), version: before.version + 1 })
       .where(eq(orders.id, orderId))
       .run();
+    if (before.direction === 'sale') {
+      moveSaleItems(tx as unknown as Db, ctx, orderId, 'sold', 'owned', new Date().toISOString().slice(0, 10));
+    }
     writeAudit(tx as unknown as Db, {
       collectionId: ctx.collectionId,
       actor: ctx.actor,
@@ -639,6 +724,7 @@ export function restoreOrder(db: Db, ctx: Context, orderId: string): OrderView {
       .set({ deletedAt: null, version: row.version + 1 })
       .where(eq(orders.id, orderId))
       .run();
+    if (row.direction === 'sale') moveSaleItems(tx as unknown as Db, ctx, orderId, 'owned', 'sold', row.orderedOn);
     writeAudit(tx as unknown as Db, {
       collectionId: ctx.collectionId,
       actor: ctx.actor,
@@ -837,4 +923,124 @@ export function setItemPrice(db: Db, ctx: Context, itemId: string, input: unknow
       : {}),
   });
   return getItemPurchase(db, ctx.collectionId, itemId);
+}
+
+// --- Selling (2.7) -------------------------------------------------------------------
+
+const SaleInput = z.strictObject({
+  /** The buyer or marketplace (a retailer entry). */
+  retailerId: id.nullable().optional(),
+  orderNumber: text(80).nullable().optional(),
+  orderedOn: isoDate,
+  currency: currencyCode.optional(),
+  lines: z
+    .array(z.strictObject({ itemId: id, priceMinor: amount }))
+    .min(1)
+    .max(500),
+  /** What the buyer paid you for shipping. */
+  shippingMinor: amount.default(0),
+  /** Tax collected (passed through, not yours). */
+  taxMinor: amount.default(0),
+  /** Everything taken off your proceeds (platform and payment fees). */
+  feesMinor: amount.default(0),
+  /** Postage and packing you paid. */
+  shippingCostMinor: amount.default(0),
+  /** What actually reached your account, if known. */
+  netReceivedMinor: amount.nullable().optional(),
+  notes: text(4000).nullable().optional(),
+});
+
+/** Records a sale and marks its items sold, all or nothing. Items must be owned. */
+export function recordSale(db: Db, ctx: Context, input: unknown): OrderView {
+  const data = parseInput(SaleInput, input);
+  const ids = data.lines.map((l) => l.itemId);
+  const rows = db
+    .select({ id: items.id, status: items.status, deletedAt: items.deletedAt })
+    .from(items)
+    .where(and(eq(items.collectionId, ctx.collectionId), inArray(items.id, ids)))
+    .all();
+  for (const itemId of ids) {
+    const row = rows.find((r) => r.id === itemId);
+    if (!row || row.deletedAt !== null)
+      throw new CoreError('not_found', 'No such item in this collection.', { itemId });
+    if (row.status !== 'owned') {
+      throw new CoreError('validation_failed', 'Only owned items can be sold.', {
+        fields: { lines: [`${itemId} is ${row.status}`] },
+        itemId,
+      });
+    }
+  }
+  const linesTotal = data.lines.reduce((a, l) => a + l.priceMinor, 0);
+  const orderId = db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const order = createOrder(t, ctx, {
+      direction: 'sale',
+      retailerId: data.retailerId ?? null,
+      orderNumber: data.orderNumber ?? null,
+      orderedOn: data.orderedOn,
+      currency: data.currency ?? baseCurrencyOf(t, ctx.collectionId),
+      status: 'complete',
+      allocationMethod: 'by_price',
+      subtotalMinor: linesTotal,
+      shippingMinor: data.shippingMinor,
+      taxMinor: data.taxMinor,
+      feesMinor: data.feesMinor,
+      shippingCostMinor: data.shippingCostMinor,
+      netReceivedMinor: data.netReceivedMinor ?? null,
+      totalMinor: linesTotal + data.shippingMinor + data.taxMinor,
+      notes: data.notes ?? null,
+      lines: data.lines.map((l) => ({
+        kind: 'item' as const,
+        itemId: l.itemId,
+        quantity: 1,
+        unitPriceMinor: l.priceMinor,
+        lineTotalMinor: l.priceMinor,
+      })),
+    });
+    for (const itemId of ids) {
+      const current = t.select({ version: items.version }).from(items).where(eq(items.id, itemId)).get();
+      const moved = changeItemStatus(t, ctx, itemId, {
+        to: 'sold',
+        version: current?.version,
+        effectiveOn: data.orderedOn,
+        cascade: true,
+      });
+      if (moved.forSale) updateItem(t, ctx, itemId, { version: moved.version, forSale: false, askingPrice: null });
+    }
+    return order.id;
+  });
+  return getOrder(db, ctx.collectionId, orderId);
+}
+
+export interface ItemSale {
+  orderId: string;
+  orderedOn: string;
+  buyerName: string | null;
+  currency: string;
+  priceMinor: number;
+  proceedsMinor: number;
+  gainMinor: number | null;
+  baseCurrency: string;
+}
+
+/** The item's live sale, if it has one, with its cash in hand and gain. */
+export function getItemSale(db: Db, collectionId: string, itemId: string): ItemSale | null {
+  const found = orderLinesForItem(db, collectionId, itemId).find((l) => l.direction === 'sale');
+  if (!found) return null;
+  const order = getOrder(db, collectionId, found.orderId);
+  const line = order.lines.find((l) => l.id === found.line.id);
+  if (!line) return null;
+  return {
+    orderId: order.id,
+    orderedOn: order.orderedOn,
+    buyerName: order.retailerId
+      ? (db.select({ name: retailers.name }).from(retailers).where(eq(retailers.id, order.retailerId)).get()?.name ??
+        null)
+      : null,
+    currency: order.currency,
+    priceMinor: line.lineTotalMinor,
+    proceedsMinor: line.proceedsMinor ?? 0,
+    gainMinor: line.gainMinor,
+    baseCurrency: order.baseCurrency,
+  };
 }

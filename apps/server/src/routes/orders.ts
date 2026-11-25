@@ -2,6 +2,7 @@
 //
 //   GET    /api/collections/:collectionId/orders              ?direction=&status=&retailerId=&limit=&offset=&view=summary
 //   POST   /api/collections/:collectionId/orders              { orderedOn, currency, lines?, ... } -> order (201)
+//   POST   /api/collections/:collectionId/orders/sales        { retailerId?, orderedOn, lines: [{ itemId, priceMinor }], fees… } -> sale (201), items sold
 //   GET    /api/collections/:collectionId/orders/:id          -> order with lines, payments, balance, warnings
 //   PATCH  /api/collections/:collectionId/orders/:id          { version, ...fields, lines? }
 //   DELETE /api/collections/:collectionId/orders/:id
@@ -16,6 +17,7 @@ import {
   getOrder,
   listOrderSummaries,
   listOrders,
+  recordSale,
   removePayment,
   restoreOrder,
   updateOrder,
@@ -52,6 +54,7 @@ export function orderRoutes(getDb: () => Db | null) {
     });
   });
   routes.post(BASE, write, async (c) => c.json(createOrder(c.get('db'), ctx(c), await body(c)), 201));
+  routes.post(`${BASE}/sales`, write, async (c) => c.json(recordSale(c.get('db'), ctx(c), await body(c)), 201));
   routes.get(`${BASE}/:id`, read, (c) => c.json(getOrder(c.get('db'), c.get('collection').id, c.req.param('id'))));
   routes.patch(`${BASE}/:id`, write, async (c) =>
     c.json(updateOrder(c.get('db'), ctx(c), c.req.param('id'), await body(c))),

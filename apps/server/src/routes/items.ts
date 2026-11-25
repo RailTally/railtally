@@ -11,6 +11,11 @@
 //   GET    /api/collections/:collectionId/items/:id/purchase -> the item's order line (price paid), or null
 //   PUT    /api/collections/:collectionId/items/:id/price    { amountMinor, currency } | null
 //   GET    /api/collections/:collectionId/items/:id/cost     -> { currency, totalMinor | null, estimated, parts, unknownBecause }
+//   GET    /api/collections/:collectionId/items/:id/sale        -> the item's sale (cash in hand, gain), or null
+//   GET    /api/collections/:collectionId/items/:id/valuations  -> { valuations } newest first
+//   POST   /api/collections/:collectionId/items/:id/valuations  { kind, amountMinor, asOfOn, source?, sourceUrl?, note? } (201)
+//   PATCH  /api/collections/:collectionId/valuations/:id         { version, ...fields }
+//   DELETE /api/collections/:collectionId/valuations/:id
 //   POST   /api/collections/:collectionId/items/receive     { itemIds, receivedOn, locationId?, payBalance? } -> preorders arrived
 //   POST   /api/collections/:collectionId/items/packs       { ...pack fields, children? } -> { pack, children } (201)
 //   GET    /api/collections/:collectionId/items/:id/pack    -> { pack, children }
@@ -23,18 +28,22 @@
 
 import {
   addModification,
+  addValuation,
   changeItemStatus,
   createItem,
   createPack,
   deleteItem,
+  deleteValuation,
   getItem,
   getItemPurchase,
+  getItemSale,
   getPack,
   itemCost,
   listItemEvents,
   listItemSummaries,
   listItems,
   listModifications,
+  listValuations,
   receiveItems,
   removeModification,
   restoreItem,
@@ -42,6 +51,7 @@ import {
   setItemPrice,
   updateItem,
   updateModification,
+  updateValuation,
 } from '@railtally/core';
 import type { Db } from '@railtally/db';
 import { CATEGORIES, ITEM_STATUSES, type ItemStatus } from '@railtally/shared';
@@ -83,6 +93,22 @@ export function itemRoutes(getDb: () => Db | null) {
     return c.json({ items });
   });
 
+  routes.get(`${BASE}/:id/sale`, read, (c) =>
+    c.json({ sale: getItemSale(c.get('db'), c.get('collection').id, c.req.param('id')) }),
+  );
+  routes.get(`${BASE}/:id/valuations`, read, (c) =>
+    c.json({ valuations: listValuations(c.get('db'), c.get('collection').id, c.req.param('id')) }),
+  );
+  routes.post(`${BASE}/:id/valuations`, write, async (c) =>
+    c.json(addValuation(c.get('db'), ctx(c), c.req.param('id'), await body(c)), 201),
+  );
+  routes.patch('/api/collections/:collectionId/valuations/:valuationId', write, async (c) =>
+    c.json(updateValuation(c.get('db'), ctx(c), c.req.param('valuationId'), await body(c))),
+  );
+  routes.delete('/api/collections/:collectionId/valuations/:valuationId', write, (c) => {
+    deleteValuation(c.get('db'), ctx(c), c.req.param('valuationId'));
+    return c.body(null, 204);
+  });
   routes.post(`${BASE}/receive`, write, async (c) => c.json(receiveItems(c.get('db'), ctx(c), await body(c))));
   routes.post(`${BASE}/packs`, draft, async (c) =>
     c.json(createPack(c.get('db'), ctx(c), await body(c), opts(c)), 201),
