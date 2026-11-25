@@ -78,6 +78,35 @@ describe('settings', () => {
     );
   });
 
+  it('filters road names and prototype models by "My regions", keeping ones with no country', () => {
+    const { db, ctx } = setup();
+    createReference(db, ctx, 'road_name', { name: 'Union Pacific', kind: 'class1', country: 'US' });
+    createReference(db, ctx, 'road_name', { name: 'Deutsche Bundesbahn', kind: 'regional', country: 'DE' });
+    createReference(db, ctx, 'road_name', { name: 'Copper Valley Lines', kind: 'fictional' });
+    createReference(db, ctx, 'prototype_model', { name: 'EMD SD40-2', attributes: { country: 'US' } });
+    createReference(db, ctx, 'prototype_model', { name: 'DB Class 218', attributes: { country: 'DE' } });
+    createReference(db, ctx, 'manufacturer', { name: 'Roco', country: 'AT' });
+
+    const names = (kind: 'road_name' | 'prototype_model' | 'manufacturer', regions: string[]) =>
+      listReference(db, ctx.collectionId, kind, { regions })
+        .map((r) => r.name)
+        .sort();
+    expect(names('road_name', ['north_america'])).toEqual(['Copper Valley Lines', 'Union Pacific']);
+    expect(names('road_name', ['central_europe'])).toEqual(['Copper Valley Lines', 'Deutsche Bundesbahn']);
+    expect(names('road_name', [])).toHaveLength(3); // empty = all
+    expect(names('prototype_model', ['north_america'])).toEqual(['EMD SD40-2']);
+    expect(names('manufacturer', ['north_america'])).toEqual(['Roco']); // makers sell everywhere
+
+    expect(updateSettings(db, ctx, { 'regions.mine': ['north_america', 'uk_ireland'] })['regions.mine']).toEqual([
+      'north_america',
+      'uk_ireland',
+    ]);
+    expect(errorCode(() => updateSettings(db, ctx, { 'regions.mine': ['atlantis'] }))).toBe('validation_failed');
+    expect(
+      errorCode(() => createReference(db, ctx, 'prototype_model', { name: 'X', attributes: { country: 'usa' } })),
+    ).toBe('validation_failed');
+  });
+
   it('updates the collection, but not its base currency once there are orders', () => {
     const { db, ctx } = setup();
     const renamed = updateCollection(db, ctx, { version: 1, name: 'My trains', units: 'metric', baseCurrency: 'CAD' });

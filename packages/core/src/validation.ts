@@ -106,6 +106,11 @@ export const REFERENCE_ATTRIBUTES = {
     builder: text(80).optional(),
     wheel_arrangement: text(20).optional(),
     first_built: year.optional(),
+    /** Where it ran (ISO 3166-1 alpha-2, e.g. "US"); drives the "My regions" filter. */
+    country: z
+      .string()
+      .regex(/^[A-Z]{2}$/, 'two-letter country code')
+      .optional(),
   }),
   coupler_type: z.strictObject({ mount: z.enum(['body', 'truck', 'either']).optional() }),
   wheel_type: z.strictObject({ material: z.enum(['metal', 'plastic']).optional(), low_profile: optionalBool }),

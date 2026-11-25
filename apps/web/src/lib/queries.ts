@@ -70,7 +70,11 @@ export function useReferenceList(
   opts: { mine?: boolean; hidden?: boolean; manufacturerId?: string | null; category?: string | null } = {},
 ) {
   const params = new URLSearchParams();
-  if (opts.mine) params.set('scales', 'mine');
+  // "Mine" = the collection's My scales and My regions (each applies only where it makes sense).
+  if (opts.mine) {
+    params.set('scales', 'mine');
+    params.set('regions', 'mine');
+  }
   if (opts.hidden) params.set('hidden', '1');
   if (opts.manufacturerId) params.set('manufacturerId', opts.manufacturerId);
   if (opts.category) params.set('category', opts.category);
@@ -96,6 +100,7 @@ export interface CollectionSettings {
     'spend_tracking.enabled': boolean;
     'items.default_scale_id': string | null;
     'scales.mine': string[];
+    'regions.mine': string[];
     'display.hidden_categories': Category[];
     'insurance.default_value_kind': 'replacement' | 'actual_cash' | 'both';
   };

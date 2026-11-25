@@ -4,7 +4,7 @@
 
 import type { Db } from '@railtally/db';
 import { collections, orders, settings } from '@railtally/db/schema';
-import { CATEGORIES, UNIT_SYSTEMS } from '@railtally/shared';
+import { CATEGORIES, REGION_KEYS, type RegionKey, UNIT_SYSTEMS } from '@railtally/shared';
 import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { writeAudit } from './audit.ts';
@@ -21,6 +21,14 @@ export const SETTING_DEFS = {
   'items.default_scale_id': { schema: id.nullable(), default: null },
   /** Scales you model. Empty = all. Lists hide makers and lines that only make other scales. */
   'scales.mine': { schema: z.array(id).max(50), default: [] as string[] },
+  /**
+   * Regions you model. Empty = all. Road name and prototype model dropdowns only offer entries
+   * from these regions (plus any with no country); lists, search and imports still see everything.
+   */
+  'regions.mine': {
+    schema: z.array(z.enum(REGION_KEYS as [RegionKey, ...RegionKey[]])).max(REGION_KEYS.length),
+    default: [] as string[],
+  },
   /** Categories left out of the sidebar (their items still exist and show under All items). */
   'display.hidden_categories': { schema: z.array(z.enum(CATEGORIES)).max(CATEGORIES.length), default: [] as string[] },
   /** Which value an insurance export reports by default. */

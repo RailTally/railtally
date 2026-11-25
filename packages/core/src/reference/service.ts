@@ -8,6 +8,7 @@
 //  - Deleting is soft; rows that point at a deleted entry keep pointing at it.
 
 import type { Db } from '@railtally/db';
+import { regionOf } from '@railtally/shared';
 import { and, eq, isNotNull, isNull, ne, type SQL, sql } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { z } from 'zod';
@@ -101,7 +102,19 @@ export interface ListOptions {
   scales?: string[];
   /** Manufacturers: only those tagged with this category, or untagged. */
   category?: string;
+  /**
+   * Road names and prototype models: only those whose country is in one of these regions
+   * ("My regions"), plus any with no country or a country outside every region. Other kinds
+   * ignore it (makers sell everywhere).
+   */
+  regions?: string[];
 }
+
+/** Kinds the "My regions" filter applies to, and where each keeps its country. */
+const REGIONAL: Partial<Record<ReferenceKind, (r: RefRow) => unknown>> = {
+  road_name: (r) => r.country,
+  prototype_model: (r) => (r.attributes as Record<string, unknown> | null)?.country,
+};
 
 export function listReference(db: Db, collectionId: string, kind: ReferenceKind, opts: ListOptions = {}): RefRow[] {
   const def = kindDef(kind);
@@ -121,6 +134,14 @@ export function listReference(db: Db, collectionId: string, kind: ReferenceKind,
     rows = rows.filter((r) => {
       const cats = (r as { categories?: string[] | null }).categories;
       return !cats || cats.length === 0 || cats.includes(opts.category as string);
+    });
+  }
+  const regions = opts.regions ?? [];
+  const countryOf = REGIONAL[kind];
+  if (regions.length > 0 && countryOf) {
+    rows = rows.filter((r) => {
+      const region = regionOf(typeof countryOf(r) === 'string' ? (countryOf(r) as string) : null);
+      return region === null || regions.includes(region);
     });
   }
   const scales = opts.scales ?? [];

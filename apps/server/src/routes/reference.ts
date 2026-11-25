@@ -1,6 +1,6 @@
 // Reference lists over HTTP (roadmap 1.3). Thin: check access, call core, return JSON.
 //
-//   GET    /api/collections/:collectionId/reference/:kind             ?q=&hidden=1&manufacturerId=&scales=mine&category=
+//   GET    /api/collections/:collectionId/reference/:kind             ?q=&hidden=1&manufacturerId=&scales=mine&regions=mine&category=
 //   POST   /api/collections/:collectionId/reference/:kind             create
 //   GET    /api/collections/:collectionId/reference/:kind/:id
 //   PATCH  /api/collections/:collectionId/reference/:kind/:id         { version, ...fields }
@@ -49,9 +49,13 @@ export function referenceRoutes(getDb: () => Db | null) {
       query: c.req.query('q'),
       manufacturerId: c.req.query('manufacturerId'),
       category: c.req.query('category'),
-      // ?scales=mine applies the collection's "My scales" setting.
+      // ?scales=mine / ?regions=mine apply the collection's "My scales" / "My regions" settings.
       scales:
         c.req.query('scales') === 'mine' ? getSettings(c.get('db'), c.get('collection').id)['scales.mine'] : undefined,
+      regions:
+        c.req.query('regions') === 'mine'
+          ? getSettings(c.get('db'), c.get('collection').id)['regions.mine']
+          : undefined,
     });
     return c.json({ items: rows });
   });
