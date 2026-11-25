@@ -24,7 +24,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { normalizeName } from '../packages/core/src/normalize.ts';
 import { regionOf } from '../packages/shared/src/regions.ts';
-import { parseCsv, qid, type Row, sparql, split, toCsv, year } from './seed-tools.ts';
+import { countryCode, parseCsv, qid, type Row, sparql, split, toCsv, year } from './seed-tools.ts';
 
 const FILE = join(import.meta.dirname, '..', 'seed-data', 'lists', 'prototype_model.csv');
 const HEADER = ['global_key', 'name', 'aliases', 'builder', 'wheel_arrangement', 'first_built', 'country', 'notes'];
@@ -50,63 +50,6 @@ SELECT ?m ?src ?c ?cc WHERE {
   OPTIONAL { ?c wdt:P297 ?cc }
 }`;
 
-/** Withdrawn ISO codes Wikidata still has on historic states -> today's country. */
-const OLD_CODES: Record<string, string> = { DD: 'DE', SU: 'RU', YU: 'RS', CS: 'CZ' };
-
-/** Historic states (no ISO code of their own) -> today's country, for regions only. */
-const HISTORIC: Record<string, string> = {
-  Q174193: 'GB', // United Kingdom of Great Britain and Ireland
-  Q43287: 'DE', // German Empire
-  Q1206012: 'DE', // German Reich
-  Q41304: 'DE', // Weimar Republic
-  Q7318: 'DE', // Nazi Germany
-  Q713750: 'DE', // West Germany
-  Q16957: 'DE', // East Germany
-  Q2415901: 'DE', // Allied-occupied Germany
-  Q27306: 'DE', // Kingdom of Prussia
-  Q154195: 'DE', // Kingdom of Bavaria
-  Q153015: 'DE', // Kingdom of Saxony
-  Q186320: 'DE', // Grand Duchy of Baden
-  Q159631: 'DE', // Kingdom of Württemberg
-  Q158445: 'DE', // Mecklenburg-Schwerin
-  Q161215: 'DE', // Mecklenburg-Strelitz
-  Q170361: 'DE', // Saar Basin
-  Q310293: 'DE', // Saar Protectorate
-  Q28513: 'AT', // Austria–Hungary
-  Q533534: 'AT', // Cisleithania
-  Q131964: 'AT', // Austrian Empire
-  Q518101: 'AT', // First Republic of Austria
-  Q171150: 'HU', // Kingdom of Hungary
-  Q33946: 'CZ', // Czechoslovakia
-  Q15180: 'RU', // Soviet Union
-  Q34266: 'RU', // Russian Empire
-  Q36704: 'RS', // Yugoslavia
-  Q83286: 'RS', // SFR Yugoslavia
-  Q191077: 'RS', // Kingdom of Yugoslavia
-  Q15102440: 'RS', // Kingdom of Serbs, Croats and Slovenes
-  Q172579: 'IT', // Kingdom of Italy
-  Q12560: 'TR', // Ottoman Empire
-  Q188712: 'JP', // Empire of Japan
-  Q503585: 'KR', // Korea under Japanese rule
-  Q137816: 'TW', // Taiwan under Japanese rule
-  Q129286: 'IN', // British Raj
-  Q188161: 'ID', // Dutch East Indies
-  Q31747: 'IE', // Irish Free State
-  Q26: 'GB', // Northern Ireland
-  Q193619: 'ZA', // Union of South Africa
-  Q370736: 'ZA', // Cape Colony
-  Q1187978: 'ZA', // Transvaal Colony
-  Q1301901: 'ZA', // Colony of Natal
-  Q1142179: 'ZA', // Orange River Colony
-  Q550374: 'ZA', // South African Republic
-  Q218023: 'ZA', // Orange Free State
-  Q953068: 'NA', // South-West Africa
-  Q431731: 'TZ', // Tanganyika
-  Q284568: 'LY', // Italian Libya
-  Q907234: 'MA', // French protectorate in Morocco
-  Q193714: 'IL', // Mandatory Palestine
-};
-
 /**
  * Railways named at the start of a class name -> country. Beats Wikidata's operator list
  * (which sometimes credits a class to a country it was only built in or sold to), and gives
@@ -115,7 +58,9 @@ const HISTORIC: Record<string, string> = {
 const NAMED: [RegExp, string][] = [
   [/^(DBAG|DB AG)\b/, 'DE'],
   [/^(LCDR|LC&DR|SER |Lancashire|Glasgow|Great Western|Midland and|London and North|London, Brighton)/, 'GB'],
-  [/^(DWWR|DSER|GNRI|GNR\(I\)|MGWR|GS&WR|Belfast|County Donegal|Cavan|Tralee|West Clare)/, 'IE'],
+  // Northern Ireland is in the UK (before the Irish rules: "Belfast" would match those).
+  [/^(NCC |NIR |UTA |Belfast|BCDR|BNCR|Northern Counties)/, 'GB'],
+  [/^(DWWR|DSER|GNRI|GNR\(I\)|MGWR|GS&WR|County Donegal|Cavan|Tralee|West Clare)/, 'IE'],
   [/^(CS Class|CZ Class|ČSD|ČSSR)/, 'CZ'],
   [/^(Vossloh|MaK |Voith|Gmeinder|Jung |Deutz )/, 'DE'],
   [/^CAF /, 'ES'],
@@ -127,7 +72,7 @@ const NAMED: [RegExp, string][] = [
     /^(BR |British Rail|LMS|LNER|GWR|LB&SCR|LSWR|SECR|SE&CR|L&YR|LNWR|LMS|Midland Railway|GNR |GER |NER |GCR |Caledonian|North British Railway|Highland Railway|GNSR|G&SWR|Furness|Taff Vale|Barry Railway|Cambrian|Metropolitan Railway|London Underground|LT&SR|North Staffordshire|Rhymney|Hull and Barnsley|Ffestiniog|Welsh Highland|Talyllyn|Vale of Rheidol|Southern Railway \(UK\)|SR )/,
     'GB',
   ],
-  [/^(CIÉ|Córas Iompair Éireann|GS&WR|GSR |Great Southern Railways|NCC |Iarnród Éireann|NIR |UTA |Irish)/, 'IE'],
+  [/^(CIÉ|Córas Iompair Éireann|GS&WR|GSR |Great Southern Railways|Iarnród Éireann|Irish)/, 'IE'],
   [
     /^(DB |DR |DRG |Deutsche Bundesbahn|Deutsche Reichsbahn|Deutsche Bahn|Prussian|Bavarian|Saxon|Württemberg|Baden|Palatinate|Mecklenburg|Oldenburg|KPEV|K\.Bay|German)/,
     'DE',
@@ -456,8 +401,7 @@ async function main() {
   const own = new Map<string, string[]>();
   for (const b of await sparql(COUNTRIES)) {
     const m = qid(b.m?.value ?? '');
-    const raw = b.cc?.value ?? HISTORIC[qid(b.c?.value ?? '')];
-    const cc = raw ? (OLD_CODES[raw] ?? raw) : undefined;
+    const cc = countryCode(b.cc?.value, b.c?.value);
     if (!cc) continue;
     const target = b.src?.value === 'op' ? ops : own;
     target.set(m, [...(target.get(m) ?? []), cc]);

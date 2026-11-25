@@ -68,6 +68,13 @@ node scripts/wikidata-roads.ts             # rewrite both files, then review the
 - `kind` is `class1`/`regional`/`shortline` when Wikidata says Class I/II/III, `regional` for commuter railroads, `private_owner` for marks ending in X, otherwise `shortline` (the big historic railroads are hand-checked). Years are the company's own, so a railroad merged away may still show a later closing year.
 - Each generated row also gets a short form of its name as another name ("Patapsco and Back Rivers"), so spreadsheet spellings match.
 
+**Outside North America** railways have no reporting marks, so the same script uses a different test (run `wikidata-prototypes.ts` first, because it depends on that list):
+
+- Kept: Wikidata items that are a railway company (by class, or a generic company with a railway word in its name, e.g. "Western Australian Government Railways") **and** either operated a locomotive class in `lists/prototype_model.csv` or are a national railway.
+- Left out: railway lines, heritage-only items, museums, mines and industrial users, manufacturers, ministries, names not in Latin script, and anything whose country is unclear. Wrong facts spotted by hand are corrected or left out in the script (`WORLD_COUNTRY_FIX`, `WORLD_LEAVE_OUT`).
+- `country` is today's country (a railway in Austria-Hungary is `AT`, or the country its own locomotive classes ran in when that is in the same region, e.g. Irish railways before 1922 are `IE`). No reporting mark. `kind` is `class1` for national railways and Japan's major private railways, `shortline` for German Kleinbahnen and Japanese third-sector lines, otherwise `regional`: the North American classes don't really apply elsewhere.
+- Short forms only when two words or more ("Great Southern and Western", not "Highland"). Merger years only from the predecessor's own closing year; blank when Wikidata has none.
+
 ## Prototype models from Wikidata
 
 `lists/prototype_model.csv` (keys `prototype_model:wd-q…`) is generated the same way by `node scripts/wikidata-prototypes.ts` (`--dry-run` lists what was left out and why). **Quality over quantity:** an entry is left out, for the community to add later, rather than seeded wrong.

@@ -12,14 +12,20 @@
 // - Kind comes from Wikidata's Class I/II/III wording where it has it, else "regional"
 //   (the big historic roads are in the hand-checked rows). Merger kind is always "merger": Wikidata does not
 //   tell mergers, acquisitions and renames apart.
+// - Outside North America railways have no reporting marks, so a different test (see
+//   WORLD_QUERY): a railway company that operated a locomotive class in the seed
+//   (lists/prototype_model.csv), or a national railway. Run wikidata-prototypes.ts first.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseCsv, qid, type Row, sparql, split, toCsv, year } from './seed-tools.ts';
+import { normalizeName } from '../packages/core/src/normalize.ts';
+import { regionOf } from '../packages/shared/src/regions.ts';
+import { countryCode, parseCsv, qid, type Row, sparql, split, toCsv, year } from './seed-tools.ts';
 
 const SEED_DIR = join(import.meta.dirname, '..', 'seed-data');
 const ROADS = join(SEED_DIR, 'road_names.csv');
 const SUCCESSIONS = join(SEED_DIR, 'road_name_successions.csv');
+const PROTOTYPES = join(SEED_DIR, 'lists', 'prototype_model.csv');
 
 const COUNTRIES: Record<string, string> = { Q30: 'US', Q16: 'CA', Q96: 'MX' };
 
@@ -99,6 +105,165 @@ const shortName = (name: string) => {
   const s = name.replace(SUFFIX, '').trim();
   return s !== name && s.length >= 4 ? s : null;
 };
+
+// --- Worldwide (no reporting marks) ----------------------------------------------------
+// Quality over quantity: a railway is left out, for the community to add later, rather than
+// seeded wrong. Kept: Wikidata items that are railway companies (by class, or a generic
+// company with a railway word in its name) and either operated a locomotive class that is in
+// the seed or are a national railway. Left out: railway lines, heritage railways, museums,
+// mines and industrial users, manufacturers, ministries, North America (the reporting-mark
+// query above covers it), names not in Latin script, and entries whose country is unclear.
+
+const WORLD_QUERY = `
+SELECT ?r ?label
+  (GROUP_CONCAT(DISTINCT ?clsLabel; separator="|") AS ?classes)
+  (GROUP_CONCAT(DISTINCT CONCAT(STR(?c), "=", COALESCE(?cc, "")); separator="|") AS ?countries)
+  (MIN(YEAR(?from)) AS ?fromYear) (MAX(YEAR(?to)) AS ?toYear)
+  (GROUP_CONCAT(DISTINCT STR(?m); separator="|") AS ?models)
+  (GROUP_CONCAT(DISTINCT STR(?next); separator="|") AS ?nexts)
+WHERE {
+  { ?m wdt:P31 wd:Q19832486 ; wdt:P137 ?r . } UNION { ?r wdt:P31 wd:Q2324835 . }
+  ?r rdfs:label ?label . FILTER(lang(?label) = "en")
+  OPTIONAL { ?r wdt:P31 ?cls . ?cls rdfs:label ?clsLabel FILTER(lang(?clsLabel) = "en") }
+  OPTIONAL { ?r wdt:P17 ?c . OPTIONAL { ?c wdt:P297 ?cc } }
+  OPTIONAL { ?r wdt:P571 ?from }
+  OPTIONAL { ?r wdt:P576 ?to }
+  OPTIONAL { ?r wdt:P1366|wdt:P156 ?next }
+}
+GROUP BY ?r ?label`;
+
+/** Wikidata classes that make an item a railway company. */
+const RAIL_CLASS =
+  /^(railway company|railway undertaking|national railway|rail company \(Japan\)|private railway|train operating company|major railway company|Kleinbahn|third-sector railway|Indian Railways zone|railroad company|state railway)$/i;
+/**
+ * Generic classes: enough only with a railway word in the name ("Western Australian Government
+ * Railways" is only a "government agency" in Wikidata). Other classes (railway line, heritage
+ * railway…) neither count nor rule out: many old companies are "railway company" and "railway
+ * line" in one item.
+ */
+const GENERIC_CLASS =
+  /^(transport company|business|enterprise|company|public company|state-owned enterprise|state-owned enterprise of New Zealand|organization|subsidiary company|joint-stock company|public enterprise|Crown corporation|public transport company|defunct organization|former entity|commercial organization|concern|holding company|government agency|railway infrastructure manager)$/i;
+/** Any of these classes rules an item out, whatever else it is. */
+const NOT_A_WORLD_RAILWAY =
+  /museum|\bmine\b|mining|bus company|manufacturer|armed forces|\barmy\b|military|tourist|train service|power station|library|historical society|foundation|historical country|abandoned railway|children's railway|\btram|rapid transit|metro|rolling stock company|vehicle holder|brand|department of transportation|ministry|minimum-gauge|light rail|steel|electricity/i;
+/** "Railway" in the languages Wikidata leaves untranslated in English labels. */
+const RAIL_WORD =
+  /rail|bahn|chemins? de fer|ferrocarril|ferrovi|spoorweg|dráh|kolej|jernbane|järnväg|vasút|železni|caminhos de ferro/i;
+/** Checked by hand and left out (worth fixing in Wikidata itself). */
+const WORLD_LEAVE_OUT: Record<string, string> = {
+  Q30941702: 'vague item ("Taiwan railway")',
+  Q25469036: 'name does not say which country',
+  Q9384630: 'construction company',
+  Q11620025: 'country unclear (Japanese-run, in China)',
+  Q309880: 'unclear which railway',
+  Q11743332: 'sand mine',
+};
+/** Wrong countries in Wikidata, corrected (worth fixing in Wikidata itself too). */
+const WORLD_COUNTRY_FIX: Record<string, string> = {
+  Q145518: 'ZM', // Zambia Railways (Wikidata: Zimbabwe)
+  Q28173603: 'BD', // Pakistan Eastern Railway, in East Pakistan (Wikidata: British India)
+  Q1937120: 'GB', // NI Railways, Northern Ireland
+};
+/** Latin script (accents fine), digits, punctuation and symbols only. */
+const LATIN_NAME = /^[\p{Script=Latin}\p{N}\p{P}\p{S}\p{Zs}]+$/u;
+
+interface WorldRoad {
+  qid: string;
+  name: string;
+  classes: string[];
+  /** Countries Wikidata gives (P17), as two-letter codes; historic states mapped to today's. */
+  countries: string[];
+  /** True when a country came from a historic state (Austria-Hungary -> AT), so less exact. */
+  historic: boolean;
+  fromYear: number | null;
+  toYear: number | null;
+  models: string[];
+  next: string[];
+}
+
+async function fetchWorldRoads(): Promise<WorldRoad[]> {
+  return (await sparql(WORLD_QUERY)).map((b) => ({
+    qid: qid(b.r?.value ?? ''),
+    name: (b.label?.value ?? '').trim().replace(/\s+/g, ' '),
+    classes: split(b.classes?.value),
+    historic: split(b.countries?.value).some((pair) => pair.endsWith('=')),
+    countries: [
+      ...new Set(
+        split(b.countries?.value)
+          .map((pair) => {
+            const [uri, iso] = pair.split('=');
+            return countryCode(iso || undefined, uri);
+          })
+          .filter((c): c is string => !!c),
+      ),
+    ],
+    fromYear: year(b.fromYear?.value),
+    toYear: year(b.toYear?.value),
+    models: split(b.models?.value).map(qid),
+    next: split(b.nexts?.value).map(qid),
+  }));
+}
+
+/** The seeded locomotive classes: Wikidata id -> the class's country. */
+function seededClasses(): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const r of parseCsv(readFileSync(PROTOTYPES, 'utf8')).rows) {
+    const id = /Wikidata (Q\d+)/.exec(r.notes ?? '')?.[1];
+    if (id && r.country) out.set(id, r.country);
+  }
+  return out;
+}
+
+/** Why a worldwide railway is left out, or null to keep it. */
+function rejectWorld(r: WorldRoad, seededCount: number): string | null {
+  if (!r.qid || !r.name) return 'no name';
+  if (WORLD_LEAVE_OUT[r.qid]) return 'checked by hand';
+  if (!LATIN_NAME.test(r.name)) return 'name not in Latin script';
+  if (/^Q\d+$/.test(r.name)) return 'no name';
+  // "Bernina railway line": the line, not the company that ran it.
+  // Lowercase only: "V/Line" is a company.
+  if (/\sline$/.test(r.name)) return 'railway line';
+  if (r.classes.some((c) => NOT_A_WORLD_RAILWAY.test(c))) return 'not a railway company';
+  const railClass = r.classes.some((c) => RAIL_CLASS.test(c));
+  const generic = r.classes.length > 0 && r.classes.every((c) => GENERIC_CLASS.test(c));
+  if (!railClass && !(generic && RAIL_WORD.test(r.name))) return 'not a railway company';
+  if (!seededCount && !r.classes.some((c) => /^national railway$/i.test(c))) return 'no seeded locomotive class';
+  return null;
+}
+
+/**
+ * One country: Wikidata's own when it gives one; when it gives several, the one most of its
+ * seeded classes ran in; when it gives none, the country all its seeded classes share.
+ * Otherwise unclear (null).
+ */
+function worldCountry(r: WorldRoad, classCountries: string[]): string | null {
+  const fixed = WORLD_COUNTRY_FIX[r.qid];
+  if (fixed) return fixed;
+  const counts = new Map<string, number>();
+  for (const c of classCountries) counts.set(c, (counts.get(c) ?? 0) + 1);
+  // A historic state is vaguer than the classes it ran (an Irish railway before 1922 is
+  // "United Kingdom of Great Britain and Ireland" in Wikidata): trust the classes when they agree
+  // and are in the same region (classes bought from abroad, e.g. British engines in Palestine,
+  // don't move a railway).
+  const only = counts.size === 1 ? [...counts.keys()][0] : undefined;
+  if (r.historic && only && r.countries.every((c) => regionOf(c) === regionOf(only))) return only;
+  if (r.countries.length === 1) return r.countries[0] ?? null;
+  if (r.countries.length > 1) {
+    const best = r.countries.filter((c) => counts.has(c)).sort((a, z) => (counts.get(z) ?? 0) - (counts.get(a) ?? 0));
+    if (!best[0] || (best[1] && counts.get(best[0]) === counts.get(best[1]))) return null;
+    return best[0];
+  }
+  return counts.size === 1 ? ([...counts.keys()][0] ?? null) : null;
+}
+
+/** Kind for a railway outside North America (the AAR classes don't apply there). */
+function worldKind(classes: string[]): string {
+  if (classes.some((c) => /^(national railway|major railway company|Indian Railways zone)$/i.test(c))) return 'class1';
+  if (classes.some((c) => /^(Kleinbahn|third-sector railway)$/i.test(c))) return 'shortline';
+  return 'regional';
+}
+
+const plausibleYear = (y: number | null) => (y !== null && y >= 1800 && y <= new Date().getFullYear() ? y : null);
 
 // --- Merge -----------------------------------------------------------------------------
 async function main() {
@@ -211,11 +376,103 @@ async function main() {
     });
   }
 
+  // Worldwide railways (see rejectWorld). RailTally treats names as equal by normalizeName,
+  // so check that too, or the seed loader rejects the second one.
+  const matched = keyByQid.size - generated.length;
+  const appNames = new Set(
+    [...curated, ...generated]
+      .flatMap((r) => [r.name ?? '', ...(r.aliases ?? '').split('|')])
+      .filter(Boolean)
+      .map((n) => normalizeName(n) ?? ''),
+  );
+  const isTaken = (n: string) => taken.has(norm(n)) || appNames.has(normalizeName(n) ?? '');
+  const take = (n: string) => {
+    taken.add(norm(n));
+    appNames.add(normalizeName(n) ?? '');
+  };
+  const classes = seededClasses();
+  const worldLeft: Record<string, string[]> = {};
+  const leaveOut = (why: string, name: string) => {
+    worldLeft[why] = [...(worldLeft[why] ?? []), name];
+  };
+  const world: (WorldRoad & { country: string })[] = [];
+  for (const r of await fetchWorldRoads()) {
+    if (keyByQid.has(r.qid)) continue;
+    const ran = r.models.filter((m) => classes.has(m));
+    const why = rejectWorld(r, ran.length);
+    if (why) {
+      leaveOut(why, r.name);
+      continue;
+    }
+    const country = worldCountry(
+      r,
+      ran.map((m) => classes.get(m) ?? ''),
+    );
+    if (!country) leaveOut('country unclear', r.name);
+    else if (regionOf(country) === 'north_america') leaveOut('North America (reporting-mark query)', r.name);
+    else world.push({ ...r, country });
+  }
+  // Fuller entries first, so when two items share a name and founding year (often a modern
+  // company reusing a historic name, with the old year copied over) the fuller one wins.
+  const fullness = (r: WorldRoad) => Number(r.fromYear !== null) + Number(r.toYear !== null);
+  world.sort((a, z) => a.name.localeCompare(z.name) || fullness(z) - fullness(a) || a.qid.localeCompare(z.qid));
+  const worldNameCount = new Map<string, number>();
+  for (const r of world) worldNameCount.set(norm(r.name), (worldNameCount.get(norm(r.name)) ?? 0) + 1);
+  const worldGenerated: Row[] = [];
+  const nameYear = new Set<string>();
+  for (const r of world) {
+    const fromYear = plausibleYear(r.fromYear);
+    const toYear = plausibleYear(r.toYear);
+    let name = r.name;
+    if ((worldNameCount.get(norm(name)) ?? 0) > 1 || isTaken(name)) {
+      if (nameYear.has(`${norm(name)}:${fromYear ?? r.country}`)) {
+        leaveOut('duplicate name', r.name);
+        continue;
+      }
+      nameYear.add(`${norm(name)}:${fromYear ?? r.country}`);
+      name = `${r.name} (${fromYear ? `${fromYear}–${toYear ?? ''}` : r.country})`;
+    }
+    if (isTaken(name)) {
+      leaveOut('duplicate name', r.name);
+      continue;
+    }
+    take(name);
+    // A short form only when it still names a railway: two words or more, not a place name
+    // alone ("Hokkaido"), and not cut mid-phrase ("Lenz &").
+    const short = shortName(r.name);
+    const usableShort = short && /\s/.test(short) && !/(\s(and|of|&)|&)$/i.test(short) ? short : null;
+    const aliases = usableShort && !isTaken(usableShort) ? [usableShort] : [];
+    for (const a of aliases) take(a);
+    const key = `road:wd-${r.qid.toLowerCase()}`;
+    keyByQid.set(r.qid, key);
+    worldGenerated.push({
+      global_key: key,
+      name,
+      aliases: aliases.join('|'),
+      reporting_mark: '',
+      kind: worldKind(r.classes),
+      country: r.country,
+      active_from_year: fromYear === null ? '' : String(fromYear),
+      active_to_year: toYear === null ? '' : String(toYear),
+      notes: `Wikidata ${r.qid}`,
+    });
+  }
+  const byRegion = new Map<string, number>();
+  for (const r of worldGenerated) {
+    const region = regionOf(r.country) ?? `other (${r.country})`;
+    byRegion.set(region, (byRegion.get(region) ?? 0) + 1);
+  }
+
   // Mergers: Wikidata's "replaced by"/"followed by", kept only when both ends are in the seed.
   const seen = new Set(curatedSucc.map((s) => `${s.predecessor}>${s.successor}`));
   const succ: Row[] = [];
-  const byQid = new Map(usable.map((w) => [w.qid, w]));
-  for (const wd of usable) {
+  const linked: { qid: string; next: string[]; fromYear: number | null; toYear: number | null }[] = [
+    ...usable,
+    ...world.map((r) => ({ ...r, fromYear: plausibleYear(r.fromYear), toYear: plausibleYear(r.toYear) })),
+  ];
+  const byQid = new Map(linked.map((w) => [w.qid, w]));
+  const worldKeys = new Set(worldGenerated.map((r) => r.global_key ?? ''));
+  for (const wd of linked) {
     const from = keyByQid.get(wd.qid);
     if (!from) continue;
     for (const n of wd.next) {
@@ -226,7 +483,16 @@ async function main() {
       const pair = `${from}>${to}`;
       if (seen.has(pair)) continue;
       seen.add(pair);
-      const year = wd.toYear ?? byQid.get(n)?.fromYear ?? null;
+      const next = byQid.get(n);
+      let year = wd.toYear ?? next?.fromYear ?? null;
+      // Worldwide links: only the predecessor's own closing year, and only when it isn't before
+      // either company existed (borrowing the successor's founding year gave "Cambrian
+      // Railways -> GWR 1833"). Blank rather than wrong.
+      if (worldKeys.has(from) || worldKeys.has(to)) {
+        year = wd.toYear;
+        if (year !== null && ((wd.fromYear !== null && year < wd.fromYear) || (next?.fromYear ?? 0) > year))
+          year = null;
+      }
       succ.push({ predecessor: from, successor: to, year: year === null ? '' : String(year), kind: 'merger' });
     }
   }
@@ -237,11 +503,20 @@ async function main() {
 
   console.log(
     `Wikidata: ${all.length} with a reporting mark, ${usable.length} usable. ` +
-      `Hand-checked rows matched: ${keyByQid.size - generated.length}, blanks filled: ${filled}. ` +
+      `Hand-checked rows matched: ${matched}, blanks filled: ${filled}. ` +
       `Generated: ${generated.length} roads (${skipped} skipped as duplicate names), ${succ.length} mergers.`,
   );
+  console.log(
+    `Worldwide: ${worldGenerated.length} railways. By region: ${[...byRegion]
+      .sort((a, z) => z[1] - a[1])
+      .map(([k, n]) => `${k} ${n}`)
+      .join(', ')}`,
+  );
+  for (const [why, names] of Object.entries(worldLeft).sort((a, z) => z[1].length - a[1].length)) {
+    console.log(`Left out, ${why}: ${names.length}${dryRun ? `\n  ${names.slice(0, 80).join(' | ')}` : ''}`);
+  }
   if (dryRun) return;
-  writeFileSync(ROADS, toCsv(roadsCsv.header, [...curated, ...generated]));
+  writeFileSync(ROADS, toCsv(roadsCsv.header, [...curated, ...generated, ...worldGenerated]));
   writeFileSync(SUCCESSIONS, toCsv(succCsv.header, [...curatedSucc, ...succ]));
   console.log('Wrote road_names.csv and road_name_successions.csv. Review the diff before committing.');
 }
