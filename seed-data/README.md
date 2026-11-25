@@ -68,6 +68,15 @@ node scripts/wikidata-roads.ts             # rewrite both files, then review the
 - `kind` is `class1`/`regional`/`shortline` when Wikidata says Class I/II/III, `regional` for commuter railroads, `private_owner` for marks ending in X, otherwise `shortline` (the big historic railroads are hand-checked). Years are the company's own, so a railroad merged away may still show a later closing year.
 - Each generated row also gets a short form of its name as another name ("Patapsco and Back Rivers"), so spreadsheet spellings match.
 
+## Prototype models from Wikidata
+
+`lists/prototype_model.csv` (keys `prototype_model:wd-q…`) is generated the same way by `node scripts/wikidata-prototypes.ts` (`--dry-run` lists what was left out and why). **Quality over quantity:** an entry is left out, for the community to add later, rather than seeded wrong.
+
+- Kept: Wikidata "locomotive class" items built by a North American company that ran in North America (EMD SD40-2, ALCO RS-3, PRR K4s, USRA Light Mikado). Models with no operator recorded are kept only when the name follows a domestic builder's model naming, minus known export lines.
+- Left out: classes that ran only elsewhere, single engines and number ranges, families ("GE Dash 9 Series"), entries covering several railroad classes, Baldwin works codes. A builder entry that pairs two model codes ("ALCO S-2 and S-4") becomes two rows.
+- `builder` as modelers say it (EMD, GE, ALCO, MLW, GMD, FM…). `wheel_arrangement` in AAR notation for diesels and electrics (C-C, A1A-A1A) and Whyte for steam (4-6-2); blank when Wikidata's value doesn't translate cleanly. `first_built` only when plausible.
+- Typos in Wikidata labels and classes Wikidata wrongly credits to North America are corrected in the script (`SPELLING`, `NOT_NORTH_AMERICAN`); fixing them in Wikidata too helps everyone.
+
 ## Contributing
 
 - Add a row, keep `global_key`s stable, and put the source of a non-obvious fact in your pull request description.

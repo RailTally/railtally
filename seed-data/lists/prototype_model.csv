@@ -1,0 +1,622 @@
+global_key,name,aliases,builder,wheel_arrangement,first_built,notes
+prototype_model:wd-q4652260,ALCO 300,300,ALCO,B-B,,Wikidata Q4652260
+prototype_model:wd-q4652264,ALCO Century 415,Century 415,ALCO,B-B,,Wikidata Q4652264
+prototype_model:wd-q432663,ALCO Century 420,Century 420,ALCO,B-B,,Wikidata Q432663
+prototype_model:wd-q432664,ALCO Century 424,Century 424,ALCO / MLW,B-B,,Wikidata Q432664
+prototype_model:wd-q432665,ALCO Century 425,Century 425,ALCO,B-B,,Wikidata Q432665
+prototype_model:wd-q4652263,ALCO Century 430,Century 430,ALCO,B-B,,Wikidata Q4652263
+prototype_model:wd-q4652262,ALCO Century 624,Century 624,ALCO,C-C,,Wikidata Q4652262
+prototype_model:wd-q4652267,ALCO Century 628,Century 628,ALCO,C-C,,Wikidata Q4652267
+prototype_model:wd-q4652266,ALCO Century 630,Century 630,ALCO / MLW,C-C,,Wikidata Q4652266
+prototype_model:wd-q4652270,ALCO Century 636,Century 636,ALCO,C-C,,Wikidata Q4652270
+prototype_model:wd-q432666,ALCO Century 855,Century 855,ALCO,,1964,Wikidata Q432666
+prototype_model:wd-q294367,ALCO DH643,DH643,ALCO,C-C,,Wikidata Q294367
+prototype_model:wd-q4652276,ALCO DL-109,DL-109,ALCO,A1A-A1A,,Wikidata Q4652276
+prototype_model:wd-q4652271,ALCO DL-202,DL-202,ALCO,B-B,,Wikidata Q4652271
+prototype_model:wd-q4652274,ALCO DL420,DL420,ALCO,B-B,,Wikidata Q4652274
+prototype_model:wd-q4652285,ALCO FA,,ALCO,B-B,,Wikidata Q4652285
+prototype_model:wd-q2819238,ALCO MRS-1,MRS-1,ALCO,C-C,,Wikidata Q2819238
+prototype_model:wd-q294370,ALCO PA,,ALCO,A1A-A1A,,Wikidata Q294370
+prototype_model:wd-q432673,ALCO RS-1,RS-1,ALCO,B-B,1941,Wikidata Q432673
+prototype_model:wd-q4652282,ALCO RS-2,RS-2,ALCO / MLW,B-B,,Wikidata Q4652282
+prototype_model:wd-q2066268,ALCO RS-3,RS-3,ALCO / MLW,B-B,1950,Wikidata Q2066268
+prototype_model:wd-q4652288,ALCO RS-11,RS-11,ALCO,B-B,,Wikidata Q4652288
+prototype_model:wd-q4652286,ALCO RS-27,RS-27,ALCO,B-B,,Wikidata Q4652286
+prototype_model:wd-q4652284,ALCO RS-32,RS-32,ALCO,B-B,,Wikidata Q4652284
+prototype_model:wd-q4652287,ALCO RS-36,RS-36,ALCO,B-B,,Wikidata Q4652287
+prototype_model:wd-q4032929,ALCO RSC-2,RSC-2,ALCO,A1A-A1A,1946,Wikidata Q4032929
+prototype_model:wd-q4652293,ALCO RSC-3,RSC-3,ALCO,A1A-A1A,,Wikidata Q4652293
+prototype_model:wd-q1945885,ALCO RSD-1,RSD-1,ALCO,C-C,1942,Wikidata Q1945885
+prototype_model:wd-q4652291,ALCO RSD-4,RSD-4,ALCO,C-C,,Wikidata Q4652291
+prototype_model:wd-q4652294,ALCO RSD-5,RSD-5,ALCO,C-C,,Wikidata Q4652294
+prototype_model:wd-q289929,ALCO RSD-7,RSD-7,ALCO,C-C,,Wikidata Q289929
+prototype_model:wd-q4652295,ALCO RSD-12,RSD-12,ALCO,C-C,,Wikidata Q4652295
+prototype_model:wd-q4032931,ALCO RSD-15,RSD-15,ALCO,C-C,1956,Wikidata Q4032931
+prototype_model:wd-q4652290,ALCO RSD-39,RSD-39,ALCO,C-C,,Wikidata Q4652290
+prototype_model:wd-q4652300-s-1,ALCO S-1,S-1,ALCO,B-B,,Wikidata Q4652300
+prototype_model:wd-q4652297-s-2,ALCO S-2,S-2,ALCO,B-B,,Wikidata Q4652297
+prototype_model:wd-q4652300-s-3,ALCO S-3,S-3,ALCO,B-B,,Wikidata Q4652300
+prototype_model:wd-q4652297-s-4,ALCO S-4,S-4,ALCO,B-B,,Wikidata Q4652297
+prototype_model:wd-q4652298,ALCO S-5,S-5,ALCO,B-B,,Wikidata Q4652298
+prototype_model:wd-q4652299,ALCO S-6,S-6,ALCO,B-B,,Wikidata Q4652299
+prototype_model:wd-q4652301-sb-8,ALCO SB-8,SB-8,ALCO,B-B+B-B,,Wikidata Q4652301
+prototype_model:wd-q4652301-ssb-9,ALCO SSB-9,SSB-9,ALCO,B-B+B-B,,Wikidata Q4652301
+prototype_model:wd-q4652308,ALCO T-6,T-6,ALCO,B-B,,Wikidata Q4652308
+prototype_model:wd-q4736955,Altoona Works BP4,,Altoona Works,,,Wikidata Q4736955
+prototype_model:wd-q66554487,"Atchison, Topeka and Santa Fe Railway 729 class",,Baldwin,,1900,Wikidata Q66554487
+prototype_model:wd-q66556016,"Atchison, Topeka and Santa Fe Railway 769 class",,Richmond Locomotive Works,,1900,Wikidata Q66556016
+prototype_model:wd-q66556386,"Atchison, Topeka and Santa Fe Railway 900 class",,Baldwin,2-10-2,1903,Wikidata Q66556386
+prototype_model:wd-q4654913,"Atchison, Topeka and Santa Fe Railway 1158 class",,Baldwin,2-6-6-2,1910,Wikidata Q4654913
+prototype_model:wd-q29576257,"Atchison, Topeka and Santa Fe Railway 2900 class",,Baldwin,4-8-4,1943,Wikidata Q29576257
+prototype_model:wd-q115757541,"Atchison, Topeka and Santa Fe Railway 3000 class",,"Baldwin / Atchison, Topeka and Santa Fe Railway",2-10-10-2,1911,Wikidata Q115757541
+prototype_model:wd-q10371024,"Atchison, Topeka and Santa Fe Railway 3300 class",,Baldwin,2-6-6-2,1911,Wikidata Q10371024
+prototype_model:wd-q131744182,"Atchison, Topeka and Santa Fe Railway 3400 class",,Baldwin,4-6-2,1919,Wikidata Q131744182
+prototype_model:wd-q300051,"Atchison, Topeka and Santa Fe Railway 3450 class",,Baldwin,4-6-4,1927,Wikidata Q300051
+prototype_model:wd-q4654907,"Atchison, Topeka and Santa Fe Railway 3460 class",,Baldwin,4-6-4,1937,Wikidata Q4654907
+prototype_model:wd-q29576323,"Atchison, Topeka and Santa Fe Railway 3751 class",,Baldwin,4-8-4,1927,Wikidata Q29576323
+prototype_model:wd-q115863204,"Atchison, Topeka and Santa Fe Railway 5001 class",,Baldwin,2-10-4,1938,Wikidata Q115863204
+prototype_model:wd-q30672213,"Atchison, Topeka and Santa Fe Railway 5011 class",,Baldwin,2-10-4,1944,Wikidata Q30672213
+prototype_model:wd-q106311300,Atlantic Coast Line 4-4-2,,Baldwin,4-4-2,1894,Wikidata Q106311300
+prototype_model:wd-q104860189,Atlantic Coast Line class P-5-A,,ALCO,4-6-2,,Wikidata Q104860189
+prototype_model:wd-q104860443,Atlantic Coast Line class R-1,,Baldwin,4-8-4,1938,Wikidata Q104860443
+prototype_model:wd-q4850520,Baldwin 4-8+8-4-750/8-DE,4-8+8-4-750/8-DE,Baldwin,,,Wikidata Q4850520
+prototype_model:wd-q4850522,Baldwin AS-16,AS-16,Baldwin,B-B,,Wikidata Q4850522
+prototype_model:wd-q4850521,Baldwin AS-416,AS-416,Baldwin,A1A-A1A,,Wikidata Q4850521
+prototype_model:wd-q4850527,Baldwin AS-616,AS-616,Baldwin,C-C,,Wikidata Q4850527
+prototype_model:wd-q4850541,Baldwin DR-4-4-15,DR-4-4-15,Baldwin,B-B,,Wikidata Q4850541
+prototype_model:wd-q4850542,Baldwin DR-6,DR-6,Baldwin,,,Wikidata Q4850542
+prototype_model:wd-q4850539,Baldwin DR-12-8-1500/2,DR-12-8-1500/2,Baldwin,,,Wikidata Q4850539
+prototype_model:wd-q4850538,Baldwin DRS-4-4-1000,DRS-4-4-1000,Baldwin / CLC,B-B,,Wikidata Q4850538
+prototype_model:wd-q4850540,Baldwin DRS-4-4-1500,DRS-4-4-1500,Baldwin,B-B,,Wikidata Q4850540
+prototype_model:wd-q4850545,Baldwin DRS-6-4-750,DRS-6-4-750,Baldwin,A1A-A1A,,Wikidata Q4850545
+prototype_model:wd-q4850543,Baldwin DRS-6-4-1000,DRS-6-4-1000,Baldwin,A1A-A1A,,Wikidata Q4850543
+prototype_model:wd-q4850544,Baldwin DRS-6-4-1500,DRS-6-4-1500,Baldwin,A1A-A1A,,Wikidata Q4850544
+prototype_model:wd-q4850546,Baldwin DRS-6-6-1500,DRS-6-6-1500,Baldwin,C-C,,Wikidata Q4850546
+prototype_model:wd-q4850548,Baldwin DS-4-4-660,DS-4-4-660,Baldwin,B-B,,Wikidata Q4850548
+prototype_model:wd-q4850550,Baldwin DS-4-4-750,DS-4-4-750,Baldwin,B-B,,Wikidata Q4850550
+prototype_model:wd-q4850547,Baldwin DS-4-4-1000,DS-4-4-1000,Baldwin,B-B,,Wikidata Q4850547
+prototype_model:wd-q4850549,Baldwin DT-6-6-2000,DT-6-6-2000,Baldwin,C-C,,Wikidata Q4850549
+prototype_model:wd-q4850587,Baldwin RF-16,RF-16,Baldwin,B-B,,Wikidata Q4850587
+prototype_model:wd-q4850583,Baldwin RP-210,RP-210,Baldwin,,,Wikidata Q4850583
+prototype_model:wd-q4850585,Baldwin RS-4-TC,RS-4-TC,Baldwin,B-B,,Wikidata Q4850585
+prototype_model:wd-q4850584,Baldwin RS-12,RS-12,Baldwin,B-B,,Wikidata Q4850584
+prototype_model:wd-q4850592,Baldwin RT-624,RT-624,Baldwin,C-C,,Wikidata Q4850592
+prototype_model:wd-q4850595,Baldwin S-8,S-8,Baldwin,B-B,,Wikidata Q4850595
+prototype_model:wd-q4850593,Baldwin S-12,S-12,Baldwin,B-B,,Wikidata Q4850593
+prototype_model:wd-q4850607,Baldwin VO-660,VO-660,Baldwin,B-B,,Wikidata Q4850607
+prototype_model:wd-q4850608,Baldwin VO-1000,VO-1000,Baldwin,B-B,,Wikidata Q4850608
+prototype_model:wd-q6650521,Baltimore and Ohio C-16 class,,Baldwin,0-4-0ST,,Wikidata Q6650521
+prototype_model:wd-q4852952,Baltimore and Ohio Class N-1,,Mount Clare Shops,4-4-4-4,1937,Wikidata Q4852952
+prototype_model:wd-q4852953,Baltimore and Ohio Class S,,Baldwin,2-10-2,,Wikidata Q4852953
+prototype_model:wd-q91247510,Baltimore and Ohio Railroad P-7 class,,Baldwin,4-6-2,1927,Wikidata Q91247510
+prototype_model:wd-q4879923,Beep,,Baldwin,B-B,,Wikidata Q4879923
+prototype_model:wd-q115863249,Bessemer and Lake Erie Railroad H1 class,,ALCO / Baldwin,2-10-4,1929,Wikidata Q115863249
+prototype_model:wd-q20646972,Brookville BL12CG,BL12CG,Brookville,B-B,,Wikidata Q20646972
+prototype_model:wd-q4975199,Brookville BL20CG,BL20CG,Brookville,B-B,,Wikidata Q4975199
+prototype_model:wd-q4975200,Brookville BL20GH,BL20GH,Brookville,B-B,,Wikidata Q4975200
+prototype_model:wd-q4975201,Brookville BL36PH,BL36PH,Brookville,B-B,,Wikidata Q4975201
+prototype_model:wd-q16851405,Canadian National class I-8,,ALCO / MLW / Baldwin / Grand Trunk Railway,4-6-0,,Wikidata Q16851405
+prototype_model:wd-q16982370,Canadian National class N-4,,ALCO / MLW,2-8-0,1906,Wikidata Q16982370
+prototype_model:wd-q16955330,Canadian National class O-8,,Grand Trunk Railway,0-6-0T,,Wikidata Q16955330
+prototype_model:wd-q16851415,Canadian National Railway O-9,,ALCO / MLW / Baldwin / CLC,0-6-0,,Wikidata Q16851415
+prototype_model:wd-q5013223,Canadian National Railway O-18-a,,Grand Trunk Railway,0-6-0,,Wikidata Q5013223
+prototype_model:wd-q5013230,Canadian National Railway U-1-f,,MLW,4-8-2,,Wikidata Q5013230
+prototype_model:wd-q19580492,Canadian National Railway Z-1-a,,Canadian General Electric,,1914,Wikidata Q19580492
+prototype_model:wd-q28126759,Canadian Pacific class N2,,MLW / CLC / Canadian Car and Foundry / CPR Angus Shops,2-8-0,1912,Wikidata Q28126759
+prototype_model:wd-q140723436,Canadian Pacific Jubilee,,MLW / CLC,4-4-4,1936,Wikidata Q140723436
+prototype_model:wd-q123997928,Canadian Pacific Railway H1,,MLW,4-6-4,1929,Wikidata Q123997928
+prototype_model:wd-q115863337,Canadian Pacific Railway T1a,,MLW,2-10-4,1929,Wikidata Q115863337
+prototype_model:wd-q115863363,Canadian Pacific Railway T1b,,MLW,2-10-4,1938,Wikidata Q115863363
+prototype_model:wd-q1024222,Canadian Pacific Railway T1c,,MLW,2-10-4,1949,Wikidata Q1024222
+prototype_model:wd-q57594494,Canadian Pacific Railway T4a class,,CPR Angus Shops,2-10-4,1931,Wikidata Q57594494
+prototype_model:wd-q7374314,Canadian Pacific Royal Hudson,,MLW,4-6-4,1937,Wikidata Q7374314
+prototype_model:wd-q115863783,Central Vermont Railway T-3-a,,ALCO,2-10-4,1928,Wikidata Q115863783
+prototype_model:wd-q5010406,CF7,,"Atchison, Topeka and Santa Fe Railway",B-B,,Wikidata Q5010406
+prototype_model:wd-q30716321,Chesapeake and Ohio class K-4,,ALCO,2-8-4,1943,Wikidata Q30716321
+prototype_model:wd-q1022255,Chesapeake and Ohio class M-1,,Baldwin,,,Wikidata Q1022255
+prototype_model:wd-q97991988,Chicago and North Western Railway class D,,ALCO,4-4-2,1900,Wikidata Q97991988
+prototype_model:wd-q5013203,Chicago and North Western Railway class E-2,,ALCO,4-6-2,1923,Wikidata Q5013203
+prototype_model:wd-q5013204,Chicago and North Western Railway class E-4,,ALCO,4-6-4,1937,Wikidata Q5013204
+prototype_model:wd-q95383417,Chicago and North Western Railway class J,,ALCO,2-8-2,1913,Wikidata Q95383417
+prototype_model:wd-q64504233,Chicago and North Western Railway class R-1,,ALCO / Baldwin,4-6-0,1901,Wikidata Q64504233
+prototype_model:wd-q94653359,Chicago and North Western Railway class Z,,ALCO / Baldwin,2-8-0,1909,Wikidata Q94653359
+prototype_model:wd-q102427000,Chicago Burlington and Quincy O-5 class,,Baldwin,4-8-4,1930,Wikidata Q102427000
+prototype_model:wd-q115863997,Chicago Great Western T-2,,Baldwin,2-10-4,1930,Wikidata Q115863997
+prototype_model:wd-q115864016,Chicago Great Western T-3,,Baldwin,2-10-4,1930,Wikidata Q115864016
+prototype_model:wd-q115863844,"Chicago, Burlington and Quincy M-4",,Baldwin,2-10-4,1927,Wikidata Q115863844
+prototype_model:wd-q114886739,"Chicago, Burlington and Quincy Railroad O-1A class",,Baldwin,2-8-2,1917,Wikidata Q114886739
+prototype_model:wd-q117884471,"Chicago, Burlington and Quincy Railroad S-4 class 4-6-4",,"Baldwin / Chicago, Burlington and Quincy Railroad",4-6-4,1930,Wikidata Q117884471
+prototype_model:wd-q5203028,D&RGW K-27,,Baldwin,2-8-2,,Wikidata Q5203028
+prototype_model:wd-q5203030,D&RGW K-28,,ALCO,2-8-2,1923,Wikidata Q5203030
+prototype_model:wd-q5203029,D&RGW K-36,,Baldwin,2-8-2,1925,Wikidata Q5203029
+prototype_model:wd-q5203031,D&RGW K-37,,Baldwin,2-8-2,,Wikidata Q5203031
+prototype_model:wd-q106590193,Delaware & Hudson K-62 class,,ALCO,4-8-4,1943,Wikidata Q106590193
+prototype_model:wd-q5253204,"Delaware, Lackawanna and Western 1151 class",,ALCO,4-6-4,1937,Wikidata Q5253204
+prototype_model:wd-q124393656,Denver and Rio Grande class 60,,Baldwin / Grant Locomotive Works,2-8-0,,Wikidata Q124393656
+prototype_model:wd-q112155371,Duluth and Iron Range class K,,Baldwin,2-8-0,1905,Wikidata Q112155371
+prototype_model:wd-q112155511,"Duluth, Missabe and Iron Range class M3",,Baldwin,2-8-8-4,1941,Wikidata Q112155511
+prototype_model:wd-q112155615,"Duluth, Missabe and Iron Range class M4",,Baldwin,2-8-8-4,1943,Wikidata Q112155615
+prototype_model:wd-q116045233,East Broad Top Railroad Mikado Locomotives,,Baldwin,2-8-2,,Wikidata Q116045233
+prototype_model:wd-q3461617,EMC 1800 hp B-B,1800 hp B-B,EMD,B-B,,Wikidata Q3461617
+prototype_model:wd-q5323371,EMC AA,,EMD,,1940,Wikidata Q5323371
+prototype_model:wd-q5323370,EMC AB6,AB6,EMD,,,Wikidata Q5323370
+prototype_model:wd-q5323375,EMC E1,,EMD,A1A-A1A,,Wikidata Q5323375
+prototype_model:wd-q5323374,EMC E2,,EMD,A1A-A1A,,Wikidata Q5323374
+prototype_model:wd-q3045958,EMC E3,,EMD,A1A-A1A,,Wikidata Q3045958
+prototype_model:wd-q3045959,EMC E4,,EMD,A1A-A1A,,Wikidata Q3045959
+prototype_model:wd-q5323376-ea,EMC EA,,EMD,A1A-A1A,,Wikidata Q5323376
+prototype_model:wd-q5323376-eb,EMC EB,,EMD,A1A-A1A,,Wikidata Q5323376
+prototype_model:wd-q61050150,EMC NC,,EMD,B-B,,Wikidata Q61050150
+prototype_model:wd-q61050160,EMC NC1,NC1,EMD,B-B,,Wikidata Q61050160
+prototype_model:wd-q61050168,EMC NC2,NC2,EMD,B-B,,Wikidata Q61050168
+prototype_model:wd-q45722961,EMC NW,,EMD,B-B,,Wikidata Q45722961
+prototype_model:wd-q45729326,EMC NW1,NW1,EMD,B-B,,Wikidata Q45729326
+prototype_model:wd-q45729705,EMC NW1A,NW1A,EMD,B-B,,Wikidata Q45729705
+prototype_model:wd-q45715798,EMC NW4,NW4,EMD,B-B,,Wikidata Q45715798
+prototype_model:wd-q45393272,EMC SC,,EMD,B-B,,Wikidata Q45393272
+prototype_model:wd-q45641807,EMC SW,,EMD,B-B,,Wikidata Q45641807
+prototype_model:wd-q45222490,EMC T,,EMD,B-B+B-B,1936,Wikidata Q45222490
+prototype_model:wd-q5323385,EMC TA,,EMD,B-B,,Wikidata Q5323385
+prototype_model:wd-q987382,EMD AEM-7,AEM-7,EMD,B-B,1978,Wikidata Q987382
+prototype_model:wd-q83371052,EMD BL1,BL1,EMD,B-B,,Wikidata Q83371052
+prototype_model:wd-q5323394,EMD BL2,BL2,EMD,B-B,,Wikidata Q5323394
+prototype_model:wd-q108550826,EMD BL20-2,BL20-2,EMD,B-B,1992,Wikidata Q108550826
+prototype_model:wd-q5323395,EMD DD35,DD35,EMD,D-D,1963,Wikidata Q5323395
+prototype_model:wd-q5323396,EMD DD35A,DD35A,EMD,D-D,1965,Wikidata Q5323396
+prototype_model:wd-q591154,EMD DDA40X,DDA40X,EMD,D-D,1969,Wikidata Q591154
+prototype_model:wd-q2067289,EMD DDM45,DDM45,EMD,D-D,,Wikidata Q2067289
+prototype_model:wd-q5323397-de30ac,EMD DE30AC,DE30AC,EMD,B-B,1999,Wikidata Q5323397
+prototype_model:wd-q82521169,EMD DH2,DH2,EMD,B-B,,Wikidata Q82521169
+prototype_model:wd-q5323397-dm30ac,EMD DM30AC,DM30AC,EMD,B-B,1999,Wikidata Q5323397
+prototype_model:wd-q5323400,EMD E5,,EMD,A1A-A1A,,Wikidata Q5323400
+prototype_model:wd-q12057133,EMD E6,,EMD,A1A-A1A,,Wikidata Q12057133
+prototype_model:wd-q5323403,EMD E7,,EMD,A1A-A1A,,Wikidata Q5323403
+prototype_model:wd-q5323404,EMD E8,,EMD,A1A-A1A,,Wikidata Q5323404
+prototype_model:wd-q5323405,EMD E9,,EMD,A1A-A1A,,Wikidata Q5323405
+prototype_model:wd-q1275168,EMD F2,,EMD,B-B,,Wikidata Q1275168
+prototype_model:wd-q17598,EMD F3,,EMD,B-B,,Wikidata Q17598
+prototype_model:wd-q952246,EMD F7,,EMD / GMD,B-B,,Wikidata Q952246
+prototype_model:wd-q2287249,EMD F9,,EMD / GMD,B-B,,Wikidata Q2287249
+prototype_model:wd-q1275173,EMD F40C,F40C,EMD,C-C,,Wikidata Q1275173
+prototype_model:wd-q3497150,EMD F40PH,F40PH,EMD,B-B,,Wikidata Q3497150
+prototype_model:wd-q123583535,EMD F40PHR,F40PHR,EMD,B-B,,Wikidata Q123583535
+prototype_model:wd-q5323407,EMD F45,F45,EMD,C-C,,Wikidata Q5323407
+prototype_model:wd-q5323410,EMD F59PH,F59PH,EMD,B-B,,Wikidata Q5323410
+prototype_model:wd-q5323409,EMD F69PHAC,F69PHAC,EMD,B-B,,Wikidata Q5323409
+prototype_model:wd-q5323406,EMD F125,F125,EMD,B-B,2016,Wikidata Q5323406
+prototype_model:wd-q2248348,EMD FL9,FL9,EMD,,,Wikidata Q2248348
+prototype_model:wd-q3045966,EMD FP7,FP7,EMD / GMD,B-B,,Wikidata Q3045966
+prototype_model:wd-q962664,EMD FP9,FP9,EMD / GMD,B-B,,Wikidata Q962664
+prototype_model:wd-q5323412,EMD FP45,FP45,EMD,C-C,,Wikidata Q5323412
+prototype_model:wd-q940352,EMD FT,,EMD,B-B,,Wikidata Q940352
+prototype_model:wd-q5323422,EMD GM6W,GM6W,EMD,,,Wikidata Q5323422
+prototype_model:wd-q5323419,EMD GM10B,GM10B,EMD,B-B-B,,Wikidata Q5323419
+prototype_model:wd-q203694,EMD GP7,GP7,EMD / GMD,B-B,1949,Wikidata Q203694
+prototype_model:wd-q1275184,EMD GP9,GP9,EMD / GMD,B-B,,Wikidata Q1275184
+prototype_model:wd-q3045965,EMD GP10,GP10,Paducah Shops,B-B,,Wikidata Q3045965
+prototype_model:wd-q5323423,EMD GP15-1,GP15-1,EMD,B-B,,Wikidata Q5323423
+prototype_model:wd-q5323424,EMD GP15AC,GP15AC,EMD,B-B,,Wikidata Q5323424
+prototype_model:wd-q5323425,EMD GP15D,GP15D,EMD / Wabtec,B-B,,Wikidata Q5323425
+prototype_model:wd-q5323426,EMD GP15T,GP15T,EMD,B-B,,Wikidata Q5323426
+prototype_model:wd-q5323428,EMD GP18,GP18,EMD,B-B,,Wikidata Q5323428
+prototype_model:wd-q5323427,EMD GP20,GP20,EMD,B-B,,Wikidata Q5323427
+prototype_model:wd-q24885125,EMD GP20C-ECO,GP20C-ECO,EMD,B-B,,Wikidata Q24885125
+prototype_model:wd-q5323429,EMD GP20D,GP20D,MPI,,,Wikidata Q5323429
+prototype_model:wd-q5323430,EMD GP22ECO,GP22ECO,EMD,B-B,,Wikidata Q5323430
+prototype_model:wd-q5323432,EMD GP28,GP28,EMD,B-B,,Wikidata Q5323432
+prototype_model:wd-q5323431,EMD GP30,GP30,EMD / GMD,B-B,,Wikidata Q5323431
+prototype_model:wd-q2068887,EMD GP35,GP35,EMD / GMD,B-B,,Wikidata Q2068887
+prototype_model:wd-q841684,EMD GP38,GP38,EMD / GMD,B-B,,Wikidata Q841684
+prototype_model:wd-q2005016,EMD GP38-2,GP38-2,EMD / GMD,B-B,,Wikidata Q2005016
+prototype_model:wd-q5323434,EMD GP38AC,GP38AC,EMD / GMD,B-B,,Wikidata Q5323434
+prototype_model:wd-q5323433,EMD GP39,GP39,EMD,B-B,,Wikidata Q5323433
+prototype_model:wd-q5323435,EMD GP39-2,GP39-2,EMD,B-B,,Wikidata Q5323435
+prototype_model:wd-q5323436,EMD GP39DC,GP39DC,EMD,B-B,,Wikidata Q5323436
+prototype_model:wd-q5323437,EMD GP39X,GP39X,EMD,B-B,,Wikidata Q5323437
+prototype_model:wd-q4037798,EMD GP40,GP40,EMD / GMD,B-B,,Wikidata Q4037798
+prototype_model:wd-q5323439,EMD GP40-2,GP40-2,EMD / GMD,B-B,,Wikidata Q5323439
+prototype_model:wd-q5323441,EMD GP40X,GP40X,EMD,B-B,,Wikidata Q5323441
+prototype_model:wd-q5323440,EMD GP49,GP49,EMD,B-B,,Wikidata Q5323440
+prototype_model:wd-q376985,EMD GP50,GP50,EMD,B-B,,Wikidata Q376985
+prototype_model:wd-q5323442,EMD GP59,GP59,EMD,B-B,,Wikidata Q5323442
+prototype_model:wd-q4037797,EMD GP60,GP60,EMD,B-B,,Wikidata Q4037797
+prototype_model:wd-q5323450,EMD LWT12,LWT12,General Motors,,,Wikidata Q5323450
+prototype_model:wd-q4037796,EMD Model 40,Model 40,EMD,,,Wikidata Q4037796
+prototype_model:wd-q5323451,EMD MP15AC,MP15AC,EMD,B-B,,Wikidata Q5323451
+prototype_model:wd-q5323452,EMD MP15DC,MP15DC,EMD,B-B,,Wikidata Q5323452
+prototype_model:wd-q5323453,EMD MP15T,MP15T,EMD,B-B,,Wikidata Q5323453
+prototype_model:wd-q3045968,EMD MRS-1,,EMD,C-C,,Wikidata Q3045968
+prototype_model:wd-q5323454,EMD NW2,NW2,EMD,B-B,,Wikidata Q5323454
+prototype_model:wd-q5323455,EMD NW3,NW3,EMD,B-B,,Wikidata Q5323455
+prototype_model:wd-q5323456,EMD NW5,NW5,EMD,B-B,,Wikidata Q5323456
+prototype_model:wd-q5323457,EMD RS1325,RS1325,EMD,B-B,,Wikidata Q5323457
+prototype_model:wd-q898446,EMD SD7,SD7,EMD,C-C,,Wikidata Q898446
+prototype_model:wd-q5323475,EMD SD9,SD9,EMD,C-C,,Wikidata Q5323475
+prototype_model:wd-q123050605,EMD SD9E,SD9E,EMD,C-C,,Wikidata Q123050605
+prototype_model:wd-q126923747,EMD SD10,SD10,EMD,C-C,,Wikidata Q126923747
+prototype_model:wd-q5323459,EMD SD18,SD18,EMD,C-C,,Wikidata Q5323459
+prototype_model:wd-q5323458,EMD SD22ECO,SD22ECO,EMD,,,Wikidata Q5323458
+prototype_model:wd-q5323460,EMD SD24,SD24,EMD,C-C,,Wikidata Q5323460
+prototype_model:wd-q5323461,EMD SD28,SD28,EMD,C-C,,Wikidata Q5323461
+prototype_model:wd-q19876170,EMD SD30C-ECO,SD30C-ECO,EMD,C-C,,Wikidata Q19876170
+prototype_model:wd-q5323462,EMD SD32ECO,SD32ECO,EMD,C-C,,Wikidata Q5323462
+prototype_model:wd-q5323463,EMD SD35,SD35,EMD,C-C,,Wikidata Q5323463
+prototype_model:wd-q4037799,EMD SD38,SD38,EMD,C-C,,Wikidata Q4037799
+prototype_model:wd-q642450,EMD SD38-2,SD38-2,EMD,C-C,,Wikidata Q642450
+prototype_model:wd-q5323464,EMD SD38AC,SD38AC,EMD,C-C,,Wikidata Q5323464
+prototype_model:wd-q4037800,EMD SD39,SD39,EMD,,,Wikidata Q4037800
+prototype_model:wd-q2633071,EMD SD40,SD40,EMD / GMD,C-C,,Wikidata Q2633071
+prototype_model:wd-q1189477,EMD SD40-2,SD40-2,EMD / GMD,C-C,,Wikidata Q1189477
+prototype_model:wd-q5323465,EMD SD40A,SD40A,EMD,C-C,,Wikidata Q5323465
+prototype_model:wd-q6131294,EMD SD40T-2,SD40T-2,EMD,C-C,,Wikidata Q6131294
+prototype_model:wd-q2688181,EMD SD45,SD45,EMD,C-C,,Wikidata Q2688181
+prototype_model:wd-q5323468,EMD SD45-2,SD45-2,EMD,C-C,,Wikidata Q5323468
+prototype_model:wd-q5323469,EMD SD45T-2,SD45T-2,EMD,C-C,,Wikidata Q5323469
+prototype_model:wd-q5323470,EMD SD45X,SD45X,EMD,C-C,,Wikidata Q5323470
+prototype_model:wd-q5323471,EMD SD50,SD50,General Motors,C-C,,Wikidata Q5323471
+prototype_model:wd-q1094109,EMD SD60,SD60,General Motors,C-C,,Wikidata Q1094109
+prototype_model:wd-q124417925,EMD SD70ACe,SD70ACe,EMD,,,Wikidata Q124417925
+prototype_model:wd-q24088476,EMD SD70ACu,SD70ACu,EMD,C-C,,Wikidata Q24088476
+prototype_model:wd-q5323472,EMD SD75I,SD75I,EMD,C-C,,Wikidata Q5323472
+prototype_model:wd-q5323473,EMD SD75M,SD75M,EMD,C-C,,Wikidata Q5323473
+prototype_model:wd-q5323474,EMD SD80MAC,SD80MAC,EMD,C-C,,Wikidata Q5323474
+prototype_model:wd-q198904,EMD SD89MAC,SD89MAC,EMD,C-C,,Wikidata Q198904
+prototype_model:wd-q5323476,EMD SD90MAC,SD90MAC,EMD,C-C,,Wikidata Q5323476
+prototype_model:wd-q5323477,EMD SDL39,SDL39,EMD,C-C,,Wikidata Q5323477
+prototype_model:wd-q5323478,EMD SDP35,SDP35,EMD,C-C,,Wikidata Q5323478
+prototype_model:wd-q5323479,EMD SDP40,SDP40,EMD,C-C,,Wikidata Q5323479
+prototype_model:wd-q5323480,EMD SDP40F,SDP40F,EMD,C-C,1973,Wikidata Q5323480
+prototype_model:wd-q5323481,EMD SDP45,SDP45,EMD,,,Wikidata Q5323481
+prototype_model:wd-q5323482,EMD SW1,SW1,EMD,,,Wikidata Q5323482
+prototype_model:wd-q5323485,EMD SW7,SW7,EMD,B-B,,Wikidata Q5323485
+prototype_model:wd-q483606,EMD SW8,SW8,EMD / GMD,B-B,,Wikidata Q483606
+prototype_model:wd-q4037803,EMD SW9,SW9,EMD / GMD,B-B,,Wikidata Q4037803
+prototype_model:wd-q5323486,EMD SW600,SW600,EMD,B-B,,Wikidata Q5323486
+prototype_model:wd-q5323487,EMD SW900,SW900,EMD / GMD,B-B,,Wikidata Q5323487
+prototype_model:wd-q5323484,EMD SW1000,SW1000,EMD,B-B,,Wikidata Q5323484
+prototype_model:wd-q5323483,EMD SW1001,SW1001,EMD,B-B,,Wikidata Q5323483
+prototype_model:wd-q4037801,EMD SW1200,SW1200,EMD / GMD,B-B,,Wikidata Q4037801
+prototype_model:wd-q963233,EMD SW1500,SW1500,EMD,B-B,,Wikidata Q963233
+prototype_model:wd-q4037802,EMD SW1504,SW1504,EMD,B-B,,Wikidata Q4037802
+prototype_model:wd-q46448881,EMD TR,,EMD,B-B+B-B,,Wikidata Q46448881
+prototype_model:wd-q5323488,EMD TR1,TR1,EMD,B-B+B-B,1941,Wikidata Q5323488
+prototype_model:wd-q46684963,EMD TR2,TR2,EMD,B-B+B-B,,Wikidata Q46684963
+prototype_model:wd-q70283290,EMD TR3,TR3,EMD,,,Wikidata Q70283290
+prototype_model:wd-q70284826,EMD TR4,TR4,EMD,B-B+B-B,,Wikidata Q70284826
+prototype_model:wd-q73278839,EMD TR5,TR5,EMD,B-B+B-B,,Wikidata Q73278839
+prototype_model:wd-q73279306,EMD TR6,TR6,EMD,B-B+B-B,,Wikidata Q73279306
+prototype_model:wd-q5388318,Erie Railroad L-1,,ALCO,0-8-8-0,1907,Wikidata Q5388318
+prototype_model:wd-q116997097,Ferrocarriles Nacionales de México QR-1,,ALCO / Baldwin,4-8-4,1946,Wikidata Q116997097
+prototype_model:wd-q5426709,FM Erie-built,Erie-built,FM,A1A-A1A,,Wikidata Q5426709
+prototype_model:wd-q5426714,FM H-10-44,H-10-44,FM,B-B,,Wikidata Q5426714
+prototype_model:wd-q5426713,FM H-12-44,H-12-44,FM,B-B,,Wikidata Q5426713
+prototype_model:wd-q5426717,FM H-12-44TS,H-12-44TS,FM,B-B,,Wikidata Q5426717
+prototype_model:wd-q5426719,FM H-12-46,H-12-46,CLC,A1A-A1A,,Wikidata Q5426719
+prototype_model:wd-q5426720,FM H-15-44,H-15-44,FM,B-B,,Wikidata Q5426720
+prototype_model:wd-q5426721,FM H-16-44,H-16-44,FM / CLC,B-B,,Wikidata Q5426721
+prototype_model:wd-q5426722,FM H-16-66,H-16-66,FM,C-C,,Wikidata Q5426722
+prototype_model:wd-q5426724,FM H-20-44,H-20-44,FM,B-B,,Wikidata Q5426724
+prototype_model:wd-q5426732,FM H-24-66,H-24-66,FM / CLC,C-C,,Wikidata Q5426732
+prototype_model:wd-q5426735,FM OP800,OP800,St. Louis Car Company,,,Wikidata Q5426735
+prototype_model:wd-q1389293,FM P-12-42,P-12-42,FM,,1957,Wikidata Q1389293
+prototype_model:wd-q89354743,Fort Worth and Denver Railway E-4-A-1 class,,Baldwin,2-8-2,1915,Wikidata Q89354743
+prototype_model:wd-q1097466,GE AC4400CW,AC4400CW,GE,C-C,,Wikidata Q1097466
+prototype_model:wd-q838871,GE AC6000CW,AC6000CW,GE,C-C,,Wikidata Q838871
+prototype_model:wd-q1007006,GE B23-7,B23-7,GE,,,Wikidata Q1007006
+prototype_model:wd-q5513255,GE B30-7,B30-7,GE,B-B,,Wikidata Q5513255
+prototype_model:wd-q1485268,GE C30-7,C30-7,GE,C-C,,Wikidata Q1485268
+prototype_model:wd-q5513272,GE Dash 8-40CM,Dash 8-40CM,GE,C-C,,Wikidata Q5513272
+prototype_model:wd-q5513271,GE Dash 8-40CW,Dash 8-40CW,GE,C-C,,Wikidata Q5513271
+prototype_model:wd-q5513273,GE Dash 8-44CW,Dash 8-44CW,GE,C-C,,Wikidata Q5513273
+prototype_model:wd-q25110681,GE Dash 8.5-40CW,Dash 8.5-40CW,GE,C-C,2012,Wikidata Q25110681
+prototype_model:wd-q5513275,GE Dash 9-40C,Dash 9-40C,GE,C-C,,Wikidata Q5513275
+prototype_model:wd-q211431,GE Dash 9-44CW,Dash 9-44CW,GE,C-C,,Wikidata Q211431
+prototype_model:wd-q1007014,GE E60,E60,GE,C-C,,Wikidata Q1007014
+prototype_model:wd-q5513293,GE P30CH,P30CH,GE,C-C,1975,Wikidata Q5513293
+prototype_model:wd-q5513320,GE three-power boxcab,three-power boxcab,ALCO,B-B,,Wikidata Q5513320
+prototype_model:wd-q5513304,GE U28B,U28B,GE,B-B,,Wikidata Q5513304
+prototype_model:wd-q5513317,GE U50C,U50C,GE,C-C,,Wikidata Q5513317
+prototype_model:wd-q5513748,GMD GF6C,GF6C,GMD,C-C,1983,Wikidata Q5513748
+prototype_model:wd-q5513751,GMD GMD1,GMD1,GMD,,,Wikidata Q5513751
+prototype_model:wd-q5513756,GMD GMDH-1,GMDH-1,General Motors,B-B,,Wikidata Q5513756
+prototype_model:wd-q5513753,GMD GMDH-3,GMDH-3,GMD,,,Wikidata Q5513753
+prototype_model:wd-q5513755,GMD NF110,NF110,GMD,C-C,1952,Wikidata Q5513755
+prototype_model:wd-q5513757,GMD NF210,NF210,GMD,C-C,,Wikidata Q5513757
+prototype_model:wd-q5513758,GMD SD40-2F,SD40-2F,GMD,C-C,,Wikidata Q5513758
+prototype_model:wd-q5513762,GMD SW1200MG,SW1200MG,GMD,B-B,,Wikidata Q5513762
+prototype_model:wd-q5514141,GP16,,EMD,B-B,,Wikidata Q5514141
+prototype_model:wd-q123685751,Grand Trunk Western Railroad class K-4-a,,ALCO,4-6-2,1924,Wikidata Q123685751
+prototype_model:wd-q123686018,Grand Trunk Western Railroad class K-4-b,,Baldwin,4-6-2,1929,Wikidata Q123686018
+prototype_model:wd-q1486098,Great Northern Railway 5000-class,,ALCO,B-B,1909,Wikidata Q1486098
+prototype_model:wd-q98447409,Great Northern Railway F-8,,ALCO / Baldwin / Rogers Locomotive and Machine Works,2-8-0,1901,Wikidata Q98447409
+prototype_model:wd-q88965193,Great Northern Railway H-1,,ALCO,4-6-2,1905,Wikidata Q88965193
+prototype_model:wd-q88965312,Great Northern Railway H-2,,Baldwin,4-6-2,1906,Wikidata Q88965312
+prototype_model:wd-q88965787,Great Northern Railway H-4,,Baldwin,4-6-2,1909,Wikidata Q88965787
+prototype_model:wd-q88966687,Great Northern Railway H-5,,Dale Street Shops / Delta Shops / Hillyard Shops,4-6-2,1921,Wikidata Q88966687
+prototype_model:wd-q88966998,Great Northern Railway H-6,,Dale Street Shops,4-6-2,1921,Wikidata Q88966998
+prototype_model:wd-q88967362,Great Northern Railway H-7,,Hillyard Shops,4-6-2,1926,Wikidata Q88967362
+prototype_model:wd-q88884628,Great Northern Railway J-1,,Baldwin,2-6-2,1906,Wikidata Q88884628
+prototype_model:wd-q88884962,Great Northern Railway J-2,,Baldwin,2-6-2,1907,Wikidata Q88884962
+prototype_model:wd-q87346963,Great Northern Railway K-1,,Baldwin,4-4-2,1906,Wikidata Q87346963
+prototype_model:wd-q87346191,Great Northern Railway L-1,,Baldwin,2-6-6-2,1906,Wikidata Q87346191
+prototype_model:wd-q87346611,Great Northern Railway L-2,,Baldwin,2-6-6-2,1907,Wikidata Q87346611
+prototype_model:wd-q30715443,Great Northern Railway M-1,,Baldwin,2-6-8-0,1910,Wikidata Q30715443
+prototype_model:wd-q87344256,Great Northern Railway M-2,,Dale Street Shops,2-6-8-0,1926,Wikidata Q87344256
+prototype_model:wd-q87343273,Great Northern Railway N-1,,Baldwin,2-8-8-0,1912,Wikidata Q87343273
+prototype_model:wd-q87343692,Great Northern Railway N-2,,Dale Street Shops / Superior Shops,2-8-8-0,1924,Wikidata Q87343692
+prototype_model:wd-q87343794,Great Northern Railway N-3,,Baldwin / Hillyard Shops / Superior Shops,2-8-8-0,1940,Wikidata Q87343794
+prototype_model:wd-q87204827,Great Northern Railway O-1,,Baldwin,2-8-2,1911,Wikidata Q87204827
+prototype_model:wd-q87205608,Great Northern Railway O-2,,ALCO,2-8-2,1915,Wikidata Q87205608
+prototype_model:wd-q87206615,Great Northern Railway O-3,,ALCO,2-8-2,1918,Wikidata Q87206615
+prototype_model:wd-q87340332,Great Northern Railway O-4,,Baldwin,2-8-2,1920,Wikidata Q87340332
+prototype_model:wd-q87340816,Great Northern Railway O-5,,Dale Street Shops / Delta Shops / Hillyard Shops,2-8-2,1922,Wikidata Q87340816
+prototype_model:wd-q87341463,Great Northern Railway O-6,,Delta Shops / Hillyard Shops,2-8-2,1925,Wikidata Q87341463
+prototype_model:wd-q87342241,Great Northern Railway O-7,,Great Falls Shops / Hillyard Shops / Superior Shops,2-8-2,1929,Wikidata Q87342241
+prototype_model:wd-q87342585,Great Northern Railway O-8,,Great Falls Shops / Hillyard Shops / Superior Shops,2-8-2,1932,Wikidata Q87342585
+prototype_model:wd-q87199312,Great Northern Railway P-2,,Baldwin,4-8-2,1923,Wikidata Q87199312
+prototype_model:wd-q87197478,Great Northern Railway Q-1,,Baldwin,2-10-2,1923,Wikidata Q87197478
+prototype_model:wd-q87197505,Great Northern Railway Q-2,,Great Falls Shops / Hillyard Shops / Superior Shops,2-10-2,1928,Wikidata Q87197505
+prototype_model:wd-q87195114,Great Northern Railway R-1,,Baldwin / Hillyard Shops / Puget Sound Machinery Depot,2-8-8-2,1925,Wikidata Q87195114
+prototype_model:wd-q87195413,Great Northern Railway R-2,,Hillyard Shops / Puget Sound Machinery Depot,2-8-8-2,1929,Wikidata Q87195413
+prototype_model:wd-q87193774,Great Northern Railway S-1,,Baldwin,4-8-4,1929,Wikidata Q87193774
+prototype_model:wd-q87193792,Great Northern Railway S-2,,Baldwin,4-8-4,1930,Wikidata Q87193792
+prototype_model:wd-q1393539,Great Northern Railway Y-1,,ALCO,,1927,Wikidata Q1393539
+prototype_model:wd-q1486107,Great Northern Railway Z-1,,Baldwin / Westinghouse,,1926,Wikidata Q1486107
+prototype_model:wd-q115411560,GTR K2 class,,MLW,4-6-4T,,Wikidata Q115411560
+prototype_model:wd-q129894495,Illinois Central Railroad 2600 series,,Paducah Shops,4-8-2,1942,Wikidata Q129894495
+prototype_model:wd-q6031844,Ingalls 4-S,,Ingalls Shipbuilding,B-B,1946,Wikidata Q6031844
+prototype_model:wd-q28127394,KLW SE10B,SE10B,KLW,B-B,,Wikidata Q28127394
+prototype_model:wd-q28127396,KLW SE15B,SE15B,KLW,B-B,,Wikidata Q28127396
+prototype_model:wd-q28127397,KLW SE24B,SE24B,KLW,B-B,,Wikidata Q28127397
+prototype_model:wd-q28127398,KLW SE32C,SE32C,KLW,C-C,,Wikidata Q28127398
+prototype_model:wd-q106610231,Louisville & Nashville Class M-1,,Baldwin,2-8-4,1942,Wikidata Q106610231
+prototype_model:wd-q123909232,LS&I class SC-1,,Baldwin,2-8-0,1916,Wikidata Q123909232
+prototype_model:wd-q105038799,LS&I class SC-4,,ALCO,2-8-0,1910,Wikidata Q105038799
+prototype_model:wd-q30636032,M-K TE70-4S,TE70-4S,M-K,,,Wikidata Q30636032
+prototype_model:wd-q6736329,Maine Central class C,,ALCO,4-6-2,,Wikidata Q6736329
+prototype_model:wd-q6736330,Maine Central class H,,ALCO,4-4-0,,Wikidata Q6736330
+prototype_model:wd-q6736331,Maine Central class K,,ALCO,0-6-0,,Wikidata Q6736331
+prototype_model:wd-q6736333,Maine Central class M,,Portland Company,2-6-0,,Wikidata Q6736333
+prototype_model:wd-q6736338,Maine Central class N,,ALCO,4-6-0,,Wikidata Q6736338
+prototype_model:wd-q16983077,Maine Central class O,,ALCO / Baldwin,4-6-0,,Wikidata Q16983077
+prototype_model:wd-q16983269,Maine Central class P,,ALCO,2-6-0,,Wikidata Q16983269
+prototype_model:wd-q6736339,Maine Central class S,,ALCO,2-8-2,,Wikidata Q6736339
+prototype_model:wd-q17036533,Maine Central class W,,ALCO,2-8-0,,Wikidata Q17036533
+prototype_model:wd-q1881499,Milwaukee Road class A,,ALCO,4-4-2,1935,Wikidata Q1881499
+prototype_model:wd-q6861823,Milwaukee Road class A2,,"Baldwin / Chicago, Milwaukee, St. Paul and Pacific Railroad",4-4-2,1901,Wikidata Q6861823
+prototype_model:wd-q1881504,Milwaukee Road class EP-3,,Baldwin / Westinghouse,,1919,Wikidata Q1881504
+prototype_model:wd-q6861827,Milwaukee Road class F6,,Baldwin,4-6-4,1930,Wikidata Q6861827
+prototype_model:wd-q532826,Milwaukee Road class F7,,ALCO,4-6-4,1938,Wikidata Q532826
+prototype_model:wd-q6861828,Milwaukee Road class L2,,"ALCO / Baldwin / Chicago, Milwaukee, St. Paul and Pacific Railroad",2-8-2,,Wikidata Q6861828
+prototype_model:wd-q79268857,Milwaukee Road class S3,,ALCO,4-8-4,1944,Wikidata Q79268857
+prototype_model:wd-q123692366,MLW DL-535E,DL-535E,MLW / Bombardier,C-C,1969,Wikidata Q123692366
+prototype_model:wd-q6716673,MLW M-420,M-420,MLW,B-B,,Wikidata Q6716673
+prototype_model:wd-q109535815,MLW M-636,M-636,MLW,C-C,,Wikidata Q109535815
+prototype_model:wd-q123554876,MLW M-640,M-640,MLW,,1971,Wikidata Q123554876
+prototype_model:wd-q6716675,MLW RS-10,RS-10,MLW,B-B,,Wikidata Q6716675
+prototype_model:wd-q6716674,MLW RS-18,RS-18,MLW,B-B,,Wikidata Q6716674
+prototype_model:wd-q6716677,MLW RS-23,RS-23,MLW,B-B,,Wikidata Q6716677
+prototype_model:wd-q6716679,MLW RSC-13,RSC-13,MLW,A1A-A1A,,Wikidata Q6716679
+prototype_model:wd-q6716680,MLW RSC-14,RSC-14,MLW,A1A-A1A,,Wikidata Q6716680
+prototype_model:wd-q6716683,MLW RSC-24,RSC-24,MLW,A1A-A1A,,Wikidata Q6716683
+prototype_model:wd-q73393208,MLW S-13,S-13,MLW,B-B,,Wikidata Q73393208
+prototype_model:wd-q1881761,MPI HSP46,HSP46,MPI,B-B,2014,Wikidata Q1881761
+prototype_model:wd-q6717296,MPI MP8AC-3,MP8AC-3,MPI,B-B,2012,Wikidata Q6717296
+prototype_model:wd-q16953800,MPI MP14B,MP14B,MPI,B-B,2008,Wikidata Q16953800
+prototype_model:wd-q6717290,MPI MP20B,MP20B,MPI,B-B,,Wikidata Q6717290
+prototype_model:wd-q6717294,MPI MP20C,MP20C,MPI,C-C,,Wikidata Q6717294
+prototype_model:wd-q6717291,MPI MP21B,MP21B,MPI,,,Wikidata Q6717291
+prototype_model:wd-q1881762,MPI MPXpress,MPXpress,MPI,B-B,,Wikidata Q1881762
+prototype_model:wd-q24088487,New Haven EP-1,,Baldwin / Westinghouse,B-B,1905,Wikidata Q24088487
+prototype_model:wd-q54933228,New Haven EP-2,,Baldwin / Westinghouse,,1919,Wikidata Q54933228
+prototype_model:wd-q130388177,Nickel Plate Road class H-6o,,Baldwin,2-8-2,1918,Wikidata Q130388177
+prototype_model:wd-q29479011,Nickel Plate Road class S,,ALCO,2-8-4,1934,Wikidata Q29479011
+prototype_model:wd-q54753171,Norfolk and Western Railway class A,,Roanoke Shops,2-6-6-4,1936,Wikidata Q54753171
+prototype_model:wd-q130215617,Norfolk and Western Railway class E,,ALCO,4-6-2,1905,Wikidata Q130215617
+prototype_model:wd-q130215642,Norfolk and Western Railway class E1,,Baldwin,4-6-2,1907,Wikidata Q130215642
+prototype_model:wd-q130215659,Norfolk and Western Railway class E2,,ALCO,4-6-2,1910,Wikidata Q130215659
+prototype_model:wd-q130215686,Norfolk and Western Railway class E2a,,Baldwin / Roanoke Shops,4-6-2,1912,Wikidata Q130215686
+prototype_model:wd-q130215709,Norfolk and Western Railway class E2b,,Roanoke Shops,4-6-2,1913,Wikidata Q130215709
+prototype_model:wd-q130251535,Norfolk and Western Railway class G,,Baldwin / Roanoke Shops,2-8-0,1891,Wikidata Q130251535
+prototype_model:wd-q130251624,Norfolk and Western Railway class G1,,Baldwin,2-8-0,1897,Wikidata Q130251624
+prototype_model:wd-q16980724,Norfolk and Western Railway Class J,,Roanoke Shops,4-8-4,1941,Wikidata Q16980724
+prototype_model:wd-q6951244,Norfolk and Western Railway class J 4-4-2,,Baldwin,4-4-2,,Wikidata Q6951244
+prototype_model:wd-q54762054,Norfolk and Western Railway class K1,,Roanoke Shops,4-8-2,1916,Wikidata Q54762054
+prototype_model:wd-q54762510,Norfolk and Western Railway class K2,,ALCO,4-8-2,1919,Wikidata Q54762510
+prototype_model:wd-q54762816,Norfolk and Western Railway class K2a,,Baldwin,4-8-2,1923,Wikidata Q54762816
+prototype_model:wd-q54764297,Norfolk and Western Railway class K3,,Roanoke Shops,4-8-2,1926,Wikidata Q54764297
+prototype_model:wd-q24088485,Norfolk and Western Railway class LC-1,,Baldwin / Westinghouse,,1914,Wikidata Q24088485
+prototype_model:wd-q24088486,Norfolk and Western Railway class LC-2,,ALCO / Westinghouse,,1924,Wikidata Q24088486
+prototype_model:wd-q6951247,Norfolk and Western Railway class M,,ALCO / Baldwin,4-8-0,,Wikidata Q6951247
+prototype_model:wd-q130215118,Norfolk and Western Railway class M1,,ALCO / Baldwin,4-8-0,1907,Wikidata Q130215118
+prototype_model:wd-q130215240,Norfolk and Western Railway class M2,,Baldwin,4-8-0,1910,Wikidata Q130215240
+prototype_model:wd-q130215425,Norfolk and Western Railway class M2a,,Roanoke Shops,4-8-0,1911,Wikidata Q130215425
+prototype_model:wd-q130215450,Norfolk and Western Railway class M2b,,Roanoke Shops,4-8-0,1911,Wikidata Q130215450
+prototype_model:wd-q130215480,Norfolk and Western Railway class M2c,,Roanoke Shops,4-8-0,1911,Wikidata Q130215480
+prototype_model:wd-q130252285,Norfolk and Western Railway class S1,,Baldwin,0-8-0,1950,Wikidata Q130252285
+prototype_model:wd-q130252296,Norfolk and Western Railway class S1a,,Roanoke Shops,0-8-0,1951,Wikidata Q130252296
+prototype_model:wd-q12033848,Norfolk and Western Railway class TE,,Baldwin,C-C+C-C,,Wikidata Q12033848
+prototype_model:wd-q130251722,Norfolk and Western Railway class W,,Baldwin,2-8-0,1898,Wikidata Q130251722
+prototype_model:wd-q130252132,Norfolk and Western Railway class W1,,Baldwin / Richmond Locomotive Works / Roanoke Shops,2-8-0,1900,Wikidata Q130252132
+prototype_model:wd-q130252187,Norfolk and Western Railway class W2,,ALCO / Baldwin / Roanoke Shops,2-8-0,1901,Wikidata Q130252187
+prototype_model:wd-q130252219,Norfolk and Western Railway class W6,,Roanoke Shops,0-8-0T,1920,Wikidata Q130252219
+prototype_model:wd-q130244739,Norfolk and Western Railway class X1,,ALCO,0-8-8-0,1910,Wikidata Q130244739
+prototype_model:wd-q130235158,Norfolk and Western Railway class Y1,,Baldwin,2-8-8-2,1910,Wikidata Q130235158
+prototype_model:wd-q130235242,Norfolk and Western Railway class Y2,,Baldwin / Roanoke Shops,2-8-8-2,1918,Wikidata Q130235242
+prototype_model:wd-q130235278,Norfolk and Western Railway class Y2a,,Baldwin / Roanoke Shops,2-8-8-2,1924,Wikidata Q130235278
+prototype_model:wd-q130235342,Norfolk and Western Railway class Y3,,ALCO / Baldwin,2-8-8-2,1919,Wikidata Q130235342
+prototype_model:wd-q123682099,Norfolk and Western Railway class Y3a,,ALCO,2-8-8-2,1923,Wikidata Q123682099
+prototype_model:wd-q130235451,Norfolk and Western Railway class Y3b → Y4,,ALCO,2-8-8-2,1927,Wikidata Q130235451
+prototype_model:wd-q130235479,Norfolk and Western Railway class Y4a → Y5,,Roanoke Shops,2-8-8-2,1930,Wikidata Q130235479
+prototype_model:wd-q130235584,Norfolk and Western Railway class Y6,,Roanoke Shops,2-8-8-2,1936,Wikidata Q130235584
+prototype_model:wd-q130235638,Norfolk and Western Railway class Y6a,,Roanoke Shops,2-8-8-2,1942,Wikidata Q130235638
+prototype_model:wd-q130235830,Norfolk and Western Railway class Y6b,,Roanoke Shops,2-8-8-2,1948,Wikidata Q130235830
+prototype_model:wd-q130245081,Norfolk and Western Railway class Z1,,ALCO,2-6-6-2,1912,Wikidata Q130245081
+prototype_model:wd-q130245115,Norfolk and Western Railway class Z1a,,ALCO / Baldwin,2-6-6-2,1912,Wikidata Q130245115
+prototype_model:wd-q130245173,Norfolk and Western Railway class Z1b,,ALCO / Baldwin,2-6-6-2,1920,Wikidata Q130245173
+prototype_model:wd-q130245205,Norfolk and Western Railway class Z2,,Baldwin,2-6-6-2,1928,Wikidata Q130245205
+prototype_model:wd-q7058841,Northern Pacific class S-10,,ALCO,4-6-0,1907,Wikidata Q7058841
+prototype_model:wd-q6955125,NRE 1GS7B,1GS7B,NRE,,,Wikidata Q6955125
+prototype_model:wd-q6955126,NRE 2GS14B,2GS14B,NRE,,,Wikidata Q6955126
+prototype_model:wd-q6955128,NRE 2GS36C-DE,2GS36C-DE,NRE,,,Wikidata Q6955128
+prototype_model:wd-q6955127,NRE 3GS21B,3GS21B,NRE,,,Wikidata Q6955127
+prototype_model:wd-q6955129,NRE 3GS21C,3GS21C,NRE,C-C,,Wikidata Q6955129
+prototype_model:wd-q19321762,NRE 3GS24C-DE-AU,3GS24C-DE-AU,NRE,C-C,,Wikidata Q19321762
+prototype_model:wd-q6955130,NRE E-3000E3B,E-3000E3B,NRE,C-C,,Wikidata Q6955130
+prototype_model:wd-q6956043,NYC Hudson,,ALCO,4-6-4,,Wikidata Q6956043
+prototype_model:wd-q16983067,NYC Mohawk,,ALCO,4-8-2,,Wikidata Q16983067
+prototype_model:wd-q6956051,NYC Niagara,,ALCO,4-8-4,1945,Wikidata Q6956051
+prototype_model:wd-q6956052,NYC P-Motor,,ALCO,,,Wikidata Q6956052
+prototype_model:wd-q1155460,NYC R-1 class,,ALCO,B-B,1909,Wikidata Q1155460
+prototype_model:wd-q6956053,NYC R-Motor,,ALCO,,,Wikidata Q6956053
+prototype_model:wd-q6956055,NYC S-Motor,,ALCO,,,Wikidata Q6956055
+prototype_model:wd-q6956057,NYC T-Motor,,ALCO,,,Wikidata Q6956057
+prototype_model:wd-q104841750,Paducah FP10,FP10,Paducah Shops,B-B,,Wikidata Q104841750
+prototype_model:wd-q5323443,Paducah GP8,GP8,Paducah Shops,B-B,,Wikidata Q5323443
+prototype_model:wd-q5514140,Paducah GP11,GP11,Paducah Shops,B-B,,Wikidata Q5514140
+prototype_model:wd-q7389404,Paducah SD20,SD20,Paducah Shops,C-C,,Wikidata Q7389404
+prototype_model:wd-q123220695,Paducah SW14,SW14,Paducah Shops,B-B,,Wikidata Q123220695
+prototype_model:wd-q7120460,Pennsylvania Railroad A5s,,Altoona Works,0-4-0,1916,Wikidata Q7120460
+prototype_model:wd-q7120461,Pennsylvania Railroad AA1,,Altoona Works / Westinghouse,B-B,1905,Wikidata Q7120461
+prototype_model:wd-q7120462,Pennsylvania Railroad B1,,Altoona Works,,1926,Wikidata Q7120462
+prototype_model:wd-q7120463,Pennsylvania Railroad B6,,Altoona Works,0-6-0,1902,Wikidata Q7120463
+prototype_model:wd-q7120464,Pennsylvania Railroad C1,,Altoona Works,0-8-0,,Wikidata Q7120464
+prototype_model:wd-q7120465,Pennsylvania Railroad CC1s,,Baldwin,0-8-8-0,,Wikidata Q7120465
+prototype_model:wd-q39046521,Pennsylvania Railroad class K29s,,ALCO,,,Wikidata Q39046521
+prototype_model:wd-q7120467,Pennsylvania Railroad D1,,Altoona Works,4-4-0,,Wikidata Q7120467
+prototype_model:wd-q7120470,Pennsylvania Railroad D2,,Altoona Works,4-4-0,,Wikidata Q7120470
+prototype_model:wd-q7120471,Pennsylvania Railroad D3,,Altoona Works,4-4-0,,Wikidata Q7120471
+prototype_model:wd-q7120472,Pennsylvania Railroad D4,,Altoona Works,4-4-0,,Wikidata Q7120472
+prototype_model:wd-q7120473,Pennsylvania Railroad D5,,Altoona Works,4-4-0,,Wikidata Q7120473
+prototype_model:wd-q7120474,Pennsylvania Railroad D6,,Altoona Works,4-4-0,,Wikidata Q7120474
+prototype_model:wd-q7120475,Pennsylvania Railroad D7,,Altoona Works,4-4-0,,Wikidata Q7120475
+prototype_model:wd-q7120466,Pennsylvania Railroad D14,,Altoona Works,4-4-0,,Wikidata Q7120466
+prototype_model:wd-q7120468,Pennsylvania Railroad D15,,Altoona Works,4-4-0,,Wikidata Q7120468
+prototype_model:wd-q7120469,Pennsylvania Railroad D16,,Altoona Works,4-4-0,1895,Wikidata Q7120469
+prototype_model:wd-q7120476,Pennsylvania Railroad DD1,,Altoona Works,,,Wikidata Q7120476
+prototype_model:wd-q7120477,Pennsylvania Railroad DD2,,Altoona Works,,1938,Wikidata Q7120477
+prototype_model:wd-q7120478,Pennsylvania Railroad E1,,Altoona Works,4-4-2,,Wikidata Q7120478
+prototype_model:wd-q7120479,Pennsylvania Railroad E2,,ALCO / Altoona Works,4-4-2,,Wikidata Q7120479
+prototype_model:wd-q7120481,Pennsylvania Railroad E2c,,Westinghouse,C-C,,Wikidata Q7120481
+prototype_model:wd-q7120482,Pennsylvania Railroad E3b,,Westinghouse,B-B-B,1952,Wikidata Q7120482
+prototype_model:wd-q7120484,Pennsylvania Railroad E6,,Altoona Works,4-4-2,,Wikidata Q7120484
+prototype_model:wd-q1485145,Pennsylvania Railroad FF1,,Altoona Works / Westinghouse,,,Wikidata Q1485145
+prototype_model:wd-q7120485,Pennsylvania Railroad G3,,Pennsylvania Railroad,4-6-0,,Wikidata Q7120485
+prototype_model:wd-q7120486,Pennsylvania Railroad G5,,Altoona Works,4-6-0,1924,Wikidata Q7120486
+prototype_model:wd-q197861,Pennsylvania Railroad GG1,,Altoona Works,,1935,Wikidata Q197861
+prototype_model:wd-q79450620,Pennsylvania Railroad H3,,Altoona Works,2-8-0,,Wikidata Q79450620
+prototype_model:wd-q7120487,Pennsylvania Railroad H6,,ALCO / Baldwin / Altoona Works,2-8-0,,Wikidata Q7120487
+prototype_model:wd-q7120488,Pennsylvania Railroad H8,,ALCO / Baldwin / Altoona Works,2-8-0,,Wikidata Q7120488
+prototype_model:wd-q7120489,Pennsylvania Railroad HH1,,ALCO / Baldwin,2-8-8-2,1943,Wikidata Q7120489
+prototype_model:wd-q7120490,Pennsylvania Railroad HH1s,,ALCO,2-8-8-2,1911,Wikidata Q7120490
+prototype_model:wd-q7120491,Pennsylvania Railroad I1s,,Baldwin / Altoona Works,2-10-0,1916,Wikidata Q7120491
+prototype_model:wd-q7120492,Pennsylvania Railroad J1,,Altoona Works,2-10-4,1942,Wikidata Q7120492
+prototype_model:wd-q7120493,Pennsylvania Railroad J28,,ALCO,2-6-2,,Wikidata Q7120493
+prototype_model:wd-q7120495,Pennsylvania Railroad K4s,,Baldwin / Altoona Works,4-6-2,1914,Wikidata Q7120495
+prototype_model:wd-q7120494,Pennsylvania Railroad K5,,Baldwin / Altoona Works,4-6-2,,Wikidata Q7120494
+prototype_model:wd-q7120497,Pennsylvania Railroad L1s,,Baldwin / Altoona Works,2-8-2,,Wikidata Q7120497
+prototype_model:wd-q7120499,Pennsylvania Railroad L5,,Altoona Works / Westinghouse,,,Wikidata Q7120499
+prototype_model:wd-q7120498,Pennsylvania Railroad L6,,Altoona Works,,1932,Wikidata Q7120498
+prototype_model:wd-q3918329,Pennsylvania Railroad M1,,Baldwin / Altoona Works,4-8-2,1923,Wikidata Q3918329
+prototype_model:wd-q7120501,Pennsylvania Railroad N1s,,ALCO / Baldwin,2-10-2,1918,Wikidata Q7120501
+prototype_model:wd-q7120503,Pennsylvania Railroad N2s,,ALCO / Baldwin,2-10-2,1919,Wikidata Q7120503
+prototype_model:wd-q7120502,Pennsylvania Railroad O1,,Altoona Works,4-4-4,1930,Wikidata Q7120502
+prototype_model:wd-q7120505,Pennsylvania Railroad P5,,Baldwin / Altoona Works / Westinghouse,,1931,Wikidata Q7120505
+prototype_model:wd-q7120507,Pennsylvania Railroad Q1,,Altoona Works,4-6-4-4,,Wikidata Q7120507
+prototype_model:wd-q7120508,Pennsylvania Railroad Q2,,Altoona Works,4-4-6-4,1944,Wikidata Q7120508
+prototype_model:wd-q7120509,Pennsylvania Railroad R1,,Baldwin / Westinghouse,,1934,Wikidata Q7120509
+prototype_model:wd-q452277,Pennsylvania Railroad S1,,Altoona Works,6-4-4-6,,Wikidata Q452277
+prototype_model:wd-q7120510,Pennsylvania Railroad S2,,Baldwin,6-8-6,1944,Wikidata Q7120510
+prototype_model:wd-q2044607,Pennsylvania Railroad T1,,Baldwin / Altoona Works,4-4-4-4,,Wikidata Q2044607
+prototype_model:wd-q130236049,Pittsburgh and Lake Erie Railroad class A-2a,,ALCO,2-8-4,1948,Wikidata Q130236049
+prototype_model:wd-q109973794,Progress Rail GT38CU-3,GT38CU-3,Progress Rail,B-B,,Wikidata Q109973794
+prototype_model:wd-q7248575,Progress Rail PR30C,PR30C,Progress Rail,C-C,,Wikidata Q7248575
+prototype_model:wd-q7248576,Progress Rail PR43C,PR43C,Progress Rail,C-C,,Wikidata Q7248576
+prototype_model:wd-q23135551,PRR CC2s,,Baldwin,,,Wikidata Q23135551
+prototype_model:wd-q7284038,Railpower GG20B,GG20B,Railpower,B-B,,Wikidata Q7284038
+prototype_model:wd-q7284039,Railpower RP14BD,RP14BD,Railpower,B-B,,Wikidata Q7284039
+prototype_model:wd-q7284040,Railpower RP20BD,RP20BD,Railpower,B-B,,Wikidata Q7284040
+prototype_model:wd-q7284041,Railpower RP20CD,RP20CD,Railpower,C-C,,Wikidata Q7284041
+prototype_model:wd-q7300496,Reading Company C1a class,,Reading Company,4-4-4,1915,Wikidata Q7300496
+prototype_model:wd-q23023032,Reading Company T-1,,Reading Shops,4-8-4,,Wikidata Q23023032
+prototype_model:wd-q16984440,SD26,,EMD,C-C,,Wikidata Q16984440
+prototype_model:wd-q2268389,Selkirk locomotive,,MLW,2-10-4,1929,Wikidata Q2268389
+prototype_model:wd-q96903336,Soo Line B-1 class,,ALCO,0-6-0,1902,Wikidata Q96903336
+prototype_model:wd-q96739727,Soo Line B-2 class,,ALCO,0-6-0,1909,Wikidata Q96739727
+prototype_model:wd-q96739737,Soo Line B-3 class,,ALCO,0-6-0,1912,Wikidata Q96739737
+prototype_model:wd-q7562620,Soo Line B-4 class,,ALCO,0-6-0,,Wikidata Q7562620
+prototype_model:wd-q96739708,Soo Line D-2 class,,ALCO,2-6-0,1903,Wikidata Q96739708
+prototype_model:wd-q27921294,Soo Line H-23,,ALCO,4-6-2,1923,Wikidata Q27921294
+prototype_model:wd-q7562624,Soo Line L-1 class,,ALCO,2-8-2,1913,Wikidata Q7562624
+prototype_model:wd-q7570297,Southern Pacific AC-4,,Baldwin,4-8-8-2,1928,Wikidata Q7570297
+prototype_model:wd-q7570298,Southern Pacific AC-5,,Baldwin,4-8-8-2,1929,Wikidata Q7570298
+prototype_model:wd-q7570299,Southern Pacific AC-6,,Baldwin,4-8-8-2,1930,Wikidata Q7570299
+prototype_model:wd-q7570300,Southern Pacific AC-7,,Baldwin,4-8-8-2,1937,Wikidata Q7570300
+prototype_model:wd-q7570301,Southern Pacific AC-8,,Baldwin,4-8-8-2,1939,Wikidata Q7570301
+prototype_model:wd-q7570291,Southern Pacific AC-10,,Baldwin,4-8-8-2,1942,Wikidata Q7570291
+prototype_model:wd-q7570292,Southern Pacific AC-11,,Baldwin,4-8-8-2,1942,Wikidata Q7570292
+prototype_model:wd-q7570294,Southern Pacific AC-12,,Baldwin,4-8-8-2,1943,Wikidata Q7570294
+prototype_model:wd-q7570303,Southern Pacific AM-2,,Baldwin,4-6-6-2,1911,Wikidata Q7570303
+prototype_model:wd-q68091376,Southern Pacific C-8,,Baldwin,2-8-0,1904,Wikidata Q68091376
+prototype_model:wd-q123399237,Southern Pacific class GS-7,,Baldwin,4-8-4,1952,Wikidata Q123399237
+prototype_model:wd-q123411939,Southern Pacific class GS-8,,St. Louis Southwestern Railway,4-8-4,1953,Wikidata Q123411939
+prototype_model:wd-q7570304,Southern Pacific GS-1,,Baldwin,4-8-4,1930,Wikidata Q7570304
+prototype_model:wd-q84361849,Southern Pacific M-4,,Cooke Locomotive and Machine Works,2-6-0,1899,Wikidata Q84361849
+prototype_model:wd-q84566633,Southern Pacific M-6,,Baldwin / Southern Pacific Transportation Company,2-6-0,1901,Wikidata Q84566633
+prototype_model:wd-q7570310,Southern Pacific MC-1,,Baldwin,2-8-8-2,1909,Wikidata Q7570310
+prototype_model:wd-q7570312,Southern Pacific MC-2,,Baldwin,2-8-8-2,1909,Wikidata Q7570312
+prototype_model:wd-q7570313,Southern Pacific MC-4,,Baldwin,2-8-8-2,1911,Wikidata Q7570313
+prototype_model:wd-q7570315,Southern Pacific MC-6,,Baldwin,2-8-8-2,1912,Wikidata Q7570315
+prototype_model:wd-q84568643,Southern Pacific MK-5,,ALCO / Baldwin / Texas and New Orleans Railroad,2-8-2,1913,Wikidata Q84568643
+prototype_model:wd-q7570316,Southern Pacific MM-2,,Baldwin,,1911,Wikidata Q7570316
+prototype_model:wd-q84569084,Southern Pacific MT-1,,ALCO,4-8-2,1923,Wikidata Q84569084
+prototype_model:wd-q84569569,Southern Pacific MT-3,,Southern Pacific Transportation Company,4-8-2,1925,Wikidata Q84569569
+prototype_model:wd-q84569821,Southern Pacific MT-4,,Southern Pacific Transportation Company,4-8-2,1926,Wikidata Q84569821
+prototype_model:wd-q25349365,Southern Pacific Mt-5,,Southern Pacific Transportation Company,4-8-2,1929,Wikidata Q25349365
+prototype_model:wd-q27888037,Southern Pacific P-8,,Baldwin,4-6-2,1921,Wikidata Q27888037
+prototype_model:wd-q27968859,Southern Pacific S-10,,Baldwin,0-6-0,1913,Wikidata Q27968859
+prototype_model:wd-q124708088,Southern Pacific S-12,,Southern Pacific Transportation Company,0-6-0,,Wikidata Q124708088
+prototype_model:wd-q115899539,Southern Pacific SP-1,,ALCO,4-10-2,,Wikidata Q115899539
+prototype_model:wd-q115899573,Southern Pacific SP-2,,ALCO,4-10-2,,Wikidata Q115899573
+prototype_model:wd-q115899668,Southern Pacific SP-3,,ALCO,4-10-2,,Wikidata Q115899668
+prototype_model:wd-q84570237,Southern Pacific T-1,,Cooke Locomotive and Machine Works,4-6-0,1896,Wikidata Q84570237
+prototype_model:wd-q84570563,Southern Pacific T-31,,Baldwin,4-6-0,1912,Wikidata Q84570563
+prototype_model:wd-q7570375,Southern Railway Ps-4 class,,ALCO / Baldwin,4-6-2,1923,Wikidata Q7570375
+prototype_model:wd-q112663737,Southern Railway Ss class,,ALCO / Baldwin,2-10-2,1917,Wikidata Q112663737
+prototype_model:wd-q7392167,"Spokane, Portland and Seattle Railway class A-2",,Baldwin,0-6-0,,Wikidata Q7392167
+prototype_model:wd-q7392169,"Spokane, Portland and Seattle Railway class A-3",,ALCO,0-6-0,1914,Wikidata Q7392169
+prototype_model:wd-q16259551,"Spokane, Portland and Seattle Railway class E-1",,Baldwin,4-8-4,,Wikidata Q16259551
+prototype_model:wd-q7392171,"Spokane, Portland and Seattle Railway class L-2",,Hinkley Locomotive Works,4-4-0,,Wikidata Q7392171
+prototype_model:wd-q7392172,"Spokane, Portland and Seattle Railway class L-3",,Cooke Locomotive and Machine Works,4-4-0,,Wikidata Q7392172
+prototype_model:wd-q7392173,"Spokane, Portland and Seattle Railway class L-4",,Rogers Locomotive and Machine Works,4-4-0,1883,Wikidata Q7392173
+prototype_model:wd-q123593892,St. Louis Southwestern Railway class L1,,Baldwin / St. Louis Southwestern Railway,4-8-4,1930,Wikidata Q123593892
+prototype_model:wd-q123806403,"Toledo, Peoria and Western class H-10",,ALCO,4-8-4,1937,Wikidata Q123806403
+prototype_model:wd-q86707716,Union Pacific 9000 series,,ALCO,4-12-2,,Wikidata Q86707716
+prototype_model:wd-q933916,Union Pacific Big Boy,,ALCO,4-8-8-4,1941,Wikidata Q933916
+prototype_model:wd-q15700457,Union Pacific Challenger,,ALCO,4-6-6-4,1936,Wikidata Q15700457
+prototype_model:wd-q2467690,Union Pacific FEF series,,ALCO,4-8-4,1937,Wikidata Q2467690
+prototype_model:wd-q85331841,Union Pacific FEF-1,,ALCO,4-8-4,1937,Wikidata Q85331841
+prototype_model:wd-q85331935,Union Pacific FEF-2,,ALCO,4-8-4,1939,Wikidata Q85331935
+prototype_model:wd-q85332391,Union Pacific FEF-3,,ALCO,4-8-4,1944,Wikidata Q85332391
+prototype_model:wd-q115899713,Union Pacific FTT-1,,ALCO,4-10-2,1925,Wikidata Q115899713
+prototype_model:wd-q130388098,Union Pacific MK-1 class,,Baldwin,2-8-2,1910,Wikidata Q130388098
+prototype_model:wd-q130354788,Union Pacific P-2 class,,Baldwin,4-6-2,1905,Wikidata Q130354788
+prototype_model:wd-q86709170,Union Pacific UP-1 class,,ALCO,4-12-2,1926,Wikidata Q86709170
+prototype_model:wd-q86709620,Union Pacific UP-2 class,,ALCO,4-12-2,1926,Wikidata Q86709620
+prototype_model:wd-q86709966,Union Pacific UP-3 class,,ALCO,4-12-2,1928,Wikidata Q86709966
+prototype_model:wd-q86710513,Union Pacific UP-4 class,,ALCO,4-12-2,1929,Wikidata Q86710513
+prototype_model:wd-q86710853,Union Pacific UP-5 class,,ALCO,4-12-2,1930,Wikidata Q86710853
+prototype_model:wd-q7885984,Union Railroad 0-10-2,,Baldwin,0-10-2,1936,Wikidata Q7885984
+prototype_model:wd-q958567,USATC S100 Class,,Porter / Vulcan Iron Works,0-6-0T,,Wikidata Q958567
+prototype_model:wd-q7866832,USRA 0-6-0,,Baldwin,0-6-0,,Wikidata Q7866832
+prototype_model:wd-q7866833,USRA 0-8-0,,ALCO,0-8-0,,Wikidata Q7866833
+prototype_model:wd-q7866834,USRA 2-6-6-2,,Baldwin,2-6-6-2,,Wikidata Q7866834
+prototype_model:wd-q7866835,USRA 2-8-8-2,,ALCO,2-8-8-2,,Wikidata Q7866835
+prototype_model:wd-q7866837,USRA Heavy 2-10-2 Santa Fe,,ALCO,2-10-2,,Wikidata Q7866837
+prototype_model:wd-q3313140,USRA Heavy Mikado,,ALCO,2-8-2,,Wikidata Q3313140
+prototype_model:wd-q3313144,USRA Light Mikado,,ALCO,2-8-2,,Wikidata Q3313144
+prototype_model:wd-q7866840,USRA Light Santa Fe,,ALCO,2-10-2,,Wikidata Q7866840
+prototype_model:wd-q7906970,VIA FP9ARM,,GMD,B-B,,Wikidata Q7906970
+prototype_model:wd-q115757440,Virginian Railway AE,,ALCO,2-10-10-2,1918,Wikidata Q115757440
+prototype_model:wd-q25387871,Virginian Railway EL-3A,,ALCO / Westinghouse,,1925,Wikidata Q25387871
+prototype_model:wd-q112205574,Western Maryland J-1 class,,Baldwin,4-8-4,1947,Wikidata Q112205574

@@ -29,7 +29,9 @@ function bundledSeed(): SeedSet {
   return { version: 'bundled', files };
 }
 
-describe('bundled seed data', () => {
+// The real lists are big (~880 road names, ~620 prototype models): loading them takes a
+// couple of seconds, more on slow CI machines.
+describe('bundled seed data', { timeout: 20_000 }, () => {
   it('loads with no problems at all', () => {
     const { db, collectionId } = setup();
     const report = applySeed(db, collectionId, bundledSeed());
@@ -53,6 +55,16 @@ describe('bundled seed data', () => {
     expect(r('scale', 'H0')).toBe('scale:ho');
     expect(r('car_type', 'Reefer')).toBe('car_type:reefer-ice');
     expect(r('packaging_type', 'Clear plastic case')).toBe('packaging_type:jewel-case');
+    // Prototype models from Wikidata: the full name and the bare model code both find it.
+    const sd402 = resolveReference(db, collectionId, 'prototype_model', 'EMD SD40-2');
+    expect(sd402?.globalKey).toBe('prototype_model:wd-q1189477');
+    expect(sd402?.attributes).toMatchObject({ builder: 'EMD / GMD', wheel_arrangement: 'C-C' });
+    expect(r('prototype_model', 'SD40-2')).toBe('prototype_model:wd-q1189477');
+    expect(
+      resolveReference(db, collectionId, 'prototype_model', 'Pennsylvania Railroad K4s')?.attributes,
+    ).toMatchObject({
+      wheel_arrangement: '4-6-2',
+    });
   });
 
   it('links lists to manufacturers and scales, and records lineage', () => {
