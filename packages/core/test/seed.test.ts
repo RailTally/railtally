@@ -7,6 +7,7 @@ import {
   createReference,
   csvRecords,
   deleteReference,
+  getReference,
   getSeedVersion,
   listReference,
   mergeReference,
@@ -128,6 +129,37 @@ describe('applySeed', () => {
     expect(rows).toHaveLength(2);
     const adopted = rows.find((r) => r.id === mine.id);
     expect(adopted).toMatchObject({ globalKey: 'mfr:kato', name: 'KATO', notes: 'my notes', userModified: true });
+  });
+
+  it("adopts your entry by the seed's other name, filling in only what you left blank", () => {
+    const { db, ctx, collectionId } = setup();
+    const mine = createReference(db, ctx, 'road_name', { name: 'Patapsco and Back Rivers', kind: 'regional' });
+    const made = createReference(db, ctx, 'road_name', { name: 'Cedar Hollow', kind: 'fictional' });
+    const report = applySeed(db, collectionId, {
+      version: 'roads',
+      files: {
+        'road_names.csv':
+          'global_key,name,aliases,reporting_mark,kind,country,active_from_year\n' +
+          'road:wd-q23134064,Patapsco and Back Rivers Railroad,Patapsco and Back Rivers,PBR,shortline,US,\n' +
+          'road:wd-q1,Cedar Hollow Railroad,Cedar Hollow,GV,shortline,US,1890\n',
+      },
+    });
+    expect(report.problems).toEqual([]);
+    expect(getReference(db, collectionId, 'road_name', mine.id)).toMatchObject({
+      globalKey: 'road:wd-q23134064',
+      name: 'Patapsco and Back Rivers', // yours, kept
+      kind: 'regional', // yours, kept
+      reportingMark: 'PBR', // was blank, filled
+      country: 'US',
+      aliases: ['Patapsco and Back Rivers Railroad'],
+    });
+    // A made-up road is not adopted by a real one with the same name.
+    expect(getReference(db, collectionId, 'road_name', made.id)).toMatchObject({
+      globalKey: null,
+      reportingMark: null,
+    });
+    expect(resolveReference(db, collectionId, 'road_name', 'Cedar Hollow')?.id).toBe(made.id);
+    expect(resolveReference(db, collectionId, 'road_name', 'GV')?.name).toBe('Cedar Hollow Railroad');
   });
 
   it('reports bad rows clearly and still loads the good ones', () => {

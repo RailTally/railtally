@@ -1,94 +1,886 @@
 global_key,name,aliases,reporting_mark,kind,country,active_from_year,active_to_year,notes
-road:bnsf,BNSF Railway,Burlington Northern Santa Fe|BNSF,BNSF,class1,US,,,
-road:up,Union Pacific Railroad,Union Pacific,UP,class1,US,,,
-road:csx,CSX Transportation,CSX,CSXT,class1,US,,,
-road:ns,Norfolk Southern Railway,Norfolk Southern,NS,class1,US,,,
-road:cn,Canadian National Railway,Canadian National|CN Rail,CN,class1,CA,,,
-road:cp,Canadian Pacific Railway,Canadian Pacific|CP Rail,CP,class1,CA,,,
-road:kcs,Kansas City Southern,KCS Railway,KCS,class1,US,,,
-road:cpkc,Canadian Pacific Kansas City,CPKC,,class1,CA,2023,,Formed by combining Canadian Pacific and Kansas City Southern
-road:fxe,Ferromex,Ferrocarril Mexicano,FXE,class1,MX,,,
+road:bnsf,BNSF Railway,Burlington Northern Santa Fe|BNSF,BNSF,class1,US,1995,,
+road:up,Union Pacific Railroad,Union Pacific,UP,class1,US,1862,,
+road:csx,CSX Transportation,CSX,CSXT,class1,US,1986,,
+road:ns,Norfolk Southern Railway,Norfolk Southern,NS,class1,US,1894,,
+road:cn,Canadian National Railway,Canadian National|CN Rail,CN,class1,CA,1919,,
+road:cp,Canadian Pacific Railway,Canadian Pacific|CP Rail,CP,class1,CA,1881,,
+road:kcs,Kansas City Southern,KCS Railway,KCS,class1,US,1887,,
+road:cpkc,Canadian Pacific Kansas City,CPKC,CPKC,class1,CA,2023,,Formed by combining Canadian Pacific and Kansas City Southern
+road:fxe,Ferromex,Ferrocarril Mexicano,FXE,class1,MX,1998,,
 road:amtk,Amtrak,National Railroad Passenger Corporation,AMTK,regional,US,1971,,Passenger operator
 road:via,VIA Rail Canada,VIA Rail,VIA,regional,CA,1977,,Passenger operator
-road:atsf,Atchison Topeka & Santa Fe,Santa Fe|AT&SF,ATSF,class1,US,,,
-road:bn,Burlington Northern,BN,BN,class1,US,1970,,
-road:cbq,Chicago Burlington & Quincy,Burlington Route|Burlington|CB&Q,CBQ,class1,US,,1970,
-road:gn,Great Northern,Great Northern Railway,GN,class1,US,,1970,
-road:np,Northern Pacific,Northern Pacific Railway,NP,class1,US,,1970,
-road:sps,Spokane Portland & Seattle,SP&S,SPS,class1,US,,1970,
-road:slsf,St. Louis-San Francisco,Frisco,SLSF,class1,US,,1980,
-road:sp,Southern Pacific,Espee|Southern Pacific Lines,SP,class1,US,,,
-road:ssw,St. Louis Southwestern,Cotton Belt,SSW,class1,US,,,
-road:drgw,Denver & Rio Grande Western,Rio Grande|D&RGW,DRGW,class1,US,,,
-road:wp,Western Pacific,,WP,class1,US,,1982,
-road:mp,Missouri Pacific,MoPac,MP,class1,US,,,
-road:mkt,Missouri-Kansas-Texas,Katy|MKT Railroad,MKT,class1,US,,1988,
-road:tp,Texas & Pacific,T&P,TP,class1,US,,,
-road:cnw,Chicago & North Western,North Western|C&NW,CNW,class1,US,,1995,
-road:milw,Milwaukee Road,Chicago Milwaukee St. Paul & Pacific,MILW,class1,US,,,
-road:ri,Rock Island,Chicago Rock Island & Pacific|The Rock,RI,class1,US,,1980,
-road:soo,Soo Line,Soo Line Railroad,SOO,class1,US,,,
+road:atsf,Atchison Topeka & Santa Fe,Santa Fe|AT&SF,ATSF,class1,US,1895,1995,
+road:bn,Burlington Northern,BN,BN,class1,US,1970,1995,
+road:cbq,Chicago Burlington & Quincy,Burlington Route|Burlington|CB&Q,CBQ,class1,US,1856,1970,
+road:gn,Great Northern,Great Northern Railway,GN,class1,US,1889,1970,
+road:np,Northern Pacific,Northern Pacific Railway,NP,class1,US,1864,1970,
+road:sps,Spokane Portland & Seattle,SP&S,SPS,class1,US,1908,1970,
+road:slsf,St. Louis-San Francisco,Frisco,SLSF,class1,US,1916,1980,
+road:sp,Southern Pacific,Espee|Southern Pacific Lines,SP,class1,US,1865,1996,
+road:ssw,St. Louis Southwestern,Cotton Belt,SSW,class1,US,1891,1992,
+road:drgw,Denver & Rio Grande Western,Rio Grande|D&RGW,DRGW,class1,US,1870,1996,
+road:wp,Western Pacific,,WP,class1,US,1916,1982,
+road:mp,Missouri Pacific,MoPac,MP,class1,US,1917,1997,
+road:mkt,Missouri-Kansas-Texas,Katy|MKT Railroad,MKT,class1,US,1870,1988,
+road:tp,Texas & Pacific,T&P,TP,class1,US,1871,1976,
+road:cnw,Chicago & North Western,North Western|C&NW,CNW,class1,US,1865,1995,
+road:milw,Milwaukee Road,Chicago Milwaukee St. Paul & Pacific,MILW,class1,US,1847,1986,
+road:ri,Rock Island,Chicago Rock Island & Pacific|The Rock,RI,class1,US,1866,1980,
+road:soo,Soo Line,Soo Line Railroad,SOO,class1,US,1961,1992,
 road:cr,Conrail,Consolidated Rail Corporation,CR,class1,US,1976,1999,Operations divided between CSX and Norfolk Southern in 1999
 road:pc,Penn Central,Penn Central Transportation,PC,class1,US,1968,1976,
-road:prr,Pennsylvania Railroad,Pennsy,PRR,class1,US,,1968,
-road:nyc,New York Central,New York Central System,NYC,class1,US,,1968,
-road:nh,New Haven,New York New Haven & Hartford,NH,class1,US,,1969,
+road:prr,Pennsylvania Railroad,Pennsy,PRR,class1,US,1846,1968,
+road:nyc,New York Central,New York Central System,NYC,class1,US,1914,1968,
+road:nh,New Haven,New York New Haven & Hartford,NH,class1,US,1872,1969,
 road:el,Erie Lackawanna,Erie-Lackawanna,EL,class1,US,1960,1976,
-road:erie,Erie Railroad,Erie,ERIE,class1,US,,1960,
-road:dlw,Lackawanna,Delaware Lackawanna & Western|DL&W,DLW,class1,US,,1960,
-road:rdg,Reading,Reading Company|Reading Lines,RDG,class1,US,,1976,
-road:cnj,Central Railroad of New Jersey,Jersey Central,CNJ,class1,US,,1976,
-road:lv,Lehigh Valley,Lehigh Valley Railroad,LV,class1,US,,1976,
-road:co,Chesapeake & Ohio,C&O,CO,class1,US,,,
-road:bo,Baltimore & Ohio,B&O,BO,class1,US,,,
-road:wm,Western Maryland,Western Maryland Railway,WM,class1,US,,,
+road:erie,Erie Railroad,Erie,ERIE,class1,US,1895,1960,
+road:dlw,Lackawanna,Delaware Lackawanna & Western|DL&W,DLW,class1,US,1853,1960,
+road:rdg,Reading,Reading Company|Reading Lines,RDG,class1,US,1924,1976,
+road:cnj,Central Railroad of New Jersey,Jersey Central,CNJ,class1,US,1839,1976,
+road:lv,Lehigh Valley,Lehigh Valley Railroad,LV,class1,US,1853,1976,
+road:co,Chesapeake & Ohio,C&O,CO,class1,US,1878,,
+road:bo,Baltimore & Ohio,B&O,BO,class1,US,1827,1987,
+road:wm,Western Maryland,Western Maryland Railway,WM,class1,US,1909,1983,
 road:chessie,Chessie System,Chessie,,class1,US,1973,,Holding company and paint scheme over C&O B&O and WM; cars kept those marks
 road:scl,Seaboard Coast Line,,SCL,class1,US,1967,,
-road:acl,Atlantic Coast Line,,ACL,class1,US,,1967,
-road:sal,Seaboard Air Line,,SAL,class1,US,,1967,
-road:ln,Louisville & Nashville,L&N,LN,class1,US,,,
-road:sbd,Seaboard System,Seaboard System Railroad,SBD,class1,US,,,
-road:crr,Clinchfield,Clinchfield Railroad,CRR,class1,US,,,
-road:nw,Norfolk & Western,N&W,NW,class1,US,,,
-road:sou,Southern Railway,Southern,SOU,class1,US,,,
-road:nkp,Nickel Plate Road,New York Chicago & St. Louis|Nickel Plate,NKP,class1,US,,1964,
-road:wab,Wabash,Wabash Railroad,WAB,class1,US,,1964,
-road:vgn,Virginian,Virginian Railway,VGN,class1,US,,1959,
-road:ic,Illinois Central,Illinois Central Railroad,IC,class1,US,,,
+road:acl,Atlantic Coast Line,,ACL,class1,US,1898,1967,
+road:sal,Seaboard Air Line,,SAL,class1,US,1900,1967,
+road:ln,Louisville & Nashville,L&N,LN,class1,US,1850,1982,
+road:sbd,Seaboard System,Seaboard System Railroad,SBD,class1,US,1983,,
+road:crr,Clinchfield,Clinchfield Railroad,CRR,class1,US,1905,,
+road:nw,Norfolk & Western,N&W,NW,class1,US,1896,1982,
+road:sou,Southern Railway,Southern,SOU,class1,US,1894,1982,
+road:nkp,Nickel Plate Road,New York Chicago & St. Louis|Nickel Plate,NKP,class1,US,1887,1964,
+road:wab,Wabash,Wabash Railroad,WAB,class1,US,1889,1964,
+road:vgn,Virginian,Virginian Railway,VGN,class1,US,1907,1959,
+road:ic,Illinois Central,Illinois Central Railroad,IC,class1,US,1851,1999,
 road:icg,Illinois Central Gulf,,ICG,class1,US,1972,,
-road:gmo,Gulf Mobile & Ohio,GM&O,GMO,class1,US,,1972,
-road:gtw,Grand Trunk Western,,GTW,class1,US,,,
-road:cv,Central Vermont,Central Vermont Railway,CV,regional,US,,,
-road:dh,Delaware & Hudson,D&H,DH,regional,US,,,
-road:bm,Boston & Maine,B&M,BM,regional,US,,,
-road:mec,Maine Central,,MEC,regional,US,,,
-road:bar,Bangor & Aroostook,,BAR,regional,US,,,
-road:rut,Rutland,Rutland Railway,RUT,regional,US,,,
-road:mon,Monon,Chicago Indianapolis & Louisville,MON,regional,US,,1971,
-road:cei,Chicago & Eastern Illinois,C&EI,CEI,regional,US,,,
-road:cgw,Chicago Great Western,,CGW,regional,US,,1968,
-road:mstl,Minneapolis & St. Louis,M&StL,MSTL,regional,US,,1960,
-road:dti,Detroit Toledo & Ironton,DT&I,DTI,regional,US,,,
-road:dmir,Duluth Missabe & Iron Range,DM&IR|Missabe Road,DMIR,regional,US,,,
-road:dme,Dakota Minnesota & Eastern,DM&E,DME,regional,US,,,
-road:wc,Wisconsin Central,Wisconsin Central Ltd,WC,regional,US,,,
-road:imrl,I&M Rail Link,,IMRL,regional,US,,,
-road:mrl,Montana Rail Link,,MRL,regional,US,,,
-road:wsor,Wisconsin & Southern,,WSOR,regional,US,,,
-road:iais,Iowa Interstate,Iowa Interstate Railroad,IAIS,regional,US,,,
-road:fec,Florida East Coast,Florida East Coast Railway,FEC,regional,US,,,
+road:gmo,Gulf Mobile & Ohio,GM&O,GMO,class1,US,1938,1972,
+road:gtw,Grand Trunk Western,,GTW,class1,US,1928,,
+road:cv,Central Vermont,Central Vermont Railway,CV,regional,US,1899,,
+road:dh,Delaware & Hudson,D&H,DH,regional,US,1823,,
+road:bm,Boston & Maine,B&M,BM,regional,US,1835,1983,
+road:mec,Maine Central,,MEC,regional,US,1856,,
+road:bar,Bangor & Aroostook,,BAR,regional,US,1891,,
+road:rut,Rutland,Rutland Railway,RUT,regional,US,1843,1963,
+road:mon,Monon,Chicago Indianapolis & Louisville,MON,regional,US,1847,1971,
+road:cei,Chicago & Eastern Illinois,C&EI,CEI,regional,US,1877,,
+road:cgw,Chicago Great Western,,CGW,regional,US,1892,1968,
+road:mstl,Minneapolis & St. Louis,M&StL,MSTL,regional,US,1870,1960,
+road:dti,Detroit Toledo & Ironton,DT&I,DTI,regional,US,1905,1983,
+road:dmir,Duluth Missabe & Iron Range,DM&IR|Missabe Road,DMIR,regional,US,1937,2011,
+road:dme,Dakota Minnesota & Eastern,DM&E,DME,regional,US,1986,,
+road:wc,Wisconsin Central,Wisconsin Central Ltd,WC,regional,US,1987,,
+road:imrl,I&M Rail Link,,IMRL,regional,US,1996,2002,
+road:mrl,Montana Rail Link,,MRL,regional,US,1987,,
+road:wsor,Wisconsin & Southern,,WSOR,regional,US,1980,,
+road:iais,Iowa Interstate,Iowa Interstate Railroad,IAIS,regional,US,1984,,
+road:fec,Florida East Coast,Florida East Coast Railway,FEC,regional,US,1899,,
 road:pw,Providence & Worcester,P&W,PW,regional,US,,,
-road:vtr,Vermont Railway,,VTR,shortline,US,,,
+road:vtr,Vermont Railway,,VTR,shortline,US,1964,,
 road:bcol,BC Rail,British Columbia Railway,BCOL,regional,CA,,,
 road:ont,Ontario Northland,Ontario Northland Railway,ONT,regional,CA,,,
-road:ttx,TTX Company,Trailer Train|DTTX,TTX,private_owner,US,,,Car pooling company owned by the major railroads
+road:ttx,TTX Company,Trailer Train|DTTX,TTX,private_owner,US,1955,,Car pooling company owned by the major railroads
 road:gatx,GATX,General American Transportation,GATX,private_owner,US,,,
-road:utlx,Union Tank Car,Union Tank Car Company,UTLX,private_owner,US,,,
+road:utlx,Union Tank Car,Union Tank Car Company,UTLX,private_owner,US,1866,,
 road:acfx,ACF Industries,ACF,ACFX,private_owner,US,,,
 road:furx,First Union Rail,,FURX,private_owner,US,,,
 road:tilx,Trinity Industries Leasing,Trinity,TILX,private_owner,US,,,
 road:cefx,CIT Rail,CIT,CEFX,private_owner,US,,,
-road:prox,Procor,,PROX,private_owner,CA,,,
+road:prox,Procor,,PROX,private_owner,CA,1952,,
 road:rbox,Railbox,,RBOX,private_owner,US,,,
 road:pfe,Pacific Fruit Express,,PFE,private_owner,US,,,
 road:fgex,Fruit Growers Express,,FGEX,private_owner,US,,,
+road:wd-q4663959,Abbeville–Grimes Railway Company,Abbeville–Grimes,AG,shortline,US,,,Wikidata Q4663959
+road:wd-q319510,Aberdeen and Briar Patch Railway,Aberdeen and Briar Patch,ABPR,shortline,US,1983,,Wikidata Q319510
+road:wd-q319373,"Aberdeen, Carolina and Western Railway","Aberdeen, Carolina and Western",ACWR,shortline,US,,,Wikidata Q319373
+road:wd-q4671602,Acadiana Railway,Acadiana,AKDN,shortline,US,,,Wikidata Q4671602
+road:wd-q20880545,Adirondack Railway,Adirondack,ADIR,shortline,US,1976,,Wikidata Q20880545
+road:wd-q374687,Adrian and Blissfield Rail Road,Adrian and Blissfield,ABDF,shortline,US,1991,,Wikidata Q374687
+road:wd-q120985905,Agawa Canyon Railroad,Agawa Canyon,ACR,shortline,CA,,,Wikidata Q120985905
+road:wd-q25022077,Aiken Railway,Aiken,AIKR,shortline,US,,,Wikidata Q25022077
+road:wd-q4698731,Airlake Terminal Railway,Airlake Terminal,ALT,shortline,US,2002,,Wikidata Q4698731
+road:wd-q4701709,Akron and Barberton Belt Railroad,Akron and Barberton Belt,ABB,shortline,US,1901,,Wikidata Q4701709
+road:wd-q4701670,Akron Barberton Cluster Railway,Akron Barberton Cluster,AB,shortline,US,,,Wikidata Q4701670
+road:wd-q2829144,"Akron, Canton and Youngstown Railroad","Akron, Canton and Youngstown",ACY,shortline,US,1907,1982,Wikidata Q2829144
+road:wd-q4705169,Alabama & Tennessee River Railway,Alabama & Tennessee River,ATN,shortline,US,,,Wikidata Q4705169
+road:wd-q19864078,Alabama and Florida Railroad,,AFLR,shortline,US,1986,,Wikidata Q19864078
+road:wd-q4705363,Alabama and Florida Railway,,AF,shortline,US,1992,,Wikidata Q4705363
+road:wd-q2636301,Alabama and Gulf Coast Railway,Alabama and Gulf Coast,AGR,shortline,US,1997,,Wikidata Q2636301
+road:wd-q4705303,Alabama Railroad,Alabama,ALAB,shortline,US,1991,,Wikidata Q4705303
+road:wd-q4705322,Alabama Southern Railroad,Alabama Southern,ABS,shortline,US,2005,,Wikidata Q4705322
+road:wd-q2636292,Alabama Warrior Railway,Alabama Warrior,ABWR,shortline,US,2009,,Wikidata Q2636292
+road:wd-q2829453,"Alabama, Tennessee and Northern Railroad","Alabama, Tennessee and Northern",ATN,shortline,US,1906,,Wikidata Q2829453
+road:wd-q4705853,Alameda Belt Line,Alameda Belt,ABL,shortline,US,,,Wikidata Q4705853
+road:wd-q1235460,Alaska Railroad Corporation,Alaska Railroad,ARR,regional,US,1914,,Wikidata Q1235460
+road:wd-q4709405,Albany and Eastern Railroad,Albany and Eastern,AERC,shortline,US,,,Wikidata Q4709405
+road:wd-q4709367,Albany Port Railroad,Albany Port,APD,shortline,US,,,Wikidata Q4709367
+road:wd-q4719905,Alexander Railroad,Alexander,ARC,shortline,US,1946,,Wikidata Q4719905
+road:wd-q4724188,"Algiers, Winslow and Western Railway","Algiers, Winslow and Western",AWW,shortline,US,,,Wikidata Q4724188
+road:wd-q2835752,Algoma Central Railway,Algoma Central,AC,shortline,CA,1899,,Wikidata Q2835752
+road:wd-q4724298,Algoma Eastern Railway,Algoma Eastern,AER,shortline,CA,,,Wikidata Q4724298
+road:wd-q4726855,Aliquippa and Ohio River Railroad,Aliquippa and Ohio River,AOR,shortline,US,2002,,Wikidata Q4726855
+road:wd-q4731364,Allegheny and Eastern Railroad,Allegheny and Eastern,ALY,shortline,US,,,Wikidata Q4731364
+road:wd-q4731363,Allegheny and South Side Railway,Allegheny and South Side,AYSS,shortline,US,,,Wikidata Q4731363
+road:wd-q4731355,Allegheny Valley Railroad,Allegheny Valley,AVR,shortline,US,,,Wikidata Q4731355
+road:wd-q24259975,Allentown & Auburn Railroad,Allentown & Auburn,ALLN,shortline,US,,,Wikidata Q24259975
+road:wd-q4733686,Almanor Railroad,Almanor,AL,shortline,US,,,Wikidata Q4733686
+road:wd-q4736920,Alton and Southern Railway,Alton and Southern,ALS,shortline,US,,,Wikidata Q4736920
+road:wd-q2840491,Alton Railroad,Alton,A,shortline,US,1931,,Wikidata Q2840491
+road:wd-q4739069,Amador Central Railroad,Amador Central,AMC,shortline,US,1908,,Wikidata Q4739069
+road:wd-q218438,Amtrak California,,CDTX,private_owner,US,1976,,Wikidata Q218438
+road:wd-q16160090,AN Railway,,AN,shortline,US,2002,,Wikidata Q16160090
+road:wd-q4753524,Andalusia and Conecuh Railroad,Andalusia and Conecuh,ACRC,shortline,US,,,Wikidata Q4753524
+road:wd-q4762754,Angelina and Neches River Railroad,Angelina and Neches River,ANR,shortline,US,1900,,Wikidata Q4762754
+road:wd-q15141302,Ann Arbor Railroad (1988–),,AA,shortline,US,1988,,Wikidata Q15141302
+road:wd-q558087,Ann Arbor Railroad (1895–1976),,AA,shortline,US,1895,1976,Wikidata Q558087
+road:wd-q109532740,Ansco Investment Company,Ansco Investment,SKTX,private_owner,US,1987,,Wikidata Q109532740
+road:wd-q617027,Apache Railway,Apache,APA,shortline,US,1917,,Wikidata Q617027
+road:wd-q21193661,Apalachicola Northern Railroad,Apalachicola Northern,AN,shortline,US,,,Wikidata Q21193661
+road:wd-q4780904,Appanoose County Community Railroad,Appanoose County Community,APNC,shortline,US,,,Wikidata Q4780904
+road:wd-q4785090,Arcade and Attica Railroad,Arcade and Attica,ARA,shortline,US,1917,,Wikidata Q4785090
+road:wd-q4785260,Arcata and Mad River Railroad,Arcata and Mad River,AMR,shortline,US,,,Wikidata Q4785260
+road:wd-q4791474,Arizona and California Railroad,Arizona and California,ARZC,shortline,US,,,Wikidata Q4791474
+road:wd-q1095764,Arizona Central Railroad,Arizona Central,AZCR,shortline,US,1989,,Wikidata Q1095764
+road:wd-q4791309,Arizona Eastern Railway,Arizona Eastern,AZER,shortline,US,,,Wikidata Q4791309
+road:wd-q673123,Arkansas and Missouri Railroad,Arkansas and Missouri,AM,shortline,US,1986,,Wikidata Q673123
+road:wd-q4791823,Arkansas Midland Railroad,Arkansas Midland,AKMD,shortline,US,,,Wikidata Q4791823
+road:wd-q4791865,Arkansas Southern Railroad,Arkansas Southern,ARS,shortline,US,,,Wikidata Q4791865
+road:wd-q4791929,Arkansas–Oklahoma Railroad,Arkansas–Oklahoma,AOK,shortline,US,,,Wikidata Q4791929
+road:wd-q4791714,"Arkansas, Louisiana and Mississippi Railroad","Arkansas, Louisiana and Mississippi",ALM,shortline,US,1991,,Wikidata Q4791714
+road:wd-q725636,Ashland Railway,Ashland,ASRY,shortline,US,1986,,Wikidata Q725636
+road:wd-q4805334,"Ashley, Drew and Northern Railway","Ashley, Drew and Northern",ADN,shortline,US,,,Wikidata Q4805334
+road:wd-q28035291,"Ashtabula, Carson and Jefferson Railroad","Ashtabula, Carson and Jefferson",ACJR,shortline,US,,,Wikidata Q28035291
+road:wd-q298528,AT&L Railroad,AT&L,ATLT,shortline,US,1985,,Wikidata Q298528
+road:wd-q754643,Athabasca Northern Railway,Athabasca Northern,ANY,shortline,CA,,,Wikidata Q754643
+road:wd-q4813509,Athens Line,Athens,ABR,shortline,US,,,Wikidata Q4813509
+road:wd-q2869375,Atlanta and St. Andrews Bay Railroad,Atlanta and St. Andrews Bay,ASAB,shortline,US,1906,,Wikidata Q2869375
+road:wd-q2869379,Atlanta and West Point Rail Road,Atlanta and West Point,AWP,shortline,US,1857,1983,Wikidata Q2869379
+road:wd-q4816607,Atlantic and Gulf Railroad,Atlantic and Gulf,AGLF,shortline,US,,,Wikidata Q4816607
+road:wd-q4816617,Atlantic and Western Railway,Atlantic and Western,ATW,shortline,US,,,Wikidata Q4816617
+road:wd-q4821028,Augusta–Aiken Railway and Electric Corporation,Augusta–Aiken Railway and Electric,AARY,shortline,US,,,Wikidata Q4821028
+road:wd-q4822970,Austin Area Terminal Railroad,Austin Area Terminal,AUAR,shortline,US,2000,,Wikidata Q4822970
+road:wd-q4823331,Austin Western Railroad,Austin Western,AWRR,shortline,US,,,Wikidata Q4823331
+road:wd-q4825837,Autauga Northern Railroad,Autauga Northern,AUT,shortline,US,2011,,Wikidata Q4825837
+road:wd-q2872451,Auto-Train Corporation,Auto-Train,AUT,shortline,US,1971,,Wikidata Q2872451
+road:wd-q4833584,B&H Rail Corporation,B&H Rail,BH,shortline,US,,,Wikidata Q4833584
+road:wd-q17002082,Baja California Railroad,Baja California,BJRR,shortline,MX,2010,,Wikidata Q17002082
+road:wd-q4852955,Baltimore and Ohio Chicago Terminal Railroad,Baltimore and Ohio Chicago Terminal,BOCT,shortline,US,1910,,Wikidata Q4852955
+road:wd-q808907,Barrie Collingwood Railway,Barrie Collingwood,CCGX,private_owner,CA,1998,,Wikidata Q808907
+road:wd-q4868855,Batesville Southwestern Railroad,Batesville Southwestern,BSW,shortline,US,1910,,Wikidata Q4868855
+road:wd-q4869709,Batten Kill Railroad,Batten Kill,BKRR,shortline,US,,,Wikidata Q4869709
+road:wd-q4873610,Bauxite and Northern Railway,Bauxite and Northern,BXN,shortline,US,1906,,Wikidata Q4873610
+road:wd-q4873973,Bay Coast Railroad,Bay Coast,BCR,shortline,US,,,Wikidata Q4873973
+road:wd-q4873974,Bay Colony Railroad,Bay Colony,BCLR,shortline,US,,2023,Wikidata Q4873974
+road:wd-q2892173,Bay Line Railroad,Bay Line,BAYL,shortline,US,1994,,Wikidata Q2892173
+road:wd-q16974103,Bay of Quinte Railway,Bay of Quinte,BQ,shortline,CA,1897,1910,Wikidata Q16974103
+road:wd-q815424,Belfast and Moosehead Lake Railroad,Belfast and Moosehead Lake,BML,shortline,US,,,Wikidata Q815424
+road:wd-q816193,Belt Railway of Chicago,,BRC,shortline,US,1882,,Wikidata Q816193
+road:wd-q4884910,Belvidere and Delaware River Railway,Belvidere and Delaware River,BDRV,shortline,US,1995,,Wikidata Q4884910
+road:wd-q2899911,Bessemer and Lake Erie Railroad,Bessemer and Lake Erie,BLE,shortline,US,1900,,Wikidata Q2899911
+road:wd-q4835599,BHP Nevada Railroad,BHP Nevada,BHP,shortline,US,1996,,Wikidata Q4835599
+road:wd-q4902339,Bi-State Development Agency,,BSDA,shortline,US,,,Wikidata Q4902339
+road:wd-q4916832,Birmingham Southern Railroad,Birmingham Southern,BS,shortline,US,1899,,Wikidata Q4916832
+road:wd-q20539302,Birmingham Terminal Railway,Birmingham Terminal,BHRR,shortline,US,2012,,Wikidata Q20539302
+road:wd-q30634250,Bishop Central & Watkinsville Railroad,Bishop Central & Watkinsville,BCWR,shortline,US,2015,,Wikidata Q30634250
+road:wd-q4920959,Black Hills Central Railroad,Black Hills Central,BHCR,shortline,US,1890,,Wikidata Q4920959
+road:wd-q804207,Black Mesa and Lake Powell Railroad,Black Mesa and Lake Powell,BLKM,shortline,US,,,Wikidata Q804207
+road:wd-q4921676,Black River and Western Railroad,Black River and Western,BRW,shortline,US,1961,,Wikidata Q4921676
+road:wd-q4928199,Bloomer Shippers Connecting Railroad,Bloomer Shippers Connecting,BLOL,shortline,US,,,Wikidata Q4928199
+road:wd-q16980223,Blue Ridge Southern Railroad,Blue Ridge Southern,BLU,shortline,US,2014,,Wikidata Q16980223
+road:wd-q4943818,Boot Hill and Western Railway,Boot Hill and Western,BHW,shortline,US,,,Wikidata Q4943818
+road:wd-q4949954,Boundary Trail Railway,Boundary Trail,BTR,shortline,CA,,,Wikidata Q4949954
+road:wd-q898168,Brandon Railroad,Brandon,BRAN,shortline,US,,,Wikidata Q898168
+road:wd-q4957295,Brandywine Valley Railroad,Brandywine Valley,BVRY,shortline,US,,,Wikidata Q4957295
+road:wd-q4957328,Branford Steam Railroad,Branford Steam,BSRR,shortline,US,,,Wikidata Q4957328
+road:wd-q4974818,Brooklyn Eastern District Terminal,,BEDT,shortline,US,,,Wikidata Q4974818
+road:wd-q4983200,Buckingham Branch Railroad,Buckingham Branch,BB,shortline,US,,,Wikidata Q4983200
+road:wd-q4985911,Buffalo and Pittsburgh Railroad,Buffalo and Pittsburgh,BPRR,regional,US,,,Wikidata Q4985911
+road:wd-q16954378,Buffalo Southern Railroad,Buffalo Southern,BSOR,shortline,US,,,Wikidata Q16954378
+road:wd-q2927630,"Buffalo, Rochester and Pittsburgh Railway","Buffalo, Rochester and Pittsburgh",BRP,shortline,US,1887,1932,Wikidata Q2927630
+road:wd-q4999254,Burlington Junction Railway,Burlington Junction,BJRY,shortline,US,,,Wikidata Q4999254
+road:wd-q2928510,Burlington-Rock Island Railroad,Burlington-Rock Island,BRI,shortline,US,1930,,Wikidata Q2928510
+road:wd-q1018027,"Butte, Anaconda and Pacific Railway","Butte, Anaconda and Pacific",BAP,shortline,US,1892,,Wikidata Q1018027
+road:wd-q5005774,C&NC Railroad,C&NC,CNUR,shortline,US,,,Wikidata Q5005774
+road:wd-q5016318,Caddo Valley Railroad,Caddo Valley,CVYR,shortline,US,,,Wikidata Q5016318
+road:wd-q5016498,Cadillac and Lake City Railway,Cadillac and Lake City,CLK,shortline,US,,,Wikidata Q5016498
+road:wd-q17513577,Caldwell County Railroad,Caldwell County,CWCY,shortline,US,1994,,Wikidata Q17513577
+road:wd-q5020717,California Northern Railroad,California Northern,CFNR,shortline,US,1993,,Wikidata Q5020717
+road:wd-q5024998,Camas Prairie Railroad,Camas Prairie,CSP,shortline,US,,,Wikidata Q5024998
+road:wd-q1028205,Cambria and Indiana Railroad,Cambria and Indiana,CI,shortline,US,1911,,Wikidata Q1028205
+road:wd-q39046496,Camden & Southern Railroad,Camden & Southern,CSR,shortline,US,,,Wikidata Q39046496
+road:wd-q5026768,"Camino, Placerville and Lake Tahoe Railroad","Camino, Placerville and Lake Tahoe",CPLT,shortline,US,,,Wikidata Q5026768
+road:wd-q5027061,Camp Chase Industrial Railroad,Camp Chase Industrial,CAMY,shortline,US,1994,,Wikidata Q5027061
+road:wd-q17513867,Camp Lejeune Railroad,Camp Lejeune,CPLJ,shortline,US,1941,,Wikidata Q17513867
+road:wd-q5029682,Canadian American Railroad,Canadian American,CDAC,shortline,CA,,,Wikidata Q5029682
+road:wd-q5032294,Caney Fork and Western Railroad,Caney Fork and Western,CFWR,shortline,US,1983,,Wikidata Q5032294
+road:wd-q5033914,Canton Railroad,Canton,CTN,shortline,US,,,Wikidata Q5033914
+road:wd-q2937240,Cape Breton and Central Nova Scotia Railway,Cape Breton and Central Nova Scotia,CBNS,shortline,CA,,,Wikidata Q2937240
+road:wd-q5034935,Cape May Seashore Lines,Cape May Seashore,CMSL,shortline,US,,,Wikidata Q5034935
+road:wd-q5043067,Carlton Trail Railway,Carlton Trail,CTRW,shortline,CA,1997,,Wikidata Q5043067
+road:wd-q5044795,Carolina Coastal Railway,Carolina Coastal,CLNA,shortline,US,,,Wikidata Q5044795
+road:wd-q5044873,Carolina Piedmont Railroad,Carolina Piedmont,CPDR,shortline,US,1997,,Wikidata Q5044873
+road:wd-q5046473,Carrizo Gorge Railway,Carrizo Gorge,CZRY,shortline,MX,,,Wikidata Q5046473
+road:wd-q2962334,Cartier Railway,Cartier,AMMC,shortline,CA,,,Wikidata Q2962334
+road:wd-q5048181,Cascade and Columbia River Railroad,Cascade and Columbia River,CSCD,shortline,US,,,Wikidata Q5048181
+road:wd-q134432928,CaterParrott Railnet,,CPR,shortline,US,2005,,Wikidata Q134432928
+road:wd-q5056855,Cedar Rapids and Iowa City Railway,Cedar Rapids and Iowa City,CIC,shortline,US,,,Wikidata Q5056855
+road:wd-q5056881,Cedar River Railroad,Cedar River,CEDR,shortline,US,,,Wikidata Q5056881
+road:wd-q1053348,Cemex,,CEMX,private_owner,MX,1906,,Wikidata Q1053348
+road:wd-q5060500,Central California Traction Company,Central California Traction,CCT,shortline,US,,,Wikidata Q5060500
+road:wd-q5061246,Central Indiana and Western Railroad,Central Indiana and Western,CEIW,shortline,US,,,Wikidata Q5061246
+road:wd-q5061306,Central Kansas Railway,Central Kansas,CKRY,shortline,US,,2001,Wikidata Q5061306
+road:wd-q16956409,Central Maine & Quebec Railway,Central Maine & Quebec,CMQ,shortline,CA,2014,2020,Wikidata Q16956409
+road:wd-q64619920,Central Michigan Railroad,Central Michigan,CMGN,shortline,US,,,Wikidata Q64619920
+road:wd-q5061502,Central New England Railroad,,CNZR,shortline,US,1995,,Wikidata Q5061502
+road:wd-q2944412,Central New England Railway,,CNE,shortline,US,1899,,Wikidata Q2944412
+road:wd-q5061511,Central New York Railroad,Central New York,CNYK,shortline,US,1972,,Wikidata Q5061511
+road:wd-q2944435,Central of Georgia Railway,Central of Georgia,CG,shortline,US,1895,,Wikidata Q2944435
+road:wd-q5062131,Central of Tennessee Railway and Navigation Company,Central of Tennessee Railway and Navigation,CTRN,shortline,US,1992,,Wikidata Q5062131
+road:wd-q16956422,Central Ontario Railway,Central Ontario,COR,shortline,CA,,,Wikidata Q16956422
+road:wd-q5061563,Central Oregon and Pacific Railroad,Central Oregon and Pacific,CORP,shortline,US,,,Wikidata Q5061563
+road:wd-q5061735,Central Railroad of Indiana,,CIND,shortline,US,,,Wikidata Q5061735
+road:wd-q5061738,Central Railroad of Indianapolis,,CERA,shortline,US,,,Wikidata Q5061738
+road:wd-q2944423,Central Railroad of Pennsylvania,,CRP,shortline,US,1944,,Wikidata Q2944423
+road:wd-q2962332,Charlevoix Railway,Charlevoix,CFC,shortline,CA,,,Wikidata Q2962332
+road:wd-q5086144,Charlotte Southern Railroad,Charlotte Southern,CHS,shortline,US,1999,,Wikidata Q5086144
+road:wd-q5087850,Chattahoochee and Gulf Railroad,Chattahoochee and Gulf,CHAT,shortline,US,,,Wikidata Q5087850
+road:wd-q5087838,Chattahoochee Industrial Railroad,Chattahoochee Industrial,CIRR,shortline,US,,,Wikidata Q5087838
+road:wd-q5087848,Chattahoochee Valley Railway,Chattahoochee Valley,CHV,shortline,US,,,Wikidata Q5087848
+road:wd-q5087963,Chattooga and Chickamauga Railway,Chattooga and Chickamauga,CCKY,shortline,US,,,Wikidata Q5087963
+road:wd-q2962329,Chemin de fer Arnaud,,CFAQ,shortline,CA,1965,,Wikidata Q2962329
+road:wd-q2962327,Chemin de fer Baie des Chaleurs,,CBC,shortline,CA,1996,2007,Wikidata Q2962327
+road:wd-q2962378,Chemin de fer de l'Outaouais,,CCFO,shortline,CA,,,Wikidata Q2962378
+road:wd-q2962380,Chemin de fer de la Matapédia et du Golfe,,CFMG,shortline,CA,,,Wikidata Q2962380
+road:wd-q2962382,Chemin de fer de la Rivière Romaine,,CFRR,shortline,CA,,,Wikidata Q2962382
+road:wd-q5092884,Chesapeake and Albemarle Railroad,Chesapeake and Albemarle,CA,shortline,US,,,Wikidata Q5092884
+road:wd-q5092886,Chesapeake and Indiana Railroad,Chesapeake and Indiana,CKIN,shortline,US,,,Wikidata Q5092886
+road:wd-q2963335,Chicago and Illinois Midland Railway,Chicago and Illinois Midland,CIM,shortline,US,1888,,Wikidata Q2963335
+road:wd-q5095879,Chicago and Western Indiana Railroad,Chicago and Western Indiana,CWI,shortline,US,,,Wikidata Q5095879
+road:wd-q5095532,Chicago Central and Pacific Railroad,Chicago Central and Pacific,CC,shortline,US,1985,,Wikidata Q5095532
+road:wd-q5095720,Chicago North Shore and Milwaukee Railroad,Chicago North Shore and Milwaukee,CNSM,shortline,US,,,Wikidata Q5095720
+road:wd-q2120159,Chicago South Shore and South Bend,,CSS,shortline,US,1925,,Wikidata Q2120159
+road:wd-q5095806,Chicago Terminal Railroad,Chicago Terminal,CTM,shortline,US,,,Wikidata Q5095806
+road:wd-q5095827,Chicago Union Station Company,Chicago Union Station,CUST,shortline,US,,,Wikidata Q5095827
+road:wd-q5095399,"Chicago, Attica and Southern Railroad","Chicago, Attica and Southern",CAS,shortline,US,,,Wikidata Q5095399
+road:wd-q5095411,"Chicago, Fort Wayne and Eastern Railroad","Chicago, Fort Wayne and Eastern",CFE,shortline,US,2004,,Wikidata Q5095411
+road:wd-q5095441,"Chicago, Missouri and Western Railway","Chicago, Missouri and Western",CMNW,shortline,US,1987,,Wikidata Q5095441
+road:wd-q2963280,"Chicago, St. Paul, Minneapolis and Omaha Railway","Chicago, St. Paul, Minneapolis and Omaha",CMO,shortline,US,1880,,Wikidata Q2963280
+road:wd-q99853206,Cicero Central Railroad,Cicero Central,CERR,shortline,US,,,Wikidata Q99853206
+road:wd-q303093,"Cincinnati, Indianapolis and Western Railroad","Cincinnati, Indianapolis and Western",CIWN,shortline,US,1915,,Wikidata Q303093
+road:wd-q2972706,"Cincinnati, New Orleans and Texas Pacific Railway","Cincinnati, New Orleans and Texas Pacific",CNTP,shortline,US,1881,,Wikidata Q2972706
+road:wd-q1094165,City of Prineville Railway,City of Prineville,COP,shortline,US,,,Wikidata Q1094165
+road:wd-q5135132,Cloquet Terminal Railroad,Cloquet Terminal,CTRR,shortline,US,,,Wikidata Q5135132
+road:wd-q5140974,Coffeen and Western Railroad,Coffeen and Western,CAEG,shortline,US,,,Wikidata Q5140974
+road:wd-q2984384,Colorado and Wyoming Railway,Colorado and Wyoming,CW,shortline,US,1899,,Wikidata Q2984384
+road:wd-q5148841,Colorado Midland Railway,Colorado Midland,CM,shortline,US,1883,,Wikidata Q5148841
+road:wd-q5149920,Columbia and Cowlitz Railway,Columbia and Cowlitz,CLC,shortline,US,,,Wikidata Q5149920
+road:wd-q5149925,Columbia and Silver Creek Railroad,Columbia and Silver Creek,CLSL,shortline,US,,,Wikidata Q5149925
+road:wd-q54933095,Columbia Terminal Railroad,Columbia Terminal,CT,shortline,US,1987,,Wikidata Q54933095
+road:wd-q24260866,Columbus and Chattahoochee Railroad,Columbus and Chattahoochee,CHH,shortline,US,,,Wikidata Q24260866
+road:wd-q102358811,Columbus and Greenville Railway,Columbus and Greenville,CAGY,shortline,US,1974,,Wikidata Q102358811
+road:wd-q5150167,Columbus and Ohio River Railroad,Columbus and Ohio River,CUOH,shortline,US,,,Wikidata Q5150167
+road:wd-q5153836,Commonwealth Railway,Commonwealth,CWRY,shortline,US,,,Wikidata Q5153836
+road:wd-q1124074,Concord and Claremont Railroad,Concord and Claremont,CCRR,shortline,US,,,Wikidata Q1124074
+road:wd-q5159476,Conecuh Valley Railroad,Conecuh Valley,COEH,shortline,US,,,Wikidata Q5159476
+road:wd-q17986634,Connecticut Central Railroad,Connecticut Central,CCCL,shortline,US,,,Wikidata Q17986634
+road:wd-q17510952,Connecticut Railway and Lighting Company,Connecticut Railway and Lighting,CRL,shortline,US,,,Wikidata Q17510952
+road:wd-q5161611,Connecticut Southern Railroad,Connecticut Southern,CSOR,shortline,US,,,Wikidata Q5161611
+road:wd-q5162679,Conrail Shared Assets Operations,,CRCX,private_owner,US,1999,,Wikidata Q5162679
+road:wd-q5167958,Cooperstown and Charlotte Valley Railroad,Cooperstown and Charlotte Valley,CACV,shortline,US,,,Wikidata Q5167958
+road:wd-q5167964,Coopersville and Marne Railway,Coopersville and Marne,CPMY,shortline,US,1993,,Wikidata Q5167964
+road:wd-q5168689,Copper Basin Railway,Copper Basin,CBRY,shortline,US,1986,,Wikidata Q5168689
+road:wd-q5170671,Corinth and Counce Railroad,Corinth and Counce,CCR,shortline,US,1958,,Wikidata Q5170671
+road:wd-q5172665,Corpus Christi Terminal Railroad,Corpus Christi Terminal,CCPN,shortline,US,,,Wikidata Q5172665
+road:wd-q1138373,Crab Orchard and Egyptian Railroad,Crab Orchard and Egyptian,COER,shortline,US,1971,,Wikidata Q1138373
+road:wd-q5183761,Credit Valley Railway,Credit Valley,CVR,shortline,CA,,,Wikidata Q5183761
+road:wd-q105960269,CTrail,,CNDX,regional,US,,,Wikidata Q105960269
+road:wd-q3007517,Cumberland Valley Railroad,Cumberland Valley,CVRR,shortline,US,1831,,Wikidata Q3007517
+road:wd-q30694538,D&I Railroad,,DAIR,shortline,US,,,Wikidata Q30694538
+road:wd-q5210034,Dakota Northern Railroad,Dakota Northern,DN,shortline,US,,,Wikidata Q5210034
+road:wd-q20711219,Dakota Rail,,DAKR,shortline,US,,,Wikidata Q20711219
+road:wd-q5210047,Dakota Southern Railway,Dakota Southern,DSRC,shortline,US,,,Wikidata Q5210047
+road:wd-q1157750,"Dakota, Missouri Valley and Western Railroad","Dakota, Missouri Valley and Western",DMVW,shortline,US,,,Wikidata Q1157750
+road:wd-q5211215,"Dallas, Garland and Northeastern Railroad","Dallas, Garland and Northeastern",DGNO,shortline,US,,,Wikidata Q5211215
+road:wd-q5222417,Dardanelle and Russellville Railroad,Dardanelle and Russellville,DR,shortline,US,1900,,Wikidata Q5222417
+road:wd-q5244698,De Queen and Eastern Railroad,De Queen and Eastern,DQE,shortline,US,1900,,Wikidata Q5244698
+road:wd-q120554294,Deacero,,DEAX,private_owner,MX,,,Wikidata Q120554294
+road:wd-q5245743,Deadwood Central Railroad,Deadwood Central,DCRX,private_owner,US,1888,,Wikidata Q5245743
+road:wd-q5247237,Death Valley Railroad,Death Valley,DVRR,shortline,US,,,Wikidata Q5247237
+road:wd-q60743288,Decatur & Eastern Illinois Railroad,Decatur & Eastern Illinois,DREI,shortline,US,,,Wikidata Q60743288
+road:wd-q1181734,Decatur Junction Railway,Decatur Junction,DT,shortline,US,,,Wikidata Q1181734
+road:wd-q5253250,Delaware Coast Line Railroad,Delaware Coast Line,DCLR,shortline,US,,,Wikidata Q5253250
+road:wd-q16955644,Delaware Valley Railway,Delaware Valley,DV,shortline,US,1994,,Wikidata Q16955644
+road:wd-q5253466,Delaware–Lackawanna Railroad,Delaware–Lackawanna,DL,shortline,US,,,Wikidata Q5253466
+road:wd-q29469218,Delmarva Central Railroad,Delmarva Central,DCR,shortline,US,,,Wikidata Q29469218
+road:wd-q5254498,Delray Connecting Railroad,Delray Connecting,DC,shortline,US,1904,,Wikidata Q5254498
+road:wd-q1184940,Delta Valley and Southern Railway,Delta Valley and Southern,DVS,shortline,US,,,Wikidata Q1184940
+road:wd-q3024782,Detroit and Mackinac Railway,Detroit and Mackinac,DM,shortline,US,1894,1992,Wikidata Q3024782
+road:wd-q3024784,Detroit and Toledo Shore Line Railroad,Detroit and Toledo Shore Line,DTS,shortline,US,1899,,Wikidata Q3024784
+road:wd-q5265888,Detroit Connecting Railroad,Detroit Connecting,DCON,shortline,US,1998,,Wikidata Q5265888
+road:wd-q5266616,Devco Railway,Devco,DVR,shortline,CA,,,Wikidata Q5266616
+road:wd-q5291031,Dominion Atlantic Railway,Dominion Atlantic,DA,shortline,CA,1894,1994,Wikidata Q5291031
+road:wd-q85757540,Dover and Delaware River Railroad,Dover and Delaware River,DD,shortline,US,,,Wikidata Q85757540
+road:wd-q30643582,Dover and Rockaway River Railroad,Dover and Rockaway River,DRRV,shortline,US,,,Wikidata Q30643582
+road:wd-q855639,Dow Chemical Company,Dow Chemical,DOWX,private_owner,US,1897,2017,Wikidata Q855639
+road:wd-q1263151,Dubois County Railroad,Dubois County,DCRR,shortline,US,,,Wikidata Q1263151
+road:wd-q3041133,"Duluth, South Shore and Atlantic Railway","Duluth, South Shore and Atlantic",DSA,shortline,US,1886,1960,Wikidata Q3041133
+road:wd-q3041134,"Duluth, Winnipeg and Pacific Railway","Duluth, Winnipeg and Pacific",DWP,shortline,US,1909,2011,Wikidata Q3041134
+road:wd-q5316317,Durbin and Greenbrier Valley Railroad,Durbin and Greenbrier Valley,DGVR,shortline,US,,,Wikidata Q5316317
+road:wd-q5327987,East Camden and Highland Railroad,East Camden and Highland,EACH,shortline,US,,,Wikidata Q5327987
+road:wd-q5329124,East Penn Railroad,East Penn,ESPN,shortline,US,2007,,Wikidata Q5329124
+road:wd-q5329505,East Tennessee Railway,East Tennessee,ETRY,shortline,US,,,Wikidata Q5329505
+road:wd-q5329969,Eastern Alabama Railway,Eastern Alabama,EARY,shortline,US,,,Wikidata Q5329969
+road:wd-q5330018,Eastern Berks Gateway Railroad,Eastern Berks Gateway,EBGR,shortline,US,2010,,Wikidata Q5330018
+road:wd-q5330204,Eastern Idaho Railroad,Eastern Idaho,EIRR,shortline,US,,,Wikidata Q5330204
+road:wd-q5330248,Eastern Kentucky Railway,Eastern Kentucky,EK,shortline,US,,,Wikidata Q5330248
+road:wd-q5330271,Eastern Maine Railway,Eastern Maine,EMRY,shortline,US,,,Wikidata Q5330271
+road:wd-q5330453,Eastern Shore Railroad,Eastern Shore,ESHR,shortline,US,,,Wikidata Q5330453
+road:wd-q5351204,El Dorado and Wesson Railway,El Dorado and Wesson,EDW,shortline,US,,,Wikidata Q5351204
+road:wd-q3050850,"Elgin, Joliet and Eastern Railway","Elgin, Joliet and Eastern",EJE,shortline,US,1889,2013,Wikidata Q3050850
+road:wd-q5364248,Elkhart and Western Railroad,Elkhart and Western,EWR,shortline,US,2001,,Wikidata Q5364248
+road:wd-q48772914,Ellis and Eastern Company,Ellis and Eastern,EE,shortline,US,,,Wikidata Q48772914
+road:wd-q5388356,Erie Western Railway,Erie Western,ERES,shortline,US,1977,1979,Wikidata Q5388356
+road:wd-q5416048,Evansville Western Railway,Evansville Western,EVWR,shortline,US,,,Wikidata Q5416048
+road:wd-q5417051,Everett Railroad,Everett,EV,shortline,US,1954,,Wikidata Q5417051
+road:wd-q5432494,Falls Road Railroad,Falls Road,FRR,shortline,US,,,Wikidata Q5432494
+road:wd-q5435941,Farmrail Corporation,Farmrail,FMRC,shortline,US,1981,,Wikidata Q5435941
+road:wd-q5445414,Ferrocarril del Istmo de Tehuantepec,,FIT,shortline,MX,,,Wikidata Q5445414
+road:wd-q5445418,Ferrocarril del Pacífico,,FCP,shortline,MX,1950,,Wikidata Q5445418
+road:wd-q5445416,Ferrocarril Sonora–Baja California,,SBC,shortline,MX,1948,,Wikidata Q5445416
+road:wd-q5401771,Ferrocarriles Chiapas-Mayab,,FCCM,shortline,MX,1999,,Wikidata Q5401771
+road:wd-q3069734,Ferrocarriles Nacionales de México,NDEM|NDMZ,NDM,shortline,MX,1908,,Wikidata Q3069734
+road:wd-q1407993,Ferrosur,,FSRR,shortline,MX,1998,,Wikidata Q1407993
+road:wd-q3069739,Ferrovalle,,FTVM,shortline,MX,1998,,Wikidata Q3069739
+road:wd-q5447371,Fife Lake Railway,Fife Lake,FLR,shortline,CA,,,Wikidata Q5447371
+road:wd-q5450207,Finger Lakes Railway,Finger Lakes,FGLK,shortline,US,1994,,Wikidata Q5450207
+road:wd-q5452750,First Coast Railroad,First Coast,FCRD,shortline,US,2005,,Wikidata Q5452750
+road:wd-q5457972,Flats Industrial Railroad,Flats Industrial,FIR,shortline,US,,,Wikidata Q5457972
+road:wd-q5461257,Florida Central Railroad,Florida Central,FCEN,shortline,US,1986,,Wikidata Q5461257
+road:wd-q65049406,Florida Gulf & Atlantic Railroad,Florida Gulf & Atlantic,FGA,shortline,US,2019,,Wikidata Q65049406
+road:wd-q5461513,Florida Midland Railroad,Florida Midland,FMID,shortline,US,,,Wikidata Q5461513
+road:wd-q5461533,Florida Northern Railroad,Florida Northern,FNOR,shortline,US,,,Wikidata Q5461533
+road:wd-q5461695,Florida West Coast Railroad,Florida West Coast,FWCR,shortline,US,,,Wikidata Q5461695
+road:wd-q3075337,"Fonda, Johnstown and Gloversville Railroad","Fonda, Johnstown and Gloversville",FJG,shortline,US,1867,,Wikidata Q3075337
+road:wd-q5468123,Fordyce and Princeton Railroad,Fordyce and Princeton,FP,shortline,US,1890,,Wikidata Q5468123
+road:wd-q3078081,Fort Smith and Western Railway,Fort Smith and Western,FSW,shortline,US,1899,,Wikidata Q3078081
+road:wd-q5472052,Fort Smith Railroad,Fort Smith,FSR,shortline,US,,,Wikidata Q5472052
+road:wd-q3078106,Fort Worth and Denver Railway,Fort Worth and Denver,FWD,shortline,US,1951,1982,Wikidata Q3078106
+road:wd-q5472414,Fort Worth and Western Railroad,Fort Worth and Western,FWWR,shortline,US,1988,,Wikidata Q5472414
+road:wd-q28230842,Forty Mile Rail,,FMRX,private_owner,US,,,Wikidata Q28230842
+road:wd-q5476916,Fox River Valley Railroad,Fox River Valley,FRVR,shortline,US,1988,,Wikidata Q5476916
+road:wd-q5505779,FrontRunner,,UTAX,regional,US,,,Wikidata Q5505779
+road:wd-q1473816,Fulton County Railroad,,FC,shortline,US,,,Wikidata Q1473816
+road:wd-q205856,Fulton County Railway,,FCR,shortline,US,,,Wikidata Q205856
+road:wd-q5519428,Galveston Railroad,Galveston,GVSR,shortline,US,,,Wikidata Q5519428
+road:wd-q2386082,"Galveston, Harrisburg and San Antonio Railroad","Galveston, Harrisburg and San Antonio",GHSA,shortline,US,1870,,Wikidata Q2386082
+road:wd-q5522213,Garden City Northern Railway,Garden City Northern,GCN,shortline,US,1989,,Wikidata Q5522213
+road:wd-q5522224,Garden City Western Railway,Garden City Western,GCW,shortline,US,,,Wikidata Q5522224
+road:wd-q5527233,Gateway Eastern Railway,Gateway Eastern,GWWE,shortline,US,1994,,Wikidata Q5527233
+road:wd-q5527306,Gateway Western Railway,Gateway Western,GWWR,shortline,US,1990,,Wikidata Q5527306
+road:wd-q5532756,Genesee and Wyoming Railroad,Genesee and Wyoming,GNWR,shortline,US,1899,,Wikidata Q5532756
+road:wd-q5546784,Georges Creek Railway,Georges Creek,GCK,shortline,US,2007,,Wikidata Q5546784
+road:wd-q5547038,Georgetown Railroad,Georgetown,GRR,shortline,US,,,Wikidata Q5547038
+road:wd-q5547866,Georgia and Alabama Railroad,Georgia and Alabama,GAAB,shortline,US,1989,,Wikidata Q5547866
+road:wd-q5547874,Georgia and Florida Railway,Georgia and Florida,GFRR,shortline,US,,,Wikidata Q5547874
+road:wd-q5547409,Georgia Central Railway,Georgia Central,GC,shortline,US,,,Wikidata Q5547409
+road:wd-q5547509,Georgia Great Southern Railroad,Georgia Great Southern,GGS,shortline,US,1990,,Wikidata Q5547509
+road:wd-q5547594,Georgia Midland Railroad,Georgia Midland,GMR,shortline,US,,,Wikidata Q5547594
+road:wd-q5547631,Georgia Northeastern Railroad,Georgia Northeastern,GNRR,shortline,US,,,Wikidata Q5547631
+road:wd-q3103772,Georgia Railroad and Banking Company,Georgia Railroad and Banking,GA,shortline,US,1835,,Wikidata Q3103772
+road:wd-q3103777,Georgia Southern and Florida Railway,Georgia Southern and Florida,GSF,shortline,US,1895,,Wikidata Q3103777
+road:wd-q5547734,Georgia Southwestern Railroad,Georgia Southwestern,GSWR,shortline,US,,,Wikidata Q5547734
+road:wd-q5547860,Georgia Woodlands Railroad,Georgia Woodlands,GWRC,shortline,US,,,Wikidata Q5547860
+road:wd-q22032089,Gettysburg and Northern Railroad,Gettysburg and Northern,GET,shortline,US,2001,,Wikidata Q22032089
+road:wd-q5571975,Gloster Southern Railroad,Gloster Southern,GLSR,shortline,US,,,Wikidata Q5571975
+road:wd-q1357727,GO Transit,,GOT,shortline,CA,1967,,Wikidata Q1357727
+road:wd-q5576334,Goderich–Exeter Railway,Goderich–Exeter,GEXR,shortline,CA,,,Wikidata Q5576334
+road:wd-q5579919,Golden Triangle Railroad,Golden Triangle,GTRA,shortline,US,,,Wikidata Q5579919
+road:wd-q30694563,Graham County Railroad,Graham County,GCRR,shortline,US,,,Wikidata Q30694563
+road:wd-q1542539,Grand Canyon Railway,Grand Canyon,GCRX,private_owner,US,1901,,Wikidata Q1542539
+road:wd-q5594525,Grand Elk Railroad,Grand Elk,GDLK,shortline,US,2009,,Wikidata Q5594525
+road:wd-q5594573,Grand Forks Railway,Grand Forks,GFR,shortline,CA,1992,,Wikidata Q5594573
+road:wd-q5595005,Grand Rapids Eastern Railroad,Grand Rapids Eastern,GR,shortline,US,1993,,Wikidata Q5595005
+road:wd-q5595054,Grand River Railway,Grand River,GRNR,shortline,CA,,,Wikidata Q5595054
+road:wd-q519576,Grand Trunk Pacific Railway,Grand Trunk Pacific,GTP,shortline,CA,,1919,Wikidata Q519576
+road:wd-q2645718,Grand Trunk Railway,Grand Trunk,GT,shortline,CA,1852,1923,Wikidata Q2645718
+road:wd-q5599427,Great Lakes Central Railroad,Great Lakes Central,GLC,shortline,US,1977,,Wikidata Q5599427
+road:wd-q5599881,Great River Railroad,Great River,GTR,shortline,US,1981,,Wikidata Q5599881
+road:wd-q5599916,Great Sandhills Railway,Great Sandhills,GSR,shortline,CA,,,Wikidata Q5599916
+road:wd-q5599977,Great Smoky Mountains Railroad,Great Smoky Mountains,GSM,shortline,US,,,Wikidata Q5599977
+road:wd-q5600150,Great Walton Railroad,Great Walton,GRWR,shortline,US,1987,,Wikidata Q5600150
+road:wd-q5600207,Great Western Railway,Great Western,GWRS,shortline,CA,,,Wikidata Q5600207
+road:wd-q5600213,Great Western Railway of Colorado,,GWR,shortline,US,1902,,Wikidata Q5600213
+road:wd-q3116077,Green Bay and Western Railroad,Green Bay and Western,GBW,shortline,US,1896,,Wikidata Q3116077
+road:wd-q1544615,Green Mountain Railroad,Green Mountain,GMRC,shortline,US,1964,,Wikidata Q1544615
+road:wd-q5604754,Greenville and Northern Railway,Greenville and Northern,GRN,shortline,US,,,Wikidata Q5604754
+road:wd-q16975299,Greenville and Western Railway,Greenville and Western,GRLW,shortline,US,,,Wikidata Q16975299
+road:wd-q16975308,Grenada Railway,Grenada,GRYR,shortline,US,,,Wikidata Q16975308
+road:wd-q5617555,Gulf and Mississippi Railroad,Gulf and Mississippi,GMSR,shortline,US,1985,,Wikidata Q5617555
+road:wd-q955093,Gulf and Ship Island Railroad,Gulf and Ship Island,GSI,shortline,US,1887,,Wikidata Q955093
+road:wd-q5617368,"Gulf, Colorado and San Saba Railway","Gulf, Colorado and San Saba",GCSR,shortline,US,1993,,Wikidata Q5617368
+road:wd-q3120737,"Gulf, Mobile and Northern Railroad","Gulf, Mobile and Northern",GMN,shortline,US,1915,,Wikidata Q3120737
+road:wd-q5636317,H and S Railroad,H and S,HS,shortline,US,,,Wikidata Q5636317
+road:wd-q5674578,Hartford and Slocomb Railroad,Hartford and Slocomb,HS,shortline,US,,,Wikidata Q5674578
+road:wd-q1587705,Hartwell Railroad,Hartwell,HRT,shortline,US,,,Wikidata Q1587705
+road:wd-q5692273,Heart of Georgia Railroad,Heart of Georgia,HOG,shortline,US,,,Wikidata Q5692273
+road:wd-q19876314,Heart of Texas Railroad,Heart of Texas,CTXR,shortline,US,,,Wikidata Q19876314
+road:wd-q5746731,Hetch Hetchy Railroad,Hetch Hetchy,HHRR,shortline,US,1917,1949,Wikidata Q5746731
+road:wd-q5756166,"High Point, Thomasville and Denton Railroad","High Point, Thomasville and Denton",HPTD,shortline,US,,,Wikidata Q5756166
+road:wd-q134441552,Hilton & Albany Railroad,Hilton & Albany,HAL,shortline,US,2011,,Wikidata Q134441552
+road:wd-q5875125,Hobo Railroad,Hobo,PLL,shortline,US,,,Wikidata Q5875125
+road:wd-q5875162,Hoboken Shore Railroad,Hoboken Shore,HBS,shortline,US,,,Wikidata Q5875162
+road:wd-q3139017,Hocking Valley Railway,Hocking Valley,HV,shortline,US,1899,,Wikidata Q3139017
+road:wd-q5881627,Hollis and Eastern Railroad,Hollis and Eastern,HE,shortline,US,,,Wikidata Q5881627
+road:wd-q16980383,Hoosier Heritage Port Authority,,HHPA,shortline,US,1995,,Wikidata Q16980383
+road:wd-q16980388,Hoosier Southern Railroad,Hoosier Southern,HOS,shortline,US,,,Wikidata Q16980388
+road:wd-q2048166,Housatonic Railroad,Housatonic,HRRC,shortline,US,1836,,Wikidata Q2048166
+road:wd-q117997255,Houston Belt & Terminal Railway Company,Houston Belt & Terminal,HBT,shortline,US,,,Wikidata Q117997255
+road:wd-q5928128,Huckleberry Railroad,Huckleberry,HRR,shortline,US,,,Wikidata Q5928128
+road:wd-q1362870,Hudson Bay Railway,Hudson Bay,HBRY,shortline,CA,,,Wikidata Q1362870
+road:wd-q16980495,Huntsville and Madison County Railroad Authority,,HMCR,shortline,US,1984,,Wikidata Q16980495
+road:wd-q5946974,Huron and Eastern Railway,Huron and Eastern,HESR,shortline,US,1986,,Wikidata Q5946974
+road:wd-q3787685,Huron Central Railway,Huron Central,HCRY,shortline,CA,1997,,Wikidata Q3787685
+road:wd-q2232642,Illinois Terminal Railroad,Illinois Terminal,ITC,shortline,US,1937,,Wikidata Q2232642
+road:wd-q6020160,Indian Creek Railroad,Indian Creek,ICRK,shortline,US,1980,,Wikidata Q6020160
+road:wd-q6023720,Indiana and Ohio Railway,Indiana and Ohio,IORY,shortline,US,,,Wikidata Q6023720
+road:wd-q16848252,Indiana Eastern Railroad,Indiana Eastern,IERR,shortline,US,2005,,Wikidata Q16848252
+road:wd-q6023220,Indiana Harbor Belt Railroad,Indiana Harbor Belt,IHB,shortline,US,,,Wikidata Q6023220
+road:wd-q6023341,Indiana Northeastern Railroad,Indiana Northeastern,IN,shortline,US,,,Wikidata Q6023341
+road:wd-q6023368,Indiana Rail Road,Indiana,INRD,shortline,US,1986,,Wikidata Q6023368
+road:wd-q6023407,Indiana Southern Railroad,Indiana Southern,ISRR,shortline,US,,,Wikidata Q6023407
+road:wd-q6023412,Indiana Southwestern Railway,Indiana Southwestern,ISW,shortline,US,,,Wikidata Q6023412
+road:wd-q6023942,Indianapolis Union Railway,Indianapolis Union,IU,shortline,US,,,Wikidata Q6023942
+road:wd-q839246,Intercolonial Railway,Intercolonial,ICR,shortline,CA,1872,1918,Wikidata Q839246
+road:wd-q6052640,International Rail Road Systems,,IRRS,shortline,CA,,,Wikidata Q6052640
+road:wd-q6052642,International Railway,International,IRC,shortline,US,,,Wikidata Q6052642
+road:wd-q6064568,Iowa River Railroad,Iowa River,IARR,shortline,US,2006,,Wikidata Q6064568
+road:wd-q586941,Iowa Traction Railroad,Iowa Traction,IATR,shortline,US,,,Wikidata Q586941
+road:wd-q11864993,"Iowa, Chicago and Eastern Railroad","Iowa, Chicago and Eastern",ICE,shortline,US,,2008,Wikidata Q11864993
+road:wd-q65117393,Jackson and Lansing Railroad,Jackson and Lansing,JAIL,shortline,US,,,Wikidata Q65117393
+road:wd-q7680121,Jacksonville Port Terminal Railroad,Jacksonville Port Terminal,JXPT,shortline,US,,,Wikidata Q7680121
+road:wd-q16980819,"Johnsonburg, Kane, Warren and Irvine Railroad","Johnsonburg, Kane, Warren and Irvine",JKWI,shortline,US,1982,1985,Wikidata Q16980819
+road:wd-q6276212,Joppa and Eastern Railroad,Joppa and Eastern,JE,shortline,US,,,Wikidata Q6276212
+road:wd-q6313045,Juniata Valley Railroad,Juniata Valley,JVRR,shortline,US,1996,,Wikidata Q6313045
+road:wd-q16988620,Kamloops Heritage Railway,Kamloops Heritage,KHRX,private_owner,CA,2002,,Wikidata Q16988620
+road:wd-q27048804,Kanawha River Railroad,Kanawha River,KNWA,shortline,US,,,Wikidata Q27048804
+road:wd-q12060955,"Kankakee, Beaverville and Southern Railroad","Kankakee, Beaverville and Southern",KBSR,shortline,US,,,Wikidata Q12060955
+road:wd-q4357795,Kansas and Oklahoma Railroad,Kansas and Oklahoma,KO,shortline,US,,,Wikidata Q4357795
+road:wd-q1361484,Kansas City Southern de México,,KCSM,shortline,MX,1997,,Wikidata Q1361484
+road:wd-q6364897,Kansas City Terminal Railway,Kansas City Terminal,KCT,shortline,US,,,Wikidata Q6364897
+road:wd-q1520692,Kansas Southwestern Railway,Kansas Southwestern,KSW,shortline,US,1992,2000,Wikidata Q1520692
+road:wd-q3192725,"Kansas, Oklahoma and Gulf Railway","Kansas, Oklahoma and Gulf",KOG,shortline,US,1919,,Wikidata Q3192725
+road:wd-q6386436,Kelowna Pacific Railway,Kelowna Pacific,KPR,shortline,CA,2000,,Wikidata Q6386436
+road:wd-q65120620,Kendallville Terminal Railway,Kendallville Terminal,KTR,shortline,US,,,Wikidata Q65120620
+road:wd-q6393030,Keokuk Junction Railway,Keokuk Junction,KJRY,shortline,US,,,Wikidata Q6393030
+road:wd-q16978269,Kettle Moraine Scenic Railroad,Kettle Moraine Scenic,KMR,shortline,US,1971,,Wikidata Q16978269
+road:wd-q6395536,Kettle Valley Steam Railway,Kettle Valley Steam,KVSR,shortline,CA,1995,,Wikidata Q6395536
+road:wd-q6403746,Kiamichi Railroad,Kiamichi,KRR,shortline,US,1987,,Wikidata Q6403746
+road:wd-q6416763,Kiski Junction Railroad,Kiski Junction,KJR,shortline,US,,,Wikidata Q6416763
+road:wd-q16980976,Klamath Northern Railway,Klamath Northern,KNOR,shortline,US,1938,,Wikidata Q16980976
+road:wd-q28233440,Knob Lake and Timmins Railway,Knob Lake and Timmins,KLT,shortline,CA,,,Wikidata Q28233440
+road:wd-q6423628,Knox and Kane Railroad,Knox and Kane,KKRR,shortline,US,,,Wikidata Q6423628
+road:wd-q6423702,Knoxville and Holston River Railroad,Knoxville and Holston River,KXHR,shortline,US,,,Wikidata Q6423702
+road:wd-q6433019,Kosciusko and Southwestern Railway,Kosciusko and Southwestern,KSRY,shortline,US,,,Wikidata Q6433019
+road:wd-q6451377,Kyle Railroad,Kyle,KYLE,shortline,US,,,Wikidata Q6451377
+road:wd-q6468709,Lackawanna and Wyoming Valley Railroad,Lackawanna and Wyoming Valley,LWV,shortline,US,,1976,Wikidata Q6468709
+road:wd-q6475509,Lake County Railroad,Lake County,LRC,shortline,US,,,Wikidata Q6475509
+road:wd-q85775619,Lake Erie and Northern Railway,Lake Erie and Northern,LEN,shortline,CA,,,Wikidata Q85775619
+road:wd-q6475767,"Lake Erie, Franklin and Clarion Railroad","Lake Erie, Franklin and Clarion",LEF,shortline,US,1913,1993,Wikidata Q6475767
+road:wd-q6477832,Lake State Railway,Lake State,LSRC,shortline,US,1992,,Wikidata Q6477832
+road:wd-q3216468,Lake Superior and Ishpeming Railroad,Lake Superior and Ishpeming,LSI,shortline,US,1896,,Wikidata Q3216468
+road:wd-q6483282,Lancaster and Chester Railroad,Lancaster and Chester,LC,shortline,US,1898,,Wikidata Q6483282
+road:wd-q6487925,Laona and Northern Railway,Laona and Northern,LNO,shortline,US,,,Wikidata Q6487925
+road:wd-q16981113,Last Mountain Railway,Last Mountain,LMR,shortline,CA,,,Wikidata Q16981113
+road:wd-q6501833,Laurinburg and Southern Railroad,Laurinburg and Southern,LRS,shortline,US,1909,,Wikidata Q6501833
+road:wd-q647518,Lehigh and Hudson River Railway,Lehigh and Hudson River,LHR,shortline,US,1882,,Wikidata Q647518
+road:wd-q3229121,Lehigh and New England Railroad,Lehigh and New England,LNE,shortline,US,1895,1961,Wikidata Q3229121
+road:wd-q18153509,Lehigh Railway,Lehigh,LRWY,shortline,US,,,Wikidata Q18153509
+road:wd-q6537882,Lexington and Ohio Railroad,Lexington and Ohio,LXOH,shortline,US,1996,,Wikidata Q6537882
+road:wd-q6546761,Ligonier Valley Railroad,Ligonier Valley,LGV,shortline,US,,,Wikidata Q6546761
+road:wd-q6711270,Línea Coahuila Durango,,LFCD,shortline,MX,1998,,Wikidata Q6711270
+road:wd-q3256536,Litchfield and Madison Railway,Litchfield and Madison,LM,shortline,US,1900,,Wikidata Q3256536
+road:wd-q6651771,Little Rock and Western Railway,Little Rock and Western,LRWN,shortline,US,,,Wikidata Q6651771
+road:wd-q16964917,Little Rock Port Authority Railroad,Little Rock Port Authority,LRPA,shortline,US,1972,,Wikidata Q16964917
+road:wd-q6659815,"Livonia, Avon and Lakeville Railroad","Livonia, Avon and Lakeville",LAL,shortline,US,,,Wikidata Q6659815
+road:wd-q125943,Long Island Rail Road,Long Island,LI,regional,US,1834,,Wikidata Q125943
+road:wd-q6682251,Los Angeles Junction Railway,Los Angeles Junction,LAJ,shortline,US,,,Wikidata Q6682251
+road:wd-q3263887,Louisiana and Arkansas Railway,Louisiana and Arkansas,LA,shortline,US,1902,1992,Wikidata Q3263887
+road:wd-q6689356,Louisiana and Delta Railroad,Louisiana and Delta,LDRR,shortline,US,,,Wikidata Q6689356
+road:wd-q6689358,Louisiana and North West Railroad,Louisiana and North West,LNW,shortline,US,1889,,Wikidata Q6689358
+road:wd-q6689114,Louisiana Eastern Railroad,Louisiana Eastern,LE,shortline,US,,,Wikidata Q6689114
+road:wd-q6689558,Louisville and Indiana Railroad,Louisville and Indiana,LIRC,shortline,US,,,Wikidata Q6689558
+road:wd-q6689435,"Louisville, New Albany and Corydon Railroad","Louisville, New Albany and Corydon",LNAC,shortline,US,1881,,Wikidata Q6689435
+road:wd-q16949561,Lucas Oil Rail Line,Lucas Oil Rail,LORL,shortline,US,2006,,Wikidata Q16949561
+road:wd-q6706187,Luxapalila Valley Railroad,Luxapalila Valley,LXVR,shortline,US,,,Wikidata Q6706187
+road:wd-q16981550,Lycoming Valley Railroad,Lycoming Valley,LVRR,shortline,US,,,Wikidata Q16981550
+road:wd-q6711803,M&B Railroad,,MNBR,shortline,US,,,Wikidata Q6711803
+road:wd-q6724388,Mackenzie Northern Railway,Mackenzie Northern,RLGN,shortline,CA,,,Wikidata Q6724388
+road:wd-q16981569,Madison Railroad,Madison,CMPA,shortline,US,,,Wikidata Q16981569
+road:wd-q6731211,Magma Arizona Railroad,Magma Arizona,MAA,shortline,US,,,Wikidata Q6731211
+road:wd-q6734810,Mahoning Valley Railway,Mahoning Valley,MVRY,shortline,US,,,Wikidata Q6734810
+road:wd-q1885599,Maine Eastern Railroad,Maine Eastern,MERR,shortline,US,2004,,Wikidata Q1885599
+road:wd-q6736413,Maine Northern Railway,Maine Northern,MNRY,shortline,CA,,,Wikidata Q6736413
+road:wd-q6743250,Malheur Valley Railway,Malheur Valley,OERR,shortline,US,,,Wikidata Q6743250
+road:wd-q6747014,Manassas Gap Railroad,Manassas Gap,MGRR,shortline,US,,,Wikidata Q6747014
+road:wd-q6753092,Manufacturers Railway,Manufacturers,MRS,shortline,US,,,Wikidata Q6753092
+road:wd-q6714458,MARC,,MARC,regional,US,1984,,Wikidata Q6714458
+road:wd-q6772615,Marquette Rail,,MQT,shortline,US,2005,,Wikidata Q6772615
+road:wd-q6781532,Maryland and Delaware Railroad,Maryland and Delaware,MDDE,shortline,US,,,Wikidata Q6781532
+road:wd-q6781535,Maryland and Pennsylvania Railroad,Maryland and Pennsylvania,MPA,shortline,US,1901,,Wikidata Q6781535
+road:wd-q6781372,Maryland Midland Railway,Maryland Midland,MMID,shortline,US,,,Wikidata Q6781372
+road:wd-q6784214,Massachusetts Central Railroad,Massachusetts Central,MCER,shortline,US,,,Wikidata Q6784214
+road:wd-q6784219,Massachusetts Coastal Railroad,Massachusetts Coastal,MC,shortline,US,,,Wikidata Q6784219
+road:wd-q6784578,Massena Terminal Railroad,Massena Terminal,MSTR,shortline,US,1900,,Wikidata Q6784578
+road:wd-q172457,MBTA Commuter Rail,,MBTX,regional,US,,,Wikidata Q172457
+road:wd-q6800371,McCloud Railway,McCloud,MCR,shortline,US,,,Wikidata Q6800371
+road:wd-q6807524,Meeker Southern Railroad,Meeker Southern,MSN,shortline,US,,,Wikidata Q6807524
+road:wd-q1814208,Metra,,METX,private_owner,US,1984,,Wikidata Q1814208
+road:wd-q766647,Metrolink,,SCAX,regional,US,,,Wikidata Q766647
+road:wd-q783387,Michigan Central Railroad,Michigan Central,MC,shortline,US,1846,,Wikidata Q783387
+road:wd-q6842126,Middletown and Hummelstown Railroad,Middletown and Hummelstown,MIDH,shortline,US,1975,,Wikidata Q6842126
+road:wd-q6842127,Middletown and New Jersey Railroad,Middletown and New Jersey,MNJ,shortline,US,2009,,Wikidata Q6842127
+road:wd-q48815147,Midland Continental Railroad,Midland Continental,MICO,shortline,US,,,Wikidata Q48815147
+road:wd-q17109715,Midland Railway,Midland,MRC,shortline,CA,1896,1983,Wikidata Q17109715
+road:wd-q3312685,Midland Valley Railroad,Midland Valley,MV,shortline,US,1903,,Wikidata Q3312685
+road:wd-q6840892,MidSouth Rail Corporation,MidSouth Rail,MSRC,shortline,US,1986,,Wikidata Q6840892
+road:wd-q6843369,Midwest Electric Railway,Midwest Electric,MERA,shortline,US,,,Wikidata Q6843369
+road:wd-q432468,"Minneapolis, Northfield and Southern Railway","Minneapolis, Northfield and Southern",MNS,shortline,US,1918,,Wikidata Q432468
+road:wd-q15458970,"Minneapolis, St. Paul and Sault Ste. Marie Railroad","Minneapolis, St. Paul and Sault Ste. Marie",SOO,shortline,US,1944,1961,Wikidata Q15458970
+road:wd-q1937339,Minnesota Commercial Railway,Minnesota Commercial,MNNR,shortline,US,,,Wikidata Q1937339
+road:wd-q6868384,Minnesota Northern Railroad,Minnesota Northern,MNN,shortline,US,,,Wikidata Q6868384
+road:wd-q6868403,"Minnesota Prairie Line, Inc.",Minnesota Prairie Line,MPLI,shortline,US,,,Wikidata Q6868403
+road:wd-q6868442,Minnesota Southern Railway,Minnesota Southern,MSWY,shortline,US,2001,,Wikidata Q6868442
+road:wd-q6868584,Minnesota Transfer Railway,Minnesota Transfer,MTFR,shortline,US,,,Wikidata Q6868584
+road:wd-q30633305,Mission Mountain Railroad,Mission Mountain,MMT,shortline,US,,,Wikidata Q30633305
+road:wd-q6879368,Mississippi and Skuna Valley Railroad,Mississippi and Skuna Valley,MSV,shortline,US,,,Wikidata Q6879368
+road:wd-q6879083,Mississippi Central Railroad,Mississippi Central,MSCI,shortline,US,,,Wikidata Q6879083
+road:wd-q6879121,Mississippi Delta Railroad,Mississippi Delta,MSDR,shortline,US,,2001,Wikidata Q6879121
+road:wd-q16982086,Mississippi Export Railroad,Mississippi Export,MSE,shortline,US,,,Wikidata Q16982086
+road:wd-q6879398,Mississippian Railway Cooperative,,MSRW,shortline,US,,,Wikidata Q6879398
+road:wd-q6879804,Missouri and Northern Arkansas Railroad,Missouri and Northern Arkansas,MNA,shortline,US,,,Wikidata Q6879804
+road:wd-q6889244,Modesto and Empire Traction Company,Modesto and Empire Traction,MET,shortline,US,,,Wikidata Q6889244
+road:wd-q22061023,"Mohawk, Adirondack and Northern Railroad","Mohawk, Adirondack and Northern",MHWA,shortline,US,,,Wikidata Q22061023
+road:wd-q3321169,Monongahela Railway,Monongahela,MGA,shortline,US,1915,1993,Wikidata Q3321169
+road:wd-q2413819,Montour Railroad,Montour,MTR,shortline,US,1877,1984,Wikidata Q2413819
+road:wd-q11693544,"Montreal, Maine and Atlantic Railway","Montreal, Maine and Atlantic",MMA,shortline,CA,2003,2013,Wikidata Q11693544
+road:wd-q6911264,Morehead and South Fork Railroad,Morehead and South Fork,MHSF,shortline,US,,,Wikidata Q6911264
+road:wd-q6914113,Morristown & Erie Railway,Morristown & Erie,ME,shortline,US,,,Wikidata Q6914113
+road:wd-q6915434,"Moscow, Camden and San Augustine Railroad","Moscow, Camden and San Augustine",MCSA,shortline,US,,,Wikidata Q6915434
+road:wd-q6792497,"Napoleon, Defiance and Western Railway","Napoleon, Defiance and Western",NDW,shortline,US,,,Wikidata Q6792497
+road:wd-q6966175,Narragansett Pier Railroad,Narragansett Pier,NAP,shortline,US,,,Wikidata Q6966175
+road:wd-q6952423,NASA Railroad,NASA,NLAX,shortline,US,,,Wikidata Q6952423
+road:wd-q6966775,Nash County Railroad,Nash County,NCYR,shortline,US,,,Wikidata Q6966775
+road:wd-q16982403,Nashville and Eastern Railroad,Nashville and Eastern,NERR,shortline,US,,,Wikidata Q16982403
+road:wd-q744450,National Railway Equipment Company,National Railway Equipment,NREX,private_owner,US,1984,,Wikidata Q744450
+road:wd-q6981109,Naugatuck Railroad,Naugatuck,NAUG,shortline,US,,,Wikidata Q6981109
+road:wd-q6984605,Nebkota Railway,Nebkota,NRI,shortline,US,,,Wikidata Q6984605
+road:wd-q6984680,Nebraska Central Railroad,Nebraska Central,NCRC,shortline,US,,,Wikidata Q6984680
+road:wd-q16982491,Nebraska Kansas Colorado Railway,Nebraska Kansas Colorado,NKCR,shortline,US,,,Wikidata Q16982491
+road:wd-q6984759,Nebraska Northeastern Railway,Nebraska Northeastern,NENE,shortline,US,,,Wikidata Q6984759
+road:wd-q6984761,Nebraska Northwestern Railroad,Nebraska Northwestern,NNW,shortline,US,,,Wikidata Q6984761
+road:wd-q370343,Nevada Northern Railway,Nevada Northern,NN,shortline,US,1905,,Wikidata Q370343
+road:wd-q1431854,New Brunswick and Prince Edward Island Railway,New Brunswick and Prince Edward Island,NBPI,shortline,CA,1881,,Wikidata Q1431854
+road:wd-q2962383,New Brunswick East Coast Railway,New Brunswick East Coast,NBEC,shortline,CA,,2008,Wikidata Q2962383
+road:wd-q187674,New Brunswick Southern Railway,New Brunswick Southern,NBSR,shortline,CA,,,Wikidata Q187674
+road:wd-q833689,New England Central Railroad,New England Central,NECR,shortline,US,1995,,Wikidata Q833689
+road:wd-q7007391,New England Southern Railroad,New England Southern,NEGS,shortline,US,,,Wikidata Q7007391
+road:wd-q258144,New Hampshire Northcoast Corporation,New Hampshire Northcoast,NHN,shortline,US,,,Wikidata Q258144
+road:wd-q7008814,New Hope and Ivyland Railroad,New Hope and Ivyland,NHRR,shortline,US,,,Wikidata Q7008814
+road:wd-q7009519,New Jersey Transit Rail Operations,,NJTR,regional,US,,,Wikidata Q7009519
+road:wd-q1982804,New Orleans Public Belt Railroad,New Orleans Public Belt,NOPB,shortline,US,,,Wikidata Q1982804
+road:wd-q7014887,New York and Atlantic Railway,New York and Atlantic,NYA,shortline,US,1997,,Wikidata Q7014887
+road:wd-q7014892,New York and Greenwood Lake Railway,New York and Greenwood Lake,NYGL,shortline,US,,,Wikidata Q7014892
+road:wd-q7014894,New York and Lake Erie Railroad,New York and Lake Erie,NYLE,shortline,US,,,Wikidata Q7014894
+road:wd-q7014893,New York and Long Branch Railroad,New York and Long Branch,NYLB,shortline,US,1868,,Wikidata Q7014893
+road:wd-q7014900,New York and Ogdensburg Railway,New York and Ogdensburg,NYOG,shortline,US,,,Wikidata Q7014900
+road:wd-q7014902,New York and Putnam Railroad,New York and Putnam,NYP,shortline,US,1894,,Wikidata Q7014902
+road:wd-q3339051,New York Connecting Railroad,New York Connecting,NCYN,shortline,US,1892,,Wikidata Q3339051
+road:wd-q5800617,"New York New Jersey Rail, LLC",,NYNJ,shortline,US,2006,,Wikidata Q5800617
+road:wd-q3339036,"New York, Ontario and Western Railway","New York, Ontario and Western",NYOW,shortline,US,1880,,Wikidata Q3339036
+road:wd-q1725537,"New York, Susquehanna and Western Railway","New York, Susquehanna and Western",NYSW,shortline,US,1881,,Wikidata Q1725537
+road:wd-q1432078,"New York, Westchester and Boston Railway","New York, Westchester and Boston",NYWB,shortline,US,1912,,Wikidata Q1432078
+road:wd-q7017848,Newfoundland Railway,Newfoundland,NFLD,shortline,CA,,1949,Wikidata Q7017848
+road:wd-q19877156,Nicolet Badger Northern Railroad,Nicolet Badger Northern,NBN,shortline,US,1983,,Wikidata Q19877156
+road:wd-q7041558,Nittany and Bald Eagle Railroad,Nittany and Bald Eagle,NBER,shortline,US,,,Wikidata Q7041558
+road:wd-q7051139,Norfolk and Portsmouth Belt Line Railroad,Norfolk and Portsmouth Belt Line,NPBL,shortline,US,1898,,Wikidata Q7051139
+road:wd-q2869401,"Norfolk, Franklin and Danville Railway","Norfolk, Franklin and Danville",AD,shortline,US,1888,1962,Wikidata Q2869401
+road:wd-q7054655,North Carolina and Virginia Railroad,North Carolina and Virginia,NCVA,shortline,US,,,Wikidata Q7054655
+road:wd-q7054579,North Carolina Railroad,North Carolina,NCRR,shortline,US,1849,,Wikidata Q7054579
+road:wd-q7056254,North Pacific Coast Railroad,North Pacific Coast,NPC,shortline,US,,,Wikidata Q7056254
+road:wd-q3344169,North Shore Railroad,North Shore,NSHR,shortline,US,1984,,Wikidata Q3344169
+road:wd-q7056710,North Shore Scenic Railroad,North Shore Scenic,LSRX,private_owner,US,1990,,Wikidata Q7056710
+road:wd-q7058109,Northern Alberta Railways,,NAR,shortline,CA,,,Wikidata Q7058109
+road:wd-q3344207,Northern Central Railway,Northern Central,NCRY,shortline,US,1854,,Wikidata Q3344207
+road:wd-q17038501,Northern Central Railway of York,,NCRA,shortline,US,,,Wikidata Q17038501
+road:wd-q100767538,Northern Illinois & Wisconsin Rail Company,Northern Illinois & Wisconsin Rail,NIWX,private_owner,US,,,Wikidata Q100767538
+road:wd-q7058667,Northern Lines Railway,Northern Lines,NLR,shortline,US,,,Wikidata Q7058667
+road:wd-q7058804,Northern Ohio and Western Railway,Northern Ohio and Western,NOW,shortline,US,,,Wikidata Q7058804
+road:wd-q2001040,Northern Plains Railroad,Northern Plains,NPR,shortline,US,,,Wikidata Q2001040
+road:wd-q2001107,Northern Vermont Railroad,Northern Vermont,NVR,shortline,US,1996,,Wikidata Q2001107
+road:wd-q5327020,Northstar Line,Northstar,MNRX,regional,US,2009,,Wikidata Q5327020
+road:wd-q7060357,Northwestern Oklahoma Railroad,Northwestern Oklahoma,NOKL,shortline,US,,,Wikidata Q7060357
+road:wd-q3344252,Northwestern Pacific Railroad,Northwestern Pacific,NWP,regional,US,1907,,Wikidata Q3344252
+road:wd-q7077107,Octoraro Railway,Octoraro,OCTR,shortline,US,1977,,Wikidata Q7077107
+road:wd-q7080764,Ohio Central Railroad,Ohio Central,OHCR,shortline,US,,,Wikidata Q7080764
+road:wd-q16983136,Ohio Southern Railroad,Ohio Southern,OSRR,shortline,US,,,Wikidata Q16983136
+road:wd-q29469258,Ohio Terminal Railway,Ohio Terminal,OHIO,shortline,US,,,Wikidata Q29469258
+road:wd-q7081326,Oil Creek and Titusville Railroad,Oil Creek and Titusville|OCTT,OCTL,shortline,US,1986,,Wikidata Q7081326
+road:wd-q7081808,Okanagan Valley Railway,Okanagan Valley,OKAN,shortline,CA,,,Wikidata Q7081808
+road:wd-q787398,Oklahoma City – Ada – Atoka Railway,Oklahoma City – Ada – Atoka,OCAA,shortline,US,1923,1967,Wikidata Q787398
+road:wd-q7082095,"Oklahoma, Kansas and Texas Railroad","Oklahoma, Kansas and Texas",OKKT,shortline,US,1980,,Wikidata Q7082095
+road:wd-q24908273,Olympia and Belmore Railroad,Olympia and Belmore,OYLO,shortline,US,,,Wikidata Q24908273
+road:wd-q14705001,Omaha Zoo Railroad,Omaha Zoo,OZRR,shortline,US,,,Wikidata Q14705001
+road:wd-q7089395,"Omaha, Lincoln and Beatrice Railway","Omaha, Lincoln and Beatrice",OLB,shortline,US,,,Wikidata Q7089395
+road:wd-q7094615,Ontario Central Railroad,Ontario Central,ONCT,shortline,US,,,Wikidata Q7094615
+road:wd-q7094837,Ontario Midland Railroad,Ontario Midland,OMID,shortline,US,,,Wikidata Q7094837
+road:wd-q7094908,Ontario Southland Railway,Ontario Southland,OSRX,private_owner,CA,,,Wikidata Q7094908
+road:wd-q7099814,Orangeville-Brampton Railway,Orangeville-Brampton,OBRY,shortline,CA,,,Wikidata Q7099814
+road:wd-q7101285,Oregon Pacific Railroad,Oregon Pacific,OPR,shortline,US,1997,,Wikidata Q7101285
+road:wd-q3355812,Oregon Short Line Railroad,Oregon Short Line,OSL,shortline,US,1897,,Wikidata Q3355812
+road:wd-q7101022,"Oregon, Pacific and Eastern Railway","Oregon, Pacific and Eastern",OPE,shortline,US,,,Wikidata Q7101022
+road:wd-q3357760,Ottawa Central Railway,Ottawa Central,OCRR,shortline,CA,1998,2008,Wikidata Q3357760
+road:wd-q2962343,Ottawa Valley Railway,Ottawa Valley,RLK,shortline,CA,1996,,Wikidata Q2962343
+road:wd-q7109419,Otter Tail Valley Railroad,Otter Tail Valley,OTVR,shortline,US,,,Wikidata Q7109419
+road:wd-q16978215,Ouachita Railroad,Ouachita,OUCH,shortline,US,,,Wikidata Q16978215
+road:wd-q7116516,Ozark Valley Railroad,Ozark Valley,OVRR,shortline,US,,,Wikidata Q7116516
+road:wd-q7122475,"Pacific Harbor Line, Inc.",Pacific Harbor Line,PHL,shortline,US,,,Wikidata Q7122475
+road:wd-q16983309,Pacific Imperial Railroad,Pacific Imperial,PIR,shortline,US,2012,,Wikidata Q16983309
+road:wd-q7123996,Paducah and Louisville Railway,Paducah and Louisville,PAL,shortline,US,,,Wikidata Q7123996
+road:wd-q7129579,Pan Am Southern,,PAS,shortline,US,2009,,Wikidata Q7129579
+road:wd-q7131015,Panhandle Northern Railroad,Panhandle Northern,PNR,shortline,US,,,Wikidata Q7131015
+road:wd-q23134064,Patapsco and Back Rivers Railroad,Patapsco and Back Rivers,PBR,shortline,US,,,Wikidata Q23134064
+road:wd-q7158804,Pecos Valley Southern Railway,Pecos Valley Southern,PVS,shortline,US,,,Wikidata Q7158804
+road:wd-q7162357,Pend Oreille Valley Railroad,Pend Oreille Valley,POVA,shortline,US,,,Wikidata Q7162357
+road:wd-q7164020,Pennsylvania Northeastern Railroad,Pennsylvania Northeastern,PN,shortline,US,2011,,Wikidata Q7164020
+road:wd-q2069121,Pennsylvania-Reading Seashore Lines,Pennsylvania-Reading Seashore,PRSL,shortline,US,1933,,Wikidata Q2069121
+road:wd-q3375269,Pere Marquette Railway,Pere Marquette,PM,shortline,US,1900,1947,Wikidata Q3375269
+road:wd-q7182630,Philadelphia Belt Line Railroad,Philadelphia Belt Line,PBL,shortline,US,1889,,Wikidata Q7182630
+road:wd-q7190792,Pickens Railway,Pickens|PKHP,PICK,shortline,US,,,Wikidata Q7190792
+road:wd-q7195060,Pine Belt Southern Railroad,Pine Belt Southern,PBRR,shortline,US,,,Wikidata Q7195060
+road:wd-q7196823,Pioneer Valley Railroad,Pioneer Valley,PVRR,shortline,US,,,Wikidata Q7196823
+road:wd-q603063,Pittsburg and Shawmut Railroad,Pittsburg and Shawmut,PSR,shortline,US,1909,,Wikidata Q603063
+road:wd-q3389420,"Pittsburg, Shawmut and Northern Railroad","Pittsburg, Shawmut and Northern",PSN,shortline,US,1899,1947,Wikidata Q3389420
+road:wd-q2097344,Pittsburgh and Lake Erie Railroad,Pittsburgh and Lake Erie,PLE,shortline,US,1875,1993,Wikidata Q2097344
+road:wd-q16983592,Pittsburgh and Ohio Central Railroad,Pittsburgh and Ohio Central,POHC,shortline,US,,,Wikidata Q16983592
+road:wd-q3389425,Pittsburgh and West Virginia Railway,Pittsburgh and West Virginia,PWV,shortline,US,1916,,Wikidata Q3389425
+road:wd-q7199206,"Pittsburgh, Allegheny and McKees Rocks Railroad","Pittsburgh, Allegheny and McKees Rocks",PAM,shortline,US,,,Wikidata Q7199206
+road:wd-q7207989,Point Comfort and Northern Railway,Point Comfort and Northern,PCN,shortline,US,,,Wikidata Q7207989
+road:wd-q7230557,Port Colborne Harbour Railway,Port Colborne Harbour,TRRY,shortline,CA,1997,,Wikidata Q7230557
+road:wd-q115170052,Port Manatee Railroad,Port Manatee,PMR,shortline,US,,,Wikidata Q115170052
+road:wd-q7230872,"Port Railroads, Inc.",Port Railroads,PRI,shortline,US,,,Wikidata Q7230872
+road:wd-q7230980,Port Terminal Railroad Association,,PTRA,shortline,US,,,Wikidata Q7230980
+road:wd-q7232090,Portland and Western Railroad,Portland and Western,PNWR,shortline,US,1995,,Wikidata Q7232090
+road:wd-q7237823,Prairie Central Railway,Prairie Central,PACY,shortline,US,,,Wikidata Q7237823
+road:wd-q7240877,Prescott and Northwestern Railroad,Prescott and Northwestern,PNW,shortline,US,1890,,Wikidata Q7240877
+road:wd-q7248577,Progress Rail Services,,PRLX,private_owner,US,1982,,Wikidata Q7248577
+road:wd-q7248802,"Progressive Rail, Inc.",Progressive Rail,PGR,shortline,US,1996,,Wikidata Q7248802
+road:wd-q1430089,Puget Sound and Pacific Railroad,Puget Sound and Pacific,PSAP,shortline,US,1997,,Wikidata Q1430089
+road:wd-q7258926,Puget Sound Electric Railway,Puget Sound Electric,PSE,shortline,US,,,Wikidata Q7258926
+road:wd-q3412858,"Quanah, Acme and Pacific Railway","Quanah, Acme and Pacific",QAP,shortline,US,1909,1981,Wikidata Q3412858
+road:wd-q1540051,Quebec Central Railway,Quebec Central,QCR,shortline,CA,1869,2006,Wikidata Q1540051
+road:wd-q2388342,Quebec Gatineau Railway,Quebec Gatineau,QGRY,shortline,CA,1997,,Wikidata Q2388342
+road:wd-q1474645,Quebec North Shore and Labrador Railway,Quebec North Shore and Labrador,QNSL,regional,CA,,,Wikidata Q1474645
+road:wd-q16931235,Quebec Southern Railway,Quebec Southern,QSR,shortline,CA,,,Wikidata Q16931235
+road:wd-q7272179,Quincy Railroad,Quincy,QRR,shortline,US,,,Wikidata Q7272179
+road:wd-q7273363,R.J. Corman Railroad/Pennsylvania Lines,R.J. Corman Railroad/Pennsylvania,RJCP,shortline,US,1996,,Wikidata Q7273363
+road:wd-q7283643,Rahway Valley Railroad,Rahway Valley,RV,shortline,US,,,Wikidata Q7283643
+road:wd-q18156853,"Rapid City, Pierre and Eastern Railroad","Rapid City, Pierre and Eastern",RCPE,shortline,US,2014,,Wikidata Q18156853
+road:wd-q7294573,Raritan River Railroad,Raritan River,RR,shortline,US,1888,,Wikidata Q7294573
+road:wd-q7300474,Reading Blue Mountain and Northern Railroad,Reading Blue Mountain and Northern,RBMN,shortline,US,,,Wikidata Q7300474
+road:wd-q7303925,Red Coat Road and Rail,,RCRR,shortline,CA,,,Wikidata Q7303925
+road:wd-q7304875,Red River Valley and Western Railroad,Red River Valley and Western,RRVW,shortline,US,,,Wikidata Q7304875
+road:wd-q7306140,Redmont Railway,Redmont,RRC,shortline,US,,,Wikidata Q7306140
+road:wd-q16984097,Riceboro Southern Railway,Riceboro Southern,RSOR,shortline,US,,,Wikidata Q16984097
+road:wd-q7330929,Richmond Pacific Railroad,Richmond Pacific,RPRC,shortline,US,,,Wikidata Q7330929
+road:wd-q638263,"Richmond, Fredericksburg and Potomac Railroad","Richmond, Fredericksburg and Potomac",RFP,shortline,US,1834,1991,Wikidata Q638263
+road:wd-q7335640,Ripley and New Albany Railroad,Ripley and New Albany,RNA,shortline,US,2011,,Wikidata Q7335640
+road:wd-q19877544,Riverport Railroad,Riverport,RVPR,shortline,US,,,Wikidata Q19877544
+road:wd-q7339849,Roaring Camp and Big Trees Narrow Gauge Railroad,Roaring Camp and Big Trees Narrow Gauge,RCBT,shortline,US,,,Wikidata Q7339849
+road:wd-q2962372,Roberval and Saguenay Railway,Roberval and Saguenay,RS,shortline,CA,1911,,Wikidata Q2962372
+road:wd-q7354050,Rochester and Southern Railroad,Rochester and Southern,RSR,shortline,US,1986,,Wikidata Q7354050
+road:wd-q3333794,Rochester Subway,,RSB,shortline,US,1927,1955,Wikidata Q3333794
+road:wd-q17508683,"Rochester, Lockport and Buffalo Railroad","Rochester, Lockport and Buffalo",RLB,shortline,US,1919,,Wikidata Q17508683
+road:wd-q7355012,"Rockdale, Sandow and Southern Railroad","Rockdale, Sandow and Southern",RSS,shortline,US,,,Wikidata Q7355012
+road:wd-q2160819,Rocky Mountaineer,,RMRX,private_owner,CA,1990,,Wikidata Q2160819
+road:wd-q16984200,Rogue Valley Terminal Railroad Corporation,Rogue Valley Terminal Railroad,RVT,shortline,US,1954,,Wikidata Q16984200
+road:wd-q7367486,"Roscoe, Snyder and Pacific Railway","Roscoe, Snyder and Pacific",RSP,shortline,US,,,Wikidata Q7367486
+road:wd-q7396183,Sabine River and Northern Railroad,Sabine River and Northern,SRN,shortline,US,,,Wikidata Q7396183
+road:wd-q3460982,Sacramento Northern Railway,Sacramento Northern,SN,shortline,US,1921,,Wikidata Q3460982
+road:wd-q7399262,Saginaw Bay Southern Railway,Saginaw Bay Southern,SBS,shortline,US,2005,,Wikidata Q7399262
+road:wd-q7405878,Salt Lake City Southern Railroad,Salt Lake City Southern,SL,shortline,US,,,Wikidata Q7405878
+road:wd-q16984321,"Salt Lake, Garfield and Western Railway","Salt Lake, Garfield and Western",SLGW,shortline,US,,,Wikidata Q16984321
+road:wd-q3471409,San Diego and Arizona Eastern Railway,San Diego and Arizona Eastern,SDAE,shortline,US,1933,,Wikidata Q3471409
+road:wd-q3471407,San Diego and Arizona Railway,San Diego and Arizona,SDA,shortline,US,1906,,Wikidata Q3471407
+road:wd-q7413761,San Diego and Imperial Valley Railroad,San Diego and Imperial Valley,SDIY,shortline,US,1984,,Wikidata Q7413761
+road:wd-q7413639,San Diego Electric Railway,San Diego Electric,SDER,shortline,US,,,Wikidata Q7413639
+road:wd-q1140138,San Francisco Municipal Railway,San Francisco Municipal,MUNI,shortline,US,1912,,Wikidata Q1140138
+road:wd-q7414408,San Joaquin Valley Railroad,San Joaquin Valley,SJVR,shortline,US,,,Wikidata Q7414408
+road:wd-q7414776,San Luis and Rio Grande Railroad,San Luis and Rio Grande,SLRG,shortline,US,,,Wikidata Q7414776
+road:wd-q7414728,San Luis Central Railroad,San Luis Central,SLC,shortline,US,1913,,Wikidata Q7414728
+road:wd-q7415147,San Pedro and Southwestern Railroad,San Pedro and Southwestern,SPVR,shortline,US,,,Wikidata Q7415147
+road:wd-q7415881,Sand Springs Railway,Sand Springs,SS,shortline,US,,,Wikidata Q7415881
+road:wd-q7419564,Santa Fe Southern Railway,Santa Fe Southern,SFSR,shortline,US,2019,,Wikidata Q7419564
+road:wd-q7419709,Santa Maria Valley Railroad,Santa Maria Valley,SMV,shortline,US,,,Wikidata Q7419709
+road:wd-q108100012,Sartigan Railway,Sartigan,CFS,shortline,CA,1993,,Wikidata Q108100012
+road:wd-q7427697,Savage Alberta Railway,Savage Alberta,SAR,shortline,CA,,,Wikidata Q7427697
+road:wd-q7427869,Savannah Port Terminal Railroad,Savannah Port Terminal,SAPT,shortline,US,,,Wikidata Q7427869
+road:wd-q179861,Secretariat of National Defense,,SDNX,private_owner,MX,1821,,Wikidata Q179861
+road:wd-q7449510,Seminole Gulf Railway,Seminole Gulf,SGLR,shortline,US,,,Wikidata Q7449510
+road:wd-q7389778,SEPTA Regional Rail,SPAX,SEPA,regional,US,,,Wikidata Q7389778
+road:wd-q7452437,Sequatchie Valley Railroad,Sequatchie Valley,SQVR,shortline,US,,,Wikidata Q7452437
+road:wd-q7494185,Shenandoah Valley Railroad,Shenandoah Valley,SV,shortline,US,,,Wikidata Q7494185
+road:wd-q7511539,Sierra Northern Railway,Sierra Northern,SERA,shortline,US,,,Wikidata Q7511539
+road:wd-q48792316,Sisseton Milbank Railroad,Sisseton Milbank,SMRR,shortline,US,,,Wikidata Q48792316
+road:wd-q7546175,Smoky Mountain Railroad,Smoky Mountain,SMR,shortline,US,,,Wikidata Q7546175
+road:wd-q2207071,SMS Rail Lines,SMS Rail,SLRS,shortline,US,1994,,Wikidata Q2207071
+road:wd-q3488234,Société de chemin de fer de la Gaspésie,,SFG,shortline,CA,2007,,Wikidata Q3488234
+road:wd-q3488125,Société des chemins de fer du Québec,,QRC,shortline,CA,,2008,Wikidata Q3488125
+road:wd-q7559902,Somerset Railroad,Somerset,SOM,shortline,US,1983,,Wikidata Q7559902
+road:wd-q7564853,Sounder commuter rail,,SDRX,regional,US,,,Wikidata Q7564853
+road:wd-q7566396,South Branch Valley Railroad,South Branch Valley,SBVR,shortline,US,1978,,Wikidata Q7566396
+road:wd-q7566453,South Buffalo Railway,South Buffalo,SBRR,shortline,US,,,Wikidata Q7566453
+road:wd-q7566561,South Carolina Central Railroad,South Carolina Central,SCRF,shortline,US,,,Wikidata Q7566561
+road:wd-q7566756,"South Central Florida Express, Inc.",South Central Florida Express,SCXF,shortline,US,,,Wikidata Q7566756
+road:wd-q7567594,South Kansas and Oklahoma Railroad,South Kansas and Oklahoma,SKOL,shortline,US,,,Wikidata Q7567594
+road:wd-q7568109,South Pacific Coast Railroad,South Pacific Coast,SPC,shortline,US,,,Wikidata Q7568109
+road:wd-q7569599,Southern Alabama Railroad,Southern Alabama,SUAB,shortline,US,,,Wikidata Q7569599
+road:wd-q7570227,Southern Ontario Railway,Southern Ontario,RLHH,shortline,CA,,,Wikidata Q7570227
+road:wd-q7570353,Southern Railroad of New Jersey,,SRNJ,shortline,US,,,Wikidata Q7570353
+road:wd-q7570354,Southern Rails Cooperative,,SORA,shortline,CA,,,Wikidata Q7570354
+road:wd-q3492328,Southern Railway of British Columbia,,SRY,shortline,CA,1989,,Wikidata Q3492328
+road:wd-q1368477,Southern Railway of Vancouver Island,,SVI,shortline,CA,,,Wikidata Q1368477
+road:wd-q7571335,Southwest Pennsylvania Railroad,Southwest Pennsylvania,SWP,shortline,US,,,Wikidata Q7571335
+road:wd-q7571444,Southwestern Railroad,Southwestern,SW,shortline,US,,,Wikidata Q7571444
+road:wd-q3493709,Spokane International Railroad,Spokane International,SI,shortline,CA,1887,1987,Wikidata Q3493709
+road:wd-q1959969,Sprinter,,SDNR,regional,US,,,Wikidata Q1959969
+road:wd-q7587685,St. Croix Valley Railroad,St. Croix Valley,SCXY,shortline,US,,,Wikidata Q7587685
+road:wd-q802693,St. Johnsbury and Lamoille County Railroad,St. Johnsbury and Lamoille County,SJL,shortline,US,1948,1973,Wikidata Q802693
+road:wd-q623717,St. Lawrence and Atlantic Railroad,St. Lawrence and Atlantic|SLR,SLQ,shortline,CA,1845,,Wikidata Q623717
+road:wd-q7589506,St. Lawrence and Hudson Railway,St. Lawrence and Hudson,STLH,shortline,CA,1996,2001,Wikidata Q7589506
+road:wd-q2364214,St. Louis Southwestern Railway of Texas,,SSW,shortline,US,1891,1954,Wikidata Q2364214
+road:wd-q283039,"St. Louis, San Francisco and Texas Railway","St. Louis, San Francisco and Texas",SLSF,shortline,US,1900,1964,Wikidata Q283039
+road:wd-q7589894,St. Maries River Railroad,St. Maries River,STMA,shortline,US,1980,,Wikidata Q7589894
+road:wd-q7592004,St. Thomas and Eastern Railway,St. Thomas and Eastern,TRRY,shortline,CA,,,Wikidata Q7592004
+road:wd-q7603602,State University Railroad,State University,SUR,shortline,US,,,Wikidata Q7603602
+road:wd-q20539346,Stewart Southern Railway,Stewart Southern,SSS,shortline,CA,2010,,Wikidata Q20539346
+road:wd-q7617283,Stillwater Central Railroad,Stillwater Central,SLWC,shortline,US,,,Wikidata Q7617283
+road:wd-q7618257,Stockton Terminal and Eastern Railroad,Stockton Terminal and Eastern,STE,shortline,US,,,Wikidata Q7618257
+road:wd-q7618998,Stone Mountain Scenic Railroad,Stone Mountain Scenic,SMPX,private_owner,US,,,Wikidata Q7618998
+road:wd-q7620588,Stourbridge Railroad,Stourbridge,DLS,shortline,US,,,Wikidata Q7620588
+road:wd-q7621698,Strasburg Rail Road,Strasburg,SRC,shortline,US,,,Wikidata Q7621698
+road:wd-q7653490,Swan Ranch Railroad,Swan Ranch,SRRR,shortline,US,,,Wikidata Q7653490
+road:wd-q7659873,Sydney Coal Railway,Sydney Coal,SCR,shortline,CA,,,Wikidata Q7659873
+road:wd-q28163363,Tampa Northern Railroad,Tampa Northern,TN,shortline,US,,,Wikidata Q28163363
+road:wd-q16985302,Tampa Southern Railroad,Tampa Southern,TAS,shortline,US,1917,,Wikidata Q16985302
+road:wd-q7690447,Tazewell and Peoria Railroad,Tazewell and Peoria,TZPR,shortline,US,2004,,Wikidata Q7690447
+road:wd-q7692897,Tecumseh Branch Connecting Railroad,Tecumseh Branch Connecting,TCBY,shortline,US,,,Wikidata Q7692897
+road:wd-q3518107,Tennessee Central Railway,Tennessee Central,TC,shortline,US,1897,,Wikidata Q3518107
+road:wd-q7700166,Tennessee Southern Railroad,Tennessee Southern,TSRR,shortline,US,,,Wikidata Q7700166
+road:wd-q7700002,"Tennessee, Alabama and Georgia Railway","Tennessee, Alabama and Georgia",TAG,shortline,US,,,Wikidata Q7700002
+road:wd-q7702680,Terminal Railroad Association of St. Louis,,TRRA,shortline,US,1889,,Wikidata Q7702680
+road:wd-q7702681,Terminal Railway Alabama State Docks,,TASD,shortline,US,,,Wikidata Q7702681
+road:wd-q7708306,Texas – New Mexico Railroad,Texas – New Mexico,TXN,shortline,US,,,Wikidata Q7708306
+road:wd-q3519350,Texas and New Orleans Railroad,Texas and New Orleans,TNO,shortline,US,1859,1961,Wikidata Q3519350
+road:wd-q3519354,Texas and Northern Railway,Texas and Northern,TN,shortline,US,1948,,Wikidata Q3519354
+road:wd-q7707576,Texas City Terminal Railway,Texas City Terminal,TCT,shortline,US,,,Wikidata Q7707576
+road:wd-q2407640,Texas Mexican Railway,Texas Mexican,TM,shortline,US,1881,2005,Wikidata Q2407640
+road:wd-q7707887,Texas Northeastern Railroad,Texas Northeastern,TNER,shortline,US,1990,,Wikidata Q7707887
+road:wd-q2407566,Texas Pacifico Transportation,,TXPF,shortline,US,2001,,Wikidata Q2407566
+road:wd-q7708191,Texas Transportation Company,Texas Transportation,TXTC,shortline,US,,,Wikidata Q7708191
+road:wd-q7707398,"Texas, Gonzales and Northern Railway","Texas, Gonzales and Northern",TXGN,shortline,US,,,Wikidata Q7707398
+road:wd-q7707402,"Texas, Oklahoma and Eastern Railroad","Texas, Oklahoma and Eastern",TOE,shortline,US,,,Wikidata Q7707402
+road:wd-q6750257,The Broadmoor Manitou and Pikes Peak Cog Railway,The Broadmoor Manitou and Pikes Peak Cog,MPP,shortline,US,,,Wikidata Q6750257
+road:wd-q7783022,Thermal Belt Railway,Thermal Belt,TBRY,shortline,US,1990,,Wikidata Q7783022
+road:wd-q7797667,Three Notch Railroad,Three Notch,TNHR,shortline,US,,,Wikidata Q7797667
+road:wd-q7799012,Thunder Rail,,TRR,shortline,CA,2005,,Wikidata Q7799012
+road:wd-q7814135,"Toledo, Lake Erie and Western Railway","Toledo, Lake Erie and Western",TLEW,shortline,US,,,Wikidata Q7814135
+road:wd-q3530579,"Toledo, Peoria and Western Railway","Toledo, Peoria and Western",TPW,shortline,US,1989,,Wikidata Q3530579
+road:wd-q2440302,Tomahawk Railway,Tomahawk,TR,shortline,US,2005,,Wikidata Q2440302
+road:wd-q7824001,Tooele Valley Railway,Tooele Valley,TOV,shortline,US,,,Wikidata Q7824001
+road:wd-q7826250,"Toronto, Hamilton and Buffalo Railway","Toronto, Hamilton and Buffalo",THB,shortline,CA,1884,1987,Wikidata Q7826250
+road:wd-q30638178,Transcisco Tours,,MCHX,private_owner,US,,,Wikidata Q30638178
+road:wd-q28449706,Transkentucky Transportation Railroad,Transkentucky Transportation,TTIS,shortline,US,,,Wikidata Q28449706
+road:wd-q125130546,Tren Maya company,Tren Maya,TMY,shortline,MX,2022,,Wikidata Q125130546
+road:wd-q18157266,Tri-City Railroad,Tri-City,TCRY,shortline,US,,,Wikidata Q18157266
+road:wd-q7842047,Trillium Railway,Trillium,TRRY,shortline,CA,,,Wikidata Q7842047
+road:wd-q3539294,Trinity and Brazos Valley Railway,Trinity and Brazos Valley,TBV,shortline,US,1902,,Wikidata Q3539294
+road:wd-q2455355,Trona Railway,Trona,TRC,shortline,US,1914,,Wikidata Q2455355
+road:wd-q7849632,Tshiuetin Rail Transportation,,TSH,regional,CA,2004,,Wikidata Q7849632
+road:wd-q7851960,Tulare Valley Railroad,Tulare Valley,TVRR,shortline,US,,,Wikidata Q7851960
+road:wd-q107316648,Tulsa-Sapulpa Union Railway,Tulsa-Sapulpa Union,TSU,shortline,US,,,Wikidata Q107316648
+road:wd-q7856396,Turtle Creek Industrial Railroad,Turtle Creek Industrial,TCKR,shortline,US,1982,,Wikidata Q7856396
+road:wd-q7858123,Twin Cities and Western Railroad,Twin Cities and Western,TCWR,shortline,US,,,Wikidata Q7858123
+road:wd-q7859713,Tyburn Railroad,Tyburn,TYBR,shortline,US,2007,,Wikidata Q7859713
+road:wd-q7863306,U.S. Rail Corporation,U.S. Rail,USRC,shortline,US,,,Wikidata Q7863306
+road:wd-q3547983,Ulster and Delaware Railroad,Ulster and Delaware,UD,shortline,US,1875,,Wikidata Q3547983
+road:wd-q7885613,Union County Industrial Railroad,Union County Industrial,UCIR,shortline,US,,,Wikidata Q7885613
+road:wd-q7885982,Union Railroad,Union,URR,shortline,US,1896,,Wikidata Q7885982
+road:wd-q7902324,Utah Central Railway,Utah Central,UCRY,shortline,US,1992,,Wikidata Q7902324
+road:wd-q3552730,Utah Railway,Utah,UTAH,shortline,US,1912,,Wikidata Q3552730
+road:wd-q7905620,V&S Railway,,VSR,shortline,US,2000,,Wikidata Q7905620
+road:wd-q7909452,Valdosta Railway,Valdosta,VR,shortline,US,1992,,Wikidata Q7909452
+road:wd-q7909495,Vale Railway,Vale,VAEX,private_owner,CA,,,Wikidata Q7909495
+road:wd-q7912179,Valley Railroad,Valley,VALE,shortline,US,1868,,Wikidata Q7912179
+road:wd-q7914330,Vandalia Railroad,Vandalia,VRRC,shortline,US,1983,,Wikidata Q7914330
+road:wd-q7920378,Ventura County Railroad,Ventura County,VCRR,shortline,US,1998,,Wikidata Q7920378
+road:wd-q7921617,Vermilion Valley Railroad,Vermilion Valley,VVRR,shortline,US,2003,,Wikidata Q7921617
+road:wd-q7925492,Vicksburg Southern Railroad,Vicksburg Southern,VSOR,shortline,US,2006,,Wikidata Q7925492
+road:wd-q7934104,Virginia Air Line Railway,Virginia Air Line,VAL,shortline,US,,,Wikidata Q7934104
+road:wd-q3560691,Virginia and Truckee Railroad,Virginia and Truckee,VT,shortline,US,1868,,Wikidata Q3560691
+road:wd-q1267013,Virginia Blue Ridge Railway,Virginia Blue Ridge,VBR,shortline,US,,,Wikidata Q1267013
+road:wd-q170781,Virginia Railway Express,,VREX,regional,US,,,Wikidata Q170781
+road:wd-q7934523,Virginia Southern Railroad,Virginia Southern,VSRR,shortline,US,1988,,Wikidata Q7934523
+road:wd-q7958637,Wabash Central Railroad,Wabash Central,WBCR,shortline,US,1997,,Wikidata Q7958637
+road:wd-q7958668,Wabash Valley Railroad,Wabash Valley,WVRC,shortline,US,,,Wikidata Q7958668
+road:wd-q7958718,Wabush Lake Railway,Wabush Lake,WLRS,shortline,CA,,,Wikidata Q7958718
+road:wd-q7958725,Waccamaw Coast Line Railroad,Waccamaw Coast Line,WCLR,shortline,US,1987,,Wikidata Q7958725
+road:wd-q7962455,Walking Horse and Eastern Railroad,Walking Horse and Eastern,WHOE,shortline,US,1985,,Wikidata Q7962455
+road:wd-q7963198,Wallowa Union Railroad Authority,,WURR,shortline,US,2003,,Wikidata Q7963198
+road:wd-q7967052,"Wanamaker, Kempton and Southern Railroad","Wanamaker, Kempton and Southern",WKS,shortline,US,1963,,Wikidata Q7967052
+road:wd-q143073,Ware Shoals Railroad,Ware Shoals,WS,shortline,US,,,Wikidata Q143073
+road:wd-q7970619,Warren and Saline River Railroad,Warren and Saline River,WSR,shortline,US,1920,,Wikidata Q7970619
+road:wd-q7970620,Warren and Trumbull Railroad,Warren and Trumbull,WTRM,shortline,US,1994,,Wikidata Q7970620
+road:wd-q7972536,Washington and Idaho Railway,Washington and Idaho,WIR,shortline,US,2006,,Wikidata Q7972536
+road:wd-q7972544,Washington and Old Dominion Railroad,Washington and Old Dominion,WOD,shortline,US,1936,,Wikidata Q7972544
+road:wd-q1422808,Washington County Railroad,Washington County,WACR,shortline,US,1980,,Wikidata Q1422808
+road:wd-q85814501,Washington Eastern Railroad,Washington Eastern,WER,shortline,US,,,Wikidata Q85814501
+road:wd-q108316104,Waterloo Railroad,Waterloo,WLO,shortline,US,1955,1970,Wikidata Q108316104
+road:wd-q7976819,Waynesburg and Washington Railroad,Waynesburg and Washington,WAW,shortline,US,1868,,Wikidata Q7976819
+road:wd-q2536978,WCTU Railway,WCTU,WCTR,shortline,US,1954,,Wikidata Q2536978
+road:wd-q6941488,WeGo Star,,NRTX,regional,US,,,Wikidata Q6941488
+road:wd-q7981740,Wellsboro and Corning Railroad,Wellsboro and Corning,WCOR,shortline,US,1993,,Wikidata Q7981740
+road:wd-q7981777,"Wellsville, Addison and Galeton Railroad","Wellsville, Addison and Galeton",WAG,shortline,US,,,Wikidata Q7981777
+road:wd-q1675085,West Coast Express,,WCE,regional,CA,1995,,Wikidata Q1675085
+road:wd-q16986957,"West Isle Line, Inc.",West Isle Line,WFS,shortline,US,,,Wikidata Q16986957
+road:wd-q7985910,West Michigan Railroad,West Michigan,WMI,shortline,US,1995,,Wikidata Q7985910
+road:wd-q7986496,West Side Belt Railroad,West Side Belt,WSB,shortline,US,1895,,Wikidata Q7986496
+road:wd-q7986641,West Tennessee Railroad,West Tennessee,WTNN,shortline,US,1984,,Wikidata Q7986641
+road:wd-q7986663,West Texas and Lubbock Railway,West Texas and Lubbock,WTLC,shortline,US,2002,,Wikidata Q7986663
+road:wd-q7988003,Western Kentucky Railway,Western Kentucky,WKRL,shortline,US,1995,,Wikidata Q7988003
+road:wd-q7988108,Western New York and Pennsylvania Railroad,Western New York and Pennsylvania,WNYP,shortline,US,2001,,Wikidata Q7988108
+road:wd-q124005293,Western Rail Inc.,Western Rail,WRIX,private_owner,US,2009,,Wikidata Q124005293
+road:wd-q7988208,Western Rail Road,Western,WRRC,shortline,US,1975,,Wikidata Q7988208
+road:wd-q7988209,Western Rail Switching,,WRS,shortline,US,2004,,Wikidata Q7988209
+road:wd-q204400,Wheeling and Lake Erie Railway (1990–),,WE,regional,US,1990,,Wikidata Q204400
+road:wd-q3567657,Wheeling and Lake Erie Railway (1871–),,WLE,shortline,US,1871,,Wikidata Q3567657
+road:wd-q632324,White Pass and Yukon Route,,WPY,shortline,CA,,,Wikidata Q632324
+road:wd-q7998168,Wichita Terminal Association,,WTA,shortline,US,1910,,Wikidata Q7998168
+road:wd-q7998109,"Wichita, Tillman and Jackson Railway","Wichita, Tillman and Jackson",WTJR,shortline,US,1991,,Wikidata Q7998109
+road:wd-q8003325,Willamette Valley Railway,Willamette Valley|WVR,WGR,shortline,US,1993,,Wikidata Q8003325
+road:wd-q8022785,Wilmington Terminal Railroad,Wilmington Terminal,WTRY,shortline,US,1986,,Wikidata Q8022785
+road:wd-q8023676,Winamac Southern Railway,Winamac Southern,WSRY,shortline,US,1993,,Wikidata Q8023676
+road:wd-q8023871,Winchester and Western Railroad,Winchester and Western,WW,shortline,US,1940,,Wikidata Q8023871
+road:wd-q8024737,Windsor and Hantsport Railway,Windsor and Hantsport,WHRC,shortline,CA,,,Wikidata Q8024737
+road:wd-q8026024,Winston-Salem Southbound Railway,Winston-Salem Southbound,WSS,shortline,US,,,Wikidata Q8026024
+road:wd-q8026799,Wiregrass Central Railroad,Wiregrass Central,WGCR,shortline,US,1987,,Wikidata Q8026799
+road:wd-q8027361,Wisconsin and Calumet Railroad,Wisconsin and Calumet,WICT,shortline,US,1985,,Wikidata Q8027361
+road:wd-q8027238,Wisconsin Northern Railroad,Wisconsin Northern,WN,shortline,US,2004,,Wikidata Q8027238
+road:wd-q8046571,Yadkin Valley Railroad,Yadkin Valley,YVRR,shortline,US,1989,,Wikidata Q8046571
+road:wd-q16987330,Yancey Railroad,Yancey,YAN,shortline,US,1955,,Wikidata Q16987330
+road:wd-q8051998,Yellowstone Valley Railroad,Yellowstone Valley,YSVR,shortline,US,2005,,Wikidata Q8051998
+road:wd-q8055517,York Railway,York,YRC,shortline,US,1999,,Wikidata Q8055517
+road:wd-q8058673,Youngstown and Austintown Railroad,Youngstown and Austintown,YARR,shortline,US,,,Wikidata Q8058673
+road:wd-q8058675,Youngstown and Southeastern Railroad,Youngstown and Southeastern,YSRR,shortline,US,2006,,Wikidata Q8058675
+road:wd-q8058645,Youngstown Belt Railroad,Youngstown Belt,YB,shortline,US,1997,,Wikidata Q8058645

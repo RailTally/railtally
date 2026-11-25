@@ -10,7 +10,8 @@
 //   seeded, untouched by you        -> updated to the seed's current values
 //   edited by you (user_modified)   -> left alone
 //   merged away or deleted by you   -> left alone (never resurrected)
-//   your own entry with that name   -> adopted: gets the global_key, keeps your values
+//   your own entry with that name   -> adopted: gets the global_key, keeps your values and
+//   (or one of its other names)        only fills in what you left blank
 
 import type { Db } from '@railtally/db';
 import { roadNameSuccessions, settings } from '@railtally/db/schema';
@@ -167,6 +168,7 @@ export function applySeed(db: Db, collectionId: string, seed: SeedSet, actor: Ac
       if (text === undefined) continue;
       const def = kindDef(kind);
       const seen = new Set<string>();
+      const known = knownNames(tx, collectionId, def);
       let records: Record<string, string>[];
       try {
         records = csvRecords(text);
@@ -192,7 +194,7 @@ export function applySeed(db: Db, collectionId: string, seed: SeedSet, actor: Ac
           return;
         }
         try {
-          upsertOne(tx, ctx, def, key, input, report);
+          upsertOne(tx, ctx, def, key, input, report, known);
         } catch (e) {
           report.problems.push(`${where} (${key}): ${e instanceof CoreError ? e.message : String(e)}`);
         }
@@ -211,6 +213,7 @@ function upsertOne(
   key: string,
   input: Record<string, unknown>,
   report: SeedReport,
+  known: Set<string>,
 ): void {
   const where = [eq(col(def, 'collectionId'), ctx.collectionId), eq(col(def, 'globalKey'), key)];
   if (def.listKey) where.push(eq(col(def, 'listKey'), def.listKey));
@@ -244,19 +247,89 @@ function upsertOne(
     return;
   }
 
-  // Your own entry with this name (or alias) already? Link it rather than duplicating.
+  // Your own entry with this name, or one of the seed entry's other names ("Patapsco and
+  // Back Rivers" for "Patapsco and Back Rivers Railroad")? Link it rather than duplicating.
   const scope = def.uniqueScope === 'manufacturer' ? (input.manufacturerId as string) : null;
-  const mine = resolveReference(db, ctx.collectionId, def.kind, input.name as string, scope);
-  if (mine && !mine.globalKey) {
+  const names = [input.name as string, ...((input.aliases as string[] | undefined) ?? [])];
+  // The full lookup reads the whole list, so only run it when some name could match.
+  const mine = names
+    .filter((n) => known.has(normalizeName(n) ?? ''))
+    .map((n) => resolveReference(db, ctx.collectionId, def.kind, n, scope))
+    .find((r) => r && !r.globalKey);
+  for (const n of [...names, input.reportingMark as string | undefined]) {
+    const norm = normalizeName(n);
+    if (norm) known.add(norm);
+  }
+  // A made-up road that happens to share a real one's name is not that road.
+  const madeUp = def.kind === 'road_name' && mine?.kind === 'fictional';
+  if (mine && !madeUp) {
     db.update(def.table)
-      .set({ globalKey: key, userModified: true, version: mine.version + 1 } as never)
+      .set({
+        ...fillBlanks(mine, cleanReferenceInput(def.kind, input)),
+        globalKey: key,
+        userModified: true,
+        version: mine.version + 1,
+      } as never)
       .where(eq(col(def, 'id'), mine.id))
       .run();
     report.adopted++;
     return;
   }
-  createReference(db, ctx, def.kind, input, { origin: 'seed', globalKey: key });
+  const clean = madeUp
+    ? {
+        ...input,
+        // Leave the made-up road its name: drop other names that would point at it.
+        aliases: ((input.aliases as string[] | undefined) ?? []).filter(
+          (a) => !resolveReference(db, ctx.collectionId, def.kind, a, scope),
+        ),
+      }
+    : input;
+  createReference(db, ctx, def.kind, clean, { origin: 'seed', globalKey: key });
   report.created++;
+}
+
+/**
+ * Every name, other name and reporting mark already in this list (merged-away rows too),
+ * normalized. Over-inclusive on purpose: a hit only means "look closer".
+ */
+function knownNames(db: Db, collectionId: string, def: KindDef): Set<string> {
+  const where = [eq(col(def, 'collectionId'), collectionId)];
+  if (def.listKey) where.push(eq(col(def, 'listKey'), def.listKey));
+  const rows = db
+    .select()
+    .from(def.table)
+    .where(and(...where))
+    .all() as RefRow[];
+  const out = new Set<string>();
+  for (const r of rows) {
+    for (const n of [r.name, ...(r.aliases ?? []), r.reportingMark as string | null | undefined]) {
+      const norm = normalizeName(n);
+      if (norm) out.add(norm);
+    }
+  }
+  return out;
+}
+
+/**
+ * When the seed adopts your entry: fill in only what you left blank (a reporting mark, years,
+ * a country…), never change what you typed. The seed's name and other names are added as
+ * other names of yours, so either spelling finds it.
+ */
+function fillBlanks(mine: RefRow, seed: Record<string, unknown>): Record<string, unknown> {
+  const patch: Record<string, unknown> = {};
+  const empty = (v: unknown) => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
+  for (const [k, v] of Object.entries(seed)) {
+    if (k === 'name' || k === 'aliases' || k === 'kind' || k === 'hidden' || empty(v)) continue;
+    if (empty(mine[k])) patch[k] = v;
+  }
+  const own = normalizeName(mine.name);
+  const aliases = [...mine.aliases];
+  for (const a of [seed.name as string, ...((seed.aliases as string[] | undefined) ?? [])]) {
+    const n = normalizeName(a);
+    if (n && n !== own && !aliases.some((x) => normalizeName(x) === n)) aliases.push(a);
+  }
+  if (aliases.length !== mine.aliases.length) patch.aliases = aliases;
+  return patch;
 }
 
 function applySuccessions(db: Db, collectionId: string, text: string | undefined, report: SeedReport): void {

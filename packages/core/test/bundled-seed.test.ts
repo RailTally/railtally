@@ -85,7 +85,8 @@ describe('bundled seed data', () => {
       .filter((s) => s.successorId === bn?.id)
       .map((s) => getReference(db, collectionId, 'road_name', s.predecessorId).reportingMark)
       .sort();
-    expect(into).toEqual(['CBQ', 'GN', 'NP', 'SLSF', 'SPS']);
+    // The five big ones are hand-checked; FWD and QAP come from Wikidata.
+    expect(into).toEqual(['CBQ', 'FWD', 'GN', 'NP', 'QAP', 'SLSF', 'SPS']);
   });
 
   it('is stable: applying the same files again changes nothing', () => {

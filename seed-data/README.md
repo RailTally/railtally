@@ -50,8 +50,23 @@ Each entry is matched by `global_key`:
 | You edited it                            | **Leaves it alone**                                  |
 | You merged it away or deleted it         | **Leaves it alone** (never brought back)             |
 | You created one with the same name first | Links yours to the `global_key`, keeping your values |
+| (or with one of its other names)         | and filling in only what you left blank              |
 
-So corrections flow in, and your changes always win.
+So corrections flow in, and your changes always win. A road name whose kind is `fictional` is never linked to a real one, even with the same name.
+
+## Road names from Wikidata
+
+Most of `road_names.csv` (rows whose `global_key` starts `road:wd-`, e.g. `road:wd-q23134064`) and the mergers between them are generated from [Wikidata](https://www.wikidata.org), which is CC0 like this folder: North American railroads that have a reporting mark (property P1471), with founding/closing years and "replaced by" links. The other rows are hand-checked.
+
+```
+node scripts/wikidata-roads.ts --dry-run   # what would change
+node scripts/wikidata-roads.ts             # rewrite both files, then review the diff
+```
+
+- Generated rows are rebuilt on every run. Fix a wrong fact in Wikidata itself, or move the road into a hand-checked row (new `global_key`, e.g. `road:wm`).
+- Hand-checked rows are never rewritten; a blank reporting mark, country or year is filled in when Wikidata matches the road by mark (or by name when the row has no mark).
+- `kind` is `class1`/`regional`/`shortline` when Wikidata says Class I/II/III, `regional` for commuter railroads, `private_owner` for marks ending in X, otherwise `shortline` (the big historic railroads are hand-checked). Years are the company's own, so a railroad merged away may still show a later closing year.
+- Each generated row also gets a short form of its name as another name ("Patapsco and Back Rivers"), so spreadsheet spellings match.
 
 ## Contributing
 
