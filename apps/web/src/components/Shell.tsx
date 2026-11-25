@@ -4,7 +4,20 @@
 //    Settings), then Lists, Locations, Settings
 //  - tab bar (phones): Items, Add, Track, More
 
-import { AppShell, Avatar, Button, Divider, Group, Menu, Select, Text, UnstyledButton } from '@mantine/core';
+import {
+  AppShell,
+  Avatar,
+  Button,
+  Divider,
+  Group,
+  type MantineColorScheme,
+  Menu,
+  SegmentedControl,
+  Select,
+  Text,
+  UnstyledButton,
+  useMantineColorScheme,
+} from '@mantine/core';
 import { CATEGORIES } from '@railtally/shared';
 import {
   IconBolt,
@@ -123,6 +136,10 @@ export function Shell({ user }: { user: User }) {
               <Menu.Dropdown>
                 <Menu.Label>{user.displayName}</Menu.Label>
                 {current && <Menu.Label>Role: {current.role}</Menu.Label>}
+                <Menu.Divider />
+                <Menu.Label>Appearance (this device)</Menu.Label>
+                <AppearanceSwitch />
+                <Menu.Divider />
                 <Menu.Item leftSection={<IconLogout size={14} />} onClick={logout}>
                   Sign out
                 </Menu.Item>
@@ -210,5 +227,25 @@ export function Shell({ user }: { user: User }) {
         </nav>
       </AppShell.Footer>
     </AppShell>
+  );
+}
+
+/** Light / Dark / System, remembered per browser (Mantine stores it in localStorage). */
+function AppearanceSwitch() {
+  const { colorScheme, setColorScheme } = useMantineColorScheme();
+  return (
+    <SegmentedControl
+      size="xs"
+      fullWidth
+      mx="xs"
+      mb={4}
+      value={colorScheme}
+      onChange={(v) => setColorScheme(v as MantineColorScheme)}
+      data={[
+        { value: 'light', label: 'Light' },
+        { value: 'dark', label: 'Dark' },
+        { value: 'auto', label: 'System' },
+      ]}
+    />
   );
 }
