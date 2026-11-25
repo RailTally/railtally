@@ -12,6 +12,8 @@
 // - Kind comes from Wikidata's Class I/II/III wording where it has it, else "regional"
 //   (the big historic roads are in the hand-checked rows). Merger kind is always "merger": Wikidata does not
 //   tell mergers, acquisitions and renames apart.
+// - Outside North America, kind is class1 for national railways and the hand-picked big
+//   systems in WORLD_CLASS1, shortline for Kleinbahnen / third-sector lines, else regional.
 // - Outside North America railways have no reporting marks, so a different test (see
 //   WORLD_QUERY): a railway company that operated a locomotive class in the seed
 //   (lists/prototype_model.csv), or a national railway. Run wikidata-prototypes.ts first.
@@ -164,6 +166,141 @@ const WORLD_COUNTRY_FIX: Record<string, string> = {
   Q28173603: 'BD', // Pakistan Eastern Railway, in East Pakistan (Wikidata: British India)
   Q1937120: 'GB', // NI Railways, Northern Ireland
 };
+/**
+ * Railways outside North America shown as Class I, picked by hand: national and state
+ * railways, the British "Big Four" and the largest pre-grouping companies, the French and
+ * German big companies, the JR companies and other large main-line systems. Wikidata's
+ * "national railway" class catches some of these; this list catches the rest.
+ */
+const WORLD_CLASS1: Record<string, string> = {
+  // UK & Ireland
+  Q605169: 'British Rail',
+  Q843251: 'GWR',
+  Q1092839: 'LNER',
+  Q629139: 'LMS',
+  Q741266: 'Southern Railway',
+  Q1486303: 'LNWR',
+  Q1932006: 'Midland Railway',
+  Q787383: 'North Eastern Railway',
+  Q3997890: 'Caledonian',
+  Q1750203: 'North British',
+  Q181811: 'Great Northern',
+  Q1544279: 'Great Eastern',
+  Q688684: 'Great Central',
+  Q1130022: 'LSWR',
+  Q1779703: 'Lancashire and Yorkshire',
+  Q73043: 'Irish Rail',
+  Q5600013: 'Great Southern Railways',
+  Q5599675: 'Great Northern (Ireland)',
+  // Central Europe
+  Q9322: 'Deutsche Bahn',
+  Q687175: 'Deutsche Bundesbahn',
+  Q698082: 'Deutsche Reichsbahn',
+  Q700563: 'Deutsche Reichsbahn (GDR)',
+  Q683873: 'Prussian state railways',
+  Q451124: 'Württemberg State Railways',
+  Q461289: 'Baden State Railway',
+  Q318006: 'Oldenburg State Railways',
+  Q896047: 'Mecklenburg Friedrich-Franz Railway',
+  Q83822: 'ÖBB',
+  Q1964944: 'BBÖ',
+  Q277030: 'kkStB',
+  Q685792: 'Südbahn',
+  Q298969: 'StEG',
+  Q83835: 'SBB',
+  Q1539648: 'Gotthardbahn',
+  Q871174: 'ČSD',
+  Q393524: 'ŽSR',
+  Q168082: 'MÁV',
+  Q249591: 'PKP',
+  // Western Europe
+  Q541879: 'Nord',
+  Q663187: 'Est',
+  Q1069376: 'État',
+  Q378181: 'Midi',
+  Q1121154: 'PLM',
+  Q5998584: 'Paris-Orléans',
+  Q1951373: 'Paris-Orléans-Midi',
+  Q1069374: 'Ouest',
+  Q826750: 'Alsace-Lorraine',
+  Q23076: 'NS',
+  Q665793: 'Staatsspoorwegen (NL)',
+  Q16951036: 'Belgian State Railways',
+  Q525359: 'CFL',
+  // Northern Europe
+  Q83824: 'DSB',
+  Q19960466: 'Finnish State Railways',
+  Q913248: 'VR Group',
+  // Southern Europe
+  Q83910: 'RENFE',
+  Q2476154: 'Renfe Operadora',
+  Q555451: 'CP',
+  Q83823: 'FS',
+  Q3963835: 'Strade Ferrate Meridionali',
+  Q13634023: 'Strade Ferrate del Mediterraneo',
+  Q900778: 'Yugoslav Railways',
+  Q499967: 'TCDD',
+  // Eastern Europe & Russia
+  Q610143: 'BDŽ',
+  Q660770: 'Russian Railways',
+  Q1550653: 'Soviet Railways',
+  Q923337: 'Ukrainian Railways',
+  Q1069105: 'Kazakhstan Temir Zholy',
+  Q327094: 'Latvian Railways',
+  Q116014: 'Estonian Railways',
+  // Japan
+  Q499071: 'JR East',
+  Q513679: 'JR Central',
+  Q502125: 'JR West',
+  Q498930: 'JR Hokkaido',
+  Q498366: 'JR Kyushu',
+  Q1190669: 'JR Freight',
+  Q696419: 'South Manchuria Railway',
+  // Rest of Asia
+  Q18169: 'Korail',
+  Q11233077: 'Korean National Railroad',
+  Q1073489: 'China Railway',
+  Q2165702: 'State Railway of Thailand',
+  Q501329: 'Vietnam Railways',
+  Q1187590: 'KTM',
+  Q2745027: 'Kereta Api Indonesia',
+  Q14912860: 'Staatsspoorwegen (Dutch East Indies)',
+  Q7585945: 'Sri Lanka Railways',
+  Q918096: 'Pakistan Railways',
+  Q754829: 'Bangladesh Railway',
+  Q3633141: 'East Indian Railway',
+  Q4940528: 'BB&CI',
+  Q4887650: 'Bengal Nagpur Railway',
+  Q16934076: 'North Western Railway (IN)',
+  Q13645831: 'Madras and Southern Mahratta',
+  // Australia & New Zealand
+  Q1162114: 'Victorian Railways',
+  Q1982888: 'NSWGR',
+  Q7603486: 'State Rail Authority NSW',
+  Q379439: 'Queensland Rail',
+  Q7566134: 'South Australian Railways',
+  Q7987516: 'WAGR',
+  Q7989618: 'Westrail',
+  Q1116993: 'Commonwealth Railways',
+  Q7687456: 'Tasmanian Government Railways',
+  Q12062420: 'National Rail Corporation',
+  Q538101: 'NZR',
+  Q1983338: 'New Zealand Railways Corporation',
+  Q3788105: 'KiwiRail',
+  // Africa
+  Q24233938: 'South African Railways',
+  Q2449525: 'Transnet Freight Rail',
+  Q106768371: 'Rhodesia Railways',
+  Q1334063: 'Nigerian Railway Corporation',
+  Q2297151: 'SNCFA',
+  Q1275038: 'SNTF',
+  // Latin America
+  Q1059978: 'Ferrocarriles Argentinos',
+  Q4985525: 'Buenos Aires Great Southern',
+  Q4887999: 'Central Argentine',
+  Q1516327: 'RFFSA',
+  Q1370564: 'Central do Brasil',
+};
 /** Latin script (accents fine), digits, punctuation and symbols only. */
 const LATIN_NAME = /^[\p{Script=Latin}\p{N}\p{P}\p{S}\p{Zs}]+$/u;
 
@@ -257,7 +394,8 @@ function worldCountry(r: WorldRoad, classCountries: string[]): string | null {
 }
 
 /** Kind for a railway outside North America (the AAR classes don't apply there). */
-function worldKind(classes: string[]): string {
+function worldKind(qid: string, classes: string[]): string {
+  if (WORLD_CLASS1[qid]) return 'class1';
   if (classes.some((c) => /^(national railway|major railway company|Indian Railways zone)$/i.test(c))) return 'class1';
   if (classes.some((c) => /^(Kleinbahn|third-sector railway)$/i.test(c))) return 'shortline';
   return 'regional';
@@ -450,7 +588,7 @@ async function main() {
       name,
       aliases: aliases.join('|'),
       reporting_mark: '',
-      kind: worldKind(r.classes),
+      kind: worldKind(r.qid, r.classes),
       country: r.country,
       active_from_year: fromYear === null ? '' : String(fromYear),
       active_to_year: toYear === null ? '' : String(toYear),

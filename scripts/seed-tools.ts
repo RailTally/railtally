@@ -70,6 +70,9 @@ const OLD_CODES: Record<string, string> = { DD: 'DE', SU: 'RU', YU: 'RS', CS: 'C
 
 /** Historic states (no ISO code of their own) -> today's country, for regions only. */
 const HISTORIC: Record<string, string> = {
+  // Current countries whose Wikidata entry has lost its ISO code before (Netherlands, 2026-11-25).
+  Q55: 'NL', // Netherlands
+  Q29999: 'NL', // Kingdom of the Netherlands
   Q174193: 'GB', // United Kingdom of Great Britain and Ireland
   Q43287: 'DE', // German Empire
   Q1206012: 'DE', // German Reich
