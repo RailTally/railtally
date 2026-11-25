@@ -6,9 +6,9 @@
 //   2. Trusted header (only from a configured proxy IP; the header is ignored otherwise)
 //   3. Session cookie (local password or OIDC login)
 
-import { writeAudit } from '@railtally/core';
+import { updateSettings, writeAudit } from '@railtally/core';
 import type { Db } from '@railtally/db';
-import type { TokenScope } from '@railtally/shared';
+import { REGION_KEYS, type RegionKey, type TokenScope } from '@railtally/shared';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
@@ -114,6 +114,11 @@ const SetupBody = z.object({
   email: z.email().max(320).optional(),
   collectionName: z.string().trim().min(1).max(100),
   baseCurrency: z.string().regex(/^[A-Z]{3}$/, 'use a 3-letter ISO currency code, e.g. USD'),
+  /** Regions you model: which built-in railways and locomotive models get loaded. */
+  regions: z
+    .array(z.enum(REGION_KEYS as [RegionKey, ...RegionKey[]]))
+    .max(REGION_KEYS.length)
+    .optional(),
   username: z.string().max(200).optional(),
   password: z.string().max(MAX_PASSWORD_LENGTH).optional(),
 });
@@ -306,6 +311,14 @@ export function createAuth(deps: AuthDeps) {
     if (identity.provider === 'local' || identity.provider === 'oidc')
       startSession(c, db, result.user, identity.provider);
     log.info(`First-run setup complete: admin "${result.user.displayName}" via ${identity.provider}`);
+    // Regions first, so the seed below loads only them (none picked = North America).
+    if (body.regions?.length) {
+      updateSettings(
+        db,
+        { collectionId: result.collection.id, actor: { kind: 'user', userId: result.user.id } },
+        { 'regions.mine': body.regions },
+      );
+    }
     try {
       deps.onCollectionCreated?.(db, result.collection.id);
     } catch (err) {

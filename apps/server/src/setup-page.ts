@@ -2,6 +2,15 @@
 // (roadmap 1.16). Plain HTML + a little script; all dynamic text goes through
 // textContent, never innerHTML.
 
+import { REGIONS } from '@railtally/shared';
+
+const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+
+/** "Regions you model" checkboxes (fixed labels from REGIONS, escaped at build time). */
+const REGION_BOXES = REGIONS.map(
+  (r) => `<label class="check"><input type="checkbox" name="regions" value="${r.key}"> ${escapeHtml(r.label)}</label>`,
+).join('\n    ');
+
 export const SETUP_PAGE = `<!doctype html>
 <html lang="en">
 <head>
@@ -20,6 +29,9 @@ export const SETUP_PAGE = `<!doctype html>
   .box { border: 1px solid #8884; border-radius: .4rem; padding: 1rem; margin-top: 1rem; }
   .error { color: #c0392b; font-weight: 600; }
   [hidden] { display: none !important; }
+  .regions { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0 1rem; }
+  label.check { font-weight: 400; margin-top: .35rem; display: flex; gap: .5rem; align-items: center; }
+  label.check input { width: auto; margin: 0; }
 </style>
 </head>
 <body>
@@ -67,6 +79,14 @@ export const SETUP_PAGE = `<!doctype html>
   <label>Your name <span class="muted">(optional)</span> <input name="displayName"></label>
   <label>Collection name <input name="collectionName" required value="My Collection"></label>
   <label>Currency <input name="baseCurrency" required value="USD" maxlength="3" pattern="[A-Za-z]{3}"></label>
+
+  <fieldset class="box">
+    <legend><strong>Regions you model</strong></legend>
+    <p class="muted">RailTally loads built-in railways and locomotive models for these regions. You can add more later in Settings.</p>
+    <div class="regions">
+    ${REGION_BOXES}
+    </div>
+  </fieldset>
 
   <p id="error" class="error" hidden></p>
   <button type="submit" id="submit">Create administrator</button>
@@ -121,10 +141,36 @@ export const SETUP_PAGE = `<!doctype html>
   }
   if (!method) { $('submit').hidden = true; return; }
 
+  // Pre-tick the region the browser's time zone suggests (a guess; easy to change).
+  const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || '');
+  const guess = (() => {
+    if (/^America\\/(Argentina|Sao_Paulo|Santiago|Lima|Bogota|Caracas|Montevideo|La_Paz|Asuncion|Guayaquil|Havana|Panama|Costa_Rica|Guatemala)/.test(tz)) return 'latin_america';
+    if (tz.startsWith('America/') || tz.startsWith('US/') || tz.startsWith('Canada/')) return 'north_america';
+    if (/^Europe\\/(London|Dublin|Belfast|Isle_of_Man|Jersey|Guernsey)/.test(tz)) return 'uk_ireland';
+    if (/^Europe\\/(Paris|Brussels|Amsterdam|Luxembourg|Monaco)/.test(tz)) return 'western_europe';
+    if (/^Europe\\/(Berlin|Vienna|Zurich|Prague|Warsaw|Budapest|Bratislava|Ljubljana|Vaduz|Busingen)/.test(tz)) return 'central_europe';
+    if (/^Europe\\/(Stockholm|Oslo|Copenhagen|Helsinki)|^Atlantic\\/Reykjavik/.test(tz)) return 'northern_europe';
+    if (/^Europe\\/(Rome|Madrid|Lisbon|Athens|Malta|San_Marino|Vatican|Andorra)|^Atlantic\\/(Canary|Madeira|Azores)/.test(tz)) return 'southern_europe';
+    if (tz.startsWith('Europe/')) return 'eastern_europe';
+    if (tz === 'Asia/Tokyo') return 'japan';
+    if (tz.startsWith('Australia/') || tz === 'Pacific/Auckland' || tz === 'Pacific/Chatham') return 'australia_nz';
+    if (tz.startsWith('Africa/')) return 'africa';
+    if (tz.startsWith('Asia/')) return 'asia';
+    return 'north_america';
+  })();
+  const guessed = form.querySelector('input[name="regions"][value="' + guess + '"]');
+  if (guessed) guessed.checked = true;
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(form));
-    const body = { method, collectionName: data.collectionName, baseCurrency: data.baseCurrency.toUpperCase() };
+    const regions = Array.from(form.querySelectorAll('input[name="regions"]:checked')).map((i) => i.value);
+    if (!regions.length) {
+      $('error').textContent = 'Pick at least one region you model.';
+      $('error').hidden = false;
+      return;
+    }
+    const body = { method, collectionName: data.collectionName, baseCurrency: data.baseCurrency.toUpperCase(), regions };
     if (data.setupToken && data.setupToken.trim()) body.setupToken = data.setupToken.trim();
     if (data.displayName) body.displayName = data.displayName;
     if (method === 'local') { body.username = data.username; body.password = data.password; }

@@ -1,4 +1,6 @@
+import { getSettings } from '@railtally/core';
 import { schema } from '@railtally/db';
+import { REGIONS } from '@railtally/shared';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FailureLimiter } from '../src/auth/limiter.ts';
@@ -45,6 +47,27 @@ describe('first-run setup with a local password', () => {
     const stored = db.select().from(schema.sessions).get();
     expect(stored?.tokenHash).not.toBe(cookies[SESSION]);
     expect(stored?.tokenHash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('saves the regions picked at setup before the seed loads, and offers every region', async () => {
+    let regionsAtSeed: unknown = null;
+    const { app, db } = testApp(
+      {},
+      { onCollectionCreated: (d, id) => (regionsAtSeed = getSettings(d, id)['regions.mine']) },
+    );
+    const page = await (await app.request('/setup')).text();
+    for (const r of REGIONS) expect(page).toContain(`value="${r.key}"`);
+
+    const res = await app.request('/api/setup', json(setupBody({ regions: ['uk_ireland', 'japan'] })));
+    expect(res.status).toBe(201);
+    expect(regionsAtSeed).toEqual(['uk_ireland', 'japan']);
+    const { collection } = await body(res);
+    expect(getSettings(db, collection.id)['regions.mine']).toEqual(['uk_ireland', 'japan']);
+  });
+
+  it('refuses an unknown region at setup', async () => {
+    const { app } = testApp();
+    expect((await app.request('/api/setup', json(setupBody({ regions: ['atlantis'] })))).status).toBe(400);
   });
 
   it('needs the setup token and a decent password, and only works once', async () => {
