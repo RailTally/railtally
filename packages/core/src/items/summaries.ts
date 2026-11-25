@@ -3,9 +3,11 @@
 // than one per row.
 
 import type { Db } from '@railtally/db';
-import { locations, manufacturers, products, roadNames, scales } from '@railtally/db/schema';
-import { inArray } from 'drizzle-orm';
+import { locations, manufacturers, orderLines, orders, products, roadNames, scales } from '@railtally/db/schema';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { primaryPhotos } from '../files/service.ts';
+import { listOrderSummaries } from '../orders/service.ts';
+import { slipCounts } from './preorders.ts';
 import { type ItemListOptions, type ItemRow, listItems } from './service.ts';
 
 export interface ItemSummary {
@@ -28,6 +30,23 @@ export interface ItemSummary {
   locationName: string | null;
   conditionGrade: number | null;
   forSale: boolean;
+  /** Preorders: expected delivery and how often it was pushed back. */
+  etaOn: string | null;
+  etaPrecision: ItemRow['etaPrecision'];
+  slipCount: number;
+  /** Wishlist: the most you'll pay, and priority (1 = highest). */
+  wishlistMaxPriceMinor: number | null;
+  wishlistCurrency: string | null;
+  wishlistPriority: number | null;
+  /** The live purchase order the item is on, if any. */
+  purchase: {
+    orderId: string;
+    retailerName: string | null;
+    orderNumber: string | null;
+    currency: string;
+    /** The whole order's balance due (shared by every item on it). */
+    orderBalanceDueMinor: number;
+  } | null;
   /** Attachment id of the primary photo, if any. */
   primaryPhotoId: string | null;
   createdAt: number;
@@ -95,6 +114,31 @@ export function listItemSummaries(db: Db, collectionId: string, opts: ItemListOp
       : [],
   );
 
+  const rowIds = rows.map((r) => r.id);
+  const slips = slipCounts(db, collectionId, rowIds);
+  // Purchase orders: which order each item is on, then those orders' balances in one pass.
+  const lineRows = rowIds.length
+    ? db
+        .select({ itemId: orderLines.itemId, orderId: orderLines.orderId })
+        .from(orderLines)
+        .innerJoin(orders, eq(orders.id, orderLines.orderId))
+        .where(
+          and(
+            eq(orderLines.collectionId, collectionId),
+            inArray(orderLines.itemId, rowIds),
+            eq(orders.direction, 'purchase'),
+            isNull(orders.deletedAt),
+          ),
+        )
+        .all()
+    : [];
+  const orderOf = new Map(lineRows.map((l) => [l.itemId as string, l.orderId]));
+  const orderInfo = new Map(
+    (lineRows.length ? listOrderSummaries(db, collectionId, { direction: 'purchase', limit: 1000 }) : [])
+      .filter((o) => orderOf.size > 0 && new Set(orderOf.values()).has(o.id))
+      .map((o) => [o.id, o]),
+  );
+
   const photos = primaryPhotos(
     db,
     collectionId,
@@ -123,6 +167,24 @@ export function listItemSummaries(db: Db, collectionId: string, opts: ItemListOp
       locationName: r.locationId ? (locs.get(r.locationId)?.name ?? null) : null,
       conditionGrade: r.conditionGrade,
       forSale: r.forSale,
+      etaOn: r.etaOn,
+      etaPrecision: r.etaPrecision,
+      slipCount: slips.get(r.id) ?? 0,
+      wishlistMaxPriceMinor: r.wishlistMaxPriceMinor,
+      wishlistCurrency: r.wishlistCurrency,
+      wishlistPriority: r.wishlistPriority,
+      purchase: (() => {
+        const o = orderInfo.get(orderOf.get(r.id) ?? '');
+        return o
+          ? {
+              orderId: o.id,
+              retailerName: o.retailerName,
+              orderNumber: o.orderNumber,
+              currency: o.currency,
+              orderBalanceDueMinor: o.balanceDueMinor,
+            }
+          : null;
+      })(),
       primaryPhotoId: photos.get(r.id) ?? null,
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,

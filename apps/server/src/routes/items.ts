@@ -11,6 +11,7 @@
 //   GET    /api/collections/:collectionId/items/:id/purchase -> the item's order line (price paid), or null
 //   PUT    /api/collections/:collectionId/items/:id/price    { amountMinor, currency } | null
 //   GET    /api/collections/:collectionId/items/:id/cost     -> { currency, totalMinor | null, estimated, parts, unknownBecause }
+//   POST   /api/collections/:collectionId/items/receive     { itemIds, receivedOn, locationId?, payBalance? } -> preorders arrived
 //   POST   /api/collections/:collectionId/items/packs       { ...pack fields, children? } -> { pack, children } (201)
 //   GET    /api/collections/:collectionId/items/:id/pack    -> { pack, children }
 //   PUT    /api/collections/:collectionId/items/:id/cost-weights  [{ itemId, costWeight }]
@@ -34,6 +35,7 @@ import {
   listItemSummaries,
   listItems,
   listModifications,
+  receiveItems,
   removeModification,
   restoreItem,
   setCostWeights,
@@ -81,6 +83,7 @@ export function itemRoutes(getDb: () => Db | null) {
     return c.json({ items });
   });
 
+  routes.post(`${BASE}/receive`, write, async (c) => c.json(receiveItems(c.get('db'), ctx(c), await body(c))));
   routes.post(`${BASE}/packs`, draft, async (c) =>
     c.json(createPack(c.get('db'), ctx(c), await body(c), opts(c)), 201),
   );
