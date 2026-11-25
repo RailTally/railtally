@@ -1,10 +1,10 @@
 // Collection settings over HTTP (roadmap 1.23).
 //
-//   GET   /api/collections/:collectionId/settings     -> { collection, settings }
+//   GET   /api/collections/:collectionId/settings     -> { collection, settings, install }
 //   PATCH /api/collections/:collectionId/settings     { "scales.mine": [...], ... }   (owner or editor)
 //   PATCH /api/collections/:collectionId              { version, name?, baseCurrency?, units?, timezone? } (owner)
 
-import { getCollection, getSettings, updateCollection, updateSettings } from '@railtally/core';
+import { getCollection, getInstallSetting, getSettings, updateCollection, updateSettings } from '@railtally/core';
 import type { Db } from '@railtally/db';
 import { type Context, Hono } from 'hono';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
@@ -20,7 +20,12 @@ export function settingsRoutes(getDb: () => Db | null) {
 
   routes.get(`${BASE}/settings`, read, (c) => {
     const id = c.get('collection').id;
-    return c.json({ collection: getCollection(c.get('db'), id), settings: getSettings(c.get('db'), id) });
+    return c.json({
+      collection: getCollection(c.get('db'), id),
+      settings: getSettings(c.get('db'), id),
+      // Install-wide switches the screens need to know about (changed by the admin only).
+      install: { onlineLookup: getInstallSetting(c.get('db'), 'lookup.online') },
+    });
   });
   routes.patch(`${BASE}/settings`, write, async (c) =>
     c.json({ settings: updateSettings(c.get('db'), ctx(c), await body(c)) }),

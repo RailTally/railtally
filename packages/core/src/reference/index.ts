@@ -7,6 +7,16 @@ export {
   TABLE_KINDS,
 } from './registry.ts';
 export {
+  applyRoadLookup,
+  findRoadInList,
+  parseRoadCandidates,
+  type RoadCandidate,
+  type RoadLookupResult,
+  successorIds,
+  type WdEntity,
+  wikidataKey,
+} from './road-lookup.ts';
+export {
   createReference,
   deleteReference,
   followMerges,

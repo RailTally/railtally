@@ -99,6 +99,8 @@ export interface CollectionSettings {
     'display.hidden_categories': Category[];
     'insurance.default_value_kind': 'replacement' | 'actual_cash' | 'both';
   };
+  /** Install-wide switches (only the administrator changes them). */
+  install: { onlineLookup: boolean };
 }
 
 export function useSettings(collectionId: string) {

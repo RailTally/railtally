@@ -22,7 +22,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { categoryOptions, roadKindOptions } from '../lib/labels.ts';
-import { type RefRow, useReferenceList } from '../lib/queries.ts';
+import { type RefRow, useReferenceList, useSettings } from '../lib/queries.ts';
+import { RoadLookup } from './RoadLookup.tsx';
 
 type Field =
   | { key: string; label: string; type: 'text'; placeholder?: string; upper?: boolean }
@@ -110,6 +111,8 @@ export function RefEntryModal({
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [mergeInto, setMergeInto] = useState<string | null>(null);
+  const settings = useSettings(collectionId);
   const scales = useReferenceList(collectionId, 'scale');
   const makers = useReferenceList(collectionId, 'manufacturer');
   const parents = useReferenceList(collectionId, kind, { hidden: true });
@@ -286,6 +289,13 @@ export function RefEntryModal({
           checked={Boolean(values.hidden)}
           onChange={(e) => set('hidden', e.currentTarget.checked)}
         />
+        {kind === 'road_name' &&
+          entry &&
+          settings.data?.install.onlineLookup &&
+          entry.kind !== 'fictional' &&
+          entry.kind !== 'fantasy' && (
+            <RoadLookup collectionId={collectionId} entry={entry} onApplied={onClose} onMerge={setMergeInto} />
+          )}
         {entry && usage.data && (
           <Text size="xs" c="dimmed">
             Used {usage.data.total} time{usage.data.total === 1 ? '' : 's'}.
@@ -300,6 +310,16 @@ export function RefEntryModal({
           </Button>
         </Group>
       </Stack>
+      {entry && mergeInto && (
+        <MergeModal
+          collectionId={collectionId}
+          kind={kind}
+          entry={entry}
+          initialInto={mergeInto}
+          onMerged={onClose}
+          onClose={() => setMergeInto(null)}
+        />
+      )}
     </Modal>
   );
 }
@@ -308,16 +328,22 @@ export function MergeModal({
   collectionId,
   kind,
   entry,
+  initialInto = null,
+  onMerged,
   onClose,
 }: {
   collectionId: string;
   kind: string;
   entry: RefRow;
+  /** Preselected target (e.g. the railroad a lookup found already in your list). */
+  initialInto?: string | null;
+  /** After a successful merge (the merged-away entry no longer exists). */
+  onMerged?: () => void;
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
   const list = useReferenceList(collectionId, kind, { hidden: true });
-  const [into, setInto] = useState<string | null>(null);
+  const [into, setInto] = useState<string | null>(initialInto);
   const [busy, setBusy] = useState(false);
   const target = list.data?.find((r) => r.id === into);
   return (
@@ -357,6 +383,7 @@ export function MergeModal({
                 await queryClient.invalidateQueries({ queryKey: [collectionId] });
                 notifications.show({ message: 'Merged' });
                 onClose();
+                onMerged?.();
               } catch (err) {
                 notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
               } finally {

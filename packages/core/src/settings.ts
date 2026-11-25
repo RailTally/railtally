@@ -136,6 +136,8 @@ const INSTALL_DEFS = {
   },
   /** When the last scheduled archive ran (epoch ms). Written by the server, not by people. */
   'archive.last_run': { schema: z.number().int().nonnegative(), default: 0 },
+  /** Allow looking road names up on Wikidata. Sends the typed name out, so off until an admin opts in. */
+  'lookup.online': { schema: z.boolean(), default: false },
 } as const;
 
 export type InstallSettingKey = keyof typeof INSTALL_DEFS;

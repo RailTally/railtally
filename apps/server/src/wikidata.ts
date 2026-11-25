@@ -1,0 +1,84 @@
+// The network half of the road name lookup: ask Wikidata, hand the answer to core.
+// Only called when an admin has turned on online lookups (install setting `lookup.online`),
+// and only with what the person typed into the lookup box. Nothing else is sent.
+//
+// Uses Wikidata's public API (no key, no account): a full-text search limited to items that
+// have a reporting mark (haswbstatement:P1471), plus an exact search by mark when the text
+// looks like one, then wbgetentities for the details and the successors' names.
+
+import { parseRoadCandidates, type RoadCandidate, successorIds, type WdEntity } from '@railtally/core';
+
+const API = 'https://www.wikidata.org/w/api.php';
+const TIMEOUT_MS = 8000;
+const MAX_RESULTS = 8;
+
+export interface WikidataClient {
+  searchRoads(text: string): Promise<RoadCandidate[]>;
+  getRoad(qid: string): Promise<RoadCandidate | null>;
+}
+
+export class LookupError extends Error {
+  override name = 'LookupError';
+}
+
+export function createWikidataClient(version: string, fetchImpl: typeof fetch = fetch): WikidataClient {
+  // Wikimedia asks automated clients to identify themselves; no personal details.
+  const headers = { 'user-agent': `RailTally/${version} (https://github.com/RailTally/railtally)` };
+
+  const call = async (params: Record<string, string>): Promise<unknown> => {
+    const url = `${API}?${new URLSearchParams({ format: 'json', formatversion: '2', ...params })}`;
+    let res: Response;
+    try {
+      res = await fetchImpl(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    } catch {
+      throw new LookupError('Wikidata did not answer. Check that this server can reach the internet.');
+    }
+    if (!res.ok) throw new LookupError(`Wikidata answered with an error (${res.status}). Try again later.`);
+    return res.json();
+  };
+
+  const entities = async (ids: string[], props: string): Promise<WdEntity[]> => {
+    if (!ids.length) return [];
+    const json = (await call({ action: 'wbgetentities', ids: ids.join('|'), props, languages: 'en' })) as {
+      entities?: Record<string, WdEntity>;
+    };
+    return ids.map((id) => json.entities?.[id]).filter((e): e is WdEntity => Boolean(e?.id));
+  };
+
+  const withSuccessors = async (found: WdEntity[]): Promise<RoadCandidate[]> => {
+    const next = await entities(successorIds(found).slice(0, 40), 'labels');
+    const names = Object.fromEntries(
+      next.flatMap((e) => (e.id && e.labels?.en?.value ? [[e.id, e.labels.en.value]] : [])),
+    );
+    return parseRoadCandidates(found, names);
+  };
+
+  const search = async (query: string): Promise<string[]> => {
+    const json = (await call({
+      action: 'query',
+      list: 'search',
+      srsearch: query,
+      srnamespace: '0',
+      srlimit: String(MAX_RESULTS),
+    })) as { query?: { search?: { title?: string }[] } };
+    return (json.query?.search ?? []).map((s) => s.title ?? '').filter((t) => /^Q\d+$/.test(t));
+  };
+
+  return {
+    async searchRoads(text) {
+      const clean = text.replace(/["\\]/g, ' ').trim();
+      if (!clean) return [];
+      const looksLikeMark = /^[A-Za-z]{2,4}X?$/.test(clean);
+      const [byMark, byName] = await Promise.all([
+        looksLikeMark ? search(`haswbstatement:P1471=${clean.toUpperCase()}`) : Promise.resolve([]),
+        search(`${clean} haswbstatement:P1471`),
+      ]);
+      const ids = [...new Set([...byMark, ...byName])].slice(0, MAX_RESULTS);
+      return withSuccessors(await entities(ids, 'labels|descriptions|claims'));
+    },
+    async getRoad(qid) {
+      const [found] = await withSuccessors(await entities([qid], 'labels|descriptions|claims'));
+      return found ?? null;
+    },
+  };
+}

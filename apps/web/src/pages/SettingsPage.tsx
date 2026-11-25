@@ -65,7 +65,7 @@ export function SettingsPage() {
     <Stack gap="md" maw={760} pb={96}>
       <Title order={2}>Settings</Title>
       <SettingsForm
-        key={`${settings.data.collection.version}-${JSON.stringify(settings.data.settings)}-${JSON.stringify(backups.data?.schedule ?? null)}`}
+        key={`${settings.data.collection.version}-${JSON.stringify(settings.data.settings)}-${JSON.stringify(backups.data?.schedule ?? null)}-${settings.data.install.onlineLookup}`}
         collectionId={collectionId}
         data={settings.data}
         backups={isAdmin ? (backups.data ?? null) : null}
@@ -119,6 +119,7 @@ function SettingsForm({
   const [c, setC] = useState(initialC);
   const [p, setP] = useState<Prefs>(data.settings);
   const [schedule, setSchedule] = useState<Schedule | null>(backups?.schedule ?? null);
+  const [lookup, setLookup] = useState(data.install.onlineLookup);
   const [busy, setBusy] = useState(false);
   const setPref = <K extends keyof Prefs>(k: K, v: Prefs[K]) =>
     setP((s) => {
@@ -135,7 +136,9 @@ function SettingsForm({
   const cChanged = isOwner ? changedKeys(c, initialC) : [];
   const pChanged = canEdit ? changedKeys(p, data.settings) : [];
   const scheduleChanged = Boolean(backups && schedule && JSON.stringify(schedule) !== JSON.stringify(backups.schedule));
-  const dirty = cChanged.length + pChanged.length > 0 || scheduleChanged;
+  // Only the administrator sees (and so can change) install-wide switches.
+  const lookupChanged = Boolean(backups) && lookup !== data.install.onlineLookup;
+  const dirty = cChanged.length + pChanged.length > 0 || scheduleChanged || lookupChanged;
   const scaleOptions = (scales.data ?? []).map((x) => ({ value: x.id, label: x.name }));
   const mine = p['scales.mine'];
 
@@ -155,6 +158,9 @@ function SettingsForm({
       if (scheduleChanged && schedule) {
         await api('/api/admin/archives/schedule', { method: 'PUT', body: schedule });
         await queryClient.invalidateQueries({ queryKey: ['admin-archives'] });
+      }
+      if (lookupChanged) {
+        await api('/api/admin/settings', { method: 'PUT', body: { onlineLookup: lookup } });
       }
       if (cChanged.length) {
         await api(inCollection(collectionId, ''), {
@@ -312,6 +318,20 @@ function SettingsForm({
 
       {backups && schedule && <BackupsSection data={backups} schedule={schedule} onSchedule={setSchedule} />}
 
+      {backups && (
+        <Section
+          title="Online lookups"
+          description="Applies to everyone on this install. Only you (the administrator) see this."
+        >
+          <Switch
+            label="Look up road names on Wikidata"
+            description="Adds a Look up button when editing a road name: it finds the official name, reporting mark, years and mergers. The name you search for is sent to Wikidata (wikidata.org); nothing else is. Needs this server to reach the internet."
+            checked={lookup}
+            onChange={(e) => setLookup(e.currentTarget.checked)}
+          />
+        </Section>
+      )}
+
       {dirty && (
         <Paper
           withBorder
@@ -329,6 +349,7 @@ function SettingsForm({
                   setC(initialC);
                   setP(data.settings);
                   setSchedule(backups?.schedule ?? null);
+                  setLookup(data.install.onlineLookup);
                 }}
               >
                 Discard

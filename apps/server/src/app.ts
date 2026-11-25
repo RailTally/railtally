@@ -22,6 +22,7 @@ import { exportRoutes } from './routes/exports.ts';
 import { historyRoutes } from './routes/history.ts';
 import { importRoutes } from './routes/imports.ts';
 import { itemRoutes } from './routes/items.ts';
+import { adminSettingsRoutes, lookupRoutes } from './routes/lookup.ts';
 import { orderRoutes } from './routes/orders.ts';
 import { productRoutes } from './routes/products.ts';
 import { referenceRoutes } from './routes/reference.ts';
@@ -29,6 +30,7 @@ import { settingsRoutes } from './routes/settings.ts';
 import { trackRoutes } from './routes/track.ts';
 import { SETUP_PAGE } from './setup-page.ts';
 import { serveWebApp } from './web.ts';
+import { createWikidataClient, type WikidataClient } from './wikidata.ts';
 
 export type Health =
   | { status: 'starting' }
@@ -57,6 +59,8 @@ export interface AppDeps {
   archives?: ArchiveService | null;
   /** Where uploaded archives are spooled before a restore. */
   tempDir?: string;
+  /** Online road name lookup. Defaults to the real Wikidata client; tests pass a fake. */
+  wikidata?: WikidataClient;
 }
 
 const CORE_ERROR_STATUS = {
@@ -127,6 +131,12 @@ export function createApp(deps: AppDeps) {
   app.route('/', trackRoutes(deps.getDb ?? (() => null)));
   app.route('/', orderRoutes(deps.getDb ?? (() => null)));
   app.route('/', settingsRoutes(deps.getDb ?? (() => null)));
+  const wikidata = deps.wikidata ?? createWikidataClient(version);
+  app.route(
+    '/',
+    lookupRoutes(deps.getDb ?? (() => null), () => wikidata),
+  );
+  app.route('/', adminSettingsRoutes(deps.getDb ?? (() => null)));
   app.route('/', exportRoutes(deps.getDb ?? (() => null)));
   app.route(
     '/',
