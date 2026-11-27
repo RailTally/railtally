@@ -101,7 +101,16 @@ export function ListsPage() {
   const [roadGroup, setRoadGroup] = useState<string | null>(null);
   const inGroup = (r: RefRow) =>
     kind !== 'road_name' || !roadGroup || (ROAD_GROUPS[roadGroup] ?? []).includes(r.kind as string);
-  const rows = (list.data ?? []).filter((r) => refMatches(r, q) && inGroup(r));
+  const filtered = (list.data ?? []).filter((r) => refMatches(r, q) && inGroup(r));
+  // Car types: each sub-type listed under its main type (decided 2026-11-27).
+  const rows =
+    kind === 'car_type' && !q
+      ? filtered
+          .filter((r) => !r.parentId)
+          .flatMap((top) => [top, ...filtered.filter((c) => c.parentId === top.id)])
+          .concat(filtered.filter((c) => c.parentId && !filtered.some((t) => t.id === c.parentId)))
+      : filtered;
+  const [newParent, setNewParent] = useState<string | null>(null);
   const pick = (k: string) => {
     setParams({ kind: k }, { replace: true });
     setQ('');
@@ -143,6 +152,11 @@ export function ListsPage() {
     if (kind === 'scale') return r.ratio ? `1:${r.ratio}, ${r.gaugeMm} mm` : '';
     if (kind === 'product_line') return makers.data?.find((m) => m.id === r.manufacturerId)?.name ?? '';
     if (kind === 'retailer') return label(RETAILER_KINDS, r.kind);
+    if (kind === 'car_type') {
+      if (r.parentId) return `Sub-type of ${list.data?.find((p) => p.id === r.parentId)?.name ?? '…'}`;
+      const n = (list.data ?? []).filter((c) => c.parentId === r.id).length;
+      return n ? `${n} sub-type${n === 1 ? '' : 's'}` : '';
+    }
     return '';
   };
 
@@ -235,8 +249,13 @@ export function ListsPage() {
                 {rows.map((r) => (
                   <Table.Tr key={r.id}>
                     <Table.Td>
-                      <Text size="sm" fw={500} c={r.hidden ? 'dimmed' : undefined}>
-                        {r.name}
+                      <Text
+                        size="sm"
+                        fw={kind === 'car_type' && r.parentId && !q ? 400 : 500}
+                        c={r.hidden ? 'dimmed' : undefined}
+                        pl={kind === 'car_type' && r.parentId && !q ? 'lg' : 0}
+                      >
+                        {kind === 'car_type' && r.parentId && !q ? `↳ ${r.name}` : r.name}
                       </Text>
                       {r.hidden && (
                         <Badge size="xs" variant="light" color="gray">
@@ -262,6 +281,17 @@ export function ListsPage() {
                           </ActionIcon>
                         </Menu.Target>
                         <Menu.Dropdown>
+                          {kind === 'car_type' && !r.parentId && (
+                            <Menu.Item
+                              leftSection={<IconPlus size={14} />}
+                              onClick={() => {
+                                setNewParent(r.id);
+                                setEditing('new');
+                              }}
+                            >
+                              Add sub-type
+                            </Menu.Item>
+                          )}
                           <Menu.Item leftSection={<IconPencil size={14} />} onClick={() => setEditing(r)}>
                             Edit
                           </Menu.Item>
@@ -296,7 +326,11 @@ export function ListsPage() {
           kind={kind}
           kindLabel={current?.one ?? 'Entry'}
           entry={editing === 'new' ? null : editing}
-          onClose={() => setEditing(null)}
+          initial={editing === 'new' && newParent ? { parentId: newParent } : undefined}
+          onClose={() => {
+            setEditing(null);
+            setNewParent(null);
+          }}
         />
       )}
       {merging && (

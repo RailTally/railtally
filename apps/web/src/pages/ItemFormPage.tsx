@@ -29,6 +29,7 @@ import { notifications } from '@mantine/notifications';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { CarTypePicker } from '../components/CarTypePicker.tsx';
 import { ConditionSelect, type FuzzyDate, FuzzyDateInput, type Money, MoneyInput } from '../components/inputs.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
@@ -795,10 +796,13 @@ function ItemForm(props: {
       {sections.includes('equipment') && (
         <Section title="Couplers, wheels and size">
           <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
-            {category === 'rolling_stock' &&
-              ref('car_type', 'Car type', (d.equipment.carTypeId as string) ?? null, (v) =>
-                setDf('equipment', 'carTypeId', v),
-              )}
+            {category === 'rolling_stock' && (
+              <CarTypePicker
+                collectionId={collectionId}
+                value={(d.equipment.carTypeId as string) ?? null}
+                onChange={(v) => setDf('equipment', 'carTypeId', v)}
+              />
+            )}
             {ref('coupler_type', 'Couplers', (d.equipment.couplerTypeId as string) ?? null, (v) =>
               setDf('equipment', 'couplerTypeId', v),
             )}

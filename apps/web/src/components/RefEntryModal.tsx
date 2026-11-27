@@ -79,6 +79,8 @@ export const KIND_FIELDS: Record<string, Field[]> = {
     { key: 'kind', label: 'Kind', type: 'select', options: LOCATION_KINDS, required: true },
     { key: 'parentId', label: 'Inside', type: 'parent' },
   ],
+  // One level of sub-types (decided 2026-11-27): 50' boxcar under Boxcar.
+  car_type: [{ key: 'parentId', label: 'Sub-type of', type: 'parent' }],
 };
 
 const DEFAULTS: Record<string, Record<string, unknown>> = {
@@ -255,11 +257,11 @@ export function RefEntryModal({
                 <Select
                   key={f.key}
                   label={f.label}
-                  placeholder="Top level"
+                  placeholder={kind === 'car_type' ? 'None (a main type)' : 'Top level'}
                   clearable
                   searchable
                   data={(parents.data ?? [])
-                    .filter((p) => p.id !== entry?.id)
+                    .filter((p) => p.id !== entry?.id && (kind !== 'car_type' || !p.parentId))
                     .map((p) => ({ value: p.id, label: p.name }))}
                   value={typeof v === 'string' ? v : null}
                   onChange={(s) => set(f.key, s)}

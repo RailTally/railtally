@@ -142,6 +142,18 @@ describe('best guesses for descriptive car types', () => {
     expect(guess('Russell Snow Plow')).toBe('mow');
   });
 
+  it('picks a sub-type when the description names one', () => {
+    const withSubs = [
+      ...types,
+      { id: 'box50', name: "50' boxcar", aliases: ["50' box car"] },
+      { id: 'plug', name: 'Plug door boxcar', aliases: ['Plug-door boxcar'] },
+    ];
+    const g = (raw: string) => guessEntry(raw, withSubs)?.id ?? null;
+    expect(g("50' Box Car")).toBe('box50');
+    expect(g('Athearn Plug Door Boxcar')).toBe('plug');
+    expect(g('Box car')).toBe('box');
+  });
+
   it('prefers the longest match and forgives a one-letter typo', () => {
     expect(guess('Thrall 4750 Covered Hopper')).toBe('cov');
     expect(guess('100 Ton Hopper')).toBe('hop');

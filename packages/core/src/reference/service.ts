@@ -8,6 +8,7 @@
 //  - Deleting is soft; rows that point at a deleted entry keep pointing at it.
 
 import type { Db } from '@railtally/db';
+import type { referenceValues } from '@railtally/db/schema';
 import { regionOf } from '@railtally/shared';
 import { and, eq, isNotNull, isNull, ne, type SQL, sql } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
@@ -364,6 +365,33 @@ function checkNoCycle(db: Db, def: KindDef, collectionId: string, id: string, pa
   }
 }
 
+/** Lists where a child can't have children of its own (car sub-types, decided 2026-11-27). */
+const ONE_LEVEL: readonly ReferenceKind[] = ['car_type'];
+
+/** Car types: a sub-type sits under a top-level type, and a type with sub-types can't become one. */
+function checkOneLevel(db: Db, def: KindDef, collectionId: string, id: string | null, parentId: unknown): void {
+  if (!ONE_LEVEL.includes(def.kind) || typeof parentId !== 'string') return;
+  const parent = getReference(db, collectionId, def.kind, parentId);
+  if (parent.parentId) {
+    throw new CoreError('validation_failed', 'Pick a main type: a sub-type cannot have sub-types of its own.', {
+      fields: { parentId: ['must be a main type'] },
+    });
+  }
+  if (id) {
+    const t = def.table as typeof referenceValues;
+    const child = db
+      .select({ id: t.id })
+      .from(t)
+      .where(and(eq(t.collectionId, collectionId), eq(t.parentId, id), isNull(t.deletedAt)))
+      .get();
+    if (child) {
+      throw new CoreError('validation_failed', 'This type has sub-types, so it cannot become a sub-type itself.', {
+        fields: { parentId: ['has sub-types'] },
+      });
+    }
+  }
+}
+
 function withDefaults(def: KindDef, data: Record<string, unknown>): Record<string, unknown> {
   const out = { ...data };
   if (def.kind === 'road_name') {
@@ -403,6 +431,7 @@ export function createReference(
   const name = data.name as string;
   const nameNorm = normalizeName(name) as string;
   checkLinks(db, def, ctx.collectionId, data);
+  checkOneLevel(db, def, ctx.collectionId, null, data.parentId);
   checkScaleIds(db, ctx.collectionId, data.scaleIds);
   ensureUniqueName(db, def, ctx.collectionId, nameNorm, scopeValue(def, data));
 
@@ -447,6 +476,7 @@ export function updateReference(db: Db, ctx: RefContext, kind: ReferenceKind, id
   checkLinks(db, def, ctx.collectionId, patch);
   checkScaleIds(db, ctx.collectionId, patch.scaleIds);
   if ('parentId' in patch && def.links.parentId) checkNoCycle(db, def, ctx.collectionId, id, patch.parentId);
+  if ('parentId' in patch) checkOneLevel(db, def, ctx.collectionId, id, patch.parentId);
   if (def.kind === 'product_line' && 'manufacturerId' in patch && patch.manufacturerId !== before.manufacturerId) {
     throw new CoreError('validation_failed', 'A product line cannot move to another manufacturer.', {
       fields: { manufacturerId: ['cannot change'] },

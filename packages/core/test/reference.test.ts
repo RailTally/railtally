@@ -361,3 +361,19 @@ describe('road name lookup', () => {
     expect(resolveReference(db, ctx.collectionId, 'manufacturer', 'FURX')).toBeNull();
   });
 });
+
+describe('car sub-types', () => {
+  it('allow one level: a sub-type under a main type, nothing deeper', () => {
+    const t = setup();
+    const box = createReference(t.db, t.ctx, 'car_type', { name: 'Boxcar' });
+    const box50 = createReference(t.db, t.ctx, 'car_type', { name: "50' boxcar", parentId: box.id });
+    expect(box50.parentId).toBe(box.id);
+    expect(() =>
+      createReference(t.db, t.ctx, 'car_type', { name: "50' plug door boxcar", parentId: box50.id }),
+    ).toThrow(/main type/);
+    const hopper = createReference(t.db, t.ctx, 'car_type', { name: 'Covered hopper' });
+    expect(() =>
+      updateReference(t.db, t.ctx, 'car_type', box.id, { version: box.version, parentId: hopper.id }),
+    ).toThrow(/has sub-types/);
+  });
+});
