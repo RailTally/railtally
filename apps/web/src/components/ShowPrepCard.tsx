@@ -9,6 +9,7 @@ import { notifications } from '@mantine/notifications';
 import { IconCloudDownload, IconInfoCircle } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { ApiError } from '../lib/api.ts';
 import {
   fetchShowSnapshot,
@@ -106,7 +107,13 @@ export function ShowPrepCard({ collectionId }: { collectionId: string }) {
               Remove
             </Button>
           )}
+          {(c || online) && (
+            <Button component={Link} to={`/c/${collectionId}/show`} variant={c ? 'filled' : 'light'}>
+              Open show mode
+            </Button>
+          )}
           <Button
+            variant={c ? 'light' : 'filled'}
             leftSection={<IconCloudDownload size={16} />}
             disabled={!online}
             onClick={() => setWizard(true)}

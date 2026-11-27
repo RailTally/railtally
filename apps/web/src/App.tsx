@@ -20,6 +20,7 @@ import { OrderFormPage } from './pages/OrderFormPage.tsx';
 import { OrdersPage } from './pages/OrdersPage.tsx';
 import { ReportsPage } from './pages/ReportsPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
+import { ShowModePage } from './pages/ShowModePage.tsx';
 import { TrackPage } from './pages/TrackPage.tsx';
 
 export function App() {
@@ -34,6 +35,8 @@ export function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Home />} />
+        {/* Show mode is full screen, outside the app shell (3.3). */}
+        <Route path="/c/:collectionId/show" element={<ShowModePage />} />
         <Route path="/c/:collectionId" element={<Shell user={status.data.user} />}>
           <Route index element={<DashboardPage />} />
           <Route path="items" element={<ItemsPage />} />

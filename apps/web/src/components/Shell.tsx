@@ -21,6 +21,7 @@ import {
 import { CATEGORIES } from '@railtally/shared';
 import {
   IconBolt,
+  IconBuildingStore,
   IconBuildingWarehouse,
   IconChartBar,
   IconDeviceMobile,
@@ -66,6 +67,7 @@ export const CATEGORY_ICONS: Record<Category, TablerIcon> = {
 };
 
 const TOOLS = [
+  { to: 'show', label: 'Show mode', icon: IconBuildingStore },
   { to: 'orders', label: 'Orders', icon: IconReceipt },
   { to: 'insurance', label: 'Insurance', icon: IconShieldCheck },
   { to: 'reports', label: 'Reports', icon: IconChartBar },

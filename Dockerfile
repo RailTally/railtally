@@ -39,6 +39,8 @@ COPY packages/importers/package.json packages/importers/
 COPY apps/web/package.json apps/web/
 RUN npm ci --ignore-scripts
 COPY packages/shared packages/shared
+# Show mode's search uses core's normalize.ts (no other core code reaches the browser).
+COPY packages/core/src/normalize.ts packages/core/src/normalize.ts
 COPY apps/web apps/web
 RUN npm run build -w @railtally/web
 
