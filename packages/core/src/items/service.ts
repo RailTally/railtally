@@ -79,7 +79,7 @@ const DETAIL_KEYS = Object.keys(DETAIL_TABLES) as DetailKey[];
 
 /** Statuses in which the current road name/number/paint may still be typed in directly. */
 const ROAD_EDITABLE: readonly ItemStatus[] = ['draft', 'wishlist', 'preordered'];
-const ROAD_FIELDS = ['currentRoadNameId', 'currentRoadNumber', 'currentPaintSchemeId'] as const;
+const ROAD_FIELDS = ['currentRoadNameId', 'currentRoadNumber', 'currentReportingMark', 'currentPaintSchemeId'] as const;
 
 const GONE: readonly ItemStatus[] = ['sold', 'traded', 'given_away', 'lost', 'disposed'];
 
@@ -398,10 +398,14 @@ export function createItem(
       data.deliveredRoadNameId !== undefined ? data.deliveredRoadNameId : (product?.factoryRoadNameId ?? null),
     deliveredRoadNumber:
       data.deliveredRoadNumber !== undefined ? data.deliveredRoadNumber : (product?.factoryRoadNumber ?? null),
+    deliveredReportingMark:
+      data.deliveredReportingMark !== undefined ? data.deliveredReportingMark : (product?.factoryReportingMark ?? null),
   };
   const current = {
     currentRoadNameId: data.currentRoadNameId !== undefined ? data.currentRoadNameId : delivered.deliveredRoadNameId,
     currentRoadNumber: data.currentRoadNumber !== undefined ? data.currentRoadNumber : delivered.deliveredRoadNumber,
+    currentReportingMark:
+      data.currentReportingMark !== undefined ? data.currentReportingMark : delivered.deliveredReportingMark,
     currentPaintSchemeId:
       data.currentPaintSchemeId !== undefined ? data.currentPaintSchemeId : (product?.factoryPaintSchemeId ?? null),
   };

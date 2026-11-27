@@ -60,10 +60,13 @@ export const items = sqliteTable(
     // As delivered
     deliveredRoadNameId: text().references(() => roadNames.id),
     deliveredRoadNumber: text(),
+    /** Mark as lettered when it differs from the road name's own; null = the road's mark. */
+    deliveredReportingMark: text(),
     deliveredRoadNumberNorm: text(),
     // As it is now (changed only through modifications)
     currentRoadNameId: text().references(() => roadNames.id),
     currentRoadNumber: text(),
+    currentReportingMark: text(),
     currentRoadNumberNorm: text(),
     currentPaintSchemeId: text().references(() => referenceValues.id),
     isWeathered: bool(),

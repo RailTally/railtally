@@ -32,7 +32,7 @@ import { normalizeRoadNumber } from '../normalize.ts';
 import { toSnake } from '../reference/foreign-keys.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
 import { reindexItems } from '../search.ts';
-import { fuzzyDate, parseInput, text } from '../validation.ts';
+import { fuzzyDate, parseInput, reportingMark, text } from '../validation.ts';
 import {
   DETAIL_LINKS,
   DETAILS_FOR_CATEGORY,
@@ -50,6 +50,7 @@ const ItemChanges = z
   .strictObject({
     currentRoadNameId: id.nullable(),
     currentRoadNumber: text(40).nullable(),
+    currentReportingMark: reportingMark.nullable(),
     currentPaintSchemeId: id.nullable(),
     isWeathered: z.boolean(),
     conditionGrade: z.number().int().min(1).max(10).nullable(),

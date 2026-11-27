@@ -9,6 +9,8 @@
 //   reporting mark, country or year in one is filled in when Wikidata matches it by mark.
 // - Generated rows (`road:wd-q123`) are rebuilt on every run, so fixes belong in Wikidata
 //   or in a hand-checked row, not in the generated lines.
+// - Known car leasing companies are "leasing" (KIND_BY_MARK, which also fixes X-mark railroads); other X marks with no railroad
+//   wording are "private_owner" (shippers). Commuter and passenger operators are "regional".
 // - Kind comes from Wikidata's Class I/II/III wording where it has it, else "regional"
 //   (the big historic roads are in the hand-checked rows). Merger kind is always "merger": Wikidata does not
 //   tell mergers, acquisitions and renames apart.
@@ -37,8 +39,8 @@ const NOT_A_RAILROAD =
 
 const KIND_BY_CLASS: [RegExp, string][] = [
   [/^Class I railroad$/i, 'class1'],
-  [/^Class II railroad$|^Regional railroad$|commuter rail/i, 'regional'],
-  [/^Class III railroad$|shortline|switching and terminal/i, 'shortline'],
+  [/^Class II railroad$|^Regional railroad$|commuter rail|passenger train service|passenger rail/i, 'regional'],
+  [/^Class III railroad$|shortline|switching and terminal|heritage railway|industrial railway/i, 'shortline'],
 ];
 
 /** Generic words dropped to make a short "other name" ("Patapsco and Back Rivers"). */
@@ -95,6 +97,49 @@ async function fetchRoads(): Promise<WdRoad[]> {
     next: split(b.nexts?.value).map(qid),
   }));
 }
+
+/**
+ * Kinds Wikidata's wording gets wrong, by reporting mark (checked 2026-11-26). Car leasing
+ * companies are "leasing" (apart from shippers, "private_owner"); X-mark operators that are
+ * really railroads (commuter agencies, tourist and switching lines) get a railroad kind.
+ */
+const LEASING = [
+  'TTX',
+  'GATX',
+  'UTLX',
+  'ACFX',
+  'FURX',
+  'NATX',
+  'SHPX',
+  'TILX',
+  'CEFX',
+  'PROX',
+  'RBOX',
+  'PRLX',
+  'NREX',
+  'GECX',
+];
+const KIND_BY_MARK: Record<string, string> = {
+  ...Object.fromEntries(LEASING.map((m) => [m, 'leasing'])),
+  METX: 'regional',
+  CDTX: 'regional',
+  RMRX: 'regional',
+  CRCX: 'regional',
+  CCGX: 'shortline',
+  DCRX: 'shortline',
+  FMRX: 'shortline',
+  NIWX: 'shortline',
+  OSRX: 'shortline',
+  SMPX: 'shortline',
+  MCHX: 'shortline',
+  VAEX: 'shortline',
+  WRIX: 'shortline',
+};
+
+/** Other names Wikidata doesn't give, by Q-id (generated rows are rebuilt, so they live here). */
+const EXTRA_ALIASES: Record<string, string[]> = {
+  Q1725537: ['Susquehanna', 'NYS&W'],
+};
 
 const kindFor = (classes: string[]) => {
   for (const [re, kind] of KIND_BY_CLASS) if (classes.some((c) => re.test(c))) return kind;
@@ -499,6 +544,7 @@ async function main() {
     }
     // Extra reporting marks are kept as other names, so typing any of them finds the road.
     for (const m of wd.marks.slice(1)) if (!taken.has(norm(m))) aliases.push(m);
+    for (const x of EXTRA_ALIASES[wd.qid] ?? []) if (!aliases.includes(x)) aliases.push(x);
     const key = `road:wd-${wd.qid.toLowerCase()}`;
     keyByQid.set(wd.qid, key);
     generated.push({
@@ -506,7 +552,10 @@ async function main() {
       name,
       aliases: aliases.join('|'),
       reporting_mark: wd.marks[0] ?? '',
-      kind: kindFor(wd.classes) ?? (wd.marks[0]?.endsWith('X') ? 'private_owner' : 'shortline'),
+      kind:
+        KIND_BY_MARK[wd.marks[0] ?? ''] ??
+        kindFor(wd.classes) ??
+        (wd.marks[0]?.endsWith('X') ? 'private_owner' : 'shortline'),
       country: wd.country,
       active_from_year: wd.fromYear === null ? '' : String(wd.fromYear),
       active_to_year: wd.toYear === null ? '' : String(wd.toYear),

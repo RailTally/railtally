@@ -18,7 +18,7 @@ import { cleanText, normalizeCatalogNumber, normalizeIdentifier, normalizeRoadNu
 import type { ReferenceKind } from '../reference/registry.ts';
 import { getReference } from '../reference/service.ts';
 import { reindexProductItems } from '../search.ts';
-import { fuzzyDate, PRODUCT_ATTRIBUTES, parseInput, requiredText, text } from '../validation.ts';
+import { fuzzyDate, PRODUCT_ATTRIBUTES, parseInput, reportingMark, requiredText, text } from '../validation.ts';
 
 export type ProductRow = typeof products.$inferSelect;
 export type IdentifierRow = typeof productIdentifiers.$inferSelect;
@@ -58,6 +58,8 @@ const FIELDS = {
   trackSystemId: id.nullable(),
   factoryRoadNameId: id.nullable(),
   factoryRoadNumber: text(40).nullable(),
+  /** Mark as lettered when it isn't the road name's own. */
+  factoryReportingMark: reportingMark.nullable(),
   factoryPaintSchemeId: id.nullable(),
   releaseLabel: text(120).nullable(),
   release: fuzzyDate.nullable(),

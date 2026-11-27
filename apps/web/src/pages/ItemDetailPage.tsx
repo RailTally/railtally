@@ -168,8 +168,11 @@ export function ItemDetailPage() {
   const refresh = () => queryClient.invalidateQueries({ queryKey: [collectionId] });
   const isRolling = i.category === 'locomotive' || i.category === 'rolling_stock';
 
-  const roadText = (nameId: string | null, number: string | null) =>
-    [road(nameId), number].filter(Boolean).join(' ') || '—';
+  // With a lettered mark (leased car): "Dow Chemical · GATX 12345".
+  const roadText = (nameId: string | null, number: string | null, mark: string | null) =>
+    mark && road(nameId)
+      ? `${road(nameId)} · ${[mark, number].filter(Boolean).join(' ')}`
+      : [road(nameId), number].filter(Boolean).join(' ') || '—';
 
   return (
     <Stack maw={960} gap="md" pb="xl">
@@ -236,10 +239,16 @@ export function ItemDetailPage() {
       {isRolling && (
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
           <Card title="As delivered">
-            <Fact label="Road and number" value={roadText(i.deliveredRoadNameId, i.deliveredRoadNumber)} />
+            <Fact
+              label="Road and number"
+              value={roadText(i.deliveredRoadNameId, i.deliveredRoadNumber, i.deliveredReportingMark)}
+            />
           </Card>
           <Card title="As it is now">
-            <Fact label="Road and number" value={roadText(i.currentRoadNameId, i.currentRoadNumber)} />
+            <Fact
+              label="Road and number"
+              value={roadText(i.currentRoadNameId, i.currentRoadNumber, i.currentReportingMark)}
+            />
             <Fact label="Weathered" value={i.isWeathered ? 'Yes' : 'No'} />
           </Card>
         </SimpleGrid>
@@ -734,6 +743,7 @@ function ModificationDialog({
   const [cost, setCost] = useState<Money | null>(null);
   const [roadNameId, setRoadNameId] = useState<string | null>(item.currentRoadNameId);
   const [roadNumber, setRoadNumber] = useState(item.currentRoadNumber ?? '');
+  const [mark, setMark] = useState(item.currentReportingMark ?? '');
   const [weathered, setWeathered] = useState(item.isWeathered);
   const [busy, setBusy] = useState(false);
   const rolling = item.category === 'locomotive' || item.category === 'rolling_stock';
@@ -775,6 +785,13 @@ function ModificationDialog({
               value={roadNumber}
               onChange={(e) => setRoadNumber(e.currentTarget.value)}
             />
+            <TextInput
+              label="Reporting mark now"
+              description="Only if it isn't the road name's own (leased cars)"
+              value={mark}
+              maxLength={6}
+              onChange={(e) => setMark(e.currentTarget.value.toUpperCase().replace(/[^A-Z&]/g, ''))}
+            />
           </SimpleGrid>
         )}
         {rolling && (
@@ -796,6 +813,7 @@ function ModificationDialog({
               if (rolling && roadNameId !== item.currentRoadNameId) changes.currentRoadNameId = roadNameId;
               if (rolling && (roadNumber.trim() || null) !== item.currentRoadNumber)
                 changes.currentRoadNumber = roadNumber.trim() || null;
+              if (rolling && (mark || null) !== item.currentReportingMark) changes.currentReportingMark = mark || null;
               if (rolling && weathered !== item.isWeathered) changes.isWeathered = weathered;
               setBusy(true);
               try {

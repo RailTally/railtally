@@ -97,7 +97,7 @@ export function buildSearchDocument(db: Db, itemId: string): { body: string; cod
   }
   words.push(...locationPath(db, item.locationId));
 
-  codes.push(item.currentRoadNumber, item.deliveredRoadNumber);
+  codes.push(item.currentRoadNumber, item.deliveredRoadNumber, item.currentReportingMark, item.deliveredReportingMark);
   for (const mod of db
     .select({ changes: modifications.changes })
     .from(modifications)

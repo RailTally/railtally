@@ -37,6 +37,8 @@ export const products = sqliteTable(
     // As delivered
     factoryRoadNameId: text().references(() => roadNames.id),
     factoryRoadNumber: text(),
+    /** The mark as lettered when it isn't the road name's own (Dow Chemical lettering, GATX mark). */
+    factoryReportingMark: text(),
     factoryRoadNumberNorm: text(),
     factoryPaintSchemeId: text().references(() => referenceValues.id),
     releaseLabel: text(),

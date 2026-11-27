@@ -149,6 +149,7 @@ export function applyImport(
           carTypeId,
           factoryRoadNameId: roadNameId,
           factoryRoadNumber: r.roadNumber,
+          factoryReportingMark: r.reportingMark,
         }).product.id;
         products.set(r.productKey, productId);
         record('product', productId, r.row);
@@ -173,8 +174,10 @@ export function applyImport(
         ...(r.status === 'draft' ? { draftSource: 'import' } : {}),
         deliveredRoadNameId: roadNameId,
         deliveredRoadNumber: r.roadNumber,
+        deliveredReportingMark: r.reportingMark,
         currentRoadNameId: roadNameId,
         currentRoadNumber: r.roadNumber,
+        currentReportingMark: r.reportingMark,
         acquisitionType: r.costMinor === 0 ? 'gift' : 'purchase',
         costStatus: r.costMinor === 0 ? 'gift' : r.costMinor === null ? 'unknown' : 'paid',
         ...(r.status !== 'preordered' && r.costMinor

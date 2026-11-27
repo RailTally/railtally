@@ -26,6 +26,8 @@ export interface ItemSummary {
   scaleName: string | null;
   roadName: string | null;
   reportingMark: string | null;
+  /** The mark as lettered on this item when it differs from the road name's own. */
+  letteredMark: string | null;
   roadNumber: string | null;
   locationName: string | null;
   conditionGrade: number | null;
@@ -166,7 +168,9 @@ export function listItemSummaries(db: Db, collectionId: string, opts: ItemListOp
       catalogNumber: p?.catalogNumber ?? null,
       scaleName: p?.scaleId ? (scaleRows.get(p.scaleId)?.name ?? null) : null,
       roadName: road?.name ?? null,
-      reportingMark: road?.mark ?? null,
+      // The mark as lettered on this item wins over the road name's own.
+      reportingMark: r.currentReportingMark ?? road?.mark ?? null,
+      letteredMark: r.currentReportingMark,
       roadNumber: r.currentRoadNumber,
       locationName: r.locationId ? (locs.get(r.locationId)?.name ?? null) : null,
       conditionGrade: r.conditionGrade,

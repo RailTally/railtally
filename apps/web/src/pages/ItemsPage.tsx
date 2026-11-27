@@ -84,7 +84,12 @@ function columnsFor(view: string): Column[] {
   return [NAME, MAKER, CATALOG, ROAD, SCALE, LOCATION, STATUS];
 }
 
-export function roadLabel(i: Pick<ItemSummary, 'reportingMark' | 'roadName' | 'roadNumber'>): string {
+export function roadLabel(
+  i: Pick<ItemSummary, 'reportingMark' | 'roadName' | 'roadNumber'> & { letteredMark?: string | null },
+): string {
+  // Lettered for one company under another's mark: "Dow Chemical · GATX 12345".
+  if (i.letteredMark && i.roadName)
+    return `${i.roadName} · ${[i.letteredMark, i.roadNumber].filter(Boolean).join(' ')}`;
   const road = i.reportingMark ?? i.roadName;
   return [road, i.roadNumber].filter(Boolean).join(' ');
 }

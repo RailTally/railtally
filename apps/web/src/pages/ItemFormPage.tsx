@@ -55,6 +55,7 @@ interface ProductFields {
   trackSystemId: string | null;
   factoryRoadNameId: string | null;
   factoryRoadNumber: string;
+  factoryReportingMark: string;
 }
 
 interface ItemFields {
@@ -63,6 +64,7 @@ interface ItemFields {
   trackingMode: 'unit' | 'lot';
   currentRoadNameId: string | null;
   currentRoadNumber: string;
+  currentReportingMark: string;
   conditionGrade: number | null;
   conditionNote: string;
   boxConditionGrade: number | null;
@@ -101,6 +103,7 @@ function productFieldsFrom(p: ProductView | null, item: ItemView | null, default
     trackSystemId: p?.trackSystemId ?? null,
     factoryRoadNameId: p?.factoryRoadNameId ?? null,
     factoryRoadNumber: p?.factoryRoadNumber ?? '',
+    factoryReportingMark: p?.factoryReportingMark ?? '',
   };
 }
 
@@ -111,6 +114,7 @@ function itemFieldsFrom(i: ItemView | null, hasProduct: boolean): ItemFields {
     trackingMode: i?.trackingMode ?? 'unit',
     currentRoadNameId: i?.currentRoadNameId ?? null,
     currentRoadNumber: i?.currentRoadNumber ?? '',
+    currentReportingMark: i?.currentReportingMark ?? '',
     conditionGrade: i?.conditionGrade ?? null,
     conditionNote: i?.conditionNote ?? '',
     boxConditionGrade: i?.boxConditionGrade ?? null,
@@ -236,6 +240,9 @@ function ItemForm(props: {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const tags = useReferenceList(collectionId, 'tag');
   const trackSystems = useReferenceList(collectionId, 'track_system');
+  const roadNames = useReferenceList(collectionId, 'road_name');
+  const roadMarkOf = (id: string | null) =>
+    (roadNames.data?.find((r) => r.id === id)?.reportingMark as string | null | undefined) ?? null;
 
   const setPf = <K extends keyof ProductFields>(k: K, v: ProductFields[K]) => setP((s) => ({ ...s, [k]: v }));
   const setIf = <K extends keyof ItemFields>(k: K, v: ItemFields[K]) => setF((s) => ({ ...s, [k]: v }));
@@ -291,6 +298,7 @@ function ItemForm(props: {
     trackSystemId: p.category === 'track' ? p.trackSystemId : null,
     factoryRoadNameId: p.factoryRoadNameId,
     factoryRoadNumber: blankToNull(p.factoryRoadNumber),
+    factoryReportingMark: blankToNull(p.factoryReportingMark.toUpperCase()),
   });
 
   const itemBody = (only?: (k: keyof ItemFields) => boolean) => {
@@ -317,6 +325,7 @@ function ItemForm(props: {
     if (roadEditable && item) {
       all.currentRoadNameId = f.currentRoadNameId;
       all.currentRoadNumber = blankToNull(f.currentRoadNumber);
+      all.currentReportingMark = blankToNull(f.currentReportingMark.toUpperCase());
     }
     if (!only) return all;
     return Object.fromEntries(Object.entries(all).filter(([k]) => only(k as keyof ItemFields)));
@@ -381,6 +390,7 @@ function ItemForm(props: {
           trackSystemId: product.trackSystemId,
           factoryRoadNameId: product.factoryRoadNameId,
           factoryRoadNumber: product.factoryRoadNumber,
+          factoryReportingMark: product.factoryReportingMark,
         };
         const changed = Object.fromEntries(Object.entries(body).filter(([k, v]) => !same(v, prev[k])));
         delete changed.category; // an item's category can't change
@@ -546,6 +556,12 @@ function ItemForm(props: {
                   value={p.factoryRoadNumber}
                   onChange={(e) => setPf('factoryRoadNumber', e.currentTarget.value)}
                 />
+                <MarkInput
+                  label="Reporting mark (as made)"
+                  roadMark={roadMarkOf(p.factoryRoadNameId)}
+                  value={p.factoryReportingMark}
+                  onChange={(v) => setPf('factoryReportingMark', v)}
+                />
               </>
             )}
           </SimpleGrid>
@@ -583,6 +599,12 @@ function ItemForm(props: {
                 label="Road number (now)"
                 value={f.currentRoadNumber}
                 onChange={(e) => setIf('currentRoadNumber', e.currentTarget.value)}
+              />
+              <MarkInput
+                label="Reporting mark (now)"
+                roadMark={roadMarkOf(f.currentRoadNameId)}
+                value={f.currentReportingMark}
+                onChange={(v) => setIf('currentReportingMark', v)}
               />
             </>
           )}
@@ -931,6 +953,33 @@ function NumField({
       allowDecimal={Boolean(decimals)}
       value={typeof value === 'number' ? value : ''}
       onChange={(v) => onChange(v === '' || v === undefined ? null : Number(v))}
+    />
+  );
+}
+
+/**
+ * The reporting mark as lettered, only when it isn't the road name's own (a tank car lettered
+ * "Dow Chemical" with the mark GATX). Blank = the road's mark, shown as the placeholder.
+ */
+function MarkInput({
+  label,
+  roadMark,
+  value,
+  onChange,
+}: {
+  label: string;
+  roadMark: string | null;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <TextInput
+      label={label}
+      placeholder={roadMark ?? 'GATX'}
+      description="Only if the car carries another company's mark (leased cars)"
+      value={value}
+      maxLength={6}
+      onChange={(e) => onChange(e.currentTarget.value.toUpperCase().replace(/[^A-Z&]/g, ''))}
     />
   );
 }

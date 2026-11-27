@@ -43,7 +43,8 @@ export const ROAD_KIND_LABELS: Record<(typeof ROAD_NAME_KINDS)[number], string> 
   class1: 'Class I',
   regional: 'Regional',
   shortline: 'Shortline',
-  private_owner: 'Private owner / lessor',
+  leasing: 'Leasing company',
+  private_owner: 'Shipper / private owner',
   fictional: 'Fictional / freelanced',
   fantasy: 'Fantasy (real name, never ran it)',
 };

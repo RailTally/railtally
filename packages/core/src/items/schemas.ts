@@ -19,7 +19,7 @@ import {
 import { z } from 'zod';
 import { id, money } from '../common.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
-import { customFields, fuzzyDate, isoDate, text } from '../validation.ts';
+import { customFields, fuzzyDate, isoDate, reportingMark, text } from '../validation.ts';
 
 const grade = z.number().int().min(CONDITION_MIN).max(CONDITION_MAX);
 
@@ -118,8 +118,11 @@ const ITEM_FIELDS = {
   wishlistPriority: z.number().int().min(1).max(9).nullable(),
   deliveredRoadNameId: id.nullable(),
   deliveredRoadNumber: text(40).nullable(),
+  /** Mark as lettered when it isn't the road name's own (decided 2026-11-26); null = the road's. */
+  deliveredReportingMark: reportingMark.nullable(),
   currentRoadNameId: id.nullable(),
   currentRoadNumber: text(40).nullable(),
+  currentReportingMark: reportingMark.nullable(),
   currentPaintSchemeId: id.nullable(),
   conditionGrade: grade.nullable(),
   conditionNote: text(1000).nullable(),

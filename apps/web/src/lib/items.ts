@@ -14,6 +14,7 @@ export interface ProductView {
   trackSystemId: string | null;
   factoryRoadNameId: string | null;
   factoryRoadNumber: string | null;
+  factoryReportingMark: string | null;
   factoryPaintSchemeId: string | null;
   piecesPerPack: number;
   deletedAt: number | null;
@@ -41,8 +42,10 @@ export interface ItemView {
   wishlistPriority: number | null;
   deliveredRoadNameId: string | null;
   deliveredRoadNumber: string | null;
+  deliveredReportingMark: string | null;
   currentRoadNameId: string | null;
   currentRoadNumber: string | null;
+  currentReportingMark: string | null;
   currentPaintSchemeId: string | null;
   isWeathered: boolean;
   conditionGrade: number | null;

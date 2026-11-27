@@ -18,7 +18,16 @@ export const CATEGORIES = ['locomotive', 'rolling_stock', 'structure', 'track', 
 // --- Reference lists ----------------------------------------------------
 export const REFERENCE_ORIGINS = ['seed', 'user', 'community'] as const;
 export const TRACK_GAUGE_KINDS = ['standard', 'narrow', 'broad'] as const;
-export const ROAD_NAME_KINDS = ['class1', 'regional', 'shortline', 'private_owner', 'fictional', 'fantasy'] as const;
+// private_owner = a shipper with its own cars (Pabst, Dow); leasing = owns cars and rents them out (GATX, TTX).
+export const ROAD_NAME_KINDS = [
+  'class1',
+  'regional',
+  'shortline',
+  'leasing',
+  'private_owner',
+  'fictional',
+  'fantasy',
+] as const;
 export const SUCCESSION_KINDS = ['merger', 'acquisition', 'rename'] as const;
 export const RETAILER_KINDS = [
   'store',

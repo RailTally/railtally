@@ -171,6 +171,13 @@ export const customFields = z
 // --- Running a schema -------------------------------------------------------------------
 
 /** Parses or throws a CoreError('validation_failed') carrying per-field messages. */
+/** A reporting mark (BNSF, GATX, PBRX): 1-6 letters (and &), stored in capitals. */
+export const reportingMark = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z][A-Z&]{0,5}$/, 'reporting marks are 1-6 letters');
+
 export function parseInput<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
   const result = schema.safeParse(input);
   if (!result.success) {

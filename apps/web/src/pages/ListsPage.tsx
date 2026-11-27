@@ -78,6 +78,13 @@ export const LIST_GROUPS: { label: string; kinds: { kind: string; label: string;
 
 const ALL_KINDS = LIST_GROUPS.flatMap((g) => g.kinds);
 
+const ROAD_GROUPS: Record<string, string[]> = {
+  railroads: ['class1', 'regional', 'shortline'],
+  leasing: ['leasing'],
+  shippers: ['private_owner'],
+  fictional: ['fictional', 'fantasy'],
+};
+
 export function ListsPage() {
   const { collectionId = '' } = useParams();
   const [params, setParams] = useSearchParams();
@@ -90,10 +97,15 @@ export function ListsPage() {
   const queryClient = useQueryClient();
   const list = useReferenceList(collectionId, kind, { hidden: showHidden });
   const makers = useReferenceList(collectionId, 'manufacturer', { hidden: true });
-  const rows = (list.data ?? []).filter((r) => refMatches(r, q));
+  // Road names: narrow by kind group (railroads, leasing companies, shippers, fictional).
+  const [roadGroup, setRoadGroup] = useState<string | null>(null);
+  const inGroup = (r: RefRow) =>
+    kind !== 'road_name' || !roadGroup || (ROAD_GROUPS[roadGroup] ?? []).includes(r.kind as string);
+  const rows = (list.data ?? []).filter((r) => refMatches(r, q) && inGroup(r));
   const pick = (k: string) => {
     setParams({ kind: k }, { replace: true });
     setQ('');
+    setRoadGroup(null);
   };
 
   const trash = async (r: RefRow) => {
@@ -173,6 +185,22 @@ export function ListsPage() {
               onChange={(e) => setQ(e.currentTarget.value)}
               style={{ flex: 1, maxWidth: 360 }}
             />
+            {kind === 'road_name' && (
+              <Select
+                aria-label="Kind"
+                placeholder="All kinds"
+                data={[
+                  { value: 'railroads', label: 'Railroads' },
+                  { value: 'leasing', label: 'Leasing companies' },
+                  { value: 'shippers', label: 'Shippers / private owners' },
+                  { value: 'fictional', label: 'Fictional and fantasy' },
+                ]}
+                value={roadGroup}
+                onChange={setRoadGroup}
+                clearable
+                w={210}
+              />
+            )}
             <Group gap="sm">
               <Button
                 variant="default"

@@ -45,6 +45,11 @@ export interface PlannedRow {
   carType: RefPick;
   roadName: RefPick;
   roadNumber: string | null;
+  /**
+   * The mark in the cell when the road name it matched has a different one ("Dow Chemical
+   * (GATX)" for a leased car): kept on the item as the mark as lettered.
+   */
+  reportingMark: string | null;
   dccStatus: string | null;
   axleLength: RefPick;
   wheelDiameter: number | null;
@@ -289,6 +294,7 @@ export function planImport(
 
     const roadText = asText(cell('roadName'));
     let roadName: RefPick = null;
+    let letteredMark: string | null = null;
     if (roadText) {
       const chosen = valuesOf('roadName');
       if (chosen && roadText in chosen) {
@@ -296,12 +302,17 @@ export function planImport(
       } else {
         // "First Union Rail (FURX)": try the whole text, the bare name, then the mark.
         const { name, mark } = splitReportingMark(roadText);
-        const found =
+        const byName =
           resolveReference(db, collectionId, 'road_name', roadText) ??
-          resolveReference(db, collectionId, 'road_name', name) ??
-          (mark ? resolveReference(db, collectionId, 'road_name', mark) : null);
-        if (found) roadName = { id: found.id };
-        else {
+          resolveReference(db, collectionId, 'road_name', name);
+        const found = byName ?? (mark ? resolveReference(db, collectionId, 'road_name', mark) : null);
+        if (found) {
+          roadName = { id: found.id };
+          // Matched by name but lettered with another mark: keep that mark on the item.
+          if (byName && mark && mark.toUpperCase() !== String(found.reportingMark ?? '').toUpperCase()) {
+            letteredMark = mark.toUpperCase();
+          }
+        } else {
           newRefs.set(`road_name:${normalizeName(name)}`, {
             kind: 'road_name',
             name,
@@ -419,6 +430,7 @@ export function planImport(
       carType,
       roadName,
       roadNumber: asText(cell('roadNumber')),
+      reportingMark: letteredMark,
       dccStatus: category === 'locomotive' ? enumOf('dccStatus') : null,
       axleLength,
       wheelDiameter: wheelDiameter === null ? null : Math.round(wheelDiameter),

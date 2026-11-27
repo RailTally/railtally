@@ -50,6 +50,7 @@ road:soo,road:cp,,acquisition
 road:dme,road:cp,,acquisition
 road:cp,road:cpkc,2023,merger
 road:kcs,road:cpkc,2023,merger
+road:natx,road:utlx,,acquisition
 road:bar,road:wd-q11693544,2003,merger
 road:cn,road:wd-q5043067,1997,merger
 road:cp,road:wd-q2388342,1997,merger
@@ -412,4 +413,3 @@ road:wd-q904482,road:wd-q843251,,merger
 road:wd-q917988,road:wd-q843251,,merger
 road:wd-q955093,road:ic,1851,merger
 road:wd-q956458,road:wd-q389684,1850,merger
-road:natx,road:utlx,,acquisition

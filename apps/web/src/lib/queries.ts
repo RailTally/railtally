@@ -23,6 +23,7 @@ export interface ItemSummary {
   scaleName: string | null;
   roadName: string | null;
   reportingMark: string | null;
+  letteredMark: string | null;
   roadNumber: string | null;
   locationName: string | null;
   conditionGrade: number | null;
