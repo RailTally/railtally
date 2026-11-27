@@ -32,6 +32,7 @@ import {
   IconPlus,
   IconReceipt,
   IconSettings,
+  IconShieldCheck,
   IconTrack,
   IconTrain,
   IconTrees,
@@ -60,6 +61,7 @@ export const CATEGORY_ICONS: Record<Category, TablerIcon> = {
 
 const TOOLS = [
   { to: 'orders', label: 'Orders', icon: IconReceipt },
+  { to: 'insurance', label: 'Insurance', icon: IconShieldCheck },
   { to: 'lists', label: 'Lists', icon: IconList },
   { to: 'locations', label: 'Locations', icon: IconMapPin },
   { to: 'import', label: 'Import', icon: IconFileImport },

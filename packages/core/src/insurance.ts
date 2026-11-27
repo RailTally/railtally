@@ -2,7 +2,8 @@
 // a CSV and a ZIP with photos and receipts. Core gathers and values the rows; the files are
 // written by the server.
 //
-//  - Items: owned by default (preordered can be added), optionally one category or location.
+//  - Items: owned by default (preordered can be added), optionally one category or location;
+//    grouped by category, then by name and road number.
 //    A pack's box is left out: its cost is already shared across the items in it.
 //  - Value per item, for each chosen kind (replacement, actual cash or both): the item's
 //    current valuation of that kind; else what it cost (marked "cost, no valuation") so the
@@ -158,9 +159,17 @@ export function insuranceReport(db: Db, collectionId: string, input: unknown = {
       if (got.length < 1000) return out;
     }
   };
-  const summaries = all((offset) => listItemSummaries(db, collectionId, { ...listOpts, limit: 1000, offset })).filter(
-    (s) => s.role !== 'pack',
-  );
+  // Grouped by category in the usual order, then by name, so the PDF reads like a schedule.
+  const label = (x: { displayName: string | null; productName: string | null }) =>
+    (x.displayName ?? x.productName ?? '').toLowerCase();
+  const summaries = all((offset) => listItemSummaries(db, collectionId, { ...listOpts, limit: 1000, offset }))
+    .filter((s) => s.role !== 'pack')
+    .sort(
+      (a, b) =>
+        CATEGORIES.indexOf(a.category) - CATEGORIES.indexOf(b.category) ||
+        label(a).localeCompare(label(b)) ||
+        (a.roadNumber ?? '').localeCompare(b.roadNumber ?? '', undefined, { numeric: true }),
+    );
   const rowsById = new Map(
     all((offset) => listItems(db, collectionId, { ...listOpts, limit: 1000, offset })).map((r) => [r.id, r]),
   );

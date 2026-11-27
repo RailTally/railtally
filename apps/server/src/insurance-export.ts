@@ -256,7 +256,7 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
   ];
   const fixed = cols.reduce((a, c) => a + c.w, 0);
   (cols[2] as { w: number }).w = width - fixed;
-  const ROW_H = 58;
+  const ROW_H = 48;
   const header = () => {
     let x = left;
     const y = doc.page.margins.top;
@@ -361,7 +361,10 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
   const range = doc.bufferedPageRange();
   for (let i = range.start; i < range.start + range.count; i++) {
     doc.switchToPage(i);
-    const y = doc.page.height - doc.page.margins.bottom + 10;
+    // Writing inside the bottom margin would make pdfkit start a new page; lift it meanwhile.
+    const bottomMargin = doc.page.margins.bottom;
+    doc.page.margins.bottom = 0;
+    const y = doc.page.height - bottomMargin + 10;
     doc
       .font('Helvetica')
       .fontSize(8)
@@ -376,6 +379,7 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
         lineBreak: false,
       })
       .fillColor('#000');
+    doc.page.margins.bottom = bottomMargin;
   }
   doc.end();
   return done;

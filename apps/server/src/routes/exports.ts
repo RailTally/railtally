@@ -4,6 +4,7 @@
 //   GET /api/collections/:collectionId/export/items.csv            ?status=&category=&locationId=&tagId=&q=
 //   GET /api/collections/:collectionId/export/reference/:kind.csv
 //   GET /api/collections/:collectionId/export/orders.csv
+//   GET /api/collections/:collectionId/export/insurance-summary         same query; counts + totals (JSON)
 //   GET /api/collections/:collectionId/export/insurance.(pdf|csv|zip)  ?values=replacement|actual_cash|both
 //                                                                      &preordered=1&category=&locationId=
 
@@ -172,6 +173,30 @@ export function exportRoutes(getDb: () => Db | null, getFiles: () => FileStore |
       'RailTally ID',
     ];
     return send(c, 'orders', toCsv(header, rows));
+  });
+
+  // What the insurance export screen shows before downloading: counts and totals only.
+  routes.get(`${BASE}/insurance-summary`, read, (c) => {
+    try {
+      const r = insuranceReport(c.get('db'), c.get('collection').id, {
+        values: c.req.query('values') ?? 'replacement',
+        includePreordered: c.req.query('preordered') === '1',
+        ...(c.req.query('category') ? { category: c.req.query('category') } : {}),
+        ...(c.req.query('locationId') ? { locationId: c.req.query('locationId') } : {}),
+      });
+      return c.json({
+        currency: r.currency,
+        kinds: r.kinds,
+        totals: r.totals,
+        byCategory: r.byCategory,
+        photos: r.rows.reduce((a, row) => a + row.photos.length, 0),
+        receipts:
+          r.rows.reduce((a, row) => a + row.receipts.length, 0) + r.orders.reduce((a, o) => a + o.files.length, 0),
+      });
+    } catch (err) {
+      if (err instanceof CoreError) return c.json({ error: err.code, message: err.message }, 400);
+      throw err;
+    }
   });
 
   // Insurance package (2.10): PDF, CSV, or a ZIP with both plus photos and receipts.
