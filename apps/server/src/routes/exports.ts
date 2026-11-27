@@ -4,9 +4,13 @@
 //   GET /api/collections/:collectionId/export/items.csv            ?status=&category=&locationId=&tagId=&q=
 //   GET /api/collections/:collectionId/export/reference/:kind.csv
 //   GET /api/collections/:collectionId/export/orders.csv
+//   GET /api/collections/:collectionId/export/insurance.(pdf|csv|zip)  ?values=replacement|actual_cash|both
+//                                                                      &preordered=1&category=&locationId=
 
 import {
+  CoreError,
   getSettings,
+  insuranceReport,
   isReferenceKind,
   itemCost,
   listItemSummaries,
@@ -19,6 +23,8 @@ import { toCsv } from '@railtally/importers';
 import { CATEGORIES, conditionLabel, ITEM_STATUSES, type ItemStatus } from '@railtally/shared';
 import { type Context, Hono } from 'hono';
 import { type CollectionEnv, requireCollection } from '../access.ts';
+import type { FileStore } from '../files/store.ts';
+import { insuranceCsv, insurancePdf, insuranceZip } from '../insurance-export.ts';
 
 const BASE = '/api/collections/:collectionId/export';
 
@@ -38,7 +44,7 @@ function send(c: Context<CollectionEnv>, name: string, csv: string) {
   });
 }
 
-export function exportRoutes(getDb: () => Db | null) {
+export function exportRoutes(getDb: () => Db | null, getFiles: () => FileStore | null = () => null) {
   const routes = new Hono<CollectionEnv>();
   const read = requireCollection(getDb, 'read');
 
@@ -167,6 +173,43 @@ export function exportRoutes(getDb: () => Db | null) {
     ];
     return send(c, 'orders', toCsv(header, rows));
   });
+
+  // Insurance package (2.10): PDF, CSV, or a ZIP with both plus photos and receipts.
+  for (const format of ['pdf', 'csv', 'zip'] as const)
+    routes.get(`${BASE}/insurance.${format}`, read, async (c) => {
+      const db = c.get('db');
+      const files = getFiles();
+      if (!files) return c.json({ error: 'starting', message: 'File storage is not available.' }, 503);
+      const collectionId = c.get('collection').id;
+      let report: ReturnType<typeof insuranceReport>;
+      try {
+        report = insuranceReport(db, collectionId, {
+          values: c.req.query('values') ?? 'replacement',
+          includePreordered: c.req.query('preordered') === '1',
+          ...(c.req.query('category') ? { category: c.req.query('category') } : {}),
+          ...(c.req.query('locationId') ? { locationId: c.req.query('locationId') } : {}),
+        });
+      } catch (err) {
+        if (err instanceof CoreError) return c.json({ error: err.code, message: err.message }, 400);
+        throw err;
+      }
+      const ctx = {
+        report,
+        files,
+        conditionScale: getSettings(db, collectionId)['display.condition_scale'],
+        ownerName: (c.get('user') as { displayName?: string | null } | undefined)?.displayName ?? null,
+      };
+      const name = `railtally-insurance-${today()}`;
+      const headers = (type: string, ext: string) => ({
+        'content-type': type,
+        'content-disposition': `attachment; filename="${name}.${ext}"`,
+        'cache-control': 'no-store',
+      });
+      if (format === 'csv') return c.body(insuranceCsv(ctx), 200, headers('text/csv; charset=utf-8', 'csv'));
+      if (format === 'pdf')
+        return c.body(new Uint8Array(await insurancePdf(ctx)), 200, headers('application/pdf', 'pdf'));
+      return c.body(await insuranceZip(ctx), 200, headers('application/zip', 'zip'));
+    });
 
   return routes;
 }

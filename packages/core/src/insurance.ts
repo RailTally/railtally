@@ -149,8 +149,21 @@ export function insuranceReport(db: Db, collectionId: string, input: unknown = {
   const status: ItemStatus[] = opts.includePreordered ? ['owned', 'preordered'] : ['owned'];
   const listOpts = { status, category: opts.category, locationId: opts.locationId };
 
-  const summaries = listItemSummaries(db, collectionId, listOpts).filter((s) => s.role !== 'pack');
-  const rowsById = new Map(listItems(db, collectionId, listOpts).map((r) => [r.id, r]));
+  // Every item, not just the first page: list calls return at most 1000 at a time.
+  const all = <T>(page: (offset: number) => T[]): T[] => {
+    const out: T[] = [];
+    for (let offset = 0; ; offset += 1000) {
+      const got = page(offset);
+      out.push(...got);
+      if (got.length < 1000) return out;
+    }
+  };
+  const summaries = all((offset) => listItemSummaries(db, collectionId, { ...listOpts, limit: 1000, offset })).filter(
+    (s) => s.role !== 'pack',
+  );
+  const rowsById = new Map(
+    all((offset) => listItems(db, collectionId, { ...listOpts, limit: 1000, offset })).map((r) => [r.id, r]),
+  );
   const values = currentValues(
     db,
     collectionId,

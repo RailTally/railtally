@@ -139,7 +139,10 @@ export function createApp(deps: AppDeps) {
     lookupRoutes(deps.getDb ?? (() => null), () => wikidata),
   );
   app.route('/', adminSettingsRoutes(deps.getDb ?? (() => null)));
-  app.route('/', exportRoutes(deps.getDb ?? (() => null)));
+  app.route(
+    '/',
+    exportRoutes(deps.getDb ?? (() => null), () => deps.files ?? null),
+  );
   app.route(
     '/',
     archiveRoutes(() => deps.archives ?? null, deps.tempDir ?? join(tmpdir(), 'railtally-restore')),

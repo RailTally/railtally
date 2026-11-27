@@ -1,0 +1,441 @@
+// Insurance export files (roadmap 2.10, decided 2026-11-26): turns core's insurance report
+// into a PDF (summary page + one table row per item with a small photo), a CSV with the same
+// rows, and a ZIP holding both plus a photos folder (one subfolder per item, numbered like
+// the PDF rows) and a receipts folder (item receipts and the receipts on each order).
+//
+// The PDF uses pdfkit's built-in Helvetica, so text is limited to the Latin-1 range; anything
+// else is shown as "?" (cleanText). Thumbnails are stored as WebP, which PDFs can't hold, so
+// they are converted to small JPEGs with sharp.
+
+import type { InsuranceFile, InsuranceReport, InsuranceRow, InsuranceValue, InsuranceValueKind } from '@railtally/core';
+import { toCsv } from '@railtally/importers';
+import { type ConditionScale, conditionLabel } from '@railtally/shared';
+import { Zip, ZipDeflate, ZipPassThrough } from 'fflate';
+import PDFDocument from 'pdfkit';
+import sharp from 'sharp';
+import type { FileStore } from './files/store.ts';
+
+export const KIND_LABELS: Record<InsuranceValueKind, string> = {
+  replacement: 'Replacement value',
+  actual_cash: 'Actual cash value',
+};
+const SHORT_KIND: Record<InsuranceValueKind, string> = { replacement: 'Replacement', actual_cash: 'Actual cash' };
+const CATEGORY_LABELS: Record<string, string> = {
+  locomotive: 'Locomotives',
+  rolling_stock: 'Rolling stock',
+  structure: 'Structures',
+  track: 'Track',
+  electronics: 'Electronics',
+  accessory: 'Accessories',
+};
+const SOURCE_LABELS: Record<string, string> = {
+  manual: 'own estimate',
+  msrp: 'MSRP / list price',
+  retailer_price: 'retailer price',
+  sold_listing: 'sold listing',
+  appraisal: 'appraisal',
+};
+
+export interface ExportContext {
+  report: InsuranceReport;
+  files: FileStore;
+  conditionScale: ConditionScale;
+  /** Shown on the summary page ("Prepared for …"). */
+  ownerName: string | null;
+}
+
+const digitsOf = (currency: string) =>
+  new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
+const plain = (minor: number, currency: string) => (minor / 10 ** digitsOf(currency)).toFixed(digitsOf(currency));
+const pretty = (minor: number, currency: string) =>
+  new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(minor / 10 ** digitsOf(currency));
+
+/** How a value was arrived at, in words. */
+export function basisText(v: InsuranceValue | undefined): string {
+  if (!v || v.basis === 'none') return 'no value recorded';
+  if (v.basis === 'cost') return 'purchase cost (no valuation)';
+  return [SOURCE_LABELS[v.source ?? ''] ?? 'valuation', v.asOfOn && `as of ${v.asOfOn}`].filter(Boolean).join(', ');
+}
+
+/** Helvetica in a PDF covers Latin-1 only; replace what it can't show. */
+export function cleanText(s: string | null | undefined): string {
+  if (!s) return '';
+  const swapped = s
+    .replaceAll('‘', "'")
+    .replaceAll('’', "'")
+    .replaceAll('“', '"')
+    .replaceAll('”', '"')
+    .replaceAll('–', '-')
+    .replaceAll('—', '-')
+    .replaceAll('−', '-')
+    .replaceAll('…', '...');
+  let out = '';
+  for (const ch of swapped) {
+    const code = ch.codePointAt(0) ?? 0;
+    const ok = code === 9 || code === 10 || code === 13 || (code >= 32 && code <= 126) || (code >= 160 && code <= 255);
+    out += ok ? ch : '?';
+  }
+  return out;
+}
+
+/** A safe file or folder name inside the ZIP. */
+function safeName(s: string, max = 60): string {
+  const out = s
+    .replace(/["“”‘’]/g, '')
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^A-Za-z0-9 ._'#()-]+/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max)
+    .replace(/[ .-]+$/, '');
+  return out || 'item';
+}
+
+const pad = (n: number, width: number) => String(n).padStart(width, '0');
+
+// --- CSV ---------------------------------------------------------------------------------
+
+export function insuranceCsv(ctx: ExportContext): string {
+  const { report } = ctx;
+  const header = [
+    '#',
+    'Description',
+    'Category',
+    'Status',
+    'Manufacturer',
+    'Catalog number',
+    'Scale',
+    'Road name',
+    'Road number',
+    'Serial number',
+    'Condition',
+    'Location',
+    'Acquired',
+    `Cost (${report.currency})`,
+    ...report.kinds.flatMap((k) => [`${KIND_LABELS[k]}`, `${SHORT_KIND[k]} currency`, `${SHORT_KIND[k]} basis`]),
+    'Photos',
+  ];
+  const rows = report.rows.map((r) => [
+    r.number,
+    r.description,
+    CATEGORY_LABELS[r.category] ?? r.category,
+    r.status === 'preordered' ? 'Preordered (not yet delivered)' : 'Owned',
+    r.manufacturer,
+    r.catalogNumber,
+    r.scale,
+    r.road,
+    r.roadNumber,
+    r.serialNumber,
+    conditionLabel(r.conditionGrade, ctx.conditionScale),
+    r.location,
+    r.acquiredOn,
+    r.costMinor === null ? null : plain(r.costMinor, report.currency),
+    ...report.kinds.flatMap((k) => {
+      const v = r.values[k];
+      return [v?.amountMinor == null ? null : plain(v.amountMinor, v.currency), v?.currency ?? null, basisText(v)];
+    }),
+    r.photos.length,
+  ]);
+  return toCsv(header, rows);
+}
+
+// --- PDF ---------------------------------------------------------------------------------
+
+async function thumbnailJpeg(files: FileStore, f: InsuranceFile): Promise<Buffer | null> {
+  try {
+    const bytes = (f.hasThumbnail ? await files.read(f.sha256, true) : null) ?? (await files.read(f.sha256));
+    if (!bytes) return null;
+    return await sharp(bytes).resize(180, 135, { fit: 'inside' }).jpeg({ quality: 80 }).toBuffer();
+  } catch {
+    return null; // an unreadable photo just leaves the cell empty
+  }
+}
+
+export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
+  const { report } = ctx;
+  const doc = new PDFDocument({
+    size: 'LETTER',
+    layout: 'landscape',
+    margins: { top: 40, bottom: 40, left: 36, right: 36 },
+    bufferPages: true,
+    info: { Title: `${cleanText(report.collectionName)} - insurance inventory`, Creator: 'RailTally' },
+  });
+  const chunks: Buffer[] = [];
+  doc.on('data', (c: Buffer) => chunks.push(c));
+  const done = new Promise<Buffer>((resolve) => doc.on('end', () => resolve(Buffer.concat(chunks))));
+
+  const left = doc.page.margins.left;
+  const width = doc.page.width - left - doc.page.margins.right;
+  const date = new Date(report.generatedAt).toISOString().slice(0, 10);
+  const money = (minor: number | null | undefined) => (minor == null ? '-' : pretty(minor, report.currency));
+
+  // Summary page.
+  doc.font('Helvetica-Bold').fontSize(20).text('Insurance inventory', left, 48);
+  doc.moveDown(0.3).font('Helvetica').fontSize(12).fillColor('#333');
+  doc.text(cleanText(report.collectionName));
+  if (ctx.ownerName) doc.text(`Prepared for ${cleanText(ctx.ownerName)}`);
+  doc.text(`Date: ${date}`);
+  doc.text(
+    `Includes: ${report.filters.includePreordered ? 'owned and preordered items' : 'owned items'}${
+      report.filters.category ? `, ${CATEGORY_LABELS[report.filters.category]} only` : ''
+    }${report.filters.locationId ? ', one location' : ''}. ${report.totals.items} items.`,
+  );
+  doc.moveDown(1).fillColor('#000');
+
+  const sumCols = [
+    { label: 'Category', w: 220 },
+    { label: 'Items', w: 70 },
+    ...report.kinds.map((k) => ({ label: KIND_LABELS[k], w: 170 })),
+  ];
+  const sumRow = (cells: string[], bold = false) => {
+    const y = doc.y;
+    let x = left;
+    doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(11);
+    cells.forEach((cell, i) => {
+      const col = sumCols[i] as { w: number };
+      doc.text(cell, x, y, { width: col.w - 8, align: i === 0 ? 'left' : 'right' });
+      x += col.w;
+    });
+    doc.y = y + 18;
+  };
+  sumRow(
+    sumCols.map((c) => c.label),
+    true,
+  );
+  doc
+    .moveTo(left, doc.y - 4)
+    .lineTo(left + sumCols.reduce((a, c) => a + c.w, 0), doc.y - 4)
+    .strokeColor('#999')
+    .stroke();
+  for (const [cat, t] of Object.entries(report.byCategory)) {
+    if (!t) continue;
+    sumRow([
+      CATEGORY_LABELS[cat] ?? cat,
+      String(t.items),
+      ...report.kinds.map((k) => money(t.byKind[k]?.totalMinor ?? 0)),
+    ]);
+  }
+  sumRow(
+    ['Total', String(report.totals.items), ...report.kinds.map((k) => money(report.totals.byKind[k]?.totalMinor ?? 0))],
+    true,
+  );
+
+  doc.moveDown(1).font('Helvetica').fontSize(10).fillColor('#333');
+  for (const k of report.kinds) {
+    const t = report.totals.byKind[k];
+    if (!t) continue;
+    doc.text(
+      `${KIND_LABELS[k]}: ${t.valued} from a recorded valuation, ${t.atCost} at purchase cost (no valuation yet)${
+        t.none ? `, ${t.none} with no value recorded (not in the total)` : ''
+      }.`,
+      left,
+      doc.y,
+      { width },
+    );
+  }
+  doc.moveDown(0.5);
+  doc.text(
+    'Replacement value is what it would cost to buy the same item again today. Actual cash value is replacement value less wear. Photos and receipts are in the accompanying ZIP: folder names start with the item number shown here.',
+    left,
+    doc.y,
+    { width },
+  );
+  doc.fillColor('#000');
+
+  // Item table.
+  const valueCols = report.kinds.map((k) => ({ key: k, label: SHORT_KIND[k], w: 96 }));
+  const cols = [
+    { label: '#', w: 28 },
+    { label: 'Photo', w: 74 },
+    { label: 'Item', w: 0 },
+    { label: 'Road / number', w: 120 },
+    { label: 'Serial', w: 70 },
+    { label: 'Condition', w: 70 },
+    ...valueCols.map((v) => ({ label: v.label, w: v.w })),
+  ];
+  const fixed = cols.reduce((a, c) => a + c.w, 0);
+  (cols[2] as { w: number }).w = width - fixed;
+  const ROW_H = 58;
+  const header = () => {
+    let x = left;
+    const y = doc.page.margins.top;
+    doc.font('Helvetica-Bold').fontSize(9);
+    for (const c of cols) {
+      doc.text(c.label, x + 3, y, {
+        width: c.w - 6,
+        align: c.label === 'Replacement' || c.label === 'Actual cash' ? 'right' : 'left',
+      });
+      x += c.w;
+    }
+    doc
+      .moveTo(left, y + 14)
+      .lineTo(left + width, y + 14)
+      .strokeColor('#999')
+      .stroke();
+    doc.y = y + 18;
+  };
+
+  doc.addPage();
+  header();
+  const bottom = () => doc.page.height - doc.page.margins.bottom - 14;
+  for (const r of report.rows) {
+    if (doc.y + ROW_H > bottom()) {
+      doc.addPage();
+      header();
+    }
+    const y = doc.y;
+    let x = left;
+    const cell = (text: string, w: number, opts: { bold?: boolean; size?: number; align?: 'left' | 'right' } = {}) => {
+      doc
+        .font(opts.bold ? 'Helvetica-Bold' : 'Helvetica')
+        .fontSize(opts.size ?? 9)
+        .text(text, x + 3, y + 3, { width: w - 6, height: ROW_H - 6, ellipsis: true, align: opts.align ?? 'left' });
+    };
+    const widths = cols.map((c) => c.w);
+    cell(String(r.number), widths[0] as number);
+    x += widths[0] as number;
+    const photo = r.photos[0] ? await thumbnailJpeg(ctx.files, r.photos[0]) : null;
+    if (photo) doc.image(photo, x + 3, y + 3, { fit: [(widths[1] as number) - 6, ROW_H - 6] });
+    x += widths[1] as number;
+    const details = [
+      [r.manufacturer, r.catalogNumber && `#${r.catalogNumber}`, r.scale].filter(Boolean).join(' · '),
+      r.location && `Location: ${r.location}`,
+      r.status === 'preordered' ? 'Preordered (not yet delivered)' : null,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(9)
+      .text(cleanText(r.description), x + 3, y + 3, { width: (widths[2] as number) - 6, height: 24, ellipsis: true });
+    doc
+      .font('Helvetica')
+      .fontSize(8)
+      .fillColor('#444')
+      .text(cleanText(details.replaceAll(' · ', ', ')), x + 3, y + 16, {
+        width: (widths[2] as number) - 6,
+        height: ROW_H - 20,
+        ellipsis: true,
+      })
+      .fillColor('#000');
+    x += widths[2] as number;
+    cell(cleanText([r.road, r.roadNumber].filter(Boolean).join(' ')), widths[3] as number);
+    x += widths[3] as number;
+    cell(cleanText(r.serialNumber), widths[4] as number);
+    x += widths[4] as number;
+    cell(cleanText(conditionLabel(r.conditionGrade, ctx.conditionScale)), widths[5] as number);
+    x += widths[5] as number;
+    valueCols.forEach((vc, i) => {
+      const w = widths[6 + i] as number;
+      const v = r.values[vc.key];
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(9)
+        .text(v?.amountMinor == null ? '-' : pretty(v.amountMinor, v.currency), x + 3, y + 3, {
+          width: w - 6,
+          align: 'right',
+        });
+      doc
+        .font('Helvetica')
+        .fontSize(7)
+        .fillColor('#555')
+        .text(cleanText(basisText(v)), x + 3, y + 16, {
+          width: w - 6,
+          height: ROW_H - 20,
+          align: 'right',
+          ellipsis: true,
+        })
+        .fillColor('#000');
+      x += w;
+    });
+    doc
+      .moveTo(left, y + ROW_H)
+      .lineTo(left + width, y + ROW_H)
+      .strokeColor('#ddd')
+      .stroke();
+    doc.y = y + ROW_H + 2;
+  }
+
+  // Page footers.
+  const range = doc.bufferedPageRange();
+  for (let i = range.start; i < range.start + range.count; i++) {
+    doc.switchToPage(i);
+    const y = doc.page.height - doc.page.margins.bottom + 10;
+    doc
+      .font('Helvetica')
+      .fontSize(8)
+      .fillColor('#777')
+      .text(`${cleanText(report.collectionName)} · insurance inventory · ${date}`.replaceAll(' · ', ' - '), left, y, {
+        width: width / 2,
+        lineBreak: false,
+      })
+      .text(`Page ${i + 1} of ${range.count}`, left + width / 2, y, {
+        width: width / 2,
+        align: 'right',
+        lineBreak: false,
+      })
+      .fillColor('#000');
+  }
+  doc.end();
+  return done;
+}
+
+// --- ZIP ---------------------------------------------------------------------------------
+
+const EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'application/pdf': 'pdf',
+};
+
+function fileName(f: InsuranceFile, index: number): string {
+  const ext = EXT[f.mimeType] ?? 'bin';
+  const base = f.filename ? safeName(f.filename.replace(/\.[A-Za-z0-9]+$/, ''), 50) : `file`;
+  return `${pad(index + 1, 2)} ${base}.${ext}`;
+}
+
+/** Builds the ZIP in memory: report.pdf, report.csv, photos/, receipts/. */
+export async function insuranceZip(ctx: ExportContext): Promise<Uint8Array<ArrayBuffer>> {
+  const { report } = ctx;
+  const parts: Uint8Array[] = [];
+  let failure: Error | null = null;
+  const zip = new Zip((err, chunk) => {
+    if (err) failure = err;
+    else parts.push(chunk);
+  });
+  const add = (name: string, bytes: Uint8Array, compress: boolean) => {
+    const entry = compress ? new ZipDeflate(name, { level: 6 }) : new ZipPassThrough(name);
+    zip.add(entry);
+    entry.push(bytes, true);
+  };
+  const date = new Date(report.generatedAt).toISOString().slice(0, 10);
+  add(`insurance-inventory-${date}.pdf`, await insurancePdf(ctx), true);
+  add(`insurance-inventory-${date}.csv`, new TextEncoder().encode(insuranceCsv(ctx)), true);
+
+  const width = String(report.rows.length).length;
+  const folderOf = (r: InsuranceRow) => `${pad(r.number, Math.max(2, width))} ${safeName(r.description)}`;
+  const put = async (path: string, f: InsuranceFile) => {
+    const bytes = await ctx.files.read(f.sha256);
+    if (bytes) add(path, bytes, f.mimeType === 'application/pdf');
+  };
+  for (const r of report.rows) {
+    for (const [i, f] of r.photos.entries()) await put(`photos/${folderOf(r)}/${fileName(f, i)}`, f);
+    for (const [i, f] of r.receipts.entries()) await put(`receipts/items/${folderOf(r)}/${fileName(f, i)}`, f);
+  }
+  for (const o of report.orders) {
+    const folder = safeName(o.label || 'order', 70);
+    for (const [i, f] of o.files.entries()) await put(`receipts/orders/${folder}/${fileName(f, i)}`, f);
+  }
+  zip.end();
+  if (failure) throw failure;
+  const total = parts.reduce((a, p) => a + p.length, 0);
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
