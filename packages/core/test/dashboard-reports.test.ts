@@ -7,8 +7,10 @@ import {
   createProduct,
   createReference,
   dashboard,
+  deleteItem,
   duplicateRoadNumbers,
   getItem,
+  itemCounts,
   recommendedWeightOz,
   setItemPrice,
   underweightCars,
@@ -146,5 +148,22 @@ describe('dashboard', () => {
     expect(d.preorders.next.map((p) => p.itemId)).toEqual([soon.id, late.id]);
     expect(d.activity[0]).toMatchObject({ itemId: owned.id, fromStatus: 'owned', toStatus: 'sold' });
     expect(d.activity.length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('itemCounts', () => {
+  it('counts live items by status and category, leaving out the trash', () => {
+    const { db, ctx, collectionId, ho, car } = world();
+    car(ho.id, {});
+    car(ho.id, {}, { status: 'wishlist' });
+    const gone = car(ho.id, {});
+    createItem(db, ctx, { category: 'locomotive', name: 'GP38-2', status: 'preordered' });
+    deleteItem(db, ctx, gone.id);
+    expect(itemCounts(db, collectionId)).toEqual({
+      total: 3,
+      byStatus: { owned: 1, wishlist: 1, preordered: 1 },
+      byCategory: { rolling_stock: 2, locomotive: 1 },
+      ownedByCategory: { rolling_stock: 1 },
+    });
   });
 });

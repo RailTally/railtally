@@ -16,6 +16,7 @@ import { type AuthEnv, createAuth, type SetupState } from './auth/routes.ts';
 import type { AuthConfig } from './config.ts';
 import type { FileStore } from './files/store.ts';
 import { consoleLogger, type Logger } from './logger.ts';
+import { mcpRoutes } from './mcp/http.ts';
 import { archiveRoutes } from './routes/archives.ts';
 import { attachmentRoutes } from './routes/attachments.ts';
 import { exportRoutes } from './routes/exports.ts';
@@ -127,6 +128,8 @@ export function createApp(deps: AppDeps) {
   app.use('*', auth.identify);
   app.route('/', auth.routes);
   // Data routes check collection membership, role and token scope themselves (access.ts).
+  // MCP (read-only tools): API tokens only, never a cookie session (mcp/http.ts).
+  app.route('/', mcpRoutes(deps.getDb ?? (() => null), version));
   app.route('/', referenceRoutes(deps.getDb ?? (() => null)));
   app.route('/', productRoutes(deps.getDb ?? (() => null)));
   app.route('/', itemRoutes(deps.getDb ?? (() => null)));

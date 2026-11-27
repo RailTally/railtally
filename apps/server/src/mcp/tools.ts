@@ -1,0 +1,272 @@
+// The read-only MCP server (roadmap 2.13, decided 2026-11-26). One McpServer per request
+// (HTTP) or per process (stdio), always bound to ONE collection: the API token's, or the one
+// picked on the command line. Every tool calls core (CLAUDE.md rule 11) and only reads;
+// nothing here can change data. Write tools come later, behind the draft/write scope rule.
+
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import {
+  dashboard,
+  duplicateRoadNumbers,
+  type ItemSummary,
+  isReferenceKind,
+  itemCounts,
+  listItemSummaries,
+  listReference,
+  normalizeCode,
+  REFERENCE_KINDS,
+  type ReferenceKind,
+  type RefRow,
+  underweightCars,
+  wheelsetPlanner,
+} from '@railtally/core';
+import type { Db } from '@railtally/db';
+import { CATEGORIES, ITEM_STATUSES, ROAD_NAME_KINDS } from '@railtally/shared';
+import { z } from 'zod';
+
+/** Annotations every tool carries: it only reads, and only from this RailTally. */
+const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
+
+/** Every tool name, for tests and docs. None of them may suggest writing. */
+export const MCP_TOOL_NAMES = [
+  'search_items',
+  'check_owned',
+  'get_collection_stats',
+  'get_preorders',
+  'list_reference',
+  'get_report',
+] as const;
+
+export interface McpScope {
+  db: Db;
+  collectionId: string;
+  version: string;
+}
+
+/** Money as a person reads it, e.g. "$1,234.56"; null when there is no amount. */
+export function formatMoney(minor: number | null | undefined, currency: string | null | undefined): string | null {
+  if (minor === null || minor === undefined || !currency) return null;
+  try {
+    const f = new Intl.NumberFormat('en-US', { style: 'currency', currency });
+    const digits = f.resolvedOptions().maximumFractionDigits ?? 2;
+    return f.format(minor / 10 ** digits);
+  } catch {
+    return `${minor} ${currency} (minor units)`;
+  }
+}
+
+/** The compact row the item tools return. */
+function itemRow(s: ItemSummary) {
+  const road = [s.reportingMark ?? s.roadName, s.roadNumber].filter(Boolean).join(' ');
+  return {
+    id: s.id,
+    name: s.displayName ?? s.productName ?? 'Unnamed item',
+    maker: s.manufacturerName,
+    catalogNumber: s.catalogNumber,
+    scale: s.scaleName,
+    category: s.category,
+    road: road || null,
+    roadName: s.roadName,
+    status: s.status,
+    location: s.locationName,
+  };
+}
+
+const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] });
+
+/** Fields of a reference list entry worth showing; ids and bookkeeping columns stay out. */
+const REFERENCE_FIELDS = ['reportingMark', 'kind', 'country', 'ratio', 'gaugeMm', 'categories', 'website'] as const;
+
+function referenceRow(r: RefRow) {
+  const out: Record<string, unknown> = { name: r.name };
+  if (r.aliases.length > 0) out.aliases = r.aliases;
+  for (const f of REFERENCE_FIELDS) {
+    const v = r[f];
+    if (v !== null && v !== undefined && !(Array.isArray(v) && v.length === 0)) out[f] = v;
+  }
+  return out;
+}
+
+const OWNERSHIP_ORDER = ['owned', 'preordered', 'wishlist'] as const;
+
+export function createMcpServer({ db, collectionId, version }: McpScope): McpServer {
+  const server = new McpServer(
+    { name: 'railtally', version },
+    {
+      instructions:
+        'RailTally: a model railroad collection (locomotives, rolling stock, structures...). All tools are ' +
+        'read-only. Money is shown formatted plus as integer minor units with a currency code.',
+    },
+  );
+
+  server.registerTool(
+    'search_items',
+    {
+      title: 'Search the collection',
+      description:
+        'Find items by any text: name, maker, road name, reporting mark, road number or catalog number. ' +
+        'Returns compact rows (name, maker, catalog #, scale, road + number, status, location), best match first.',
+      inputSchema: {
+        query: z.string().min(1).max(200).describe('Words and numbers to look for, e.g. "NS 76430" or "Atlas GP38"'),
+        status: z.array(z.enum(ITEM_STATUSES)).optional().describe('Only these statuses (default: all)'),
+        category: z.enum(CATEGORIES).optional(),
+        limit: z.number().int().min(1).max(100).optional().describe('Default 25'),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ query, status, category, limit }) => {
+      const rows = listItemSummaries(db, collectionId, { q: query, status, category, limit: limit ?? 25 });
+      return text({ count: rows.length, items: rows.map(itemRow) });
+    },
+  );
+
+  server.registerTool(
+    'check_owned',
+    {
+      title: 'Do I own this?',
+      description:
+        'At a train show: is this already in the collection? Give a catalog number and/or a road number, ' +
+        'optionally narrowed by maker and road name (or reporting mark). Answers owned, preordered, wishlist or ' +
+        'not_found, with the matching items. Numbers must match exactly apart from spaces and punctuation ' +
+        '(leading zeros count: 06510 is not 6510).',
+      inputSchema: {
+        manufacturer: z.string().max(200).optional(),
+        catalogNumber: z.string().max(100).optional(),
+        roadName: z
+          .string()
+          .max(200)
+          .optional()
+          .describe('Road name or reporting mark, e.g. "Norfolk Southern" or "NS"'),
+        roadNumber: z.string().max(100).optional(),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ manufacturer, catalogNumber, roadName, roadNumber }) => {
+      const cat = normalizeCode(catalogNumber);
+      const num = normalizeCode(roadNumber);
+      if (!cat && !num) {
+        return { ...text({ error: 'Give a catalog number or a road number (or both).' }), isError: true };
+      }
+      // Search narrows by every word given (maker and road names match their aliases too);
+      // the numbers must then match exactly under core's code normalization.
+      const query = [manufacturer, roadName, catalogNumber, roadNumber].filter((x) => x?.trim()).join(' ');
+      const found = listItemSummaries(db, collectionId, { q: query, limit: 200 }).filter(
+        (s) =>
+          (!cat || normalizeCode(s.catalogNumber) === cat) &&
+          (!num || normalizeCode(s.roadNumber) === num) &&
+          s.status !== 'draft',
+      );
+      const answer = OWNERSHIP_ORDER.find((st) => found.some((s) => s.status === st)) ?? 'not_found';
+      return text({
+        answer,
+        note:
+          answer === 'not_found' && found.length > 0
+            ? 'Only items that have left the collection (sold, traded...) match.'
+            : undefined,
+        matches: found.map(itemRow),
+      });
+    },
+  );
+
+  server.registerTool(
+    'get_collection_stats',
+    {
+      title: 'Collection stats',
+      description:
+        'What the collection is worth and what was paid, by category (owned items: current replacement value, ' +
+        'else cost), what is still owed on preorders, item counts by status and category, and recent activity.',
+      inputSchema: {},
+      annotations: READ_ONLY,
+    },
+    () => {
+      const d = dashboard(db, collectionId, { preorders: 0, activity: 10 });
+      const money = (minor: number) => ({ minor, formatted: formatMoney(minor, d.currency) });
+      return text({
+        currency: d.currency,
+        value: {
+          total: { ...d.value.total, value: money(d.value.total.valueMinor), paid: money(d.value.total.costMinor) },
+          byCategory: d.value.rows.map((r) => ({ ...r, value: money(r.valueMinor), paid: money(r.costMinor) })),
+        },
+        preorders: { count: d.preorders.count, owed: money(d.preorders.owedMinor) },
+        counts: itemCounts(db, collectionId),
+        recentActivity: d.activity.map((a) => ({ ...a, occurredAt: new Date(a.occurredAt).toISOString() })),
+      });
+    },
+  );
+
+  server.registerTool(
+    'get_preorders',
+    {
+      title: 'Preorders',
+      description:
+        'Preordered items, soonest expected first (undated last): expected date and its precision, how often ' +
+        'the date slipped, retailer, the balance due on the order, and the total still owed.',
+      inputSchema: {
+        limit: z.number().int().min(1).max(500).optional().describe('Default 100'),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ limit }) => {
+      const d = dashboard(db, collectionId, { preorders: limit ?? 100, activity: 0 });
+      return text({
+        count: d.preorders.count,
+        totalOwed: { minor: d.preorders.owedMinor, formatted: formatMoney(d.preorders.owedMinor, d.currency) },
+        currency: d.currency,
+        preorders: d.preorders.next.map((p) => ({
+          name: p.name,
+          road: [p.roadName, p.roadNumber].filter(Boolean).join(' ') || null,
+          expected: p.etaOn,
+          expectedPrecision: p.etaPrecision,
+          slipCount: p.slipCount,
+          retailer: p.retailerName,
+          orderBalanceDue: p.orderId
+            ? { minor: p.orderBalanceDueMinor, formatted: formatMoney(p.orderBalanceDueMinor, d.currency) }
+            : null,
+        })),
+      });
+    },
+  );
+
+  server.registerTool(
+    'list_reference',
+    {
+      title: 'Reference lists',
+      description:
+        'Entries of a reference list: road names (with reporting mark and kind), manufacturers, scales, ' +
+        'retailers, locations, car types and the other lists. Filter by name (matches aliases too) and, for ' +
+        'road names, by kind.',
+      inputSchema: {
+        list: z.enum(REFERENCE_KINDS as [ReferenceKind, ...ReferenceKind[]]).describe('Which list, e.g. road_name'),
+        name: z.string().max(200).optional().describe('Part of a name or alias'),
+        roadKind: z.enum(ROAD_NAME_KINDS).optional().describe('road_name only: class1, leasing, private_owner...'),
+        limit: z.number().int().min(1).max(500).optional().describe('Default 100'),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ list, name, roadKind, limit }) => {
+      if (!isReferenceKind(list)) return { ...text({ error: `Unknown list ${list}` }), isError: true };
+      let rows = listReference(db, collectionId, list, { query: name });
+      if (list === 'road_name' && roadKind) rows = rows.filter((r) => r.kind === roadKind);
+      return text({ list, count: rows.length, entries: rows.slice(0, limit ?? 100).map(referenceRow) });
+    },
+  );
+
+  server.registerTool(
+    'get_report',
+    {
+      title: 'Reports',
+      description:
+        'One of the Reports page reports: "duplicates" (items lettered with the same road name and number), ' +
+        '"weights" (cars lighter than NMRA RP-20.1 recommends) or "wheelsets" (wheel types and axle lengths, ' +
+        'to plan metal wheelset purchases).',
+      inputSchema: { report: z.enum(['duplicates', 'weights', 'wheelsets']) },
+      annotations: READ_ONLY,
+    },
+    ({ report }) => {
+      if (report === 'duplicates') return text({ groups: duplicateRoadNumbers(db, collectionId) });
+      if (report === 'weights') return text(underweightCars(db, collectionId));
+      return text(wheelsetPlanner(db, collectionId));
+    },
+  );
+
+  return server;
+}

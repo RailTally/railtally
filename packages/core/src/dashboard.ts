@@ -11,7 +11,7 @@
 import type { Db } from '@railtally/db';
 import { itemEvents, items, products } from '@railtally/db/schema';
 import type { Category, ItemStatus } from '@railtally/shared';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { insuranceReport } from './insurance.ts';
 import { listItemSummaries } from './items/summaries.ts';
 import { listOrderSummaries } from './orders/service.ts';
@@ -158,4 +158,30 @@ export function dashboard(
         toStatus: e.toStatus,
       })),
   };
+}
+
+export interface ItemCounts {
+  total: number;
+  byStatus: Partial<Record<ItemStatus, number>>;
+  byCategory: Partial<Record<Category, number>>;
+  /** Category counts for owned items only. */
+  ownedByCategory: Partial<Record<Category, number>>;
+}
+
+/** How many live (not trashed) items the collection has, by status and by category. */
+export function itemCounts(db: Db, collectionId: string): ItemCounts {
+  const rows = db
+    .select({ status: items.status, category: items.category, n: count() })
+    .from(items)
+    .where(and(eq(items.collectionId, collectionId), isNull(items.deletedAt)))
+    .groupBy(items.status, items.category)
+    .all();
+  const out: ItemCounts = { total: 0, byStatus: {}, byCategory: {}, ownedByCategory: {} };
+  for (const r of rows) {
+    out.total += r.n;
+    out.byStatus[r.status] = (out.byStatus[r.status] ?? 0) + r.n;
+    out.byCategory[r.category] = (out.byCategory[r.category] ?? 0) + r.n;
+    if (r.status === 'owned') out.ownedByCategory[r.category] = (out.ownedByCategory[r.category] ?? 0) + r.n;
+  }
+  return out;
 }
