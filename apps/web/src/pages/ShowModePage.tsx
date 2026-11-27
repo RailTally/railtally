@@ -1,8 +1,9 @@
 // Show mode (roadmap 3.3, decided 2026-11-27): full screen, big and simple, for a train
 // show with no signal. Always reads this device's offline copy (Prepare for show); with no
 // copy yet and a connection, it fetches one for the session and suggests preparing.
-// Three sections: Search (with an "already own it" banner), Wishlist (by priority, max
-// prices) and Preorders (what's already coming).
+// Two sections: Search (with an "already own it" banner) and Wishlist (by priority, max
+// prices). No Preorders tab (maintainer, 2026-11-27: a preordered item isn't out yet, so it
+// won't be at a show); preorders still show up in search and count in the banner.
 
 import {
   Alert,
@@ -29,9 +30,9 @@ import { fuzzyDateLabel } from '../lib/items.ts';
 import { CATEGORY_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
 import { fetchShowSnapshot, getOfflinePhoto, type ShowItem } from '../lib/offline.ts';
-import { ownedWarning, preorderItems, type ShowResult, searchShow, wishlistItems } from '../lib/show-search.ts';
+import { ownedWarning, type ShowResult, searchShow, wishlistItems } from '../lib/show-search.ts';
 
-type Section = 'search' | 'wishlist' | 'preorders';
+type Section = 'search' | 'wishlist';
 
 export function ShowModePage() {
   const { collectionId = '' } = useParams();
@@ -49,7 +50,6 @@ export function ShowModePage() {
   const items = snapshot?.items ?? [];
   const results = useMemo(() => searchShow(items, query), [items, query]);
   const wishlist = useMemo(() => wishlistItems(items), [items]);
-  const preorders = useMemo(() => preorderItems(items), [items]);
   const withPhotos = !!copy.data?.withPhotos;
 
   return (
@@ -96,7 +96,6 @@ export function ShowModePage() {
             data={[
               { value: 'search', label: 'Search' },
               { value: 'wishlist', label: `Wishlist (${wishlist.length})` },
-              { value: 'preorders', label: `Preorders (${preorders.length})` },
             ]}
           />
           {section === 'search' && (
@@ -149,14 +148,6 @@ export function ShowModePage() {
                 <Text c="dimmed">Your wishlist is empty.</Text>
               ) : (
                 wishlist.map((i) => (
-                  <ItemCard key={i.id} item={i} collectionId={collectionId} withPhotos={withPhotos} />
-                ))
-              ))}
-            {section === 'preorders' &&
-              (preorders.length === 0 ? (
-                <Text c="dimmed">Nothing on preorder.</Text>
-              ) : (
-                preorders.map((i) => (
                   <ItemCard key={i.id} item={i} collectionId={collectionId} withPhotos={withPhotos} />
                 ))
               ))}

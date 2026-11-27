@@ -1,7 +1,7 @@
 import { normalizeCode, normalizeName } from '@railtally/core/normalize';
 import { describe, expect, it } from 'vitest';
 import type { ShowItem } from '../src/lib/offline.ts';
-import { ownedWarning, preorderItems, searchShow, wishlistItems } from '../src/lib/show-search.ts';
+import { ownedWarning, searchShow, wishlistItems } from '../src/lib/show-search.ts';
 
 const item = (over: Partial<ShowItem> & { id: string; name: string }): ShowItem => ({
   status: 'owned',
@@ -80,8 +80,7 @@ describe('show mode search', () => {
     expect(ownedWarning(searchShow(items, 'boxcar'))).toBeNull();
   });
 
-  it('lists the wishlist by priority and preorders by date', () => {
+  it('lists the wishlist by priority', () => {
     expect(wishlistItems(items).map((i) => i.id)).toEqual(['d', 'c']);
-    expect(preorderItems(items).map((i) => i.id)).toEqual(['b']);
   });
 });

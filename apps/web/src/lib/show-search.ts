@@ -92,9 +92,3 @@ export function wishlistItems(items: ShowItem[]): ShowItem[] {
         a.name.localeCompare(b.name, undefined, { numeric: true }),
     );
 }
-
-export function preorderItems(items: ShowItem[]): ShowItem[] {
-  return items
-    .filter((i) => i.status === 'preordered' && !i.partOfSetId)
-    .sort((a, b) => (a.etaOn ?? '9999').localeCompare(b.etaOn ?? '9999') || a.name.localeCompare(b.name));
-}
