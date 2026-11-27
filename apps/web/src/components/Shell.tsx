@@ -107,7 +107,13 @@ export function Shell({ user }: { user: User }) {
     >
       <AppShell.Header px="md">
         <Group h="100%" justify="space-between" wrap="nowrap">
-          <Group gap="xs" wrap="nowrap">
+          {/* The collection's home: All items for now (a summary page may take its place). */}
+          <Group
+            gap="xs"
+            wrap="nowrap"
+            renderRoot={(props) => <Link {...props} to={`/c/${collectionId}`} aria-label="RailTally home" />}
+            style={{ color: 'inherit', textDecoration: 'none' }}
+          >
             <LogoMark />
             <Text fw={600} visibleFrom="xs">
               RailTally
