@@ -82,18 +82,59 @@ road:vtr,Vermont Railway,,VTR,shortline,US,1964,,
 road:bcol,BC Rail,British Columbia Railway,BCOL,regional,CA,,,
 road:ont,Ontario Northland,Ontario Northland Railway,ONT,regional,CA,,,
 road:ttx,TTX Company,Trailer Train|DTTX,TTX,leasing,US,1955,,Car pooling company owned by the major railroads
-road:gatx,GATX,General American Transportation,GATX,leasing,US,,,
+road:gatx,GATX,General American Transportation|GACX|GARX|GPFX|GPLX|General American Marks,GATX,leasing,US,,,
 road:utlx,Union Tank Car,Union Tank Car Company,UTLX,leasing,US,1866,,
 road:acfx,ACF Industries,ACF,ACFX,leasing,US,,,
 road:furx,First Union Rail,,FURX,leasing,US,,,
 road:natx,North American Tank Car,North American Car Corporation|North American Car|NACC,NATX,leasing,US,,,Tank car leasing; part of North American Car Corp; now owned by Union Tank Car (cars still carry NATX)
 road:shpx,American Railcar Leasing,ACF Leasing|ACF Industries Leasing|ARL|Shippers Car Line,SHPX,leasing,US,,,Car leasing; formerly ACF Leasing
 road:tilx,Trinity Industries Leasing,Trinity,TILX,leasing,US,,,
-road:cefx,CIT Rail,CIT,CEFX,leasing,US,,,
+road:cefx,CIT Rail,CIT|CITX|CIT Group,CEFX,leasing,US,,,
 road:prox,Procor,,PROX,leasing,CA,1952,,
 road:rbox,Railbox,,RBOX,leasing,US,,,
 road:pfe,Pacific Fruit Express,,PFE,leasing,US,,,
 road:fgex,Fruit Growers Express,,FGEX,leasing,US,,,
+road:art,American Refrigerator Transit,,ART,leasing,US,,,Refrigerator car line (MP and Wabash); Mark checked 2026-11-26
+road:mdt,Merchants Despatch Transportation,Merchants Despatch,MDT,leasing,US,,,Refrigerator car line (NYC); Mark checked 2026-11-26
+road:sfrd,Santa Fe Refrigerator Despatch,,SFRD,leasing,US,,,Refrigerator car line (AT&SF); Mark checked 2026-11-26
+road:urtx,Union Refrigerator Transit,,URTX,leasing,US,,,Refrigerator car line; later GATX; Mark checked 2026-11-26
+road:wfe,Western Fruit Express,,WFE,leasing,US,,,Refrigerator car line (GN); later BN; Mark checked 2026-11-26
+road:cgtx,Canadian General Transit,,CGTX,leasing,CA,,,Tank car leasing; Mark checked 2026-11-26
+road:crdx,Chicago Freight Car Leasing,,CRDX,leasing,US,,,Mark checked 2026-11-26
+road:gbrx,Greenbrier Leasing,Greenbrier,GBRX,leasing,US,,,Mark checked 2026-11-26
+road:hlmx,Helm Financial,Helm Leasing,HLMX,leasing,US,,,Mark checked 2026-11-26
+road:itlx,GE Rail Services,GE Capital Rail Services|NAHX,ITLX,leasing,US,,,Mark checked 2026-11-26
+road:plcx,Pullman Leasing,Pullman Transport Leasing|TLCX|PTLX,PLCX,leasing,US,,,Mark checked 2026-11-26
+road:plmx,PLM International,PLM,PLMX,leasing,US,,,Mark checked 2026-11-26
+road:tcix,Trinity Chemical Leasing,,TCIX,leasing,US,,,Part of Trinity Industries; Mark checked 2026-11-26
+road:uslx,Evans Railcar Leasing,Evans,USLX,leasing,US,,,Later GE Capital Railcar Services; Mark checked 2026-11-26
+road:rlcx,RELCO,Relco Tank Line|WRLX,RLCX,leasing,US,,,Mark checked 2026-11-26
+road:wfrx,Wells Fargo Rail,,WFRX,leasing,US,,,Mark checked 2026-11-26
+road:admx,Archer Daniels Midland,ADM,ADMX,private_owner,US,,,Grain and food; Mark checked 2026-11-26
+road:amcx,Amoco,Amoco Chemicals|Amoco Oil,AMCX,private_owner,US,,,Mark checked 2026-11-26
+road:ccbx,Union Carbide,Union Carbide Corporation,CCBX,private_owner,US,,,Mark checked 2026-11-26
+road:uccx,Union Carbide Canada,,UCCX,private_owner,CA,,,Mark checked 2026-11-26
+road:cgbx,Dow Chemical Canada,,CGBX,private_owner,CA,,,Mark checked 2026-11-26
+road:chvx,Chevron Chemical,Chevron,CHVX,private_owner,US,,,Mark checked 2026-11-26
+road:cpcx,Chevron Phillips Chemical,Gulf Oil Products|GOCX,CPCX,private_owner,US,,,Mark checked 2026-11-26
+road:cnwx,Canadian Wheat Board,,CNWX,private_owner,CA,,,Grain hoppers; Mark checked 2026-11-26
+road:crgx,Cargill,,CRGX,private_owner,US,,,Mark checked 2026-11-26
+road:dupx,DuPont,Du Pont,DUPX,private_owner,US,,,Mark checked 2026-11-26
+road:engx,Engelhard,,ENGX,private_owner,US,,,Kaolin; Mark checked 2026-11-26
+road:gpsx,Georgia-Pacific,,GPSX,private_owner,US,,,Mark checked 2026-11-26
+road:hokx,Hooker Chemical,,HOKX,private_owner,US,,,Later Occidental; Mark checked 2026-11-26
+road:ocpx,Occidental Chemical,OxyChem|Oxy Vinyls,OCPX,private_owner,US,,,Mark checked 2026-11-26
+road:imcx,International Minerals & Chemical,IMC,IMCX,private_owner,US,,,Fertilizer; Mark checked 2026-11-26
+road:jmhx,J. M. Huber,Huber,JMHX,private_owner,US,,,Kaolin; Mark checked 2026-11-26
+road:kmcx,Kerr-McGee,,KMCX,private_owner,US,,,Mark checked 2026-11-26
+road:nlx,Allied Chemical Canada,,NLX,private_owner,CA,,,Mark checked 2026-11-26
+road:pccx,Peabody Coal,,PCCX,private_owner,US,,,Mark checked 2026-11-26
+road:ppgx,PPG Industries,Pittsburgh Plate Glass|PPG,PPGX,private_owner,US,,,Mark checked 2026-11-26
+road:pspx,Phillips Petroleum,Phillips 66,PSPX,private_owner,US,,,Mark checked 2026-11-26
+road:sccx,Shell Oil,Shell|SCMX|SCPX,SCCX,private_owner,US,,,Mark checked 2026-11-26
+road:stlx,A. E. Staley,Staley|AESX,STLX,private_owner,US,,,Corn products; Mark checked 2026-11-26
+road:sunx,Sun Oil,Sunoco|Sun Refining and Marketing,SUNX,private_owner,US,,,Mark checked 2026-11-26
+road:kclx,Kansas City Power and Light,KCP&L,KCLX,private_owner,US,,,Utility coal hoppers; Mark checked 2026-11-26
 road:wd-q4663959,Abbeville–Grimes Railway Company,Abbeville–Grimes,AG,shortline,US,,,Wikidata Q4663959
 road:wd-q319510,Aberdeen and Briar Patch Railway,Aberdeen and Briar Patch,ABPR,shortline,US,1983,,Wikidata Q319510
 road:wd-q319373,"Aberdeen, Carolina and Western Railway","Aberdeen, Carolina and Western",ACWR,shortline,US,,,Wikidata Q319373
