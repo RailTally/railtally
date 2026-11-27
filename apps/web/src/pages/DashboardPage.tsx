@@ -1,0 +1,210 @@
+// The collection's home page (roadmap 2.11, decided 2026-11-26): what the collection is
+// worth by category, preorders still to come with what is owed, and recent activity.
+
+import { Anchor, Badge, Group, Loader, Paper, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core';
+import { useQuery } from '@tanstack/react-query';
+import { Link, useParams } from 'react-router';
+import { api, inCollection } from '../lib/api.ts';
+import { fuzzyDateLabel } from '../lib/items.ts';
+import { CATEGORY_PLURALS, STATUS_LABELS } from '../lib/labels.ts';
+import { formatMoney } from '../lib/money.ts';
+import type { Category, Status } from '../lib/queries.ts';
+
+interface ValueRow {
+  category: Category;
+  items: number;
+  costMinor: number;
+  valueMinor: number;
+  valued: number;
+  atCost: number;
+  none: number;
+}
+interface Dashboard {
+  currency: string;
+  value: { rows: ValueRow[]; total: Omit<ValueRow, 'category'> };
+  preorders: {
+    count: number;
+    owedMinor: number;
+    next: {
+      itemId: string;
+      name: string;
+      roadName: string | null;
+      roadNumber: string | null;
+      etaOn: string | null;
+      etaPrecision: 'day' | 'month' | 'year' | null;
+      slipCount: number;
+      orderId: string | null;
+      retailerName: string | null;
+      orderBalanceDueMinor: number;
+    }[];
+  };
+  activity: { itemId: string; name: string; occurredAt: number; fromStatus: Status | null; toStatus: Status | null }[];
+}
+
+/** "Added as owned", "Arrived", "Sold"… in plain words. */
+function what(from: Status | null, to: Status | null): string {
+  if (!from) return `Added${to ? ` as ${STATUS_LABELS[to].toLowerCase()}` : ''}`;
+  if (from === 'preordered' && to === 'owned') return 'Arrived';
+  if (to === 'sold') return 'Sold';
+  if (from === 'sold' && to === 'owned') return 'Back from a sale';
+  return `${STATUS_LABELS[from]} → ${to ? STATUS_LABELS[to] : '?'}`;
+}
+
+function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <Paper withBorder p="md" radius="md">
+      <Text size="xs" c="dimmed" tt="uppercase" fw={600}>
+        {label}
+      </Text>
+      <Text fz={26} fw={700} lh={1.2}>
+        {value}
+      </Text>
+      {hint && (
+        <Text size="xs" c="dimmed">
+          {hint}
+        </Text>
+      )}
+    </Paper>
+  );
+}
+
+export function DashboardPage() {
+  const { collectionId = '' } = useParams();
+  const d = useQuery({
+    queryKey: [collectionId, 'dashboard'],
+    queryFn: () => api<Dashboard>(inCollection(collectionId, '/dashboard')),
+  });
+  if (d.isError) return <Text c="red">{d.error.message}</Text>;
+  if (!d.data) return <Loader />;
+  const { currency, value, preorders, activity } = d.data;
+  const m = (minor: number) => formatMoney(minor, currency);
+  const item = (id: string) => `/c/${collectionId}/items/${id}`;
+
+  return (
+    <Stack maw={1000} gap="md" pb="xl">
+      <Title order={2}>Home</Title>
+      <SimpleGrid cols={{ base: 1, sm: 3 }}>
+        <Stat
+          label="Collection value"
+          value={m(value.total.valueMinor)}
+          hint={`${value.total.items} owned items · ${value.total.valued} with a recorded value, ${value.total.atCost} at cost`}
+        />
+        <Stat label="What you paid" value={m(value.total.costMinor)} hint="Owned items" />
+        <Stat
+          label="Still owed on preorders"
+          value={m(preorders.owedMinor)}
+          hint={`${preorders.count} preorder${preorders.count === 1 ? '' : 's'}`}
+        />
+      </SimpleGrid>
+
+      <Paper withBorder p="md" radius="md">
+        <Group justify="space-between" mb="xs">
+          <Title order={5}>Value by category</Title>
+          <Anchor component={Link} to={`/c/${collectionId}/insurance`} size="sm">
+            Insurance report
+          </Anchor>
+        </Group>
+        {value.rows.length === 0 ? (
+          <Text size="sm" c="dimmed">
+            No owned items yet.
+          </Text>
+        ) : (
+          <Table>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>Category</Table.Th>
+                <Table.Th ta="right">Items</Table.Th>
+                <Table.Th ta="right">Paid</Table.Th>
+                <Table.Th ta="right">Value</Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {value.rows.map((r) => (
+                <Table.Tr key={r.category}>
+                  <Table.Td>{CATEGORY_PLURALS[r.category]}</Table.Td>
+                  <Table.Td ta="right">{r.items}</Table.Td>
+                  <Table.Td ta="right">{m(r.costMinor)}</Table.Td>
+                  <Table.Td ta="right">{m(r.valueMinor)}</Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        )}
+        <Text size="xs" c="dimmed" mt="xs">
+          Value is each item's latest replacement value, or what you paid when none is recorded. Add values from an
+          item's page.
+        </Text>
+      </Paper>
+
+      <SimpleGrid cols={{ base: 1, md: 2 }}>
+        <Paper withBorder p="md" radius="md">
+          <Group justify="space-between" mb="xs">
+            <Title order={5}>Coming up</Title>
+            <Anchor component={Link} to={`/c/${collectionId}/items?view=preordered`} size="sm">
+              All preorders
+            </Anchor>
+          </Group>
+          {preorders.next.length === 0 ? (
+            <Text size="sm" c="dimmed">
+              No preorders.
+            </Text>
+          ) : (
+            <Stack gap={8}>
+              {preorders.next.map((p) => (
+                <Group key={p.itemId} justify="space-between" wrap="nowrap" align="flex-start">
+                  <div style={{ minWidth: 0 }}>
+                    <Anchor component={Link} to={item(p.itemId)} size="sm" fw={500} lineClamp={1}>
+                      {p.name}
+                    </Anchor>
+                    <Text size="xs" c="dimmed" lineClamp={1}>
+                      {[p.roadName && `${p.roadName} ${p.roadNumber ?? ''}`.trim(), p.retailerName]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Text>
+                  </div>
+                  <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                    <Text size="sm">{p.etaOn ? fuzzyDateLabel(p.etaOn, p.etaPrecision ?? 'month') : 'No date'}</Text>
+                    {p.slipCount > 0 && (
+                      <Badge size="xs" variant="light" color="brass">
+                        pushed back {p.slipCount}×
+                      </Badge>
+                    )}
+                  </div>
+                </Group>
+              ))}
+            </Stack>
+          )}
+        </Paper>
+
+        <Paper withBorder p="md" radius="md">
+          <Title order={5} mb="xs">
+            Recent activity
+          </Title>
+          {activity.length === 0 ? (
+            <Text size="sm" c="dimmed">
+              Nothing yet.
+            </Text>
+          ) : (
+            <Stack gap={8}>
+              {activity.map((a) => (
+                <Group key={`${a.itemId}-${a.occurredAt}`} justify="space-between" wrap="nowrap">
+                  <div style={{ minWidth: 0 }}>
+                    <Anchor component={Link} to={item(a.itemId)} size="sm" lineClamp={1}>
+                      {a.name}
+                    </Anchor>
+                    <Text size="xs" c="dimmed">
+                      {what(a.fromStatus, a.toStatus)}
+                    </Text>
+                  </div>
+                  <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
+                    {new Date(a.occurredAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}
+                  </Text>
+                </Group>
+              ))}
+            </Stack>
+          )}
+        </Paper>
+      </SimpleGrid>
+    </Stack>
+  );
+}

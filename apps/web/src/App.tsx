@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { Shell } from './components/Shell.tsx';
 import { lastCollection, useAuthStatus, useCollections } from './lib/auth.ts';
 import { CATEGORY_SLUGS } from './lib/labels.ts';
+import { DashboardPage } from './pages/DashboardPage.tsx';
 import { ImportPage } from './pages/ImportPage.tsx';
 import { InsurancePage } from './pages/InsurancePage.tsx';
 import { ItemDetailPage } from './pages/ItemDetailPage.tsx';
@@ -16,6 +17,7 @@ import { NotFoundPage } from './pages/NotFoundPage.tsx';
 import { OrderDetailPage } from './pages/OrderDetailPage.tsx';
 import { OrderFormPage } from './pages/OrderFormPage.tsx';
 import { OrdersPage } from './pages/OrdersPage.tsx';
+import { ReportsPage } from './pages/ReportsPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
 import { TrackPage } from './pages/TrackPage.tsx';
 
@@ -32,7 +34,7 @@ export function App() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/c/:collectionId" element={<Shell user={status.data.user} />}>
-          <Route index element={<Navigate to="items" replace />} />
+          <Route index element={<DashboardPage />} />
           <Route path="items" element={<ItemsPage />} />
           {CATEGORIES.filter((c) => c !== 'track').map((c) => (
             <Route key={c} path={CATEGORY_SLUGS[c]} element={<ItemsPage key={c} category={c} />} />
@@ -50,6 +52,7 @@ export function App() {
           <Route path="settings" element={<SettingsPage />} />
           <Route path="import" element={<ImportPage />} />
           <Route path="insurance" element={<InsurancePage />} />
+          <Route path="reports" element={<ReportsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
@@ -65,7 +68,7 @@ function Home() {
   const list = collections.data ?? [];
   const pick = list.find((c) => c.id === lastCollection()) ?? list[0];
   if (!pick) return <NotFoundPage message="You're not a member of any collection yet." />;
-  return <Navigate to={`/c/${pick.id}/items`} replace />;
+  return <Navigate to={`/c/${pick.id}`} replace />;
 }
 
 export function FullScreenLoader() {

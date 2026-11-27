@@ -22,9 +22,11 @@ import { CATEGORIES } from '@railtally/shared';
 import {
   IconBolt,
   IconBuildingWarehouse,
+  IconChartBar,
   IconDots,
   IconFileImport,
   IconHome,
+  IconHomeStats,
   IconLayoutGrid,
   IconList,
   IconLogout,
@@ -62,6 +64,7 @@ export const CATEGORY_ICONS: Record<Category, TablerIcon> = {
 const TOOLS = [
   { to: 'orders', label: 'Orders', icon: IconReceipt },
   { to: 'insurance', label: 'Insurance', icon: IconShieldCheck },
+  { to: 'reports', label: 'Reports', icon: IconChartBar },
   { to: 'lists', label: 'Lists', icon: IconList },
   { to: 'locations', label: 'Locations', icon: IconMapPin },
   { to: 'import', label: 'Import', icon: IconFileImport },
@@ -109,7 +112,7 @@ export function Shell({ user }: { user: User }) {
     >
       <AppShell.Header px="md">
         <Group h="100%" justify="space-between" wrap="nowrap">
-          {/* The collection's home: All items for now (a summary page may take its place). */}
+          {/* The collection's home: the dashboard. */}
           <Group
             gap="xs"
             wrap="nowrap"
@@ -166,6 +169,10 @@ export function Shell({ user }: { user: User }) {
       </AppShell.Header>
 
       <AppShell.Navbar p="xs">
+        <NavLink to={`/c/${collectionId}`} end className={classes.link}>
+          <IconHomeStats size={18} stroke={1.6} />
+          <span>Home</span>
+        </NavLink>
         <NavLink to="items" end className={classes.link}>
           <IconLayoutGrid size={18} stroke={1.6} />
           <span>All items</span>
@@ -227,6 +234,9 @@ export function Shell({ user }: { user: User }) {
               </UnstyledButton>
             </Menu.Target>
             <Menu.Dropdown>
+              <Menu.Item component={Link} to={`/c/${collectionId}`} leftSection={<IconHomeStats size={16} />}>
+                Home
+              </Menu.Item>
               {categories
                 .filter((c) => c !== 'track')
                 .map((c) => {
