@@ -25,6 +25,7 @@ import { conditionLabel, MODIFICATION_KINDS } from '@railtally/shared';
 import {
   IconArrowsExchange,
   IconCash,
+  IconCheck,
   IconChevronDown,
   IconEdit,
   IconPackageImport,
@@ -221,6 +222,28 @@ export function ItemDetailPage() {
         </div>
         {!i.deletedAt && (
           <Group gap="xs">
+            {i.status === 'draft' && role !== 'viewer' && (
+              <Button
+                leftSection={<IconCheck size={16} />}
+                onClick={async () => {
+                  // A draft (from a show, MCP or import) becomes part of the collection.
+                  try {
+                    await api(inCollection(collectionId, `/items/${i.id}/status`), {
+                      method: 'POST',
+                      body: { to: 'owned', version: i.version, ...(i.role === 'pack' ? { cascade: true } : {}) },
+                    });
+                    await refresh();
+                  } catch (err) {
+                    notifications.show({
+                      color: 'red',
+                      message: err instanceof ApiError ? err.message : 'Could not approve it.',
+                    });
+                  }
+                }}
+              >
+                Approve as owned
+              </Button>
+            )}
             {i.status === 'preordered' && role !== 'viewer' && (
               <Button
                 variant="light"

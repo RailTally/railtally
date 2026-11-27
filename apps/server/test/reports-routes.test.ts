@@ -32,3 +32,21 @@ describe('dashboard and report routes', () => {
     expect(await body(send('GET', '/reports/wheelsets'))).toMatchObject({ groups: [], unknownWheels: 2 });
   });
 });
+
+describe('show snapshot and outbox routes', () => {
+  it('serves the show snapshot and applies an outbox op once', async () => {
+    const { send } = await ownerApp();
+    await body(send('POST', '/items', { category: 'rolling_stock', name: 'Boxcar', status: 'wishlist' }));
+    const snap = await body(send('GET', '/show-snapshot'));
+    expect(snap.items).toHaveLength(1);
+
+    const op = { clientOpId: '01a21d38-215d-788d-9b7c-e1977498c6d2', kind: 'quick_add', data: { name: 'Caboose' } };
+    const first = await send('POST', '/client-ops', op);
+    expect(first.status).toBe(201);
+    const again = await send('POST', '/client-ops', op);
+    expect(again.status).toBe(200);
+    expect(((await again.json()) as { replayed: boolean }).replayed).toBe(true);
+    const drafts = await body(send('GET', '/items?status=draft'));
+    expect(drafts.items ?? drafts).toHaveLength(1);
+  });
+});

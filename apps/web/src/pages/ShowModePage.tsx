@@ -21,18 +21,19 @@ import {
   Title,
 } from '@mantine/core';
 import { useNetwork } from '@mantine/hooks';
-import { IconAlertTriangle, IconArrowLeft, IconPhoto, IconSearch } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArrowLeft, IconPhoto, IconPlus, IconSearch } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useOfflineCopy } from '../components/ShowPrepCard.tsx';
+import { BoughtItModal, outboxAsItems, PurchasesList, QuickAddModal, useOutbox } from '../components/ShowPurchases.tsx';
 import { fuzzyDateLabel } from '../lib/items.ts';
 import { CATEGORY_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
 import { fetchShowSnapshot, getOfflinePhoto, type ShowItem } from '../lib/offline.ts';
 import { ownedWarning, type ShowResult, searchShow, wishlistItems } from '../lib/show-search.ts';
 
-type Section = 'search' | 'wishlist';
+type Section = 'search' | 'wishlist' | 'bought';
 
 export function ShowModePage() {
   const { collectionId = '' } = useParams();
@@ -47,10 +48,27 @@ export function ShowModePage() {
   const snapshot = copy.data?.snapshot ?? live.data ?? null;
   const [section, setSection] = useState<Section>('search');
   const [query, setQuery] = useState('');
-  const items = snapshot?.items ?? [];
+  const outbox = useOutbox(collectionId);
+  const [adding, setAdding] = useState(false);
+  const [buying, setBuying] = useState<ShowItem | null>(null);
+  // Purchases typed today count in search too, so buying a second one warns.
+  const items = useMemo(
+    () => [...(snapshot?.items ?? []), ...outboxAsItems(outbox.entries.filter((e) => e.state !== 'synced'))],
+    [snapshot, outbox.entries],
+  );
   const results = useMemo(() => searchShow(items, query), [items, query]);
   const wishlist = useMemo(() => wishlistItems(items), [items]);
+  const boughtIds = useMemo(
+    () =>
+      new Map(
+        outbox.entries.flatMap((e) =>
+          e.kind === 'wishlist_bought' ? [[e.data.itemId, e.state === 'synced'] as const] : [],
+        ),
+      ),
+    [outbox.entries],
+  );
   const withPhotos = !!copy.data?.withPhotos;
+  const currency = snapshot?.currency ?? 'USD';
 
   return (
     <Box mih="100dvh" bg="var(--mantine-color-body)">
@@ -68,7 +86,9 @@ export function ShowModePage() {
         <Stack gap="xs" maw={760} mx="auto">
           <Group justify="space-between" wrap="nowrap">
             <div>
-              <Title order={3}>Show mode</Title>
+              <Title order={3} style={{ whiteSpace: 'nowrap' }}>
+                Show mode
+              </Title>
               <Text size="xs" c="dimmed">
                 {copy.data
                   ? `Offline copy from ${new Date(copy.data.preparedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`
@@ -78,15 +98,21 @@ export function ShowModePage() {
                 {online ? '' : ' · offline'}
               </Text>
             </div>
-            <Button
-              component={Link}
-              to={`/c/${collectionId}`}
-              variant="default"
-              size="md"
-              leftSection={<IconArrowLeft size={18} />}
-            >
-              Exit
-            </Button>
+            <Group gap="xs" wrap="nowrap">
+              <Button size="md" leftSection={<IconPlus size={18} />} onClick={() => setAdding(true)}>
+                Add purchase
+              </Button>
+              <Button
+                component={Link}
+                to={`/c/${collectionId}`}
+                variant="default"
+                size="md"
+                px="sm"
+                aria-label="Exit show mode"
+              >
+                <IconArrowLeft size={18} />
+              </Button>
+            </Group>
           </Group>
           <SegmentedControl
             fullWidth
@@ -96,6 +122,10 @@ export function ShowModePage() {
             data={[
               { value: 'search', label: 'Search' },
               { value: 'wishlist', label: `Wishlist (${wishlist.length})` },
+              {
+                value: 'bought',
+                label: outbox.waiting ? `Bought (${outbox.waiting} to sync)` : `Bought (${outbox.entries.length})`,
+              },
             ]}
           />
           {section === 'search' && (
@@ -117,7 +147,9 @@ export function ShowModePage() {
       </Box>
 
       <Stack gap="sm" maw={760} mx="auto" p="md" pb={80}>
-        {!snapshot ? (
+        {section === 'bought' ? (
+          <PurchasesList collectionId={collectionId} entries={outbox.entries} onSync={outbox.sync} />
+        ) : !snapshot ? (
           copy.isLoading || live.isLoading ? (
             <Loader />
           ) : (
@@ -148,12 +180,21 @@ export function ShowModePage() {
                 <Text c="dimmed">Your wishlist is empty.</Text>
               ) : (
                 wishlist.map((i) => (
-                  <ItemCard key={i.id} item={i} collectionId={collectionId} withPhotos={withPhotos} />
+                  <ItemCard
+                    key={i.id}
+                    item={i}
+                    collectionId={collectionId}
+                    withPhotos={withPhotos}
+                    bought={boughtIds.has(i.id) ? (boughtIds.get(i.id) ? 'synced' : 'waiting') : undefined}
+                    onBought={() => setBuying(i)}
+                  />
                 ))
               ))}
           </>
         )}
       </Stack>
+      <QuickAddModal opened={adding} collectionId={collectionId} currency={currency} onClose={() => setAdding(false)} />
+      <BoughtItModal item={buying} collectionId={collectionId} currency={currency} onClose={() => setBuying(null)} />
     </Box>
   );
 }
@@ -237,11 +278,16 @@ function ItemCard({
   collectionId,
   withPhotos,
   exact = false,
+  bought,
+  onBought,
 }: {
   item: ShowItem;
   collectionId: string;
   withPhotos: boolean;
   exact?: boolean;
+  /** A wishlist item already marked bought on this phone, and whether that has synced. */
+  bought?: 'waiting' | 'synced';
+  onBought?: () => void;
 }) {
   const photo = useOfflinePhotoUrl(collectionId, withPhotos ? i.photoId : null);
   const s = STATUS[i.status];
@@ -283,7 +329,7 @@ function ItemCard({
               size="lg"
               style={{ flexShrink: 0 }}
             >
-              {i.isSet ? `${s.label} set` : s.label}
+              {i.boughtToday ? 'Bought today' : bought ? 'Bought' : i.isSet ? `${s.label} set` : s.label}
             </Badge>
           </Group>
           <Text size="sm">
@@ -310,6 +356,18 @@ function ItemCard({
           )}
           {i.status === 'preordered' && (
             <Text size="sm">Expected {i.etaOn ? fuzzyDateLabel(i.etaOn, i.etaPrecision) : 'date unknown'}</Text>
+          )}
+          {onBought && !bought && (
+            <Button size="sm" variant="light" mt={4} onClick={onBought} style={{ alignSelf: 'flex-start' }}>
+              Bought it
+            </Button>
+          )}
+          {bought && (
+            <Text size="xs" c="dimmed">
+              {bought === 'synced'
+                ? "Synced: it's now a draft to check at home."
+                : 'Marked bought on this phone; it leaves your wishlist when it syncs.'}
+            </Text>
           )}
           {i.partOfSetId && (
             <Text size="xs" c="dimmed">

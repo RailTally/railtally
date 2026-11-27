@@ -87,7 +87,8 @@ const GONE: readonly ItemStatus[] = ['sold', 'traded', 'given_away', 'lost', 'di
 /** Allowed status moves (docs/data-model.md §10.1). Draft can go anywhere except back to draft. */
 const TRANSITIONS: Record<ItemStatus, readonly ItemStatus[]> = {
   draft: ['wishlist', 'preordered', 'owned', ...GONE],
-  wishlist: ['preordered', 'owned'],
+  // draft: bought at a show (quick add), reviewed at home; needs a draftSource.
+  wishlist: ['preordered', 'owned', 'draft'],
   preordered: ['owned', 'wishlist'],
   owned: GONE,
   sold: ['owned'],
@@ -572,6 +573,11 @@ export function changeItemStatus(db: Db, ctx: Context, itemId: string, input: un
       allowed: TRANSITIONS[before.status],
     });
   }
+  if (data.to === 'draft' && !before.draftSource && !data.draftSource) {
+    throw new CoreError('validation_failed', 'Say where the draft came from.', {
+      fields: { draftSource: ['required'] },
+    });
+  }
   const now = Date.now();
   const children = data.cascade
     ? db
@@ -588,7 +594,7 @@ export function changeItemStatus(db: Db, ctx: Context, itemId: string, input: un
         .set({
           status: data.to,
           statusChangedAt: now,
-          draftSource: data.to === 'draft' ? row.draftSource : null,
+          draftSource: data.to === 'draft' ? (row.draftSource ?? data.draftSource ?? null) : null,
           version: row.version + 1,
           updatedAt: now,
         })

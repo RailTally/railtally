@@ -56,6 +56,7 @@ import { IconBoxcar } from './icons.ts';
 import { LogoMark } from './Logo.tsx';
 import classes from './Shell.module.css';
 import { useOfflineRefresh } from './ShowPrepCard.tsx';
+import { useOutbox } from './ShowPurchases.tsx';
 
 export const CATEGORY_ICONS: Record<Category, TablerIcon> = {
   locomotive: IconTrain,
@@ -81,6 +82,8 @@ export function Shell({ user }: { user: User }) {
   const { collectionId = '' } = useParams();
   const installPrompt = useInstallPrompt();
   useOfflineRefresh(collectionId);
+  // Purchases made in show mode send themselves as soon as there's a connection.
+  useOutbox(collectionId);
   const [installHelp, setInstallHelp] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();

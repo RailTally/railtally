@@ -3,8 +3,9 @@
 // each item's photo thumbnail, into IndexedDB. It refreshes itself quietly once a day while
 // the app is open online, with the same photo choice. Show mode (3.3) reads it back.
 //
-// Stores: `copies` (one per collection: the snapshot + when, photos yes/no, sizes) and
-// `photos` (thumbnail blobs keyed "collectionId:attachmentId").
+// Stores: `copies` (one per collection: the snapshot + when, photos yes/no, sizes),
+// `photos` (thumbnail blobs keyed "collectionId:attachmentId") and `outbox` (purchases
+// added in show mode, waiting to be sent: roadmap 3.4).
 
 import { api, inCollection } from './api.ts';
 import type { Category } from './queries.ts';
@@ -32,6 +33,8 @@ export interface ShowItem {
   wishlistPriority: number | null;
   photoId: string | null;
   barcodes: string[];
+  /** Typed in show mode today and not synced into the copy yet (3.4). */
+  boughtToday?: boolean;
 }
 
 export interface ShowSnapshot {
@@ -59,11 +62,12 @@ export const TYPICAL_THUMB_BYTES = 20_000;
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
+    const req = indexedDB.open(DB_NAME, 2);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains('copies')) db.createObjectStore('copies', { keyPath: 'collectionId' });
       if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos');
+      if (!db.objectStoreNames.contains('outbox')) db.createObjectStore('outbox', { keyPath: 'clientOpId' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -78,7 +82,7 @@ function done<T>(req: IDBRequest<T>): Promise<T> {
 }
 
 async function withStore<T>(
-  name: 'copies' | 'photos',
+  name: 'copies' | 'photos' | 'outbox',
   mode: IDBTransactionMode,
   fn: (s: IDBObjectStore) => Promise<T>,
 ): Promise<T> {
@@ -196,4 +200,129 @@ export async function refreshIfStale(collectionId: string): Promise<OfflineCopy 
 export function formatBytes(n: number): string {
   if (n < 1_000_000) return `${Math.max(1, Math.round(n / 1000))} KB`;
   return `${(n / 1_000_000).toFixed(1)} MB`;
+}
+
+// --- Outbox (roadmap 3.4) ---------------------------------------------------------
+
+export interface QuickAddData {
+  category?: Category | null;
+  name?: string | null;
+  maker?: string | null;
+  catalogNumber?: string | null;
+  roadName?: string | null;
+  roadNumber?: string | null;
+  price?: { amountMinor: number; currency: string } | null;
+  seller?: string | null;
+  boughtOn?: string | null;
+}
+
+export interface WishlistBoughtData {
+  itemId: string;
+  price?: { amountMinor: number; currency: string } | null;
+  seller?: string | null;
+  boughtOn?: string | null;
+}
+
+export type OutboxEntry = {
+  clientOpId: string;
+  collectionId: string;
+  createdAt: number;
+  /** waiting: not sent yet; photo: sent, photo still to upload; synced: done. */
+  state: 'waiting' | 'photo' | 'synced';
+  itemId?: string | null;
+  error?: string | null;
+  photo?: Blob | null;
+  /** For lists: what the person typed or the wishlist item's name. */
+  label: string;
+} & ({ kind: 'quick_add'; data: QuickAddData } | { kind: 'wishlist_bought'; data: WishlistBoughtData });
+
+export async function listOutbox(collectionId: string): Promise<OutboxEntry[]> {
+  const all = await withStore('outbox', 'readonly', (s) => done(s.getAll() as IDBRequest<OutboxEntry[]>));
+  return all.filter((e) => e.collectionId === collectionId).sort((a, b) => a.createdAt - b.createdAt);
+}
+
+function putEntry(entry: OutboxEntry): Promise<unknown> {
+  return withStore('outbox', 'readwrite', (s) => done(s.put(entry)));
+}
+
+export function addToOutbox(entry: OutboxEntry): Promise<unknown> {
+  return putEntry(entry);
+}
+
+/** Removes the purchases that have been sent (the list of synced ones is just a receipt). */
+export async function clearSynced(collectionId: string): Promise<void> {
+  const synced = (await listOutbox(collectionId)).filter((e) => e.state === 'synced');
+  await withStore('outbox', 'readwrite', async (s) => {
+    for (const e of synced) await done(s.delete(e.clientOpId));
+  });
+}
+
+let syncing: Promise<{ sent: number; failed: number }> | null = null;
+
+/**
+ * Sends what's waiting, oldest first: the op (a retry returns the same item, so nothing is
+ * doubled), then its photo. Stops at the first network failure; a refusal from the server
+ * is kept on the entry so it can be shown.
+ */
+export function syncOutbox(collectionId: string): Promise<{ sent: number; failed: number }> {
+  syncing ??= (async () => {
+    let sent = 0;
+    let failed = 0;
+    try {
+      for (const entry of await listOutbox(collectionId)) {
+        if (entry.state === 'synced') continue;
+        try {
+          if (entry.state === 'waiting') {
+            const res = await fetch(inCollection(collectionId, '/client-ops'), {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ clientOpId: entry.clientOpId, kind: entry.kind, data: entry.data }),
+            });
+            const body = (await res.json().catch(() => ({}))) as { itemId?: string; message?: string };
+            if (!res.ok) {
+              entry.error = body.message ?? `The server said no (${res.status}).`;
+              await putEntry(entry);
+              failed++;
+              if (res.status === 401 || res.status === 403) break; // signed out: try later
+              continue;
+            }
+            entry.itemId = body.itemId ?? null;
+            entry.error = null;
+            entry.state = entry.photo && entry.itemId ? 'photo' : 'synced';
+            await putEntry(entry);
+          }
+          if (entry.state === 'photo' && entry.photo && entry.itemId) {
+            const form = new FormData();
+            form.set('file', new File([entry.photo], 'show-photo.jpg', { type: entry.photo.type || 'image/jpeg' }));
+            form.set('target', 'item');
+            form.set('targetId', entry.itemId);
+            const res = await fetch(inCollection(collectionId, '/attachments'), {
+              method: 'POST',
+              credentials: 'same-origin',
+              body: form,
+            });
+            if (!res.ok) {
+              entry.error = 'The photo could not be uploaded yet.';
+              await putEntry(entry);
+              failed++;
+              continue;
+            }
+            entry.state = 'synced';
+            entry.photo = null; // uploaded: free the space on the phone
+            entry.error = null;
+            await putEntry(entry);
+          }
+          sent++;
+        } catch {
+          failed++;
+          break; // no connection: the rest waits for the next try
+        }
+      }
+    } finally {
+      syncing = null;
+    }
+    return { sent, failed };
+  })();
+  return syncing;
 }

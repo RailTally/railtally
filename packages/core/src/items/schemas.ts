@@ -165,6 +165,8 @@ export const ChangeStatus = z.strictObject({
   reason: text(500).optional(),
   /** Packs: also move children that were in the same status. */
   cascade: z.boolean().optional(),
+  /** Moving to `draft` from a status that has none (a wishlist item bought at a show). */
+  draftSource: z.enum(DRAFT_SOURCES).optional(),
 });
 
 export type CreateItemInput = z.infer<typeof CreateItem>;

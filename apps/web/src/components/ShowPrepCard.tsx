@@ -22,6 +22,7 @@ import {
   type ShowSnapshot,
   TYPICAL_THUMB_BYTES,
 } from '../lib/offline.ts';
+import { useOutbox } from './ShowPurchases.tsx';
 
 export const offlineKey = (collectionId: string) => ['offline-copy', collectionId];
 
@@ -63,6 +64,7 @@ const when = (ms: number) =>
 export function ShowPrepCard({ collectionId }: { collectionId: string }) {
   const copy = useOfflineCopy(collectionId);
   const { online } = useNetwork();
+  const outbox = useOutbox(collectionId);
   const [wizard, setWizard] = useState(false);
   const queryClient = useQueryClient();
   const c = copy.data;
@@ -89,6 +91,12 @@ export function ShowPrepCard({ collectionId }: { collectionId: string }) {
           {c && (
             <Text size="xs" c="dimmed">
               It updates itself once a day while RailTally is open online.
+            </Text>
+          )}
+          {outbox.waiting > 0 && (
+            <Text size="sm" fw={500} mt={4}>
+              {outbox.waiting} show purchase{outbox.waiting === 1 ? '' : 's'} waiting to sync
+              {online ? '' : ' (they send when you have signal)'}.
             </Text>
           )}
         </div>

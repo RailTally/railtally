@@ -19,6 +19,7 @@ import { consoleLogger, type Logger } from './logger.ts';
 import { mcpRoutes } from './mcp/http.ts';
 import { archiveRoutes } from './routes/archives.ts';
 import { attachmentRoutes } from './routes/attachments.ts';
+import { clientOpRoutes } from './routes/client-ops.ts';
 import { exportRoutes } from './routes/exports.ts';
 import { historyRoutes } from './routes/history.ts';
 import { importRoutes } from './routes/imports.ts';
@@ -137,6 +138,7 @@ export function createApp(deps: AppDeps) {
   app.route('/', reportRoutes(deps.getDb ?? (() => null)));
   app.route('/', trackRoutes(deps.getDb ?? (() => null)));
   app.route('/', orderRoutes(deps.getDb ?? (() => null)));
+  app.route('/', clientOpRoutes(deps.getDb ?? (() => null)));
   app.route('/', settingsRoutes(deps.getDb ?? (() => null), deps.onRegionsChanged));
   const wikidata = deps.wikidata ?? createWikidataClient(version);
   app.route(
