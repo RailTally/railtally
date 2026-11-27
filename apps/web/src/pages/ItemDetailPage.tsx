@@ -36,6 +36,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Attachments } from '../components/Attachments.tsx';
+import { BoxBarcode } from '../components/BoxBarcode.tsx';
 import { Card, Fact } from '../components/Facts.tsx';
 import { type FuzzyDate, FuzzyDateInput, type Money, MoneyInput } from '../components/inputs.tsx';
 import { ReceiveModal } from '../components/ReceiveModal.tsx';
@@ -454,6 +455,19 @@ export function ItemDetailPage() {
           </Card>
         )}
       </SimpleGrid>
+
+      {!isSet && i.trackingMode !== 'lot' && (
+        <BoxBarcode
+          collectionId={collectionId}
+          itemId={i.id}
+          version={i.version}
+          boxBarcode={i.boxBarcode}
+          hasProduct={!!i.productId}
+          productBarcodes={p?.identifiers ?? []}
+          canEdit={role !== 'viewer' && !i.deletedAt}
+          onChanged={refresh}
+        />
+      )}
 
       <Attachments
         collectionId={collectionId}

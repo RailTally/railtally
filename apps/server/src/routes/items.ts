@@ -20,6 +20,7 @@
 //   POST   /api/collections/:collectionId/items/packs       { ...pack fields, children? } -> { pack, children } (201)
 //   GET    /api/collections/:collectionId/items/:id/pack    -> { pack, children }
 //   PUT    /api/collections/:collectionId/items/:id/cost-weights  [{ itemId, costWeight }]
+//   POST   /api/collections/:collectionId/items/:id/confirm-box-barcode -> { item, warnings } (the scanned box barcode goes on the product)
 //   POST   /api/collections/:collectionId/items/sets        { productId | product, contents?, costWeights?, item } -> set (201)
 //   GET    /api/collections/:collectionId/items/:id/set     -> { pack, children, pieces, track, trackAdded }
 //   POST   /api/collections/:collectionId/items/:id/set/add     { contents, updateSaved? } -> set
@@ -35,6 +36,7 @@ import {
   addToSet,
   addValuation,
   changeItemStatus,
+  confirmBoxBarcode,
   createItem,
   createPack,
   createSet,
@@ -120,6 +122,9 @@ export function itemRoutes(getDb: () => Db | null) {
   routes.post(`${BASE}/receive`, write, async (c) => c.json(receiveItems(c.get('db'), ctx(c), await body(c))));
   routes.post(`${BASE}/packs`, draft, async (c) =>
     c.json(createPack(c.get('db'), ctx(c), await body(c), opts(c)), 201),
+  );
+  routes.post(`${BASE}/:id/confirm-box-barcode`, write, (c) =>
+    c.json(confirmBoxBarcode(c.get('db'), ctx(c), c.req.param('id'))),
   );
   routes.post(`${BASE}/sets`, write, async (c) => c.json(createSet(c.get('db'), ctx(c), await body(c), opts(c)), 201));
   routes.post(`${BASE}/:id/set/add`, write, async (c) =>

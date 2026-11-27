@@ -4,7 +4,7 @@
 // "176-8521" finds "1768521" and "NS 76430" finds road number 76430). Items whose catalog
 // number, road number or barcode equals a typed word count as exact and come first.
 
-import { normalizeCode, normalizeName } from '@railtally/core/normalize';
+import { normalizeBarcode, normalizeCode, normalizeName } from '@railtally/core/normalize';
 import type { ShowItem } from './offline.ts';
 
 export interface ShowResult {
@@ -95,5 +95,20 @@ export function wishlistItems(items: ShowItem[]): ShowItem[] {
       (a, b) =>
         (a.wishlistPriority ?? 99) - (b.wishlistPriority ?? 99) ||
         a.name.localeCompare(b.name, undefined, { numeric: true }),
+    );
+}
+
+/**
+ * Items whose product carries this barcode (UPC/EAN/JAN compared as GTIN-14, so a 12- and a
+ * 13-digit scan of the same box match). Owned first. A hint only: cases get swapped.
+ */
+export function scanShow(items: ShowItem[], code: string): ShowResult[] {
+  const norm = normalizeBarcode(code);
+  if (!norm) return [];
+  return items
+    .filter((i) => i.barcodes.includes(norm))
+    .map((item) => ({ item, exact: true, exactModelAndNumber: false }))
+    .sort(
+      (a, b) => STATUS_ORDER[a.item.status] - STATUS_ORDER[b.item.status] || a.item.name.localeCompare(b.item.name),
     );
 }

@@ -214,6 +214,8 @@ export interface QuickAddData {
   price?: { amountMinor: number; currency: string } | null;
   seller?: string | null;
   boughtOn?: string | null;
+  /** Scanned off the box; confirmed at home (cases get swapped). */
+  barcode?: string | null;
 }
 
 /** Several items bought together; one price for all (split evenly by the server) or each its own. */

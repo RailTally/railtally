@@ -42,6 +42,8 @@ const QuickAdd = z.strictObject({
   price: money.nullable().optional(),
   seller: text(200).nullable().optional(),
   boughtOn: isoDate.nullable().optional(),
+  /** Scanned off the box: kept on the item to confirm at home (cases get swapped). */
+  barcode: text(40).nullable().optional(),
 });
 
 const LotRow = QuickAdd.omit({ seller: true, boughtOn: true }).extend({
@@ -141,6 +143,7 @@ function quickAdd(
     !productId && d.catalogNumber ? `Catalog number: ${d.catalogNumber}` : '',
     unmatched.maker ? `Maker (not in your list yet): ${unmatched.maker}` : '',
     unmatched.roadName ? `Road name (not in your list yet): ${unmatched.roadName}` : '',
+    d.barcode ? `Box barcode (not checked against the item): ${d.barcode}` : '',
     ...extraNotes,
   ]);
   const item = createItem(db, ctx, {
@@ -154,6 +157,7 @@ function quickAdd(
     ...(d.price ? { costStatus: 'paid' as const } : {}),
     deliveredRoadNameId: roadId,
     deliveredRoadNumber: d.roadNumber ?? null,
+    boxBarcode: d.barcode ?? null,
     notes,
   });
   return { itemId: item.id, ...(Object.keys(unmatched).length ? { unmatched } : {}) };

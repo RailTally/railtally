@@ -1,7 +1,7 @@
 import { normalizeCode, normalizeName } from '@railtally/core/normalize';
 import { describe, expect, it } from 'vitest';
 import type { ShowItem } from '../src/lib/offline.ts';
-import { ownedWarning, searchShow, wishlistItems } from '../src/lib/show-search.ts';
+import { ownedWarning, scanShow, searchShow, wishlistItems } from '../src/lib/show-search.ts';
 
 const item = (over: Partial<ShowItem> & { id: string; name: string }): ShowItem => ({
   status: 'owned',
@@ -57,7 +57,7 @@ const items: ShowItem[] = [
     wishlistPriority: 2,
     wishlistMaxPriceMinor: 2500,
   }),
-  item({ id: 'd', name: 'GP38-2', barcodes: ['012345678905'], status: 'wishlist', wishlistPriority: 1 }),
+  item({ id: 'd', name: 'GP38-2', barcodes: ['00012345678905'], status: 'wishlist', wishlistPriority: 1 }),
 ];
 
 describe('show mode search', () => {
@@ -65,7 +65,6 @@ describe('show mode search', () => {
     expect(searchShow(items, 'kato sd40').map((r) => r.item.id)).toEqual(['a', 'b']);
     expect(searchShow(items, '1768521').map((r) => r.item.id)).toEqual(['a']);
     expect(searchShow(items, 'micro trains conrail').map((r) => r.item.id)).toEqual(['c']);
-    expect(searchShow(items, '012345678905')[0]).toMatchObject({ exact: true });
   });
 
   it('keeps leading zeros in road numbers', () => {
@@ -89,5 +88,11 @@ describe('show mode search', () => {
 
   it('lists the wishlist by priority', () => {
     expect(wishlistItems(items).map((i) => i.id)).toEqual(['d', 'c']);
+  });
+
+  it('finds a scanned box by barcode, whether read as 12-digit UPC or 13-digit EAN', () => {
+    expect(scanShow(items, '012345678905').map((r) => r.item.id)).toEqual(['d']);
+    expect(scanShow(items, '0012345678905').map((r) => r.item.id)).toEqual(['d']);
+    expect(scanShow(items, '999999999993')).toEqual([]);
   });
 });

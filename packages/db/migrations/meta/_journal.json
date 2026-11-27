@@ -57,6 +57,13 @@
       "when": 1795797338575,
       "tag": "0007_set_track_lines",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1795806893164,
+      "tag": "0008_item_box_barcode",
+      "breakpoints": true
     }
   ]
 }

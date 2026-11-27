@@ -1,3 +1,4 @@
+export * from './barcodes.ts';
 export * from './modifications.ts';
 export * from './packs.ts';
 export * from './preorders.ts';

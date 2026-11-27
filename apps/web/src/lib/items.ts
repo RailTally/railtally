@@ -18,6 +18,7 @@ export interface ProductView {
   factoryPaintSchemeId: string | null;
   piecesPerPack: number;
   deletedAt: number | null;
+  identifiers?: { kind: string; value: string }[];
 }
 
 type Detail = Record<string, unknown> | null;
@@ -54,6 +55,8 @@ export interface ItemView {
   boxConditionGrade: number | null;
   locationId: string | null;
   serialNumber: string | null;
+  /** Scanned off the box, not yet confirmed (3.5). */
+  boxBarcode: string | null;
   acquisitionType: string;
   acquiredOn: string | null;
   acquiredPrecision: 'day' | 'month' | 'quarter' | 'year' | null;

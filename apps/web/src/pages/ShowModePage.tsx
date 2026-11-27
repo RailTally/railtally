@@ -6,6 +6,7 @@
 // won't be at a show); preorders still show up in search and count in the banner.
 
 import {
+  ActionIcon,
   Alert,
   Badge,
   Box,
@@ -21,17 +22,26 @@ import {
   Title,
 } from '@mantine/core';
 import { useNetwork } from '@mantine/hooks';
-import { IconAlertTriangle, IconArrowLeft, IconPhoto, IconPlus, IconSearch } from '@tabler/icons-react';
+import {
+  IconAlertTriangle,
+  IconArrowLeft,
+  IconBarcode,
+  IconInfoCircle,
+  IconPhoto,
+  IconPlus,
+  IconSearch,
+} from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { BarcodeScanner } from '../components/BarcodeScanner.tsx';
 import { useOfflineCopy } from '../components/ShowPrepCard.tsx';
 import { BoughtItModal, outboxAsItems, PurchasesList, QuickAddModal, useOutbox } from '../components/ShowPurchases.tsx';
 import { fuzzyDateLabel } from '../lib/items.ts';
 import { CATEGORY_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
 import { fetchShowSnapshot, getOfflinePhoto, type ShowItem } from '../lib/offline.ts';
-import { ownedWarning, type ShowResult, searchShow, wishlistItems } from '../lib/show-search.ts';
+import { ownedWarning, type ShowResult, scanShow, searchShow, wishlistItems } from '../lib/show-search.ts';
 
 type Section = 'search' | 'wishlist' | 'bought';
 
@@ -50,6 +60,9 @@ export function ShowModePage() {
   const [query, setQuery] = useState('');
   const outbox = useOutbox(collectionId);
   const [adding, setAdding] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [scanned, setScanned] = useState<string | null>(null);
+  const [addBarcode, setAddBarcode] = useState<string | null>(null);
   const [buying, setBuying] = useState<ShowItem | null>(null);
   // Purchases typed today count in search too, so buying a second one warns.
   const items = useMemo(
@@ -135,8 +148,17 @@ export function ShowModePage() {
               autoFocus
               placeholder="Name, maker, catalog # or road number"
               leftSection={<IconSearch size={22} />}
+              rightSectionWidth={56}
+              rightSection={
+                <ActionIcon size="xl" variant="light" aria-label="Scan a barcode" onClick={() => setScanning(true)}>
+                  <IconBarcode size={24} />
+                </ActionIcon>
+              }
               value={query}
-              onChange={(e) => setQuery(e.currentTarget.value)}
+              onChange={(e) => {
+                setScanned(null);
+                setQuery(e.currentTarget.value);
+              }}
               enterKeyHint="search"
               autoComplete="off"
               autoCorrect="off"
@@ -166,7 +188,19 @@ export function ShowModePage() {
                 no signal.
               </Alert>
             )}
-            {section === 'search' && (
+            {section === 'search' && scanned && (
+              <ScanResult
+                code={scanned}
+                results={scanShow(items, scanned)}
+                collectionId={collectionId}
+                withPhotos={withPhotos}
+                onAdd={() => {
+                  setAddBarcode(scanned);
+                  setAdding(true);
+                }}
+              />
+            )}
+            {section === 'search' && !scanned && (
               <SearchResults
                 query={query}
                 results={results}
@@ -193,9 +227,97 @@ export function ShowModePage() {
           </>
         )}
       </Stack>
-      <QuickAddModal opened={adding} collectionId={collectionId} currency={currency} onClose={() => setAdding(false)} />
+      <QuickAddModal
+        opened={adding}
+        collectionId={collectionId}
+        currency={currency}
+        items={snapshot?.items ?? []}
+        initialBarcode={addBarcode}
+        onClose={() => {
+          setAdding(false);
+          setAddBarcode(null);
+        }}
+      />
+      <BarcodeScanner
+        opened={scanning}
+        title="Scan a box"
+        onClose={() => setScanning(false)}
+        onDetected={(code) => {
+          setScanning(false);
+          setSection('search');
+          setQuery('');
+          setScanned(code);
+        }}
+      />
       <BoughtItModal item={buying} collectionId={collectionId} currency={currency} onClose={() => setBuying(null)} />
     </Box>
+  );
+}
+
+/** What a scanned box barcode belongs to: a hint, since cases get swapped. */
+function ScanResult({
+  code,
+  results,
+  collectionId,
+  withPhotos,
+  onAdd,
+}: {
+  code: string;
+  results: ShowResult[];
+  collectionId: string;
+  withPhotos: boolean;
+  onAdd: () => void;
+}) {
+  const warning = ownedWarning(results);
+  return (
+    <>
+      <Text size="sm" c="dimmed">
+        Barcode {code}
+      </Text>
+      {results.length === 0 ? (
+        <Paper withBorder p="md" radius="md" bg="var(--mantine-color-rtgreen-light)">
+          <Text size="lg" fw={600}>
+            Not in your collection or on your wishlist.
+          </Text>
+          <Text size="sm" mb="sm">
+            No item of yours has this barcode on its product. (Barcodes you haven't saved on your products aren't known
+            yet.)
+          </Text>
+          <Button leftSection={<IconPlus size={16} />} onClick={onAdd}>
+            Add purchase with this barcode
+          </Button>
+        </Paper>
+      ) : (
+        <>
+          {warning && (
+            <Alert
+              color={warning.holding === 'owned' ? 'red' : 'orange'}
+              variant="light"
+              icon={<IconAlertTriangle size={22} />}
+              title={warning.holding === 'owned' ? 'This box is in your collection' : 'You have this on preorder'}
+              styles={{ title: { fontSize: 'var(--mantine-font-size-lg)' } }}
+            >
+              {[
+                warning.owned && `${warning.owned} owned`,
+                warning.preordered && `${warning.preordered} preordered`,
+                warning.wishlist && `${warning.wishlist} on your wishlist`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </Alert>
+          )}
+          <Alert color="gray" variant="light" icon={<IconInfoCircle size={18} />} py={6}>
+            <Text size="sm">
+              This is what the box says. Jewel cases get swapped: check the item inside matches (road number, photo).
+              One barcode can cover several road numbers.
+            </Text>
+          </Alert>
+          {results.map((r) => (
+            <ItemCard key={r.item.id} item={r.item} collectionId={collectionId} withPhotos={withPhotos} />
+          ))}
+        </>
+      )}
+    </>
   );
 }
 

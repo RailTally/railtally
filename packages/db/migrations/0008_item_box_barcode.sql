@@ -1,0 +1,1 @@
+ALTER TABLE `items` ADD `box_barcode` text;

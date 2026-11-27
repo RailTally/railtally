@@ -23,7 +23,15 @@ import {
 import { useNetwork } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { normalizeCode, normalizeName } from '@railtally/core/normalize';
-import { IconCamera, IconCloudUpload, IconCopy, IconInfoCircle, IconPlus, IconTrash } from '@tabler/icons-react';
+import {
+  IconBarcode,
+  IconCamera,
+  IconCloudUpload,
+  IconCopy,
+  IconInfoCircle,
+  IconPlus,
+  IconTrash,
+} from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { todayLocal } from '../lib/dates.ts';
@@ -39,7 +47,9 @@ import {
   syncOutbox,
 } from '../lib/offline.ts';
 import type { Category } from '../lib/queries.ts';
+import { scanShow } from '../lib/show-search.ts';
 import { uuidv7 } from '../lib/uuid.ts';
+import { BarcodeScanner } from './BarcodeScanner.tsx';
 import { type Money, MoneyInput } from './inputs.tsx';
 
 export const outboxKey = (collectionId: string) => ['outbox', collectionId];
@@ -85,6 +95,9 @@ interface PurchaseRow {
   price: Money | null;
   /** Share of a one-price lot (a locomotive counts as 3, like sets). */
   share: number;
+  barcode: string;
+  /** Name/maker/catalog were filled from a known box barcode (to check). */
+  fromBox: boolean;
 }
 
 const shareFor = (c: Category) => (c === 'locomotive' ? 3 : 1);
@@ -99,6 +112,8 @@ const blankRow = (category: Category = 'rolling_stock'): PurchaseRow => ({
   roadNumber: '',
   price: null,
   share: shareFor(category),
+  barcode: '',
+  fromBox: false,
 });
 
 /**
@@ -120,14 +135,44 @@ export function QuickAddModal({
   collectionId,
   currency,
   onClose,
+  items = [],
+  initialBarcode = null,
 }: {
   opened: boolean;
   collectionId: string;
   currency: string;
   onClose: () => void;
+  /** The offline copy, to recognise a scanned barcode. */
+  items?: ShowItem[];
+  /** Opened from an unknown scan: the first row starts with this barcode. */
+  initialBarcode?: string | null;
 }) {
   const queryClient = useQueryClient();
   const [rows, setRows] = useState<PurchaseRow[]>(() => [blankRow()]);
+  const [scanFor, setScanFor] = useState<number | null>(null);
+  useEffect(() => {
+    if (opened && initialBarcode) setRows([{ ...blankRow(), barcode: initialBarcode }]);
+  }, [opened, initialBarcode]);
+  /** Sets a row's barcode; a known one fills empty fields from what that box should hold. */
+  const setBarcode = (key: number, code: string) => {
+    const known = scanShow(items, code)[0]?.item;
+    setRows((rs) =>
+      rs.map((r) => {
+        if (r.key !== key) return r;
+        if (!known) return { ...r, barcode: code };
+        return {
+          ...r,
+          barcode: code,
+          category: known.category,
+          share: shareFor(known.category),
+          name: r.name || known.name,
+          maker: r.maker || (known.manufacturer ?? ''),
+          catalogNumber: r.catalogNumber || (known.catalogNumber ?? ''),
+          fromBox: true,
+        };
+      }),
+    );
+  };
   const [priceMode, setPriceMode] = useState<'each' | 'total'>('each');
   const [total, setTotal] = useState<Money | null>(null);
   const [seller, setSeller] = useState('');
@@ -139,7 +184,7 @@ export function QuickAddModal({
   const update = (key: number, patch: Partial<PurchaseRow>) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const sameAgain = (r: PurchaseRow) => {
-    const copy = { ...r, key: rowKey++, roadNumber: '' };
+    const copy = { ...r, key: rowKey++, roadNumber: '', barcode: '', fromBox: false };
     setRows((rs) => {
       const i = rs.findIndex((x) => x.key === r.key);
       return [...rs.slice(0, i + 1), copy, ...rs.slice(i + 1)];
@@ -165,6 +210,7 @@ export function QuickAddModal({
         roadName: t(r.roadName),
         roadNumber: t(r.roadNumber),
         price: priceMode === 'each' ? r.price : null,
+        barcode: t(r.barcode),
         ...(priceMode === 'total' ? { costWeight: r.share } : {}),
       }));
       const first = items[0];
@@ -321,6 +367,24 @@ export function QuickAddModal({
                   onChange={(e) => update(r.key, { roadNumber: e.currentTarget.value })}
                 />
               </Group>
+              <TextInput
+                aria-label="Box barcode"
+                placeholder="Box barcode"
+                inputMode="numeric"
+                value={r.barcode}
+                onChange={(e) => update(r.key, { barcode: e.currentTarget.value, fromBox: false })}
+                onBlur={(e) => e.currentTarget.value.trim() && setBarcode(r.key, e.currentTarget.value.trim())}
+                rightSection={
+                  <ActionIcon variant="subtle" aria-label="Scan the box barcode" onClick={() => setScanFor(r.key)}>
+                    <IconBarcode size={18} />
+                  </ActionIcon>
+                }
+              />
+              {r.fromBox && (
+                <Text size="xs" c="brass.8">
+                  Filled from the box barcode. Cases get swapped: check the item inside matches.
+                </Text>
+              )}
               {priceMode === 'each' && (
                 <MoneyInput
                   aria-label="Price"
@@ -372,6 +436,15 @@ export function QuickAddModal({
               : 'One photo of the box, the lot or the receipt.'}
           </Text>
         </Group>
+        <BarcodeScanner
+          opened={scanFor !== null}
+          title="Scan the box"
+          onClose={() => setScanFor(null)}
+          onDetected={(code) => {
+            if (scanFor !== null) setBarcode(scanFor, code);
+            setScanFor(null);
+          }}
+        />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
             Cancel

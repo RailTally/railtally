@@ -1,6 +1,15 @@
 import { newId } from '@railtally/db/schema';
 import { afterEach, describe, expect, it } from 'vitest';
-import { applyClientOp, createItem, createReference, getItem, getProduct, listItems } from '../src/index.ts';
+import {
+  applyClientOp,
+  barcodeKind,
+  confirmBoxBarcode,
+  createItem,
+  createReference,
+  getItem,
+  getProduct,
+  listItems,
+} from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
 afterEach(closeAll);
@@ -166,5 +175,34 @@ describe('offline outbox ops', () => {
     expect(() =>
       applyClientOp(w.db, w.ctx, { clientOpId: id, kind: 'wishlist_bought', data: { itemId: wish.id } }),
     ).toThrow();
+  });
+
+  it('keeps a scanned box barcode on the draft until it is confirmed, then puts it on the product', () => {
+    const w = world();
+    const r = applyClientOp(w.db, w.ctx, {
+      clientOpId: newId(),
+      kind: 'quick_add',
+      data: { name: 'SD40-2', maker: 'Kato', catalogNumber: '176-8521', barcode: '012345678905' },
+    });
+    const item = getItem(w.db, w.collectionId, r.itemId as string);
+    expect(item.boxBarcode).toBe('012345678905');
+    expect(item.notes).toContain('Box barcode (not checked against the item): 012345678905');
+    // Not on the product until confirmed: cases get swapped.
+    expect(getProduct(w.db, w.collectionId, item.productId as string).identifiers).toHaveLength(0);
+
+    const { item: after } = confirmBoxBarcode(w.db, w.ctx, item.id);
+    expect(after.boxBarcode).toBeNull();
+    expect(getProduct(w.db, w.collectionId, item.productId as string).identifiers).toEqual([
+      expect.objectContaining({ kind: 'upc', valueNorm: '00012345678905' }),
+    ]);
+    expect(() => confirmBoxBarcode(w.db, w.ctx, item.id)).toThrow(/no box barcode/);
+  });
+
+  it('needs a product before a box barcode can be confirmed', () => {
+    const w = world();
+    const loose = createItem(w.db, w.ctx, { category: 'rolling_stock', name: 'Boxcar', boxBarcode: '4901234567894' });
+    expect(() => confirmBoxBarcode(w.db, w.ctx, loose.id)).toThrow(/product/);
+    expect(barcodeKind('4901234567894')).toBe('jan');
+    expect(barcodeKind('5012345678900')).toBe('ean');
   });
 });

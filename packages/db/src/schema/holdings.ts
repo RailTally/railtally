@@ -78,6 +78,8 @@ export const items = sqliteTable(
     locationId: text().references(() => locations.id),
     ownerMemberId: text().references(() => members.id),
     serialNumber: text(),
+    /** A barcode scanned off the box (show mode), not yet confirmed as this item's product's (3.5). */
+    boxBarcode: text(),
     // Acquisition & cost
     acquisitionType: text({ enum: ACQUISITION_TYPES }).notNull().default('purchase'),
     acquiredOn: text(),

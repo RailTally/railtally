@@ -131,6 +131,8 @@ const ITEM_FIELDS = {
   locationId: id.nullable(),
   ownerMemberId: id.nullable(),
   serialNumber: text(80).nullable(),
+  /** Scanned off the box, not yet confirmed (3.5): see confirmBoxBarcode. */
+  boxBarcode: text(40).nullable(),
   acquisitionType: z.enum(ACQUISITION_TYPES),
   acquired: fuzzyDate.nullable(),
   costStatus: z.enum(COST_STATUSES),
