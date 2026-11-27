@@ -51,6 +51,7 @@ import {
   listItemEvents,
   listItemSummaries,
   listItems,
+  listItemsForBulk,
   listModifications,
   listValuations,
   receiveItems,
@@ -86,8 +87,10 @@ export function itemRoutes(getDb: () => Db | null) {
     const status = (c.req.query('status') ?? '')
       .split(',')
       .filter((s): s is ItemStatus => (ITEM_STATUSES as readonly string[]).includes(s));
-    // ?view=summary adds product, maker, road and location names for list screens.
-    const list = c.req.query('view') === 'summary' ? listItemSummaries : listItems;
+    // ?view=summary adds product, maker, road and location names for list screens;
+    // ?view=bulk adds what the bulk edit table edits (car details, location, version).
+    const view = c.req.query('view');
+    const list = view === 'bulk' ? listItemsForBulk : view === 'summary' ? listItemSummaries : listItems;
     const items = list(c.get('db'), c.get('collection').id, {
       status,
       category: (CATEGORIES as readonly string[]).includes(category ?? '')

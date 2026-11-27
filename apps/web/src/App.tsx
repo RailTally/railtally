@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { Shell } from './components/Shell.tsx';
 import { lastCollection, useAuthStatus, useCollections } from './lib/auth.ts';
 import { CATEGORY_SLUGS } from './lib/labels.ts';
+import { BulkEditPage } from './pages/BulkEditPage.tsx';
 import { DashboardPage } from './pages/DashboardPage.tsx';
 import { ImportPage } from './pages/ImportPage.tsx';
 import { InsurancePage } from './pages/InsurancePage.tsx';
@@ -44,6 +45,7 @@ export function App() {
             <Route key={c} path={CATEGORY_SLUGS[c]} element={<ItemsPage key={c} category={c} />} />
           ))}
           <Route path="items/new" element={<ItemFormPage />} />
+          <Route path="items/bulk" element={<BulkEditPage />} />
           <Route path="sets/new" element={<NewSetPage />} />
           <Route path="items/:itemId" element={<ItemDetailPage />} />
           <Route path="items/:itemId/edit" element={<ItemFormPage />} />

@@ -24,7 +24,15 @@ import {
   UnstyledButton,
 } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
-import { IconChevronDown, IconChevronUp, IconDownload, IconPlus, IconSearch, IconSelector } from '@tabler/icons-react';
+import {
+  IconChevronDown,
+  IconChevronUp,
+  IconDownload,
+  IconPlus,
+  IconSearch,
+  IconSelector,
+  IconTable,
+} from '@tabler/icons-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { fileUrl } from '../components/Attachments.tsx';
@@ -180,6 +188,24 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
       <Group justify="space-between">
         <Title order={2}>{category ? CATEGORY_PLURALS[category] : 'All items'}</Title>
         <Group gap="xs">
+          {role !== 'viewer' && (
+            <Button
+              variant="default"
+              leftSection={<IconTable size={16} />}
+              component={Link}
+              to={`/c/${collectionId}/items/bulk?${new URLSearchParams(
+                Object.entries({
+                  view: params.get('view') ?? '',
+                  category: category ?? params.get('category') ?? '',
+                  location: params.get('location') ?? '',
+                  tag: params.get('tag') ?? '',
+                  q: debounced,
+                }).filter(([, v]) => v),
+              )}`}
+            >
+              Bulk edit
+            </Button>
+          )}
           <Button
             variant="default"
             leftSection={<IconDownload size={16} />}
