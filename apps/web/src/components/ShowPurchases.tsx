@@ -4,11 +4,25 @@
 // review at home. Every field is optional. Names can't be looked up offline, so maker and
 // road are typed and matched to your lists when they sync.
 
-import { Alert, Badge, Button, FileButton, Group, Modal, Paper, Select, Stack, Text, TextInput } from '@mantine/core';
+import {
+  ActionIcon,
+  Alert,
+  Badge,
+  Button,
+  FileButton,
+  Group,
+  Modal,
+  Paper,
+  SegmentedControl,
+  Select,
+  Stack,
+  Text,
+  TextInput,
+} from '@mantine/core';
 import { useNetwork } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { normalizeCode, normalizeName } from '@railtally/core/normalize';
-import { IconCamera, IconCloudUpload, IconInfoCircle } from '@tabler/icons-react';
+import { IconCamera, IconCloudUpload, IconCopy, IconInfoCircle, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { todayLocal } from '../lib/dates.ts';
@@ -59,6 +73,35 @@ export function useOutbox(collectionId: string) {
 const OFFLINE_NOTE =
   "Names can't be looked up without signal: maker and road are matched to your lists when this syncs. It arrives as a draft to check at home.";
 
+interface PurchaseRow {
+  key: number;
+  category: Category;
+  name: string;
+  maker: string;
+  catalogNumber: string;
+  roadName: string;
+  roadNumber: string;
+  price: Money | null;
+}
+
+let rowKey = 1;
+const blankRow = (category: Category = 'rolling_stock'): PurchaseRow => ({
+  key: rowKey++,
+  category,
+  name: '',
+  maker: '',
+  catalogNumber: '',
+  roadName: '',
+  roadNumber: '',
+  price: null,
+});
+
+/**
+ * Add a purchase: one item or several bought together (decided 2026-11-27). Seller, date
+ * and photo are shared; the price is per item or one price for the lot, split evenly.
+ * "Same again" copies a row with the road number cleared, for a run of cars. Everything is
+ * optional, so a rushed entry still captures what you had time for.
+ */
 export function QuickAddModal({
   opened,
   collectionId,
@@ -71,59 +114,70 @@ export function QuickAddModal({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
-  const [category, setCategory] = useState<Category>('rolling_stock');
-  const [name, setName] = useState('');
-  const [maker, setMaker] = useState('');
-  const [catalogNumber, setCatalogNumber] = useState('');
-  const [roadName, setRoadName] = useState('');
-  const [roadNumber, setRoadNumber] = useState('');
-  const [price, setPrice] = useState<Money | null>(null);
+  const [rows, setRows] = useState<PurchaseRow[]>(() => [blankRow()]);
+  const [priceMode, setPriceMode] = useState<'each' | 'total'>('each');
+  const [total, setTotal] = useState<Money | null>(null);
   const [seller, setSeller] = useState('');
   const [boughtOn, setBoughtOn] = useState(todayLocal());
   const [photo, setPhoto] = useState<File | null>(null);
+  const [focusRoad, setFocusRoad] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const update = (key: number, patch: Partial<PurchaseRow>) =>
+    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const sameAgain = (r: PurchaseRow) => {
+    const copy = { ...r, key: rowKey++, roadNumber: '' };
+    setRows((rs) => {
+      const i = rs.findIndex((x) => x.key === r.key);
+      return [...rs.slice(0, i + 1), copy, ...rs.slice(i + 1)];
+    });
+    setFocusRoad(copy.key);
+  };
   const reset = () => {
-    setName('');
-    setMaker('');
-    setCatalogNumber('');
-    setRoadName('');
-    setRoadNumber('');
-    setPrice(null);
+    // Seller, date, price mode and the last type often repeat at the same show: kept.
+    setRows([blankRow(rows[rows.length - 1]?.category)]);
+    setTotal(null);
     setPhoto(null);
-    // Seller, date and type often repeat for the next purchase at the same show: kept.
   };
   const t = (v: string) => v.trim() || null;
 
   const save = async () => {
     setBusy(true);
     try {
-      const data: QuickAddData = {
-        category,
-        name: t(name),
-        maker: t(maker),
-        catalogNumber: t(catalogNumber),
-        roadName: t(roadName),
-        roadNumber: t(roadNumber),
-        price,
-        seller: t(seller),
-        boughtOn: /^\d{4}-\d{2}-\d{2}$/.test(boughtOn) ? boughtOn : null,
-      };
-      const label =
-        [data.name, data.maker, data.catalogNumber && `#${data.catalogNumber}`].filter(Boolean).join(' · ') ||
+      const items = rows.map((r) => ({
+        category: r.category,
+        name: t(r.name),
+        maker: t(r.maker),
+        catalogNumber: t(r.catalogNumber),
+        roadName: t(r.roadName),
+        roadNumber: t(r.roadNumber),
+        price: priceMode === 'each' ? r.price : null,
+      }));
+      const first = items[0];
+      const firstLabel =
+        [first?.name, first?.maker, first?.catalogNumber && `#${first.catalogNumber}`].filter(Boolean).join(' · ') ||
         'Show purchase';
+      const label = items.length > 1 ? `${firstLabel} + ${items.length - 1} more` : firstLabel;
       await addToOutbox({
         clientOpId: uuidv7(),
         collectionId,
         createdAt: Date.now(),
         state: 'waiting',
-        kind: 'quick_add',
-        data,
+        kind: 'quick_add_lot',
+        data: {
+          items,
+          totalPrice: priceMode === 'total' ? total : null,
+          seller: t(seller),
+          boughtOn: /^\d{4}-\d{2}-\d{2}$/.test(boughtOn) ? boughtOn : null,
+        },
         photo,
         label,
       });
       await queryClient.invalidateQueries({ queryKey: outboxKey(collectionId) });
-      notifications.show({ color: 'rtgreen', message: `Saved on this phone: ${label}` });
+      notifications.show({
+        color: 'rtgreen',
+        message: `Saved on this phone: ${items.length === 1 ? label : `${items.length} items`}`,
+      });
       reset();
       onClose();
     } catch {
@@ -134,51 +188,18 @@ export function QuickAddModal({
   };
 
   return (
-    <Modal opened={opened} onClose={onClose} title="Add a purchase" fullScreen={false} size="lg">
+    <Modal opened={opened} onClose={onClose} title="Add a purchase" size="lg">
       <Stack gap="sm">
         <Alert color="gray" variant="light" icon={<IconInfoCircle size={18} />} py={6}>
           <Text size="xs">{OFFLINE_NOTE} Every field is optional.</Text>
         </Alert>
         <Group grow align="flex-start">
-          <Select
-            label="Type"
-            data={categoryOptions()}
-            value={category}
-            allowDeselect={false}
-            onChange={(v) => setCategory((v ?? 'rolling_stock') as Category)}
-          />
           <TextInput
-            label="Name"
-            placeholder="SD40-2, 50' boxcar…"
-            value={name}
-            onChange={(e) => setName(e.currentTarget.value)}
+            label="Seller / show"
+            placeholder="Table 12"
+            value={seller}
+            onChange={(e) => setSeller(e.currentTarget.value)}
           />
-        </Group>
-        <Group grow align="flex-start">
-          <TextInput label="Maker" placeholder="Kato" value={maker} onChange={(e) => setMaker(e.currentTarget.value)} />
-          <TextInput
-            label="Catalog #"
-            value={catalogNumber}
-            onChange={(e) => setCatalogNumber(e.currentTarget.value)}
-            autoCapitalize="characters"
-          />
-        </Group>
-        <Group grow align="flex-start">
-          <TextInput
-            label="Road name or mark"
-            placeholder="Norfolk Southern, NS"
-            value={roadName}
-            onChange={(e) => setRoadName(e.currentTarget.value)}
-          />
-          <TextInput
-            label="Road #"
-            value={roadNumber}
-            onChange={(e) => setRoadNumber(e.currentTarget.value)}
-            inputMode="numeric"
-          />
-        </Group>
-        <Group grow align="flex-start">
-          <MoneyInput label="Price paid" currency={currency} value={price} onChange={setPrice} inputMode="decimal" />
           <TextInput
             label="Bought on"
             type="date"
@@ -186,32 +207,140 @@ export function QuickAddModal({
             onChange={(e) => setBoughtOn(e.currentTarget.value)}
           />
         </Group>
-        <TextInput
-          label="Seller / show"
-          placeholder="Table 12, Greenberg's show"
-          value={seller}
-          onChange={(e) => setSeller(e.currentTarget.value)}
+        <SegmentedControl
+          fullWidth
+          value={priceMode}
+          onChange={(v) => setPriceMode(v as 'each' | 'total')}
+          data={[
+            { value: 'each', label: 'Price for each item' },
+            { value: 'total', label: 'One price for all' },
+          ]}
         />
+        {priceMode === 'total' && (
+          <MoneyInput
+            label={`Total paid${rows.length > 1 ? ` for ${rows.length} items` : ''}`}
+            description={rows.length > 1 ? 'Split evenly across them; you can change it at home.' : undefined}
+            currency={currency}
+            value={total}
+            onChange={setTotal}
+            inputMode="decimal"
+          />
+        )}
+
+        {rows.map((r, i) => (
+          <Paper key={r.key} withBorder p="xs" radius="md">
+            <Group justify="space-between" mb={4}>
+              <Text size="sm" fw={600}>
+                Item {i + 1}
+              </Text>
+              <Group gap={4}>
+                <Button
+                  size="compact-sm"
+                  variant="light"
+                  leftSection={<IconCopy size={14} />}
+                  onClick={() => sameAgain(r)}
+                >
+                  Same again
+                </Button>
+                {rows.length > 1 && (
+                  <ActionIcon
+                    variant="subtle"
+                    color="red"
+                    aria-label={`Remove item ${i + 1}`}
+                    onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
+                  >
+                    <IconTrash size={16} />
+                  </ActionIcon>
+                )}
+              </Group>
+            </Group>
+            <Stack gap={6}>
+              <Group grow align="flex-start" gap="xs">
+                <Select
+                  aria-label="Type"
+                  data={categoryOptions()}
+                  value={r.category}
+                  allowDeselect={false}
+                  onChange={(v) => update(r.key, { category: (v ?? 'rolling_stock') as Category })}
+                />
+                <TextInput
+                  aria-label="Name"
+                  placeholder="Name (SD40-2, boxcar…)"
+                  value={r.name}
+                  onChange={(e) => update(r.key, { name: e.currentTarget.value })}
+                />
+              </Group>
+              <Group grow align="flex-start" gap="xs">
+                <TextInput
+                  aria-label="Maker"
+                  placeholder="Maker"
+                  value={r.maker}
+                  onChange={(e) => update(r.key, { maker: e.currentTarget.value })}
+                />
+                <TextInput
+                  aria-label="Catalog number"
+                  placeholder="Catalog #"
+                  value={r.catalogNumber}
+                  onChange={(e) => update(r.key, { catalogNumber: e.currentTarget.value })}
+                />
+              </Group>
+              <Group grow align="flex-start" gap="xs">
+                <TextInput
+                  aria-label="Road name or mark"
+                  placeholder="Road or mark (NS)"
+                  value={r.roadName}
+                  onChange={(e) => update(r.key, { roadName: e.currentTarget.value })}
+                />
+                <TextInput
+                  aria-label="Road number"
+                  placeholder="Road #"
+                  inputMode="numeric"
+                  autoFocus={focusRoad === r.key}
+                  value={r.roadNumber}
+                  onChange={(e) => update(r.key, { roadNumber: e.currentTarget.value })}
+                />
+              </Group>
+              {priceMode === 'each' && (
+                <MoneyInput
+                  aria-label="Price"
+                  placeholder="Price"
+                  currency={currency}
+                  value={r.price}
+                  onChange={(m) => update(r.key, { price: m })}
+                  inputMode="decimal"
+                />
+              )}
+            </Stack>
+          </Paper>
+        ))}
+        <Button
+          variant="light"
+          leftSection={<IconPlus size={16} />}
+          onClick={() => setRows((rs) => [...rs, blankRow(rs[rs.length - 1]?.category)])}
+        >
+          Add another item
+        </Button>
+
         <Group gap="xs">
           <FileButton onChange={setPhoto} accept="image/*" capture="environment">
             {(props) => (
-              <Button {...props} variant="light" leftSection={<IconCamera size={16} />}>
+              <Button {...props} variant="default" leftSection={<IconCamera size={16} />}>
                 {photo ? 'Retake photo' : 'Add photo'}
               </Button>
             )}
           </FileButton>
-          {photo && (
-            <Text size="xs" c="dimmed">
-              Photo ready ({Math.round(photo.size / 1000)} KB); it uploads when this syncs.
-            </Text>
-          )}
+          <Text size="xs" c="dimmed">
+            {photo
+              ? `Photo ready (${Math.round(photo.size / 1000)} KB); it goes on ${rows.length > 1 ? 'each item' : 'the item'} when this syncs.`
+              : 'One photo of the box, the lot or the receipt.'}
+          </Text>
         </Group>
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
             Cancel
           </Button>
           <Button loading={busy} onClick={save} size="md">
-            Save purchase
+            {rows.length > 1 ? `Save ${rows.length} items` : 'Save purchase'}
           </Button>
         </Group>
       </Stack>
@@ -355,13 +484,7 @@ export function PurchasesList({
                 {e.kind === 'wishlist_bought' ? `Bought from wishlist: ${e.label}` : e.label}
               </Text>
               <Text size="xs" c="dimmed">
-                {[
-                  e.data.price && formatMoney(e.data.price.amountMinor, e.data.price.currency),
-                  e.data.seller,
-                  e.photo ? 'photo' : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
+                {[entryPrice(e), e.data.seller, e.photo ? 'photo' : null].filter(Boolean).join(' · ')}
               </Text>
               {e.error && (
                 <Text size="xs" c="red">
@@ -381,31 +504,48 @@ export function PurchasesList({
 
 /** Purchases typed today, as search results, so a second one warns too. */
 export function outboxAsItems(entries: OutboxEntry[]): ShowItem[] {
-  return entries
-    .filter((e): e is Extract<OutboxEntry, { kind: 'quick_add' }> => e.kind === 'quick_add')
-    .map((e) => ({
-      id: e.clientOpId,
-      status: 'owned' as const,
-      category: e.data.category ?? 'rolling_stock',
-      isSet: false,
-      partOfSetId: null,
-      name: e.data.name ?? e.label,
-      nameNorm: normalizeName(e.data.name ?? e.label) ?? '',
-      manufacturer: e.data.maker ?? null,
-      catalogNumber: e.data.catalogNumber ?? null,
-      catalogNumberNorm: normalizeCode(e.data.catalogNumber),
-      scale: null,
-      road: e.data.roadName ?? null,
-      reportingMark: null,
-      roadNumber: e.data.roadNumber ?? null,
-      roadNumberNorm: normalizeCode(e.data.roadNumber),
-      etaOn: null,
-      etaPrecision: null,
-      wishlistMaxPriceMinor: null,
-      wishlistCurrency: null,
-      wishlistPriority: null,
-      photoId: null,
-      barcodes: [],
-      boughtToday: true,
-    }));
+  return entries.flatMap((e) => {
+    const rows = e.kind === 'quick_add' ? [e.data] : e.kind === 'quick_add_lot' ? e.data.items : [];
+    return rows.map((d, n) => {
+      const name = d.name ?? (e.kind === 'quick_add' ? e.label : 'Show purchase');
+      return {
+        id: `${e.clientOpId}:${n}`,
+        status: 'owned' as const,
+        category: d.category ?? 'rolling_stock',
+        isSet: false,
+        partOfSetId: null,
+        name,
+        nameNorm: normalizeName(name) ?? '',
+        manufacturer: d.maker ?? null,
+        catalogNumber: d.catalogNumber ?? null,
+        catalogNumberNorm: normalizeCode(d.catalogNumber),
+        scale: null,
+        road: d.roadName ?? null,
+        reportingMark: null,
+        roadNumber: d.roadNumber ?? null,
+        roadNumberNorm: normalizeCode(d.roadNumber),
+        etaOn: null,
+        etaPrecision: null,
+        wishlistMaxPriceMinor: null,
+        wishlistCurrency: null,
+        wishlistPriority: null,
+        photoId: null,
+        barcodes: [],
+        boughtToday: true,
+      };
+    });
+  });
+}
+
+/** What was paid, for the purchases list: the lot's total, the items' prices added up, or one price. */
+function entryPrice(e: OutboxEntry): string | null {
+  if (e.kind === 'quick_add_lot') {
+    if (e.data.totalPrice)
+      return `${formatMoney(e.data.totalPrice.amountMinor, e.data.totalPrice.currency)} for ${e.data.items.length}`;
+    const priced = e.data.items.flatMap((i) => (i.price ? [i.price] : []));
+    if (priced.length === 0) return `${e.data.items.length} item${e.data.items.length === 1 ? '' : 's'}`;
+    const sum = priced.reduce((a, p) => a + p.amountMinor, 0);
+    return `${e.data.items.length} item${e.data.items.length === 1 ? '' : 's'} · ${formatMoney(sum, priced[0]?.currency ?? 'USD')}`;
+  }
+  return e.data.price ? formatMoney(e.data.price.amountMinor, e.data.price.currency) : null;
 }

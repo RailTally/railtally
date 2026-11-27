@@ -8,6 +8,10 @@
 //    they're matched to the lists here (exact name, alias, or a road's reporting mark);
 //    anything unmatched is kept in the notes for the review. The price is the item's price
 //    paid (orders can be added at home).
+//  - quick_add_lot: several items bought together (decided 2026-11-27): one op, so the lot
+//    arrives exactly once. Seller, date and photo are shared. Prices are either one per
+//    item, or one price for the lot split evenly across them (largest remainder, so the
+//    parts add up to what was paid); the split is noted on each item.
 //  - wishlist_bought: "Bought it" on a wishlist card. The wishlist item becomes a draft
 //    (quick_add) with the price, date and seller. If it's no longer on the wishlist (bought
 //    some other way meanwhile) nothing changes and the result says so.
@@ -17,10 +21,11 @@ import { clientOps, roadNames } from '@railtally/db/schema';
 import { CATEGORIES } from '@railtally/shared';
 import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
-import { type Context, id, money } from './common.ts';
+import { type Context, id, money, splitByWeights } from './common.ts';
 import { CoreError } from './errors.ts';
 import { changeItemStatus, createItem, getItem, updateItem } from './items/service.ts';
 import { normalizeCatalogNumber, normalizeCode } from './normalize.ts';
+import { minorDigits } from './orders/cost.ts';
 import { createProduct, findPossibleDuplicates, getProduct } from './products/service.ts';
 import { resolveReference } from './reference/service.ts';
 import { isoDate, parseInput, text } from './validation.ts';
@@ -37,6 +42,16 @@ const QuickAdd = z.strictObject({
   boughtOn: isoDate.nullable().optional(),
 });
 
+const LotRow = QuickAdd.omit({ seller: true, boughtOn: true });
+
+const QuickAddLot = z.strictObject({
+  items: z.array(LotRow).min(1).max(50),
+  /** One price for all of them, split evenly; when set, row prices are ignored. */
+  totalPrice: money.nullable().optional(),
+  seller: text(200).nullable().optional(),
+  boughtOn: isoDate.nullable().optional(),
+});
+
 const WishlistBought = z.strictObject({
   itemId: id,
   price: money.nullable().optional(),
@@ -46,11 +61,15 @@ const WishlistBought = z.strictObject({
 
 const ClientOp = z.discriminatedUnion('kind', [
   z.strictObject({ clientOpId: id, kind: z.literal('quick_add'), data: QuickAdd }),
+  z.strictObject({ clientOpId: id, kind: z.literal('quick_add_lot'), data: QuickAddLot }),
   z.strictObject({ clientOpId: id, kind: z.literal('wishlist_bought'), data: WishlistBought }),
 ]);
 
 export interface ClientOpResult {
+  /** The item made or changed (the first one, for a lot). */
   itemId: string | null;
+  /** Every item made, for a lot. */
+  itemIds?: string[];
   /** True when this op had already been applied (a retry). */
   replayed: boolean;
   /** Why nothing changed, when nothing did. */
@@ -76,7 +95,12 @@ function roadByNameOrMark(db: Db, collectionId: string, typed: string) {
 const appendNote = (notes: string | null, lines: string[]) =>
   [notes, ...lines].filter((x) => x?.trim()).join('\n') || null;
 
-function quickAdd(db: Db, ctx: Context, d: z.infer<typeof QuickAdd>): Omit<ClientOpResult, 'replayed'> {
+function quickAdd(
+  db: Db,
+  ctx: Context,
+  d: z.infer<typeof QuickAdd>,
+  extraNotes: string[] = [],
+): Omit<ClientOpResult, 'replayed'> {
   const unmatched: ClientOpResult['unmatched'] = {};
   const makerId = d.maker ? (resolveReference(db, ctx.collectionId, 'manufacturer', d.maker)?.id ?? null) : null;
   if (d.maker && !makerId) unmatched.maker = d.maker;
@@ -112,6 +136,7 @@ function quickAdd(db: Db, ctx: Context, d: z.infer<typeof QuickAdd>): Omit<Clien
     !productId && d.catalogNumber ? `Catalog number: ${d.catalogNumber}` : '',
     unmatched.maker ? `Maker (not in your list yet): ${unmatched.maker}` : '',
     unmatched.roadName ? `Road name (not in your list yet): ${unmatched.roadName}` : '',
+    ...extraNotes,
   ]);
   const item = createItem(db, ctx, {
     ...(productId ? { productId } : { category, name: d.name ?? null }),
@@ -127,6 +152,38 @@ function quickAdd(db: Db, ctx: Context, d: z.infer<typeof QuickAdd>): Omit<Clien
     notes,
   });
   return { itemId: item.id, ...(Object.keys(unmatched).length ? { unmatched } : {}) };
+}
+
+/** "30.00 USD", "3000 JPY": what was paid, in the currency's own minor units. */
+function lotPrice(m: { amountMinor: number; currency: string }): string {
+  const digits = minorDigits(m.currency);
+  return `${(m.amountMinor / 10 ** digits).toFixed(digits)} ${m.currency}`;
+}
+
+function quickAddLot(db: Db, ctx: Context, d: z.infer<typeof QuickAddLot>): Omit<ClientOpResult, 'replayed'> {
+  const n = d.items.length;
+  const shares = d.totalPrice
+    ? splitByWeights(
+        d.totalPrice.amountMinor,
+        d.items.map(() => 1),
+      )
+    : null;
+  const lotNote =
+    d.totalPrice && n > 1
+      ? `Bought as a lot of ${n} for ${lotPrice(d.totalPrice)} (price split evenly).`
+      : n > 1
+        ? `Bought with ${n - 1} other item${n === 2 ? '' : 's'} at the same time.`
+        : '';
+  const ids: string[] = [];
+  const unmatched: NonNullable<ClientOpResult['unmatched']> = {};
+  d.items.forEach((row, i) => {
+    const price =
+      shares && d.totalPrice ? { amountMinor: shares[i] ?? 0, currency: d.totalPrice.currency } : (row.price ?? null);
+    const r = quickAdd(db, ctx, { ...row, price, seller: d.seller, boughtOn: d.boughtOn }, lotNote ? [lotNote] : []);
+    if (r.itemId) ids.push(r.itemId);
+    Object.assign(unmatched, r.unmatched ?? {});
+  });
+  return { itemId: ids[0] ?? null, itemIds: ids, ...(Object.keys(unmatched).length ? { unmatched } : {}) };
 }
 
 function wishlistBought(db: Db, ctx: Context, d: z.infer<typeof WishlistBought>): Omit<ClientOpResult, 'replayed'> {
@@ -169,7 +226,12 @@ export function applyClientOp(db: Db, ctx: Context, input: unknown): ClientOpRes
       }
       return { ...(done.result as unknown as Omit<ClientOpResult, 'replayed'>), replayed: true };
     }
-    const result = op.kind === 'quick_add' ? quickAdd(t, ctx, op.data) : wishlistBought(t, ctx, op.data);
+    const result =
+      op.kind === 'quick_add'
+        ? quickAdd(t, ctx, op.data)
+        : op.kind === 'quick_add_lot'
+          ? quickAddLot(t, ctx, op.data)
+          : wishlistBought(t, ctx, op.data);
     t.insert(clientOps)
       .values({
         collectionId: ctx.collectionId,

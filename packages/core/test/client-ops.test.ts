@@ -84,6 +84,41 @@ describe('offline outbox ops', () => {
     });
   });
 
+  it('adds a lot in one op: one price split evenly, or a price per item', () => {
+    const w = world();
+    const lot = {
+      clientOpId: newId(),
+      kind: 'quick_add_lot',
+      data: {
+        items: [
+          { name: 'Hopper' },
+          { name: 'Hopper' },
+          { name: 'Boxcar', price: { amountMinor: 999, currency: 'USD' } },
+        ],
+        totalPrice: { amountMinor: 3000, currency: 'USD' },
+        seller: 'Table 4',
+        boughtOn: '2026-11-28',
+      },
+    };
+    const r = applyClientOp(w.db, w.ctx, lot);
+    expect(applyClientOp(w.db, w.ctx, lot)).toMatchObject({ replayed: true, itemIds: r.itemIds });
+    expect(listItems(w.db, w.collectionId, {})).toHaveLength(3);
+    const items = (r.itemIds ?? []).map((id) => getItem(w.db, w.collectionId, id));
+    expect(items.map((i) => i.pricePaidMinor)).toEqual([1000, 1000, 1000]);
+    expect(items.every((i) => i.status === 'draft' && i.acquiredOn === '2026-11-28')).toBe(true);
+    expect(items[0]?.notes).toContain('Bought as a lot of 3 for 30.00 USD');
+    expect(items[0]?.notes).toContain('Bought from: Table 4');
+
+    const each = applyClientOp(w.db, w.ctx, {
+      clientOpId: newId(),
+      kind: 'quick_add_lot',
+      data: {
+        items: [{ name: 'Tank car', price: { amountMinor: 500, currency: 'USD' } }, { name: 'Gondola' }],
+      },
+    });
+    expect((each.itemIds ?? []).map((id) => getItem(w.db, w.collectionId, id).pricePaidMinor)).toEqual([500, null]);
+  });
+
   it('marks a wishlist item bought as a draft with its price, and skips one no longer wanted', () => {
     const w = world();
     const wish = createItem(w.db, w.ctx, { category: 'rolling_stock', name: 'Boxcar', status: 'wishlist' });

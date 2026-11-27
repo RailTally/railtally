@@ -216,6 +216,14 @@ export interface QuickAddData {
   boughtOn?: string | null;
 }
 
+/** Several items bought together; one price for all (split evenly by the server) or each its own. */
+export interface QuickAddLotData {
+  items: Omit<QuickAddData, 'seller' | 'boughtOn'>[];
+  totalPrice?: { amountMinor: number; currency: string } | null;
+  seller?: string | null;
+  boughtOn?: string | null;
+}
+
 export interface WishlistBoughtData {
   itemId: string;
   price?: { amountMinor: number; currency: string } | null;
@@ -230,11 +238,17 @@ export type OutboxEntry = {
   /** waiting: not sent yet; photo: sent, photo still to upload; synced: done. */
   state: 'waiting' | 'photo' | 'synced';
   itemId?: string | null;
+  /** Every item the op made (a lot). */
+  itemIds?: string[];
   error?: string | null;
   photo?: Blob | null;
   /** For lists: what the person typed or the wishlist item's name. */
   label: string;
-} & ({ kind: 'quick_add'; data: QuickAddData } | { kind: 'wishlist_bought'; data: WishlistBoughtData });
+} & (
+  | { kind: 'quick_add'; data: QuickAddData }
+  | { kind: 'quick_add_lot'; data: QuickAddLotData }
+  | { kind: 'wishlist_bought'; data: WishlistBoughtData }
+);
 
 export async function listOutbox(collectionId: string): Promise<OutboxEntry[]> {
   const all = await withStore('outbox', 'readonly', (s) => done(s.getAll() as IDBRequest<OutboxEntry[]>));
@@ -279,7 +293,11 @@ export function syncOutbox(collectionId: string): Promise<{ sent: number; failed
               headers: { 'content-type': 'application/json' },
               body: JSON.stringify({ clientOpId: entry.clientOpId, kind: entry.kind, data: entry.data }),
             });
-            const body = (await res.json().catch(() => ({}))) as { itemId?: string; message?: string };
+            const body = (await res.json().catch(() => ({}))) as {
+              itemId?: string;
+              itemIds?: string[];
+              message?: string;
+            };
             if (!res.ok) {
               entry.error = body.message ?? `The server said no (${res.status}).`;
               await putEntry(entry);
@@ -288,21 +306,28 @@ export function syncOutbox(collectionId: string): Promise<{ sent: number; failed
               continue;
             }
             entry.itemId = body.itemId ?? null;
+            entry.itemIds = body.itemIds ?? (body.itemId ? [body.itemId] : []);
             entry.error = null;
             entry.state = entry.photo && entry.itemId ? 'photo' : 'synced';
             await putEntry(entry);
           }
           if (entry.state === 'photo' && entry.photo && entry.itemId) {
-            const form = new FormData();
-            form.set('file', new File([entry.photo], 'show-photo.jpg', { type: entry.photo.type || 'image/jpeg' }));
-            form.set('target', 'item');
-            form.set('targetId', entry.itemId);
-            const res = await fetch(inCollection(collectionId, '/attachments'), {
-              method: 'POST',
-              credentials: 'same-origin',
-              body: form,
-            });
-            if (!res.ok) {
+            // The same photo on every item of a lot. A retry is harmless: the same bytes on
+            // the same item never link twice.
+            let photoFailed = false;
+            for (const target of entry.itemIds?.length ? entry.itemIds : [entry.itemId]) {
+              const form = new FormData();
+              form.set('file', new File([entry.photo], 'show-photo.jpg', { type: entry.photo.type || 'image/jpeg' }));
+              form.set('target', 'item');
+              form.set('targetId', target);
+              const res = await fetch(inCollection(collectionId, '/attachments'), {
+                method: 'POST',
+                credentials: 'same-origin',
+                body: form,
+              });
+              if (!res.ok) photoFailed = true;
+            }
+            if (photoFailed) {
               entry.error = 'The photo could not be uploaded yet.';
               await putEntry(entry);
               failed++;
