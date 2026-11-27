@@ -119,6 +119,25 @@ describe('offline outbox ops', () => {
     expect((each.itemIds ?? []).map((id) => getItem(w.db, w.collectionId, id).pricePaidMinor)).toEqual([500, null]);
   });
 
+  it('splits a mixed lot by share: a locomotive counts as three', () => {
+    const w = world();
+    const r = applyClientOp(w.db, w.ctx, {
+      clientOpId: newId(),
+      kind: 'quick_add_lot',
+      data: {
+        items: [
+          { category: 'locomotive', name: 'GP38-2' },
+          { category: 'rolling_stock', name: 'Boxcar' },
+          { category: 'structure', name: 'Station kit', costWeight: 2 },
+        ],
+        totalPrice: { amountMinor: 12000, currency: 'USD' },
+      },
+    });
+    const prices = (r.itemIds ?? []).map((id) => getItem(w.db, w.collectionId, id).pricePaidMinor);
+    expect(prices).toEqual([6000, 2000, 4000]);
+    expect(getItem(w.db, w.collectionId, r.itemId as string).notes).toContain('split by share');
+  });
+
   it('marks a wishlist item bought as a draft with its price, and skips one no longer wanted', () => {
     const w = world();
     const wish = createItem(w.db, w.ctx, { category: 'rolling_stock', name: 'Boxcar', status: 'wishlist' });

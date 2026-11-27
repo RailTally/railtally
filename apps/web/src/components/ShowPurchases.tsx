@@ -12,6 +12,7 @@ import {
   FileButton,
   Group,
   Modal,
+  NumberInput,
   Paper,
   SegmentedControl,
   Select,
@@ -82,8 +83,11 @@ interface PurchaseRow {
   roadName: string;
   roadNumber: string;
   price: Money | null;
+  /** Share of a one-price lot (a locomotive counts as 3, like sets). */
+  share: number;
 }
 
+const shareFor = (c: Category) => (c === 'locomotive' ? 3 : 1);
 let rowKey = 1;
 const blankRow = (category: Category = 'rolling_stock'): PurchaseRow => ({
   key: rowKey++,
@@ -94,6 +98,7 @@ const blankRow = (category: Category = 'rolling_stock'): PurchaseRow => ({
   roadName: '',
   roadNumber: '',
   price: null,
+  share: shareFor(category),
 });
 
 /**
@@ -102,6 +107,14 @@ const blankRow = (category: Category = 'rolling_stock'): PurchaseRow => ({
  * "Same again" copies a row with the road number cleared, for a run of cars. Everything is
  * optional, so a rushed entry still captures what you had time for.
  */
+/** About what this row gets of the total (display only; the server does the exact split). */
+function previewShare(total: Money | null, rows: PurchaseRow[], key: number): string {
+  const sum = rows.reduce((a, r) => a + r.share, 0);
+  const row = rows.find((r) => r.key === key);
+  if (!total || !row || sum === 0) return 'share of the total';
+  return `≈ ${formatMoney(Math.round((total.amountMinor * row.share) / sum), total.currency)}`;
+}
+
 export function QuickAddModal({
   opened,
   collectionId,
@@ -152,6 +165,7 @@ export function QuickAddModal({
         roadName: t(r.roadName),
         roadNumber: t(r.roadNumber),
         price: priceMode === 'each' ? r.price : null,
+        ...(priceMode === 'total' ? { costWeight: r.share } : {}),
       }));
       const first = items[0];
       const firstLabel =
@@ -219,7 +233,11 @@ export function QuickAddModal({
         {priceMode === 'total' && (
           <MoneyInput
             label={`Total paid${rows.length > 1 ? ` for ${rows.length} items` : ''}`}
-            description={rows.length > 1 ? 'Split evenly across them; you can change it at home.' : undefined}
+            description={
+              rows.length > 1
+                ? 'Split by each item’s share (a locomotive counts as 3); you can change it at home.'
+                : undefined
+            }
             currency={currency}
             value={total}
             onChange={setTotal}
@@ -261,7 +279,10 @@ export function QuickAddModal({
                   data={categoryOptions()}
                   value={r.category}
                   allowDeselect={false}
-                  onChange={(v) => update(r.key, { category: (v ?? 'rolling_stock') as Category })}
+                  onChange={(v) => {
+                    const category = (v ?? 'rolling_stock') as Category;
+                    update(r.key, { category, share: shareFor(category) });
+                  }}
                 />
                 <TextInput
                   aria-label="Name"
@@ -309,6 +330,22 @@ export function QuickAddModal({
                   onChange={(m) => update(r.key, { price: m })}
                   inputMode="decimal"
                 />
+              )}
+              {priceMode === 'total' && rows.length > 1 && (
+                <Group gap="xs" wrap="nowrap">
+                  <NumberInput
+                    aria-label={`Share for item ${i + 1}`}
+                    w={90}
+                    min={0}
+                    max={1000}
+                    value={r.share}
+                    onChange={(v) => update(r.key, { share: Math.max(0, Number(v) || 0) })}
+                    leftSection={<Text size="xs">×</Text>}
+                  />
+                  <Text size="sm" c="dimmed">
+                    {previewShare(total, rows, r.key)}
+                  </Text>
+                </Group>
               )}
             </Stack>
           </Paper>

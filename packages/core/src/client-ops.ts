@@ -10,8 +10,9 @@
 //    paid (orders can be added at home).
 //  - quick_add_lot: several items bought together (decided 2026-11-27): one op, so the lot
 //    arrives exactly once. Seller, date and photo are shared. Prices are either one per
-//    item, or one price for the lot split evenly across them (largest remainder, so the
-//    parts add up to what was paid); the split is noted on each item.
+//    item, or one price for the lot split by share (a locomotive 3, anything else 1, as
+//    for sets; editable per row), largest remainder so the parts add up to what was paid.
+//    The split is noted on each item.
 //  - wishlist_bought: "Bought it" on a wishlist card. The wishlist item becomes a draft
 //    (quick_add) with the price, date and seller. If it's no longer on the wishlist (bought
 //    some other way meanwhile) nothing changes and the result says so.
@@ -24,6 +25,7 @@ import { z } from 'zod';
 import { type Context, id, money, splitByWeights } from './common.ts';
 import { CoreError } from './errors.ts';
 import { changeItemStatus, createItem, getItem, updateItem } from './items/service.ts';
+import { defaultSetWeight } from './items/sets.ts';
 import { normalizeCatalogNumber, normalizeCode } from './normalize.ts';
 import { minorDigits } from './orders/cost.ts';
 import { createProduct, findPossibleDuplicates, getProduct } from './products/service.ts';
@@ -42,7 +44,10 @@ const QuickAdd = z.strictObject({
   boughtOn: isoDate.nullable().optional(),
 });
 
-const LotRow = QuickAdd.omit({ seller: true, boughtOn: true });
+const LotRow = QuickAdd.omit({ seller: true, boughtOn: true }).extend({
+  /** Share of a lot's total (default by type: a locomotive 3, anything else 1, as for sets). */
+  costWeight: z.number().int().min(0).max(1000).nullable().optional(),
+});
 
 const QuickAddLot = z.strictObject({
   items: z.array(LotRow).min(1).max(50),
@@ -162,15 +167,12 @@ function lotPrice(m: { amountMinor: number; currency: string }): string {
 
 function quickAddLot(db: Db, ctx: Context, d: z.infer<typeof QuickAddLot>): Omit<ClientOpResult, 'replayed'> {
   const n = d.items.length;
-  const shares = d.totalPrice
-    ? splitByWeights(
-        d.totalPrice.amountMinor,
-        d.items.map(() => 1),
-      )
-    : null;
+  const weights = d.items.map((r) => r.costWeight ?? defaultSetWeight(r.category ?? 'rolling_stock'));
+  const even = weights.every((w) => w === weights[0]);
+  const shares = d.totalPrice ? splitByWeights(d.totalPrice.amountMinor, weights) : null;
   const lotNote =
     d.totalPrice && n > 1
-      ? `Bought as a lot of ${n} for ${lotPrice(d.totalPrice)} (price split evenly).`
+      ? `Bought as a lot of ${n} for ${lotPrice(d.totalPrice)} (price split ${even ? 'evenly' : 'by share'}).`
       : n > 1
         ? `Bought with ${n - 1} other item${n === 2 ? '' : 's'} at the same time.`
         : '';
@@ -179,7 +181,8 @@ function quickAddLot(db: Db, ctx: Context, d: z.infer<typeof QuickAddLot>): Omit
   d.items.forEach((row, i) => {
     const price =
       shares && d.totalPrice ? { amountMinor: shares[i] ?? 0, currency: d.totalPrice.currency } : (row.price ?? null);
-    const r = quickAdd(db, ctx, { ...row, price, seller: d.seller, boughtOn: d.boughtOn }, lotNote ? [lotNote] : []);
+    const { costWeight: _share, ...fields } = row;
+    const r = quickAdd(db, ctx, { ...fields, price, seller: d.seller, boughtOn: d.boughtOn }, lotNote ? [lotNote] : []);
     if (r.itemId) ids.push(r.itemId);
     Object.assign(unmatched, r.unmatched ?? {});
   });
