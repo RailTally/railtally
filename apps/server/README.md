@@ -122,9 +122,7 @@ Numbers in `check_owned` must match apart from spaces and punctuation; leading z
 
 ### Over HTTP (`/mcp`)
 
-1. Create an API token with the **read** scope (`POST /api/tokens`, see API tokens above). There is no screen for this yet: signed in to RailTally, open the browser's developer console on the RailTally page and run
-   `fetch('/api/tokens', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Claude', scope: 'read' }) }).then((r) => r.json()).then(console.log)`
-   Copy the `token` value; it's shown once. If you belong to several collections, add `collectionId`.
+1. Create an API token: **Settings → API tokens → New token** (read only is the default). The token is shown once, with a Copy button and the `claude mcp add` command filled in. Tokens can also be made with `POST /api/tokens` (see API tokens above).
 2. Point the client at `https://railtally.example.com/mcp` and send the token as `Authorization: Bearer rt_...`.
 
 `/mcp` accepts API tokens only. A browser login (cookie) or a proxy's trusted header is refused, so it is safe even where your reverse proxy does no authentication for that path. Each token reaches only its own collection.

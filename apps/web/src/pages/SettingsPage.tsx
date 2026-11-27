@@ -15,6 +15,7 @@ import {
   Stack,
   Switch,
   Table,
+  Tabs,
   Text,
   TextInput,
   Title,
@@ -23,7 +24,8 @@ import { notifications } from '@mantine/notifications';
 import { CATEGORIES, REGIONS } from '@railtally/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
-import { useParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
+import { ApiTokens } from '../components/ApiTokens.tsx';
 import { type BackupsData, BackupsSection, type Schedule, useBackups } from '../components/BackupsSection.tsx';
 import { DangerZone } from '../components/DangerZone.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
@@ -61,11 +63,31 @@ export function SettingsPage() {
   const role = collections.data?.find((c) => c.id === collectionId)?.role;
   const isAdmin = Boolean(useAuthStatus().data?.user?.isInstanceAdmin);
   const backups = useBackups(isAdmin);
+  // Tabs (decided 2026-11-27); the tab is in the address so a link or reload keeps it.
+  const [params, setParams] = useSearchParams();
+  const tabs = [
+    { value: 'general', label: 'General' },
+    { value: 'lists', label: 'Lists & scales' },
+    { value: 'tokens', label: 'API tokens' },
+    { value: 'trash', label: 'Trash' },
+    ...(isAdmin ? [{ value: 'admin', label: 'Admin' }] : []),
+  ];
+  const tab = tabs.some((t) => t.value === params.get('tab')) ? (params.get('tab') as string) : 'general';
   if (!settings.data || !role || (isAdmin && !backups.data)) return <Loader />;
   return (
     <Stack gap="md" maw={760} pb={96}>
       <Title order={2}>Settings</Title>
+      <Tabs value={tab} onChange={(v) => v && setParams({ tab: v }, { replace: true })}>
+        <Tabs.List>
+          {tabs.map((t) => (
+            <Tabs.Tab key={t.value} value={t.value}>
+              {t.label}
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
+      </Tabs>
       <SettingsForm
+        tab={tab}
         key={`${settings.data.collection.version}-${JSON.stringify(settings.data.settings)}-${JSON.stringify(backups.data?.schedule ?? null)}-${settings.data.install.onlineLookup}`}
         collectionId={collectionId}
         data={settings.data}
@@ -73,8 +95,9 @@ export function SettingsPage() {
         isOwner={role === 'owner'}
         canEdit={role !== 'viewer'}
       />
-      <TrashSection collectionId={collectionId} canEdit={role !== 'viewer'} />
-      {isAdmin && <DangerZone />}
+      {tab === 'tokens' && <ApiTokens collectionId={collectionId} role={role} />}
+      {tab === 'trash' && <TrashSection collectionId={collectionId} canEdit={role !== 'viewer'} />}
+      {tab === 'admin' && isAdmin && <DangerZone />}
     </Stack>
   );
 }
@@ -98,12 +121,14 @@ function Section({ title, description, children }: { title: string; description?
 }
 
 function SettingsForm({
+  tab,
   collectionId,
   data,
   backups,
   isOwner,
   canEdit,
 }: {
+  tab: string;
   collectionId: string;
   data: CollectionSettings;
   backups: BackupsData | null;
@@ -182,183 +207,192 @@ function SettingsForm({
 
   return (
     <>
-      <Section title="Collection" description={isOwner ? undefined : 'Only the owner can change these.'}>
-        <TextInput
-          label="Name"
-          value={c.name}
-          onChange={(e) => setC({ ...c, name: e.currentTarget.value })}
-          disabled={!isOwner}
-        />
-        <Group grow align="flex-start">
-          <Select
-            label="Base currency"
-            description="Costs and totals are shown in this currency. Locked once you have orders."
-            data={CURRENCIES}
-            value={c.baseCurrency}
-            onChange={(v) => v && setC({ ...c, baseCurrency: v })}
-            searchable
-            allowDeselect={false}
+      {tab === 'general' && (
+        <Section title="Collection" description={isOwner ? undefined : 'Only the owner can change these.'}>
+          <TextInput
+            label="Name"
+            value={c.name}
+            onChange={(e) => setC({ ...c, name: e.currentTarget.value })}
             disabled={!isOwner}
           />
-          <Select
-            label="Timezone"
-            data={TIMEZONES}
-            value={c.timezone}
-            onChange={(v) => v && setC({ ...c, timezone: v })}
-            searchable
-            allowDeselect={false}
-            disabled={!isOwner}
-          />
-        </Group>
-        <div>
-          <Text size="sm" fw={500} mb={4}>
-            Units
-          </Text>
-          <SegmentedControl
-            value={c.units}
-            onChange={(v) => setC({ ...c, units: v as CollectionFields['units'] })}
-            disabled={!isOwner}
-            data={[
-              { value: 'imperial', label: 'Imperial (in, ft)' },
-              { value: 'metric', label: 'Metric (mm, m)' },
-            ]}
-          />
-        </div>
-      </Section>
-
-      <Section title="Scales">
-        <MultiSelect
-          label="My scales"
-          description="Manufacturers and product lines that only make other scales are hidden from dropdowns. Leave empty to see everything."
-          data={scaleOptions}
-          value={mine}
-          onChange={(v) => setPref('scales.mine', v)}
-          searchable
-          disabled={!canEdit}
-        />
-        <Select
-          label="Default scale for new items"
-          description={
-            mine.length === 1
-              ? 'Set automatically: it is your only scale.'
-              : mine.length > 1
-                ? 'One of My scales.'
-                : undefined
-          }
-          data={mine.length ? scaleOptions.filter((o) => mine.includes(o.value)) : scaleOptions}
-          value={p['items.default_scale_id']}
-          onChange={(v) => setPref('items.default_scale_id', v)}
-          searchable
-          clearable
-          disabled={!canEdit || mine.length === 1}
-        />
-      </Section>
-
-      <Section
-        title="My regions"
-        description="Road name dropdowns offer railways from these regions (plus any with no country). Adding a region loads its railways and locomotive models when you save; unticking one only hides them, nothing is deleted. Lists and search still show everything."
-      >
-        <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="xs">
-          {REGIONS.map((region) => {
-            const regions = p['regions.mine'];
-            const checked = regions.includes(region.key);
-            return (
-              <Checkbox
-                key={region.key}
-                label={region.label}
-                checked={checked}
-                // At least one region: with none, the next seed would fall back to North America.
-                disabled={!canEdit || (checked && regions.length === 1)}
-                onChange={(e) =>
-                  setPref(
-                    'regions.mine',
-                    e.currentTarget.checked ? [...regions, region.key] : regions.filter((x) => x !== region.key),
-                  )
-                }
-              />
-            );
-          })}
-        </SimpleGrid>
-      </Section>
-
-      <Section
-        title="Categories"
-        description="Unticked categories leave the sidebar. Their items stay, and still show under All items."
-      >
-        <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xs">
-          {CATEGORIES.map((cat) => (
-            <Checkbox
-              key={cat}
-              label={CATEGORY_PLURALS[cat]}
-              checked={!p['display.hidden_categories'].includes(cat)}
-              disabled={!canEdit}
-              onChange={(e) =>
-                setPref(
-                  'display.hidden_categories',
-                  e.currentTarget.checked
-                    ? p['display.hidden_categories'].filter((x) => x !== cat)
-                    : [...p['display.hidden_categories'], cat as Category],
-                )
-              }
+          <Group grow align="flex-start">
+            <Select
+              label="Base currency"
+              description="Costs and totals are shown in this currency. Locked once you have orders."
+              data={CURRENCIES}
+              value={c.baseCurrency}
+              onChange={(v) => v && setC({ ...c, baseCurrency: v })}
+              searchable
+              allowDeselect={false}
+              disabled={!isOwner}
             />
-          ))}
-        </SimpleGrid>
-      </Section>
+            <Select
+              label="Timezone"
+              data={TIMEZONES}
+              value={c.timezone}
+              onChange={(v) => v && setC({ ...c, timezone: v })}
+              searchable
+              allowDeselect={false}
+              disabled={!isOwner}
+            />
+          </Group>
+          <div>
+            <Text size="sm" fw={500} mb={4}>
+              Units
+            </Text>
+            <SegmentedControl
+              value={c.units}
+              onChange={(v) => setC({ ...c, units: v as CollectionFields['units'] })}
+              disabled={!isOwner}
+              data={[
+                { value: 'imperial', label: 'Imperial (in, ft)' },
+                { value: 'metric', label: 'Metric (mm, m)' },
+              ]}
+            />
+          </div>
+        </Section>
+      )}
+      {tab === 'lists' && (
+        <>
+          <Section title="Scales">
+            <MultiSelect
+              label="My scales"
+              description="Manufacturers and product lines that only make other scales are hidden from dropdowns. Leave empty to see everything."
+              data={scaleOptions}
+              value={mine}
+              onChange={(v) => setPref('scales.mine', v)}
+              searchable
+              disabled={!canEdit}
+            />
+            <Select
+              label="Default scale for new items"
+              description={
+                mine.length === 1
+                  ? 'Set automatically: it is your only scale.'
+                  : mine.length > 1
+                    ? 'One of My scales.'
+                    : undefined
+              }
+              data={mine.length ? scaleOptions.filter((o) => mine.includes(o.value)) : scaleOptions}
+              value={p['items.default_scale_id']}
+              onChange={(v) => setPref('items.default_scale_id', v)}
+              searchable
+              clearable
+              disabled={!canEdit || mine.length === 1}
+            />
+          </Section>
 
-      <Section title="Display and exports">
-        <div>
-          <Text size="sm" fw={500} mb={4}>
-            Condition scale
-          </Text>
-          <SegmentedControl
-            value={p['display.condition_scale']}
-            onChange={(v) => setPref('display.condition_scale', v as Prefs['display.condition_scale'])}
-            disabled={!canEdit}
+          <Section
+            title="My regions"
+            description="Road name dropdowns offer railways from these regions (plus any with no country). Adding a region loads its railways and locomotive models when you save; unticking one only hides them, nothing is deleted. Lists and search still show everything."
+          >
+            <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="xs">
+              {REGIONS.map((region) => {
+                const regions = p['regions.mine'];
+                const checked = regions.includes(region.key);
+                return (
+                  <Checkbox
+                    key={region.key}
+                    label={region.label}
+                    checked={checked}
+                    // At least one region: with none, the next seed would fall back to North America.
+                    disabled={!canEdit || (checked && regions.length === 1)}
+                    onChange={(e) =>
+                      setPref(
+                        'regions.mine',
+                        e.currentTarget.checked ? [...regions, region.key] : regions.filter((x) => x !== region.key),
+                      )
+                    }
+                  />
+                );
+              })}
+            </SimpleGrid>
+          </Section>
+
+          <Section
+            title="Categories"
+            description="Unticked categories leave the sidebar. Their items stay, and still show under All items."
+          >
+            <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xs">
+              {CATEGORIES.map((cat) => (
+                <Checkbox
+                  key={cat}
+                  label={CATEGORY_PLURALS[cat]}
+                  checked={!p['display.hidden_categories'].includes(cat)}
+                  disabled={!canEdit}
+                  onChange={(e) =>
+                    setPref(
+                      'display.hidden_categories',
+                      e.currentTarget.checked
+                        ? p['display.hidden_categories'].filter((x) => x !== cat)
+                        : [...p['display.hidden_categories'], cat as Category],
+                    )
+                  }
+                />
+              ))}
+            </SimpleGrid>
+          </Section>
+        </>
+      )}
+      {tab === 'general' && (
+        <Section title="Display and exports">
+          <div>
+            <Text size="sm" fw={500} mb={4}>
+              Condition scale
+            </Text>
+            <SegmentedControl
+              value={p['display.condition_scale']}
+              onChange={(v) => setPref('display.condition_scale', v as Prefs['display.condition_scale'])}
+              disabled={!canEdit}
+              data={[
+                { value: 'plain', label: 'Plain words (Excellent, Good…)' },
+                { value: 'collector', label: 'Collector grades (C1–C10)' },
+              ]}
+            />
+            <Text size="xs" c="dimmed" mt={4}>
+              Only changes how condition is shown and picked; what's stored stays the same.
+            </Text>
+          </div>
+          <Select
+            label="Insurance export value"
+            description="Which value an insurance export reports by default."
             data={[
-              { value: 'plain', label: 'Plain words (Excellent, Good…)' },
-              { value: 'collector', label: 'Collector grades (C1–C10)' },
+              { value: 'replacement', label: 'Replacement cost' },
+              { value: 'actual_cash', label: 'Actual cash value' },
+              { value: 'both', label: 'Both' },
             ]}
+            value={p['insurance.default_value_kind']}
+            onChange={(v) => v && setPref('insurance.default_value_kind', v as Prefs['insurance.default_value_kind'])}
+            allowDeselect={false}
+            disabled={!canEdit}
           />
-          <Text size="xs" c="dimmed" mt={4}>
-            Only changes how condition is shown and picked; what's stored stays the same.
-          </Text>
-        </div>
-        <Select
-          label="Insurance export value"
-          description="Which value an insurance export reports by default."
-          data={[
-            { value: 'replacement', label: 'Replacement cost' },
-            { value: 'actual_cash', label: 'Actual cash value' },
-            { value: 'both', label: 'Both' },
-          ]}
-          value={p['insurance.default_value_kind']}
-          onChange={(v) => v && setPref('insurance.default_value_kind', v as Prefs['insurance.default_value_kind'])}
-          allowDeselect={false}
-          disabled={!canEdit}
-        />
-        <Switch
-          label="Track spending that isn't for items"
-          description="Adds expense lines (paint, tools, club dues) to orders and spend totals."
-          checked={p['spend_tracking.enabled']}
-          onChange={(e) => setPref('spend_tracking.enabled', e.currentTarget.checked)}
-          disabled={!canEdit}
-        />
-      </Section>
-
-      {backups && schedule && <BackupsSection data={backups} schedule={schedule} onSchedule={setSchedule} />}
-
-      {backups && (
-        <Section
-          title="Online lookups"
-          description="Applies to everyone on this install. Only you (the administrator) see this."
-        >
           <Switch
-            label="Look up road names on Wikidata"
-            description="Adds a Look up button when editing a road name: it finds the official name, reporting mark, years and mergers. The name you search for is sent to Wikidata (wikidata.org); nothing else is. Needs this server to reach the internet."
-            checked={lookup}
-            onChange={(e) => setLookup(e.currentTarget.checked)}
+            label="Track spending that isn't for items"
+            description="Adds expense lines (paint, tools, club dues) to orders and spend totals."
+            checked={p['spend_tracking.enabled']}
+            onChange={(e) => setPref('spend_tracking.enabled', e.currentTarget.checked)}
+            disabled={!canEdit}
           />
         </Section>
+      )}
+      {tab === 'admin' && (
+        <>
+          {backups && schedule && <BackupsSection data={backups} schedule={schedule} onSchedule={setSchedule} />}
+
+          {backups && (
+            <Section
+              title="Online lookups"
+              description="Applies to everyone on this install. Only you (the administrator) see this."
+            >
+              <Switch
+                label="Look up road names on Wikidata"
+                description="Adds a Look up button when editing a road name: it finds the official name, reporting mark, years and mergers. The name you search for is sent to Wikidata (wikidata.org); nothing else is. Needs this server to reach the internet."
+                checked={lookup}
+                onChange={(e) => setLookup(e.currentTarget.checked)}
+              />
+            </Section>
+          )}
+        </>
       )}
 
       {dirty && (
