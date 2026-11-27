@@ -4,6 +4,7 @@
 import { Anchor, Badge, Group, Loader, Paper, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
+import { ShowPrepCard } from '../components/ShowPrepCard.tsx';
 import { api, inCollection } from '../lib/api.ts';
 import { fuzzyDateLabel } from '../lib/items.ts';
 import { CATEGORY_PLURALS, STATUS_LABELS } from '../lib/labels.ts';
@@ -74,8 +75,16 @@ export function DashboardPage() {
     queryKey: [collectionId, 'dashboard'],
     queryFn: () => api<Dashboard>(inCollection(collectionId, '/dashboard')),
   });
-  if (d.isError) return <Text c="red">{d.error.message}</Text>;
-  if (!d.data) return <Loader />;
+  // The show card reads this device's offline copy, so it shows even when the server can't be reached.
+  if (d.isError || !d.data) {
+    return (
+      <Stack maw={1000} gap="md" pb="xl">
+        <Title order={2}>Home</Title>
+        <ShowPrepCard collectionId={collectionId} />
+        {d.isError ? <Text c="red">{d.error.message}</Text> : <Loader />}
+      </Stack>
+    );
+  }
   const { currency, value, preorders, activity } = d.data;
   const m = (minor: number) => formatMoney(minor, currency);
   const item = (id: string) => `/c/${collectionId}/items/${id}`;
@@ -96,6 +105,8 @@ export function DashboardPage() {
           hint={`${preorders.count} preorder${preorders.count === 1 ? '' : 's'}`}
         />
       </SimpleGrid>
+
+      <ShowPrepCard collectionId={collectionId} />
 
       <Paper withBorder p="md" radius="md">
         <Group justify="space-between" mb="xs">

@@ -21,15 +21,61 @@ export interface CollectionSummary {
   role: 'owner' | 'editor' | 'viewer';
 }
 
+/**
+ * The installed app must open at a show with no signal (roadmap 3.2): the last answers to
+ * "who am I" and "which collections" are kept on this device and used only when the server
+ * can't be reached at all (a network error, not a "signed out" answer).
+ */
+async function withOfflineFallback<T>(key: string, load: () => Promise<T>): Promise<T> {
+  try {
+    const fresh = await load();
+    try {
+      localStorage.setItem(key, JSON.stringify(fresh));
+    } catch {}
+    return fresh;
+  } catch (err) {
+    if (!(err instanceof TypeError)) throw err; // a real answer from the server (401 etc.)
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem(key);
+    } catch {}
+    if (saved === null) throw err;
+    return JSON.parse(saved) as T;
+  }
+}
+
+const offlineFriendly = {
+  networkMode: 'always' as const,
+  retry: (count: number) => navigator.onLine && count < 2,
+};
+
 export const useAuthStatus = () =>
-  useQuery({ queryKey: ['auth-status'], queryFn: () => api<AuthStatus>('/api/auth/status'), staleTime: 60_000 });
+  useQuery({
+    queryKey: ['auth-status'],
+    queryFn: () => withOfflineFallback('railtally.offline.authStatus', () => api<AuthStatus>('/api/auth/status')),
+    staleTime: 60_000,
+    ...offlineFriendly,
+  });
 
 export const useCollections = (enabled: boolean) =>
   useQuery({
     queryKey: ['collections'],
-    queryFn: async () => (await api<{ collections: CollectionSummary[] }>('/api/collections')).collections,
+    queryFn: () =>
+      withOfflineFallback(
+        'railtally.offline.collections',
+        async () => (await api<{ collections: CollectionSummary[] }>('/api/collections')).collections,
+      ),
     enabled,
+    ...offlineFriendly,
   });
+
+/** Forgets the saved sign-in (on sign out), so a shared device doesn't open as you offline. */
+export function forgetOfflineSignIn(): void {
+  try {
+    localStorage.removeItem('railtally.offline.authStatus');
+    localStorage.removeItem('railtally.offline.collections');
+  } catch {}
+}
 
 const LAST = 'railtally.lastCollection';
 

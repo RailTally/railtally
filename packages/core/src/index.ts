@@ -14,6 +14,7 @@ export * from './reports.ts';
 export * from './search.ts';
 export * from './seed/index.ts';
 export * from './settings.ts';
+export * from './show.ts';
 export * from './track/index.ts';
 export * from './trash.ts';
 export * from './validation.ts';

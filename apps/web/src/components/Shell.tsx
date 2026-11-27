@@ -45,7 +45,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router';
 import { api } from '../lib/api.ts';
-import { rememberCollection, type User, useCollections } from '../lib/auth.ts';
+import { forgetOfflineSignIn, rememberCollection, type User, useCollections } from '../lib/auth.ts';
 import { CATEGORY_PLURALS, CATEGORY_SLUGS } from '../lib/labels.ts';
 import { isInstalled, promptInstall, useInstallPrompt } from '../lib/pwa.ts';
 import { type Category, useSettings } from '../lib/queries.ts';
@@ -54,6 +54,7 @@ import { AppStatus, InstallHelp } from './AppStatus.tsx';
 import { IconBoxcar } from './icons.ts';
 import { LogoMark } from './Logo.tsx';
 import classes from './Shell.module.css';
+import { useOfflineRefresh } from './ShowPrepCard.tsx';
 
 export const CATEGORY_ICONS: Record<Category, TablerIcon> = {
   locomotive: IconTrain,
@@ -77,6 +78,7 @@ const TOOLS = [
 export function Shell({ user }: { user: User }) {
   const { collectionId = '' } = useParams();
   const installPrompt = useInstallPrompt();
+  useOfflineRefresh(collectionId);
   const [installHelp, setInstallHelp] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -103,6 +105,7 @@ export function Shell({ user }: { user: User }) {
 
   const logout = async () => {
     await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
+    forgetOfflineSignIn();
     queryClient.clear();
     window.location.assign('/');
   };
