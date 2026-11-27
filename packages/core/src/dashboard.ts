@@ -1,0 +1,161 @@
+// The collection's home page (roadmap 2.11, decided 2026-11-26): collection value by
+// category, preorders still to come with what is owed, and recent activity. The maintainer
+// left "spend over time" off for now.
+//
+//  - Value: owned items, the same rule as the insurance report (current replacement value,
+//    else cost), so the two never disagree. Cost is shown next to it.
+//  - Preorders: preordered items soonest expected first (no date last), with the balance
+//    still due on their orders; "owed" counts each order once.
+//  - Activity: the latest status changes (added, arrived, sold...) with the item's name.
+
+import type { Db } from '@railtally/db';
+import { itemEvents, items, products } from '@railtally/db/schema';
+import type { Category, ItemStatus } from '@railtally/shared';
+import { and, desc, eq, inArray } from 'drizzle-orm';
+import { insuranceReport } from './insurance.ts';
+import { listItemSummaries } from './items/summaries.ts';
+import { listOrderSummaries } from './orders/service.ts';
+
+export interface DashboardValueRow {
+  category: Category;
+  items: number;
+  costMinor: number;
+  valueMinor: number;
+  /** How many items have a recorded replacement value / fall back to cost / have neither. */
+  valued: number;
+  atCost: number;
+  none: number;
+}
+
+export interface DashboardPreorder {
+  itemId: string;
+  name: string;
+  roadName: string | null;
+  roadNumber: string | null;
+  etaOn: string | null;
+  etaPrecision: string | null;
+  slipCount: number;
+  orderId: string | null;
+  retailerName: string | null;
+  orderBalanceDueMinor: number;
+}
+
+export interface DashboardActivity {
+  itemId: string;
+  name: string;
+  occurredAt: number;
+  fromStatus: ItemStatus | null;
+  toStatus: ItemStatus | null;
+}
+
+export interface Dashboard {
+  currency: string;
+  value: { rows: DashboardValueRow[]; total: Omit<DashboardValueRow, 'category'> };
+  preorders: { count: number; owedMinor: number; next: DashboardPreorder[] };
+  activity: DashboardActivity[];
+}
+
+export function dashboard(
+  db: Db,
+  collectionId: string,
+  opts: { preorders?: number; activity?: number } = {},
+): Dashboard {
+  // Value by category (owned items), reusing the insurance report's rules.
+  const report = insuranceReport(db, collectionId, { values: 'replacement' });
+  const byCat = new Map<Category, DashboardValueRow>();
+  for (const r of report.rows) {
+    const row = byCat.get(r.category) ?? {
+      category: r.category,
+      items: 0,
+      costMinor: 0,
+      valueMinor: 0,
+      valued: 0,
+      atCost: 0,
+      none: 0,
+    };
+    row.items++;
+    row.costMinor += r.costMinor ?? 0;
+    const v = r.values.replacement;
+    if (!v || v.basis === 'none' || v.amountMinor === null) row.none++;
+    else {
+      if (v.basis === 'valuation') row.valued++;
+      else row.atCost++;
+      if (v.currency === report.currency) row.valueMinor += v.amountMinor;
+    }
+    byCat.set(r.category, row);
+  }
+  const rows = [...byCat.values()];
+  const total = rows.reduce(
+    (a, r) => ({
+      items: a.items + r.items,
+      costMinor: a.costMinor + r.costMinor,
+      valueMinor: a.valueMinor + r.valueMinor,
+      valued: a.valued + r.valued,
+      atCost: a.atCost + r.atCost,
+      none: a.none + r.none,
+    }),
+    { items: 0, costMinor: 0, valueMinor: 0, valued: 0, atCost: 0, none: 0 },
+  );
+
+  // Preorders: soonest first, undated last.
+  const pre = listItemSummaries(db, collectionId, { status: ['preordered'], limit: 1000 });
+  pre.sort((a, b) => (a.etaOn ?? '9999').localeCompare(b.etaOn ?? '9999'));
+  const orderIds = [...new Set(pre.map((p) => p.purchase?.orderId).filter((x): x is string => !!x))];
+  const owedMinor = orderIds.length
+    ? listOrderSummaries(db, collectionId, { direction: 'purchase', limit: 1000 })
+        .filter((o) => orderIds.includes(o.id) && o.status !== 'cancelled')
+        .reduce((a, o) => a + Math.max(0, o.balanceDueMinor), 0)
+    : 0;
+
+  // Recent status changes.
+  const events = db
+    .select()
+    .from(itemEvents)
+    .where(and(eq(itemEvents.collectionId, collectionId), eq(itemEvents.kind, 'status')))
+    .orderBy(desc(itemEvents.occurredAt), desc(itemEvents.id))
+    .limit(opts.activity ?? 10)
+    .all();
+  const ids = [...new Set(events.map((e) => e.itemId))];
+  const names = new Map<string, string>();
+  if (ids.length) {
+    for (const r of db
+      .select({ id: items.id, name: items.name, productName: products.name, deletedAt: items.deletedAt })
+      .from(items)
+      .leftJoin(products, eq(products.id, items.productId))
+      .where(inArray(items.id, ids))
+      .all()) {
+      if (r.deletedAt === null) names.set(r.id, r.name ?? r.productName ?? 'Unnamed item');
+    }
+  }
+
+  return {
+    currency: report.currency,
+    value: { rows, total },
+    preorders: {
+      count: pre.length,
+      owedMinor,
+      next: pre.slice(0, opts.preorders ?? 8).map((p) => ({
+        itemId: p.id,
+        name: p.displayName ?? p.productName ?? 'Unnamed item',
+        roadName: p.roadName,
+        roadNumber: p.roadNumber,
+        etaOn: p.etaOn,
+        etaPrecision: p.etaPrecision,
+        slipCount: p.slipCount,
+        orderId: p.purchase?.orderId ?? null,
+        retailerName: p.purchase?.retailerName ?? null,
+        orderBalanceDueMinor: p.purchase?.orderBalanceDueMinor ?? 0,
+      })),
+    },
+    // Items since deleted (in the trash) are left out.
+    activity: events
+      .filter((e) => names.has(e.itemId))
+      .map((e) => ({
+        itemId: e.itemId,
+        name: names.get(e.itemId) as string,
+        occurredAt: e.occurredAt,
+        fromStatus: e.fromStatus,
+        toStatus: e.toStatus,
+      })),
+  };
+}

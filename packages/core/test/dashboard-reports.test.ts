@@ -1,0 +1,150 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  addValuation,
+  changeItemStatus,
+  createItem,
+  createOrder,
+  createProduct,
+  createReference,
+  dashboard,
+  duplicateRoadNumbers,
+  getItem,
+  recommendedWeightOz,
+  setItemPrice,
+  underweightCars,
+  wheelsetPlanner,
+} from '../src/index.ts';
+import { closeAll, setup } from './helpers.ts';
+
+afterEach(closeAll);
+
+function world() {
+  const t = setup();
+  const ho = createReference(t.db, t.ctx, 'scale', { name: 'HO', ratio: 87, gaugeMm: 16.5 });
+  const n = createReference(t.db, t.ctx, 'scale', { name: 'N', ratio: 160, gaugeMm: 9 });
+  const ns = createReference(t.db, t.ctx, 'road_name', {
+    name: 'Norfolk Southern',
+    reportingMark: 'NS',
+    kind: 'class1',
+  });
+  const plastic = createReference(t.db, t.ctx, 'wheel_type', { name: 'Plastic' });
+  const metal = createReference(t.db, t.ctx, 'wheel_type', { name: 'Metal' });
+  const a553 = createReference(t.db, t.ctx, 'axle_length', { name: '0.553 in' });
+  const car = (scaleId: string, equipment: Record<string, unknown>, extra: Record<string, unknown> = {}) => {
+    const { product } = createProduct(t.db, t.ctx, { category: 'rolling_stock', name: 'Car', scaleId });
+    return createItem(t.db, t.ctx, { productId: product.id, status: 'owned', equipment, ...extra });
+  };
+  return { ...t, ho, n, ns, plastic, metal, a553, car };
+}
+
+describe('reports', () => {
+  it('RP-20.1 recommended weights for HO and N, nothing for other scales', () => {
+    expect(recommendedWeightOz(87, 6)).toBe(4); // 1 + 0.5 * 6
+    expect(recommendedWeightOz(160, 4)).toBeCloseTo(1.1); // 0.5 + 0.15 * 4
+    expect(recommendedWeightOz(48, 10)).toBeNull();
+  });
+
+  it('flags cars lighter than RP-20.1 and counts the rest', () => {
+    const { db, collectionId, ho, n, car } = world();
+    // HO 50 ft car = 6.9 in -> 4.45 oz recommended; 100 g = 3.53 oz.
+    const light = car(ho.id, { lengthScaleFt: 50, weightG: 100 });
+    car(ho.id, { lengthScaleFt: 50, weightG: 140 }); // 4.94 oz: fine
+    car(n.id, { lengthScaleFt: 50 }); // no weight
+    const o = createReference(db, { collectionId, actor: { kind: 'system' } } as never, 'scale', {
+      name: 'O',
+      ratio: 48,
+      gaugeMm: 32,
+    });
+    car(o.id, { lengthScaleFt: 50, weightG: 100 });
+    const r = underweightCars(db, collectionId);
+    expect(r.underweight.map((x) => x.itemId)).toEqual([light.id]);
+    expect(r.underweight[0]).toMatchObject({ scale: 'HO', recommendedOz: 4.45, weightOz: 3.53, shortOz: 0.92 });
+    expect(r).toMatchObject({ ok: 1, notWeighed: 1, otherScale: 1 });
+  });
+
+  it('plans wheelsets for plastic-wheeled cars by diameter and axle length', () => {
+    const { db, collectionId, ho, plastic, metal, a553, car } = world();
+    car(ho.id, { wheelTypeId: plastic.id, wheelDiameterIn: 33, axleLengthId: a553.id, axleCount: 4 });
+    car(ho.id, { wheelTypeId: plastic.id, wheelDiameterIn: 33, axleLengthId: a553.id });
+    car(ho.id, { wheelTypeId: plastic.id, wheelDiameterIn: 36, axleLengthId: a553.id, axleCount: 6 });
+    car(ho.id, { wheelTypeId: metal.id, wheelDiameterIn: 33, axleLengthId: a553.id });
+    car(ho.id, {});
+    const r = wheelsetPlanner(db, collectionId);
+    expect(r.groups.map((g) => [g.wheelDiameterIn, g.axleLength, g.cars, g.wheelsets, g.assumedAxles])).toEqual([
+      [33, '0.553 in', 2, 8, 1],
+      [36, '0.553 in', 1, 6, 0],
+    ]);
+    expect(r.unknownWheels).toBe(1);
+  });
+
+  it('finds cars lettered the same with the same number, including a lettered mark', () => {
+    const { db, ctx, collectionId, ho, ns, car } = world();
+    const a = car(ho.id, {}, { deliveredRoadNameId: ns.id, deliveredRoadNumber: '76430' });
+    const b = car(ho.id, {}, { deliveredRoadNameId: ns.id, deliveredRoadNumber: '76430' });
+    car(ho.id, {}, { deliveredRoadNameId: ns.id, deliveredRoadNumber: '1' });
+    const gatx = createReference(db, ctx, 'road_name', { name: 'GATX', reportingMark: 'GATX', kind: 'leasing' });
+    const dow = createReference(db, ctx, 'road_name', {
+      name: 'Dow Chemical',
+      reportingMark: 'DOWX',
+      kind: 'private_owner',
+    });
+    const c = car(ho.id, {}, { deliveredRoadNameId: gatx.id, deliveredRoadNumber: '9' });
+    const d = car(ho.id, {}, { deliveredRoadNameId: dow.id, deliveredRoadNumber: '9', deliveredReportingMark: 'GATX' });
+    const groups = duplicateRoadNumbers(db, collectionId);
+    const ids = groups.map((g) => g.items.map((i) => i.itemId).sort());
+    expect(ids).toContainEqual([a.id, b.id].sort());
+    expect(ids).toContainEqual([c.id, d.id].sort());
+    expect(groups).toHaveLength(2);
+  });
+});
+
+describe('dashboard', () => {
+  it('values by category, lists preorders soonest first with what is owed, and shows recent activity', () => {
+    const { db, ctx, collectionId, ho, car } = world();
+    const owned = car(ho.id, {});
+    setItemPrice(db, ctx, owned.id, { amountMinor: 3000, currency: 'USD' });
+    const valued = car(ho.id, {});
+    setItemPrice(db, ctx, valued.id, { amountMinor: 2000, currency: 'USD' });
+    addValuation(db, ctx, valued.id, { kind: 'replacement', amountMinor: 4500, asOfOn: '2026-11-01', source: 'msrp' });
+
+    const late = createItem(db, ctx, {
+      category: 'locomotive',
+      name: 'SD70ACe',
+      status: 'preordered',
+      eta: { on: '2027-06-01', precision: 'month' },
+    });
+    const soon = createItem(db, ctx, {
+      category: 'locomotive',
+      name: 'GP38-2',
+      status: 'preordered',
+      eta: { on: '2027-01-01', precision: 'month' },
+    });
+    createOrder(db, ctx, {
+      orderedOn: '2026-10-01',
+      currency: 'USD',
+      status: 'open',
+      totalMinor: 40000,
+      lines: [
+        { kind: 'item', itemId: late.id, unitPriceMinor: 20000 },
+        { kind: 'item', itemId: soon.id, unitPriceMinor: 20000 },
+      ],
+    });
+    changeItemStatus(db, ctx, owned.id, { to: 'sold', version: getItem(db, collectionId, owned.id).version });
+
+    const d = dashboard(db, collectionId);
+    expect(d.value.rows).toEqual([
+      expect.objectContaining({
+        category: 'rolling_stock',
+        items: 1,
+        costMinor: 2000,
+        valueMinor: 4500,
+        valued: 1,
+        atCost: 0,
+      }),
+    ]);
+    expect(d.preorders).toMatchObject({ count: 2, owedMinor: 40000 });
+    expect(d.preorders.next.map((p) => p.itemId)).toEqual([soon.id, late.id]);
+    expect(d.activity[0]).toMatchObject({ itemId: owned.id, fromStatus: 'owned', toStatus: 'sold' });
+    expect(d.activity.length).toBeGreaterThanOrEqual(4);
+  });
+});
