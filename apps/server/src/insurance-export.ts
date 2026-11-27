@@ -1,5 +1,6 @@
 // Insurance export files (roadmap 2.10, decided 2026-11-26): turns core's insurance report
-// into a PDF (summary page + one table row per item with a small photo), a CSV with the same
+// into a PDF (summary page + one table row per item with a small photo, in a section per
+// type with a subtotal, decided 2026-11-27), a CSV with the same
 // rows, and a ZIP holding both plus a photos folder (one subfolder per item, numbered like
 // the PDF rows) and a receipts folder (item receipts and the receipts on each order).
 //
@@ -27,6 +28,15 @@ const CATEGORY_LABELS: Record<string, string> = {
   track: 'Track',
   electronics: 'Electronics',
   accessory: 'Accessories',
+};
+/** One item's type, for its row. */
+const CATEGORY_SINGULAR: Record<string, string> = {
+  locomotive: 'Locomotive',
+  rolling_stock: 'Rolling stock',
+  structure: 'Structure',
+  track: 'Track',
+  electronics: 'Electronics',
+  accessory: 'Accessory',
 };
 const SOURCE_LABELS: Record<string, string> = {
   manual: 'own estimate',
@@ -101,7 +111,7 @@ export function insuranceCsv(ctx: ExportContext): string {
   const header = [
     '#',
     'Description',
-    'Category',
+    'Type',
     'Status',
     'Manufacturer',
     'Catalog number',
@@ -119,7 +129,7 @@ export function insuranceCsv(ctx: ExportContext): string {
   const rows = report.rows.map((r) => [
     r.number,
     r.description,
-    CATEGORY_LABELS[r.category] ?? r.category,
+    CATEGORY_SINGULAR[r.category] ?? r.category,
     r.status === 'preordered' ? 'Preordered (not yet delivered)' : 'Owned',
     r.manufacturer,
     r.catalogNumber,
@@ -276,13 +286,79 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
     doc.y = y + 18;
   };
 
+  const SECTION_H = 24;
+  const SUBTOTAL_H = 22;
+  const bottom = () => doc.page.height - doc.page.margins.bottom - 14;
+  const valuesX = left + cols.slice(0, 6).reduce((a, c) => a + c.w, 0);
+  /** A shaded bar naming the type ("Locomotives - 12 items"). */
+  const sectionHeading = (category: string, continued: boolean) => {
+    const y = doc.y + 2;
+    const t = report.byCategory[category as keyof typeof report.byCategory];
+    doc
+      .rect(left, y, width, SECTION_H - 6)
+      .fillColor('#eef2ee')
+      .fill();
+    doc
+      .fillColor('#000')
+      .font('Helvetica-Bold')
+      .fontSize(11)
+      .text(
+        `${CATEGORY_LABELS[category] ?? category}${continued ? ' (continued)' : t ? ` - ${t.items} item${t.items === 1 ? '' : 's'}` : ''}`,
+        left + 6,
+        y + 4,
+        { width: width - 12, lineBreak: false },
+      );
+    doc.y = y + SECTION_H;
+  };
+  /** The section's totals, under its value columns. */
+  const subtotal = (category: string) => {
+    const t = report.byCategory[category as keyof typeof report.byCategory];
+    if (!t) return;
+    const y = doc.y + 2;
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(9)
+      .text(`${CATEGORY_LABELS[category] ?? category} subtotal`, left + 3, y + 3, {
+        width: valuesX - left - 6,
+        align: 'right',
+      });
+    valueCols.forEach((vc, i) => {
+      const w = vc.w;
+      const x = valuesX + valueCols.slice(0, i).reduce((a, c) => a + c.w, 0);
+      doc.text(money(t.byKind[vc.key]?.totalMinor ?? 0), x + 3, y + 3, { width: w - 6, align: 'right' });
+    });
+    doc
+      .moveTo(left, y + SUBTOTAL_H - 4)
+      .lineTo(left + width, y + SUBTOTAL_H - 4)
+      .strokeColor('#999')
+      .stroke();
+    doc.y = y + SUBTOTAL_H + 6;
+  };
+
   doc.addPage();
   header();
-  const bottom = () => doc.page.height - doc.page.margins.bottom - 14;
+  let section: string | null = null;
   for (const r of report.rows) {
+    if (r.category !== section) {
+      if (section) {
+        if (doc.y + SUBTOTAL_H > bottom()) {
+          doc.addPage();
+          header();
+        }
+        subtotal(section);
+      }
+      // Keep a heading with at least its first row.
+      if (doc.y + SECTION_H + ROW_H > bottom()) {
+        doc.addPage();
+        header();
+      }
+      section = r.category;
+      sectionHeading(section, false);
+    }
     if (doc.y + ROW_H > bottom()) {
       doc.addPage();
       header();
+      sectionHeading(r.category, true);
     }
     const y = doc.y;
     let x = left;
@@ -299,7 +375,9 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
     if (photo) doc.image(photo, x + 3, y + 3, { fit: [(widths[1] as number) - 6, ROW_H - 6] });
     x += widths[1] as number;
     const details = [
-      [r.manufacturer, r.catalogNumber && `#${r.catalogNumber}`, r.scale].filter(Boolean).join(' · '),
+      [CATEGORY_SINGULAR[r.category], r.manufacturer, r.catalogNumber && `#${r.catalogNumber}`, r.scale]
+        .filter(Boolean)
+        .join(' · '),
       r.location && `Location: ${r.location}`,
       r.status === 'preordered' ? 'Preordered (not yet delivered)' : null,
     ]
@@ -355,6 +433,13 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
       .strokeColor('#ddd')
       .stroke();
     doc.y = y + ROW_H + 2;
+  }
+  if (section) {
+    if (doc.y + SUBTOTAL_H > bottom()) {
+      doc.addPage();
+      header();
+    }
+    subtotal(section);
   }
 
   // Page footers.
