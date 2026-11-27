@@ -17,6 +17,8 @@ export interface ShowResult {
 
 export interface OwnedWarning {
   level: 'exact' | 'similar';
+  /** Whether what you have is owned, or only on preorder (the banner says which). */
+  holding: 'owned' | 'preordered';
   owned: number;
   preordered: number;
   wishlist: number;
@@ -75,8 +77,11 @@ export function ownedWarning(results: ShowResult[]): OwnedWarning | null {
   const held = results.filter((r) => r.item.status !== 'wishlist');
   if (held.length === 0) return null;
   const count = (s: ShowItem['status']) => results.filter((r) => r.item.status === s).length;
+  const exact = held.filter((r) => r.exactModelAndNumber);
+  const deciding = exact.length > 0 ? exact : held;
   return {
-    level: held.some((r) => r.exactModelAndNumber) ? 'exact' : 'similar',
+    level: exact.length > 0 ? 'exact' : 'similar',
+    holding: deciding.some((r) => r.item.status === 'owned') ? 'owned' : 'preordered',
     owned: count('owned'),
     preordered: count('preordered'),
     wishlist: count('wishlist'),

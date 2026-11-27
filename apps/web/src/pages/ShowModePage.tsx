@@ -193,10 +193,10 @@ function SearchResults({
     <>
       {warning && (
         <Alert
-          color={warning.level === 'exact' ? 'red' : 'brass'}
+          color={warning.level === 'exact' ? (warning.holding === 'owned' ? 'red' : 'orange') : 'brass'}
           variant={warning.level === 'exact' ? 'filled' : 'light'}
           icon={<IconAlertTriangle size={22} />}
-          title={warning.level === 'exact' ? 'You already have this exact one' : 'Already in your collection'}
+          title={BANNER_TITLES[warning.level][warning.holding]}
           styles={{ title: { fontSize: 'var(--mantine-font-size-lg)' } }}
         >
           {[
@@ -220,6 +220,11 @@ function SearchResults({
     </>
   );
 }
+
+const BANNER_TITLES = {
+  exact: { owned: 'You already have this exact one', preordered: "You've already preordered this one" },
+  similar: { owned: 'Already in your collection', preordered: 'You have one of these on preorder' },
+} as const;
 
 const STATUS = {
   owned: { label: 'Owned', color: 'red' },

@@ -80,6 +80,13 @@ describe('show mode search', () => {
     expect(ownedWarning(searchShow(items, 'boxcar'))).toBeNull();
   });
 
+  it('says when what you have is only on preorder', () => {
+    expect(ownedWarning(searchShow(items, '176-8522 3201'))).toMatchObject({ level: 'exact', holding: 'preordered' });
+    expect(ownedWarning(searchShow(items, '176-8521 3200'))).toMatchObject({ level: 'exact', holding: 'owned' });
+    expect(ownedWarning(searchShow(items, 'sd40'))).toMatchObject({ level: 'similar', holding: 'owned' });
+    expect(ownedWarning(searchShow(items, '1768522'))).toMatchObject({ level: 'similar', holding: 'preordered' });
+  });
+
   it('lists the wishlist by priority', () => {
     expect(wishlistItems(items).map((i) => i.id)).toEqual(['d', 'c']);
   });
