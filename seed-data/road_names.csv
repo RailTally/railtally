@@ -86,6 +86,8 @@ road:gatx,GATX,General American Transportation,GATX,private_owner,US,,,
 road:utlx,Union Tank Car,Union Tank Car Company,UTLX,private_owner,US,1866,,
 road:acfx,ACF Industries,ACF,ACFX,private_owner,US,,,
 road:furx,First Union Rail,,FURX,private_owner,US,,,
+road:natx,North American Car Corporation,North American Car|NACC,NATX,private_owner,US,,,Tank car leasing
+road:shpx,Shippers Car Line,Shippers,SHPX,private_owner,US,,,Tank car leasing; part of ACF Industries
 road:tilx,Trinity Industries Leasing,Trinity,TILX,private_owner,US,,,
 road:cefx,CIT Rail,CIT,CEFX,private_owner,US,,,
 road:prox,Procor,,PROX,private_owner,CA,1952,,
@@ -599,7 +601,7 @@ road:wd-q7014902,New York and Putnam Railroad,New York and Putnam,NYP,shortline,
 road:wd-q3339051,New York Connecting Railroad,New York Connecting,NCYN,shortline,US,1892,,Wikidata Q3339051
 road:wd-q5800617,"New York New Jersey Rail, LLC",,NYNJ,shortline,US,2006,,Wikidata Q5800617
 road:wd-q3339036,"New York, Ontario and Western Railway","New York, Ontario and Western",NYOW,shortline,US,1880,,Wikidata Q3339036
-road:wd-q1725537,"New York, Susquehanna and Western Railway","New York, Susquehanna and Western",NYSW,shortline,US,1881,,Wikidata Q1725537
+road:wd-q1725537,"New York, Susquehanna and Western Railway","New York, Susquehanna and Western|Susquehanna",NYSW,shortline,US,1881,,Wikidata Q1725537
 road:wd-q1432078,"New York, Westchester and Boston Railway","New York, Westchester and Boston",NYWB,shortline,US,1912,,Wikidata Q1432078
 road:wd-q7017848,Newfoundland Railway,Newfoundland,NFLD,shortline,CA,,1949,Wikidata Q7017848
 road:wd-q19877156,Nicolet Badger Northern Railroad,Nicolet Badger Northern,NBN,shortline,US,1983,,Wikidata Q19877156

@@ -23,7 +23,7 @@ import {
   Title,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { type CellValue, headerFingerprint, IMPORT_FIELDS, type ImportField, suggestField } from '@railtally/shared';
+import { type CellValue, headerFingerprint, IMPORT_FIELDS, type ImportField, suggestFields } from '@railtally/shared';
 import { IconFileSpreadsheet, IconUpload } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
@@ -59,11 +59,13 @@ interface Plan {
   counts: { rows: number; skipped: number; items: number; newProducts: number; orders: number };
   totalCostMinor: number;
   newReferences: { kind: string; name: string; raw: string; field: ImportField }[];
+  guessedReferences: { kind: string; raw: string; field: ImportField; id: string; name: string }[];
   rows: {
     row: number;
     skip: string | null;
     productName: string;
     manufacturer: RefPick;
+    carType: RefPick;
     roadName: RefPick;
     catalogNumber: string | null;
     productLine: string | null;
@@ -142,6 +144,7 @@ export function ImportPage() {
   const scales = useReferenceList(collectionId, 'scale');
   const makers = useReferenceList(collectionId, 'manufacturer');
   const roads = useReferenceList(collectionId, 'road_name');
+  const carTypes = useReferenceList(collectionId, 'car_type');
   const [confirmUndo, setConfirmUndo] = useState<Batch | null>(null);
 
   const grid = useQuery({
@@ -195,15 +198,16 @@ export function ImportPage() {
   }, [grid.data, file, sheetIndex]);
 
   const suggested = (m: Mapping, hs: typeof headers) => {
+    const guesses = suggestFields(hs.map((h) => h.header));
     const used = new Set<ImportField>();
     const columns: Mapping['columns'] = {};
-    for (const h of hs) {
+    hs.forEach((h, i) => {
       const existing = m.columns[h.col];
-      let field = existing?.field ?? suggestField(h.header);
+      let field = existing?.field ?? guesses[i] ?? 'ignore';
       if (field !== 'ignore' && used.has(field)) field = 'ignore';
       used.add(field);
       columns[h.col] = { field, ...(existing?.values ? { values: existing.values } : {}) };
-    }
+    });
     return columns;
   };
 
@@ -257,6 +261,21 @@ export function ImportPage() {
       setBusy(false);
     }
   };
+
+  /** Settles what one cell text means (an entry id or "new") and re-runs the preview. */
+  const pickValue = (field: ImportField, raw: string, id: string) => {
+    if (!mapping) return;
+    const col = Object.entries(mapping.columns).find(([, c]) => c.field === field)?.[0];
+    if (!col) return;
+    const spec = mapping.columns[col] ?? { field };
+    const next = {
+      ...mapping,
+      columns: { ...mapping.columns, [col]: { ...spec, values: { ...spec.values, [raw]: id } } },
+    };
+    setMapping(next);
+    void runPlan(next);
+  };
+  const hasCarTypes = plan?.rows.some((r) => r.carType) ?? false;
 
   const apply = async () => {
     if (!mapping) return;
@@ -537,6 +556,28 @@ export function ImportPage() {
                 <Stat label="Skipped rows" value={plan.counts.skipped} />
                 <Stat label="Total cost" value={formatMoney(plan.totalCostMinor, plan.currency)} />
               </SimpleGrid>
+              {plan.guessedReferences.length > 0 && (
+                <Paper withBorder p="sm" radius="md">
+                  <Text fw={500} size="sm" mb={4}>
+                    Best guesses to check ({plan.guessedReferences.length})
+                  </Text>
+                  <Text size="xs" c="dimmed" mb="xs">
+                    These didn't match a list entry exactly, so RailTally picked the closest one. Change any that are
+                    wrong. The full text is still used as the item's name.
+                  </Text>
+                  <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
+                    {plan.guessedReferences.map((r) => (
+                      <NewEntry
+                        key={`${r.kind}:${r.raw}`}
+                        collectionId={collectionId}
+                        entry={{ kind: r.kind, name: r.raw, raw: r.raw, field: r.field }}
+                        picked={r.id}
+                        onPick={(id) => pickValue(r.field, r.raw, id)}
+                      />
+                    ))}
+                  </SimpleGrid>
+                </Paper>
+              )}
               {plan.newReferences.length > 0 && (
                 <Paper withBorder p="sm" radius="md">
                   <Text fw={500} size="sm" mb={4}>
@@ -552,20 +593,7 @@ export function ImportPage() {
                         key={`${r.kind}:${r.raw}`}
                         collectionId={collectionId}
                         entry={r}
-                        onPick={(id) => {
-                          const col = Object.entries(mapping.columns).find(([, c]) => c.field === r.field)?.[0];
-                          if (!col) return;
-                          const spec = mapping.columns[col] ?? { field: r.field };
-                          const next = {
-                            ...mapping,
-                            columns: {
-                              ...mapping.columns,
-                              [col]: { ...spec, values: { ...spec.values, [r.raw]: id } },
-                            },
-                          };
-                          setMapping(next);
-                          void runPlan(next);
-                        }}
+                        onPick={(id) => pickValue(r.field, r.raw, id)}
                       />
                     ))}
                   </SimpleGrid>
@@ -578,6 +606,7 @@ export function ImportPage() {
                       <Table.Th>Row</Table.Th>
                       <Table.Th>Manufacturer</Table.Th>
                       <Table.Th>Model</Table.Th>
+                      {hasCarTypes && <Table.Th>Car type</Table.Th>}
                       <Table.Th>Product line</Table.Th>
                       <Table.Th>Catalog #</Table.Th>
                       <Table.Th>Road name</Table.Th>
@@ -593,6 +622,7 @@ export function ImportPage() {
                         <Table.Td>{r.row}</Table.Td>
                         <Table.Td>{refName(r.manufacturer, makers.data)}</Table.Td>
                         <Table.Td>{r.productName}</Table.Td>
+                        {hasCarTypes && <Table.Td>{refName(r.carType, carTypes.data)}</Table.Td>}
                         <Table.Td>{r.productLine}</Table.Td>
                         <Table.Td>{r.catalogNumber}</Table.Td>
                         <Table.Td>{refName(r.roadName, roads.data)}</Table.Td>
@@ -877,16 +907,19 @@ function Grid({ rows, mapping }: { rows: CellValue[][]; mapping: Mapping }) {
 function NewEntry({
   collectionId,
   entry,
+  picked,
   onPick,
 }: {
   collectionId: string;
   entry: Plan['newReferences'][number];
+  /** The entry already chosen (a best guess); otherwise "Add new". */
+  picked?: string;
   onPick: (id: string) => void;
 }) {
   const list = useReferenceList(collectionId, entry.kind);
   return (
     <Group gap="xs" wrap="nowrap">
-      <Text size="sm" style={{ flex: 1 }} lineClamp={1}>
+      <Text size="sm" style={{ flex: 1 }} lineClamp={2} title={entry.name}>
         <Text span c="dimmed" size="xs">
           {entry.kind.replace('_', ' ')}:{' '}
         </Text>
@@ -897,8 +930,8 @@ function NewEntry({
         w={200}
         searchable
         data={[{ value: 'new', label: 'Add new' }, ...(list.data ?? []).map((r) => ({ value: r.id, label: r.name }))]}
-        value="new"
-        onChange={(v) => v && v !== 'new' && onPick(v)}
+        value={picked ?? 'new'}
+        onChange={(v) => v && v !== (picked ?? 'new') && onPick(v)}
         allowDeselect={false}
       />
     </Group>

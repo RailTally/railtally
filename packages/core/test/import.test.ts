@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { readSpreadsheet } from '@railtally/importers';
+import { suggestFields } from '@railtally/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   applyImport,
@@ -7,6 +8,7 @@ import {
   createReference,
   getOrder,
   guessDcc,
+  guessEntry,
   itemCost,
   listItems,
   listOrders,
@@ -116,6 +118,52 @@ describe('parsing helpers', () => {
   });
 });
 
+describe('best guesses for descriptive car types', () => {
+  const types = [
+    { id: 'box', name: 'Boxcar', aliases: ['Box car'] },
+    { id: 'tank', name: 'Tank car', aliases: ['Tanker'] },
+    { id: 'hop', name: 'Open hopper', aliases: ['Hopper'] },
+    { id: 'cov', name: 'Covered hopper', aliases: [] },
+    { id: 'flat', name: 'Flatcar', aliases: ['Flat car'] },
+    { id: 'bulk', name: 'Bulkhead flatcar', aliases: ['Bulkhead flat'] },
+    { id: 'mow', name: 'Maintenance-of-way car', aliases: ['MOW', 'Snow plow'] },
+  ];
+  const guess = (raw: string) => guessEntry(raw, types)?.id ?? null;
+
+  it('finds the type inside a longer description', () => {
+    expect(guess("50' Box Car")).toBe('box');
+    expect(guess("NSC 50' Plug Door Box Car")).toBe('box');
+    expect(guess('Kaolin Tank Car')).toBe('tank');
+    expect(guess('Trinity 25,500 Gallon Tank Car')).toBe('tank');
+    expect(guess('Pulpwood Flatcar')).toBe('flat');
+    expect(guess('Russell Snow Plow')).toBe('mow');
+  });
+
+  it('prefers the longest match and forgives a one-letter typo', () => {
+    expect(guess('Thrall 4750 Covered Hopper')).toBe('cov');
+    expect(guess('100 Ton Hopper')).toBe('hop');
+    expect(guess("61' Bulkhead Flad Car")).toBe('bulk');
+  });
+
+  it('guesses nothing when no type is named', () => {
+    expect(guess('SD40-2')).toBeNull();
+    expect(guess('Combo')).toBeNull();
+  });
+});
+
+describe('header guesses for a whole row', () => {
+  it('uses Nominal Length for the axle length and sends the measured one to the notes', () => {
+    expect(suggestFields(['Car Type', 'Axle Length', 'Nominal Length', 'Notes'])).toEqual([
+      'carType',
+      'axleMeasured',
+      'axleLength',
+      'notes',
+    ]);
+    expect(suggestFields(['Axle Length', 'Notes'])).toEqual(['axleLength', 'notes']);
+    expect(suggestFields(['Notes', 'Comments'])).toEqual(['notes', 'ignore']);
+  });
+});
+
 describe('importing the sample workbook', () => {
   it('previews locomotives without writing anything', () => {
     const { db, collectionId } = setup();
@@ -214,6 +262,40 @@ describe('importing the sample workbook', () => {
     expect(listReference(db, collectionId, 'wheel_type').map((w) => w.name)).toEqual(
       expect.arrayContaining(['Plastic']),
     );
+  });
+
+  it('offers best-guess car types to check, and a choice for the text settles it', () => {
+    const { db, ctx, collectionId } = setup();
+    const box = createReference(db, ctx, 'car_type', { name: 'Boxcar', aliases: ['Box car'] });
+    const tank = createReference(db, ctx, 'car_type', { name: 'Tank car' });
+    const plan = planImport(db, collectionId, sheet('Rolling Stock'), CARS);
+    const guessed = Object.fromEntries(plan.guessedReferences.map((g) => [g.raw, g.id]));
+    expect(guessed["50' Box Car"]).toBe(box.id);
+    expect(guessed['Kaolin Tank Car']).toBe(tank.id);
+    expect(plan.newReferences.some((r) => r.raw === "50' Box Car")).toBe(false);
+    const row = plan.rows.find((r) => r.carType && 'id' in r.carType && r.carType.id === box.id);
+    // The description is kept as the item's name.
+    expect(row?.productName).toMatch(/Box Car/);
+
+    const chosen = { ...CARS, columns: { ...CARS.columns, C: { field: 'carType', values: { "50' Box Car": 'new' } } } };
+    const again = planImport(db, collectionId, sheet('Rolling Stock'), chosen);
+    expect(again.guessedReferences.some((g) => g.raw === "50' Box Car")).toBe(false);
+    expect(again.newReferences.some((r) => r.raw === "50' Box Car")).toBe(true);
+  });
+
+  it('matches Nominal Length to the 0.540/0.553 entries and keeps the measured length in the notes', () => {
+    const { db, ctx, collectionId } = setup();
+    const a540 = createReference(db, ctx, 'axle_length', { name: '0.540 in', aliases: ['0.54'] });
+    const a553 = createReference(db, ctx, 'axle_length', { name: '0.553 in' });
+    const mapping = {
+      ...CARS,
+      columns: { ...CARS.columns, F: { field: 'axleMeasured' }, G: { field: 'axleLength' } },
+    };
+    const plan = planImport(db, collectionId, sheet('Rolling Stock'), mapping);
+    expect(plan.newReferences.filter((r) => r.kind === 'axle_length')).toEqual([]);
+    const ids = new Set(plan.rows.flatMap((r) => (r.axleLength && 'id' in r.axleLength ? [r.axleLength.id] : [])));
+    expect([...ids].sort()).toEqual([a540.id, a553.id].sort());
+    expect(plan.rows[0]?.notes).toMatch(/Measured axle length: 0\.559 in/);
   });
 
   it('undoes an import completely, and refuses twice', () => {

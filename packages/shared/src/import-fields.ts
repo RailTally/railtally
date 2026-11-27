@@ -18,6 +18,7 @@ export const IMPORT_FIELDS = {
   roadNumber: { label: 'Road number', type: 'text' },
   dccStatus: { label: 'DCC', type: 'enum' },
   axleLength: { label: 'Axle length', type: 'ref', kind: 'axle_length' },
+  axleMeasured: { label: 'Measured axle length (to notes)', type: 'number' },
   wheelDiameter: { label: 'Wheel diameter (in)', type: 'number' },
   wheelType: { label: 'Wheel type', type: 'ref', kind: 'wheel_type' },
   resistorWheels: { label: 'Resistor wheels', type: 'bool' },
@@ -49,7 +50,7 @@ const HINTS: [RegExp, ImportField][] = [
   [/road\s*name|railroad|^road$|^owner$/, 'roadName'],
   [/road\s*(number|no|#)|^number$/, 'roadNumber'],
   [/^dcc/, 'dccStatus'],
-  [/axle/, 'axleLength'],
+  [/nominal|axle/, 'axleLength'],
   [/wheel\s*(diameter|dia|size)/, 'wheelDiameter'],
   [/wheel\s*type|^wheels?$/, 'wheelType'],
   [/resistor/, 'resistorWheels'],
@@ -73,6 +74,29 @@ export function suggestField(header: CellValue): ImportField {
   if (!h) return 'ignore';
   for (const [re, field] of HINTS) if (re.test(h)) return field;
   return 'ignore';
+}
+
+/**
+ * First guesses for a whole header row: each field goes to one column only. When a sheet has
+ * both a measured "Axle Length" and a "Nominal Length" (decided 2026-11-26), the nominal one
+ * sets the axle length (it matches the 0.540"/0.553" list and the wheelset planner) and the
+ * measured one goes to the notes.
+ */
+export function suggestFields(headers: CellValue[]): ImportField[] {
+  const fields = headers.map(suggestField);
+  const text = (i: number) => String(headers[i] ?? '').toLowerCase();
+  const axle = fields.flatMap((f, i) => (f === 'axleLength' ? [i] : []));
+  const nominal = axle.find((i) => text(i).includes('nominal'));
+  if (axle.length > 1 && nominal !== undefined) {
+    for (const i of axle) if (i !== nominal) fields[i] = 'axleMeasured';
+  }
+  const used = new Set<ImportField>();
+  return fields.map((f) => {
+    if (f === 'ignore') return f;
+    if (used.has(f)) return 'ignore';
+    used.add(f);
+    return f;
+  });
 }
 
 /** Identifies a header layout, to offer a saved mapping when the same sheet comes back. */

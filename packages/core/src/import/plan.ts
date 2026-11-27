@@ -10,7 +10,7 @@ import { normalizeCatalogNumber, normalizeName } from '../normalize.ts';
 import { minorDigits, roundHalfEven } from '../orders/cost.ts';
 import { findPossibleDuplicates } from '../products/service.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
-import { resolveReference } from '../reference/service.ts';
+import { guessReference, resolveReference } from '../reference/service.ts';
 import { parseInput } from '../validation.ts';
 import {
   type CellValue,
@@ -67,6 +67,11 @@ export interface ImportPlan {
   rows: PlannedRow[];
   /** List entries the import would add. `raw` is the cell text, `field` its column's field. */
   newReferences: { kind: ReferenceKind; name: string; raw: string; field: ImportField }[];
+  /**
+   * Cell text matched by a best guess rather than by name or alias ("50' Box Car" → Boxcar),
+   * for the user to check. Choosing anything for `raw` in the column's values settles it.
+   */
+  guessedReferences: { kind: ReferenceKind; raw: string; field: ImportField; id: string; name: string }[];
   counts: { rows: number; skipped: number; items: number; newProducts: number; orders: number };
   /** Sum of the cost column over imported rows, for comparing with the sheet's own total. */
   totalCostMinor: number;
@@ -176,6 +181,9 @@ export function planImport(
   }
 
   const newRefs = new Map<string, { kind: ReferenceKind; name: string; raw: string; field: ImportField }>();
+  const guessed = new Map<string, ImportPlan['guessedReferences'][number]>();
+  // Kinds whose cells are often descriptions with the type inside ("Kaolin Tank Car").
+  const GUESSABLE: ReferenceKind[] = ['car_type'];
   const resolveRef = (
     field: ImportField,
     kind: ReferenceKind,
@@ -190,6 +198,11 @@ export function planImport(
     } else {
       const found = resolveReference(db, collectionId, kind, raw, scope);
       if (found) return { id: found.id };
+      const guess = GUESSABLE.includes(kind) ? guessReference(db, collectionId, kind, raw, scope) : null;
+      if (guess) {
+        guessed.set(`${kind}:${raw}`, { kind, raw, field, id: guess.id, name: guess.name });
+        return { id: guess.id };
+      }
     }
     const key = `${kind}:${normalizeName(raw)}`;
     if (!newRefs.has(key)) newRefs.set(key, { kind, name: raw, raw, field });
@@ -347,6 +360,8 @@ export function planImport(
     }
     const resistorText = asText(cell('resistorWheels'));
     const wheelDiameter = numberOf('wheelDiameter');
+    const axleMeasuredValue = numberOf('axleMeasured');
+    const measuredAxle = axleMeasuredValue === null ? null : `Measured axle length: ${axleMeasuredValue} in`;
     const capacity = numberOf('capacity');
 
     const makerKey = manufacturer
@@ -398,7 +413,7 @@ export function planImport(
       eta,
       vendor,
       orderNumber: asText(cell('orderNumber')),
-      notes: asText(cell('notes')),
+      notes: [asText(cell('notes')), measuredAxle].filter(Boolean).join('\n') || null,
       warnings,
     });
   }
@@ -415,6 +430,7 @@ export function planImport(
     headers,
     rows,
     newReferences: [...newRefs.values()],
+    guessedReferences: [...guessed.values()],
     counts: {
       rows: rows.length,
       skipped: rows.length - live.length,

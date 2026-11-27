@@ -18,6 +18,7 @@ import { normalizeName } from '../normalize.ts';
 import { reindexCollection } from '../search.ts';
 import { aliases as aliasesSchema, globalKey, parseInput, requiredText, text } from '../validation.ts';
 import { referencingColumns, sqlTableName } from './foreign-keys.ts';
+import { guessEntry } from './guess.ts';
 import { type CommonTable, type KindDef, kindDef, type ReferenceKind } from './registry.ts';
 
 export interface RefContext {
@@ -231,6 +232,28 @@ export function resolveReference(
     )
     .get() as RefRow | undefined;
   return merged ? followMerges(db, collectionId, kind, merged) : null;
+}
+
+/**
+ * Best guess for descriptive text that names an entry somewhere inside it ("50' Box Car" →
+ * Boxcar). Only for the import, which shows guesses for the user to check; see guess.ts.
+ */
+export function guessReference(
+  db: Db,
+  collectionId: string,
+  kind: ReferenceKind,
+  value: string | null | undefined,
+  scope?: string | null,
+): RefRow | null {
+  if (!value?.trim()) return null;
+  const def = kindDef(kind);
+  const inScope = def.uniqueScope === 'collection' ? [] : scopeFilter(def, scope);
+  const live = db
+    .select()
+    .from(common(def))
+    .where(and(...liveFilter(def, collectionId), ...inScope))
+    .all() as RefRow[];
+  return guessEntry(value, live);
 }
 
 /** Walks merged_into_id to the surviving live entry (guarding against loops). */

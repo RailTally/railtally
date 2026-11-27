@@ -1,3 +1,4 @@
+export { type GuessEntry, guessEntry } from './guess.ts';
 export { mergeReference } from './merge.ts';
 export {
   isReferenceKind,
@@ -21,6 +22,7 @@ export {
   deleteReference,
   followMerges,
   getReference,
+  guessReference,
   type InternalCreateOptions,
   type ListOptions,
   listReference,

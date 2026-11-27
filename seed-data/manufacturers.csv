@@ -8,6 +8,7 @@ mfr:athearn,Athearn,,US,locomotive|rolling_stock
 mfr:atlas,Atlas,Atlas Model Railroad|Atlas Model Railroad Co,US,locomotive|rolling_stock|structure|track|electronics
 mfr:azl,American Z Line,AZL,US,locomotive|rolling_stock|track
 mfr:bachmann,Bachmann,Bachmann Industries,US,locomotive|rolling_stock|structure|track|electronics|accessory
+mfr:bev-bel,Bev-Bel,BevBel|Bev Bel,US,rolling_stock
 mfr:blma,BLMA Models,BLMA,US,rolling_stock|structure|accessory
 mfr:bowser,Bowser,,US,locomotive|rolling_stock
 mfr:branchline,Branchline Trains,Branchline,US,rolling_stock
