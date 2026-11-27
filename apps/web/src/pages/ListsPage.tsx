@@ -34,7 +34,7 @@ import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { MergeModal, RETAILER_KINDS, RefEntryModal, ROAD_KINDS } from '../components/RefEntryModal.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
-import { type RefRow, useReferenceList } from '../lib/queries.ts';
+import { type RefRow, refMatches, useReferenceList } from '../lib/queries.ts';
 
 export const LIST_GROUPS: { label: string; kinds: { kind: string; label: string; one: string }[] }[] = [
   {
@@ -90,10 +90,7 @@ export function ListsPage() {
   const queryClient = useQueryClient();
   const list = useReferenceList(collectionId, kind, { hidden: showHidden });
   const makers = useReferenceList(collectionId, 'manufacturer', { hidden: true });
-  const needle = q.trim().toLowerCase();
-  const rows = (list.data ?? []).filter(
-    (r) => !needle || r.name.toLowerCase().includes(needle) || r.aliases.some((a) => a.toLowerCase().includes(needle)),
-  );
+  const rows = (list.data ?? []).filter((r) => refMatches(r, q));
   const pick = (k: string) => {
     setParams({ kind: k }, { replace: true });
     setQ('');

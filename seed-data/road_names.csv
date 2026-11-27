@@ -86,8 +86,8 @@ road:gatx,GATX,General American Transportation,GATX,private_owner,US,,,
 road:utlx,Union Tank Car,Union Tank Car Company,UTLX,private_owner,US,1866,,
 road:acfx,ACF Industries,ACF,ACFX,private_owner,US,,,
 road:furx,First Union Rail,,FURX,private_owner,US,,,
-road:natx,North American Car Corporation,North American Car|NACC,NATX,private_owner,US,,,Tank car leasing
-road:shpx,Shippers Car Line,Shippers,SHPX,private_owner,US,,,Tank car leasing; part of ACF Industries
+road:natx,North American Tank Car,North American Car Corporation|North American Car|NACC,NATX,private_owner,US,,,Tank car leasing; part of North American Car Corp; now owned by Union Tank Car (cars still carry NATX)
+road:shpx,American Railcar Leasing,ACF Leasing|ACF Industries Leasing|ARL|Shippers Car Line,SHPX,private_owner,US,,,Car leasing; formerly ACF Leasing
 road:tilx,Trinity Industries Leasing,Trinity,TILX,private_owner,US,,,
 road:cefx,CIT Rail,CIT,CEFX,private_owner,US,,,
 road:prox,Procor,,PROX,private_owner,CA,1952,,

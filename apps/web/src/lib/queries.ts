@@ -138,3 +138,15 @@ export function useSettings(collectionId: string) {
     staleTime: 60_000,
   });
 }
+
+/**
+ * Does a list entry match typed search text? Looks at the name, other names (aliases), a road
+ * name's reporting mark ("NATX") and a code (car types' AAR code). Used by the Lists page and
+ * every list dropdown, so searching works the same everywhere.
+ */
+export function refMatches(r: RefRow, search: string): boolean {
+  const needle = search.trim().toLowerCase();
+  if (!needle) return true;
+  const fields = [r.name, ...r.aliases, r.reportingMark, r.code];
+  return fields.some((f) => typeof f === 'string' && f.toLowerCase().includes(needle));
+}

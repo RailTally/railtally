@@ -2,13 +2,13 @@
 // dropdowns that learn new entries", roadmap 1.18). Typing a name that isn't there offers
 // "Add …"; road names ask for their kind first, locations start as "storage".
 
-import { Button, Group, Modal, Select, type SelectProps, Stack, TextInput } from '@mantine/core';
+import { Button, Group, Modal, type OptionsFilter, Select, type SelectProps, Stack, TextInput } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { roadKindOptions } from '../lib/labels.ts';
-import { type RefRow, useReferenceList } from '../lib/queries.ts';
+import { type RefRow, refMatches, useReferenceList } from '../lib/queries.ts';
 
 const ADD = '__add__:';
 
@@ -61,7 +61,21 @@ export function ReferenceSelect({
     data.unshift({ value, label });
   }
   const typed = search.trim();
-  const exists = rows.some((r) => r.name.toLowerCase() === typed.toLowerCase());
+  // A typed reporting mark ("NATX") counts as existing too, so it isn't offered as a new entry.
+  const exists = rows.some(
+    (r) =>
+      r.name.toLowerCase() === typed.toLowerCase() ||
+      (typeof r.reportingMark === 'string' && r.reportingMark.toLowerCase() === typed.toLowerCase()),
+  );
+  // Search by other names and reporting marks as well as the shown name.
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const filter: OptionsFilter = ({ options, search: text }) =>
+    options.filter((o) => {
+      if (!('value' in o)) return true;
+      if (o.value.startsWith(ADD)) return true;
+      const row = byId.get(o.value);
+      return row ? refMatches(row, text) : o.label.toLowerCase().includes(text.trim().toLowerCase());
+    });
   if (canCreate && typed && !exists) data.push({ value: `${ADD}${typed}`, label: `Add "${typed}"` });
 
   const create = async (name: string, extra: Record<string, unknown> = {}) => {
@@ -84,6 +98,7 @@ export function ReferenceSelect({
         searchable
         clearable
         data={data}
+        filter={filter}
         value={value ?? null}
         searchValue={search}
         onSearchChange={setSearch}
