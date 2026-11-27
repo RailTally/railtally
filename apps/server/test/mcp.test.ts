@@ -178,6 +178,34 @@ describe('MCP write tools (always drafts)', () => {
     expect(refused === null || refused.isError).toBe(true);
   });
 
+  it('suggests a new preorder date that the user accepts in the app, never through a token', async () => {
+    const t = await world();
+    const { call } = await connect(t, tokenFor(t, 'write:draft'));
+    const pre = await call('get_preorders');
+    expect(pre.preorders[0]).toMatchObject({
+      itemId: t.pre.id,
+      expectedLabel: 'March 2027',
+      catalogNumber: '20 003 456',
+    });
+    const r = await call('suggest_preorder_date', {
+      itemId: t.pre.id,
+      expected: 'Q3 2027',
+      sourceUrl: 'https://example.com/schedule',
+    });
+    expect(r).toMatchObject({ suggested: 'Q3 2027' });
+    expect((await call('get_preorders')).preorders[0].suggestedDate).toMatchObject({ label: 'Q3 2027' });
+    const eta = await body(t.send('GET', `/items/${t.pre.id}/eta`));
+    expect(eta.suggestion).toMatchObject({ label: 'Q3 2027' });
+    // A token can't accept it; the signed-in person can.
+    const asToken = await t.app.request(
+      `/api/collections/${t.collectionId}/items/eta-suggestions/${eta.suggestion.id}/accept`,
+      { method: 'POST', headers: { authorization: `Bearer ${tokenFor(t, 'write')}` } },
+    );
+    expect(asToken.status).toBe(403);
+    await body(t.send('POST', `/items/eta-suggestions/${eta.suggestion.id}/accept`));
+    expect((await body(t.send('GET', `/items/${t.pre.id}`))).etaOn).toBe('2027-07-01');
+  });
+
   it('read-only tokens get no write tools', async () => {
     const t = await world();
     const { client } = await connect(t, tokenFor(t, 'read'));

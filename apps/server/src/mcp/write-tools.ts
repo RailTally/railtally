@@ -14,6 +14,7 @@ import {
   listItemSummaries,
   listOrderSummaries,
   minorDigits,
+  suggestEta,
   updateItem,
 } from '@railtally/core';
 import type { Db } from '@railtally/db';
@@ -28,6 +29,7 @@ export const MCP_WRITE_TOOL_NAMES = [
   'create_draft_items',
   'update_draft_item',
   'list_drafts',
+  'suggest_preorder_date',
 ] as const;
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] });
@@ -212,6 +214,41 @@ export function registerWriteTools(server: McpServer, db: Db, ctx: Context): voi
         });
       } catch (err) {
         return fail(err instanceof Error ? err.message : 'Could not change that draft.');
+      }
+    },
+  );
+
+  server.registerTool(
+    'suggest_preorder_date',
+    {
+      title: 'Suggest a new expected date for a preorder',
+      description:
+        'For "check the status of my preorders": list them with get_preorders, look up each one on the ' +
+        "maker's or shop's announcement or production schedule (you read the page; RailTally does not), and " +
+        'when the published date differs from the expected date, suggest the new one here with the page as ' +
+        'sourceUrl. The user accepts or dismisses it in RailTally; nothing changes until then. Rough dates are ' +
+        'fine: "Q3 2027", "September 2027", "2027". Do not guess: only suggest a date you found published.',
+      inputSchema: {
+        itemId: z.string().min(1).describe('From get_preorders'),
+        expected: z.string().min(4).max(40).describe('"Q3 2027", "September 2027", "2027-09", "2027" or "2027-09-15"'),
+        sourceUrl: z.string().url().optional().describe('Where you found the date'),
+        note: z.string().max(500).optional().describe('e.g. "Kato production schedule, updated Nov 2026"'),
+      },
+      annotations: WRITES,
+    },
+    ({ itemId, expected, sourceUrl, note }) => {
+      try {
+        const r = suggestEta(db, ctx, itemId, { expected, sourceUrl: sourceUrl ?? null, note: note ?? null });
+        return text(
+          r.unchanged
+            ? { unchanged: true, message: 'That is already the expected date; nothing to suggest.' }
+            : {
+                suggested: r.suggestion?.label,
+                status: 'waiting for the user to accept or dismiss it in RailTally',
+              },
+        );
+      } catch (err) {
+        return fail(err instanceof Error ? err.message : 'Could not record the suggestion.');
       }
     },
   );

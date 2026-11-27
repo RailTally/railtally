@@ -7,6 +7,8 @@ import { locations, manufacturers, orderLines, orders, products, roadNames, scal
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { primaryPhotos } from '../files/service.ts';
 import { listOrderSummaries } from '../orders/service.ts';
+import { type EtaTiming, etaTiming } from './eta.ts';
+import { type OpenEtaSuggestion, openEtaSuggestions } from './eta-suggestions.ts';
 import { slipCounts } from './preorders.ts';
 import { type ItemListOptions, type ItemRow, listItems } from './service.ts';
 
@@ -55,6 +57,10 @@ export interface ItemSummary {
   } | null;
   /** Attachment id of the primary photo, if any. */
   primaryPhotoId: string | null;
+  /** Preorders: upcoming, due (inside its expected period) or late (period over). */
+  etaTiming: EtaTiming | null;
+  /** Preorders: a new expected date Claude suggested, waiting for Accept or Dismiss. */
+  etaSuggestion: OpenEtaSuggestion | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -151,6 +157,11 @@ export function listItemSummaries(db: Db, collectionId: string, opts: ItemListOp
     rows.map((r) => r.id),
   );
 
+  const preorderIds = rows.filter((r) => r.status === 'preordered').map((r) => r.id);
+  const suggestions = openEtaSuggestions(db, collectionId, preorderIds);
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
   return rows.map((r) => {
     const p = r.productId ? prods.get(r.productId) : undefined;
     const road = r.currentRoadNameId ? roads.get(r.currentRoadNameId) : undefined;
@@ -197,6 +208,8 @@ export function listItemSummaries(db: Db, collectionId: string, opts: ItemListOp
           : null;
       })(),
       primaryPhotoId: photos.get(r.id) ?? null,
+      etaTiming: r.status === 'preordered' ? etaTiming(r.etaOn, r.etaPrecision, today) : null,
+      etaSuggestion: suggestions.get(r.id) ?? null,
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,
     };

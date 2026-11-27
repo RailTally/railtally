@@ -38,6 +38,8 @@ export interface DashboardPreorder {
   orderId: string | null;
   retailerName: string | null;
   orderBalanceDueMinor: number;
+  timing: 'upcoming' | 'due' | 'late' | null;
+  suggestion: { label: string; sourceUrl: string | null } | null;
 }
 
 export interface DashboardActivity {
@@ -51,7 +53,7 @@ export interface DashboardActivity {
 export interface Dashboard {
   currency: string;
   value: { rows: DashboardValueRow[]; total: Omit<DashboardValueRow, 'category'> };
-  preorders: { count: number; owedMinor: number; next: DashboardPreorder[] };
+  preorders: { count: number; owedMinor: number; late: number; due: number; next: DashboardPreorder[] };
   activity: DashboardActivity[];
   /** Waiting for approval: draft items (shows, Claude, imports) and draft orders (Claude). */
   drafts: { items: number; fromClaude: number; orders: number };
@@ -155,6 +157,8 @@ export function dashboard(
     preorders: {
       count: pre.length,
       owedMinor,
+      late: pre.filter((p) => p.etaTiming === 'late').length,
+      due: pre.filter((p) => p.etaTiming === 'due').length,
       next: pre.slice(0, opts.preorders ?? 8).map((p) => ({
         itemId: p.id,
         name: p.displayName ?? p.productName ?? 'Unnamed item',
@@ -166,6 +170,8 @@ export function dashboard(
         orderId: p.purchase?.orderId ?? null,
         retailerName: p.purchase?.retailerName ?? null,
         orderBalanceDueMinor: p.purchase?.orderBalanceDueMinor ?? 0,
+        timing: p.etaTiming,
+        suggestion: p.etaSuggestion ? { label: p.etaSuggestion.label, sourceUrl: p.etaSuggestion.sourceUrl } : null,
       })),
     },
     // Items since deleted (in the trash) are left out.

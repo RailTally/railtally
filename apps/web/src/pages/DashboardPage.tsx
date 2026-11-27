@@ -38,6 +38,8 @@ interface Dashboard {
   drafts: { items: number; fromClaude: number; orders: number };
   value: { rows: ValueRow[]; total: Omit<ValueRow, 'category'> };
   preorders: {
+    late: number;
+    due: number;
     count: number;
     owedMinor: number;
     next: {
@@ -51,6 +53,8 @@ interface Dashboard {
       orderId: string | null;
       retailerName: string | null;
       orderBalanceDueMinor: number;
+      timing: 'upcoming' | 'due' | 'late' | null;
+      suggestion: { label: string; sourceUrl: string | null } | null;
     }[];
   };
   activity: { itemId: string; name: string; occurredAt: number; fromStatus: Status | null; toStatus: Status | null }[];
@@ -199,7 +203,16 @@ export function DashboardPage() {
       <SimpleGrid cols={{ base: 1, md: 2 }}>
         <Paper withBorder p="md" radius="md">
           <Group justify="space-between" mb="xs">
-            <Title order={5}>Coming up</Title>
+            <div>
+              <Title order={5}>Coming up</Title>
+              {(preorders.late > 0 || preorders.due > 0) && (
+                <Text size="xs" c={preorders.late > 0 ? 'red.7' : 'orange.7'} fw={600}>
+                  {[preorders.late > 0 && `${preorders.late} past due`, preorders.due > 0 && `${preorders.due} due now`]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+              )}
+            </div>
             <Anchor component={Link} to={`/c/${collectionId}/items?view=preordered`} size="sm">
               All preorders
             </Anchor>
@@ -223,7 +236,19 @@ export function DashboardPage() {
                     </Text>
                   </div>
                   <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                    <Text size="sm">{p.etaOn ? fuzzyDateLabel(p.etaOn, p.etaPrecision ?? 'month') : 'No date'}</Text>
+                    <Text
+                      size="sm"
+                      c={p.timing === 'late' ? 'red.7' : p.timing === 'due' ? 'orange.7' : undefined}
+                      fw={p.timing === 'late' || p.timing === 'due' ? 600 : undefined}
+                    >
+                      {p.etaOn ? fuzzyDateLabel(p.etaOn, p.etaPrecision ?? 'month') : 'No date'}
+                      {p.timing === 'late' ? ' · late' : p.timing === 'due' ? ' · due' : ''}
+                    </Text>
+                    {p.suggestion && (
+                      <Badge size="xs" variant="light" color="grape">
+                        Claude: {p.suggestion.label}
+                      </Badge>
+                    )}
                     {p.slipCount > 0 && (
                       <Badge size="xs" variant="light" color="brass">
                         pushed back {p.slipCount}×

@@ -114,7 +114,7 @@ RailTally includes an MCP server, so an assistant such as Claude can answer ques
 | `search_items`         | Search by name, maker, road name, reporting mark, road number or catalog number; compact rows                               |
 | `check_owned`          | "Do I own this?" from catalog number and/or road number (optionally maker, road): owned / preordered / wishlist / not_found |
 | `get_collection_stats` | Value and what you paid by category, owed on preorders, counts by status and category, recent activity                      |
-| `get_preorders`        | Preorders soonest first: expected date and precision, slips, retailer, balance due, total owed                              |
+| `get_preorders`        | Preorders soonest first: expected date, late / due now, slips, retailer, balance due, any suggested date, total owed        |
 | `list_reference`       | Any reference list (road names with reporting mark and kind, manufacturers, scales, car types...)                           |
 | `get_report`           | `duplicates`, `weights` (NMRA RP-20.1) or `wheelsets`                                                                       |
 
@@ -122,12 +122,13 @@ Numbers in `check_owned` must match apart from spaces and punctuation; leading z
 
 Draft tools (tokens with Drafts only or Full write; over HTTP only, `--stdio` stays read-only). Everything they make is a draft, even with Full write:
 
-| Tool                 | Does                                                                                                                                                   |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `create_draft_order` | From a receipt or order email: a draft order (retailer, order #, date, lines with quantity and price, shipping, tax, total) with a draft item per unit |
-| `create_draft_items` | Draft items, each marked as meant to be owned, preordered or wishlist (with price paid or max price)                                                   |
-| `update_draft_item`  | Fixes a draft (name, road number, notes, date bought); refuses approved items                                                                          |
-| `list_drafts`        | Draft items and draft orders waiting for approval                                                                                                      |
+| Tool                    | Does                                                                                                                                                      |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `create_draft_order`    | From a receipt or order email: a draft order (retailer, order #, date, lines with quantity and price, shipping, tax, total) with a draft item per unit    |
+| `create_draft_items`    | Draft items, each marked as meant to be owned, preordered or wishlist (with price paid or max price)                                                      |
+| `update_draft_item`     | Fixes a draft (name, road number, notes, date bought); refuses approved items                                                                             |
+| `list_drafts`           | Draft items and draft orders waiting for approval                                                                                                         |
+| `suggest_preorder_date` | For "check my preorders": a new expected date Claude found published (e.g. "Q3 2027", with the page as source); you Accept or Dismiss it on the item page |
 
 Makers and road names are matched to your lists; anything not matched is reported and kept in the notes. Home shows **Drafts to review**. A draft order owes nothing and is left out of totals until you open it, attach the receipt (MCP can't pass the original file), and choose **Approve: it has arrived** (items owned) or **Approve: still on order** (items preordered), or **Discard draft**. Approving and discarding draft orders works only from a browser login, never with a token.
 

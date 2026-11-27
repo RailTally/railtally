@@ -37,15 +37,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { todayLocal } from '../lib/dates.ts';
 import { categoryOptions } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
-import {
-  addToOutbox,
-  clearSynced,
-  listOutbox,
-  type OutboxEntry,
-  type QuickAddData,
-  type ShowItem,
-  syncOutbox,
-} from '../lib/offline.ts';
+import { addToOutbox, clearSynced, listOutbox, type OutboxEntry, type ShowItem, syncOutbox } from '../lib/offline.ts';
 import type { Category } from '../lib/queries.ts';
 import { scanShow } from '../lib/show-search.ts';
 import { uuidv7 } from '../lib/uuid.ts';

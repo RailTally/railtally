@@ -321,6 +321,34 @@ export const trackMovements = sqliteTable(
 );
 
 /**
+ * A new expected date suggested for a preorder (decided 2026-11-27): Claude checks a maker's
+ * schedule through MCP and suggests; the user accepts (the item's date changes, recorded
+ * like any edit, so a later date counts as a push-back) or dismisses. One open suggestion
+ * per item; a newer one replaces it.
+ */
+export const etaSuggestions = sqliteTable(
+  'eta_suggestions',
+  {
+    id: id(),
+    collectionId: text()
+      .notNull()
+      .references(() => collections.id),
+    itemId: text()
+      .notNull()
+      .references((): AnySQLiteColumn => items.id),
+    etaOn: text().notNull(),
+    etaPrecision: text({ enum: DATE_PRECISIONS }).notNull(),
+    sourceUrl: text(),
+    note: text(),
+    createdAt: createdAt(),
+    createdBy: text().references(() => users.id),
+    resolvedAt: integer(),
+    resolution: text({ enum: ['accepted', 'dismissed'] }),
+  },
+  (t) => [...autoChecks('eta_suggestions', t), index('eta_suggestions_item_idx').on(t.itemId)],
+);
+
+/**
  * Track that came in one copy of a set (decided 2026-11-27). Per copy, so changing one copy
  * never changes another. `added_on` is when its pieces went to the Track page lot (null =
  * not yet: the set isn't owned).

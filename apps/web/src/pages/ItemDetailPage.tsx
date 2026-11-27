@@ -3,6 +3,7 @@
 // one history list of status changes, delivery-date slips and modifications.
 
 import {
+  Alert,
   Anchor,
   Badge,
   Button,
@@ -48,6 +49,7 @@ import { ApiError, api, inCollection } from '../lib/api.ts';
 import { useCollections } from '../lib/auth.ts';
 import { todayLocal } from '../lib/dates.ts';
 import {
+  fuzzyDateLabel,
   type ItemCost,
   type ItemEvent,
   type ItemPurchase,
@@ -96,18 +98,8 @@ function useNames(collectionId: string, kind: string) {
   return (id: string | null | undefined) => (id ? (list.data?.find((r) => r.id === id)?.name ?? '…') : null);
 }
 
-const dateText = (on: string | null, precision: string | null) => {
-  if (!on) return null;
-  if (precision === 'year') return on.slice(0, 4);
-  if (precision === 'month' || precision === 'quarter') {
-    return new Date(`${on}T00:00:00Z`).toLocaleDateString(undefined, {
-      year: 'numeric',
-      month: 'long',
-      timeZone: 'UTC',
-    });
-  }
-  return new Date(`${on}T00:00:00Z`).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
-};
+// Quarters read "Q3 2026" (they once showed as their first month).
+const dateText = fuzzyDateLabel;
 
 export function ItemDetailPage() {
   const { collectionId = '', itemId = '' } = useParams();
@@ -160,6 +152,14 @@ export function ItemDetailPage() {
       (await api<{ sale: ItemSale | null }>(inCollection(collectionId, `/items/${itemId}/sale`))).sale,
   });
   const purchaseOrder = useOrder(collectionId, purchase.data?.orderId);
+  const eta = useQuery({
+    queryKey: [collectionId, 'item', itemId, 'eta'],
+    queryFn: () =>
+      api<{ timing: 'upcoming' | 'due' | 'late' | null; suggestion: EtaSuggestion | null }>(
+        inCollection(collectionId, `/items/${itemId}/eta`),
+      ),
+    enabled: item.data?.status === 'preordered',
+  });
   const parentSet = useQuery({
     queryKey: [collectionId, 'item', item.data?.partOfItemId],
     queryFn: () => api<ItemView>(inCollection(collectionId, `/items/${item.data?.partOfItemId}`)),
@@ -315,6 +315,15 @@ export function ItemDetailPage() {
         </SimpleGrid>
       )}
 
+      {i.status === 'preordered' && eta.data?.suggestion && (
+        <EtaSuggestionBar
+          collectionId={collectionId}
+          suggestion={eta.data.suggestion}
+          current={dateText(i.etaOn, i.etaPrecision)}
+          canEdit={role !== 'viewer' && !i.deletedAt}
+        />
+      )}
+
       {isSet && (
         <SetContents
           collectionId={collectionId}
@@ -348,7 +357,13 @@ export function ItemDetailPage() {
           />
           {i.status === 'preordered' && (
             <Fact
-              label="Expected"
+              label={
+                eta.data?.timing === 'late'
+                  ? 'Expected (past due)'
+                  : eta.data?.timing === 'due'
+                    ? 'Expected (due now)'
+                    : 'Expected'
+              }
               value={[
                 dateText(i.etaOn, i.etaPrecision) ?? 'Not known',
                 i.slipCount > 0 && `pushed back ${i.slipCount} ${i.slipCount === 1 ? 'time' : 'times'}`,
@@ -957,5 +972,61 @@ function PurchaseFacts({ purchase: pu }: { purchase: ItemPurchase }) {
         </Text>
       )}
     </>
+  );
+}
+
+interface EtaSuggestion {
+  id: string;
+  label: string;
+  sourceUrl: string | null;
+  note: string | null;
+}
+
+/** Claude found a different expected date (decided 2026-11-27): accept or dismiss it. */
+function EtaSuggestionBar({
+  collectionId,
+  suggestion,
+  current,
+  canEdit,
+}: {
+  collectionId: string;
+  suggestion: EtaSuggestion;
+  current: string | null;
+  canEdit: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState<string | null>(null);
+  const act = async (what: 'accept' | 'dismiss') => {
+    setBusy(what);
+    try {
+      await api(inCollection(collectionId, `/items/eta-suggestions/${suggestion.id}/${what}`), { method: 'POST' });
+      await queryClient.invalidateQueries({ queryKey: [collectionId] });
+    } catch (err) {
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not do that.' });
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <Alert color="grape" variant="light" title={`Claude suggests a new expected date: ${suggestion.label}`}>
+      <Text size="sm">
+        Currently {current ?? 'not known'}.{suggestion.note ? ` ${suggestion.note}.` : ''}{' '}
+        {suggestion.sourceUrl && (
+          <Anchor href={suggestion.sourceUrl} target="_blank" rel="noreferrer" size="sm">
+            Where it was found
+          </Anchor>
+        )}
+      </Text>
+      {canEdit && (
+        <Group gap="xs" mt="xs">
+          <Button size="xs" color="grape" loading={busy === 'accept'} onClick={() => act('accept')}>
+            Accept {suggestion.label}
+          </Button>
+          <Button size="xs" variant="subtle" color="gray" loading={busy === 'dismiss'} onClick={() => act('dismiss')}>
+            Dismiss
+          </Button>
+        </Group>
+      )}
+    </Alert>
   );
 }

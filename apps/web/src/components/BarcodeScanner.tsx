@@ -134,7 +134,6 @@ export function BarcodeScanner({
           </Alert>
         ) : (
           <>
-            {/* biome-ignore lint/a11y/useMediaCaption: a live camera preview has no audio or captions */}
             <video
               ref={video}
               playsInline

@@ -32,6 +32,7 @@
 //   DELETE /api/collections/:collectionId/modifications/:id  (undoes its changes)
 
 import {
+  acceptEtaSuggestion,
   addModification,
   addToSet,
   addValuation,
@@ -42,6 +43,7 @@ import {
   createSet,
   deleteItem,
   deleteValuation,
+  dismissEtaSuggestion,
   getItem,
   getItemPurchase,
   getItemSale,
@@ -129,6 +131,27 @@ export function itemRoutes(getDb: () => Db | null) {
   routes.post(`${BASE}/:id/confirm-box-barcode`, write, (c) =>
     c.json(confirmBoxBarcode(c.get('db'), ctx(c), c.req.param('id'))),
   );
+  // Claude's suggested preorder dates: accepting or dismissing is for a person in the app.
+  const person = (c: Context<CollectionEnv>) =>
+    c.get('apiToken') ? c.json({ error: 'forbidden', message: 'Handle suggestions in the RailTally app.' }, 403) : null;
+  routes.get(`${BASE}/:id/eta`, read, (c) => {
+    const id = c.req.param('id');
+    const row = listItemSummaries(c.get('db'), c.get('collection').id, { status: ['preordered'], limit: 1000 }).find(
+      (s) => s.id === id,
+    );
+    return c.json({ timing: row?.etaTiming ?? null, suggestion: row?.etaSuggestion ?? null });
+  });
+  routes.post(
+    `${BASE}/eta-suggestions/:sid/accept`,
+    write,
+    (c) => person(c) ?? c.json(acceptEtaSuggestion(c.get('db'), ctx(c), c.req.param('sid'))),
+  );
+  routes.post(`${BASE}/eta-suggestions/:sid/dismiss`, write, (c) => {
+    const no = person(c);
+    if (no) return no;
+    dismissEtaSuggestion(c.get('db'), ctx(c), c.req.param('sid'));
+    return c.body(null, 204);
+  });
   routes.post(`${BASE}/sets`, write, async (c) => c.json(createSet(c.get('db'), ctx(c), await body(c), opts(c)), 201));
   routes.post(`${BASE}/:id/set/add`, write, async (c) =>
     c.json(addToSet(c.get('db'), ctx(c), c.req.param('id'), await body(c), opts(c))),

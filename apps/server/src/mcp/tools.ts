@@ -8,6 +8,7 @@ import {
   type Context,
   dashboard,
   duplicateRoadNumbers,
+  etaLabel,
   type ItemSummary,
   isReferenceKind,
   itemCounts,
@@ -206,8 +207,10 @@ export function createMcpServer({ db, collectionId, version, writer }: McpScope)
     {
       title: 'Preorders',
       description:
-        'Preordered items, soonest expected first (undated last): expected date and its precision, how often ' +
-        'the date slipped, retailer, the balance due on the order, and the total still owed.',
+        'Preordered items, soonest expected first (undated last): item id, name, maker, catalog number, road, ' +
+        'expected date (as stored and as people say it, e.g. "Q2 2027"), whether it is due now or late (its ' +
+        'whole expected period is over), how often the date slipped, any suggested new date waiting for the ' +
+        'user, retailer, balance due on the order, and the total still owed.',
       inputSchema: {
         limit: z.number().int().min(1).max(500).optional().describe('Default 100'),
       },
@@ -215,21 +218,36 @@ export function createMcpServer({ db, collectionId, version, writer }: McpScope)
     },
     ({ limit }) => {
       const d = dashboard(db, collectionId, { preorders: limit ?? 100, activity: 0 });
+      const details = new Map(
+        listItemSummaries(db, collectionId, { status: ['preordered'], limit: 1000 }).map((s) => [s.id, s]),
+      );
       return text({
         count: d.preorders.count,
+        late: d.preorders.late,
+        dueNow: d.preorders.due,
         totalOwed: { minor: d.preorders.owedMinor, formatted: formatMoney(d.preorders.owedMinor, d.currency) },
         currency: d.currency,
-        preorders: d.preorders.next.map((p) => ({
-          name: p.name,
-          road: [p.roadName, p.roadNumber].filter(Boolean).join(' ') || null,
-          expected: p.etaOn,
-          expectedPrecision: p.etaPrecision,
-          slipCount: p.slipCount,
-          retailer: p.retailerName,
-          orderBalanceDue: p.orderId
-            ? { minor: p.orderBalanceDueMinor, formatted: formatMoney(p.orderBalanceDueMinor, d.currency) }
-            : null,
-        })),
+        preorders: d.preorders.next.map((p) => {
+          const s = details.get(p.itemId);
+          return {
+            itemId: p.itemId,
+            name: p.name,
+            maker: s?.manufacturerName ?? null,
+            catalogNumber: s?.catalogNumber ?? null,
+            scale: s?.scaleName ?? null,
+            road: [p.roadName, p.roadNumber].filter(Boolean).join(' ') || null,
+            expected: p.etaOn,
+            expectedPrecision: p.etaPrecision,
+            expectedLabel: p.etaOn ? etaLabel(p.etaOn, p.etaPrecision) : null,
+            timing: p.timing,
+            slipCount: p.slipCount,
+            suggestedDate: p.suggestion,
+            retailer: p.retailerName,
+            orderBalanceDue: p.orderId
+              ? { minor: p.orderBalanceDueMinor, formatted: formatMoney(p.orderBalanceDueMinor, d.currency) }
+              : null,
+          };
+        }),
       });
     },
   );

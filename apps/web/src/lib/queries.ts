@@ -45,6 +45,10 @@ export interface ItemSummary {
     orderBalanceDueMinor: number;
   } | null;
   primaryPhotoId: string | null;
+  /** Preorders: upcoming, due (inside its expected period) or late (period over). */
+  etaTiming: 'upcoming' | 'due' | 'late' | null;
+  /** A new expected date Claude suggested, waiting for Accept or Dismiss. */
+  etaSuggestion: { id: string; label: string; sourceUrl: string | null; note: string | null } | null;
   createdAt: number;
   updatedAt: number;
 }

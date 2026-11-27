@@ -513,12 +513,31 @@ function cell(key: string, i: ItemSummary, firstOfOrder: boolean) {
         </Badge>
       );
     case 'eta':
+      // Late (whole expected period over) in red, due now in orange (decided 2026-11-27).
       return (
-        fuzzyDateLabel(i.etaOn, i.etaPrecision) ?? (
-          <Text span c="dimmed" size="sm">
-            Not known
-          </Text>
-        )
+        <>
+          {i.etaOn ? (
+            <Text
+              span
+              size="sm"
+              c={i.etaTiming === 'late' ? 'red.7' : i.etaTiming === 'due' ? 'orange.7' : undefined}
+              fw={i.etaTiming === 'late' || i.etaTiming === 'due' ? 600 : undefined}
+              title={i.etaTiming === 'late' ? 'Past due: check on it' : i.etaTiming === 'due' ? 'Due now' : undefined}
+            >
+              {fuzzyDateLabel(i.etaOn, i.etaPrecision)}
+              {i.etaTiming === 'late' ? ' · late' : ''}
+            </Text>
+          ) : (
+            <Text span c="dimmed" size="sm">
+              Not known
+            </Text>
+          )}
+          {i.etaSuggestion && (
+            <Badge size="xs" variant="light" color="grape" ml={6} title="Claude suggests a new date: open the item">
+              Claude: {i.etaSuggestion.label}
+            </Badge>
+          )}
+        </>
       );
     case 'slips':
       return i.slipCount > 0 ? (
