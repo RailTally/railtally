@@ -4,7 +4,7 @@ import { Hono } from 'hono';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_AUTH } from '../src/app.ts';
 import { createSession } from '../src/auth/accounts.ts';
-import { scopesForLevel } from '../src/auth/api-tokens.ts';
+import { activeTokenCount, createApiToken, scopesForLevel } from '../src/auth/api-tokens.ts';
 import { type AuthEnv, createAuth } from '../src/auth/routes.ts';
 import { silentLogger } from '../src/logger.ts';
 import { body, cookieHeader, cookiesFrom, json, migratedDb, runCleanups, SETUP_TOKEN, testApp } from './helpers.ts';
@@ -274,5 +274,22 @@ describe('what a token may reach', () => {
     expect((await call('/api/drafts', draft)).status).toBe(200);
     // A browser login isn't limited by token scopes.
     expect((await app.request('/api/things', { method: 'POST', headers: { cookie } })).status).toBe(200);
+  });
+});
+
+describe('active token count', () => {
+  it('leaves out revoked and expired tokens', () => {
+    const db = migratedDb();
+    const user = db.insert(schema.users).values({ displayName: 'Ann' }).returning().get();
+    const col = db.insert(schema.collections).values({ name: 'Home', baseCurrency: 'USD' }).returning().get();
+    const make = () =>
+      createApiToken(db, { userId: user.id, collectionId: col.id, name: 't', level: 'read', expiresInDays: 30 });
+    make();
+    const old = make();
+    db.update(schema.apiTokens)
+      .set({ expiresAt: Date.now() - 1000 })
+      .where(eq(schema.apiTokens.id, old.summary.id))
+      .run();
+    expect(activeTokenCount(db, user.id)).toBe(1);
   });
 });

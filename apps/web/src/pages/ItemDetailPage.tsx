@@ -11,7 +11,6 @@ import {
   Loader,
   Menu,
   Modal,
-  Paper,
   Select,
   SimpleGrid,
   Stack,
@@ -33,7 +32,7 @@ import {
   IconTrash,
 } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Attachments } from '../components/Attachments.tsx';
 import { Card, Fact } from '../components/Facts.tsx';
@@ -45,6 +44,7 @@ import { SetContents } from '../components/SetContents.tsx';
 import { ValueCard } from '../components/ValueCard.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { useCollections } from '../lib/auth.ts';
+import { todayLocal } from '../lib/dates.ts';
 import {
   type ItemCost,
   type ItemEvent,
@@ -558,8 +558,10 @@ export function ItemDetailPage() {
         <Modal opened onClose={() => setDialog(null)} title="Move to trash?">
           <Stack>
             <Text size="sm">
-              {i.role === 'pack' ? 'The pack and the items in it go to the trash. ' : ''}You can restore it from the
-              trash later.
+              {i.role === 'pack'
+                ? 'The set and the items in it go to the trash, and its loose track pieces come off the Track page. '
+                : ''}
+              You can restore it from the trash later.
             </Text>
             <Group justify="flex-end">
               <Button variant="default" onClick={() => setDialog(null)}>
@@ -688,7 +690,7 @@ function StatusDialog({
 }) {
   const choices = NEXT_STATUSES[item.status];
   const [to, setTo] = useState<Status | null>(choices[0] ?? null);
-  const [effectiveOn, setEffectiveOn] = useState(new Date().toISOString().slice(0, 10));
+  const [effectiveOn, setEffectiveOn] = useState(todayLocal());
   const [reason, setReason] = useState('');
   const [cascade, setCascade] = useState(true);
   const [busy, setBusy] = useState(false);

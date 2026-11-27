@@ -4,28 +4,32 @@
 //  - Its contents are remembered on the set's product, so adding the same set again fills
 //    them in. New rows become child products ("Coach 2123 from set 10-030") with the set's
 //    manufacturer and scale.
-//  - Track in a set is not a pack child: its pieces go to the Track page lots (one per
-//    track product, created if needed) the first time the set becomes owned, as a
-//    `purchase` movement into loose. Track carries no share of the set's cost.
+//  - Track in a set is not a pack child. Each copy keeps its own track lines
+//    (set_track_lines), so changing one copy never changes another. A line's pieces go to
+//    the Track page lot (one per track product, created if needed) when the set is owned,
+//    as a `purchase` movement into loose, and come back out (loose pieces only) when the
+//    set or the line is removed. Track carries no share of the set's cost.
 //  - The set has no category of its own: it takes its main piece's (a locomotive if there
 //    is one). Packs are never counted or valued, so this only decides where it is listed.
 
 import type { Db } from '@railtally/db';
-import { itemEvents } from '@railtally/db/schema';
+import { newId, setTrackLines } from '@railtally/db/schema';
 import { CATEGORIES, type Category } from '@railtally/shared';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull } from 'drizzle-orm';
 import { z } from 'zod';
+import { writeAudit } from '../audit.ts';
 import { type Context, id } from '../common.ts';
 import { CoreError } from '../errors.ts';
-import { normalizeCode } from '../normalize.ts';
+import { normalizeCatalogNumber } from '../normalize.ts';
 import {
   createProduct,
   findPossibleDuplicates,
   getProduct,
+  listProducts,
   type ProductView,
   setProductContents,
 } from '../products/service.ts';
-import { addPiecesToLot } from '../track/service.ts';
+import { addPiecesToLot, removeLoosePieces } from '../track/service.ts';
 import { parseInput, reportingMark, requiredText, text } from '../validation.ts';
 import { createPack, getPack, type PackView } from './packs.ts';
 import { CreateItem } from './schemas.ts';
@@ -108,9 +112,9 @@ export interface SetView extends PackView {
     roadNumber: string | null;
     costWeight: number;
   }[];
-  /** Track in the set, by product, in pieces. */
-  track: { productId: string; name: string; pieces: number }[];
-  /** True once the set's track has gone to the Track page. */
+  /** Track in this copy of the set, in pieces; `addedOn` = when it went to the Track page. */
+  track: { lineId: string; productId: string; name: string; pieces: number; addedOn: string | null }[];
+  /** True once any of the set's track has gone to the Track page. */
   trackAdded: boolean;
 }
 
@@ -203,7 +207,10 @@ export function createSet(db: Db, ctx: Context, input: unknown, opts: ItemWriteO
       },
       opts,
     );
-    if (pack.status === 'owned') addSetTrack(t, ctx, pack.id, pack.acquiredOn ?? today());
+    const addedOn = pack.status === 'owned' ? (pack.acquiredOn ?? today()) : null;
+    for (const c of contents.filter((x) => x.category === 'track')) {
+      addTrackLine(t, ctx, pack.id, c.productId, c.quantity, addedOn);
+    }
     return pack.id;
   });
   return getSet(db, ctx.collectionId, packId);
@@ -217,10 +224,8 @@ function childProduct(
 ): string {
   // Track you already have keeps its own product, so its pieces join the same lot.
   if (r.category === 'track') {
-    const same = findPossibleDuplicates(db, ctx.collectionId, set.manufacturerId, normalizeCode(r.catalogNumber));
-    for (const productId of same) {
-      if (getProduct(db, ctx.collectionId, productId).category === 'track') return productId;
-    }
+    const existing = existingTrackProduct(db, ctx.collectionId, set.manufacturerId, r.catalogNumber ?? null);
+    if (existing) return existing;
   }
   return createProduct(db, ctx, {
     category: r.category,
@@ -235,36 +240,120 @@ function childProduct(
   }).product.id;
 }
 
+/** Today's date where the server runs. */
 function today(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function trackOf(db: Db, collectionId: string, productId: string | null) {
-  if (!productId) return [];
-  return getProduct(db, collectionId, productId)
-    .contents.map((c) => ({ c, p: getProduct(db, collectionId, c.childProductId) }))
-    .filter(({ p }) => p.category === 'track')
-    .map(({ c, p }) => ({ productId: p.id, name: p.name, pieces: c.quantity }));
-}
-
-/** Has this set ever been owned? (Its track went to the Track page then.) */
-export function setWasOwned(db: Db, packId: string): boolean {
-  return !!db
-    .select({ id: itemEvents.id })
-    .from(itemEvents)
-    .where(and(eq(itemEvents.itemId, packId), eq(itemEvents.kind, 'status'), eq(itemEvents.toStatus, 'owned')))
-    .get();
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 /**
- * Adds the set's track pieces to the Track page lots. Called when a set is created owned,
- * and when it first becomes owned (changeItemStatus checks setWasOwned before the change).
+ * A track product you already have with this catalog number: the set's manufacturer's
+ * first, else any manufacturer's (a set entered without a manufacturer).
  */
-export function addSetTrack(db: Db, ctx: Context, packId: string, occurredOn: string): void {
-  const pack = getItem(db, ctx.collectionId, packId);
-  const name = pack.name ?? (pack.productId ? getProduct(db, ctx.collectionId, pack.productId).name : 'a set');
-  for (const t of trackOf(db, ctx.collectionId, pack.productId)) {
-    addPiecesToLot(db, ctx, t.productId, { pieces: t.pieces, occurredOn, note: `From set: ${name}` });
+function existingTrackProduct(
+  db: Db,
+  collectionId: string,
+  manufacturerId: string | null,
+  catalogNumber: string | null,
+): string | null {
+  const norm = normalizeCatalogNumber(catalogNumber);
+  if (!norm) return null;
+  if (manufacturerId) {
+    for (const productId of findPossibleDuplicates(db, collectionId, manufacturerId, norm)) {
+      if (getProduct(db, collectionId, productId).category === 'track') return productId;
+    }
+  }
+  const any = listProducts(db, collectionId, { category: 'track', catalogNumber: norm, limit: 1 });
+  return any[0]?.id ?? null;
+}
+
+function setName(db: Db, collectionId: string, packId: string): string {
+  const pack = getItem(db, collectionId, packId);
+  return pack.name ?? (pack.productId ? getProduct(db, collectionId, pack.productId).name : 'a set');
+}
+
+type TrackLine = typeof setTrackLines.$inferSelect;
+
+function trackLines(db: Db, packId: string): TrackLine[] {
+  return db
+    .select()
+    .from(setTrackLines)
+    .where(eq(setTrackLines.packItemId, packId))
+    .orderBy(asc(setTrackLines.createdAt), asc(setTrackLines.id))
+    .all();
+}
+
+/** Records track in this copy; with `addedOn`, its pieces go to the Track page now. */
+function addTrackLine(
+  db: Db,
+  ctx: Context,
+  packId: string,
+  productId: string,
+  pieces: number,
+  addedOn: string | null,
+): void {
+  const row = db
+    .insert(setTrackLines)
+    .values({ id: newId(), collectionId: ctx.collectionId, packItemId: packId, productId, pieces, addedOn })
+    .returning()
+    .get();
+  writeAudit(db, {
+    collectionId: ctx.collectionId,
+    actor: ctx.actor,
+    action: 'create',
+    targetType: 'set_track_lines',
+    targetId: row.id,
+    changes: { pack: [null, packId], product: [null, productId], pieces: [null, pieces] },
+  });
+  if (addedOn) {
+    addPiecesToLot(db, ctx, productId, {
+      pieces,
+      occurredOn: addedOn,
+      note: `From set: ${setName(db, ctx.collectionId, packId)}`,
+    });
+  }
+}
+
+function markLine(db: Db, ctx: Context, line: TrackLine, addedOn: string | null): void {
+  db.update(setTrackLines).set({ addedOn }).where(eq(setTrackLines.id, line.id)).run();
+  writeAudit(db, {
+    collectionId: ctx.collectionId,
+    actor: ctx.actor,
+    action: 'update',
+    targetType: 'set_track_lines',
+    targetId: line.id,
+    changes: { addedOn: [line.addedOn, addedOn] },
+  });
+}
+
+/**
+ * Sends the set's track that hasn't gone yet to the Track page. Called when a set becomes
+ * owned (changeItemStatus) and when an owned set comes back from the trash.
+ */
+export function sendSetTrack(db: Db, ctx: Context, packId: string, occurredOn: string): void {
+  const pending = db
+    .select()
+    .from(setTrackLines)
+    .where(and(eq(setTrackLines.packItemId, packId), isNull(setTrackLines.addedOn)))
+    .all();
+  if (pending.length === 0) return;
+  const note = `From set: ${setName(db, ctx.collectionId, packId)}`;
+  for (const line of pending) {
+    addPiecesToLot(db, ctx, line.productId, { pieces: line.pieces, occurredOn, note });
+    markLine(db, ctx, line, occurredOn);
+  }
+}
+
+/** Takes the set's counted track back off the Track page (loose pieces only). */
+export function takeBackSetTrack(db: Db, ctx: Context, packId: string, occurredOn: string, why: string): void {
+  const added = db
+    .select()
+    .from(setTrackLines)
+    .where(and(eq(setTrackLines.packItemId, packId), isNotNull(setTrackLines.addedOn)))
+    .all();
+  for (const line of added) {
+    removeLoosePieces(db, ctx, line.productId, { pieces: line.pieces, occurredOn, note: why });
+    markLine(db, ctx, line, null);
   }
 }
 
@@ -276,6 +365,13 @@ export function getSet(db: Db, collectionId: string, packId: string): SetView {
     if (!names.has(productId)) names.set(productId, getProduct(db, collectionId, productId).name);
     return names.get(productId) ?? null;
   };
+  const track = trackLines(db, packId).map((l) => ({
+    lineId: l.id,
+    productId: l.productId,
+    name: nameOf(l.productId) ?? 'Track',
+    pieces: l.pieces,
+    addedOn: l.addedOn,
+  }));
   return {
     ...view,
     pieces: view.children.map((c) => ({
@@ -287,8 +383,8 @@ export function getSet(db: Db, collectionId: string, packId: string): SetView {
       roadNumber: c.currentRoadNumber,
       costWeight: c.costWeight,
     })),
-    track: trackOf(db, collectionId, view.pack.productId),
-    trackAdded: view.pack.status === 'owned' || setWasOwned(db, packId),
+    track,
+    trackAdded: track.some((t) => t.addedOn !== null),
   };
 }
 
@@ -304,11 +400,11 @@ const RemoveFromSet = z
   .strictObject({
     /** An item in the set: it goes to the trash. */
     itemId: id.optional(),
-    /** Track in the set: only the saved contents change (fix counts on the Track page). */
-    trackProductId: id.optional(),
+    /** Track in this copy: its loose pieces come back off the Track page. */
+    trackLineId: id.optional(),
     updateSaved: z.boolean().default(true),
   })
-  .refine((r) => (r.itemId === undefined) !== (r.trackProductId === undefined), {
+  .refine((r) => (r.itemId === undefined) !== (r.trackLineId === undefined), {
     message: 'pick an item or a track piece',
     path: ['itemId'],
   });
@@ -340,15 +436,13 @@ export function addToSet(db: Db, ctx: Context, packId: string, input: unknown, o
     const setProduct = pack.productId ? getProduct(t, ctx.collectionId, pack.productId) : null;
     const owner = setProduct ?? { name: pack.name ?? 'set', manufacturerId: null, scaleId: null };
     const saved = new Map<string, number>();
-    const occurredOn = today();
+    const addedOn = pack.status === 'owned' ? today() : null;
     for (const r of data.contents) {
       const category = r.category ?? getProduct(t, ctx.collectionId, r.productId as string).category;
       const productId = r.productId ?? childProduct(t, ctx, owner, { ...r, category });
       saved.set(productId, (saved.get(productId) ?? 0) + r.quantity);
       if (category === 'track') {
-        if (setWasOwned(t, packId)) {
-          addPiecesToLot(t, ctx, productId, { pieces: r.quantity, occurredOn, note: `From set: ${owner.name}` });
-        }
+        addTrackLine(t, ctx, pack.id, productId, r.quantity, addedOn);
         continue;
       }
       for (let n = 0; n < r.quantity; n++) {
@@ -408,13 +502,28 @@ export function removeFromSet(
       productId = piece.productId;
       if (data.updateSaved && setProduct && productId) adjustSaved(t, ctx, setProduct, new Map([[productId, -1]]));
     } else {
-      const track = set.track.find((x) => x.productId === data.trackProductId);
-      if (!track || !setProduct) {
+      const line = trackLines(t, packId).find((x) => x.id === data.trackLineId);
+      if (!line) {
         throw new CoreError('validation_failed', 'That track is not in this set.', {
-          fields: { trackProductId: [data.trackProductId as string] },
+          fields: { trackLineId: [data.trackLineId as string] },
         });
       }
-      adjustSaved(t, ctx, setProduct, new Map([[track.productId, -track.pieces]]));
+      if (line.addedOn) {
+        removeLoosePieces(t, ctx, line.productId, {
+          pieces: line.pieces,
+          occurredOn: today(),
+          note: `Taken out of set: ${setName(t, ctx.collectionId, packId)}`,
+        });
+      }
+      t.delete(setTrackLines).where(eq(setTrackLines.id, line.id)).run();
+      writeAudit(t, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'delete',
+        targetType: 'set_track_lines',
+        targetId: line.id,
+      });
+      if (data.updateSaved && setProduct) adjustSaved(t, ctx, setProduct, new Map([[line.productId, -line.pieces]]));
     }
   });
   return getSet(db, ctx.collectionId, packId);

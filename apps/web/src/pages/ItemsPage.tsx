@@ -436,7 +436,13 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
 
       <Group justify="space-between">
         <Text size="sm" c="dimmed">
-          {items.data ? `${rows.length} item${rows.length === 1 ? '' : 's'}` : 'Loading…'}
+          {items.data
+            ? (() => {
+                // Sets are listed but not counted: the items in them are.
+                const n = rows.filter((r) => r.role !== 'pack').length;
+                return `${n} item${n === 1 ? '' : 's'}`;
+              })()
+            : 'Loading…'}
           {rows.length >= 1000 && ' (showing the first 1000; narrow the search to see more)'}
         </Text>
         {rows.length > PAGE_SIZE && (

@@ -25,6 +25,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ApiError, api, inCollection } from '../lib/api.ts';
+import { todayLocal } from '../lib/dates.ts';
 import { STATUS_LABELS } from '../lib/labels.ts';
 import { useItemSummaries } from '../lib/queries.ts';
 
@@ -188,7 +189,7 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
   });
   const [action, setAction] = useState<Action>('install');
   const [count, setCount] = useState<number | string>(1);
-  const [day, setDay] = useState(new Date().toISOString().slice(0, 10));
+  const [day, setDay] = useState(todayLocal());
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const ppp = view.data?.piecesPerPack ?? lot.piecesPerPack;

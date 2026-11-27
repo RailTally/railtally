@@ -4,6 +4,7 @@ import {
   changeItemStatus,
   createItem,
   createOrder,
+  createPack,
   createProduct,
   createReference,
   dashboard,
@@ -165,5 +166,22 @@ describe('itemCounts', () => {
       byCategory: { rolling_stock: 2, locomotive: 1 },
       ownedByCategory: { rolling_stock: 1 },
     });
+  });
+
+  it('counts a set once: not the set itself, and not twice in preorders', () => {
+    const { db, ctx, collectionId } = world();
+    createPack(db, ctx, {
+      category: 'locomotive',
+      name: 'Starter set',
+      status: 'preordered',
+      children: [
+        { category: 'locomotive', name: 'GP38-2' },
+        { category: 'rolling_stock', name: 'Boxcar', quantity: 2 },
+      ],
+    });
+    const d = dashboard(db, collectionId);
+    expect(d.preorders.count).toBe(1);
+    expect(d.preorders.next.map((p) => p.name)).toEqual(['Starter set']);
+    expect(itemCounts(db, collectionId)).toMatchObject({ total: 3, byStatus: { preordered: 3 } });
   });
 });

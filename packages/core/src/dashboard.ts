@@ -98,7 +98,10 @@ export function dashboard(
   );
 
   // Preorders: soonest first, undated last.
-  const pre = listItemSummaries(db, collectionId, { status: ['preordered'], limit: 1000 });
+  // A set counts once (the set itself, not also each item in it).
+  const pre = listItemSummaries(db, collectionId, { status: ['preordered'], limit: 1000 }).filter(
+    (p) => !p.partOfItemId,
+  );
   pre.sort((a, b) => (a.etaOn ?? '9999').localeCompare(b.etaOn ?? '9999'));
   const orderIds = [...new Set(pre.map((p) => p.purchase?.orderId).filter((x): x is string => !!x))];
   const owedMinor = orderIds.length
@@ -168,12 +171,13 @@ export interface ItemCounts {
   ownedByCategory: Partial<Record<Category, number>>;
 }
 
-/** How many live (not trashed) items the collection has, by status and by category. */
+/** How many live (not trashed) items the collection has, by status and by category. Sets aren't counted themselves. */
 export function itemCounts(db: Db, collectionId: string): ItemCounts {
   const rows = db
     .select({ status: items.status, category: items.category, n: count() })
     .from(items)
-    .where(and(eq(items.collectionId, collectionId), isNull(items.deletedAt)))
+    // A set (pack) is never counted itself; the items in it are.
+    .where(and(eq(items.collectionId, collectionId), isNull(items.deletedAt), eq(items.role, 'normal')))
     .groupBy(items.status, items.category)
     .all();
   const out: ItemCounts = { total: 0, byStatus: {}, byCategory: {}, ownedByCategory: {} };

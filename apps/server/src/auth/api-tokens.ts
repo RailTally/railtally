@@ -9,7 +9,7 @@
 
 import { type Db, schema } from '@railtally/db';
 import type { TokenScope } from '@railtally/shared';
-import { and, count, desc, eq, isNull } from 'drizzle-orm';
+import { and, count, desc, eq, gt, isNull, or } from 'drizzle-orm';
 import type { AuthUser } from './accounts.ts';
 import { randomToken, sha256 } from './tokens.ts';
 
@@ -72,7 +72,14 @@ export function activeTokenCount(db: Db, userId: string): number {
     db
       .select({ n: count() })
       .from(apiTokens)
-      .where(and(eq(apiTokens.userId, userId), isNull(apiTokens.revokedAt)))
+      // Expired tokens don't count: the Settings screen doesn't show them, so they can't be revoked there.
+      .where(
+        and(
+          eq(apiTokens.userId, userId),
+          isNull(apiTokens.revokedAt),
+          or(isNull(apiTokens.expiresAt), gt(apiTokens.expiresAt, Date.now())),
+        ),
+      )
       .get()?.n ?? 0
   );
 }

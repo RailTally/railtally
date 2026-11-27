@@ -30,6 +30,7 @@ import { Card, Fact } from '../components/Facts.tsx';
 import { type Money, MoneyInput } from '../components/inputs.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { useCollections } from '../lib/auth.ts';
+import { todayLocal } from '../lib/dates.ts';
 import { formatMoney } from '../lib/money.ts';
 import {
   LINE_KIND_LABELS,
@@ -431,7 +432,7 @@ function PaymentModal({
   onClose: () => void;
   onSaved: (o: OrderView) => void;
 }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocal();
   const firstKind: PaymentKind = order.payments.length === 0 && order.status === 'open' ? 'deposit' : 'balance';
   const [kind, setKind] = useState<PaymentKind>(firstKind);
   const [paidOn, setPaidOn] = useState(today);

@@ -153,13 +153,18 @@ function guessEnum(field: 'category' | 'status' | 'dccStatus', raw: string): str
   return null;
 }
 
-/** "3/14/2024" or "3/14/24" (US month/day/year, as Excel shows dates) → 2024-03-14. */
-export function usDate(value: string): string | null {
+/**
+ * "3/14/2024" or "3/14/24" (US month/day/year, as Excel shows dates) → 2024-03-14. A two-digit
+ * year after this year's is last century ("6/1/97" → 1997), like Excel's own rule of thumb.
+ */
+export function usDate(value: string, now = new Date()): string | null {
   const m = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec(value.trim());
   if (!m) return null;
-  const year = m[3]!.length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
-  const month = Number(m[1]);
-  const day = Number(m[2]);
+  const [, mm, dd, yy = ''] = m;
+  const thisYear = now.getFullYear() % 100;
+  const year = yy.length === 2 ? (Number(yy) > thisYear ? 1900 : 2000) + Number(yy) : Number(yy);
+  const month = Number(mm);
+  const day = Number(dd);
   const d = new Date(Date.UTC(year, month - 1, day));
   if (d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
   return d.toISOString().slice(0, 10);

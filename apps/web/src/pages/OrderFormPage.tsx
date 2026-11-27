@@ -32,6 +32,7 @@ import { type Money, MoneyInput } from '../components/inputs.tsx';
 import { QuickItemModal } from '../components/QuickItemModal.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
+import { todayLocal } from '../lib/dates.ts';
 import { formatMoney } from '../lib/money.ts';
 import { ORDER_STATUS_LABELS, type OrderStatus, type OrderView, useOrder } from '../lib/orders.ts';
 import { useItemSummaries, useSettings } from '../lib/queries.ts';
@@ -93,7 +94,7 @@ export function OrderFormPage() {
   const [loaded, setLoaded] = useState(false);
   const [retailerId, setRetailerId] = useState<string | null>(null);
   const [orderNumber, setOrderNumber] = useState('');
-  const [orderedOn, setOrderedOn] = useState(new Date().toISOString().slice(0, 10));
+  const [orderedOn, setOrderedOn] = useState(todayLocal());
   const [status, setStatus] = useState<OrderStatus>('complete');
   const [currency, setCurrency] = useState<string | null>(null);
   const [lines, setLines] = useState<LineState[]>([]);
@@ -598,7 +599,7 @@ export function OrderFormPage() {
       <QuickItemModal
         opened={quickAddFor !== null}
         collectionId={collectionId}
-        acquiredOn={/^\d{4}-\d{2}-\d{2}$/.test(orderedOn) ? orderedOn : new Date().toISOString().slice(0, 10)}
+        acquiredOn={/^\d{4}-\d{2}-\d{2}$/.test(orderedOn) ? orderedOn : todayLocal()}
         defaultStatus={status === 'open' ? 'preordered' : 'owned'}
         onClose={() => setQuickAddFor(null)}
         onCreated={(itemId) => {
@@ -618,7 +619,7 @@ export function OrderFormPage() {
           <SetForm
             collectionId={collectionId}
             order={{
-              acquiredOn: /^\d{4}-\d{2}-\d{2}$/.test(orderedOn) ? orderedOn : new Date().toISOString().slice(0, 10),
+              acquiredOn: /^\d{4}-\d{2}-\d{2}$/.test(orderedOn) ? orderedOn : todayLocal(),
               defaultStatus: status === 'open' ? 'preordered' : 'owned',
             }}
             onCancel={() => setSetAddFor(null)}

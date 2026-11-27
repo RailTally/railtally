@@ -338,6 +338,48 @@ export function addPiecesToLot(
 }
 
 /**
+ * Takes up to `pieces` loose pieces back out of the product's lot (a set added by mistake,
+ * or moved to the trash), as a count correction. Pieces already installed, flagged or in
+ * packs are left alone. Returns how many came out.
+ */
+export function removeLoosePieces(
+  db: Db,
+  ctx: Context,
+  productId: string,
+  m: { pieces: number; occurredOn: string; note?: string | null },
+): number {
+  const lot = db
+    .select({ id: items.id })
+    .from(items)
+    .where(
+      and(
+        eq(items.collectionId, ctx.collectionId),
+        eq(items.productId, productId),
+        eq(items.trackingMode, 'lot'),
+        isNull(items.deletedAt),
+      ),
+    )
+    .orderBy(asc(items.createdAt))
+    .get();
+  if (!lot) return 0;
+  const loose = balanceMap(movementsOf(db, lot.id)).get(key('loose', 'none')) ?? 0;
+  const take = Math.min(loose, m.pieces);
+  if (take <= 0) return 0;
+  insertMovements(db, ctx, [
+    {
+      itemId: lot.id,
+      occurredOn: m.occurredOn,
+      from: { bucket: 'loose', flag: 'none' },
+      to: null,
+      pieces: take,
+      reason: 'count_correction',
+      note: m.note ?? null,
+    },
+  ]);
+  return take;
+}
+
+/**
  * Opens packs. A plain pack's pieces go to its own loose bucket. A mixed pack (its product
  * has contents) leaves this lot and its contents arrive loose in each contained product's
  * lot, created if needed. Returns every lot that changed.

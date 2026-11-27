@@ -39,11 +39,11 @@ interface SetView {
     roadNumber: string | null;
     costWeight: number;
   }[];
-  track: { productId: string; name: string; pieces: number }[];
+  track: { lineId: string; productId: string; name: string; pieces: number; addedOn: string | null }[];
   trackAdded: boolean;
 }
 
-type Removing = { itemId: string; name: string } | { trackProductId: string; name: string };
+type Removing = { itemId: string; name: string } | { trackLineId: string; name: string; added: boolean };
 
 export function SetContents({
   collectionId,
@@ -207,7 +207,7 @@ export function SetContents({
               Track
             </Text>
             {track.map((t) => (
-              <Group key={t.productId} gap={4}>
+              <Group key={t.lineId} gap={4}>
                 <Text size="sm">
                   {t.pieces} × {t.name}
                 </Text>
@@ -217,7 +217,7 @@ export function SetContents({
                     variant="subtle"
                     color="red"
                     aria-label={`Take ${t.name} out of the set`}
-                    onClick={() => setRemoving({ trackProductId: t.productId, name: t.name })}
+                    onClick={() => setRemoving({ trackLineId: t.lineId, name: t.name, added: t.addedOn !== null })}
                   >
                     <IconTrash size={14} />
                   </ActionIcon>
@@ -238,7 +238,7 @@ export function SetContents({
       <AddToSet
         opened={adding}
         collectionId={collectionId}
-        trackAdded={trackAdded}
+        trackAdded={packStatus === 'owned'}
         busy={busy}
         onClose={() => setAdding(false)}
         onAdd={async (body) => {
@@ -250,13 +250,11 @@ export function SetContents({
       />
       <RemoveFromSet
         removing={removing}
-        trackAdded={trackAdded}
         busy={busy}
         onClose={() => setRemoving(null)}
         onRemove={async (updateSaved) => {
           if (!removing) return;
-          const target =
-            'itemId' in removing ? { itemId: removing.itemId } : { trackProductId: removing.trackProductId };
+          const target = 'itemId' in removing ? { itemId: removing.itemId } : { trackLineId: removing.trackLineId };
           const ok = await call(() =>
             api(inCollection(collectionId, `/items/${itemId}/set/remove`), {
               method: 'POST',
@@ -325,41 +323,40 @@ function AddToSet({
 
 function RemoveFromSet({
   removing,
-  trackAdded,
   busy,
   onClose,
   onRemove,
 }: {
   removing: Removing | null;
-  trackAdded: boolean;
   busy: boolean;
   onClose: () => void;
   onRemove: (updateSaved: boolean) => void;
 }) {
   const [remember, setRemember] = useState(true);
-  const isTrack = removing !== null && 'trackProductId' in removing;
+  const isTrack = removing !== null && 'trackLineId' in removing;
+  const trackCounted = removing !== null && 'trackLineId' in removing && removing.added;
   return (
     <Modal opened={!!removing} onClose={onClose} title={`Take "${removing?.name ?? ''}" out of the set?`}>
       <Stack>
         <Text size="sm">
           {isTrack
-            ? trackAdded
-              ? 'The set will no longer list this track. Pieces already on your Track page stay there; fix the count there if needed.'
-              : 'The set will no longer list this track.'
+            ? trackCounted
+              ? 'Its loose pieces come back off your Track page. Pieces already on the layout or flagged stay; fix those on the Track page if needed.'
+              : 'This copy of the set will no longer list this track.'
             : 'The item goes to the trash (you can restore it from Settings → Trash) and the set’s price is split across the rest. To keep an item you sold separately, use Sell on its page instead.'}
         </Text>
-        {!isTrack && (
+        {
           <Checkbox
             label="Also remove it from the saved contents for the next copy of this set"
             checked={remember}
             onChange={(e) => setRemember(e.currentTarget.checked)}
           />
-        )}
+        }
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
             Cancel
           </Button>
-          <Button color="red" loading={busy} onClick={() => onRemove(isTrack || remember)}>
+          <Button color="red" loading={busy} onClick={() => onRemove(remember)}>
             Take it out
           </Button>
         </Group>

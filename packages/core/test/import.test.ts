@@ -21,6 +21,7 @@ import {
   splitReportingMark,
   suggestField,
   undoImport,
+  usDate,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
@@ -359,5 +360,16 @@ describe('importing the sample workbook', () => {
       code = e instanceof CoreError ? e.code : 'other';
     }
     expect(code).toBe('validation_failed');
+  });
+});
+
+describe('usDate', () => {
+  it('reads US dates, putting two-digit years after this one in the 1900s', () => {
+    const now = new Date(2026, 10, 27);
+    expect(usDate('3/14/2024', now)).toBe('2024-03-14');
+    expect(usDate('3/14/24', now)).toBe('2024-03-14');
+    expect(usDate('6/1/97', now)).toBe('1997-06-01');
+    expect(usDate('1/2/26', now)).toBe('2026-01-02');
+    expect(usDate('2/30/24', now)).toBeNull();
   });
 });

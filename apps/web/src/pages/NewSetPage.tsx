@@ -5,7 +5,6 @@
 // (a locomotive counts as 3 by default).
 
 import {
-  ActionIcon,
   Alert,
   Anchor,
   Button,
@@ -14,13 +13,12 @@ import {
   NumberInput,
   Paper,
   SegmentedControl,
-  Select,
   Stack,
   Text,
   TextInput,
   Title,
 } from '@mantine/core';
-import { IconInfoCircle, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconInfoCircle } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -34,7 +32,8 @@ import {
   setRowWeight as weightFor,
 } from '../components/SetRows.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
-import { CATEGORY_LABELS, categoryOptions } from '../lib/labels.ts';
+import { todayLocal } from '../lib/dates.ts';
+import { CATEGORY_LABELS } from '../lib/labels.ts';
 import { type Category, useSettings } from '../lib/queries.ts';
 
 interface SavedSet {
@@ -121,7 +120,7 @@ function SetFormFields({
   const [scaleId, setScaleId] = useState<string | null>(defaultScale);
   const [status, setStatus] = useState<'owned' | 'preordered' | 'wishlist'>(order?.defaultStatus ?? 'owned');
   const [acquired, setAcquired] = useState<FuzzyDate | null>({
-    on: order?.acquiredOn ?? new Date().toISOString().slice(0, 10),
+    on: order?.acquiredOn ?? todayLocal(),
     precision: 'day',
   });
   const [price, setPrice] = useState<Money | null>(null);

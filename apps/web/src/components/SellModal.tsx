@@ -9,6 +9,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ApiError, api, inCollection } from '../lib/api.ts';
+import { todayLocal } from '../lib/dates.ts';
 import { formatMoney } from '../lib/money.ts';
 import type { OrderView } from '../lib/orders.ts';
 import { useReferenceList } from '../lib/queries.ts';
@@ -33,7 +34,7 @@ export function SellModal({
   const queryClient = useQueryClient();
   const retailers = useReferenceList(collectionId, 'retailer');
   const [retailerId, setRetailerId] = useState<string | null>(null);
-  const [orderedOn, setOrderedOn] = useState(new Date().toISOString().slice(0, 10));
+  const [orderedOn, setOrderedOn] = useState(todayLocal());
   const [prices, setPrices] = useState<Record<string, number | null>>({});
   const [shipping, setShipping] = useState<number | null>(null);
   const [fees, setFees] = useState<number | null>(null);

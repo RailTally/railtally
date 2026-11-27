@@ -40,7 +40,7 @@ import {
   UpdateItem,
   type UpdateItemInput,
 } from './schemas.ts';
-import { addSetTrack, setWasOwned } from './sets.ts';
+import { sendSetTrack, takeBackSetTrack } from './sets.ts';
 
 export type ItemRow = typeof items.$inferSelect;
 export type ItemEventRow = typeof itemEvents.$inferSelect;
@@ -581,9 +581,6 @@ export function changeItemStatus(db: Db, ctx: Context, itemId: string, input: un
         .all()
     : [];
 
-  // A set becoming owned for the first time sends its track to the Track page.
-  const sendSetTrack = before.role === 'pack' && data.to === 'owned' && !setWasOwned(db, itemId);
-
   db.transaction((tx) => {
     const t = tx as unknown as Db;
     for (const row of [before, ...children]) {
@@ -619,9 +616,16 @@ export function changeItemStatus(db: Db, ctx: Context, itemId: string, input: un
         changes: { status: [row.status, data.to] },
       });
     }
-    if (sendSetTrack) addSetTrack(t, ctx, itemId, data.effectiveOn ?? new Date(now).toISOString().slice(0, 10));
+    // A set becoming owned sends its track (what hasn't gone yet) to the Track page.
+    if (before.role === 'pack' && data.to === 'owned') sendSetTrack(t, ctx, itemId, data.effectiveOn ?? localDay(now));
   });
   return getItem(db, ctx.collectionId, itemId);
+}
+
+/** A day (YYYY-MM-DD) where the server runs. */
+function localDay(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 export function deleteItem(db: Db, ctx: Context, itemId: string, opts: ItemWriteOptions = {}): void {
@@ -638,6 +642,10 @@ export function deleteItem(db: Db, ctx: Context, itemId: string, opts: ItemWrite
     .where(and(eq(items.partOfItemId, itemId), isNull(items.deletedAt)))
     .all();
   db.transaction((tx) => {
+    // A set's counted track comes back off the Track page (restore puts it back).
+    if (before.role === 'pack') {
+      takeBackSetTrack(tx as unknown as Db, ctx, itemId, localDay(now), 'Set moved to the trash');
+    }
     for (const row of [before, ...children]) {
       tx.update(items)
         .set({ deletedAt: now, version: row.version + 1 })
@@ -670,6 +678,8 @@ export function restoreItem(db: Db, ctx: Context, itemId: string): ItemView {
     .where(and(eq(items.partOfItemId, itemId), eq(items.deletedAt, row.deletedAt)))
     .all();
   db.transaction((tx) => {
+    if (row.role === 'pack' && row.status === 'owned')
+      sendSetTrack(tx as unknown as Db, ctx, itemId, localDay(Date.now()));
     for (const r of [row, ...children]) {
       tx.update(items)
         .set({ deletedAt: null, version: r.version + 1 })

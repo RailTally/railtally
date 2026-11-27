@@ -317,3 +317,32 @@ export const trackMovements = sqliteTable(
     index('track_movements_item_idx').on(t.itemId, t.occurredOn),
   ],
 );
+
+/**
+ * Track that came in one copy of a set (decided 2026-11-27). Per copy, so changing one copy
+ * never changes another. `added_on` is when its pieces went to the Track page lot (null =
+ * not yet: the set isn't owned).
+ */
+export const setTrackLines = sqliteTable(
+  'set_track_lines',
+  {
+    id: id(),
+    collectionId: text()
+      .notNull()
+      .references(() => collections.id),
+    packItemId: text()
+      .notNull()
+      .references((): AnySQLiteColumn => items.id),
+    productId: text()
+      .notNull()
+      .references(() => products.id),
+    pieces: integer().notNull(),
+    addedOn: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    ...autoChecks('set_track_lines', t),
+    rule('set_track_lines', 'pieces', sql`${t.pieces} > 0`),
+    index('set_track_lines_pack_idx').on(t.packItemId),
+  ],
+);

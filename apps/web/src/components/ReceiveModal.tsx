@@ -8,6 +8,7 @@ import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ApiError, api, inCollection } from '../lib/api.ts';
+import { todayLocal } from '../lib/dates.ts';
 import { formatMoney } from '../lib/money.ts';
 import type { ItemSummary } from '../lib/queries.ts';
 import { ReferenceSelect } from './ReferenceSelect.tsx';
@@ -31,7 +32,7 @@ export function ReceiveModal({
   onDone: () => void;
 }) {
   const queryClient = useQueryClient();
-  const [receivedOn, setReceivedOn] = useState(new Date().toISOString().slice(0, 10));
+  const [receivedOn, setReceivedOn] = useState(todayLocal());
   const [locationId, setLocationId] = useState<string | null>(null);
   const [payBalance, setPayBalance] = useState(true);
   const [busy, setBusy] = useState(false);

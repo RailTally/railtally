@@ -7,6 +7,7 @@ import { IconPlus, IconX } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ApiError, api, inCollection } from '../lib/api.ts';
+import { todayLocal } from '../lib/dates.ts';
 import { fuzzyDateLabel } from '../lib/items.ts';
 import { formatMoney } from '../lib/money.ts';
 import { Card } from './Facts.tsx';
@@ -177,7 +178,7 @@ function AddValueModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocal();
   const [kind, setKind] = useState<ValuationKind>('replacement');
   const [amount, setAmount] = useState<Money | null>(null);
   const [asOfOn, setAsOfOn] = useState(today);

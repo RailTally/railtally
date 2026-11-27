@@ -5,12 +5,14 @@ import {
   createProduct,
   createReference,
   createSet,
+  deleteItem,
   getItem,
   getProduct,
   getSet,
   itemCost,
   listTrackLots,
   removeFromSet,
+  restoreItem,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
@@ -153,7 +155,7 @@ describe('sets', () => {
     const coach = after.pieces.find((p) => p.name === 'Amfleet coach');
     const straight = after.track.find((x) => x.name === 'Unitrack straight 248');
     removeFromSet(w.db, w.ctx, set.pack.id, { itemId: coach?.itemId });
-    const final = removeFromSet(w.db, w.ctx, set.pack.id, { trackProductId: straight?.productId });
+    const final = removeFromSet(w.db, w.ctx, set.pack.id, { trackLineId: straight?.lineId });
     expect(final.pieces.filter((p) => p.name === 'Amfleet coach')).toHaveLength(1);
     expect(getItem(w.db, w.collectionId, coach?.itemId as string).deletedAt).not.toBeNull();
     expect(final.track.map((x) => x.name)).toEqual(['Unitrack curve R282']);
@@ -174,5 +176,61 @@ describe('sets', () => {
       contents: [{ category: 'locomotive', name: 'SW1500' }],
     });
     expect(() => removeFromSet(w.db, w.ctx, set.pack.id, { itemId: set.children[0]?.id })).toThrow(/at least one/);
+  });
+
+  it('keeps track per copy: changing one copy leaves the other alone', () => {
+    const w = world();
+    const a = createSet(w.db, w.ctx, starter(w, 'preordered'));
+    const b = createSet(w.db, w.ctx, { productId: a.pack.productId, item: { status: 'preordered' } });
+    removeFromSet(w.db, w.ctx, a.pack.id, { trackLineId: a.track[0]?.lineId, updateSaved: false });
+    expect(getSet(w.db, w.collectionId, a.pack.id).track).toHaveLength(0);
+    expect(getSet(w.db, w.collectionId, b.pack.id).track.map((t) => t.pieces)).toEqual([12]);
+    // Track added to a not-yet-owned copy without remembering still arrives with it.
+    addToSet(w.db, w.ctx, a.pack.id, {
+      contents: [{ category: 'track', name: 'Straight', catalogNumber: '20-000', quantity: 4 }],
+      updateSaved: false,
+    });
+    changeItemStatus(w.db, w.ctx, a.pack.id, {
+      to: 'owned',
+      version: getItem(w.db, w.collectionId, a.pack.id).version,
+      cascade: true,
+    });
+    expect(listTrackLots(w.db, w.collectionId).map((l) => [l.name, l.totalPieces])).toEqual([['Straight', 4]]);
+  });
+
+  it('takes the track back off the Track page when the set goes to the trash, and back on restore', () => {
+    const w = world();
+    const set = createSet(w.db, w.ctx, starter(w));
+    expect(listTrackLots(w.db, w.collectionId).map((l) => l.totalPieces)).toEqual([12]);
+    deleteItem(w.db, w.ctx, set.pack.id);
+    expect(listTrackLots(w.db, w.collectionId).map((l) => l.totalPieces)).toEqual([0]);
+    restoreItem(w.db, w.ctx, set.pack.id);
+    expect(listTrackLots(w.db, w.collectionId).map((l) => l.totalPieces)).toEqual([12]);
+    expect(getSet(w.db, w.collectionId, set.pack.id).trackAdded).toBe(true);
+  });
+
+  it('removing track from an owned set takes its loose pieces back', () => {
+    const w = world();
+    const set = createSet(w.db, w.ctx, starter(w));
+    removeFromSet(w.db, w.ctx, set.pack.id, { trackLineId: set.track[0]?.lineId });
+    expect(listTrackLots(w.db, w.collectionId).map((l) => l.totalPieces)).toEqual([0]);
+  });
+
+  it('joins track you already have even when the set has no manufacturer', () => {
+    const w = world();
+    const { product: curve } = createProduct(w.db, w.ctx, {
+      category: 'track',
+      name: 'Curve 282mm',
+      manufacturerId: w.kato.id,
+      catalogNumber: '20-120',
+    });
+    const set = createSet(w.db, w.ctx, {
+      product: { name: 'No-name set' },
+      contents: [
+        { category: 'locomotive', name: 'Switcher' },
+        { category: 'track', name: 'Curve', catalogNumber: '20-120', quantity: 4 },
+      ],
+    });
+    expect(set.track[0]?.productId).toBe(curve.id);
   });
 });
