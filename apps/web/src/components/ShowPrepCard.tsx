@@ -6,7 +6,7 @@
 import { Alert, Button, Group, Loader, Modal, Paper, Progress, Stack, Switch, Text, Title } from '@mantine/core';
 import { useNetwork } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { IconCloudDownload, IconInfoCircle } from '@tabler/icons-react';
+import { IconArrowRight, IconCloudDownload, IconInfoCircle } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
@@ -115,11 +115,7 @@ export function ShowPrepCard({ collectionId }: { collectionId: string }) {
               Remove
             </Button>
           )}
-          {(c || online) && (
-            <Button component={Link} to={`/c/${collectionId}/show`} variant={c ? 'filled' : 'light'}>
-              Open show mode
-            </Button>
-          )}
+          {/* Download first, then show mode (the copy has to be on the phone before the show). */}
           <Button
             variant={c ? 'light' : 'filled'}
             leftSection={<IconCloudDownload size={16} />}
@@ -129,6 +125,16 @@ export function ShowPrepCard({ collectionId }: { collectionId: string }) {
           >
             {c ? 'Update now' : 'Prepare for show'}
           </Button>
+          {(c || online) && (
+            <Button
+              component={Link}
+              to={`/c/${collectionId}/show`}
+              variant={c ? 'filled' : 'light'}
+              rightSection={<IconArrowRight size={16} />}
+            >
+              Open show mode
+            </Button>
+          )}
         </Group>
       </Group>
       {wizard && (
