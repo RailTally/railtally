@@ -311,6 +311,22 @@ export function ImportPage() {
     }
   };
 
+  const clearHistory = async () => {
+    try {
+      const r = await api<{ cleared: number }>(inCollection(collectionId, '/imports/clear-history'), {
+        method: 'POST',
+      });
+      await queryClient.invalidateQueries({ queryKey: [collectionId, 'imports'] });
+      notifications.show({ message: `Cleared ${r.cleared} undone import${r.cleared === 1 ? '' : 's'} from the list.` });
+    } catch (err) {
+      notifications.show({
+        color: 'red',
+        message: err instanceof ApiError ? err.message : 'Could not clear the list.',
+      });
+    }
+  };
+  const undoneCount = (history.data ?? []).filter((b) => b.status !== 'applied').length;
+
   const reset = () => {
     setFile(null);
     setSheetIndex(null);
@@ -725,9 +741,14 @@ export function ImportPage() {
 
       {step === 0 && (history.data ?? []).length > 0 && (
         <Paper withBorder p="md" radius="md">
-          <Title order={5} mb="xs">
-            Past imports
-          </Title>
+          <Group justify="space-between" mb="xs">
+            <Title order={5}>Past imports</Title>
+            {undoneCount > 0 && (
+              <Button size="xs" variant="subtle" color="gray" onClick={clearHistory}>
+                Clear undone imports ({undoneCount})
+              </Button>
+            )}
+          </Group>
           <Table>
             <Table.Tbody>
               {(history.data ?? []).map((b) => (

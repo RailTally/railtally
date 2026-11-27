@@ -5,11 +5,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   applyImport,
   CoreError,
+  clearImportHistory,
   createReference,
   getOrder,
   guessDcc,
   guessEntry,
   itemCost,
+  listImportBatches,
   listItems,
   listOrders,
   listProducts,
@@ -325,6 +327,19 @@ describe('importing the sample workbook', () => {
     expect(plan.rows[2]?.warnings.join(' ')).toMatch(/Date bought "last spring" not understood/);
     const dates = listItems(db, collectionId).map((i) => i.acquiredOn);
     expect(dates.sort()).toEqual([null, '2023-03-15', '2024-03-14'].sort());
+  });
+
+  it('clears undone imports from the history and keeps applied ones', () => {
+    const { db, ctx, collectionId } = setup();
+    const first = applyImport(db, ctx, { sheet: sheet('Locomotives'), mapping: LOCOS, sourceKind: 'xlsx' });
+    undoImport(db, ctx, first.batch.id);
+    const second = applyImport(db, ctx, { sheet: sheet('Locomotives'), mapping: LOCOS, sourceKind: 'xlsx' });
+    expect(listImportBatches(db, collectionId)).toHaveLength(2);
+    expect(clearImportHistory(db, ctx)).toEqual({ cleared: 1 });
+    expect(listImportBatches(db, collectionId).map((b) => b.id)).toEqual([second.batch.id]);
+    expect(clearImportHistory(db, ctx)).toEqual({ cleared: 0 });
+    // The applied import can still be undone.
+    expect(undoImport(db, ctx, second.batch.id).removed).toBeGreaterThan(0);
   });
 
   it('undoes an import completely, and refuses twice', () => {

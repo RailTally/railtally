@@ -8,6 +8,12 @@
 //   4. move the archive's database and attachments into place (the old ones are kept aside
 //      until the new ones open, then removed; the before-restore archive keeps a copy)
 //   5. reopen, run migrations if the archive came from an older version, serve again
+//
+// Reset (decided 2026-11-26, Settings → Danger zone): deletes the database and every photo
+// and file, then starts empty at first-run setup. "Keep backups" first writes a
+// "before-reset" archive and leaves the archives and pre-migration backups alone, so the
+// reset can be undone from Settings → Backups; otherwise those are deleted too (only
+// RailTally's own archive files, in case the archive folder is shared).
 
 import { existsSync } from 'node:fs';
 import { mkdir, rename, rm } from 'node:fs/promises';
@@ -33,6 +39,8 @@ export interface ArchiveService {
   /** Full path of a stored archive (for download). */
   pathOf(name: string): string;
   restore(zipPath: string): Promise<Manifest>;
+  /** Deletes everything and starts at first-run setup. */
+  reset(options: { keepBackups: boolean }): Promise<{ archive: string | null }>;
   schedule(): ArchiveScheduleValue;
   setSchedule(value: unknown): ArchiveScheduleValue;
   nextRun(): number | null;
@@ -44,11 +52,15 @@ export interface ArchiveHooks {
   dataDir: string;
   dbPath: string;
   attachmentsDir: string;
+  /** Pre-migration backups (deleted by a reset that doesn't keep backups). */
+  backupDir: string;
   version: string;
   log: Logger;
   getDb(): Db | null;
   /** Closes the database, runs `swap`, reopens it (with migrations). Health is "starting" meanwhile. */
   reopen(swap: () => Promise<void>): Promise<void>;
+  /** After a reset: open the first-run setup window again. */
+  afterReset(): void;
 }
 
 export function createArchiveService(h: ArchiveHooks): ArchiveService {
@@ -127,6 +139,41 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
         } finally {
           await rm(work, { recursive: true, force: true });
         }
+      }),
+
+    reset: ({ keepBackups }) =>
+      exclusive(async () => {
+        const archiveFolder = folder();
+        let archive: string | null = null;
+        if (keepBackups) {
+          archive = (
+            await createArchive(db(), {
+              attachmentsDir: h.attachmentsDir,
+              folder: archiveFolder,
+              label: 'before-reset',
+              version: h.version,
+            })
+          ).name;
+        }
+        const ours = keepBackups
+          ? []
+          : (await listArchives(archiveFolder)).map((a) => archivePath(archiveFolder, a.name));
+        h.log.info(
+          keepBackups
+            ? `Resetting RailTally; everything was archived first as ${archive}`
+            : 'Resetting RailTally, backups included',
+        );
+        await h.reopen(async () => {
+          for (const suffix of ['', '-wal', '-shm']) await rm(`${h.dbPath}${suffix}`, { force: true });
+          await rm(h.attachmentsDir, { recursive: true, force: true });
+          await mkdir(h.attachmentsDir, { recursive: true });
+          if (!keepBackups) {
+            for (const file of ours) await rm(file, { force: true });
+            await rm(h.backupDir, { recursive: true, force: true });
+          }
+        });
+        h.afterReset();
+        return { archive };
       }),
 
     tick: async (now = Date.now()) => {

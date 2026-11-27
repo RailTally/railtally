@@ -163,6 +163,50 @@ describe('archives', () => {
   });
 });
 
+describe('reset', () => {
+  it('needs the typed phrase, keeps an archive to undo it, and goes back to first-run setup', async () => {
+    const t = await running();
+    const c = `/api/collections/${t.collection.id}`;
+    await body(t.call('POST', `${c}/items`, { category: 'structure', name: 'Station' }));
+    expect((await t.call('POST', '/api/admin/reset', { keepBackups: true, confirm: 'yes' })).status).toBe(400);
+    expect((await t.call('POST', '/api/admin/reset', { confirm: 'DELETE EVERYTHING' })).status).toBe(400);
+
+    const done = await body(t.call('POST', '/api/admin/reset', { keepBackups: true, confirm: 'DELETE EVERYTHING' }));
+    expect(done.archive).toMatch(/^railtally-before-reset-/);
+    // Everyone is signed out and the install is empty again, with setup open.
+    expect((await t.call('GET', '/api/me')).status).toBe(401);
+    const status = await body(fetch(`${t.server.url}/api/auth/status`));
+    expect(status).toMatchObject({ setupRequired: true, setup: { windowOpen: true } });
+    expect(readdirSync(join(t.config.dataDir, 'archives')).some((n) => n.startsWith('railtally-before-reset-'))).toBe(
+      true,
+    );
+  });
+
+  it('is never allowed with an API token (MCP), not even an admin token with full write', async () => {
+    const t = await running();
+    const made = await body(t.call('POST', '/api/tokens', { name: 'MCP', scope: 'write' }));
+    expect(typeof made.token).toBe('string');
+    const res = await fetch(`${t.server.url}/api/admin/reset`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${made.token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ keepBackups: false, confirm: 'DELETE EVERYTHING' }),
+    });
+    expect(res.status).toBe(403);
+    // Nothing was deleted.
+    expect((await t.call('GET', '/api/me')).status).toBe(200);
+  });
+
+  it('can delete the backups too, and is for the administrator only', async () => {
+    const t = await running();
+    await body(t.call('POST', '/api/admin/archives'));
+    await body(t.call('POST', '/api/admin/reset', { keepBackups: false, confirm: 'DELETE EVERYTHING' }));
+    expect(readdirSync(join(t.config.dataDir, 'archives')).filter((n) => n.endsWith('.zip'))).toEqual([]);
+    expect(
+      (await t.call('POST', '/api/admin/reset', { keepBackups: false, confirm: 'DELETE EVERYTHING' })).status,
+    ).toBe(401);
+  });
+});
+
 describe('scheduled archives', () => {
   it('runs when due, keeps only the newest N, and skips when off', async () => {
     const { createArchiveService } = await import('../src/archive-service.ts');
@@ -178,10 +222,12 @@ describe('scheduled archives', () => {
       dataDir: config.dataDir,
       dbPath: config.dbPath,
       attachmentsDir: config.attachmentsDir,
+      backupDir: config.backupDir,
       version: 'test',
       log: silentLogger,
       getDb: () => db,
       reopen: async (swap) => swap(),
+      afterReset: () => undefined,
     });
     setInstallSetting(db, 'archive.schedule', { mode: 'daily', everyDays: 1, time: '00:00', keep: 2, folder: null });
     const day = 24 * 60 * 60 * 1000;

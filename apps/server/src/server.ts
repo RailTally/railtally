@@ -90,10 +90,26 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     return { opened, applied: result.applied };
   };
 
+  /** With no users: a setup token, and (if configured) a window when setup needs none. */
+  const openSetupWindow = () => {
+    setup.token = randomToken();
+    const minutes = config.setupWindowMinutes;
+    if (minutes > 0) {
+      setup.windowEndsAt = Date.now() + minutes * 60 * 1000;
+      log.info(
+        `No users yet. Open ${config.auth.publicUrl}/setup within ${minutes} minutes to create the administrator ` +
+          '(restart RailTally to reopen the window).',
+      );
+    }
+    log.info(`Fallback first-run setup token (valid until restart): ${setup.token}`);
+  };
+
   const archives: ArchiveService = createArchiveService({
     dataDir: config.dataDir,
     dbPath: config.dbPath,
     attachmentsDir: config.attachmentsDir,
+    backupDir: config.backupDir,
+    afterReset: openSetupWindow,
     version: VERSION,
     log,
     getDb: () => (health.status === 'ready' ? db : null),
@@ -160,18 +176,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     archiveTimer = setInterval(() => void archives.tick(), ARCHIVE_CHECK_INTERVAL);
     archiveTimer.unref();
 
-    if (userCount(db) === 0) {
-      setup.token = randomToken();
-      const minutes = config.setupWindowMinutes;
-      if (minutes > 0) {
-        setup.windowEndsAt = Date.now() + minutes * 60 * 1000;
-        log.info(
-          `No users yet. Open ${config.auth.publicUrl}/setup within ${minutes} minutes to create the administrator ` +
-            '(restart RailTally to reopen the window).',
-        );
-      }
-      log.info(`Fallback first-run setup token (valid until restart): ${setup.token}`);
-    }
+    if (userCount(db) === 0) openSetupWindow();
     health = { status: 'ready', migrationsApplied: result.applied };
   } catch (err) {
     health = { status: 'failed', reason: 'startup_failed' };

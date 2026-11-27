@@ -11,10 +11,13 @@
 //    what undo uses and what answers "which spreadsheet row made this?".
 //  - Undo trashes what the import created (newest first). A list entry is only removed if
 //    nothing outside the import uses it.
+//  - Clearing history (decided 2026-11-26) forgets undone and failed imports, so fix-the-sheet,
+//    undo, re-import cycles don't pile up. Applied imports stay: undo needs their record.
 
 import type { Db } from '@railtally/db';
 import { importBatches, importBatchRows, importMappings } from '@railtally/db/schema';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { createItem, deleteItem } from '../items/service.ts';
@@ -302,6 +305,36 @@ function countOutside(db: Db, table: string, column: string, refId: string, batc
     sql`select count(*) as n from ${sql.identifier(table)} where ${sql.identifier(column)} = ${refId}${notOurs}${live}`,
   );
   return row?.n ?? 0;
+}
+
+/**
+ * Forgets imports that were undone or failed: their list entry and their row-by-row record.
+ * What they created is already in the trash (or was never made). Returns how many went.
+ */
+export function clearImportHistory(db: Db, ctx: Context): { cleared: number } {
+  return db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const gone = t
+      .select({ id: importBatches.id, status: importBatches.status, sourceFilename: importBatches.sourceFilename })
+      .from(importBatches)
+      .where(and(eq(importBatches.collectionId, ctx.collectionId), inArray(importBatches.status, ['undone', 'failed'])))
+      .all();
+    if (gone.length === 0) return { cleared: 0 };
+    const ids = gone.map((b) => b.id);
+    t.delete(importBatchRows).where(inArray(importBatchRows.batchId, ids)).run();
+    t.delete(importBatches).where(inArray(importBatches.id, ids)).run();
+    for (const b of gone) {
+      writeAudit(t, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'delete',
+        targetType: 'import_batches',
+        targetId: b.id,
+        changes: { status: [b.status, null], sourceFilename: [b.sourceFilename, null] },
+      });
+    }
+    return { cleared: gone.length };
+  });
 }
 
 /** Trashes everything an import created. Returns how many records were removed and kept. */

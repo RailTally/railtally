@@ -25,6 +25,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { useParams } from 'react-router';
 import { type BackupsData, BackupsSection, type Schedule, useBackups } from '../components/BackupsSection.tsx';
+import { DangerZone } from '../components/DangerZone.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { useAuthStatus, useCollections } from '../lib/auth.ts';
 import { CATEGORY_PLURALS } from '../lib/labels.ts';
@@ -73,6 +74,7 @@ export function SettingsPage() {
         canEdit={role !== 'viewer'}
       />
       <TrashSection collectionId={collectionId} canEdit={role !== 'viewer'} />
+      {isAdmin && <DangerZone />}
     </Stack>
   );
 }

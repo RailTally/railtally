@@ -8,6 +8,8 @@
 //   GET  /api/admin/archives/:name              download
 //   POST /api/admin/archives/:name/restore      restore a stored archive
 //   POST /api/admin/restore                     body: the .zip itself (application/zip); restore it
+//   POST /api/admin/reset                       { keepBackups, confirm: "DELETE EVERYTHING" }; wipe and
+//                                               go back to first-run setup
 
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
@@ -20,6 +22,8 @@ import type { ArchiveService } from '../archive-service.ts';
 import type { AuthEnv } from '../auth/routes.ts';
 
 const MAX_RESTORE_BYTES = 20 * 1024 * 1024 * 1024; // 20 GB
+/** Typed to confirm a reset; checked here too so a stray request can't wipe the install. */
+export const RESET_PHRASE = 'DELETE EVERYTHING';
 
 export function archiveRoutes(getService: () => ArchiveService | null, tempDir: string) {
   const routes = new Hono<AuthEnv>();
@@ -103,6 +107,21 @@ export function archiveRoutes(getService: () => ArchiveService | null, tempDir: 
     try {
       const manifest = await svc().restore(svc().pathOf(c.req.param('name')));
       return c.json({ restored: true, from: manifest });
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  routes.post('/api/admin/reset', admin, async (c) => {
+    const input = (await c.req.json().catch(() => null)) as { keepBackups?: unknown; confirm?: unknown } | null;
+    if (input?.confirm !== RESET_PHRASE || typeof input.keepBackups !== 'boolean') {
+      return c.json(
+        { error: 'validation_failed', message: `Type ${RESET_PHRASE} and choose whether to keep backups.` },
+        400,
+      );
+    }
+    try {
+      return c.json({ reset: true, ...(await svc().reset({ keepBackups: input.keepBackups })) });
     } catch (err) {
       return fail(c, err);
     }

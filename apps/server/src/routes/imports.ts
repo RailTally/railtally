@@ -8,11 +8,13 @@
 //   POST /api/collections/:collectionId/imports                  { fileId, sheet, mapping } -> { batch, plan } (201)
 //   GET  /api/collections/:collectionId/imports                  -> { items: batches }
 //   POST /api/collections/:collectionId/imports/:id/undo         -> { removed, keptReferences }
+//   POST /api/collections/:collectionId/imports/clear-history    -> { cleared }  (undone + failed only)
 //   GET  /api/collections/:collectionId/import-mappings          ?fingerprint=
 
 import { createHash } from 'node:crypto';
 import {
   applyImport,
+  clearImportHistory,
   getAttachment,
   listImportBatches,
   listImportMappings,
@@ -145,6 +147,8 @@ export function importRoutes(getDb: () => Db | null, getStore: () => FileStore |
   });
 
   routes.get(`${BASE}/imports`, read, (c) => c.json({ items: listImportBatches(c.get('db'), c.get('collection').id) }));
+  // Before /imports/:id routes. Forgets undone and failed imports (applied ones stay).
+  routes.post(`${BASE}/imports/clear-history`, write, (c) => c.json(clearImportHistory(c.get('db'), ctx(c))));
   routes.post(`${BASE}/imports/:id/undo`, write, (c) => c.json(undoImport(c.get('db'), ctx(c), c.req.param('id'))));
   routes.get(`${BASE}/import-mappings`, read, (c) =>
     c.json({ items: listImportMappings(c.get('db'), c.get('collection').id, c.req.query('fingerprint')) }),
