@@ -18,12 +18,18 @@ import { z } from 'zod';
 import { type Context, id } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { normalizeCode } from '../normalize.ts';
-import { createProduct, findPossibleDuplicates, getProduct, setProductContents } from '../products/service.ts';
+import {
+  createProduct,
+  findPossibleDuplicates,
+  getProduct,
+  type ProductView,
+  setProductContents,
+} from '../products/service.ts';
 import { addPiecesToLot } from '../track/service.ts';
 import { parseInput, reportingMark, requiredText, text } from '../validation.ts';
 import { createPack, getPack, type PackView } from './packs.ts';
 import { CreateItem } from './schemas.ts';
-import { getItem, type ItemWriteOptions } from './service.ts';
+import { createItem, deleteItem, getItem, type ItemWriteOptions } from './service.ts';
 
 const MAX_ROWS = 100;
 
@@ -284,4 +290,132 @@ export function getSet(db: Db, collectionId: string, packId: string): SetView {
     track: trackOf(db, collectionId, view.pack.productId),
     trackAdded: view.pack.status === 'owned' || setWasOwned(db, packId),
   };
+}
+
+// --- Changing a set after it's made (decided 2026-11-27) ------------------------------
+
+const AddToSet = z.strictObject({
+  contents: z.array(Row).min(1).max(MAX_ROWS),
+  /** Also change the contents remembered for next time (default yes). */
+  updateSaved: z.boolean().default(true),
+});
+
+const RemoveFromSet = z
+  .strictObject({
+    /** An item in the set: it goes to the trash. */
+    itemId: id.optional(),
+    /** Track in the set: only the saved contents change (fix counts on the Track page). */
+    trackProductId: id.optional(),
+    updateSaved: z.boolean().default(true),
+  })
+  .refine((r) => (r.itemId === undefined) !== (r.trackProductId === undefined), {
+    message: 'pick an item or a track piece',
+    path: ['itemId'],
+  });
+
+function liveSet(db: Db, collectionId: string, packId: string): SetView {
+  const set = getSet(db, collectionId, packId);
+  if (set.pack.deletedAt !== null) throw new CoreError('not_found', 'That set is in the trash.', { itemId: packId });
+  return set;
+}
+
+/** Changes how many of a child product the set's saved contents hold (0 removes it). */
+function adjustSaved(db: Db, ctx: Context, set: ProductView, changes: Map<string, number>): void {
+  const next = new Map(set.contents.map((c) => [c.childProductId, c.quantity]));
+  for (const [productId, delta] of changes) next.set(productId, (next.get(productId) ?? 0) + delta);
+  setProductContents(
+    db,
+    ctx,
+    set.id,
+    [...next].filter(([, q]) => q > 0).map(([childProductId, quantity]) => ({ childProductId, quantity })),
+  );
+}
+
+/** Adds items (and track) to a set that already exists. */
+export function addToSet(db: Db, ctx: Context, packId: string, input: unknown, opts: ItemWriteOptions = {}): SetView {
+  const data = parseInput(AddToSet, input);
+  const { pack } = liveSet(db, ctx.collectionId, packId);
+  db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const setProduct = pack.productId ? getProduct(t, ctx.collectionId, pack.productId) : null;
+    const owner = setProduct ?? { name: pack.name ?? 'set', manufacturerId: null, scaleId: null };
+    const saved = new Map<string, number>();
+    const occurredOn = today();
+    for (const r of data.contents) {
+      const category = r.category ?? getProduct(t, ctx.collectionId, r.productId as string).category;
+      const productId = r.productId ?? childProduct(t, ctx, owner, { ...r, category });
+      saved.set(productId, (saved.get(productId) ?? 0) + r.quantity);
+      if (category === 'track') {
+        if (setWasOwned(t, packId)) {
+          addPiecesToLot(t, ctx, productId, { pieces: r.quantity, occurredOn, note: `From set: ${owner.name}` });
+        }
+        continue;
+      }
+      for (let n = 0; n < r.quantity; n++) {
+        createItem(
+          t,
+          ctx,
+          {
+            productId,
+            status: pack.status,
+            acquisitionType: pack.acquisitionType,
+            acquired: pack.acquiredOn ? { on: pack.acquiredOn, precision: pack.acquiredPrecision ?? 'day' } : null,
+            costStatus: pack.costStatus,
+            locationId: pack.locationId,
+            ownerMemberId: pack.ownerMemberId,
+          },
+          opts,
+          { partOfItemId: pack.id, costWeight: r.costWeight ?? defaultSetWeight(category) },
+        );
+      }
+    }
+    if (data.updateSaved && setProduct) adjustSaved(t, ctx, setProduct, saved);
+  });
+  return getSet(db, ctx.collectionId, packId);
+}
+
+/** Takes an item (to the trash) or a track piece out of a set. */
+export function removeFromSet(
+  db: Db,
+  ctx: Context,
+  packId: string,
+  input: unknown,
+  opts: ItemWriteOptions = {},
+): SetView {
+  const data = parseInput(RemoveFromSet, input);
+  const set = liveSet(db, ctx.collectionId, packId);
+  db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const setProduct = set.pack.productId ? getProduct(t, ctx.collectionId, set.pack.productId) : null;
+    let productId: string | null;
+    if (data.itemId) {
+      const piece = set.children.find((c) => c.id === data.itemId);
+      if (!piece) {
+        throw new CoreError('validation_failed', 'That item is not in this set.', {
+          fields: { itemId: [data.itemId] },
+        });
+      }
+      if (set.children.length === 1) {
+        throw new CoreError(
+          'validation_failed',
+          'A set needs at least one item. Move the whole set to the trash instead.',
+          {
+            fields: { itemId: ['last item'] },
+          },
+        );
+      }
+      deleteItem(t, ctx, piece.id, opts);
+      productId = piece.productId;
+      if (data.updateSaved && setProduct && productId) adjustSaved(t, ctx, setProduct, new Map([[productId, -1]]));
+    } else {
+      const track = set.track.find((x) => x.productId === data.trackProductId);
+      if (!track || !setProduct) {
+        throw new CoreError('validation_failed', 'That track is not in this set.', {
+          fields: { trackProductId: [data.trackProductId as string] },
+        });
+      }
+      adjustSaved(t, ctx, setProduct, new Map([[track.productId, -track.pieces]]));
+    }
+  });
+  return getSet(db, ctx.collectionId, packId);
 }

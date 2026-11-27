@@ -12,6 +12,7 @@ import {
   Button,
   Group,
   Loader,
+  Modal,
   NumberInput,
   Paper,
   Select,
@@ -34,6 +35,7 @@ import { ApiError, api, inCollection } from '../lib/api.ts';
 import { formatMoney } from '../lib/money.ts';
 import { ORDER_STATUS_LABELS, type OrderStatus, type OrderView, useOrder } from '../lib/orders.ts';
 import { useItemSummaries, useSettings } from '../lib/queries.ts';
+import { SetForm } from './NewSetPage.tsx';
 import { itemLabel } from './OrderDetailPage.tsx';
 
 interface LineState {
@@ -109,6 +111,7 @@ export function OrderFormPage() {
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [quickAddFor, setQuickAddFor] = useState<string | null>(null);
+  const [setAddFor, setSetAddFor] = useState<string | null>(null);
 
   const cur = currency ?? base;
   const foreign = cur !== base;
@@ -449,6 +452,14 @@ export function OrderFormPage() {
             </Button>
             <Button
               size="xs"
+              variant="light"
+              leftSection={<IconPlus size={14} />}
+              onClick={() => setSetAddFor(newKey())}
+            >
+              New set
+            </Button>
+            <Button
+              size="xs"
               variant="subtle"
               leftSection={<IconPlus size={14} />}
               onClick={() => setLines((ls) => [...ls, blank('parts')])}
@@ -599,6 +610,28 @@ export function OrderFormPage() {
           setQuickAddFor(null);
         }}
       />
+      <Modal opened={setAddFor !== null} onClose={() => setSetAddFor(null)} title="New set on this order" size="xl">
+        <Text size="sm" c="dimmed" mb="sm">
+          A starter set or multi-pack. Put the set's price on its order line; it's split across what's inside.
+        </Text>
+        {setAddFor !== null && (
+          <SetForm
+            collectionId={collectionId}
+            order={{
+              acquiredOn: /^\d{4}-\d{2}-\d{2}$/.test(orderedOn) ? orderedOn : new Date().toISOString().slice(0, 10),
+              defaultStatus: status === 'open' ? 'preordered' : 'owned',
+            }}
+            onCancel={() => setSetAddFor(null)}
+            onSaved={(itemId) => {
+              setLines((ls) => [
+                ...ls.filter((l) => !(l.kind === 'item' && !l.itemId && l.totalMinor == null)),
+                { ...blank('item'), key: setAddFor ?? newKey(), itemId },
+              ]);
+              setSetAddFor(null);
+            }}
+          />
+        )}
+      </Modal>
     </Stack>
   );
 }

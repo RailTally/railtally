@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  addToSet,
   changeItemStatus,
   createProduct,
   createReference,
@@ -9,6 +10,7 @@ import {
   getSet,
   itemCost,
   listTrackLots,
+  removeFromSet,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
@@ -124,5 +126,53 @@ describe('sets', () => {
         contents: [{ category: 'track', name: 'Straight', quantity: 4 }],
       }),
     ).toThrow(/Track page/);
+  });
+
+  it('adds and removes items and track after the set is made, updating the saved contents', () => {
+    const w = world();
+    const set = createSet(w.db, w.ctx, starter(w));
+    const after = addToSet(w.db, w.ctx, set.pack.id, {
+      contents: [
+        { category: 'rolling_stock', name: 'Amfleet cafe' },
+        { category: 'track', name: 'Unitrack straight 248', catalogNumber: '20-000', quantity: 4 },
+      ],
+    });
+    expect(after.pieces.map((p) => p.name)).toContain('Amfleet cafe');
+    const cafe = after.children.find((c) => !set.children.some((o) => o.id === c.id));
+    expect(cafe).toMatchObject({ status: 'owned', costWeight: 1, partOfItemId: set.pack.id });
+    // The set is owned, so the new track went straight to its lot.
+    expect(
+      listTrackLots(w.db, w.collectionId)
+        .map((l) => l.totalPieces)
+        .sort(),
+    ).toEqual([12, 4]);
+    let saved = getProduct(w.db, w.collectionId, set.pack.productId as string).contents;
+    expect(saved.map((c) => c.childName)).toContain('Amfleet cafe');
+
+    // Remove one coach (to the trash) and the straight track (saved contents only).
+    const coach = after.pieces.find((p) => p.name === 'Amfleet coach');
+    const straight = after.track.find((x) => x.name === 'Unitrack straight 248');
+    removeFromSet(w.db, w.ctx, set.pack.id, { itemId: coach?.itemId });
+    const final = removeFromSet(w.db, w.ctx, set.pack.id, { trackProductId: straight?.productId });
+    expect(final.pieces.filter((p) => p.name === 'Amfleet coach')).toHaveLength(1);
+    expect(getItem(w.db, w.collectionId, coach?.itemId as string).deletedAt).not.toBeNull();
+    expect(final.track.map((x) => x.name)).toEqual(['Unitrack curve R282']);
+    saved = getProduct(w.db, w.collectionId, set.pack.productId as string).contents;
+    expect(saved.find((c) => c.childName === 'Amfleet coach')?.quantity).toBe(1);
+
+    // "This copy only" leaves the saved contents alone.
+    const cafeId = final.pieces.find((p) => p.name === 'Amfleet cafe')?.itemId;
+    removeFromSet(w.db, w.ctx, set.pack.id, { itemId: cafeId, updateSaved: false });
+    saved = getProduct(w.db, w.collectionId, set.pack.productId as string).contents;
+    expect(saved.map((c) => c.childName)).toContain('Amfleet cafe');
+  });
+
+  it('keeps at least one item in a set', () => {
+    const w = world();
+    const set = createSet(w.db, w.ctx, {
+      product: { name: 'Loco only' },
+      contents: [{ category: 'locomotive', name: 'SW1500' }],
+    });
+    expect(() => removeFromSet(w.db, w.ctx, set.pack.id, { itemId: set.children[0]?.id })).toThrow(/at least one/);
   });
 });

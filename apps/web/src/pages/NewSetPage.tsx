@@ -26,71 +26,102 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { type FuzzyDate, FuzzyDateInput, type Money, MoneyInput } from '../components/inputs.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
+import {
+  newSetRow as newRow,
+  type SetRow as Row,
+  rowsToContents,
+  SetRowsEditor,
+  setRowWeight as weightFor,
+} from '../components/SetRows.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { CATEGORY_LABELS, categoryOptions } from '../lib/labels.ts';
 import { type Category, useSettings } from '../lib/queries.ts';
 
-interface Row {
-  key: number;
-  category: Category;
-  name: string;
-  catalogNumber: string;
-  roadNameId: string | null;
-  roadNumber: string;
-  quantity: number;
-  costWeight: number;
-}
 interface SavedSet {
   id: string;
   name: string;
   contents: { childProductId: string; quantity: number; childName: string; childCategory: Category }[];
 }
 
-const ROAD_CATEGORIES: Category[] = ['locomotive', 'rolling_stock'];
-const weightFor = (c: Category) => (c === 'locomotive' ? 3 : 1);
-let nextKey = 1;
-const newRow = (category: Category): Row => ({
-  key: nextKey++,
-  category,
-  name: '',
-  catalogNumber: '',
-  roadNameId: null,
-  roadNumber: '',
-  quantity: category === 'track' ? 4 : 1,
-  costWeight: weightFor(category),
-});
-
 export function NewSetPage() {
   const { collectionId = '' } = useParams();
+  const navigate = useNavigate();
+  return (
+    <Stack maw={900} gap="md" pb={96}>
+      <div>
+        <Title order={2}>New set</Title>
+        <Text size="sm" c="dimmed">
+          A starter set or any box with locomotives, cars, track or a power pack. Each thing inside becomes its own
+          item; track goes to your{' '}
+          <Anchor component={Link} to={`/c/${collectionId}/track`}>
+            Track
+          </Anchor>{' '}
+          page.
+        </Text>
+      </div>
+      <SetForm
+        collectionId={collectionId}
+        onSaved={(packId) => navigate(`/c/${collectionId}/items/${packId}`)}
+        onCancel={() => navigate(`/c/${collectionId}/items`)}
+      />
+    </Stack>
+  );
+}
+
+type OrderContext = { acquiredOn: string; defaultStatus: 'owned' | 'preordered' };
+
+/**
+ * The set form, on its own page or inside an order (`order` given): there the order's
+ * date is the acquired date and the order line holds the price.
+ */
+export function SetForm({
+  collectionId,
+  order,
+  onSaved,
+  onCancel,
+}: {
+  collectionId: string;
+  order?: OrderContext;
+  onSaved: (packId: string) => void;
+  onCancel: () => void;
+}) {
   const settings = useSettings(collectionId);
   if (!settings.data) return <Loader />;
   return (
-    <NewSetForm
+    <SetFormFields
       collectionId={collectionId}
       currency={settings.data.collection.baseCurrency}
       defaultScale={settings.data.settings['items.default_scale_id'] ?? null}
+      order={order}
+      onSaved={onSaved}
+      onCancel={onCancel}
     />
   );
 }
 
-function NewSetForm({
+function SetFormFields({
   collectionId,
   currency,
   defaultScale,
+  order,
+  onSaved,
+  onCancel,
 }: {
   collectionId: string;
   currency: string;
   defaultScale: string | null;
+  order?: OrderContext;
+  onSaved: (packId: string) => void;
+  onCancel: () => void;
 }) {
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [manufacturerId, setManufacturerId] = useState<string | null>(null);
   const [catalogNumber, setCatalogNumber] = useState('');
   const [name, setName] = useState('');
   const [scaleId, setScaleId] = useState<string | null>(defaultScale);
-  const [status, setStatus] = useState<'owned' | 'preordered' | 'wishlist'>('owned');
+  const [status, setStatus] = useState<'owned' | 'preordered' | 'wishlist'>(order?.defaultStatus ?? 'owned');
   const [acquired, setAcquired] = useState<FuzzyDate | null>({
-    on: new Date().toISOString().slice(0, 10),
+    on: order?.acquiredOn ?? new Date().toISOString().slice(0, 10),
     precision: 'day',
   });
   const [price, setPrice] = useState<Money | null>(null);
@@ -138,9 +169,6 @@ function NewSetForm({
     };
   }, [collectionId, manufacturerId, catalogNumber]);
 
-  const update = (key: number, patch: Partial<Row>) =>
-    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-
   const save = async () => {
     setError(null);
     if (!saved && !name.trim()) {
@@ -157,21 +185,13 @@ function NewSetForm({
       const item = {
         status,
         acquired: status === 'owned' ? acquired : null,
-        pricePaid: status === 'wishlist' ? null : price,
+        pricePaid: status === 'wishlist' || order ? null : price,
       };
       const body = saved
         ? { productId: saved.id, costWeights: savedWeights, item }
         : {
             product: { name: name.trim(), manufacturerId, catalogNumber: catalogNumber.trim() || null, scaleId },
-            contents: filled.map((r) => ({
-              category: r.category,
-              name: r.name.trim(),
-              catalogNumber: r.catalogNumber.trim() || null,
-              roadNameId: ROAD_CATEGORIES.includes(r.category) ? r.roadNameId : null,
-              roadNumber: ROAD_CATEGORIES.includes(r.category) ? r.roadNumber.trim() || null : null,
-              quantity: r.quantity,
-              ...(r.category === 'track' ? {} : { costWeight: r.costWeight }),
-            })),
+            contents: rowsToContents(filled),
             item,
           };
       const res = await api<{ pack: { id: string } }>(inCollection(collectionId, '/items/sets'), {
@@ -179,7 +199,7 @@ function NewSetForm({
         body,
       });
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
-      navigate(`/c/${collectionId}/items/${res.pack.id}`);
+      onSaved(res.pack.id);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not save the set.');
     } finally {
@@ -190,19 +210,7 @@ function NewSetForm({
   const nonTrack = saved?.contents.filter((c) => c.childCategory !== 'track') ?? [];
 
   return (
-    <Stack maw={900} gap="md" pb={96}>
-      <div>
-        <Title order={2}>New set</Title>
-        <Text size="sm" c="dimmed">
-          A starter set or any box with locomotives, cars, track or a power pack. Each thing inside becomes its own
-          item; track goes to your{' '}
-          <Anchor component={Link} to={`/c/${collectionId}/track`}>
-            Track
-          </Anchor>{' '}
-          page.
-        </Text>
-      </div>
-
+    <Stack gap="md">
       <Paper withBorder p="md" radius="md">
         <Stack gap="sm">
           <Title order={4}>The set</Title>
@@ -249,20 +257,22 @@ function NewSetForm({
 
       <Paper withBorder p="md" radius="md">
         <Stack gap="sm">
-          <Title order={4}>Status and price</Title>
+          <Title order={4}>{order ? 'Status' : 'Status and price'}</Title>
           <SegmentedControl
             data={[
               { value: 'owned', label: 'Owned' },
               { value: 'preordered', label: 'Preordered' },
-              { value: 'wishlist', label: 'Wishlist' },
+              ...(order ? [] : [{ value: 'wishlist', label: 'Wishlist' }]),
             ]}
             value={status}
             onChange={(v) => setStatus(v as typeof status)}
             style={{ alignSelf: 'flex-start' }}
           />
           <Group grow align="flex-start">
-            {status === 'owned' && <FuzzyDateInput label="Acquired" value={acquired} onChange={setAcquired} />}
-            {status !== 'wishlist' && (
+            {status === 'owned' && !order && (
+              <FuzzyDateInput label="Acquired" value={acquired} onChange={setAcquired} />
+            )}
+            {status !== 'wishlist' && !order && (
               <MoneyInput
                 label="Price paid for the set"
                 description="Or add the set to an order later"
@@ -316,104 +326,7 @@ function NewSetForm({
               })}
             </Stack>
           ) : (
-            <>
-              {rows.map((r) => (
-                <Paper key={r.key} withBorder p="xs" radius="sm">
-                  <Group align="flex-end" gap="xs" wrap="wrap">
-                    <Select
-                      label="Type"
-                      w={150}
-                      data={categoryOptions()}
-                      value={r.category}
-                      allowDeselect={false}
-                      onChange={(v) => {
-                        const category = (v ?? 'rolling_stock') as Category;
-                        update(r.key, { category, costWeight: weightFor(category) });
-                      }}
-                    />
-                    <TextInput
-                      label="Name"
-                      placeholder={
-                        r.category === 'locomotive'
-                          ? 'P42 Genesis'
-                          : r.category === 'track'
-                            ? 'Curve R282-45°'
-                            : r.category === 'electronics'
-                              ? 'Power pack'
-                              : 'Amfleet coach'
-                      }
-                      style={{ flex: '1 1 180px' }}
-                      value={r.name}
-                      onChange={(e) => update(r.key, { name: e.currentTarget.value })}
-                    />
-                    <TextInput
-                      label="Catalog #"
-                      w={110}
-                      value={r.catalogNumber}
-                      onChange={(e) => update(r.key, { catalogNumber: e.currentTarget.value })}
-                    />
-                    {ROAD_CATEGORIES.includes(r.category) && (
-                      <>
-                        <ReferenceSelect
-                          collectionId={collectionId}
-                          kind="road_name"
-                          label="Road name"
-                          mine
-                          style={{ flex: '1 1 160px' }}
-                          value={r.roadNameId}
-                          onChange={(v) => update(r.key, { roadNameId: v })}
-                        />
-                        <TextInput
-                          label="Road #"
-                          w={90}
-                          value={r.roadNumber}
-                          onChange={(e) => update(r.key, { roadNumber: e.currentTarget.value })}
-                        />
-                      </>
-                    )}
-                    <NumberInput
-                      label={r.category === 'track' ? 'Pieces' : 'How many'}
-                      w={90}
-                      min={1}
-                      max={500}
-                      value={r.quantity}
-                      onChange={(v) => update(r.key, { quantity: Math.max(1, Number(v) || 1) })}
-                    />
-                    {r.category !== 'track' && (
-                      <NumberInput
-                        label="Cost share"
-                        w={90}
-                        min={0}
-                        value={r.costWeight}
-                        onChange={(v) => update(r.key, { costWeight: Math.max(0, Number(v) || 0) })}
-                      />
-                    )}
-                    <ActionIcon
-                      variant="subtle"
-                      color="red"
-                      mb={4}
-                      aria-label="Remove row"
-                      onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
-                    >
-                      <IconTrash size={16} />
-                    </ActionIcon>
-                  </Group>
-                </Paper>
-              ))}
-              <Group gap="xs">
-                {(['locomotive', 'rolling_stock', 'track', 'electronics'] as Category[]).map((c) => (
-                  <Button
-                    key={c}
-                    size="xs"
-                    variant="light"
-                    leftSection={<IconPlus size={14} />}
-                    onClick={() => setRows((rs) => [...rs, newRow(c)])}
-                  >
-                    {c === 'electronics' ? 'Power pack / other' : CATEGORY_LABELS[c]}
-                  </Button>
-                ))}
-              </Group>
-            </>
+            <SetRowsEditor collectionId={collectionId} rows={rows} setRows={setRows} />
           )}
         </Stack>
       </Paper>
@@ -424,11 +337,11 @@ function NewSetForm({
         </Text>
       )}
       <Group justify="flex-end">
-        <Button variant="default" component={Link} to={`/c/${collectionId}/items`}>
+        <Button variant="default" onClick={onCancel}>
           Cancel
         </Button>
         <Button loading={busy} onClick={save}>
-          Save set
+          {order ? 'Add set to order' : 'Save set'}
         </Button>
       </Group>
     </Stack>

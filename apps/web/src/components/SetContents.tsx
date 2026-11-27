@@ -1,14 +1,33 @@
 // "What's in this set" on a set's (pack's) page (decided 2026-11-27): each item with a link,
-// its cost share (editable), and the track that went, or will go, to the Track page.
+// its cost share (editable), and the track that went, or will go, to the Track page. The
+// contents can be changed afterwards: add items or track, or take one out (an item goes to
+// the trash). By default the change is also remembered for the next copy of this set.
 
-import { Anchor, Badge, Button, Group, Loader, NumberInput, Paper, Stack, Table, Text, Title } from '@mantine/core';
+import {
+  ActionIcon,
+  Anchor,
+  Badge,
+  Button,
+  Checkbox,
+  Group,
+  Loader,
+  Modal,
+  NumberInput,
+  Paper,
+  Stack,
+  Table,
+  Text,
+  Title,
+} from '@mantine/core';
 import { notifications } from '@mantine/notifications';
+import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { CATEGORY_LABELS, STATUS_COLORS, STATUS_LABELS } from '../lib/labels.ts';
 import type { Category, Status } from '../lib/queries.ts';
+import { newSetRow, rowsToContents, type SetRow, SetRowsEditor } from './SetRows.tsx';
 
 interface SetView {
   pieces: {
@@ -24,6 +43,8 @@ interface SetView {
   trackAdded: boolean;
 }
 
+type Removing = { itemId: string; name: string } | { trackProductId: string; name: string };
+
 export function SetContents({
   collectionId,
   itemId,
@@ -38,32 +59,41 @@ export function SetContents({
   roadName: (id: string | null) => string | null | undefined;
 }) {
   const queryClient = useQueryClient();
-  const key = [collectionId, 'item', itemId, 'set'];
   const set = useQuery({
-    queryKey: key,
+    queryKey: [collectionId, 'item', itemId, 'set'],
     queryFn: () => api<SetView>(inCollection(collectionId, `/items/${itemId}/set`)),
   });
   const [editing, setEditing] = useState<Record<string, number> | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<Removing | null>(null);
   const [busy, setBusy] = useState(false);
   if (!set.data) return <Loader />;
   const { pieces, track, trackAdded } = set.data;
   const totalWeight = pieces.reduce((a, p) => a + (editing?.[p.itemId] ?? p.costWeight), 0);
 
-  const saveWeights = async () => {
-    if (!editing) return;
+  const call = async (fn: () => Promise<unknown>) => {
     setBusy(true);
     try {
-      await api(inCollection(collectionId, `/items/${itemId}/cost-weights`), {
-        method: 'PUT',
-        body: Object.entries(editing).map(([id, costWeight]) => ({ itemId: id, costWeight })),
-      });
-      setEditing(null);
+      await fn();
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
+      return true;
     } catch (err) {
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not save.' });
+      return false;
     } finally {
       setBusy(false);
     }
+  };
+
+  const saveWeights = async () => {
+    if (!editing) return;
+    const ok = await call(() =>
+      api(inCollection(collectionId, `/items/${itemId}/cost-weights`), {
+        method: 'PUT',
+        body: Object.entries(editing).map(([id, costWeight]) => ({ itemId: id, costWeight })),
+      }),
+    );
+    if (ok) setEditing(null);
   };
 
   return (
@@ -76,14 +106,21 @@ export function SetContents({
               Each item is counted and valued on its own; the set's price is split by cost share.
             </Text>
           </div>
-          {canEdit && pieces.length > 1 && !editing && (
-            <Button
-              size="xs"
-              variant="default"
-              onClick={() => setEditing(Object.fromEntries(pieces.map((p) => [p.itemId, p.costWeight])))}
-            >
-              Change cost shares
-            </Button>
+          {canEdit && !editing && (
+            <Group gap="xs">
+              {pieces.length > 1 && (
+                <Button
+                  size="xs"
+                  variant="default"
+                  onClick={() => setEditing(Object.fromEntries(pieces.map((p) => [p.itemId, p.costWeight])))}
+                >
+                  Change cost shares
+                </Button>
+              )}
+              <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setAdding(true)}>
+                Add to this set
+              </Button>
+            </Group>
           )}
         </Group>
         <Table>
@@ -92,6 +129,7 @@ export function SetContents({
               <Table.Th>Item</Table.Th>
               <Table.Th>Status</Table.Th>
               <Table.Th ta="right">Cost share</Table.Th>
+              {canEdit && <Table.Th w={40} />}
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -134,6 +172,20 @@ export function SetContents({
                       </Text>
                     )}
                   </Table.Td>
+                  {canEdit && (
+                    <Table.Td>
+                      {pieces.length > 1 && !editing && (
+                        <ActionIcon
+                          variant="subtle"
+                          color="red"
+                          aria-label={`Take ${p.name} out of the set`}
+                          onClick={() => setRemoving({ itemId: p.itemId, name: p.name })}
+                        >
+                          <IconTrash size={16} />
+                        </ActionIcon>
+                      )}
+                    </Table.Td>
+                  )}
                 </Table.Tr>
               );
             })}
@@ -154,7 +206,24 @@ export function SetContents({
             <Text size="sm" fw={500}>
               Track
             </Text>
-            <Text size="sm">{track.map((t) => `${t.pieces} × ${t.name}`).join(', ')}</Text>
+            {track.map((t) => (
+              <Group key={t.productId} gap={4}>
+                <Text size="sm">
+                  {t.pieces} × {t.name}
+                </Text>
+                {canEdit && (
+                  <ActionIcon
+                    size="sm"
+                    variant="subtle"
+                    color="red"
+                    aria-label={`Take ${t.name} out of the set`}
+                    onClick={() => setRemoving({ trackProductId: t.productId, name: t.name })}
+                  >
+                    <IconTrash size={14} />
+                  </ActionIcon>
+                )}
+              </Group>
+            ))}
             <Text size="xs" c="dimmed">
               {trackAdded ? 'Added to your ' : 'Goes to your '}
               <Anchor component={Link} to={`/c/${collectionId}/track`} size="xs">
@@ -165,6 +234,136 @@ export function SetContents({
           </div>
         )}
       </Stack>
+
+      <AddToSet
+        opened={adding}
+        collectionId={collectionId}
+        trackAdded={trackAdded}
+        busy={busy}
+        onClose={() => setAdding(false)}
+        onAdd={async (body) => {
+          const ok = await call(() =>
+            api(inCollection(collectionId, `/items/${itemId}/set/add`), { method: 'POST', body }),
+          );
+          if (ok) setAdding(false);
+        }}
+      />
+      <RemoveFromSet
+        removing={removing}
+        trackAdded={trackAdded}
+        busy={busy}
+        onClose={() => setRemoving(null)}
+        onRemove={async (updateSaved) => {
+          if (!removing) return;
+          const target =
+            'itemId' in removing ? { itemId: removing.itemId } : { trackProductId: removing.trackProductId };
+          const ok = await call(() =>
+            api(inCollection(collectionId, `/items/${itemId}/set/remove`), {
+              method: 'POST',
+              body: { ...target, updateSaved },
+            }),
+          );
+          if (ok) setRemoving(null);
+        }}
+      />
     </Paper>
+  );
+}
+
+function AddToSet({
+  opened,
+  collectionId,
+  trackAdded,
+  busy,
+  onClose,
+  onAdd,
+}: {
+  opened: boolean;
+  collectionId: string;
+  trackAdded: boolean;
+  busy: boolean;
+  onClose: () => void;
+  onAdd: (body: { contents: ReturnType<typeof rowsToContents>; updateSaved: boolean }) => void;
+}) {
+  const [rows, setRows] = useState<SetRow[]>(() => [newSetRow('rolling_stock')]);
+  const [remember, setRemember] = useState(true);
+  const filled = rows.filter((r) => r.name.trim());
+  return (
+    <Modal opened={opened} onClose={onClose} title="Add to this set" size="xl">
+      <Stack>
+        <Text size="sm" c="dimmed">
+          New items get the set's status and date.{' '}
+          {trackAdded
+            ? 'Track is added to your Track page now.'
+            : 'Track goes to your Track page when the set is owned.'}
+        </Text>
+        <SetRowsEditor collectionId={collectionId} rows={rows} setRows={setRows} />
+        <Checkbox
+          label="Also remember this for the next copy of this set"
+          checked={remember}
+          onChange={(e) => setRemember(e.currentTarget.checked)}
+        />
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            loading={busy}
+            disabled={filled.length === 0}
+            onClick={() => {
+              onAdd({ contents: rowsToContents(filled), updateSaved: remember });
+              setRows([newSetRow('rolling_stock')]);
+            }}
+          >
+            Add
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}
+
+function RemoveFromSet({
+  removing,
+  trackAdded,
+  busy,
+  onClose,
+  onRemove,
+}: {
+  removing: Removing | null;
+  trackAdded: boolean;
+  busy: boolean;
+  onClose: () => void;
+  onRemove: (updateSaved: boolean) => void;
+}) {
+  const [remember, setRemember] = useState(true);
+  const isTrack = removing !== null && 'trackProductId' in removing;
+  return (
+    <Modal opened={!!removing} onClose={onClose} title={`Take "${removing?.name ?? ''}" out of the set?`}>
+      <Stack>
+        <Text size="sm">
+          {isTrack
+            ? trackAdded
+              ? 'The set will no longer list this track. Pieces already on your Track page stay there; fix the count there if needed.'
+              : 'The set will no longer list this track.'
+            : 'The item goes to the trash (you can restore it from Settings → Trash) and the set’s price is split across the rest. To keep an item you sold separately, use Sell on its page instead.'}
+        </Text>
+        {!isTrack && (
+          <Checkbox
+            label="Also remove it from the saved contents for the next copy of this set"
+            checked={remember}
+            onChange={(e) => setRemember(e.currentTarget.checked)}
+          />
+        )}
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button color="red" loading={busy} onClick={() => onRemove(isTrack || remember)}>
+            Take it out
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
   );
 }
