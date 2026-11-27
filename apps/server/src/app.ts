@@ -26,6 +26,7 @@ import { adminSettingsRoutes, lookupRoutes } from './routes/lookup.ts';
 import { orderRoutes } from './routes/orders.ts';
 import { productRoutes } from './routes/products.ts';
 import { referenceRoutes } from './routes/reference.ts';
+import { reportRoutes } from './routes/reports.ts';
 import { settingsRoutes } from './routes/settings.ts';
 import { trackRoutes } from './routes/track.ts';
 import { SETUP_PAGE } from './setup-page.ts';
@@ -130,6 +131,7 @@ export function createApp(deps: AppDeps) {
   app.route('/', productRoutes(deps.getDb ?? (() => null)));
   app.route('/', itemRoutes(deps.getDb ?? (() => null)));
   app.route('/', historyRoutes(deps.getDb ?? (() => null)));
+  app.route('/', reportRoutes(deps.getDb ?? (() => null)));
   app.route('/', trackRoutes(deps.getDb ?? (() => null)));
   app.route('/', orderRoutes(deps.getDb ?? (() => null)));
   app.route('/', settingsRoutes(deps.getDb ?? (() => null), deps.onRegionsChanged));
