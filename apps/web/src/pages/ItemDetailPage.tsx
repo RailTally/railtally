@@ -179,6 +179,18 @@ export function ItemDetailPage() {
   const scaleSetting = settings.data.settings['display.condition_scale'];
   const title = i.name ?? p?.name ?? `Unnamed ${CATEGORY_LABELS[i.category].toLowerCase()}`;
   const refresh = () => queryClient.invalidateQueries({ queryKey: [collectionId] });
+  // A draft (from a show, Claude or an import) becomes part of the collection.
+  const approveDraft = async (to: 'owned' | 'preordered' | 'wishlist') => {
+    try {
+      await api(inCollection(collectionId, `/items/${i.id}/status`), {
+        method: 'POST',
+        body: { to, version: i.version, ...(i.role === 'pack' ? { cascade: true } : {}) },
+      });
+      await refresh();
+    } catch (err) {
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not approve it.' });
+    }
+  };
   const isSet = i.role === 'pack';
   const isRolling = !isSet && (i.category === 'locomotive' || i.category === 'rolling_stock');
 
@@ -224,26 +236,26 @@ export function ItemDetailPage() {
         {!i.deletedAt && (
           <Group gap="xs">
             {i.status === 'draft' && role !== 'viewer' && (
-              <Button
-                leftSection={<IconCheck size={16} />}
-                onClick={async () => {
-                  // A draft (from a show, MCP or import) becomes part of the collection.
-                  try {
-                    await api(inCollection(collectionId, `/items/${i.id}/status`), {
-                      method: 'POST',
-                      body: { to: 'owned', version: i.version, ...(i.role === 'pack' ? { cascade: true } : {}) },
-                    });
-                    await refresh();
-                  } catch (err) {
-                    notifications.show({
-                      color: 'red',
-                      message: err instanceof ApiError ? err.message : 'Could not approve it.',
-                    });
-                  }
-                }}
-              >
-                Approve as owned
-              </Button>
+              <Button.Group>
+                <Button leftSection={<IconCheck size={16} />} onClick={() => approveDraft('owned')}>
+                  Approve as owned
+                </Button>
+                <Menu position="bottom-end">
+                  <Menu.Target>
+                    <Button
+                      px={8}
+                      aria-label="Approve as something else"
+                      style={{ borderLeft: '1px solid rgba(255,255,255,0.35)' }}
+                    >
+                      <IconChevronDown size={16} />
+                    </Button>
+                  </Menu.Target>
+                  <Menu.Dropdown>
+                    <Menu.Item onClick={() => approveDraft('preordered')}>Approve as preordered</Menu.Item>
+                    <Menu.Item onClick={() => approveDraft('wishlist')}>Approve to the wishlist</Menu.Item>
+                  </Menu.Dropdown>
+                </Menu>
+              </Button.Group>
             )}
             {i.status === 'preordered' && role !== 'viewer' && (
               <Button

@@ -41,8 +41,16 @@ interface Token {
 
 const LEVELS: { value: Level; label: string; help: string }[] = [
   { value: 'read', label: 'Read only', help: 'Look things up: search, "do I own this?", stats, reports.' },
-  { value: 'write:draft', label: 'Drafts only', help: 'Can also add items as drafts that you approve.' },
-  { value: 'write', label: 'Full write', help: 'Can add and change items directly.' },
+  {
+    value: 'write:draft',
+    label: 'Drafts only',
+    help: 'Claude can also make drafts (orders from receipts, items) that you approve.',
+  },
+  {
+    value: 'write',
+    label: 'Full write',
+    help: 'Scripts can add and change items directly. Claude (MCP) still only makes drafts.',
+  },
 ];
 const levelOf = (scopes: Level[]): Level =>
   scopes.includes('write') ? 'write' : scopes.includes('write:draft') ? 'write:draft' : 'read';

@@ -1,7 +1,20 @@
 // The collection's home page (roadmap 2.11, decided 2026-11-26): what the collection is
 // worth by category, preorders still to come with what is owed, and recent activity.
 
-import { Anchor, Badge, Group, Loader, Paper, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core';
+import {
+  Alert,
+  Anchor,
+  Badge,
+  Button,
+  Group,
+  Loader,
+  Paper,
+  SimpleGrid,
+  Stack,
+  Table,
+  Text,
+  Title,
+} from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { ShowPrepCard } from '../components/ShowPrepCard.tsx';
@@ -22,6 +35,7 @@ interface ValueRow {
 }
 interface Dashboard {
   currency: string;
+  drafts: { items: number; fromClaude: number; orders: number };
   value: { rows: ValueRow[]; total: Omit<ValueRow, 'category'> };
   preorders: {
     count: number;
@@ -85,7 +99,7 @@ export function DashboardPage() {
       </Stack>
     );
   }
-  const { currency, value, preorders, activity } = d.data;
+  const { currency, value, preorders, activity, drafts } = d.data;
   const m = (minor: number) => formatMoney(minor, currency);
   const item = (id: string) => `/c/${collectionId}/items/${id}`;
 
@@ -105,6 +119,41 @@ export function DashboardPage() {
           hint={`${preorders.count} preorder${preorders.count === 1 ? '' : 's'}`}
         />
       </SimpleGrid>
+
+      {(drafts.items > 0 || drafts.orders > 0) && (
+        <Alert color="grape" variant="light" title="Drafts to review">
+          <Group justify="space-between" gap="xs">
+            <Text size="sm">
+              {[
+                drafts.items > 0 &&
+                  `${drafts.items} draft item${drafts.items === 1 ? '' : 's'}${drafts.fromClaude ? ` (${drafts.fromClaude} from Claude)` : ''}`,
+                drafts.orders > 0 && `${drafts.orders} draft order${drafts.orders === 1 ? '' : 's'} from Claude`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              . They don't count until you approve them.
+            </Text>
+            <Group gap="xs">
+              {drafts.orders > 0 && (
+                <Button size="xs" variant="light" color="grape" component={Link} to={`/c/${collectionId}/orders`}>
+                  Draft orders
+                </Button>
+              )}
+              {drafts.items > 0 && (
+                <Button
+                  size="xs"
+                  variant="light"
+                  color="grape"
+                  component={Link}
+                  to={`/c/${collectionId}/items?view=draft`}
+                >
+                  Draft items
+                </Button>
+              )}
+            </Group>
+          </Group>
+        </Alert>
+      )}
 
       <ShowPrepCard collectionId={collectionId} />
 

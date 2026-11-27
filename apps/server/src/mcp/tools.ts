@@ -1,10 +1,11 @@
 // The read-only MCP server (roadmap 2.13, decided 2026-11-26). One McpServer per request
 // (HTTP) or per process (stdio), always bound to ONE collection: the API token's, or the one
-// picked on the command line. Every tool calls core (CLAUDE.md rule 11) and only reads;
-// nothing here can change data. Write tools come later, behind the draft/write scope rule.
+// picked on the command line. Every tool calls core (CLAUDE.md rule 11). These tools only
+// read; tokens that may write also get the draft-only write tools (write-tools.ts, 4.7).
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
+  type Context,
   dashboard,
   duplicateRoadNumbers,
   type ItemSummary,
@@ -22,6 +23,7 @@ import {
 import type { Db } from '@railtally/db';
 import { CATEGORIES, ITEM_STATUSES, ROAD_NAME_KINDS } from '@railtally/shared';
 import { z } from 'zod';
+import { registerWriteTools } from './write-tools.ts';
 
 /** Annotations every tool carries: it only reads, and only from this RailTally. */
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
@@ -40,6 +42,8 @@ export interface McpScope {
   db: Db;
   collectionId: string;
   version: string;
+  /** Given for tokens that may write: the write tools act as this (always drafts). */
+  writer?: Context;
 }
 
 /** Money as a person reads it, e.g. "$1,234.56"; null when there is no amount. */
@@ -88,13 +92,17 @@ function referenceRow(r: RefRow) {
 
 const OWNERSHIP_ORDER = ['owned', 'preordered', 'wishlist'] as const;
 
-export function createMcpServer({ db, collectionId, version }: McpScope): McpServer {
+export function createMcpServer({ db, collectionId, version, writer }: McpScope): McpServer {
   const server = new McpServer(
     { name: 'railtally', version },
     {
       instructions:
-        'RailTally: a model railroad collection (locomotives, rolling stock, structures...). All tools are ' +
-        'read-only. Money is shown formatted plus as integer minor units with a currency code.',
+        'RailTally: a model railroad collection (locomotives, rolling stock, structures...). Money is shown ' +
+        'formatted plus as integer minor units with a currency code. ' +
+        (writer
+          ? 'Write tools only ever create DRAFTS (and fix drafts): the user approves them in RailTally, so say ' +
+            'what you created and remind them to review it.'
+          : 'All tools are read-only.'),
     },
   );
 
@@ -268,5 +276,6 @@ export function createMcpServer({ db, collectionId, version }: McpScope): McpSer
     },
   );
 
+  if (writer) registerWriteTools(server, db, writer);
   return server;
 }

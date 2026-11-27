@@ -107,7 +107,7 @@ Cross-site request protection applies to cookie logins; requests carrying an `Au
 
 ## MCP (Claude and other AI assistants)
 
-RailTally includes a **read-only** MCP server, so an assistant such as Claude can answer questions about your collection ("do I already own NS 06510?", "what's still owed on preorders?"). Nothing it offers can change your data: there is no write, delete, import, archive or reset tool.
+RailTally includes an MCP server, so an assistant such as Claude can answer questions about your collection ("do I already own NS 06510?", "what's still owed on preorders?"). With a read-only token that's all it can do. A token that may write (**Drafts only** or **Full write**) also gets tools that create **drafts**: Claude can turn a store receipt into a draft order, or add draft items, and you approve them in RailTally. Claude can never approve, change approved items, delete, import, archive or reset.
 
 | Tool                   | Does                                                                                                                        |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -119,6 +119,17 @@ RailTally includes a **read-only** MCP server, so an assistant such as Claude ca
 | `get_report`           | `duplicates`, `weights` (NMRA RP-20.1) or `wheelsets`                                                                       |
 
 Numbers in `check_owned` must match apart from spaces and punctuation; leading zeros count (`06510` is not `6510`).
+
+Draft tools (tokens with Drafts only or Full write; over HTTP only, `--stdio` stays read-only). Everything they make is a draft, even with Full write:
+
+| Tool                 | Does                                                                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `create_draft_order` | From a receipt or order email: a draft order (retailer, order #, date, lines with quantity and price, shipping, tax, total) with a draft item per unit |
+| `create_draft_items` | Draft items, each marked as meant to be owned, preordered or wishlist (with price paid or max price)                                                   |
+| `update_draft_item`  | Fixes a draft (name, road number, notes, date bought); refuses approved items                                                                          |
+| `list_drafts`        | Draft items and draft orders waiting for approval                                                                                                      |
+
+Makers and road names are matched to your lists; anything not matched is reported and kept in the notes. Home shows **Drafts to review**. A draft order owes nothing and is left out of totals until you open it, attach the receipt (MCP can't pass the original file), and choose **Approve: it has arrived** (items owned) or **Approve: still on order** (items preordered), or **Discard draft**. Approving and discarding draft orders works only from a browser login, never with a token.
 
 ### Over HTTP (`/mcp`)
 

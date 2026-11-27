@@ -92,7 +92,7 @@ export function receiveItems(db: Db, ctx: Context, input: unknown): ReceiveResul
     const result: ReceiveResult['orders'] = [];
     for (const orderId of orderIds) {
       const order = getOrder(t, ctx.collectionId, orderId);
-      if (order.status === 'cancelled' || order.status === 'complete') continue;
+      if (order.status === 'cancelled' || order.status === 'complete' || order.status === 'draft') continue;
       const lineItemIds = order.lines.map((l) => l.itemId).filter((x): x is string => !!x);
       const waiting = t
         .select({ id: items.id })

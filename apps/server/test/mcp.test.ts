@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApiToken } from '../src/auth/api-tokens.ts';
 import { formatMoney, MCP_TOOL_NAMES } from '../src/mcp/tools.ts';
+import { MCP_WRITE_TOOL_NAMES } from '../src/mcp/write-tools.ts';
 import { body, ownerApp, runCleanups } from './helpers.ts';
 
 afterEach(runCleanups);
@@ -128,10 +129,60 @@ describe('MCP endpoint access', () => {
     expect((await rpc(t, { authorization: `Bearer ${otherToken}` })).status).toBe(401);
   });
 
-  it('works with a full write token too, but still offers nothing that writes', async () => {
+  it('gives tokens that may write the draft-only write tools as well', async () => {
     const t = await world();
-    const { client } = await connect(t, tokenFor(t, 'write'));
-    expect((await client.listTools()).tools).toHaveLength(MCP_TOOL_NAMES.length);
+    for (const level of ['write:draft', 'write'] as const) {
+      const { client } = await connect(t, tokenFor(t, level));
+      const names = (await client.listTools()).tools.map((x) => x.name).sort();
+      expect(names).toEqual([...MCP_TOOL_NAMES, ...MCP_WRITE_TOOL_NAMES].sort());
+    }
+  });
+});
+
+describe('MCP write tools (always drafts)', () => {
+  it('drafts an order from a receipt, even with a full write token', async () => {
+    const t = await world();
+    const { call } = await connect(t, tokenFor(t, 'write'));
+    const r = await call('create_draft_order', {
+      retailer: 'Some Hobby Shop',
+      orderNumber: 'A-77',
+      orderedOn: '2026-11-20',
+      lines: [
+        { category: 'rolling_stock', name: 'Hopper', maker: 'Atlas', catalogNumber: '20 003 456', unitPrice: 30 },
+        { category: 'rolling_stock', name: 'Boxcar', quantity: 2, unitPrice: 20 },
+      ],
+      shipping: 5,
+    });
+    expect(r.isError).toBe(false);
+    expect(r).toMatchObject({ items: 3, total: { minor: 7500 }, notMatched: { retailer: 'Some Hobby Shop' } });
+    const order = await body(t.send('GET', `/orders/${r.draftOrderId}`));
+    expect(order.status).toBe('draft');
+    const drafts = await call('list_drafts');
+    expect(drafts.items).toHaveLength(3);
+    expect(drafts.orders).toEqual([expect.objectContaining({ id: r.draftOrderId, orderNumber: 'A-77', lines: 3 })]);
+  });
+
+  it('adds draft items and fixes drafts, but never touches approved items', async () => {
+    const t = await world();
+    const { call } = await connect(t, tokenFor(t, 'write:draft'));
+    const r = await call('create_draft_items', {
+      items: [{ category: 'locomotive', name: 'GP38-2', maker: 'Atlas', intent: 'wishlist', maxPrice: 120 }],
+    });
+    const id = r.created[0].itemId;
+    const item = await body(t.send('GET', `/items/${id}`));
+    expect(item).toMatchObject({ status: 'draft', draftSource: 'mcp', wishlistMaxPriceMinor: 12000 });
+    expect(item.notes).toContain('Meant to be: wishlist');
+    expect((await call('update_draft_item', { itemId: id, roadNumber: '4001' })).isError).toBe(false);
+    expect((await body(t.send('GET', `/items/${id}`))).deliveredRoadNumber).toBe('4001');
+    const refused = await call('update_draft_item', { itemId: t.owned.id, roadNumber: '1' }).catch(() => null);
+    expect(refused === null || refused.isError).toBe(true);
+  });
+
+  it('read-only tokens get no write tools', async () => {
+    const t = await world();
+    const { client } = await connect(t, tokenFor(t, 'read'));
+    const names = (await client.listTools()).tools.map((x) => x.name);
+    for (const w of MCP_WRITE_TOOL_NAMES) expect(names).not.toContain(w);
   });
 });
 

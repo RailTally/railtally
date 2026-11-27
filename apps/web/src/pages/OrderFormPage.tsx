@@ -328,7 +328,10 @@ export function OrderFormPage() {
           {!isSale && (
             <Select
               label="Status"
-              data={STATUSES.map((s) => ({ value: s, label: ORDER_STATUS_LABELS[s] }))}
+              data={(status === 'draft' ? [...STATUSES, 'draft' as const] : STATUSES).map((s) => ({
+                value: s,
+                label: ORDER_STATUS_LABELS[s],
+              }))}
               value={status}
               allowDeselect={false}
               onChange={(v) => setStatus((v ?? 'complete') as OrderStatus)}

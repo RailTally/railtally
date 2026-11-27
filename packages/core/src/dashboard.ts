@@ -9,7 +9,7 @@
 //  - Activity: the latest status changes (added, arrived, sold...) with the item's name.
 
 import type { Db } from '@railtally/db';
-import { itemEvents, items, products } from '@railtally/db/schema';
+import { itemEvents, items, orders, products } from '@railtally/db/schema';
 import type { Category, ItemStatus } from '@railtally/shared';
 import { and, count, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { insuranceReport } from './insurance.ts';
@@ -53,6 +53,8 @@ export interface Dashboard {
   value: { rows: DashboardValueRow[]; total: Omit<DashboardValueRow, 'category'> };
   preorders: { count: number; owedMinor: number; next: DashboardPreorder[] };
   activity: DashboardActivity[];
+  /** Waiting for approval: draft items (shows, Claude, imports) and draft orders (Claude). */
+  drafts: { items: number; fromClaude: number; orders: number };
 }
 
 export function dashboard(
@@ -106,7 +108,7 @@ export function dashboard(
   const orderIds = [...new Set(pre.map((p) => p.purchase?.orderId).filter((x): x is string => !!x))];
   const owedMinor = orderIds.length
     ? listOrderSummaries(db, collectionId, { direction: 'purchase', limit: 1000 })
-        .filter((o) => orderIds.includes(o.id) && o.status !== 'cancelled')
+        .filter((o) => orderIds.includes(o.id) && o.status !== 'cancelled' && o.status !== 'draft')
         .reduce((a, o) => a + Math.max(0, o.balanceDueMinor), 0)
     : 0;
 
@@ -131,8 +133,24 @@ export function dashboard(
     }
   }
 
+  const draftRows = db
+    .select({ source: items.draftSource })
+    .from(items)
+    .where(and(eq(items.collectionId, collectionId), eq(items.status, 'draft'), isNull(items.deletedAt)))
+    .all();
+  const draftOrders = db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(and(eq(orders.collectionId, collectionId), eq(orders.status, 'draft'), isNull(orders.deletedAt)))
+    .all().length;
+
   return {
     currency: report.currency,
+    drafts: {
+      items: draftRows.length,
+      fromClaude: draftRows.filter((r) => r.source === 'mcp').length,
+      orders: draftOrders,
+    },
     value: { rows, total },
     preorders: {
       count: pre.length,

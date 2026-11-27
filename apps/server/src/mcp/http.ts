@@ -36,7 +36,14 @@ export function mcpRoutes(getDb: () => Db | null, version: string) {
       return c.json({ error: 'not_found' }, 404);
     }
 
-    const server = createMcpServer({ db, collectionId: token.collectionId, version });
+    // Tokens that may write (Drafts only or Full write) also get the draft-only write tools.
+    const writer = token.scopes.includes('write:draft')
+      ? {
+          collectionId: token.collectionId,
+          actor: { kind: 'token' as const, userId: user.id, tokenId: token.tokenId },
+        }
+      : undefined;
+    const server = createMcpServer({ db, collectionId: token.collectionId, version, writer });
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

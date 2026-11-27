@@ -135,7 +135,8 @@ export const CONDITION_SCALES = ['plain', 'collector'] as const;
 
 // --- Money --------------------------------------------------------------
 export const ORDER_DIRECTIONS = ['purchase', 'sale'] as const;
-export const ORDER_STATUSES = ['open', 'partially_received', 'complete', 'cancelled'] as const;
+/** draft: made by Claude (MCP) from a receipt, waiting for approval (decided 2026-11-27). */
+export const ORDER_STATUSES = ['open', 'partially_received', 'complete', 'cancelled', 'draft'] as const;
 export const ALLOCATION_METHODS = ['even', 'by_price'] as const;
 export const ORDER_LINE_KINDS = ['item', 'parts', 'expense'] as const;
 export const PAYMENT_KINDS = ['deposit', 'payment', 'balance', 'refund', 'adjustment'] as const;

@@ -102,11 +102,32 @@ function roadByNameOrMark(db: Db, collectionId: string, typed: string) {
 const appendNote = (notes: string | null, lines: string[]) =>
   [notes, ...lines].filter((x) => x?.trim()).join('\n') || null;
 
+/** What a draft item is built from: a show quick add, or Claude (MCP). */
+export type DraftItemInput = z.infer<typeof QuickAdd>;
+
+/**
+ * Makes one draft item from typed text: maker and road matched to the lists (unmatched names
+ * go in the notes), a product when the maker matched. Shared by show-mode quick add and the
+ * MCP write tools (decided 2026-11-27).
+ */
+export function createDraftItemFromText(
+  db: Db,
+  ctx: Context,
+  d: DraftItemInput,
+  opts: { source: 'quick_add' | 'mcp'; header: string; extraNotes?: string[] },
+): Omit<ClientOpResult, 'replayed'> {
+  return quickAdd(db, ctx, d, opts.extraNotes ?? [], opts);
+}
+
 function quickAdd(
   db: Db,
   ctx: Context,
   d: z.infer<typeof QuickAdd>,
   extraNotes: string[] = [],
+  opts: { source: 'quick_add' | 'mcp'; header: string } = {
+    source: 'quick_add',
+    header: 'Added at a show (quick add).',
+  },
 ): Omit<ClientOpResult, 'replayed'> {
   const unmatched: ClientOpResult['unmatched'] = {};
   const makerId = d.maker ? (resolveReference(db, ctx.collectionId, 'manufacturer', d.maker)?.id ?? null) : null;
@@ -138,7 +159,7 @@ function quickAdd(
   }
 
   const notes = appendNote(null, [
-    'Added at a show (quick add).',
+    opts.header,
     d.seller ? `Bought from: ${d.seller}` : '',
     !productId && d.catalogNumber ? `Catalog number: ${d.catalogNumber}` : '',
     unmatched.maker ? `Maker (not in your list yet): ${unmatched.maker}` : '',
@@ -150,7 +171,7 @@ function quickAdd(
     ...(productId ? { productId } : { category, name: d.name ?? null }),
     ...(productId && d.name ? { name: d.name } : {}),
     status: 'draft',
-    draftSource: 'quick_add',
+    draftSource: opts.source,
     acquisitionType: 'purchase',
     acquired: d.boughtOn ? { on: d.boughtOn, precision: 'day' } : null,
     pricePaid: d.price ?? null,

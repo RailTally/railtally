@@ -176,6 +176,8 @@ export function allocateExtras(
  * record payments. Open orders owe their total until payments are added.
  */
 export function balanceDue(order: Pick<OrderRow, 'status' | 'totalMinor'>, hasPayments: boolean, paid: number): number {
+  // A draft (made by Claude, not approved yet) isn't a real purchase: nothing is owed.
+  if (order.status === 'draft') return 0;
   if (!hasPayments && (order.status === 'complete' || order.status === 'cancelled')) return 0;
   return order.totalMinor - paid;
 }
@@ -421,7 +423,7 @@ function invalid(field: string, message: string): CoreError {
   return new CoreError('validation_failed', message, { fields: { [field]: [message] } });
 }
 
-function baseCurrencyOf(db: Db, collectionId: string): string {
+export function baseCurrencyOf(db: Db, collectionId: string): string {
   const base = db
     .select({ base: collections.baseCurrency })
     .from(collections)

@@ -12,8 +12,10 @@
 
 import {
   addPayment,
+  approveDraftOrder,
   createOrder,
   deleteOrder,
+  discardDraftOrder,
   getOrder,
   listOrderSummaries,
   listOrders,
@@ -61,6 +63,21 @@ export function orderRoutes(getDb: () => Db | null) {
   );
   routes.delete(`${BASE}/:id`, write, (c) => {
     deleteOrder(c.get('db'), ctx(c), c.req.param('id'));
+    return c.body(null, 204);
+  });
+  // Approving or discarding a draft order (made by Claude) is for a person in the app, never
+  // a token: Claude makes drafts, people approve them (decided 2026-11-27).
+  const person = (c: Context<CollectionEnv>) =>
+    c.get('apiToken') ? c.json({ error: 'forbidden', message: 'Approve drafts in the RailTally app.' }, 403) : null;
+  routes.post(
+    `${BASE}/:id/approve`,
+    write,
+    async (c) => person(c) ?? c.json(approveDraftOrder(c.get('db'), ctx(c), c.req.param('id'), await body(c))),
+  );
+  routes.post(`${BASE}/:id/discard`, write, (c) => {
+    const no = person(c);
+    if (no) return no;
+    discardDraftOrder(c.get('db'), ctx(c), c.req.param('id'));
     return c.body(null, 204);
   });
   routes.post(`${BASE}/:id/restore`, write, (c) => c.json(restoreOrder(c.get('db'), ctx(c), c.req.param('id'))));

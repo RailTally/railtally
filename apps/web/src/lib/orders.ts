@@ -4,7 +4,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api, inCollection } from './api.ts';
 
-export type OrderStatus = 'open' | 'partially_received' | 'complete' | 'cancelled';
+export type OrderStatus = 'open' | 'partially_received' | 'complete' | 'cancelled' | 'draft';
 export type PaymentKind = 'deposit' | 'payment' | 'balance' | 'refund' | 'adjustment';
 export type LineKind = 'item' | 'parts' | 'expense';
 
@@ -95,6 +95,7 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   partially_received: 'Partly received',
   complete: 'Complete',
   cancelled: 'Cancelled',
+  draft: 'Draft from Claude',
 };
 
 export const ORDER_STATUS_COLORS: Record<OrderStatus, string> = {
@@ -102,6 +103,7 @@ export const ORDER_STATUS_COLORS: Record<OrderStatus, string> = {
   partially_received: 'brass',
   complete: 'green',
   cancelled: 'gray',
+  draft: 'grape',
 };
 
 export const PAYMENT_KIND_LABELS: Record<PaymentKind, string> = {

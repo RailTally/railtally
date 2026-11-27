@@ -168,6 +168,8 @@ export function OrderDetailPage() {
         )}
       </Group>
 
+      {o.status === 'draft' && canEdit && !o.deletedAt && <DraftOrderBar collectionId={collectionId} orderId={o.id} />}
+
       {o.warnings
         .filter((w) => w.code !== 'subtotal_mismatch')
         .map((w) => (
@@ -539,5 +541,63 @@ function PaymentModal({
         </Group>
       </Stack>
     </Modal>
+  );
+}
+
+/**
+ * A draft order made by Claude from a receipt (decided 2026-11-27): check it, attach the
+ * receipt below, then approve it as arrived (items owned) or still on order (preordered),
+ * or discard it (the order and its draft items go to the trash).
+ */
+function DraftOrderBar({ collectionId, orderId }: { collectionId: string; orderId: string }) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState<string | null>(null);
+  const run = async (what: string, fn: () => Promise<unknown>, after?: () => void) => {
+    setBusy(what);
+    try {
+      await fn();
+      await queryClient.invalidateQueries({ queryKey: [collectionId] });
+      after?.();
+    } catch (err) {
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not do that.' });
+    } finally {
+      setBusy(null);
+    }
+  };
+  const approve = (arrived: boolean) =>
+    run(arrived ? 'arrived' : 'coming', () =>
+      api(inCollection(collectionId, `/orders/${orderId}/approve`), { method: 'POST', body: { arrived } }),
+    );
+  return (
+    <Alert color="grape" variant="light" title="Draft from Claude: check it before it counts">
+      <Text size="sm" mb="xs">
+        Claude made this from a receipt. Check the lines and amounts (Edit), attach the receipt under Receipts, then
+        approve it. Until then it owes nothing and isn't in your totals; its items are drafts.
+      </Text>
+      <Group gap="xs">
+        <Button size="xs" loading={busy === 'arrived'} onClick={() => approve(true)}>
+          Approve: it has arrived
+        </Button>
+        <Button size="xs" variant="light" loading={busy === 'coming'} onClick={() => approve(false)}>
+          Approve: still on order
+        </Button>
+        <Button
+          size="xs"
+          variant="subtle"
+          color="red"
+          loading={busy === 'discard'}
+          onClick={() =>
+            run(
+              'discard',
+              () => api(inCollection(collectionId, `/orders/${orderId}/discard`), { method: 'POST' }),
+              () => navigate(`/c/${collectionId}/orders`),
+            )
+          }
+        >
+          Discard draft
+        </Button>
+      </Group>
+    </Alert>
   );
 }
