@@ -161,11 +161,33 @@ export function OrderFormPage() {
     setLoaded(true);
   }, [loaded, settings.data, editing, existing.data, params, base]);
 
+  // "Put it on an order" from an item: once items load, start from its price and date bought.
+  const fromItem = !editing ? params.get('item') : null;
+  const fromItemRow = fromItem ? items.data?.find((i) => i.id === fromItem) : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: run once when the item row arrives
+  useEffect(() => {
+    if (!loaded || !fromItemRow) return;
+    if (fromItemRow.acquiredOn) setOrderedOn(fromItemRow.acquiredOn);
+    const minor =
+      fromItemRow.pricePaidMinor != null && fromItemRow.pricePaidCurrency === (currency ?? base)
+        ? fromItemRow.pricePaidMinor
+        : null;
+    if (minor != null)
+      setLines((ls) =>
+        ls.map((l) => (l.itemId === fromItemRow.id && l.totalMinor == null ? { ...l, totalMinor: minor } : l)),
+      );
+  }, [loaded, fromItemRow?.id]);
+
   const linesTotal = lines.reduce((a, l) => a + (l.totalMinor ?? 0), 0);
   // A buyer pays lines + shipping + tax − discount; on a purchase you also pay any fees.
   const calculated = linesTotal + (shipping ?? 0) + (tax ?? 0) + (isSale ? 0 : (fees ?? 0)) - (discount ?? 0);
   const shownTotal = totalTouched ? total : calculated;
 
+  // An item's own price (typed or imported) starts its line, when the currencies match.
+  const priceOf = (itemId: string | null): number | null => {
+    const it = items.data?.find((i) => i.id === itemId);
+    return it?.pricePaidMinor != null && it.pricePaidCurrency === cur ? it.pricePaidMinor : null;
+  };
   const usedItems = new Set(lines.map((l) => l.itemId).filter(Boolean));
   const itemOptions = useMemo(
     () =>
@@ -357,7 +379,9 @@ export function OrderFormPage() {
                   nothingFoundMessage="No such item. Use “New item” below."
                   data={itemOptions.filter((o) => o.value === l.itemId || !usedItems.has(o.value))}
                   value={l.itemId}
-                  onChange={(v) => setLine(l.key, { itemId: v })}
+                  onChange={(v) =>
+                    setLine(l.key, { itemId: v, ...(l.totalMinor == null ? { totalMinor: priceOf(v) } : {}) })
+                  }
                   error={errors[`line-${l.key}`]}
                   style={{ flex: 1 }}
                 />

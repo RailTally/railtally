@@ -31,6 +31,9 @@ export interface ItemSummary {
   etaPrecision: 'day' | 'month' | 'quarter' | 'year' | null;
   slipCount: number;
   wishlistMaxPriceMinor: number | null;
+  pricePaidMinor: number | null;
+  pricePaidCurrency: string | null;
+  acquiredOn: string | null;
   wishlistCurrency: string | null;
   wishlistPriority: number | null;
   purchase: {

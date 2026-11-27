@@ -57,6 +57,9 @@ export interface ItemView {
   costStatus: string;
   estimatedCostMinor: number | null;
   estimatedCostCurrency: string | null;
+  /** Price kept on the item when it is on no order. */
+  pricePaidMinor: number | null;
+  pricePaidCurrency: string | null;
   forSale: boolean;
   askingPriceMinor: number | null;
   askingCurrency: string | null;

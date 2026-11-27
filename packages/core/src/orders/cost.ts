@@ -5,8 +5,9 @@
 //  - Purchase share: the item's purchase line (line total + allocated shipping, tax and
 //    fees − allocated discount). An item that came in a pack gets the pack line's share by
 //    cost_weight. Converted with the order's own fx_rate_to_base, else the dated rate table.
-//  - No purchase line: a gift or free item costs 0; an estimated cost is used (and marked
-//    estimated); otherwise the cost is unknown: null, never 0.
+//  - No purchase line: a gift or free item costs 0; else the price paid entered on the item
+//    (typed or imported, decided 2026-11-26); else an estimated cost (marked estimated);
+//    otherwise the cost is unknown: null, never 0.
 //  - Modification costs are converted at their date.
 //  - Any part that can't be converted (no rate) makes the total null, with a reason.
 //
@@ -23,7 +24,7 @@ import { getItem } from '../items/service.ts';
 import { currencyCode, isoDate, parseInput } from '../validation.ts';
 
 export interface CostPart {
-  source: 'purchase' | 'gift' | 'estimate' | 'modification';
+  source: 'purchase' | 'gift' | 'price_paid' | 'estimate' | 'modification';
   /** The order or modification this came from. */
   sourceId: string | null;
   amountMinor: number;
@@ -186,6 +187,15 @@ export function itemCost(db: Db, collectionId: string, itemId: string): ItemCost
     });
   } else if (item.costStatus === 'gift' || item.costStatus === 'free') {
     parts.push({ source: 'gift', sourceId: null, amountMinor: 0, currency: base, baseMinor: 0 });
+  } else if (item.pricePaidMinor !== null && item.pricePaidCurrency) {
+    const on = item.acquiredOn ?? new Date(item.createdAt).toISOString().slice(0, 10);
+    parts.push({
+      source: 'price_paid',
+      sourceId: null,
+      amountMinor: item.pricePaidMinor,
+      currency: item.pricePaidCurrency,
+      baseMinor: toBase(item.pricePaidMinor, item.pricePaidCurrency, on),
+    });
   } else if (item.estimatedCostMinor !== null && item.estimatedCostCurrency) {
     estimated = true;
     const on = item.acquiredOn ?? new Date(item.createdAt).toISOString().slice(0, 10);

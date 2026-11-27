@@ -1,5 +1,6 @@
 // Photos and files on an item (roadmap 1.25). Upload several at once (phones can take a
-// picture straight from here), pick the primary photo, caption, remove. The server cleans
+// picture straight from here), pick the primary photo, caption, remove. On an order the
+// same box holds its receipts and invoices (tagged "invoice"). The server cleans
 // every photo before storing it, so nothing here needs to worry about location data.
 
 import {
@@ -59,6 +60,7 @@ export function Attachments({
   canEdit: boolean;
 }) {
   const queryClient = useQueryClient();
+  const receipts = target === 'order';
   const key = [collectionId, 'attachments', target, targetId];
   const links = useQuery({
     queryKey: key,
@@ -85,6 +87,7 @@ export function Attachments({
       form.set('file', file);
       form.set('target', target);
       form.set('targetId', targetId);
+      if (receipts) form.set('tag', 'invoice');
       try {
         await apiUpload(inCollection(collectionId, '/attachments'), form);
       } catch (err) {
@@ -126,7 +129,7 @@ export function Attachments({
   return (
     <Paper withBorder p="md" radius="md">
       <Group justify="space-between" mb="xs">
-        <Title order={5}>Photos and files</Title>
+        <Title order={5}>{receipts ? 'Receipts and invoices' : 'Photos and files'}</Title>
         {canEdit && (
           <FileButton onChange={(f) => f.length && upload(f)} accept={ACCEPT} multiple>
             {(props) => (
@@ -145,7 +148,9 @@ export function Attachments({
       </Group>
       {links.data && all.length === 0 && (
         <Text size="sm" c="dimmed">
-          No photos yet. Photos are cleaned of location data when you add them.
+          {receipts
+            ? 'No receipts yet. Add a photo or PDF of the receipt, invoice or order email.'
+            : 'No photos yet. Photos are cleaned of location data when you add them.'}
         </Text>
       )}
       {photos.length > 0 && (

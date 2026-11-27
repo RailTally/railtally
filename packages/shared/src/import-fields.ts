@@ -24,6 +24,7 @@ export const IMPORT_FIELDS = {
   resistorWheels: { label: 'Resistor wheels', type: 'bool' },
   capacity: { label: 'Capacity (lb)', type: 'number' },
   cost: { label: 'Cost paid (incl. shipping)', type: 'money' },
+  acquiredOn: { label: 'Date bought', type: 'date' },
   deposit: { label: 'Deposit paid', type: 'money' },
   eta: { label: 'Expected (preorders)', type: 'date' },
   vendor: { label: 'Seller', type: 'ref', kind: 'retailer' },
@@ -57,6 +58,10 @@ const HINTS: [RegExp, ImportField][] = [
   [/capacity/, 'capacity'],
   [/extended cost|total cost|landed|^cost$|price paid|paid/, 'cost'],
   [/deposit/, 'deposit'],
+  [
+    /(date|when)\s*(bought|purchased|acquired|received)|(purchase|order|buy)\s*date|^acquired$|^purchased$/,
+    'acquiredOn',
+  ],
   [/^eta$|expected|due|release/, 'eta'],
   [/vendor|seller|merchant|store|shop|dealer/, 'vendor'],
   [/order\s*(number|no|#)/, 'orderNumber'],

@@ -136,7 +136,7 @@ export function OrdersPage() {
             ? 'No sales yet. Use Sell on an owned item (or tick several on the Owned tab) to record one.'
             : orders.data?.length
               ? 'No orders match.'
-              : 'No orders yet. Prices you enter on items and imported costs show up here as orders.'}
+              : 'No orders yet. Add one with New order and attach the receipt; prices on items stay on the items until you do.'}
         </Text>
       ) : (
         <>

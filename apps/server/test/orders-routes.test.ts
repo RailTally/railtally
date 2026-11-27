@@ -37,8 +37,11 @@ describe('order routes', () => {
     const { send } = await ownerApp();
     const item = await body(send('POST', '/items', { category: 'structure', name: 'Station' }));
     expect((await body(send('GET', `/items/${item.id}/purchase`))).purchase).toBeNull();
+    // With no order, the price stays on the item (no order is created).
     const set = await body(send('PUT', `/items/${item.id}/price`, { amountMinor: 4599, currency: 'USD' }));
-    expect(set.purchase).toMatchObject({ lineTotalMinor: 4599, currency: 'USD' });
+    expect(set.purchase).toBeNull();
+    expect((await body(send('GET', '/orders'))).items).toHaveLength(0);
+    expect((await body(send('GET', `/items/${item.id}`))).pricePaidMinor).toBe(4599);
     expect((await body(send('GET', `/items/${item.id}/cost`))).totalMinor).toBe(4599);
     expect((await body(send('PUT', `/items/${item.id}/price`, null))).purchase).toBeNull();
   });

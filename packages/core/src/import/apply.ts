@@ -2,9 +2,10 @@
 //
 //  - New list entries, products, items and orders are created through the normal core
 //    services (same validation and audit as typing them in).
-//  - Costs (decided 2026-11-24): owned rows with a cost go on one "opening balance" purchase
-//    order for the import, one line per item, so each item's cost equals the sheet's
-//    figure. Preorder rows go on one order per seller + order number, with deposits as
+//  - Costs (decided 2026-11-26, replacing the 2026-11-24 "opening balance" order): rows that
+//    aren't preorders keep the sheet's cost as the item's own price paid, with the date
+//    bought when the sheet has one; no order is made, so the Orders screen only lists real
+//    purchases. Preorder rows go on one order per seller + order number, with deposits as
 //    payments.
 //  - Every created record is listed in import_batch_rows with its sheet and row, which is
 //    what undo uses and what answers "which spreadsheet row made this?".
@@ -173,6 +174,10 @@ export function applyImport(
         currentRoadNumber: r.roadNumber,
         acquisitionType: r.costMinor === 0 ? 'gift' : 'purchase',
         costStatus: r.costMinor === 0 ? 'gift' : r.costMinor === null ? 'unknown' : 'paid',
+        ...(r.status !== 'preordered' && r.costMinor
+          ? { pricePaid: { amountMinor: r.costMinor, currency: plan.currency } }
+          : {}),
+        ...(r.acquiredOn && r.status !== 'preordered' ? { acquired: { on: r.acquiredOn, precision: 'day' } } : {}),
         ...(r.eta && r.status === 'preordered' ? { eta: { on: `${r.eta.slice(0, 7)}-01`, precision: 'month' } } : {}),
         ...(r.notes ? { notes: r.notes } : {}),
         ...(equipment && Object.keys(equipment).length ? { equipment } : {}),
@@ -182,15 +187,14 @@ export function applyImport(
       record('item', item.id, r.row);
     }
 
-    // 3. Orders: one opening balance for owned items, one per seller + order number for preorders.
+    // 3. Orders: one per seller + order number for preorders.
     const groups = new Map<string, typeof live>();
     for (const r of live) {
-      if (r.costMinor === null || r.costMinor === 0) continue;
-      const key = r.status === 'owned' ? 'opening' : `${JSON.stringify(r.vendor)}|${r.orderNumber ?? ''}`;
+      if (r.costMinor === null || r.costMinor === 0 || r.status !== 'preordered') continue;
+      const key = `${JSON.stringify(r.vendor)}|${r.orderNumber ?? ''}`;
       groups.set(key, [...(groups.get(key) ?? []), r]);
     }
-    for (const [key, rows] of groups) {
-      const opening = key === 'opening';
+    for (const rows of groups.values()) {
       const first = rows[0];
       const lines = rows.map((r) => ({
         kind: 'item' as const,
@@ -203,19 +207,17 @@ export function applyImport(
       const order = createOrder(t, ctx, {
         orderedOn: today,
         currency: plan.currency,
-        status: opening ? 'complete' : 'open',
-        retailerId: opening || !first ? null : pick('retailer', first.vendor, first.row),
-        orderNumber: opening ? null : (first?.orderNumber ?? null),
+        status: 'open',
+        retailerId: first ? pick('retailer', first.vendor, first.row) : null,
+        orderNumber: first?.orderNumber ?? null,
         subtotalMinor: total,
         totalMinor: total,
-        notes: opening
-          ? `Opening balance: costs imported from ${input.sourceFilename ?? 'a spreadsheet'} (${plan.sheet}).`
-          : `Preorder imported from ${input.sourceFilename ?? 'a spreadsheet'} (${plan.sheet}).`,
+        notes: `Preorder imported from ${input.sourceFilename ?? 'a spreadsheet'} (${plan.sheet}).`,
         lines,
       });
       record('order', order.id, first?.row ?? null);
       const deposit = rows.reduce((a, r) => a + (r.depositMinor ?? 0), 0);
-      if (!opening && deposit > 0) {
+      if (deposit > 0) {
         addPayment(t, ctx, order.id, { kind: 'deposit', paidOn: today, amountMinor: deposit });
       }
     }

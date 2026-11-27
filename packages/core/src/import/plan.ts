@@ -54,6 +54,8 @@ export interface PlannedRow {
   costMinor: number | null;
   depositMinor: number | null;
   eta: string | null;
+  /** Date bought (owned rows), from a "Date bought" column. */
+  acquiredOn: string | null;
   vendor: RefPick;
   orderNumber: string | null;
   notes: string | null;
@@ -144,6 +146,18 @@ function guessEnum(field: 'category' | 'status' | 'dccStatus', raw: string): str
     if (/have|own|received|yes/.test(v)) return 'owned';
   }
   return null;
+}
+
+/** "3/14/2024" or "3/14/24" (US month/day/year, as Excel shows dates) → 2024-03-14. */
+export function usDate(value: string): string | null {
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec(value.trim());
+  if (!m) return null;
+  const year = m[3]!.length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+  const month = Number(m[1]);
+  const day = Number(m[2]);
+  const d = new Date(Date.UTC(year, month - 1, day));
+  if (d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
+  return d.toISOString().slice(0, 10);
 }
 
 /** Name candidates for an axle length cell like 0.553 (seed names look like "0.553 in"). */
@@ -347,17 +361,20 @@ export function planImport(
     const costMinor = toMinor(cell('cost'));
     if (costMinor === undefined) warnings.push(`Cost "${cell('cost')}" is not an amount, left empty.`);
     const depositMinor = toMinor(cell('deposit'));
-    const etaRaw = cell('eta');
-    let eta: string | null = null;
-    if (etaRaw !== null) {
-      eta =
-        typeof etaRaw === 'number'
-          ? excelDate(etaRaw)
-          : /^\d{4}-\d{2}-\d{2}/.test(String(etaRaw))
-            ? String(etaRaw).slice(0, 10)
-            : null;
-      if (!eta) warnings.push(`Expected date "${etaRaw}" not understood, left empty.`);
-    }
+    const dateOf = (f: 'eta' | 'acquiredOn'): string | null => {
+      const raw = cell(f);
+      if (raw === null) return null;
+      const iso =
+        typeof raw === 'number'
+          ? excelDate(raw)
+          : /^\d{4}-\d{2}-\d{2}/.test(String(raw))
+            ? String(raw).slice(0, 10)
+            : usDate(String(raw));
+      if (!iso) warnings.push(`${IMPORT_FIELDS[f].label} "${raw}" not understood, left empty.`);
+      return iso;
+    };
+    const eta = dateOf('eta');
+    const acquiredOn = dateOf('acquiredOn');
     const resistorText = asText(cell('resistorWheels'));
     const wheelDiameter = numberOf('wheelDiameter');
     const axleMeasuredValue = numberOf('axleMeasured');
@@ -411,6 +428,7 @@ export function planImport(
       costMinor: costMinor ?? null,
       depositMinor: depositMinor ?? null,
       eta,
+      acquiredOn,
       vendor,
       orderNumber: asText(cell('orderNumber')),
       notes: [asText(cell('notes')), measuredAxle].filter(Boolean).join('\n') || null,
@@ -419,10 +437,11 @@ export function planImport(
   }
 
   const live = rows.filter((r) => !r.skip);
+  // Only preorders become orders; other rows keep their cost on the item (decided 2026-11-26).
   const groups = new Set(
     live
-      .filter((r) => r.costMinor !== null)
-      .map((r) => (r.status === 'owned' ? 'opening' : `${JSON.stringify(r.vendor)}|${r.orderNumber ?? ''}`)),
+      .filter((r) => r.costMinor !== null && r.costMinor !== 0 && r.status === 'preordered')
+      .map((r) => `${JSON.stringify(r.vendor)}|${r.orderNumber ?? ''}`),
   );
   return {
     sheet: sheet.name,

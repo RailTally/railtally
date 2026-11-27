@@ -10,6 +10,7 @@ import {
   createProduct,
   createReference,
   deleteOrder,
+  getItem,
   getItemPurchase,
   getOrder,
   itemCost,
@@ -252,16 +253,30 @@ describe('track movements and order lines', () => {
 });
 
 describe('price paid, set from the item', () => {
-  it('creates a one-item purchase when there is none, edits it, and removes it', () => {
+  it('keeps the price on the item when it is on no order, and makes no order', () => {
     const { db, ctx, collectionId, a } = world();
     expect(getItemPurchase(db, collectionId, a.id)).toBeNull();
-    const created = setItemPrice(db, ctx, a.id, { amountMinor: 4500, currency: 'USD' });
-    expect(created).toMatchObject({ lineTotalMinor: 4500, otherLines: 0 });
-    expect(getOrder(db, collectionId, created?.orderId ?? '')).toMatchObject({ totalMinor: 4500, warnings: [] });
-    expect(setItemPrice(db, ctx, a.id, { amountMinor: 3995, currency: 'USD' })?.lineTotalMinor).toBe(3995);
-    expect(getOrder(db, collectionId, created?.orderId ?? '').totalMinor).toBe(3995);
-    expect(setItemPrice(db, ctx, a.id, null)).toBeNull();
+    expect(setItemPrice(db, ctx, a.id, { amountMinor: 4500, currency: 'USD' })).toBeNull();
     expect(listOrders(db, collectionId)).toEqual([]);
+    expect(getItem(db, collectionId, a.id)).toMatchObject({ pricePaidMinor: 4500, pricePaidCurrency: 'USD' });
+    expect(itemCost(db, collectionId, a.id)).toMatchObject({ totalMinor: 4500, estimated: false });
+    expect(itemCost(db, collectionId, a.id).parts[0]).toMatchObject({ source: 'price_paid' });
+    setItemPrice(db, ctx, a.id, null);
+    expect(itemCost(db, collectionId, a.id).totalMinor).toBeNull();
+  });
+
+  it("lets an order line take over from the item's own price", () => {
+    const { db, ctx, collectionId, a } = world();
+    setItemPrice(db, ctx, a.id, { amountMinor: 4500, currency: 'USD' });
+    createOrder(db, ctx, {
+      orderedOn: '2026-11-24',
+      currency: 'USD',
+      shippingMinor: 500,
+      totalMinor: 5300,
+      lines: [{ kind: 'item', itemId: a.id, unitPriceMinor: 4800 }],
+    });
+    expect(itemCost(db, collectionId, a.id)).toMatchObject({ totalMinor: 5300 });
+    expect(itemCost(db, collectionId, a.id).parts[0]).toMatchObject({ source: 'purchase' });
   });
 
   it('keeps an imported opening-balance order consistent, and leaves other lines alone', () => {

@@ -788,7 +788,7 @@ export function removePayment(db: Db, ctx: Context, orderId: string, paymentId: 
   return getOrder(db, ctx.collectionId, orderId);
 }
 
-// --- An item's price paid (edited from the item, until orders get a screen) ---------
+// --- An item's price paid (edited from the item) --------------------------------------
 
 export interface ItemPurchase {
   orderId: string;
@@ -842,9 +842,10 @@ const PriceInput = z.strictObject({ amountMinor: amount, currency: currencyCode 
 /**
  * Sets what an item cost:
  *  - it has a purchase line → that line changes; if the order's total matched its lines
- *    before, the total follows, so imported "opening balance" orders stay consistent
- *  - it has none → a one-item purchase order is created (dated when it was acquired)
- *  - null → its line is removed (and an order left empty goes to the trash)
+ *    before, the total follows, so imported "opening balance" orders stay consistent;
+ *    null removes the line (and an order left empty goes to the trash)
+ *  - it has none → the item's own price paid is set (no order is created, decided
+ *    2026-11-26: orders are only real purchases, added on the Orders screen)
  */
 export function setItemPrice(db: Db, ctx: Context, itemId: string, input: unknown): ItemPurchase | null {
   const price = parseInput(PriceInput, input);
@@ -854,6 +855,7 @@ export function setItemPrice(db: Db, ctx: Context, itemId: string, input: unknow
       partOfItemId: items.partOfItemId,
       acquiredOn: items.acquiredOn,
       deletedAt: items.deletedAt,
+      version: items.version,
     })
     .from(items)
     .where(and(eq(items.id, itemId), eq(items.collectionId, ctx.collectionId)))
@@ -867,19 +869,8 @@ export function setItemPrice(db: Db, ctx: Context, itemId: string, input: unknow
   const current = getItemPurchase(db, ctx.collectionId, itemId);
 
   if (!current) {
-    if (!price) return null;
-    createOrder(db, ctx, {
-      orderedOn: item.acquiredOn ?? new Date().toISOString().slice(0, 10),
-      currency: price.currency,
-      status: 'complete',
-      subtotalMinor: price.amountMinor,
-      totalMinor: price.amountMinor,
-      notes: 'Price entered on the item.',
-      lines: [
-        { kind: 'item', itemId, quantity: 1, unitPriceMinor: price.amountMinor, lineTotalMinor: price.amountMinor },
-      ],
-    });
-    return getItemPurchase(db, ctx.collectionId, itemId);
+    updateItem(db, ctx, itemId, { version: item.version, pricePaid: price, ...(price ? { costStatus: 'paid' } : {}) });
+    return null;
   }
 
   const order = getOrder(db, ctx.collectionId, current.orderId);

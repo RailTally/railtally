@@ -127,6 +127,9 @@ function toColumns(input: Partial<ItemFields>): Partial<typeof items.$inferInser
       case 'estimatedCost':
         pair(value, 'estimatedCostMinor', 'estimatedCostCurrency', 'amountMinor', 'currency');
         break;
+      case 'pricePaid':
+        pair(value, 'pricePaidMinor', 'pricePaidCurrency', 'amountMinor', 'currency');
+        break;
       case 'askingPrice':
         pair(value, 'askingPriceMinor', 'askingCurrency', 'amountMinor', 'currency');
         break;

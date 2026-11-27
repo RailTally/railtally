@@ -36,6 +36,13 @@
       "when": 1795554692339,
       "tag": "0004_maker_categories_track_system",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795744398065,
+      "tag": "0005_item_price_paid",
+      "breakpoints": true
     }
   ]
 }

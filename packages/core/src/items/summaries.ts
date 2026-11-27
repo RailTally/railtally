@@ -38,6 +38,10 @@ export interface ItemSummary {
   wishlistMaxPriceMinor: number | null;
   wishlistCurrency: string | null;
   wishlistPriority: number | null;
+  /** Price kept on the item (no order), and the date bought. */
+  pricePaidMinor: number | null;
+  pricePaidCurrency: string | null;
+  acquiredOn: string | null;
   /** The live purchase order the item is on, if any. */
   purchase: {
     orderId: string;
@@ -173,6 +177,9 @@ export function listItemSummaries(db: Db, collectionId: string, opts: ItemListOp
       wishlistMaxPriceMinor: r.wishlistMaxPriceMinor,
       wishlistCurrency: r.wishlistCurrency,
       wishlistPriority: r.wishlistPriority,
+      pricePaidMinor: r.pricePaidMinor,
+      pricePaidCurrency: r.pricePaidCurrency,
+      acquiredOn: r.acquiredOn,
       purchase: (() => {
         const o = orderInfo.get(orderOf.get(r.id) ?? '');
         return o

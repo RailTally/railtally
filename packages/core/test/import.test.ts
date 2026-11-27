@@ -195,8 +195,10 @@ describe('importing the sample workbook', () => {
     // Each item rounds to the cent, so the total may differ from the sheet by under a cent per row.
     expect(Math.abs(sum - sheetTotal('Locomotives', 7, 1, 0))).toBeLessThanOrEqual(items.length);
     expect(sum).toBe(plan.totalCostMinor);
-    const [opening] = listOrders(db, collectionId);
-    expect(getOrder(db, collectionId, opening?.id ?? '')).toMatchObject({ status: 'complete', warnings: [] });
+    // Owned rows keep their cost on the item: no "opening balance" order, no date bought.
+    expect(listOrders(db, collectionId)).toEqual([]);
+    expect(plan.counts.orders).toBe(0);
+    expect(items.every((i) => i.acquiredOn === null)).toBe(true);
     expect(listReference(db, collectionId, 'product_line').map((l) => l.name)).toContain('Master');
   });
 
@@ -296,6 +298,33 @@ describe('importing the sample workbook', () => {
     const ids = new Set(plan.rows.flatMap((r) => (r.axleLength && 'id' in r.axleLength ? [r.axleLength.id] : [])));
     expect([...ids].sort()).toEqual([a540.id, a553.id].sort());
     expect(plan.rows[0]?.notes).toMatch(/Measured axle length: 0\.559 in/);
+  });
+
+  it('reads a Date bought column into the date acquired', () => {
+    const { db, ctx, collectionId } = setup();
+    const rows = [
+      ['Manufacturer', 'Model', 'Cost', 'Bought'],
+      ['Atlas', 'GP38-2', 120, '3/14/2024'],
+      ['Atlas', 'SD40-2', 140, 45000],
+      ['Atlas', 'C44-9W', 160, 'last spring'],
+    ];
+    const mapping = {
+      headerRow: 1,
+      firstColumn: 'A',
+      lastColumn: 'D',
+      defaults: { category: 'locomotive', status: 'owned' },
+      columns: {
+        A: { field: 'manufacturer' },
+        B: { field: 'productName' },
+        C: { field: 'cost' },
+        D: { field: suggestField('Date bought') === 'acquiredOn' ? 'acquiredOn' : 'ignore' },
+      },
+    };
+    const { plan } = applyImport(db, ctx, { sheet: { name: 'S', rows }, mapping, sourceKind: 'csv' });
+    expect(plan.rows.map((r) => r.acquiredOn)).toEqual(['2024-03-14', '2023-03-15', null]);
+    expect(plan.rows[2]?.warnings.join(' ')).toMatch(/Date bought "last spring" not understood/);
+    const dates = listItems(db, collectionId).map((i) => i.acquiredOn);
+    expect(dates.sort()).toEqual([null, '2023-03-15', '2024-03-14'].sort());
   });
 
   it('undoes an import completely, and refuses twice', () => {

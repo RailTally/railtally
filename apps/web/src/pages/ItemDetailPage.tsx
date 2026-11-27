@@ -314,7 +314,7 @@ export function ItemDetailPage() {
                 <Text size="sm" c="dimmed">
                   {cost.data.unknownBecause.includes('missing_rate')
                     ? 'Bought in another currency: enter what it cost you on the order.'
-                    : 'No purchase recorded. Put it on an order, mark it as a gift, or give an estimate when editing.'}
+                    : 'No price yet. Add the price paid when editing, put it on an order, or mark it as a gift.'}
                 </Text>
               )}
               {purchase.data && <PurchaseFacts purchase={purchase.data} />}
@@ -331,14 +331,16 @@ export function ItemDetailPage() {
                           ? 'Purchase'
                           : part.source === 'gift'
                             ? 'Gift'
-                            : 'Estimate'
+                            : part.source === 'price_paid'
+                              ? 'Price paid'
+                              : 'Estimate'
                     }
                     value={formatMoney(part.amountMinor, part.currency)}
                   />
                 ))}
               {!purchase.data && purchase.isSuccess && role !== 'viewer' && !i.deletedAt && !i.partOfItemId && (
                 <Anchor component={Link} to={`../../orders/new?item=${i.id}`} relative="path" size="sm" mt={4}>
-                  Put it on an order
+                  {i.pricePaidMinor != null ? 'Add it to an order (shipping, tax, receipt)' : 'Put it on an order'}
                 </Anchor>
               )}
             </>

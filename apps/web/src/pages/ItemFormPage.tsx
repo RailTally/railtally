@@ -218,10 +218,12 @@ function ItemForm(props: {
   const [d, setD] = useState(initialD);
   const [linked, setLinked] = useState<ProductView | null>(product);
   const purchase = props.purchase;
-  const priceCurrency = purchase?.currency ?? currency;
+  const priceCurrency = purchase?.currency ?? item?.pricePaidCurrency ?? currency;
   const initialPrice: Money | null = purchase
     ? { amountMinor: purchase.lineTotalMinor, currency: purchase.currency }
-    : null;
+    : item?.pricePaidMinor != null && item.pricePaidCurrency
+      ? { amountMinor: item.pricePaidMinor, currency: item.pricePaidCurrency }
+      : null;
   const [price, setPrice] = useState<Money | null>(initialPrice);
   const priceChanged = !same(price?.amountMinor ?? null, initialPrice?.amountMinor ?? null);
   const inPack = Boolean(item?.partOfItemId);
@@ -396,7 +398,6 @@ function ItemForm(props: {
           })
         ).product.id;
       }
-      await savePrice(item.id);
       const changedItem = itemBody((k) => !same(f[k], initialI[k]));
       if (!product && !hasProductInfo && !same(p.productName, initialP.productName)) {
         changedItem.name = blankToNull(p.productName);
@@ -412,6 +413,8 @@ function ItemForm(props: {
           body: { version: item.version, ...patch },
         });
       }
+      // After the item's own changes: a price kept on the item bumps its version.
+      await savePrice(item.id);
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
       notifications.show({ message: 'Saved' });
       navigate(`${itemsPath}/${item.id}`);
@@ -657,7 +660,7 @@ function ItemForm(props: {
                           ? `, plus ${formatMoney(purchase.extrasMinor, purchase.currency)} shipping/tax from that order`
                           : ''
                       }.`
-                    : 'Saved as a purchase for this item (orders get their own screen later).'
+                    : 'Kept on this item. Add it to an order later to include shipping, tax and the receipt.'
               }
             />
           )}

@@ -132,6 +132,8 @@ const ITEM_FIELDS = {
   acquired: fuzzyDate.nullable(),
   costStatus: z.enum(COST_STATUSES),
   estimatedCost: money.nullable(),
+  /** What it cost when it isn't on a purchase order; an order line takes over. */
+  pricePaid: money.nullable(),
   forSale: z.boolean(),
   askingPrice: money.nullable(),
   mountedOnItemId: id.nullable(),

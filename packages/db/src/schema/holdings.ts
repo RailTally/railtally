@@ -80,6 +80,10 @@ export const items = sqliteTable(
     acquiredOn: text(),
     acquiredPrecision: text({ enum: DATE_PRECISIONS }),
     costStatus: text({ enum: COST_STATUSES }).notNull().default('unknown'),
+    // What it cost when it isn't on a purchase order (typed on the item or imported); an
+    // order line, when there is one, takes over (decided 2026-11-26).
+    pricePaidMinor: integer(),
+    pricePaidCurrency: text(),
     estimatedCostMinor: integer(),
     estimatedCostCurrency: text(),
     // Selling
@@ -103,6 +107,7 @@ export const items = sqliteTable(
     rule('items', 'not_mounted_on_self', sql`${t.mountedOnItemId} <> ${t.id}`),
     moneyPair('items', t.wishlistMaxPriceMinor, t.wishlistCurrency),
     moneyPair('items', t.estimatedCostMinor, t.estimatedCostCurrency),
+    moneyPair('items', t.pricePaidMinor, t.pricePaidCurrency),
     moneyPair('items', t.askingPriceMinor, t.askingCurrency),
     index('items_status_idx').on(t.collectionId, t.status, t.category),
     index('items_current_number_idx').on(t.collectionId, t.currentRoadNumberNorm),
