@@ -7,6 +7,8 @@ export type CellValue = string | number | boolean | null;
 
 export const IMPORT_FIELDS = {
   ignore: { label: "Don't import", type: 'none' },
+  /** The item's id from a RailTally export: what "Update existing items" matches on. */
+  railtallyId: { label: 'RailTally ID', type: 'text' },
   category: { label: 'Category', type: 'enum' },
   status: { label: 'Status', type: 'enum' },
   manufacturer: { label: 'Manufacturer', type: 'ref', kind: 'manufacturer' },
@@ -23,6 +25,12 @@ export const IMPORT_FIELDS = {
   wheelType: { label: 'Wheel type', type: 'ref', kind: 'wheel_type' },
   resistorWheels: { label: 'Resistor wheels', type: 'bool' },
   capacity: { label: 'Capacity (lb)', type: 'number' },
+  weightG: { label: 'Weight (g)', type: 'number' },
+  weightOz: { label: 'Weight (oz)', type: 'number' },
+  lengthScaleFt: { label: 'Length (scale ft)', type: 'number' },
+  couplerType: { label: 'Couplers', type: 'ref', kind: 'coupler_type' },
+  location: { label: 'Location', type: 'ref', kind: 'location' },
+  serialNumber: { label: 'Serial number', type: 'text' },
   cost: { label: 'Cost paid (incl. shipping)', type: 'money' },
   acquiredOn: { label: 'Date bought', type: 'date' },
   deposit: { label: 'Deposit paid', type: 'money' },
@@ -43,6 +51,7 @@ export const ENUM_VALUES = {
 } as const;
 
 const HINTS: [RegExp, ImportField][] = [
+  [/railtally\s*id/, 'railtallyId'],
   [/^(manufacturer|manufacture|maker|brand|mfr)$/, 'manufacturer'],
   [/(catalog|model|part|item|stock|sku)\s*(number|no|#)|^cat\s*#?$/, 'catalogNumber'],
   [/^(engine model|model|description|name|item|title)$/, 'productName'],
@@ -56,6 +65,12 @@ const HINTS: [RegExp, ImportField][] = [
   [/wheel\s*type|^wheels?$/, 'wheelType'],
   [/resistor/, 'resistorWheels'],
   [/capacity/, 'capacity'],
+  [/weight.*\b(g|grams?)\b|^grams?$/, 'weightG'],
+  [/weight|\boz\b|ounces?/, 'weightOz'],
+  [/^length|scale\s*(ft|feet)|car\s*length/, 'lengthScaleFt'],
+  [/coupler/, 'couplerType'],
+  [/^location$|^where$|shelf|storage|stored/, 'location'],
+  [/serial/, 'serialNumber'],
   [/extended cost|total cost|landed|^cost$|price paid|paid/, 'cost'],
   [/deposit/, 'deposit'],
   [

@@ -29,6 +29,7 @@ import { createReference, deleteReference } from '../reference/service.ts';
 import { reindexItems } from '../search.ts';
 import { type CellValue, headerFingerprint, type ImportMappingConfig } from './mapping.ts';
 import { type ImportPlan, planImport, type RefPick } from './plan.ts';
+import { undoUpdate } from './update.ts';
 
 export type BatchRow = typeof importBatches.$inferSelect;
 
@@ -36,6 +37,7 @@ export type BatchRow = typeof importBatches.$inferSelect;
 const NEW_DEFAULTS: Partial<Record<ReferenceKind, Record<string, unknown>>> = {
   road_name: { kind: 'regional' },
   retailer: { kind: 'store' },
+  location: { kind: 'storage' },
 };
 
 export interface ApplyInput {
@@ -165,6 +167,9 @@ export function applyImport(
                 resistorWheels: r.resistorWheels,
                 capacity: r.capacity,
                 capacityUnit: r.capacity !== null ? 'lb' : null,
+                weightG: r.weightG,
+                lengthScaleFt: r.lengthScaleFt,
+                couplerTypeId: pick('coupler_type', r.couplerType, r.row),
               }).filter(([, v]) => v !== null),
             )
           : undefined;
@@ -186,6 +191,8 @@ export function applyImport(
         ...(r.acquiredOn && r.status !== 'preordered' ? { acquired: { on: r.acquiredOn, precision: 'day' } } : {}),
         ...(r.eta && r.status === 'preordered' ? { eta: { on: `${r.eta.slice(0, 7)}-01`, precision: 'month' } } : {}),
         ...(r.notes ? { notes: r.notes } : {}),
+        ...(r.serialNumber ? { serialNumber: r.serialNumber } : {}),
+        ...(r.location ? { locationId: pick('location', r.location, r.row) } : {}),
         ...(equipment && Object.keys(equipment).length ? { equipment } : {}),
         ...(r.category === 'locomotive' && r.dccStatus ? { locomotive: { dccStatus: r.dccStatus } } : {}),
       });
@@ -345,6 +352,9 @@ export function undoImport(db: Db, ctx: Context, batchId: string): { removed: nu
   const batch = getImportBatch(db, ctx.collectionId, batchId);
   if (batch.status !== 'applied')
     throw new CoreError('validation_failed', 'That import is not applied, so it cannot be undone.');
+  // An update puts the old values back instead of trashing anything (update.ts).
+  if ((batch.summary as { mode?: string }).mode === 'update')
+    return { ...undoUpdate(db, ctx, batch), keptReferences: [] };
   const rows = db.select().from(importBatchRows).where(eq(importBatchRows.batchId, batchId)).all();
   const ids = rows.map((r) => r.targetId);
   const of = (type: string) => rows.filter((r) => r.targetType === type).map((r) => r.targetId);

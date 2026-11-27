@@ -13,6 +13,7 @@ import {
   NumberInput,
   Paper,
   ScrollArea,
+  SegmentedControl,
   Select,
   SimpleGrid,
   Stack,
@@ -28,6 +29,7 @@ import { IconFileSpreadsheet, IconUpload } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { ImportUpdatePreview, type UpdatePlan } from '../components/ImportUpdatePreview.tsx';
 import { RefEntryModal } from '../components/RefEntryModal.tsx';
 import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
 import { categoryOptions } from '../lib/labels.ts';
@@ -42,6 +44,8 @@ interface UploadedFile {
 }
 
 interface Mapping {
+  /** create: new items (first import); update: change existing items matched by RailTally ID. */
+  mode?: 'create' | 'update';
   headerRow: number;
   firstColumn: string;
   lastColumn: string;
@@ -82,7 +86,16 @@ interface Batch {
   status: string;
   sourceFilename: string | null;
   createdAt: number;
-  summary: { sheet?: string; items?: number; totalCostMinor?: number; currency?: string };
+  summary: {
+    sheet?: string;
+    items?: number;
+    totalCostMinor?: number;
+    currency?: string;
+    /** Update batches (change existing items): how many items and values changed. */
+    mode?: 'create' | 'update';
+    changed?: number;
+    changes?: number;
+  };
 }
 
 export const letters = (i: number) => {
@@ -137,6 +150,7 @@ export function ImportPage() {
   const [sheetIndex, setSheetIndex] = useState<number | null>(null);
   const [mapping, setMapping] = useState<Mapping | null>(null);
   const [plan, setPlan] = useState<Plan | null>(null);
+  const [updatePlan, setUpdatePlan] = useState<UpdatePlan | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Batch | null>(null);
   const [created, setCreated] = useState<CreatedRef[]>([]);
@@ -248,12 +262,17 @@ export function ImportPage() {
   const runPlan = async (m: Mapping) => {
     setBusy(true);
     try {
-      setPlan(
-        await api<Plan>(inCollection(collectionId, '/imports/plan'), {
-          method: 'POST',
-          body: { fileId: file?.fileId, sheet: sheetIndex, mapping: m },
-        }),
-      );
+      const result = await api<Plan | UpdatePlan>(inCollection(collectionId, '/imports/plan'), {
+        method: 'POST',
+        body: { fileId: file?.fileId, sheet: sheetIndex, mapping: m },
+      });
+      if ('mode' in result && result.mode === 'update') {
+        setUpdatePlan(result);
+        setPlan(null);
+      } else {
+        setPlan(result as Plan);
+        setUpdatePlan(null);
+      }
       setStep(3);
     } catch (err) {
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Preview failed.' });
@@ -281,12 +300,15 @@ export function ImportPage() {
     if (!mapping) return;
     setBusy(true);
     try {
-      const res = await api<{ batch: Batch; createdReferences: CreatedRef[] }>(inCollection(collectionId, '/imports'), {
-        method: 'POST',
-        body: { fileId: file?.fileId, sheet: sheetIndex, mapping },
-      });
+      const res = await api<{ batch: Batch; createdReferences?: CreatedRef[] }>(
+        inCollection(collectionId, '/imports'),
+        {
+          method: 'POST',
+          body: { fileId: file?.fileId, sheet: sheetIndex, mapping },
+        },
+      );
       setDone(res.batch);
-      setCreated(res.createdReferences);
+      setCreated(res.createdReferences ?? []); // an update creates no list entries
       setStep(4);
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
     } catch (err) {
@@ -304,7 +326,7 @@ export function ImportPage() {
       );
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
       notifications.show({
-        message: `Import undone: ${r.removed} records moved to the trash${r.keptReferences.length ? `; ${r.keptReferences.length} list entries kept because other things use them` : ''}.`,
+        message: `Import undone: ${r.removed} records ${r.keptReferences === undefined || r.keptReferences.length === 0 ? 'changed back or moved to the trash' : 'moved to the trash'}${r.keptReferences?.length ? `; ${r.keptReferences.length} list entries kept because other things use them` : ''}.`,
       });
     } catch (err) {
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Undo failed.' });
@@ -332,6 +354,7 @@ export function ImportPage() {
     setSheetIndex(null);
     setMapping(null);
     setPlan(null);
+    setUpdatePlan(null);
     setDone(null);
     setCreated([]);
     setStep(0);
@@ -476,7 +499,9 @@ export function ImportPage() {
                   disabled={!mapping}
                   onClick={() => {
                     if (!mapping) return;
-                    setMapping({ ...mapping, columns: suggested(mapping, headers) });
+                    const columns = suggested(mapping, headers);
+                    const hasIds = Object.values(columns).some((c) => c.field === 'railtallyId');
+                    setMapping({ ...mapping, columns, mode: mapping.mode ?? (hasIds ? 'update' : 'create') });
                     setStep(2);
                   }}
                 >
@@ -490,6 +515,21 @@ export function ImportPage() {
         <Stepper.Step label="Columns">
           {mapping && (
             <Stack gap="sm">
+              <SegmentedControl
+                value={mapping.mode ?? 'create'}
+                onChange={(v) => setMapping({ ...mapping, mode: v as 'create' | 'update' })}
+                data={[
+                  { value: 'create', label: 'Add new items' },
+                  { value: 'update', label: 'Update existing items' },
+                ]}
+                style={{ alignSelf: 'flex-start' }}
+              />
+              {mapping.mode === 'update' && (
+                <Text size="sm" c="dimmed">
+                  For a sheet exported from RailTally (Items → Export CSV): rows are matched to your items by the
+                  RailTally ID column, and only filled-in cells change. Nothing new is added.
+                </Text>
+              )}
               {matchingSaved && (
                 <Alert color="brass">
                   <Group justify="space-between">
@@ -563,6 +603,19 @@ export function ImportPage() {
         </Stepper.Step>
 
         <Stepper.Step label="Preview">
+          {updatePlan && mapping && (
+            <Stack gap="sm">
+              <ImportUpdatePreview plan={updatePlan} />
+              <Group justify="space-between">
+                <Button variant="default" onClick={() => setStep(2)}>
+                  Back
+                </Button>
+                <Button onClick={apply} loading={busy} disabled={updatePlan.counts.changed === 0}>
+                  Update {updatePlan.counts.changed} item{updatePlan.counts.changed === 1 ? '' : 's'}
+                </Button>
+              </Group>
+            </Stack>
+          )}
           {plan && mapping && (
             <Stack gap="sm">
               <SimpleGrid cols={{ base: 2, sm: 5 }}>
@@ -688,11 +741,20 @@ export function ImportPage() {
           {done && (
             <Paper withBorder p="lg" radius="md">
               <Stack gap="sm">
-                <Title order={4}>Imported {done.summary.items ?? 0} items</Title>
-                <Text size="sm">
-                  Total cost {formatMoney(done.summary.totalCostMinor ?? 0, done.summary.currency ?? 'USD')}. Each item
-                  remembers the spreadsheet row it came from.
-                </Text>
+                {done.summary.mode === 'update' ? (
+                  <>
+                    <Title order={4}>Updated {done.summary.changed ?? 0} items</Title>
+                    <Text size="sm">{done.summary.changes ?? 0} values changed. Undo puts the old values back.</Text>
+                  </>
+                ) : (
+                  <>
+                    <Title order={4}>Imported {done.summary.items ?? 0} items</Title>
+                    <Text size="sm">
+                      Total cost {formatMoney(done.summary.totalCostMinor ?? 0, done.summary.currency ?? 'USD')}. Each
+                      item remembers the spreadsheet row it came from.
+                    </Text>
+                  </>
+                )}
                 {created.length > 0 && <NewEntries collectionId={collectionId} entries={created} />}
                 <Group>
                   <Button component={Link} to={`/c/${collectionId}/items`}>
@@ -715,9 +777,9 @@ export function ImportPage() {
         <Modal opened onClose={() => setConfirmUndo(null)} title="Undo this import?">
           <Stack>
             <Text size="sm">
-              The {confirmUndo.summary.items ?? 0} items from "{confirmUndo.summary.sheet}" go to the trash, with the
-              catalog entries, orders and new list entries this import added. List entries that other items now use are
-              kept.
+              {confirmUndo.summary.mode === 'update'
+                ? `The ${confirmUndo.summary.changed ?? 0} items this update changed get their old values back.`
+                : `The ${confirmUndo.summary.items ?? 0} items from "${confirmUndo.summary.sheet}" go to the trash, with the catalog entries, orders and new list entries this import added. List entries that other items now use are kept.`}
             </Text>
             <Group justify="flex-end">
               <Button variant="default" onClick={() => setConfirmUndo(null)}>
@@ -758,7 +820,10 @@ export function ImportPage() {
                       {b.sourceFilename ?? 'Spreadsheet'} · {b.summary.sheet}
                     </Text>
                     <Text size="xs" c="dimmed">
-                      {new Date(b.createdAt).toLocaleString()} · {b.summary.items ?? 0} items
+                      {new Date(b.createdAt).toLocaleString()} ·{' '}
+                      {b.summary.mode === 'update'
+                        ? `updated ${b.summary.changed ?? 0} items`
+                        : `${b.summary.items ?? 0} items`}
                     </Text>
                   </Table.Td>
                   <Table.Td>

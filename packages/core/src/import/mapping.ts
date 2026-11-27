@@ -9,6 +9,12 @@ import { text } from '../validation.ts';
 const column = z.string().regex(/^[A-Z]{1,3}$/, 'a column letter like A or AF');
 
 export const ImportMapping = z.strictObject({
+  /**
+   * create: every row becomes a new item (the first import). update (decided 2026-11-27):
+   * rows are matched to existing items by their RailTally ID column and only changed cells
+   * are written; nothing is created. See update.ts.
+   */
+  mode: z.enum(['create', 'update']).default('create'),
   headerRow: z.number().int().min(1).max(10_000),
   firstColumn: column,
   lastColumn: column,

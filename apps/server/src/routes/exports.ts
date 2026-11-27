@@ -10,6 +10,7 @@
 
 import {
   CoreError,
+  getItem,
   getSettings,
   insuranceReport,
   isReferenceKind,
@@ -67,9 +68,19 @@ export function exportRoutes(getDb: () => Db | null, getFiles: () => FileStore |
     };
     const scale = getSettings(db, collectionId)['display.condition_scale'];
     const full = new Map(listItems(db, collectionId, opts).map((i) => [i.id, i]));
+    // Car details, so the export can be filled in and re-imported with "Update existing items".
+    const refNames = (kind: 'car_type' | 'coupler_type') =>
+      new Map(listReference(db, collectionId, kind, { includeHidden: true }).map((r) => [r.id, r.name]));
+    const carTypes = refNames('car_type');
+    const couplers = refNames('coupler_type');
     const rows = listItemSummaries(db, collectionId, opts).map((s) => {
       const i = full.get(s.id);
       const cost = itemCost(db, collectionId, s.id);
+      const eq = (
+        s.category === 'rolling_stock' || s.category === 'locomotive'
+          ? (getItem(db, collectionId, s.id).equipment ?? {})
+          : {}
+      ) as Record<string, unknown>;
       return [
         s.displayName,
         s.category,
@@ -88,6 +99,10 @@ export function exportRoutes(getDb: () => Db | null, getFiles: () => FileStore |
         cost.totalMinor == null ? null : cost.currency,
         cost.estimated ? 'yes' : null,
         s.forSale,
+        typeof eq.carTypeId === 'string' ? (carTypes.get(eq.carTypeId) ?? null) : null,
+        typeof eq.couplerTypeId === 'string' ? (couplers.get(eq.couplerTypeId) ?? null) : null,
+        (eq.weightG as number | null | undefined) ?? null,
+        (eq.lengthScaleFt as number | null | undefined) ?? null,
         i?.notes,
         s.id,
       ];
@@ -110,6 +125,10 @@ export function exportRoutes(getDb: () => Db | null, getFiles: () => FileStore |
       'Currency',
       'Cost is estimate',
       'For sale',
+      'Car type',
+      'Couplers',
+      'Weight (g)',
+      'Length (scale ft)',
       'Notes',
       'RailTally ID',
     ];

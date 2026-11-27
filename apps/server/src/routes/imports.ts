@@ -14,11 +14,13 @@
 import { createHash } from 'node:crypto';
 import {
   applyImport,
+  applyUpdate,
   clearImportHistory,
   getAttachment,
   listImportBatches,
   listImportMappings,
   planImport,
+  planUpdate,
   registerAttachment,
   undoImport,
 } from '@railtally/core';
@@ -116,6 +118,7 @@ export function importRoutes(getDb: () => Db | null, getStore: () => FileStore |
     }
   });
 
+  const isUpdate = (mapping: unknown) => (mapping as { mode?: string } | null)?.mode === 'update';
   const body = async (c: Context<CollectionEnv>) =>
     ((await c.req.json().catch(() => null)) ?? {}) as { fileId?: string; sheet?: number; mapping?: unknown };
 
@@ -123,7 +126,12 @@ export function importRoutes(getDb: () => Db | null, getStore: () => FileStore |
     const b = await body(c);
     try {
       const { sheets } = await load(c, String(b.fileId ?? ''));
-      return c.json(planImport(c.get('db'), c.get('collection').id, pickSheet(sheets, b.sheet), b.mapping));
+      const sheet = pickSheet(sheets, b.sheet);
+      // "Update existing items" (mode update) matches rows by RailTally ID instead of creating.
+      const plan = isUpdate(b.mapping)
+        ? planUpdate(c.get('db'), c.get('collection').id, sheet, b.mapping)
+        : planImport(c.get('db'), c.get('collection').id, sheet, b.mapping);
+      return c.json(plan);
     } catch (err) {
       return fail(c, err);
     }
@@ -133,13 +141,16 @@ export function importRoutes(getDb: () => Db | null, getStore: () => FileStore |
     const b = await body(c);
     try {
       const { sheets, attachment } = await load(c, String(b.fileId ?? ''));
-      const result = applyImport(c.get('db'), ctx(c), {
+      const input = {
         sheet: pickSheet(sheets, b.sheet),
         mapping: b.mapping,
-        sourceKind: attachment.mimeType === XLSX ? 'xlsx' : 'csv',
+        sourceKind: attachment.mimeType === XLSX ? ('xlsx' as const) : ('csv' as const),
         sourceFilename: attachment.originalFilename,
         sourceAttachmentId: attachment.id,
-      });
+      };
+      const result = isUpdate(b.mapping)
+        ? applyUpdate(c.get('db'), ctx(c), input)
+        : applyImport(c.get('db'), ctx(c), input);
       return c.json(result, 201);
     } catch (err) {
       return fail(c, err);

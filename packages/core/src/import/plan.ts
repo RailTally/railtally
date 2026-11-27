@@ -56,6 +56,12 @@ export interface PlannedRow {
   wheelType: RefPick;
   resistorWheels: boolean | null;
   capacity: number | null;
+  /** Grams (a Weight (oz) column is converted). */
+  weightG: number | null;
+  lengthScaleFt: number | null;
+  couplerType: RefPick;
+  location: RefPick;
+  serialNumber: string | null;
   costMinor: number | null;
   depositMinor: number | null;
   eta: string | null;
@@ -84,12 +90,12 @@ export interface ImportPlan {
   totalCostMinor: number;
 }
 
-const colIndex = (letters: string) => {
+export const colIndex = (letters: string) => {
   let n = 0;
   for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64);
   return n - 1;
 };
-const colLetters = (index: number) => {
+export const colLetters = (index: number) => {
   let n = index + 1;
   let out = '';
   while (n > 0) {
@@ -106,7 +112,7 @@ export function excelDate(serial: number): string | null {
   return new Date(Math.round((serial - 25569) * 86_400_000)).toISOString().slice(0, 10);
 }
 
-const asText = (v: CellValue): string | null => {
+export const asText = (v: CellValue): string | null => {
   if (v === null || v === undefined) return null;
   const s = String(v).trim();
   return s === '' ? null : s;
@@ -171,11 +177,16 @@ export function usDate(value: string, now = new Date()): string | null {
 }
 
 /** Name candidates for an axle length cell like 0.553 (seed names look like "0.553 in"). */
-function axleNames(raw: CellValue): string[] {
+export function axleNames(raw: CellValue): string[] {
   const n = typeof raw === 'number' ? raw : Number(String(raw).replace(/[^\d.]/g, ''));
   if (!Number.isFinite(n) || n <= 0) return [String(raw)];
   const fixed = n.toFixed(Math.max(3, (String(n).split('.')[1] ?? '').length));
   return [`${fixed} in`, fixed, `.${fixed.split('.')[1]}`];
+}
+
+/** Ounces → grams, to a tenth of a gram (RP-20.1 is in ounces; items store grams). */
+export function ouncesToGrams(oz: number): number {
+  return Math.round(oz * 28.349523125 * 10) / 10;
 }
 
 export function planImport(
@@ -396,6 +407,17 @@ export function planImport(
     const axleMeasuredValue = numberOf('axleMeasured');
     const measuredAxle = axleMeasuredValue === null ? null : `Measured axle length: ${axleMeasuredValue} in`;
     const capacity = numberOf('capacity');
+    const grams = numberOf('weightG');
+    const ounces = numberOf('weightOz');
+    const weightG = grams ?? (ounces === null ? null : ouncesToGrams(ounces));
+    const lengthScaleFt = numberOf('lengthScaleFt');
+    const couplerText = asText(cell('couplerType'));
+    const couplerType =
+      couplerText && category !== 'track'
+        ? resolveRef('couplerType', 'coupler_type', couplerText, valuesOf('couplerType'))
+        : null;
+    const locationText = asText(cell('location'));
+    const location = locationText ? resolveRef('location', 'location', locationText, valuesOf('location')) : null;
 
     const makerKey = manufacturer
       ? 'id' in manufacturer
@@ -442,6 +464,11 @@ export function planImport(
       wheelType,
       resistorWheels: resistorText ? /^(y|yes|true|1|x)$/i.test(resistorText) : null,
       capacity: capacity === null ? null : Math.round(capacity),
+      weightG: weightG !== null && weightG > 0 ? weightG : null,
+      lengthScaleFt: lengthScaleFt !== null && lengthScaleFt > 0 ? lengthScaleFt : null,
+      couplerType,
+      location,
+      serialNumber: asText(cell('serialNumber')),
       costMinor: costMinor ?? null,
       depositMinor: depositMinor ?? null,
       eta,
