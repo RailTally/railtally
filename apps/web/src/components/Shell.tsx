@@ -23,6 +23,7 @@ import {
   IconBolt,
   IconBuildingWarehouse,
   IconChartBar,
+  IconDeviceMobile,
   IconDots,
   IconFileImport,
   IconHome,
@@ -41,13 +42,15 @@ import {
   type TablerIcon,
 } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router';
 import { api } from '../lib/api.ts';
 import { rememberCollection, type User, useCollections } from '../lib/auth.ts';
 import { CATEGORY_PLURALS, CATEGORY_SLUGS } from '../lib/labels.ts';
+import { isInstalled, promptInstall, useInstallPrompt } from '../lib/pwa.ts';
 import { type Category, useSettings } from '../lib/queries.ts';
 import { NotFoundPage } from '../pages/NotFoundPage.tsx';
+import { AppStatus, InstallHelp } from './AppStatus.tsx';
 import { IconBoxcar } from './icons.ts';
 import { LogoMark } from './Logo.tsx';
 import classes from './Shell.module.css';
@@ -73,6 +76,8 @@ const TOOLS = [
 
 export function Shell({ user }: { user: User }) {
   const { collectionId = '' } = useParams();
+  const installPrompt = useInstallPrompt();
+  const [installHelp, setInstallHelp] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const collections = useCollections(true);
@@ -159,6 +164,17 @@ export function Shell({ user }: { user: User }) {
                 <Menu.Label>Appearance (this device)</Menu.Label>
                 <AppearanceSwitch />
                 <Menu.Divider />
+                {!isInstalled() && (
+                  <Menu.Item
+                    leftSection={<IconDeviceMobile size={14} />}
+                    onClick={async () => {
+                      // The browser's own prompt where there is one, else the steps.
+                      if (!(installPrompt && (await promptInstall()))) setInstallHelp(!installPrompt);
+                    }}
+                  >
+                    Install on this device
+                  </Menu.Item>
+                )}
                 <Menu.Item leftSection={<IconLogout size={14} />} onClick={logout}>
                   Sign out
                 </Menu.Item>
@@ -201,8 +217,10 @@ export function Shell({ user }: { user: User }) {
       </AppShell.Navbar>
 
       <AppShell.Main>
+        <AppStatus />
         <Outlet />
       </AppShell.Main>
+      <InstallHelp opened={installHelp} onClose={() => setInstallHelp(false)} />
 
       <AppShell.Footer>
         <nav className={classes.tabs}>

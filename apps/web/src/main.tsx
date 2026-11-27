@@ -7,6 +7,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { ApiError } from './lib/api.ts';
+import { startPwa } from './lib/pwa.ts';
 import { cssVariables, theme } from './theme.ts';
 
 const queryClient = new QueryClient({
@@ -18,6 +19,8 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+startPwa();
 
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');

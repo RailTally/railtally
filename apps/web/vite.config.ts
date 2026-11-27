@@ -1,12 +1,54 @@
 // The web app is plain static files served by apps/server. `npm run dev -w @railtally/web`
 // runs Vite on :5173 and forwards API calls to a server on :8080.
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 
 const server = process.env.RAILTALLY_DEV_SERVER ?? 'http://localhost:8080';
 
+/** Every file under `dir`, as /paths. */
+function filesUnder(dir: string, base = dir): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const full = path.join(dir, name);
+    if (statSync(full).isDirectory()) return filesUnder(full, base);
+    return [`/${path.relative(base, full).split(path.sep).join('/')}`];
+  });
+}
+
+/**
+ * Writes dist/sw.js from sw-template.js after the build: the list of files to cache for
+ * offline use (everything but source maps) and a version that changes with them.
+ */
+function serviceWorker(): Plugin {
+  let outDir = 'dist';
+  let root = '.';
+  return {
+    name: 'railtally-service-worker',
+    apply: 'build',
+    configResolved(config) {
+      root = config.root;
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    writeBundle() {
+      const files = filesUnder(outDir)
+        .filter((f) => !f.endsWith('.map') && f !== '/sw.js')
+        .sort();
+      const hash = createHash('sha256');
+      for (const f of files) hash.update(f).update(readFileSync(path.join(outDir, f)));
+      const version = hash.digest('hex').slice(0, 12);
+      const template = readFileSync(path.join(root, 'sw-template.js'), 'utf8');
+      const sw = template
+        .replace("'__VERSION__'", JSON.stringify(version))
+        .replace('__PRECACHE__', JSON.stringify(files));
+      writeFileSync(path.join(outDir, 'sw.js'), sw);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), serviceWorker()],
   build: { outDir: 'dist', emptyOutDir: true, sourcemap: true, chunkSizeWarningLimit: 900 },
   server: {
     proxy: {
