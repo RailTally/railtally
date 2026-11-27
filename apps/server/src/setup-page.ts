@@ -36,7 +36,7 @@ export const SETUP_PAGE = `<!doctype html>
 </head>
 <body>
 <h1>Set up RailTally</h1>
-<p class="muted">Creates the administrator and your first collection. This page only works until setup is done.</p>
+<p class="muted">Create the administrator account and your first collection. You only do this once: after setup, this page closes.</p>
 
 <p id="loading">Loading…</p>
 <div id="done" hidden class="box"><strong>Setup is complete.</strong> <span id="done-who"></span></div>
