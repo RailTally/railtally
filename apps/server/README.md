@@ -1,6 +1,6 @@
 # apps/server
 
-HTTP API (Hono), the MCP endpoint at `/mcp` (later), `/healthz`, and serving the built web app (later). Thin: routes validate input and call `packages/core`.
+HTTP API (Hono), the read-only MCP server (`/mcp`, or `--stdio`), `/healthz`, and serving the built web app. Thin: routes validate input and call `packages/core`.
 
 ```sh
 npm start -w @railtally/server        # or: node apps/server/src/main.ts
@@ -104,6 +104,78 @@ curl -H "Authorization: Bearer rt_..." https://railtally.example.com/api/collect
 ```
 
 Cross-site request protection applies to cookie logins; requests carrying an `Authorization` header are exempt (a hostile page can't attach one), so token clients don't need to send `Origin`.
+
+## MCP (Claude and other AI assistants)
+
+RailTally includes a **read-only** MCP server, so an assistant such as Claude can answer questions about your collection ("do I already own NS 06510?", "what's still owed on preorders?"). Nothing it offers can change your data: there is no write, delete, import, archive or reset tool.
+
+| Tool                   | Does                                                                                                                        |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `search_items`         | Search by name, maker, road name, reporting mark, road number or catalog number; compact rows                               |
+| `check_owned`          | "Do I own this?" from catalog number and/or road number (optionally maker, road): owned / preordered / wishlist / not_found |
+| `get_collection_stats` | Value and what you paid by category, owed on preorders, counts by status and category, recent activity                      |
+| `get_preorders`        | Preorders soonest first: expected date and precision, slips, retailer, balance due, total owed                              |
+| `list_reference`       | Any reference list (road names with reporting mark and kind, manufacturers, scales, car types...)                           |
+| `get_report`           | `duplicates`, `weights` (NMRA RP-20.1) or `wheelsets`                                                                       |
+
+Numbers in `check_owned` must match apart from spaces and punctuation; leading zeros count (`06510` is not `6510`).
+
+### Over HTTP (`/mcp`)
+
+1. Create an API token with the **read** scope (`POST /api/tokens`, see API tokens above). There is no screen for this yet: signed in to RailTally, open the browser's developer console on the RailTally page and run
+   `fetch('/api/tokens', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Claude', scope: 'read' }) }).then((r) => r.json()).then(console.log)`
+   Copy the `token` value; it's shown once. If you belong to several collections, add `collectionId`.
+2. Point the client at `https://railtally.example.com/mcp` and send the token as `Authorization: Bearer rt_...`.
+
+`/mcp` accepts API tokens only. A browser login (cookie) or a proxy's trusted header is refused, so it is safe even where your reverse proxy does no authentication for that path. Each token reaches only its own collection.
+
+Claude Code:
+
+```sh
+claude mcp add --transport http railtally https://railtally.example.com/mcp --header "Authorization: Bearer rt_..."
+```
+
+Or in a client's JSON config (Claude Code `.mcp.json` and others that support HTTP servers with headers):
+
+```json
+{
+  "mcpServers": {
+    "railtally": {
+      "type": "http",
+      "url": "https://railtally.example.com/mcp",
+      "headers": { "Authorization": "Bearer rt_..." }
+    }
+  }
+}
+```
+
+If a client can't send a custom header, use stdio below on the machine that runs RailTally.
+
+### Over stdio (local installs)
+
+Runs on the machine that holds the database and needs no token: anyone who can run it can already read the database file.
+
+```sh
+node apps/server/src/main.ts --stdio                      # from a source checkout
+docker exec -i railtally node apps/server/src/main.ts --stdio   # inside the Docker container
+```
+
+- Uses the same `RAILTALLY_DATA_DIR` as the server and opens the database read-only (SQLite `query_only`). It never migrates: if the database is missing or needs an upgrade, it says so and exits; start the server once.
+- **Collection:** the only one there is, or pick one with `--collection <id>` or `RAILTALLY_MCP_COLLECTION=<id>`. With several and none picked, it lists their ids and exits.
+- Messages for people go to stderr; stdout is the MCP protocol.
+
+Claude Desktop (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "railtally": {
+      "command": "docker",
+      "args": ["exec", "-i", "railtally", "node", "apps/server/src/main.ts", "--stdio"]
+    }
+  }
+}
+```
 
 ## Reference lists
 
