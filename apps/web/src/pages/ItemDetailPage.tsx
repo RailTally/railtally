@@ -41,6 +41,7 @@ import { type FuzzyDate, FuzzyDateInput, type Money, MoneyInput } from '../compo
 import { ReceiveModal } from '../components/ReceiveModal.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { SellModal } from '../components/SellModal.tsx';
+import { SetContents } from '../components/SetContents.tsx';
 import { ValueCard } from '../components/ValueCard.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { useCollections } from '../lib/auth.ts';
@@ -157,6 +158,16 @@ export function ItemDetailPage() {
       (await api<{ sale: ItemSale | null }>(inCollection(collectionId, `/items/${itemId}/sale`))).sale,
   });
   const purchaseOrder = useOrder(collectionId, purchase.data?.orderId);
+  const parentSet = useQuery({
+    queryKey: [collectionId, 'item', item.data?.partOfItemId],
+    queryFn: () => api<ItemView>(inCollection(collectionId, `/items/${item.data?.partOfItemId}`)),
+    enabled: Boolean(item.data?.partOfItemId),
+  });
+  const parentProduct = useQuery({
+    queryKey: [collectionId, 'product', parentSet.data?.productId],
+    queryFn: () => api<ProductView>(inCollection(collectionId, `/products/${parentSet.data?.productId}`)),
+    enabled: Boolean(parentSet.data?.productId),
+  });
   const role = useCollections(true).data?.find((c) => c.id === collectionId)?.role;
 
   if (item.isError) return <Text c="red">{item.error.message}</Text>;
@@ -166,7 +177,8 @@ export function ItemDetailPage() {
   const scaleSetting = settings.data.settings['display.condition_scale'];
   const title = i.name ?? p?.name ?? `Unnamed ${CATEGORY_LABELS[i.category].toLowerCase()}`;
   const refresh = () => queryClient.invalidateQueries({ queryKey: [collectionId] });
-  const isRolling = i.category === 'locomotive' || i.category === 'rolling_stock';
+  const isSet = i.role === 'pack';
+  const isRolling = !isSet && (i.category === 'locomotive' || i.category === 'rolling_stock');
 
   // With a lettered mark (leased car): "Dow Chemical · GATX 12345".
   const roadText = (nameId: string | null, number: string | null, mark: string | null) =>
@@ -189,10 +201,23 @@ export function ItemDetailPage() {
             {i.deletedAt && <Badge color="red">In the trash</Badge>}
           </Group>
           <Text c="dimmed" size="sm">
-            {[CATEGORY_LABELS[i.category], maker(p?.manufacturerId), p?.catalogNumberRaw, scale(p?.scaleId)]
+            {[
+              isSet ? 'Set' : CATEGORY_LABELS[i.category],
+              maker(p?.manufacturerId),
+              p?.catalogNumberRaw,
+              scale(p?.scaleId),
+            ]
               .filter(Boolean)
               .join(' · ')}
           </Text>
+          {i.partOfItemId && (
+            <Text size="sm">
+              Part of the set{' '}
+              <Anchor component={Link} to={`/c/${collectionId}/items/${i.partOfItemId}`}>
+                {parentSet.data?.name ?? parentProduct.data?.name ?? 'this came in'}
+              </Anchor>
+            </Text>
+          )}
         </div>
         {!i.deletedAt && (
           <Group gap="xs">
@@ -252,6 +277,16 @@ export function ItemDetailPage() {
             <Fact label="Weathered" value={i.isWeathered ? 'Yes' : 'No'} />
           </Card>
         </SimpleGrid>
+      )}
+
+      {isSet && (
+        <SetContents
+          collectionId={collectionId}
+          itemId={i.id}
+          packStatus={i.status}
+          canEdit={role !== 'viewer' && !i.deletedAt}
+          roadName={road}
+        />
       )}
 
       <SimpleGrid cols={{ base: 1, sm: 2 }}>

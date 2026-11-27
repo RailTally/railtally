@@ -13,6 +13,7 @@ import { ItemsPage } from './pages/ItemsPage.tsx';
 import { ListsPage } from './pages/ListsPage.tsx';
 import { LocationsPage } from './pages/LocationsPage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
+import { NewSetPage } from './pages/NewSetPage.tsx';
 import { NotFoundPage } from './pages/NotFoundPage.tsx';
 import { OrderDetailPage } from './pages/OrderDetailPage.tsx';
 import { OrderFormPage } from './pages/OrderFormPage.tsx';
@@ -40,6 +41,7 @@ export function App() {
             <Route key={c} path={CATEGORY_SLUGS[c]} element={<ItemsPage key={c} category={c} />} />
           ))}
           <Route path="items/new" element={<ItemFormPage />} />
+          <Route path="sets/new" element={<NewSetPage />} />
           <Route path="items/:itemId" element={<ItemDetailPage />} />
           <Route path="items/:itemId/edit" element={<ItemFormPage />} />
           <Route path="track" element={<TrackPage />} />

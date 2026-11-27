@@ -8,7 +8,7 @@
 
 import type { Db } from '@railtally/db';
 import { productContents, productIdentifiers, products } from '@railtally/db/schema';
-import { CATEGORIES, IDENTIFIER_KINDS } from '@railtally/shared';
+import { CATEGORIES, type Category, IDENTIFIER_KINDS } from '@railtally/shared';
 import { and, asc, eq, inArray, isNull, ne, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
@@ -25,7 +25,13 @@ export type IdentifierRow = typeof productIdentifiers.$inferSelect;
 
 export interface ProductView extends ProductRow {
   identifiers: IdentifierRow[];
-  contents: { childProductId: string; quantity: number; position: number; childName: string }[];
+  contents: {
+    childProductId: string;
+    quantity: number;
+    position: number;
+    childName: string;
+    childCategory: Category;
+  }[];
 }
 
 export interface Warning {
@@ -191,6 +197,7 @@ export function getProduct(db: Db, collectionId: string, productId: string): Pro
       quantity: productContents.quantity,
       position: productContents.position,
       childName: products.name,
+      childCategory: products.category,
     })
     .from(productContents)
     .innerJoin(products, eq(products.id, productContents.childProductId))

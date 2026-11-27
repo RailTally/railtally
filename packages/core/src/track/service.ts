@@ -314,6 +314,30 @@ function lotForProduct(db: Db, ctx: Context, productId: string): ItemView {
 }
 
 /**
+ * Adds pieces that arrived some other way (track in a starter set) to the loose bucket of
+ * the product's lot, creating the lot if needed.
+ */
+export function addPiecesToLot(
+  db: Db,
+  ctx: Context,
+  productId: string,
+  m: { pieces: number; occurredOn: string; note?: string | null },
+): void {
+  const lot = lotForProduct(db, ctx, productId);
+  insertMovements(db, ctx, [
+    {
+      itemId: lot.id,
+      occurredOn: m.occurredOn,
+      from: null,
+      to: { bucket: 'loose', flag: 'none' },
+      pieces: m.pieces,
+      reason: 'purchase',
+      note: m.note ?? null,
+    },
+  ]);
+}
+
+/**
  * Opens packs. A plain pack's pieces go to its own loose bucket. A mixed pack (its product
  * has contents) leaves this lot and its contents arrive loose in each contained product's
  * lot, created if needed. Returns every lot that changed.

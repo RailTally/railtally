@@ -129,6 +129,18 @@ function baseCurrency(db: Db, collectionId: string): string {
 }
 
 /** The live purchase line for an item, with its order. */
+/** A child's share of its pack's own price paid (a set bought without an order). */
+function packPricePaid(db: Db, collectionId: string, packId: string, childId: string) {
+  const pack = getItem(db, collectionId, packId);
+  if (pack.pricePaidMinor === null || !pack.pricePaidCurrency) return null;
+  const share = packCostShares(db, collectionId, packId, pack.pricePaidMinor).find((s) => s.itemId === childId);
+  return {
+    amountMinor: share?.amountMinor ?? 0,
+    currency: pack.pricePaidCurrency,
+    on: pack.acquiredOn ?? new Date(pack.createdAt).toISOString().slice(0, 10),
+  };
+}
+
 function purchaseLine(db: Db, collectionId: string, itemId: string) {
   return db
     .select({ line: orderLines, order: orders })
@@ -177,6 +189,7 @@ export function itemCost(db: Db, collectionId: string, itemId: string): ItemCost
       amount = share?.amountMinor ?? 0;
     }
   }
+  const packShare = !found && item.partOfItemId ? packPricePaid(db, collectionId, item.partOfItemId, itemId) : null;
   if (found && amount !== null) {
     parts.push({
       source: 'purchase',
@@ -184,6 +197,15 @@ export function itemCost(db: Db, collectionId: string, itemId: string): ItemCost
       amountMinor: amount,
       currency: found.order.currency,
       baseMinor: toBase(amount, found.order.currency, found.order.orderedOn, found.order.fxRateToBase),
+    });
+  } else if (packShare) {
+    // A pack with a price paid but no order: each child takes its share by cost_weight.
+    parts.push({
+      source: 'price_paid',
+      sourceId: null,
+      amountMinor: packShare.amountMinor,
+      currency: packShare.currency,
+      baseMinor: toBase(packShare.amountMinor, packShare.currency, packShare.on),
     });
   } else if (item.costStatus === 'gift' || item.costStatus === 'free') {
     parts.push({ source: 'gift', sourceId: null, amountMinor: 0, currency: base, baseMinor: 0 });

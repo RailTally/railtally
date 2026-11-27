@@ -1,0 +1,128 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  changeItemStatus,
+  createProduct,
+  createReference,
+  createSet,
+  getItem,
+  getProduct,
+  getSet,
+  itemCost,
+  listTrackLots,
+} from '../src/index.ts';
+import { closeAll, setup } from './helpers.ts';
+
+afterEach(closeAll);
+
+function world() {
+  const t = setup();
+  const kato = createReference(t.db, t.ctx, 'manufacturer', { name: 'Kato' });
+  const n = createReference(t.db, t.ctx, 'scale', { name: 'N', ratio: 160, gaugeMm: 9 });
+  const amtk = createReference(t.db, t.ctx, 'road_name', { name: 'Amtrak', reportingMark: 'AMTK', kind: 'class1' });
+  return { ...t, kato, n, amtk };
+}
+
+const starter = (w: ReturnType<typeof world>, status = 'owned') => ({
+  product: { name: 'Amtrak starter set', manufacturerId: w.kato.id, catalogNumber: '106-0001', scaleId: w.n.id },
+  contents: [
+    { category: 'locomotive', name: 'P42 Genesis', roadNameId: w.amtk.id, roadNumber: '66' },
+    { category: 'rolling_stock', name: 'Amfleet coach', roadNameId: w.amtk.id, quantity: 2 },
+    { category: 'track', name: 'Unitrack curve R282', catalogNumber: '20-120', quantity: 12 },
+    { category: 'electronics', name: 'Power pack' },
+  ],
+  item: {
+    status,
+    pricePaid: { amountMinor: 30000, currency: 'USD' },
+    acquired: { on: '2026-11-01', precision: 'day' },
+  },
+});
+
+describe('sets', () => {
+  it('creates the set, its items, remembered contents, and track in the lots', () => {
+    const w = world();
+    const set = createSet(w.db, w.ctx, starter(w));
+    expect(set.pack).toMatchObject({ role: 'pack', category: 'locomotive', status: 'owned' });
+    expect(set.children.map((c) => c.category).sort()).toEqual([
+      'electronics',
+      'locomotive',
+      'rolling_stock',
+      'rolling_stock',
+    ]);
+    const loco = set.children.find((c) => c.category === 'locomotive');
+    expect(loco).toMatchObject({ deliveredRoadNameId: w.amtk.id, deliveredRoadNumber: '66', costWeight: 3 });
+
+    // Remembered on the set's product, track included.
+    const product = getProduct(w.db, w.collectionId, set.pack.productId as string);
+    expect(product.contents.map((c) => [c.childName, c.quantity])).toEqual([
+      ['P42 Genesis', 1],
+      ['Amfleet coach', 2],
+      ['Unitrack curve R282', 12],
+      ['Power pack', 1],
+    ]);
+
+    // Track went to its lot, not into the pack.
+    expect(set.track).toEqual([expect.objectContaining({ name: 'Unitrack curve R282', pieces: 12 })]);
+    expect(set.trackAdded).toBe(true);
+    expect(listTrackLots(w.db, w.collectionId).map((l) => l.totalPieces)).toEqual([12]);
+
+    // The price paid is split: loco 3 shares, each coach and the power pack 1 (of 6).
+    expect(itemCost(w.db, w.collectionId, loco?.id as string).totalMinor).toBe(15000);
+    const pp = set.children.find((c) => c.category === 'electronics');
+    expect(itemCost(w.db, w.collectionId, pp?.id as string).totalMinor).toBe(5000);
+  });
+
+  it('fills in a saved set the second time and adds its track to the same lot', () => {
+    const w = world();
+    const first = createSet(w.db, w.ctx, starter(w));
+    const again = createSet(w.db, w.ctx, { productId: first.pack.productId, item: { status: 'owned' } });
+    expect(again.children).toHaveLength(4);
+    expect(again.children.map((c) => c.productId).sort()).toEqual(first.children.map((c) => c.productId).sort());
+    expect(listTrackLots(w.db, w.collectionId).map((l) => l.totalPieces)).toEqual([24]);
+    expect(() => createSet(w.db, w.ctx, { productId: first.pack.productId, contents: starter(w).contents })).toThrow(
+      /already saved/,
+    );
+  });
+
+  it('uses track you already have', () => {
+    const w = world();
+    const { product: curve } = createProduct(w.db, w.ctx, {
+      category: 'track',
+      name: 'Curve 282mm',
+      manufacturerId: w.kato.id,
+      catalogNumber: '20-120',
+      piecesPerPack: 4,
+    });
+    const set = createSet(w.db, w.ctx, starter(w));
+    expect(set.track[0]?.productId).toBe(curve.id);
+  });
+
+  it('a preordered set sends its track when it arrives, only once', () => {
+    const w = world();
+    const set = createSet(w.db, w.ctx, starter(w, 'preordered'));
+    expect(set.trackAdded).toBe(false);
+    expect(listTrackLots(w.db, w.collectionId)).toHaveLength(0);
+    const move = (to: string) =>
+      changeItemStatus(w.db, w.ctx, set.pack.id, {
+        to,
+        version: getItem(w.db, w.collectionId, set.pack.id).version,
+        cascade: true,
+      });
+    move('owned');
+    expect(getItem(w.db, w.collectionId, set.children[0]?.id as string).status).toBe('owned');
+    expect(listTrackLots(w.db, w.collectionId).map((l) => l.totalPieces)).toEqual([12]);
+    expect(getSet(w.db, w.collectionId, set.pack.id).trackAdded).toBe(true);
+    move('sold');
+    move('owned');
+    expect(listTrackLots(w.db, w.collectionId).map((l) => l.totalPieces)).toEqual([12]);
+  });
+
+  it('refuses a set of only track', () => {
+    const w = world();
+    expect(() =>
+      createSet(w.db, w.ctx, {
+        product: { name: 'Track set' },
+        contents: [{ category: 'track', name: 'Straight', quantity: 4 }],
+      }),
+    ).toThrow(/Track page/);
+  });
+});

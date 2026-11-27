@@ -11,6 +11,7 @@ import {
   Checkbox,
   Group,
   Image,
+  Menu,
   Pagination,
   ScrollArea,
   Select,
@@ -196,13 +197,30 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
           >
             Export CSV
           </Button>
-          <Button
-            leftSection={<IconPlus size={16} />}
-            component={Link}
-            to={`/c/${collectionId}/items/new${category ? `?category=${category}` : ''}`}
-          >
-            {category ? `Add ${CATEGORY_LABELS[category].toLowerCase()}` : 'Add item'}
-          </Button>
+          <Button.Group>
+            <Button
+              leftSection={<IconPlus size={16} />}
+              component={Link}
+              to={`/c/${collectionId}/items/new${category ? `?category=${category}` : ''}`}
+            >
+              {category ? `Add ${CATEGORY_LABELS[category].toLowerCase()}` : 'Add item'}
+            </Button>
+            <Menu position="bottom-end">
+              <Menu.Target>
+                <Button px={8} aria-label="More ways to add" style={{ borderLeft: '1px solid rgba(255,255,255,0.35)' }}>
+                  <IconChevronDown size={16} />
+                </Button>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item component={Link} to={`/c/${collectionId}/sets/new`}>
+                  Add a set
+                  <Text size="xs" c="dimmed">
+                    Starter set, multi-pack: locomotives, cars, track
+                  </Text>
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+          </Button.Group>
         </Group>
       </Group>
 
@@ -377,7 +395,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
                     </Anchor>
                     {i.role === 'pack' && (
                       <Badge size="xs" variant="light" color="gray" ml={6}>
-                        Pack
+                        Set
                       </Badge>
                     )}
                     {i.trackingMode === 'lot' && (

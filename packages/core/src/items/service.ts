@@ -40,6 +40,7 @@ import {
   UpdateItem,
   type UpdateItemInput,
 } from './schemas.ts';
+import { addSetTrack, setWasOwned } from './sets.ts';
 
 export type ItemRow = typeof items.$inferSelect;
 export type ItemEventRow = typeof itemEvents.$inferSelect;
@@ -580,6 +581,9 @@ export function changeItemStatus(db: Db, ctx: Context, itemId: string, input: un
         .all()
     : [];
 
+  // A set becoming owned for the first time sends its track to the Track page.
+  const sendSetTrack = before.role === 'pack' && data.to === 'owned' && !setWasOwned(db, itemId);
+
   db.transaction((tx) => {
     const t = tx as unknown as Db;
     for (const row of [before, ...children]) {
@@ -615,6 +619,7 @@ export function changeItemStatus(db: Db, ctx: Context, itemId: string, input: un
         changes: { status: [row.status, data.to] },
       });
     }
+    if (sendSetTrack) addSetTrack(t, ctx, itemId, data.effectiveOn ?? new Date(now).toISOString().slice(0, 10));
   });
   return getItem(db, ctx.collectionId, itemId);
 }

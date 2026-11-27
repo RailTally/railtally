@@ -20,6 +20,8 @@
 //   POST   /api/collections/:collectionId/items/packs       { ...pack fields, children? } -> { pack, children } (201)
 //   GET    /api/collections/:collectionId/items/:id/pack    -> { pack, children }
 //   PUT    /api/collections/:collectionId/items/:id/cost-weights  [{ itemId, costWeight }]
+//   POST   /api/collections/:collectionId/items/sets        { productId | product, contents?, costWeights?, item } -> set (201)
+//   GET    /api/collections/:collectionId/items/:id/set     -> { pack, children, track, trackAdded }
 //   GET    /api/collections/:collectionId/items/:id/modifications
 //   POST   /api/collections/:collectionId/items/:id/modifications { kind, changes?, cost?, … } -> modification (201)
 //   POST   /api/collections/:collectionId/modifications   { itemIds, kind, changes?, cost?, costSplit? } -> { modifications } (201)
@@ -32,12 +34,14 @@ import {
   changeItemStatus,
   createItem,
   createPack,
+  createSet,
   deleteItem,
   deleteValuation,
   getItem,
   getItemPurchase,
   getItemSale,
   getPack,
+  getSet,
   itemCost,
   listItemEvents,
   listItemSummaries,
@@ -113,6 +117,8 @@ export function itemRoutes(getDb: () => Db | null) {
   routes.post(`${BASE}/packs`, draft, async (c) =>
     c.json(createPack(c.get('db'), ctx(c), await body(c), opts(c)), 201),
   );
+  routes.post(`${BASE}/sets`, write, async (c) => c.json(createSet(c.get('db'), ctx(c), await body(c), opts(c)), 201));
+  routes.get(`${BASE}/:id/set`, read, (c) => c.json(getSet(c.get('db'), c.get('collection').id, c.req.param('id'))));
   routes.get(`${BASE}/:id/pack`, read, (c) => c.json(getPack(c.get('db'), c.get('collection').id, c.req.param('id'))));
   routes.put(`${BASE}/:id/cost-weights`, write, async (c) =>
     c.json(setCostWeights(c.get('db'), ctx(c), c.req.param('id'), await body(c))),
