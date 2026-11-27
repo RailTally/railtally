@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { addValuation, createItem, createOrder, createReference, insuranceReport, setItemPrice } from '../src/index.ts';
+import {
+  addValuation,
+  createItem,
+  createOrder,
+  createProduct,
+  createReference,
+  insuranceReport,
+  recordTrackMovement,
+  setItemPrice,
+} from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
 afterEach(closeAll);
@@ -75,5 +84,21 @@ describe('insurance report', () => {
     // No files attached yet, so no receipts entry for it.
     expect(r.orders).toEqual([]);
     expect(r.totals.byKind.replacement?.atCost).toBe(2);
+  });
+
+  it('leaves out track lots with no pieces left', () => {
+    const t = setup();
+    const { product } = createProduct(t.db, t.ctx, { category: 'track', name: 'Straight', piecesPerPack: 4 });
+    const full = createItem(t.db, t.ctx, { productId: product.id, trackingMode: 'lot', status: 'owned' });
+    recordTrackMovement(t.db, t.ctx, full.id, {
+      occurredOn: '2026-11-01',
+      to: { bucket: 'loose' },
+      pieces: 6,
+      reason: 'purchase',
+    });
+    const { product: curve } = createProduct(t.db, t.ctx, { category: 'track', name: 'Curve' });
+    createItem(t.db, t.ctx, { productId: curve.id, trackingMode: 'lot', status: 'owned' });
+    const r = insuranceReport(t.db, t.collectionId, { values: 'replacement' });
+    expect(r.rows.map((x) => x.itemId)).toEqual([full.id]);
   });
 });

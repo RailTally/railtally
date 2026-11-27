@@ -4,7 +4,8 @@
 //
 //  - Items: owned by default (preordered can be added), optionally one category or location;
 //    grouped by category, then by name and road number.
-//    A pack's box is left out: its cost is already shared across the items in it.
+//    A pack's box is left out: its cost is already shared across the items in it. So is a
+//    track lot with no pieces left (decided 2026-11-27): nothing to insure.
 //  - Value per item, for each chosen kind (replacement, actual cash or both): the item's
 //    current valuation of that kind; else what it cost (marked "cost, no valuation") so the
 //    total isn't missing it; else no value (counted separately).
@@ -28,6 +29,7 @@ import { listItemSummaries } from './items/summaries.ts';
 import { currentValues } from './items/valuations.ts';
 import { itemCost } from './orders/cost.ts';
 import { getItemPurchase } from './orders/service.ts';
+import { listTrackLots } from './track/service.ts';
 import { parseInput } from './validation.ts';
 
 export const INSURANCE_VALUE_KINDS = ['replacement', 'actual_cash'] as const;
@@ -162,8 +164,13 @@ export function insuranceReport(db: Db, collectionId: string, input: unknown = {
   // Grouped by category in the usual order, then by name, so the PDF reads like a schedule.
   const label = (x: { displayName: string | null; productName: string | null }) =>
     (x.displayName ?? x.productName ?? '').toLowerCase();
+  const emptyLots = new Set(
+    listTrackLots(db, collectionId)
+      .filter((l) => l.totalPieces <= 0)
+      .map((l) => l.itemId),
+  );
   const summaries = all((offset) => listItemSummaries(db, collectionId, { ...listOpts, limit: 1000, offset }))
-    .filter((s) => s.role !== 'pack')
+    .filter((s) => s.role !== 'pack' && !emptyLots.has(s.id))
     .sort(
       (a, b) =>
         CATEGORIES.indexOf(a.category) - CATEGORIES.indexOf(b.category) ||
