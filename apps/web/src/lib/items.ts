@@ -80,6 +80,16 @@ export interface ItemView {
   tagIds: string[];
 }
 
+/** One line of an item's change history (GET /items/:id/history). */
+export interface HistoryEntry {
+  id: string;
+  at: number;
+  who: string | null;
+  kind: 'added' | 'edited' | 'status' | 'eta' | 'trashed' | 'restored' | 'files' | 'value' | 'suggestion';
+  title: string;
+  lines: string[];
+}
+
 export interface ItemEvent {
   id: string;
   kind: 'status' | 'eta';

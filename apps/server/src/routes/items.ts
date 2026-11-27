@@ -50,6 +50,7 @@ import {
   getPack,
   getSet,
   itemCost,
+  itemHistory,
   listItemEvents,
   listItemSummaries,
   listItems,
@@ -187,6 +188,14 @@ export function itemRoutes(getDb: () => Db | null) {
   routes.get(`${BASE}/:id/events`, read, (c) =>
     c.json({ events: listItemEvents(c.get('db'), c.get('collection').id, c.req.param('id')) }),
   );
+  // Readable change history: who changed what and when (item page).
+  routes.get(`${BASE}/:id/history`, read, (c) => {
+    const db = c.get('db');
+    const cid = c.get('collection').id;
+    const id = c.req.param('id');
+    getItem(db, cid, id); // 404 for an item from another collection
+    return c.json({ entries: itemHistory(db, cid, id) });
+  });
 
   routes.get(`${BASE}/:id/modifications`, read, (c) =>
     c.json({ modifications: listModifications(c.get('db'), c.get('collection').id, c.req.param('id')) }),

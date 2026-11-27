@@ -50,8 +50,8 @@ import { useCollections } from '../lib/auth.ts';
 import { todayLocal } from '../lib/dates.ts';
 import {
   fuzzyDateLabel,
+  type HistoryEntry,
   type ItemCost,
-  type ItemEvent,
   type ItemPurchase,
   type ItemSale,
   type ItemView,
@@ -115,10 +115,10 @@ export function ItemDetailPage() {
     queryFn: () => api<ProductView>(inCollection(collectionId, `/products/${item.data?.productId}`)),
     enabled: Boolean(item.data?.productId),
   });
-  const events = useQuery({
-    queryKey: [collectionId, 'item', itemId, 'events'],
+  const history = useQuery({
+    queryKey: [collectionId, 'item', itemId, 'history'],
     queryFn: async () =>
-      (await api<{ events: ItemEvent[] }>(inCollection(collectionId, `/items/${itemId}/events`))).events,
+      (await api<{ entries: HistoryEntry[] }>(inCollection(collectionId, `/items/${itemId}/history`))).entries,
   });
   const mods = useQuery({
     queryKey: [collectionId, 'item', itemId, 'modifications'],
@@ -574,7 +574,7 @@ export function ItemDetailPage() {
       )}
 
       <Card title="History">
-        <History events={events.data ?? []} mods={mods.data ?? []} roadName={road} />
+        <History entries={history.data ?? []} mods={mods.data ?? []} roadName={road} />
       </Card>
 
       <SellModal
@@ -668,11 +668,11 @@ function hasDetail(d: Record<string, unknown> | null): boolean {
 }
 
 function History({
-  events,
+  entries: changes,
   mods,
   roadName,
 }: {
-  events: ItemEvent[];
+  entries: HistoryEntry[];
   mods: Modification[];
   roadName: (id: string | null) => string | null;
 }) {
@@ -683,16 +683,12 @@ function History({
     return String(v);
   };
   const entries = [
-    ...events.map((e) => ({
-      at: e.occurredAt,
+    ...changes.map((e) => ({
+      at: e.at,
       key: e.id,
-      title:
-        e.kind === 'status'
-          ? e.fromStatus
-            ? `${STATUS_LABELS[e.fromStatus]} → ${STATUS_LABELS[e.toStatus as Status]}`
-            : `Added as ${STATUS_LABELS[e.toStatus as Status].toLowerCase()}`
-          : `Expected date moved: ${e.fromEtaOn ?? 'none'} → ${e.toEtaOn ?? 'none'}`,
-      body: [e.effectiveOn && `on ${e.effectiveOn}`, e.reason].filter(Boolean).join(' · '),
+      title: e.title,
+      body: e.lines.join(' · '),
+      who: e.who,
     })),
     ...mods.map((m) => ({
       at: m.createdAt,
@@ -708,6 +704,7 @@ function History({
       ]
         .filter(Boolean)
         .join(' · '),
+      who: null as string | null,
     })),
   ].sort((a, b) => b.at - a.at);
   if (entries.length === 0)
@@ -734,6 +731,7 @@ function History({
           )}
           <Text size="xs" c="dimmed">
             {new Date(e.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+            {e.who ? ` · ${e.who}` : ''}
           </Text>
         </Timeline.Item>
       ))}

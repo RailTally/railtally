@@ -28,6 +28,15 @@ describe('item routes', () => {
     const events = await body(send('GET', `/items/${item.id}/events`));
     expect(events.events.map((e: { toStatus: string }) => e.toStatus)).toEqual(['preordered', 'owned']);
 
+    const history = await body(send('GET', `/items/${item.id}/history`));
+    expect(history.entries.map((e: { title: string }) => e.title)).toEqual([
+      'Preordered → Owned',
+      'Edited',
+      'Added as preordered',
+    ]);
+    expect(history.entries[1].lines).toEqual(['Road number: 0042']);
+    expect((await send('GET', '/items/01a21d38-215d-788d-9b7c-e1977498c6d2/history')).status).toBe(404);
+
     expect((await send('GET', '/items?status=owned,wishlist')).status).toBe(200);
     expect((await body(send('GET', '/items?status=wishlist'))).items).toEqual([]);
     expect((await body(send('GET', '/items?q=0042'))).items.map((i: { id: string }) => i.id)).toEqual([item.id]);
