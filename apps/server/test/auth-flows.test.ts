@@ -114,6 +114,19 @@ describe('local login', () => {
     expect(after.status).toBe(401);
   });
 
+  it("behind a trusted proxy, one visitor's failures do not lock out another", async () => {
+    const t = testApp({ trustedProxies: ['10.0.0.5'] }, { limiter: new FailureLimiter(3) });
+    await t.app.request('/api/setup', json(setupBody()));
+    const via = (client: string, password: string, username = 'ada') =>
+      t.app.request(
+        '/api/auth/login',
+        json({ username, password }, { 'x-test-peer': '10.0.0.5', 'x-forwarded-for': client }),
+      );
+    for (let i = 0; i < 3; i++) await via('198.51.100.66', `wrong ${i} password`, `nobody${i}`);
+    expect((await via('198.51.100.66', 'x', 'someone')).status).toBe(429);
+    expect((await via('198.51.100.7', 'a long enough password')).status).toBe(200);
+  });
+
   it('gives the same answer for a wrong password and an unknown user', async () => {
     const { app } = await appWithAdmin();
     const wrong = await app.request('/api/auth/login', json({ username: 'ada', password: 'nope nope nope' }));

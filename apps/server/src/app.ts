@@ -81,6 +81,7 @@ export const DEFAULT_AUTH: AuthConfig = {
   modes: ['local'],
   publicUrl: 'http://localhost:8080',
   sessionDays: 30,
+  trustedProxies: [],
   trustedHeader: null,
   oidc: null,
 };

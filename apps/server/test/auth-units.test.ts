@@ -3,7 +3,7 @@ import { normalizeUsername } from '../src/auth/accounts.ts';
 import { FailureLimiter } from '../src/auth/limiter.ts';
 import { hashPassword, verifyPassword } from '../src/auth/passwords.ts';
 import { PendingStore } from '../src/auth/pending.ts';
-import { proxyMatcher } from '../src/auth/proxies.ts';
+import { clientAddress, proxyMatcher } from '../src/auth/proxies.ts';
 import { safeReturnTo } from '../src/auth/routes.ts';
 import { ConfigError, isIpOrCidr, loadConfig } from '../src/config.ts';
 
@@ -54,6 +54,29 @@ describe('proxyMatcher', () => {
     expect(trusts(undefined)).toBe(false);
     expect(trusts('not-an-ip')).toBe(false);
     expect(proxyMatcher([])('127.0.0.1')).toBe(false);
+  });
+});
+
+describe('clientAddress', () => {
+  const trusts = proxyMatcher(['10.0.0.5', '10.0.1.0/24']);
+
+  it('uses the peer when it is not a trusted proxy, ignoring any forwarded header', () => {
+    expect(clientAddress('203.0.113.9', '1.2.3.4', trusts)).toBe('203.0.113.9');
+    expect(clientAddress('::ffff:203.0.113.9', undefined, trusts)).toBe('203.0.113.9');
+  });
+
+  it('takes the rightmost address that is not one of our proxies', () => {
+    expect(clientAddress('10.0.0.5', '198.51.100.7', trusts)).toBe('198.51.100.7');
+    // The client made up the first entry; the proxy appended the real one.
+    expect(clientAddress('10.0.0.5', '1.1.1.1, 198.51.100.7', trusts)).toBe('198.51.100.7');
+    // Two proxies in a row.
+    expect(clientAddress('10.0.0.5', '198.51.100.7, 10.0.1.20', trusts)).toBe('198.51.100.7');
+  });
+
+  it('falls back to the proxy when the header is missing or garbage', () => {
+    expect(clientAddress('10.0.0.5', undefined, trusts)).toBe('10.0.0.5');
+    expect(clientAddress('10.0.0.5', 'not-an-ip', trusts)).toBe('10.0.0.5');
+    expect(clientAddress('10.0.0.5', '10.0.1.20', trusts)).toBe('10.0.1.20');
   });
 });
 
@@ -113,9 +136,18 @@ describe('login configuration', () => {
       modes: ['local'],
       publicUrl: 'http://localhost:8080',
       sessionDays: 30,
+      trustedProxies: [],
       trustedHeader: null,
       oidc: null,
     });
+  });
+
+  it('reads trusted proxies without header login (for rate limits behind a proxy)', () => {
+    expect(loadConfig({ RAILTALLY_TRUSTED_PROXIES: '10.0.0.5, 10.0.1.0/24' }).auth.trustedProxies).toEqual([
+      '10.0.0.5',
+      '10.0.1.0/24',
+    ]);
+    expect(() => loadConfig({ RAILTALLY_TRUSTED_PROXIES: 'proxy.local' })).toThrow(/not an IP or CIDR/);
   });
 
   it('requires trusted proxies for header login', () => {

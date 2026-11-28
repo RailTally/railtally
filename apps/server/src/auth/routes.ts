@@ -50,7 +50,7 @@ import {
   verifyPassword,
 } from './passwords.ts';
 import { PendingStore } from './pending.ts';
-import { proxyMatcher } from './proxies.ts';
+import { clientAddress, proxyMatcher } from './proxies.ts';
 import { safeEqual } from './tokens.ts';
 
 /**
@@ -129,6 +129,10 @@ export function createAuth(deps: AuthDeps) {
   const flows = new PendingStore<OidcFlow>();
   const pendingSetups = new PendingStore<ExternalIdentity>();
   const trustsPeer = proxyMatcher(config.trustedHeader?.proxies ?? []);
+  // Rate limits key on the real client, not on the reverse proxy every request comes through.
+  const trustsProxy = proxyMatcher([...(config.trustedProxies ?? []), ...(config.trustedHeader?.proxies ?? [])]);
+  const clientIp = (c: Context) =>
+    clientAddress(deps.remoteAddress(c), c.req.header('x-forwarded-for'), trustsProxy) ?? 'unknown';
 
   const secure = config.publicUrl.startsWith('https://');
   const cookieName = (base: string) => (secure ? `__Host-${base}` : base);
@@ -254,7 +258,7 @@ export function createAuth(deps: AuthDeps) {
     if (!parsed.success) return c.json({ error: 'invalid_request', details: z.flattenError(parsed.error) }, 400);
     const body = parsed.data;
 
-    const ipKey = `setup-ip:${deps.remoteAddress(c) ?? 'unknown'}`;
+    const ipKey = `setup-ip:${clientIp(c)}`;
     if (limiter.isBlocked(ipKey)) return c.json({ error: 'too_many_attempts' }, 429);
     if (!setupWindowOpen(deps.setup)) {
       if (!body.setupToken) return c.json({ error: 'setup_window_closed' }, 403);
@@ -336,7 +340,7 @@ export function createAuth(deps: AuthDeps) {
     if (!parsed.success) return c.json({ error: 'invalid_credentials' }, 401);
 
     const username = normalizeUsername(parsed.data.username) ?? parsed.data.username.toLowerCase();
-    const keys = [`login-ip:${deps.remoteAddress(c) ?? 'unknown'}`, `login-user:${username}`];
+    const keys = [`login-ip:${clientIp(c)}`, `login-user:${username}`];
     if (limiter.isBlocked(...keys)) {
       c.header('Retry-After', '900');
       return c.json({ error: 'too_many_attempts' }, 429);

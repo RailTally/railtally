@@ -85,6 +85,11 @@ export interface AuthConfig {
   /** Origin + optional path prefix, no trailing slash. */
   publicUrl: string;
   sessionDays: number;
+  /**
+   * Reverse proxies (IPs/CIDRs). Requests from them may name the real client in
+   * X-Forwarded-For (used for login rate limits) and send the trusted login header.
+   */
+  trustedProxies: string[];
   trustedHeader: TrustedHeaderConfig | null;
   oidc: OidcConfig | null;
 }
@@ -149,17 +154,17 @@ function loadAuthConfig(e: z.infer<typeof EnvSchema>): AuthConfig {
 
   const publicUrl = (e.RAILTALLY_PUBLIC_URL ?? `http://localhost:${e.RAILTALLY_PORT}`).replace(/\/+$/, '');
 
+  const proxies = list(e.RAILTALLY_TRUSTED_PROXIES);
+  for (const p of proxies) if (!isIpOrCidr(p)) problems.push(`RAILTALLY_TRUSTED_PROXIES: "${p}" is not an IP or CIDR`);
+
   let trustedHeader: TrustedHeaderConfig | null = null;
   if (modes.includes('trusted_header')) {
-    const proxies = list(e.RAILTALLY_TRUSTED_PROXIES);
     if (proxies.length === 0) {
       problems.push(
         'RAILTALLY_TRUSTED_PROXIES is required with trusted_header login: list the reverse proxy IPs (e.g. 10.0.0.5). ' +
           'Without it anyone who can reach RailTally directly could fake the header.',
       );
     }
-    for (const p of proxies)
-      if (!isIpOrCidr(p)) problems.push(`RAILTALLY_TRUSTED_PROXIES: "${p}" is not an IP or CIDR`);
     trustedHeader = {
       proxies,
       userHeader: e.RAILTALLY_TRUSTED_HEADER_USER,
@@ -198,5 +203,12 @@ function loadAuthConfig(e: z.infer<typeof EnvSchema>): AuthConfig {
   }
 
   if (problems.length > 0) throw new ConfigError(`Invalid login configuration:\n- ${problems.join('\n- ')}`);
-  return { modes: modes as AuthMode[], publicUrl, sessionDays: e.RAILTALLY_SESSION_DAYS, trustedHeader, oidc };
+  return {
+    modes: modes as AuthMode[],
+    publicUrl,
+    sessionDays: e.RAILTALLY_SESSION_DAYS,
+    trustedProxies: proxies,
+    trustedHeader,
+    oidc,
+  };
 }
