@@ -1,0 +1,403 @@
+# User guide notes (raw material for the docs site)
+
+Working notes for the public documentation at railtally.com (roadmap 5.6). **This is not the
+guide itself.** The guide is written just before the first public release, from these notes,
+so it describes the app as it ships. Screenshots are taken then too.
+
+## How to keep this file
+
+- **Every user-facing feature or change adds or updates its entry here, in the same commit**
+  (CLAUDE.md, Working style). A change that alters how something works rewrites the old entry
+  rather than adding a contradicting one.
+- Write for the person using RailTally, not for developers: what it's for, where to find it,
+  the steps, what it won't do, and anything surprising. Implementation details belong in
+  `docs/data-model.md` §13; link to it instead of repeating it.
+- Each entry has: **What**, **Where**, **How**, **Rules and limits**, **Settings** (if any),
+  **Since** (the first release that has it), **Screenshots** (what to capture later).
+- Server setup (environment variables, login methods, MCP connection, backups) is documented in
+  `apps/server/README.md`. Entries here point to it instead of copying it.
+- Generic examples only: no real people, sellers, addresses or details of any real install.
+
+## Planned outline for the docs site
+
+1. Getting started: install (Docker, later the desktop app), first-run setup, signing in
+2. Your collection: items, categories, the item page, sets and packs, track
+3. Lists: road names, makers, scales, car types and sub-types, locations, merging
+4. Money: prices, orders, payments, preorders, wishlist, values, sales and gain
+5. Bringing data in and out: spreadsheet import, update by RailTally ID, bulk edit, CSV export
+6. At the train show: install on the phone, offline copy, show mode, quick purchases, barcodes
+7. Reports: home dashboard, reports page, insurance export
+8. Claude and other AI assistants: API tokens, MCP, drafts
+9. Safety: trash, history, backups and restore, reset
+10. Settings reference
+11. Running RailTally: configuration, reverse proxy, OIDC providers, updates
+
+---
+
+## 1. Getting started
+
+### First-run setup and signing in
+
+- **What:** The first visit creates the administrator account and the first collection
+  (name and base currency).
+- **Where:** `/setup`, shown automatically while no administrator exists.
+- **How:** Sign in with the configured method (local password, OIDC single sign-on, or a
+  trusted header from a reverse proxy), then name the collection and pick its currency.
+- **Rules and limits:** Setup needs no token for 30 minutes after a start with no users;
+  afterwards a token printed in the server log is needed (restarting reopens the window).
+  Identities without an account get "not invited"; accounts are never matched by email.
+  Failed local logins are rate limited (10 per 15 minutes per visitor; behind a reverse proxy
+  set `RAILTALLY_TRUSTED_PROXIES` so each visitor is counted separately).
+- **Settings:** see `apps/server/README.md` (Login, First-run setup). OIDC works with a client
+  secret or as a public client without one (PKCE only, e.g. Pocket ID).
+- **Since:** 0.1.0 (setup window 0.1.1; public OIDC clients and per-visitor limits 0.4.2)
+- **Screenshots:** setup page; login page with the single sign-on button.
+
+### Layout and navigation
+
+- **What:** Header with logo (goes Home), New item, collection switcher and account menu.
+  Desktop sidebar: Home, All items, one entry per category, then tools (Show mode, Orders,
+  Insurance, Reports, Lists, Locations, Import, Settings). The sidebar scrolls on short screens.
+- **Phone:** bottom tab bar Home · Items · Add · Show · More. More opens a sheet with big
+  buttons for categories and tools.
+- **Account menu:** Light / Dark / System appearance (per device), Install on this device,
+  Sign out.
+- **Settings:** hide categories you don't collect (Settings → General); their items still
+  show under All items.
+- **Since:** 0.2.0 (phone tab bar and More sheet 0.4.2)
+- **Screenshots:** desktop Home with sidebar; phone tab bar; phone More sheet.
+
+---
+
+## 2. Your collection
+
+### Items and categories
+
+- **What:** Everything you own, have on order or want. Categories: locomotives, rolling stock,
+  structures, track, electronics, accessories. Statuses: draft, wishlist, preordered, owned,
+  sold, traded, given away, lost, disposed.
+- **Where:** All items (tabs Owned / Preordered / Wishlist / Drafts / Sold or gone / All) and
+  each category page. New item in the header, or Add on the phone.
+- **How:** An item can point at a catalog entry (maker, catalog number, scale, product line)
+  and then inherits its category and factory road name, number and paint. Road numbers keep
+  leading zeros. Search covers names, makers, road names, reporting marks, road numbers and
+  catalog numbers.
+- **Rules and limits:** Once an item is owned, its current road name, number and paint change
+  only through a modification (repaint, renumber...), so "as delivered" and "as it is now"
+  both stay accurate. Status changes go through Change status (with a date and note).
+- **Since:** 0.2.0
+- **Screenshots:** items list; item form; search results.
+
+### The item page
+
+- **What:** One page per item: as delivered next to as it is now, category details (weight,
+  couplers, wheels, DCC...), cost, values, barcodes, photos and files, history.
+- **History:** a readable timeline of who changed what and when: added or imported (with the
+  file, sheet and row), edits listed field by field with names ("Location: Shelf A → Shelf
+  B"), status changes, expected-date changes, photos, values, Claude's suggested dates, trash
+  and restore. Changes made with an API token say which token. Modifications appear in the
+  same timeline.
+- **Since:** 0.2.0 (readable history 0.4.2)
+- **Screenshots:** a full item page; the History card.
+
+### Modifications
+
+- **What:** Weathering, repaints, renumbering, DCC or sound installs, coupler or wheel swaps,
+  repairs and so on, with date, cost and what changed.
+- **Rules and limits:** The only way to change an owned item's current road name, number and
+  paint. Modification costs add to the item's cost.
+- **Since:** 0.2.0
+
+### Car types and sub-types
+
+- **What:** Car types can have sub-types one level deep ("50' boxcar", "Plug door boxcar",
+  "3-bay covered hopper"). A starter list of 32 sub-types is included.
+- **Where:** Item form: Car type, then Sub-type (optional). Lists → Car types: sub-types show
+  under their type, "Add sub-type" in the row menu.
+- **Rules and limits:** Names are unique across all car types, so sub-types are named in full.
+  The spreadsheet import guesses a sub-type when the description names one.
+- **Since:** 0.4.1
+- **Screenshots:** item form with both dropdowns; Lists page with sub-types.
+
+### Sets and packs
+
+- **What:** A starter set or a boxed set (locomotive, cars and track together), or a multi-pack
+  of cars. The set is one item holding the items in it, with a "Set" badge.
+- **Where:** Items → New → Set; New set on an order; the set's page lists its contents.
+- **How:** Add rows for the locomotive, cars and other items; track goes in as pieces, which
+  move to the Track page when the set becomes owned. Contents can be changed afterwards (add or
+  remove items). The price is split across the items by share (a locomotive counts more than a
+  car by default).
+- **Rules and limits:** A set is never counted itself in totals; its items are. Selling one
+  item out of a set and later the rest counts each part of the price once.
+- **Since:** 0.3.4 (per-copy set track 0.3.4; pack gain fix 0.4.2)
+- **Screenshots:** set page with contents; new set form.
+
+### Track
+
+- **What:** Sectional track counted in pieces, not one item per piece: sealed packs, opened
+  packs, loose pieces and pieces on the layout, per track piece.
+- **Where:** Track page; click a row to open its panel.
+- **How:** Record: Bought (packs), Opened (packs → loose; a mixed variety pack fills each
+  contained piece's own lot), Installed, Took up, Sold. History lists every entry.
+- **Undo last entry:** removes the most recently recorded entry (one step at a time), after an
+  inline confirmation. Refused for pieces that came from a set (change the set) or pieces sold
+  on a sale (delete the sale; the pieces come back).
+- **Selling pieces:** Sold with a price (and optional buyer and fees) records a sale and shows
+  the gain or loss, using what that track cost you per piece on average. Without a price, Sold
+  only lowers the count.
+- **Rules and limits:** Counts never go below zero; sealed and opened packs move in whole
+  packs. Lots with no pieces left are left out of the insurance report.
+- **Since:** 0.2.0 (undo and selling with a price 0.4.2)
+- **Screenshots:** Track page; a lot panel with Record and History; Sold with price fields.
+
+---
+
+## 3. Lists
+
+### Reference lists (road names, makers, scales, car types, locations...)
+
+- **What:** The lists dropdowns use. Starter lists are included (CC0): about 880 North American
+  road names plus worldwide ones, makers, scales, car types, prototype models.
+- **Where:** Lists page; Locations page for locations.
+- **How:** Fix spellings, hide entries you don't use (row menu or Edit), merge duplicates
+  (everything pointing at the loser moves to the winner). Road names have a kind (Class I,
+  regional, shortline, leasing, shipper / private owner, fictional, fantasy) and a reporting
+  mark; search finds them by mark too.
+- **Rules and limits:** Starter-list updates never overwrite your own edits. "My regions"
+  limits road names and prototype models to the regions you pick.
+- **Settings:** My regions; Online lookups (road name "Look up online" via Wikidata, off by
+  default, admin only; sends only the typed text).
+- **Since:** 0.2.0 (worldwide lists and regions 0.3.0; online lookup 0.2.3)
+- **Screenshots:** Lists page; merge dialog; road name with kind and mark.
+
+---
+
+## 4. Money
+
+### Prices and cost
+
+- **What:** What each item cost you: its share of an order (price plus its share of shipping
+  and tax, minus discount), or a price typed on the item, plus modification costs.
+- **Rules and limits:** Unknown cost stays unknown, never zero. Gifts and free items cost 0.
+  An estimated cost is marked as estimated. Money is in the collection's currency; an order in
+  another currency records what it cost you in your own (no exchange-rate tables, by design:
+  card statements already show your currency).
+- **Since:** 0.2.0 (prices on items without an order 0.3.1)
+
+### Orders and payments
+
+- **What:** Purchases with retailer, order number, date, lines (items, parts, expenses),
+  shipping, tax, discount, payments and balance due. Receipts attach to the order.
+- **Where:** Orders page (Purchases / Sales tabs; "Only orders with a balance due").
+- **Rules and limits:** Shipping and tax are split across lines evenly or by price. The
+  receipt's own total is kept as entered; a mismatch gives a warning. An item is on at most
+  one live purchase.
+- **Since:** 0.3.0
+- **Screenshots:** order page with lines and payments.
+
+### Preorders
+
+- **What:** Items on order that haven't arrived: expected date (exact or rough: a month, a
+  quarter like "Q3 2027", or a year), how often it was pushed back, balance owed.
+- **Where:** All items → Preordered; Home's Coming up card; the item page. Mark arrived when it
+  comes in.
+- **Late and due:** a preorder is **due** (orange) while today is inside its expected period
+  and **late** (red, "· late") once the whole period is over: Q2 2027 is late from July 1.
+  Home shows "N past due · N due now".
+- **Suggested dates:** Claude can check makers' and shops' schedules and suggest a new expected
+  date. It shows as a purple bar on the item page and a "Claude: Q1 2027" badge in lists;
+  Accept changes the date (a later date counts as a push-back), Dismiss drops it. Only from a
+  browser login.
+- **Since:** 0.3.0 (late/due and suggestions 0.4.2)
+- **Screenshots:** Preordered list with colours and a badge; Coming up card; suggestion bar.
+
+### Wishlist
+
+- **What:** Items you want, with a priority and the most you'll pay.
+- **Since:** 0.3.0
+
+### Values
+
+- **What:** Replacement, actual cash, market and appraisal values per item, kept as history
+  (the latest date counts). Used by the dashboard and the insurance report.
+- **Since:** 0.3.0
+
+### Sales and gain or loss
+
+- **What:** Selling items: buyer or marketplace, price per item, shipping charged, fees,
+  postage paid, or what actually reached your account. Each item gets its share of the cash in
+  hand and a gain or loss (unknown when its cost is unknown).
+- **Where:** Sell on the item page (or several items at once); Orders → Sales.
+- **Rules and limits:** Deleting a sale puts its items back to owned; restoring sells them
+  again. Fees can be suggested from the marketplace's usual rate.
+- **Since:** 0.3.0 (track pieces and pack fix 0.4.2)
+
+---
+
+## 5. Bringing data in and out
+
+### Spreadsheet import
+
+- **What:** Import an existing inventory from .xlsx or .csv, with preview and undo.
+- **Where:** Import page.
+- **How:** Pick the block of the sheet (header row and columns), match each column to a field
+  (guessed from the header), check the preview (new list entries listed, car-type best guesses
+  shown for checking), apply. Undo removes everything that import created. "Clear undone
+  imports" tidies the history.
+- **Since:** 0.2.1
+
+### Update existing items by RailTally ID
+
+- **What:** Change many items at once from a spreadsheet: export, edit columns, import back.
+- **How:** The items CSV export has a RailTally ID column; the Import page switches to "Update
+  existing items" when it sees it. Preview shows before → after per item; Undo restores.
+- **Rules and limits:** Rows match only by RailTally ID, never by name. Blank cells change
+  nothing. Road names and numbers and cost can't be changed this way (by design).
+- **Since:** 0.4.1
+
+### Bulk edit table
+
+- **What:** Edit weights, lengths, car types, couplers, wheels, location and condition in a
+  table, for the current tab and filters.
+- **Where:** Items list → Bulk edit.
+- **How:** Each cell saves when you leave it; Enter moves down the column. Weight in ounces or
+  grams following the Units setting, with a switch.
+- **Since:** 0.4.1
+- **Screenshots:** bulk edit table.
+
+### CSV export
+
+- **Where:** Items list → Export CSV.
+- **Since:** 0.2.1
+
+---
+
+## 6. At the train show
+
+### Install on the phone
+
+- **What:** RailTally installs like an app (home-screen icon) and opens without signal once
+  prepared.
+- **Where:** Account menu → Install on this device (shows the steps where the browser has no
+  install button, e.g. iPhone Safari: Share → Add to Home Screen).
+- **Since:** 0.4.0
+
+### Prepare for show (offline copy)
+
+- **What:** Keeps a copy of owned, preordered and wishlist items on the phone, optionally with
+  photos, refreshed daily while online.
+- **Where:** Home → Ready for a show? card: Prepare for show / Update now, then Open show mode.
+- **Since:** 0.4.0
+
+### Show mode
+
+- **What:** Full-screen search built for standing at a table: big results and banners ("You
+  already have this exact one" in red, "On preorder" in orange), plus the wishlist.
+- **Where:** Show tab on the phone, or the Home card.
+- **Since:** 0.4.0
+- **Screenshots:** show mode search with a banner.
+
+### Quick purchases (offline)
+
+- **What:** Record what you bought at the show, even without signal; it syncs as drafts
+  (never twice) when back online, and you approve the drafts at home.
+- **How:** Add purchase: one or more rows ("Add another item", "Same again"), seller, date,
+  one photo for all; price for each item, or one price for the lot split by share. Name
+  lookup doesn't work offline; all fields are optional.
+- **Since:** 0.4.0
+
+### Barcode scanning
+
+- **What:** Scan a box's barcode with the camera (or type the digits) to find what it is.
+- **Rules and limits:** A scan is a hint, not proof: boxes and jewel cases get swapped. A
+  scanned barcode becomes part of the catalog entry only after "This barcode is right" on the
+  item page. Needs HTTPS for the camera. Everything stays on your server (no outside lookups).
+- **Since:** 0.4.0
+
+---
+
+## 7. Reports
+
+### Home dashboard
+
+- **What:** Collection value, what you paid, still owed on preorders, value by category,
+  Coming up (preorders, late and due), Drafts to review, recent activity, Ready for a show.
+- **Since:** 0.3.3
+
+### Reports page
+
+- **What:** Duplicate road numbers; underweight cars (NMRA RP-20.1, HO and N); wheelset planner.
+- **Since:** 0.3.3
+
+### Insurance export
+
+- **What:** A report for your insurer: PDF (summary by category, then a section per type with
+  each item's value and photo references), CSV, or a ZIP with photos and receipts.
+- **Where:** Insurance page.
+- **Rules and limits:** Choose replacement or actual cash value (or both). Empty track lots are
+  left out.
+- **Since:** 0.3.2 (sections by type 0.4.0)
+- **Screenshots:** Insurance page; a PDF page.
+
+---
+
+## 8. Claude and other AI assistants
+
+### API tokens
+
+- **What:** Tokens let an assistant or script use your collection. Scopes: Read only, Drafts
+  only, Full write. Each token belongs to one collection and is capped by your role.
+- **Where:** Settings → API tokens (create, copy once, revoke).
+- **Since:** 0.3.4
+
+### MCP (Model Context Protocol)
+
+- **What:** Claude (and other MCP clients) can answer questions about your collection: search,
+  "do I own this?", stats, preorders (with late/due and suggestions), lists, reports.
+- **Drafts only:** with a token that may write, Claude can turn a receipt or order email into
+  a draft order, add draft items, fix drafts, and suggest new preorder dates. **Everything
+  Claude makes is a draft or a suggestion**, even with Full write: you approve it in
+  RailTally (Home → Drafts to review; approving and discarding works only from a browser
+  login). Claude can never approve, change approved items, delete, import, archive or reset.
+- **How to connect:** `apps/server/README.md` → MCP (HTTP at `/mcp` with a token, or stdio for
+  local installs). Per-client setup notes are planned for the docs site.
+- **Since:** 0.3.4 (read), 0.4.2 (drafts and suggested dates)
+
+---
+
+## 9. Safety
+
+### Trash
+
+- **What:** Deleting moves things to the trash (items, catalog entries, orders, list entries);
+  restore brings them back with everything attached.
+- **Empty trash / Delete forever:** collection owners only, from a browser login, never with a
+  token; always confirmed; never automatic. Deletes the record and what belongs to it (photos,
+  history, values, details); a set takes its items. Anything still in use (a catalog entry a
+  live item uses, an item on an active order) stays in the trash with the reason. Photos and
+  receipts nothing uses any more are removed from disk at the same time.
+- **Where:** Settings → Trash.
+- **Since:** 0.2.0 (permanent delete 0.4.2)
+- **Screenshots:** Trash with both buttons; the "Kept in the trash" notice.
+
+### Backups and restore
+
+- **What:** Built-in archives: a zip with the database and all photos, daily at 03:00 keeping
+  7 by default; restore from the same screen (the current state is archived first).
+- **Where:** Settings → Backups (admin only). Details in `apps/server/README.md` → Backups.
+- **Since:** 0.2.1
+
+### Reset
+
+- **What:** Start over from scratch (Settings → Danger zone, instance admin, browser login
+  only, never via API or Claude).
+- **Since:** 0.3.1
+
+---
+
+## 10. Settings reference
+
+To collect when the guide is written: General (currency, units imperial/metric, condition
+scale, default scale, hidden categories, my regions), Lists & scales, API tokens, Trash, Admin
+(backups, online lookups, danger zone). Keep this list in sync as settings are added.
