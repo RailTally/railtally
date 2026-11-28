@@ -2,18 +2,23 @@
 //  - header: logo, "New item", collection switcher, account menu
 //  - sidebar (desktop): All items, one entry per category (minus the ones hidden in
 //    Settings), then Lists, Locations, Settings
-//  - tab bar (phones): Items, Add, Track, More
+//  - tab bar (phones): Home, Items, Add, Show, More (decided 2026-11-27); More opens a sheet
+//    from the bottom with the categories and tools. The sidebar scrolls on its own (short
+//    screens, e.g. a phone in landscape).
 
 import {
   AppShell,
   Avatar,
   Button,
   Divider,
+  Drawer,
   Group,
   type MantineColorScheme,
   Menu,
+  ScrollArea,
   SegmentedControl,
   Select,
+  SimpleGrid,
   Text,
   UnstyledButton,
   useMantineColorScheme,
@@ -85,6 +90,7 @@ export function Shell({ user }: { user: User }) {
   // Purchases made in show mode send themselves as soon as there's a connection.
   useOutbox(collectionId);
   const [installHelp, setInstallHelp] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const collections = useCollections(true);
@@ -193,34 +199,38 @@ export function Shell({ user }: { user: User }) {
       </AppShell.Header>
 
       <AppShell.Navbar p="xs">
-        <NavLink to={`/c/${collectionId}`} end className={classes.link}>
-          <IconHomeStats size={18} stroke={1.6} />
-          <span>Home</span>
-        </NavLink>
-        <NavLink to="items" end className={classes.link}>
-          <IconLayoutGrid size={18} stroke={1.6} />
-          <span>All items</span>
-        </NavLink>
-        {categories.map((c) => {
-          const Icon = CATEGORY_ICONS[c];
-          return (
-            <NavLink key={c} to={CATEGORY_SLUGS[c]} className={classes.link}>
-              <Icon size={18} stroke={1.6} />
-              <span>{CATEGORY_PLURALS[c]}</span>
-            </NavLink>
-          );
-        })}
-        <Divider my="xs" />
-        {TOOLS.map((s) => (
-          <NavLink key={s.to} to={s.to} className={classes.link}>
-            <s.icon size={18} stroke={1.6} />
-            <span>{s.label}</span>
+        <AppShell.Section grow component={ScrollArea} type="scroll" scrollbarSize={6}>
+          <NavLink to={`/c/${collectionId}`} end className={classes.link}>
+            <IconHomeStats size={18} stroke={1.6} />
+            <span>Home</span>
           </NavLink>
-        ))}
+          <NavLink to="items" end className={classes.link}>
+            <IconLayoutGrid size={18} stroke={1.6} />
+            <span>All items</span>
+          </NavLink>
+          {categories.map((c) => {
+            const Icon = CATEGORY_ICONS[c];
+            return (
+              <NavLink key={c} to={CATEGORY_SLUGS[c]} className={classes.link}>
+                <Icon size={18} stroke={1.6} />
+                <span>{CATEGORY_PLURALS[c]}</span>
+              </NavLink>
+            );
+          })}
+          <Divider my="xs" />
+          {TOOLS.map((s) => (
+            <NavLink key={s.to} to={s.to} className={classes.link}>
+              <s.icon size={18} stroke={1.6} />
+              <span>{s.label}</span>
+            </NavLink>
+          ))}
+        </AppShell.Section>
         {version && (
-          <Text size="xs" c="dimmed" mt="auto" px="sm" pb={4}>
-            RailTally {version}
-          </Text>
+          <AppShell.Section>
+            <Text size="xs" c="dimmed" px="sm" pt={4} pb={4}>
+              RailTally {version}
+            </Text>
+          </AppShell.Section>
         )}
       </AppShell.Navbar>
 
@@ -232,6 +242,10 @@ export function Shell({ user }: { user: User }) {
 
       <AppShell.Footer>
         <nav className={classes.tabs}>
+          <NavLink to={`/c/${collectionId}`} end className={classes.tab}>
+            <IconHomeStats size={20} stroke={1.6} />
+            <span>Home</span>
+          </NavLink>
           <NavLink to="items" end className={classes.tab}>
             <IconLayoutGrid size={20} stroke={1.6} />
             <span>Items</span>
@@ -244,47 +258,78 @@ export function Shell({ user }: { user: User }) {
           ) : (
             <span />
           )}
-          {categories.includes('track') ? (
-            <NavLink to="track" className={classes.tab}>
-              <IconTrack size={20} stroke={1.6} />
-              <span>Track</span>
-            </NavLink>
-          ) : (
-            <span />
-          )}
-          <Menu position="top-end" withinPortal>
-            <Menu.Target>
-              <UnstyledButton className={classes.tab} aria-label="More">
-                <IconDots size={20} stroke={1.6} />
-                <span>More</span>
-              </UnstyledButton>
-            </Menu.Target>
-            <Menu.Dropdown>
-              <Menu.Item component={Link} to={`/c/${collectionId}`} leftSection={<IconHomeStats size={16} />}>
-                Home
-              </Menu.Item>
-              {categories
-                .filter((c) => c !== 'track')
-                .map((c) => {
-                  const Icon = CATEGORY_ICONS[c];
-                  return (
-                    <Menu.Item key={c} component={Link} to={CATEGORY_SLUGS[c]} leftSection={<Icon size={16} />}>
-                      {CATEGORY_PLURALS[c]}
-                    </Menu.Item>
-                  );
-                })}
-              <Menu.Divider />
-              {TOOLS.map((s) => (
-                <Menu.Item key={s.to} component={Link} to={s.to} leftSection={<s.icon size={16} />}>
-                  {s.label}
-                </Menu.Item>
-              ))}
-              {version && <Menu.Label>RailTally {version}</Menu.Label>}
-            </Menu.Dropdown>
-          </Menu>
+          <NavLink to="show" className={classes.tab}>
+            <IconBuildingStore size={20} stroke={1.6} />
+            <span>Show</span>
+          </NavLink>
+          <UnstyledButton className={classes.tab} aria-label="More" onClick={() => setMoreOpen(true)}>
+            <IconDots size={20} stroke={1.6} />
+            <span>More</span>
+          </UnstyledButton>
         </nav>
       </AppShell.Footer>
+
+      <Drawer
+        opened={moreOpen}
+        onClose={() => setMoreOpen(false)}
+        position="bottom"
+        size="auto"
+        title="More"
+        scrollAreaComponent={ScrollArea.Autosize}
+        styles={{ content: { maxHeight: '85dvh', borderTopLeftRadius: 16, borderTopRightRadius: 16 } }}
+      >
+        <Text size="xs" fw={600} c="dimmed" tt="uppercase" mb={6}>
+          Categories
+        </Text>
+        <SimpleGrid cols={3} spacing="xs" mb="md">
+          {categories.map((c) => {
+            const Icon = CATEGORY_ICONS[c];
+            return (
+              <SheetButton
+                key={c}
+                to={CATEGORY_SLUGS[c]}
+                label={CATEGORY_PLURALS[c]}
+                icon={Icon}
+                onClick={() => setMoreOpen(false)}
+              />
+            );
+          })}
+        </SimpleGrid>
+        <Text size="xs" fw={600} c="dimmed" tt="uppercase" mb={6}>
+          Tools
+        </Text>
+        <SimpleGrid cols={3} spacing="xs">
+          {TOOLS.filter((t) => t.to !== 'show').map((t) => (
+            <SheetButton key={t.to} to={t.to} label={t.label} icon={t.icon} onClick={() => setMoreOpen(false)} />
+          ))}
+        </SimpleGrid>
+        {version && (
+          <Text size="xs" c="dimmed" ta="center" mt="md">
+            RailTally {version}
+          </Text>
+        )}
+      </Drawer>
     </AppShell>
+  );
+}
+
+/** A big tap target in the phone's More sheet. */
+function SheetButton({
+  to,
+  label,
+  icon: Icon,
+  onClick,
+}: {
+  to: string;
+  label: string;
+  icon: TablerIcon;
+  onClick: () => void;
+}) {
+  return (
+    <NavLink to={to} className={classes.sheetButton} onClick={onClick}>
+      <Icon size={22} stroke={1.6} />
+      <span>{label}</span>
+    </NavLink>
   );
 }
 
