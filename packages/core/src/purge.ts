@@ -55,6 +55,7 @@ const RULES: Record<string, Rule> = {
   'attachment_links.order_id': 'cascade',
   'order_lines.order_id': 'cascade',
   'payments.order_id': 'cascade',
+  'payments.receipt_link_id': 'null',
   'modifications.source_order_line_id': 'null',
   'track_movements.order_line_id': 'null',
   // products

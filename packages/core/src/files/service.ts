@@ -9,7 +9,7 @@
 //  - A link can only be marked shareable when the file's metadata (EXIF/GPS) was removed.
 
 import type { Db } from '@railtally/db';
-import { attachmentLinks, attachments, items, modifications, orders, products } from '@railtally/db/schema';
+import { attachmentLinks, attachments, items, modifications, orders, payments, products } from '@railtally/db/schema';
 import { ATTACHMENT_TAGS } from '@railtally/shared';
 import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { z } from 'zod';
@@ -275,6 +275,7 @@ export function unlinkAttachment(db: Db, ctx: Context, linkId: string): void {
   const { target, targetId } = targetOf(link);
   db.transaction((tx) => {
     const t = tx as unknown as Db;
+    t.update(payments).set({ receiptLinkId: null }).where(eq(payments.receiptLinkId, linkId)).run();
     t.delete(attachmentLinks).where(eq(attachmentLinks.id, linkId)).run();
     if (link.isPrimary) {
       const nextPhoto = linksOn(t, target, targetId).find((l) => l.tag === 'photo');

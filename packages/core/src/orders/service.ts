@@ -20,6 +20,7 @@
 
 import type { Db } from '@railtally/db';
 import {
+  attachmentLinks,
   collections,
   items,
   modifications,
@@ -43,6 +44,7 @@ import { type Context, checkReferenceLinks, checkVersion, id, splitByWeights } f
 import { CoreError } from '../errors.ts';
 import { changeItemStatus, updateItem } from '../items/service.ts';
 import { getProduct } from '../products/service.ts';
+import { reindexItems } from '../search.ts';
 import { recordTrackMovement } from '../track/service.ts';
 import { currencyCode, isoDate, parseInput, text } from '../validation.ts';
 import { convertMinor, itemCost, lotCostOfPieces, minorDigits, packCostAtSale } from './cost.ts';
@@ -135,7 +137,28 @@ const PaymentInput = z.strictObject({
   currency: currencyCode.optional(),
   method: text(60).nullable().optional(),
   note: text(500).nullable().optional(),
+  /** The shop's order number for this charge (a separate deposit order, for example). */
+  reference: text(80).nullable().optional(),
+  /** One of this order's files: the receipt for this payment. */
+  receiptLinkId: id.nullable().optional(),
 });
+
+const PaymentPatch = PaymentInput.pick({ method: true, note: true, reference: true, receiptLinkId: true }).partial();
+
+/** A payment's receipt must be a file on the same order. */
+function checkReceiptLink(db: Db, orderId: string, linkId: string | null | undefined): void {
+  if (!linkId) return;
+  const link = db
+    .select({ id: attachmentLinks.id })
+    .from(attachmentLinks)
+    .where(and(eq(attachmentLinks.id, linkId), eq(attachmentLinks.orderId, orderId)))
+    .get();
+  if (!link) {
+    throw new CoreError('validation_failed', "That receipt isn't one of this order's files.", {
+      fields: { receiptLinkId: ['not on this order'] },
+    });
+  }
+}
 
 type LineIn = z.infer<typeof LineInput>;
 
@@ -635,6 +658,7 @@ export function createOrder(db: Db, ctx: Context, input: unknown): OrderView {
     });
     return order.id;
   });
+  reindexOrderItems(db, orderId);
   return getOrder(db, ctx.collectionId, orderId);
 }
 
@@ -673,6 +697,7 @@ export function updateOrder(db: Db, ctx: Context, orderId: string, input: unknow
       changes,
     });
   });
+  reindexOrderItems(db, orderId);
   return getOrder(db, ctx.collectionId, orderId);
 }
 
@@ -755,6 +780,7 @@ export function deleteOrder(db: Db, ctx: Context, orderId: string): void {
       targetId: orderId,
     });
   });
+  reindexOrderItems(db, orderId);
 }
 
 export function restoreOrder(db: Db, ctx: Context, orderId: string): OrderView {
@@ -788,6 +814,7 @@ export function restoreOrder(db: Db, ctx: Context, orderId: string): OrderView {
       targetId: orderId,
     });
   });
+  reindexOrderItems(db, orderId);
   return getOrder(db, ctx.collectionId, orderId);
 }
 
@@ -797,6 +824,7 @@ export function addPayment(db: Db, ctx: Context, orderId: string, input: unknown
   const data = parseInput(PaymentInput, input);
   const order = getOrderRow(db, ctx.collectionId, orderId);
   if (order.deletedAt !== null) throw new CoreError('not_found', 'That order is in the trash.', { orderId });
+  checkReceiptLink(db, orderId, data.receiptLinkId);
   db.transaction((tx) => {
     const row = tx
       .insert(payments)
@@ -818,7 +846,59 @@ export function addPayment(db: Db, ctx: Context, orderId: string, input: unknown
       changes: { [`payment.${row.kind}`]: [null, row.amountMinor] },
     });
   });
+  reindexOrderItems(db, orderId);
   return getOrder(db, ctx.collectionId, orderId);
+}
+
+/** Changes a payment's shop order number, receipt, method or note (amounts stay as recorded). */
+export function updatePayment(db: Db, ctx: Context, orderId: string, paymentId: string, input: unknown): OrderView {
+  const data = parseInput(PaymentPatch, input);
+  getOrderRow(db, ctx.collectionId, orderId);
+  const before = db
+    .select()
+    .from(payments)
+    .where(and(eq(payments.id, paymentId), eq(payments.orderId, orderId)))
+    .get();
+  if (!before) throw new CoreError('not_found', 'No such payment on this order.');
+  checkReceiptLink(db, orderId, data.receiptLinkId);
+  db.transaction((tx) => {
+    tx.update(payments).set(data).where(eq(payments.id, paymentId)).run();
+    const changes: Record<string, [unknown, unknown]> = {};
+    for (const [k, v] of Object.entries(data)) {
+      if (before[k as keyof typeof before] !== v) changes[`payment.${k}`] = [before[k as keyof typeof before], v];
+    }
+    if (Object.keys(changes).length) {
+      writeAudit(tx as unknown as Db, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'update',
+        targetType: 'orders',
+        targetId: orderId,
+        changes,
+      });
+    }
+  });
+  reindexOrderItems(db, orderId);
+  return getOrder(db, ctx.collectionId, orderId);
+}
+
+/** The items an order is about (its lines' items), for the search index. */
+function reindexOrderItems(db: Db, orderId: string): void {
+  const ids = db
+    .select({ itemId: orderLines.itemId })
+    .from(orderLines)
+    .where(eq(orderLines.orderId, orderId))
+    .all()
+    .map((l) => l.itemId)
+    .filter((x): x is string => !!x);
+  if (ids.length === 0) return;
+  const children = db
+    .select({ id: items.id })
+    .from(items)
+    .where(inArray(items.partOfItemId, ids))
+    .all()
+    .map((r) => r.id);
+  reindexItems(db, [...ids, ...children]);
 }
 
 export function removePayment(db: Db, ctx: Context, orderId: string, paymentId: string): OrderView {
@@ -840,6 +920,7 @@ export function removePayment(db: Db, ctx: Context, orderId: string, paymentId: 
       changes: { [`payment.${row.kind}`]: [row.amountMinor, null] },
     });
   });
+  reindexOrderItems(db, orderId);
   return getOrder(db, ctx.collectionId, orderId);
 }
 

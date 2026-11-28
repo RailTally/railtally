@@ -206,6 +206,12 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **What:** Purchases with retailer, order number, date, lines (items, parts, expenses),
   shipping, tax, discount, payments and balance due. Receipts attach to the order.
 - **Where:** Orders page (Purchases / Sales tabs; "Only orders with a balance due").
+- **Payments:** + Payment records a deposit, payment, balance, refund or adjustment with its
+  date, amount and method. When a shop bills a payment as its own order (a preorder's deposit
+  and final payment as two shop orders), keep one order in RailTally and put the shop's number
+  on each payment ("Shop order #"), with that payment's receipt (pick one of the order's files
+  or upload it). Edit a payment later to add them. Searching items finds them by the order's
+  number or any payment's shop order number.
 - **Rules and limits:** Shipping and tax are split across lines evenly or by price. The
   receipt's own total is kept as entered; a mismatch gives a warning. An item is on at most
   one live purchase.

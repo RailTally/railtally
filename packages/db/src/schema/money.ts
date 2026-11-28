@@ -15,6 +15,7 @@ import { sql } from 'drizzle-orm';
 import { type AnySQLiteColumn, index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { collections, standardColumns, users } from './accounts.ts';
 import { products } from './catalog.ts';
+import { attachmentLinks } from './files.ts';
 import { autoChecks, createdAt, id, rule, updatedAt } from './helpers.ts';
 import { items } from './holdings.ts';
 import { referenceValues, retailers } from './reference.ts';
@@ -119,6 +120,13 @@ export const payments = sqliteTable(
     currency: text().notNull(),
     method: text(),
     note: text(),
+    /**
+     * The shop's own order number for this charge, when it differs from the order's (decided
+     * 2026-11-27): some shops bill a preorder's deposit and final payment as two orders.
+     */
+    reference: text(),
+    /** This payment's receipt: one of the order's files (attachment link on the order). */
+    receiptLinkId: text().references((): AnySQLiteColumn => attachmentLinks.id),
     createdAt: createdAt(),
     createdBy: text().references(() => users.id),
   },

@@ -7,6 +7,7 @@ import {
   Anchor,
   Badge,
   Button,
+  FileButton,
   Group,
   Loader,
   Menu,
@@ -22,13 +23,13 @@ import {
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { IconChevronDown, IconEdit, IconPlus, IconTrash, IconX } from '@tabler/icons-react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { Attachments } from '../components/Attachments.tsx';
+import { type AttachmentLink, Attachments, fileUrl } from '../components/Attachments.tsx';
 import { Card, Fact } from '../components/Facts.tsx';
 import { type Money, MoneyInput } from '../components/inputs.tsx';
-import { ApiError, api, inCollection } from '../lib/api.ts';
+import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
 import { useCollections } from '../lib/auth.ts';
 import { todayLocal } from '../lib/dates.ts';
 import { formatMoney } from '../lib/money.ts';
@@ -40,6 +41,7 @@ import {
   type OrderView,
   orderDate,
   PAYMENT_KIND_LABELS,
+  type Payment,
   type PaymentKind,
   useOrder,
 } from '../lib/orders.ts';
@@ -63,6 +65,7 @@ export function OrderDetailPage() {
   const expenseCats = useReferenceList(collectionId, 'expense_category', { hidden: true });
   const role = useCollections(true).data?.find((c) => c.id === collectionId)?.role;
   const [dialog, setDialog] = useState<'payment' | 'delete' | null>(null);
+  const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
 
   if (order.isError) return <Text c="red">{order.error.message}</Text>;
   if (!order.data) return <Loader />;
@@ -327,6 +330,15 @@ export function OrderDetailPage() {
             <Group key={p.id} justify="space-between" wrap="nowrap">
               <Text size="sm">
                 {orderDate(p.paidOn)} · {PAYMENT_KIND_LABELS[p.kind]}
+                {p.reference && (
+                  <Text span c="dimmed" size="sm">
+                    {' '}
+                    · shop order #{p.reference}
+                  </Text>
+                )}
+                {p.receiptLinkId && (
+                  <PaymentReceipt collectionId={collectionId} orderId={o.id} linkId={p.receiptLinkId} />
+                )}
                 {p.method && (
                   <Text span c="dimmed" size="sm">
                     {' '}
@@ -345,6 +357,17 @@ export function OrderDetailPage() {
                   {p.kind === 'refund' ? '−' : ''}
                   {formatMoney(p.amountMinor, p.currency)}
                 </Text>
+                {canEdit && (
+                  <Button
+                    size="compact-xs"
+                    variant="subtle"
+                    color="gray"
+                    aria-label="Edit payment"
+                    onClick={() => setEditingPayment(p)}
+                  >
+                    <IconEdit size={14} />
+                  </Button>
+                )}
                 {canEdit && (
                   <Button
                     size="compact-xs"
@@ -378,11 +401,16 @@ export function OrderDetailPage() {
       <Attachments collectionId={collectionId} target="order" targetId={o.id} canEdit={canEdit} />
 
       <PaymentModal
-        opened={dialog === 'payment'}
+        opened={dialog === 'payment' || editingPayment !== null}
         order={o}
-        onClose={() => setDialog(null)}
+        payment={editingPayment}
+        onClose={() => {
+          setDialog(null);
+          setEditingPayment(null);
+        }}
         onSaved={async (next) => {
           setDialog(null);
+          setEditingPayment(null);
           await refresh(next);
         }}
       />
@@ -423,17 +451,52 @@ export function OrderDetailPage() {
 
 const PAYMENT_KINDS: PaymentKind[] = ['deposit', 'payment', 'balance', 'refund', 'adjustment'];
 
+/** The order's files (its receipts box), shared with the Attachments card. */
+function useOrderFiles(collectionId: string, orderId: string) {
+  return useQuery({
+    queryKey: [collectionId, 'attachments', 'order', orderId],
+    queryFn: async () =>
+      (
+        await api<{ items: AttachmentLink[] }>(
+          inCollection(collectionId, `/attachments?target=order&targetId=${orderId}`),
+        )
+      ).items,
+  });
+}
+
+/** A payment's receipt, as a link to the file. */
+function PaymentReceipt({ collectionId, orderId, linkId }: { collectionId: string; orderId: string; linkId: string }) {
+  const file = useOrderFiles(collectionId, orderId).data?.find((l) => l.id === linkId);
+  if (!file) return null;
+  return (
+    <>
+      {' · '}
+      <Anchor href={fileUrl(collectionId, file.attachment.id)} target="_blank" size="sm">
+        receipt
+      </Anchor>
+    </>
+  );
+}
+
+/**
+ * Add a payment, or edit one (`payment`): then only its shop order #, receipt, method and note
+ * change; the amount stays as recorded (remove and re-add to correct it).
+ */
 function PaymentModal({
   opened,
   order,
+  payment,
   onClose,
   onSaved,
 }: {
   opened: boolean;
   order: OrderView;
+  payment?: Payment | null;
   onClose: () => void;
   onSaved: (o: OrderView) => void;
 }) {
+  const queryClient = useQueryClient();
+  const files = useOrderFiles(order.collectionId, order.id);
   const today = todayLocal();
   const firstKind: PaymentKind = order.payments.length === 0 && order.status === 'open' ? 'deposit' : 'balance';
   const [kind, setKind] = useState<PaymentKind>(firstKind);
@@ -441,8 +504,19 @@ function PaymentModal({
   const [amount, setAmount] = useState<Money | null>(null);
   const [method, setMethod] = useState('');
   const [note, setNote] = useState('');
+  const [reference, setReference] = useState('');
+  const [receiptLinkId, setReceiptLinkId] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  if (payment && loadedFor !== payment.id) {
+    setLoadedFor(payment.id);
+    setMethod(payment.method ?? '');
+    setNote(payment.note ?? '');
+    setReference(payment.reference ?? '');
+    setReceiptLinkId(payment.receiptLinkId);
+  }
 
   const reset = () => {
     setKind(firstKind);
@@ -450,10 +524,60 @@ function PaymentModal({
     setAmount(null);
     setMethod('');
     setNote('');
+    setReference('');
+    setReceiptLinkId(null);
+    setLoadedFor(null);
     setError(null);
   };
 
+  // Upload a receipt into the order's receipts box and use it for this payment.
+  const uploadReceipt = async (file: File | null) => {
+    if (!file) return;
+    setUploading(true);
+    try {
+      const form = new FormData();
+      form.set('file', file);
+      form.set('target', 'order');
+      form.set('targetId', order.id);
+      form.set('tag', 'invoice');
+      const { link } = await apiUpload<{ link: { id: string } }>(
+        inCollection(order.collectionId, '/attachments'),
+        form,
+      );
+      await queryClient.invalidateQueries({ queryKey: [order.collectionId, 'attachments', 'order', order.id] });
+      setReceiptLinkId(link.id);
+    } catch (err) {
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Upload failed.' });
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const save = async () => {
+    if (payment) {
+      setBusy(true);
+      try {
+        const next = await api<OrderView>(
+          inCollection(order.collectionId, `/orders/${order.id}/payments/${payment.id}`),
+          {
+            method: 'PATCH',
+            body: {
+              reference: reference.trim() || null,
+              receiptLinkId,
+              method: method.trim() || null,
+              note: note.trim() || null,
+            },
+          },
+        );
+        reset();
+        onSaved(next);
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : 'Could not save it.');
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (!amount) {
       setError('Enter the amount');
       return;
@@ -472,6 +596,8 @@ function PaymentModal({
           amountMinor: amount.amountMinor,
           method: method.trim() || null,
           note: note.trim() || null,
+          reference: reference.trim() || null,
+          receiptLinkId,
         },
       });
       reset();
@@ -490,26 +616,36 @@ function PaymentModal({
         reset();
         onClose();
       }}
-      title="Add a payment"
+      title={payment ? 'Edit payment' : 'Add a payment'}
     >
       <Stack>
-        <Select
-          label="Kind"
-          data={PAYMENT_KINDS.map((k) => ({ value: k, label: PAYMENT_KIND_LABELS[k] }))}
-          value={kind}
-          allowDeselect={false}
-          onChange={(v) => setKind((v ?? 'payment') as PaymentKind)}
-        />
-        <Group grow align="flex-start">
-          <TextInput
-            label="Date"
-            placeholder="2026-11-25"
-            value={paidOn}
-            onChange={(e) => setPaidOn(e.currentTarget.value)}
+        {payment && (
+          <Text size="sm">
+            {PAYMENT_KIND_LABELS[payment.kind]} of {formatMoney(payment.amountMinor, payment.currency)} on{' '}
+            {payment.paidOn}. To change the amount, remove it and add it again.
+          </Text>
+        )}
+        {!payment && (
+          <Select
+            label="Kind"
+            data={PAYMENT_KINDS.map((k) => ({ value: k, label: PAYMENT_KIND_LABELS[k] }))}
+            value={kind}
+            allowDeselect={false}
+            onChange={(v) => setKind((v ?? 'payment') as PaymentKind)}
           />
-          <MoneyInput label="Amount" currency={order.currency} value={amount} onChange={setAmount} />
-        </Group>
-        {order.balanceDueMinor > 0 && kind !== 'refund' && (
+        )}
+        {!payment && (
+          <Group grow align="flex-start">
+            <TextInput
+              label="Date"
+              placeholder="2026-11-25"
+              value={paidOn}
+              onChange={(e) => setPaidOn(e.currentTarget.value)}
+            />
+            <MoneyInput label="Amount" currency={order.currency} value={amount} onChange={setAmount} />
+          </Group>
+        )}
+        {!payment && order.balanceDueMinor > 0 && kind !== 'refund' && (
           <Anchor
             size="sm"
             component="button"
@@ -525,6 +661,34 @@ function PaymentModal({
           value={method}
           onChange={(e) => setMethod(e.currentTarget.value)}
         />
+        <TextInput
+          label="Shop order #"
+          description="If the shop billed this payment as its own order (a separate deposit order, say)"
+          placeholder={order.orderNumber ?? ''}
+          value={reference}
+          onChange={(e) => setReference(e.currentTarget.value)}
+        />
+        <Group align="flex-end" wrap="nowrap">
+          <Select
+            label="Receipt"
+            placeholder={(files.data ?? []).length ? "Pick one of this order's files" : 'No files on this order yet'}
+            data={(files.data ?? []).map((l) => ({
+              value: l.id,
+              label: l.caption ?? l.attachment.originalFilename ?? 'File',
+            }))}
+            value={receiptLinkId}
+            onChange={setReceiptLinkId}
+            clearable
+            style={{ flex: 1 }}
+          />
+          <FileButton onChange={uploadReceipt} accept="application/pdf,image/*">
+            {(props) => (
+              <Button variant="default" loading={uploading} {...props}>
+                Upload
+              </Button>
+            )}
+          </FileButton>
+        </Group>
         <TextInput label="Note" value={note} onChange={(e) => setNote(e.currentTarget.value)} />
         {error && (
           <Text c="red" size="sm">
@@ -536,7 +700,7 @@ function PaymentModal({
             Cancel
           </Button>
           <Button loading={busy} onClick={save}>
-            Add payment
+            {payment ? 'Save' : 'Add payment'}
           </Button>
         </Group>
       </Stack>

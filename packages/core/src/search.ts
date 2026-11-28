@@ -20,6 +20,9 @@ import {
   locations,
   manufacturers,
   modifications,
+  orderLines,
+  orders,
+  payments,
   productIdentifiers,
   productLines,
   products,
@@ -105,6 +108,26 @@ export function buildSearchDocument(db: Db, itemId: string): { body: string; cod
     .all()) {
     for (const c of mod.changes) {
       if (c.field === 'current_road_number') codes.push(c.before as string | null, c.after as string | null);
+    }
+  }
+  // Order numbers: the purchase order the item (or its pack) is on, and the shop's own numbers
+  // on that order's payments (a separate deposit order, decided 2026-11-27).
+  const onOrders = db
+    .select({ id: orders.id, number: orders.orderNumber })
+    .from(orderLines)
+    .innerJoin(orders, eq(orders.id, orderLines.orderId))
+    .where(
+      and(
+        inArray(orderLines.itemId, [itemId, item.partOfItemId ?? itemId]),
+        eq(orders.direction, 'purchase'),
+        isNull(orders.deletedAt),
+      ),
+    )
+    .all();
+  for (const o of onOrders) {
+    codes.push(o.number);
+    for (const p of db.select({ ref: payments.reference }).from(payments).where(eq(payments.orderId, o.id)).all()) {
+      codes.push(p.ref);
     }
   }
   const withNorms = codes.flatMap((c) => (c ? [c, normalizeCode(c) ?? ''] : []));

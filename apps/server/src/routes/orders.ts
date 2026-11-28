@@ -8,6 +8,7 @@
 //   DELETE /api/collections/:collectionId/orders/:id
 //   POST   /api/collections/:collectionId/orders/:id/restore
 //   POST   /api/collections/:collectionId/orders/:id/payments { kind, paidOn, amountMinor, currency?, method?, note? }
+//   PATCH  /api/collections/:collectionId/orders/:id/payments/:paymentId { reference?, receiptLinkId?, method?, note? }
 //   DELETE /api/collections/:collectionId/orders/:id/payments/:paymentId
 
 import {
@@ -23,6 +24,7 @@ import {
   removePayment,
   restoreOrder,
   updateOrder,
+  updatePayment,
 } from '@railtally/core';
 import type { Db } from '@railtally/db';
 import { ORDER_DIRECTIONS, ORDER_STATUSES } from '@railtally/shared';
@@ -83,6 +85,9 @@ export function orderRoutes(getDb: () => Db | null) {
   routes.post(`${BASE}/:id/restore`, write, (c) => c.json(restoreOrder(c.get('db'), ctx(c), c.req.param('id'))));
   routes.post(`${BASE}/:id/payments`, write, async (c) =>
     c.json(addPayment(c.get('db'), ctx(c), c.req.param('id'), await body(c)), 201),
+  );
+  routes.patch(`${BASE}/:id/payments/:paymentId`, write, async (c) =>
+    c.json(updatePayment(c.get('db'), ctx(c), c.req.param('id'), c.req.param('paymentId'), await body(c))),
   );
   routes.delete(`${BASE}/:id/payments/:paymentId`, write, (c) =>
     c.json(removePayment(c.get('db'), ctx(c), c.req.param('id'), c.req.param('paymentId'))),

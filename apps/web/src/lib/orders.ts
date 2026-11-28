@@ -70,6 +70,10 @@ export interface Payment {
   currency: string;
   method: string | null;
   note: string | null;
+  /** The shop's own order number for this charge (e.g. a separate deposit order). */
+  reference: string | null;
+  /** One of the order's files: this payment's receipt. */
+  receiptLinkId: string | null;
 }
 
 export interface OrderWarning {
