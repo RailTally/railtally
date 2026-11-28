@@ -1,0 +1,912 @@
+// Moving and giving away items between collections (decided 2026-11-28). One "transfer
+// package" describes the chosen items with what comes along; it is applied to the target
+// collection, either straight away (another collection on this install) or later from a file
+// (another RailTally install; the server zips the package with its photo files).
+//
+//  - Lists are per collection, so every list entry an item uses (maker, road name, scale,
+//    car type, location, tags...) is matched in the target: same seed entry (global key)
+//    first, then the same name in the same scope, else it's created there. Catalog entries
+//    are matched by maker + catalog number (or maker + name), else copied.
+//  - What comes along is chosen per transfer: photos and files, details and condition, values
+//    and history (valuations, modifications, status and date history), and what you paid.
+//    Orders and receipts never move; a price that came from an order travels as the item's
+//    own price.
+//  - Sets move whole (a set takes its items; one item out of a set can't go alone).
+//  - The original: "move" puts it in this collection's trash (restorable), and is refused
+//    for anything on an order or sale here; "give_away" marks it Given away (owned items only)
+//    and keeps its cost and history; "copy" (file export only) leaves it as it is.
+//  - New ids everywhere in the target; each copied item records where it came from in its
+//    history ("Moved from …" / "Given by …").
+
+import type { Db } from '@railtally/db';
+import {
+  attachmentLinks,
+  attachments,
+  collections,
+  itemElectronics,
+  itemEquipment,
+  itemEvents,
+  itemLocomotive,
+  itemStructure,
+  items,
+  itemTags,
+  modifications,
+  orderLines,
+  orders,
+  productContents,
+  productIdentifiers,
+  products,
+  referenceValues,
+  setTrackLines,
+  trackMovements,
+  valuations,
+} from '@railtally/db/schema';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { writeAudit } from '../audit.ts';
+import type { Context } from '../common.ts';
+import { CoreError } from '../errors.ts';
+import { changeItemStatus, deleteItem, getItem } from '../items/service.ts';
+import { itemCost } from '../orders/cost.ts';
+import { createProduct } from '../products/service.ts';
+import { isReferenceKind, kindDef, type ReferenceKind, TABLE_KINDS } from '../reference/registry.ts';
+import { createReference, resolveReference } from '../reference/service.ts';
+import { reindexItems } from '../search.ts';
+
+export interface TransferInclude {
+  /** Item photos and documents (and those on copied modifications and values). */
+  photos: boolean;
+  /** Category details, condition, box, packaging, location, notes, serial number, tags. */
+  details: boolean;
+  /** Valuations, modifications, and the status / expected-date history. */
+  history: boolean;
+  /** What was paid: price, estimated cost, how it was acquired and when. */
+  paid: boolean;
+}
+
+export const INCLUDE_ALL: TransferInclude = { photos: true, details: true, history: true, paid: true };
+
+export type TransferMode = 'move' | 'give_away' | 'copy';
+
+interface TransferRef {
+  kind: ReferenceKind;
+  name: string;
+  globalKey: string | null;
+  aliases: string[];
+  /** The kind's own fields; links (maker, parent) hold the source entry's id. */
+  fields: Record<string, unknown>;
+}
+
+interface TransferFile {
+  sha256: string;
+  sizeBytes: number;
+  mimeType: string;
+  originalFilename: string | null;
+  widthPx: number | null;
+  heightPx: number | null;
+  hasThumbnail: boolean;
+  metadataStripped: boolean;
+}
+
+interface TransferLink {
+  sha256: string;
+  tag: string;
+  caption: string | null;
+  isPrimary: boolean;
+  isShareable: boolean;
+  sortOrder: number;
+}
+
+type Row = Record<string, unknown>;
+
+interface TransferItem {
+  /** The item's id where it came from (links sets and mounted items inside the package). */
+  sourceId: string;
+  row: Row;
+  details: Record<string, Row>;
+  tagIds: string[];
+  valuations: (Row & { photos?: TransferLink[] })[];
+  modifications: (Row & { photos?: TransferLink[] })[];
+  events: Row[];
+  movements: Row[];
+  setTrack: Row[];
+  photos: TransferLink[];
+}
+
+export interface TransferPackage {
+  format: 'railtally-transfer';
+  version: 1;
+  exportedAt: number;
+  from: { collectionName: string };
+  mode: TransferMode;
+  include: TransferInclude;
+  references: Record<string, TransferRef>;
+  products: Record<string, Row & { identifiers: Row[]; contents: Row[] }>;
+  items: TransferItem[];
+  files: TransferFile[];
+}
+
+const DETAIL_TABLES = {
+  equipment: itemEquipment,
+  locomotive: itemLocomotive,
+  structure: itemStructure,
+  electronics: itemElectronics,
+} as const;
+
+/** Item columns that belong to "details and condition". */
+const DETAIL_COLUMNS = [
+  'isWeathered',
+  'conditionGrade',
+  'conditionNote',
+  'packagingTypeId',
+  'boxConditionGrade',
+  'locationId',
+  'serialNumber',
+  'boxBarcode',
+  'notes',
+  'customFields',
+] as const;
+/** Item columns that belong to "what you paid". */
+const PAID_COLUMNS = [
+  'acquisitionType',
+  'acquiredOn',
+  'acquiredPrecision',
+  'costStatus',
+  'pricePaidMinor',
+  'pricePaidCurrency',
+  'estimatedCostMinor',
+  'estimatedCostCurrency',
+] as const;
+/** Never copied: ids, ownership and bookkeeping. */
+const DROP = new Set([
+  'id',
+  'collectionId',
+  'createdAt',
+  'updatedAt',
+  'createdBy',
+  'version',
+  'deletedAt',
+  'ownerMemberId',
+]);
+
+const strip = (row: Row): Row => Object.fromEntries(Object.entries(row).filter(([k]) => !DROP.has(k)));
+
+// --- Building a package --------------------------------------------------------------
+
+/** Which list an id belongs to, by looking it up (tables first, then the simple lists). */
+function findReference(db: Db, collectionId: string, id: string): { kind: ReferenceKind; row: Row } | null {
+  for (const kind of TABLE_KINDS) {
+    const t = kindDef(kind).table as typeof referenceValues;
+    const row = db
+      .select()
+      .from(t)
+      .where(and(eq(t.id, id), eq(t.collectionId, collectionId)))
+      .get() as Row | undefined;
+    if (row) return { kind, row };
+  }
+  const row = db
+    .select()
+    .from(referenceValues)
+    .where(and(eq(referenceValues.id, id), eq(referenceValues.collectionId, collectionId)))
+    .get();
+  if (row && isReferenceKind(row.listKey)) return { kind: row.listKey, row: row as unknown as Row };
+  return null;
+}
+
+class PackageBuilder {
+  readonly pkg: TransferPackage;
+  private readonly files = new Map<string, TransferFile>();
+  private readonly db: Db;
+  private readonly collectionId: string;
+
+  constructor(db: Db, collectionId: string, collectionName: string, mode: TransferMode, include: TransferInclude) {
+    this.db = db;
+    this.collectionId = collectionId;
+    this.pkg = {
+      format: 'railtally-transfer',
+      version: 1,
+      exportedAt: Date.now(),
+      from: { collectionName },
+      mode,
+      include,
+      references: {},
+      products: {},
+      items: [],
+      files: [],
+    };
+  }
+
+  /** Adds a list entry (and whatever it links to). Returns the id, or null if it isn't one. */
+  ref(id: unknown): string | null {
+    if (typeof id !== 'string' || !id) return null;
+    if (this.pkg.references[id]) return id;
+    const found = findReference(this.db, this.collectionId, id);
+    if (!found) return null;
+    const def = kindDef(found.kind);
+    const fields: Row = {};
+    for (const key of Object.keys(def.fields.shape)) {
+      // Empty fields are left out (create schemas don't all take null).
+      if (found.row[key] === undefined || found.row[key] === null) continue;
+      fields[key] = found.row[key];
+    }
+    this.pkg.references[id] = {
+      kind: found.kind,
+      name: found.row.name as string,
+      globalKey: (found.row.globalKey as string | null) ?? null,
+      aliases: (found.row.aliases as string[]) ?? [],
+      fields,
+    };
+    for (const link of Object.keys(def.links)) this.ref(fields[link]);
+    return id;
+  }
+
+  product(id: string | null): void {
+    if (!id || this.pkg.products[id]) return;
+    const p = this.db.select().from(products).where(eq(products.id, id)).get();
+    if (!p) return;
+    for (const k of [
+      'manufacturerId',
+      'productLineId',
+      'scaleId',
+      'prototypeModelId',
+      'carTypeId',
+      'trackSystemId',
+      'factoryRoadNameId',
+      'factoryPaintSchemeId',
+    ] as const) {
+      this.ref(p[k]);
+    }
+    const identifiers = this.db.select().from(productIdentifiers).where(eq(productIdentifiers.productId, id)).all();
+    for (const i of identifiers) this.ref(i.retailerId);
+    const contents = this.db.select().from(productContents).where(eq(productContents.parentProductId, id)).all();
+    this.pkg.products[id] = {
+      ...strip(p as unknown as Row),
+      identifiers: identifiers.map((i) => strip(i as unknown as Row)),
+      contents: contents.map((c) => strip(c as unknown as Row)),
+    };
+    for (const c of contents) this.product(c.childProductId);
+  }
+
+  photos(column: 'itemId' | 'modificationId' | 'valuationId', id: string): TransferLink[] {
+    if (!this.pkg.include.photos) return [];
+    const rows = this.db
+      .select({ link: attachmentLinks, file: attachments })
+      .from(attachmentLinks)
+      .innerJoin(attachments, eq(attachments.id, attachmentLinks.attachmentId))
+      .where(eq(attachmentLinks[column], id))
+      .all();
+    return rows.map(({ link, file }) => {
+      this.files.set(file.sha256, {
+        sha256: file.sha256,
+        sizeBytes: file.sizeBytes,
+        mimeType: file.mimeType,
+        originalFilename: file.originalFilename,
+        widthPx: file.widthPx,
+        heightPx: file.heightPx,
+        hasThumbnail: file.hasThumbnail,
+        metadataStripped: file.metadataStripped,
+      });
+      return {
+        sha256: file.sha256,
+        tag: link.tag,
+        caption: link.caption,
+        isPrimary: link.isPrimary,
+        isShareable: link.isShareable,
+        sortOrder: link.sortOrder,
+      };
+    });
+  }
+
+  item(id: string): void {
+    const { db } = this;
+    const inc = this.pkg.include;
+    const raw = db.select().from(items).where(eq(items.id, id)).get() as unknown as Row;
+    const row = strip(raw);
+    if (!inc.details) for (const k of DETAIL_COLUMNS) delete row[k];
+    if (!inc.paid) for (const k of PAID_COLUMNS) delete row[k];
+    else if (row.pricePaidMinor == null) {
+      // A price that came from an order travels as the item's own price (orders don't move).
+      const purchase = itemCost(db, this.collectionId, id).parts.filter((p) => p.source === 'purchase');
+      const total = purchase.reduce((a, p) => a + (p.amountMinor ?? 0), 0);
+      if (purchase.length && total > 0) {
+        row.pricePaidMinor = total;
+        row.pricePaidCurrency = purchase[0]?.currency ?? null;
+        row.costStatus = 'paid';
+      }
+    }
+    this.product(raw.productId as string | null);
+    for (const k of [
+      'deliveredRoadNameId',
+      'currentRoadNameId',
+      'currentPaintSchemeId',
+      'packagingTypeId',
+      'locationId',
+    ]) {
+      this.ref(row[k]);
+    }
+    const details: Record<string, Row> = {};
+    if (inc.details) {
+      for (const [key, table] of Object.entries(DETAIL_TABLES)) {
+        const d = db.select().from(table).where(eq(table.itemId, id)).get() as Row | undefined;
+        if (!d) continue;
+        const { itemId: _drop, ...rest } = d;
+        for (const [k, v] of Object.entries(rest)) if (k.endsWith('Id')) this.ref(v);
+        details[key] = rest;
+      }
+    }
+    const tagIds = inc.details
+      ? db
+          .select({ tagId: itemTags.tagId })
+          .from(itemTags)
+          .where(eq(itemTags.itemId, id))
+          .all()
+          .map((t) => t.tagId)
+          .filter((t) => this.ref(t))
+      : [];
+    const vals = inc.history
+      ? db
+          .select()
+          .from(valuations)
+          .where(and(eq(valuations.itemId, id), isNull(valuations.deletedAt)))
+          .all()
+          .map((v) => ({ ...strip(v as unknown as Row), photos: this.photos('valuationId', v.id) }))
+      : [];
+    const mods = inc.history
+      ? db
+          .select()
+          .from(modifications)
+          .where(and(eq(modifications.itemId, id), isNull(modifications.deletedAt)))
+          .all()
+          .map((m) => {
+            for (const c of m.changes as { before: unknown; after: unknown }[]) {
+              this.ref(c.before);
+              this.ref(c.after);
+            }
+            return {
+              ...strip(m as unknown as Row),
+              performedByMemberId: null,
+              sourceOrderLineId: null,
+              photos: this.photos('modificationId', m.id),
+            };
+          })
+      : [];
+    const events = inc.history
+      ? db
+          .select()
+          .from(itemEvents)
+          .where(eq(itemEvents.itemId, id))
+          .all()
+          .map((e) => ({ ...strip(e as unknown as Row), actorUserId: null }))
+      : [];
+    const movements = db
+      .select()
+      .from(trackMovements)
+      .where(eq(trackMovements.itemId, id))
+      .all()
+      .map((m) => ({ ...strip(m as unknown as Row), orderLineId: null }));
+    const setTrack = db
+      .select()
+      .from(setTrackLines)
+      .where(eq(setTrackLines.packItemId, id))
+      .all()
+      .map((s) => {
+        this.product(s.productId);
+        return strip(s as unknown as Row);
+      });
+    this.pkg.items.push({
+      sourceId: id,
+      row,
+      details,
+      tagIds,
+      valuations: vals,
+      modifications: mods,
+      events,
+      movements,
+      setTrack,
+      photos: this.photos('itemId', id),
+    });
+  }
+
+  finish(): TransferPackage {
+    this.pkg.files = [...this.files.values()];
+    return this.pkg;
+  }
+}
+
+/** The chosen items plus the items inside any chosen set. Refuses one item out of a set. */
+function expandSelection(db: Db, collectionId: string, itemIds: string[]): string[] {
+  const chosen = new Set(itemIds);
+  const rows = itemIds.length
+    ? db
+        .select({ id: items.id, partOf: items.partOfItemId, deletedAt: items.deletedAt })
+        .from(items)
+        .where(and(eq(items.collectionId, collectionId), inArray(items.id, itemIds)))
+        .all()
+    : [];
+  if (rows.length !== chosen.size || rows.some((r) => r.deletedAt !== null)) {
+    throw new CoreError('not_found', 'Some of those items are not in this collection.');
+  }
+  for (const r of rows) {
+    if (r.partOf && !chosen.has(r.partOf)) {
+      throw new CoreError('validation_failed', 'That item is part of a set. Move the whole set instead.', {
+        itemId: r.id,
+      });
+    }
+  }
+  const children = db
+    .select({ id: items.id })
+    .from(items)
+    .where(and(inArray(items.partOfItemId, [...chosen]), isNull(items.deletedAt)))
+    .all()
+    .map((r) => r.id);
+  return [...new Set([...itemIds, ...children])];
+}
+
+/** Builds the package for these items (the server zips it with the photo files for export). */
+export function buildTransferPackage(
+  db: Db,
+  collectionId: string,
+  itemIds: string[],
+  opts: { mode: TransferMode; include: TransferInclude },
+): TransferPackage {
+  if (itemIds.length === 0) throw new CoreError('validation_failed', 'Pick at least one item.');
+  const collection = db
+    .select({ name: collections.name })
+    .from(collections)
+    .where(eq(collections.id, collectionId))
+    .get();
+  const builder = new PackageBuilder(
+    db,
+    collectionId,
+    collection?.name ?? 'another collection',
+    opts.mode,
+    opts.include,
+  );
+  // Sets first, so their items can point at them when applied.
+  const all = expandSelection(db, collectionId, itemIds);
+  const parents = db
+    .select({ id: items.id, partOf: items.partOfItemId })
+    .from(items)
+    .where(inArray(items.id, all))
+    .all();
+  const order = [...parents.filter((p) => !p.partOf), ...parents.filter((p) => p.partOf)].map((p) => p.id);
+  for (const id of order) builder.item(id);
+  return builder.finish();
+}
+
+// --- Applying a package ----------------------------------------------------------------
+
+export interface TransferResult {
+  itemIds: string[];
+  createdReferences: number;
+  createdProducts: number;
+}
+
+/** Checks the shape of a package read from a file before anything is written. */
+export function parseTransferPackage(value: unknown): TransferPackage {
+  const p = value as Partial<TransferPackage> | null;
+  if (
+    p?.format !== 'railtally-transfer' ||
+    p.version !== 1 ||
+    !Array.isArray(p.items) ||
+    !p.references ||
+    !p.products
+  ) {
+    throw new CoreError('validation_failed', "That isn't a RailTally items file (or it's from a newer version).");
+  }
+  if (p.items.length === 0) throw new CoreError('validation_failed', 'That file has no items in it.');
+  return p as TransferPackage;
+}
+
+/**
+ * Adds the package's items to `ctx.collectionId`. `fileAvailable` says whether a photo's bytes
+ * are on this install (always true on the same install; the server stores a file's photos
+ * first). Runs in one transaction.
+ */
+export function applyTransferPackage(
+  db: Db,
+  ctx: Context,
+  pkg: TransferPackage,
+  fileAvailable: (sha256: string) => boolean = () => true,
+): TransferResult {
+  const target = ctx.collectionId;
+  let createdReferences = 0;
+  let createdProducts = 0;
+  const refMap = new Map<string, string>();
+  const productMap = new Map<string, string>();
+  const itemMap = new Map<string, string>();
+  const fileMap = new Map<string, string>();
+
+  const mapRef = (srcId: unknown): string | null => {
+    if (typeof srcId !== 'string' || !srcId) return null;
+    const hit = refMap.get(srcId);
+    if (hit) return hit;
+    const r = pkg.references[srcId];
+    if (!r) return null;
+    const def = kindDef(r.kind);
+    const fields: Row = { ...r.fields };
+    for (const link of Object.keys(def.links)) {
+      if (fields[link] !== undefined && fields[link] !== null) fields[link] = mapRef(fields[link]);
+    }
+    let found: { id: string } | null | undefined = null;
+    if (r.globalKey) {
+      const t = def.table as typeof referenceValues;
+      found = db
+        .select({ id: t.id })
+        .from(t)
+        .where(and(eq(t.collectionId, target), eq(t.globalKey, r.globalKey), isNull(t.deletedAt)))
+        .get();
+    }
+    if (!found) {
+      const scope =
+        def.uniqueScope === 'manufacturer'
+          ? (fields.manufacturerId as string | null)
+          : def.uniqueScope === 'parent'
+            ? ((fields.parentId as string | null) ?? null)
+            : undefined;
+      found = resolveReference(db, target, r.kind, r.name, scope);
+    }
+    if (!found) {
+      found = createReference(db, ctx, r.kind, { name: r.name, aliases: r.aliases, ...fields });
+      createdReferences++;
+    }
+    refMap.set(srcId, found.id);
+    return found.id;
+  };
+  const mapAny = (v: unknown): unknown => (typeof v === 'string' && pkg.references[v] ? mapRef(v) : v);
+
+  const mapProduct = (srcId: unknown): string | null => {
+    if (typeof srcId !== 'string' || !srcId) return null;
+    const hit = productMap.get(srcId);
+    if (hit) return hit;
+    const p = pkg.products[srcId];
+    if (!p) return null;
+    const manufacturerId = mapRef(p.manufacturerId);
+    // Same maker + catalog number, else same maker + name + category: reuse it.
+    const existing = db
+      .select({ id: products.id })
+      .from(products)
+      .where(
+        and(
+          eq(products.collectionId, target),
+          isNull(products.deletedAt),
+          manufacturerId ? eq(products.manufacturerId, manufacturerId) : isNull(products.manufacturerId),
+          p.catalogNumberNorm
+            ? eq(products.catalogNumberNorm, p.catalogNumberNorm as string)
+            : and(eq(products.name, p.name as string), eq(products.category, p.category as never)),
+        ),
+      )
+      .get();
+    let id = existing?.id;
+    if (!id) {
+      const { product } = createProduct(db, ctx, {
+        category: p.category,
+        name: p.name,
+        manufacturerId,
+        productLineId: mapRef(p.productLineId),
+        catalogNumber: p.catalogNumberRaw ?? null,
+        scaleId: mapRef(p.scaleId),
+        description: p.description ?? null,
+        prototypeModelId: mapRef(p.prototypeModelId),
+        carTypeId: mapRef(p.carTypeId),
+        trackSystemId: mapRef(p.trackSystemId),
+        factoryRoadNameId: mapRef(p.factoryRoadNameId),
+        factoryRoadNumber: p.factoryRoadNumber ?? null,
+        factoryReportingMark: p.factoryReportingMark ?? null,
+        factoryPaintSchemeId: mapRef(p.factoryPaintSchemeId),
+        releaseLabel: p.releaseLabel ?? null,
+        release: p.releaseOn ? { on: p.releaseOn, precision: p.releasePrecision ?? 'day' } : null,
+        msrp: p.msrpMinor != null && p.msrpCurrency ? { amountMinor: p.msrpMinor, currency: p.msrpCurrency } : null,
+        piecesPerPack: p.piecesPerPack,
+        isKit: p.isKit,
+        attributes: p.attributes ?? {},
+      });
+      id = product.id;
+      createdProducts++;
+      for (const ident of p.identifiers) {
+        db.insert(productIdentifiers)
+          .values({
+            ...(ident as typeof productIdentifiers.$inferInsert),
+            collectionId: target,
+            productId: id,
+            retailerId: mapRef(ident.retailerId),
+          })
+          .run();
+      }
+    }
+    productMap.set(srcId, id);
+    if (!existing) {
+      for (const c of p.contents) {
+        const child = mapProduct(c.childProductId);
+        if (child) {
+          db.insert(productContents)
+            .values({
+              collectionId: target,
+              parentProductId: id,
+              childProductId: child,
+              quantity: c.quantity as number,
+              position: c.position as number,
+            })
+            .run();
+        }
+      }
+    }
+    return id;
+  };
+
+  const mapFile = (f: TransferLink): string | null => {
+    const hit = fileMap.get(f.sha256);
+    if (hit) return hit;
+    const meta = pkg.files.find((x) => x.sha256 === f.sha256);
+    if (!meta || !fileAvailable(f.sha256)) return null;
+    const existing = db
+      .select({ id: attachments.id })
+      .from(attachments)
+      .where(and(eq(attachments.collectionId, target), eq(attachments.sha256, f.sha256)))
+      .get();
+    const id =
+      existing?.id ??
+      db
+        .insert(attachments)
+        .values({ ...meta, collectionId: target, createdBy: ctx.actor.userId ?? null })
+        .returning({ id: attachments.id })
+        .get().id;
+    if (existing) db.update(attachments).set({ deletedAt: null }).where(eq(attachments.id, id)).run();
+    fileMap.set(f.sha256, id);
+    return id;
+  };
+  const linkPhotos = (
+    links: TransferLink[] | undefined,
+    column: 'itemId' | 'modificationId' | 'valuationId',
+    id: string,
+  ) => {
+    for (const l of links ?? []) {
+      const attachmentId = mapFile(l);
+      if (!attachmentId) continue;
+      db.insert(attachmentLinks)
+        .values({
+          collectionId: target,
+          attachmentId,
+          [column]: id,
+          tag: l.tag as never,
+          caption: l.caption,
+          isPrimary: l.isPrimary,
+          isShareable: l.isShareable,
+          sortOrder: l.sortOrder,
+        })
+        .run();
+    }
+  };
+
+  const verb = pkg.mode === 'give_away' ? 'Given by' : pkg.mode === 'move' ? 'Moved from' : 'Copied from';
+  const now = Date.now();
+  db.transaction((tx) => {
+    void tx;
+    for (const it of pkg.items) {
+      const row: Row = { ...it.row };
+      row.productId = mapProduct(row.productId);
+      for (const k of [
+        'deliveredRoadNameId',
+        'currentRoadNameId',
+        'currentPaintSchemeId',
+        'packagingTypeId',
+        'locationId',
+      ]) {
+        if (k in row) row[k] = mapRef(row[k]);
+      }
+      row.partOfItemId = row.partOfItemId ? (itemMap.get(row.partOfItemId as string) ?? null) : null;
+      row.mountedOnItemId = row.mountedOnItemId ? (itemMap.get(row.mountedOnItemId as string) ?? null) : null;
+      if (!pkg.include.paid) {
+        row.acquisitionType = pkg.mode === 'give_away' ? 'gift' : 'unknown';
+        row.costStatus = pkg.mode === 'give_away' ? 'gift' : 'unknown';
+      } else if (pkg.mode === 'give_away') {
+        row.acquisitionType = 'gift';
+      }
+      const created = db
+        .insert(items)
+        .values({
+          ...(row as typeof items.$inferInsert),
+          collectionId: target,
+          createdBy: ctx.actor.userId ?? null,
+          version: 1,
+        })
+        .returning({ id: items.id })
+        .get();
+      const id = created.id;
+      itemMap.set(it.sourceId, id);
+      for (const [key, d] of Object.entries(it.details)) {
+        const table = DETAIL_TABLES[key as keyof typeof DETAIL_TABLES];
+        if (!table) continue;
+        const values: Row = { itemId: id };
+        for (const [k, v] of Object.entries(d)) values[k] = k.endsWith('Id') ? mapRef(v) : v;
+        db.insert(table)
+          .values(values as never)
+          .run();
+      }
+      for (const tagId of it.tagIds) {
+        const mapped = mapRef(tagId);
+        if (mapped) db.insert(itemTags).values({ itemId: id, tagId: mapped }).onConflictDoNothing().run();
+      }
+      for (const v of it.valuations) {
+        const { photos, ...rest } = v;
+        const vid = db
+          .insert(valuations)
+          .values({
+            ...(rest as typeof valuations.$inferInsert),
+            collectionId: target,
+            itemId: id,
+            createdBy: ctx.actor.userId ?? null,
+          })
+          .returning({ id: valuations.id })
+          .get().id;
+        linkPhotos(photos, 'valuationId', vid);
+      }
+      for (const m of it.modifications) {
+        const { photos, ...rest } = m;
+        const changes = ((rest.changes as { field: string; before: unknown; after: unknown }[]) ?? []).map((c) => ({
+          ...c,
+          before: mapAny(c.before),
+          after: mapAny(c.after),
+        }));
+        const mid = db
+          .insert(modifications)
+          .values({
+            ...(rest as typeof modifications.$inferInsert),
+            changes,
+            collectionId: target,
+            itemId: id,
+            createdBy: ctx.actor.userId ?? null,
+          })
+          .returning({ id: modifications.id })
+          .get().id;
+        linkPhotos(photos, 'modificationId', mid);
+      }
+      for (const e of it.events) {
+        db.insert(itemEvents)
+          .values({ ...(e as typeof itemEvents.$inferInsert), collectionId: target, itemId: id })
+          .run();
+      }
+      db.insert(itemEvents)
+        .values({
+          collectionId: target,
+          itemId: id,
+          kind: 'status',
+          fromStatus: null,
+          toStatus: row.status as never,
+          occurredAt: now,
+          reason: `${verb} ${pkg.from.collectionName}`,
+          actorUserId: ctx.actor.userId ?? null,
+        })
+        .run();
+      for (const m of it.movements) {
+        db.insert(trackMovements)
+          .values({
+            ...(m as typeof trackMovements.$inferInsert),
+            collectionId: target,
+            itemId: id,
+            groupId: null,
+            createdBy: ctx.actor.userId ?? null,
+          })
+          .run();
+      }
+      for (const s of it.setTrack) {
+        const productId = mapProduct(s.productId);
+        if (productId) {
+          db.insert(setTrackLines)
+            .values({ ...(s as typeof setTrackLines.$inferInsert), collectionId: target, packItemId: id, productId })
+            .run();
+        }
+      }
+      linkPhotos(it.photos, 'itemId', id);
+      writeAudit(db, {
+        collectionId: target,
+        actor: ctx.actor,
+        action: 'create',
+        targetType: 'items',
+        targetId: id,
+        changes: { status: [null, row.status], transferred: [null, `${verb} ${pkg.from.collectionName}`] },
+      });
+    }
+  });
+  const itemIds = [...itemMap.values()];
+  reindexItems(db, itemIds);
+  return { itemIds, createdReferences, createdProducts };
+}
+
+// --- The whole move, on one install ------------------------------------------------------
+
+/** What stops these items leaving with `mode` (empty = fine). */
+export function transferProblems(db: Db, collectionId: string, itemIds: string[], mode: TransferMode): string[] {
+  let all: string[];
+  try {
+    all = expandSelection(db, collectionId, itemIds);
+  } catch (e) {
+    // "Part of a set" and similar are problems to show, not errors.
+    if (e instanceof CoreError && e.code === 'validation_failed') return [e.message];
+    throw e;
+  }
+  const problems: string[] = [];
+  const rows = db
+    .select({ id: items.id, status: items.status, name: items.name, partOf: items.partOfItemId })
+    .from(items)
+    .where(inArray(items.id, all))
+    .all();
+  const productName = (id: string) => {
+    const productId = getItem(db, collectionId, id).productId;
+    return productId
+      ? db.select({ name: products.name }).from(products).where(eq(products.id, productId)).get()?.name
+      : null;
+  };
+  const label = (id: string) => rows.find((x) => x.id === id)?.name ?? productName(id) ?? 'An item';
+  if (mode === 'give_away') {
+    for (const r of rows) {
+      if (!r.partOf && r.status !== 'owned') problems.push(`${label(r.id)} isn't owned, so it can't be given away.`);
+    }
+  }
+  if (mode === 'move') {
+    const onOrders = db
+      .select({ itemId: orderLines.itemId, number: orders.orderNumber, direction: orders.direction })
+      .from(orderLines)
+      .innerJoin(orders, eq(orders.id, orderLines.orderId))
+      .where(and(inArray(orderLines.itemId, all), isNull(orders.deletedAt)))
+      .all();
+    for (const o of onOrders) {
+      problems.push(
+        `${label(o.itemId as string)} is on ${o.direction === 'sale' ? 'a sale' : `order${o.number ? ` #${o.number}` : ''}`} here. Use Give away (the original keeps its order), or take it off the order first.`,
+      );
+    }
+  }
+  return problems;
+}
+
+/**
+ * Moves or gives away items from `ctx.collectionId` to `targetCollectionId` on this install,
+ * in one transaction. `targetCtx` acts in the target (the caller has checked the person may
+ * edit both collections).
+ */
+export function transferItems(
+  db: Db,
+  ctx: Context,
+  targetCtx: Context,
+  itemIds: string[],
+  opts: { mode: 'move' | 'give_away'; include: TransferInclude },
+): TransferResult {
+  if (targetCtx.collectionId === ctx.collectionId) {
+    throw new CoreError('validation_failed', 'Pick a different collection to move them to.');
+  }
+  const problems = transferProblems(db, ctx.collectionId, itemIds, opts.mode);
+  if (problems.length) throw new CoreError('validation_failed', problems[0] as string, { problems });
+  const target = db
+    .select({ name: collections.name })
+    .from(collections)
+    .where(eq(collections.id, targetCtx.collectionId))
+    .get();
+  if (!target) throw new CoreError('not_found', 'No such collection.');
+  return db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const pkg = buildTransferPackage(t, ctx.collectionId, itemIds, opts);
+    const result = applyTransferPackage(t, targetCtx, pkg);
+    const tops = pkg.items.filter((i) => !i.row.partOfItemId).map((i) => i.sourceId);
+    if (opts.mode === 'move') for (const id of tops) deleteItem(t, ctx, id);
+    else markGivenAway(t, ctx, tops, target.name);
+    return result;
+  });
+}
+
+/** Marks items (top-level ones; sets take their items) as Given away to `toName`. */
+export function markGivenAway(db: Db, ctx: Context, itemIds: string[], toName: string): void {
+  const today = new Date().toISOString().slice(0, 10);
+  db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    for (const id of itemIds) {
+      const item = getItem(t, ctx.collectionId, id);
+      if (item.partOfItemId && itemIds.includes(item.partOfItemId)) continue;
+      changeItemStatus(t, ctx, id, {
+        to: 'given_away',
+        version: item.version,
+        effectiveOn: today,
+        reason: `Given to ${toName}`,
+        cascade: true,
+      });
+    }
+  });
+}

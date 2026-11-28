@@ -403,11 +403,15 @@ export function itemHistory(db: Db, collectionId: string, itemId: string): Histo
         at: a.occurredAt,
         who: person,
         kind: 'added',
-        title: createdBy
-          ? `Imported${as ? ` as ${as}` : ''}`
-          : a.actorKind === 'token' && status === 'draft'
-            ? 'Added by Claude or an app, as a draft'
-            : `Added${as ? ` as ${as}` : ''}`,
+        // "Given by Sam's collection (as owned)" for an item that came from another collection.
+        title:
+          typeof a.changes.transferred?.[1] === 'string'
+            ? `${a.changes.transferred[1]}${as ? ` (as ${as})` : ''}`
+            : createdBy
+              ? `Imported${as ? ` as ${as}` : ''}`
+              : a.actorKind === 'token' && status === 'draft'
+                ? 'Added by Claude or an app, as a draft'
+                : `Added${as ? ` as ${as}` : ''}`,
         lines: createdBy
           ? [
               [

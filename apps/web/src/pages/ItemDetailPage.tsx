@@ -31,6 +31,7 @@ import {
   IconEdit,
   IconPackageImport,
   IconPencilBolt,
+  IconTransfer,
   IconTrash,
 } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -44,6 +45,7 @@ import { ReceiveModal } from '../components/ReceiveModal.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { SellModal } from '../components/SellModal.tsx';
 import { SetContents } from '../components/SetContents.tsx';
+import { TransferModal } from '../components/TransferModal.tsx';
 import { ValueCard } from '../components/ValueCard.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { useCollections } from '../lib/auth.ts';
@@ -145,7 +147,7 @@ export function ItemDetailPage() {
   const wheel = useNames(collectionId, 'wheel_type');
   const carType = useNames(collectionId, 'car_type');
   const decoder = useNames(collectionId, 'decoder_model');
-  const [dialog, setDialog] = useState<'status' | 'mod' | 'delete' | 'receive' | 'sell' | null>(null);
+  const [dialog, setDialog] = useState<'status' | 'mod' | 'delete' | 'receive' | 'sell' | 'transfer' | null>(null);
   const sale = useQuery({
     queryKey: [collectionId, 'item', itemId, 'sale'],
     queryFn: async () =>
@@ -287,6 +289,11 @@ export function ItemDetailPage() {
                 <Menu.Item leftSection={<IconPencilBolt size={14} />} onClick={() => setDialog('mod')}>
                   Record a modification
                 </Menu.Item>
+                {!i.partOfItemId && (
+                  <Menu.Item leftSection={<IconTransfer size={14} />} onClick={() => setDialog('transfer')}>
+                    Move or give away…
+                  </Menu.Item>
+                )}
                 <Menu.Divider />
                 <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => setDialog('delete')}>
                   Move to trash
@@ -577,6 +584,12 @@ export function ItemDetailPage() {
         <History entries={history.data ?? []} mods={mods.data ?? []} roadName={road} />
       </Card>
 
+      <TransferModal
+        opened={dialog === 'transfer'}
+        collectionId={collectionId}
+        items={[{ id: i.id, displayName: title }]}
+        onClose={() => setDialog(null)}
+      />
       <SellModal
         opened={dialog === 'sell'}
         collectionId={collectionId}

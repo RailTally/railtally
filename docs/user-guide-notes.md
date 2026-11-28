@@ -118,6 +118,27 @@ so it describes the app as it ships. Screenshots are taken then too.
   paint. Modification costs add to the item's cost.
 - **Since:** 0.2.0
 
+### Moving and giving away items
+
+- **What:** Move items to another collection (e.g. a club collection you're also in), or give
+  them away, either directly on the same RailTally or as a file for another RailTally install.
+- **Where:** Items list: select items, then **Move or give away**. Item page: More → Move or give
+  away. To bring a file in: Import page → **Items from another RailTally**.
+- **How:** Pick _To another collection here_ (choose it) or _As a file for another RailTally_.
+  Then what happens to the originals: **Move** (they go to this collection's trash, so it can
+  be undone) or **Give away** (they stay here as Given away, keeping what you paid and their
+  history); a file can also just be a copy. Tick what comes along: photos and files, details
+  and condition, values and history, what you paid (untick for a donation).
+- **Rules and limits:** Makers, road names, locations, car types and other list entries are
+  matched by name in the other collection and added there if missing; catalog entries the
+  same way. Orders and receipts stay behind (a price from an order travels as the item's own
+  price). A set moves whole. An item on an order or sale here can't be moved, only given away.
+  Only owned items can be given away. You need to be an editor of both collections. Not with
+  API tokens or Claude. The moved item's history starts with "Moved from …" or "Given by …".
+- **Since:** after 0.4.2
+- **Screenshots:** the Move or give away dialog; the "Can't do this yet" notice; the Import
+  page card.
+
 ### Car types and sub-types
 
 - **What:** Car types can have sub-types one level deep ("50' boxcar", "Plug door boxcar",

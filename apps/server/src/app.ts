@@ -31,6 +31,7 @@ import { referenceRoutes } from './routes/reference.ts';
 import { reportRoutes } from './routes/reports.ts';
 import { settingsRoutes } from './routes/settings.ts';
 import { trackRoutes } from './routes/track.ts';
+import { transferRoutes } from './routes/transfer.ts';
 import { SETUP_PAGE } from './setup-page.ts';
 import { serveWebApp } from './web.ts';
 import { createWikidataClient, type WikidataClient } from './wikidata.ts';
@@ -134,6 +135,11 @@ export function createApp(deps: AppDeps) {
   app.route('/', mcpRoutes(deps.getDb ?? (() => null), version));
   app.route('/', referenceRoutes(deps.getDb ?? (() => null)));
   app.route('/', productRoutes(deps.getDb ?? (() => null)));
+  // Before the item routes, so /items/transfer… isn't read as an item id.
+  app.route(
+    '/',
+    transferRoutes(deps.getDb ?? (() => null), () => deps.files ?? null, deps.maxUploadBytes ?? 30 * 1024 * 1024),
+  );
   app.route('/', itemRoutes(deps.getDb ?? (() => null)));
   app.route(
     '/',

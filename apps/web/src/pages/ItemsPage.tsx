@@ -38,6 +38,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { fileUrl } from '../components/Attachments.tsx';
 import { ReceiveModal } from '../components/ReceiveModal.tsx';
 import { SellModal } from '../components/SellModal.tsx';
+import { TransferModal } from '../components/TransferModal.tsx';
 import { useCollections } from '../lib/auth.ts';
 import { fuzzyDateLabel, PRIORITY_LABELS } from '../lib/items.ts';
 import {
@@ -175,6 +176,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
   const canSell = viewKey === 'owned' && role !== 'viewer';
   const canSelect = canReceive || canSell;
   const [selling, setSelling] = useState(false);
+  const [transferring, setTransferring] = useState(false);
   const settings = useSettings(collectionId);
   // biome-ignore lint/correctness/useExhaustiveDependencies: clear selection and sort when the tab changes
   useEffect(() => {
@@ -358,7 +360,12 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
           {canReceive ? (
             <Button onClick={() => setReceiving(true)}>Mark arrived ({selected.size})</Button>
           ) : (
-            <Button onClick={() => setSelling(true)}>Sell ({selected.size})</Button>
+            <>
+              <Button onClick={() => setSelling(true)}>Sell ({selected.size})</Button>
+              <Button variant="light" onClick={() => setTransferring(true)}>
+                Move or give away ({selected.size})
+              </Button>
+            </>
           )}
           <Button variant="subtle" color="gray" onClick={() => setSelected(new Set())}>
             Clear selection
@@ -530,6 +537,15 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
         </ScrollArea>
       )}
 
+      <TransferModal
+        opened={transferring}
+        collectionId={collectionId}
+        items={(items.data ?? [])
+          .filter((i) => selected.has(i.id))
+          .map((i) => ({ id: i.id, displayName: i.displayName }))}
+        onClose={() => setTransferring(false)}
+        onDone={() => setSelected(new Set())}
+      />
       <SellModal
         opened={selling}
         collectionId={collectionId}

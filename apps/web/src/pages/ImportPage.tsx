@@ -805,6 +805,8 @@ export function ImportPage() {
         </Modal>
       )}
 
+      {step === 0 && <ItemsFileImport collectionId={collectionId} />}
+
       {step === 0 && (history.data ?? []).length > 0 && (
         <Paper withBorder p="md" radius="md">
           <Group justify="space-between" mb="xs">
@@ -1062,5 +1064,59 @@ function UndoKeptList({ collectionId, batchId }: { collectionId: string; batchId
         ))}
       </Stack>
     </Alert>
+  );
+}
+
+/**
+ * Items from another RailTally (decided 2026-11-28): the file made by "Move or give away → As a
+ * file". The items are added here with what came along; list entries are matched by name.
+ */
+function ItemsFileImport({ collectionId }: { collectionId: string }) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const upload = async (file: File | null) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const form = new FormData();
+      form.set('file', file);
+      const r = await apiUpload<{ itemIds: string[]; createdReferences: number; photos: number }>(
+        inCollection(collectionId, '/items/transfer-import'),
+        form,
+      );
+      await queryClient.invalidateQueries({ queryKey: [collectionId] });
+      notifications.show({
+        message: `${r.itemIds.length} item${r.itemIds.length === 1 ? '' : 's'} added${
+          r.photos ? ` with ${r.photos} photo${r.photos === 1 ? '' : 's'}` : ''
+        }${r.createdReferences ? `; ${r.createdReferences} list entries added` : ''}.`,
+      });
+    } catch (err) {
+      notifications.show({
+        color: 'red',
+        message: err instanceof ApiError ? err.message : 'Could not import that file.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Paper withBorder p="md" radius="md">
+      <Group justify="space-between" wrap="nowrap">
+        <div>
+          <Title order={5}>Items from another RailTally</Title>
+          <Text size="sm" c="dimmed">
+            A file someone made with Move or give away → As a file. The items are added here with their photos and
+            details; makers, road names and other list entries are matched by name.
+          </Text>
+        </div>
+        <FileButton onChange={upload} accept=".zip,application/zip">
+          {(props) => (
+            <Button variant="light" loading={busy} {...props}>
+              Import a file
+            </Button>
+          )}
+        </FileButton>
+      </Group>
+    </Paper>
   );
 }
