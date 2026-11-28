@@ -9,14 +9,28 @@
 //    payments.
 //  - Every created record is listed in import_batch_rows with its sheet and row, which is
 //    what undo uses and what answers "which spreadsheet row made this?".
-//  - Undo trashes what the import created (newest first). A list entry is only removed if
-//    nothing outside the import uses it.
+//  - Undo trashes what the import created (newest first), except what has been used since
+//    outside the import (decided 2026-11-27): an item on one of your own orders or sales, a
+//    catalog entry your own items use, an import order you've added your own items to (and,
+//    to keep things whole, a kept item's set and a kept order's items). Those stay, and the
+//    undo screen lists them before you confirm (previewUndoImport). A list entry is only
+//    removed if nothing that stays uses it.
 //  - Clearing history (decided 2026-11-26) forgets undone and failed imports, so fix-the-sheet,
 //    undo, re-import cycles don't pile up. Applied imports stay: undo needs their record.
 
 import type { Db } from '@railtally/db';
-import { importBatches, importBatchRows, importMappings } from '@railtally/db/schema';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import {
+  importBatches,
+  importBatchRows,
+  importMappings,
+  items,
+  orderLines,
+  orders,
+  productContents,
+  products,
+  setTrackLines,
+} from '@railtally/db/schema';
+import { and, desc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
@@ -347,17 +361,207 @@ export function clearImportHistory(db: Db, ctx: Context): { cleared: number } {
   });
 }
 
+export interface UndoKept {
+  type: 'item' | 'order' | 'product';
+  id: string;
+  name: string | null;
+  reason: string;
+}
+
+interface UndoPlan {
+  trashOrders: string[];
+  trashItems: string[];
+  trashProducts: string[];
+  kept: UndoKept[];
+}
+
+/** Splits what an import made into what undo trashes and what stays because it was used since. */
+function planUndo(db: Db, rows: (typeof importBatchRows.$inferSelect)[]): UndoPlan {
+  const of = (type: string) => rows.filter((r) => r.targetType === type).map((r) => r.targetId);
+  const liveItems = (ids: string[]) =>
+    ids.length
+      ? db
+          .select({ id: items.id, name: items.name, productId: items.productId, partOf: items.partOfItemId })
+          .from(items)
+          .where(and(inArray(items.id, ids), isNull(items.deletedAt)))
+          .all()
+      : [];
+  const I = liveItems(of('item'));
+  const itemIds = new Set(I.map((i) => i.id));
+  const O = new Set(of('order'));
+  const P = of('product');
+  const keptItems = new Map<string, string>();
+  const keptOrders = new Map<string, string>();
+
+  // Items of this import on orders or sales that aren't the import's own.
+  if (itemIds.size) {
+    for (const l of db
+      .select({
+        itemId: orderLines.itemId,
+        orderId: orders.id,
+        direction: orders.direction,
+        number: orders.orderNumber,
+      })
+      .from(orderLines)
+      .innerJoin(orders, eq(orders.id, orderLines.orderId))
+      .where(and(inArray(orderLines.itemId, [...itemIds]), isNull(orders.deletedAt)))
+      .all()) {
+      if (!l.itemId || O.has(l.orderId) || keptItems.has(l.itemId)) continue;
+      keptItems.set(
+        l.itemId,
+        l.direction === 'sale'
+          ? 'You sold it on a sale made since.'
+          : `It's on your order${l.number ? ` #${l.number}` : ''}.`,
+      );
+    }
+  }
+  // Keep things whole: a kept item keeps its set, a kept order keeps its items, and an import
+  // order with your own items (or a kept item) on it stays. Repeat until nothing changes.
+  const linesOf = (orderId: string) =>
+    db
+      .select({ itemId: orderLines.itemId })
+      .from(orderLines)
+      .where(eq(orderLines.orderId, orderId))
+      .all()
+      .map((l) => l.itemId)
+      .filter((x): x is string => !!x);
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const i of I) {
+      if (keptItems.has(i.id) && i.partOf && itemIds.has(i.partOf) && !keptItems.has(i.partOf)) {
+        keptItems.set(i.partOf, 'An item in this set is kept.');
+        changed = true;
+      }
+      if (!keptItems.has(i.id) && i.partOf && keptItems.has(i.partOf)) {
+        keptItems.set(i.id, 'Its set is kept.');
+        changed = true;
+      }
+    }
+    for (const orderId of O) {
+      if (keptOrders.has(orderId)) continue;
+      const lineItems = linesOf(orderId);
+      const own = lineItems.some((id) => !itemIds.has(id));
+      const holdsKept = lineItems.some((id) => keptItems.has(id));
+      if (own || holdsKept) {
+        keptOrders.set(orderId, own ? 'You added your own items to it.' : 'An item on it is kept.');
+        for (const id of lineItems) {
+          if (itemIds.has(id) && !keptItems.has(id)) keptItems.set(id, 'Its order is kept.');
+        }
+        changed = true;
+      }
+    }
+  }
+
+  const trashItems = I.map((i) => i.id).filter((id) => !keptItems.has(id));
+  const trashItemSet = new Set(trashItems);
+  const trashOrders = [...O].filter((id) => !keptOrders.has(id));
+  // Catalog entries that something staying still uses.
+  const keptProducts = new Map<string, string>();
+  for (const productId of P) {
+    const usedByItem = db
+      .select({ id: items.id })
+      .from(items)
+      .where(
+        and(
+          eq(items.productId, productId),
+          isNull(items.deletedAt),
+          ...(trashItems.length ? [notInArray(items.id, trashItems)] : []),
+        ),
+      )
+      .get();
+    const usedByOrder = db
+      .select({ id: orderLines.id })
+      .from(orderLines)
+      .innerJoin(orders, eq(orders.id, orderLines.orderId))
+      .where(
+        and(
+          eq(orderLines.productId, productId),
+          isNull(orders.deletedAt),
+          ...(trashOrders.length ? [notInArray(orders.id, trashOrders)] : []),
+        ),
+      )
+      .get();
+    const usedInSet = db
+      .select({ id: productContents.id })
+      .from(productContents)
+      .where(and(eq(productContents.childProductId, productId), notInArray(productContents.parentProductId, P)))
+      .get();
+    const usedBySetTrack = db
+      .select({ pack: setTrackLines.packItemId })
+      .from(setTrackLines)
+      .where(eq(setTrackLines.productId, productId))
+      .all()
+      .some((r) => !trashItemSet.has(r.pack));
+    if (usedByItem) keptProducts.set(productId, 'Items you still have use it.');
+    else if (usedByOrder) keptProducts.set(productId, 'An order you keep lists it.');
+    else if (usedInSet || usedBySetTrack) keptProducts.set(productId, 'A set you keep includes it.');
+  }
+
+  const names = new Map(I.map((i) => [i.id, i.name]));
+  const productNames = new Map(
+    (P.length
+      ? db.select({ id: products.id, name: products.name }).from(products).where(inArray(products.id, P)).all()
+      : []
+    ).map((p) => [p.id, p.name]),
+  );
+  for (const i of I) if (!names.get(i.id) && i.productId) names.set(i.id, productNames.get(i.productId) ?? null);
+  const orderNames = new Map(
+    (O.size
+      ? db
+          .select({ id: orders.id, n: orders.orderNumber, on: orders.orderedOn })
+          .from(orders)
+          .where(inArray(orders.id, [...O]))
+          .all()
+      : []
+    ).map((o) => [o.id, o.n ? `Order #${o.n}` : `Order of ${o.on}`]),
+  );
+  return {
+    trashOrders,
+    trashItems,
+    trashProducts: P.filter((id) => !keptProducts.has(id)),
+    kept: [
+      ...[...keptItems].map(([id, reason]) => ({ type: 'item' as const, id, name: names.get(id) ?? null, reason })),
+      ...[...keptOrders].map(([id, reason]) => ({
+        type: 'order' as const,
+        id,
+        name: orderNames.get(id) ?? null,
+        reason,
+      })),
+      ...[...keptProducts].map(([id, reason]) => ({
+        type: 'product' as const,
+        id,
+        name: productNames.get(id) ?? null,
+        reason,
+      })),
+    ],
+  };
+}
+
+/** What undoing this import would leave in place, and why (shown before you confirm). */
+export function previewUndoImport(db: Db, collectionId: string, batchId: string): { kept: UndoKept[] } {
+  const batch = getImportBatch(db, collectionId, batchId);
+  if ((batch.summary as { mode?: string }).mode === 'update') return { kept: [] };
+  const rows = db.select().from(importBatchRows).where(eq(importBatchRows.batchId, batchId)).all();
+  return { kept: planUndo(db, rows).kept };
+}
+
 /** Trashes everything an import created. Returns how many records were removed and kept. */
-export function undoImport(db: Db, ctx: Context, batchId: string): { removed: number; keptReferences: string[] } {
+export function undoImport(
+  db: Db,
+  ctx: Context,
+  batchId: string,
+): { removed: number; keptReferences: string[]; kept: UndoKept[] } {
   const batch = getImportBatch(db, ctx.collectionId, batchId);
   if (batch.status !== 'applied')
     throw new CoreError('validation_failed', 'That import is not applied, so it cannot be undone.');
   // An update puts the old values back instead of trashing anything (update.ts).
   if ((batch.summary as { mode?: string }).mode === 'update')
-    return { ...undoUpdate(db, ctx, batch), keptReferences: [] };
+    return { ...undoUpdate(db, ctx, batch), keptReferences: [], kept: [] };
   const rows = db.select().from(importBatchRows).where(eq(importBatchRows.batchId, batchId)).all();
-  const ids = rows.map((r) => r.targetId);
-  const of = (type: string) => rows.filter((r) => r.targetType === type).map((r) => r.targetId);
+  const plan = planUndo(db, rows);
+  // Records that stay count as "outside the import" when deciding which list entries can go.
+  const keptIds = new Set(plan.kept.map((k) => k.id));
+  const ids = rows.map((r) => r.targetId).filter((id) => !keptIds.has(id));
   let removed = 0;
   const keptReferences: string[] = [];
 
@@ -371,9 +575,9 @@ export function undoImport(db: Db, ctx: Context, batchId: string): { removed: nu
         if (!(e instanceof CoreError && e.code === 'not_found')) throw e;
       }
     };
-    for (const id of of('order')) ignoreGone(() => deleteOrder(t, ctx, id));
-    for (const id of of('item')) ignoreGone(() => deleteItem(t, ctx, id));
-    for (const id of of('product')) ignoreGone(() => deleteProduct(t, ctx, id));
+    for (const id of plan.trashOrders) ignoreGone(() => deleteOrder(t, ctx, id));
+    for (const id of plan.trashItems) ignoreGone(() => deleteItem(t, ctx, id));
+    for (const id of plan.trashProducts) ignoreGone(() => deleteProduct(t, ctx, id));
     // List entries last, and only when nothing outside this import points at them.
     const refRows = rows.filter((r) => isReferenceKind(r.targetType)).reverse();
     for (const r of refRows) {
@@ -389,5 +593,5 @@ export function undoImport(db: Db, ctx: Context, batchId: string): { removed: nu
       .where(eq(importBatches.id, batchId))
       .run();
   });
-  return { removed, keptReferences };
+  return { removed, keptReferences, kept: plan.kept };
 }

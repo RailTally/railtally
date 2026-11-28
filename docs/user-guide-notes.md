@@ -268,8 +268,10 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Where:** Import page.
 - **How:** Pick the block of the sheet (header row and columns), match each column to a field
   (guessed from the header), check the preview (new list entries listed, car-type best guesses
-  shown for checking), apply. Undo removes everything that import created. "Clear undone
-  imports" tidies the history.
+  shown for checking), apply. Undo moves what that import created to the trash, except what
+  you've used since (an item you put on your own order or sold, a catalog entry your own items
+  use, an imported preorder order you added your own items to); the undo dialog lists what will
+  stay and why before you confirm. "Clear undone imports" tidies the history.
 - **Since:** 0.2.1
 
 ### Update existing items by RailTally ID

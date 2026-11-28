@@ -320,13 +320,14 @@ export function ImportPage() {
 
   const undo = async (id: string) => {
     try {
-      const r = await api<{ removed: number; keptReferences: string[] }>(
+      const r = await api<{ removed: number; keptReferences: string[]; kept?: UndoKept[] }>(
         inCollection(collectionId, `/imports/${id}/undo`),
         { method: 'POST' },
       );
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
+      const keptRecords = r.kept?.length ?? 0;
       notifications.show({
-        message: `Import undone: ${r.removed} records ${r.keptReferences === undefined || r.keptReferences.length === 0 ? 'changed back or moved to the trash' : 'moved to the trash'}${r.keptReferences?.length ? `; ${r.keptReferences.length} list entries kept because other things use them` : ''}.`,
+        message: `Import undone: ${r.removed} records ${r.keptReferences === undefined || r.keptReferences.length === 0 ? 'changed back or moved to the trash' : 'moved to the trash'}${keptRecords ? `; ${keptRecords} kept because you've used them since` : ''}${r.keptReferences?.length ? `; ${r.keptReferences.length} list entries kept because other things use them` : ''}.`,
       });
     } catch (err) {
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Undo failed.' });
@@ -779,8 +780,11 @@ export function ImportPage() {
             <Text size="sm">
               {confirmUndo.summary.mode === 'update'
                 ? `The ${confirmUndo.summary.changed ?? 0} items this update changed get their old values back.`
-                : `The ${confirmUndo.summary.items ?? 0} items from "${confirmUndo.summary.sheet}" go to the trash, with the catalog entries, orders and new list entries this import added. List entries that other items now use are kept.`}
+                : `The ${confirmUndo.summary.items ?? 0} items from "${confirmUndo.summary.sheet}" go to the trash, with the catalog entries, orders and new list entries this import added. Anything you've used since stays (listed below), and so do list entries other things use.`}
             </Text>
+            {confirmUndo.summary.mode !== 'update' && (
+              <UndoKeptList collectionId={collectionId} batchId={confirmUndo.id} />
+            )}
             <Group justify="flex-end">
               <Button variant="default" onClick={() => setConfirmUndo(null)}>
                 Keep it
@@ -1021,5 +1025,42 @@ function NewEntry({
         allowDeselect={false}
       />
     </Group>
+  );
+}
+
+interface UndoKept {
+  type: 'item' | 'order' | 'product';
+  id: string;
+  name: string | null;
+  reason: string;
+}
+
+const KEPT_TYPE: Record<UndoKept['type'], string> = { item: 'Item', order: 'Order', product: 'Catalog entry' };
+
+/** What undo will leave in place because it was used since the import, and why. */
+function UndoKeptList({ collectionId, batchId }: { collectionId: string; batchId: string }) {
+  const preview = useQuery({
+    queryKey: [collectionId, 'imports', batchId, 'undo-preview'],
+    queryFn: () => api<{ kept: UndoKept[] }>(inCollection(collectionId, `/imports/${batchId}/undo-preview`)),
+  });
+  if (preview.isPending) return <Loader size="sm" />;
+  const kept = preview.data?.kept ?? [];
+  if (kept.length === 0) {
+    return (
+      <Text size="sm" c="dimmed">
+        Nothing from this import has been used since, so all of it goes.
+      </Text>
+    );
+  }
+  return (
+    <Alert color="blue" variant="light" title={`${kept.length} will stay`}>
+      <Stack gap={4}>
+        {kept.map((k) => (
+          <Text size="sm" key={`${k.type}:${k.id}`}>
+            {KEPT_TYPE[k.type]} <b>{k.name ?? '(no name)'}</b>: {k.reason}
+          </Text>
+        ))}
+      </Stack>
+    </Alert>
   );
 }
