@@ -1,7 +1,7 @@
 // Database operations behind login. Kept in one place so routes stay thin.
 
 import { type Db, schema } from '@railtally/db';
-import { and, count, eq, isNull, lt } from 'drizzle-orm';
+import { and, count, eq, isNull, lt, ne } from 'drizzle-orm';
 import type { AuthMode } from '../config.ts';
 import { randomToken, sha256 } from './tokens.ts';
 
@@ -12,6 +12,8 @@ export interface AuthUser {
   displayName: string;
   email: string | null;
   isInstanceAdmin: boolean;
+  /** An administrator set their password; they must pick their own before doing anything else. */
+  mustChangePassword: boolean;
 }
 
 /** A login identity the user arrived with but which isn't linked to an account yet. */
@@ -28,6 +30,7 @@ const toAuthUser = (u: typeof users.$inferSelect): AuthUser => ({
   displayName: u.displayName,
   email: u.email,
   isInstanceAdmin: u.isInstanceAdmin,
+  mustChangePassword: u.mustChangePassword,
 });
 
 export function userCount(db: Db): number {
@@ -110,6 +113,8 @@ export function createAccount(
     displayName: string;
     email: string | null;
     identity: { provider: AuthMode; issuer: string; subject: string; passwordHash: string | null };
+    /** An administrator made it with a temporary password. */
+    mustChangePassword?: boolean;
   },
 ): AuthUser {
   if (findUserByIdentity(db, input.identity.provider, input.identity.issuer, input.identity.subject)) {
@@ -118,7 +123,12 @@ export function createAccount(
   return db.transaction((tx) => {
     const user = tx
       .insert(users)
-      .values({ displayName: input.displayName, email: input.email, isInstanceAdmin: false })
+      .values({
+        displayName: input.displayName,
+        email: input.email,
+        isInstanceAdmin: false,
+        mustChangePassword: input.mustChangePassword ?? false,
+      })
       .returning()
       .get();
     tx.insert(userIdentities)
@@ -132,6 +142,144 @@ export class AccountExistsError extends Error {
   constructor() {
     super('That sign-in already has an account.');
   }
+}
+
+// --- Administrators managing accounts (decided 2026-11-28) -------------------------------
+// Browser login + instance administrator only; never API tokens or MCP.
+
+export class AccountRuleError extends Error {
+  code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+export interface AccountListRow {
+  id: string;
+  displayName: string;
+  email: string | null;
+  isInstanceAdmin: boolean;
+  mustChangePassword: boolean;
+  /** Local username, if they sign in with a password. */
+  username: string | null;
+  signIn: string[];
+  collections: number;
+  lastLoginAt: number | null;
+  disabledAt: number | null;
+  createdAt: number;
+}
+
+/** Every account on the install, for Settings → Admin → Accounts. */
+export function listAllAccounts(db: Db): AccountListRow[] {
+  const ids = db.select().from(userIdentities).all();
+  const counts = new Map(
+    db
+      .select({ userId: memberships.userId, n: count() })
+      .from(memberships)
+      .groupBy(memberships.userId)
+      .all()
+      .map((r) => [r.userId, r.n]),
+  );
+  return db
+    .select()
+    .from(users)
+    .all()
+    .map((u) => {
+      const mine = ids.filter((i) => i.userId === u.id);
+      return {
+        id: u.id,
+        displayName: u.displayName,
+        email: u.email,
+        isInstanceAdmin: u.isInstanceAdmin,
+        mustChangePassword: u.mustChangePassword,
+        username: mine.find((i) => i.provider === 'local')?.subject ?? null,
+        signIn: [...new Set(mine.map((i) => i.provider))],
+        collections: counts.get(u.id) ?? 0,
+        lastLoginAt: u.lastLoginAt,
+        disabledAt: u.disabledAt,
+        createdAt: u.createdAt,
+      };
+    })
+    .sort((a, b) => a.displayName.localeCompare(b.displayName));
+}
+
+/** Makes someone an administrator of the install, or not. There is always at least one. */
+export function setInstanceAdmin(db: Db, userId: string, isAdmin: boolean): AuthUser {
+  return db.transaction((tx) => {
+    const user = tx.select().from(users).where(eq(users.id, userId)).get();
+    if (!user) throw new AccountRuleError('not_found', 'No such account.');
+    if (user.isInstanceAdmin === isAdmin) return toAuthUser(user);
+    if (isAdmin && user.disabledAt !== null) {
+      throw new AccountRuleError('disabled', 'That account is turned off.');
+    }
+    if (!isAdmin) {
+      const others = tx
+        .select({ n: count() })
+        .from(users)
+        .where(and(eq(users.isInstanceAdmin, true), isNull(users.disabledAt), ne(users.id, userId)))
+        .get();
+      if (!others?.n) {
+        throw new AccountRuleError('last_admin', 'RailTally always needs at least one administrator.');
+      }
+    }
+    const after = tx
+      .update(users)
+      .set({ isInstanceAdmin: isAdmin, updatedAt: Date.now() })
+      .where(eq(users.id, userId))
+      .returning()
+      .get();
+    return toAuthUser(after);
+  });
+}
+
+/** Their local username, or null when they don't sign in with a password. */
+export function localUsername(db: Db, userId: string): string | null {
+  return (
+    db
+      .select({ subject: userIdentities.subject })
+      .from(userIdentities)
+      .where(and(eq(userIdentities.userId, userId), eq(userIdentities.provider, 'local')))
+      .get()?.subject ?? null
+  );
+}
+
+export function passwordHashOf(db: Db, userId: string): string | null {
+  return (
+    db
+      .select({ hash: userIdentities.passwordHash })
+      .from(userIdentities)
+      .where(and(eq(userIdentities.userId, userId), eq(userIdentities.provider, 'local')))
+      .get()?.hash ?? null
+  );
+}
+
+/**
+ * Replaces a local password. `temporary` (an administrator set it) makes them pick their own at
+ * the next sign-in. Signs out their other sessions (all of them when `keepSessionToken` is null).
+ */
+export function setPassword(
+  db: Db,
+  userId: string,
+  passwordHash: string,
+  opts: { temporary: boolean; keepSessionToken: string | null },
+): void {
+  db.transaction((tx) => {
+    const changed = tx
+      .update(userIdentities)
+      .set({ passwordHash, updatedAt: Date.now() })
+      .where(and(eq(userIdentities.userId, userId), eq(userIdentities.provider, 'local')))
+      .run().changes;
+    if (!changed) throw new AccountRuleError('no_password', "That account doesn't sign in with a password.");
+    tx.update(users)
+      .set({ mustChangePassword: opts.temporary, updatedAt: Date.now() })
+      .where(eq(users.id, userId))
+      .run();
+    const keep = opts.keepSessionToken ? sha256(opts.keepSessionToken) : null;
+    tx.delete(sessions)
+      .where(keep ? and(eq(sessions.userId, userId), ne(sessions.tokenHash, keep)) : eq(sessions.userId, userId))
+      .run();
+  });
 }
 
 export function recordLogin(db: Db, userId: string): void {

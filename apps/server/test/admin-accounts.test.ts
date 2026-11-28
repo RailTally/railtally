@@ -1,0 +1,157 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { body, cookieHeader, cookiesFrom, json, runCleanups, SETUP_TOKEN, testApp } from './helpers.ts';
+
+afterEach(runCleanups);
+
+const ORIGIN = 'http://localhost:8080';
+
+async function withAdmin() {
+  const t = testApp();
+  const res = await t.app.request(
+    '/api/setup',
+    json({
+      setupToken: SETUP_TOKEN,
+      method: 'local',
+      username: 'ada',
+      password: 'a long enough password',
+      collectionName: 'Riverside Club',
+      baseCurrency: 'USD',
+    }),
+  );
+  const created = await body(res);
+  const cookie = cookieHeader(cookiesFrom(res));
+  const call = (method: string, path: string, payload?: unknown, who = cookie) =>
+    t.app.request(path, {
+      method,
+      headers: {
+        ...(who ? { cookie: who } : {}),
+        origin: ORIGIN,
+        ...(payload === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+    });
+  const login = async (username: string, password: string) => {
+    const r = await call('POST', '/api/auth/login', { username, password }, '');
+    return { status: r.status, cookie: cookieHeader(cookiesFrom(r)), user: (await body(r)).user };
+  };
+  return { ...t, cookie, call, login, collectionId: created.collection.id as string, adminId: created.user.id };
+}
+
+describe('administrators managing accounts', () => {
+  it('creates an account that must pick its own password before doing anything', async () => {
+    const t = await withAdmin();
+    const made = await t.call('POST', '/api/admin/accounts', {
+      username: 'Grace',
+      displayName: 'Grace H',
+      password: 'temporary password',
+      collectionId: t.collectionId,
+      role: 'viewer',
+    });
+    expect(made.status).toBe(201);
+    expect((await body(made)).account).toMatchObject({ displayName: 'Grace H', mustChangePassword: true });
+    expect(
+      (await t.call('POST', '/api/admin/accounts', { username: 'grace', password: 'another password' })).status,
+    ).toBe(409);
+
+    const grace = await t.login('grace', 'temporary password');
+    expect(grace.user.mustChangePassword).toBe(true);
+    // Locked to the password change until they pick their own.
+    const blocked = await t.call('GET', '/api/collections', undefined, grace.cookie);
+    expect(blocked.status).toBe(403);
+    expect((await body(blocked)).error).toBe('password_change_required');
+    expect((await body(t.call('GET', '/api/me/account', undefined, grace.cookie))).username).toBe('grace');
+
+    const same = await t.call(
+      'POST',
+      '/api/me/password',
+      { currentPassword: 'temporary password', newPassword: 'temporary password' },
+      grace.cookie,
+    );
+    expect(same.status).toBe(400);
+    const changed = await t.call(
+      'POST',
+      '/api/me/password',
+      { currentPassword: 'temporary password', newPassword: 'graces own password' },
+      grace.cookie,
+    );
+    expect(changed.status).toBe(200);
+    const theirs = await body(t.call('GET', '/api/collections', undefined, grace.cookie));
+    expect(theirs.collections).toEqual([{ id: t.collectionId, name: 'Riverside Club', role: 'viewer' }]);
+    expect((await t.login('grace', 'temporary password')).status).toBe(401);
+    expect((await t.login('grace', 'graces own password')).user.mustChangePassword).toBe(false);
+  });
+
+  it('promotes and demotes administrators, always keeping one', async () => {
+    const t = await withAdmin();
+    const grace = (await body(t.call('POST', '/api/admin/accounts', { username: 'grace', password: 'temporary pass' })))
+      .account;
+    // Only administrators reach these.
+    const graceLogin = await t.login('grace', 'temporary pass');
+    await t.call(
+      'POST',
+      '/api/me/password',
+      { currentPassword: 'temporary pass', newPassword: 'graces own password' },
+      graceLogin.cookie,
+    );
+    expect((await t.call('GET', '/api/admin/accounts', undefined, graceLogin.cookie)).status).toBe(403);
+
+    // The only administrator can't step down.
+    const alone = await t.call('PATCH', `/api/admin/accounts/${t.adminId}`, { isInstanceAdmin: false });
+    expect(alone.status).toBe(409);
+    expect((await body(alone)).error).toBe('last_admin');
+
+    const promoted = await body(t.call('PATCH', `/api/admin/accounts/${grace.id}`, { isInstanceAdmin: true }));
+    expect(promoted.accounts.filter((a: { isInstanceAdmin: boolean }) => a.isInstanceAdmin)).toHaveLength(2);
+    expect((await t.call('GET', '/api/admin/accounts', undefined, graceLogin.cookie)).status).toBe(200);
+
+    // Now the first one can step down; Grace is the administrator.
+    expect((await t.call('PATCH', `/api/admin/accounts/${t.adminId}`, { isInstanceAdmin: false })).status).toBe(200);
+    expect((await t.call('GET', '/api/admin/accounts')).status).toBe(403);
+    expect(
+      (await t.call('PATCH', `/api/admin/accounts/${grace.id}`, { isInstanceAdmin: false }, graceLogin.cookie)).status,
+    ).toBe(409);
+  });
+
+  it('sets a temporary password, signing them out everywhere', async () => {
+    const t = await withAdmin();
+    const grace = (await body(t.call('POST', '/api/admin/accounts', { username: 'grace', password: 'temporary pass' })))
+      .account;
+    const first = await t.login('grace', 'temporary pass');
+    await t.call(
+      'POST',
+      '/api/me/password',
+      { currentPassword: 'temporary pass', newPassword: 'graces own password' },
+      first.cookie,
+    );
+    const reset = await t.call('POST', `/api/admin/accounts/${grace.id}/password`, { password: 'second temporary' });
+    expect(reset.status).toBe(200);
+    expect((await t.call('GET', '/api/me', undefined, first.cookie)).status).toBe(401);
+    expect((await t.login('grace', 'second temporary')).user.mustChangePassword).toBe(true);
+    // Not for your own account, and not too short.
+    expect(
+      (await t.call('POST', `/api/admin/accounts/${t.adminId}/password`, { password: 'long enough one' })).status,
+    ).toBe(400);
+    expect((await t.call('POST', `/api/admin/accounts/${grace.id}/password`, { password: 'short' })).status).toBe(400);
+  });
+
+  it('never lets API tokens manage accounts, even a full write token', async () => {
+    const t = await withAdmin();
+    const made = await body(t.call('POST', '/api/tokens', { name: 'x', scope: 'write', collectionId: t.collectionId }));
+    const auth = { authorization: `Bearer ${made.token}` };
+    expect((await t.app.request('/api/admin/accounts', { headers: auth })).status).toBe(403);
+    const create = await t.app.request('/api/admin/accounts', {
+      ...json({ username: 'grace', password: 'temporary pass' }, auth),
+    });
+    expect(create.status).toBe(403);
+  });
+
+  it('only adds a new account to a collection the administrator owns', async () => {
+    const t = await withAdmin();
+    const res = await t.call('POST', '/api/admin/accounts', {
+      username: 'grace',
+      password: 'temporary pass',
+      collectionId: '01a21d38-215d-788d-9b7c-e1977498c6d2',
+    });
+    expect(res.status).toBe(403);
+  });
+});

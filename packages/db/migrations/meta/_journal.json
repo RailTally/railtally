@@ -99,6 +99,13 @@
       "when": 1795887920341,
       "tag": "0013_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1795902835786,
+      "tag": "0014_must_change_password",
+      "breakpoints": true
     }
   ]
 }

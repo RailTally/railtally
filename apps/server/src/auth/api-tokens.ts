@@ -170,6 +170,7 @@ export function authenticateApiToken(db: Db, token: string): { user: AuthUser; a
       displayName: row.user.displayName,
       email: row.user.email,
       isInstanceAdmin: row.user.isInstanceAdmin,
+      mustChangePassword: row.user.mustChangePassword,
     },
     access: { tokenId: row.token.id, collectionId: row.token.collectionId, scopes },
   };

@@ -19,6 +19,8 @@ export const users = sqliteTable(
     displayName: text().notNull(),
     email: text(),
     isInstanceAdmin: bool(),
+    /** Set when an administrator made the account or set a temporary password; cleared when they pick their own. */
+    mustChangePassword: bool(),
     lastLoginAt: integer(),
     disabledAt: integer(),
     createdAt: createdAt(),

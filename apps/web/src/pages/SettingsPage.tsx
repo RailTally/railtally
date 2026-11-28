@@ -27,6 +27,8 @@ import { CATEGORIES, REGIONS } from '@railtally/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
+import { AccountSection } from '../components/Account.tsx';
+import { AccountsAdmin } from '../components/AccountsAdmin.tsx';
 import { ApiTokens } from '../components/ApiTokens.tsx';
 import { type BackupsData, BackupsSection, type Schedule, useBackups } from '../components/BackupsSection.tsx';
 import { DangerZone } from '../components/DangerZone.tsx';
@@ -75,6 +77,7 @@ export function SettingsPage() {
     { value: 'people', label: 'People' },
     { value: 'tokens', label: 'API tokens' },
     { value: 'trash', label: 'Trash' },
+    { value: 'account', label: 'Account' },
     ...(isAdmin ? [{ value: 'admin', label: 'Admin' }] : []),
   ];
   const tab = tabs.some((t) => t.value === params.get('tab')) ? (params.get('tab') as string) : 'general';
@@ -106,6 +109,8 @@ export function SettingsPage() {
       {tab === 'trash' && (
         <TrashSection collectionId={collectionId} canEdit={role !== 'viewer'} isOwner={role === 'owner'} />
       )}
+      {tab === 'account' && <AccountSection />}
+      {tab === 'admin' && isAdmin && <AccountsAdmin collectionId={collectionId} />}
       {tab === 'admin' && isAdmin && <DangerZone />}
     </Stack>
   );
@@ -391,7 +396,7 @@ function SettingsForm({
           {backups && (
             <Section
               title="Online lookups"
-              description="Applies to everyone on this install. Only you (the administrator) see this."
+              description="Applies to everyone on this install. Only administrators see this."
             >
               <Switch
                 label="Look up road names on Wikidata"

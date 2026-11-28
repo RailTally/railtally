@@ -16,6 +16,7 @@ import { AUTH_MODES, type AuthConfig } from '../config.ts';
 import type { Logger } from '../logger.ts';
 import {
   AccountExistsError,
+  AccountRuleError,
   type AuthUser,
   createAccount,
   createInitialSetup,
@@ -23,9 +24,14 @@ import {
   deleteSession,
   type ExternalIdentity,
   findUserByIdentity,
+  listAllAccounts,
+  localUsername,
   normalizeUsername,
+  passwordHashOf,
   recordLogin,
   SetupAlreadyDoneError,
+  setInstanceAdmin,
+  setPassword,
   userCount,
   userForSession,
 } from './accounts.ts';
@@ -217,9 +223,18 @@ export function createAuth(deps: AuthDeps) {
     return next();
   };
 
+  /** While they must pick their own password, a browser login reaches only these. */
+  const PASSWORD_CHANGE_PATHS = new Set(['/api/me', '/api/me/account', '/api/me/password']);
+
   /** Rejects requests without a user. */
   const requireUser: MiddlewareHandler<AuthEnv> = async (c, next) => {
-    if (c.get('user')) return next();
+    const user = c.get('user');
+    if (user) {
+      if (user.mustChangePassword && !c.get('apiToken') && !PASSWORD_CHANGE_PATHS.has(c.req.path)) {
+        return c.json({ error: 'password_change_required', message: 'Pick your own password first.' }, 403);
+      }
+      return next();
+    }
     if (c.get('headerIdentity')) return c.json({ error: 'not_invited' }, 403);
     return c.json({ error: 'unauthenticated' }, 401);
   };
@@ -401,6 +416,175 @@ export function createAuth(deps: AuthDeps) {
     const user = c.get('user');
     if (!db || !user) return c.json({ error: 'starting' }, 503);
     return c.json({ preferences: updatePreferences(db, user.id, await c.req.json().catch(() => null)) });
+  });
+
+  // Your own sign-in: whether you have a password here, and changing it (browser logins only).
+  routes.get('/api/me/account', requireInteractive, (c) => {
+    const db = deps.getDb();
+    const user = c.get('user');
+    if (!db || !user) return c.json({ error: 'starting' }, 503);
+    return c.json({ user, username: localUsername(db, user.id), minPasswordLength: MIN_PASSWORD_LENGTH });
+  });
+
+  const PasswordBody = z.object({
+    currentPassword: z.string().max(MAX_PASSWORD_LENGTH),
+    newPassword: z.string().max(MAX_PASSWORD_LENGTH),
+  });
+  routes.post('/api/me/password', requireInteractive, async (c) => {
+    const db = deps.getDb();
+    const user = c.get('user');
+    if (!db || !user) return c.json({ error: 'starting' }, 503);
+    const parsed = PasswordBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
+    const hash = passwordHashOf(db, user.id);
+    if (!hash) return c.json({ error: 'no_password', message: "You don't sign in with a password here." }, 400);
+    const key = `password-user:${user.id}`;
+    if (limiter.isBlocked(key)) return c.json({ error: 'too_many_attempts' }, 429);
+    if (!(await verifyPassword(parsed.data.currentPassword, hash))) {
+      limiter.fail(key);
+      return c.json({ error: 'wrong_password', message: "That isn't your current password." }, 400);
+    }
+    limiter.reset(key);
+    const { newPassword } = parsed.data;
+    if (newPassword.length < MIN_PASSWORD_LENGTH) {
+      return c.json(
+        { error: 'weak_password', message: `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.` },
+        400,
+      );
+    }
+    if (newPassword === parsed.data.currentPassword) {
+      return c.json({ error: 'same_password', message: 'Pick a password different from the current one.' }, 400);
+    }
+    setPassword(db, user.id, await hashPassword(newPassword), {
+      temporary: false,
+      keepSessionToken: getCookie(c, SESSION) ?? null,
+    });
+    log.info(`Password changed for "${user.displayName}"`);
+    return c.json({ user: { ...user, mustChangePassword: false } });
+  });
+
+  // --- Accounts (instance administrators, decided 2026-11-28) ------------------------
+  // Browser login + administrator only, like the reset: never API tokens or MCP.
+
+  const requireAdmin: MiddlewareHandler<AuthEnv> = async (c, next) => {
+    if (!c.get('user')?.isInstanceAdmin) {
+      return c.json({ error: 'forbidden', message: 'Only an administrator can do this.' }, 403);
+    }
+    return next();
+  };
+  const accountError = (c: Context, err: unknown) => {
+    if (err instanceof AccountRuleError) {
+      return c.json({ error: err.code, message: err.message }, err.code === 'not_found' ? 404 : 409);
+    }
+    throw err;
+  };
+
+  routes.get('/api/admin/accounts', requireInteractive, requireAdmin, (c) => {
+    const db = deps.getDb();
+    if (!db) return c.json({ error: 'starting' }, 503);
+    return c.json({
+      accounts: listAllAccounts(db),
+      canCreate: config.modes.includes('local'),
+      minPasswordLength: MIN_PASSWORD_LENGTH,
+    });
+  });
+
+  const NewAccountBody = z.object({
+    username: z.string().max(64),
+    displayName: z.string().trim().max(80).optional(),
+    password: z.string().max(MAX_PASSWORD_LENGTH),
+    /** Optional: a collection the administrator owns, to put them in straight away. */
+    collectionId: z.string().min(1).optional(),
+    role: z.enum(['owner', 'editor', 'viewer']).optional(),
+  });
+  routes.post('/api/admin/accounts', requireInteractive, requireAdmin, async (c) => {
+    const db = deps.getDb();
+    const admin = c.get('user');
+    if (!db || !admin) return c.json({ error: 'starting' }, 503);
+    if (!config.modes.includes('local')) {
+      return c.json(
+        { error: 'method_not_enabled', message: 'Password sign-in is turned off. Use an invite link instead.' },
+        400,
+      );
+    }
+    const parsed = NewAccountBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
+    const body = parsed.data;
+    const username = normalizeUsername(body.username);
+    if (!username) {
+      return c.json({ error: 'invalid_username', message: 'Pick a username (letters, numbers, . _ -).' }, 400);
+    }
+    if (body.password.length < MIN_PASSWORD_LENGTH) {
+      return c.json(
+        { error: 'weak_password', message: `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.` },
+        400,
+      );
+    }
+    if (body.collectionId && roleIn(db, body.collectionId, admin.id) !== 'owner') {
+      return c.json({ error: 'forbidden', message: 'You can only add them to a collection you own.' }, 403);
+    }
+    let created: AuthUser;
+    try {
+      created = createAccount(db, {
+        displayName: body.displayName || username,
+        email: null,
+        identity: { provider: 'local', issuer: '', subject: username, passwordHash: await hashPassword(body.password) },
+        mustChangePassword: true,
+      });
+    } catch (err) {
+      if (err instanceof AccountExistsError) {
+        return c.json({ error: 'account_exists', message: 'That username is taken.' }, 409);
+      }
+      throw err;
+    }
+    if (body.collectionId) addMember(db, body.collectionId, created.id, body.role ?? 'editor');
+    log.info(`Administrator "${admin.displayName}" created the account "${username}"`);
+    return c.json({ account: created }, 201);
+  });
+
+  routes.patch('/api/admin/accounts/:userId', requireInteractive, requireAdmin, async (c) => {
+    const db = deps.getDb();
+    const admin = c.get('user');
+    if (!db || !admin) return c.json({ error: 'starting' }, 503);
+    const parsed = z.object({ isInstanceAdmin: z.boolean() }).safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
+    try {
+      const after = setInstanceAdmin(db, c.req.param('userId'), parsed.data.isInstanceAdmin);
+      log.info(
+        `Administrator "${admin.displayName}" set administrator=${after.isInstanceAdmin} for "${after.displayName}"`,
+      );
+    } catch (err) {
+      return accountError(c, err);
+    }
+    return c.json({ accounts: listAllAccounts(db) });
+  });
+
+  // A temporary password for someone who forgot theirs: they pick their own at the next sign-in.
+  routes.post('/api/admin/accounts/:userId/password', requireInteractive, requireAdmin, async (c) => {
+    const db = deps.getDb();
+    const admin = c.get('user');
+    if (!db || !admin) return c.json({ error: 'starting' }, 503);
+    const parsed = z
+      .object({ password: z.string().max(MAX_PASSWORD_LENGTH) })
+      .safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
+    if (parsed.data.password.length < MIN_PASSWORD_LENGTH) {
+      return c.json(
+        { error: 'weak_password', message: `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.` },
+        400,
+      );
+    }
+    const userId = c.req.param('userId');
+    if (userId === admin.id) {
+      return c.json({ error: 'own_account', message: 'Change your own password under Settings, Account.' }, 400);
+    }
+    try {
+      setPassword(db, userId, await hashPassword(parsed.data.password), { temporary: true, keepSessionToken: null });
+    } catch (err) {
+      return accountError(c, err);
+    }
+    log.info(`Administrator "${admin.displayName}" set a temporary password for account ${userId}`);
+    return c.json({ accounts: listAllAccounts(db) });
   });
 
   // --- Collections ---------------------------------------------------------

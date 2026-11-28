@@ -44,7 +44,7 @@ export function DangerZone() {
         Danger zone
       </Title>
       <Text size="sm" c="dimmed" mb="sm">
-        Only you (the administrator) see this.
+        Only administrators see this.
       </Text>
       <Group justify="space-between" wrap="nowrap" align="flex-start">
         <div>

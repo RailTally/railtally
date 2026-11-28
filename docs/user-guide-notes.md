@@ -80,10 +80,33 @@ so it describes the app as it ships. Screenshots are taken then too.
   in: Join. Not signed in: continue with single sign-on (an account is made from it), sign in
   with your username, or create an account (when local logins are on).
 - **Rules and limits:** A collection always keeps at least one owner. The link is shown once.
-  People only see the collections they're in. New accounts aren't administrators. Not with
-  API tokens or Claude.
+  People only see the collections they're in. New accounts aren't administrators (an
+  administrator can make them one: see Accounts). Not with API tokens or Claude.
 - **Since:** after 0.4.2
 - **Screenshots:** Settings → People (owner view); the invite page signed out; the link box.
+
+### Accounts and administrators
+
+- **What:** Administrators manage the whole install (backups, online lookups, accounts, the
+  reset). An install can have several; the first account is one.
+- **Where:** Settings → **Admin** → **Accounts** (administrators only). Everyone: Settings →
+  **Account** (your name, username, change password).
+- **How:** The Accounts list shows everyone, how they sign in, how many collections they're in,
+  when they last signed in and an **Administrator** switch. **Create an account**: username,
+  name, a temporary password (one is made for you; copy it), and optionally a collection you
+  own and the role to join with. The key button on a row sets a **temporary password** for
+  someone who forgot theirs.
+- **First sign-in:** someone with a temporary password sees only "Pick your own password" until
+  they choose one (current/temporary password, new one twice). They can sign out from there.
+- **Rules and limits:** Always at least one administrator (the last one can't be switched off).
+  Only password accounts can be created this way (when password sign-in is on); with single
+  sign-on only, use invite links. A new account is never an administrator until switched on.
+  Setting a temporary password signs the person out everywhere; changing your own password
+  signs you out on your other devices. You can't set a temporary password on your own account.
+  Passwords: at least 10 characters. Browser login only, never API tokens or Claude.
+- **Since:** after 0.4.3
+- **Screenshots:** Settings → Admin → Accounts with two accounts; the Create an account box with
+  the "Created…" notice; the Pick your own password screen; Settings → Account.
 
 ### Item owners (club collections)
 
@@ -491,5 +514,5 @@ so it describes the app as it ships. Screenshots are taken then too.
 ## 10. Settings reference
 
 To collect when the guide is written: General (currency, units imperial/metric, condition
-scale, default scale, hidden categories, my regions), Lists & scales, API tokens, Trash, Admin
-(backups, online lookups, danger zone). Keep this list in sync as settings are added.
+scale, default scale, hidden categories, my regions), Lists & scales, People, API tokens, Trash,
+Account (change password), Admin (backups, online lookups, accounts, danger zone). Keep this list in sync as settings are added.

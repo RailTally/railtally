@@ -82,7 +82,7 @@ export function adminSettingsRoutes(getDb: () => Db | null) {
     const user = c.get('user');
     if (!user) return c.json({ error: 'unauthenticated' }, 401);
     if (c.get('apiToken')) return c.json({ error: 'forbidden', reason: 'settings need a browser login' }, 403);
-    if (!user.isInstanceAdmin) return c.json({ error: 'forbidden', reason: 'only the administrator can do this' }, 403);
+    if (!user.isInstanceAdmin) return c.json({ error: 'forbidden', reason: 'only an administrator can do this' }, 403);
     if (!getDb()) return c.json({ error: 'starting' }, 503);
     return next();
   };

@@ -1,6 +1,7 @@
 import { Center, Loader } from '@mantine/core';
 import { CATEGORIES } from '@railtally/shared';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { PickPasswordPage } from './components/Account.tsx';
 import { Shell } from './components/Shell.tsx';
 import { lastCollection, useAuthStatus, useCollections } from './lib/auth.ts';
 import { CATEGORY_SLUGS } from './lib/labels.ts';
@@ -35,6 +36,7 @@ export function App() {
     return <FullScreenLoader />;
   }
   if (!status.data?.user) return <LoginPage status={status.data ?? null} error={status.error} />;
+  if (status.data.user.mustChangePassword) return <PickPasswordPage user={status.data.user} />;
   return (
     <BrowserRouter>
       <Routes>

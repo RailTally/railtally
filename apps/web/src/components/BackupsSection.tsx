@@ -113,7 +113,7 @@ export function BackupsSection({
           <Title order={4}>Backups</Title>
           <Text size="sm" c="dimmed">
             An archive is one .zip with every collection, account and photo on this install. Use it to move RailTally to
-            another machine or to go back after a mistake. Only you (the administrator) see this.
+            another machine or to go back after a mistake. Only administrators see this.
           </Text>
         </div>
 

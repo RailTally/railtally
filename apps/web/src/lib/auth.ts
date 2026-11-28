@@ -6,6 +6,8 @@ export interface User {
   displayName: string;
   email: string | null;
   isInstanceAdmin?: boolean;
+  /** An administrator set their password: they pick their own before anything else. */
+  mustChangePassword?: boolean;
 }
 
 export interface AuthStatus {
