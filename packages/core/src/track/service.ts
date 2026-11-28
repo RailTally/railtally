@@ -13,7 +13,7 @@
 import type { Db } from '@railtally/db';
 import { items, newId, orderLines, trackMovements } from '@railtally/db/schema';
 import { MOVEMENT_REASONS, TRACK_BUCKETS, TRACK_FLAGS, type TrackBucket, type TrackFlag } from '@railtally/shared';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import { type Context, id } from '../common.ts';
@@ -428,4 +428,64 @@ export function openTrackPacks(db: Db, ctx: Context, itemId: string, input: unkn
     insertMovements(t, ctx, planned);
     return [...new Set(planned.map((m) => m.itemId))].map((id) => getTrackLot(t, ctx.collectionId, id));
   });
+}
+
+/**
+ * Undo (parking lot, 2026-11-27): removes the most recently recorded movement of a lot, so a
+ * typo doesn't need a count correction. Only the latest entry, one step at a time:
+ *  - an opened mixed pack is one entry across several lots; it can be undone only while it
+ *    is still the latest entry in each of them;
+ *  - pieces that came from a set are changed through the set, not here;
+ *  - like recording, it refuses if a count would end up below zero.
+ * The audit log keeps a record of what was removed.
+ */
+export function undoLastMovement(db: Db, ctx: Context, itemId: string): TrackView {
+  getLot(db, ctx.collectionId, itemId);
+  const latest = (lotId: string) =>
+    db
+      .select()
+      .from(trackMovements)
+      .where(eq(trackMovements.itemId, lotId))
+      .orderBy(desc(trackMovements.createdAt), desc(trackMovements.id))
+      .get();
+  const last = latest(itemId);
+  if (!last) throw invalid('There is nothing to undo.');
+  if (last.note?.startsWith('From set:')) {
+    throw invalid('These pieces came from a set. Change the set instead.');
+  }
+  const group = last.groupId
+    ? db.select().from(trackMovements).where(eq(trackMovements.groupId, last.groupId)).all()
+    : [last];
+  for (const m of group) {
+    if (latest(m.itemId)?.id !== m.id) {
+      throw invalid('Something was recorded after this in another lot it touched. Undo that first.');
+    }
+  }
+  const gone = new Set(group.map((m) => m.id));
+  // Same rule as recording: the resulting counts may not go below zero.
+  for (const lotId of new Set(group.map((m) => m.itemId))) {
+    const after = balanceMap(movementsOf(db, lotId).filter((m) => !gone.has(m.id)));
+    if ([...after.values()].some((n) => n < 0)) {
+      throw invalid('Later entries use these pieces, so it can no longer be undone.');
+    }
+  }
+  db.transaction((tx) => {
+    for (const m of group) {
+      tx.delete(trackMovements).where(eq(trackMovements.id, m.id)).run();
+      writeAudit(tx as unknown as Db, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'delete',
+        targetType: 'track_movements',
+        targetId: m.id,
+        changes: {
+          item: [m.itemId, null],
+          pieces: [m.pieces, null],
+          reason: [m.reason, null],
+          occurredOn: [m.occurredOn, null],
+        },
+      });
+    }
+  });
+  return getTrackLot(db, ctx.collectionId, itemId);
 }

@@ -51,6 +51,7 @@ interface Movement {
   pieces: number;
   reason: string;
   note: string | null;
+  createdAt: number;
 }
 
 interface LotView {
@@ -192,7 +193,30 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
   const [day, setDay] = useState(todayLocal());
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const [undoOpen, setUndoOpen] = useState(false);
   const ppp = view.data?.piecesPerPack ?? lot.piecesPerPack;
+  // The entry Undo would remove: the most recently recorded one (not the latest date).
+  const lastRecorded = view.data?.movements.reduce<Movement | null>(
+    (best, m) =>
+      !best || m.createdAt > best.createdAt || (m.createdAt === best.createdAt && m.id > best.id) ? m : best,
+    null,
+  );
+  const describe = (m: Movement) =>
+    `${REASON_LABELS[m.reason] ?? m.reason} ${m.pieces} pc${m.pieces === 1 ? '' : 's'} on ${m.occurredOn}`;
+  const undo = async () => {
+    setBusy(true);
+    try {
+      await api(inCollection(collectionId, `/items/${lot.itemId}/track/undo`), { method: 'POST' });
+      await queryClient.invalidateQueries({ queryKey: [collectionId, 'track'] });
+      notifications.show({ message: 'Undone' });
+      setUndoOpen(false);
+    } catch (err) {
+      setUndoOpen(false);
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
+    } finally {
+      setBusy(false);
+    }
+  };
   const inPacks = action === 'buy' || action === 'open';
 
   const submit = async () => {
@@ -294,9 +318,33 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
         </Stack>
       </Paper>
 
-      <Text fw={500} size="sm">
-        History
-      </Text>
+      <Group justify="space-between">
+        <Text fw={500} size="sm">
+          History
+        </Text>
+        {lastRecorded && (
+          <Button size="compact-xs" variant="subtle" color="gray" onClick={() => setUndoOpen(true)}>
+            Undo last entry
+          </Button>
+        )}
+      </Group>
+      {undoOpen && lastRecorded && (
+        // Inline, not a pop-up: this panel is already a drawer, and a modal on top of it misbehaves.
+        <Paper withBorder p="sm" bg="var(--mantine-color-default-hover)">
+          <Text size="sm">
+            Undo the entry you recorded most recently: {describe(lastRecorded)}
+            {lastRecorded.note ? ` (${lastRecorded.note})` : ''}? The counts go back to what they were before it.
+          </Text>
+          <Group justify="flex-end" gap="xs" mt="xs">
+            <Button size="xs" variant="default" onClick={() => setUndoOpen(false)}>
+              Cancel
+            </Button>
+            <Button size="xs" loading={busy} onClick={undo}>
+              Undo
+            </Button>
+          </Group>
+        </Paper>
+      )}
       {view.data.movements.length === 0 && (
         <Text size="sm" c="dimmed">
           No movements yet.

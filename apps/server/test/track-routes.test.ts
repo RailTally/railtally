@@ -30,5 +30,11 @@ describe('track routes', () => {
     expect((await body(send('GET', `/items/${lot.id}/track`))).totalPieces).toBe(8);
     const overview = await body(send('GET', '/track'));
     expect(overview.lots[0]).toMatchObject({ name: 'Straight', totalPieces: 8, buckets: { sealed: 4, loose: 4 } });
+
+    // Undo removes the last recorded entry (the opened pack).
+    const undone = await body(send('POST', `/items/${lot.id}/track/undo`));
+    expect(undone.balance.map((b: { bucket: string }) => b.bucket)).toEqual(['sealed']);
+    await send('POST', `/items/${lot.id}/track/undo`);
+    expect((await send('POST', `/items/${lot.id}/track/undo`)).status).toBe(400);
   });
 });

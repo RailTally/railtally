@@ -8,6 +8,7 @@ import {
   openTrackPacks,
   recordTrackMovement,
   setProductContents,
+  undoLastMovement,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
@@ -129,5 +130,69 @@ describe('track lots', () => {
       changed.flatMap((v) => v.movements.filter((m) => m.reason === 'open_pack').map((m) => m.groupId)),
     );
     expect(groups.size).toBe(1);
+  });
+
+  it('undoes the last recorded entry, one at a time, newest recorded first', () => {
+    const { db, ctx, lot } = world();
+    recordTrackMovement(db, ctx, lot.id, buy(2));
+    openTrackPacks(db, ctx, lot.id, { occurredOn: day });
+    expect(undoLastMovement(db, ctx, lot.id).balance).toEqual([
+      { bucket: 'sealed', flag: 'none', pieces: 8, packs: 2, extraPieces: 0 },
+    ]);
+    // Undo goes by when it was recorded, not by its date.
+    recordTrackMovement(db, ctx, lot.id, { ...buy(1), occurredOn: '2026-01-01' });
+    recordTrackMovement(db, ctx, lot.id, {
+      occurredOn: day,
+      from: { bucket: 'sealed' },
+      to: { bucket: 'loose' },
+      packs: 3,
+      reason: 'open_pack',
+    });
+    undoLastMovement(db, ctx, lot.id); // the move of 3 packs
+    expect(getTrackLot(db, ctx.collectionId, lot.id).totalPieces).toBe(12);
+    undoLastMovement(db, ctx, lot.id); // the backdated purchase
+    undoLastMovement(db, ctx, lot.id); // the first purchase
+    expect(errorCode(() => undoLastMovement(db, ctx, lot.id))).toBe('validation_failed');
+  });
+
+  it('undoes a mixed pack in every lot it filled', () => {
+    const { db, ctx, straight, lot } = world();
+    recordTrackMovement(db, ctx, lot.id, buy(1));
+    recordTrackMovement(db, ctx, lot.id, { ...buy(1), occurredOn: '2026-01-01', packs: 1 });
+    const variety = createProduct(db, ctx, { category: 'track', name: 'Variety', piecesPerPack: 1 }).product;
+    setProductContents(db, ctx, variety.id, [{ childProductId: straight.id, quantity: 4 }]);
+    const box = createItem(db, ctx, { productId: variety.id, trackingMode: 'lot' });
+    recordTrackMovement(db, ctx, box.id, buy(1));
+    openTrackPacks(db, ctx, box.id, { occurredOn: day });
+    expect(getTrackLot(db, ctx.collectionId, lot.id).totalPieces).toBe(12);
+    undoLastMovement(db, ctx, box.id);
+    expect(getTrackLot(db, ctx.collectionId, lot.id).totalPieces).toBe(8);
+    expect(getTrackLot(db, ctx.collectionId, box.id).totalPieces).toBe(1);
+
+    const used = world();
+    recordTrackMovement(used.db, used.ctx, used.lot.id, {
+      occurredOn: day,
+      to: { bucket: 'loose' },
+      pieces: 4,
+      reason: 'purchase',
+    });
+    recordTrackMovement(used.db, used.ctx, used.lot.id, {
+      occurredOn: day,
+      from: { bucket: 'loose' },
+      to: { bucket: 'on_layout' },
+      pieces: 4,
+      reason: 'install',
+    });
+    recordTrackMovement(used.db, used.ctx, used.lot.id, {
+      occurredOn: '2026-01-01',
+      to: { bucket: 'loose' },
+      pieces: 2,
+      reason: 'purchase',
+    });
+    undoLastMovement(used.db, used.ctx, used.lot.id); // backdated 2, unused
+    undoLastMovement(used.db, used.ctx, used.lot.id); // the install
+    expect(getTrackLot(used.db, used.ctx.collectionId, used.lot.id).balance).toEqual([
+      { bucket: 'loose', flag: 'none', pieces: 4, packs: 1, extraPieces: 0 },
+    ]);
   });
 });

@@ -4,8 +4,9 @@
 //   GET  /api/collections/:collectionId/items/:id/track             -> { item, piecesPerPack, balance, totalPieces, movements }
 //   POST /api/collections/:collectionId/items/:id/track/movements   { occurredOn, from?, to?, pieces | packs, reason, note? }
 //   POST /api/collections/:collectionId/items/:id/track/open        { occurredOn, packs?, fromBucket? } -> { lots: [...] }
+//   POST /api/collections/:collectionId/items/:id/track/undo        removes the last recorded entry -> lot
 
-import { getTrackLot, listTrackLots, openTrackPacks, recordTrackMovement } from '@railtally/core';
+import { getTrackLot, listTrackLots, openTrackPacks, recordTrackMovement, undoLastMovement } from '@railtally/core';
 import type { Db } from '@railtally/db';
 import { type Context, Hono } from 'hono';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
@@ -29,5 +30,6 @@ export function trackRoutes(getDb: () => Db | null) {
   routes.post(`${BASE}/open`, write, async (c) =>
     c.json({ lots: openTrackPacks(c.get('db'), ctx(c), c.req.param('id'), await body(c)) }, 201),
   );
+  routes.post(`${BASE}/undo`, write, (c) => c.json(undoLastMovement(c.get('db'), ctx(c), c.req.param('id'))));
   return routes;
 }
