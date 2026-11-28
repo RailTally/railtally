@@ -2,7 +2,7 @@
 // collections never shows another collection's cached data.
 
 import type { CATEGORIES, ITEM_STATUSES } from '@railtally/shared';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, inCollection } from './api.ts';
 
 export type Category = (typeof CATEGORIES)[number];
@@ -136,6 +136,34 @@ export interface CollectionSettings {
   };
   /** Install-wide switches (only the administrator changes them). */
   install: { onlineLookup: boolean };
+}
+
+/** The signed-in person's own preferences (they follow the account to every device). */
+export interface Preferences {
+  'items.column_order': Record<string, string[]>;
+}
+
+const PREFERENCES_KEY = ['me', 'preferences'];
+
+export function usePreferences() {
+  return useQuery({
+    queryKey: PREFERENCES_KEY,
+    queryFn: async () => (await api<{ preferences: Preferences }>('/api/me/preferences')).preferences,
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** Saves some preferences: shown straight away, then stored; a failed save reloads them. */
+export function useSavePreferences() {
+  const queryClient = useQueryClient();
+  return (patch: Partial<Preferences>) => {
+    queryClient.setQueryData<Preferences>(PREFERENCES_KEY, (old) =>
+      old ? { ...old, ...patch } : (patch as Preferences),
+    );
+    api<{ preferences: Preferences }>('/api/me/preferences', { method: 'PATCH', body: patch })
+      .then((r) => queryClient.setQueryData(PREFERENCES_KEY, r.preferences))
+      .catch(() => queryClient.invalidateQueries({ queryKey: PREFERENCES_KEY }));
+  };
 }
 
 export function useSettings(collectionId: string) {

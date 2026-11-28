@@ -69,15 +69,16 @@ After setup, identities without an account get **403 `not_invited`** (invites co
 
 ### Endpoints
 
-| Route                                 |                                                                          |
-| ------------------------------------- | ------------------------------------------------------------------------ |
-| `GET /api/auth/status`                | Setup needed? Enabled methods, current user, pending identity            |
-| `POST /api/setup`                     | First run only                                                           |
-| `POST /api/auth/login`                | `{ username, password }`. 10 failures per IP or username in 15 min → 429 |
-| `POST /api/auth/logout`               | Ends the session                                                         |
-| `GET /api/me`                         | Current user, or 401                                                     |
-| `GET /auth/oidc/login?returnTo=/path` | Starts OIDC (PKCE + state + nonce). `returnTo` must be a same-site path. |
-| `GET /auth/oidc/callback`             | Redirect URI to register: `<PUBLIC_URL>/auth/oidc/callback`              |
+| Route                                 |                                                                                        |
+| ------------------------------------- | -------------------------------------------------------------------------------------- |
+| `GET /api/auth/status`                | Setup needed? Enabled methods, current user, pending identity                          |
+| `POST /api/setup`                     | First run only                                                                         |
+| `POST /api/auth/login`                | `{ username, password }`. 10 failures per IP or username in 15 min → 429               |
+| `POST /api/auth/logout`               | Ends the session                                                                       |
+| `GET /api/me`                         | Current user, or 401                                                                   |
+| `GET` / `PATCH /api/me/preferences`   | Your own display preferences (items list column order); browser login only, not tokens |
+| `GET /auth/oidc/login?returnTo=/path` | Starts OIDC (PKCE + state + nonce). `returnTo` must be a same-site path.               |
+| `GET /auth/oidc/callback`             | Redirect URI to register: `<PUBLIC_URL>/auth/oidc/callback`                            |
 
 Everything else under `/api` requires a logged-in user. `/healthz` and `/api/version` are public.
 

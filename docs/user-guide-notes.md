@@ -88,8 +88,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   road and number; items without a car type, and other categories, show their model or name.
   It's headed "Car type" on Rolling stock, "Type / model" on All items, "Name" elsewhere.
   Road and number comes second by default. **Columns can be rearranged by dragging their
-  headers**; the order is remembered per tab on that device, and "Reset column order" (next to
-  the item count) puts it back. Clicking a header still sorts. Dragging needs a mouse or
+  headers**; the order is saved with your account per tab, so it's the same on every
+  device and in every collection, and "Reset column order" (next to the item count) puts it
+  back. Each person has their own order. Clicking a header still sorts. Dragging needs a mouse or
   trackpad (phone browsers mostly don't support dragging table headers).
 - **Rules and limits:** Once an item is owned, its current road name, number and paint change
   only through a modification (repaint, renumber...), so "as delivered" and "as it is now"

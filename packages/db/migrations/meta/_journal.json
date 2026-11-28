@@ -78,6 +78,13 @@
       "when": 1795822649522,
       "tag": "0010_eta_suggestions",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1795829307256,
+      "tag": "0011_user_preferences",
+      "breakpoints": true
     }
   ]
 }

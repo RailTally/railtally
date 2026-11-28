@@ -9,6 +9,7 @@ export * from './insurance.ts';
 export * from './items/index.ts';
 export * from './normalize.ts';
 export * from './orders/index.ts';
+export * from './preferences.ts';
 export * from './products/index.ts';
 export * from './purge.ts';
 export * from './reference/index.ts';

@@ -6,7 +6,7 @@
 //   2. Trusted header (only from a configured proxy IP; the header is ignored otherwise)
 //   3. Session cookie (local password or OIDC login)
 
-import { updateSettings, writeAudit } from '@railtally/core';
+import { getPreferences, updatePreferences, updateSettings, writeAudit } from '@railtally/core';
 import type { Db } from '@railtally/db';
 import { REGION_KEYS, type RegionKey, type TokenScope } from '@railtally/shared';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
@@ -368,6 +368,20 @@ export function createAuth(deps: AuthDeps) {
   });
 
   routes.get('/api/me', requireUser, (c) => c.json({ user: c.get('user') }));
+
+  // A person's own display preferences (column order...), browser logins only.
+  routes.get('/api/me/preferences', requireInteractive, (c) => {
+    const db = deps.getDb();
+    const user = c.get('user');
+    if (!db || !user) return c.json({ error: 'starting' }, 503);
+    return c.json({ preferences: getPreferences(db, user.id) });
+  });
+  routes.patch('/api/me/preferences', requireInteractive, async (c) => {
+    const db = deps.getDb();
+    const user = c.get('user');
+    if (!db || !user) return c.json({ error: 'starting' }, 503);
+    return c.json({ preferences: updatePreferences(db, user.id, await c.req.json().catch(() => null)) });
+  });
 
   // --- Collections ---------------------------------------------------------
 

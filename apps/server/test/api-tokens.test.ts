@@ -293,3 +293,22 @@ describe('active token count', () => {
     expect(activeTokenCount(db, user.id)).toBe(1);
   });
 });
+
+describe('personal preferences', () => {
+  it('are read and saved from a browser login, never with a token', async () => {
+    const { app, cookie } = await withAdmin();
+    const first = await body(app.request('/api/me/preferences', { headers: { cookie } }));
+    expect(first.preferences).toEqual({ 'items.column_order': {} });
+
+    const saved = await app.request('/api/me/preferences', {
+      method: 'PATCH',
+      headers: { cookie, origin: BROWSER_ORIGIN, 'content-type': 'application/json' },
+      body: JSON.stringify({ 'items.column_order': { owned: ['road', 'displayName'] } }),
+    });
+    expect(saved.status).toBe(200);
+    expect((await body(saved)).preferences['items.column_order']).toEqual({ owned: ['road', 'displayName'] });
+
+    const { data } = await makeToken(app, cookie, { scope: 'write' });
+    expect((await app.request('/api/me/preferences', bearer(data.token))).status).toBe(403);
+  });
+});

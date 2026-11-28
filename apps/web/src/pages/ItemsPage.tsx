@@ -49,7 +49,15 @@ import {
   STATUS_VIEWS,
 } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
-import { type Category, type ItemSummary, useItemSummaries, useReferenceList, useSettings } from '../lib/queries.ts';
+import {
+  type Category,
+  type ItemSummary,
+  useItemSummaries,
+  usePreferences,
+  useReferenceList,
+  useSavePreferences,
+  useSettings,
+} from '../lib/queries.ts';
 
 const PAGE_SIZE = 50;
 
@@ -104,30 +112,10 @@ function baseColumns(view: string): Column[] {
 }
 
 /**
- * Column order, rearranged by dragging headers (decided 2026-11-27). Kept per tab on this
- * device (localStorage, a per-viewer convenience); columns added later join at the end.
+ * Column order, rearranged by dragging headers (decided 2026-11-27). Saved with the account
+ * (preference `items.column_order`, per tab), so it follows the person to every device;
+ * columns added later join at the end.
  */
-const ORDER_KEY = (view: string) => `railtally.items.columns.${view}`;
-
-function readOrder(view: string): string[] | null {
-  try {
-    const raw = localStorage.getItem(ORDER_KEY(view));
-    const parsed: unknown = raw ? JSON.parse(raw) : null;
-    return Array.isArray(parsed) && parsed.every((k) => typeof k === 'string') ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeOrder(view: string, keys: string[] | null): void {
-  try {
-    if (keys) localStorage.setItem(ORDER_KEY(view), JSON.stringify(keys));
-    else localStorage.removeItem(ORDER_KEY(view));
-  } catch {
-    // Private windows can refuse storage: the order then lasts until the page closes.
-  }
-}
-
 function applyOrder(columns: Column[], keys: string[] | null): Column[] {
   if (!keys) return columns;
   const byKey = new Map(columns.map((c) => [c.key, c]));
@@ -161,8 +149,16 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
   const [receiving, setReceiving] = useState(false);
   const viewKey = view?.value ?? 'owned';
   const defaultColumns = columnsFor(viewKey, category);
-  const [savedOrder, setSavedOrder] = useState<string[] | null>(() => readOrder(viewKey));
-  useEffect(() => setSavedOrder(readOrder(viewKey)), [viewKey]);
+  const preferences = usePreferences();
+  const savePreferences = useSavePreferences();
+  const allOrders = preferences.data?.['items.column_order'] ?? {};
+  const savedOrder = allOrders[viewKey] ?? null;
+  const saveOrder = (keys: string[] | null) => {
+    const next = { ...allOrders };
+    if (keys) next[viewKey] = keys;
+    else delete next[viewKey];
+    savePreferences({ 'items.column_order': next });
+  };
   const columns = applyOrder(defaultColumns, savedOrder);
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [overKey, setOverKey] = useState<string | null>(null);
@@ -172,8 +168,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
     const next = keys.filter((k) => k !== from);
     next.splice(next.indexOf(to) + (keys.indexOf(from) < keys.indexOf(to) ? 1 : 0), 0, from);
     const isDefault = next.join() === defaultColumns.map((c) => c.key).join();
-    writeOrder(viewKey, isDefault ? null : next);
-    setSavedOrder(isDefault ? null : next);
+    saveOrder(isDefault ? null : next);
   };
   const role = useCollections(true).data?.find((c) => c.id === collectionId)?.role;
   const canReceive = viewKey === 'preordered' && role !== 'viewer';
@@ -564,16 +559,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
             : 'Loading…'}
           {rows.length >= 1000 && ' (showing the first 1000; narrow the search to see more)'}
           {savedOrder && (
-            <Button
-              variant="subtle"
-              color="gray"
-              size="compact-xs"
-              ml="xs"
-              onClick={() => {
-                writeOrder(viewKey, null);
-                setSavedOrder(null);
-              }}
-            >
+            <Button variant="subtle" color="gray" size="compact-xs" ml="xs" onClick={() => saveOrder(null)}>
               Reset column order
             </Button>
           )}

@@ -159,6 +159,25 @@ export const apiTokens = sqliteTable(
 );
 
 /** Key/value settings. collection_id null = install-wide. Known keys are declared in core. */
+/**
+ * A person's own preferences (decided 2026-11-27), e.g. the items list's column order. They
+ * follow the account to every device and collection. Known keys and their shapes are declared
+ * in core `preferences.ts`; nothing else invents keys.
+ */
+export const userPreferences = sqliteTable(
+  'user_preferences',
+  {
+    id: id(),
+    userId: text()
+      .notNull()
+      .references(() => users.id),
+    key: text().notNull(),
+    value: json<unknown>().notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [...autoChecks('user_preferences', t), uniqueIndex('user_preferences_user_key_uq').on(t.userId, t.key)],
+);
+
 export const settings = sqliteTable(
   'settings',
   {
