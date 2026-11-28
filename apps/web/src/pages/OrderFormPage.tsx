@@ -464,7 +464,7 @@ export function OrderFormPage() {
             </Button>
             <Button
               size="xs"
-              variant="subtle"
+              variant="light"
               leftSection={<IconPlus size={14} />}
               onClick={() => setLines((ls) => [...ls, blank('parts')])}
             >
@@ -473,7 +473,7 @@ export function OrderFormPage() {
             {spendOn && (
               <Button
                 size="xs"
-                variant="subtle"
+                variant="light"
                 leftSection={<IconPlus size={14} />}
                 onClick={() => setLines((ls) => [...ls, blank('expense')])}
               >
