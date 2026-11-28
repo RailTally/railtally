@@ -6,7 +6,7 @@
 //   2. Trusted header (only from a configured proxy IP; the header is ignored otherwise)
 //   3. Session cookie (local password or OIDC login)
 
-import { getPreferences, updatePreferences, updateSettings, writeAudit } from '@railtally/core';
+import { createCollection, getPreferences, updatePreferences, updateSettings, writeAudit } from '@railtally/core';
 import type { Db } from '@railtally/db';
 import { REGION_KEYS, type RegionKey, type TokenScope } from '@railtally/shared';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
@@ -392,6 +392,17 @@ export function createAuth(deps: AuthDeps) {
     const token = c.get('apiToken');
     const mine = membershipsFor(db, user.id).filter((m) => !token || m.collectionId === token.collectionId);
     return c.json({ collections: mine.map((m) => ({ id: m.collectionId, name: m.name, role: m.role })) });
+  });
+
+  // Anyone signed in can create collections (decided 2026-11-28), from a browser login.
+  // Starter lists come from the seed (as for the first collection) unless lists are copied.
+  routes.post('/api/collections', requireInteractive, async (c) => {
+    const db = deps.getDb();
+    const user = c.get('user');
+    if (!db || !user) return c.json({ error: 'starting' }, 503);
+    const created = createCollection(db, user.id, await c.req.json().catch(() => null));
+    if (!created.copiedLists) deps.onCollectionCreated?.(db, created.id);
+    return c.json({ collection: { id: created.id, name: created.name, role: 'owner' } }, 201);
   });
 
   // --- API tokens (managed from a real login only) --------------------------

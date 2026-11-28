@@ -312,3 +312,27 @@ describe('personal preferences', () => {
     expect((await app.request('/api/me/preferences', bearer(data.token))).status).toBe(403);
   });
 });
+
+describe('creating collections', () => {
+  it('lets anyone signed in create one (browser only), with them as owner', async () => {
+    const { app, cookie, collectionId } = await withAdmin();
+    const created = await app.request('/api/collections', {
+      method: 'POST',
+      headers: { cookie, origin: BROWSER_ORIGIN, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'My HO', kind: 'personal', baseCurrency: 'USD', copyListsFrom: collectionId }),
+    });
+    expect(created.status).toBe(201);
+    const { collection } = await body(created);
+    expect(collection).toMatchObject({ name: 'My HO', role: 'owner' });
+    const list = await body(app.request('/api/collections', { headers: { cookie } }));
+    expect(list.collections.map((c: { name: string }) => c.name).sort()).toEqual(['My HO', 'My N Scale']);
+
+    const { data } = await makeToken(app, cookie, { scope: 'write', collectionId });
+    const viaToken = await app.request('/api/collections', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${data.token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Nope', baseCurrency: 'USD' }),
+    });
+    expect(viaToken.status).toBe(403);
+  });
+});

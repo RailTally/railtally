@@ -53,6 +53,21 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Since:** 0.1.0 (setup window 0.1.1; public OIDC clients and per-visitor limits 0.4.2)
 - **Screenshots:** setup page; login page with the single sign-on button.
 
+### More than one collection
+
+- **What:** Separate collections, e.g. one per scale, or your own collection next to a club's.
+  Each has its own items, lists, settings and people.
+- **Where:** Account menu → **New collection…**; the collection switcher in the header (shown once
+  you belong to more than one).
+- **How:** Name it, choose Personal or Club, its currency and units, and its lists: the
+  **starter lists** (the built-in makers, road names, scales…) or a **copy** of one of your
+  collections' lists, with your own edits and additions. You become its owner.
+- **Rules and limits:** Anyone signed in can create collections. Copied lists keep entries you
+  deleted or merged as deleted/merged, so starter-list updates don't bring them back. Move items
+  between collections with Move or give away.
+- **Since:** after 0.4.2
+- **Screenshots:** the New collection form; the header switcher.
+
 ### Layout and navigation
 
 - **What:** Header with logo (goes Home), New item, collection switcher and account menu.

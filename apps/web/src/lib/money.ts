@@ -49,3 +49,16 @@ export function formatMoney(minor: number | null | undefined, currency: string):
   const digits = minorDigits(currency);
   return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(minor / 10 ** digits);
 }
+
+/** Every currency the browser knows, `base` first, as "USD · US Dollar". */
+export function currencyOptions(base: string) {
+  let all: string[] = [];
+  try {
+    all = Intl.supportedValuesOf('currency');
+  } catch {
+    all = ['USD', 'CAD', 'EUR', 'GBP', 'JPY', 'AUD', 'CHF'];
+  }
+  const names = new Intl.DisplayNames(undefined, { type: 'currency' });
+  const label = (c: string) => `${c} · ${names.of(c) ?? c}`;
+  return [base, ...all.filter((c) => c !== base)].map((c) => ({ value: c, label: label(c) }));
+}

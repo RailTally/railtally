@@ -33,6 +33,7 @@ import {
   IconDeviceMobile,
   IconDots,
   IconFileImport,
+  IconFolderPlus,
   IconHome,
   IconHomeStats,
   IconLayoutGrid,
@@ -60,6 +61,7 @@ import { NotFoundPage } from '../pages/NotFoundPage.tsx';
 import { AppStatus, InstallHelp } from './AppStatus.tsx';
 import { IconBoxcar } from './icons.ts';
 import { LogoMark } from './Logo.tsx';
+import { NewCollectionModal } from './NewCollectionModal.tsx';
 import classes from './Shell.module.css';
 import { useOfflineRefresh } from './ShowPrepCard.tsx';
 import { useOutbox } from './ShowPurchases.tsx';
@@ -92,6 +94,7 @@ export function Shell({ user }: { user: User }) {
   useOutbox(collectionId);
   const [installHelp, setInstallHelp] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [newCollection, setNewCollection] = useState(false);
   // The tab bar is phone-only (48em, same as Shell.module.css); wider screens give its space back.
   const wide = useMediaQuery('(min-width: 48em)', true);
   const navigate = useNavigate();
@@ -181,6 +184,9 @@ export function Shell({ user }: { user: User }) {
                 <Menu.Label>Appearance (this device)</Menu.Label>
                 <AppearanceSwitch />
                 <Menu.Divider />
+                <Menu.Item leftSection={<IconFolderPlus size={14} />} onClick={() => setNewCollection(true)}>
+                  New collection…
+                </Menu.Item>
                 {!isInstalled() && (
                   <Menu.Item
                     leftSection={<IconDeviceMobile size={14} />}
@@ -242,6 +248,13 @@ export function Shell({ user }: { user: User }) {
         <Outlet />
       </AppShell.Main>
       <InstallHelp opened={installHelp} onClose={() => setInstallHelp(false)} />
+      <NewCollectionModal
+        opened={newCollection}
+        onClose={() => setNewCollection(false)}
+        currentId={collectionId}
+        defaultCurrency={settings.data?.collection.baseCurrency ?? 'USD'}
+        defaultUnits={(settings.data?.collection.units as 'imperial' | 'metric' | undefined) ?? 'imperial'}
+      />
 
       <AppShell.Footer>
         <nav className={classes.tabs}>

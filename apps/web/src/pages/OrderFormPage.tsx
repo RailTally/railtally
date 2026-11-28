@@ -33,7 +33,7 @@ import { QuickItemModal } from '../components/QuickItemModal.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { todayLocal } from '../lib/dates.ts';
-import { formatMoney } from '../lib/money.ts';
+import { currencyOptions, formatMoney } from '../lib/money.ts';
 import { ORDER_STATUS_LABELS, type OrderStatus, type OrderView, useOrder } from '../lib/orders.ts';
 import { useItemSummaries, useSettings } from '../lib/queries.ts';
 import { SetForm } from './NewSetPage.tsx';
@@ -67,18 +67,6 @@ const blank = (kind: LineState['kind']): LineState => ({
 });
 
 const STATUSES: OrderStatus[] = ['complete', 'open', 'partially_received', 'cancelled'];
-
-function currencyOptions(base: string) {
-  let all: string[] = [];
-  try {
-    all = Intl.supportedValuesOf('currency');
-  } catch {
-    all = ['USD', 'CAD', 'EUR', 'GBP', 'JPY', 'AUD', 'CHF'];
-  }
-  const names = new Intl.DisplayNames(undefined, { type: 'currency' });
-  const label = (c: string) => `${c} · ${names.of(c) ?? c}`;
-  return [base, ...all.filter((c) => c !== base)].map((c) => ({ value: c, label: label(c) }));
-}
 
 export function OrderFormPage() {
   const { collectionId = '', orderId } = useParams();
