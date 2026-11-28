@@ -43,9 +43,11 @@ export function createOidcProvider(
         new URL(cfg.issuer),
         cfg.clientId,
         undefined,
-        cfg.tokenAuth === 'client_secret_post'
-          ? oidc.ClientSecretPost(cfg.clientSecret)
-          : oidc.ClientSecretBasic(cfg.clientSecret),
+        cfg.tokenAuth === 'none'
+          ? oidc.None() // public client: PKCE (always sent) is the proof
+          : cfg.tokenAuth === 'client_secret_post'
+            ? oidc.ClientSecretPost(cfg.clientSecret)
+            : oidc.ClientSecretBasic(cfg.clientSecret),
         options.allowInsecureForTests ? { execute: [oidc.allowInsecureRequests] } : undefined,
       )
       .catch((err: unknown) => {

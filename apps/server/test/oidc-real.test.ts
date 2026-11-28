@@ -14,6 +14,8 @@ import type { OidcConfig } from '../src/config.ts';
 
 const CLIENT_ID = 'railtally';
 const CLIENT_SECRET = 'not-a-real-secret';
+/** A public client (PKCE only, no secret), like Pocket ID's default. */
+const PUBLIC_CLIENT_ID = 'railtally-public';
 const REDIRECT = 'https://railtally.example.com/auth/oidc/callback';
 
 let server: Server;
@@ -38,7 +40,7 @@ beforeAll(async () => {
       subject_types_supported: ['public'],
       id_token_signing_alg_values_supported: ['RS256'],
       code_challenge_methods_supported: ['S256'],
-      token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post'],
+      token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post', 'none'],
     }),
   );
   idp.get('/jwks', (c) => c.json({ keys: [jwk] }));
@@ -50,9 +52,12 @@ beforeAll(async () => {
     // RFC 6749 §2.3.1: id and secret are form-urlencoded before Basic encoding ("-" arrives as %2D).
     const decoded = Buffer.from((auth ?? '').replace(/^Basic /, ''), 'base64').toString();
     const [id = '', secret = ''] = decoded.split(':').map((part) => decodeURIComponent(part.replaceAll('+', ' ')));
-    if (!auth?.startsWith('Basic ') || id !== CLIENT_ID || secret !== CLIENT_SECRET) {
+    // A public client sends only client_id in the form; PKCE below is its proof.
+    const publicClient = !auth && form.client_id === PUBLIC_CLIENT_ID;
+    if (!publicClient && (!auth?.startsWith('Basic ') || id !== CLIENT_ID || secret !== CLIENT_SECRET)) {
       return c.json({ error: 'invalid_client' }, 401);
     }
+    const audience = publicClient ? PUBLIC_CLIENT_ID : CLIENT_ID;
 
     const grant = codes.get(String(form.code));
     codes.delete(String(form.code));
@@ -63,7 +68,7 @@ beforeAll(async () => {
     const idToken = await new SignJWT({ nonce: grant.nonce, preferred_username: grant.subject })
       .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
       .setIssuer(issuer)
-      .setAudience(CLIENT_ID)
+      .setAudience(audience)
       .setSubject(grant.subject)
       .setIssuedAt()
       .setExpirationTime('5m')
@@ -122,6 +127,19 @@ describe('createOidcProvider against a real-shaped provider', () => {
     // email and name came from userinfo, since the ID token lacked them
     expect(claims).toEqual({ issuer, subject: 'ada', email: 'ada@example.com', name: 'ada' });
     expect(tokenRequests.at(-1)?.verifier).toBe(flow.codeVerifier);
+  });
+
+  it('signs in as a public client with PKCE and no secret', async () => {
+    const provider = createOidcProvider(
+      { ...config(), clientId: PUBLIC_CLIENT_ID, clientSecret: '', tokenAuth: 'none' },
+      REDIRECT,
+      { allowInsecureForTests: true },
+    );
+    const { redirectTo, flow } = await provider.begin('/');
+    expect(new URL(redirectTo).searchParams.get('code_challenge_method')).toBe('S256');
+    const claims = await provider.complete(approve(redirectTo, 'grace'), flow);
+    expect(claims.subject).toBe('grace');
+    expect(tokenRequests.at(-1)?.auth).toBeUndefined();
   });
 
   it('rejects a callback whose state was tampered with', async () => {

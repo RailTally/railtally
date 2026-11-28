@@ -172,12 +172,7 @@ describe('login configuration', () => {
     } catch (err) {
       expect(err).toBeInstanceOf(ConfigError);
       const msg = (err as Error).message;
-      for (const v of [
-        'RAILTALLY_OIDC_ISSUER',
-        'RAILTALLY_OIDC_CLIENT_ID',
-        'RAILTALLY_OIDC_CLIENT_SECRET',
-        'RAILTALLY_PUBLIC_URL',
-      ]) {
+      for (const v of ['RAILTALLY_OIDC_ISSUER', 'RAILTALLY_OIDC_CLIENT_ID', 'RAILTALLY_PUBLIC_URL']) {
         expect(msg).toContain(v);
       }
     }
@@ -193,6 +188,20 @@ describe('login configuration', () => {
     });
     expect(auth.publicUrl).toBe('https://railtally.example.com');
     expect(auth.oidc).toMatchObject({ issuer: 'https://auth.example.com', tokenAuth: 'client_secret_basic' });
+  });
+
+  it('allows a public client without a secret, but not a secret method without one', () => {
+    const base = {
+      RAILTALLY_AUTH_MODES: 'oidc',
+      RAILTALLY_PUBLIC_URL: 'https://railtally.example.com',
+      RAILTALLY_OIDC_ISSUER: 'https://id.example.com',
+      RAILTALLY_OIDC_CLIENT_ID: 'railtally',
+    };
+    expect(loadConfig(base).auth.oidc).toMatchObject({ tokenAuth: 'none', clientSecret: '' });
+    expect(loadConfig({ ...base, RAILTALLY_OIDC_TOKEN_AUTH: 'none' }).auth.oidc?.tokenAuth).toBe('none');
+    expect(() => loadConfig({ ...base, RAILTALLY_OIDC_TOKEN_AUTH: 'client_secret_post' })).toThrow(
+      /RAILTALLY_OIDC_CLIENT_SECRET \(or _FILE\) is required with RAILTALLY_OIDC_TOKEN_AUTH=client_secret_post/,
+    );
   });
 
   it('rejects unknown modes and scopes without openid', () => {

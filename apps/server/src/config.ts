@@ -55,7 +55,11 @@ const EnvSchema = z.object({
   /** Path to a file holding the client secret (Docker secrets). Used when the plain variable isn't set. */
   RAILTALLY_OIDC_CLIENT_SECRET_FILE: z.string().min(1).optional(),
   RAILTALLY_OIDC_SCOPES: z.string().default('openid profile email'),
-  RAILTALLY_OIDC_TOKEN_AUTH: z.enum(['client_secret_basic', 'client_secret_post']).default('client_secret_basic'),
+  /**
+   * How RailTally proves itself to the provider. `none` = a public client (PKCE only, no
+   * secret, e.g. Pocket ID). Default: client_secret_basic with a secret, none without.
+   */
+  RAILTALLY_OIDC_TOKEN_AUTH: z.enum(['client_secret_basic', 'client_secret_post', 'none']).optional(),
   /** Button label on the login page. */
   RAILTALLY_OIDC_NAME: z.string().min(1).default('Single sign-on'),
   /** Built web app folder. Defaults to apps/web/dist next to the server code. */
@@ -76,7 +80,7 @@ export interface OidcConfig {
   clientId: string;
   clientSecret: string;
   scopes: string;
-  tokenAuth: 'client_secret_basic' | 'client_secret_post';
+  tokenAuth: 'client_secret_basic' | 'client_secret_post' | 'none';
   displayName: string;
 }
 
@@ -185,7 +189,14 @@ function loadAuthConfig(e: z.infer<typeof EnvSchema>): AuthConfig {
     }
     if (!e.RAILTALLY_OIDC_ISSUER) problems.push('RAILTALLY_OIDC_ISSUER is required with oidc login');
     if (!e.RAILTALLY_OIDC_CLIENT_ID) problems.push('RAILTALLY_OIDC_CLIENT_ID is required with oidc login');
-    if (!secret) problems.push('RAILTALLY_OIDC_CLIENT_SECRET (or _FILE) is required with oidc login');
+    // A public client (PKCE only) needs no secret (parking lot, 2026-11-27).
+    const tokenAuth = e.RAILTALLY_OIDC_TOKEN_AUTH ?? (secret ? 'client_secret_basic' : 'none');
+    if (!secret && tokenAuth !== 'none') {
+      problems.push(
+        `RAILTALLY_OIDC_CLIENT_SECRET (or _FILE) is required with RAILTALLY_OIDC_TOKEN_AUTH=${tokenAuth}; ` +
+          'use RAILTALLY_OIDC_TOKEN_AUTH=none for a public client without a secret',
+      );
+    }
     if (!e.RAILTALLY_PUBLIC_URL) {
       problems.push('RAILTALLY_PUBLIC_URL is required with oidc login (it builds the redirect address)');
     }
@@ -197,7 +208,7 @@ function loadAuthConfig(e: z.infer<typeof EnvSchema>): AuthConfig {
       clientId: e.RAILTALLY_OIDC_CLIENT_ID ?? '',
       clientSecret: secret ?? '',
       scopes: e.RAILTALLY_OIDC_SCOPES,
-      tokenAuth: e.RAILTALLY_OIDC_TOKEN_AUTH,
+      tokenAuth,
       displayName: e.RAILTALLY_OIDC_NAME,
     };
   }
