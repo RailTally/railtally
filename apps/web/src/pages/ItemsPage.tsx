@@ -63,7 +63,11 @@ interface Column {
 
 const pad = (n: number | null | undefined, missing: number) => String(n ?? missing).padStart(12, '0');
 
-const NAME: Column = { key: 'displayName', label: 'Name', value: (i) => i.displayName ?? '' };
+// First column (decided 2026-11-27): rolling stock shows its car type and sub-type instead of the
+// model text ("50' Box Car" told cars apart poorly); items without one keep the model/name.
+const NAME: Column = { key: 'displayName', label: 'Name', value: (i) => i.carType ?? i.displayName ?? '' };
+const nameLabel = (category: Category | undefined) =>
+  category === 'rolling_stock' ? 'Car type' : category ? 'Name' : 'Type / model';
 const MAKER: Column = { key: 'manufacturerName', label: 'Maker', value: (i) => i.manufacturerName ?? '' };
 const CATALOG: Column = { key: 'catalogNumber', label: 'Catalog #', value: (i) => i.catalogNumber ?? '' };
 const ROAD: Column = { key: 'road', label: 'Road and number', value: (i) => roadLabel(i) };
@@ -87,7 +91,12 @@ const MAX_PRICE: Column = {
 };
 const PRIORITY: Column = { key: 'priority', label: 'Priority', value: (i) => pad(i.wishlistPriority, 9) };
 
-function columnsFor(view: string): Column[] {
+function columnsFor(view: string, category?: Category): Column[] {
+  const NAME_COL = { ...NAME, label: nameLabel(category) };
+  return baseColumns(view).map((c) => (c.key === NAME.key ? NAME_COL : c));
+}
+
+function baseColumns(view: string): Column[] {
   if (view === 'preordered') return [NAME, MAKER, CATALOG, ROAD, EXPECTED, SLIPS, RETAILER, DUE];
   if (view === 'wishlist') return [NAME, MAKER, CATALOG, ROAD, SCALE, MAX_PRICE, PRIORITY];
   return [NAME, MAKER, CATALOG, ROAD, SCALE, LOCATION, STATUS];
@@ -118,7 +127,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [receiving, setReceiving] = useState(false);
   const viewKey = view?.value ?? 'owned';
-  const columns = columnsFor(viewKey);
+  const columns = columnsFor(viewKey, category);
   const role = useCollections(true).data?.find((c) => c.id === collectionId)?.role;
   const canReceive = viewKey === 'preordered' && role !== 'viewer';
   const canSell = viewKey === 'owned' && role !== 'viewer';
@@ -413,7 +422,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
                       fw={500}
                       size="sm"
                     >
-                      {i.displayName ?? (
+                      {i.carType ?? i.displayName ?? (
                         <Text span c="dimmed">
                           Unnamed {CATEGORY_LABELS[i.category].toLowerCase()}
                         </Text>

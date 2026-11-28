@@ -23,6 +23,7 @@ import {
   UnstyledButton,
   useMantineColorScheme,
 } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
 import { CATEGORIES } from '@railtally/shared';
 import {
   IconBolt,
@@ -91,6 +92,8 @@ export function Shell({ user }: { user: User }) {
   useOutbox(collectionId);
   const [installHelp, setInstallHelp] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  // The tab bar is phone-only (48em, same as Shell.module.css); wider screens give its space back.
+  const wide = useMediaQuery('(min-width: 48em)', true);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const collections = useCollections(true);
@@ -125,7 +128,7 @@ export function Shell({ user }: { user: User }) {
     <AppShell
       header={{ height: 56 }}
       navbar={{ width: 210, breakpoint: 'sm', collapsed: { mobile: true } }}
-      footer={{ height: 60 }}
+      footer={{ height: 60, collapsed: wide, offset: !wide }}
       padding="md"
       classNames={{ footer: classes.footer, main: classes.main }}
     >

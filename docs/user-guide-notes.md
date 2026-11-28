@@ -57,7 +57,8 @@ so it describes the app as it ships. Screenshots are taken then too.
 
 - **What:** Header with logo (goes Home), New item, collection switcher and account menu.
   Desktop sidebar: Home, All items, one entry per category, then tools (Show mode, Orders,
-  Insurance, Reports, Lists, Locations, Import, Settings). The sidebar scrolls on short screens.
+  Insurance, Reports, Lists, Locations, Import, Settings). The sidebar scrolls on short screens
+  (a phone turned sideways gets the sidebar, using the full height).
 - **Phone:** bottom tab bar Home · Items · Add · Show · More. More opens a sheet with big
   buttons for categories and tools.
 - **Account menu:** Light / Dark / System appearance (per device), Install on this device,
@@ -82,10 +83,14 @@ so it describes the app as it ships. Screenshots are taken then too.
   and then inherits its category and factory road name, number and paint. Road numbers keep
   leading zeros. Search covers names, makers, road names, reporting marks, road numbers and
   catalog numbers.
+- **List columns:** the first column shows rolling stock's car type and sub-type ("Covered
+  hopper · 2-bay covered hopper") instead of the model text, since cars are told apart by type,
+  road and number; items without a car type, and other categories, show their model or name.
+  It's headed "Car type" on Rolling stock, "Type / model" on All items, "Name" elsewhere.
 - **Rules and limits:** Once an item is owned, its current road name, number and paint change
   only through a modification (repaint, renumber...), so "as delivered" and "as it is now"
   both stay accurate. Status changes go through Change status (with a date and note).
-- **Since:** 0.2.0
+- **Since:** 0.2.0 (car type column after 0.4.2)
 - **Screenshots:** items list; item form; search results.
 
 ### The item page

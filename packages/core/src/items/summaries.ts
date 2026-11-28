@@ -3,7 +3,17 @@
 // than one per row.
 
 import type { Db } from '@railtally/db';
-import { locations, manufacturers, orderLines, orders, products, roadNames, scales } from '@railtally/db/schema';
+import {
+  itemEquipment,
+  locations,
+  manufacturers,
+  orderLines,
+  orders,
+  products,
+  referenceValues,
+  roadNames,
+  scales,
+} from '@railtally/db/schema';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { primaryPhotos } from '../files/service.ts';
 import { listOrderSummaries } from '../orders/service.ts';
@@ -23,6 +33,11 @@ export interface ItemSummary {
   displayName: string | null;
   productId: string | null;
   productName: string | null;
+  /**
+   * Rolling stock and locomotives with a car type: "Boxcar · 50' boxcar" (type · sub-type) or
+   * "Gondola". The items list shows it instead of the model text (decided 2026-11-27).
+   */
+  carType: string | null;
   manufacturerName: string | null;
   catalogNumber: string | null;
   scaleName: string | null;
@@ -151,6 +166,36 @@ export function listItemSummaries(db: Db, collectionId: string, opts: ItemListOp
       .map((o) => [o.id, o]),
   );
 
+  // Car type per item, with the main type in front of a sub-type.
+  const carTypeIds = rowIds.length
+    ? db
+        .select({ itemId: itemEquipment.itemId, carTypeId: itemEquipment.carTypeId })
+        .from(itemEquipment)
+        .where(inArray(itemEquipment.itemId, rowIds))
+        .all()
+        .filter((r): r is { itemId: string; carTypeId: string } => !!r.carTypeId)
+    : [];
+  const typeRows = new Map<string, { name: string; parentId: string | null }>();
+  const loadTypes = (ids: string[]) => {
+    const want = [...new Set(ids)].filter((id) => !typeRows.has(id));
+    if (want.length === 0) return;
+    for (const r of db
+      .select({ id: referenceValues.id, name: referenceValues.name, parentId: referenceValues.parentId })
+      .from(referenceValues)
+      .where(inArray(referenceValues.id, want))
+      .all())
+      typeRows.set(r.id, { name: r.name, parentId: r.parentId });
+  };
+  loadTypes(carTypeIds.map((r) => r.carTypeId));
+  loadTypes([...typeRows.values()].map((t) => t.parentId).filter((x): x is string => !!x));
+  const carTypeOf = new Map(
+    carTypeIds.map((r) => {
+      const t = typeRows.get(r.carTypeId);
+      const parent = t?.parentId ? typeRows.get(t.parentId) : undefined;
+      return [r.itemId, t ? (parent ? `${parent.name} · ${t.name}` : t.name) : null] as const;
+    }),
+  );
+
   const photos = primaryPhotos(
     db,
     collectionId,
@@ -175,6 +220,7 @@ export function listItemSummaries(db: Db, collectionId: string, opts: ItemListOp
       displayName: r.name ?? p?.name ?? null,
       productId: r.productId,
       productName: p?.name ?? null,
+      carType: carTypeOf.get(r.id) ?? null,
       manufacturerName: p?.manufacturerId ? (makers.get(p.manufacturerId)?.name ?? null) : null,
       catalogNumber: p?.catalogNumber ?? null,
       scaleName: p?.scaleId ? (scaleRows.get(p.scaleId)?.name ?? null) : null,
