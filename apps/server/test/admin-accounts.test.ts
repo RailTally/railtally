@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { resetPasswordCommand } from '../src/reset-password.ts';
 import { body, cookieHeader, cookiesFrom, json, runCleanups, SETUP_TOKEN, testApp } from './helpers.ts';
 
 afterEach(runCleanups);
@@ -153,5 +154,23 @@ describe('administrators managing accounts', () => {
       collectionId: '01a21d38-215d-788d-9b7c-e1977498c6d2',
     });
     expect(res.status).toBe(403);
+  });
+});
+
+describe('reset-password on the server command line', () => {
+  it('lists password accounts and gives one a temporary password', async () => {
+    const t = await withAdmin();
+    const listing = await resetPasswordCommand(t.db, undefined);
+    expect(listing).toContain('ada  (ada, administrator)');
+    await expect(resetPasswordCommand(t.db, 'nobody')).rejects.toThrow(/No account signs in as "nobody"/);
+
+    const out = await resetPasswordCommand(t.db, 'ADA');
+    const temp = /: (\S{4}-\S{4}-\S{4})\n/.exec(out)?.[1] as string;
+    expect(temp).toBeTruthy();
+    // The old session is gone and the old password no longer works.
+    expect((await t.call('GET', '/api/me')).status).toBe(401);
+    expect((await t.login('ada', 'a long enough password')).status).toBe(401);
+    const back = await t.login('ada', temp);
+    expect(back.user).toMatchObject({ isInstanceAdmin: true, mustChangePassword: true });
   });
 });

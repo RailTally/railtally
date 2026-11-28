@@ -1,7 +1,19 @@
 // Sign-in screen: local username/password and/or the configured OIDC provider.
 // (Trusted-header logins never see this page: the proxy has already identified them.)
 
-import { Alert, Button, Center, Divider, Paper, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core';
+import {
+  Alert,
+  Anchor,
+  Button,
+  Center,
+  Divider,
+  Paper,
+  PasswordInput,
+  Stack,
+  Text,
+  TextInput,
+  Title,
+} from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { LogoMark } from '../components/Logo.tsx';
@@ -14,6 +26,7 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [forgot, setForgot] = useState(false);
   const local = status?.modes.includes('local') ?? false;
 
   const submit = async (e: FormEvent) => {
@@ -72,6 +85,19 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
                 <Button type="submit" loading={busy} fullWidth>
                   Sign in
                 </Button>
+                {/* Forgot password (decided 2026-11-28): RailTally never sends email, so there is
+                    no reset link; an administrator sets a temporary password, and the server's
+                    reset-password command covers a locked-out administrator. */}
+                <Anchor component="button" type="button" size="sm" onClick={() => setForgot((v) => !v)}>
+                  Forgot your password?
+                </Anchor>
+                {forgot && (
+                  <Text size="sm" c="dimmed">
+                    Ask an administrator of this RailTally to set a temporary password for you (Settings → Admin →
+                    Accounts). You'll pick a new one when you sign in with it. If you're the administrator, see "Forgot
+                    your password" in the RailTally setup guide: the server can make one for you.
+                  </Text>
+                )}
               </Stack>
             </form>
           )}

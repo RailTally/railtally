@@ -65,7 +65,24 @@ curl -X POST http://localhost:8080/api/setup -H 'content-type: application/json'
 - `method: "trusted_header"`: send the request through the proxy; your header identity becomes the admin.
 - `method: "oidc"`: log in at `/auth/oidc/login` first; the provider sends you back to `/setup`, and the pending identity (shown by `GET /api/auth/status`) is used. Same browser, within 10 minutes.
 
-After setup, identities without an account get **403 `not_invited`** (invites come later). Accounts are never linked by email address.
+After setup, identities without an account get **403 `not_invited`** until they join through an invite link. Accounts are never linked by email address.
+
+### Accounts and forgotten passwords
+
+Administrators manage accounts in **Settings → Admin → Accounts**: create password accounts without an invite link, set a temporary password for someone who forgot theirs, and make other accounts administrators (there is always at least one). RailTally never sends email, so there is no "reset by email" link; the sign-in page's **Forgot your password?** says to ask an administrator.
+
+**If you're the administrator and forgot your password**, run this on the server:
+
+```sh
+# Docker (use your container's name)
+docker exec -it railtally node apps/server/src/main.ts reset-password            # lists password accounts
+docker exec -it railtally node apps/server/src/main.ts reset-password <username> # prints a temporary password
+
+# Without Docker, from the RailTally folder (same RAILTALLY_DATA_DIR as the server)
+node apps/server/src/main.ts reset-password <username>
+```
+
+Sign in with the temporary password and RailTally asks for a new one. It also signs that account out everywhere. It works while the server is running. Being able to run commands on the server is the proof that you run it, so keep shell access to the server to people you trust. It isn't available over the API or MCP.
 
 ### Endpoints
 

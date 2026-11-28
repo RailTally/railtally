@@ -1,10 +1,14 @@
 // Entry point: `node apps/server/src/main.ts` (or `npm start -w @railtally/server`).
 // With `--stdio` it runs the read-only MCP server on stdin/stdout instead (mcp/stdio.ts).
+// `reset-password [username]` gives a password account a temporary password (reset-password.ts).
 import { ConfigError, loadConfig } from './config.ts';
 import { runStdio } from './mcp/stdio.ts';
+import { runResetPassword } from './reset-password.ts';
 import { startServer, VERSION } from './server.ts';
 
-if (process.argv.includes('--stdio')) {
+if (process.argv[2] === 'reset-password') {
+  await runResetPassword(process.argv.slice(3));
+} else if (process.argv.includes('--stdio')) {
   await runStdio(process.argv.slice(2), VERSION);
 } else {
   await startHttp();

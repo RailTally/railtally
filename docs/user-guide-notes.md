@@ -104,8 +104,12 @@ so it describes the app as it ships. Screenshots are taken then too.
   Setting a temporary password signs the person out everywhere; changing your own password
   signs you out on your other devices. You can't set a temporary password on your own account.
   Passwords: at least 10 characters. Browser login only, never API tokens or Claude.
+- **Forgot password:** the sign-in page's **Forgot your password?** says to ask an administrator
+  (RailTally never sends email). A locked-out administrator runs `reset-password <username>` on
+  the server (`apps/server/README.md` → Accounts and forgotten passwords): it prints a temporary
+  password and signs that account out everywhere.
 - **Since:** after 0.4.3
-- **Screenshots:** Settings → Admin → Accounts with two accounts; the Create an account box with
+- **Screenshots:** the sign-in page with Forgot your password? open; Settings → Admin → Accounts with two accounts; the Create an account box with
   the "Created…" notice; the Pick your own password screen; Settings → Account.
 
 ### Item owners (club collections)
