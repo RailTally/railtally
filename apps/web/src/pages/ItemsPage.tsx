@@ -97,9 +97,42 @@ function columnsFor(view: string, category?: Category): Column[] {
 }
 
 function baseColumns(view: string): Column[] {
-  if (view === 'preordered') return [NAME, MAKER, CATALOG, ROAD, EXPECTED, SLIPS, RETAILER, DUE];
-  if (view === 'wishlist') return [NAME, MAKER, CATALOG, ROAD, SCALE, MAX_PRICE, PRIORITY];
-  return [NAME, MAKER, CATALOG, ROAD, SCALE, LOCATION, STATUS];
+  // Road and number second: it's what tells two cars apart (decided 2026-11-27).
+  if (view === 'preordered') return [NAME, ROAD, MAKER, CATALOG, EXPECTED, SLIPS, RETAILER, DUE];
+  if (view === 'wishlist') return [NAME, ROAD, MAKER, CATALOG, SCALE, MAX_PRICE, PRIORITY];
+  return [NAME, ROAD, MAKER, CATALOG, SCALE, LOCATION, STATUS];
+}
+
+/**
+ * Column order, rearranged by dragging headers (decided 2026-11-27). Kept per tab on this
+ * device (localStorage, a per-viewer convenience); columns added later join at the end.
+ */
+const ORDER_KEY = (view: string) => `railtally.items.columns.${view}`;
+
+function readOrder(view: string): string[] | null {
+  try {
+    const raw = localStorage.getItem(ORDER_KEY(view));
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    return Array.isArray(parsed) && parsed.every((k) => typeof k === 'string') ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeOrder(view: string, keys: string[] | null): void {
+  try {
+    if (keys) localStorage.setItem(ORDER_KEY(view), JSON.stringify(keys));
+    else localStorage.removeItem(ORDER_KEY(view));
+  } catch {
+    // Private windows can refuse storage: the order then lasts until the page closes.
+  }
+}
+
+function applyOrder(columns: Column[], keys: string[] | null): Column[] {
+  if (!keys) return columns;
+  const byKey = new Map(columns.map((c) => [c.key, c]));
+  const ordered = keys.map((k) => byKey.get(k)).filter((c): c is Column => !!c);
+  return [...ordered, ...columns.filter((c) => !keys.includes(c.key))];
 }
 
 export function roadLabel(
@@ -127,7 +160,21 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [receiving, setReceiving] = useState(false);
   const viewKey = view?.value ?? 'owned';
-  const columns = columnsFor(viewKey, category);
+  const defaultColumns = columnsFor(viewKey, category);
+  const [savedOrder, setSavedOrder] = useState<string[] | null>(() => readOrder(viewKey));
+  useEffect(() => setSavedOrder(readOrder(viewKey)), [viewKey]);
+  const columns = applyOrder(defaultColumns, savedOrder);
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const [overKey, setOverKey] = useState<string | null>(null);
+  const moveColumn = (from: string, to: string) => {
+    if (from === to) return;
+    const keys = columns.map((c) => c.key);
+    const next = keys.filter((k) => k !== from);
+    next.splice(next.indexOf(to) + (keys.indexOf(from) < keys.indexOf(to) ? 1 : 0), 0, from);
+    const isDefault = next.join() === defaultColumns.map((c) => c.key).join();
+    writeOrder(viewKey, isDefault ? null : next);
+    setSavedOrder(isDefault ? null : next);
+  };
   const role = useCollections(true).data?.find((c) => c.id === collectionId)?.role;
   const canReceive = viewKey === 'preordered' && role !== 'viewer';
   const canSell = viewKey === 'owned' && role !== 'viewer';
@@ -359,7 +406,41 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
                 )}
                 <Table.Th w={48} aria-label="Photo" />
                 {columns.map((c) => (
-                  <Table.Th key={c.key} ta={c.align}>
+                  <Table.Th
+                    key={c.key}
+                    ta={c.align}
+                    draggable
+                    title="Drag to move this column"
+                    onDragStart={(e) => {
+                      setDragKey(c.key);
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', c.key);
+                    }}
+                    onDragOver={(e) => {
+                      if (!dragKey) return;
+                      e.preventDefault();
+                      setOverKey(c.key);
+                    }}
+                    onDragLeave={() => setOverKey((k) => (k === c.key ? null : k))}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (dragKey) moveColumn(dragKey, c.key);
+                      setDragKey(null);
+                      setOverKey(null);
+                    }}
+                    onDragEnd={() => {
+                      setDragKey(null);
+                      setOverKey(null);
+                    }}
+                    style={{
+                      cursor: 'grab',
+                      opacity: dragKey === c.key ? 0.4 : 1,
+                      boxShadow:
+                        overKey === c.key && dragKey !== c.key
+                          ? 'inset 3px 0 0 var(--mantine-color-rtgreen-6)'
+                          : undefined,
+                    }}
+                  >
                     <UnstyledButton onClick={() => toggleSort(c.key)} aria-label={`Sort by ${c.label}`}>
                       <Group gap={4} wrap="nowrap">
                         <Text fw={600} size="sm">
@@ -413,37 +494,40 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
                       <Box w={40} h={30} bg="var(--mantine-color-default-hover)" style={{ borderRadius: 2 }} />
                     )}
                   </Table.Td>
-                  <Table.Td>
-                    <Anchor
-                      component={Link}
-                      to={`/c/${collectionId}/items/${i.id}`}
-                      onClick={(e) => e.stopPropagation()}
-                      c="inherit"
-                      fw={500}
-                      size="sm"
-                    >
-                      {i.carType ?? i.displayName ?? (
-                        <Text span c="dimmed">
-                          Unnamed {CATEGORY_LABELS[i.category].toLowerCase()}
-                        </Text>
-                      )}
-                    </Anchor>
-                    {i.role === 'pack' && (
-                      <Badge size="xs" variant="light" color="gray" ml={6}>
-                        Set
-                      </Badge>
-                    )}
-                    {i.trackingMode === 'lot' && (
-                      <Badge size="xs" variant="light" color="gray" ml={6}>
-                        Lot
-                      </Badge>
-                    )}
-                  </Table.Td>
-                  {columns.slice(1).map((c) => (
-                    <Table.Td key={c.key} ta={c.align} style={c.align ? { whiteSpace: 'nowrap' } : undefined}>
-                      {cell(c.key, i, firstOfOrder.has(i.id))}
-                    </Table.Td>
-                  ))}
+                  {columns.map((c) =>
+                    c.key === NAME.key ? (
+                      <Table.Td key={c.key}>
+                        <Anchor
+                          component={Link}
+                          to={`/c/${collectionId}/items/${i.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          c="inherit"
+                          fw={500}
+                          size="sm"
+                        >
+                          {i.carType ?? i.displayName ?? (
+                            <Text span c="dimmed">
+                              Unnamed {CATEGORY_LABELS[i.category].toLowerCase()}
+                            </Text>
+                          )}
+                        </Anchor>
+                        {i.role === 'pack' && (
+                          <Badge size="xs" variant="light" color="gray" ml={6}>
+                            Set
+                          </Badge>
+                        )}
+                        {i.trackingMode === 'lot' && (
+                          <Badge size="xs" variant="light" color="gray" ml={6}>
+                            Lot
+                          </Badge>
+                        )}
+                      </Table.Td>
+                    ) : (
+                      <Table.Td key={c.key} ta={c.align} style={c.align ? { whiteSpace: 'nowrap' } : undefined}>
+                        {cell(c.key, i, firstOfOrder.has(i.id))}
+                      </Table.Td>
+                    ),
+                  )}
                 </Table.Tr>
               ))}
             </Table.Tbody>
@@ -479,6 +563,20 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
               })()
             : 'Loading…'}
           {rows.length >= 1000 && ' (showing the first 1000; narrow the search to see more)'}
+          {savedOrder && (
+            <Button
+              variant="subtle"
+              color="gray"
+              size="compact-xs"
+              ml="xs"
+              onClick={() => {
+                writeOrder(viewKey, null);
+                setSavedOrder(null);
+              }}
+            >
+              Reset column order
+            </Button>
+          )}
         </Text>
         {rows.length > PAGE_SIZE && (
           <Pagination total={Math.ceil(rows.length / PAGE_SIZE)} value={page} onChange={setPage} size="sm" />
