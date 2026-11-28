@@ -7,6 +7,7 @@ import {
   itemEquipment,
   locations,
   manufacturers,
+  members,
   orderLines,
   orders,
   products,
@@ -47,6 +48,9 @@ export interface ItemSummary {
   letteredMark: string | null;
   roadNumber: string | null;
   locationName: string | null;
+  /** Club collections: who owns it (null = the collection). */
+  ownerMemberId: string | null;
+  ownerName: string | null;
   conditionGrade: number | null;
   forSale: boolean;
   /** Preorders: expected delivery and how often it was pushed back. */
@@ -141,6 +145,13 @@ export function listItemSummaries(db: Db, collectionId: string, opts: ItemListOp
       : [],
   );
 
+  const ownerIds = ids((r) => r.ownerMemberId);
+  const owners = names(
+    ownerIds.length
+      ? db.select({ id: members.id, name: members.name }).from(members).where(inArray(members.id, ownerIds)).all()
+      : [],
+  );
+
   const rowIds = rows.map((r) => r.id);
   const slips = slipCounts(db, collectionId, rowIds);
   // Purchase orders: which order each item is on, then those orders' balances in one pass.
@@ -230,6 +241,8 @@ export function listItemSummaries(db: Db, collectionId: string, opts: ItemListOp
       letteredMark: r.currentReportingMark,
       roadNumber: r.currentRoadNumber,
       locationName: r.locationId ? (locs.get(r.locationId)?.name ?? null) : null,
+      ownerMemberId: r.ownerMemberId,
+      ownerName: r.ownerMemberId ? (owners.get(r.ownerMemberId)?.name ?? null) : null,
       conditionGrade: r.conditionGrade,
       forSale: r.forSale,
       etaOn: r.etaOn,

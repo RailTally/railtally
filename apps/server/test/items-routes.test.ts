@@ -105,3 +105,24 @@ describe('item routes', () => {
     expect((await body(send('GET', `/items/${a.id}`))).currentRoadNumber).toBe('100');
   });
 });
+
+describe('item owner routes', () => {
+  it('adds owners, filters items by owner, and gives items back when one is removed', async () => {
+    const { send } = await ownerApp();
+    const sam = await body(send('POST', '/owners', { name: 'Sam Rivera' }));
+    const car = await body(
+      send('POST', '/items', { category: 'rolling_stock', name: 'Caboose', status: 'owned', ownerMemberId: sam.id }),
+    );
+    await send('POST', '/items', { category: 'rolling_stock', name: 'Boxcar', status: 'owned' });
+    const owned = await body(send('GET', `/items?view=summary&ownerMemberId=${sam.id}`));
+    expect(owned.items.map((i: { displayName: string; ownerName: string }) => [i.displayName, i.ownerName])).toEqual([
+      ['Caboose', 'Sam Rivera'],
+    ]);
+    expect((await body(send('GET', '/items?view=summary&ownerMemberId=collection'))).items).toHaveLength(1);
+    expect((await body(send('GET', '/owners'))).owners).toEqual([
+      expect.objectContaining({ name: 'Sam Rivera', itemCount: 1 }),
+    ]);
+    expect(await body(send('DELETE', `/owners/${sam.id}`))).toEqual({ itemsReturned: 1 });
+    expect((await body(send('GET', `/items/${car.id}`))).ownerMemberId).toBeNull();
+  });
+});

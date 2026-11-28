@@ -54,6 +54,7 @@ export interface ItemView {
   packagingTypeId: string | null;
   boxConditionGrade: number | null;
   locationId: string | null;
+  ownerMemberId: string | null;
   serialNumber: string | null;
   /** Scanned off the box, not yet confirmed (3.5). */
   boxBarcode: string | null;

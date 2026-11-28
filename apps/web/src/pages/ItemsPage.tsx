@@ -36,6 +36,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { fileUrl } from '../components/Attachments.tsx';
+import { useItemOwners } from '../components/ItemOwners.tsx';
 import { ReceiveModal } from '../components/ReceiveModal.tsx';
 import { SellModal } from '../components/SellModal.tsx';
 import { TransferModal } from '../components/TransferModal.tsx';
@@ -82,6 +83,7 @@ const CATALOG: Column = { key: 'catalogNumber', label: 'Catalog #', value: (i) =
 const ROAD: Column = { key: 'road', label: 'Road and number', value: (i) => roadLabel(i) };
 const SCALE: Column = { key: 'scaleName', label: 'Scale', value: (i) => i.scaleName ?? '' };
 const LOCATION: Column = { key: 'locationName', label: 'Location', value: (i) => i.locationName ?? '' };
+const OWNER: Column = { key: 'ownerName', label: 'Owner', value: (i) => i.ownerName ?? '' };
 const STATUS: Column = { key: 'status', label: 'Status', value: (i) => STATUS_LABELS[i.status] };
 const EXPECTED: Column = { key: 'eta', label: 'Expected', value: (i) => i.etaOn ?? '9999' };
 const SLIPS: Column = { key: 'slips', label: 'Pushed back', value: (i) => pad(i.slipCount, 0), align: 'right' };
@@ -100,9 +102,11 @@ const MAX_PRICE: Column = {
 };
 const PRIORITY: Column = { key: 'priority', label: 'Priority', value: (i) => pad(i.wishlistPriority, 9) };
 
-function columnsFor(view: string, category?: Category): Column[] {
+function columnsFor(view: string, category?: Category, withOwner = false): Column[] {
   const NAME_COL = { ...NAME, label: nameLabel(category) };
-  return baseColumns(view).map((c) => (c.key === NAME.key ? NAME_COL : c));
+  const cols = baseColumns(view).map((c) => (c.key === NAME.key ? NAME_COL : c));
+  // Club collections with item owners get an Owner column (decided 2026-11-28).
+  return withOwner ? [...cols, OWNER] : cols;
 }
 
 function baseColumns(view: string): Column[] {
@@ -149,7 +153,8 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [receiving, setReceiving] = useState(false);
   const viewKey = view?.value ?? 'owned';
-  const defaultColumns = columnsFor(viewKey, category);
+  const owners = useItemOwners(collectionId);
+  const defaultColumns = columnsFor(viewKey, category, (owners.data ?? []).length > 0);
   const preferences = usePreferences();
   const savePreferences = useSavePreferences();
   const allOrders = preferences.data?.['items.column_order'] ?? {};
@@ -203,6 +208,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
     category: category ?? params.get('category') ?? undefined,
     locationId: params.get('location') ?? undefined,
     tagId: params.get('tag') ?? undefined,
+    ownerMemberId: params.get('owner') ?? undefined,
     q: debounced,
   });
   const locations = useReferenceList(collectionId, 'location');
@@ -331,6 +337,21 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
             clearable
             w={170}
             aria-label="Category"
+          />
+        )}
+        {(owners.data ?? []).length > 0 && (
+          <Select
+            placeholder="Any owner"
+            data={[
+              { value: 'collection', label: 'The collection' },
+              ...(owners.data ?? []).map((o) => ({ value: o.id, label: o.name })),
+            ]}
+            value={params.get('owner')}
+            onChange={(v) => set('owner', v)}
+            clearable
+            searchable
+            w={170}
+            aria-label="Owner"
           />
         )}
         <Select
@@ -615,6 +636,8 @@ function cell(key: string, i: ItemSummary, firstOfOrder: boolean) {
       return i.scaleName;
     case 'locationName':
       return i.locationName;
+    case 'ownerName':
+      return i.ownerName ?? '';
     case 'status':
       return (
         <Badge variant="light" color={STATUS_COLORS[i.status]} size="sm">

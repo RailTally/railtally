@@ -39,9 +39,11 @@ import {
   changeItemStatus,
   confirmBoxBarcode,
   createItem,
+  createItemOwner,
   createPack,
   createSet,
   deleteItem,
+  deleteItemOwner,
   deleteValuation,
   dismissEtaSuggestion,
   getItem,
@@ -52,6 +54,7 @@ import {
   itemCost,
   itemHistory,
   listItemEvents,
+  listItemOwners,
   listItemSummaries,
   listItems,
   listItemsForBulk,
@@ -64,6 +67,7 @@ import {
   setCostWeights,
   setItemPrice,
   updateItem,
+  updateItemOwner,
   updateModification,
   updateValuation,
 } from '@railtally/core';
@@ -102,12 +106,24 @@ export function itemRoutes(getDb: () => Db | null) {
       productId: c.req.query('productId'),
       locationId: c.req.query('locationId'),
       tagId: c.req.query('tagId'),
+      ownerMemberId: c.req.query('ownerMemberId'),
       q: c.req.query('q'),
       limit: num(c.req.query('limit')),
       offset: num(c.req.query('offset')),
     });
     return c.json({ items });
   });
+
+  // Item owners (club members who own items, decided 2026-11-28).
+  const OWNERS = '/api/collections/:collectionId/owners';
+  routes.get(OWNERS, read, (c) => c.json({ owners: listItemOwners(c.get('db'), c.get('collection').id) }));
+  routes.post(OWNERS, write, async (c) => c.json(createItemOwner(c.get('db'), ctx(c), await body(c)), 201));
+  routes.patch(`${OWNERS}/:ownerId`, write, async (c) =>
+    c.json(updateItemOwner(c.get('db'), ctx(c), c.req.param('ownerId'), await body(c))),
+  );
+  routes.delete(`${OWNERS}/:ownerId`, write, (c) =>
+    c.json(deleteItemOwner(c.get('db'), ctx(c), c.req.param('ownerId'))),
+  );
 
   routes.get(`${BASE}/:id/sale`, read, (c) =>
     c.json({ sale: getItemSale(c.get('db'), c.get('collection').id, c.req.param('id')) }),

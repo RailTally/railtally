@@ -85,6 +85,18 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Since:** after 0.4.2
 - **Screenshots:** Settings → People (owner view); the invite page signed out; the link box.
 
+### Item owners (club collections)
+
+- **What:** Who owns each item in a club collection, for members who bring their own equipment.
+  Owners don't need to sign in. No owner means the collection owns it.
+- **Where:** Item form → **Owner** (club collections, or once the collection has owners; type a
+  new name to add it). Items list → **Owner** column and filter ("The collection" or a person).
+  Item page → Your copy → Owner. Settings → People → **Item owners** (add, rename, remove).
+- **Rules and limits:** Owner names are unique in a collection. Removing an owner gives their
+  items back to the collection. Owners stay behind when items move to another collection.
+- **Since:** after 0.4.2
+- **Screenshots:** the Owner field; the Items list filtered by owner; the Item owners section.
+
 ### Layout and navigation
 
 - **What:** Header with logo (goes Home), New item, collection switcher and account menu.

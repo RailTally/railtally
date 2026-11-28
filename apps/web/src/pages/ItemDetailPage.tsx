@@ -40,6 +40,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { Attachments } from '../components/Attachments.tsx';
 import { BoxBarcode } from '../components/BoxBarcode.tsx';
 import { Card, Fact } from '../components/Facts.tsx';
+import { useItemOwners } from '../components/ItemOwners.tsx';
 import { type FuzzyDate, FuzzyDateInput, type Money, MoneyInput } from '../components/inputs.tsx';
 import { ReceiveModal } from '../components/ReceiveModal.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
@@ -108,6 +109,7 @@ export function ItemDetailPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const settings = useSettings(collectionId);
+  const owners = useItemOwners(collectionId);
   const item = useQuery({
     queryKey: [collectionId, 'item', itemId],
     queryFn: () => api<ItemView>(inCollection(collectionId, `/items/${itemId}`)),
@@ -353,6 +355,9 @@ export function ItemDetailPage() {
             }
           />
           <Fact label="Location" value={location(i.locationId)} />
+          {i.ownerMemberId && (
+            <Fact label="Owner" value={owners.data?.find((o) => o.id === i.ownerMemberId)?.name ?? null} />
+          )}
           <Fact
             label="Acquired"
             value={[

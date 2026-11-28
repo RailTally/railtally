@@ -30,6 +30,7 @@ import { useParams, useSearchParams } from 'react-router';
 import { ApiTokens } from '../components/ApiTokens.tsx';
 import { type BackupsData, BackupsSection, type Schedule, useBackups } from '../components/BackupsSection.tsx';
 import { DangerZone } from '../components/DangerZone.tsx';
+import { ItemOwnersSection } from '../components/ItemOwners.tsx';
 import { People } from '../components/People.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { useAuthStatus, useCollections } from '../lib/auth.ts';
@@ -100,6 +101,7 @@ export function SettingsPage() {
         canEdit={role !== 'viewer'}
       />
       {tab === 'people' && <People collectionId={collectionId} />}
+      {tab === 'people' && <ItemOwnersSection collectionId={collectionId} canEdit={role !== 'viewer'} />}
       {tab === 'tokens' && <ApiTokens collectionId={collectionId} role={role} />}
       {tab === 'trash' && (
         <TrashSection collectionId={collectionId} canEdit={role !== 'viewer'} isOwner={role === 'owner'} />

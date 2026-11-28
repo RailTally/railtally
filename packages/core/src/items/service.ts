@@ -280,6 +280,8 @@ export interface ItemListOptions {
   productId?: string;
   locationId?: string;
   tagId?: string;
+  /** An item owner's id, or 'collection' for items with no owner (decided 2026-11-28). */
+  ownerMemberId?: string;
   /** Search text (words and codes); results come back best match first. */
   q?: string;
   limit?: number;
@@ -292,6 +294,11 @@ export function listItems(db: Db, collectionId: string, opts: ItemListOptions = 
   if (opts.category) where.push(eq(items.category, opts.category));
   if (opts.productId) where.push(eq(items.productId, opts.productId));
   if (opts.locationId) where.push(eq(items.locationId, opts.locationId));
+  if (opts.ownerMemberId) {
+    where.push(
+      opts.ownerMemberId === 'collection' ? isNull(items.ownerMemberId) : eq(items.ownerMemberId, opts.ownerMemberId),
+    );
+  }
   if (opts.tagId) {
     const tagged = db
       .select({ itemId: itemTags.itemId })

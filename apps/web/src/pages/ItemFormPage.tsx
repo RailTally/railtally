@@ -29,6 +29,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { CarTypePicker } from '../components/CarTypePicker.tsx';
+import { OwnerSelect, useItemOwners } from '../components/ItemOwners.tsx';
 import { ConditionSelect, type FuzzyDate, FuzzyDateInput, type Money, MoneyInput } from '../components/inputs.tsx';
 import { ReferenceMultiSelect, ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
@@ -70,6 +71,7 @@ interface ItemFields {
   boxConditionGrade: number | null;
   packagingTypeId: string | null;
   locationId: string | null;
+  ownerMemberId: string | null;
   serialNumber: string;
   acquired: FuzzyDate | null;
   acquisitionType: string;
@@ -120,6 +122,7 @@ function itemFieldsFrom(i: ItemView | null, hasProduct: boolean): ItemFields {
     boxConditionGrade: i?.boxConditionGrade ?? null,
     packagingTypeId: i?.packagingTypeId ?? null,
     locationId: i?.locationId ?? null,
+    ownerMemberId: i?.ownerMemberId ?? null,
     serialNumber: i?.serialNumber ?? '',
     acquired: fuzzy(i?.acquiredOn ?? null, i?.acquiredPrecision ?? null),
     acquisitionType: i?.acquisitionType ?? 'purchase',
@@ -222,6 +225,8 @@ function ItemForm(props: {
   defaultCategory: Category | null;
 }) {
   const { collectionId, item, product, currency, conditionScale } = props;
+  const settings = useSettings(collectionId);
+  const owners = useItemOwners(collectionId);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const initialP = useMemo(
@@ -329,6 +334,7 @@ function ItemForm(props: {
       boxConditionGrade: f.boxConditionGrade,
       packagingTypeId: f.packagingTypeId,
       locationId: f.locationId,
+      ownerMemberId: f.ownerMemberId,
       serialNumber: blankToNull(f.serialNumber),
       acquired: f.acquired,
       acquisitionType: f.acquisitionType,
@@ -674,6 +680,13 @@ function ItemForm(props: {
               />
               {ref('packaging_type', 'Packaging', f.packagingTypeId, (v) => setIf('packagingTypeId', v))}
               {ref('location', 'Location', f.locationId, (v) => setIf('locationId', v))}
+              {(settings.data?.collection.kind === 'club' || (owners.data ?? []).length > 0 || f.ownerMemberId) && (
+                <OwnerSelect
+                  collectionId={collectionId}
+                  value={f.ownerMemberId}
+                  onChange={(v) => setIf('ownerMemberId', v)}
+                />
+              )}
               <FuzzyDateInput label="Acquired" value={f.acquired} onChange={(v) => setIf('acquired', v)} />
               <Select
                 label="How you got it"

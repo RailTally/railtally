@@ -45,6 +45,9 @@ export interface ItemSummary {
     orderBalanceDueMinor: number;
   } | null;
   primaryPhotoId: string | null;
+  /** Club collections: who owns it (null = the collection). */
+  ownerMemberId: string | null;
+  ownerName: string | null;
   /** "Boxcar · 50' boxcar" when the item has a car type (shown instead of the model text). */
   carType: string | null;
   /** Preorders: upcoming, due (inside its expected period) or late (period over). */
@@ -70,6 +73,8 @@ export interface ItemFilters {
   category?: string;
   locationId?: string;
   tagId?: string;
+  /** An item owner's id, or 'collection' for items with no owner. */
+  ownerMemberId?: string;
   q?: string;
 }
 
@@ -79,6 +84,7 @@ export function useItemSummaries(collectionId: string, f: ItemFilters) {
   if (f.category) params.set('category', f.category);
   if (f.locationId) params.set('locationId', f.locationId);
   if (f.tagId) params.set('tagId', f.tagId);
+  if (f.ownerMemberId) params.set('ownerMemberId', f.ownerMemberId);
   if (f.q?.trim()) params.set('q', f.q.trim());
   return useQuery({
     queryKey: [collectionId, 'items', 'summary', params.toString()],
@@ -122,6 +128,7 @@ export interface CollectionSettings {
     name: string;
     baseCurrency: string;
     units: 'imperial' | 'metric';
+    kind: 'personal' | 'club' | 'museum';
     timezone: string;
     version: number;
   };
