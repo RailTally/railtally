@@ -212,6 +212,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   quarter like "Q3 2027", or a year), how often it was pushed back, balance owed.
 - **Where:** All items → Preordered; Home's Coming up card; the item page. Mark arrived when it
   comes in.
+- **Adding one:** with status Preordered the item form hides what a preorder doesn't have yet
+  (condition, box condition, packaging, location, acquired date, how you got it, price, serial
+  number); they come back once it's owned. What it costs goes on its order.
 - **Late and due:** a preorder is **due** (orange) while today is inside its expected period
   and **late** (red, "· late") once the whole period is over: Q2 2027 is late from July 1.
   Home shows "N past due · N due now".

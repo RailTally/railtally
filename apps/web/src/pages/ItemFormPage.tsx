@@ -152,6 +152,19 @@ function detailsFrom(i: ItemView | null): Details {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
+/** Item fields a preorder doesn't have yet (hidden on the form while the status is Preordered). */
+const PREORDER_HIDDEN: (keyof ItemFields)[] = [
+  'conditionGrade',
+  'boxConditionGrade',
+  'packagingTypeId',
+  'locationId',
+  'acquired',
+  'acquisitionType',
+  'costStatus',
+  'estimatedCost',
+  'serialNumber',
+];
+
 export function ItemFormPage() {
   const { collectionId = '', itemId } = useParams();
   const [search] = useSearchParams();
@@ -232,8 +245,12 @@ function ItemForm(props: {
   const [price, setPrice] = useState<Money | null>(initialPrice);
   const priceChanged = !same(price?.amountMinor ?? null, initialPrice?.amountMinor ?? null);
   const inPack = Boolean(item?.partOfItemId);
+  // A preorder hasn't arrived: no condition, box, location, acquired date, price or serial yet
+  // (decided 2026-11-27). Those fields are hidden and left at their defaults until it's owned;
+  // what it costs lives on its order.
+  const preorder = f.status === 'preordered';
   const savePrice = async (id: string) => {
-    if (f.costStatus !== 'paid' || !priceChanged || inPack) return;
+    if (preorder || f.costStatus !== 'paid' || !priceChanged || inPack) return;
     await api(inCollection(collectionId, `/items/${id}/price`), { method: 'PUT', body: price });
   };
   const itemsPath = `/c/${collectionId}/items`;
@@ -363,7 +380,8 @@ function ItemForm(props: {
         const created = await api<ItemView>(inCollection(collectionId, '/items'), {
           method: 'POST',
           body: {
-            ...itemBody(),
+            // A new preorder doesn't send the fields it hides (anything typed before switching).
+            ...itemBody(preorder ? (k) => !PREORDER_HIDDEN.includes(k) : undefined),
             ...(productId ? { productId } : { category, name: blankToNull(f.name) ?? blankToNull(p.productName) }),
             status: f.status,
             trackingMode: f.trackingMode,
@@ -638,68 +656,72 @@ function ItemForm(props: {
           {f.status === 'preordered' && (
             <FuzzyDateInput label="Expected" value={f.eta} onChange={(v) => setIf('eta', v)} />
           )}
-          <ConditionSelect
-            label="Condition"
-            scale={conditionScale}
-            value={f.conditionGrade}
-            onChange={(v) => setIf('conditionGrade', v)}
-          />
-          <ConditionSelect
-            label="Box condition"
-            scale={conditionScale}
-            value={f.boxConditionGrade}
-            onChange={(v) => setIf('boxConditionGrade', v)}
-          />
-          {ref('packaging_type', 'Packaging', f.packagingTypeId, (v) => setIf('packagingTypeId', v))}
-          {ref('location', 'Location', f.locationId, (v) => setIf('locationId', v))}
-          <FuzzyDateInput label="Acquired" value={f.acquired} onChange={(v) => setIf('acquired', v)} />
-          <Select
-            label="How you got it"
-            data={options(LABELS.acquisitionType)}
-            value={f.acquisitionType}
-            onChange={(v) => v && setIf('acquisitionType', v)}
-            allowDeselect={false}
-          />
-          <Select
-            label="Price is"
-            data={options(LABELS.costStatus)}
-            value={f.costStatus}
-            onChange={(v) => v && setIf('costStatus', v)}
-            allowDeselect={false}
-          />
-          {f.costStatus === 'paid' && (
-            <MoneyInput
-              label="Price paid"
-              currency={priceCurrency}
-              value={price}
-              onChange={setPrice}
-              disabled={inPack}
-              description={
-                inPack
-                  ? 'This item came in a pack: its share of the pack price is worked out from the pack.'
-                  : purchase
-                    ? `On ${purchase.orderNumber ? `order ${purchase.orderNumber}` : `the order of ${purchase.orderedOn}`}${
-                        purchase.extrasMinor
-                          ? `, plus ${formatMoney(purchase.extrasMinor, purchase.currency)} shipping/tax from that order`
-                          : ''
-                      }.`
-                    : 'Kept on this item. Add it to an order later to include shipping, tax and the receipt.'
-              }
-            />
+          {!preorder && (
+            <>
+              <ConditionSelect
+                label="Condition"
+                scale={conditionScale}
+                value={f.conditionGrade}
+                onChange={(v) => setIf('conditionGrade', v)}
+              />
+              <ConditionSelect
+                label="Box condition"
+                scale={conditionScale}
+                value={f.boxConditionGrade}
+                onChange={(v) => setIf('boxConditionGrade', v)}
+              />
+              {ref('packaging_type', 'Packaging', f.packagingTypeId, (v) => setIf('packagingTypeId', v))}
+              {ref('location', 'Location', f.locationId, (v) => setIf('locationId', v))}
+              <FuzzyDateInput label="Acquired" value={f.acquired} onChange={(v) => setIf('acquired', v)} />
+              <Select
+                label="How you got it"
+                data={options(LABELS.acquisitionType)}
+                value={f.acquisitionType}
+                onChange={(v) => v && setIf('acquisitionType', v)}
+                allowDeselect={false}
+              />
+              <Select
+                label="Price is"
+                data={options(LABELS.costStatus)}
+                value={f.costStatus}
+                onChange={(v) => v && setIf('costStatus', v)}
+                allowDeselect={false}
+              />
+              {f.costStatus === 'paid' && (
+                <MoneyInput
+                  label="Price paid"
+                  currency={priceCurrency}
+                  value={price}
+                  onChange={setPrice}
+                  disabled={inPack}
+                  description={
+                    inPack
+                      ? 'This item came in a pack: its share of the pack price is worked out from the pack.'
+                      : purchase
+                        ? `On ${purchase.orderNumber ? `order ${purchase.orderNumber}` : `the order of ${purchase.orderedOn}`}${
+                            purchase.extrasMinor
+                              ? `, plus ${formatMoney(purchase.extrasMinor, purchase.currency)} shipping/tax from that order`
+                              : ''
+                          }.`
+                        : 'Kept on this item. Add it to an order later to include shipping, tax and the receipt.'
+                  }
+                />
+              )}
+              {f.costStatus === 'estimated' && (
+                <MoneyInput
+                  label="Estimated price"
+                  currency={currency}
+                  value={f.estimatedCost}
+                  onChange={(v) => setIf('estimatedCost', v)}
+                />
+              )}
+              <TextInput
+                label="Serial number"
+                value={f.serialNumber}
+                onChange={(e) => setIf('serialNumber', e.currentTarget.value)}
+              />
+            </>
           )}
-          {f.costStatus === 'estimated' && (
-            <MoneyInput
-              label="Estimated price"
-              currency={currency}
-              value={f.estimatedCost}
-              onChange={(v) => setIf('estimatedCost', v)}
-            />
-          )}
-          <TextInput
-            label="Serial number"
-            value={f.serialNumber}
-            onChange={(e) => setIf('serialNumber', e.currentTarget.value)}
-          />
           <MultiSelect
             label="Tags"
             data={(tags.data ?? []).map((t) => ({ value: t.id, label: t.name }))}
