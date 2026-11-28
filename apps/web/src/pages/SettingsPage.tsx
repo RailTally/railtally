@@ -30,6 +30,7 @@ import { useParams, useSearchParams } from 'react-router';
 import { ApiTokens } from '../components/ApiTokens.tsx';
 import { type BackupsData, BackupsSection, type Schedule, useBackups } from '../components/BackupsSection.tsx';
 import { DangerZone } from '../components/DangerZone.tsx';
+import { People } from '../components/People.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { useAuthStatus, useCollections } from '../lib/auth.ts';
 import { CATEGORY_PLURALS } from '../lib/labels.ts';
@@ -70,6 +71,7 @@ export function SettingsPage() {
   const tabs = [
     { value: 'general', label: 'General' },
     { value: 'lists', label: 'Lists & scales' },
+    { value: 'people', label: 'People' },
     { value: 'tokens', label: 'API tokens' },
     { value: 'trash', label: 'Trash' },
     ...(isAdmin ? [{ value: 'admin', label: 'Admin' }] : []),
@@ -97,6 +99,7 @@ export function SettingsPage() {
         isOwner={role === 'owner'}
         canEdit={role !== 'viewer'}
       />
+      {tab === 'people' && <People collectionId={collectionId} />}
       {tab === 'tokens' && <ApiTokens collectionId={collectionId} role={role} />}
       {tab === 'trash' && (
         <TrashSection collectionId={collectionId} canEdit={role !== 'viewer'} isOwner={role === 'owner'} />

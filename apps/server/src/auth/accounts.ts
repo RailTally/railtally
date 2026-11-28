@@ -100,6 +100,40 @@ export function createInitialSetup(db: Db, input: InitialSetup) {
   });
 }
 
+/**
+ * A new account (not an admin) with one login identity, e.g. someone joining through an invite
+ * link. Refuses an identity that already belongs to an account.
+ */
+export function createAccount(
+  db: Db,
+  input: {
+    displayName: string;
+    email: string | null;
+    identity: { provider: AuthMode; issuer: string; subject: string; passwordHash: string | null };
+  },
+): AuthUser {
+  if (findUserByIdentity(db, input.identity.provider, input.identity.issuer, input.identity.subject)) {
+    throw new AccountExistsError();
+  }
+  return db.transaction((tx) => {
+    const user = tx
+      .insert(users)
+      .values({ displayName: input.displayName, email: input.email, isInstanceAdmin: false })
+      .returning()
+      .get();
+    tx.insert(userIdentities)
+      .values({ userId: user.id, ...input.identity })
+      .run();
+    return toAuthUser(user);
+  });
+}
+
+export class AccountExistsError extends Error {
+  constructor() {
+    super('That sign-in already has an account.');
+  }
+}
+
 export function recordLogin(db: Db, userId: string): void {
   db.update(users).set({ lastLoginAt: Date.now() }).where(eq(users.id, userId)).run();
 }

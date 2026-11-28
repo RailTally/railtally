@@ -68,6 +68,23 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Since:** after 0.4.2
 - **Screenshots:** the New collection form; the header switcher.
 
+### People, roles and invites
+
+- **What:** Share a collection, e.g. a club's. Roles: **Owner** (everything, including people
+  and permanent delete), **Editor** (add and change items and lists), **Viewer** (look only).
+- **Where:** Settings → **People**.
+- **How:** Owners change roles, remove people, **make an invite link** (choose editor or viewer;
+  copy and send it; it works once, for 7 days, and can be cancelled), or **add someone who
+  already has an account** here. Anyone can **Leave** a collection.
+- **Joining:** the invite link opens a page saying who invited you and with what role. Signed
+  in: Join. Not signed in: continue with single sign-on (an account is made from it), sign in
+  with your username, or create an account (when local logins are on).
+- **Rules and limits:** A collection always keeps at least one owner. The link is shown once.
+  People only see the collections they're in. New accounts aren't administrators. Not with
+  API tokens or Claude.
+- **Since:** after 0.4.2
+- **Screenshots:** Settings → People (owner view); the invite page signed out; the link box.
+
 ### Layout and navigation
 
 - **What:** Header with logo (goes Home), New item, collection switcher and account menu.

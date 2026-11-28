@@ -9,6 +9,8 @@ export const COLLECTION_KINDS = ['personal', 'club', 'museum'] as const;
 export const UNIT_SYSTEMS = ['imperial', 'metric'] as const;
 export const IDENTITY_PROVIDERS = ['local', 'oidc', 'trusted_header'] as const;
 export const MEMBERSHIP_ROLES = ['owner', 'editor', 'viewer'] as const;
+/** Roles an invite link can give (owners are made by changing a member's role). */
+export const INVITE_ROLES = ['editor', 'viewer'] as const;
 export const TOKEN_SCOPES = ['read', 'write:draft', 'write'] as const;
 
 // --- Shared -------------------------------------------------------------

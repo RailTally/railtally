@@ -330,6 +330,48 @@ describe('OIDC login (with a stand-in provider)', () => {
     expect(sneaky.headers.get('location')).toBe('/');
   });
 
+  it('lets someone with no account sign in from an invite link and join', async () => {
+    const { app } = testApp({ modes: ['oidc'] }, { oidc: fakeProvider(claims) });
+    const first = await loginRoundTrip(app, 'ada');
+    const setup = await app.request(
+      '/api/setup',
+      json(
+        { setupToken: SETUP_TOKEN, method: 'oidc', collectionName: 'Club', baseCurrency: 'USD' },
+        { cookie: cookieHeader(cookiesFrom(first)) },
+      ),
+    );
+    const adaCookie = cookieHeader(cookiesFrom(setup));
+    const collectionId = (await body(setup)).collection.id;
+    const invite = await body(
+      app.request(
+        `/api/collections/${collectionId}/invites`,
+        json({ role: 'editor' }, { cookie: adaCookie, origin: 'http://localhost:8080' }),
+      ),
+    );
+    const path = `/invite/${String(invite.link).split('/invite/')[1]}`;
+
+    // Grace has no account: back from her provider, she lands on the invite page, not a 403.
+    const back = await loginRoundTrip(app, 'grace', path);
+    expect(back.status).toBe(302);
+    expect(back.headers.get('location')).toBe(path);
+    const pending = cookieHeader(cookiesFrom(back));
+    const info = await body(
+      app.request(`/api${path.replace('/invite/', '/invites/')}`, { headers: { cookie: pending } }),
+    );
+    expect(info.pendingIdentity).toEqual({ provider: 'oidc', displayName: 'grace', email: 'grace@example.com' });
+
+    const joined = await app.request(
+      `/api${path.replace('/invite/', '/invites/')}/accept`,
+      json({}, { cookie: pending, origin: 'http://localhost:8080' }),
+    );
+    expect(joined.status).toBe(200);
+    const me = await body(app.request('/api/me', { headers: { cookie: cookieHeader(cookiesFrom(joined)) } }));
+    expect(me.user).toMatchObject({ displayName: 'grace', email: 'grace@example.com' });
+
+    // Without an invite, strangers are still refused.
+    expect((await loginRoundTrip(app, 'mallory')).status).toBe(403);
+  });
+
   it('rejects a callback with no login in progress', async () => {
     const { app } = testApp({ modes: ['oidc'] }, { oidc: fakeProvider(claims) });
     const res = await app.request('/auth/oidc/callback?code=x&state=st');

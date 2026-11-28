@@ -8,14 +8,16 @@
 
 import { createCollection, getPreferences, updatePreferences, updateSettings, writeAudit } from '@railtally/core';
 import type { Db } from '@railtally/db';
-import { REGION_KEYS, type RegionKey, type TokenScope } from '@railtally/shared';
+import { INVITE_ROLES, REGION_KEYS, type RegionKey, type TokenScope } from '@railtally/shared';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { AUTH_MODES, type AuthConfig } from '../config.ts';
 import type { Logger } from '../logger.ts';
 import {
+  AccountExistsError,
   type AuthUser,
+  createAccount,
   createInitialSetup,
   createSession,
   deleteSession,
@@ -50,6 +52,21 @@ import {
   verifyPassword,
 } from './passwords.ts';
 import { PendingStore } from './pending.ts';
+import {
+  acceptInvite,
+  addMember,
+  createInvite,
+  findInvite,
+  inviteProblem,
+  listAccounts,
+  listMembers,
+  listOpenInvites,
+  PeopleError,
+  removeMember,
+  revokeInvite,
+  roleIn,
+  setRole,
+} from './people.ts';
 import { clientAddress, proxyMatcher } from './proxies.ts';
 import { safeEqual } from './tokens.ts';
 
@@ -128,6 +145,8 @@ export function createAuth(deps: AuthDeps) {
   const limiter = deps.limiter ?? new FailureLimiter();
   const flows = new PendingStore<OidcFlow>();
   const pendingSetups = new PendingStore<ExternalIdentity>();
+  // A single sign-on identity with no account, arriving to use an invite link.
+  const pendingInvites = new PendingStore<ExternalIdentity>();
   const trustsPeer = proxyMatcher(config.trustedHeader?.proxies ?? []);
   // Rate limits key on the real client, not on the reverse proxy every request comes through.
   const trustsProxy = proxyMatcher([...(config.trustedProxies ?? []), ...(config.trustedHeader?.proxies ?? [])]);
@@ -139,6 +158,7 @@ export function createAuth(deps: AuthDeps) {
   const SESSION = cookieName('railtally_session');
   const FLOW = cookieName('railtally_oidc');
   const PENDING = cookieName('railtally_setup');
+  const INVITE_PENDING = cookieName('railtally_invite');
   const cookieOpts = { httpOnly: true, secure, sameSite: 'Lax', path: '/' } as const;
 
   const startSession = (c: Context, db: Db, user: AuthUser, method: 'local' | 'oidc') => {
@@ -405,6 +425,202 @@ export function createAuth(deps: AuthDeps) {
     return c.json({ collection: { id: created.id, name: created.name, role: 'owner' } }, 201);
   });
 
+  // --- People and invites (multi-collection batch 2, decided 2026-11-28) -----------
+  // Browser logins only. Any member sees who's in; owners change roles, remove people,
+  // add accounts and make invite links; anyone can leave (except the last owner).
+
+  const people = (c: Context<AuthEnv>) => {
+    const db = deps.getDb();
+    const user = c.get('user');
+    if (!db || !user) return null;
+    const collectionId = c.req.param('collectionId') ?? '';
+    return { db, user, collectionId, role: roleIn(db, collectionId, user.id) };
+  };
+  const peopleError = (c: Context, err: unknown) => {
+    if (err instanceof PeopleError) return c.json({ error: err.code, message: err.message }, err.status);
+    throw err;
+  };
+  const notMember = (c: Context) => c.json({ error: 'not_found' }, 404);
+  const ownersOnly = (c: Context) =>
+    c.json({ error: 'forbidden', message: 'Only the collection owner can manage people.' }, 403);
+  const RoleBody = z.object({ role: z.enum(['owner', 'editor', 'viewer']) });
+
+  routes.get('/api/collections/:collectionId/people', requireInteractive, (c) => {
+    const p = people(c);
+    if (!p) return c.json({ error: 'starting' }, 503);
+    if (!p.role) return notMember(c);
+    return c.json({
+      you: { userId: p.user.id, role: p.role },
+      members: listMembers(p.db, p.collectionId),
+      invites: p.role === 'owner' ? listOpenInvites(p.db, p.collectionId) : [],
+    });
+  });
+
+  routes.patch('/api/collections/:collectionId/people/:userId', requireInteractive, async (c) => {
+    const p = people(c);
+    if (!p) return c.json({ error: 'starting' }, 503);
+    if (!p.role) return notMember(c);
+    if (p.role !== 'owner') return ownersOnly(c);
+    const parsed = RoleBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
+    try {
+      setRole(p.db, p.collectionId, c.req.param('userId'), parsed.data.role);
+    } catch (err) {
+      return peopleError(c, err);
+    }
+    return c.json({ members: listMembers(p.db, p.collectionId) });
+  });
+
+  routes.delete('/api/collections/:collectionId/people/:userId', requireInteractive, (c) => {
+    const p = people(c);
+    if (!p) return c.json({ error: 'starting' }, 503);
+    if (!p.role) return notMember(c);
+    const target = c.req.param('userId');
+    if (target !== p.user.id && p.role !== 'owner') return ownersOnly(c);
+    try {
+      removeMember(p.db, p.collectionId, target);
+    } catch (err) {
+      return peopleError(c, err);
+    }
+    return c.body(null, 204);
+  });
+
+  routes.post('/api/collections/:collectionId/people', requireInteractive, async (c) => {
+    const p = people(c);
+    if (!p) return c.json({ error: 'starting' }, 503);
+    if (!p.role) return notMember(c);
+    if (p.role !== 'owner') return ownersOnly(c);
+    const parsed = RoleBody.extend({ userId: z.string().min(1) }).safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
+    try {
+      addMember(p.db, p.collectionId, parsed.data.userId, parsed.data.role);
+    } catch (err) {
+      return peopleError(c, err);
+    }
+    return c.json({ members: listMembers(p.db, p.collectionId) }, 201);
+  });
+
+  routes.post('/api/collections/:collectionId/invites', requireInteractive, async (c) => {
+    const p = people(c);
+    if (!p) return c.json({ error: 'starting' }, 503);
+    if (!p.role) return notMember(c);
+    if (p.role !== 'owner') return ownersOnly(c);
+    const parsed = z.object({ role: z.enum(INVITE_ROLES) }).safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
+    const invite = createInvite(p.db, p.collectionId, p.user.id, parsed.data.role);
+    // The link is shown once; only its hash is kept.
+    return c.json(
+      { id: invite.id, link: `${config.publicUrl}/invite/${invite.token}`, expiresAt: invite.expiresAt },
+      201,
+    );
+  });
+
+  routes.delete('/api/collections/:collectionId/invites/:inviteId', requireInteractive, (c) => {
+    const p = people(c);
+    if (!p) return c.json({ error: 'starting' }, 503);
+    if (!p.role) return notMember(c);
+    if (p.role !== 'owner') return ownersOnly(c);
+    revokeInvite(p.db, p.collectionId, c.req.param('inviteId'));
+    return c.body(null, 204);
+  });
+
+  routes.get('/api/accounts', requireInteractive, (c) => {
+    const db = deps.getDb();
+    if (!db) return c.json({ error: 'starting' }, 503);
+    return c.json({ accounts: listAccounts(db) });
+  });
+
+  // Public: what an invite link is for, and how the person can join.
+  routes.get('/api/invites/:token', (c) => {
+    const db = deps.getDb();
+    if (!db) return c.json({ error: 'starting' }, 503);
+    const invite = findInvite(db, c.req.param('token'));
+    if (!invite) return c.json({ error: 'not_found', message: 'That invite link is not valid.' }, 404);
+    const pending = pendingInvites.peek(getCookie(c, INVITE_PENDING)) ?? c.get('headerIdentity');
+    return c.json({
+      collectionName: invite.collectionName,
+      role: invite.role,
+      invitedBy: invite.invitedBy,
+      problem: invite.problem,
+      user: c.get('user'),
+      pendingIdentity: pending
+        ? { provider: pending.provider, displayName: pending.displayName, email: pending.email }
+        : null,
+      modes: config.modes,
+      oidc: deps.oidc ? { name: deps.oidc.displayName, loginUrl: '/auth/oidc/login' } : null,
+    });
+  });
+
+  // Joins with the invite: as the signed-in person, as the single sign-on identity that just
+  // came back with no account (an account is made for it), or with a new local account.
+  routes.post('/api/invites/:token/accept', async (c) => {
+    const db = deps.getDb();
+    if (!db) return c.json({ error: 'starting' }, 503);
+    const token = c.req.param('token');
+    const invite = findInvite(db, token);
+    if (!invite) return c.json({ error: 'not_found', message: 'That invite link is not valid.' }, 404);
+    if (invite.problem) return peopleError(c, inviteProblem(invite.problem));
+    let user = c.get('user');
+    let method: 'local' | 'oidc' | null = null;
+    if (!user) {
+      const ext = pendingInvites.peek(getCookie(c, INVITE_PENDING)) ?? c.get('headerIdentity');
+      const body = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+      try {
+        if (ext) {
+          user = createAccount(db, {
+            displayName: ext.displayName ?? ext.subject,
+            email: ext.email,
+            identity: { provider: ext.provider, issuer: ext.issuer, subject: ext.subject, passwordHash: null },
+          });
+          method = ext.provider === 'oidc' ? 'oidc' : null;
+          pendingInvites.take(getCookie(c, INVITE_PENDING));
+          deleteCookie(c, INVITE_PENDING, cookieOpts);
+        } else if (config.modes.includes('local') && typeof body.username === 'string') {
+          const username = normalizeUsername(body.username);
+          if (!username)
+            return c.json({ error: 'invalid_username', message: 'Pick a username (letters, numbers, . _ -).' }, 400);
+          const password = typeof body.password === 'string' ? body.password : '';
+          if (password.length < MIN_PASSWORD_LENGTH) {
+            return c.json(
+              { error: 'weak_password', message: `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.` },
+              400,
+            );
+          }
+          const displayName =
+            typeof body.displayName === 'string' && body.displayName.trim()
+              ? body.displayName.trim().slice(0, 80)
+              : username;
+          user = createAccount(db, {
+            displayName,
+            email: null,
+            identity: { provider: 'local', issuer: '', subject: username, passwordHash: await hashPassword(password) },
+          });
+          method = 'local';
+        } else {
+          return c.json({ error: 'unauthenticated', message: 'Sign in or create an account first.' }, 401);
+        }
+      } catch (err) {
+        if (err instanceof AccountExistsError) {
+          return c.json(
+            { error: 'account_exists', message: 'That username is taken. Sign in instead, or pick another.' },
+            409,
+          );
+        }
+        throw err;
+      }
+    }
+    if (!user) return c.json({ error: 'unauthenticated' }, 401);
+    let collectionId: string;
+    try {
+      collectionId = acceptInvite(db, token, user);
+    } catch (err) {
+      return peopleError(c, err);
+    }
+    if (method) startSession(c, db, user, method);
+    log.info(`"${user.displayName}" joined collection ${collectionId} with an invite (${invite.role})`);
+    return c.json({ collectionId });
+  });
+
   // --- API tokens (managed from a real login only) --------------------------
 
   routes.get('/api/tokens', requireInteractive, (c) => {
@@ -518,6 +734,17 @@ export function createAuth(deps: AuthDeps) {
       });
       setCookie(c, PENDING, id, { ...cookieOpts, maxAge: 10 * 60 });
       return c.redirect('/setup', 302);
+    }
+    if (flow.returnTo.startsWith('/invite/')) {
+      const id = pendingInvites.put({
+        provider: 'oidc',
+        issuer: claims.issuer,
+        subject: claims.subject,
+        displayName: claims.name,
+        email: claims.email,
+      });
+      setCookie(c, INVITE_PENDING, id, { ...cookieOpts, maxAge: 10 * 60 });
+      return c.redirect(flow.returnTo, 302);
     }
     log.info(`OIDC login refused: ${claims.subject} at ${claims.issuer} has no RailTally account`);
     return c.json({ error: 'not_invited' }, 403);

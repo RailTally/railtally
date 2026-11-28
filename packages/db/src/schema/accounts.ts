@@ -3,6 +3,7 @@
 import {
   COLLECTION_KINDS,
   IDENTITY_PROVIDERS,
+  INVITE_ROLES,
   MEMBERSHIP_ROLES,
   type TokenScope,
   UNIT_SYSTEMS,
@@ -159,6 +160,31 @@ export const apiTokens = sqliteTable(
 );
 
 /** Key/value settings. collection_id null = install-wide. Known keys are declared in core. */
+/**
+ * An invite link to join a collection (decided 2026-11-28). Only the SHA-256 of the link's
+ * secret is stored. A link works once, until it expires (7 days) or is revoked.
+ */
+export const invites = sqliteTable(
+  'invites',
+  {
+    id: id(),
+    collectionId: text()
+      .notNull()
+      .references(() => collections.id),
+    role: text({ enum: INVITE_ROLES }).notNull(),
+    tokenHash: text().notNull().unique(),
+    createdBy: text()
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    expiresAt: integer().notNull(),
+    usedAt: integer(),
+    usedBy: text().references(() => users.id),
+    revokedAt: integer(),
+  },
+  (t) => [...autoChecks('invites', t), index('invites_collection_idx').on(t.collectionId)],
+);
+
 /**
  * A person's own preferences (decided 2026-11-27), e.g. the items list's column order. They
  * follow the account to every device and collection. Known keys and their shapes are declared

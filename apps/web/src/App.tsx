@@ -8,6 +8,7 @@ import { BulkEditPage } from './pages/BulkEditPage.tsx';
 import { DashboardPage } from './pages/DashboardPage.tsx';
 import { ImportPage } from './pages/ImportPage.tsx';
 import { InsurancePage } from './pages/InsurancePage.tsx';
+import { InvitePage } from './pages/InvitePage.tsx';
 import { ItemDetailPage } from './pages/ItemDetailPage.tsx';
 import { ItemFormPage } from './pages/ItemFormPage.tsx';
 import { ItemsPage } from './pages/ItemsPage.tsx';
@@ -26,6 +27,8 @@ import { TrackPage } from './pages/TrackPage.tsx';
 
 export function App() {
   const status = useAuthStatus();
+  // Invite links work signed in or not (decided 2026-11-28).
+  if (window.location.pathname.startsWith('/invite/')) return <InvitePage />;
   if (status.isPending) return <FullScreenLoader />;
   if (status.data?.setupRequired) {
     window.location.replace('/setup');
