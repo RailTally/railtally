@@ -15,8 +15,16 @@
 // USD → 1.08). Conversions round half-to-even to the target's minor units.
 
 import type { Db } from '@railtally/db';
-import { collections, exchangeRates, modifications, orderLines, orders } from '@railtally/db/schema';
-import { and, desc, eq, isNull, lte } from 'drizzle-orm';
+import {
+  collections,
+  exchangeRates,
+  items,
+  modifications,
+  orderLines,
+  orders,
+  trackMovements,
+} from '@railtally/db/schema';
+import { and, desc, eq, inArray, isNull, lte, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import { CoreError } from '../errors.ts';
 import { packCostShares } from '../items/packs.ts';
@@ -251,4 +259,68 @@ export function itemCost(db: Db, collectionId: string, itemId: string): ItemCost
 
   const total = unknown.size > 0 ? null : parts.reduce((sum, p) => sum + (p.baseMinor as number), 0);
   return { currency: base, totalMinor: total, estimated, parts, unknownBecause: [...unknown] };
+}
+
+/**
+ * What a pack still cost when it is sold (fixed 2026-11-27): its cost minus the shares of
+ * items that already left it on their own (sold separately, traded, given away, lost or
+ * disposed). Without this, selling one car out of a 3-pack and then the rest counted the
+ * whole pack's price against the second sale. Null when any needed cost is unknown.
+ */
+export function packCostAtSale(db: Db, collectionId: string, packId: string, saleOrderId: string): number | null {
+  const total = itemCost(db, collectionId, packId).totalMinor;
+  if (total === null) return null;
+  const children = db
+    .select({ id: items.id, status: items.status })
+    .from(items)
+    .where(and(eq(items.collectionId, collectionId), eq(items.partOfItemId, packId), isNull(items.deletedAt)))
+    .all();
+  let left = total;
+  for (const child of children) {
+    const ownSale = db
+      .select({ id: orderLines.id })
+      .from(orderLines)
+      .innerJoin(orders, eq(orders.id, orderLines.orderId))
+      .where(
+        and(
+          eq(orderLines.itemId, child.id),
+          eq(orders.direction, 'sale'),
+          isNull(orders.deletedAt),
+          ne(orders.id, saleOrderId),
+        ),
+      )
+      .get();
+    const goneOtherwise = ['traded', 'given_away', 'lost', 'disposed'].includes(child.status);
+    if (!ownSale && !goneOtherwise) continue;
+    const share = itemCost(db, collectionId, child.id).totalMinor;
+    if (share === null) return null;
+    left -= share;
+  }
+  return left;
+}
+
+/**
+ * A track lot's average cost per piece (decided 2026-11-27, for selling part of a lot):
+ * what the lot cost / the pieces bought or imported into it, times the pieces sold. Pieces
+ * that came from a set or out of an opened mixed pack are left out of both sides (their
+ * cost sits on the set or pack). Null when the lot's cost is unknown or nothing was bought.
+ */
+export function lotCostOfPieces(db: Db, collectionId: string, lotId: string, pieces: number): number | null {
+  const total = itemCost(db, collectionId, lotId).totalMinor;
+  if (total === null) return null;
+  const bought = db
+    .select({ pieces: trackMovements.pieces, note: trackMovements.note })
+    .from(trackMovements)
+    .where(
+      and(
+        eq(trackMovements.itemId, lotId),
+        isNull(trackMovements.fromBucket),
+        inArray(trackMovements.reason, ['purchase', 'import']),
+      ),
+    )
+    .all()
+    .filter((m) => !m.note?.startsWith('From set:'))
+    .reduce((a, m) => a + m.pieces, 0);
+  if (bought <= 0) return null;
+  return Math.round((total * pieces) / bought);
 }

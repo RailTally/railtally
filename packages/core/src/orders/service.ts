@@ -43,8 +43,9 @@ import { type Context, checkReferenceLinks, checkVersion, id, splitByWeights } f
 import { CoreError } from '../errors.ts';
 import { changeItemStatus, updateItem } from '../items/service.ts';
 import { getProduct } from '../products/service.ts';
+import { recordTrackMovement } from '../track/service.ts';
 import { currencyCode, isoDate, parseInput, text } from '../validation.ts';
-import { convertMinor, itemCost, minorDigits } from './cost.ts';
+import { convertMinor, itemCost, lotCostOfPieces, minorDigits, packCostAtSale } from './cost.ts';
 
 export type OrderRow = typeof orders.$inferSelect;
 export type OrderLineRow = typeof orderLines.$inferSelect;
@@ -304,7 +305,19 @@ export function getOrder(db: Db, collectionId: string, orderId: string): OrderVi
         let gain: number | null = null;
         if (share !== null && l.kind === 'item' && l.itemId) {
           const shareBase = toBase(share);
-          const itemCostBase = itemCost(db, collectionId, l.itemId).totalMinor;
+          const kind = db
+            .select({ role: items.role, trackingMode: items.trackingMode })
+            .from(items)
+            .where(eq(items.id, l.itemId))
+            .get();
+          // A pack counts only what is still in it when sold (items sold on their own left
+          // earlier); part of a track lot counts its pieces at the lot's average cost.
+          const itemCostBase =
+            kind?.trackingMode === 'lot' && order.direction === 'sale'
+              ? lotCostOfPieces(db, collectionId, l.itemId, l.quantity)
+              : kind?.role === 'pack' && order.direction === 'sale'
+                ? packCostAtSale(db, collectionId, l.itemId, order.id)
+                : itemCost(db, collectionId, l.itemId).totalMinor;
           gain = shareBase === null || itemCostBase === null ? null : shareBase - itemCostBase;
         }
         return { ...l, costMinor: cost, costBaseMinor: toBase(cost), proceedsMinor: share, gainMinor: gain };
@@ -494,7 +507,12 @@ function checkLines(db: Db, ctx: Context, orderId: string | null, direction: str
       if (seen.has(line.itemId)) throw invalid(at('itemId'), 'That item is on this order twice.');
       seen.add(line.itemId);
       const item = db
-        .select({ id: items.id, deletedAt: items.deletedAt, partOfItemId: items.partOfItemId })
+        .select({
+          id: items.id,
+          deletedAt: items.deletedAt,
+          partOfItemId: items.partOfItemId,
+          trackingMode: items.trackingMode,
+        })
         .from(items)
         .where(and(eq(items.id, line.itemId), eq(items.collectionId, ctx.collectionId)))
         .get();
@@ -502,9 +520,13 @@ function checkLines(db: Db, ctx: Context, orderId: string | null, direction: str
       if (item.partOfItemId && direction === 'purchase') {
         throw invalid(at('itemId'), 'That item came in a pack; put the pack on the order instead.');
       }
-      const elsewhere = orderLinesForItem(db, ctx.collectionId, line.itemId).filter(
-        (o) => o.direction === direction && o.orderId !== orderId,
-      );
+      // A track lot can be sold a few pieces at a time, so it may be on several sales.
+      const elsewhere =
+        direction === 'sale' && item.trackingMode === 'lot'
+          ? []
+          : orderLinesForItem(db, ctx.collectionId, line.itemId).filter(
+              (o) => o.direction === direction && o.orderId !== orderId,
+            );
       if (elsewhere.length > 0) {
         throw new CoreError('validation_failed', `That item is already on another ${direction}.`, {
           fields: { [at('itemId')]: ['already on another order'] },
@@ -655,6 +677,29 @@ export function updateOrder(db: Db, ctx: Context, orderId: string, input: unknow
 }
 
 /** Moves a sale's items between sold and owned (deleting / restoring the sale). */
+/**
+ * Track pieces on a sale: deleting the sale puts them back loose; restoring it takes them
+ * out again (refused, like any movement, if they are no longer there).
+ */
+function moveSoldPieces(tx: Db, ctx: Context, orderId: string, way: 'back' | 'out', on: string) {
+  const lines = tx
+    .select({ id: orderLines.id, itemId: orderLines.itemId, quantity: orderLines.quantity })
+    .from(orderLines)
+    .innerJoin(items, eq(items.id, orderLines.itemId))
+    .where(and(eq(orderLines.orderId, orderId), eq(items.trackingMode, 'lot')))
+    .all();
+  for (const l of lines) {
+    recordTrackMovement(tx, ctx, l.itemId as string, {
+      occurredOn: on,
+      ...(way === 'back' ? { to: { bucket: 'loose' } } : { from: { bucket: 'loose' } }),
+      pieces: l.quantity,
+      reason: way === 'back' ? 'count_correction' : 'sell',
+      orderLineId: l.id,
+      note: way === 'back' ? 'Sale deleted' : 'Sale restored',
+    });
+  }
+}
+
 function moveSaleItems(
   tx: Db,
   ctx: Context,
@@ -674,7 +719,10 @@ function moveSaleItems(
   for (const row of tx
     .select({ id: items.id, version: items.version })
     .from(items)
-    .where(and(inArray(items.id, itemIds), eq(items.status, from), isNull(items.deletedAt)))
+    // Track lots stay owned: a lot sale sells pieces, not the lot (see sellTrackPieces).
+    .where(
+      and(inArray(items.id, itemIds), eq(items.status, from), isNull(items.deletedAt), eq(items.trackingMode, 'unit')),
+    )
     .all()) {
     changeItemStatus(tx, ctx, row.id, {
       to,
@@ -695,7 +743,9 @@ export function deleteOrder(db: Db, ctx: Context, orderId: string): void {
       .where(eq(orders.id, orderId))
       .run();
     if (before.direction === 'sale') {
-      moveSaleItems(tx as unknown as Db, ctx, orderId, 'sold', 'owned', new Date().toISOString().slice(0, 10));
+      const today = new Date().toISOString().slice(0, 10);
+      moveSaleItems(tx as unknown as Db, ctx, orderId, 'sold', 'owned', today);
+      moveSoldPieces(tx as unknown as Db, ctx, orderId, 'back', today);
     }
     writeAudit(tx as unknown as Db, {
       collectionId: ctx.collectionId,
@@ -726,7 +776,10 @@ export function restoreOrder(db: Db, ctx: Context, orderId: string): OrderView {
       .set({ deletedAt: null, version: row.version + 1 })
       .where(eq(orders.id, orderId))
       .run();
-    if (row.direction === 'sale') moveSaleItems(tx as unknown as Db, ctx, orderId, 'owned', 'sold', row.orderedOn);
+    if (row.direction === 'sale') {
+      moveSaleItems(tx as unknown as Db, ctx, orderId, 'owned', 'sold', row.orderedOn);
+      moveSoldPieces(tx as unknown as Db, ctx, orderId, 'out', row.orderedOn);
+    }
     writeAudit(tx as unknown as Db, {
       collectionId: ctx.collectionId,
       actor: ctx.actor,
@@ -1036,4 +1089,73 @@ export function getItemSale(db: Db, collectionId: string, itemId: string): ItemS
     gainMinor: line.gainMinor,
     baseCurrency: order.baseCurrency,
   };
+}
+
+const TrackSaleInput = z.strictObject({
+  occurredOn: isoDate,
+  pieces: z.number().int().positive().max(1_000_000),
+  /** Sell loose pieces (default) or the ones flagged for sale. */
+  flag: z.enum(['none', 'for_sale']).optional(),
+  priceMinor: amount,
+  retailerId: id.nullable().optional(),
+  currency: currencyCode.optional(),
+  shippingMinor: amount.default(0),
+  feesMinor: amount.default(0),
+  shippingCostMinor: amount.default(0),
+  netReceivedMinor: amount.nullable().optional(),
+  notes: text(4000).nullable().optional(),
+});
+
+/**
+ * Sells some pieces of a track lot (decided 2026-11-27): a complete sale order with one line
+ * for the lot (quantity = pieces), and the pieces leave the lot's loose bucket linked to that
+ * line. The lot stays owned. Its gain uses the lot's average cost per piece (lotCostOfPieces).
+ */
+export function sellTrackPieces(db: Db, ctx: Context, lotId: string, input: unknown): OrderView {
+  const data = parseInput(TrackSaleInput, input);
+  const lot = db
+    .select({ trackingMode: items.trackingMode, status: items.status, deletedAt: items.deletedAt })
+    .from(items)
+    .where(and(eq(items.id, lotId), eq(items.collectionId, ctx.collectionId)))
+    .get();
+  if (!lot || lot.deletedAt !== null) throw new CoreError('not_found', 'No such item in this collection.', { lotId });
+  if (lot.trackingMode !== 'lot' || lot.status !== 'owned') {
+    throw new CoreError('validation_failed', 'Only owned track lots can be sold by the piece.', { lotId });
+  }
+  const orderId = db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const order = createOrder(t, ctx, {
+      direction: 'sale',
+      retailerId: data.retailerId ?? null,
+      orderedOn: data.occurredOn,
+      currency: data.currency ?? baseCurrencyOf(t, ctx.collectionId),
+      status: 'complete',
+      allocationMethod: 'by_price',
+      subtotalMinor: data.priceMinor,
+      shippingMinor: data.shippingMinor,
+      feesMinor: data.feesMinor,
+      shippingCostMinor: data.shippingCostMinor,
+      netReceivedMinor: data.netReceivedMinor ?? null,
+      totalMinor: data.priceMinor + data.shippingMinor,
+      notes: data.notes ?? null,
+      lines: [
+        {
+          kind: 'item' as const,
+          itemId: lotId,
+          quantity: data.pieces,
+          unitPriceMinor: Math.round(data.priceMinor / data.pieces),
+          lineTotalMinor: data.priceMinor,
+        },
+      ],
+    });
+    recordTrackMovement(t, ctx, lotId, {
+      occurredOn: data.occurredOn,
+      from: { bucket: 'loose', flag: data.flag ?? 'none' },
+      pieces: data.pieces,
+      reason: 'sell',
+      orderLineId: order.lines[0]?.id,
+    });
+    return order.id;
+  });
+  return getOrder(db, ctx.collectionId, orderId);
 }

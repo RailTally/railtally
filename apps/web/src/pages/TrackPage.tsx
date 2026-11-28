@@ -24,10 +24,13 @@ import { IconPlus } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { MoneyInput } from '../components/inputs.tsx';
+import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { todayLocal } from '../lib/dates.ts';
 import { STATUS_LABELS } from '../lib/labels.ts';
-import { useItemSummaries } from '../lib/queries.ts';
+import { formatMoney } from '../lib/money.ts';
+import { useItemSummaries, useSettings } from '../lib/queries.ts';
 
 type Bucket = 'sealed' | 'used_pack' | 'loose' | 'on_layout';
 
@@ -194,6 +197,12 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [undoOpen, setUndoOpen] = useState(false);
+  // Selling with a price makes a sale order (decided 2026-11-27); without one it only counts.
+  const settings = useSettings(collectionId);
+  const currency = settings.data?.collection.baseCurrency ?? 'USD';
+  const [price, setPrice] = useState<number | null>(null);
+  const [fees, setFees] = useState<number | null>(null);
+  const [buyer, setBuyer] = useState<string | null>(null);
   const ppp = view.data?.piecesPerPack ?? lot.piecesPerPack;
   // The entry Undo would remove: the most recently recorded one (not the latest date).
   const lastRecorded = view.data?.movements.reduce<Movement | null>(
@@ -239,13 +248,39 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
       ],
       sell: ['movements', { ...base, from: { bucket: 'loose' }, pieces: n, reason: 'sell' }],
     };
-    const [path, body] = bodies[action];
+    const sale = action === 'sell' && price !== null;
+    const [path, body]: [string, Record<string, unknown>] = sale
+      ? [
+          'sell',
+          {
+            occurredOn: day,
+            pieces: n,
+            priceMinor: price,
+            feesMinor: fees ?? 0,
+            retailerId: buyer,
+            ...(note.trim() ? { notes: note.trim() } : {}),
+          },
+        ]
+      : bodies[action];
     setBusy(true);
     try {
-      await api(inCollection(collectionId, `/items/${lot.itemId}/track/${path}`), { method: 'POST', body });
+      const result = await api<{ lines?: { gainMinor: number | null }[] }>(
+        inCollection(collectionId, `/items/${lot.itemId}/track/${path}`),
+        { method: 'POST', body },
+      );
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'track'] });
-      notifications.show({ message: 'Recorded' });
+      if (sale) await queryClient.invalidateQueries({ queryKey: [collectionId, 'orders'] });
+      const gain = sale ? result.lines?.[0]?.gainMinor : undefined;
+      notifications.show({
+        message: sale
+          ? gain == null
+            ? 'Sale recorded (gain unknown: no cost for this track).'
+            : `Sale recorded: ${gain >= 0 ? 'gain' : 'loss'} of ${formatMoney(Math.abs(gain), currency)}.`
+          : 'Recorded',
+      });
       setNote('');
+      setPrice(null);
+      setFees(null);
     } catch (err) {
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
     } finally {
@@ -298,6 +333,34 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
             />
             <TextInput label="Date" type="date" value={day} onChange={(e) => setDay(e.currentTarget.value)} />
           </Group>
+          {action === 'sell' && (
+            <>
+              <ReferenceSelect
+                collectionId={collectionId}
+                kind="retailer"
+                label="Sold to / through"
+                placeholder="Optional"
+                value={buyer}
+                onChange={setBuyer}
+              />
+              <Group grow align="flex-end">
+                <MoneyInput
+                  label="Price for these pieces"
+                  placeholder="Optional"
+                  currency={currency}
+                  value={price === null ? null : { amountMinor: price, currency }}
+                  onChange={(v) => setPrice(v?.amountMinor ?? null)}
+                />
+                <MoneyInput
+                  label="Fees"
+                  placeholder="Optional"
+                  currency={currency}
+                  value={fees === null ? null : { amountMinor: fees, currency }}
+                  onChange={(v) => setFees(v?.amountMinor ?? null)}
+                />
+              </Group>
+            </>
+          )}
           <TextInput
             label="Note"
             placeholder="Yard ladder"
@@ -310,7 +373,10 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
             {action === 'open' && 'Moves packs from sealed to loose (a mixed pack fills its contents’ lots).'}
             {action === 'install' && 'Moves loose pieces onto the layout.'}
             {action === 'remove' && 'Moves pieces from the layout back to loose.'}
-            {action === 'sell' && 'Removes loose pieces from your count.'}
+            {action === 'sell' &&
+              (price === null
+                ? 'Removes loose pieces from your count. Add a price to record the sale and its gain.'
+                : 'Records a sale and removes the pieces; the gain uses what this track cost you per piece.')}
           </Text>
           <Button onClick={submit} loading={busy}>
             Record

@@ -4,6 +4,7 @@ import {
   CoreError,
   createItem,
   createOrder,
+  createPack,
   createReference,
   currentValues,
   deleteOrder,
@@ -146,6 +147,33 @@ describe('sales', () => {
     expect(getItemSale(db, ctx.collectionId, a.id)).toMatchObject({ buyerName: 'eBay', priceMinor: 6000 });
     const [row] = listOrderSummaries(db, ctx.collectionId, { direction: 'sale' });
     expect(row?.netProceedsMinor).toBe(7200);
+  });
+
+  it('selling one car out of a pack, then the rest, counts each part of the price once', () => {
+    const { db, ctx } = setup();
+    const { pack, children } = createPack(db, ctx, {
+      category: 'rolling_stock',
+      name: '3-pack',
+      status: 'owned',
+      children: [
+        { category: 'rolling_stock', name: 'A' },
+        { category: 'rolling_stock', name: 'B' },
+        { category: 'rolling_stock', name: 'C' },
+      ],
+    });
+    createOrder(db, ctx, {
+      orderedOn: '2026-01-01',
+      currency: 'USD',
+      lines: [{ kind: 'item', itemId: pack.id, unitPriceMinor: 9000 }],
+    });
+    const one = recordSale(db, ctx, {
+      orderedOn: '2026-02-01',
+      lines: [{ itemId: children[0]?.id ?? '', priceMinor: 4000 }],
+    });
+    expect(one.lines[0]?.gainMinor).toBe(1000);
+    // The other two cost 6000 of the 9000.
+    const rest = recordSale(db, ctx, { orderedOn: '2026-03-01', lines: [{ itemId: pack.id, priceMinor: 7000 }] });
+    expect(rest.lines[0]?.gainMinor).toBe(1000);
   });
 
   it('gain is unknown when the item has no known cost', () => {

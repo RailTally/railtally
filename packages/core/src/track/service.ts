@@ -450,6 +450,9 @@ export function undoLastMovement(db: Db, ctx: Context, itemId: string): TrackVie
       .get();
   const last = latest(itemId);
   if (!last) throw invalid('There is nothing to undo.');
+  if (last.orderLineId && last.reason === 'sell') {
+    throw invalid('These pieces were sold on a sale. Delete the sale instead (the pieces come back).');
+  }
   if (last.note?.startsWith('From set:')) {
     throw invalid('These pieces came from a set. Change the set instead.');
   }
