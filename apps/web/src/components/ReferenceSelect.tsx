@@ -1,8 +1,25 @@
 // A searchable dropdown over one reference list that can also add a new entry ("smart
 // dropdowns that learn new entries", roadmap 1.18). Typing a name that isn't there offers
-// "Add …"; road names ask for their kind first, locations start as "storage".
+// "Add …" and picks the new entry straight away, so nobody has to leave the form to fix a
+// list (every list dropdown on the item form and bulk edit, decided 2026-11-27).
+//  - Road names ask for their kind (and mark) first; scales ask for ratio and gauge, which a
+//    scale can't do without; locations start as "storage", retailers as "store".
+//  - `parentId` / `topLevel` split one list into main entries and sub-entries (car type and
+//    sub-type); a sub-entry added here goes under the chosen parent.
 
-import { Button, Group, Modal, type OptionsFilter, Select, type SelectProps, Stack, TextInput } from '@mantine/core';
+import {
+  Button,
+  Group,
+  Modal,
+  MultiSelect,
+  type MultiSelectProps,
+  NumberInput,
+  type OptionsFilter,
+  Select,
+  type SelectProps,
+  Stack,
+  TextInput,
+} from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -18,6 +35,49 @@ const CREATE_DEFAULTS: Record<string, Record<string, unknown>> = {
   retailer: { kind: 'store' },
 };
 
+/** Kinds that need a few more answers before they can be created. */
+type Asking = { kind: 'road_name' | 'scale'; name: string } | null;
+
+function useCreateEntry(collectionId: string, kind: string, scope: Record<string, unknown>) {
+  const queryClient = useQueryClient();
+  return async (name: string, extra: Record<string, unknown> = {}): Promise<RefRow | null> => {
+    try {
+      const row = await api<RefRow>(inCollection(collectionId, `/reference/${kind}`), {
+        method: 'POST',
+        body: { name, ...CREATE_DEFAULTS[kind], ...scope, ...extra },
+      });
+      await queryClient.invalidateQueries({ queryKey: [collectionId, 'reference', kind] });
+      return row;
+    } catch (err) {
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not add it.' });
+      return null;
+    }
+  };
+}
+
+/** "Add …" is offered unless the typed text already names an entry (or its reporting mark). */
+function typedIsNew(rows: RefRow[], typed: string): boolean {
+  const t = typed.toLowerCase();
+  return (
+    !!typed &&
+    !rows.some(
+      (r) => r.name.toLowerCase() === t || (typeof r.reportingMark === 'string' && r.reportingMark.toLowerCase() === t),
+    )
+  );
+}
+
+function matchFilter(rows: RefRow[]): OptionsFilter {
+  // Search by other names and reporting marks as well as the shown name.
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return ({ options, search: text }) =>
+    options.filter((o) => {
+      if (!('value' in o)) return true;
+      if (o.value.startsWith(ADD)) return true;
+      const row = byId.get(o.value);
+      return row ? refMatches(row, text) : o.label.toLowerCase().includes(text.trim().toLowerCase());
+    });
+}
+
 interface Props extends Omit<SelectProps, 'data' | 'value' | 'onChange'> {
   collectionId: string;
   kind: string;
@@ -29,7 +89,11 @@ interface Props extends Omit<SelectProps, 'data' | 'value' | 'onChange'> {
   manufacturerId?: string | null;
   /** Manufacturers: only those that make this category (untagged ones too). */
   category?: string | null;
-  /** Allow adding new entries (default true; scales need more than a name). */
+  /** Only sub-entries of this entry (car sub-types); new ones are created under it. */
+  parentId?: string | null;
+  /** Only main entries (no parent), e.g. car types without their sub-types. */
+  topLevel?: boolean;
+  /** Allow adding new entries (default true). */
   creatable?: boolean;
 }
 
@@ -41,54 +105,40 @@ export function ReferenceSelect({
   mine,
   manufacturerId,
   category,
+  parentId,
+  topLevel,
   creatable = true,
   ...rest
 }: Props) {
-  const queryClient = useQueryClient();
   const list = useReferenceList(collectionId, kind, { mine, manufacturerId, category });
   const [search, setSearch] = useState('');
-  const [askRoad, setAskRoad] = useState<string | null>(null);
-  const canCreate = creatable && kind !== 'scale' && (kind !== 'product_line' || !!manufacturerId);
+  const [asking, setAsking] = useState<Asking>(null);
+  const canCreate = creatable && (kind !== 'product_line' || !!manufacturerId) && parentId !== null;
+  const create = useCreateEntry(collectionId, kind, {
+    ...(manufacturerId ? { manufacturerId } : {}),
+    ...(parentId ? { parentId } : {}),
+  });
 
-  const rows = list.data ?? [];
+  const rows = (list.data ?? []).filter((r) =>
+    parentId !== undefined ? r.parentId === parentId : topLevel ? !r.parentId : true,
+  );
   const data = rows.map((r) => ({ value: r.id, label: r.name }));
-  // Keep a selected entry visible, by name, even when "My scales" / "My regions" hides it
-  // (the unfiltered list is only fetched in that case).
-  const hiddenSelection = Boolean(mine && value && list.data && !rows.some((r) => r.id === value));
-  const unfiltered = useReferenceList(collectionId, kind, { manufacturerId, category, enabled: hiddenSelection });
+  // Keep a selected entry visible, by name, even when it's hidden or filtered out by
+  // "My scales" / "My regions" (the full list is only fetched in that case).
+  const missing = Boolean(value && list.data && !rows.some((r) => r.id === value));
+  const everything = useReferenceList(collectionId, kind, { manufacturerId, category, hidden: true, enabled: missing });
   if (value && !rows.some((r) => r.id === value)) {
-    const label = unfiltered.data?.find((r) => r.id === value)?.name ?? '(current selection)';
+    const label = everything.data?.find((r) => r.id === value)?.name ?? '(current selection)';
     data.unshift({ value, label });
   }
   const typed = search.trim();
-  // A typed reporting mark ("NATX") counts as existing too, so it isn't offered as a new entry.
-  const exists = rows.some(
-    (r) =>
-      r.name.toLowerCase() === typed.toLowerCase() ||
-      (typeof r.reportingMark === 'string' && r.reportingMark.toLowerCase() === typed.toLowerCase()),
-  );
-  // Search by other names and reporting marks as well as the shown name.
-  const byId = new Map(rows.map((r) => [r.id, r]));
-  const filter: OptionsFilter = ({ options, search: text }) =>
-    options.filter((o) => {
-      if (!('value' in o)) return true;
-      if (o.value.startsWith(ADD)) return true;
-      const row = byId.get(o.value);
-      return row ? refMatches(row, text) : o.label.toLowerCase().includes(text.trim().toLowerCase());
-    });
-  if (canCreate && typed && !exists) data.push({ value: `${ADD}${typed}`, label: `Add "${typed}"` });
+  if (canCreate && typedIsNew(list.data ?? [], typed)) data.push({ value: `${ADD}${typed}`, label: `Add "${typed}"` });
 
-  const create = async (name: string, extra: Record<string, unknown> = {}) => {
-    try {
-      const row = await api<RefRow>(inCollection(collectionId, `/reference/${kind}`), {
-        method: 'POST',
-        body: { name, ...CREATE_DEFAULTS[kind], ...(manufacturerId ? { manufacturerId } : {}), ...extra },
-      });
-      await queryClient.invalidateQueries({ queryKey: [collectionId, 'reference', kind] });
+  const finish = async (name: string, extra?: Record<string, unknown>) => {
+    const row = await create(name, extra);
+    if (row) {
       onChange(row.id);
       setSearch('');
-    } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not add it.' });
     }
   };
 
@@ -98,7 +148,7 @@ export function ReferenceSelect({
         searchable
         clearable
         data={data}
-        filter={filter}
+        filter={matchFilter(rows)}
         value={value ?? null}
         searchValue={search}
         onSearchChange={setSearch}
@@ -106,25 +156,79 @@ export function ReferenceSelect({
         onChange={(v) => {
           if (v?.startsWith(ADD)) {
             const name = v.slice(ADD.length);
-            if (kind === 'road_name') setAskRoad(name);
-            else void create(name);
+            if (kind === 'road_name' || kind === 'scale') setAsking({ kind, name });
+            else void finish(name);
             return;
           }
           onChange(v);
         }}
         {...rest}
       />
-      {askRoad !== null && (
+      {asking?.kind === 'road_name' && (
         <NewRoadName
-          name={askRoad}
-          onCancel={() => setAskRoad(null)}
+          name={asking.name}
+          onCancel={() => setAsking(null)}
           onSave={async (extra) => {
-            await create(askRoad, extra);
-            setAskRoad(null);
+            await finish(asking.name, extra);
+            setAsking(null);
+          }}
+        />
+      )}
+      {asking?.kind === 'scale' && (
+        <NewScale
+          name={asking.name}
+          onCancel={() => setAsking(null)}
+          onSave={async (extra) => {
+            await finish(asking.name, extra);
+            setAsking(null);
           }}
         />
       )}
     </>
+  );
+}
+
+/** Tags (or any list) as a multi-pick that can add a new entry by typing it. */
+export function ReferenceMultiSelect({
+  collectionId,
+  kind,
+  value,
+  onChange,
+  ...rest
+}: Omit<MultiSelectProps, 'data' | 'value' | 'onChange'> & {
+  collectionId: string;
+  kind: string;
+  value: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  const list = useReferenceList(collectionId, kind);
+  const [search, setSearch] = useState('');
+  const create = useCreateEntry(collectionId, kind, {});
+  const rows = list.data ?? [];
+  const data = rows.map((r) => ({ value: r.id, label: r.name }));
+  const typed = search.trim();
+  if (typedIsNew(rows, typed)) data.push({ value: `${ADD}${typed}`, label: `Add "${typed}"` });
+  return (
+    <MultiSelect
+      searchable
+      data={data}
+      filter={matchFilter(rows)}
+      value={value}
+      searchValue={search}
+      onSearchChange={setSearch}
+      nothingFoundMessage={list.isPending ? 'Loading…' : 'Nothing found'}
+      onChange={async (ids) => {
+        const adding = ids.find((v) => v.startsWith(ADD));
+        if (!adding) {
+          onChange(ids);
+          return;
+        }
+        const row = await create(adding.slice(ADD.length));
+        setSearch('');
+        onChange(ids.filter((v) => v !== adding).concat(row ? [row.id] : []));
+      }}
+      {...rest}
+    />
   );
 }
 
@@ -165,6 +269,62 @@ function NewRoadName({
             }}
           >
             Add road name
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}
+
+/** A scale needs its ratio and track gauge as well as a name (On30 is 1:48 on 16.5 mm). */
+function NewScale({
+  name,
+  onCancel,
+  onSave,
+}: {
+  name: string;
+  onCancel: () => void;
+  onSave: (extra: Record<string, unknown>) => Promise<void>;
+}) {
+  const [ratio, setRatio] = useState<number | string>('');
+  const [gauge, setGauge] = useState<number | string>('');
+  const [busy, setBusy] = useState(false);
+  const ok = Number(ratio) > 0 && Number.isInteger(Number(ratio)) && Number(gauge) > 0;
+  return (
+    <Modal opened onClose={onCancel} title={`Add scale "${name}"`}>
+      <Stack>
+        <NumberInput
+          label="Ratio (1 : …)"
+          placeholder="87"
+          description="HO is 87, N is 160, O is 48"
+          min={1}
+          allowDecimal={false}
+          value={ratio}
+          onChange={setRatio}
+        />
+        <NumberInput
+          label="Track gauge (mm)"
+          placeholder="16.5"
+          description="HO is 16.5, N is 9, O is 32"
+          min={0.1}
+          decimalScale={2}
+          value={gauge}
+          onChange={setGauge}
+        />
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button
+            loading={busy}
+            disabled={!ok}
+            onClick={async () => {
+              setBusy(true);
+              await onSave({ ratio: Number(ratio), gaugeMm: Number(gauge) });
+              setBusy(false);
+            }}
+          >
+            Add scale
           </Button>
         </Group>
       </Stack>

@@ -174,6 +174,12 @@ so it describes the app as it ships. Screenshots are taken then too.
   (everything pointing at the loser moves to the winner). Road names have a kind (Class I,
   regional, shortline, leasing, shipper / private owner, fictional, fantasy) and a reporting
   mark; search finds them by mark too.
+- **Adding while you edit:** every list dropdown on the item form and the bulk edit table
+  (maker, road name, scale, car type and sub-type, couplers, wheels, location, tags...) shows
+  matching entries as you type, plus **Add "what you typed"** when nothing matches. Picking it
+  creates the entry and fills it in, so there's no need to leave the form. A new road name asks
+  for its kind and reporting mark; a new scale asks for its ratio and gauge; a new sub-type goes
+  under the chosen car type; locations start as storage. Tidy them up later under Lists.
 - **Rules and limits:** Starter-list updates never overwrite your own edits. "My regions"
   limits road names and prototype models to the regions you pick.
 - **Settings:** My regions; Online lookups (road name "Look up online" via Wikidata, off by
@@ -214,7 +220,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   comes in.
 - **Adding one:** with status Preordered the item form hides what a preorder doesn't have yet
   (condition, box condition, packaging, location, acquired date, how you got it, price, serial
-  number); they come back once it's owned. What it costs goes on its order.
+  number, for sale, condition notes); they come back once it's owned. What it costs goes on its order.
 - **Late and due:** a preorder is **due** (orange) while today is inside its expected period
   and **late** (red, "· late") once the whole period is over: Q2 2027 is late from July 1.
   Home shows "N past due · N due now".

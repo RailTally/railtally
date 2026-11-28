@@ -21,11 +21,12 @@ import { notifications } from '@mantine/notifications';
 import { type ConditionScale, conditionOptions, conditionPickerValue } from '@railtally/shared';
 import { IconArrowLeft, IconCheck } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
+import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { CATEGORY_LABELS, STATUS_VIEWS } from '../lib/labels.ts';
-import { type ItemSummary, type RefRow, useReferenceList, useSettings } from '../lib/queries.ts';
+import { type ItemSummary, useReferenceList, useSettings } from '../lib/queries.ts';
 
 interface BulkRow extends ItemSummary {
   version: number;
@@ -97,10 +98,6 @@ export function BulkEditPage() {
   };
 
   const carTypes = useReferenceList(collectionId, 'car_type', { hidden: true });
-  const couplers = useReferenceList(collectionId, 'coupler_type');
-  const wheels = useReferenceList(collectionId, 'wheel_type');
-  const axles = useReferenceList(collectionId, 'axle_length');
-  const locations = useReferenceList(collectionId, 'location');
   const scale = (settings.data?.settings['display.condition_scale'] ?? 'grade10') as ConditionScale;
   const [saved, setSaved] = useState<Record<string, number>>({});
 
@@ -138,11 +135,6 @@ export function BulkEditPage() {
 
   const rows = list.data ?? [];
   const backTo = `/c/${collectionId}/items?${params}`;
-  const options = (l: RefRow[] | undefined) => (l ?? []).map((r) => ({ value: r.id, label: r.name }));
-  const mainTypes = useMemo(
-    () => (carTypes.data ?? []).filter((r) => !r.parentId && !r.hidden).map((r) => ({ value: r.id, label: r.name })),
-    [carTypes.data],
-  );
   const condition = conditionOptions(scale).map((o) => ({ value: String(o.value), label: o.label }));
 
   if (list.isError) return <Text c="red">{list.error.message}</Text>;
@@ -205,9 +197,6 @@ export function BulkEditPage() {
                 const isRolling = r.category === 'rolling_stock';
                 const carType = (carTypes.data ?? []).find((c) => c.id === eq?.carTypeId);
                 const typeId = carType ? ((carType.parentId as string | null) ?? carType.id) : null;
-                const subs = (carTypes.data ?? [])
-                  .filter((c) => typeId && c.parentId === typeId && !c.hidden)
-                  .map((c) => ({ value: c.id, label: c.name }));
                 const subId = carType?.parentId ? carType.id : null;
                 const weightShown =
                   eq?.weightG == null
@@ -230,6 +219,42 @@ export function BulkEditPage() {
                     searchable
                     clearable
                     disabled={disabled}
+                    comboboxProps={{ withinPortal: true }}
+                    data-col={col}
+                    data-row={String(i)}
+                  />
+                );
+                // A list cell that can add a new entry by typing it (decided 2026-11-27).
+                const refSelect = (
+                  col: string,
+                  kind: string,
+                  value: string | null,
+                  onChange: (v: string | null) => void,
+                ) => (
+                  <ReferenceSelect
+                    collectionId={collectionId}
+                    kind={kind}
+                    size="xs"
+                    value={value}
+                    onChange={onChange}
+                    comboboxProps={{ withinPortal: true }}
+                    data-col={col}
+                    data-row={String(i)}
+                  />
+                );
+                const refSelectTyped = (
+                  col: string,
+                  scope: { topLevel?: boolean; parentId?: string | null; disabled?: boolean },
+                  value: string | null,
+                  onChange: (v: string | null) => void,
+                ) => (
+                  <ReferenceSelect
+                    collectionId={collectionId}
+                    kind="car_type"
+                    size="xs"
+                    {...scope}
+                    value={value}
+                    onChange={onChange}
                     comboboxProps={{ withinPortal: true }}
                     data-col={col}
                     data-row={String(i)}
@@ -282,28 +307,26 @@ export function BulkEditPage() {
                     <Table.Td>
                       {eq &&
                         isRolling &&
-                        select('type', mainTypes, typeId, (v) => save(r, { equipment: { carTypeId: v } }))}
-                    </Table.Td>
-                    <Table.Td>
-                      {eq &&
-                        isRolling &&
-                        select(
-                          'sub',
-                          subs,
-                          subId,
-                          (v) => save(r, { equipment: { carTypeId: v ?? typeId } }),
-                          subs.length === 0,
+                        refSelectTyped('type', { topLevel: true }, typeId, (v) =>
+                          save(r, { equipment: { carTypeId: v } }),
                         )}
                     </Table.Td>
                     <Table.Td>
                       {eq &&
-                        select('coupler', options(couplers.data), eq.couplerTypeId, (v) =>
+                        isRolling &&
+                        refSelectTyped('sub', { parentId: typeId, disabled: !typeId }, subId, (v) =>
+                          save(r, { equipment: { carTypeId: v ?? typeId } }),
+                        )}
+                    </Table.Td>
+                    <Table.Td>
+                      {eq &&
+                        refSelect('coupler', 'coupler_type', eq.couplerTypeId, (v) =>
                           save(r, { equipment: { couplerTypeId: v } }),
                         )}
                     </Table.Td>
                     <Table.Td>
                       {eq &&
-                        select('wheels', options(wheels.data), eq.wheelTypeId, (v) =>
+                        refSelect('wheels', 'wheel_type', eq.wheelTypeId, (v) =>
                           save(r, { equipment: { wheelTypeId: v } }),
                         )}
                     </Table.Td>
@@ -324,12 +347,12 @@ export function BulkEditPage() {
                     </Table.Td>
                     <Table.Td>
                       {eq &&
-                        select('axle', options(axles.data), eq.axleLengthId, (v) =>
+                        refSelect('axle', 'axle_length', eq.axleLengthId, (v) =>
                           save(r, { equipment: { axleLengthId: v } }),
                         )}
                     </Table.Td>
                     <Table.Td>
-                      {select('location', options(locations.data), r.locationId, (v) => save(r, { locationId: v }))}
+                      {refSelect('location', 'location', r.locationId, (v) => save(r, { locationId: v }))}
                     </Table.Td>
                     <Table.Td>
                       {select(

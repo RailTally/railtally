@@ -14,7 +14,6 @@ import {
   Divider,
   Group,
   Loader,
-  MultiSelect,
   NumberInput,
   Paper,
   Select,
@@ -31,7 +30,7 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { CarTypePicker } from '../components/CarTypePicker.tsx';
 import { ConditionSelect, type FuzzyDate, FuzzyDateInput, type Money, MoneyInput } from '../components/inputs.tsx';
-import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
+import { ReferenceMultiSelect, ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import {
   DETAILS_FOR_CATEGORY,
@@ -163,6 +162,9 @@ const PREORDER_HIDDEN: (keyof ItemFields)[] = [
   'costStatus',
   'estimatedCost',
   'serialNumber',
+  'forSale',
+  'askingPrice',
+  'conditionNote',
 ];
 
 export function ItemFormPage() {
@@ -544,7 +546,7 @@ function ItemForm(props: {
               onChange={(e) => setPf('catalogNumber', e.currentTarget.value)}
               error={errors.catalogNumber}
             />
-            {ref('scale', 'Scale', p.scaleId, (v) => setPf('scaleId', v), { creatable: false })}
+            {ref('scale', 'Scale', p.scaleId, (v) => setPf('scaleId', v))}
             {category === 'track' &&
               ref(
                 'track_system',
@@ -722,13 +724,13 @@ function ItemForm(props: {
               />
             </>
           )}
-          <MultiSelect
+          <ReferenceMultiSelect
             label="Tags"
-            data={(tags.data ?? []).map((t) => ({ value: t.id, label: t.name }))}
+            collectionId={collectionId}
+            kind="tag"
             value={f.tagIds}
             onChange={(v) => setIf('tagIds', v)}
-            searchable
-            placeholder={(tags.data ?? []).length ? undefined : 'Add tags under Lists'}
+            placeholder={(tags.data ?? []).length ? undefined : 'Type a tag to add it'}
           />
           {!item && category === 'track' && (
             <Checkbox
@@ -739,8 +741,10 @@ function ItemForm(props: {
             />
           )}
         </SimpleGrid>
-        <Checkbox label="For sale" checked={f.forSale} onChange={(e) => setIf('forSale', e.currentTarget.checked)} />
-        {f.forSale && (
+        {!preorder && (
+          <Checkbox label="For sale" checked={f.forSale} onChange={(e) => setIf('forSale', e.currentTarget.checked)} />
+        )}
+        {!preorder && f.forSale && (
           <MoneyInput
             label="Asking price"
             currency={currency}
@@ -749,13 +753,15 @@ function ItemForm(props: {
             maw={240}
           />
         )}
-        <Textarea
-          label="Condition notes"
-          autosize
-          minRows={1}
-          value={f.conditionNote}
-          onChange={(e) => setIf('conditionNote', e.currentTarget.value)}
-        />
+        {!preorder && (
+          <Textarea
+            label="Condition notes"
+            autosize
+            minRows={1}
+            value={f.conditionNote}
+            onChange={(e) => setIf('conditionNote', e.currentTarget.value)}
+          />
+        )}
         <Textarea
           label="Notes"
           autosize
