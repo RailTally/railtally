@@ -3,10 +3,12 @@
 // owner-only; preferences can be changed by owners and editors. The trash acts at once.
 
 import {
+  Alert,
   Button,
   Checkbox,
   Group,
   Loader,
+  Modal,
   MultiSelect,
   Paper,
   SegmentedControl,
@@ -96,7 +98,9 @@ export function SettingsPage() {
         canEdit={role !== 'viewer'}
       />
       {tab === 'tokens' && <ApiTokens collectionId={collectionId} role={role} />}
-      {tab === 'trash' && <TrashSection collectionId={collectionId} canEdit={role !== 'viewer'} />}
+      {tab === 'trash' && (
+        <TrashSection collectionId={collectionId} canEdit={role !== 'viewer'} isOwner={role === 'owner'} />
+      )}
       {tab === 'admin' && isAdmin && <DangerZone />}
     </Stack>
   );
@@ -445,12 +449,34 @@ const TYPE_LABELS: Record<string, string> = {
   location: 'Location',
 };
 
-function TrashSection({ collectionId, canEdit }: { collectionId: string; canEdit: boolean }) {
+interface PurgeResult {
+  deleted: number;
+  kept: { type: string; id: string; name: string | null; reason: string }[];
+  filesRemoved: number;
+}
+
+/**
+ * Restore, plus permanent delete for owners (decided 2026-11-27): "Empty trash" for all of
+ * it and "Delete forever" per row, each confirmed first. Things still in use stay, with why.
+ */
+function TrashSection({
+  collectionId,
+  canEdit,
+  isOwner,
+}: {
+  collectionId: string;
+  canEdit: boolean;
+  isOwner: boolean;
+}) {
   const queryClient = useQueryClient();
   const trash = useQuery({
     queryKey: [collectionId, 'trash'],
     queryFn: async () => (await api<{ items: TrashEntry[] }>(inCollection(collectionId, '/trash'))).items,
   });
+  // null = closed; 'all' = Empty trash; an entry = Delete forever on that one.
+  const [confirm, setConfirm] = useState<'all' | TrashEntry | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [kept, setKept] = useState<PurgeResult['kept']>([]);
   const restore = async (t: TrashEntry) => {
     try {
       await api(inCollection(collectionId, '/trash/restore'), { method: 'POST', body: { type: t.type, id: t.id } });
@@ -460,17 +486,67 @@ function TrashSection({ collectionId, canEdit }: { collectionId: string; canEdit
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
     }
   };
+  const purge = async () => {
+    if (!confirm) return;
+    setBusy(true);
+    try {
+      const result =
+        confirm === 'all'
+          ? await api<PurgeResult>(inCollection(collectionId, '/trash/empty'), { method: 'POST' })
+          : await api<PurgeResult>(inCollection(collectionId, '/trash/purge'), {
+              method: 'POST',
+              body: { type: confirm.type, id: confirm.id },
+            });
+      setKept(result.kept);
+      setConfirm(null);
+      await queryClient.invalidateQueries({ queryKey: [collectionId] });
+      const files = result.filesRemoved
+        ? ` and ${result.filesRemoved} unused file${result.filesRemoved === 1 ? '' : 's'}`
+        : '';
+      notifications.show({
+        message:
+          result.deleted || result.filesRemoved
+            ? `Deleted ${result.deleted} thing${result.deleted === 1 ? '' : 's'} forever${files}.`
+            : 'Nothing could be deleted.',
+      });
+    } catch (err) {
+      setConfirm(null);
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const count = trash.data?.length ?? 0;
   return (
     <Section
       title="Trash"
-      description="Deleted things stay here until you restore them. Restoring happens straight away."
+      description="Deleted things stay here until you restore them or delete them forever. Nothing is removed automatically."
     >
-      {trash.data && trash.data.length === 0 && (
+      {isOwner && (
+        <Group justify="space-between">
+          <Text size="sm" c="dimmed">
+            Emptying the trash also removes photos and receipts nothing uses any more.
+          </Text>
+          <Button size="xs" color="red" variant="light" onClick={() => setConfirm('all')}>
+            Empty trash
+          </Button>
+        </Group>
+      )}
+      {kept.length > 0 && (
+        <Alert color="orange" variant="light" title="Kept in the trash" withCloseButton onClose={() => setKept([])}>
+          {kept.map((k) => (
+            <Text size="sm" key={`${k.type}:${k.id}`}>
+              {k.name ?? '(no name)'}: {k.reason}
+            </Text>
+          ))}
+        </Alert>
+      )}
+      {trash.data && count === 0 && (
         <Text size="sm" c="dimmed">
           The trash is empty.
         </Text>
       )}
-      {trash.data && trash.data.length > 0 && (
+      {trash.data && count > 0 && (
         <Table>
           <Table.Tbody>
             {trash.data.map((t) => (
@@ -483,18 +559,51 @@ function TrashSection({ collectionId, canEdit }: { collectionId: string; canEdit
                     {new Date(t.deletedAt).toLocaleDateString()}
                   </Text>
                 </Table.Td>
-                <Table.Td w={100}>
-                  {canEdit && (
-                    <Button size="xs" variant="default" onClick={() => restore(t)}>
-                      Restore
-                    </Button>
-                  )}
+                <Table.Td w={isOwner ? 220 : 100}>
+                  <Group gap="xs" wrap="nowrap" justify="flex-end">
+                    {canEdit && (
+                      <Button size="xs" variant="default" onClick={() => restore(t)}>
+                        Restore
+                      </Button>
+                    )}
+                    {isOwner && (
+                      <Button size="xs" variant="subtle" color="red" onClick={() => setConfirm(t)}>
+                        Delete forever
+                      </Button>
+                    )}
+                  </Group>
                 </Table.Td>
               </Table.Tr>
             ))}
           </Table.Tbody>
         </Table>
       )}
+      <Modal
+        opened={confirm !== null}
+        onClose={() => setConfirm(null)}
+        title={confirm === 'all' ? 'Empty the trash?' : 'Delete forever?'}
+      >
+        <Stack>
+          <Text size="sm">
+            {confirm === 'all'
+              ? `Everything in the trash (${count} ${count === 1 ? 'thing' : 'things'}) is deleted for good, with its photos, history and values. Anything still in use stays in the trash.`
+              : confirm
+                ? `"${confirm.name ?? '(no name)'}" is deleted for good, with its photos, history and values.`
+                : ''}
+          </Text>
+          <Text size="sm" fw={600}>
+            This can't be undone, except by restoring a backup.
+          </Text>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setConfirm(null)}>
+              Cancel
+            </Button>
+            <Button color="red" loading={busy} onClick={purge}>
+              {confirm === 'all' ? 'Empty trash' : 'Delete forever'}
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
     </Section>
   );
 }

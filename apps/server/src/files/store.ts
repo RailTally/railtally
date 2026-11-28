@@ -6,7 +6,7 @@
 // Writes go to a temporary file first and are renamed into place, so a crash never leaves
 // a half-written file under a real name. Same bytes → same path → stored once.
 
-import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 export class FileStore {
@@ -43,6 +43,13 @@ export class FileStore {
   async put(sha256: string, bytes: Uint8Array, thumbnail: Uint8Array | null): Promise<void> {
     await this.writeOnce(this.filePath(sha256), bytes);
     if (thumbnail) await this.writeOnce(this.thumbPath(sha256), thumbnail);
+  }
+
+  /** Deletes a file and its thumbnail (Empty trash). Missing files are fine. */
+  async remove(sha256: string): Promise<void> {
+    this.check(sha256);
+    await rm(this.filePath(sha256), { force: true });
+    await rm(this.thumbPath(sha256), { force: true });
   }
 
   async read(sha256: string, thumb = false): Promise<Buffer | null> {

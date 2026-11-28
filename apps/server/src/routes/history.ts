@@ -2,16 +2,19 @@
 //
 //   GET  /api/collections/:collectionId/trash             -> { items: [{ type, id, name, deletedAt, childCount? }] }
 //   POST /api/collections/:collectionId/trash/restore     { type, id }
+//   POST /api/collections/:collectionId/trash/purge       { type, id }  delete forever (owner, browser only)
+//   POST /api/collections/:collectionId/trash/empty       -> { deleted, kept }  (owner, browser only)
 //   GET  /api/collections/:collectionId/audit             ?targetType=&targetId=&before=&limit=
 
-import { listAudit, listTrash, restoreFromTrash } from '@railtally/core';
+import { emptyTrash, listAudit, listTrash, type PurgeResult, purgeFromTrash, restoreFromTrash } from '@railtally/core';
 import type { Db } from '@railtally/db';
 import { type Context, Hono } from 'hono';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
+import type { FileStore } from '../files/store.ts';
 
 const BASE = '/api/collections/:collectionId';
 
-export function historyRoutes(getDb: () => Db | null) {
+export function historyRoutes(getDb: () => Db | null, getStore: () => FileStore | null = () => null) {
   const routes = new Hono<CollectionEnv>();
   const read = requireCollection(getDb, 'read');
   const write = requireCollection(getDb, 'write');
@@ -23,6 +26,32 @@ export function historyRoutes(getDb: () => Db | null) {
     const input = ((await c.req.json().catch(() => null)) ?? {}) as { type?: unknown; id?: unknown };
     return c.json(restoreFromTrash(c.get('db'), ctx(c), String(input.type ?? ''), String(input.id ?? '')));
   });
+  // Permanent delete (maintainer picks 2026-11-27): collection owners, signed in through the
+  // browser. API tokens (and so Claude) never can.
+  const ownerInBrowser = (c: Context<CollectionEnv>) =>
+    c.get('apiToken')
+      ? c.json({ error: 'forbidden', message: 'Empty the trash in the RailTally app.' }, 403)
+      : c.get('collection').role !== 'owner'
+        ? c.json({ error: 'forbidden', message: 'Only the collection owner can delete things forever.' }, 403)
+        : null;
+  const removeFiles = async (result: PurgeResult) => {
+    const store = getStore();
+    for (const sha of result.filesToRemove) await store?.remove(sha).catch(() => undefined);
+    return { deleted: result.deleted, kept: result.kept, filesRemoved: result.filesToRemove.length };
+  };
+  routes.post(`${BASE}/trash/purge`, write, async (c) => {
+    const refused = ownerInBrowser(c);
+    if (refused) return refused;
+    const input = ((await c.req.json().catch(() => null)) ?? {}) as { type?: unknown; id?: unknown };
+    const result = purgeFromTrash(c.get('db'), ctx(c), String(input.type ?? ''), String(input.id ?? ''));
+    return c.json(await removeFiles(result));
+  });
+  routes.post(`${BASE}/trash/empty`, write, async (c) => {
+    const refused = ownerInBrowser(c);
+    if (refused) return refused;
+    return c.json(await removeFiles(emptyTrash(c.get('db'), ctx(c))));
+  });
+
   routes.get(`${BASE}/audit`, read, (c) =>
     c.json({
       entries: listAudit(c.get('db'), c.get('collection').id, {

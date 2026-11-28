@@ -10,6 +10,7 @@ export * from './items/index.ts';
 export * from './normalize.ts';
 export * from './orders/index.ts';
 export * from './products/index.ts';
+export * from './purge.ts';
 export * from './reference/index.ts';
 export * from './reports.ts';
 export * from './search.ts';

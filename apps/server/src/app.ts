@@ -135,7 +135,10 @@ export function createApp(deps: AppDeps) {
   app.route('/', referenceRoutes(deps.getDb ?? (() => null)));
   app.route('/', productRoutes(deps.getDb ?? (() => null)));
   app.route('/', itemRoutes(deps.getDb ?? (() => null)));
-  app.route('/', historyRoutes(deps.getDb ?? (() => null)));
+  app.route(
+    '/',
+    historyRoutes(deps.getDb ?? (() => null), () => deps.files ?? null),
+  );
   app.route('/', reportRoutes(deps.getDb ?? (() => null)));
   app.route('/', trackRoutes(deps.getDb ?? (() => null)));
   app.route('/', orderRoutes(deps.getDb ?? (() => null)));
