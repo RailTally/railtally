@@ -2,7 +2,7 @@
 // collection and kept up to date across releases WITHOUT ever overwriting your changes.
 //
 // Files (paths relative to the seed directory; see seed-data/README.md):
-//   scales.csv, manufacturers.csv, product_lines.csv, road_names.csv,
+//   scales.csv, manufacturers.csv, product_lines.csv, road_names.csv, retailers.csv,
 //   road_name_successions.csv, lists/<list_key>.csv (car_type, coupler_type, …)
 //
 // Per entry, matched by global_key:
@@ -77,6 +77,7 @@ const TABLE_FILES: [string, ReferenceKind][] = [
   ['manufacturers.csv', 'manufacturer'],
   ['product_lines.csv', 'product_line'],
   ['road_names.csv', 'road_name'],
+  ['retailers.csv', 'retailer'],
 ];
 export const SEED_FILE_ORDER: [string, ReferenceKind][] = [
   ...TABLE_FILES,

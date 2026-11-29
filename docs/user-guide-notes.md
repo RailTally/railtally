@@ -289,7 +289,13 @@ so it describes the app as it ships. Screenshots are taken then too.
 ### Reference lists (road names, makers, scales, car types, locations...)
 
 - **What:** The lists dropdowns use. Starter lists are included (CC0): about 880 North American
-  road names plus worldwide ones, makers, scales, car types, prototype models.
+  road names plus worldwide ones, makers, scales, car types, prototype models, and about 20
+  well-known shops for **Purchased from** (Midwest Model Railroad, Trainworld, Model Train Stuff,
+  the DCC specialists, Walthers/Rapido/ScaleTrains direct, Plaza Japan, HobbySearch, HobbyLink
+  Japan, Rails of Sheffield, eBay, Amazon, Facebook Marketplace and a generic "Train show").
+  Car types also know their AAR codes (XM, LO, RBL...) and OperationsPro's type names
+  (HopGrain, Tank Oil, ReefMech...), and TTX/Railbox car marks (TTGX, ETTX, ABOX...) find
+  their owner.
 - **Where:** Lists page; Locations page for locations.
 - **How:** Fix spellings, hide entries you don't use (row menu or Edit), merge duplicates
   (everything pointing at the loser moves to the winner). Road names have a kind (Class I,
@@ -301,11 +307,14 @@ so it describes the app as it ships. Screenshots are taken then too.
   creates the entry and fills it in, so there's no need to leave the form. A new road name asks
   for its kind and reporting mark; a new scale asks for its ratio and gauge; a new sub-type goes
   under the chosen car type; locations start as storage. Tidy them up later under Lists.
-- **Rules and limits:** Starter-list updates never overwrite your own edits. "My regions"
+- **Rules and limits:** Starter-list updates never overwrite your own edits. A shop you already
+  added with the same name or a known short form (MMRR, Train World) is kept as yours and linked
+  to the starter entry. eBay starts with a 13% selling fee; change it to what you pay. "My regions"
   limits road names and prototype models to the regions you pick.
 - **Settings:** My regions; Online lookups (road name "Look up online" via Wikidata, off by
   default, admin only; sends only the typed text).
-- **Since:** 0.2.0 (worldwide lists and regions 0.3.0; online lookup 0.2.3)
+- **Since:** 0.2.0 (worldwide lists and regions 0.3.0; online lookup 0.2.3; starter shops,
+  AAR codes and OperationsPro names after 0.4.5)
 - **Screenshots:** Lists page; merge dialog; road name with kind and mark.
 
 ---

@@ -1,62 +1,62 @@
-global_key,name,aliases,code,aar_code,parent
-car_type:boxcar,Boxcar,Box car,XM,XM,
-car_type:insulated-boxcar,Insulated boxcar,,,,
-car_type:reefer-ice,Refrigerator car (ice bunker),Ice reefer|Reefer,RS,RS,
-car_type:reefer-mechanical,Refrigerator car (mechanical),Mechanical reefer,RP,RP,
-car_type:covered-hopper,Covered hopper,,LO,LO,
-car_type:open-hopper,Open hopper,Hopper|Coal hopper,HT,HT,
-car_type:ore-car,Ore car,Ore jenny,,,
-car_type:gondola,Gondola,,GB,GB,
-car_type:flatcar,Flatcar,Flat car|Flat,FM,FM,
-car_type:bulkhead-flat,Bulkhead flatcar,Bulkhead flat,,,
-car_type:centerbeam-flat,Centerbeam flatcar,Centerbeam,,,
-car_type:autorack,Autorack,Auto rack|Auto carrier,,,
-car_type:well-car,Intermodal well car,Well car|Double-stack car,,,
-car_type:spine-car,Spine car,,,,
-car_type:coil-car,Coil car,,,,
-car_type:tank-car,Tank car,Tanker,TM,TM,
-car_type:stock-car,Stock car,Livestock car,SM,SM,
-car_type:caboose,Caboose,Way car|Crummy,NE,NE,
-car_type:coach,Coach,Passenger coach,,,
-car_type:baggage,Baggage car,,,,
-car_type:combine,Combine,Combination car,,,
-car_type:rpo,Railway Post Office,RPO|Mail car,,,
-car_type:sleeper,Sleeping car,Sleeper,,,
-car_type:diner,Dining car,Diner,,,
-car_type:lounge,Lounge car,,,,
-car_type:observation,Observation car,,,,
-car_type:dome,Dome car,,,,
-car_type:business-car,Business car,Private car,,,
-car_type:mow,Maintenance-of-way car,MOW|Snow plow|Snowplow,,,
-car_type:boxcar-40,40' boxcar,40 ft boxcar|40' box car,,,car_type:boxcar
-car_type:boxcar-50,50' boxcar,50 ft boxcar|50' box car,,,car_type:boxcar
-car_type:boxcar-60,60' boxcar,60 ft boxcar|60' box car,,,car_type:boxcar
-car_type:boxcar-86-high-cube,86' high-cube boxcar,86' boxcar|Hi-cube boxcar,,,car_type:boxcar
-car_type:boxcar-plug-door,Plug door boxcar,Plug-door boxcar,,,car_type:boxcar
-car_type:boxcar-double-door,Double door boxcar,Double-door boxcar,,,car_type:boxcar
-car_type:boxcar-exterior-post,Exterior post boxcar,Exterior-post boxcar,,,car_type:boxcar
-car_type:covered-hopper-2-bay,2-bay covered hopper,Two-bay covered hopper,,,car_type:covered-hopper
-car_type:covered-hopper-3-bay,3-bay covered hopper,Three-bay covered hopper,,,car_type:covered-hopper
-car_type:covered-hopper-4-bay,4-bay covered hopper,Four-bay covered hopper,,,car_type:covered-hopper
-car_type:covered-hopper-cylindrical,Cylindrical covered hopper,Cylindrical hopper,,,car_type:covered-hopper
-car_type:covered-hopper-airslide,Airslide covered hopper,Airslide hopper,,,car_type:covered-hopper
-car_type:covered-hopper-pd,Pressure differential covered hopper,PD hopper|Pressure differential hopper,,,car_type:covered-hopper
-car_type:open-hopper-2-bay,2-bay open hopper,Twin hopper|Two-bay hopper,,,car_type:open-hopper
-car_type:open-hopper-3-bay,3-bay open hopper,Three-bay hopper,,,car_type:open-hopper
-car_type:open-hopper-4-bay,4-bay open hopper,Quad hopper|Four-bay hopper,,,car_type:open-hopper
-car_type:gondola-52-mill,52' mill gondola,52' gondola|Mill gondola,,,car_type:gondola
-car_type:gondola-65-mill,65' mill gondola,65' gondola,,,car_type:gondola
-car_type:gondola-bathtub,Bathtub coal gondola,Bathtub gondola|Rotary coal gondola,,,car_type:gondola
-car_type:flatcar-40,40' flatcar,40' flat car,,,car_type:flatcar
-car_type:flatcar-89,89' flatcar,89' flat car,,,car_type:flatcar
-car_type:flatcar-depressed-center,Depressed-center flatcar,Depressed center flat,,,car_type:flatcar
-car_type:tank-car-single-dome,Single-dome tank car,Single dome tank car,,,car_type:tank-car
-car_type:tank-car-three-dome,Three-dome tank car,3-dome tank car,,,car_type:tank-car
-car_type:tank-car-pressurized,Pressurized tank car,Pressure tank car|LPG tank car,,,car_type:tank-car
-car_type:caboose-cupola,Cupola caboose,,,,car_type:caboose
-car_type:caboose-bay-window,Bay window caboose,Bay-window caboose,,,car_type:caboose
-car_type:caboose-wide-vision,Wide-vision caboose,Wide vision caboose,,,car_type:caboose
-car_type:caboose-extended-vision,Extended-vision caboose,Extended vision caboose,,,car_type:caboose
-car_type:caboose-transfer,Transfer caboose,,,,car_type:caboose
-car_type:autorack-bi-level,Bi-level autorack,Bilevel autorack,,,car_type:autorack
-car_type:autorack-tri-level,Tri-level autorack,Trilevel autorack,,,car_type:autorack
+global_key,name,aliases,code,aar_code,jmri_type,parent
+car_type:boxcar,Boxcar,Box car,XM,XM,Boxcar,
+car_type:insulated-boxcar,Insulated boxcar,RBL,RB,RB,,
+car_type:reefer-ice,Refrigerator car (ice bunker),ReeferIce|Ice reefer|Reefer,RS,RS,ReeferIce,
+car_type:reefer-mechanical,Refrigerator car (mechanical),ReefMech|Mechanical reefer,RP,RP,ReefMech,
+car_type:covered-hopper,Covered hopper,HopChem|HopCmnt|HopGrain|HopSand,LO,LO,,
+car_type:open-hopper,Open hopper,Hopper|Coal hopper|HopCoal|HopCoal-Ety,HT,HT,Hopper,
+car_type:ore-car,Ore car,Ore jenny,,,,
+car_type:gondola,Gondola,Gon-scrap,GB,GB,Gondola,
+car_type:flatcar,Flatcar,Flat car|Flat,FM,FM,Flatcar,
+car_type:bulkhead-flat,Bulkhead flatcar,FlatBulkHead|Bulkhead flat|FlatBHPaper|FlatBHWood,,,FlatBulkHead,
+car_type:centerbeam-flat,Centerbeam flatcar,Centerbeam,,,,
+car_type:autorack,Autorack,Auto rack|Auto carrier,,,,
+car_type:well-car,Intermodal well car,Well car|Double-stack car,,,,
+car_type:spine-car,Spine car,,,,,
+car_type:coil-car,Coil car,,,,Coilcar,
+car_type:tank-car,Tank car,Tanker|Tank Oil|Tank Gas|Tank Food|Tank Kero|Tank Veg,TM,TM,,
+car_type:stock-car,Stock car,Stock|Livestock car,SM,SM,Stock,
+car_type:caboose,Caboose,Way car|Crummy,NE,NE,Caboose,
+car_type:coach,Coach,Passenger coach,,,,
+car_type:baggage,Baggage car,Baggage,,,Baggage,
+car_type:combine,Combine,Combination car,,,,
+car_type:rpo,Railway Post Office,RPO|Mail car,,,,
+car_type:sleeper,Sleeping car,Sleeper,,,,
+car_type:diner,Dining car,Diner,,,,
+car_type:lounge,Lounge car,,,,,
+car_type:observation,Observation car,,,,,
+car_type:dome,Dome car,,,,,
+car_type:business-car,Business car,Private car,,,,
+car_type:mow,Maintenance-of-way car,MOW|Snow plow|Snowplow|MOWBox,,,MOW,
+car_type:boxcar-40,40' boxcar,40 ft boxcar|40' box car,,,,car_type:boxcar
+car_type:boxcar-50,50' boxcar,50 ft boxcar|50' box car,,,,car_type:boxcar
+car_type:boxcar-60,60' boxcar,60 ft boxcar|60' box car,,,,car_type:boxcar
+car_type:boxcar-86-high-cube,86' high-cube boxcar,86' boxcar|Hi-cube boxcar,,,,car_type:boxcar
+car_type:boxcar-plug-door,Plug door boxcar,Plug-door boxcar,,,,car_type:boxcar
+car_type:boxcar-double-door,Double door boxcar,Double-door boxcar,,,,car_type:boxcar
+car_type:boxcar-exterior-post,Exterior post boxcar,Exterior-post boxcar,,,,car_type:boxcar
+car_type:covered-hopper-2-bay,2-bay covered hopper,Two-bay covered hopper,,,,car_type:covered-hopper
+car_type:covered-hopper-3-bay,3-bay covered hopper,Three-bay covered hopper,,,,car_type:covered-hopper
+car_type:covered-hopper-4-bay,4-bay covered hopper,Four-bay covered hopper,,,,car_type:covered-hopper
+car_type:covered-hopper-cylindrical,Cylindrical covered hopper,Cylindrical hopper,,,,car_type:covered-hopper
+car_type:covered-hopper-airslide,Airslide covered hopper,Airslide hopper,,,,car_type:covered-hopper
+car_type:covered-hopper-pd,Pressure differential covered hopper,PD hopper|Pressure differential hopper,,,,car_type:covered-hopper
+car_type:open-hopper-2-bay,2-bay open hopper,Twin hopper|Two-bay hopper,,,,car_type:open-hopper
+car_type:open-hopper-3-bay,3-bay open hopper,Three-bay hopper,,,,car_type:open-hopper
+car_type:open-hopper-4-bay,4-bay open hopper,Quad hopper|Four-bay hopper,,,,car_type:open-hopper
+car_type:gondola-52-mill,52' mill gondola,52' gondola|Mill gondola,,,,car_type:gondola
+car_type:gondola-65-mill,65' mill gondola,65' gondola,,,,car_type:gondola
+car_type:gondola-bathtub,Bathtub coal gondola,Bathtub gondola|Rotary coal gondola,,,,car_type:gondola
+car_type:flatcar-40,40' flatcar,40' flat car,,,,car_type:flatcar
+car_type:flatcar-89,89' flatcar,89' flat car,,,,car_type:flatcar
+car_type:flatcar-depressed-center,Depressed-center flatcar,Depressed center flat,,,,car_type:flatcar
+car_type:tank-car-single-dome,Single-dome tank car,Single dome tank car,,,,car_type:tank-car
+car_type:tank-car-three-dome,Three-dome tank car,3-dome tank car,,,,car_type:tank-car
+car_type:tank-car-pressurized,Pressurized tank car,Pressure tank car|LPG tank car,,,,car_type:tank-car
+car_type:caboose-cupola,Cupola caboose,,,,,car_type:caboose
+car_type:caboose-bay-window,Bay window caboose,Bay-window caboose,,,,car_type:caboose
+car_type:caboose-wide-vision,Wide-vision caboose,Wide vision caboose,,,,car_type:caboose
+car_type:caboose-extended-vision,Extended-vision caboose,Extended vision caboose,,,,car_type:caboose
+car_type:caboose-transfer,Transfer caboose,,,,,car_type:caboose
+car_type:autorack-bi-level,Bi-level autorack,Bilevel autorack,,,,car_type:autorack
+car_type:autorack-tri-level,Tri-level autorack,Trilevel autorack,,,,car_type:autorack

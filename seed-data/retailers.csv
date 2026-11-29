@@ -1,0 +1,21 @@
+global_key,name,aliases,kind,website,default_currency,default_fee_bp,notes
+retailer:midwest-model-railroad,Midwest Model Railroad,Midwest Model RR|MMRR|midwestmodelrr.com,online,https://midwestmodelrr.com/,,,
+retailer:trainworld,Trainworld,Train World|TrainWorld|trainworld.com,online,https://www.trainworld.com/,,,
+retailer:model-train-stuff,Model Train Stuff,ModelTrainStuff|M.B. Klein|MB Klein|modeltrainstuff.com,online,https://www.modeltrainstuff.com/,,,
+retailer:tonys-trains,Tony's Trains,Tony's Train Exchange|Tonys Trains|tonystrains.com,online,https://tonystrains.com/,,,DCC specialist
+retailer:litchfield-station,Litchfield Station,litchfieldstation.com,online,https://www.litchfieldstation.com/,,,DCC specialist
+retailer:yankee-dabbler,Yankee Dabbler,yankeedabbler.com,online,https://www.yankeedabbler.com/,,,DCC specialist
+retailer:spring-creek,Spring Creek Model Trains,Spring Creek|springcreekmodeltrains.com,online,https://www.springcreekmodeltrains.com/,,,
+retailer:hobbylinc,Hobbylinc,HobbyLinc|hobbylinc.com,online,https://www.hobbylinc.com/,,,
+retailer:trainz,Trainz,Trainz.com|Trainz Auctions,online,https://www.trainz.com/,,,New and used trains
+retailer:walthers,Walthers,Walthers.com|Wm. K. Walthers,manufacturer_direct,https://www.walthers.com/,,,
+retailer:rapido,Rapido Trains,Rapido|rapidotrains.com,manufacturer_direct,https://www.rapidotrains.com/,,,
+retailer:scaletrains,ScaleTrains,ScaleTrains.com,manufacturer_direct,https://www.scaletrains.com/,,,
+retailer:plaza-japan,Plaza Japan,PlazaJapan|plazajapan.com,online,https://www.plazajapan.com/,,,Ships from Japan
+retailer:hobbysearch,HobbySearch,Hobby Search|1999.co.jp,online,https://www.1999.co.jp/,,,Ships from Japan
+retailer:hlj,HobbyLink Japan,HLJ|Hobby Link Japan|hlj.com,online,https://www.hlj.com/,,,Ships from Japan
+retailer:rails-of-sheffield,Rails of Sheffield,railsofsheffield.com,online,https://www.railsofsheffield.com/,,,UK
+retailer:ebay,eBay,ebay.com,marketplace,https://www.ebay.com/,,1300,Fees are roughly 13% of the sale price including shipping; change to what you actually pay
+retailer:amazon,Amazon,amazon.com,online,https://www.amazon.com/,,,
+retailer:facebook-marketplace,Facebook Marketplace,FB Marketplace|Facebook,marketplace,https://www.facebook.com/marketplace/,,,
+retailer:train-show,Train show,Train show vendor,show_vendor,,,,A vendor at a train show. Add the show or vendor by name if you want them separate

@@ -56,6 +56,24 @@ describe('bundled seed data', { timeout: 60_000 }, () => {
     expect(r('road_name', 'Norfolk Southern')).toBe('road:ns');
     expect(r('scale', 'H0')).toBe('scale:ho');
     expect(r('car_type', 'Reefer')).toBe('car_type:reefer-ice');
+    // OperationsPro's default car type names and TTX/Railbox marks.
+    expect(r('car_type', 'HopGrain')).toBe('car_type:covered-hopper');
+    expect(r('car_type', 'Tank Oil')).toBe('car_type:tank-car');
+    expect(r('car_type', 'ReefMech')).toBe('car_type:reefer-mechanical');
+    expect(r('car_type', 'RBL')).toBe('car_type:insulated-boxcar');
+    expect(resolveReference(db, collectionId, 'car_type', 'Boxcar')?.attributes).toMatchObject({
+      aar_code: 'XM',
+      jmri_type: 'Boxcar',
+    });
+    expect(r('road_name', 'TTGX')).toBe('road:ttx');
+    expect(r('road_name', 'ABOX')).toBe('road:rbox');
+    // Starter shops for "Purchased from".
+    expect(r('retailer', 'MMRR')).toBe('retailer:midwest-model-railroad');
+    expect(r('retailer', 'Train World')).toBe('retailer:trainworld');
+    expect(resolveReference(db, collectionId, 'retailer', 'eBay')).toMatchObject({
+      kind: 'marketplace',
+      defaultFeeBp: 1300,
+    });
     expect(r('packaging_type', 'Clear plastic case')).toBe('packaging_type:jewel-case');
     // Prototype models from Wikidata: the full name and the bare model code both find it.
     const sd402 = resolveReference(db, collectionId, 'prototype_model', 'EMD SD40-2');
