@@ -28,13 +28,15 @@ import { type CellValue, headerFingerprint, IMPORT_FIELDS, type ImportField, sug
 import { IconFileSpreadsheet, IconUpload } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { ImportUpdatePreview, type UpdatePlan } from '../components/ImportUpdatePreview.tsx';
 import { JmriRosterExport } from '../components/JmriRosterExport.tsx';
 import { JmriRosterImport } from '../components/JmriRosterImport.tsx';
 import { RefEntryModal } from '../components/RefEntryModal.tsx';
+import i18n, { labelMap, tKey } from '../i18n/index.ts';
 import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
-import { categoryOptions } from '../lib/labels.ts';
+import { categoryOptions, STATUS_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
 import { type Category, useReferenceList, useSettings } from '../lib/queries.ts';
 import { LIST_GROUPS } from './ListsPage.tsx';
@@ -142,13 +144,17 @@ function guessCategory(sheetName: string): Category {
   return 'rolling_stock';
 }
 
+/** Import fields as options; each label is translated (`import:field.<key>`), English from packages/shared. */
 const FIELD_OPTIONS = (Object.entries(IMPORT_FIELDS) as [ImportField, { label: string }][]).map(([value, f]) => ({
   value,
-  label: f.label,
+  get label() {
+    return tKey(`import:field.${value}`, { defaultValue: f.label });
+  },
 }));
 
 export function ImportPage() {
   const { collectionId = '' } = useParams();
+  const { t } = useTranslation(['import', 'common']);
   const queryClient = useQueryClient();
   const [step, setStep] = useState(0);
   const [file, setFile] = useState<UploadedFile | null>(null);
@@ -258,7 +264,7 @@ export function ImportPage() {
       setSheetIndex(res.sheets[0]?.index ?? null);
       setStep(1);
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Upload failed.' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('page.uploadFailed') });
     } finally {
       setBusy(false);
     }
@@ -280,7 +286,7 @@ export function ImportPage() {
       }
       setStep(3);
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Preview failed.' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('page.previewFailed') });
     } finally {
       setBusy(false);
     }
@@ -317,7 +323,7 @@ export function ImportPage() {
       setStep(4);
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Import failed.' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('page.importFailed') });
     } finally {
       setBusy(false);
     }
@@ -332,10 +338,18 @@ export function ImportPage() {
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
       const keptRecords = r.kept?.length ?? 0;
       notifications.show({
-        message: `Import undone: ${r.removed} records ${r.keptReferences === undefined || r.keptReferences.length === 0 ? 'changed back or moved to the trash' : 'moved to the trash'}${keptRecords ? `; ${keptRecords} kept because you've used them since` : ''}${r.keptReferences?.length ? `; ${r.keptReferences.length} list entries kept because other things use them` : ''}.`,
+        message: t('page.undone', {
+          count: r.removed,
+          what:
+            r.keptReferences === undefined || r.keptReferences.length === 0
+              ? t('page.undoneChanged')
+              : t('page.undoneTrashed'),
+          kept: keptRecords ? t('page.undoneKept', { count: keptRecords }) : '',
+          keptLists: r.keptReferences?.length ? t('page.undoneKeptLists', { count: r.keptReferences.length }) : '',
+        }),
       });
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Undo failed.' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('page.undoFailed') });
     }
   };
 
@@ -345,11 +359,11 @@ export function ImportPage() {
         method: 'POST',
       });
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'imports'] });
-      notifications.show({ message: `Cleared ${r.cleared} undone import${r.cleared === 1 ? '' : 's'} from the list.` });
+      notifications.show({ message: t('page.cleared', { count: r.cleared }) });
     } catch (err) {
       notifications.show({
         color: 'red',
-        message: err instanceof ApiError ? err.message : 'Could not clear the list.',
+        message: err instanceof ApiError ? err.message : t('page.clearFailed'),
       });
     }
   };
@@ -368,20 +382,20 @@ export function ImportPage() {
 
   return (
     <Stack gap="md" maw={1100} pb="xl">
-      <Title order={2}>Import</Title>
+      <Title order={2}>{t('page.title')}</Title>
       <Stepper
         active={step}
         size="sm"
         allowNextStepsSelect={false}
         onStepClick={(s) => s < step && step < 4 && setStep(s)}
       >
-        <Stepper.Step label="File">
+        <Stepper.Step label={t('page.step.file')}>
           <Paper withBorder p="lg" radius="md">
             <Stack align="center" gap="sm">
               <IconFileSpreadsheet size={40} stroke={1.3} />
-              <Text>Choose an Excel workbook (.xlsx) or a CSV file.</Text>
+              <Text>{t('page.chooseHint')}</Text>
               <Text size="sm" c="dimmed">
-                Nothing is added until you've seen a preview, and every import can be undone.
+                {t('page.safeHint')}
               </Text>
               <FileButton
                 onChange={upload}
@@ -389,7 +403,7 @@ export function ImportPage() {
               >
                 {(props) => (
                   <Button {...props} leftSection={<IconUpload size={16} />} loading={busy}>
-                    Choose file
+                    {t('page.chooseFile')}
                   </Button>
                 )}
               </FileButton>
@@ -397,13 +411,16 @@ export function ImportPage() {
           </Paper>
         </Stepper.Step>
 
-        <Stepper.Step label="Table">
+        <Stepper.Step label={t('page.step.table')}>
           {file && (
             <Stack gap="sm">
               <Group align="flex-end" wrap="wrap">
                 <Select
-                  label="Sheet"
-                  data={file.sheets.map((s) => ({ value: String(s.index), label: `${s.name} (${s.rowCount} rows)` }))}
+                  label={t('page.sheet')}
+                  data={file.sheets.map((s) => ({
+                    value: String(s.index),
+                    label: t('page.sheetOption', { name: s.name, count: s.rowCount }),
+                  }))}
                   value={sheetIndex === null ? null : String(sheetIndex)}
                   onChange={(v) => {
                     setMapping(null);
@@ -415,7 +432,7 @@ export function ImportPage() {
                 {mapping && (
                   <>
                     <NumberInput
-                      label="Header row"
+                      label={t('page.headerRow')}
                       min={1}
                       w={110}
                       value={mapping.headerRow}
@@ -425,7 +442,7 @@ export function ImportPage() {
                       }}
                     />
                     <TextInput
-                      label="From column"
+                      label={t('page.fromColumn')}
                       w={100}
                       value={mapping.firstColumn}
                       onChange={(e) => {
@@ -435,7 +452,7 @@ export function ImportPage() {
                       }}
                     />
                     <TextInput
-                      label="To column"
+                      label={t('page.toColumn')}
                       w={100}
                       value={mapping.lastColumn}
                       onChange={(e) => {
@@ -444,7 +461,7 @@ export function ImportPage() {
                       }}
                     />
                     <Select
-                      label="Items are"
+                      label={t('page.itemsAre')}
                       data={categoryOptions()}
                       value={mapping.defaults.category}
                       onChange={(v) =>
@@ -454,13 +471,11 @@ export function ImportPage() {
                       w={160}
                     />
                     <Select
-                      label="Status"
-                      data={[
-                        { value: 'owned', label: 'Owned' },
-                        { value: 'preordered', label: 'Preordered' },
-                        { value: 'wishlist', label: 'Wishlist' },
-                        { value: 'draft', label: 'Draft' },
-                      ]}
+                      label={t('page.status')}
+                      data={(['owned', 'preordered', 'wishlist', 'draft'] as const).map((s) => ({
+                        value: s,
+                        label: STATUS_LABELS[s],
+                      }))}
                       value={mapping.defaults.status}
                       onChange={(v) =>
                         v &&
@@ -473,9 +488,9 @@ export function ImportPage() {
                       w={140}
                     />
                     <Select
-                      label="Scale"
-                      description="For rows without a Scale column"
-                      placeholder="None"
+                      label={t('page.scale')}
+                      description={t('page.scaleHint')}
+                      placeholder={t('page.none')}
                       data={(scales.data ?? [])
                         .filter((x) => {
                           const mine = settings.data?.settings['scales.mine'] ?? [];
@@ -492,14 +507,12 @@ export function ImportPage() {
                 )}
               </Group>
               <Text size="sm" c="dimmed">
-                The highlighted block is what will be imported. Sheets with two tables side by side (like a preorder
-                list next to the main list) are imported one block at a time: change the header row and columns to pick
-                the other one.
+                {t('page.blockHint')}
               </Text>
               {grid.isPending ? <Loader /> : mapping && <Grid rows={rows} mapping={mapping} />}
               <Group justify="space-between">
                 <Button variant="default" onClick={reset}>
-                  Start over
+                  {t('page.startOver')}
                 </Button>
                 <Button
                   disabled={!mapping}
@@ -511,41 +524,40 @@ export function ImportPage() {
                     setStep(2);
                   }}
                 >
-                  Next: columns
+                  {t('page.nextColumns')}
                 </Button>
               </Group>
             </Stack>
           )}
         </Stepper.Step>
 
-        <Stepper.Step label="Columns">
+        <Stepper.Step label={t('page.step.columns')}>
           {mapping && (
             <Stack gap="sm">
               <SegmentedControl
                 value={mapping.mode ?? 'create'}
                 onChange={(v) => setMapping({ ...mapping, mode: v as 'create' | 'update' })}
                 data={[
-                  { value: 'create', label: 'Add new items' },
-                  { value: 'update', label: 'Update existing items' },
+                  { value: 'create', label: t('page.addNew') },
+                  { value: 'update', label: t('page.updateExisting') },
                 ]}
                 style={{ alignSelf: 'flex-start' }}
               />
               {mapping.mode === 'update' && (
                 <Text size="sm" c="dimmed">
-                  For a sheet exported from RailTally (Items → Export CSV): rows are matched to your items by the
-                  RailTally ID column, and only filled-in cells change. Nothing new is added.
+                  {t('page.updateHint')}
                 </Text>
               )}
               {matchingSaved && (
                 <Alert color="brass">
                   <Group justify="space-between">
-                    <Text size="sm">You've imported this layout before as "{matchingSaved.name}".</Text>
+                    <Text size="sm">{t('page.seenBefore', { name: matchingSaved.name })}</Text>
                     <Button
                       size="xs"
                       variant="light"
                       onClick={() => setMapping({ ...matchingSaved.config, saveAs: null })}
                     >
-                      Use those settings
+                      {t('page.useThose')}
                     </Button>
                   </Group>
                 </Alert>
@@ -553,10 +565,10 @@ export function ImportPage() {
               <Table>
                 <Table.Thead>
                   <Table.Tr>
-                    <Table.Th w={60}>Column</Table.Th>
-                    <Table.Th>Header</Table.Th>
-                    <Table.Th>Examples</Table.Th>
-                    <Table.Th w={260}>Import as</Table.Th>
+                    <Table.Th w={60}>{t('page.column')}</Table.Th>
+                    <Table.Th>{t('page.header')}</Table.Th>
+                    <Table.Th>{t('page.examples')}</Table.Th>
+                    <Table.Th w={260}>{t('page.importAs')}</Table.Th>
                   </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody>
@@ -593,31 +605,30 @@ export function ImportPage() {
                 </Table.Tbody>
               </Table>
               <Text size="xs" c="dimmed">
-                Tip: for cost, pick the column that already includes shipping and tax (often "Extended Cost"). Catalog
-                numbers like "Master 40004747" are split into product line + number automatically.
+                {t('page.tip')}
               </Text>
               <Group justify="space-between">
                 <Button variant="default" onClick={() => setStep(1)}>
-                  Back
+                  {t('page.back')}
                 </Button>
                 <Button onClick={() => runPlan(mapping)} loading={busy}>
-                  Preview
+                  {t('page.preview')}
                 </Button>
               </Group>
             </Stack>
           )}
         </Stepper.Step>
 
-        <Stepper.Step label="Preview">
+        <Stepper.Step label={t('page.step.preview')}>
           {updatePlan && mapping && (
             <Stack gap="sm">
               <ImportUpdatePreview plan={updatePlan} />
               <Group justify="space-between">
                 <Button variant="default" onClick={() => setStep(2)}>
-                  Back
+                  {t('page.back')}
                 </Button>
                 <Button onClick={apply} loading={busy} disabled={updatePlan.counts.changed === 0}>
-                  Update {updatePlan.counts.changed} item{updatePlan.counts.changed === 1 ? '' : 's'}
+                  {t('page.updateItems', { count: updatePlan.counts.changed })}
                 </Button>
               </Group>
             </Stack>
@@ -625,20 +636,19 @@ export function ImportPage() {
           {plan && mapping && (
             <Stack gap="sm">
               <SimpleGrid cols={{ base: 2, sm: 5 }}>
-                <Stat label="Items" value={plan.counts.items} />
-                <Stat label="New catalog entries" value={plan.counts.newProducts} />
-                <Stat label="Orders" value={plan.counts.orders} />
-                <Stat label="Skipped rows" value={plan.counts.skipped} />
-                <Stat label="Total cost" value={formatMoney(plan.totalCostMinor, plan.currency)} />
+                <Stat label={t('page.items')} value={plan.counts.items} />
+                <Stat label={t('page.newProducts')} value={plan.counts.newProducts} />
+                <Stat label={t('page.orders')} value={plan.counts.orders} />
+                <Stat label={t('page.skipped')} value={plan.counts.skipped} />
+                <Stat label={t('page.totalCost')} value={formatMoney(plan.totalCostMinor, plan.currency)} />
               </SimpleGrid>
               {plan.guessedReferences.length > 0 && (
                 <Paper withBorder p="sm" radius="md">
                   <Text fw={500} size="sm" mb={4}>
-                    Best guesses to check ({plan.guessedReferences.length})
+                    {t('page.guesses', { count: plan.guessedReferences.length })}
                   </Text>
                   <Text size="xs" c="dimmed" mb="xs">
-                    These didn't match a list entry exactly, so RailTally picked the closest one. Change any that are
-                    wrong. The full text is still used as the item's name.
+                    {t('page.guessesHint')}
                   </Text>
                   <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
                     {plan.guessedReferences.map((r) => (
@@ -656,11 +666,10 @@ export function ImportPage() {
               {plan.newReferences.length > 0 && (
                 <Paper withBorder p="sm" radius="md">
                   <Text fw={500} size="sm" mb={4}>
-                    New list entries ({plan.newReferences.length})
+                    {t('page.newEntries', { count: plan.newReferences.length })}
                   </Text>
                   <Text size="xs" c="dimmed" mb="xs">
-                    These aren't in your lists yet. Keep "Add new", or pick the existing entry they mean (for example a
-                    different spelling).
+                    {t('page.newEntriesHint')}
                   </Text>
                   <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
                     {plan.newReferences.map((r) => (
@@ -678,17 +687,17 @@ export function ImportPage() {
                 <Table stickyHeader>
                   <Table.Thead>
                     <Table.Tr>
-                      <Table.Th>Row</Table.Th>
-                      <Table.Th>Manufacturer</Table.Th>
-                      <Table.Th>Model</Table.Th>
-                      {hasCarTypes && <Table.Th>Car type</Table.Th>}
-                      <Table.Th>Product line</Table.Th>
-                      <Table.Th>Catalog #</Table.Th>
-                      <Table.Th>Road name</Table.Th>
-                      <Table.Th>Road #</Table.Th>
-                      <Table.Th>Cost</Table.Th>
-                      <Table.Th>Notes</Table.Th>
-                      <Table.Th>Warnings</Table.Th>
+                      <Table.Th>{t('page.col.row')}</Table.Th>
+                      <Table.Th>{t('page.col.manufacturer')}</Table.Th>
+                      <Table.Th>{t('page.col.model')}</Table.Th>
+                      {hasCarTypes && <Table.Th>{t('page.col.carType')}</Table.Th>}
+                      <Table.Th>{t('page.col.productLine')}</Table.Th>
+                      <Table.Th>{t('page.col.catalog')}</Table.Th>
+                      <Table.Th>{t('page.col.roadName')}</Table.Th>
+                      <Table.Th>{t('page.col.roadNumber')}</Table.Th>
+                      <Table.Th>{t('page.col.cost')}</Table.Th>
+                      <Table.Th>{t('page.col.notes')}</Table.Th>
+                      <Table.Th>{t('page.col.warnings')}</Table.Th>
                     </Table.Tr>
                   </Table.Thead>
                   <Table.Tbody>
@@ -711,7 +720,7 @@ export function ImportPage() {
                         <Table.Td>
                           {r.skip && (
                             <Badge size="xs" color="gray">
-                              Skipped
+                              {t('page.skippedBadge')}
                             </Badge>
                           )}
                           <Text size="xs" c={r.skip ? 'dimmed' : 'brass.8'}>
@@ -724,19 +733,19 @@ export function ImportPage() {
                 </Table>
               </ScrollArea>
               <TextInput
-                label="Remember these settings as (optional)"
-                description="Next time a sheet with the same headers is imported, these settings are offered."
-                placeholder="My locomotive sheet"
+                label={t('page.remember')}
+                description={t('page.rememberHint')}
+                placeholder={t('page.rememberPlaceholder')}
                 value={mapping.saveAs ?? ''}
                 onChange={(e) => setMapping({ ...mapping, saveAs: e.currentTarget.value || null })}
                 maw={360}
               />
               <Group justify="space-between">
                 <Button variant="default" onClick={() => setStep(2)}>
-                  Back
+                  {t('page.back')}
                 </Button>
                 <Button onClick={apply} loading={busy} disabled={plan.counts.items === 0}>
-                  Import {plan.counts.items} items
+                  {t('page.importItems', { count: plan.counts.items })}
                 </Button>
               </Group>
             </Stack>
@@ -749,28 +758,29 @@ export function ImportPage() {
               <Stack gap="sm">
                 {done.summary.mode === 'update' ? (
                   <>
-                    <Title order={4}>Updated {done.summary.changed ?? 0} items</Title>
-                    <Text size="sm">{done.summary.changes ?? 0} values changed. Undo puts the old values back.</Text>
+                    <Title order={4}>{t('page.updatedTitle', { count: done.summary.changed ?? 0 })}</Title>
+                    <Text size="sm">{t('page.updatedBody', { count: done.summary.changes ?? 0 })}</Text>
                   </>
                 ) : (
                   <>
-                    <Title order={4}>Imported {done.summary.items ?? 0} items</Title>
+                    <Title order={4}>{t('page.importedTitle', { count: done.summary.items ?? 0 })}</Title>
                     <Text size="sm">
-                      Total cost {formatMoney(done.summary.totalCostMinor ?? 0, done.summary.currency ?? 'USD')}. Each
-                      item remembers the spreadsheet row it came from.
+                      {t('page.importedBody', {
+                        amount: formatMoney(done.summary.totalCostMinor ?? 0, done.summary.currency ?? 'USD'),
+                      })}
                     </Text>
                   </>
                 )}
                 {created.length > 0 && <NewEntries collectionId={collectionId} entries={created} />}
                 <Group>
                   <Button component={Link} to={`/c/${collectionId}/items`}>
-                    See items
+                    {t('page.seeItems')}
                   </Button>
                   <Button variant="default" onClick={reset}>
-                    Import another sheet
+                    {t('page.another')}
                   </Button>
                   <Button variant="subtle" color="red" onClick={() => setConfirmUndo(done)}>
-                    Undo this import
+                    {t('page.undoThis')}
                   </Button>
                 </Group>
               </Stack>
@@ -780,21 +790,24 @@ export function ImportPage() {
       </Stepper>
 
       {confirmUndo && (
-        <Modal opened onClose={() => setConfirmUndo(null)} title="Undo this import?">
+        <Modal opened onClose={() => setConfirmUndo(null)} title={t('page.undoTitle')}>
           <Stack>
             <Text size="sm">
               {confirmUndo.summary.mode === 'update'
-                ? `The ${confirmUndo.summary.changed ?? 0} items this update changed get their old values back.`
+                ? t('page.undoUpdate', { count: confirmUndo.summary.changed ?? 0 })
                 : confirmUndo.summary.mode === 'jmri_roster'
-                  ? `The ${confirmUndo.summary.update ?? 0} locos this roster updated get their old DCC details back, and the ${confirmUndo.summary.create ?? 0} it added go to the trash, with any makers, road names and catalog entries it added. Anything you've used since stays (listed below).`
-                  : `The ${confirmUndo.summary.items ?? 0} items from "${confirmUndo.summary.sheet}" go to the trash, with the catalog entries, orders and new list entries this import added. Anything you've used since stays (listed below), and so do list entries other things use.`}
+                  ? t('page.undoRoster', {
+                      updated: confirmUndo.summary.update ?? 0,
+                      added: confirmUndo.summary.create ?? 0,
+                    })
+                  : t('page.undoSheet', { count: confirmUndo.summary.items ?? 0, sheet: confirmUndo.summary.sheet })}
             </Text>
             {confirmUndo.summary.mode !== 'update' && (
               <UndoKeptList collectionId={collectionId} batchId={confirmUndo.id} />
             )}
             <Group justify="flex-end">
               <Button variant="default" onClick={() => setConfirmUndo(null)}>
-                Keep it
+                {t('page.keep')}
               </Button>
               <Button
                 color="red"
@@ -805,7 +818,7 @@ export function ImportPage() {
                   if (done?.id === b.id) reset();
                 }}
               >
-                Undo import
+                {t('page.undoButton')}
               </Button>
             </Group>
           </Stack>
@@ -821,10 +834,10 @@ export function ImportPage() {
       {step === 0 && (history.data ?? []).length > 0 && (
         <Paper withBorder p="md" radius="md">
           <Group justify="space-between" mb="xs">
-            <Title order={5}>Past imports</Title>
+            <Title order={5}>{t('page.past')}</Title>
             {undoneCount > 0 && (
               <Button size="xs" variant="subtle" color="gray" onClick={clearHistory}>
-                Clear undone imports ({undoneCount})
+                {t('page.clearUndone', { count: undoneCount })}
               </Button>
             )}
           </Group>
@@ -835,27 +848,33 @@ export function ImportPage() {
                   <Table.Td>
                     <Text size="sm">
                       {b.summary.mode === 'jmri_roster'
-                        ? `JMRI roster · ${b.sourceFilename ?? 'roster.xml'}`
-                        : `${b.sourceFilename ?? 'Spreadsheet'} · ${b.summary.sheet}`}
+                        ? t('page.historyRoster', { file: b.sourceFilename ?? 'roster.xml' })
+                        : t('page.historySheet', {
+                            file: b.sourceFilename ?? t('page.spreadsheet'),
+                            sheet: b.summary.sheet,
+                          })}
                     </Text>
                     <Text size="xs" c="dimmed">
                       {new Date(b.createdAt).toLocaleString()} ·{' '}
                       {b.summary.mode === 'update'
-                        ? `updated ${b.summary.changed ?? 0} items`
+                        ? t('page.historyUpdated', { count: b.summary.changed ?? 0 })
                         : b.summary.mode === 'jmri_roster'
-                          ? `${b.summary.update ?? 0} locos updated, ${b.summary.create ?? 0} added`
-                          : `${b.summary.items ?? 0} items`}
+                          ? t('page.historyRosterCounts', {
+                              updated: b.summary.update ?? 0,
+                              added: b.summary.create ?? 0,
+                            })
+                          : t('page.historyItems', { count: b.summary.items ?? 0 })}
                     </Text>
                   </Table.Td>
                   <Table.Td>
                     <Badge variant="light" color={b.status === 'applied' ? 'rtgreen' : 'gray'}>
-                      {b.status === 'applied' ? 'Imported' : 'Undone'}
+                      {b.status === 'applied' ? t('page.imported') : t('page.undone2')}
                     </Badge>
                   </Table.Td>
                   <Table.Td w={90}>
                     {b.status === 'applied' && (
                       <Button size="xs" variant="subtle" color="red" onClick={() => setConfirmUndo(b)}>
-                        Undo
+                        {t('page.undo')}
                       </Button>
                     )}
                   </Table.Td>
@@ -887,7 +906,8 @@ interface CreatedRef {
   name: string;
 }
 
-const KIND_ONE = new Map(LIST_GROUPS.flatMap((g) => g.kinds.map((k) => [k.kind, k.one] as const)));
+/** A list kind's singular name, in the current language. */
+const kindOne = (kind: string) => LIST_GROUPS.flatMap((g) => g.kinds).find((k) => k.kind === kind)?.one;
 
 /**
  * The list entries this import added, with only a name. Offer to fill in the rest now
@@ -895,6 +915,7 @@ const KIND_ONE = new Map(LIST_GROUPS.flatMap((g) => g.kinds.map((k) => [k.kind, 
  * them in Lists later.
  */
 function NewEntries({ collectionId, entries }: { collectionId: string; entries: CreatedRef[] }) {
+  const { t } = useTranslation('import');
   const [editing, setEditing] = useState<CreatedRef | null>(null);
   // Road names first: they are the ones that almost always need a kind or reporting mark.
   const sorted = [...entries].sort((a, b) => Number(b.kind === 'road_name') - Number(a.kind === 'road_name'));
@@ -902,21 +923,21 @@ function NewEntries({ collectionId, entries }: { collectionId: string; entries: 
     <Paper withBorder p="md" radius="md">
       <Stack gap="xs">
         <div>
-          <Text fw={600}>New list entries ({entries.length})</Text>
+          <Text fw={600}>{t('page.newEntriesDone', { count: entries.length })}</Text>
           <Text size="sm" c="dimmed">
-            These were added with just a name. Fill in the details now, or later under Lists.
+            {t('page.newEntriesDoneHint')}
           </Text>
         </div>
         {sorted.map((e) => (
           <Group key={e.id} justify="space-between" wrap="nowrap">
             <Text size="sm">
               <Text span c="dimmed" size="sm">
-                {KIND_ONE.get(e.kind) ?? e.kind}:
+                {t('page.kindLine', { kind: kindOne(e.kind) ?? e.kind })}
               </Text>{' '}
               {e.name}
             </Text>
             <Button size="xs" variant="light" onClick={() => setEditing(e)}>
-              Edit
+              {t('page.edit')}
             </Button>
           </Group>
         ))}
@@ -942,7 +963,7 @@ function EditCreated({
     <RefEntryModal
       collectionId={collectionId}
       kind={entry.kind}
-      kindLabel={KIND_ONE.get(entry.kind) ?? 'Entry'}
+      kindLabel={kindOne(entry.kind) ?? i18n.t('import:page.entry')}
       entry={row}
       onClose={onClose}
     />
@@ -952,7 +973,7 @@ function EditCreated({
 /** Display name for a planned row's list entry ("(new)" marks one the import will add). */
 function refName(pick: RefPick, rows: { id: string; name: string }[] | undefined): string {
   if (!pick) return '';
-  if ('new' in pick) return `${pick.new} (new)`;
+  if ('new' in pick) return i18n.t('import:page.isNew', { name: pick.new });
   return rows?.find((r) => r.id === pick.id)?.name ?? '';
 }
 
@@ -1023,12 +1044,13 @@ function NewEntry({
   picked?: string;
   onPick: (id: string) => void;
 }) {
+  const { t } = useTranslation('import');
   const list = useReferenceList(collectionId, entry.kind);
   return (
     <Group gap="xs" wrap="nowrap">
       <Text size="sm" style={{ flex: 1 }} lineClamp={2} title={entry.name}>
         <Text span c="dimmed" size="xs">
-          {entry.kind.replace('_', ' ')}:{' '}
+          {t('page.kindLine', { kind: kindOne(entry.kind) ?? entry.kind.replace('_', ' ') })}{' '}
         </Text>
         {entry.name}
       </Text>
@@ -1036,7 +1058,10 @@ function NewEntry({
         size="xs"
         w={200}
         searchable
-        data={[{ value: 'new', label: 'Add new' }, ...(list.data ?? []).map((r) => ({ value: r.id, label: r.name }))]}
+        data={[
+          { value: 'new', label: t('page.addNewOption') },
+          ...(list.data ?? []).map((r) => ({ value: r.id, label: r.name })),
+        ]}
         value={picked ?? 'new'}
         onChange={(v) => v && v !== (picked ?? 'new') && onPick(v)}
         allowDeselect={false}
@@ -1052,10 +1077,11 @@ interface UndoKept {
   reason: string;
 }
 
-const KEPT_TYPE: Record<UndoKept['type'], string> = { item: 'Item', order: 'Order', product: 'Catalog entry' };
+const KEPT_TYPE: Record<UndoKept['type'], string> = labelMap('import:page.keptType', ['item', 'order', 'product']);
 
 /** What undo will leave in place because it was used since the import, and why. */
 function UndoKeptList({ collectionId, batchId }: { collectionId: string; batchId: string }) {
+  const { t } = useTranslation('import');
   const preview = useQuery({
     queryKey: [collectionId, 'imports', batchId, 'undo-preview'],
     queryFn: () => api<{ kept: UndoKept[] }>(inCollection(collectionId, `/imports/${batchId}/undo-preview`)),
@@ -1065,16 +1091,21 @@ function UndoKeptList({ collectionId, batchId }: { collectionId: string; batchId
   if (kept.length === 0) {
     return (
       <Text size="sm" c="dimmed">
-        Nothing from this import has been used since, so all of it goes.
+        {t('page.nothingUsed')}
       </Text>
     );
   }
   return (
-    <Alert color="blue" variant="light" title={`${kept.length} will stay`}>
+    <Alert color="blue" variant="light" title={t('page.willStay', { count: kept.length })}>
       <Stack gap={4}>
         {kept.map((k) => (
           <Text size="sm" key={`${k.type}:${k.id}`}>
-            {KEPT_TYPE[k.type]} <b>{k.name ?? '(no name)'}</b>: {k.reason}
+            <Trans
+              t={t}
+              i18nKey="page.keptRow"
+              values={{ type: KEPT_TYPE[k.type], name: k.name ?? t('page.noName'), reason: k.reason }}
+              components={{ b: <b /> }}
+            />
           </Text>
         ))}
       </Stack>
@@ -1087,6 +1118,7 @@ function UndoKeptList({ collectionId, batchId }: { collectionId: string; batchId
  * file". The items are added here with what came along; list entries are matched by name.
  */
 function ItemsFileImport({ collectionId }: { collectionId: string }) {
+  const { t } = useTranslation('import');
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const upload = async (file: File | null) => {
@@ -1101,14 +1133,16 @@ function ItemsFileImport({ collectionId }: { collectionId: string }) {
       );
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
       notifications.show({
-        message: `${r.itemIds.length} item${r.itemIds.length === 1 ? '' : 's'} added${
-          r.photos ? ` with ${r.photos} photo${r.photos === 1 ? '' : 's'}` : ''
-        }${r.createdReferences ? `; ${r.createdReferences} list entries added` : ''}.`,
+        message: t('page.fileAdded', {
+          count: r.itemIds.length,
+          photos: r.photos ? t('page.filePhotos', { count: r.photos }) : '',
+          lists: r.createdReferences ? t('page.fileLists', { count: r.createdReferences }) : '',
+        }),
       });
     } catch (err) {
       notifications.show({
         color: 'red',
-        message: err instanceof ApiError ? err.message : 'Could not import that file.',
+        message: err instanceof ApiError ? err.message : t('page.fileFailed'),
       });
     } finally {
       setBusy(false);
@@ -1118,16 +1152,15 @@ function ItemsFileImport({ collectionId }: { collectionId: string }) {
     <Paper withBorder p="md" radius="md">
       <Group justify="space-between" wrap="nowrap">
         <div>
-          <Title order={5}>Items from another RailTally</Title>
+          <Title order={5}>{t('page.fileTitle')}</Title>
           <Text size="sm" c="dimmed">
-            A file someone made with Move or give away → As a file. The items are added here with their photos and
-            details; makers, road names and other list entries are matched by name.
+            {t('page.fileIntro')}
           </Text>
         </div>
         <FileButton onChange={upload} accept=".zip,application/zip">
           {(props) => (
             <Button variant="light" loading={busy} {...props}>
-              Import a file
+              {t('page.fileButton')}
             </Button>
           )}
         </FileButton>
