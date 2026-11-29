@@ -1,5 +1,7 @@
-// Sign-in screen: local username/password and/or the configured OIDC provider.
+// Sign-in screen: local username/password and/or the configured OIDC providers.
 // (Trusted-header logins never see this page: the proxy has already identified them.)
+// After a single sign-on that has no account yet, it offers to link it: sign in with your
+// password and both open the same account from then on (decided 2026-11-29).
 
 import {
   Alert,
@@ -14,6 +16,7 @@ import {
   TextInput,
   Title,
 } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { LogoMark } from '../components/Logo.tsx';
@@ -28,6 +31,13 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
   const [message, setMessage] = useState<string | null>(null);
   const [forgot, setForgot] = useState(false);
   const local = status?.modes.includes('local') ?? false;
+  const pendingLink = local ? (status?.pendingLink ?? null) : null;
+  const who = pendingLink ? (pendingLink.email ?? pendingLink.displayName) : null;
+
+  const dontLink = async () => {
+    await api('/api/auth/pending-link', { method: 'DELETE' }).catch(() => {});
+    await queryClient.invalidateQueries({ queryKey: ['auth-status'] });
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -38,7 +48,22 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
     setBusy(true);
     setMessage(null);
     try {
-      await api('/api/auth/login', { method: 'POST', body: { username, password } });
+      const r = await api<{ linked: 'ok' | 'already' | 'in_use' | null }>('/api/auth/login', {
+        method: 'POST',
+        body: { username, password, ...(pendingLink ? { link: true } : {}) },
+      });
+      if (pendingLink && r.linked === 'ok') {
+        notifications.show({
+          color: 'green',
+          message: `${pendingLink.providerName} is linked. You can sign in with it from now on.`,
+        });
+      } else if (r.linked === 'in_use') {
+        notifications.show({
+          color: 'red',
+          autoClose: 10000,
+          message: `That ${pendingLink?.providerName ?? 'sign-in'} belongs to another RailTally account, so it wasn't linked.`,
+        });
+      }
       await queryClient.invalidateQueries({ queryKey: ['auth-status'] });
     } catch (err) {
       setMessage(err instanceof ApiError ? err.message : 'Could not reach RailTally.');
@@ -56,18 +81,36 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
             <Title order={3}>Sign in to RailTally</Title>
           </Stack>
           {error && <Alert color="red">RailTally isn't responding. Try again in a moment.</Alert>}
-          {status?.oidc.map((p, i) => (
-            <Button
-              key={p.id}
-              component="a"
-              href={p.loginUrl}
-              variant={local || i > 0 ? 'default' : 'filled'}
-              fullWidth
-            >
-              Continue with {p.name}
-            </Button>
-          ))}
-          {!!status?.oidc.length && local && <Divider label="or" labelPosition="center" />}
+          {pendingLink && (
+            <Alert color="blue" variant="light" title={`Link ${pendingLink.providerName}?`}>
+              <Stack gap={6}>
+                <Text size="sm">
+                  Your {pendingLink.providerName} sign-in{who ? ` (${who})` : ''} isn't linked to a RailTally account
+                  yet. Sign in below with your RailTally username and password to link it, and you can use{' '}
+                  {pendingLink.providerName} from now on.
+                </Text>
+                <Text size="sm">
+                  Not you, or no RailTally account? Ask an administrator for an invite.{' '}
+                  <Anchor component="button" type="button" size="sm" onClick={dontLink}>
+                    Don't link
+                  </Anchor>
+                </Text>
+              </Stack>
+            </Alert>
+          )}
+          {!pendingLink &&
+            status?.oidc.map((p, i) => (
+              <Button
+                key={p.id}
+                component="a"
+                href={p.loginUrl}
+                variant={local || i > 0 ? 'default' : 'filled'}
+                fullWidth
+              >
+                Continue with {p.name}
+              </Button>
+            ))}
+          {!pendingLink && !!status?.oidc.length && local && <Divider label="or" labelPosition="center" />}
           {local && (
             <form onSubmit={submit} noValidate>
               <Stack gap="sm">
@@ -89,7 +132,7 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
                   </Text>
                 )}
                 <Button type="submit" loading={busy} fullWidth>
-                  Sign in
+                  {pendingLink ? 'Sign in and link' : 'Sign in'}
                 </Button>
                 {/* Forgot password (decided 2026-11-28): RailTally never sends email, so there is
                     no reset link; an administrator sets a temporary password, and the server's

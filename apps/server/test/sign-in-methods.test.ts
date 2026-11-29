@@ -78,7 +78,9 @@ async function world() {
       headers: { cookie: cookieHeader(cookiesFrom(start)) },
     });
   };
-  return { ...t, ada, call, link, ssoLogin };
+  /** Whether a response signed someone in (set a session cookie). */
+  const signedIn = (res: Response) => 'railtally_session' in cookiesFrom(res);
+  return { ...t, ada, call, link, ssoLogin, signedIn };
 }
 
 describe('several sign-in providers', () => {
@@ -105,7 +107,7 @@ describe('several sign-in providers', () => {
 
 describe('linking sign-in methods', () => {
   it('links a provider while signed in, then signs in with it', async () => {
-    const { call, ada, link, ssoLogin } = await world();
+    const { call, ada, link, ssoLogin, signedIn } = await world();
     const before = await body(call('GET', '/api/me/sign-in-methods', ada));
     expect(before.methods).toMatchObject([{ provider: 'local', label: 'Password', usable: true, canRemove: false }]);
     expect(before.providers).toEqual([
@@ -114,7 +116,7 @@ describe('linking sign-in methods', () => {
     ]);
     expect(before.canAddPassword).toBe(false);
 
-    expect((await ssoLogin('google', 'ada-g')).status).toBe(403); // not linked yet
+    expect(signedIn(await ssoLogin('google', 'ada-g'))).toBe(false); // not linked yet
     expect(await link('google', ada, 'ada-g')).toBe('/settings?tab=account&linked=ok');
     expect(await link('google', ada, 'ada-g')).toBe('/settings?tab=account&linked=already');
 
@@ -130,7 +132,7 @@ describe('linking sign-in methods', () => {
   });
 
   it("refuses a sign-in that's another account's, and a link finished by someone else", async () => {
-    const { call, ada, link, ssoLogin } = await world();
+    const { call, ada, link, ssoLogin, signedIn } = await world();
     await call('POST', '/api/admin/accounts', ada, { username: 'bob', password: 'bobs temporary pw' });
     const bobLogin = await call('POST', '/api/auth/login', '', { username: 'bob', password: 'bobs temporary pw' });
     const bob = cookieHeader(cookiesFrom(bobLogin));
@@ -144,7 +146,7 @@ describe('linking sign-in methods', () => {
     // Ada starts a link, but the browser coming back is signed in as Bob: nothing is linked.
     expect(await link('default', ada, 'ada-h', bob)).toContain('linked=failed');
     expect(await link('default', ada, 'broken')).toContain('linked=failed');
-    expect((await ssoLogin('default', 'ada-h')).status).toBe(403);
+    expect(signedIn(await ssoLogin('default', 'ada-h'))).toBe(false);
   });
 
   it('needs a browser login to start linking (POST, no API tokens)', async () => {
@@ -206,6 +208,73 @@ describe('linking sign-in methods', () => {
       password: 'another long password',
     });
     expect(again.status).toBe(409);
+  });
+});
+
+describe('linking from the login page', () => {
+  it('offers to link an unknown sign-in, and links it when they sign in with their password', async () => {
+    const { app, call, ssoLogin, signedIn } = await world();
+    const back = await ssoLogin('google', 'ada-g');
+    expect(back.status).toBe(302);
+    expect(signedIn(back)).toBe(false);
+    const waiting = cookieHeader(cookiesFrom(back));
+    const status = await body(app.request('/api/auth/status', { headers: { cookie: waiting } }));
+    expect(status.user).toBeNull();
+    expect(status.pendingLink).toEqual({ providerName: 'Google', displayName: 'ada-g', email: null });
+
+    // A wrong password links nothing and keeps the offer.
+    const wrong = await call('POST', '/api/auth/login', waiting, { username: 'ada', password: 'nope', link: true });
+    expect(wrong.status).toBe(401);
+    const res = await call('POST', '/api/auth/login', waiting, {
+      username: 'ada',
+      password: 'a long enough password',
+      link: true,
+    });
+    expect(res.status).toBe(200);
+    expect((await body(res)).linked).toBe('ok');
+    const viaGoogle = await ssoLogin('google', 'ada-g');
+    expect(signedIn(viaGoogle)).toBe(true);
+  });
+
+  it('only links when they say so, and forgets the offer on "Don\'t link"', async () => {
+    const { app, call, ssoLogin, signedIn } = await world();
+    const waiting = cookieHeader(cookiesFrom(await ssoLogin('google', 'ada-g')));
+    const plain = await call('POST', '/api/auth/login', waiting, {
+      username: 'ada',
+      password: 'a long enough password',
+    });
+    expect((await body(plain)).linked).toBeNull();
+    expect(signedIn(await ssoLogin('google', 'ada-g'))).toBe(false);
+
+    const again = cookieHeader(cookiesFrom(await ssoLogin('google', 'ada-g')));
+    expect((await call('DELETE', '/api/auth/pending-link', again)).status).toBe(204);
+    expect((await body(app.request('/api/auth/status', { headers: { cookie: again } }))).pendingLink).toBeNull();
+    const late = await call('POST', '/api/auth/login', again, {
+      username: 'ada',
+      password: 'a long enough password',
+      link: true,
+    });
+    expect((await body(late)).linked).toBeNull();
+  });
+
+  it('refuses outright when password sign-in is off', async () => {
+    const t = testApp({ modes: ['oidc'] }, { oidc: [fakeProvider('google', GOOGLE, 'Google')] });
+    const first = await t.app.request('/auth/oidc/google/login');
+    const setupBack = await t.app.request('/auth/oidc/google/callback?code=ada&state=st-google', {
+      headers: { cookie: cookieHeader(cookiesFrom(first)) },
+    });
+    await t.app.request(
+      '/api/setup',
+      json(
+        { setupToken: SETUP_TOKEN, method: 'oidc', collectionName: 'Trains', baseCurrency: 'USD' },
+        { cookie: cookieHeader(cookiesFrom(setupBack)) },
+      ),
+    );
+    const start = await t.app.request('/auth/oidc/google/login');
+    const stranger = await t.app.request('/auth/oidc/google/callback?code=mallory&state=st-google', {
+      headers: { cookie: cookieHeader(cookiesFrom(start)) },
+    });
+    expect(stranger.status).toBe(403);
   });
 });
 

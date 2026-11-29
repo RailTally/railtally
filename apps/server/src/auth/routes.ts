@@ -130,6 +130,8 @@ export function safeReturnTo(value: string | undefined): string {
 const LoginBody = z.object({
   username: z.string().max(200),
   password: z.string().max(MAX_PASSWORD_LENGTH),
+  /** Also link the single sign-on sign-in waiting on the login page (the person said yes). */
+  link: z.boolean().optional(),
 });
 
 const CreateTokenBody = z.object({
@@ -174,6 +176,9 @@ export function createAuth(deps: AuthDeps) {
   const pendingSetups = new PendingStore<ExternalIdentity>();
   // A single sign-on identity with no account, arriving to use an invite link.
   const pendingInvites = new PendingStore<ExternalIdentity>();
+  // A single sign-on identity with no account, waiting on the login page for its owner to
+  // sign in with their password and link it (decided 2026-11-29).
+  const pendingLinks = new PendingStore<ExternalIdentity & { providerName: string }>();
   const trustsPeer = proxyMatcher(config.trustedHeader?.proxies ?? []);
   // Rate limits key on the real client, not on the reverse proxy every request comes through.
   const trustsProxy = proxyMatcher([...(config.trustedProxies ?? []), ...(config.trustedHeader?.proxies ?? [])]);
@@ -186,6 +191,7 @@ export function createAuth(deps: AuthDeps) {
   const FLOW = cookieName('railtally_oidc');
   const PENDING = cookieName('railtally_setup');
   const INVITE_PENDING = cookieName('railtally_invite');
+  const LINK_PENDING = cookieName('railtally_link');
   const cookieOpts = { httpOnly: true, secure, sameSite: 'Lax', path: '/' } as const;
 
   const startSession = (c: Context, db: Db, user: AuthUser, method: 'local' | 'oidc') => {
@@ -302,7 +308,21 @@ export function createAuth(deps: AuthDeps) {
       pendingIdentity: pending
         ? { provider: pending.provider, displayName: pending.displayName, email: pending.email }
         : null,
+      pendingLink: c.get('user') ? null : linkOffer(getCookie(c, LINK_PENDING)),
     });
+  });
+
+  /** What the login page shows about a sign-in waiting to be linked. */
+  const linkOffer = (cookie: string | undefined) => {
+    const p = pendingLinks.peek(cookie);
+    return p ? { providerName: p.providerName, displayName: p.displayName, email: p.email } : null;
+  };
+
+  // "Don't link": forget the waiting sign-in.
+  routes.delete('/api/auth/pending-link', (c) => {
+    pendingLinks.take(getCookie(c, LINK_PENDING));
+    deleteCookie(c, LINK_PENDING, cookieOpts);
+    return c.body(null, 204);
   });
 
   routes.post('/api/setup', async (c) => {
@@ -412,7 +432,26 @@ export function createAuth(deps: AuthDeps) {
     }
     limiter.reset(...keys);
     startSession(c, db, found.user, 'local');
-    return c.json({ user: found.user });
+    // They signed in with their password and said yes to linking the waiting sign-in.
+    let linked: 'ok' | 'already' | 'in_use' | null = null;
+    const waiting = parsed.data.link ? pendingLinks.take(getCookie(c, LINK_PENDING)) : null;
+    if (waiting) {
+      deleteCookie(c, LINK_PENDING, cookieOpts);
+      try {
+        const done = addSignInMethod(db, found.user.id, {
+          provider: waiting.provider,
+          issuer: waiting.issuer,
+          subject: waiting.subject,
+          passwordHash: null,
+        });
+        linked = done === 'added' ? 'ok' : 'already';
+        if (done === 'added') log.info(`"${found.user.displayName}" linked ${waiting.providerName} at sign-in`);
+      } catch (err) {
+        if (!(err instanceof AccountRuleError && err.code === 'in_use')) throw err;
+        linked = 'in_use';
+      }
+    }
+    return c.json({ user: found.user, linked });
   });
 
   routes.post('/api/auth/logout', (c) => {
@@ -1104,6 +1143,19 @@ export function createAuth(deps: AuthDeps) {
           email: claims.email,
         });
         setCookie(c, INVITE_PENDING, id, { ...cookieOpts, maxAge: 10 * 60 });
+        return c.redirect(flow.returnTo, 302);
+      }
+      // No account: if passwords are on, offer to link it to theirs on the login page.
+      if (config.modes.includes('local')) {
+        const id = pendingLinks.put({
+          provider: 'oidc',
+          issuer: claims.issuer,
+          subject: claims.subject,
+          displayName: claims.name,
+          email: claims.email,
+          providerName: provider.displayName,
+        });
+        setCookie(c, LINK_PENDING, id, { ...cookieOpts, maxAge: 10 * 60 });
         return c.redirect(flow.returnTo, 302);
       }
       log.info(`OIDC login refused: ${claims.subject} at ${claims.issuer} has no RailTally account`);

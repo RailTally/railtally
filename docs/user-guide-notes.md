@@ -65,6 +65,11 @@ so it describes the app as it ships. Screenshots are taken then too.
   **Remove**. **Link Google** (one button per provider not linked yet) sends you to that
   provider; sign in there and you come back with it linked. **Add a password** (username +
   password twice) when you don't have one.
+- **From the login page:** "Continue with Google" for a Google sign-in that isn't linked to
+  anyone yet brings you back to the login page with "Link Google?": sign in with your
+  RailTally username and password (the button says **Sign in and link**) and it's linked in
+  the same step. **Don't link** forgets it. Only when password sign-in is on; otherwise
+  unknown sign-ins are refused as before. The offer lasts 10 minutes.
 - **Rules and limits:** Linking means signing in with the new method while signed in;
   RailTally never matches accounts up by email address. A sign-in already on another account
   can't be linked until it's removed there. Remove is turned off for your last method that

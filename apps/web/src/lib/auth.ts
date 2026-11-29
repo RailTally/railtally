@@ -16,6 +16,8 @@ export interface AuthStatus {
   /** Single sign-on providers, one login button each. */
   oidc: { id: string; name: string; loginUrl: string }[];
   user: User | null;
+  /** A single sign-on sign-in with no account, which they can link by signing in with their password. */
+  pendingLink?: { providerName: string; displayName: string | null; email: string | null } | null;
 }
 
 export interface CollectionSummary {
