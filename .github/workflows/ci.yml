@@ -1,11 +1,21 @@
-# Runs on every push and pull request: lint, type check, tests.
-# Linux on both supported Node versions; Windows too, because the desktop app
-# and many users' machines run it, and path handling differs.
+# Lint, type check, tests and the Docker image.
+#
+# To save Actions minutes while the repo is private (decided 2026-11-29; Windows minutes count
+# double), a push to main runs only Linux / Node 24 and the Docker image, and skips pushes that
+# change only docs. The full set (Node 26, and Windows, because the desktop app and many users'
+# machines run it and path handling differs) runs for release tags, pull requests, once a week,
+# and by hand (Actions → CI → Run workflow) before a release.
 name: CI
 
 on:
   push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["**.md", "docs/**"]
   pull_request:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,11 +30,32 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
-      fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
             node: 24
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  # Node 26 and Windows: everything except an ordinary push to main.
+  check-full:
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
+    name: ${{ matrix.os }} / Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
           - os: ubuntu-latest
             node: 26
           - os: windows-latest
