@@ -345,6 +345,12 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Rules and limits:** Shipping and tax are split across lines evenly or by price. The
   receipt's own total is kept as entered; a mismatch gives a warning. An item is on at most
   one live purchase.
+- **Shops in another currency:** a shop can have a usual currency (Lists → Retailers; the
+  starter Plaza Japan is set to yen). Picking it on a new order switches the order to that
+  currency, so you type the prices from the receipt, then give the amount your card charged
+  under "What did it cost you in USD?"; item costs use the card amount. Pick a currency
+  yourself and the shop no longer changes it. Editing an existing order never switches it.
+  Since: after 0.4.5.
 - **Since:** 0.3.0
 - **Screenshots:** order page with lines and payments.
 

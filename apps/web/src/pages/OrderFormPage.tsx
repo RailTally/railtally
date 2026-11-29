@@ -35,7 +35,7 @@ import { ApiError, api, inCollection } from '../lib/api.ts';
 import { todayLocal } from '../lib/dates.ts';
 import { currencyOptions, formatMoney } from '../lib/money.ts';
 import { ORDER_STATUS_LABELS, type OrderStatus, type OrderView, useOrder } from '../lib/orders.ts';
-import { useItemSummaries, useSettings } from '../lib/queries.ts';
+import { useItemSummaries, useReferenceList, useSettings } from '../lib/queries.ts';
 import { SetForm } from './NewSetPage.tsx';
 import { itemLabel } from './OrderDetailPage.tsx';
 
@@ -85,6 +85,9 @@ export function OrderFormPage() {
   const [orderedOn, setOrderedOn] = useState(todayLocal());
   const [status, setStatus] = useState<OrderStatus>('complete');
   const [currency, setCurrency] = useState<string | null>(null);
+  // A new order takes the shop's usual currency (Plaza Japan → JPY) until you pick one yourself.
+  const [currencyTouched, setCurrencyTouched] = useState(false);
+  const retailers = useReferenceList(collectionId, 'retailer', { hidden: true, enabled: !orderId });
   const [lines, setLines] = useState<LineState[]>([]);
   const [shipping, setShipping] = useState<number | null>(null);
   const [tax, setTax] = useState<number | null>(null);
@@ -303,7 +306,13 @@ export function OrderFormPage() {
             label={isSale ? 'Sold to / through' : 'Bought from'}
             placeholder={isSale ? 'eBay, a show, a club member…' : 'Store, website, show vendor…'}
             value={retailerId}
-            onChange={setRetailerId}
+            onChange={(id) => {
+              setRetailerId(id);
+              if (editing || currencyTouched) return;
+              const shop = retailers.data?.find((r) => r.id === id);
+              const usual = typeof shop?.defaultCurrency === 'string' ? shop.defaultCurrency : null;
+              setCurrency(usual ?? base);
+            }}
           />
           <TextInput label="Order #" value={orderNumber} onChange={(e) => setOrderNumber(e.currentTarget.value)} />
           <TextInput
@@ -327,12 +336,19 @@ export function OrderFormPage() {
           )}
           <Select
             label="Currency"
-            description={foreign ? undefined : 'Change only if you paid in another currency (e.g. cash abroad).'}
+            description={
+              foreign
+                ? 'The currency on the receipt. You give the card amount below.'
+                : 'Change only if you paid in another currency (e.g. cash abroad).'
+            }
             data={currencyOptions(base)}
             value={cur}
             searchable
             allowDeselect={false}
-            onChange={(v) => setCurrency(v ?? base)}
+            onChange={(v) => {
+              setCurrency(v ?? base);
+              setCurrencyTouched(true);
+            }}
           />
         </SimpleGrid>
       </Paper>

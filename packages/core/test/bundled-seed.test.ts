@@ -70,6 +70,7 @@ describe('bundled seed data', { timeout: 60_000 }, () => {
     // Starter shops for "Purchased from".
     expect(r('retailer', 'MMRR')).toBe('retailer:midwest-model-railroad');
     expect(r('retailer', 'Train World')).toBe('retailer:trainworld');
+    expect(resolveReference(db, collectionId, 'retailer', 'PlazaJapan')).toMatchObject({ defaultCurrency: 'JPY' });
     expect(resolveReference(db, collectionId, 'retailer', 'eBay')).toMatchObject({
       kind: 'marketplace',
       defaultFeeBp: 1300,
