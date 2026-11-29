@@ -25,10 +25,12 @@ import { notifications } from '@mantine/notifications';
 import { IconChevronDown, IconEdit, IconPlus, IconTrash, IconX } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { type AttachmentLink, Attachments, fileUrl } from '../components/Attachments.tsx';
 import { Card, Fact } from '../components/Facts.tsx';
 import { type Money, MoneyInput } from '../components/inputs.tsx';
+import i18n from '../i18n/index.ts';
 import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
 import { useCollections } from '../lib/auth.ts';
 import { todayLocal } from '../lib/dates.ts';
@@ -49,14 +51,15 @@ import { type ItemSummary, useItemSummaries, useReferenceList } from '../lib/que
 import { roadLabel } from './ItemsPage.tsx';
 
 export function itemLabel(i: ItemSummary | undefined): string {
-  if (!i) return 'Item';
-  const name = i.displayName ?? i.productName ?? 'Unnamed item';
+  if (!i) return i18n.t('orders:detail.item');
+  const name = i.displayName ?? i.productName ?? i18n.t('orders:detail.unnamed');
   const road = roadLabel(i);
   return road && !name.includes(road) ? `${name} · ${road}` : name;
 }
 
 export function OrderDetailPage() {
   const { collectionId = '', orderId = '' } = useParams();
+  const { t } = useTranslation('orders');
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const order = useOrder(collectionId, orderId);
@@ -91,7 +94,7 @@ export function OrderDetailPage() {
         }),
       );
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not remove it.' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('detail.removeFailed') });
     }
   };
 
@@ -102,17 +105,17 @@ export function OrderDetailPage() {
   };
   // Show a split column only when something was split into it.
   const cols = [
-    { key: 'allocShippingMinor', label: 'Shipping' },
-    { key: 'allocTaxMinor', label: 'Tax' },
-    { key: 'allocFeesMinor', label: 'Fees' },
-    { key: 'allocDiscountMinor', label: 'Discount' },
+    { key: 'allocShippingMinor' },
+    { key: 'allocTaxMinor' },
+    { key: 'allocFeesMinor' },
+    { key: 'allocDiscountMinor' },
   ] as const;
   const isSale = o.direction === 'sale';
   const shownCols = isSale ? [] : cols.filter((c) => o.lines.some((l) => l[c.key] !== 0));
   const gain = (minor: number | null) =>
     minor == null ? (
       <Text span c="dimmed" size="sm">
-        Unknown
+        {t('detail.unknown')}
       </Text>
     ) : (
       <Text span size="sm" fw={600} c={minor < 0 ? 'red.7' : 'green.8'}>
@@ -127,12 +130,17 @@ export function OrderDetailPage() {
   return (
     <Stack>
       <Anchor component={Link} to={isSale ? '..?tab=sales' : '..'} relative="path" size="sm">
-        ← {isSale ? 'Sales' : 'Orders'}
+        {isSale ? t('detail.backSales') : t('detail.backOrders')}
       </Anchor>
       <Group justify="space-between" align="flex-start">
         <div>
           <Title order={2}>
-            {isSale ? `Sale${retailer ? ` to ${retailer}` : ''}` : (retailer ?? 'Order')} · {orderDate(o.orderedOn)}
+            {isSale
+              ? retailer
+                ? t('detail.saleTo', { name: retailer })
+                : t('detail.sale')
+              : (retailer ?? t('detail.order'))}{' '}
+            · {orderDate(o.orderedOn)}
           </Title>
           <Group gap="xs" mt={4}>
             <Badge variant="light" color={ORDER_STATUS_COLORS[o.status]}>
@@ -140,12 +148,12 @@ export function OrderDetailPage() {
             </Badge>
             {o.orderNumber && (
               <Text size="sm" c="dimmed">
-                Order #{o.orderNumber}
+                {t('detail.orderNumber', { number: o.orderNumber })}
               </Text>
             )}
             {o.deletedAt && (
               <Badge color="red" variant="light">
-                In the trash
+                {t('detail.inTrash')}
               </Badge>
             )}
           </Group>
@@ -153,17 +161,17 @@ export function OrderDetailPage() {
         {canEdit && (
           <Group gap="xs">
             <Button component={Link} to="edit" leftSection={<IconEdit size={16} />}>
-              Edit
+              {t('detail.edit')}
             </Button>
             <Menu position="bottom-end">
               <Menu.Target>
-                <Button variant="default" px="xs" aria-label="More actions">
+                <Button variant="default" px="xs" aria-label={t('detail.more')}>
                   <IconChevronDown size={16} />
                 </Button>
               </Menu.Target>
               <Menu.Dropdown>
                 <Menu.Item color="red" leftSection={<IconTrash size={16} />} onClick={() => setDialog('delete')}>
-                  {isSale ? 'Delete sale (items go back to Owned)' : 'Delete order'}
+                  {isSale ? t('detail.deleteSale') : t('detail.deleteOrder')}
                 </Menu.Item>
               </Menu.Dropdown>
             </Menu>
@@ -179,10 +187,7 @@ export function OrderDetailPage() {
           <Alert key={w.code} color="brass" variant="light">
             {w.message}
             {w.expected != null && w.actual != null && (
-              <>
-                {' '}
-                (calculated {money(w.expected)}, entered {money(w.actual)})
-              </>
+              <>{t('detail.calculated', { expected: money(w.expected), actual: money(w.actual) })}</>
             )}
           </Alert>
         ))}
@@ -191,22 +196,22 @@ export function OrderDetailPage() {
         <Table verticalSpacing={6} miw={560}>
           <Table.Thead>
             <Table.Tr>
-              <Table.Th>What</Table.Th>
-              <Table.Th ta="right">Price</Table.Th>
+              <Table.Th>{t('detail.what')}</Table.Th>
+              <Table.Th ta="right">{t('detail.price')}</Table.Th>
               {shownCols.map((c) => (
                 <Table.Th key={c.key} ta="right">
-                  {c.label}
+                  {t(`detail.col.${c.key}`)}
                 </Table.Th>
               ))}
               {isSale ? (
                 <>
-                  <Table.Th ta="right">Cash in hand</Table.Th>
-                  <Table.Th ta="right">Gain or loss</Table.Th>
+                  <Table.Th ta="right">{t('detail.cash')}</Table.Th>
+                  <Table.Th ta="right">{t('detail.gain')}</Table.Th>
                 </>
               ) : (
                 <>
-                  <Table.Th ta="right">Cost</Table.Th>
-                  {foreign && <Table.Th ta="right">In {o.baseCurrency}</Table.Th>}
+                  <Table.Th ta="right">{t('detail.cost')}</Table.Th>
+                  {foreign && <Table.Th ta="right">{t('detail.inBase', { currency: o.baseCurrency })}</Table.Th>}
                 </>
               )}
             </Table.Tr>
@@ -224,8 +229,7 @@ export function OrderDetailPage() {
                   )}
                   {l.quantity > 1 && (
                     <Text span c="dimmed" size="sm">
-                      {' '}
-                      × {l.quantity}
+                      {t('detail.times', { count: l.quantity })}
                     </Text>
                   )}
                   {l.kind !== 'item' && (
@@ -261,7 +265,7 @@ export function OrderDetailPage() {
               <Table.Tr>
                 <Table.Td colSpan={3 + shownCols.length + (foreign ? 1 : 0)}>
                   <Text c="dimmed" size="sm">
-                    Nothing on this order yet.
+                    {t('detail.empty')}
                   </Text>
                 </Table.Td>
               </Table.Tr>
@@ -272,34 +276,36 @@ export function OrderDetailPage() {
 
       <SimpleGrid cols={{ base: 1, sm: 2 }}>
         {isSale ? (
-          <Card title="Totals">
-            <Fact label="Sale prices" value={money(o.linesTotalMinor)} />
-            {o.discountMinor !== 0 && <Fact label="Discount" value={`−${money(o.discountMinor)}`} />}
-            {o.shippingMinor !== 0 && <Fact label="Shipping charged" value={money(o.shippingMinor)} />}
-            {o.taxMinor !== 0 && <Fact label="Tax collected" value={`${money(o.taxMinor)} (passed on)`} />}
-            <Fact label="Buyer paid" value={money(o.totalMinor)} />
-            {o.feesMinor !== 0 && <Fact label="Fees" value={`−${money(o.feesMinor)}`} />}
-            {o.shippingCostMinor !== 0 && <Fact label="Postage you paid" value={`−${money(o.shippingCostMinor)}`} />}
-            {o.netReceivedMinor != null && <Fact label="Actually received" value={money(o.netReceivedMinor)} />}
-            <Fact label="Cash in hand" value={<b>{money(o.netProceedsMinor)}</b>} />
-            <Fact label="Gain or loss" value={gain(totalGain)} />
-            <Fact label="Notes" value={o.notes} />
+          <Card title={t('detail.totals')}>
+            <Fact label={t('detail.salePrices')} value={money(o.linesTotalMinor)} />
+            {o.discountMinor !== 0 && <Fact label={t('detail.discount')} value={`−${money(o.discountMinor)}`} />}
+            {o.shippingMinor !== 0 && <Fact label={t('detail.shippingCharged')} value={money(o.shippingMinor)} />}
+            {o.taxMinor !== 0 && (
+              <Fact label={t('detail.taxCollected')} value={t('detail.passedOn', { amount: money(o.taxMinor) })} />
+            )}
+            <Fact label={t('detail.buyerPaid')} value={money(o.totalMinor)} />
+            {o.feesMinor !== 0 && <Fact label={t('detail.fees')} value={`−${money(o.feesMinor)}`} />}
+            {o.shippingCostMinor !== 0 && <Fact label={t('detail.postage')} value={`−${money(o.shippingCostMinor)}`} />}
+            {o.netReceivedMinor != null && <Fact label={t('detail.received')} value={money(o.netReceivedMinor)} />}
+            <Fact label={t('detail.cash')} value={<b>{money(o.netProceedsMinor)}</b>} />
+            <Fact label={t('detail.gain')} value={gain(totalGain)} />
+            <Fact label={t('detail.notes')} value={o.notes} />
           </Card>
         ) : (
-          <Card title="Totals">
-            <Fact label="Items and parts" value={money(o.linesTotalMinor)} />
-            {o.shippingMinor !== 0 && <Fact label="Shipping" value={money(o.shippingMinor)} />}
-            {o.taxMinor !== 0 && <Fact label="Tax" value={money(o.taxMinor)} />}
-            {o.feesMinor !== 0 && <Fact label="Fees" value={money(o.feesMinor)} />}
-            {o.discountMinor !== 0 && <Fact label="Discount" value={`−${money(o.discountMinor)}`} />}
-            <Fact label="Total" value={<b>{money(o.totalMinor)}</b>} />
+          <Card title={t('detail.totals')}>
+            <Fact label={t('detail.itemsParts')} value={money(o.linesTotalMinor)} />
+            {o.shippingMinor !== 0 && <Fact label={t('detail.shipping')} value={money(o.shippingMinor)} />}
+            {o.taxMinor !== 0 && <Fact label={t('detail.tax')} value={money(o.taxMinor)} />}
+            {o.feesMinor !== 0 && <Fact label={t('detail.fees')} value={money(o.feesMinor)} />}
+            {o.discountMinor !== 0 && <Fact label={t('detail.discount')} value={`−${money(o.discountMinor)}`} />}
+            <Fact label={t('detail.total')} value={<b>{money(o.totalMinor)}</b>} />
             {foreign && (
               <Fact
-                label={`Cost you in ${o.baseCurrency}`}
+                label={t('detail.costIn', { currency: o.baseCurrency })}
                 value={
                   o.totalBaseMinor == null ? (
                     <Text span c="red" size="sm">
-                      Not entered yet. Edit the order to add it.
+                      {t('detail.notEntered')}
                     </Text>
                   ) : (
                     formatMoney(o.totalBaseMinor, o.baseCurrency)
@@ -307,12 +313,15 @@ export function OrderDetailPage() {
                 }
               />
             )}
-            <Fact label="Split extras" value={o.allocationMethod === 'by_price' ? 'By price' : 'Evenly across lines'} />
-            <Fact label="Notes" value={o.notes} />
+            <Fact
+              label={t('detail.split')}
+              value={o.allocationMethod === 'by_price' ? t('detail.byPrice') : t('detail.evenly')}
+            />
+            <Fact label={t('detail.notes')} value={o.notes} />
           </Card>
         )}
         <Card
-          title="Payments"
+          title={t('detail.payments')}
           action={
             canEdit && (
               <Button
@@ -321,7 +330,7 @@ export function OrderDetailPage() {
                 leftSection={<IconPlus size={14} />}
                 onClick={() => setDialog('payment')}
               >
-                Payment
+                {t('detail.payment')}
               </Button>
             )
           }
@@ -332,8 +341,7 @@ export function OrderDetailPage() {
                 {orderDate(p.paidOn)} · {PAYMENT_KIND_LABELS[p.kind]}
                 {p.reference && (
                   <Text span c="dimmed" size="sm">
-                    {' '}
-                    · shop order #{p.reference}
+                    {t('detail.shopOrder', { number: p.reference })}
                   </Text>
                 )}
                 {p.receiptLinkId && (
@@ -362,7 +370,7 @@ export function OrderDetailPage() {
                     size="compact-xs"
                     variant="subtle"
                     color="gray"
-                    aria-label="Edit payment"
+                    aria-label={t('detail.editPayment')}
                     onClick={() => setEditingPayment(p)}
                   >
                     <IconEdit size={14} />
@@ -373,7 +381,7 @@ export function OrderDetailPage() {
                     size="compact-xs"
                     variant="subtle"
                     color="gray"
-                    aria-label="Remove payment"
+                    aria-label={t('detail.removePayment')}
                     onClick={() => removePayment(p.id)}
                   >
                     <IconX size={14} />
@@ -384,15 +392,15 @@ export function OrderDetailPage() {
           ))}
           {!hasPayments && (
             <Text size="sm" c="dimmed">
-              {o.status === 'complete' || o.status === 'cancelled'
-                ? 'No payments recorded; counted as paid in full.'
-                : 'No payments recorded yet.'}
+              {o.status === 'complete' || o.status === 'cancelled' ? t('detail.paidInFull') : t('detail.noPayments')}
             </Text>
           )}
           <Group justify="space-between" mt="xs">
-            <Text fw={600}>Balance due</Text>
+            <Text fw={600}>{t('detail.balance')}</Text>
             <Text fw={600} c={o.balanceDueMinor > 0 ? 'red.7' : undefined}>
-              {o.balanceDueMinor < 0 ? `${money(-o.balanceDueMinor)} overpaid` : money(o.balanceDueMinor)}
+              {o.balanceDueMinor < 0
+                ? t('detail.overpaid', { amount: money(-o.balanceDueMinor) })
+                : money(o.balanceDueMinor)}
             </Text>
           </Group>
         </Card>
@@ -414,15 +422,12 @@ export function OrderDetailPage() {
           await refresh(next);
         }}
       />
-      <Modal opened={dialog === 'delete'} onClose={() => setDialog(null)} title="Delete this order?">
+      <Modal opened={dialog === 'delete'} onClose={() => setDialog(null)} title={t('detail.deleteTitle')}>
         <Stack>
-          <Text size="sm">
-            It moves to the trash (Settings → Trash), where you can restore it. Its items stay, but lose this purchase
-            price until you restore it.
-          </Text>
+          <Text size="sm">{t('detail.deleteBody')}</Text>
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setDialog(null)}>
-              Cancel
+              {t('detail.cancel')}
             </Button>
             <Button
               color="red"
@@ -430,17 +435,17 @@ export function OrderDetailPage() {
                 try {
                   await api(inCollection(collectionId, `/orders/${orderId}`), { method: 'DELETE' });
                   await refresh();
-                  notifications.show({ message: 'Order moved to the trash' });
+                  notifications.show({ message: t('detail.deleted') });
                   navigate('..', { relative: 'path' });
                 } catch (err) {
                   notifications.show({
                     color: 'red',
-                    message: err instanceof ApiError ? err.message : 'Could not delete it.',
+                    message: err instanceof ApiError ? err.message : t('detail.deleteFailed'),
                   });
                 }
               }}
             >
-              Delete
+              {t('detail.delete')}
             </Button>
           </Group>
         </Stack>
@@ -466,13 +471,14 @@ function useOrderFiles(collectionId: string, orderId: string) {
 
 /** A payment's receipt, as a link to the file. */
 function PaymentReceipt({ collectionId, orderId, linkId }: { collectionId: string; orderId: string; linkId: string }) {
+  const { t } = useTranslation('orders');
   const file = useOrderFiles(collectionId, orderId).data?.find((l) => l.id === linkId);
   if (!file) return null;
   return (
     <>
       {' · '}
       <Anchor href={fileUrl(collectionId, file.attachment.id)} target="_blank" size="sm">
-        receipt
+        {t('detail.receipt')}
       </Anchor>
     </>
   );
@@ -495,6 +501,7 @@ function PaymentModal({
   onClose: () => void;
   onSaved: (o: OrderView) => void;
 }) {
+  const { t } = useTranslation('orders');
   const queryClient = useQueryClient();
   const files = useOrderFiles(order.collectionId, order.id);
   const today = todayLocal();
@@ -547,7 +554,7 @@ function PaymentModal({
       await queryClient.invalidateQueries({ queryKey: [order.collectionId, 'attachments', 'order', order.id] });
       setReceiptLinkId(link.id);
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Upload failed.' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('payment.uploadFailed') });
     } finally {
       setUploading(false);
     }
@@ -572,18 +579,18 @@ function PaymentModal({
         reset();
         onSaved(next);
       } catch (err) {
-        setError(err instanceof ApiError ? err.message : 'Could not save it.');
+        setError(err instanceof ApiError ? err.message : t('payment.saveFailed'));
       } finally {
         setBusy(false);
       }
       return;
     }
     if (!amount) {
-      setError('Enter the amount');
+      setError(t('payment.needAmount'));
       return;
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn)) {
-      setError('Date as 2026-11-25');
+      setError(t('payment.dateFormat'));
       return;
     }
     setBusy(true);
@@ -603,7 +610,7 @@ function PaymentModal({
       reset();
       onSaved(next);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not save it.');
+      setError(err instanceof ApiError ? err.message : t('payment.saveFailed'));
     } finally {
       setBusy(false);
     }
@@ -616,18 +623,21 @@ function PaymentModal({
         reset();
         onClose();
       }}
-      title={payment ? 'Edit payment' : 'Add a payment'}
+      title={payment ? t('payment.editTitle') : t('payment.addTitle')}
     >
       <Stack>
         {payment && (
           <Text size="sm">
-            {PAYMENT_KIND_LABELS[payment.kind]} of {formatMoney(payment.amountMinor, payment.currency)} on{' '}
-            {payment.paidOn}. To change the amount, remove it and add it again.
+            {t('payment.editBody', {
+              kind: PAYMENT_KIND_LABELS[payment.kind],
+              amount: formatMoney(payment.amountMinor, payment.currency),
+              date: payment.paidOn,
+            })}
           </Text>
         )}
         {!payment && (
           <Select
-            label="Kind"
+            label={t('payment.kind')}
             data={PAYMENT_KINDS.map((k) => ({ value: k, label: PAYMENT_KIND_LABELS[k] }))}
             value={kind}
             allowDeselect={false}
@@ -637,12 +647,12 @@ function PaymentModal({
         {!payment && (
           <Group grow align="flex-start">
             <TextInput
-              label="Date"
-              placeholder="2026-11-25"
+              label={t('payment.date')}
+              placeholder={t('payment.datePlaceholder')}
               value={paidOn}
               onChange={(e) => setPaidOn(e.currentTarget.value)}
             />
-            <MoneyInput label="Amount" currency={order.currency} value={amount} onChange={setAmount} />
+            <MoneyInput label={t('payment.amount')} currency={order.currency} value={amount} onChange={setAmount} />
           </Group>
         )}
         {!payment && order.balanceDueMinor > 0 && kind !== 'refund' && (
@@ -652,29 +662,29 @@ function PaymentModal({
             type="button"
             onClick={() => setAmount({ amountMinor: order.balanceDueMinor, currency: order.currency })}
           >
-            Use the balance due ({formatMoney(order.balanceDueMinor, order.currency)})
+            {t('payment.useBalance', { amount: formatMoney(order.balanceDueMinor, order.currency) })}
           </Anchor>
         )}
         <TextInput
-          label="Paid with"
-          placeholder="Card, cash, PayPal…"
+          label={t('payment.paidWith')}
+          placeholder={t('payment.paidWithPlaceholder')}
           value={method}
           onChange={(e) => setMethod(e.currentTarget.value)}
         />
         <TextInput
-          label="Shop order #"
-          description="If the shop billed this payment as its own order (a separate deposit order, say)"
+          label={t('payment.shopOrder')}
+          description={t('payment.shopOrderHint')}
           placeholder={order.orderNumber ?? ''}
           value={reference}
           onChange={(e) => setReference(e.currentTarget.value)}
         />
         <Group align="flex-end" wrap="nowrap">
           <Select
-            label="Receipt"
-            placeholder={(files.data ?? []).length ? "Pick one of this order's files" : 'No files on this order yet'}
+            label={t('payment.receipt')}
+            placeholder={(files.data ?? []).length ? t('payment.pickFile') : t('payment.noFiles')}
             data={(files.data ?? []).map((l) => ({
               value: l.id,
-              label: l.caption ?? l.attachment.originalFilename ?? 'File',
+              label: l.caption ?? l.attachment.originalFilename ?? t('payment.file'),
             }))}
             value={receiptLinkId}
             onChange={setReceiptLinkId}
@@ -684,12 +694,12 @@ function PaymentModal({
           <FileButton onChange={uploadReceipt} accept="application/pdf,image/*">
             {(props) => (
               <Button variant="default" loading={uploading} {...props}>
-                Upload
+                {t('payment.upload')}
               </Button>
             )}
           </FileButton>
         </Group>
-        <TextInput label="Note" value={note} onChange={(e) => setNote(e.currentTarget.value)} />
+        <TextInput label={t('payment.note')} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
         {error && (
           <Text c="red" size="sm">
             {error}
@@ -697,10 +707,10 @@ function PaymentModal({
         )}
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
-            Cancel
+            {t('payment.cancel')}
           </Button>
           <Button loading={busy} onClick={save}>
-            {payment ? 'Save' : 'Add payment'}
+            {payment ? t('payment.save') : t('payment.add')}
           </Button>
         </Group>
       </Stack>
@@ -714,6 +724,7 @@ function PaymentModal({
  * or discard it (the order and its draft items go to the trash).
  */
 function DraftOrderBar({ collectionId, orderId }: { collectionId: string; orderId: string }) {
+  const { t } = useTranslation('orders');
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [busy, setBusy] = useState<string | null>(null);
@@ -724,7 +735,7 @@ function DraftOrderBar({ collectionId, orderId }: { collectionId: string; orderI
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
       after?.();
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not do that.' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('draft.failed') });
     } finally {
       setBusy(null);
     }
@@ -734,17 +745,16 @@ function DraftOrderBar({ collectionId, orderId }: { collectionId: string; orderI
       api(inCollection(collectionId, `/orders/${orderId}/approve`), { method: 'POST', body: { arrived } }),
     );
   return (
-    <Alert color="grape" variant="light" title="Draft from Claude: check it before it counts">
+    <Alert color="grape" variant="light" title={t('draft.title')}>
       <Text size="sm" mb="xs">
-        Claude made this from a receipt. Check the lines and amounts (Edit), attach the receipt under Receipts, then
-        approve it. Until then it owes nothing and isn't in your totals; its items are drafts.
+        {t('draft.body')}
       </Text>
       <Group gap="xs">
         <Button size="xs" loading={busy === 'arrived'} onClick={() => approve(true)}>
-          Approve: it has arrived
+          {t('draft.arrived')}
         </Button>
         <Button size="xs" variant="light" loading={busy === 'coming'} onClick={() => approve(false)}>
-          Approve: still on order
+          {t('draft.coming')}
         </Button>
         <Button
           size="xs"
@@ -759,7 +769,7 @@ function DraftOrderBar({ collectionId, orderId }: { collectionId: string; orderI
             )
           }
         >
-          Discard draft
+          {t('draft.discard')}
         </Button>
       </Group>
     </Alert>

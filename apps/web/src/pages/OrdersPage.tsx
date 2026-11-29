@@ -21,6 +21,7 @@ import {
 import { useDebouncedValue } from '@mantine/hooks';
 import { IconPlus, IconSearch } from '@tabler/icons-react';
 import { useMemo, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useCollections } from '../lib/auth.ts';
 import { formatMoney } from '../lib/money.ts';
@@ -30,6 +31,7 @@ const PAGE_SIZE = 50;
 
 export function OrdersPage() {
   const { collectionId = '' } = useParams();
+  const { t } = useTranslation('orders');
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const owing = params.get('owing') === '1';
@@ -74,10 +76,10 @@ export function OrdersPage() {
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={2}>Orders</Title>
+        <Title order={2}>{t('list.title')}</Title>
         {role !== 'viewer' && !sales && (
           <Button component={Link} to="new" leftSection={<IconPlus size={16} />}>
-            New order
+            {t('list.new')}
           </Button>
         )}
       </Group>
@@ -89,13 +91,13 @@ export function OrdersPage() {
         }}
       >
         <Tabs.List>
-          <Tabs.Tab value="purchases">Purchases</Tabs.Tab>
-          <Tabs.Tab value="sales">Sales</Tabs.Tab>
+          <Tabs.Tab value="purchases">{t('list.purchases')}</Tabs.Tab>
+          <Tabs.Tab value="sales">{t('list.sales')}</Tabs.Tab>
         </Tabs.List>
       </Tabs>
       <Group>
         <TextInput
-          placeholder="Search retailer, order number, notes"
+          placeholder={t('list.search')}
           leftSection={<IconSearch size={16} />}
           value={search}
           onChange={(e) => {
@@ -106,7 +108,7 @@ export function OrdersPage() {
         />
         {!sales && (
           <Switch
-            label="Only orders with a balance due"
+            label={t('list.owing')}
             checked={owing}
             onChange={(e) => {
               setParams(e.currentTarget.checked ? { owing: '1' } : {}, { replace: true });
@@ -117,12 +119,12 @@ export function OrdersPage() {
       </Group>
       {sales && saleTotals && (
         <Text size="sm">
-          Cash in hand from sales: <b>{saleTotals}</b>
+          <Trans t={t} i18nKey="list.salesCash" values={{ amount: saleTotals }} components={{ b: <b /> }} />
         </Text>
       )}
       {!sales && owed && (
         <Text size="sm">
-          Still owed on open orders: <b>{owed}</b>
+          <Trans t={t} i18nKey="list.owed" values={{ amount: owed }} components={{ b: <b /> }} />
         </Text>
       )}
 
@@ -131,26 +133,20 @@ export function OrdersPage() {
       ) : orders.isError ? (
         <Text c="red">{orders.error.message}</Text>
       ) : rows.length === 0 ? (
-        <Text c="dimmed">
-          {sales
-            ? 'No sales yet. Use Sell on an owned item (or tick several on the Owned tab) to record one.'
-            : orders.data?.length
-              ? 'No orders match.'
-              : 'No orders yet. Add one with New order and attach the receipt; prices on items stay on the items until you do.'}
-        </Text>
+        <Text c="dimmed">{sales ? t('list.noSales') : orders.data?.length ? t('list.noMatch') : t('list.none')}</Text>
       ) : (
         <>
           <ScrollArea>
             <Table striped highlightOnHover verticalSpacing={6} miw={720}>
               <Table.Thead>
                 <Table.Tr>
-                  <Table.Th>Date</Table.Th>
-                  <Table.Th>{sales ? 'Sold to' : 'Retailer'}</Table.Th>
-                  <Table.Th>Order #</Table.Th>
-                  <Table.Th ta="right">Items</Table.Th>
-                  <Table.Th ta="right">{sales ? 'Buyer paid' : 'Total'}</Table.Th>
-                  <Table.Th ta="right">{sales ? 'Cash in hand' : 'Balance due'}</Table.Th>
-                  <Table.Th>Status</Table.Th>
+                  <Table.Th>{t('list.date')}</Table.Th>
+                  <Table.Th>{sales ? t('list.soldTo') : t('list.retailer')}</Table.Th>
+                  <Table.Th>{t('list.orderNumber')}</Table.Th>
+                  <Table.Th ta="right">{t('list.items')}</Table.Th>
+                  <Table.Th ta="right">{sales ? t('list.buyerPaid') : t('list.total')}</Table.Th>
+                  <Table.Th ta="right">{sales ? t('list.cash') : t('list.balance')}</Table.Th>
+                  <Table.Th>{t('list.status')}</Table.Th>
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
@@ -186,7 +182,7 @@ export function OrdersPage() {
                         </Text>
                       ) : o.balanceDueMinor < 0 ? (
                         <Text span c="dimmed" size="sm">
-                          {formatMoney(-o.balanceDueMinor, o.currency)} over
+                          {t('list.over', { amount: formatMoney(-o.balanceDueMinor, o.currency) })}
                         </Text>
                       ) : (
                         <Text span c="dimmed">

@@ -2,6 +2,7 @@
 // All money maths (splits, costs, balance, base-currency totals) comes from the server.
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { labelMap } from '../i18n/index.ts';
 import { api, inCollection } from './api.ts';
 
 export type OrderStatus = 'open' | 'partially_received' | 'complete' | 'cancelled' | 'draft';
@@ -94,13 +95,13 @@ export interface OrderView extends OrderRow {
   warnings: OrderWarning[];
 }
 
-export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
-  open: 'Open',
-  partially_received: 'Partly received',
-  complete: 'Complete',
-  cancelled: 'Cancelled',
-  draft: 'Draft from Claude',
-};
+export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = labelMap('labels:orderStatus', [
+  'open',
+  'partially_received',
+  'complete',
+  'cancelled',
+  'draft',
+] as const satisfies readonly OrderStatus[]);
 
 export const ORDER_STATUS_COLORS: Record<OrderStatus, string> = {
   open: 'blue',
@@ -110,19 +111,19 @@ export const ORDER_STATUS_COLORS: Record<OrderStatus, string> = {
   draft: 'grape',
 };
 
-export const PAYMENT_KIND_LABELS: Record<PaymentKind, string> = {
-  deposit: 'Deposit',
-  payment: 'Payment',
-  balance: 'Balance paid',
-  refund: 'Refund',
-  adjustment: 'Adjustment',
-};
+export const PAYMENT_KIND_LABELS: Record<PaymentKind, string> = labelMap('labels:paymentKind', [
+  'deposit',
+  'payment',
+  'balance',
+  'refund',
+  'adjustment',
+] as const satisfies readonly PaymentKind[]);
 
-export const LINE_KIND_LABELS: Record<LineKind, string> = {
-  item: 'Item',
-  parts: 'Parts',
-  expense: 'Expense',
-};
+export const LINE_KIND_LABELS: Record<LineKind, string> = labelMap('labels:lineKind', [
+  'item',
+  'parts',
+  'expense',
+] as const satisfies readonly LineKind[]);
 
 export function useOrderSummaries(collectionId: string) {
   return useQuery({

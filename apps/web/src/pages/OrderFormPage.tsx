@@ -27,6 +27,7 @@ import { notifications } from '@mantine/notifications';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { type Money, MoneyInput } from '../components/inputs.tsx';
 import { QuickItemModal } from '../components/QuickItemModal.tsx';
@@ -70,6 +71,7 @@ const STATUSES: OrderStatus[] = ['complete', 'open', 'partially_received', 'canc
 
 export function OrderFormPage() {
   const { collectionId = '', orderId } = useParams();
+  const { t } = useTranslation('orders');
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -204,14 +206,14 @@ export function OrderFormPage() {
 
   const save = async () => {
     const errs: Record<string, string> = {};
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(orderedOn)) errs.orderedOn = 'Date as 2026-11-25';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(orderedOn)) errs.orderedOn = t('form.dateFormat');
     lines.forEach((l) => {
-      if (l.kind === 'item' && !l.itemId) errs[`line-${l.key}`] = 'Pick an item, or remove this line';
-      if (l.kind === 'parts' && !l.description.trim()) errs[`line-${l.key}`] = 'Say what the parts were';
+      if (l.kind === 'item' && !l.itemId) errs[`line-${l.key}`] = t('form.pickItem');
+      if (l.kind === 'parts' && !l.description.trim()) errs[`line-${l.key}`] = t('form.sayParts');
       if (l.kind === 'expense' && !l.description.trim() && !l.expenseCategoryId)
-        errs[`line-${l.key}`] = 'Pick a category or say what it was';
+        errs[`line-${l.key}`] = t('form.pickCategory');
     });
-    if (shownTotal == null) errs.total = 'Enter the total';
+    if (shownTotal == null) errs.total = t('form.needTotal');
     setErrors(errs);
     if (Object.keys(errs).length) return;
     // With spend tracking off, expense lines aren't shown, so send them back unchanged.
@@ -267,7 +269,9 @@ export function OrderFormPage() {
       queryClient.setQueryData([collectionId, 'order', saved.id], saved);
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'orders'] });
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'item'] });
-      notifications.show({ message: isSale ? 'Sale saved' : editing ? 'Order saved' : 'Order added' });
+      notifications.show({
+        message: isSale ? t('form.saleSaved') : editing ? t('form.orderSaved') : t('form.orderAdded'),
+      });
       navigate(editing ? '..' : `../${saved.id}`, { relative: 'path' });
     } catch (err) {
       if (err instanceof ApiError) {
@@ -280,11 +284,10 @@ export function OrderFormPage() {
         setErrors(fieldErrs);
         notifications.show({
           color: 'red',
-          message:
-            err.code === 'version_conflict' ? 'Someone else changed this order. Reload and try again.' : err.message,
+          message: err.code === 'version_conflict' ? t('form.conflict') : err.message,
         });
       } else {
-        notifications.show({ color: 'red', message: 'Could not save. Check your connection.' });
+        notifications.show({ color: 'red', message: t('form.saveFailed') });
       }
     } finally {
       setBusy(false);
@@ -294,17 +297,17 @@ export function OrderFormPage() {
   return (
     <Stack maw={900}>
       <Anchor component={Link} to=".." relative="path" size="sm">
-        ← {isSale ? 'Back to the sale' : editing ? 'Back to the order' : 'Orders'}
+        {isSale ? t('form.backSale') : editing ? t('form.backOrder') : t('form.backOrders')}
       </Anchor>
-      <Title order={2}>{isSale ? 'Edit sale' : editing ? 'Edit order' : 'New order'}</Title>
+      <Title order={2}>{isSale ? t('form.editSale') : editing ? t('form.editOrder') : t('form.newOrder')}</Title>
 
       <Paper withBorder p="md" radius="md">
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
           <ReferenceSelect
             collectionId={collectionId}
             kind="retailer"
-            label={isSale ? 'Sold to / through' : 'Bought from'}
-            placeholder={isSale ? 'eBay, a show, a club member…' : 'Store, website, show vendor…'}
+            label={isSale ? t('form.soldTo') : t('form.boughtFrom')}
+            placeholder={isSale ? t('form.soldToPlaceholder') : t('form.boughtFromPlaceholder')}
             value={retailerId}
             onChange={(id) => {
               setRetailerId(id);
@@ -314,17 +317,21 @@ export function OrderFormPage() {
               setCurrency(usual ?? base);
             }}
           />
-          <TextInput label="Order #" value={orderNumber} onChange={(e) => setOrderNumber(e.currentTarget.value)} />
           <TextInput
-            label="Date"
-            placeholder="2026-11-25"
+            label={t('form.orderNumber')}
+            value={orderNumber}
+            onChange={(e) => setOrderNumber(e.currentTarget.value)}
+          />
+          <TextInput
+            label={t('form.date')}
+            placeholder={t('form.datePlaceholder')}
             value={orderedOn}
             error={errors.orderedOn}
             onChange={(e) => setOrderedOn(e.currentTarget.value)}
           />
           {!isSale && (
             <Select
-              label="Status"
+              label={t('form.status')}
               data={(status === 'draft' ? [...STATUSES, 'draft' as const] : STATUSES).map((s) => ({
                 value: s,
                 label: ORDER_STATUS_LABELS[s],
@@ -335,12 +342,8 @@ export function OrderFormPage() {
             />
           )}
           <Select
-            label="Currency"
-            description={
-              foreign
-                ? 'The currency on the receipt. You give the card amount below.'
-                : 'Change only if you paid in another currency (e.g. cash abroad).'
-            }
+            label={t('form.currency')}
+            description={foreign ? t('form.currencyForeign') : t('form.currencyHint')}
             data={currencyOptions(base)}
             value={cur}
             searchable
@@ -355,27 +358,27 @@ export function OrderFormPage() {
 
       <Paper withBorder p="md" radius="md">
         <Title order={5} mb="sm">
-          {isSale ? 'What you sold' : 'What you bought'}
+          {isSale ? t('form.whatSold') : t('form.whatBought')}
         </Title>
         <Stack gap="xs">
           {lines.map((l) => (
             <Group key={l.key} align="flex-start" wrap="nowrap" gap="xs">
               {l.kind === 'item' && isSale ? (
                 <Text size="sm" style={{ flex: 1 }} pt={6}>
-                  {itemOptions.find((o) => o.value === l.itemId)?.label ?? 'Item'}
+                  {itemOptions.find((o) => o.value === l.itemId)?.label ?? t('form.item')}
                 </Text>
               ) : l.kind === 'expense' ? (
                 <Group gap="xs" style={{ flex: 1 }} wrap="nowrap" align="flex-start">
                   <ReferenceSelect
                     collectionId={collectionId}
                     kind="expense_category"
-                    placeholder="Category"
+                    placeholder={t('form.category')}
                     value={l.expenseCategoryId}
                     onChange={(v) => setLine(l.key, { expenseCategoryId: v })}
                     w={{ base: 120, sm: 180 }}
                   />
                   <TextInput
-                    placeholder="What, e.g. 2 gal. earth paint"
+                    placeholder={t('form.expensePlaceholder')}
                     value={l.description}
                     onChange={(e) => setLine(l.key, { description: e.currentTarget.value })}
                     error={errors[`line-${l.key}`]}
@@ -384,10 +387,10 @@ export function OrderFormPage() {
                 </Group>
               ) : l.kind === 'item' ? (
                 <Select
-                  placeholder="Pick an item…"
+                  placeholder={t('form.pickItemPlaceholder')}
                   searchable
                   limit={50}
-                  nothingFoundMessage="No such item. Use “New item” below."
+                  nothingFoundMessage={t('form.noSuchItem')}
                   data={itemOptions.filter((o) => o.value === l.itemId || !usedItems.has(o.value))}
                   value={l.itemId}
                   onChange={(v) =>
@@ -399,14 +402,14 @@ export function OrderFormPage() {
               ) : (
                 <Group gap="xs" style={{ flex: 1 }} wrap="nowrap" align="flex-start">
                   <TextInput
-                    placeholder="Parts, e.g. Kadee #58 couplers"
+                    placeholder={t('form.partsPlaceholder')}
                     value={l.description}
                     onChange={(e) => setLine(l.key, { description: e.currentTarget.value })}
                     error={errors[`line-${l.key}`]}
                     style={{ flex: 1 }}
                   />
                   <NumberInput
-                    aria-label="Quantity"
+                    aria-label={t('form.quantity')}
                     min={1}
                     max={100000}
                     w={80}
@@ -416,8 +419,8 @@ export function OrderFormPage() {
                 </Group>
               )}
               <MoneyInput
-                aria-label="Price"
-                placeholder="Price"
+                aria-label={t('form.price')}
+                placeholder={t('form.price')}
                 currency={cur}
                 w={{ base: 96, sm: 140 }}
                 value={asMoney(l.totalMinor)}
@@ -428,7 +431,7 @@ export function OrderFormPage() {
                   variant="subtle"
                   color="gray"
                   mt={6}
-                  aria-label="Remove line"
+                  aria-label={t('form.removeLine')}
                   onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}
                 >
                   <IconTrash size={16} />
@@ -438,7 +441,7 @@ export function OrderFormPage() {
           ))}
           {isSale && (
             <Text size="xs" c="dimmed">
-              To sell more items, use Sell on them. To undo a sale, delete it from its page.
+              {t('form.sellMore')}
             </Text>
           )}
           <Group gap="xs" display={isSale ? 'none' : undefined}>
@@ -448,7 +451,7 @@ export function OrderFormPage() {
               leftSection={<IconPlus size={14} />}
               onClick={() => setLines((ls) => [...ls, blank('item')])}
             >
-              Existing item
+              {t('form.existingItem')}
             </Button>
             <Button
               size="xs"
@@ -456,7 +459,7 @@ export function OrderFormPage() {
               leftSection={<IconPlus size={14} />}
               onClick={() => setQuickAddFor(newKey())}
             >
-              New item
+              {t('form.newItem')}
             </Button>
             <Button
               size="xs"
@@ -464,7 +467,7 @@ export function OrderFormPage() {
               leftSection={<IconPlus size={14} />}
               onClick={() => setSetAddFor(newKey())}
             >
-              New set
+              {t('form.newSet')}
             </Button>
             <Button
               size="xs"
@@ -472,7 +475,7 @@ export function OrderFormPage() {
               leftSection={<IconPlus size={14} />}
               onClick={() => setLines((ls) => [...ls, blank('parts')])}
             >
-              Parts
+              {t('form.parts')}
             </Button>
             {spendOn && (
               <Button
@@ -481,13 +484,13 @@ export function OrderFormPage() {
                 leftSection={<IconPlus size={14} />}
                 onClick={() => setLines((ls) => [...ls, blank('expense')])}
               >
-                Expense
+                {t('form.expense')}
               </Button>
             )}
           </Group>
           {!spendOn && editing && existing.data?.lines.some((l) => l.kind === 'expense') && (
             <Text size="xs" c="dimmed">
-              This order also has expense lines; they are kept as they are.
+              {t('form.expenseKept')}
             </Text>
           )}
         </Stack>
@@ -495,24 +498,24 @@ export function OrderFormPage() {
 
       <Paper withBorder p="md" radius="md">
         <Title order={5} mb="sm">
-          Shipping, tax and total
+          {t('form.extras')}
         </Title>
         <SimpleGrid cols={{ base: 2, sm: 4 }}>
           <MoneyInput
-            label={isSale ? 'Shipping charged' : 'Shipping'}
+            label={isSale ? t('form.shippingCharged') : t('form.shipping')}
             currency={cur}
             value={asMoney(shipping)}
             onChange={(m) => setShipping(money(m))}
           />
           <MoneyInput
-            label={isSale ? 'Tax collected' : 'Tax'}
+            label={isSale ? t('form.taxCollected') : t('form.tax')}
             currency={cur}
             value={asMoney(tax)}
             onChange={(m) => setTax(money(m))}
           />
-          <MoneyInput label="Fees" currency={cur} value={asMoney(fees)} onChange={(m) => setFees(money(m))} />
+          <MoneyInput label={t('form.fees')} currency={cur} value={asMoney(fees)} onChange={(m) => setFees(money(m))} />
           <MoneyInput
-            label="Discount"
+            label={t('form.discount')}
             currency={cur}
             value={asMoney(discount)}
             onChange={(m) => setDiscount(money(m))}
@@ -520,14 +523,14 @@ export function OrderFormPage() {
           {isSale && (
             <>
               <MoneyInput
-                label="Postage you paid"
+                label={t('form.postage')}
                 currency={cur}
                 value={asMoney(postage)}
                 onChange={(m) => setPostage(money(m))}
               />
               <MoneyInput
-                label="Actually received"
-                description="If you know it"
+                label={t('form.received')}
+                description={t('form.ifKnown')}
                 currency={cur}
                 value={asMoney(netReceived)}
                 onChange={(m) => setNetReceived(money(m))}
@@ -537,10 +540,10 @@ export function OrderFormPage() {
         </SimpleGrid>
         <SimpleGrid cols={{ base: 1, sm: 2 }} mt="sm">
           <Select
-            label="Split shipping, tax and fees"
+            label={t('form.split')}
             data={[
-              { value: 'by_price', label: 'By price (pricier items carry more)' },
-              { value: 'even', label: 'Evenly across lines' },
+              { value: 'by_price', label: t('form.byPrice') },
+              { value: 'even', label: t('form.evenly') },
             ]}
             value={allocation}
             allowDeselect={false}
@@ -548,8 +551,8 @@ export function OrderFormPage() {
           />
           <div>
             <MoneyInput
-              label={isSale ? 'Buyer paid' : 'Total'}
-              description={totalTouched ? 'As on the receipt' : 'Follows the lines until you type your own'}
+              label={isSale ? t('form.buyerPaid') : t('form.total')}
+              description={totalTouched ? t('form.asReceipt') : t('form.followsLines')}
               currency={cur}
               value={asMoney(shownTotal)}
               error={errors.total}
@@ -560,22 +563,21 @@ export function OrderFormPage() {
             />
             {totalTouched && shownTotal !== calculated && (
               <Text size="xs" mt={4}>
-                Lines and extras come to {formatMoney(calculated, cur)}.{' '}
+                {t('form.linesComeTo', { amount: formatMoney(calculated, cur) })}{' '}
                 <Anchor component="button" type="button" size="xs" onClick={() => setTotalTouched(false)}>
-                  Use that
+                  {t('form.useThat')}
                 </Anchor>
               </Text>
             )}
           </div>
         </SimpleGrid>
         {foreign && (
-          <Alert color="blue" variant="light" mt="md" title={`What did it cost you in ${base}?`}>
+          <Alert color="blue" variant="light" mt="md" title={t('form.costIn', { currency: base })}>
             <Text size="sm" mb="xs">
-              The amount on your card statement, or your own conversion if you paid cash. Item costs and totals use this
-              number.
+              {t('form.costInHint')}
             </Text>
             <MoneyInput
-              aria-label={`Cost in ${base}`}
+              aria-label={t('form.costInLabel', { currency: base })}
               currency={base}
               w={180}
               value={totalBase == null ? null : { amountMinor: totalBase, currency: base }}
@@ -585,7 +587,7 @@ export function OrderFormPage() {
           </Alert>
         )}
         <Textarea
-          label="Notes"
+          label={t('form.notes')}
           mt="md"
           autosize
           minRows={2}
@@ -596,10 +598,10 @@ export function OrderFormPage() {
 
       <Group justify="flex-end">
         <Button variant="default" component={Link} to=".." relative="path">
-          Cancel
+          {t('form.cancel')}
         </Button>
         <Button loading={busy} onClick={save}>
-          {isSale ? 'Save sale' : editing ? 'Save order' : 'Add order'}
+          {isSale ? t('form.saveSale') : editing ? t('form.saveOrder') : t('form.addOrder')}
         </Button>
       </Group>
 
@@ -618,9 +620,9 @@ export function OrderFormPage() {
           setQuickAddFor(null);
         }}
       />
-      <Modal opened={setAddFor !== null} onClose={() => setSetAddFor(null)} title="New set on this order" size="xl">
+      <Modal opened={setAddFor !== null} onClose={() => setSetAddFor(null)} title={t('form.setTitle')} size="xl">
         <Text size="sm" c="dimmed" mb="sm">
-          A starter set or multi-pack. Put the set's price on its order line; it's split across what's inside.
+          {t('form.setHint')}
         </Text>
         {setAddFor !== null && (
           <SetForm

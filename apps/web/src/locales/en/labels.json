@@ -166,5 +166,24 @@
     "retailer_price": "Retailer price",
     "sold_listing": "Sold listing",
     "appraisal": "Appraisal"
+  },
+  "orderStatus": {
+    "open": "Open",
+    "partially_received": "Partly received",
+    "complete": "Complete",
+    "cancelled": "Cancelled",
+    "draft": "Draft from Claude"
+  },
+  "paymentKind": {
+    "deposit": "Deposit",
+    "payment": "Payment",
+    "balance": "Balance paid",
+    "refund": "Refund",
+    "adjustment": "Adjustment"
+  },
+  "lineKind": {
+    "item": "Item",
+    "parts": "Parts",
+    "expense": "Expense"
   }
 }

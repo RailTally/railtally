@@ -7,11 +7,12 @@ import common from '../locales/en/common.json';
 import dashboard from '../locales/en/dashboard.json';
 import items from '../locales/en/items.json';
 import labels from '../locales/en/labels.json';
+import orders from '../locales/en/orders.json';
 import settings from '../locales/en/settings.json';
 import shell from '../locales/en/shell.json';
 
 export const defaultNS = 'common';
 
 export const resources = {
-  en: { common, items, dashboard, settings, app, auth, shell, labels },
+  en: { common, orders, items, dashboard, settings, app, auth, shell, labels },
 } as const;
