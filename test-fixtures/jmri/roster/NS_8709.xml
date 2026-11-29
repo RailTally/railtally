@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet href="/xml/XSLT/locomotive.xsl" type="text/xsl"?>
+<locomotive-config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://jmri.org/xml/schema/locomotive-config.xsd">
+  <!--Written by JMRI version 5.10+Rca461bd266 on Fri Oct 24 11:30:02 EDT 2025-->
+  <locomotive id="NS-8709" fileName="NS_8709.xml" roadNumber="8709" roadName="Norfolk Southern" mfg="Atlas" owner="Sample Owner" model="Dash 8-40C" dccAddress="8709" comment="" developerID="-1" manufacturerID="151" productID="16777404" maxSpeed="100" imageFilePath="" iconFilePath="" URL="" IsShuntingOn="">
+    <dateUpdated>2025-10-24T15:30:02.976+00:00</dateUpdated>
+    <decoder model="LokSound 5 nano DCC" family="ESU LokSound 5" comment="" maxFnNum="31" />
+    <locoaddress>
+      <dcclocoaddress number="8709" longaddress="yes" />
+      <number>8709</number>
+      <protocol>dcc_long</protocol>
+    </locoaddress>
+    <functionlabels>
+      <functionlabel num="0" lockable="true" functionImage="" functionImageSelected="">Light</functionlabel>
+      <functionlabel num="1" lockable="true" functionImage="" functionImageSelected="">Bell</functionlabel>
+      <functionlabel num="2" lockable="false" functionImage="" functionImageSelected="">Horn</functionlabel>
+      <functionlabel num="6" lockable="true" functionImage="" functionImageSelected="">Red Emergency Light</functionlabel>
+      <functionlabel num="8" lockable="true" functionImage="" functionImageSelected="">Sound</functionlabel>
+    </functionlabels>
+    <soundlabels>
+      <soundlabel num="33">Automatic brake sound</soundlabel>
+      <soundlabel num="34">Gear shift sound</soundlabel>
+    </soundlabels>
+    <values>
+      <decoderDef>
+        <varValue item="Vstart" value="3" />
+        <varValue item="Vhigh" value="255" />
+        <varValue item="ESU V4 ABC Brake Right Rail Higher" value="0" />
+        <varValue item="ESU V4 ABC Brake Left Rail Higher" value="0" />
+        <varValue item="ESU V4 HLU" value="0" />
+        <varValue item="ESU V4 DC Brake Reverse" value="1" />
+      </decoderDef>
+      <CVvalue name="2" value="3" />
+      <CVvalue name="5" value="255" />
+      <CVvalue name="27" value="24" />
+      <CVvalue name="66" value="128" />
+      <CVvalue name="67" value="1" />
+      <CVvalue name="68" value="2" />
+    </values>
+  </locomotive>
+</locomotive-config>
