@@ -10,6 +10,8 @@
 import { Alert, Button, Group, Modal, Stack, Text, TextInput } from '@mantine/core';
 import { IconCameraOff } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import i18n from '../i18n/index.ts';
 
 const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
 const ZXING_FORMATS = ['EAN-13', 'EAN-8', 'UPC-A', 'UPC-E'] as const;
@@ -52,13 +54,14 @@ export function BarcodeScanner({
   opened,
   onClose,
   onDetected,
-  title = 'Scan a barcode',
+  title,
 }: {
   opened: boolean;
   onClose: () => void;
   onDetected: (code: string) => void;
   title?: string;
 }) {
+  const { t } = useTranslation();
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [typed, setTyped] = useState('');
@@ -112,9 +115,7 @@ export function BarcodeScanner({
         };
         tick();
       } catch {
-        setError(
-          "The camera isn't available (no permission, or no camera). Type the numbers under the barcode instead.",
-        );
+        setError(i18n.t('common:scanner.noCamera'));
       }
     })();
     return () => {
@@ -126,7 +127,7 @@ export function BarcodeScanner({
 
   const digits = typed.replace(/\D+/g, '');
   return (
-    <Modal opened={opened} onClose={onClose} title={title} size="lg">
+    <Modal opened={opened} onClose={onClose} title={title ?? t('scanner.title')} size="lg">
       <Stack gap="sm">
         {error ? (
           <Alert color="gray" icon={<IconCameraOff size={18} />}>
@@ -141,20 +142,20 @@ export function BarcodeScanner({
               style={{ width: '100%', maxHeight: '50vh', objectFit: 'cover', borderRadius: 8, background: '#000' }}
             />
             <Text size="xs" c="dimmed">
-              Hold the barcode flat in the middle of the picture.
+              {t('scanner.hold')}
             </Text>
           </>
         )}
         <Group align="flex-end" gap="xs" wrap="nowrap">
           <TextInput
-            label="Or type the numbers"
+            label={t('scanner.type')}
             inputMode="numeric"
             value={typed}
             onChange={(e) => setTyped(e.currentTarget.value)}
             style={{ flex: 1 }}
           />
           <Button disabled={digits.length < 8} onClick={() => onDetected(digits)}>
-            Use
+            {t('scanner.use')}
           </Button>
         </Group>
       </Stack>

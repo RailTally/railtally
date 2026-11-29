@@ -25,6 +25,7 @@ import { notifications } from '@mantine/notifications';
 import { IconDots, IconFileTypePdf, IconPencil, IconPhotoPlus, IconStar, IconTrash } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
 
 export interface AttachmentLink {
@@ -59,6 +60,7 @@ export function Attachments({
   targetId: string;
   canEdit: boolean;
 }) {
+  const { t } = useTranslation(['items', 'common']);
   const queryClient = useQueryClient();
   const receipts = target === 'order';
   const key = [collectionId, 'attachments', target, targetId];
@@ -95,13 +97,13 @@ export function Attachments({
         notifications.show({
           color: 'red',
           title: file.name,
-          message: err instanceof ApiError ? err.message : 'Upload failed.',
+          message: err instanceof ApiError ? err.message : t('files.uploadFailed'),
         });
       }
       setUploading((n) => n - 1);
     }
     await refresh();
-    if (files.length - failed > 0) notifications.show({ message: `${files.length - failed} file(s) added` });
+    if (files.length - failed > 0) notifications.show({ message: t('files.added', { count: files.length - failed }) });
   };
 
   const patch = async (link: AttachmentLink, body: Record<string, unknown>) => {
@@ -109,7 +111,7 @@ export function Attachments({
       await api(inCollection(collectionId, `/attachment-links/${link.id}`), { method: 'PATCH', body });
       await refresh();
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('files.failed') });
     }
   };
   const remove = async (link: AttachmentLink) => {
@@ -118,7 +120,7 @@ export function Attachments({
       setViewing(null);
       await refresh();
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('files.failed') });
     }
   };
 
@@ -129,7 +131,7 @@ export function Attachments({
   return (
     <Paper withBorder p="md" radius="md">
       <Group justify="space-between" mb="xs">
-        <Title order={5}>{receipts ? 'Receipts and invoices' : 'Photos and files'}</Title>
+        <Title order={5}>{receipts ? t('files.receipts') : t('files.photos')}</Title>
         {canEdit && (
           <FileButton onChange={(f) => f.length && upload(f)} accept={ACCEPT} multiple>
             {(props) => (
@@ -140,7 +142,7 @@ export function Attachments({
                 leftSection={<IconPhotoPlus size={14} />}
                 loading={uploading > 0}
               >
-                Add
+                {t('files.add')}
               </Button>
             )}
           </FileButton>
@@ -148,16 +150,18 @@ export function Attachments({
       </Group>
       {links.data && all.length === 0 && (
         <Text size="sm" c="dimmed">
-          {receipts
-            ? 'No receipts yet. Add a photo or PDF of the receipt, invoice or order email.'
-            : 'No photos yet. Photos are cleaned of location data when you add them.'}
+          {receipts ? t('files.noReceipts') : t('files.noPhotos')}
         </Text>
       )}
       {photos.length > 0 && (
         <SimpleGrid cols={{ base: 3, sm: 4, md: 6 }} spacing="xs">
           {photos.map((l) => (
             <div key={l.id} style={{ position: 'relative' }}>
-              <UnstyledButton onClick={() => setViewing(l)} aria-label={`Open ${l.caption ?? 'photo'}`} w="100%">
+              <UnstyledButton
+                onClick={() => setViewing(l)}
+                aria-label={t('files.open', { name: l.caption ?? t('files.photo') })}
+                w="100%"
+              >
                 <Image
                   src={fileUrl(collectionId, l.attachment.id, l.attachment.hasThumbnail)}
                   alt={l.caption ?? ''}
@@ -173,7 +177,7 @@ export function Attachments({
                   style={{ position: 'absolute', top: 4, left: 4 }}
                   leftSection={<IconStar size={10} />}
                 >
-                  Main
+                  {t('files.main')}
                 </Badge>
               )}
               {l.caption && (
@@ -192,7 +196,7 @@ export function Attachments({
               <Anchor href={fileUrl(collectionId, l.attachment.id)} target="_blank" size="sm">
                 <Group gap={6} wrap="nowrap">
                   <IconFileTypePdf size={16} />
-                  {l.caption ?? l.attachment.originalFilename ?? 'File'}
+                  {l.caption ?? l.attachment.originalFilename ?? t('files.file')}
                 </Group>
               </Anchor>
               {canEdit && <LinkMenu link={l} onCaption={() => setCaptioning(l)} onRemove={() => remove(l)} />}
@@ -206,7 +210,7 @@ export function Attachments({
           opened
           onClose={() => setViewing(null)}
           size="xl"
-          title={viewing.caption ?? viewing.attachment.originalFilename ?? 'Photo'}
+          title={viewing.caption ?? viewing.attachment.originalFilename ?? t('files.photoTitle')}
         >
           <Stack>
             <Image
@@ -229,7 +233,7 @@ export function Attachments({
                       leftSection={<IconStar size={14} />}
                       onClick={() => patch(viewing, { isPrimary: true }).then(() => setViewing(null))}
                     >
-                      Make main photo
+                      {t('files.makeMain')}
                     </Button>
                   )}
                   <Button
@@ -238,7 +242,7 @@ export function Attachments({
                     leftSection={<IconPencil size={14} />}
                     onClick={() => setCaptioning(viewing)}
                   >
-                    Caption
+                    {t('files.caption')}
                   </Button>
                   <Button
                     size="xs"
@@ -247,7 +251,7 @@ export function Attachments({
                     leftSection={<IconTrash size={14} />}
                     onClick={() => remove(viewing)}
                   >
-                    Remove
+                    {t('files.remove')}
                   </Button>
                 </Group>
               )}
@@ -279,6 +283,7 @@ function LinkMenu({
   onCaption: () => void;
   onRemove: () => void;
 }) {
+  const { t } = useTranslation('items');
   return (
     <Menu position="bottom-end">
       <Menu.Target>
@@ -286,17 +291,17 @@ function LinkMenu({
           variant="subtle"
           color="gray"
           size="sm"
-          aria-label={`Actions for ${link.attachment.originalFilename ?? 'file'}`}
+          aria-label={t('files.actionsFor', { name: link.attachment.originalFilename ?? t('files.aFile') })}
         >
           <IconDots size={14} />
         </ActionIcon>
       </Menu.Target>
       <Menu.Dropdown>
         <Menu.Item leftSection={<IconPencil size={14} />} onClick={onCaption}>
-          Caption
+          {t('files.caption')}
         </Menu.Item>
         <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={onRemove}>
-          Remove
+          {t('files.remove')}
         </Menu.Item>
       </Menu.Dropdown>
     </Menu>
@@ -312,21 +317,22 @@ function CaptionModal({
   onClose: () => void;
   onSave: (caption: string | null) => Promise<void>;
 }) {
+  const { t } = useTranslation(['items', 'common']);
   const [text, setText] = useState(link.caption ?? '');
   return (
-    <Modal opened onClose={onClose} title="Caption">
+    <Modal opened onClose={onClose} title={t('files.caption')}>
       <Stack>
         <TextInput
           value={text}
           onChange={(e) => setText(e.currentTarget.value)}
-          placeholder="Left side, before weathering"
+          placeholder={t('files.captionPlaceholder')}
           data-autofocus
         />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
-            Cancel
+            {t('common:cancel')}
           </Button>
-          <Button onClick={() => onSave(text.trim() || null)}>Save</Button>
+          <Button onClick={() => onSave(text.trim() || null)}>{t('files.save')}</Button>
         </Group>
       </Stack>
     </Modal>

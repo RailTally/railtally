@@ -4,6 +4,7 @@
 import { ActionIcon, Button, Group, NumberInput, Paper, Select, TextInput } from '@mantine/core';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import type { Dispatch, SetStateAction } from 'react';
+import { useTranslation } from 'react-i18next';
 import { CATEGORY_LABELS, categoryOptions } from '../lib/labels.ts';
 import type { Category } from '../lib/queries.ts';
 import { ReferenceSelect } from './ReferenceSelect.tsx';
@@ -56,6 +57,7 @@ export function SetRowsEditor({
   rows: SetRow[];
   setRows: Dispatch<SetStateAction<SetRow[]>>;
 }) {
+  const { t } = useTranslation('items');
   const update = (key: number, patch: Partial<SetRow>) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   return (
@@ -64,7 +66,7 @@ export function SetRowsEditor({
         <Paper key={r.key} withBorder p="xs" radius="sm">
           <Group align="flex-end" gap="xs" wrap="wrap">
             <Select
-              label="Type"
+              label={t('setRows.type')}
               w={150}
               data={categoryOptions()}
               value={r.category}
@@ -75,22 +77,18 @@ export function SetRowsEditor({
               }}
             />
             <TextInput
-              label="Name"
-              placeholder={
-                r.category === 'locomotive'
-                  ? 'P42 Genesis'
-                  : r.category === 'track'
-                    ? 'Curve R282-45°'
-                    : r.category === 'electronics'
-                      ? 'Power pack'
-                      : 'Amfleet coach'
-              }
+              label={t('setRows.name')}
+              placeholder={t(
+                r.category === 'locomotive' || r.category === 'track' || r.category === 'electronics'
+                  ? `setRows.placeholder.${r.category}`
+                  : 'setRows.placeholder.other',
+              )}
               style={{ flex: '1 1 180px' }}
               value={r.name}
               onChange={(e) => update(r.key, { name: e.currentTarget.value })}
             />
             <TextInput
-              label="Catalog #"
+              label={t('setRows.catalog')}
               w={110}
               value={r.catalogNumber}
               onChange={(e) => update(r.key, { catalogNumber: e.currentTarget.value })}
@@ -100,14 +98,14 @@ export function SetRowsEditor({
                 <ReferenceSelect
                   collectionId={collectionId}
                   kind="road_name"
-                  label="Road name"
+                  label={t('setRows.roadName')}
                   mine
                   style={{ flex: '1 1 160px' }}
                   value={r.roadNameId}
                   onChange={(v) => update(r.key, { roadNameId: v })}
                 />
                 <TextInput
-                  label="Road #"
+                  label={t('setRows.roadNumber')}
                   w={90}
                   value={r.roadNumber}
                   onChange={(e) => update(r.key, { roadNumber: e.currentTarget.value })}
@@ -115,7 +113,7 @@ export function SetRowsEditor({
               </>
             )}
             <NumberInput
-              label={r.category === 'track' ? 'Pieces' : 'How many'}
+              label={r.category === 'track' ? t('setRows.pieces') : t('setRows.howMany')}
               w={90}
               min={1}
               max={500}
@@ -124,7 +122,7 @@ export function SetRowsEditor({
             />
             {r.category !== 'track' && (
               <NumberInput
-                label="Cost share"
+                label={t('setRows.costShare')}
                 w={90}
                 min={0}
                 value={r.costWeight}
@@ -135,7 +133,7 @@ export function SetRowsEditor({
               variant="subtle"
               color="red"
               mb={4}
-              aria-label="Remove row"
+              aria-label={t('setRows.remove')}
               onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
             >
               <IconTrash size={16} />
@@ -152,7 +150,7 @@ export function SetRowsEditor({
             leftSection={<IconPlus size={14} />}
             onClick={() => setRows((rs) => [...rs, newSetRow(c)])}
           >
-            {c === 'electronics' ? 'Power pack / other' : CATEGORY_LABELS[c]}
+            {c === 'electronics' ? t('setRows.powerPack') : CATEGORY_LABELS[c]}
           </Button>
         ))}
       </Group>

@@ -23,6 +23,7 @@ import { notifications } from '@mantine/notifications';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { CATEGORY_LABELS, STATUS_COLORS, STATUS_LABELS } from '../lib/labels.ts';
@@ -58,6 +59,7 @@ export function SetContents({
   canEdit: boolean;
   roadName: (id: string | null) => string | null | undefined;
 }) {
+  const { t } = useTranslation('items');
   const queryClient = useQueryClient();
   const set = useQuery({
     queryKey: [collectionId, 'item', itemId, 'set'],
@@ -78,7 +80,7 @@ export function SetContents({
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
       return true;
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not save.' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('set.saveFailed') });
       return false;
     } finally {
       setBusy(false);
@@ -101,9 +103,9 @@ export function SetContents({
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <div>
-            <Title order={4}>What's in this set</Title>
+            <Title order={4}>{t('set.title')}</Title>
             <Text size="sm" c="dimmed">
-              Each item is counted and valued on its own; the set's price is split by cost share.
+              {t('set.hint')}
             </Text>
           </div>
           {canEdit && !editing && (
@@ -114,11 +116,11 @@ export function SetContents({
                   variant="default"
                   onClick={() => setEditing(Object.fromEntries(pieces.map((p) => [p.itemId, p.costWeight])))}
                 >
-                  Change cost shares
+                  {t('set.changeShares')}
                 </Button>
               )}
               <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setAdding(true)}>
-                Add to this set
+                {t('set.add')}
               </Button>
             </Group>
           )}
@@ -126,9 +128,9 @@ export function SetContents({
         <Table>
           <Table.Thead>
             <Table.Tr>
-              <Table.Th>Item</Table.Th>
-              <Table.Th>Status</Table.Th>
-              <Table.Th ta="right">Cost share</Table.Th>
+              <Table.Th>{t('set.item')}</Table.Th>
+              <Table.Th>{t('set.status')}</Table.Th>
+              <Table.Th ta="right">{t('set.costShare')}</Table.Th>
               {canEdit && <Table.Th w={40} />}
             </Table.Tr>
           </Table.Thead>
@@ -155,7 +157,7 @@ export function SetContents({
                   <Table.Td ta="right">
                     {editing ? (
                       <NumberInput
-                        aria-label={`Cost share for ${p.name}`}
+                        aria-label={t('set.costShareFor', { name: p.name })}
                         size="xs"
                         w={80}
                         ml="auto"
@@ -167,7 +169,7 @@ export function SetContents({
                       <Text size="sm">
                         {weight}
                         <Text span size="xs" c="dimmed">
-                          {totalWeight ? ` (${Math.round((weight / totalWeight) * 100)}%)` : ''}
+                          {totalWeight ? t('set.percent', { percent: Math.round((weight / totalWeight) * 100) }) : ''}
                         </Text>
                       </Text>
                     )}
@@ -178,7 +180,7 @@ export function SetContents({
                         <ActionIcon
                           variant="subtle"
                           color="red"
-                          aria-label={`Take ${p.name} out of the set`}
+                          aria-label={t('set.takeOut', { name: p.name })}
                           onClick={() => setRemoving({ itemId: p.itemId, name: p.name })}
                         >
                           <IconTrash size={16} />
@@ -194,30 +196,30 @@ export function SetContents({
         {editing && (
           <Group justify="flex-end">
             <Button size="xs" variant="default" onClick={() => setEditing(null)}>
-              Cancel
+              {t('set.cancel')}
             </Button>
             <Button size="xs" loading={busy} onClick={saveWeights}>
-              Save shares
+              {t('set.saveShares')}
             </Button>
           </Group>
         )}
         {track.length > 0 && (
           <div>
             <Text size="sm" fw={500}>
-              Track
+              {t('set.track')}
             </Text>
-            {track.map((t) => (
-              <Group key={t.lineId} gap={4}>
-                <Text size="sm">
-                  {t.pieces} × {t.name}
-                </Text>
+            {track.map((line) => (
+              <Group key={line.lineId} gap={4}>
+                <Text size="sm">{t('set.trackLine', { count: line.pieces, name: line.name })}</Text>
                 {canEdit && (
                   <ActionIcon
                     size="sm"
                     variant="subtle"
                     color="red"
-                    aria-label={`Take ${t.name} out of the set`}
-                    onClick={() => setRemoving({ trackLineId: t.lineId, name: t.name, added: t.addedOn !== null })}
+                    aria-label={t('set.takeOut', { name: line.name })}
+                    onClick={() =>
+                      setRemoving({ trackLineId: line.lineId, name: line.name, added: line.addedOn !== null })
+                    }
                   >
                     <IconTrash size={14} />
                   </ActionIcon>
@@ -225,11 +227,11 @@ export function SetContents({
               </Group>
             ))}
             <Text size="xs" c="dimmed">
-              {trackAdded ? 'Added to your ' : 'Goes to your '}
-              <Anchor component={Link} to={`/c/${collectionId}/track`} size="xs">
-                Track page
-              </Anchor>
-              {trackAdded ? '.' : ' when the set is marked owned.'}
+              <Trans
+                t={t}
+                i18nKey={trackAdded ? 'set.trackAdded' : 'set.trackLater'}
+                components={{ link: <Anchor component={Link} to={`/c/${collectionId}/track`} size="xs" /> }}
+              />
             </Text>
           </div>
         )}
@@ -283,27 +285,25 @@ function AddToSet({
   onClose: () => void;
   onAdd: (body: { contents: ReturnType<typeof rowsToContents>; updateSaved: boolean }) => void;
 }) {
+  const { t } = useTranslation('items');
   const [rows, setRows] = useState<SetRow[]>(() => [newSetRow('rolling_stock')]);
   const [remember, setRemember] = useState(true);
   const filled = rows.filter((r) => r.name.trim());
   return (
-    <Modal opened={opened} onClose={onClose} title="Add to this set" size="xl">
+    <Modal opened={opened} onClose={onClose} title={t('set.addTitle')} size="xl">
       <Stack>
         <Text size="sm" c="dimmed">
-          New items get the set's status and date.{' '}
-          {trackAdded
-            ? 'Track is added to your Track page now.'
-            : 'Track goes to your Track page when the set is owned.'}
+          {t('set.addHint')} {trackAdded ? t('set.addTrackNow') : t('set.addTrackLater')}
         </Text>
         <SetRowsEditor collectionId={collectionId} rows={rows} setRows={setRows} />
         <Checkbox
-          label="Also remember this for the next copy of this set"
+          label={t('set.rememberAdd')}
           checked={remember}
           onChange={(e) => setRemember(e.currentTarget.checked)}
         />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
-            Cancel
+            {t('set.cancel')}
           </Button>
           <Button
             loading={busy}
@@ -313,7 +313,7 @@ function AddToSet({
               setRows([newSetRow('rolling_stock')]);
             }}
           >
-            Add
+            {t('set.addButton')}
           </Button>
         </Group>
       </Stack>
@@ -332,32 +332,29 @@ function RemoveFromSet({
   onClose: () => void;
   onRemove: (updateSaved: boolean) => void;
 }) {
+  const { t } = useTranslation('items');
   const [remember, setRemember] = useState(true);
   const isTrack = removing !== null && 'trackLineId' in removing;
   const trackCounted = removing !== null && 'trackLineId' in removing && removing.added;
   return (
-    <Modal opened={!!removing} onClose={onClose} title={`Take "${removing?.name ?? ''}" out of the set?`}>
+    <Modal opened={!!removing} onClose={onClose} title={t('set.removeTitle', { name: removing?.name ?? '' })}>
       <Stack>
         <Text size="sm">
-          {isTrack
-            ? trackCounted
-              ? 'Its loose pieces come back off your Track page. Pieces already on the layout or flagged stay; fix those on the Track page if needed.'
-              : 'This copy of the set will no longer list this track.'
-            : 'The item goes to the trash (you can restore it from Settings → Trash) and the set’s price is split across the rest. To keep an item you sold separately, use Sell on its page instead.'}
+          {isTrack ? (trackCounted ? t('set.removeTrackCounted') : t('set.removeTrack')) : t('set.removeItem')}
         </Text>
         {
           <Checkbox
-            label="Also remove it from the saved contents for the next copy of this set"
+            label={t('set.rememberRemove')}
             checked={remember}
             onChange={(e) => setRemember(e.currentTarget.checked)}
           />
         }
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
-            Cancel
+            {t('set.cancel')}
           </Button>
           <Button color="red" loading={busy} onClick={() => onRemove(remember)}>
-            Take it out
+            {t('set.takeOutButton')}
           </Button>
         </Group>
       </Stack>

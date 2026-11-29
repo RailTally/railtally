@@ -21,6 +21,7 @@ import {
 import { IconInfoCircle } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { type FuzzyDate, FuzzyDateInput, type Money, MoneyInput } from '../components/inputs.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
@@ -33,7 +34,7 @@ import {
 } from '../components/SetRows.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { todayLocal } from '../lib/dates.ts';
-import { CATEGORY_LABELS } from '../lib/labels.ts';
+import { CATEGORY_LABELS, STATUS_LABELS } from '../lib/labels.ts';
 import { type Category, useSettings } from '../lib/queries.ts';
 
 interface SavedSet {
@@ -44,18 +45,18 @@ interface SavedSet {
 
 export function NewSetPage() {
   const { collectionId = '' } = useParams();
+  const { t } = useTranslation('items');
   const navigate = useNavigate();
   return (
     <Stack maw={900} gap="md" pb={96}>
       <div>
-        <Title order={2}>New set</Title>
+        <Title order={2}>{t('newSet.title')}</Title>
         <Text size="sm" c="dimmed">
-          A starter set or any box with locomotives, cars, track or a power pack. Each thing inside becomes its own
-          item; track goes to your{' '}
-          <Anchor component={Link} to={`/c/${collectionId}/track`}>
-            Track
-          </Anchor>{' '}
-          page.
+          <Trans
+            t={t}
+            i18nKey="newSet.intro"
+            components={{ link: <Anchor component={Link} to={`/c/${collectionId}/track`} /> }}
+          />
         </Text>
       </div>
       <SetForm
@@ -113,6 +114,7 @@ function SetFormFields({
   onSaved: (packId: string) => void;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation('items');
   const queryClient = useQueryClient();
   const [manufacturerId, setManufacturerId] = useState<string | null>(null);
   const [catalogNumber, setCatalogNumber] = useState('');
@@ -171,12 +173,12 @@ function SetFormFields({
   const save = async () => {
     setError(null);
     if (!saved && !name.trim()) {
-      setError('Give the set a name, for example "Amtrak starter set".');
+      setError(t('newSet.needName'));
       return;
     }
     const filled = rows.filter((r) => r.name.trim());
     if (!saved && filled.length === 0) {
-      setError("List what's in the set.");
+      setError(t('newSet.needContents'));
       return;
     }
     setBusy(true);
@@ -200,7 +202,7 @@ function SetFormFields({
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
       onSaved(res.pack.id);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not save the set.');
+      setError(err instanceof ApiError ? err.message : t('newSet.saveFailed'));
     } finally {
       setBusy(false);
     }
@@ -212,39 +214,39 @@ function SetFormFields({
     <Stack gap="md">
       <Paper withBorder p="md" radius="md">
         <Stack gap="sm">
-          <Title order={4}>The set</Title>
+          <Title order={4}>{t('newSet.theSet')}</Title>
           <Group grow align="flex-start">
             <ReferenceSelect
               collectionId={collectionId}
               kind="manufacturer"
-              label="Manufacturer"
+              label={t('newSet.manufacturer')}
               mine
               value={manufacturerId}
               onChange={setManufacturerId}
             />
             <TextInput
-              label="Catalog number"
-              placeholder="106-0001"
+              label={t('newSet.catalog')}
+              placeholder={t('newSet.catalogPlaceholder')}
               value={catalogNumber}
               onChange={(e) => setCatalogNumber(e.currentTarget.value)}
             />
           </Group>
           {saved ? (
             <Alert color="rtgreen" icon={<IconInfoCircle size={18} />}>
-              Found your saved set <b>{saved.name}</b>; its contents are filled in below.
+              <Trans t={t} i18nKey="newSet.found" values={{ name: saved.name }} components={{ b: <b /> }} />
             </Alert>
           ) : (
             <Group grow align="flex-start">
               <TextInput
-                label="Name"
-                placeholder="Amtrak starter set"
+                label={t('newSet.name')}
+                placeholder={t('newSet.namePlaceholder')}
                 value={name}
                 onChange={(e) => setName(e.currentTarget.value)}
               />
               <ReferenceSelect
                 collectionId={collectionId}
                 kind="scale"
-                label="Scale"
+                label={t('newSet.scale')}
                 creatable={false}
                 value={scaleId}
                 onChange={setScaleId}
@@ -256,12 +258,12 @@ function SetFormFields({
 
       <Paper withBorder p="md" radius="md">
         <Stack gap="sm">
-          <Title order={4}>{order ? 'Status' : 'Status and price'}</Title>
+          <Title order={4}>{order ? t('newSet.status') : t('newSet.statusPrice')}</Title>
           <SegmentedControl
             data={[
-              { value: 'owned', label: 'Owned' },
-              { value: 'preordered', label: 'Preordered' },
-              ...(order ? [] : [{ value: 'wishlist', label: 'Wishlist' }]),
+              { value: 'owned', label: STATUS_LABELS.owned },
+              { value: 'preordered', label: STATUS_LABELS.preordered },
+              ...(order ? [] : [{ value: 'wishlist', label: STATUS_LABELS.wishlist }]),
             ]}
             value={status}
             onChange={(v) => setStatus(v as typeof status)}
@@ -269,12 +271,12 @@ function SetFormFields({
           />
           <Group grow align="flex-start">
             {status === 'owned' && !order && (
-              <FuzzyDateInput label="Acquired" value={acquired} onChange={setAcquired} />
+              <FuzzyDateInput label={t('newSet.acquired')} value={acquired} onChange={setAcquired} />
             )}
             {status !== 'wishlist' && !order && (
               <MoneyInput
-                label="Price paid for the set"
-                description="Or add the set to an order later"
+                label={t('newSet.price')}
+                description={t('newSet.priceHint')}
                 currency={currency}
                 value={price}
                 onChange={setPrice}
@@ -287,11 +289,9 @@ function SetFormFields({
       <Paper withBorder p="md" radius="md">
         <Stack gap="sm">
           <div>
-            <Title order={4}>What's in it</Title>
+            <Title order={4}>{t('newSet.whatsIn')}</Title>
             <Text size="sm" c="dimmed">
-              The price is split by cost share: a locomotive counts as 3 and everything else as 1 unless you change it.
-              Track pieces don't take a share; they're added to your Track page{' '}
-              {status === 'owned' ? 'now' : 'when the set is marked owned'}.
+              {status === 'owned' ? t('newSet.splitNow') : t('newSet.splitLater')}
             </Text>
           </div>
           {saved ? (
@@ -301,18 +301,18 @@ function SetFormFields({
                 return (
                   <Group key={c.childProductId} justify="space-between" wrap="nowrap">
                     <Text size="sm">
-                      {c.quantity} × {c.childName}{' '}
+                      {t('newSet.line', { count: c.quantity, name: c.childName })}{' '}
                       <Text span size="xs" c="dimmed">
                         {CATEGORY_LABELS[c.childCategory]}
                       </Text>
                     </Text>
                     {c.childCategory === 'track' ? (
                       <Text size="xs" c="dimmed">
-                        to Track page
+                        {t('newSet.toTrack')}
                       </Text>
                     ) : (
                       <NumberInput
-                        aria-label="Cost share"
+                        aria-label={t('newSet.costShare')}
                         w={90}
                         size="xs"
                         min={0}
@@ -337,10 +337,10 @@ function SetFormFields({
       )}
       <Group justify="flex-end">
         <Button variant="default" onClick={onCancel}>
-          Cancel
+          {t('newSet.cancel')}
         </Button>
         <Button loading={busy} onClick={save}>
-          {order ? 'Add set to order' : 'Save set'}
+          {order ? t('newSet.addToOrder') : t('newSet.save')}
         </Button>
       </Group>
     </Stack>

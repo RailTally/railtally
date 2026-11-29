@@ -7,6 +7,7 @@ import { Alert, Badge, Button, Group, Paper, Stack, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { IconBarcode } from '@tabler/icons-react';
 import { useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { BarcodeScanner } from './BarcodeScanner.tsx';
 
@@ -31,6 +32,7 @@ export function BoxBarcode({
   canEdit: boolean;
   onChanged: () => Promise<unknown> | unknown;
 }) {
+  const { t } = useTranslation('items');
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
   const codes = productBarcodes.filter((b) => BARCODE_KINDS.has(b.kind));
@@ -42,7 +44,7 @@ export function BoxBarcode({
       await onChanged();
       if (ok) notifications.show({ color: 'rtgreen', message: ok });
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not save that.' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('barcode.saveFailed') });
     } finally {
       setBusy(false);
     }
@@ -55,10 +57,10 @@ export function BoxBarcode({
     <Paper withBorder p="md" radius="md">
       <Stack gap="xs">
         <Group justify="space-between">
-          <Text fw={600}>Barcodes</Text>
+          <Text fw={600}>{t('barcode.title')}</Text>
           {canEdit && (
             <Button size="xs" variant="light" leftSection={<IconBarcode size={14} />} onClick={() => setScanning(true)}>
-              Scan a box
+              {t('barcode.scan')}
             </Button>
           )}
         </Group>
@@ -72,15 +74,14 @@ export function BoxBarcode({
           </Group>
         ) : (
           <Text size="sm" c="dimmed">
-            No barcode saved on this product yet.
+            {t('barcode.none')}
           </Text>
         )}
         {boxBarcode && (
           <Alert color="brass" variant="light" icon={<IconBarcode size={18} />}>
             <Text size="sm">
-              Box barcode <b>{boxBarcode}</b>, not checked yet. Jewel cases get swapped: is the item inside really what
-              this box is for?
-              {!hasProduct && ' Pick its product (maker and catalog number) with Edit first.'}
+              <Trans t={t} i18nKey="barcode.unchecked" values={{ code: boxBarcode }} components={{ b: <b /> }} />
+              {!hasProduct && t('barcode.pickProduct')}
             </Text>
             {canEdit && (
               <Group gap="xs" mt="xs">
@@ -91,14 +92,14 @@ export function BoxBarcode({
                   onClick={() =>
                     run(
                       () => api(inCollection(collectionId, `/items/${itemId}/confirm-box-barcode`), { method: 'POST' }),
-                      'Barcode saved on the product.',
+                      t('barcode.saved'),
                     )
                   }
                 >
-                  This barcode is right
+                  {t('barcode.right')}
                 </Button>
                 <Button size="xs" variant="default" disabled={busy} onClick={() => run(() => setBox(null))}>
-                  Not this item
+                  {t('barcode.notThis')}
                 </Button>
               </Group>
             )}
@@ -107,7 +108,7 @@ export function BoxBarcode({
       </Stack>
       <BarcodeScanner
         opened={scanning}
-        title="Scan the box"
+        title={t('barcode.scanTitle')}
         onClose={() => setScanning(false)}
         onDetected={(code) => {
           setScanning(false);

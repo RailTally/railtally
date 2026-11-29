@@ -7,9 +7,10 @@
 import { Button, Group, Modal, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import type { ItemView, ProductView } from '../lib/items.ts';
-import { categoryOptions } from '../lib/labels.ts';
+import { categoryOptions, STATUS_LABELS } from '../lib/labels.ts';
 import { type Category, useReferenceList, useSettings } from '../lib/queries.ts';
 import { ReferenceSelect } from './ReferenceSelect.tsx';
 
@@ -31,6 +32,7 @@ export function QuickItemModal({
   onClose: () => void;
   onCreated: (itemId: string) => void;
 }) {
+  const { t } = useTranslation(['items', 'common']);
   const queryClient = useQueryClient();
   const settings = useSettings(collectionId);
   const defaultScale = settings.data?.settings['items.default_scale_id'] ?? null;
@@ -68,7 +70,7 @@ export function QuickItemModal({
   const save = async () => {
     const catalog = catalogNumber.trim();
     if (!manufacturerId && !catalog && !name.trim()) {
-      setError('Give it a name, or a manufacturer and catalog number');
+      setError(t('quick.needName'));
       return;
     }
     setBusy(true);
@@ -86,7 +88,7 @@ export function QuickItemModal({
       }
       if (!productId && (manufacturerId || catalog)) {
         if (!name.trim()) {
-          setError('Give the model a name too (for example "GP38-2")');
+          setError(t('quick.needModel'));
           return;
         }
         productId = (
@@ -118,7 +120,7 @@ export function QuickItemModal({
       reset();
       onCreated(created.id);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not add it.');
+      setError(err instanceof ApiError ? err.message : t('quick.addFailed'));
     } finally {
       setBusy(false);
     }
@@ -131,20 +133,20 @@ export function QuickItemModal({
         reset();
         onClose();
       }}
-      title="New item on this order"
+      title={t('quick.title')}
     >
       <Stack>
         <Group grow align="flex-start">
           <Select
-            label="Category"
+            label={t('form.category')}
             data={categoryOptions()}
             value={category}
             allowDeselect={false}
             onChange={(v) => setCategory((v ?? 'rolling_stock') as Category)}
           />
           <TextInput
-            label="Name"
-            placeholder="SD40-2, 50' boxcar, Brick station…"
+            label={t('form.name')}
+            placeholder={t('form.namePlaceholder')}
             value={name}
             onChange={(e) => setName(e.currentTarget.value)}
           />
@@ -153,7 +155,7 @@ export function QuickItemModal({
           <ReferenceSelect
             collectionId={collectionId}
             kind="manufacturer"
-            label="Manufacturer"
+            label={t('form.manufacturer')}
             mine
             category={category}
             value={manufacturerId}
@@ -161,12 +163,13 @@ export function QuickItemModal({
               setManufacturerId(v);
               setProductLineId(null);
               // A track system from another maker no longer fits.
-              if (trackSystems.data?.find((t) => t.id === trackSystemId)?.manufacturerId !== v) setTrackSystemId(null);
+              if (trackSystems.data?.find((ts) => ts.id === trackSystemId)?.manufacturerId !== v)
+                setTrackSystemId(null);
             }}
           />
           <TextInput
-            label="Catalog number"
-            placeholder="176-8521"
+            label={t('form.catalogNumber')}
+            placeholder={t('form.catalogPlaceholder')}
             value={catalogNumber}
             onChange={(e) => setCatalogNumber(e.currentTarget.value)}
           />
@@ -175,7 +178,7 @@ export function QuickItemModal({
           <ReferenceSelect
             collectionId={collectionId}
             kind="scale"
-            label="Scale"
+            label={t('form.scale')}
             creatable={false}
             value={scaleId}
             onChange={setScaleId}
@@ -184,14 +187,14 @@ export function QuickItemModal({
             <ReferenceSelect
               collectionId={collectionId}
               kind="track_system"
-              label="Track system"
-              placeholder="Unitrack, Code 55…"
+              label={t('form.trackSystem')}
+              placeholder={t('form.trackSystemPlaceholder')}
               manufacturerId={manufacturerId}
               value={trackSystemId}
               onChange={(v) => {
                 // Picking a system fills in its maker (Unitrack → Kato).
                 setTrackSystemId(v);
-                const maker = trackSystems.data?.find((t) => t.id === v)?.manufacturerId as string | undefined;
+                const maker = trackSystems.data?.find((ts) => ts.id === v)?.manufacturerId as string | undefined;
                 if (maker) setManufacturerId(maker);
               }}
             />
@@ -199,10 +202,10 @@ export function QuickItemModal({
             <ReferenceSelect
               collectionId={collectionId}
               kind="product_line"
-              label="Product line"
+              label={t('form.productLine')}
               manufacturerId={manufacturerId}
               disabled={!manufacturerId}
-              placeholder={manufacturerId ? undefined : 'Pick a manufacturer first'}
+              placeholder={manufacturerId ? undefined : t('form.pickMakerFirst')}
               value={productLineId}
               onChange={setProductLineId}
             />
@@ -213,24 +216,28 @@ export function QuickItemModal({
             <ReferenceSelect
               collectionId={collectionId}
               kind="road_name"
-              label="Road name (as made)"
+              label={t('form.roadAsMade')}
               mine
               value={roadNameId}
               onChange={setRoadNameId}
             />
-            <TextInput label="Road number" value={roadNumber} onChange={(e) => setRoadNumber(e.currentTarget.value)} />
+            <TextInput
+              label={t('quick.roadNumber')}
+              value={roadNumber}
+              onChange={(e) => setRoadNumber(e.currentTarget.value)}
+            />
           </Group>
         )}
         <SegmentedControl
           data={[
-            { value: 'owned', label: 'Owned' },
-            { value: 'preordered', label: 'Preordered' },
+            { value: 'owned', label: STATUS_LABELS.owned },
+            { value: 'preordered', label: STATUS_LABELS.preordered },
           ]}
           value={status}
           onChange={(v) => setStatus(v as 'owned' | 'preordered')}
         />
         <Text size="xs" c="dimmed">
-          Condition, location, photos and the rest can be added on the item's page later.
+          {t('quick.later')}
         </Text>
         {error && (
           <Text c="red" size="sm">
@@ -245,10 +252,10 @@ export function QuickItemModal({
               onClose();
             }}
           >
-            Cancel
+            {t('common:cancel')}
           </Button>
           <Button loading={busy} onClick={save}>
-            Add to order
+            {t('quick.add')}
           </Button>
         </Group>
       </Stack>

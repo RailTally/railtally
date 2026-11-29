@@ -28,5 +28,12 @@
     "useFormat": "Use {{format}}",
     "knownTo": "Known to",
     "notGraded": "Not graded"
+  },
+  "scanner": {
+    "title": "Scan a barcode",
+    "noCamera": "The camera isn't available (no permission, or no camera). Type the numbers under the barcode instead.",
+    "hold": "Hold the barcode flat in the middle of the picture.",
+    "type": "Or type the numbers",
+    "use": "Use"
   }
 }
