@@ -3,7 +3,7 @@
 // Keep in sync with enums.ts: the Record types make TypeScript complain when a value is added
 // there and not here.
 
-import { CATEGORIES, ITEM_STATUSES, ROAD_NAME_KINDS } from '@railtally/shared';
+import { CATEGORIES, ITEM_STATUSES, REGION_KEYS, ROAD_NAME_KINDS } from '@railtally/shared';
 import { labelMap } from '../i18n/index.ts';
 
 type Category = (typeof CATEGORIES)[number];
@@ -41,6 +41,8 @@ export const ROLE_LABELS: Record<'owner' | 'editor' | 'viewer', string> = labelM
   'editor',
   'viewer',
 ]);
+
+export const REGION_LABELS: Record<(typeof REGION_KEYS)[number], string> = labelMap('labels:region', REGION_KEYS);
 
 export const STATUS_COLORS: Record<Status, string> = {
   draft: 'gray',

@@ -7,7 +7,9 @@ import { notifications } from '@mantine/notifications';
 import { IconCheck, IconCopy, IconX } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ApiError, api } from '../lib/api.ts';
+import { ROLE_LABELS } from '../lib/labels.ts';
 
 type Role = 'owner' | 'editor' | 'viewer';
 
@@ -17,14 +19,15 @@ interface PeopleData {
   invites: { id: string; role: 'editor' | 'viewer'; createdAt: number; expiresAt: number; createdBy: string }[];
 }
 
-const ROLE_OPTIONS = [
-  { value: 'owner', label: 'Owner (everything, incl. people)' },
-  { value: 'editor', label: 'Editor (add and change items)' },
-  { value: 'viewer', label: 'Viewer (look only)' },
-];
-const ROLE_LABEL: Record<Role, string> = { owner: 'Owner', editor: 'Editor', viewer: 'Viewer' };
+const NOW_KEY = { owner: 'people.nowOwner', editor: 'people.nowEditor', viewer: 'people.nowViewer' } as const;
 
 export function People({ collectionId }: { collectionId: string }) {
+  const { t } = useTranslation('settings');
+  const ROLE_OPTIONS = [
+    { value: 'owner', label: t('people.roleOwner') },
+    { value: 'editor', label: t('people.roleEditor') },
+    { value: 'viewer', label: t('people.roleViewer') },
+  ];
   const queryClient = useQueryClient();
   const key = ['people', collectionId];
   const people = useQuery({
@@ -48,7 +51,7 @@ export function People({ collectionId }: { collectionId: string }) {
       await queryClient.invalidateQueries({ queryKey: key });
       if (done) notifications.show({ message: done });
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not do that.' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('people.failed') });
     }
   };
   const base = `/api/collections/${collectionId}`;
@@ -62,7 +65,7 @@ export function People({ collectionId }: { collectionId: string }) {
     <Stack gap="md">
       <Paper withBorder p="md" radius="md">
         <Stack gap="sm">
-          <Title order={4}>People</Title>
+          <Title order={4}>{t('people.title')}</Title>
           <Table>
             <Table.Tbody>
               {members.map((m) => (
@@ -72,7 +75,7 @@ export function People({ collectionId }: { collectionId: string }) {
                       {m.displayName}
                       {m.userId === you.userId && (
                         <Badge size="xs" variant="light" ml={6}>
-                          You
+                          {t('people.you')}
                         </Badge>
                       )}
                     </Text>
@@ -86,7 +89,7 @@ export function People({ collectionId }: { collectionId: string }) {
                     {isOwner ? (
                       <Select
                         size="xs"
-                        aria-label={`Role for ${m.displayName}`}
+                        aria-label={t('people.roleFor', { name: m.displayName })}
                         data={ROLE_OPTIONS}
                         value={m.role}
                         allowDeselect={false}
@@ -95,12 +98,12 @@ export function People({ collectionId }: { collectionId: string }) {
                           v !== m.role &&
                           call(
                             () => api(`${base}/people/${m.userId}`, { method: 'PATCH', body: { role: v } }),
-                            `${m.displayName} is now ${ROLE_LABEL[v as Role].toLowerCase()}.`,
+                            t(NOW_KEY[v as Role], { name: m.displayName }),
                           )
                         }
                       />
                     ) : (
-                      <Text size="sm">{ROLE_LABEL[m.role]}</Text>
+                      <Text size="sm">{ROLE_LABELS[m.role]}</Text>
                     )}
                   </Table.Td>
                   <Table.Td w={110} ta="right">
@@ -116,7 +119,7 @@ export function People({ collectionId }: { collectionId: string }) {
                           })
                         }
                       >
-                        Leave
+                        {t('people.leave')}
                       </Button>
                     ) : (
                       isOwner && (
@@ -127,11 +130,11 @@ export function People({ collectionId }: { collectionId: string }) {
                           onClick={() =>
                             call(
                               () => api(`${base}/people/${m.userId}`, { method: 'DELETE' }),
-                              `${m.displayName} removed.`,
+                              t('people.removed', { name: m.displayName }),
                             )
                           }
                         >
-                          Remove
+                          {t('people.remove')}
                         </Button>
                       )
                     )}
@@ -141,7 +144,7 @@ export function People({ collectionId }: { collectionId: string }) {
             </Table.Tbody>
           </Table>
           <Text size="xs" c="dimmed">
-            A collection always keeps at least one owner. Leaving takes you out of this collection only.
+            {t('people.ownerNote')}
           </Text>
         </Stack>
       </Paper>
@@ -150,15 +153,14 @@ export function People({ collectionId }: { collectionId: string }) {
         <Paper withBorder p="md" radius="md">
           <Stack gap="sm">
             <div>
-              <Title order={4}>Invite someone</Title>
+              <Title order={4}>{t('people.inviteTitle')}</Title>
               <Text size="sm" c="dimmed">
-                Make a link and send it (email, message). It works once, for 7 days. They sign in or create an account,
-                and join with the role you pick.
+                {t('people.inviteHint')}
               </Text>
             </div>
             <Group align="flex-end">
               <Select
-                label="They can"
+                label={t('people.theyCan')}
                 data={ROLE_OPTIONS.filter((o) => o.value !== 'owner')}
                 value={inviteRole}
                 allowDeselect={false}
@@ -176,7 +178,7 @@ export function People({ collectionId }: { collectionId: string }) {
                   })
                 }
               >
-                Make an invite link
+                {t('people.makeLink')}
               </Button>
             </Group>
             {newLink && (
@@ -193,33 +195,36 @@ export function People({ collectionId }: { collectionId: string }) {
                         leftSection={copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
                         onClick={copy}
                       >
-                        {copied ? 'Copied' : 'Copy'}
+                        {copied ? t('people.copied') : t('people.copy')}
                       </Button>
                     )}
                   </CopyButton>
                 </Group>
                 <Text size="xs" c="dimmed" mt={4}>
-                  Copy it now: for safety it isn't shown again.
+                  {t('people.copyNow')}
                 </Text>
               </Paper>
             )}
             {invites.length > 0 && (
               <Stack gap={4}>
                 <Text size="sm" fw={500}>
-                  Links not used yet
+                  {t('people.unused')}
                 </Text>
                 {invites.map((inv) => (
                   <Group key={inv.id} justify="space-between" wrap="nowrap">
                     <Text size="sm">
-                      {ROLE_LABEL[inv.role]} · made by {inv.createdBy} · expires{' '}
-                      {new Date(inv.expiresAt).toLocaleDateString()}
+                      {t('people.inviteRow', {
+                        role: ROLE_LABELS[inv.role],
+                        by: inv.createdBy,
+                        date: new Date(inv.expiresAt).toLocaleDateString(),
+                      })}
                     </Text>
                     <ActionIcon
                       variant="subtle"
                       color="gray"
-                      aria-label="Cancel this link"
+                      aria-label={t('people.cancelLink')}
                       onClick={() =>
-                        call(() => api(`${base}/invites/${inv.id}`, { method: 'DELETE' }), 'Invite link cancelled.')
+                        call(() => api(`${base}/invites/${inv.id}`, { method: 'DELETE' }), t('people.linkCancelled'))
                       }
                     >
                       <IconX size={14} />
@@ -236,15 +241,15 @@ export function People({ collectionId }: { collectionId: string }) {
         <Paper withBorder p="md" radius="md">
           <Stack gap="sm">
             <div>
-              <Title order={4}>Add someone who has an account</Title>
+              <Title order={4}>{t('people.addTitle')}</Title>
               <Text size="sm" c="dimmed">
-                For people who already sign in to this RailTally.
+                {t('people.addHint')}
               </Text>
             </div>
             {addable.length ? (
               <Group align="flex-end">
                 <Select
-                  label="Person"
+                  label={t('people.person')}
                   data={addable.map((a) => ({ value: a.id, label: a.displayName }))}
                   value={addId}
                   onChange={setAddId}
@@ -252,7 +257,7 @@ export function People({ collectionId }: { collectionId: string }) {
                   w={220}
                 />
                 <Select
-                  label="Role"
+                  label={t('people.role')}
                   data={ROLE_OPTIONS}
                   value={addRole}
                   allowDeselect={false}
@@ -265,15 +270,15 @@ export function People({ collectionId }: { collectionId: string }) {
                     call(async () => {
                       await api(`${base}/people`, { method: 'POST', body: { userId: addId, role: addRole } });
                       setAddId(null);
-                    }, 'Added.')
+                    }, t('people.added'))
                   }
                 >
-                  Add
+                  {t('people.add')}
                 </Button>
               </Group>
             ) : (
               <Text size="sm" c="dimmed">
-                Everyone with an account is already in this collection. Use an invite link for someone new.
+                {t('people.everyone')}
               </Text>
             )}
           </Stack>

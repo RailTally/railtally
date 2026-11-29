@@ -19,6 +19,7 @@ import { notifications } from '@mantine/notifications';
 import { IconPencil, IconTrash } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 
 export interface ItemOwner {
@@ -51,18 +52,19 @@ export function OwnerSelect({
   value: string | null;
   onChange: (id: string | null) => void;
 }) {
+  const { t } = useTranslation(['settings', 'common']);
   const queryClient = useQueryClient();
   const owners = useItemOwners(collectionId);
   const [search, setSearch] = useState('');
   const typed = search.trim();
   const data = (owners.data ?? []).map((o) => ({ value: o.id, label: o.name }));
   if (typed && !(owners.data ?? []).some((o) => o.name.toLowerCase() === typed.toLowerCase())) {
-    data.push({ value: `${ADD}${typed}`, label: `Add "${typed}"` });
+    data.push({ value: `${ADD}${typed}`, label: t('common:addTyped', { text: typed }) });
   }
   return (
     <Select
-      label="Owner"
-      placeholder="The collection"
+      label={t('owners.owner')}
+      placeholder={t('owners.theCollection')}
       searchable
       clearable
       data={data}
@@ -89,7 +91,7 @@ export function OwnerSelect({
           onChange(created.id);
           setSearch('');
         } catch (err) {
-          notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not add it.' });
+          notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('common:addFailed') });
         }
       }}
       {...rest}
@@ -99,6 +101,7 @@ export function OwnerSelect({
 
 /** Settings → People: the owners list (rename, remove; removing gives their items back). */
 export function ItemOwnersSection({ collectionId, canEdit }: { collectionId: string; canEdit: boolean }) {
+  const { t } = useTranslation(['settings', 'common']);
   const queryClient = useQueryClient();
   const owners = useItemOwners(collectionId);
   const [name, setName] = useState('');
@@ -110,7 +113,7 @@ export function ItemOwnersSection({ collectionId, canEdit }: { collectionId: str
       await refresh();
       if (done) notifications.show({ message: done });
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not do that.' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('common:failed') });
     }
   };
   const list = owners.data ?? [];
@@ -118,10 +121,9 @@ export function ItemOwnersSection({ collectionId, canEdit }: { collectionId: str
     <Paper withBorder p="md" radius="md">
       <Stack gap="sm">
         <div>
-          <Title order={4}>Item owners</Title>
+          <Title order={4}>{t('owners.title')}</Title>
           <Text size="sm" c="dimmed">
-            Who owns each item, for a club where members bring their own equipment. They don't need to sign in. Items
-            with no owner belong to the collection.
+            {t('owners.hint')}
           </Text>
         </div>
         {list.length > 0 && (
@@ -143,7 +145,7 @@ export function ItemOwnersSection({ collectionId, canEdit }: { collectionId: str
                                   method: 'PATCH',
                                   body: { version: editing.version, name: editing.name },
                                 }),
-                              'Renamed.',
+                              t('owners.renamed'),
                             ).then(() => setEditing(null));
                           }
                           if (e.key === 'Escape') setEditing(null);
@@ -156,7 +158,7 @@ export function ItemOwnersSection({ collectionId, canEdit }: { collectionId: str
                   </Table.Td>
                   <Table.Td w={120}>
                     <Text size="sm" c="dimmed">
-                      {o.itemCount} item{o.itemCount === 1 ? '' : 's'}
+                      {t('owners.items', { count: o.itemCount })}
                     </Text>
                   </Table.Td>
                   <Table.Td w={80}>
@@ -165,7 +167,7 @@ export function ItemOwnersSection({ collectionId, canEdit }: { collectionId: str
                         <ActionIcon
                           variant="subtle"
                           color="gray"
-                          aria-label={`Rename ${o.name}`}
+                          aria-label={t('owners.rename', { name: o.name })}
                           onClick={() => setEditing({ id: o.id, name: o.name, version: o.version })}
                         >
                           <IconPencil size={14} />
@@ -173,7 +175,7 @@ export function ItemOwnersSection({ collectionId, canEdit }: { collectionId: str
                         <ActionIcon
                           variant="subtle"
                           color="red"
-                          aria-label={`Remove ${o.name}`}
+                          aria-label={t('owners.remove', { name: o.name })}
                           onClick={() =>
                             call(async () => {
                               const r = await api<{ itemsReturned: number }>(
@@ -181,7 +183,9 @@ export function ItemOwnersSection({ collectionId, canEdit }: { collectionId: str
                                 { method: 'DELETE' },
                               );
                               notifications.show({
-                                message: `${o.name} removed${r.itemsReturned ? `; ${r.itemsReturned} item${r.itemsReturned === 1 ? '' : 's'} now belong to the collection` : ''}.`,
+                                message: r.itemsReturned
+                                  ? t('owners.removedReturned', { name: o.name, count: r.itemsReturned })
+                                  : t('owners.removed', { name: o.name }),
                               });
                             })
                           }
@@ -199,8 +203,8 @@ export function ItemOwnersSection({ collectionId, canEdit }: { collectionId: str
         {canEdit && (
           <Group align="flex-end">
             <TextInput
-              label="Add an owner"
-              placeholder="Sam Rivera"
+              label={t('owners.add')}
+              placeholder={t('owners.addPlaceholder')}
               value={name}
               onChange={(e) => setName(e.currentTarget.value)}
               w={260}
@@ -212,10 +216,10 @@ export function ItemOwnersSection({ collectionId, canEdit }: { collectionId: str
                 call(async () => {
                   await api(inCollection(collectionId, '/owners'), { method: 'POST', body: { name: name.trim() } });
                   setName('');
-                }, 'Owner added.')
+                }, t('owners.added'))
               }
             >
-              Add
+              {t('owners.addButton')}
             </Button>
           </Group>
         )}

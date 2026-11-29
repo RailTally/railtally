@@ -26,6 +26,7 @@ import { notifications } from '@mantine/notifications';
 import { CATEGORIES, REGIONS } from '@railtally/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useParams, useSearchParams } from 'react-router';
 import { AccountSection, SignInMethodsSection } from '../components/Account.tsx';
 import { AccountsAdmin } from '../components/AccountsAdmin.tsx';
@@ -34,9 +35,10 @@ import { type BackupsData, BackupsSection, type Schedule, useBackups } from '../
 import { DangerZone } from '../components/DangerZone.tsx';
 import { ItemOwnersSection } from '../components/ItemOwners.tsx';
 import { People } from '../components/People.tsx';
+import { labelMap } from '../i18n/index.ts';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { useAuthStatus, useCollections } from '../lib/auth.ts';
-import { CATEGORY_PLURALS } from '../lib/labels.ts';
+import { CATEGORY_PLURALS, REGION_LABELS } from '../lib/labels.ts';
 import { type Category, type CollectionSettings, useReferenceList, useSettings } from '../lib/queries.ts';
 
 const CURRENCIES = (() => {
@@ -64,6 +66,7 @@ const changedKeys = <T extends object>(a: T, b: T) =>
 
 export function SettingsPage() {
   const { collectionId = '' } = useParams();
+  const { t } = useTranslation('settings');
   const settings = useSettings(collectionId);
   const collections = useCollections(true);
   const role = collections.data?.find((c) => c.id === collectionId)?.role;
@@ -72,24 +75,24 @@ export function SettingsPage() {
   // Tabs (decided 2026-11-27); the tab is in the address so a link or reload keeps it.
   const [params, setParams] = useSearchParams();
   const tabs = [
-    { value: 'general', label: 'General' },
-    { value: 'lists', label: 'Lists & scales' },
-    { value: 'people', label: 'People' },
-    { value: 'tokens', label: 'API tokens' },
-    { value: 'trash', label: 'Trash' },
-    { value: 'account', label: 'Account' },
-    ...(isAdmin ? [{ value: 'admin', label: 'Admin' }] : []),
+    { value: 'general', label: t('tabs.general') },
+    { value: 'lists', label: t('tabs.lists') },
+    { value: 'people', label: t('tabs.people') },
+    { value: 'tokens', label: t('tabs.tokens') },
+    { value: 'trash', label: t('tabs.trash') },
+    { value: 'account', label: t('tabs.account') },
+    ...(isAdmin ? [{ value: 'admin', label: t('tabs.admin') }] : []),
   ];
-  const tab = tabs.some((t) => t.value === params.get('tab')) ? (params.get('tab') as string) : 'general';
+  const tab = tabs.some((x) => x.value === params.get('tab')) ? (params.get('tab') as string) : 'general';
   if (!settings.data || !role || (isAdmin && !backups.data)) return <Loader />;
   return (
     <Stack gap="md" maw={760} pb={96}>
-      <Title order={2}>Settings</Title>
+      <Title order={2}>{t('title')}</Title>
       <Tabs value={tab} onChange={(v) => v && setParams({ tab: v }, { replace: true })}>
         <Tabs.List>
-          {tabs.map((t) => (
-            <Tabs.Tab key={t.value} value={t.value}>
-              {t.label}
+          {tabs.map((x) => (
+            <Tabs.Tab key={x.value} value={x.value}>
+              {x.label}
             </Tabs.Tab>
           ))}
         </Tabs.List>
@@ -150,6 +153,7 @@ function SettingsForm({
   isOwner: boolean;
   canEdit: boolean;
 }) {
+  const { t } = useTranslation('settings');
   const queryClient = useQueryClient();
   const scales = useReferenceList(collectionId, 'scale');
   const initialC: CollectionFields = {
@@ -186,7 +190,7 @@ function SettingsForm({
 
   const save = async () => {
     if (!c.name.trim()) {
-      notifications.show({ color: 'red', message: 'The collection needs a name.' });
+      notifications.show({ color: 'red', message: t('needName') });
       return;
     }
     setBusy(true);
@@ -212,9 +216,9 @@ function SettingsForm({
       }
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
       await queryClient.invalidateQueries({ queryKey: ['collections'] });
-      notifications.show({ message: 'Settings saved' });
+      notifications.show({ message: t('saved') });
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not save.' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('saveFailed') });
     } finally {
       setBusy(false);
     }
@@ -223,17 +227,17 @@ function SettingsForm({
   return (
     <>
       {tab === 'general' && (
-        <Section title="Collection" description={isOwner ? undefined : 'Only the owner can change these.'}>
+        <Section title={t('collection.title')} description={isOwner ? undefined : t('collection.ownerOnly')}>
           <TextInput
-            label="Name"
+            label={t('collection.name')}
             value={c.name}
             onChange={(e) => setC({ ...c, name: e.currentTarget.value })}
             disabled={!isOwner}
           />
           <Group grow align="flex-start">
             <Select
-              label="Base currency"
-              description="Costs and totals are shown in this currency. Locked once you have orders."
+              label={t('collection.currency')}
+              description={t('collection.currencyHint')}
               data={CURRENCIES}
               value={c.baseCurrency}
               onChange={(v) => v && setC({ ...c, baseCurrency: v })}
@@ -242,7 +246,7 @@ function SettingsForm({
               disabled={!isOwner}
             />
             <Select
-              label="Timezone"
+              label={t('collection.timezone')}
               data={TIMEZONES}
               value={c.timezone}
               onChange={(v) => v && setC({ ...c, timezone: v })}
@@ -253,15 +257,15 @@ function SettingsForm({
           </Group>
           <div>
             <Text size="sm" fw={500} mb={4}>
-              Units
+              {t('collection.units')}
             </Text>
             <SegmentedControl
               value={c.units}
               onChange={(v) => setC({ ...c, units: v as CollectionFields['units'] })}
               disabled={!isOwner}
               data={[
-                { value: 'imperial', label: 'Imperial (oz, in, ft)' },
-                { value: 'metric', label: 'Metric (g, mm, m)' },
+                { value: 'imperial', label: t('units.imperial') },
+                { value: 'metric', label: t('units.metric') },
               ]}
             />
           </div>
@@ -269,10 +273,10 @@ function SettingsForm({
       )}
       {tab === 'lists' && (
         <>
-          <Section title="Scales">
+          <Section title={t('scales.title')}>
             <MultiSelect
-              label="My scales"
-              description="Manufacturers and product lines that only make other scales are hidden from dropdowns. Leave empty to see everything."
+              label={t('scales.mine')}
+              description={t('scales.mineHint')}
               data={scaleOptions}
               value={mine}
               onChange={(v) => setPref('scales.mine', v)}
@@ -280,13 +284,9 @@ function SettingsForm({
               disabled={!canEdit}
             />
             <Select
-              label="Default scale for new items"
+              label={t('scales.default')}
               description={
-                mine.length === 1
-                  ? 'Set automatically: it is your only scale.'
-                  : mine.length > 1
-                    ? 'One of My scales.'
-                    : undefined
+                mine.length === 1 ? t('scales.defaultOnly') : mine.length > 1 ? t('scales.defaultOneOf') : undefined
               }
               data={mine.length ? scaleOptions.filter((o) => mine.includes(o.value)) : scaleOptions}
               value={p['items.default_scale_id']}
@@ -297,10 +297,7 @@ function SettingsForm({
             />
           </Section>
 
-          <Section
-            title="My regions"
-            description="Road name dropdowns offer railways from these regions (plus any with no country). Adding a region loads its railways and locomotive models when you save; unticking one only hides them, nothing is deleted. Lists and search still show everything."
-          >
+          <Section title={t('regions.title')} description={t('regions.hint')}>
             <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="xs">
               {REGIONS.map((region) => {
                 const regions = p['regions.mine'];
@@ -308,7 +305,7 @@ function SettingsForm({
                 return (
                   <Checkbox
                     key={region.key}
-                    label={region.label}
+                    label={REGION_LABELS[region.key]}
                     checked={checked}
                     // At least one region: with none, the next seed would fall back to North America.
                     disabled={!canEdit || (checked && regions.length === 1)}
@@ -324,10 +321,7 @@ function SettingsForm({
             </SimpleGrid>
           </Section>
 
-          <Section
-            title="Categories"
-            description="Unticked categories leave the sidebar. Their items stay, and still show under All items."
-          >
+          <Section title={t('categories.title')} description={t('categories.hint')}>
             <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xs">
               {CATEGORIES.map((cat) => (
                 <Checkbox
@@ -350,31 +344,31 @@ function SettingsForm({
         </>
       )}
       {tab === 'general' && (
-        <Section title="Display and exports">
+        <Section title={t('display.title')}>
           <div>
             <Text size="sm" fw={500} mb={4}>
-              Condition scale
+              {t('display.condition')}
             </Text>
             <SegmentedControl
               value={p['display.condition_scale']}
               onChange={(v) => setPref('display.condition_scale', v as Prefs['display.condition_scale'])}
               disabled={!canEdit}
               data={[
-                { value: 'plain', label: 'Plain words (Excellent, Good…)' },
-                { value: 'collector', label: 'Collector grades (C1–C10)' },
+                { value: 'plain', label: t('display.plain') },
+                { value: 'collector', label: t('display.collector') },
               ]}
             />
             <Text size="xs" c="dimmed" mt={4}>
-              Only changes how condition is shown and picked; what's stored stays the same.
+              {t('display.conditionHint')}
             </Text>
           </div>
           <Select
-            label="Insurance export value"
-            description="Which value an insurance export reports by default."
+            label={t('display.insurance')}
+            description={t('display.insuranceHint')}
             data={[
-              { value: 'replacement', label: 'Replacement cost' },
-              { value: 'actual_cash', label: 'Actual cash value' },
-              { value: 'both', label: 'Both' },
+              { value: 'replacement', label: t('display.replacement') },
+              { value: 'actual_cash', label: t('display.actualCash') },
+              { value: 'both', label: t('display.both') },
             ]}
             value={p['insurance.default_value_kind']}
             onChange={(v) => v && setPref('insurance.default_value_kind', v as Prefs['insurance.default_value_kind'])}
@@ -382,8 +376,8 @@ function SettingsForm({
             disabled={!canEdit}
           />
           <Switch
-            label="Track spending that isn't for items"
-            description="Adds expense lines (paint, tools, club dues) to orders and spend totals."
+            label={t('display.spend')}
+            description={t('display.spendHint')}
             checked={p['spend_tracking.enabled']}
             onChange={(e) => setPref('spend_tracking.enabled', e.currentTarget.checked)}
             disabled={!canEdit}
@@ -395,13 +389,10 @@ function SettingsForm({
           {backups && schedule && <BackupsSection data={backups} schedule={schedule} onSchedule={setSchedule} />}
 
           {backups && (
-            <Section
-              title="Online lookups"
-              description="Applies to everyone on this install. Only administrators see this."
-            >
+            <Section title={t('lookup.title')} description={t('lookup.hint')}>
               <Switch
-                label="Look up road names on Wikidata"
-                description="Adds a Look up button when editing a road name: it finds the official name, reporting mark, years and mergers. The name you search for is sent to Wikidata (wikidata.org); nothing else is. Needs this server to reach the internet."
+                label={t('lookup.label')}
+                description={t('lookup.labelHint')}
                 checked={lookup}
                 onChange={(e) => setLookup(e.currentTarget.checked)}
               />
@@ -419,7 +410,7 @@ function SettingsForm({
           style={{ position: 'sticky', bottom: 'calc(var(--app-shell-footer-offset, 0rem) + 12px)', zIndex: 5 }}
         >
           <Group justify="space-between">
-            <Text size="sm">You have unsaved changes.</Text>
+            <Text size="sm">{t('unsaved')}</Text>
             <Group gap="xs">
               <Button
                 variant="default"
@@ -430,10 +421,10 @@ function SettingsForm({
                   setLookup(data.install.onlineLookup);
                 }}
               >
-                Discard
+                {t('discard')}
               </Button>
               <Button onClick={save} loading={busy}>
-                Save settings
+                {t('saveSettings')}
               </Button>
             </Group>
           </Group>
@@ -451,14 +442,8 @@ interface TrashEntry {
   childCount?: number;
 }
 
-const TYPE_LABELS: Record<string, string> = {
-  item: 'Item',
-  product: 'Catalog entry',
-  order: 'Order',
-  road_name: 'Road name',
-  manufacturer: 'Manufacturer',
-  location: 'Location',
-};
+const TRASH_TYPES = ['item', 'product', 'order', 'road_name', 'manufacturer', 'location'] as const;
+const TYPE_LABELS = labelMap('settings:trash.type', TRASH_TYPES) as Record<string, string>;
 
 interface PurgeResult {
   deleted: number;
@@ -479,6 +464,7 @@ function TrashSection({
   canEdit: boolean;
   isOwner: boolean;
 }) {
+  const { t } = useTranslation(['settings', 'common']);
   const queryClient = useQueryClient();
   const trash = useQuery({
     queryKey: [collectionId, 'trash'],
@@ -488,13 +474,16 @@ function TrashSection({
   const [confirm, setConfirm] = useState<'all' | TrashEntry | null>(null);
   const [busy, setBusy] = useState(false);
   const [kept, setKept] = useState<PurgeResult['kept']>([]);
-  const restore = async (t: TrashEntry) => {
+  const restore = async (entry: TrashEntry) => {
     try {
-      await api(inCollection(collectionId, '/trash/restore'), { method: 'POST', body: { type: t.type, id: t.id } });
+      await api(inCollection(collectionId, '/trash/restore'), {
+        method: 'POST',
+        body: { type: entry.type, id: entry.id },
+      });
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
-      notifications.show({ message: `Restored "${t.name ?? 'item'}"` });
+      notifications.show({ message: t('trash.restored', { name: entry.name ?? t('trash.anItem') }) });
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('trash.failed') });
     }
   };
   const purge = async () => {
@@ -511,75 +500,72 @@ function TrashSection({
       setKept(result.kept);
       setConfirm(null);
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
-      const files = result.filesRemoved
-        ? ` and ${result.filesRemoved} unused file${result.filesRemoved === 1 ? '' : 's'}`
-        : '';
+      const files = result.filesRemoved ? t('trash.andFiles', { count: result.filesRemoved }) : '';
       notifications.show({
         message:
           result.deleted || result.filesRemoved
-            ? `Deleted ${result.deleted} thing${result.deleted === 1 ? '' : 's'} forever${files}.`
-            : 'Nothing could be deleted.',
+            ? t('trash.deleted', { count: result.deleted, files })
+            : t('trash.nothing'),
       });
     } catch (err) {
       setConfirm(null);
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('trash.failed') });
     } finally {
       setBusy(false);
     }
   };
   const count = trash.data?.length ?? 0;
   return (
-    <Section
-      title="Trash"
-      description="Deleted things stay here until you restore them or delete them forever. Nothing is removed automatically."
-    >
+    <Section title={t('trash.title')} description={t('trash.hint')}>
       {isOwner && (
         <Group justify="space-between">
           <Text size="sm" c="dimmed">
-            Emptying the trash also removes photos and receipts nothing uses any more.
+            {t('trash.emptyHint')}
           </Text>
           <Button size="xs" color="red" variant="light" onClick={() => setConfirm('all')}>
-            Empty trash
+            {t('trash.empty')}
           </Button>
         </Group>
       )}
       {kept.length > 0 && (
-        <Alert color="orange" variant="light" title="Kept in the trash" withCloseButton onClose={() => setKept([])}>
+        <Alert color="orange" variant="light" title={t('trash.kept')} withCloseButton onClose={() => setKept([])}>
           {kept.map((k) => (
             <Text size="sm" key={`${k.type}:${k.id}`}>
-              {k.name ?? '(no name)'}: {k.reason}
+              {t('trash.keptRow', { name: k.name ?? t('trash.noName'), reason: k.reason })}
             </Text>
           ))}
         </Alert>
       )}
       {trash.data && count === 0 && (
         <Text size="sm" c="dimmed">
-          The trash is empty.
+          {t('trash.isEmpty')}
         </Text>
       )}
       {trash.data && count > 0 && (
         <Table>
           <Table.Tbody>
-            {trash.data.map((t) => (
-              <Table.Tr key={`${t.type}:${t.id}`}>
+            {trash.data.map((entry) => (
+              <Table.Tr key={`${entry.type}:${entry.id}`}>
                 <Table.Td>
-                  <Text size="sm">{t.name ?? '(no name)'}</Text>
+                  <Text size="sm">{entry.name ?? t('trash.noName')}</Text>
                   <Text size="xs" c="dimmed">
-                    {TYPE_LABELS[t.type] ?? t.type.replace(/_/g, ' ')}
-                    {t.childCount ? ` and ${t.childCount} item${t.childCount === 1 ? '' : 's'} in it` : ''} · deleted{' '}
-                    {new Date(t.deletedAt).toLocaleDateString()}
+                    {t('trash.row', {
+                      type: TYPE_LABELS[entry.type] ?? entry.type.replace(/_/g, ' '),
+                      children: entry.childCount ? t('trash.childItems', { count: entry.childCount }) : '',
+                      date: new Date(entry.deletedAt).toLocaleDateString(),
+                    })}
                   </Text>
                 </Table.Td>
                 <Table.Td w={isOwner ? 220 : 100}>
                   <Group gap="xs" wrap="nowrap" justify="flex-end">
                     {canEdit && (
-                      <Button size="xs" variant="default" onClick={() => restore(t)}>
-                        Restore
+                      <Button size="xs" variant="default" onClick={() => restore(entry)}>
+                        {t('trash.restore')}
                       </Button>
                     )}
                     {isOwner && (
-                      <Button size="xs" variant="subtle" color="red" onClick={() => setConfirm(t)}>
-                        Delete forever
+                      <Button size="xs" variant="subtle" color="red" onClick={() => setConfirm(entry)}>
+                        {t('trash.deleteForever')}
                       </Button>
                     )}
                   </Group>
@@ -592,25 +578,25 @@ function TrashSection({
       <Modal
         opened={confirm !== null}
         onClose={() => setConfirm(null)}
-        title={confirm === 'all' ? 'Empty the trash?' : 'Delete forever?'}
+        title={confirm === 'all' ? t('trash.confirmEmpty') : t('trash.confirmDelete')}
       >
         <Stack>
           <Text size="sm">
             {confirm === 'all'
-              ? `Everything in the trash (${count} ${count === 1 ? 'thing' : 'things'}) is deleted for good, with its photos, history and values. Anything still in use stays in the trash.`
+              ? t('trash.emptyBody', { count })
               : confirm
-                ? `"${confirm.name ?? '(no name)'}" is deleted for good, with its photos, history and values.`
+                ? t('trash.deleteBody', { name: confirm.name ?? t('trash.noName') })
                 : ''}
           </Text>
           <Text size="sm" fw={600}>
-            This can't be undone, except by restoring a backup.
+            {t('trash.noUndo')}
           </Text>
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setConfirm(null)}>
-              Cancel
+              {t('common:cancel')}
             </Button>
             <Button color="red" loading={busy} onClick={purge}>
-              {confirm === 'all' ? 'Empty trash' : 'Delete forever'}
+              {confirm === 'all' ? t('trash.empty') : t('trash.deleteForever')}
             </Button>
           </Group>
         </Stack>

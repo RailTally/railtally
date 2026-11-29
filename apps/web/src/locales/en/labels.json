@@ -47,5 +47,19 @@
     "owner": "Owner",
     "editor": "Editor",
     "viewer": "Viewer"
+  },
+  "region": {
+    "north_america": "North America",
+    "uk_ireland": "UK & Ireland",
+    "western_europe": "Western Europe",
+    "central_europe": "Central Europe",
+    "northern_europe": "Northern Europe",
+    "southern_europe": "Southern Europe",
+    "eastern_europe": "Eastern Europe & Russia",
+    "japan": "Japan",
+    "australia_nz": "Australia & New Zealand",
+    "asia": "Rest of Asia & Middle East",
+    "latin_america": "Latin America & Caribbean",
+    "africa": "Africa"
   }
 }

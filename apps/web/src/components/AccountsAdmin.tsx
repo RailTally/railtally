@@ -24,8 +24,11 @@ import { notifications } from '@mantine/notifications';
 import { IconCheck, IconCopy, IconKey, IconRefresh } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import i18n from '../i18n/index.ts';
 import { ApiError, api } from '../lib/api.ts';
 import { useAuthStatus, useCollections } from '../lib/auth.ts';
+import { ROLE_LABELS } from '../lib/labels.ts';
 
 interface AccountRow {
   id: string;
@@ -46,12 +49,9 @@ interface AccountsData {
   minPasswordLength: number;
 }
 
-const SIGN_IN: Record<string, string> = { local: 'Password', oidc: 'Single sign-on', trusted_header: 'Proxy' };
-const ROLES = [
-  { value: 'owner', label: 'Owner' },
-  { value: 'editor', label: 'Editor' },
-  { value: 'viewer', label: 'Viewer' },
-];
+const SIGN_IN = ['local', 'oidc', 'trusted_header'] as const;
+const signInLabel = (s: string) =>
+  (SIGN_IN as readonly string[]).includes(s) ? i18n.t(`settings:accounts.signIn.${s as (typeof SIGN_IN)[number]}`) : s;
 
 /** A temporary password that is easy to read out or type: 3 groups of 4, no look-alike characters. */
 function tempPassword(): string {
@@ -62,11 +62,12 @@ function tempPassword(): string {
 }
 
 function CopyPassword({ value }: { value: string }) {
+  const { t } = useTranslation('settings');
   return (
     <CopyButton value={value}>
       {({ copied, copy }) => (
-        <Tooltip label={copied ? 'Copied' : 'Copy'}>
-          <ActionIcon variant="subtle" color="gray" onClick={copy} aria-label="Copy the password">
+        <Tooltip label={copied ? t('accounts.copied') : t('accounts.copy')}>
+          <ActionIcon variant="subtle" color="gray" onClick={copy} aria-label={t('accounts.copyPassword')}>
             {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
           </ActionIcon>
         </Tooltip>
@@ -76,6 +77,8 @@ function CopyPassword({ value }: { value: string }) {
 }
 
 export function AccountsAdmin({ collectionId }: { collectionId: string }) {
+  const { t } = useTranslation(['settings', 'common']);
+  const ROLES = (['owner', 'editor', 'viewer'] as const).map((value) => ({ value, label: ROLE_LABELS[value] }));
   const queryClient = useQueryClient();
   const me = useAuthStatus().data?.user;
   const collections = useCollections(true);
@@ -99,7 +102,7 @@ export function AccountsAdmin({ collectionId }: { collectionId: string }) {
       if (done) notifications.show({ message: done });
       return true;
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not do that.' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('accounts.failed') });
       return false;
     }
   };
@@ -135,21 +138,20 @@ export function AccountsAdmin({ collectionId }: { collectionId: string }) {
       <Paper withBorder p="md" radius="md">
         <Stack gap="sm">
           <div>
-            <Title order={4}>Accounts</Title>
+            <Title order={4}>{t('accounts.title')}</Title>
             <Text size="sm" c="dimmed">
-              Everyone who can sign in to this RailTally. Administrators manage the whole install (backups, these
-              accounts, the reset); there is always at least one.
+              {t('accounts.intro')}
             </Text>
           </div>
           <Table.ScrollContainer minWidth={560}>
             <Table verticalSpacing="xs">
               <Table.Thead>
                 <Table.Tr>
-                  <Table.Th>Name</Table.Th>
-                  <Table.Th>Signs in with</Table.Th>
-                  <Table.Th>Collections</Table.Th>
-                  <Table.Th>Last signed in</Table.Th>
-                  <Table.Th>Administrator</Table.Th>
+                  <Table.Th>{t('accounts.name')}</Table.Th>
+                  <Table.Th>{t('accounts.signsInWith')}</Table.Th>
+                  <Table.Th>{t('accounts.collections')}</Table.Th>
+                  <Table.Th>{t('accounts.lastSignedIn')}</Table.Th>
+                  <Table.Th>{t('accounts.administrator')}</Table.Th>
                   <Table.Th />
                 </Table.Tr>
               </Table.Thead>
@@ -161,24 +163,24 @@ export function AccountsAdmin({ collectionId }: { collectionId: string }) {
                         {a.displayName}
                         {a.id === me?.id && (
                           <Badge size="xs" variant="light" ml={6}>
-                            You
+                            {t('accounts.you')}
                           </Badge>
                         )}
                         {a.disabledAt !== null && (
                           <Badge size="xs" color="gray" variant="light" ml={6}>
-                            Turned off
+                            {t('accounts.turnedOff')}
                           </Badge>
                         )}
                       </Text>
                       {a.mustChangePassword && (
                         <Text size="xs" c="dimmed">
-                          Has a temporary password
+                          {t('accounts.hasTemporary')}
                         </Text>
                       )}
                     </Table.Td>
                     <Table.Td>
                       <Text size="sm">
-                        {a.signIn.map((s) => SIGN_IN[s] ?? s).join(', ')}
+                        {a.signIn.map(signInLabel).join(', ')}
                         {a.username && (
                           <Text span size="xs" c="dimmed">
                             {' '}
@@ -192,13 +194,13 @@ export function AccountsAdmin({ collectionId }: { collectionId: string }) {
                     </Table.Td>
                     <Table.Td>
                       <Text size="sm" c="dimmed">
-                        {a.lastLoginAt ? new Date(a.lastLoginAt).toLocaleDateString() : 'Never'}
+                        {a.lastLoginAt ? new Date(a.lastLoginAt).toLocaleDateString() : t('accounts.never')}
                       </Text>
                     </Table.Td>
                     <Table.Td>
                       <Switch
                         checked={a.isInstanceAdmin}
-                        aria-label={`${a.displayName} is an administrator`}
+                        aria-label={t('accounts.isAdmin', { name: a.displayName })}
                         disabled={a.disabledAt !== null}
                         onChange={(e) => {
                           const on = e.currentTarget.checked;
@@ -206,8 +208,8 @@ export function AccountsAdmin({ collectionId }: { collectionId: string }) {
                             () =>
                               api(`/api/admin/accounts/${a.id}`, { method: 'PATCH', body: { isInstanceAdmin: on } }),
                             on
-                              ? `${a.displayName} is now an administrator.`
-                              : `${a.displayName} is no longer an administrator.`,
+                              ? t('accounts.nowAdmin', { name: a.displayName })
+                              : t('accounts.noLongerAdmin', { name: a.displayName }),
                           ).then((ok) => {
                             if (ok && a.id === me?.id && !on) window.location.assign('/');
                           });
@@ -216,11 +218,11 @@ export function AccountsAdmin({ collectionId }: { collectionId: string }) {
                     </Table.Td>
                     <Table.Td ta="right">
                       {a.username && a.id !== me?.id && (
-                        <Tooltip label="Set a temporary password">
+                        <Tooltip label={t('accounts.setTemporary')}>
                           <ActionIcon
                             variant="subtle"
                             color="gray"
-                            aria-label={`Set a temporary password for ${a.displayName}`}
+                            aria-label={t('accounts.setTemporaryFor', { name: a.displayName })}
                             onClick={() => {
                               setResetDone(null);
                               setResetFor({ id: a.id, name: a.displayName, password: tempPassword() });
@@ -241,17 +243,17 @@ export function AccountsAdmin({ collectionId }: { collectionId: string }) {
             <Paper withBorder p="sm" bg="var(--mantine-color-default-hover)">
               <Stack gap="xs">
                 <Text size="sm" fw={500}>
-                  Temporary password for {resetFor.name}
+                  {t('accounts.temporaryFor', { name: resetFor.name })}
                 </Text>
                 <Text size="xs" c="dimmed">
-                  They'll be signed out everywhere and asked to pick their own password when they sign in with this.
+                  {t('accounts.temporaryHint')}
                 </Text>
                 <Group align="flex-end" gap="xs">
                   <TextInput
                     value={resetFor.password}
                     onChange={(e) => setResetFor({ ...resetFor, password: e.currentTarget.value })}
                     w={220}
-                    aria-label="Temporary password"
+                    aria-label={t('accounts.temporary')}
                   />
                   <CopyPassword value={resetFor.password} />
                   <Button
@@ -269,10 +271,10 @@ export function AccountsAdmin({ collectionId }: { collectionId: string }) {
                       }
                     }}
                   >
-                    Set it
+                    {t('accounts.setIt')}
                   </Button>
                   <Button variant="subtle" color="gray" onClick={() => setResetFor(null)}>
-                    Cancel
+                    {t('common:cancel')}
                   </Button>
                 </Group>
               </Stack>
@@ -280,8 +282,12 @@ export function AccountsAdmin({ collectionId }: { collectionId: string }) {
           )}
           {resetDone && (
             <Text size="sm">
-              {resetDone.name}'s temporary password is <b>{resetDone.password}</b>
-              <CopyPassword value={resetDone.password} />. Give it to them; it isn't shown again.
+              <Trans
+                t={t}
+                i18nKey="accounts.resetDone"
+                values={{ name: resetDone.name, password: resetDone.password }}
+                components={{ b: <b />, copy: <CopyPassword value={resetDone.password} /> }}
+              />
             </Text>
           )}
         </Stack>
@@ -290,32 +296,31 @@ export function AccountsAdmin({ collectionId }: { collectionId: string }) {
       <Paper withBorder p="md" radius="md">
         <Stack gap="sm">
           <div>
-            <Title order={4}>Create an account</Title>
+            <Title order={4}>{t('accounts.createTitle')}</Title>
             <Text size="sm" c="dimmed">
-              For someone who'll sign in with a username and password, without sending an invite link. They pick their
-              own password the first time they sign in.
+              {t('accounts.createHint')}
             </Text>
           </div>
           {canCreate ? (
             <>
               <Group align="flex-end" wrap="wrap">
                 <TextInput
-                  label="Username"
-                  placeholder="sam"
+                  label={t('accounts.username')}
+                  placeholder={t('accounts.usernamePlaceholder')}
                   value={username}
                   onChange={(e) => setUsername(e.currentTarget.value)}
                   w={180}
                   autoComplete="off"
                 />
                 <TextInput
-                  label="Name shown in the app"
-                  placeholder="Sam Rivera"
+                  label={t('accounts.displayName')}
+                  placeholder={t('accounts.displayNamePlaceholder')}
                   value={displayName}
                   onChange={(e) => setDisplayName(e.currentTarget.value)}
                   w={200}
                 />
                 <TextInput
-                  label="Temporary password"
+                  label={t('accounts.temporary')}
                   value={password}
                   onChange={(e) => setPassword(e.currentTarget.value)}
                   w={200}
@@ -324,7 +329,7 @@ export function AccountsAdmin({ collectionId }: { collectionId: string }) {
                     <ActionIcon
                       variant="subtle"
                       color="gray"
-                      aria-label="Make a new temporary password"
+                      aria-label={t('accounts.newTemporary')}
                       onClick={() => setPassword(tempPassword())}
                     >
                       <IconRefresh size={14} />
@@ -334,8 +339,8 @@ export function AccountsAdmin({ collectionId }: { collectionId: string }) {
               </Group>
               <Group align="flex-end" wrap="wrap">
                 <Select
-                  label="Add them to"
-                  placeholder="No collection yet"
+                  label={t('accounts.addTo')}
+                  placeholder={t('accounts.noCollection')}
                   data={owned.map((c) => ({ value: c.id, label: c.name }))}
                   value={joinId}
                   onChange={setJoinId}
@@ -344,7 +349,7 @@ export function AccountsAdmin({ collectionId }: { collectionId: string }) {
                 />
                 {joinId && (
                   <Select
-                    label="As"
+                    label={t('accounts.as')}
                     data={ROLES}
                     value={role}
                     allowDeselect={false}
@@ -353,31 +358,34 @@ export function AccountsAdmin({ collectionId }: { collectionId: string }) {
                   />
                 )}
                 <Button disabled={!username.trim() || password.length < minPasswordLength} onClick={create}>
-                  Create account
+                  {t('accounts.create')}
                 </Button>
               </Group>
               <Text size="xs" c="dimmed">
-                You can only add them to collections you own. Without one, they can still create their own, or a
-                collection owner can add them later under People.
+                {t('accounts.ownOnly')}
               </Text>
               {made && (
                 <Paper withBorder p="sm" bg="var(--mantine-color-default-hover)">
                   <Group gap={4}>
                     <Text size="sm">
-                      Created <b>{made.username}</b> with the temporary password <b>{made.password}</b>
+                      <Trans
+                        t={t}
+                        i18nKey="accounts.created"
+                        values={{ username: made.username, password: made.password }}
+                        components={{ b: <b /> }}
+                      />
                     </Text>
                     <CopyPassword value={made.password} />
                   </Group>
                   <Text size="xs" c="dimmed">
-                    Give these to them; the password isn't shown again.
+                    {t('accounts.giveThem')}
                   </Text>
                 </Paper>
               )}
             </>
           ) : (
             <Text size="sm" c="dimmed">
-              Password sign-in is turned off on this RailTally, so new people join with an invite link (Settings →
-              People) and sign in through single sign-on.
+              {t('accounts.noPasswords')}
             </Text>
           )}
         </Stack>

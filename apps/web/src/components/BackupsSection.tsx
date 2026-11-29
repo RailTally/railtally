@@ -21,6 +21,8 @@ import { notifications } from '@mantine/notifications';
 import { IconArchive, IconUpload } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import i18n from '../i18n/index.ts';
 import { ApiError, api } from '../lib/api.ts';
 
 export interface Schedule {
@@ -47,14 +49,18 @@ export interface BackupsData {
 export const useBackups = (enabled: boolean) =>
   useQuery({ queryKey: ['admin-archives'], queryFn: () => api<BackupsData>('/api/admin/archives'), enabled });
 
-const size = (b: number) =>
-  b > 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.ceil(b / 1e3)} KB`;
+/** "1.2 GB", "340 MB", "12 kB" in the reader's own number format. */
+const size = (b: number) => {
+  const [n, unit] =
+    b > 1e9 ? [b / 1e9, 'gigabyte'] : b > 1e6 ? [b / 1e6, 'megabyte'] : [Math.ceil(b / 1e3), 'kilobyte'];
+  return new Intl.NumberFormat(undefined, { style: 'unit', unit, maximumFractionDigits: 1 }).format(n);
+};
 const kind = (name: string) =>
   name.startsWith('railtally-scheduled-')
-    ? 'Scheduled'
+    ? i18n.t('settings:backups.kindScheduled')
     : name.startsWith('railtally-before-restore-')
-      ? 'Before a restore'
-      : 'Made by hand';
+      ? i18n.t('settings:backups.kindBeforeRestore')
+      : i18n.t('settings:backups.kindManual');
 
 export function BackupsSection({
   data,
@@ -65,6 +71,7 @@ export function BackupsSection({
   schedule: Schedule;
   onSchedule: (s: Schedule) => void;
 }) {
+  const { t } = useTranslation(['settings', 'common']);
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ name: string; file?: File } | null>(null);
@@ -74,9 +81,9 @@ export function BackupsSection({
     try {
       const a = await api<ArchiveInfo>('/api/admin/archives', { method: 'POST' });
       await queryClient.invalidateQueries({ queryKey: ['admin-archives'] });
-      notifications.show({ message: `Archive written: ${a.name} (${size(a.sizeBytes)})` });
+      notifications.show({ message: t('backups.written', { name: a.name, size: size(a.sizeBytes) }) });
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Archive failed.' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('backups.archiveFailed') });
     } finally {
       setBusy(null);
     }
@@ -93,15 +100,15 @@ export function BackupsSection({
           body: target.file,
         });
         const data = (await res.json().catch(() => ({}))) as { message?: string };
-        if (!res.ok) throw new Error(data.message ?? 'Restore failed.');
+        if (!res.ok) throw new Error(data.message ?? t('backups.restoreFailed'));
       } else {
         await api(`/api/admin/archives/${target.name}/restore`, { method: 'POST' });
       }
-      notifications.show({ message: 'Restored. Reloading…' });
+      notifications.show({ message: t('backups.restored') });
       // Everything changed, possibly including who is signed in: start fresh.
       setTimeout(() => window.location.assign('/'), 800);
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof Error ? err.message : 'Restore failed.' });
+      notifications.show({ color: 'red', message: err instanceof Error ? err.message : t('backups.restoreFailed') });
       setBusy(null);
     }
   };
@@ -110,22 +117,21 @@ export function BackupsSection({
     <Paper withBorder p="md" radius="md">
       <Stack gap="sm">
         <div>
-          <Title order={4}>Backups</Title>
+          <Title order={4}>{t('backups.title')}</Title>
           <Text size="sm" c="dimmed">
-            An archive is one .zip with every collection, account and photo on this install. Use it to move RailTally to
-            another machine or to go back after a mistake. Only administrators see this.
+            {t('backups.intro')}
           </Text>
         </div>
 
         <Group grow align="flex-start">
           <Select
-            label="Automatic archives"
+            label={t('backups.automatic')}
             data={[
-              { value: 'off', label: 'Off' },
-              { value: 'daily', label: 'Every day' },
-              { value: 'weekly', label: 'Every week' },
-              { value: 'monthly', label: 'Every month' },
-              { value: 'custom', label: 'Every … days' },
+              { value: 'off', label: t('backups.off') },
+              { value: 'daily', label: t('backups.daily') },
+              { value: 'weekly', label: t('backups.weekly') },
+              { value: 'monthly', label: t('backups.monthly') },
+              { value: 'custom', label: t('backups.custom') },
             ]}
             value={schedule.mode}
             onChange={(v) => v && onSchedule({ ...schedule, mode: v as Schedule['mode'] })}
@@ -133,7 +139,7 @@ export function BackupsSection({
           />
           {schedule.mode === 'custom' && (
             <NumberInput
-              label="Every (days)"
+              label={t('backups.everyDays')}
               min={1}
               max={365}
               value={schedule.everyDays}
@@ -141,15 +147,15 @@ export function BackupsSection({
             />
           )}
           <TextInput
-            label="At (24h)"
+            label={t('backups.at')}
             placeholder="03:00"
             value={schedule.time}
             disabled={schedule.mode === 'off'}
             onChange={(e) => onSchedule({ ...schedule, time: e.currentTarget.value })}
-            error={/^([01]\d|2[0-3]):[0-5]\d$/.test(schedule.time) ? null : 'Use HH:MM'}
+            error={/^([01]\d|2[0-3]):[0-5]\d$/.test(schedule.time) ? null : t('backups.useHHMM')}
           />
           <NumberInput
-            label="Keep the newest"
+            label={t('backups.keepNewest')}
             min={1}
             max={365}
             value={schedule.keep}
@@ -158,16 +164,17 @@ export function BackupsSection({
           />
         </Group>
         <TextInput
-          label="Folder"
-          description="Where archives are written. Pointing this at a NAS or USB drive keeps a copy off this machine (archives are safe on network shares; the live database is not)."
+          label={t('backups.folder')}
+          description={t('backups.folderHint')}
           placeholder={data.folder}
           value={schedule.folder ?? ''}
           onChange={(e) => onSchedule({ ...schedule, folder: e.currentTarget.value.trim() || null })}
         />
         {data.nextRun && schedule.mode !== 'off' && (
           <Text size="xs" c="dimmed">
-            Next automatic archive:{' '}
-            {data.nextRun <= Date.now() ? 'within the next few minutes' : new Date(data.nextRun).toLocaleString()}
+            {t('backups.next', {
+              when: data.nextRun <= Date.now() ? t('backups.soon') : new Date(data.nextRun).toLocaleString(),
+            })}
           </Text>
         )}
 
@@ -178,12 +185,12 @@ export function BackupsSection({
             onClick={archiveNow}
             loading={busy === 'archive'}
           >
-            Archive now
+            {t('backups.archiveNow')}
           </Button>
           <FileButton onChange={(f) => f && setConfirm({ name: f.name, file: f })} accept=".zip,application/zip">
             {(props) => (
               <Button {...props} leftSection={<IconUpload size={16} />} variant="subtle" color="red">
-                Restore from a file…
+                {t('backups.restoreFile')}
               </Button>
             )}
           </FileButton>
@@ -203,10 +210,10 @@ export function BackupsSection({
                   <Table.Td w={200}>
                     <Group gap="xs" justify="flex-end">
                       <Anchor href={`/api/admin/archives/${a.name}`} size="sm" download>
-                        Download
+                        {t('backups.download')}
                       </Anchor>
                       <Button size="xs" variant="subtle" color="red" onClick={() => setConfirm({ name: a.name })}>
-                        Restore
+                        {t('backups.restore')}
                       </Button>
                     </Group>
                   </Table.Td>
@@ -218,22 +225,16 @@ export function BackupsSection({
       </Stack>
 
       {confirm && (
-        <Modal opened onClose={() => setConfirm(null)} title="Restore this archive?">
+        <Modal opened onClose={() => setConfirm(null)} title={t('backups.confirmTitle')}>
           <Stack>
-            <Alert color="red">
-              Everything on this install (all collections, accounts and photos) is replaced by the archive "
-              {confirm.name}".
-            </Alert>
-            <Text size="sm">
-              The current state is archived first, so you can go back by restoring that "Before a restore" archive. You
-              may need to sign in again afterwards.
-            </Text>
+            <Alert color="red">{t('backups.confirmWarning', { name: confirm.name })}</Alert>
+            <Text size="sm">{t('backups.confirmBody')}</Text>
             <Group justify="flex-end">
               <Button variant="default" onClick={() => setConfirm(null)}>
-                Cancel
+                {t('common:cancel')}
               </Button>
               <Button color="red" loading={busy === 'restore'} onClick={() => restore(confirm)}>
-                Replace everything
+                {t('backups.replace')}
               </Button>
             </Group>
           </Stack>

@@ -5,10 +5,11 @@ import app from '../locales/en/app.json';
 import auth from '../locales/en/auth.json';
 import common from '../locales/en/common.json';
 import labels from '../locales/en/labels.json';
+import settings from '../locales/en/settings.json';
 import shell from '../locales/en/shell.json';
 
 export const defaultNS = 'common';
 
 export const resources = {
-  en: { common, app, auth, shell, labels },
+  en: { common, settings, app, auth, shell, labels },
 } as const;

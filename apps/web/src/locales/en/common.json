@@ -16,5 +16,8 @@
     "title": "Not found",
     "page": "That page doesn't exist.",
     "goHome": "Go to your collection"
-  }
+  },
+  "addTyped": "Add \"{{text}}\"",
+  "addFailed": "Could not add it.",
+  "failed": "Could not do that."
 }

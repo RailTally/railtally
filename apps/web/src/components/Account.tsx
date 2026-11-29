@@ -22,6 +22,7 @@ import {
 import { notifications } from '@mantine/notifications';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { ApiError, api } from '../lib/api.ts';
 import { forgetOfflineSignIn, type User } from '../lib/auth.ts';
@@ -45,6 +46,7 @@ function ChangePasswordForm({
   temporary: boolean;
   onDone: () => void;
 }) {
+  const { t } = useTranslation(['auth', 'common']);
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [again, setAgain] = useState('');
@@ -53,8 +55,8 @@ function ChangePasswordForm({
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (next.length < minLength) return setError(`Use at least ${minLength} characters.`);
-    if (next !== again) return setError("The new passwords don't match.");
+    if (next.length < minLength) return setError(t('account.minLength', { count: minLength }));
+    if (next !== again) return setError(t('account.noMatchNew'));
     setBusy(true);
     setError(null);
     try {
@@ -64,7 +66,7 @@ function ChangePasswordForm({
       setAgain('');
       onDone();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not reach RailTally.');
+      setError(err instanceof ApiError ? err.message : t('common:unreachable'));
     } finally {
       setBusy(false);
     }
@@ -74,22 +76,22 @@ function ChangePasswordForm({
     <form onSubmit={submit}>
       <Stack gap="sm">
         <PasswordInput
-          label={temporary ? 'Temporary password' : 'Current password'}
+          label={temporary ? t('account.temporary') : t('account.current')}
           value={current}
           onChange={(e) => setCurrent(e.currentTarget.value)}
           autoComplete="current-password"
           required
         />
         <PasswordInput
-          label="New password"
-          description={`At least ${minLength} characters.`}
+          label={t('account.new')}
+          description={t('account.atLeast', { count: minLength })}
           value={next}
           onChange={(e) => setNext(e.currentTarget.value)}
           autoComplete="new-password"
           required
         />
         <PasswordInput
-          label="New password again"
+          label={t('account.newAgain')}
           value={again}
           onChange={(e) => setAgain(e.currentTarget.value)}
           autoComplete="new-password"
@@ -101,7 +103,7 @@ function ChangePasswordForm({
           </Alert>
         )}
         <Button type="submit" loading={busy} disabled={!current || !next || !again} w="fit-content">
-          {temporary ? 'Save and continue' : 'Change password'}
+          {temporary ? t('account.saveContinue') : t('account.change')}
         </Button>
       </Stack>
     </form>
@@ -110,6 +112,7 @@ function ChangePasswordForm({
 
 /** Shown instead of the app until someone with a temporary password picks their own. */
 export function PickPasswordPage({ user }: { user: User }) {
+  const { t } = useTranslation('auth');
   const queryClient = useQueryClient();
   const info = useAccountInfo();
   const signOut = async () => {
@@ -123,10 +126,9 @@ export function PickPasswordPage({ user }: { user: User }) {
         <Stack gap="md">
           <LogoMark size={40} />
           <div>
-            <Title order={3}>Pick your own password</Title>
+            <Title order={3}>{t('account.pickTitle')}</Title>
             <Text size="sm" c="dimmed">
-              Welcome, {user.displayName}. An administrator gave you a temporary password. Choose one only you know
-              before you carry on.
+              {t('account.pickBody', { name: user.displayName })}
             </Text>
           </div>
           {info.data && (
@@ -137,7 +139,7 @@ export function PickPasswordPage({ user }: { user: User }) {
             />
           )}
           <Button variant="subtle" color="gray" onClick={signOut} w="fit-content">
-            Sign out
+            {t('account.signOut')}
           </Button>
         </Stack>
       </Paper>
@@ -147,6 +149,7 @@ export function PickPasswordPage({ user }: { user: User }) {
 
 /** Settings → Account. */
 export function AccountSection() {
+  const { t } = useTranslation('auth');
   const info = useAccountInfo();
   if (!info.data) return null;
   const { user, username, minPasswordLength } = info.data;
@@ -154,25 +157,25 @@ export function AccountSection() {
     <Paper withBorder p="md" radius="md">
       <Stack gap="sm">
         <div>
-          <Title order={4}>Your account</Title>
+          <Title order={4}>{t('account.yours')}</Title>
           <Text size="sm" c="dimmed">
             {user.displayName}
-            {username ? ` · signs in as ${username}` : ''}
-            {user.isInstanceAdmin ? ' · administrator' : ''}
+            {username ? t('account.signsInAs', { username }) : ''}
+            {user.isInstanceAdmin ? t('account.admin') : ''}
           </Text>
         </div>
         {username && (
           <>
             <Text size="sm" fw={500}>
-              Change password
+              {t('account.change')}
             </Text>
             <Text size="xs" c="dimmed">
-              Signs you out on your other devices.
+              {t('account.changeHint')}
             </Text>
             <ChangePasswordForm
               minLength={minPasswordLength}
               temporary={false}
-              onDone={() => notifications.show({ message: 'Password changed.' })}
+              onDone={() => notifications.show({ message: t('account.changed') })}
             />
           </>
         )}
@@ -198,19 +201,16 @@ interface SignInMethods {
   minPasswordLength: number;
 }
 
-const LINKED: Record<string, { color: string; message: string }> = {
-  ok: { color: 'green', message: 'Linked. You can sign in with it from now on.' },
-  already: { color: 'blue', message: 'That sign-in was already linked to your account.' },
-  in_use: {
-    color: 'red',
-    message:
-      'That sign-in belongs to another RailTally account. Remove it there first (Settings → Account), then link it here.',
-  },
-  failed: { color: 'red', message: "Linking didn't finish. Nothing was changed; try again." },
-};
+const LINKED = {
+  ok: { color: 'green', key: 'account.linkedOk' },
+  already: { color: 'blue', key: 'account.linkedAlready' },
+  in_use: { color: 'red', key: 'account.linkedInUse' },
+  failed: { color: 'red', key: 'account.linkedFailed' },
+} as const;
 
 /** Settings → Account → Ways to sign in. */
 export function SignInMethodsSection() {
+  const { t } = useTranslation(['auth', 'common']);
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
   const q = useQuery({ queryKey: ['me-sign-in'], queryFn: () => api<SignInMethods>('/api/me/sign-in-methods') });
@@ -222,17 +222,17 @@ export function SignInMethodsSection() {
   const linked = params.get('linked');
   useEffect(() => {
     if (!linked) return;
-    const outcome = LINKED[linked] ?? LINKED.failed;
-    if (outcome) notifications.show({ color: outcome.color, message: outcome.message, autoClose: 8000 });
+    const outcome = LINKED[linked as keyof typeof LINKED] ?? LINKED.failed;
+    notifications.show({ color: outcome.color, message: t(outcome.key), autoClose: 8000 });
     setParams({ tab: 'account' }, { replace: true });
-  }, [linked, setParams]);
+  }, [linked, setParams, t]);
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['me-sign-in'] });
     queryClient.invalidateQueries({ queryKey: ['me-account'] });
   };
   const fail = (err: unknown) =>
-    notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not reach RailTally.' });
+    notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('common:unreachable') });
 
   const link = async (providerId: string) => {
     setBusy(providerId);
@@ -252,7 +252,7 @@ export function SignInMethodsSection() {
     setBusy(m.id);
     try {
       await api(`/api/me/sign-in-methods/${m.id}`, { method: 'DELETE' });
-      notifications.show({ message: `${m.label} removed. You were signed out on your other devices.` });
+      notifications.show({ message: t('account.removed', { method: m.label }) });
       refresh();
     } catch (err) {
       fail(err);
@@ -268,10 +268,9 @@ export function SignInMethodsSection() {
     <Paper withBorder p="md" radius="md">
       <Stack gap="sm">
         <div>
-          <Title order={4}>Ways to sign in</Title>
+          <Title order={4}>{t('account.waysTitle')}</Title>
           <Text size="sm" c="dimmed">
-            Any of these opens your account. RailTally never matches accounts up by email address: to add one, sign in
-            with it here.
+            {t('account.waysHint')}
           </Text>
         </div>
         {methods.map((m) => (
@@ -283,15 +282,18 @@ export function SignInMethodsSection() {
                 </Text>
                 {!m.usable && (
                   <Badge size="xs" color="gray" variant="light">
-                    Not available here now
+                    {t('account.notAvailable')}
                   </Badge>
                 )}
               </Group>
               <Text size="xs" c="dimmed" truncate>
-                {m.detail} · added {new Date(m.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}
+                {t('account.added', {
+                  detail: m.detail,
+                  date: new Date(m.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' }),
+                })}
               </Text>
             </div>
-            <Tooltip label="Add another way to sign in first" disabled={m.canRemove}>
+            <Tooltip label={t('account.addFirst')} disabled={m.canRemove}>
               <Button
                 size="xs"
                 variant="subtle"
@@ -300,7 +302,7 @@ export function SignInMethodsSection() {
                 loading={busy === m.id}
                 onClick={() => setRemoving(m)}
               >
-                Remove
+                {t('account.remove')}
               </Button>
             </Tooltip>
           </Group>
@@ -309,12 +311,12 @@ export function SignInMethodsSection() {
           <Group gap="xs">
             {providers.map((p) => (
               <Button key={p.id} size="xs" variant="default" loading={busy === p.id} onClick={() => link(p.id)}>
-                Link {p.name}
+                {t('account.link', { provider: p.name })}
               </Button>
             ))}
             {canAddPassword && !addingPassword && (
               <Button size="xs" variant="default" onClick={() => setAddingPassword(true)}>
-                Add a password
+                {t('account.addPassword')}
               </Button>
             )}
           </Group>
@@ -325,24 +327,25 @@ export function SignInMethodsSection() {
             onCancel={() => setAddingPassword(false)}
             onDone={() => {
               setAddingPassword(false);
-              notifications.show({ message: 'Password added. You can sign in with your username and password now.' });
+              notifications.show({ message: t('account.passwordAdded') });
               refresh();
             }}
           />
         )}
       </Stack>
-      <Modal opened={!!removing} onClose={() => setRemoving(null)} title={`Remove ${removing?.label ?? ''}?`}>
+      <Modal
+        opened={!!removing}
+        onClose={() => setRemoving(null)}
+        title={t('account.removeTitle', { method: removing?.label ?? '' })}
+      >
         <Stack gap="sm">
-          <Text size="sm">
-            You won't be able to sign in with it any more, and you'll be signed out on your other devices. You can link
-            it again later.
-          </Text>
+          <Text size="sm">{t('account.removeBody')}</Text>
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setRemoving(null)}>
-              Keep it
+              {t('account.keep')}
             </Button>
             <Button color="red" loading={!!busy} onClick={() => removing && remove(removing)}>
-              Remove
+              {t('account.remove')}
             </Button>
           </Group>
         </Stack>
@@ -360,6 +363,7 @@ function AddPasswordForm({
   onCancel: () => void;
   onDone: () => void;
 }) {
+  const { t } = useTranslation(['auth', 'common']);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
@@ -368,15 +372,15 @@ function AddPasswordForm({
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (password.length < minLength) return setError(`Use at least ${minLength} characters.`);
-    if (password !== again) return setError("The passwords don't match.");
+    if (password.length < minLength) return setError(t('account.minLength', { count: minLength }));
+    if (password !== again) return setError(t('account.noMatch'));
     setBusy(true);
     setError(null);
     try {
       await api('/api/me/sign-in-methods/password', { method: 'POST', body: { username, password } });
       onDone();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not reach RailTally.');
+      setError(err instanceof ApiError ? err.message : t('common:unreachable'));
     } finally {
       setBusy(false);
     }
@@ -386,23 +390,23 @@ function AddPasswordForm({
     <form onSubmit={submit}>
       <Stack gap="sm" maw={360}>
         <TextInput
-          label="Username"
-          description="Letters, numbers, . _ -"
+          label={t('account.username')}
+          description={t('account.usernameHint')}
           value={username}
           onChange={(e) => setUsername(e.currentTarget.value)}
           autoComplete="username"
           required
         />
         <PasswordInput
-          label="Password"
-          description={`At least ${minLength} characters.`}
+          label={t('account.password')}
+          description={t('account.atLeast', { count: minLength })}
           value={password}
           onChange={(e) => setPassword(e.currentTarget.value)}
           autoComplete="new-password"
           required
         />
         <PasswordInput
-          label="Password again"
+          label={t('account.passwordAgain')}
           value={again}
           onChange={(e) => setAgain(e.currentTarget.value)}
           autoComplete="new-password"
@@ -415,10 +419,10 @@ function AddPasswordForm({
         )}
         <Group gap="xs">
           <Button type="submit" loading={busy} disabled={!username || !password || !again}>
-            Add password
+            {t('account.addPasswordButton')}
           </Button>
           <Button variant="subtle" color="gray" onClick={onCancel}>
-            Cancel
+            {t('common:cancel')}
           </Button>
         </Group>
       </Stack>

@@ -23,6 +23,7 @@ import { notifications } from '@mantine/notifications';
 import { IconAlertTriangle, IconCheck, IconCopy, IconPlus } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ApiError, api } from '../lib/api.ts';
 
 type Level = 'read' | 'write:draft' | 'write';
@@ -39,24 +40,17 @@ interface Token {
   revokedAt: number | null;
 }
 
-const LEVELS: { value: Level; label: string; help: string }[] = [
-  { value: 'read', label: 'Read only', help: 'Look things up: search, "do I own this?", stats, reports.' },
-  {
-    value: 'write:draft',
-    label: 'Drafts only',
-    help: 'Claude can also make drafts (orders from receipts, items) that you approve.',
-  },
-  {
-    value: 'write',
-    label: 'Full write',
-    help: 'Scripts can add and change items directly. Claude (MCP) still only makes drafts.',
-  },
-];
+const LEVELS = [
+  { value: 'read', label: 'tokens.read', help: 'tokens.readHelp' },
+  { value: 'write:draft', label: 'tokens.draft', help: 'tokens.draftHelp' },
+  { value: 'write', label: 'tokens.write', help: 'tokens.writeHelp' },
+] as const satisfies readonly { value: Level; label: string; help: string }[];
 const levelOf = (scopes: Level[]): Level =>
   scopes.includes('write') ? 'write' : scopes.includes('write:draft') ? 'write:draft' : 'read';
 const date = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString(undefined, { dateStyle: 'medium' }) : null);
 
 export function ApiTokens({ collectionId, role }: { collectionId: string; role: string }) {
+  const { t } = useTranslation(['settings', 'common']);
   const queryClient = useQueryClient();
   const key = ['api-tokens'];
   const tokens = useQuery({
@@ -66,17 +60,17 @@ export function ApiTokens({ collectionId, role }: { collectionId: string; role: 
   const [creating, setCreating] = useState(false);
   const [shown, setShown] = useState<{ token: string; name: string } | null>(null);
   const [confirming, setConfirming] = useState<Token | null>(null);
-  const mine = (tokens.data ?? []).filter((t) => t.collectionId === collectionId);
-  const active = mine.filter((t) => !t.revokedAt && (!t.expiresAt || t.expiresAt > Date.now()));
-  const old = mine.filter((t) => !active.includes(t));
+  const mine = (tokens.data ?? []).filter((tok) => tok.collectionId === collectionId);
+  const active = mine.filter((tok) => !tok.revokedAt && (!tok.expiresAt || tok.expiresAt > Date.now()));
+  const old = mine.filter((tok) => !active.includes(tok));
 
-  const revoke = async (t: Token) => {
+  const revoke = async (tok: Token) => {
     try {
-      await api(`/api/tokens/${t.id}`, { method: 'DELETE' });
+      await api(`/api/tokens/${tok.id}`, { method: 'DELETE' });
       await queryClient.invalidateQueries({ queryKey: key });
-      notifications.show({ message: `"${t.name}" revoked. Anything using it stops working now.` });
+      notifications.show({ message: t('tokens.revoked', { name: tok.name }) });
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not revoke it.' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('tokens.revokeFailed') });
     }
   };
 
@@ -85,54 +79,53 @@ export function ApiTokens({ collectionId, role }: { collectionId: string; role: 
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start">
           <div>
-            <Title order={4}>API tokens</Title>
+            <Title order={4}>{t('tokens.title')}</Title>
             <Text size="sm" c="dimmed">
-              Let Claude (or a script) read this collection. Each token works for this collection only, and never for
-              more than your own role allows. Tokens are yours: other members don't see them.
+              {t('tokens.intro')}
             </Text>
           </div>
           <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} style={{ flexShrink: 0 }}>
-            New token
+            {t('tokens.new')}
           </Button>
         </Group>
         {active.length === 0 ? (
           <Text size="sm" c="dimmed">
-            No tokens yet.
+            {t('tokens.none')}
           </Text>
         ) : (
           <Table>
             <Table.Thead>
               <Table.Tr>
-                <Table.Th>Name</Table.Th>
-                <Table.Th>Can</Table.Th>
-                <Table.Th>Last used</Table.Th>
-                <Table.Th>Expires</Table.Th>
+                <Table.Th>{t('tokens.name')}</Table.Th>
+                <Table.Th>{t('tokens.can')}</Table.Th>
+                <Table.Th>{t('tokens.lastUsed')}</Table.Th>
+                <Table.Th>{t('tokens.expires')}</Table.Th>
                 <Table.Th />
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
-              {active.map((t) => (
-                <Table.Tr key={t.id}>
+              {active.map((tok) => (
+                <Table.Tr key={tok.id}>
                   <Table.Td>
-                    <Text size="sm">{t.name}</Text>
+                    <Text size="sm">{tok.name}</Text>
                     <Text size="xs" c="dimmed" ff="monospace">
-                      {t.prefix}…
+                      {tok.prefix}…
                     </Text>
                   </Table.Td>
                   <Table.Td>
-                    <Badge variant="light" color={levelOf(t.scopes) === 'read' ? 'rtgreen' : 'brass'}>
-                      {LEVELS.find((l) => l.value === levelOf(t.scopes))?.label}
+                    <Badge variant="light" color={levelOf(tok.scopes) === 'read' ? 'rtgreen' : 'brass'}>
+                      {t(LEVELS.find((l) => l.value === levelOf(tok.scopes))?.label ?? 'tokens.read')}
                     </Badge>
                   </Table.Td>
                   <Table.Td>
-                    <Text size="sm">{date(t.lastUsedAt) ?? 'Never'}</Text>
+                    <Text size="sm">{date(tok.lastUsedAt) ?? t('tokens.never')}</Text>
                   </Table.Td>
                   <Table.Td>
-                    <Text size="sm">{date(t.expiresAt) ?? 'Never'}</Text>
+                    <Text size="sm">{date(tok.expiresAt) ?? t('tokens.never')}</Text>
                   </Table.Td>
                   <Table.Td ta="right">
-                    <Button size="xs" variant="subtle" color="red" onClick={() => setConfirming(t)}>
-                      Revoke
+                    <Button size="xs" variant="subtle" color="red" onClick={() => setConfirming(tok)}>
+                      {t('tokens.revoke')}
                     </Button>
                   </Table.Td>
                 </Table.Tr>
@@ -142,7 +135,7 @@ export function ApiTokens({ collectionId, role }: { collectionId: string; role: 
         )}
         {old.length > 0 && (
           <Text size="xs" c="dimmed">
-            {old.length} revoked or expired token{old.length === 1 ? '' : 's'} not shown.
+            {t('tokens.hidden', { count: old.length })}
           </Text>
         )}
       </Stack>
@@ -158,30 +151,32 @@ export function ApiTokens({ collectionId, role }: { collectionId: string; role: 
           await queryClient.invalidateQueries({ queryKey: key });
         }}
       />
-      <Modal opened={!!confirming} onClose={() => setConfirming(null)} title="Revoke this token?">
+      <Modal opened={!!confirming} onClose={() => setConfirming(null)} title={t('tokens.revokeTitle')}>
         <Stack>
-          <Text size="sm">
-            Anything using "{confirming?.name}" (for example Claude) stops working right away. This can't be undone; you
-            can make a new token.
-          </Text>
+          <Text size="sm">{t('tokens.revokeBody', { name: confirming?.name ?? '' })}</Text>
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setConfirming(null)}>
-              Cancel
+              {t('common:cancel')}
             </Button>
             <Button
               color="red"
               onClick={async () => {
-                const t = confirming;
+                const tok = confirming;
                 setConfirming(null);
-                if (t) await revoke(t);
+                if (tok) await revoke(tok);
               }}
             >
-              Revoke
+              {t('tokens.revoke')}
             </Button>
           </Group>
         </Stack>
       </Modal>
-      <Modal opened={!!shown} onClose={() => setShown(null)} title={`Token "${shown?.name ?? ''}" created`} size="lg">
+      <Modal
+        opened={!!shown}
+        onClose={() => setShown(null)}
+        title={t('tokens.created', { name: shown?.name ?? '' })}
+        size="lg"
+      >
         {shown && <ShowToken token={shown.token} onDone={() => setShown(null)} />}
       </Modal>
     </Paper>
@@ -201,6 +196,7 @@ function NewToken({
   onClose: () => void;
   onCreated: (token: string, name: string) => void;
 }) {
+  const { t } = useTranslation(['settings', 'common']);
   const [name, setName] = useState('Claude');
   const [level, setLevel] = useState<Level>('read');
   const [expires, setExpires] = useState('365');
@@ -211,7 +207,7 @@ function NewToken({
 
   const create = async () => {
     if (!name.trim()) {
-      setError('Give it a name, e.g. "Claude on my laptop"');
+      setError(t('tokens.needName'));
       return;
     }
     setBusy(true);
@@ -231,36 +227,36 @@ function NewToken({
       setLevel('read');
       setExpires('365');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not create it.');
+      setError(err instanceof ApiError ? err.message : t('tokens.createFailed'));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Modal opened={opened} onClose={onClose} title="New API token">
+    <Modal opened={opened} onClose={onClose} title={t('tokens.newTitle')}>
       <Stack>
         <TextInput
-          label="Name"
-          description="So you can tell tokens apart"
+          label={t('tokens.name')}
+          description={t('tokens.nameHint')}
           value={name}
           onChange={(e) => setName(e.currentTarget.value)}
         />
         <Select
-          label="What it can do"
-          data={levels.map((l) => ({ value: l.value, label: l.label }))}
+          label={t('tokens.whatItCanDo')}
+          data={levels.map((l) => ({ value: l.value, label: t(l.label) }))}
           value={level}
           onChange={(v) => setLevel((v ?? 'read') as Level)}
           allowDeselect={false}
-          description={LEVELS.find((l) => l.value === level)?.help}
+          description={t(LEVELS.find((l) => l.value === level)?.help ?? 'tokens.readHelp')}
         />
         <Select
-          label="Expires"
+          label={t('tokens.expires')}
           data={[
-            { value: '30', label: 'In 30 days' },
-            { value: '90', label: 'In 90 days' },
-            { value: '365', label: 'In 1 year' },
-            { value: 'never', label: 'Never' },
+            { value: '30', label: t('tokens.in30') },
+            { value: '90', label: t('tokens.in90') },
+            { value: '365', label: t('tokens.in365') },
+            { value: 'never', label: t('tokens.never') },
           ]}
           value={expires}
           onChange={(v) => setExpires(v ?? '365')}
@@ -273,10 +269,10 @@ function NewToken({
         )}
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
-            Cancel
+            {t('common:cancel')}
           </Button>
           <Button loading={busy} onClick={create}>
-            Create token
+            {t('tokens.create')}
           </Button>
         </Group>
       </Stack>
@@ -285,13 +281,13 @@ function NewToken({
 }
 
 function ShowToken({ token, onDone }: { token: string; onDone: () => void }) {
+  const { t } = useTranslation('settings');
   const mcpUrl = `${window.location.origin}/mcp`;
   const command = `claude mcp add --transport http railtally ${mcpUrl} --header "Authorization: Bearer ${token}"`;
   return (
     <Stack>
       <Alert color="brass" icon={<IconAlertTriangle size={18} />}>
-        Copy it now: this is the only time RailTally shows the whole token. If you lose it, revoke it and make a new
-        one.
+        {t('tokens.copyNow')}
       </Alert>
       <Group gap="xs" wrap="nowrap">
         <Code block style={{ flex: 1, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
@@ -305,17 +301,17 @@ function ShowToken({ token, onDone }: { token: string; onDone: () => void }) {
               onClick={copy}
               leftSection={copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
             >
-              {copied ? 'Copied' : 'Copy'}
+              {copied ? t('tokens.copied') : t('tokens.copy')}
             </Button>
           )}
         </CopyButton>
       </Group>
       <div>
         <Text size="sm" fw={500}>
-          Connect Claude Code
+          {t('tokens.connect')}
         </Text>
         <Text size="xs" c="dimmed" mb={4}>
-          Run this in a terminal on the computer you use Claude on. For Claude Desktop, see the README's MCP section.
+          {t('tokens.connectHint')}
         </Text>
         <Group gap="xs" wrap="nowrap">
           <Code block style={{ flex: 1, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
@@ -329,14 +325,14 @@ function ShowToken({ token, onDone }: { token: string; onDone: () => void }) {
                 onClick={copy}
                 leftSection={copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
               >
-                {copied ? 'Copied' : 'Copy'}
+                {copied ? t('tokens.copied') : t('tokens.copy')}
               </Button>
             )}
           </CopyButton>
         </Group>
       </div>
       <Group justify="flex-end">
-        <Button onClick={onDone}>Done</Button>
+        <Button onClick={onDone}>{t('tokens.done')}</Button>
       </Group>
     </Stack>
   );

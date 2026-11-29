@@ -6,6 +6,7 @@ import { Button, Group, Modal, SegmentedControl, Select, Stack, Text, TextInput 
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { ApiError, api } from '../lib/api.ts';
 import { useCollections } from '../lib/auth.ts';
@@ -25,6 +26,7 @@ export function NewCollectionModal({
   defaultCurrency: string;
   defaultUnits: 'imperial' | 'metric';
 }) {
+  const { t } = useTranslation(['settings', 'common']);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const collections = useCollections(true);
@@ -39,7 +41,7 @@ export function NewCollectionModal({
 
   const create = async () => {
     if (!name.trim()) {
-      setError('Give it a name');
+      setError(t('newCollection.needName'));
       return;
     }
     setBusy(true);
@@ -56,23 +58,23 @@ export function NewCollectionModal({
         },
       });
       await queryClient.invalidateQueries({ queryKey: ['collections'] });
-      notifications.show({ message: `Created "${name.trim()}". You're its owner.` });
+      notifications.show({ message: t('newCollection.created', { name: name.trim() }) });
       onClose();
       setName('');
       navigate(`/c/${collection.id}`);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not create it.');
+      setError(err instanceof ApiError ? err.message : t('newCollection.failed'));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Modal opened={opened} onClose={onClose} title="New collection">
+    <Modal opened={opened} onClose={onClose} title={t('newCollection.title')}>
       <Stack>
         <TextInput
-          label="Name"
-          placeholder="My HO scale, Riverside Model Railroad Club…"
+          label={t('newCollection.name')}
+          placeholder={t('newCollection.namePlaceholder')}
           value={name}
           onChange={(e) => setName(e.currentTarget.value)}
           data-autofocus
@@ -81,13 +83,13 @@ export function NewCollectionModal({
           value={kind}
           onChange={(v) => setKind(v as 'personal' | 'club')}
           data={[
-            { value: 'personal', label: 'Personal' },
-            { value: 'club', label: 'Club' },
+            { value: 'personal', label: t('newCollection.personal') },
+            { value: 'club', label: t('newCollection.club') },
           ]}
         />
         <Group grow align="flex-start">
           <Select
-            label="Currency"
+            label={t('newCollection.currency')}
             data={currencyOptions(currency)}
             value={currency}
             searchable
@@ -95,10 +97,10 @@ export function NewCollectionModal({
             onChange={(v) => setCurrency(v ?? defaultCurrency)}
           />
           <Select
-            label="Units"
+            label={t('newCollection.units')}
             data={[
-              { value: 'imperial', label: 'Imperial (oz, in, ft)' },
-              { value: 'metric', label: 'Metric (g, mm, m)' },
+              { value: 'imperial', label: t('units.imperial') },
+              { value: 'metric', label: t('units.metric') },
             ]}
             value={units}
             allowDeselect={false}
@@ -107,19 +109,19 @@ export function NewCollectionModal({
         </Group>
         <Stack gap={6}>
           <Text size="sm" fw={500}>
-            Lists (makers, road names, scales, car types, locations…)
+            {t('newCollection.lists')}
           </Text>
           <SegmentedControl
             value={lists}
             onChange={(v) => setLists(v as 'starter' | 'copy')}
             data={[
-              { value: 'starter', label: 'Starter lists' },
-              { value: 'copy', label: 'Copy from a collection' },
+              { value: 'starter', label: t('newCollection.starter') },
+              { value: 'copy', label: t('newCollection.copy') },
             ]}
           />
           {lists === 'copy' ? (
             <Select
-              aria-label="Copy lists from"
+              aria-label={t('newCollection.copyFrom')}
               data={(collections.data ?? []).map((c) => ({ value: c.id, label: c.name }))}
               value={copyFrom}
               allowDeselect={false}
@@ -127,8 +129,7 @@ export function NewCollectionModal({
             />
           ) : (
             <Text size="xs" c="dimmed">
-              The built-in lists, the same your first collection started with. Set its scales and regions in Settings
-              afterwards.
+              {t('newCollection.starterHint')}
             </Text>
           )}
         </Stack>
@@ -139,10 +140,10 @@ export function NewCollectionModal({
         )}
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
-            Cancel
+            {t('common:cancel')}
           </Button>
           <Button loading={busy} onClick={create}>
-            Create collection
+            {t('newCollection.create')}
           </Button>
         </Group>
       </Stack>

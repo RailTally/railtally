@@ -7,11 +7,14 @@
 import { Alert, Button, Group, Modal, Paper, Radio, Stack, Text, TextInput, Title } from '@mantine/core';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ApiError, api } from '../lib/api.ts';
 
+// The server checks this exact phrase, so it stays the same in every language.
 const PHRASE = 'DELETE EVERYTHING';
 
 export function DangerZone() {
+  const { t } = useTranslation(['settings', 'common']);
   const [open, setOpen] = useState(false);
   const [keep, setKeep] = useState<'keep' | 'all'>('keep');
   const [typed, setTyped] = useState('');
@@ -33,7 +36,7 @@ export function DangerZone() {
       // Everyone is signed out; the server is back at first-run setup.
       window.location.assign('/setup');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'The reset did not run. Check your connection.');
+      setError(err instanceof ApiError ? err.message : t('danger.failed'));
       setBusy(false);
     }
   };
@@ -41,48 +44,38 @@ export function DangerZone() {
   return (
     <Paper withBorder p="md" radius="md" style={{ borderColor: 'var(--mantine-color-red-6)' }}>
       <Title order={4} c="red.7" mb={4}>
-        Danger zone
+        {t('danger.title')}
       </Title>
       <Text size="sm" c="dimmed" mb="sm">
-        Only administrators see this.
+        {t('danger.adminOnly')}
       </Text>
       <Group justify="space-between" wrap="nowrap" align="flex-start">
         <div>
           <Text fw={500} size="sm">
-            Reset RailTally
+            {t('danger.reset')}
           </Text>
           <Text size="sm" c="dimmed">
-            Deletes every collection, item, photo, receipt, list and account on this install, and starts again at the
-            first-run setup.
+            {t('danger.resetHint')}
           </Text>
         </div>
         <Button color="red" variant="outline" onClick={() => setOpen(true)} style={{ flexShrink: 0 }}>
-          Reset…
+          {t('danger.resetButton')}
         </Button>
       </Group>
 
-      <Modal opened={open} onClose={close} title="Reset RailTally?" centered>
+      <Modal opened={open} onClose={close} title={t('danger.confirmTitle')} centered>
         <Stack>
           <Alert color="red" icon={<IconAlertTriangle size={18} />}>
-            This deletes everything on this install for everyone: collections, items, photos, receipts, orders, lists
-            and accounts. You will be signed out.
+            {t('danger.warning')}
           </Alert>
-          <Radio.Group value={keep} onChange={(v) => setKeep(v as 'keep' | 'all')} label="Backups">
+          <Radio.Group value={keep} onChange={(v) => setKeep(v as 'keep' | 'all')} label={t('danger.backups')}>
             <Stack gap="xs" mt={6}>
-              <Radio
-                value="keep"
-                label="Delete everything but keep backups"
-                description="An archive of everything is saved first, and your existing archives stay. You can undo the reset from Settings → Backups after the setup."
-              />
-              <Radio
-                value="all"
-                label="Delete everything, including backups"
-                description="Archives and automatic backups are deleted too. This cannot be undone."
-              />
+              <Radio value="keep" label={t('danger.keep')} description={t('danger.keepHint')} />
+              <Radio value="all" label={t('danger.all')} description={t('danger.allHint')} />
             </Stack>
           </Radio.Group>
           <TextInput
-            label={`Type ${PHRASE} to confirm`}
+            label={t('danger.typeToConfirm', { phrase: PHRASE })}
             value={typed}
             onChange={(e) => setTyped(e.currentTarget.value)}
             autoComplete="off"
@@ -94,10 +87,10 @@ export function DangerZone() {
           )}
           <Group justify="flex-end">
             <Button variant="default" onClick={close}>
-              Cancel
+              {t('common:cancel')}
             </Button>
             <Button color="red" disabled={typed !== PHRASE} loading={busy} onClick={reset}>
-              {keep === 'keep' ? 'Reset, keep backups' : 'Reset and delete backups'}
+              {keep === 'keep' ? t('danger.doKeep') : t('danger.doAll')}
             </Button>
           </Group>
         </Stack>
