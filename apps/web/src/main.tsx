@@ -1,3 +1,5 @@
+// Translations load first, before anything renders.
+import './i18n/index.ts';
 import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
 import { MantineProvider } from '@mantine/core';

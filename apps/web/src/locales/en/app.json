@@ -1,0 +1,12 @@
+{
+  "offline": "You're offline. RailTally opens, but pages need a connection to load or save until you're back online.",
+  "update": "A new version of RailTally is available.",
+  "reload": "Reload",
+  "installTitle": "Install RailTally on this device",
+  "iosStep1": "Open RailTally in Safari.",
+  "iosStep2": "Tap the Share button (the square with an arrow).",
+  "iosStep3": "Choose “Add to Home Screen”, then “Add”.",
+  "installOther": "Use your browser's menu and choose “Install app”, “Install RailTally” or “Add to Home screen”. In Chrome and Edge there may also be an install icon <icon/> in the address bar.",
+  "installAfter": "RailTally then opens from its own icon, without the browser's address bar.",
+  "ok": "OK"
+}

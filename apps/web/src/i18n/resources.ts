@@ -1,0 +1,14 @@
+// The message files bundled into the app. A new namespace: add its JSON under
+// src/locales/en/ and list it here (the type check then knows its keys).
+
+import app from '../locales/en/app.json';
+import auth from '../locales/en/auth.json';
+import common from '../locales/en/common.json';
+import labels from '../locales/en/labels.json';
+import shell from '../locales/en/shell.json';
+
+export const defaultNS = 'common';
+
+export const resources = {
+  en: { common, app, auth, shell, labels },
+} as const;

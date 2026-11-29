@@ -1,0 +1,51 @@
+{
+  "category": {
+    "locomotive": "Locomotive",
+    "rolling_stock": "Rolling stock",
+    "structure": "Structure",
+    "track": "Track",
+    "electronics": "Electronics",
+    "accessory": "Accessory"
+  },
+  "categoryPlural": {
+    "locomotive": "Locomotives",
+    "rolling_stock": "Rolling stock",
+    "structure": "Structures",
+    "track": "Track",
+    "electronics": "Electronics",
+    "accessory": "Accessories"
+  },
+  "roadKind": {
+    "class1": "Class I",
+    "regional": "Regional",
+    "shortline": "Shortline",
+    "leasing": "Leasing company",
+    "private_owner": "Shipper / private owner",
+    "fictional": "Fictional / freelanced",
+    "fantasy": "Fantasy (real name, never ran it)"
+  },
+  "status": {
+    "draft": "Draft",
+    "wishlist": "Wishlist",
+    "preordered": "Preordered",
+    "owned": "Owned",
+    "sold": "Sold",
+    "traded": "Traded",
+    "given_away": "Given away",
+    "lost": "Lost",
+    "disposed": "Disposed"
+  },
+  "statusView": {
+    "owned": "Owned",
+    "preordered": "Preordered",
+    "wishlist": "Wishlist",
+    "draft": "Drafts",
+    "gone": "Sold or gone",
+    "all": "All"
+  },
+  "role": {
+    "owner": "Owner",
+    "editor": "Editor",
+    "viewer": "Viewer"
+  }
+}

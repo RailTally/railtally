@@ -19,12 +19,14 @@ import {
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { LogoMark } from '../components/Logo.tsx';
 import { ApiError, api } from '../lib/api.ts';
 import type { AuthStatus } from '../lib/auth.ts';
 
 export function LoginPage({ status, error }: { status: AuthStatus | null; error: Error | null }) {
   const queryClient = useQueryClient();
+  const { t } = useTranslation(['auth', 'common']);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -42,7 +44,7 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!username.trim() || !password) {
-      setMessage('Enter your username and password.');
+      setMessage(t('login.needBoth'));
       return;
     }
     setBusy(true);
@@ -55,18 +57,18 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
       if (pendingLink && r.linked === 'ok') {
         notifications.show({
           color: 'green',
-          message: `${pendingLink.providerName} is linked. You can sign in with it from now on.`,
+          message: t('login.linked', { provider: pendingLink.providerName }),
         });
       } else if (r.linked === 'in_use') {
         notifications.show({
           color: 'red',
           autoClose: 10000,
-          message: `That ${pendingLink?.providerName ?? 'sign-in'} belongs to another RailTally account, so it wasn't linked.`,
+          message: t('login.linkInUse', { provider: pendingLink?.providerName ?? t('login.aSignIn') }),
         });
       }
       await queryClient.invalidateQueries({ queryKey: ['auth-status'] });
     } catch (err) {
-      setMessage(err instanceof ApiError ? err.message : 'Could not reach RailTally.');
+      setMessage(err instanceof ApiError ? err.message : t('common:unreachable'));
     } finally {
       setBusy(false);
     }
@@ -78,21 +80,21 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
         <Stack gap="md">
           <Stack gap={4} align="center">
             <LogoMark size={44} />
-            <Title order={3}>Sign in to RailTally</Title>
+            <Title order={3}>{t('login.title')}</Title>
           </Stack>
-          {error && <Alert color="red">RailTally isn't responding. Try again in a moment.</Alert>}
+          {error && <Alert color="red">{t('login.notResponding')}</Alert>}
           {pendingLink && (
-            <Alert color="blue" variant="light" title={`Link ${pendingLink.providerName}?`}>
+            <Alert color="blue" variant="light" title={t('login.linkTitle', { provider: pendingLink.providerName })}>
               <Stack gap={6}>
                 <Text size="sm">
-                  Your {pendingLink.providerName} sign-in{who ? ` (${who})` : ''} isn't linked to a RailTally account
-                  yet. Sign in below with your RailTally username and password to link it, and you can use{' '}
-                  {pendingLink.providerName} from now on.
+                  {who
+                    ? t('login.linkBodyWho', { provider: pendingLink.providerName, who })
+                    : t('login.linkBody', { provider: pendingLink.providerName })}
                 </Text>
                 <Text size="sm">
-                  Not you, or no RailTally account? Ask an administrator for an invite.{' '}
+                  {t('login.notYou')}{' '}
                   <Anchor component="button" type="button" size="sm" onClick={dontLink}>
-                    Don't link
+                    {t('login.dontLink')}
                   </Anchor>
                 </Text>
               </Stack>
@@ -107,21 +109,21 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
                 variant={local || i > 0 ? 'default' : 'filled'}
                 fullWidth
               >
-                Continue with {p.name}
+                {t('login.continueWith', { provider: p.name })}
               </Button>
             ))}
-          {!pendingLink && !!status?.oidc.length && local && <Divider label="or" labelPosition="center" />}
+          {!pendingLink && !!status?.oidc.length && local && <Divider label={t('login.or')} labelPosition="center" />}
           {local && (
             <form onSubmit={submit} noValidate>
               <Stack gap="sm">
                 <TextInput
-                  label="Username"
+                  label={t('login.username')}
                   autoComplete="username"
                   value={username}
                   onChange={(e) => setUsername(e.currentTarget.value)}
                 />
                 <PasswordInput
-                  label="Password"
+                  label={t('login.password')}
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.currentTarget.value)}
@@ -132,19 +134,17 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
                   </Text>
                 )}
                 <Button type="submit" loading={busy} fullWidth>
-                  {pendingLink ? 'Sign in and link' : 'Sign in'}
+                  {pendingLink ? t('login.signInAndLink') : t('login.signIn')}
                 </Button>
                 {/* Forgot password (decided 2026-11-28): RailTally never sends email, so there is
                     no reset link; an administrator sets a temporary password, and the server's
                     reset-password command covers a locked-out administrator. */}
                 <Anchor component="button" type="button" size="sm" onClick={() => setForgot((v) => !v)}>
-                  Forgot your password?
+                  {t('login.forgot')}
                 </Anchor>
                 {forgot && (
                   <Text size="sm" c="dimmed">
-                    Ask an administrator of this RailTally to set a temporary password for you (Settings → Admin →
-                    Accounts). You'll pick a new one when you sign in with it. If you're the administrator, see "Forgot
-                    your password" in the RailTally setup guide: the server can make one for you.
+                    {t('login.forgotHelp')}
                   </Text>
                 )}
               </Stack>
@@ -152,7 +152,7 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
           )}
           {status && !local && !status.oidc.length && (
             <Text size="sm" c="dimmed">
-              This server signs people in through its proxy. Open RailTally through that address.
+              {t('login.proxyOnly')}
             </Text>
           )}
         </Stack>

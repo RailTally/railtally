@@ -51,10 +51,11 @@ import {
 } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router';
 import { api } from '../lib/api.ts';
 import { forgetOfflineSignIn, rememberCollection, type User, useCollections } from '../lib/auth.ts';
-import { CATEGORY_PLURALS, CATEGORY_SLUGS } from '../lib/labels.ts';
+import { CATEGORY_PLURALS, CATEGORY_SLUGS, ROLE_LABELS } from '../lib/labels.ts';
 import { isInstalled, promptInstall, useInstallPrompt } from '../lib/pwa.ts';
 import { type Category, useSettings } from '../lib/queries.ts';
 import { NotFoundPage } from '../pages/NotFoundPage.tsx';
@@ -76,18 +77,19 @@ export const CATEGORY_ICONS: Record<Category, TablerIcon> = {
 };
 
 const TOOLS = [
-  { to: 'show', label: 'Show mode', icon: IconBuildingStore },
-  { to: 'orders', label: 'Orders', icon: IconReceipt },
-  { to: 'insurance', label: 'Insurance', icon: IconShieldCheck },
-  { to: 'reports', label: 'Reports', icon: IconChartBar },
-  { to: 'lists', label: 'Lists', icon: IconList },
-  { to: 'locations', label: 'Locations', icon: IconMapPin },
-  { to: 'import', label: 'Import', icon: IconFileImport },
-  { to: 'settings', label: 'Settings', icon: IconSettings },
+  { to: 'show', icon: IconBuildingStore },
+  { to: 'orders', icon: IconReceipt },
+  { to: 'insurance', icon: IconShieldCheck },
+  { to: 'reports', icon: IconChartBar },
+  { to: 'lists', icon: IconList },
+  { to: 'locations', icon: IconMapPin },
+  { to: 'import', icon: IconFileImport },
+  { to: 'settings', icon: IconSettings },
 ] as const;
 
 export function Shell({ user }: { user: User }) {
   const { collectionId = '' } = useParams();
+  const { t } = useTranslation('shell');
   const installPrompt = useInstallPrompt();
   useOfflineRefresh(collectionId);
   // Purchases made in show mode send themselves as soon as there's a connection.
@@ -117,7 +119,7 @@ export function Shell({ user }: { user: User }) {
   }, [current]);
 
   if (collections.data && !current) {
-    return <NotFoundPage message="That collection doesn't exist, or you're not a member." />;
+    return <NotFoundPage message={t('notMember')} />;
   }
 
   const logout = async () => {
@@ -141,7 +143,7 @@ export function Shell({ user }: { user: User }) {
           <Group
             gap="xs"
             wrap="nowrap"
-            renderRoot={(props) => <Link {...props} to={`/c/${collectionId}`} aria-label="RailTally home" />}
+            renderRoot={(props) => <Link {...props} to={`/c/${collectionId}`} aria-label={t('homeLink')} />}
             style={{ color: 'inherit', textDecoration: 'none' }}
           >
             <LogoMark />
@@ -152,12 +154,12 @@ export function Shell({ user }: { user: User }) {
           <Group gap="sm" wrap="nowrap">
             {canAdd && (
               <Button size="xs" leftSection={<IconPlus size={14} />} component={Link} to="items/new" visibleFrom="sm">
-                New item
+                {t('newItem')}
               </Button>
             )}
             {(collections.data?.length ?? 0) > 1 ? (
               <Select
-                aria-label="Collection"
+                aria-label={t('collection')}
                 size="xs"
                 w={180}
                 leftSection={<IconBuildingWarehouse size={14} />}
@@ -173,19 +175,19 @@ export function Shell({ user }: { user: User }) {
             )}
             <Menu position="bottom-end" withinPortal>
               <Menu.Target>
-                <UnstyledButton aria-label="Account">
+                <UnstyledButton aria-label={t('account')}>
                   <Avatar size="sm" color="rtgreen" name={user.displayName} />
                 </UnstyledButton>
               </Menu.Target>
               <Menu.Dropdown>
                 <Menu.Label>{user.displayName}</Menu.Label>
-                {current && <Menu.Label>Role: {current.role}</Menu.Label>}
+                {current && <Menu.Label>{t('role', { role: ROLE_LABELS[current.role] })}</Menu.Label>}
                 <Menu.Divider />
-                <Menu.Label>Appearance (this device)</Menu.Label>
+                <Menu.Label>{t('appearance')}</Menu.Label>
                 <AppearanceSwitch />
                 <Menu.Divider />
                 <Menu.Item leftSection={<IconFolderPlus size={14} />} onClick={() => setNewCollection(true)}>
-                  New collection…
+                  {t('newCollection')}
                 </Menu.Item>
                 {!isInstalled() && (
                   <Menu.Item
@@ -195,11 +197,11 @@ export function Shell({ user }: { user: User }) {
                       if (!(installPrompt && (await promptInstall()))) setInstallHelp(!installPrompt);
                     }}
                   >
-                    Install on this device
+                    {t('install')}
                   </Menu.Item>
                 )}
                 <Menu.Item leftSection={<IconLogout size={14} />} onClick={logout}>
-                  Sign out
+                  {t('signOut')}
                 </Menu.Item>
               </Menu.Dropdown>
             </Menu>
@@ -211,11 +213,11 @@ export function Shell({ user }: { user: User }) {
         <AppShell.Section grow component={ScrollArea} type="scroll" scrollbarSize={6}>
           <NavLink to={`/c/${collectionId}`} end className={classes.link}>
             <IconHomeStats size={18} stroke={1.6} />
-            <span>Home</span>
+            <span>{t('home')}</span>
           </NavLink>
           <NavLink to="items" end className={classes.link}>
             <IconLayoutGrid size={18} stroke={1.6} />
-            <span>All items</span>
+            <span>{t('allItems')}</span>
           </NavLink>
           {categories.map((c) => {
             const Icon = CATEGORY_ICONS[c];
@@ -230,14 +232,14 @@ export function Shell({ user }: { user: User }) {
           {TOOLS.map((s) => (
             <NavLink key={s.to} to={s.to} className={classes.link}>
               <s.icon size={18} stroke={1.6} />
-              <span>{s.label}</span>
+              <span>{t(`tools.${s.to}`)}</span>
             </NavLink>
           ))}
         </AppShell.Section>
         {version && (
           <AppShell.Section>
             <Text size="xs" c="dimmed" px="sm" pt={4} pb={4}>
-              RailTally {version}
+              {t('version', { version })}
             </Text>
           </AppShell.Section>
         )}
@@ -260,27 +262,27 @@ export function Shell({ user }: { user: User }) {
         <nav className={classes.tabs}>
           <NavLink to={`/c/${collectionId}`} end className={classes.tab}>
             <IconHomeStats size={20} stroke={1.6} />
-            <span>Home</span>
+            <span>{t('home')}</span>
           </NavLink>
           <NavLink to="items" end className={classes.tab}>
             <IconLayoutGrid size={20} stroke={1.6} />
-            <span>Items</span>
+            <span>{t('items')}</span>
           </NavLink>
           {canAdd ? (
             <NavLink to="items/new" className={classes.tab}>
               <IconPlus size={22} stroke={2} />
-              <span>Add</span>
+              <span>{t('add')}</span>
             </NavLink>
           ) : (
             <span />
           )}
           <NavLink to="show" className={classes.tab}>
             <IconBuildingStore size={20} stroke={1.6} />
-            <span>Show</span>
+            <span>{t('show')}</span>
           </NavLink>
-          <UnstyledButton className={classes.tab} aria-label="More" onClick={() => setMoreOpen(true)}>
+          <UnstyledButton className={classes.tab} aria-label={t('more')} onClick={() => setMoreOpen(true)}>
             <IconDots size={20} stroke={1.6} />
-            <span>More</span>
+            <span>{t('more')}</span>
           </UnstyledButton>
         </nav>
       </AppShell.Footer>
@@ -290,12 +292,12 @@ export function Shell({ user }: { user: User }) {
         onClose={() => setMoreOpen(false)}
         position="bottom"
         size="auto"
-        title="More"
+        title={t('more')}
         scrollAreaComponent={ScrollArea.Autosize}
         styles={{ content: { maxHeight: '85dvh', borderTopLeftRadius: 16, borderTopRightRadius: 16 } }}
       >
         <Text size="xs" fw={600} c="dimmed" tt="uppercase" mb={6}>
-          Categories
+          {t('categories')}
         </Text>
         <SimpleGrid cols={3} spacing="xs" mb="md">
           {categories.map((c) => {
@@ -312,16 +314,22 @@ export function Shell({ user }: { user: User }) {
           })}
         </SimpleGrid>
         <Text size="xs" fw={600} c="dimmed" tt="uppercase" mb={6}>
-          Tools
+          {t('toolsHeading')}
         </Text>
         <SimpleGrid cols={3} spacing="xs">
-          {TOOLS.filter((t) => t.to !== 'show').map((t) => (
-            <SheetButton key={t.to} to={t.to} label={t.label} icon={t.icon} onClick={() => setMoreOpen(false)} />
+          {TOOLS.filter((tool) => tool.to !== 'show').map((tool) => (
+            <SheetButton
+              key={tool.to}
+              to={tool.to}
+              label={t(`tools.${tool.to}`)}
+              icon={tool.icon}
+              onClick={() => setMoreOpen(false)}
+            />
           ))}
         </SimpleGrid>
         {version && (
           <Text size="xs" c="dimmed" ta="center" mt="md">
-            RailTally {version}
+            {t('version', { version })}
           </Text>
         )}
       </Drawer>
@@ -352,6 +360,7 @@ function SheetButton({
 /** Light / Dark / System, remembered per browser (Mantine stores it in localStorage). */
 function AppearanceSwitch() {
   const { colorScheme, setColorScheme } = useMantineColorScheme();
+  const { t } = useTranslation('shell');
   return (
     <SegmentedControl
       size="xs"
@@ -361,9 +370,9 @@ function AppearanceSwitch() {
       value={colorScheme}
       onChange={(v) => setColorScheme(v as MantineColorScheme)}
       data={[
-        { value: 'light', label: 'Light' },
-        { value: 'dark', label: 'Dark' },
-        { value: 'auto', label: 'System' },
+        { value: 'light', label: t('light') },
+        { value: 'dark', label: t('dark') },
+        { value: 'auto', label: t('system') },
       ]}
     />
   );

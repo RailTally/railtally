@@ -1,0 +1,20 @@
+{
+  "save": "Save",
+  "cancel": "Cancel",
+  "close": "Close",
+  "delete": "Delete",
+  "edit": "Edit",
+  "add": "Add",
+  "remove": "Remove",
+  "back": "Back",
+  "loading": "Loading…",
+  "none": "—",
+  "yes": "Yes",
+  "no": "No",
+  "unreachable": "Could not reach RailTally.",
+  "notFound": {
+    "title": "Not found",
+    "page": "That page doesn't exist.",
+    "goHome": "Go to your collection"
+  }
+}
