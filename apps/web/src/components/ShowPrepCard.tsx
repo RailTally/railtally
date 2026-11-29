@@ -9,7 +9,9 @@ import { notifications } from '@mantine/notifications';
 import { IconArrowRight, IconCloudDownload, IconInfoCircle } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import i18n from '../i18n/index.ts';
 import { ApiError } from '../lib/api.ts';
 import {
   fetchShowSnapshot,
@@ -57,11 +59,11 @@ export function useOfflineRefresh(collectionId: string) {
   }, [collectionId, online, queryClient]);
 }
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const when = (ms: number) =>
   new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 export function ShowPrepCard({ collectionId }: { collectionId: string }) {
+  const { t } = useTranslation('show');
   const copy = useOfflineCopy(collectionId);
   const { online } = useNetwork();
   const outbox = useOutbox(collectionId);
@@ -73,30 +75,32 @@ export function ShowPrepCard({ collectionId }: { collectionId: string }) {
     <Paper withBorder p="md" radius="md">
       <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
         <div style={{ flex: '1 1 260px' }}>
-          <Title order={5}>Ready for a show?</Title>
+          <Title order={5}>{t('prep.title')}</Title>
           {copy.isLoading ? (
             <Loader size="xs" />
           ) : c ? (
             <Text size="sm">
-              This device has an offline copy: {plural(c.snapshot.items.length, 'item')}
-              {c.withPhotos ? `, ${plural(c.photoCount, 'photo')}` : ', no photos'} ({formatBytes(c.bytes)}). Updated{' '}
-              {when(c.preparedAt)}.
+              {t('prep.hasCopy', {
+                items: t('prep.items', { count: c.snapshot.items.length }),
+                photos: c.withPhotos ? t('prep.photos', { count: c.photoCount }) : t('prep.noPhotos'),
+                size: formatBytes(c.bytes),
+                when: when(c.preparedAt),
+              })}
             </Text>
           ) : (
             <Text size="sm" c="dimmed">
-              Copy your owned items, preorders and wishlist onto this device, so you can check them at a train show with
-              no signal.
+              {t('prep.intro')}
             </Text>
           )}
           {c && (
             <Text size="xs" c="dimmed">
-              It updates itself once a day while RailTally is open online.
+              {t('prep.autoUpdate')}
             </Text>
           )}
           {outbox.waiting > 0 && (
             <Text size="sm" fw={500} mt={4}>
-              {outbox.waiting} show purchase{outbox.waiting === 1 ? '' : 's'} waiting to sync
-              {online ? '' : ' (they send when you have signal)'}.
+              {t('prep.waiting', { count: outbox.waiting })}
+              {online ? '' : t('prep.whenSignal')}.
             </Text>
           )}
         </div>
@@ -109,10 +113,10 @@ export function ShowPrepCard({ collectionId }: { collectionId: string }) {
               onClick={async () => {
                 await removeOfflineCopy(collectionId);
                 queryClient.setQueryData(offlineKey(collectionId), null);
-                notifications.show({ message: 'Offline copy removed from this device.' });
+                notifications.show({ message: t('prep.removed') });
               }}
             >
-              Remove
+              {t('prep.remove')}
             </Button>
           )}
           {/* Download first, then show mode (the copy has to be on the phone before the show). */}
@@ -121,9 +125,9 @@ export function ShowPrepCard({ collectionId }: { collectionId: string }) {
             leftSection={<IconCloudDownload size={16} />}
             disabled={!online}
             onClick={() => setWizard(true)}
-            title={online ? undefined : 'Needs a connection'}
+            title={online ? undefined : t('prep.needsConnection')}
           >
-            {c ? 'Update now' : 'Prepare for show'}
+            {c ? t('prep.updateNow') : t('prep.prepare')}
           </Button>
           {(c || online) && (
             <Button
@@ -132,7 +136,7 @@ export function ShowPrepCard({ collectionId }: { collectionId: string }) {
               variant={c ? 'filled' : 'light'}
               rightSection={<IconArrowRight size={16} />}
             >
-              Open show mode
+              {t('prep.open')}
             </Button>
           )}
         </Group>
@@ -163,6 +167,7 @@ function PrepareWizard({
   onClose: () => void;
   onDone: (copy: OfflineCopy) => void;
 }) {
+  const { t } = useTranslation(['show', 'common']);
   const [snapshot, setSnapshot] = useState<ShowSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [withPhotos, setWithPhotos] = useState(previous?.withPhotos ?? true);
@@ -171,7 +176,7 @@ function PrepareWizard({
   useEffect(() => {
     fetchShowSnapshot(collectionId)
       .then(setSnapshot)
-      .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not reach RailTally.'));
+      .catch((err) => setError(err instanceof ApiError ? err.message : i18n.t('common:unreachable')));
   }, [collectionId]);
 
   const photoCount = snapshot ? new Set(snapshot.items.map((i) => i.photoId).filter(Boolean)).size : 0;
@@ -188,16 +193,16 @@ function PrepareWizard({
         snapshot,
         onProgress: (done, total) => setProgress({ done, total }),
       });
-      notifications.show({ color: 'rtgreen', message: 'Ready for the show: your offline copy is on this device.' });
+      notifications.show({ color: 'rtgreen', message: t('prep.ready') });
       onDone(copy);
     } catch {
       setProgress(null);
-      setError('Something went wrong saving the offline copy. Try again on a steady connection.');
+      setError(t('prep.saveFailed'));
     }
   };
 
   return (
-    <Modal opened onClose={progress ? () => {} : onClose} title="Prepare for show" withCloseButton={!progress}>
+    <Modal opened onClose={progress ? () => {} : onClose} title={t('prep.prepare')} withCloseButton={!progress}>
       <Stack>
         {error && (
           <Text c="red" size="sm">
@@ -207,41 +212,40 @@ function PrepareWizard({
         {!snapshot && !error && <Loader size="sm" />}
         {snapshot && (
           <>
-            <Text size="sm">
-              This copies {counts[0]} owned, {counts[1]} preordered and {counts[2]} wishlist items onto this device:
-              names, makers, catalog and road numbers, wishlist max prices and barcodes.
-            </Text>
+            <Text size="sm">{t('prep.copies', { owned: counts[0], preordered: counts[1], wishlist: counts[2] })}</Text>
             <Switch
               checked={withPhotos}
               onChange={(e) => setWithPhotos(e.currentTarget.checked)}
               disabled={!!progress}
-              label="Include photos"
+              label={t('prep.includePhotos')}
               description={
                 photoCount
-                  ? `A small picture of ${plural(photoCount, 'item')}, about ${formatBytes(photoCount * TYPICAL_THUMB_BYTES)}. Handy for recognising a car at a glance.`
-                  : 'None of these items has a photo yet.'
+                  ? t('prep.photosHint', {
+                      items: t('prep.items', { count: photoCount }),
+                      size: formatBytes(photoCount * TYPICAL_THUMB_BYTES),
+                    })
+                  : t('prep.noPhotosYet')
               }
             />
             <Alert color="gray" variant="light" icon={<IconInfoCircle size={18} />} py={6}>
-              <Text size="xs">
-                Best done on Wi-Fi before you leave. The copy stays on this device only and updates itself once a day
-                while RailTally is open online.
-              </Text>
+              <Text size="xs">{t('prep.wifi')}</Text>
             </Alert>
             {progress && (
               <div>
                 <Progress value={progress.total ? (progress.done / progress.total) * 100 : 100} animated />
                 <Text size="xs" c="dimmed" mt={4}>
-                  {progress.total ? `Photos: ${progress.done} of ${progress.total}` : 'Saving…'}
+                  {progress.total
+                    ? t('prep.photoProgress', { done: progress.done, total: progress.total })
+                    : t('prep.saving')}
                 </Text>
               </div>
             )}
             <Group justify="flex-end">
               <Button variant="default" onClick={onClose} disabled={!!progress}>
-                Cancel
+                {t('prep.cancel')}
               </Button>
               <Button onClick={start} loading={!!progress}>
-                {previous ? 'Update offline copy' : 'Download'}
+                {previous ? t('prep.updateCopy') : t('prep.download')}
               </Button>
             </Group>
           </>

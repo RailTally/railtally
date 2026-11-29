@@ -33,12 +33,13 @@ import {
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { BarcodeScanner } from '../components/BarcodeScanner.tsx';
 import { useOfflineCopy } from '../components/ShowPrepCard.tsx';
 import { BoughtItModal, outboxAsItems, PurchasesList, QuickAddModal, useOutbox } from '../components/ShowPurchases.tsx';
 import { fuzzyDateLabel } from '../lib/items.ts';
-import { CATEGORY_LABELS } from '../lib/labels.ts';
+import { CATEGORY_LABELS, STATUS_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
 import { fetchShowSnapshot, getOfflinePhoto, type ShowItem } from '../lib/offline.ts';
 import { ownedWarning, type ShowResult, scanShow, searchShow, wishlistItems } from '../lib/show-search.ts';
@@ -47,6 +48,7 @@ type Section = 'search' | 'wishlist' | 'bought';
 
 export function ShowModePage() {
   const { collectionId = '' } = useParams();
+  const { t } = useTranslation('show');
   const copy = useOfflineCopy(collectionId);
   const { online } = useNetwork();
   // No copy on this device: borrow a live one for this visit (online only).
@@ -100,20 +102,27 @@ export function ShowModePage() {
           <Group justify="space-between" wrap="nowrap">
             <div>
               <Title order={3} style={{ whiteSpace: 'nowrap' }}>
-                Show mode
+                {t('mode.title')}
               </Title>
               <Text size="xs" c="dimmed">
                 {copy.data
-                  ? `Offline copy from ${new Date(copy.data.preparedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`
+                  ? t('mode.offlineFrom', {
+                      when: new Date(copy.data.preparedAt).toLocaleString(undefined, {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: 'numeric',
+                        minute: '2-digit',
+                      }),
+                    })
                   : live.data
-                    ? 'Live copy (not saved on this device)'
+                    ? t('mode.live')
                     : ''}
-                {online ? '' : ' · offline'}
+                {online ? '' : t('mode.offline')}
               </Text>
             </div>
             <Group gap="xs" wrap="nowrap">
               <Button size="md" leftSection={<IconPlus size={18} />} onClick={() => setAdding(true)}>
-                Add purchase
+                {t('mode.addPurchase')}
               </Button>
               <Button
                 component={Link}
@@ -121,7 +130,7 @@ export function ShowModePage() {
                 variant="default"
                 size="md"
                 px="sm"
-                aria-label="Exit show mode"
+                aria-label={t('mode.exit')}
               >
                 <IconArrowLeft size={18} />
               </Button>
@@ -133,11 +142,13 @@ export function ShowModePage() {
             value={section}
             onChange={(v) => setSection(v as Section)}
             data={[
-              { value: 'search', label: 'Search' },
-              { value: 'wishlist', label: `Wishlist (${wishlist.length})` },
+              { value: 'search', label: t('mode.search') },
+              { value: 'wishlist', label: t('mode.wishlist', { count: wishlist.length }) },
               {
                 value: 'bought',
-                label: outbox.waiting ? `Bought (${outbox.waiting} to sync)` : `Bought (${outbox.entries.length})`,
+                label: outbox.waiting
+                  ? t('mode.boughtWaiting', { count: outbox.waiting })
+                  : t('mode.bought', { count: outbox.entries.length }),
               },
             ]}
           />
@@ -146,11 +157,16 @@ export function ShowModePage() {
               size="xl"
               type="search"
               autoFocus
-              placeholder="Name, maker, catalog # or road number"
+              placeholder={t('mode.searchPlaceholder')}
               leftSection={<IconSearch size={22} />}
               rightSectionWidth={56}
               rightSection={
-                <ActionIcon size="xl" variant="light" aria-label="Scan a barcode" onClick={() => setScanning(true)}>
+                <ActionIcon
+                  size="xl"
+                  variant="light"
+                  aria-label={t('mode.scanBarcode')}
+                  onClick={() => setScanning(true)}
+                >
                   <IconBarcode size={24} />
                 </ActionIcon>
               }
@@ -176,16 +192,14 @@ export function ShowModePage() {
             <Loader />
           ) : (
             <Alert color="brass" icon={<IconAlertTriangle size={18} />}>
-              There's no offline copy on this device yet. Go back to Home and use Prepare for show while you have a
-              connection.
+              {t('mode.noCopy')}
             </Alert>
           )
         ) : (
           <>
             {!copy.data && (
               <Alert color="brass" variant="light" icon={<IconAlertTriangle size={18} />}>
-                This copy isn't saved on the device. Use Prepare for show on Home before you leave, so this works with
-                no signal.
+                {t('mode.notSaved')}
               </Alert>
             )}
             {section === 'search' && scanned && (
@@ -211,7 +225,7 @@ export function ShowModePage() {
             )}
             {section === 'wishlist' &&
               (wishlist.length === 0 ? (
-                <Text c="dimmed">Your wishlist is empty.</Text>
+                <Text c="dimmed">{t('mode.wishlistEmpty')}</Text>
               ) : (
                 wishlist.map((i) => (
                   <ItemCard
@@ -240,7 +254,7 @@ export function ShowModePage() {
       />
       <BarcodeScanner
         opened={scanning}
-        title="Scan a box"
+        title={t('mode.scanBox')}
         onClose={() => setScanning(false)}
         onDetected={(code) => {
           setScanning(false);
@@ -268,23 +282,23 @@ function ScanResult({
   withPhotos: boolean;
   onAdd: () => void;
 }) {
+  const { t } = useTranslation('show');
   const warning = ownedWarning(results);
   return (
     <>
       <Text size="sm" c="dimmed">
-        Barcode {code}
+        {t('mode.barcode', { code })}
       </Text>
       {results.length === 0 ? (
         <Paper withBorder p="md" radius="md" bg="var(--mantine-color-rtgreen-light)">
           <Text size="lg" fw={600}>
-            Not in your collection or on your wishlist.
+            {t('mode.notInCollection')}
           </Text>
           <Text size="sm" mb="sm">
-            No item of yours has this barcode on its product. (Barcodes you haven't saved on your products aren't known
-            yet.)
+            {t('mode.noBarcodeMatch')}
           </Text>
           <Button leftSection={<IconPlus size={16} />} onClick={onAdd}>
-            Add purchase with this barcode
+            {t('mode.addWithBarcode')}
           </Button>
         </Paper>
       ) : (
@@ -294,23 +308,20 @@ function ScanResult({
               color={warning.holding === 'owned' ? 'red' : 'orange'}
               variant="light"
               icon={<IconAlertTriangle size={22} />}
-              title={warning.holding === 'owned' ? 'This box is in your collection' : 'You have this on preorder'}
+              title={warning.holding === 'owned' ? t('mode.boxOwned') : t('mode.boxPreordered')}
               styles={{ title: { fontSize: 'var(--mantine-font-size-lg)' } }}
             >
               {[
-                warning.owned && `${warning.owned} owned`,
-                warning.preordered && `${warning.preordered} preordered`,
-                warning.wishlist && `${warning.wishlist} on your wishlist`,
+                warning.owned && t('mode.countOwned', { count: warning.owned }),
+                warning.preordered && t('mode.countPreordered', { count: warning.preordered }),
+                warning.wishlist && t('mode.countWishlist', { count: warning.wishlist }),
               ]
                 .filter(Boolean)
                 .join(' · ')}
             </Alert>
           )}
           <Alert color="gray" variant="light" icon={<IconInfoCircle size={18} />} py={6}>
-            <Text size="sm">
-              This is what the box says. Jewel cases get swapped: check the item inside matches (road number, photo).
-              One barcode can cover several road numbers.
-            </Text>
+            <Text size="sm">{t('mode.swapped')}</Text>
           </Alert>
           {results.map((r) => (
             <ItemCard key={r.item.id} item={r.item} collectionId={collectionId} withPhotos={withPhotos} />
@@ -334,10 +345,11 @@ function SearchResults({
   withPhotos: boolean;
   total: number;
 }) {
+  const { t } = useTranslation('show');
   if (!query.trim()) {
     return (
       <Text c="dimmed" size="lg">
-        Type to search your {total} items. Tip: a catalog number plus a road number checks for an exact match.
+        {t('mode.typeToSearch', { count: total })}
       </Text>
     );
   }
@@ -345,9 +357,9 @@ function SearchResults({
     return (
       <Paper withBorder p="md" radius="md" bg="var(--mantine-color-rtgreen-light)">
         <Text size="lg" fw={600}>
-          Nothing matches "{query}".
+          {t('mode.nothing', { query })}
         </Text>
-        <Text size="sm">You don't have it, haven't preordered it, and it's not on your wishlist.</Text>
+        <Text size="sm">{t('mode.dontHave')}</Text>
       </Paper>
     );
   }
@@ -359,13 +371,13 @@ function SearchResults({
           color={warning.level === 'exact' ? (warning.holding === 'owned' ? 'red' : 'orange') : 'brass'}
           variant={warning.level === 'exact' ? 'filled' : 'light'}
           icon={<IconAlertTriangle size={22} />}
-          title={BANNER_TITLES[warning.level][warning.holding]}
+          title={t(BANNER_TITLES[warning.level][warning.holding])}
           styles={{ title: { fontSize: 'var(--mantine-font-size-lg)' } }}
         >
           {[
-            warning.owned && `${warning.owned} owned`,
-            warning.preordered && `${warning.preordered} preordered`,
-            warning.wishlist && `${warning.wishlist} on your wishlist`,
+            warning.owned && t('mode.countOwned', { count: warning.owned }),
+            warning.preordered && t('mode.countPreordered', { count: warning.preordered }),
+            warning.wishlist && t('mode.countWishlist', { count: warning.wishlist }),
           ]
             .filter(Boolean)
             .join(' · ')}
@@ -385,15 +397,11 @@ function SearchResults({
 }
 
 const BANNER_TITLES = {
-  exact: { owned: 'You already have this exact one', preordered: "You've already preordered this one" },
-  similar: { owned: 'Already in your collection', preordered: 'You have one of these on preorder' },
+  exact: { owned: 'mode.banner.exactOwned', preordered: 'mode.banner.exactPreordered' },
+  similar: { owned: 'mode.banner.similarOwned', preordered: 'mode.banner.similarPreordered' },
 } as const;
 
-const STATUS = {
-  owned: { label: 'Owned', color: 'red' },
-  preordered: { label: 'Preordered', color: 'brass' },
-  wishlist: { label: 'Wishlist', color: 'rtgreen' },
-} as const;
+const STATUS_COLOR = { owned: 'red', preordered: 'brass', wishlist: 'rtgreen' } as const;
 
 function ItemCard({
   item: i,
@@ -411,8 +419,9 @@ function ItemCard({
   bought?: 'waiting' | 'synced';
   onBought?: () => void;
 }) {
+  const { t } = useTranslation('show');
   const photo = useOfflinePhotoUrl(collectionId, withPhotos ? i.photoId : null);
-  const s = STATUS[i.status];
+  const s = { label: STATUS_LABELS[i.status], color: STATUS_COLOR[i.status] };
   const road = [i.road, i.reportingMark && i.reportingMark !== i.road ? i.reportingMark : null, i.roadNumber]
     .filter(Boolean)
     .join(' ');
@@ -451,11 +460,22 @@ function ItemCard({
               size="lg"
               style={{ flexShrink: 0 }}
             >
-              {i.boughtToday ? 'Bought today' : bought ? 'Bought' : i.isSet ? `${s.label} set` : s.label}
+              {i.boughtToday
+                ? t('mode.boughtToday')
+                : bought
+                  ? t('mode.boughtBadge')
+                  : i.isSet
+                    ? t('mode.setBadge', { status: s.label })
+                    : s.label}
             </Badge>
           </Group>
           <Text size="sm">
-            {[i.manufacturer, i.catalogNumber && `#${i.catalogNumber}`, i.scale, CATEGORY_LABELS[i.category]]
+            {[
+              i.manufacturer,
+              i.catalogNumber && t('mode.catalog', { number: i.catalogNumber }),
+              i.scale,
+              CATEGORY_LABELS[i.category],
+            ]
               .filter(Boolean)
               .join(' · ')}
           </Text>
@@ -467,33 +487,36 @@ function ItemCard({
           {i.status === 'wishlist' && (
             <Text size="sm">
               {i.wishlistMaxPriceMinor != null ? (
-                <>
-                  Pay up to <b>{formatMoney(i.wishlistMaxPriceMinor, i.wishlistCurrency ?? 'USD')}</b>
-                </>
+                <Trans
+                  t={t}
+                  i18nKey="mode.payUpTo"
+                  values={{ amount: formatMoney(i.wishlistMaxPriceMinor, i.wishlistCurrency ?? 'USD') }}
+                  components={{ b: <b /> }}
+                />
               ) : (
-                'No max price set'
+                t('mode.noMax')
               )}
-              {i.wishlistPriority ? ` · priority ${i.wishlistPriority}` : ''}
+              {i.wishlistPriority ? t('mode.priority', { level: i.wishlistPriority }) : ''}
             </Text>
           )}
           {i.status === 'preordered' && (
-            <Text size="sm">Expected {i.etaOn ? fuzzyDateLabel(i.etaOn, i.etaPrecision) : 'date unknown'}</Text>
+            <Text size="sm">
+              {t('mode.expected', { date: i.etaOn ? fuzzyDateLabel(i.etaOn, i.etaPrecision) : t('mode.dateUnknown') })}
+            </Text>
           )}
           {onBought && !bought && (
             <Button size="sm" variant="light" mt={4} onClick={onBought} style={{ alignSelf: 'flex-start' }}>
-              Bought it
+              {t('mode.boughtIt')}
             </Button>
           )}
           {bought && (
             <Text size="xs" c="dimmed">
-              {bought === 'synced'
-                ? "Synced: it's now a draft to check at home."
-                : 'Marked bought on this phone; it leaves your wishlist when it syncs.'}
+              {bought === 'synced' ? t('mode.synced') : t('mode.markedBought')}
             </Text>
           )}
           {i.partOfSetId && (
             <Text size="xs" c="dimmed">
-              Part of a set
+              {t('mode.partOfSet')}
             </Text>
           )}
         </Stack>

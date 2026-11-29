@@ -16,6 +16,7 @@ import orders from '../locales/en/orders.json';
 import reports from '../locales/en/reports.json';
 import settings from '../locales/en/settings.json';
 import shell from '../locales/en/shell.json';
+import show from '../locales/en/show.json';
 import track from '../locales/en/track.json';
 
 export const defaultNS = 'common';
@@ -23,6 +24,7 @@ export const defaultNS = 'common';
 export const resources = {
   en: {
     common,
+    show,
     import: importNs,
     jmri,
     insurance,

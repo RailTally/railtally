@@ -7,6 +7,7 @@
 // `photos` (thumbnail blobs keyed "collectionId:attachmentId") and `outbox` (purchases
 // added in show mode, waiting to be sent: roadmap 3.4).
 
+import i18n from '../i18n/index.ts';
 import { api, inCollection } from './api.ts';
 import type { Category } from './queries.ts';
 
@@ -197,9 +198,10 @@ export async function refreshIfStale(collectionId: string): Promise<OfflineCopy 
   return prepareForShow(collectionId, { withPhotos: copy.withPhotos });
 }
 
+/** "340 kB", "1.2 MB" in the reader's own number format. */
 export function formatBytes(n: number): string {
-  if (n < 1_000_000) return `${Math.max(1, Math.round(n / 1000))} KB`;
-  return `${(n / 1_000_000).toFixed(1)} MB`;
+  const [value, unit] = n < 1_000_000 ? [Math.max(1, Math.round(n / 1000)), 'kilobyte'] : [n / 1_000_000, 'megabyte'];
+  return new Intl.NumberFormat(undefined, { style: 'unit', unit, maximumFractionDigits: 1 }).format(value);
 }
 
 // --- Outbox (roadmap 3.4) ---------------------------------------------------------
@@ -330,7 +332,7 @@ export function syncOutbox(collectionId: string): Promise<{ sent: number; failed
               if (!res.ok) photoFailed = true;
             }
             if (photoFailed) {
-              entry.error = 'The photo could not be uploaded yet.';
+              entry.error = i18n.t('show:outbox.photoFailed');
               await putEntry(entry);
               failed++;
               continue;
