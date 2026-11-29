@@ -111,5 +111,23 @@
     "2": "Medium",
     "3": "Low"
   },
-  "quarter": "Q{{quarter}} {{year}}"
+  "quarter": "Q{{quarter}} {{year}}",
+  "modification": {
+    "weathering": "Weathering",
+    "repaint": "Repaint",
+    "reletter": "Reletter",
+    "renumber": "Renumber",
+    "custom_load": "Custom load",
+    "coupler_swap": "Coupler swap",
+    "wheel_swap": "Wheel swap",
+    "truck_swap": "Truck swap",
+    "dcc_install": "DCC install",
+    "sound_install": "Sound install",
+    "lighting": "Lighting",
+    "detailing": "Detailing",
+    "kitbash": "Kitbash",
+    "repair": "Repair",
+    "maintenance": "Maintenance",
+    "other": "Other"
+  }
 }

@@ -36,6 +36,7 @@ import {
 } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Attachments } from '../components/Attachments.tsx';
 import { BoxBarcode } from '../components/BoxBarcode.tsx';
@@ -48,6 +49,7 @@ import { SellModal } from '../components/SellModal.tsx';
 import { SetContents } from '../components/SetContents.tsx';
 import { TransferModal } from '../components/TransferModal.tsx';
 import { ValueCard } from '../components/ValueCard.tsx';
+import i18n, { labelMap } from '../i18n/index.ts';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { useCollections } from '../lib/auth.ts';
 import { todayLocal } from '../lib/dates.ts';
@@ -70,32 +72,18 @@ import { useOrder } from '../lib/orders.ts';
 import { type Status, useReferenceList, useSettings } from '../lib/queries.ts';
 import { showMeasure, useUnits } from '../lib/units.ts';
 
-const MOD_LABELS: Record<(typeof MODIFICATION_KINDS)[number], string> = {
-  weathering: 'Weathering',
-  repaint: 'Repaint',
-  reletter: 'Reletter',
-  renumber: 'Renumber',
-  custom_load: 'Custom load',
-  coupler_swap: 'Coupler swap',
-  wheel_swap: 'Wheel swap',
-  truck_swap: 'Truck swap',
-  dcc_install: 'DCC install',
-  sound_install: 'Sound install',
-  lighting: 'Lighting',
-  detailing: 'Detailing',
-  kitbash: 'Kitbash',
-  repair: 'Repair',
-  maintenance: 'Maintenance',
-  other: 'Other',
-};
+const MOD_LABELS: Record<(typeof MODIFICATION_KINDS)[number], string> = labelMap(
+  'labels:modification',
+  MODIFICATION_KINDS,
+);
 
-const FIELD_LABELS: Record<string, string> = {
-  current_road_name_id: 'Road name',
-  current_road_number: 'Road number',
-  current_paint_scheme_id: 'Paint scheme',
-  is_weathered: 'Weathered',
-  condition_grade: 'Condition',
-};
+const FIELD_LABELS = labelMap('items:detail.field', [
+  'current_road_name_id',
+  'current_road_number',
+  'current_paint_scheme_id',
+  'is_weathered',
+  'condition_grade',
+]) as Record<string, string>;
 
 function useNames(collectionId: string, kind: string) {
   const list = useReferenceList(collectionId, kind, { hidden: true });
@@ -107,6 +95,7 @@ const dateText = fuzzyDateLabel;
 
 export function ItemDetailPage() {
   const { collectionId = '', itemId = '' } = useParams();
+  const { t } = useTranslation(['items', 'common']);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const settings = useSettings(collectionId);
@@ -183,7 +172,7 @@ export function ItemDetailPage() {
   const i = item.data;
   const p = product.data;
   const scaleSetting = settings.data.settings['display.condition_scale'];
-  const title = i.name ?? p?.name ?? `Unnamed ${CATEGORY_LABELS[i.category].toLowerCase()}`;
+  const title = i.name ?? p?.name ?? t(`detail.unnamed.${i.category}`);
   const refresh = () => queryClient.invalidateQueries({ queryKey: [collectionId] });
   // A draft (from a show, Claude or an import) becomes part of the collection.
   const approveDraft = async (to: 'owned' | 'preordered' | 'wishlist') => {
@@ -194,7 +183,7 @@ export function ItemDetailPage() {
       });
       await refresh();
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not approve it.' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('detail.approveFailed') });
     }
   };
   const isSet = i.role === 'pack';
@@ -218,11 +207,11 @@ export function ItemDetailPage() {
             <Badge variant="light" color={STATUS_COLORS[i.status]}>
               {STATUS_LABELS[i.status]}
             </Badge>
-            {i.deletedAt && <Badge color="red">In the trash</Badge>}
+            {i.deletedAt && <Badge color="red">{t('detail.inTrash')}</Badge>}
           </Group>
           <Text c="dimmed" size="sm">
             {[
-              isSet ? 'Set' : CATEGORY_LABELS[i.category],
+              isSet ? t('detail.set') : CATEGORY_LABELS[i.category],
               maker(p?.manufacturerId),
               p?.catalogNumberRaw,
               scale(p?.scaleId),
@@ -232,9 +221,9 @@ export function ItemDetailPage() {
           </Text>
           {i.partOfItemId && (
             <Text size="sm">
-              Part of the set{' '}
+              {t('detail.partOfSet')}{' '}
               <Anchor component={Link} to={`/c/${collectionId}/items/${i.partOfItemId}`}>
-                {parentSet.data?.name ?? parentProduct.data?.name ?? 'this came in'}
+                {parentSet.data?.name ?? parentProduct.data?.name ?? t('detail.thisCameIn')}
               </Anchor>
             </Text>
           )}
@@ -244,21 +233,21 @@ export function ItemDetailPage() {
             {i.status === 'draft' && role !== 'viewer' && (
               <Button.Group>
                 <Button leftSection={<IconCheck size={16} />} onClick={() => approveDraft('owned')}>
-                  Approve as owned
+                  {t('detail.approveOwned')}
                 </Button>
                 <Menu position="bottom-end">
                   <Menu.Target>
                     <Button
                       px={8}
-                      aria-label="Approve as something else"
+                      aria-label={t('detail.approveOther')}
                       style={{ borderLeft: '1px solid rgba(255,255,255,0.35)' }}
                     >
                       <IconChevronDown size={16} />
                     </Button>
                   </Menu.Target>
                   <Menu.Dropdown>
-                    <Menu.Item onClick={() => approveDraft('preordered')}>Approve as preordered</Menu.Item>
-                    <Menu.Item onClick={() => approveDraft('wishlist')}>Approve to the wishlist</Menu.Item>
+                    <Menu.Item onClick={() => approveDraft('preordered')}>{t('detail.approvePreordered')}</Menu.Item>
+                    <Menu.Item onClick={() => approveDraft('wishlist')}>{t('detail.approveWishlist')}</Menu.Item>
                   </Menu.Dropdown>
                 </Menu>
               </Button.Group>
@@ -269,38 +258,38 @@ export function ItemDetailPage() {
                 leftSection={<IconPackageImport size={16} />}
                 onClick={() => setDialog('receive')}
               >
-                Mark arrived
+                {t('detail.markArrived')}
               </Button>
             )}
             <Button leftSection={<IconEdit size={16} />} component={Link} to="edit">
-              Edit
+              {t('detail.edit')}
             </Button>
             {i.status === 'owned' && role !== 'viewer' && (
               <Button variant="default" leftSection={<IconCash size={16} />} onClick={() => setDialog('sell')}>
-                Sell
+                {t('detail.sell')}
               </Button>
             )}
             <Menu position="bottom-end">
               <Menu.Target>
                 <Button variant="default" rightSection={<IconChevronDown size={14} />}>
-                  More
+                  {t('detail.more')}
                 </Button>
               </Menu.Target>
               <Menu.Dropdown>
                 <Menu.Item leftSection={<IconArrowsExchange size={14} />} onClick={() => setDialog('status')}>
-                  Change status
+                  {t('detail.changeStatus')}
                 </Menu.Item>
                 <Menu.Item leftSection={<IconPencilBolt size={14} />} onClick={() => setDialog('mod')}>
-                  Record a modification
+                  {t('detail.recordMod')}
                 </Menu.Item>
                 {!i.partOfItemId && (
                   <Menu.Item leftSection={<IconTransfer size={14} />} onClick={() => setDialog('transfer')}>
-                    Move or give away…
+                    {t('detail.moveGive')}
                   </Menu.Item>
                 )}
                 <Menu.Divider />
                 <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => setDialog('delete')}>
-                  Move to trash
+                  {t('detail.trash')}
                 </Menu.Item>
               </Menu.Dropdown>
             </Menu>
@@ -310,18 +299,18 @@ export function ItemDetailPage() {
 
       {isRolling && (
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
-          <Card title="As delivered">
+          <Card title={t('detail.asDelivered')}>
             <Fact
-              label="Road and number"
+              label={t('detail.roadNumber')}
               value={roadText(i.deliveredRoadNameId, i.deliveredRoadNumber, i.deliveredReportingMark)}
             />
           </Card>
-          <Card title="As it is now">
+          <Card title={t('detail.asNow')}>
             <Fact
-              label="Road and number"
+              label={t('detail.roadNumber')}
               value={roadText(i.currentRoadNameId, i.currentRoadNumber, i.currentReportingMark)}
             />
-            <Fact label="Weathered" value={i.isWeathered ? 'Yes' : 'No'} />
+            <Fact label={t('detail.weathered')} value={i.isWeathered ? t('common:yes') : t('common:no')} />
           </Card>
         </SimpleGrid>
       )}
@@ -346,22 +335,22 @@ export function ItemDetailPage() {
       )}
 
       <SimpleGrid cols={{ base: 1, sm: 2 }}>
-        <Card title="Your copy">
-          <Fact label="Condition" value={conditionLabel(i.conditionGrade, scaleSetting)} />
+        <Card title={t('detail.yourCopy')}>
+          <Fact label={t('detail.condition')} value={conditionLabel(i.conditionGrade, scaleSetting)} />
           <Fact
-            label="Box"
+            label={t('detail.box')}
             value={
               [packaging(i.packagingTypeId), conditionLabel(i.boxConditionGrade, scaleSetting)]
                 .filter(Boolean)
                 .join(', ') || null
             }
           />
-          <Fact label="Location" value={location(i.locationId)} />
+          <Fact label={t('detail.location')} value={location(i.locationId)} />
           {i.ownerMemberId && (
-            <Fact label="Owner" value={owners.data?.find((o) => o.id === i.ownerMemberId)?.name ?? null} />
+            <Fact label={t('detail.owner')} value={owners.data?.find((o) => o.id === i.ownerMemberId)?.name ?? null} />
           )}
           <Fact
-            label="Acquired"
+            label={t('detail.acquired')}
             value={[
               dateText(i.acquiredOn, i.acquiredPrecision),
               LABELS.acquisitionType[i.acquisitionType as keyof typeof LABELS.acquisitionType],
@@ -373,25 +362,28 @@ export function ItemDetailPage() {
             <Fact
               label={
                 eta.data?.timing === 'late'
-                  ? 'Expected (past due)'
+                  ? t('detail.expectedLate')
                   : eta.data?.timing === 'due'
-                    ? 'Expected (due now)'
-                    : 'Expected'
+                    ? t('detail.expectedDue')
+                    : t('detail.expected')
               }
               value={[
-                dateText(i.etaOn, i.etaPrecision) ?? 'Not known',
-                i.slipCount > 0 && `pushed back ${i.slipCount} ${i.slipCount === 1 ? 'time' : 'times'}`,
+                dateText(i.etaOn, i.etaPrecision) ?? t('detail.notKnown'),
+                i.slipCount > 0 && t('detail.pushedBack', { count: i.slipCount }),
               ]
                 .filter(Boolean)
                 .join(' · ')}
             />
           )}
           {i.status === 'wishlist' && i.wishlistPriority != null && (
-            <Fact label="Priority" value={PRIORITY_LABELS[i.wishlistPriority] ?? `Level ${i.wishlistPriority}`} />
+            <Fact
+              label={t('detail.priority')}
+              value={PRIORITY_LABELS[i.wishlistPriority] ?? t('detail.level', { level: i.wishlistPriority })}
+            />
           )}
           {i.status === 'wishlist' && (
             <Fact
-              label="Most I'll pay"
+              label={t('detail.maxPrice')}
               value={
                 i.wishlistMaxPriceMinor != null
                   ? formatMoney(i.wishlistMaxPriceMinor, i.wishlistCurrency ?? 'USD')
@@ -400,30 +392,34 @@ export function ItemDetailPage() {
             />
           )}
           <Fact label="Serial number" value={i.serialNumber} />
-          <Fact label="Tags" value={i.tagIds.map((t) => tag(t)).join(', ') || null} />
+          <Fact label={t('detail.tags')} value={i.tagIds.map((id) => tag(id)).join(', ') || null} />
           {i.forSale && (
             <Fact
-              label="For sale"
-              value={i.askingPriceMinor != null ? formatMoney(i.askingPriceMinor, i.askingCurrency ?? 'USD') : 'Yes'}
+              label={t('detail.forSale')}
+              value={
+                i.askingPriceMinor != null
+                  ? formatMoney(i.askingPriceMinor, i.askingCurrency ?? 'USD')
+                  : t('common:yes')
+              }
             />
           )}
         </Card>
-        <Card title="Cost">
+        <Card title={t('detail.cost')}>
           {cost.data ? (
             <>
               <Text fz="xl" fw={600}>
-                {cost.data.totalMinor == null ? 'Unknown' : formatMoney(cost.data.totalMinor, cost.data.currency)}
+                {cost.data.totalMinor == null
+                  ? t('detail.unknown')
+                  : formatMoney(cost.data.totalMinor, cost.data.currency)}
                 {cost.data.estimated && (
                   <Badge ml="xs" variant="light" color="brass" size="sm">
-                    Estimate
+                    {t('detail.estimate')}
                   </Badge>
                 )}
               </Text>
               {cost.data.totalMinor == null && (
                 <Text size="sm" c="dimmed">
-                  {cost.data.unknownBecause.includes('missing_rate')
-                    ? 'Bought in another currency: enter what it cost you on the order.'
-                    : 'No price yet. Add the price paid when editing, put it on an order, or mark it as a gift.'}
+                  {cost.data.unknownBecause.includes('missing_rate') ? t('detail.otherCurrency') : t('detail.noPrice')}
                 </Text>
               )}
               {purchase.data && <PurchaseFacts purchase={purchase.data} />}
@@ -434,22 +430,16 @@ export function ItemDetailPage() {
                     // biome-ignore lint/suspicious/noArrayIndexKey: parts have no id and never reorder
                     key={n}
                     label={
-                      part.source === 'modification'
-                        ? 'Modification'
-                        : part.source === 'purchase'
-                          ? 'Purchase'
-                          : part.source === 'gift'
-                            ? 'Gift'
-                            : part.source === 'price_paid'
-                              ? 'Price paid'
-                              : 'Estimate'
+                      ['modification', 'purchase', 'gift', 'price_paid'].includes(part.source)
+                        ? t(`detail.part.${part.source as 'modification' | 'purchase' | 'gift' | 'price_paid'}`)
+                        : t('detail.part.estimate')
                     }
                     value={formatMoney(part.amountMinor, part.currency)}
                   />
                 ))}
               {!purchase.data && purchase.isSuccess && role !== 'viewer' && !i.deletedAt && !i.partOfItemId && (
                 <Anchor component={Link} to={`../../orders/new?item=${i.id}`} relative="path" size="sm" mt={4}>
-                  {i.pricePaidMinor != null ? 'Add it to an order (shipping, tax, receipt)' : 'Put it on an order'}
+                  {i.pricePaidMinor != null ? t('detail.addToOrder') : t('detail.putOnOrder')}
                 </Anchor>
               )}
             </>
@@ -467,23 +457,23 @@ export function ItemDetailPage() {
           canEdit={role !== 'viewer' && !i.deletedAt}
         />
         {sale.data && (
-          <Card title="Sold">
+          <Card title={t('detail.sold')}>
             <Fact
-              label="Sold"
+              label={t('detail.sold')}
               value={
                 <Anchor component={Link} to={`../../orders/${sale.data.orderId}`} relative="path" size="sm">
                   {[sale.data.buyerName, dateText(sale.data.orderedOn, 'day')].filter(Boolean).join(' · ')}
                 </Anchor>
               }
             />
-            <Fact label="Price" value={formatMoney(sale.data.priceMinor, sale.data.currency)} />
-            <Fact label="Cash in hand" value={formatMoney(sale.data.proceedsMinor, sale.data.currency)} />
+            <Fact label={t('detail.price')} value={formatMoney(sale.data.priceMinor, sale.data.currency)} />
+            <Fact label={t('detail.cashInHand')} value={formatMoney(sale.data.proceedsMinor, sale.data.currency)} />
             <Fact
-              label="Gain or loss"
+              label={t('detail.gainLoss')}
               value={
                 sale.data.gainMinor == null ? (
                   <Text span c="dimmed" size="sm">
-                    Unknown (no cost recorded)
+                    {t('detail.noCost')}
                   </Text>
                 ) : (
                   <Text span size="sm" fw={600} c={sale.data.gainMinor < 0 ? 'red.7' : 'green.8'}>
@@ -518,14 +508,17 @@ export function ItemDetailPage() {
       />
 
       {[i.locomotive, i.equipment, i.structure, i.electronics].some(hasDetail) && (
-        <Card title="Details">
+        <Card title={t('detail.details')}>
           <SimpleGrid cols={{ base: 1, sm: 3 }} spacing={4}>
             {i.locomotive && (
               <>
-                <Fact label="DCC" value={LABELS.dccStatus[i.locomotive.dccStatus as keyof typeof LABELS.dccStatus]} />
-                <Fact label="Decoder" value={decoder(i.locomotive.decoderModelId as string | null)} />
                 <Fact
-                  label="Address"
+                  label={t('detail.dcc')}
+                  value={LABELS.dccStatus[i.locomotive.dccStatus as keyof typeof LABELS.dccStatus]}
+                />
+                <Fact label={t('detail.decoder')} value={decoder(i.locomotive.decoderModelId as string | null)} />
+                <Fact
+                  label={t('detail.address')}
                   value={
                     [i.locomotive.shortAddress, i.locomotive.longAddress].filter((x) => x != null).join(' / ') || null
                   }
@@ -535,45 +528,48 @@ export function ItemDetailPage() {
             {i.equipment && (
               <>
                 {i.category === 'rolling_stock' && (
-                  <Fact label="Car type" value={carType(i.equipment.carTypeId as string | null)} />
+                  <Fact label={t('detail.carType')} value={carType(i.equipment.carTypeId as string | null)} />
                 )}
                 <Fact
-                  label="Couplers"
+                  label={t('detail.couplers')}
                   value={
                     [
                       coupler(i.equipment.couplerTypeId as string | null),
-                      i.equipment.couplersConverted ? 'converted' : null,
+                      i.equipment.couplersConverted ? t('detail.converted') : null,
                     ]
                       .filter(Boolean)
                       .join(', ') || null
                   }
                 />
-                <Fact label="Wheels" value={wheel(i.equipment.wheelTypeId as string | null)} />
-                <Fact label="Weight" value={showMeasure(i.equipment.weightG as number | null, units.weight)} />
+                <Fact label={t('detail.wheels')} value={wheel(i.equipment.wheelTypeId as string | null)} />
                 <Fact
-                  label="Length"
+                  label={t('detail.weight')}
+                  value={showMeasure(i.equipment.weightG as number | null, units.weight)}
+                />
+                <Fact
+                  label={t('detail.length')}
                   value={showMeasure(i.equipment.lengthScaleFt as number | null, units.scaleLength)}
                 />
-                <Fact label="Built" value={i.equipment.builtLabel as string | null} />
+                <Fact label={t('detail.built')} value={i.equipment.builtLabel as string | null} />
               </>
             )}
             {i.structure && (
               <>
                 <Fact
-                  label="Build state"
+                  label={t('detail.buildState')}
                   value={LABELS.buildState[i.structure.buildState as keyof typeof LABELS.buildState]}
                 />
                 <Fact
-                  label="Construction"
+                  label={t('detail.construction')}
                   value={LABELS.construction[i.structure.construction as keyof typeof LABELS.construction]}
                 />
-                <Fact label="Lighted" value={i.structure.lighted ? 'Yes' : null} />
+                <Fact label={t('detail.lighted')} value={i.structure.lighted ? t('common:yes') : null} />
               </>
             )}
             {i.electronics && (
               <>
-                <Fact label="Firmware" value={i.electronics.firmwareVersion as string | null} />
-                <Fact label="Hardware" value={i.electronics.hardwareRevision as string | null} />
+                <Fact label={t('detail.firmware')} value={i.electronics.firmwareVersion as string | null} />
+                <Fact label={t('detail.hardware')} value={i.electronics.hardwareRevision as string | null} />
               </>
             )}
           </SimpleGrid>
@@ -581,8 +577,8 @@ export function ItemDetailPage() {
       )}
 
       {(i.notes || i.conditionNote) && (
-        <Card title="Notes">
-          {i.conditionNote && <Text size="sm">Condition: {i.conditionNote}</Text>}
+        <Card title={t('detail.notes')}>
+          {i.conditionNote && <Text size="sm">{t('detail.conditionNote', { note: i.conditionNote })}</Text>}
           {i.notes && (
             <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
               {i.notes}
@@ -591,7 +587,7 @@ export function ItemDetailPage() {
         </Card>
       )}
 
-      <Card title="History">
+      <Card title={t('detail.history')}>
         <History entries={history.data ?? []} mods={mods.data ?? []} roadName={road} />
       </Card>
 
@@ -643,17 +639,15 @@ export function ItemDetailPage() {
         />
       )}
       {dialog === 'delete' && (
-        <Modal opened onClose={() => setDialog(null)} title="Move to trash?">
+        <Modal opened onClose={() => setDialog(null)} title={t('detail.trashTitle')}>
           <Stack>
             <Text size="sm">
-              {i.role === 'pack'
-                ? 'The set and the items in it go to the trash, and its loose track pieces come off the Track page. '
-                : ''}
-              You can restore it from the trash later.
+              {i.role === 'pack' ? t('detail.trashSet') : ''}
+              {t('detail.trashRestore')}
             </Text>
             <Group justify="flex-end">
               <Button variant="default" onClick={() => setDialog(null)}>
-                Cancel
+                {t('common:cancel')}
               </Button>
               <Button
                 color="red"
@@ -661,14 +655,17 @@ export function ItemDetailPage() {
                   try {
                     await api(inCollection(collectionId, `/items/${i.id}`), { method: 'DELETE' });
                     await refresh();
-                    notifications.show({ message: 'Moved to trash' });
+                    notifications.show({ message: t('detail.movedToTrash') });
                     navigate('..', { relative: 'path' });
                   } catch (err) {
-                    notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
+                    notifications.show({
+                      color: 'red',
+                      message: err instanceof ApiError ? err.message : t('detail.failed'),
+                    });
                   }
                 }}
               >
-                Move to trash
+                {t('detail.trash')}
               </Button>
             </Group>
           </Stack>
@@ -703,7 +700,7 @@ function History({
   const show = (field: string, v: unknown) => {
     if (v == null) return '—';
     if (field.endsWith('road_name_id')) return roadName(v as string) ?? '—';
-    if (typeof v === 'boolean') return v ? 'yes' : 'no';
+    if (typeof v === 'boolean') return v ? i18n.t('items:detail.yes') : i18n.t('items:detail.no');
     return String(v);
   };
   const entries = [
@@ -717,12 +714,20 @@ function History({
     ...mods.map((m) => ({
       at: m.createdAt,
       key: m.id,
-      title: `${MOD_LABELS[m.kind as keyof typeof MOD_LABELS] ?? m.kind}${m.performedOn ? ` (${m.performedOn.slice(0, m.performedPrecision === 'year' ? 4 : m.performedPrecision === 'day' ? 10 : 7)})` : ''}`,
+      title: m.performedOn
+        ? i18n.t('items:detail.modTitle', {
+            kind: MOD_LABELS[m.kind as keyof typeof MOD_LABELS] ?? m.kind,
+            when: m.performedOn.slice(0, m.performedPrecision === 'year' ? 4 : m.performedPrecision === 'day' ? 10 : 7),
+          })
+        : (MOD_LABELS[m.kind as keyof typeof MOD_LABELS] ?? m.kind),
       body: [
         m.description,
-        ...m.changes.map(
-          (c) =>
-            `${FIELD_LABELS[c.field] ?? c.field.replace(/_/g, ' ')}: ${show(c.field, c.before)} → ${show(c.field, c.after)}`,
+        ...m.changes.map((c) =>
+          i18n.t('items:detail.fieldChange', {
+            field: FIELD_LABELS[c.field] ?? c.field.replace(/_/g, ' '),
+            before: show(c.field, c.before),
+            after: show(c.field, c.after),
+          }),
         ),
         m.costMinor != null ? formatMoney(m.costMinor, m.costCurrency ?? 'USD') : null,
       ]
@@ -734,7 +739,7 @@ function History({
   if (entries.length === 0)
     return (
       <Text size="sm" c="dimmed">
-        Nothing yet.
+        {i18n.t('items:detail.nothing')}
       </Text>
     );
   return (
@@ -755,7 +760,7 @@ function History({
           )}
           <Text size="xs" c="dimmed">
             {new Date(e.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
-            {e.who ? ` · ${e.who}` : ''}
+            {e.who ? i18n.t('items:detail.by', { who: e.who }) : ''}
           </Text>
         </Timeline.Item>
       ))}
@@ -774,6 +779,7 @@ function StatusDialog({
   onClose: () => void;
   onDone: () => Promise<unknown>;
 }) {
+  const { t } = useTranslation(['items', 'common']);
   const choices = NEXT_STATUSES[item.status];
   const [to, setTo] = useState<Status | null>(choices[0] ?? null);
   const [effectiveOn, setEffectiveOn] = useState(todayLocal());
@@ -781,37 +787,37 @@ function StatusDialog({
   const [cascade, setCascade] = useState(true);
   const [busy, setBusy] = useState(false);
   return (
-    <Modal opened onClose={onClose} title="Change status">
+    <Modal opened onClose={onClose} title={t('detail.status.title')}>
       <Stack>
         <Select
-          label="New status"
+          label={t('detail.status.new')}
           data={choices.map((s) => ({ value: s, label: STATUS_LABELS[s] }))}
           value={to}
           onChange={(v) => setTo(v as Status)}
           allowDeselect={false}
         />
         <TextInput
-          label="When"
+          label={t('detail.status.when')}
           type="date"
           value={effectiveOn}
           onChange={(e) => setEffectiveOn(e.currentTarget.value)}
         />
         <TextInput
-          label="Note"
-          placeholder="Arrived from the shop"
+          label={t('detail.status.note')}
+          placeholder={t('detail.status.notePlaceholder')}
           value={reason}
           onChange={(e) => setReason(e.currentTarget.value)}
         />
         {item.role === 'pack' && (
           <Checkbox
-            label="Also change the items in this pack"
+            label={t('detail.status.cascade')}
             checked={cascade}
             onChange={(e) => setCascade(e.currentTarget.checked)}
           />
         )}
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
-            Cancel
+            {t('common:cancel')}
           </Button>
           <Button
             loading={busy}
@@ -832,13 +838,16 @@ function StatusDialog({
                 await onDone();
                 onClose();
               } catch (err) {
-                notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
+                notifications.show({
+                  color: 'red',
+                  message: err instanceof ApiError ? err.message : t('detail.failed'),
+                });
               } finally {
                 setBusy(false);
               }
             }}
           >
-            Change status
+            {t('detail.status.button')}
           </Button>
         </Group>
       </Stack>
@@ -859,6 +868,7 @@ function ModificationDialog({
   onClose: () => void;
   onDone: () => Promise<unknown>;
 }) {
+  const { t } = useTranslation(['items', 'common']);
   const [kind, setKind] = useState<string | null>(null);
   const [kindError, setKindError] = useState<string | null>(null);
   const [performed, setPerformed] = useState<FuzzyDate | null>(null);
@@ -871,12 +881,12 @@ function ModificationDialog({
   const [busy, setBusy] = useState(false);
   const rolling = item.category === 'locomotive' || item.category === 'rolling_stock';
   return (
-    <Modal opened onClose={onClose} title="Record a modification" size="lg">
+    <Modal opened onClose={onClose} title={t('detail.mod.title')} size="lg">
       <Stack>
         <Select
-          label="What was done"
+          label={t('detail.mod.what')}
           data={MODIFICATION_KINDS.map((k) => ({ value: k, label: MOD_LABELS[k] }))}
-          placeholder="Pick one"
+          placeholder={t('detail.mod.pick')}
           value={kind}
           error={kindError}
           onChange={(v) => {
@@ -886,9 +896,9 @@ function ModificationDialog({
           }}
           allowDeselect={false}
         />
-        <FuzzyDateInput label="When" value={performed} onChange={setPerformed} />
+        <FuzzyDateInput label={t('detail.mod.when')} value={performed} onChange={setPerformed} />
         <Textarea
-          label="Description"
+          label={t('detail.mod.description')}
           autosize
           minRows={2}
           value={description}
@@ -899,18 +909,18 @@ function ModificationDialog({
             <ReferenceSelect
               collectionId={collectionId}
               kind="road_name"
-              label="Road name now"
+              label={t('detail.mod.roadNow')}
               value={roadNameId}
               onChange={setRoadNameId}
             />
             <TextInput
-              label="Road number now"
+              label={t('detail.mod.numberNow')}
               value={roadNumber}
               onChange={(e) => setRoadNumber(e.currentTarget.value)}
             />
             <TextInput
-              label="Reporting mark now"
-              description="Only if it isn't the road name's own (leased cars)"
+              label={t('detail.mod.markNow')}
+              description={t('detail.mod.markHint')}
               value={mark}
               maxLength={6}
               onChange={(e) => setMark(e.currentTarget.value.toUpperCase().replace(/[^A-Z&]/g, ''))}
@@ -918,18 +928,22 @@ function ModificationDialog({
           </SimpleGrid>
         )}
         {rolling && (
-          <Checkbox label="Weathered" checked={weathered} onChange={(e) => setWeathered(e.currentTarget.checked)} />
+          <Checkbox
+            label={t('detail.mod.weathered')}
+            checked={weathered}
+            onChange={(e) => setWeathered(e.currentTarget.checked)}
+          />
         )}
-        <MoneyInput label="Cost (parts or labour)" currency={currency} value={cost} onChange={setCost} maw={240} />
+        <MoneyInput label={t('detail.mod.cost')} currency={currency} value={cost} onChange={setCost} maw={240} />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
-            Cancel
+            {t('common:cancel')}
           </Button>
           <Button
             loading={busy}
             onClick={async () => {
               if (!kind) {
-                setKindError('Pick what was done');
+                setKindError(t('detail.mod.pickError'));
                 return;
               }
               const changes: Record<string, unknown> = {};
@@ -953,13 +967,16 @@ function ModificationDialog({
                 await onDone();
                 onClose();
               } catch (err) {
-                notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
+                notifications.show({
+                  color: 'red',
+                  message: err instanceof ApiError ? err.message : t('detail.failed'),
+                });
               } finally {
                 setBusy(false);
               }
             }}
           >
-            Save modification
+            {t('detail.mod.save')}
           </Button>
         </Group>
       </Stack>
@@ -968,6 +985,7 @@ function ModificationDialog({
 }
 
 function PurchaseFacts({ purchase: pu }: { purchase: ItemPurchase }) {
+  const { t } = useTranslation('items');
   const m = (minor: number) => formatMoney(minor, pu.currency);
   const when = new Date(`${pu.orderedOn}T00:00:00Z`).toLocaleDateString(undefined, {
     dateStyle: 'medium',
@@ -976,21 +994,23 @@ function PurchaseFacts({ purchase: pu }: { purchase: ItemPurchase }) {
   return (
     <>
       <Fact
-        label="Bought"
+        label={t('detail.bought')}
         value={
           <Anchor component={Link} to={`../../orders/${pu.orderId}`} relative="path" size="sm">
-            {[pu.retailerName, when, pu.orderNumber && `#${pu.orderNumber}`].filter(Boolean).join(' · ')}
+            {[pu.retailerName, when, pu.orderNumber && t('detail.orderNumber', { number: pu.orderNumber })]
+              .filter(Boolean)
+              .join(' · ')}
           </Anchor>
         }
       />
-      <Fact label="Price" value={m(pu.lineTotalMinor)} />
-      {pu.shippingMinor !== 0 && <Fact label="Shipping share" value={m(pu.shippingMinor)} />}
-      {pu.taxMinor !== 0 && <Fact label="Tax share" value={m(pu.taxMinor)} />}
-      {pu.feesMinor !== 0 && <Fact label="Fees share" value={m(pu.feesMinor)} />}
-      {pu.discountMinor !== 0 && <Fact label="Discount share" value={`−${m(pu.discountMinor)}`} />}
+      <Fact label={t('detail.price')} value={m(pu.lineTotalMinor)} />
+      {pu.shippingMinor !== 0 && <Fact label={t('detail.shippingShare')} value={m(pu.shippingMinor)} />}
+      {pu.taxMinor !== 0 && <Fact label={t('detail.taxShare')} value={m(pu.taxMinor)} />}
+      {pu.feesMinor !== 0 && <Fact label={t('detail.feesShare')} value={m(pu.feesMinor)} />}
+      {pu.discountMinor !== 0 && <Fact label={t('detail.discountShare')} value={`−${m(pu.discountMinor)}`} />}
       {pu.otherLines > 0 && (
         <Text size="xs" c="dimmed">
-          Shared with {pu.otherLines} other {pu.otherLines === 1 ? 'line' : 'lines'} on the order.
+          {t('detail.sharedWith', { count: pu.otherLines })}
         </Text>
       )}
     </>
@@ -1016,6 +1036,7 @@ function EtaSuggestionBar({
   current: string | null;
   canEdit: boolean;
 }) {
+  const { t } = useTranslation(['items', 'common']);
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const act = async (what: 'accept' | 'dismiss') => {
@@ -1024,28 +1045,29 @@ function EtaSuggestionBar({
       await api(inCollection(collectionId, `/items/eta-suggestions/${suggestion.id}/${what}`), { method: 'POST' });
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not do that.' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('common:failed') });
     } finally {
       setBusy(null);
     }
   };
   return (
-    <Alert color="grape" variant="light" title={`Claude suggests a new expected date: ${suggestion.label}`}>
+    <Alert color="grape" variant="light" title={t('detail.eta.title', { label: suggestion.label })}>
       <Text size="sm">
-        Currently {current ?? 'not known'}.{suggestion.note ? ` ${suggestion.note}.` : ''}{' '}
+        {t('detail.eta.currently', { date: current ?? t('detail.eta.notKnown') })}
+        {suggestion.note ? ` ${suggestion.note}.` : ''}{' '}
         {suggestion.sourceUrl && (
           <Anchor href={suggestion.sourceUrl} target="_blank" rel="noreferrer" size="sm">
-            Where it was found
+            {t('detail.eta.where')}
           </Anchor>
         )}
       </Text>
       {canEdit && (
         <Group gap="xs" mt="xs">
           <Button size="xs" color="grape" loading={busy === 'accept'} onClick={() => act('accept')}>
-            Accept {suggestion.label}
+            {t('detail.eta.accept', { label: suggestion.label })}
           </Button>
           <Button size="xs" variant="subtle" color="gray" loading={busy === 'dismiss'} onClick={() => act('dismiss')}>
-            Dismiss
+            {t('detail.eta.dismiss')}
           </Button>
         </Group>
       )}
