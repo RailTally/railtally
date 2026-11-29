@@ -31,49 +31,45 @@ import {
 } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useParams, useSearchParams } from 'react-router';
 import { MergeModal, RETAILER_KINDS, RefEntryModal, ROAD_KINDS } from '../components/RefEntryModal.tsx';
+import { tKey } from '../i18n/index.ts';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { type RefRow, refMatches, useReferenceList } from '../lib/queries.ts';
 
-export const LIST_GROUPS: { label: string; kinds: { kind: string; label: string; one: string }[] }[] = [
-  {
-    label: 'Makers',
-    kinds: [
-      { kind: 'manufacturer', label: 'Manufacturers', one: 'Manufacturer' },
-      { kind: 'product_line', label: 'Product lines', one: 'Product line' },
-      { kind: 'scale', label: 'Scales', one: 'Scale' },
-    ],
+/** A list kind; its names read the current language (labels.json `listKind`, `listKindOne`). */
+const listKind = (kind: string) => ({
+  kind,
+  get label() {
+    return tKey(`labels:listKind.${kind}`);
   },
-  {
-    label: 'Railroads',
-    kinds: [
-      { kind: 'road_name', label: 'Road names', one: 'Road name' },
-      { kind: 'paint_scheme', label: 'Paint schemes', one: 'Paint scheme' },
-    ],
+  get one() {
+    return tKey(`labels:listKindOne.${kind}`);
   },
-  {
-    label: 'Equipment',
-    kinds: [
-      { kind: 'car_type', label: 'Car types', one: 'Car type' },
-      { kind: 'prototype_model', label: 'Prototype models', one: 'Prototype model' },
-      { kind: 'coupler_type', label: 'Couplers', one: 'Coupler' },
-      { kind: 'wheel_type', label: 'Wheels', one: 'Wheel type' },
-      { kind: 'axle_length', label: 'Axle lengths', one: 'Axle length' },
-      { kind: 'decoder_model', label: 'Decoders', one: 'Decoder' },
-      { kind: 'electronics_role', label: 'Electronics roles', one: 'Electronics role' },
-      { kind: 'track_system', label: 'Track systems', one: 'Track system' },
-    ],
+});
+const group = (key: string, kinds: string[]) => ({
+  key,
+  get label() {
+    return tKey(`lists:page.group.${key}`);
   },
-  {
-    label: 'Other',
-    kinds: [
-      { kind: 'tag', label: 'Tags', one: 'Tag' },
-      { kind: 'packaging_type', label: 'Packaging', one: 'Packaging type' },
-      { kind: 'retailer', label: 'Sellers and shops', one: 'Seller' },
-      { kind: 'expense_category', label: 'Expense categories', one: 'Expense category' },
-    ],
-  },
+  kinds: kinds.map(listKind),
+});
+
+export const LIST_GROUPS = [
+  group('makers', ['manufacturer', 'product_line', 'scale']),
+  group('railroads', ['road_name', 'paint_scheme']),
+  group('equipment', [
+    'car_type',
+    'prototype_model',
+    'coupler_type',
+    'wheel_type',
+    'axle_length',
+    'decoder_model',
+    'electronics_role',
+    'track_system',
+  ]),
+  group('other', ['tag', 'packaging_type', 'retailer', 'expense_category']),
 ];
 
 const ALL_KINDS = LIST_GROUPS.flatMap((g) => g.kinds);
@@ -87,6 +83,7 @@ const ROAD_GROUPS: Record<string, string[]> = {
 
 export function ListsPage() {
   const { collectionId = '' } = useParams();
+  const { t } = useTranslation(['lists', 'common']);
   const [params, setParams] = useSearchParams();
   const current = ALL_KINDS.find((k) => k.kind === params.get('kind')) ?? ALL_KINDS[0];
   const kind = current?.kind ?? 'manufacturer';
@@ -121,9 +118,9 @@ export function ListsPage() {
     try {
       await api(inCollection(collectionId, `/reference/${kind}/${r.id}`), { method: 'DELETE' });
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'reference', kind] });
-      notifications.show({ message: `"${r.name}" moved to the trash` });
+      notifications.show({ message: t('page.trashed', { name: r.name }) });
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('page.failed') });
     }
   };
 
@@ -136,12 +133,10 @@ export function ListsPage() {
       });
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'reference', kind] });
       notifications.show({
-        message: r.hidden
-          ? `"${r.name}" is offered in dropdowns again`
-          : `"${r.name}" is hidden from dropdowns. Turn on "Show hidden" to find it.`,
+        message: r.hidden ? t('page.unhidden', { name: r.name }) : t('page.hidden', { name: r.name }),
       });
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('page.failed') });
     }
   };
 
@@ -149,27 +144,27 @@ export function ListsPage() {
     const label = (list: { value: string; label: string }[], v: unknown) =>
       list.find((o) => o.value === v)?.label ?? '';
     if (kind === 'road_name') return [r.reportingMark, label(ROAD_KINDS, r.kind)].filter(Boolean).join(' · ');
-    if (kind === 'scale') return r.ratio ? `1:${r.ratio}, ${r.gaugeMm} mm` : '';
+    if (kind === 'scale') return r.ratio ? t('page.scaleDetail', { ratio: r.ratio, gauge: r.gaugeMm }) : '';
     if (kind === 'product_line') return makers.data?.find((m) => m.id === r.manufacturerId)?.name ?? '';
     if (kind === 'retailer') return label(RETAILER_KINDS, r.kind);
     if (kind === 'car_type') {
-      if (r.parentId) return `Sub-type of ${list.data?.find((p) => p.id === r.parentId)?.name ?? '…'}`;
+      if (r.parentId) return t('page.subTypeOf', { name: list.data?.find((p) => p.id === r.parentId)?.name ?? '…' });
       const n = (list.data ?? []).filter((c) => c.parentId === r.id).length;
-      return n ? `${n} sub-type${n === 1 ? '' : 's'}` : '';
+      return n ? t('page.subTypes', { count: n }) : '';
     }
     return '';
   };
 
   return (
     <Stack gap="sm">
-      <Title order={2}>Lists</Title>
+      <Title order={2}>{t('page.title')}</Title>
       <Text c="dimmed" size="sm">
-        The names your dropdowns offer. Fix spellings, hide what you don't use, and merge duplicates.
+        {t('page.intro')}
       </Text>
       <Group align="flex-start" wrap="nowrap" gap="md">
         <Paper withBorder p={4} w={220} visibleFrom="sm" style={{ flexShrink: 0 }}>
           {LIST_GROUPS.map((g) => (
-            <div key={g.label}>
+            <div key={g.key}>
               <Text size="xs" c="dimmed" fw={600} px="sm" pt="xs">
                 {g.label}
               </Text>
@@ -189,11 +184,11 @@ export function ListsPage() {
             value={kind}
             onChange={(v) => v && pick(v)}
             allowDeselect={false}
-            aria-label="List"
+            aria-label={t('page.list')}
           />
           <Group justify="space-between">
             <TextInput
-              placeholder={`Search ${current?.label.toLowerCase()}`}
+              placeholder={t('page.search', { list: current?.label.toLowerCase() })}
               leftSection={<IconSearch size={16} />}
               value={q}
               onChange={(e) => setQ(e.currentTarget.value)}
@@ -201,13 +196,13 @@ export function ListsPage() {
             />
             {kind === 'road_name' && (
               <Select
-                aria-label="Kind"
-                placeholder="All kinds"
+                aria-label={t('page.kind')}
+                placeholder={t('page.allKinds')}
                 data={[
-                  { value: 'railroads', label: 'Railroads' },
-                  { value: 'leasing', label: 'Leasing companies' },
-                  { value: 'shippers', label: 'Shippers / private owners' },
-                  { value: 'fictional', label: 'Fictional and fantasy' },
+                  { value: 'railroads', label: t('page.roadGroup.railroads') },
+                  { value: 'leasing', label: t('page.roadGroup.leasing') },
+                  { value: 'shippers', label: t('page.roadGroup.shippers') },
+                  { value: 'fictional', label: t('page.roadGroup.fictional') },
                 ]}
                 value={roadGroup}
                 onChange={setRoadGroup}
@@ -223,15 +218,15 @@ export function ListsPage() {
                 href={`/api/collections/${collectionId}/export/reference/${kind}.csv`}
                 download
               >
-                Export CSV
+                {t('page.exportCsv')}
               </Button>
               <Switch
-                label="Show hidden"
+                label={t('page.showHidden')}
                 checked={showHidden}
                 onChange={(e) => setShowHidden(e.currentTarget.checked)}
               />
               <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')}>
-                Add
+                {t('page.add')}
               </Button>
             </Group>
           </Group>
@@ -239,9 +234,9 @@ export function ListsPage() {
             <Table miw={480}>
               <Table.Thead>
                 <Table.Tr>
-                  <Table.Th>Name</Table.Th>
-                  <Table.Th>Details</Table.Th>
-                  <Table.Th>Other names</Table.Th>
+                  <Table.Th>{t('page.name')}</Table.Th>
+                  <Table.Th>{t('page.details')}</Table.Th>
+                  <Table.Th>{t('page.otherNames')}</Table.Th>
                   <Table.Th w={40} />
                 </Table.Tr>
               </Table.Thead>
@@ -259,7 +254,7 @@ export function ListsPage() {
                       </Text>
                       {r.hidden && (
                         <Badge size="xs" variant="light" color="gray">
-                          Hidden
+                          {t('page.hiddenBadge')}
                         </Badge>
                       )}
                     </Table.Td>
@@ -276,7 +271,7 @@ export function ListsPage() {
                     <Table.Td>
                       <Menu position="bottom-end">
                         <Menu.Target>
-                          <ActionIcon variant="subtle" color="gray" aria-label={`Actions for ${r.name}`}>
+                          <ActionIcon variant="subtle" color="gray" aria-label={t('page.actionsFor', { name: r.name })}>
                             <IconDots size={16} />
                           </ActionIcon>
                         </Menu.Target>
@@ -289,23 +284,23 @@ export function ListsPage() {
                                 setEditing('new');
                               }}
                             >
-                              Add sub-type
+                              {t('page.addSubType')}
                             </Menu.Item>
                           )}
                           <Menu.Item leftSection={<IconPencil size={14} />} onClick={() => setEditing(r)}>
-                            Edit
+                            {t('page.edit')}
                           </Menu.Item>
                           <Menu.Item
                             leftSection={r.hidden ? <IconEye size={14} /> : <IconEyeOff size={14} />}
                             onClick={() => toggleHidden(r)}
                           >
-                            {r.hidden ? 'Unhide' : 'Hide'}
+                            {r.hidden ? t('page.unhide') : t('page.hide')}
                           </Menu.Item>
                           <Menu.Item leftSection={<IconGitMerge size={14} />} onClick={() => setMerging(r)}>
-                            Merge into…
+                            {t('page.mergeInto')}
                           </Menu.Item>
                           <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => trash(r)}>
-                            Move to trash
+                            {t('page.trash')}
                           </Menu.Item>
                         </Menu.Dropdown>
                       </Menu>
@@ -316,7 +311,7 @@ export function ListsPage() {
             </Table>
           </ScrollArea>
           <Text size="sm" c="dimmed">
-            {list.data ? `${rows.length} entr${rows.length === 1 ? 'y' : 'ies'}` : 'Loading…'}
+            {list.data ? t('page.count', { count: rows.length }) : t('common:loading')}
           </Text>
         </Stack>
       </Group>
@@ -324,7 +319,7 @@ export function ListsPage() {
         <RefEntryModal
           collectionId={collectionId}
           kind={kind}
-          kindLabel={current?.one ?? 'Entry'}
+          kindLabel={current?.one ?? t('page.entry')}
           entry={editing === 'new' ? null : editing}
           initial={editing === 'new' && newParent ? { parentId: newParent } : undefined}
           onClose={() => {

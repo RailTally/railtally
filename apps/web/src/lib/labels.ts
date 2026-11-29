@@ -32,7 +32,14 @@ export const ROAD_KIND_LABELS: Record<(typeof ROAD_NAME_KINDS)[number], string> 
   'labels:roadKind',
   ROAD_NAME_KINDS,
 );
-export const roadKindOptions = () => Object.entries(ROAD_KIND_LABELS).map(([value, label]) => ({ value, label }));
+/** Road name kinds as options; each label reads the current language when it's shown. */
+export const roadKindOptions = () =>
+  ROAD_NAME_KINDS.map((value) => ({
+    value,
+    get label() {
+      return ROAD_KIND_LABELS[value];
+    },
+  }));
 
 export const STATUS_LABELS: Record<Status, string> = labelMap('labels:status', ITEM_STATUSES);
 

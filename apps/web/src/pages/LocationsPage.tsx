@@ -6,12 +6,21 @@ import { notifications } from '@mantine/notifications';
 import { IconDots, IconGitMerge, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
-import { LOCATION_KINDS, MergeModal, RefEntryModal } from '../components/RefEntryModal.tsx';
+import { MergeModal, RefEntryModal } from '../components/RefEntryModal.tsx';
+import { labelMap } from '../i18n/index.ts';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { type RefRow, useReferenceList } from '../lib/queries.ts';
 
-const KIND_LABEL = Object.fromEntries(LOCATION_KINDS.map((k) => [k.value, k.label.split(' (')[0]]));
+const KIND_LABEL = labelMap('labels:locationKindShort', [
+  'room',
+  'storage',
+  'container',
+  'slot',
+  'layout',
+  'club',
+]) as Record<string, string>;
 
 /** Children by parent id ('' = top level). Orphans (parent hidden or gone) show at the top. */
 export function buildTree(rows: { id: string; parentId?: unknown }[]): Map<string, string[]> {
@@ -26,6 +35,7 @@ export function buildTree(rows: { id: string; parentId?: unknown }[]): Map<strin
 
 export function LocationsPage() {
   const { collectionId = '' } = useParams();
+  const { t } = useTranslation('lists');
   const queryClient = useQueryClient();
   const list = useReferenceList(collectionId, 'location', { hidden: true });
   const [editing, setEditing] = useState<{ entry: RefRow | null; parentId?: string } | null>(null);
@@ -36,15 +46,15 @@ export function LocationsPage() {
 
   const trash = async (r: RefRow) => {
     if ((tree.get(r.id) ?? []).length > 0) {
-      notifications.show({ color: 'red', message: 'Move or trash what is inside it first.' });
+      notifications.show({ color: 'red', message: t('locations.notEmpty') });
       return;
     }
     try {
       await api(inCollection(collectionId, `/reference/location/${r.id}`), { method: 'DELETE' });
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'reference', 'location'] });
-      notifications.show({ message: `"${r.name}" moved to the trash` });
+      notifications.show({ message: t('locations.trashed', { name: r.name }) });
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('locations.failed') });
     }
   };
 
@@ -76,23 +86,23 @@ export function LocationsPage() {
               leftSection={<IconPlus size={12} />}
               onClick={() => setEditing({ entry: null, parentId: id })}
             >
-              Inside
+              {t('locations.inside')}
             </Button>
             <Menu position="bottom-end">
               <Menu.Target>
-                <ActionIcon variant="subtle" color="gray" aria-label={`Actions for ${r.name}`}>
+                <ActionIcon variant="subtle" color="gray" aria-label={t('locations.actionsFor', { name: r.name })}>
                   <IconDots size={16} />
                 </ActionIcon>
               </Menu.Target>
               <Menu.Dropdown>
                 <Menu.Item leftSection={<IconPencil size={14} />} onClick={() => setEditing({ entry: r })}>
-                  Edit or move
+                  {t('locations.edit')}
                 </Menu.Item>
                 <Menu.Item leftSection={<IconGitMerge size={14} />} onClick={() => setMerging(r)}>
-                  Merge into…
+                  {t('locations.merge')}
                 </Menu.Item>
                 <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => trash(r)}>
-                  Move to trash
+                  {t('locations.trash')}
                 </Menu.Item>
               </Menu.Dropdown>
             </Menu>
@@ -111,17 +121,17 @@ export function LocationsPage() {
   return (
     <Stack gap="sm" maw={760}>
       <Group justify="space-between">
-        <Title order={2}>Locations</Title>
+        <Title order={2}>{t('locations.title')}</Title>
         <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing({ entry: null })}>
-          Add location
+          {t('locations.add')}
         </Button>
       </Group>
       <Text c="dimmed" size="sm">
-        Where things are kept: rooms, shelves, cabinets, boxes. Put locations inside each other to build the tree.
+        {t('locations.intro')}
       </Text>
       {list.data && rows.length === 0 && (
         <Text size="sm" c="dimmed" py="lg" ta="center">
-          No locations yet. Start with a room or your layout.
+          {t('locations.none')}
         </Text>
       )}
       {rows.length > 0 && (
@@ -135,7 +145,7 @@ export function LocationsPage() {
         <RefEntryModal
           collectionId={collectionId}
           kind="location"
-          kindLabel="Location"
+          kindLabel={t('locations.location')}
           entry={editing.entry}
           initial={editing.parentId ? { parentId: editing.parentId, kind: 'storage' } : { kind: 'room' }}
           onClose={() => setEditing(null)}

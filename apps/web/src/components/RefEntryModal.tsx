@@ -20,6 +20,8 @@ import {
 import { notifications } from '@mantine/notifications';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { tKey } from '../i18n/index.ts';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { categoryOptions, roadKindOptions } from '../lib/labels.ts';
 import { type RefRow, useReferenceList, useSettings } from '../lib/queries.ts';
@@ -34,53 +36,61 @@ type Field =
   | { key: string; label: string; type: 'manufacturer' }
   | { key: string; label: string; type: 'parent' };
 
+/** Options whose labels read the current language each time they're shown. */
+const liveOptions = (prefix: string, values: readonly string[]) =>
+  values.map((value) => ({
+    value,
+    get label() {
+      return tKey(`${prefix}.${value}`);
+    },
+  }));
 export const ROAD_KINDS = roadKindOptions();
-export const RETAILER_KINDS = [
-  { value: 'store', label: 'Hobby shop' },
-  { value: 'online', label: 'Online store' },
-  { value: 'show_vendor', label: 'Train show vendor' },
-  { value: 'private_party', label: 'Private seller' },
-  { value: 'manufacturer_direct', label: 'Manufacturer direct' },
-  { value: 'auction', label: 'Auction' },
-];
-export const LOCATION_KINDS = [
-  { value: 'room', label: 'Room' },
-  { value: 'storage', label: 'Storage (shelf, cabinet)' },
-  { value: 'container', label: 'Container (box, case)' },
-  { value: 'slot', label: 'Slot' },
-  { value: 'layout', label: 'Layout' },
-  { value: 'club', label: 'Club' },
-];
+export const RETAILER_KINDS = liveOptions('labels:retailerKind', [
+  'store',
+  'online',
+  'show_vendor',
+  'private_party',
+  'manufacturer_direct',
+  'auction',
+]);
+export const LOCATION_KINDS = liveOptions('labels:locationKind', [
+  'room',
+  'storage',
+  'container',
+  'slot',
+  'layout',
+  'club',
+]);
 
 export const KIND_FIELDS: Record<string, Field[]> = {
   scale: [
-    { key: 'ratio', label: 'Ratio (1:x)', type: 'number' },
-    { key: 'gaugeMm', label: 'Track gauge (mm)', type: 'number', decimals: true },
+    { key: 'ratio', label: 'ratio', type: 'number' },
+    { key: 'gaugeMm', label: 'gauge', type: 'number', decimals: true },
   ],
   manufacturer: [
-    { key: 'country', label: 'Country (2 letters)', type: 'text', placeholder: 'US', upper: true },
-    { key: 'website', label: 'Website', type: 'text', placeholder: 'https://…' },
-    { key: 'scaleIds', label: 'Scales they make', type: 'scales' },
-    { key: 'categories', label: 'Categories they make', type: 'categories' },
+    { key: 'country', label: 'country', type: 'text', placeholder: 'US', upper: true },
+    { key: 'website', label: 'website', type: 'text', placeholder: 'https://…' },
+    { key: 'scaleIds', label: 'scalesTheyMake', type: 'scales' },
+    { key: 'categories', label: 'categoriesTheyMake', type: 'categories' },
   ],
   product_line: [
-    { key: 'manufacturerId', label: 'Manufacturer', type: 'manufacturer' },
-    { key: 'scaleIds', label: 'Scales', type: 'scales' },
+    { key: 'manufacturerId', label: 'manufacturer', type: 'manufacturer' },
+    { key: 'scaleIds', label: 'scales', type: 'scales' },
   ],
   road_name: [
-    { key: 'kind', label: 'Kind', type: 'select', options: ROAD_KINDS, required: true },
-    { key: 'reportingMark', label: 'Reporting mark', type: 'text', placeholder: 'ATSF', upper: true },
+    { key: 'kind', label: 'kind', type: 'select', options: ROAD_KINDS, required: true },
+    { key: 'reportingMark', label: 'reportingMark', type: 'text', placeholder: 'ATSF', upper: true },
   ],
   retailer: [
-    { key: 'kind', label: 'Kind', type: 'select', options: RETAILER_KINDS, required: true },
-    { key: 'website', label: 'Website', type: 'text', placeholder: 'https://…' },
+    { key: 'kind', label: 'kind', type: 'select', options: RETAILER_KINDS, required: true },
+    { key: 'website', label: 'website', type: 'text', placeholder: 'https://…' },
   ],
   location: [
-    { key: 'kind', label: 'Kind', type: 'select', options: LOCATION_KINDS, required: true },
-    { key: 'parentId', label: 'Inside', type: 'parent' },
+    { key: 'kind', label: 'kind', type: 'select', options: LOCATION_KINDS, required: true },
+    { key: 'parentId', label: 'inside', type: 'parent' },
   ],
   // One level of sub-types (decided 2026-11-27): 50' boxcar under Boxcar.
-  car_type: [{ key: 'parentId', label: 'Sub-type of', type: 'parent' }],
+  car_type: [{ key: 'parentId', label: 'subTypeOf', type: 'parent' }],
 };
 
 const DEFAULTS: Record<string, Record<string, unknown>> = {
@@ -106,6 +116,9 @@ export function RefEntryModal({
   initial?: Record<string, unknown>;
   onClose: () => void;
 }) {
+  const { t } = useTranslation('lists');
+  const fieldLabel = (f: Field) => tKey(`lists:entry.field.${f.label}`);
+  const kindLower = tKey(`labels:listKindLower.${kind}`, { defaultValue: kindLabel.toLowerCase() });
   const queryClient = useQueryClient();
   const fields = KIND_FIELDS[kind] ?? [];
   const [values, setValues] = useState<Record<string, unknown>>(() =>
@@ -127,7 +140,7 @@ export function RefEntryModal({
 
   const save = async () => {
     if (!String(values.name ?? '').trim()) {
-      setErrors({ name: 'Enter a name' });
+      setErrors({ name: t('entry.needName') });
       return;
     }
     const editable = ['name', 'aliases', 'hidden', 'notes', ...fields.map((f) => f.key)];
@@ -169,11 +182,11 @@ export function RefEntryModal({
     <Modal
       opened
       onClose={onClose}
-      title={entry ? `Edit ${kindLabel.toLowerCase()}` : `Add ${kindLabel.toLowerCase()}`}
+      title={entry ? t('entry.editTitle', { kind: kindLower }) : t('entry.addTitle', { kind: kindLower })}
     >
       <Stack gap="sm">
         <TextInput
-          label="Name"
+          label={t('entry.name')}
           value={String(values.name ?? '')}
           onChange={(e) => set('name', e.currentTarget.value)}
           error={errors.name}
@@ -186,7 +199,7 @@ export function RefEntryModal({
               return (
                 <TextInput
                   key={f.key}
-                  label={f.label}
+                  label={fieldLabel(f)}
                   placeholder={f.placeholder}
                   value={typeof v === 'string' ? v : ''}
                   error={errors[f.key]}
@@ -197,7 +210,7 @@ export function RefEntryModal({
               return (
                 <NumberInput
                   key={f.key}
-                  label={f.label}
+                  label={fieldLabel(f)}
                   allowDecimal={Boolean(f.decimals)}
                   value={typeof v === 'number' ? v : ''}
                   error={errors[f.key]}
@@ -208,7 +221,7 @@ export function RefEntryModal({
               return (
                 <Select
                   key={f.key}
-                  label={f.label}
+                  label={fieldLabel(f)}
                   data={f.options}
                   value={typeof v === 'string' ? v : null}
                   allowDeselect={!f.required}
@@ -220,8 +233,8 @@ export function RefEntryModal({
               return (
                 <MultiSelect
                   key={f.key}
-                  label={f.label}
-                  description="Used by the My scales setting. Leave empty if unsure."
+                  label={fieldLabel(f)}
+                  description={t('entry.scalesHint')}
                   data={(scales.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
                   value={Array.isArray(v) ? (v as string[]) : []}
                   onChange={(s) => set(f.key, s)}
@@ -232,8 +245,8 @@ export function RefEntryModal({
               return (
                 <MultiSelect
                   key={f.key}
-                  label={f.label}
-                  description="The manufacturer dropdown on an item only offers makers tagged for its category. Leave empty to show it everywhere."
+                  label={fieldLabel(f)}
+                  description={t('entry.categoriesHint')}
                   data={categoryOptions()}
                   value={Array.isArray(v) ? (v as string[]) : []}
                   onChange={(s) => set(f.key, s)}
@@ -243,7 +256,7 @@ export function RefEntryModal({
               return (
                 <Select
                   key={f.key}
-                  label={f.label}
+                  label={fieldLabel(f)}
                   data={(makers.data ?? []).map((m) => ({ value: m.id, label: m.name }))}
                   value={typeof v === 'string' ? v : null}
                   onChange={(s) => set(f.key, s)}
@@ -256,8 +269,8 @@ export function RefEntryModal({
               return (
                 <Select
                   key={f.key}
-                  label={f.label}
-                  placeholder={kind === 'car_type' ? 'None (a main type)' : 'Top level'}
+                  label={fieldLabel(f)}
+                  placeholder={kind === 'car_type' ? t('entry.mainType') : t('entry.topLevel')}
                   clearable
                   searchable
                   data={(parents.data ?? [])
@@ -273,21 +286,21 @@ export function RefEntryModal({
           }
         })}
         <TagsInput
-          label="Other names"
-          description="Spellings that should find this entry (e.g. MTL for Micro-Trains). Press Enter after each."
+          label={t('entry.aliases')}
+          description={t('entry.aliasesHint')}
           value={Array.isArray(values.aliases) ? (values.aliases as string[]) : []}
           onChange={(a) => set('aliases', a)}
         />
         <Textarea
-          label="Notes"
+          label={t('entry.notes')}
           autosize
           minRows={1}
           value={String(values.notes ?? '')}
           onChange={(e) => set('notes', e.currentTarget.value)}
         />
         <Checkbox
-          label="Hide from dropdowns"
-          description="Keeps it on existing items but stops offering it for new ones."
+          label={t('entry.hide')}
+          description={t('entry.hideHint')}
           checked={Boolean(values.hidden)}
           onChange={(e) => set('hidden', e.currentTarget.checked)}
         />
@@ -300,15 +313,15 @@ export function RefEntryModal({
           )}
         {entry && usage.data && (
           <Text size="xs" c="dimmed">
-            Used {usage.data.total} time{usage.data.total === 1 ? '' : 's'}.
+            {t('entry.used', { count: usage.data.total })}
           </Text>
         )}
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
-            Cancel
+            {t('entry.cancel')}
           </Button>
           <Button onClick={save} loading={busy}>
-            {entry ? 'Save' : 'Add'}
+            {entry ? t('entry.save') : t('entry.add')}
           </Button>
         </Group>
       </Stack>
@@ -343,33 +356,27 @@ export function MergeModal({
   onMerged?: () => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation('lists');
   const queryClient = useQueryClient();
   const list = useReferenceList(collectionId, kind, { hidden: true });
   const [into, setInto] = useState<string | null>(initialInto);
   const [busy, setBusy] = useState(false);
   const target = list.data?.find((r) => r.id === into);
   return (
-    <Modal opened onClose={onClose} title={`Merge "${entry.name}"`}>
+    <Modal opened onClose={onClose} title={t('merge.title', { name: entry.name })}>
       <Stack gap="sm">
-        <Text size="sm">
-          Use this when two entries are the same thing. Everything that uses "{entry.name}" moves to the entry you pick,
-          and "{entry.name}" becomes one of its other names.
-        </Text>
+        <Text size="sm">{t('merge.body', { name: entry.name })}</Text>
         <Select
-          label="Merge into"
+          label={t('merge.into')}
           searchable
           data={(list.data ?? []).filter((r) => r.id !== entry.id).map((r) => ({ value: r.id, label: r.name }))}
           value={into}
           onChange={setInto}
         />
-        {target && (
-          <Alert color="brass">
-            "{entry.name}" will disappear and "{target.name}" takes its place everywhere. This can't be undone.
-          </Alert>
-        )}
+        {target && <Alert color="brass">{t('merge.warning', { name: entry.name, target: target.name })}</Alert>}
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
-            Cancel
+            {t('merge.cancel')}
           </Button>
           <Button
             color="brass"
@@ -383,17 +390,20 @@ export function MergeModal({
                   body: { intoId: into },
                 });
                 await queryClient.invalidateQueries({ queryKey: [collectionId] });
-                notifications.show({ message: 'Merged' });
+                notifications.show({ message: t('merge.merged') });
                 onClose();
                 onMerged?.();
               } catch (err) {
-                notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
+                notifications.show({
+                  color: 'red',
+                  message: err instanceof ApiError ? err.message : t('merge.failed'),
+                });
               } finally {
                 setBusy(false);
               }
             }}
           >
-            Merge
+            {t('merge.button')}
           </Button>
         </Group>
       </Stack>

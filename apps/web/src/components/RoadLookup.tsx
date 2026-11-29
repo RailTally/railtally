@@ -8,6 +8,8 @@ import { notifications } from '@mantine/notifications';
 import { IconWorldSearch } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import i18n from '../i18n/index.ts';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import type { RefRow } from '../lib/queries.ts';
 
@@ -24,7 +26,9 @@ interface Candidate {
 }
 
 const years = (c: Candidate) =>
-  c.fromYear || c.toYear ? `${c.fromYear ?? '?'}–${c.toYear ?? (c.fromYear ? 'today' : '?')}` : null;
+  c.fromYear || c.toYear
+    ? `${c.fromYear ?? '?'}–${c.toYear ?? (c.fromYear ? i18n.t('lists:lookup.today') : '?')}`
+    : null;
 
 export function RoadLookup({
   collectionId,
@@ -39,6 +43,7 @@ export function RoadLookup({
   /** Called with the existing entry's id when the result is already in your list. */
   onMerge: (intoId: string) => void;
 }) {
+  const { t } = useTranslation('lists');
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState(entry.name);
@@ -53,7 +58,7 @@ export function RoadLookup({
       );
       setResults(res.items);
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Lookup failed.' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('lookup.failed') });
     } finally {
       setBusy(null);
     }
@@ -68,17 +73,19 @@ export function RoadLookup({
       );
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
       const extra = [
-        res.linked.length ? `Linked as merged into ${res.linked.join(', ')}.` : '',
-        res.notInList.length ? `Merged into ${res.notInList.join(', ')} (not in your list).` : '',
+        res.linked.length ? t('lookup.linked', { names: res.linked.join(', ') }) : '',
+        res.notInList.length ? t('lookup.notInList', { names: res.notInList.join(', ') }) : '',
       ]
         .filter(Boolean)
         .join(' ');
       notifications.show({
-        message: `Updated to ${res.road.name}${res.road.reportingMark ? ` (${res.road.reportingMark})` : ''}. ${extra}`,
+        message: res.road.reportingMark
+          ? t('lookup.updatedMark', { name: res.road.name, mark: res.road.reportingMark, extra })
+          : t('lookup.updated', { name: res.road.name, extra }),
       });
       onApplied();
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not use it.' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('lookup.useFailed') });
     } finally {
       setBusy(null);
     }
@@ -87,7 +94,7 @@ export function RoadLookup({
   if (!open) {
     return (
       <Button variant="light" leftSection={<IconWorldSearch size={16} />} onClick={() => setOpen(true)}>
-        Look up online
+        {t('lookup.open')}
       </Button>
     );
   }
@@ -96,13 +103,13 @@ export function RoadLookup({
     <Paper withBorder p="sm" radius="md">
       <Stack gap="xs">
         <Text size="sm" fw={600}>
-          Look up on Wikidata
+          {t('lookup.title')}
         </Text>
         <Group gap="xs" align="flex-end" wrap="nowrap">
           <TextInput
             style={{ flex: 1 }}
-            aria-label="Railroad name or reporting mark"
-            placeholder="Name or reporting mark"
+            aria-label={t('lookup.queryLabel')}
+            placeholder={t('lookup.queryPlaceholder')}
             value={q}
             onChange={(e) => setQ(e.currentTarget.value)}
             onKeyDown={(e) => {
@@ -113,17 +120,17 @@ export function RoadLookup({
             }}
           />
           <Button onClick={search} loading={busy === 'search'} disabled={q.trim().length < 2}>
-            Search
+            {t('lookup.search')}
           </Button>
         </Group>
         <Text size="xs" c="dimmed">
-          Results from{' '}
-          <Anchor href="https://www.wikidata.org" target="_blank" rel="noreferrer" size="xs">
-            Wikidata
-          </Anchor>{' '}
-          (CC0). Only what you type here is sent to it.
+          <Trans
+            t={t}
+            i18nKey="lookup.source"
+            components={{ link: <Anchor href="https://www.wikidata.org" target="_blank" rel="noreferrer" size="xs" /> }}
+          />
         </Text>
-        {results?.length === 0 && <Text size="sm">Nothing found. Try the reporting mark or a shorter name.</Text>}
+        {results?.length === 0 && <Text size="sm">{t('lookup.nothing')}</Text>}
         {results?.map((c) => (
           <Paper key={c.qid} withBorder p="xs" radius="sm">
             <Group justify="space-between" wrap="nowrap" align="flex-start">
@@ -142,24 +149,24 @@ export function RoadLookup({
                   {[c.country, years(c), c.description].filter(Boolean).join(' · ')}
                 </Text>
                 <Anchor href={`https://www.wikidata.org/wiki/${c.qid}`} target="_blank" rel="noreferrer" size="xs">
-                  View on Wikidata ({c.qid})
+                  {t('lookup.view', { qid: c.qid })}
                 </Anchor>
                 {c.successors.length > 0 && (
-                  <Text size="xs">Merged into {c.successors.map((s) => s.name).join(', ')}</Text>
+                  <Text size="xs">{t('lookup.mergedInto', { names: c.successors.map((s) => s.name).join(', ') })}</Text>
                 )}
                 {c.inYourList && c.inYourList.id !== entry.id && (
                   <Text size="xs" c="brass.8">
-                    Already in your list as "{c.inYourList.name}".
+                    {t('lookup.already', { name: c.inYourList.name })}
                   </Text>
                 )}
               </Stack>
               {c.inYourList && c.inYourList.id !== entry.id ? (
                 <Button size="xs" variant="light" color="brass" onClick={() => onMerge(c.inYourList?.id ?? '')}>
-                  Merge into it
+                  {t('lookup.merge')}
                 </Button>
               ) : (
                 <Button size="xs" onClick={() => use(c)} loading={busy === c.qid} disabled={busy !== null}>
-                  Use this
+                  {t('lookup.use')}
                 </Button>
               )}
             </Group>
@@ -167,8 +174,7 @@ export function RoadLookup({
         ))}
         {results && results.length > 0 && (
           <Text size="xs" c="dimmed">
-            "Use this" renames to the official name and keeps "{entry.name}" as another name. Unsaved edits above are
-            not kept.
+            {t('lookup.useNote', { name: entry.name })}
           </Text>
         )}
       </Stack>

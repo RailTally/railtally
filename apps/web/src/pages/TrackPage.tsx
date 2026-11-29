@@ -23,9 +23,11 @@ import { notifications } from '@mantine/notifications';
 import { IconPlus } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { MoneyInput } from '../components/inputs.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
+import i18n, { labelMap } from '../i18n/index.ts';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { todayLocal } from '../lib/dates.ts';
 import { STATUS_LABELS } from '../lib/labels.ts';
@@ -64,37 +66,34 @@ interface LotView {
   movements: Movement[];
 }
 
-const BUCKET_LABELS: Record<Bucket, string> = {
-  sealed: 'Sealed packs',
-  used_pack: 'Opened packs',
-  loose: 'Loose',
-  on_layout: 'On the layout',
-};
-
-const REASON_LABELS: Record<string, string> = {
-  purchase: 'Bought',
-  open_pack: 'Opened',
-  install: 'Installed',
-  remove: 'Taken up',
-  sell: 'Sold',
-  flag: 'Marked',
-  unflag: 'Unmarked',
-  damage: 'Damaged',
-  count_correction: 'Count corrected',
-  import: 'Imported',
-};
+const BUCKETS = ['sealed', 'used_pack', 'loose', 'on_layout'] as const satisfies readonly Bucket[];
+const BUCKET_LABELS: Record<Bucket, string> = labelMap('track:bucket', BUCKETS);
+const BUCKET_LOWER: Record<Bucket, string> = labelMap('track:bucketLower', BUCKETS);
+const REASON_LABELS = labelMap('track:reason', [
+  'purchase',
+  'open_pack',
+  'install',
+  'remove',
+  'sell',
+  'flag',
+  'unflag',
+  'damage',
+  'count_correction',
+  'import',
+]) as Record<string, string>;
 
 /** "8 pcs" or "2 packs" or "2 packs + 1" */
 export function piecesText(pieces: number, perPack: number, asPacks: boolean): string {
   if (pieces === 0) return '—';
-  if (!asPacks || perPack <= 1) return `${pieces} pc${pieces === 1 ? '' : 's'}`;
+  if (!asPacks || perPack <= 1) return i18n.t('track:pieces', { count: pieces });
   const packs = Math.floor(pieces / perPack);
   const extra = pieces % perPack;
-  return `${packs} pack${packs === 1 ? '' : 's'}${extra ? ` + ${extra}` : ''}`;
+  return extra ? i18n.t('track:packsExtra', { count: packs, extra }) : i18n.t('track:packs', { count: packs });
 }
 
 export function TrackPage() {
   const { collectionId = '' } = useParams();
+  const { t } = useTranslation('track');
   const [open, setOpen] = useState<LotSummary | null>(null);
   const lots = useQuery({
     queryKey: [collectionId, 'track'],
@@ -104,24 +103,24 @@ export function TrackPage() {
   return (
     <Stack gap="sm">
       <Group justify="space-between">
-        <Title order={2}>Track</Title>
+        <Title order={2}>{t('title')}</Title>
         <Button
           leftSection={<IconPlus size={16} />}
           component={Link}
           to={`/c/${collectionId}/items/new?category=track`}
         >
-          Add track
+          {t('add')}
         </Button>
       </Group>
       <Text c="dimmed" size="sm">
-        Sectional track counted in pieces. Pick a row to record what happened.
+        {t('intro')}
       </Text>
       {lots.isPending && <Loader />}
       {lots.data && lots.data.length === 0 && (
         <Stack align="center" py="xl" gap={6}>
-          <Text fw={500}>No track yet</Text>
+          <Text fw={500}>{t('none')}</Text>
           <Text c="dimmed" size="sm">
-            Add a track piece (e.g. a 248 mm straight) and count it in pieces.
+            {t('noneHint')}
           </Text>
         </Stack>
       )}
@@ -130,11 +129,11 @@ export function TrackPage() {
           <Table miw={720}>
             <Table.Thead>
               <Table.Tr>
-                <Table.Th>Piece</Table.Th>
-                {(Object.keys(BUCKET_LABELS) as Bucket[]).map((b) => (
+                <Table.Th>{t('piece')}</Table.Th>
+                {BUCKETS.map((b) => (
                   <Table.Th key={b}>{BUCKET_LABELS[b]}</Table.Th>
                 ))}
-                <Table.Th>Total</Table.Th>
+                <Table.Th>{t('total')}</Table.Th>
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -142,15 +141,15 @@ export function TrackPage() {
                 <Table.Tr key={l.itemId} onClick={() => setOpen(l)} style={{ cursor: 'pointer' }}>
                   <Table.Td>
                     <Text size="sm" fw={500}>
-                      {l.name ?? 'Unnamed track'}
+                      {l.name ?? t('unnamed')}
                     </Text>
                     <Text size="xs" c="dimmed">
-                      {[l.catalogNumber, l.piecesPerPack > 1 ? `${l.piecesPerPack} per pack` : null]
+                      {[l.catalogNumber, l.piecesPerPack > 1 ? t('perPack', { count: l.piecesPerPack }) : null]
                         .filter(Boolean)
                         .join(' · ')}
                     </Text>
                   </Table.Td>
-                  {(Object.keys(BUCKET_LABELS) as Bucket[]).map((b) => (
+                  {BUCKETS.map((b) => (
                     <Table.Td key={b}>
                       {piecesText(l.buckets[b], l.piecesPerPack, b === 'sealed' || b === 'used_pack')}
                     </Table.Td>
@@ -159,7 +158,7 @@ export function TrackPage() {
                     {piecesText(l.totalPieces, 1, false)}
                     {l.forSalePieces > 0 && (
                       <Badge ml={6} size="xs" color="brass" variant="light">
-                        {l.forSalePieces} for sale
+                        {t('forSale', { count: l.forSalePieces })}
                       </Badge>
                     )}
                   </Table.Td>
@@ -174,7 +173,7 @@ export function TrackPage() {
         onClose={() => setOpen(null)}
         position="right"
         size="md"
-        title={open?.name ?? 'Track'}
+        title={open?.name ?? t('title')}
       >
         {open && <LotPanel collectionId={collectionId} lot={open} />}
       </Drawer>
@@ -186,6 +185,7 @@ export function TrackPage() {
 type Action = 'buy' | 'open' | 'install' | 'remove' | 'sell';
 
 function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary }) {
+  const { t } = useTranslation('track');
   const queryClient = useQueryClient();
   const view = useQuery({
     queryKey: [collectionId, 'track', lot.itemId],
@@ -211,17 +211,21 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
     null,
   );
   const describe = (m: Movement) =>
-    `${REASON_LABELS[m.reason] ?? m.reason} ${m.pieces} pc${m.pieces === 1 ? '' : 's'} on ${m.occurredOn}`;
+    t('describe', {
+      reason: REASON_LABELS[m.reason] ?? m.reason,
+      pieces: t('pieces', { count: m.pieces }),
+      date: m.occurredOn,
+    });
   const undo = async () => {
     setBusy(true);
     try {
       await api(inCollection(collectionId, `/items/${lot.itemId}/track/undo`), { method: 'POST' });
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'track'] });
-      notifications.show({ message: 'Undone' });
+      notifications.show({ message: t('undone') });
       setUndoOpen(false);
     } catch (err) {
       setUndoOpen(false);
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('failed') });
     } finally {
       setBusy(false);
     }
@@ -231,7 +235,7 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
   const submit = async () => {
     const n = Number(count);
     if (!Number.isInteger(n) || n < 1) {
-      notifications.show({ color: 'red', message: 'Enter a whole number of 1 or more.' });
+      notifications.show({ color: 'red', message: t('wholeNumber') });
       return;
     }
     const base = { occurredOn: day, ...(note.trim() ? { note: note.trim() } : {}) };
@@ -274,15 +278,15 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
       notifications.show({
         message: sale
           ? gain == null
-            ? 'Sale recorded (gain unknown: no cost for this track).'
-            : `Sale recorded: ${gain >= 0 ? 'gain' : 'loss'} of ${formatMoney(Math.abs(gain), currency)}.`
-          : 'Recorded',
+            ? t('saleNoGain')
+            : t(gain >= 0 ? 'saleGain' : 'saleLoss', { amount: formatMoney(Math.abs(gain), currency) })
+          : t('recorded'),
       });
       setNote('');
       setPrice(null);
       setFees(null);
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Failed' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('failed') });
     } finally {
       setBusy(false);
     }
@@ -292,7 +296,7 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
   return (
     <Stack>
       <SimpleGrid cols={2} spacing="xs">
-        {(Object.keys(BUCKET_LABELS) as Bucket[]).map((b) => {
+        {BUCKETS.map((b) => {
           const pieces = view.data.balance.filter((x) => x.bucket === b).reduce((a, x) => a + x.pieces, 0);
           return (
             <Paper key={b} withBorder p="xs">
@@ -308,7 +312,7 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
       <Paper withBorder p="sm">
         <Stack gap="xs">
           <Text fw={500} size="sm">
-            Record
+            {t('record')}
           </Text>
           <SegmentedControl
             size="xs"
@@ -316,44 +320,44 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
             value={action}
             onChange={(v) => setAction(v as Action)}
             data={[
-              { value: 'buy', label: 'Bought' },
-              { value: 'open', label: 'Opened' },
-              { value: 'install', label: 'Installed' },
-              { value: 'remove', label: 'Took up' },
-              { value: 'sell', label: 'Sold' },
+              { value: 'buy', label: t('action.buy') },
+              { value: 'open', label: t('action.open') },
+              { value: 'install', label: t('action.install') },
+              { value: 'remove', label: t('action.remove') },
+              { value: 'sell', label: t('action.sell') },
             ]}
           />
           <Group grow align="flex-end">
             <NumberInput
-              label={inPacks ? 'Packs' : 'Pieces'}
+              label={inPacks ? t('packsLabel') : t('piecesLabel')}
               min={1}
               value={count}
               onChange={setCount}
               allowDecimal={false}
             />
-            <TextInput label="Date" type="date" value={day} onChange={(e) => setDay(e.currentTarget.value)} />
+            <TextInput label={t('date')} type="date" value={day} onChange={(e) => setDay(e.currentTarget.value)} />
           </Group>
           {action === 'sell' && (
             <>
               <ReferenceSelect
                 collectionId={collectionId}
                 kind="retailer"
-                label="Sold to / through"
-                placeholder="Optional"
+                label={t('soldTo')}
+                placeholder={t('optional')}
                 value={buyer}
                 onChange={setBuyer}
               />
               <Group grow align="flex-end">
                 <MoneyInput
-                  label="Price for these pieces"
-                  placeholder="Optional"
+                  label={t('price')}
+                  placeholder={t('optional')}
                   currency={currency}
                   value={price === null ? null : { amountMinor: price, currency }}
                   onChange={(v) => setPrice(v?.amountMinor ?? null)}
                 />
                 <MoneyInput
-                  label="Fees"
-                  placeholder="Optional"
+                  label={t('fees')}
+                  placeholder={t('optional')}
                   currency={currency}
                   value={fees === null ? null : { amountMinor: fees, currency }}
                   onChange={(v) => setFees(v?.amountMinor ?? null)}
@@ -362,35 +366,32 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
             </>
           )}
           <TextInput
-            label="Note"
-            placeholder="Yard ladder"
+            label={t('note')}
+            placeholder={t('notePlaceholder')}
             value={note}
             onChange={(e) => setNote(e.currentTarget.value)}
             disabled={action === 'open'}
           />
           <Text size="xs" c="dimmed">
-            {action === 'buy' && `Adds ${Number(count) * ppp || 0} pieces as sealed packs.`}
-            {action === 'open' && 'Moves packs from sealed to loose (a mixed pack fills its contents’ lots).'}
-            {action === 'install' && 'Moves loose pieces onto the layout.'}
-            {action === 'remove' && 'Moves pieces from the layout back to loose.'}
-            {action === 'sell' &&
-              (price === null
-                ? 'Removes loose pieces from your count. Add a price to record the sale and its gain.'
-                : 'Records a sale and removes the pieces; the gain uses what this track cost you per piece.')}
+            {action === 'buy' && t('hint.buy', { count: Number(count) * ppp || 0 })}
+            {action === 'open' && t('hint.open')}
+            {action === 'install' && t('hint.install')}
+            {action === 'remove' && t('hint.remove')}
+            {action === 'sell' && (price === null ? t('hint.sellCount') : t('hint.sellSale'))}
           </Text>
           <Button onClick={submit} loading={busy}>
-            Record
+            {t('record')}
           </Button>
         </Stack>
       </Paper>
 
       <Group justify="space-between">
         <Text fw={500} size="sm">
-          History
+          {t('history')}
         </Text>
         {lastRecorded && (
           <Button size="compact-xs" variant="subtle" color="gray" onClick={() => setUndoOpen(true)}>
-            Undo last entry
+            {t('undoLast')}
           </Button>
         )}
       </Group>
@@ -398,33 +399,38 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
         // Inline, not a pop-up: this panel is already a drawer, and a modal on top of it misbehaves.
         <Paper withBorder p="sm" bg="var(--mantine-color-default-hover)">
           <Text size="sm">
-            Undo the entry you recorded most recently: {describe(lastRecorded)}
-            {lastRecorded.note ? ` (${lastRecorded.note})` : ''}? The counts go back to what they were before it.
+            {t('undoBody', {
+              what: lastRecorded.note
+                ? t('undoNote', { what: describe(lastRecorded), note: lastRecorded.note })
+                : describe(lastRecorded),
+            })}
           </Text>
           <Group justify="flex-end" gap="xs" mt="xs">
             <Button size="xs" variant="default" onClick={() => setUndoOpen(false)}>
-              Cancel
+              {t('cancel')}
             </Button>
             <Button size="xs" loading={busy} onClick={undo}>
-              Undo
+              {t('undo')}
             </Button>
           </Group>
         </Paper>
       )}
       {view.data.movements.length === 0 && (
         <Text size="sm" c="dimmed">
-          No movements yet.
+          {t('noMovements')}
         </Text>
       )}
       <Stack gap={4}>
         {[...view.data.movements].reverse().map((m) => (
           <Group key={m.id} justify="space-between" wrap="nowrap">
             <Text size="sm">
-              {REASON_LABELS[m.reason] ?? m.reason} {m.pieces} pc{m.pieces === 1 ? '' : 's'}
+              {REASON_LABELS[m.reason] ?? m.reason} {t('pieces', { count: m.pieces })}
               <Text span c="dimmed" size="xs">
                 {' '}
-                {m.fromBucket ? BUCKET_LABELS[m.fromBucket].toLowerCase() : 'in'} →{' '}
-                {m.toBucket ? BUCKET_LABELS[m.toBucket].toLowerCase() : 'out'}
+                {t('move', {
+                  from: m.fromBucket ? BUCKET_LOWER[m.fromBucket] : t('in'),
+                  to: m.toBucket ? BUCKET_LOWER[m.toBucket] : t('out'),
+                })}
                 {m.note ? ` · ${m.note}` : ''}
               </Text>
             </Text>
@@ -440,6 +446,7 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
 
 /** Track kept as single items (a turnout with its own serial, a bridge): not counted in pieces. */
 function SingleTrack({ collectionId }: { collectionId: string }) {
+  const { t } = useTranslation('track');
   const navigate = useNavigate();
   const items = useItemSummaries(collectionId, { statuses: ['owned', 'preordered', 'wishlist'], category: 'track' });
   const singles = (items.data ?? []).filter((i) => i.trackingMode === 'unit' && i.role === 'normal');
@@ -447,7 +454,7 @@ function SingleTrack({ collectionId }: { collectionId: string }) {
   return (
     <>
       <Title order={4} mt="md">
-        Tracked one by one
+        {t('oneByOne')}
       </Title>
       <Table highlightOnHover>
         <Table.Tbody>
@@ -459,7 +466,7 @@ function SingleTrack({ collectionId }: { collectionId: string }) {
             >
               <Table.Td>
                 <Text size="sm" fw={500}>
-                  {i.displayName ?? 'Unnamed track'}
+                  {i.displayName ?? t('unnamed')}
                 </Text>
               </Table.Td>
               <Table.Td>

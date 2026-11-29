@@ -23,6 +23,8 @@ import {
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import i18n from '../i18n/index.ts';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { roadKindOptions } from '../lib/labels.ts';
 import { type RefRow, refMatches, useReferenceList } from '../lib/queries.ts';
@@ -49,7 +51,7 @@ function useCreateEntry(collectionId: string, kind: string, scope: Record<string
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'reference', kind] });
       return row;
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not add it.' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : i18n.t('common:addFailed') });
       return null;
     }
   };
@@ -128,11 +130,12 @@ export function ReferenceSelect({
   const missing = Boolean(value && list.data && !rows.some((r) => r.id === value));
   const everything = useReferenceList(collectionId, kind, { manufacturerId, category, hidden: true, enabled: missing });
   if (value && !rows.some((r) => r.id === value)) {
-    const label = everything.data?.find((r) => r.id === value)?.name ?? '(current selection)';
+    const label = everything.data?.find((r) => r.id === value)?.name ?? i18n.t('common:currentSelection');
     data.unshift({ value, label });
   }
   const typed = search.trim();
-  if (canCreate && typedIsNew(list.data ?? [], typed)) data.push({ value: `${ADD}${typed}`, label: `Add "${typed}"` });
+  if (canCreate && typedIsNew(list.data ?? [], typed))
+    data.push({ value: `${ADD}${typed}`, label: i18n.t('common:addTyped', { text: typed }) });
 
   const finish = async (name: string, extra?: Record<string, unknown>) => {
     const row = await create(name, extra);
@@ -152,7 +155,7 @@ export function ReferenceSelect({
         value={value ?? null}
         searchValue={search}
         onSearchChange={setSearch}
-        nothingFoundMessage={list.isPending ? 'Loading…' : 'Nothing found'}
+        nothingFoundMessage={list.isPending ? i18n.t('common:loading') : i18n.t('common:nothingFound')}
         onChange={(v) => {
           if (v?.startsWith(ADD)) {
             const name = v.slice(ADD.length);
@@ -207,7 +210,8 @@ export function ReferenceMultiSelect({
   const rows = list.data ?? [];
   const data = rows.map((r) => ({ value: r.id, label: r.name }));
   const typed = search.trim();
-  if (typedIsNew(rows, typed)) data.push({ value: `${ADD}${typed}`, label: `Add "${typed}"` });
+  if (typedIsNew(rows, typed))
+    data.push({ value: `${ADD}${typed}`, label: i18n.t('common:addTyped', { text: typed }) });
   return (
     <MultiSelect
       searchable
@@ -216,7 +220,7 @@ export function ReferenceMultiSelect({
       value={value}
       searchValue={search}
       onSearchChange={setSearch}
-      nothingFoundMessage={list.isPending ? 'Loading…' : 'Nothing found'}
+      nothingFoundMessage={list.isPending ? i18n.t('common:loading') : i18n.t('common:nothingFound')}
       onChange={async (ids) => {
         const adding = ids.find((v) => v.startsWith(ADD));
         if (!adding) {
@@ -232,8 +236,6 @@ export function ReferenceMultiSelect({
   );
 }
 
-const ROAD_KINDS = roadKindOptions();
-
 function NewRoadName({
   name,
   onCancel,
@@ -243,22 +245,29 @@ function NewRoadName({
   onCancel: () => void;
   onSave: (extra: Record<string, unknown>) => Promise<void>;
 }) {
+  const { t } = useTranslation(['lists', 'common']);
   const [kind, setKind] = useState<string | null>('fictional');
   const [mark, setMark] = useState('');
   const [busy, setBusy] = useState(false);
   return (
-    <Modal opened onClose={onCancel} title={`Add road name "${name}"`}>
+    <Modal opened onClose={onCancel} title={t('select.addRoadTitle', { name })}>
       <Stack>
-        <Select label="Kind" data={ROAD_KINDS} value={kind} onChange={setKind} allowDeselect={false} />
+        <Select
+          label={t('select.kind')}
+          data={roadKindOptions()}
+          value={kind}
+          onChange={setKind}
+          allowDeselect={false}
+        />
         <TextInput
-          label="Reporting mark"
-          placeholder="ATSF"
+          label={t('select.mark')}
+          placeholder={t('select.markPlaceholder')}
           value={mark}
           onChange={(e) => setMark(e.currentTarget.value.toUpperCase())}
         />
         <Group justify="flex-end">
           <Button variant="default" onClick={onCancel}>
-            Cancel
+            {t('common:cancel')}
           </Button>
           <Button
             loading={busy}
@@ -268,7 +277,7 @@ function NewRoadName({
               setBusy(false);
             }}
           >
-            Add road name
+            {t('select.addRoad')}
           </Button>
         </Group>
       </Stack>
@@ -286,26 +295,27 @@ function NewScale({
   onCancel: () => void;
   onSave: (extra: Record<string, unknown>) => Promise<void>;
 }) {
+  const { t } = useTranslation(['lists', 'common']);
   const [ratio, setRatio] = useState<number | string>('');
   const [gauge, setGauge] = useState<number | string>('');
   const [busy, setBusy] = useState(false);
   const ok = Number(ratio) > 0 && Number.isInteger(Number(ratio)) && Number(gauge) > 0;
   return (
-    <Modal opened onClose={onCancel} title={`Add scale "${name}"`}>
+    <Modal opened onClose={onCancel} title={t('select.addScaleTitle', { name })}>
       <Stack>
         <NumberInput
-          label="Ratio (1 : …)"
-          placeholder="87"
-          description="HO is 87, N is 160, O is 48"
+          label={t('select.ratio')}
+          placeholder={t('select.ratioPlaceholder')}
+          description={t('select.ratioHint')}
           min={1}
           allowDecimal={false}
           value={ratio}
           onChange={setRatio}
         />
         <NumberInput
-          label="Track gauge (mm)"
-          placeholder="16.5"
-          description="HO is 16.5, N is 9, O is 32"
+          label={t('select.gauge')}
+          placeholder={t('select.gaugePlaceholder')}
+          description={t('select.gaugeHint')}
           min={0.1}
           decimalScale={2}
           value={gauge}
@@ -313,7 +323,7 @@ function NewScale({
         />
         <Group justify="flex-end">
           <Button variant="default" onClick={onCancel}>
-            Cancel
+            {t('common:cancel')}
           </Button>
           <Button
             loading={busy}
@@ -324,7 +334,7 @@ function NewScale({
               setBusy(false);
             }}
           >
-            Add scale
+            {t('select.addScale')}
           </Button>
         </Group>
       </Stack>

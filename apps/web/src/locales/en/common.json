@@ -35,5 +35,7 @@
     "hold": "Hold the barcode flat in the middle of the picture.",
     "type": "Or type the numbers",
     "use": "Use"
-  }
+  },
+  "nothingFound": "Nothing found",
+  "currentSelection": "(current selection)"
 }
