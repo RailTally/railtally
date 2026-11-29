@@ -5,6 +5,7 @@
 import { Alert, Badge, Paper, SimpleGrid, Stack, Table, Text } from '@mantine/core';
 import { IconInfoCircle } from '@tabler/icons-react';
 import { useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 
 export interface UpdatePlan {
   mode: 'update';
@@ -34,6 +35,7 @@ function Stat({ label, value }: { label: string; value: number }) {
 }
 
 export function ImportUpdatePreview({ plan }: { plan: UpdatePlan }) {
+  const { t } = useTranslation('import');
   const [showAll, setShowAll] = useState(false);
   const changed = plan.rows.filter((r) => r.changes.length > 0);
   const problems = plan.rows.filter((r) => r.problem);
@@ -42,43 +44,42 @@ export function ImportUpdatePreview({ plan }: { plan: UpdatePlan }) {
   return (
     <Stack gap="sm">
       <SimpleGrid cols={{ base: 2, sm: 4 }}>
-        <Stat label="Rows" value={plan.counts.rows} />
-        <Stat label="Matched items" value={plan.counts.matched} />
-        <Stat label="Items that change" value={plan.counts.changed} />
-        <Stat label="Rows with a problem" value={plan.counts.problems} />
+        <Stat label={t('update.rows')} value={plan.counts.rows} />
+        <Stat label={t('update.matched')} value={plan.counts.matched} />
+        <Stat label={t('update.changed')} value={plan.counts.changed} />
+        <Stat label={t('update.problems')} value={plan.counts.problems} />
       </SimpleGrid>
       <Alert color="gray" variant="light" icon={<IconInfoCircle size={18} />} py={6}>
         <Text size="sm">
-          Rows are matched by their RailTally ID, so identical cars each keep their own values. Blank cells change
-          nothing.
+          {t('update.matchNote')}
           {plan.readOnlyColumns.length > 0 &&
-            ` Not changed by an update: ${plan.readOnlyColumns.map((c) => c.label).join(', ')} (road names and numbers change through a modification; cost and catalog details on the item's page).`}
+            t('update.readOnly', { columns: plan.readOnlyColumns.map((c) => c.label).join(', ') })}
         </Text>
       </Alert>
       {problems.length > 0 && (
         <Paper withBorder p="sm" radius="md">
           <Text fw={500} size="sm" mb={4}>
-            Rows that won't be used ({problems.length})
+            {t('update.unused', { count: problems.length })}
           </Text>
           <Stack gap={2}>
             {problems.slice(0, 30).map((r) => (
               <Text key={r.row} size="sm">
-                Row {r.row}: {r.problem}
+                {t('update.rowProblem', { row: r.row, problem: r.problem })}
               </Text>
             ))}
           </Stack>
         </Paper>
       )}
       {changed.length === 0 ? (
-        <Text size="sm">Nothing would change: every matched item already has these values.</Text>
+        <Text size="sm">{t('update.nothing')}</Text>
       ) : (
         <Paper withBorder radius="md">
           <Table>
             <Table.Thead>
               <Table.Tr>
-                <Table.Th w={60}>Row</Table.Th>
-                <Table.Th>Item</Table.Th>
-                <Table.Th>Changes</Table.Th>
+                <Table.Th w={60}>{t('update.row')}</Table.Th>
+                <Table.Th>{t('update.item')}</Table.Th>
+                <Table.Th>{t('update.changes')}</Table.Th>
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -92,8 +93,12 @@ export function ImportUpdatePreview({ plan }: { plan: UpdatePlan }) {
                     <Stack gap={2}>
                       {r.changes.map((c) => (
                         <Text key={c.field} size="sm">
-                          {c.label}: <span style={{ color: 'var(--mantine-color-dimmed)' }}>{c.before ?? 'blank'}</span>{' '}
-                          → <b>{c.after}</b>
+                          <Trans
+                            t={t}
+                            i18nKey="update.change"
+                            values={{ label: c.label, before: c.before ?? t('update.blank'), after: c.after }}
+                            components={{ dim: <span style={{ color: 'var(--mantine-color-dimmed)' }} />, b: <b /> }}
+                          />
                         </Text>
                       ))}
                       {r.warnings.map((w) => (
@@ -109,9 +114,9 @@ export function ImportUpdatePreview({ plan }: { plan: UpdatePlan }) {
           </Table>
           {changed.length > shown.length && (
             <Text size="sm" p="sm">
-              …and {changed.length - shown.length} more.{' '}
+              {t('update.more', { count: changed.length - shown.length })}{' '}
               <Badge component="button" variant="light" onClick={() => setShowAll(true)} style={{ cursor: 'pointer' }}>
-                Show all
+                {t('update.showAll')}
               </Badge>
             </Text>
           )}
@@ -120,7 +125,7 @@ export function ImportUpdatePreview({ plan }: { plan: UpdatePlan }) {
       {warned.filter((r) => r.changes.length === 0).length > 0 && (
         <Paper withBorder p="sm" radius="md">
           <Text fw={500} size="sm" mb={4}>
-            Cells left alone
+            {t('update.leftAlone')}
           </Text>
           <Stack gap={2}>
             {warned
@@ -129,7 +134,7 @@ export function ImportUpdatePreview({ plan }: { plan: UpdatePlan }) {
               .flatMap((r) =>
                 r.warnings.map((w) => (
                   <Text key={`${r.row}-${w}`} size="sm">
-                    Row {r.row} ({r.label}): {w}
+                    {t('update.rowWarning', { row: r.row, label: r.label, warning: w })}
                   </Text>
                 )),
               )}

@@ -7,6 +7,8 @@ import { Alert, Badge, Button, FileButton, Group, Modal, Paper, Select, Stack, T
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import i18n, { labelMap } from '../i18n/index.ts';
 import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
 import { useReferenceList, useSettings } from '../lib/queries.ts';
 
@@ -46,13 +48,13 @@ interface Uploaded {
   count: number;
 }
 
-const REASON: Record<string, string> = {
-  several_items: 'Several of your locos have this road name and number.',
-  road_differs: 'A loco with this number has a different road name.',
-  road_unknown: "JMRI doesn't give a road name; a loco with this number exists.",
-  claimed_twice: 'Another roster entry matches the same loco.',
-  linked_elsewhere: 'This loco is linked to a different JMRI entry. Renamed in JMRI? Pick it to move the link.',
-};
+const REASON = labelMap('jmri:import.reason', [
+  'several_items',
+  'road_differs',
+  'road_unknown',
+  'claimed_twice',
+  'linked_elsewhere',
+]) as Record<string, string>;
 
 const choiceValue = (r: Row) =>
   r.action === 'update' && r.item ? `item:${r.item.id}` : r.action === 'create' ? 'new' : 'skip';
@@ -60,32 +62,38 @@ const choiceValue = (r: Row) =>
 function optionsFor(r: Row) {
   const opts: { value: string; label: string }[] = [];
   if (r.match.kind === 'linked' || r.match.kind === 'matched') {
-    opts.push({ value: `item:${r.match.itemId}`, label: `Update ${r.item?.label ?? 'this loco'}` });
+    opts.push({
+      value: `item:${r.match.itemId}`,
+      label: i18n.t('jmri:import.update', { name: r.item?.label ?? i18n.t('jmri:import.thisLoco') }),
+    });
   }
-  for (const c of r.candidates) opts.push({ value: `item:${c.id}`, label: `Update ${c.label}` });
-  opts.push({ value: 'new', label: 'Add as a new loco' });
-  opts.push({ value: 'skip', label: 'Skip' });
+  for (const c of r.candidates)
+    opts.push({ value: `item:${c.id}`, label: i18n.t('jmri:import.update', { name: c.label }) });
+  opts.push({ value: 'new', label: i18n.t('jmri:import.addNew') });
+  opts.push({ value: 'skip', label: i18n.t('jmri:import.skip') });
   return opts;
 }
 
 function StatusBadge({ row }: { row: Row }) {
+  const { t } = useTranslation('jmri');
   const k = row.match.kind;
-  if (k === 'linked') return <Badge variant="light">Linked</Badge>;
-  if (k === 'matched') return <Badge variant="light">Matched</Badge>;
+  if (k === 'linked') return <Badge variant="light">{t('import.linked')}</Badge>;
+  if (k === 'matched') return <Badge variant="light">{t('import.matched')}</Badge>;
   if (k === 'ambiguous')
     return (
       <Badge variant="light" color="orange">
-        Needs your choice
+        {t('import.needsChoice')}
       </Badge>
     );
   return (
     <Badge variant="light" color="gray">
-      New
+      {t('import.new')}
     </Badge>
   );
 }
 
 export function JmriRosterImport({ collectionId }: { collectionId: string }) {
+  const { t } = useTranslation(['jmri', 'common']);
   const queryClient = useQueryClient();
   const settings = useSettings(collectionId);
   const scales = useReferenceList(collectionId, 'scale');
@@ -96,7 +104,7 @@ export function JmriRosterImport({ collectionId }: { collectionId: string }) {
   const [scaleId, setScaleId] = useState<string | null>(null);
 
   const fail = (err: unknown) =>
-    notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not reach RailTally.' });
+    notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('common:unreachable') });
 
   const replan = async (fileId: string, next: Record<string, Choice>) => {
     const p = await api<Plan>(inCollection(collectionId, '/jmri/roster/plan'), {
@@ -153,7 +161,7 @@ export function JmriRosterImport({ collectionId }: { collectionId: string }) {
       const { update, create } = r.plan.counts;
       notifications.show({
         color: 'green',
-        message: `Roster imported: ${update} loco${update === 1 ? '' : 's'} updated, ${create} added. Undo it from Past imports if needed.`,
+        message: t('import.imported', { updated: t('import.locos', { count: update }), added: create }),
       });
       close();
     } catch (err) {
@@ -168,39 +176,37 @@ export function JmriRosterImport({ collectionId }: { collectionId: string }) {
     <Paper withBorder p="md" radius="md">
       <Group justify="space-between" wrap="nowrap">
         <div>
-          <Title order={5}>JMRI DecoderPro roster</Title>
+          <Title order={5}>{t('import.title')}</Title>
           <Text size="sm" c="dimmed">
-            Choose roster.xml from the roster folder of your JMRI profile. Locos you already have get their DCC address,
-            decoder and function labels from JMRI; the rest can be added. CVs aren't read.
+            {t('import.intro')}
           </Text>
         </div>
         <FileButton onChange={upload} accept=".xml,text/xml,application/xml">
           {(props) => (
             <Button variant="light" loading={busy && !file} style={{ flexShrink: 0 }} {...props}>
-              Choose file
+              {t('import.choose')}
             </Button>
           )}
         </FileButton>
       </Group>
 
-      <Modal opened={!!file && !!plan} onClose={close} size="xl" title="Import a JMRI roster">
+      <Modal opened={!!file && !!plan} onClose={close} size="xl" title={t('import.modalTitle')}>
         {file && plan && counts && (
           <Stack gap="sm">
             <Text size="sm" c="dimmed">
-              {file.filename} · {file.count} loco{file.count === 1 ? '' : 's'}
-              {file.jmriVersion ? ` · written by JMRI ${file.jmriVersion.split('+')[0]}` : ''}. Nothing changes until
-              you import, and the import can be undone.
+              {t('import.fileInfo', { file: file.filename, locos: t('import.locos', { count: file.count }) })}
+              {file.jmriVersion ? t('import.writtenBy', { version: file.jmriVersion.split('+')[0] }) : ''}
+              {t('import.nothingYet')}
             </Text>
             {counts.ambiguous > 0 && (
               <Alert color="orange" variant="light">
-                {counts.ambiguous} loco{counts.ambiguous === 1 ? ' needs' : 's need'} your choice. They're skipped
-                unless you pick one of your locos or add them as new.
+                {t('import.ambiguous', { count: counts.ambiguous })}
               </Alert>
             )}
             {plan.needsScale && (
               <Select
-                label="Scale for the new locos"
-                description="JMRI doesn't record the scale."
+                label={t('import.scale')}
+                description={t('import.scaleHint')}
                 data={(scales.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
                 value={scaleId}
                 onChange={setScaleId}
@@ -220,34 +226,39 @@ export function JmriRosterImport({ collectionId }: { collectionId: string }) {
                     </Group>
                     {r.match.kind === 'ambiguous' && (
                       <Text size="xs" c="orange">
-                        {REASON[r.match.reason] ?? 'More than one loco could be this one.'}
+                        {REASON[r.match.reason] ?? t('import.moreThanOne')}
                       </Text>
                     )}
                     {r.action === 'update' &&
                       (r.changes.length ? (
                         r.changes.map((c) => (
                           <Text key={c.label} size="xs" c="dimmed">
-                            {c.label}: {c.before ?? '—'} → {c.after}
+                            {t('import.change', { label: c.label, before: c.before ?? '—', after: c.after })}
                           </Text>
                         ))
                       ) : (
                         <Text size="xs" c="dimmed">
-                          Already up to date.
+                          {t('import.upToDate')}
                         </Text>
                       ))}
                     {r.action === 'create' && r.creates && (
                       <Text size="xs" c="dimmed">
-                        New owned loco:{' '}
-                        {[
-                          r.creates.manufacturer &&
-                            `${r.creates.manufacturer.name}${r.creates.manufacturer.isNew ? ' (new maker)' : ''}`,
-                          r.creates.product,
-                          r.creates.roadName &&
-                            `${r.creates.roadName.name}${r.creates.roadName.isNew ? ' (new road name)' : ''}`,
-                          r.creates.decoder,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
+                        {t('import.newLoco', {
+                          details: [
+                            r.creates.manufacturer &&
+                              (r.creates.manufacturer.isNew
+                                ? t('import.newMaker', { name: r.creates.manufacturer.name })
+                                : r.creates.manufacturer.name),
+                            r.creates.product,
+                            r.creates.roadName &&
+                              (r.creates.roadName.isNew
+                                ? t('import.newRoad', { name: r.creates.roadName.name })
+                                : r.creates.roadName.name),
+                            r.creates.decoder,
+                          ]
+                            .filter(Boolean)
+                            .join(' · '),
+                        })}
                       </Text>
                     )}
                     {r.warnings.map((w) => (
@@ -263,25 +274,25 @@ export function JmriRosterImport({ collectionId }: { collectionId: string }) {
                     value={choiceValue(r)}
                     onChange={(v) => choose(r.entryId, v)}
                     allowDeselect={false}
-                    aria-label={`What to do with ${r.label}`}
+                    aria-label={t('import.whatToDo', { name: r.label })}
                   />
                 </Group>
               </Paper>
             ))}
             <Group justify="space-between">
               <Text size="sm">
-                Update {counts.update} · Add {counts.create} · Skip {counts.skip}
+                {t('import.totals', { update: counts.update, create: counts.create, skip: counts.skip })}
               </Text>
               <Group gap="xs">
                 <Button variant="default" onClick={close}>
-                  Cancel
+                  {t('import.cancel')}
                 </Button>
                 <Button
                   onClick={apply}
                   loading={busy}
                   disabled={counts.update + counts.create === 0 || (plan.needsScale && !scaleId)}
                 >
-                  Import
+                  {t('import.import')}
                 </Button>
               </Group>
             </Group>

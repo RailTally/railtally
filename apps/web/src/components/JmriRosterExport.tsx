@@ -7,6 +7,7 @@
 import { Alert, Button, Checkbox, FileButton, Group, List, Modal, Paper, Stack, Text, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
 
 interface Plan {
@@ -20,6 +21,7 @@ interface Plan {
 }
 
 export function JmriRosterExport({ collectionId }: { collectionId: string }) {
+  const { t } = useTranslation(['jmri', 'common']);
   const [busy, setBusy] = useState(false);
   const [fileId, setFileId] = useState<string | null>(null);
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -28,7 +30,7 @@ export function JmriRosterExport({ collectionId }: { collectionId: string }) {
   const fail = (err: unknown) =>
     notifications.show({
       color: 'red',
-      message: err instanceof ApiError || err instanceof Error ? err.message : 'Could not reach RailTally.',
+      message: err instanceof ApiError || err instanceof Error ? err.message : t('common:unreachable'),
     });
 
   const upload = async (f: File | null) => {
@@ -69,7 +71,7 @@ export function JmriRosterExport({ collectionId }: { collectionId: string }) {
       });
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { message?: string };
-        throw new Error(data.message ?? 'Could not make the file.');
+        throw new Error(data.message ?? t('export.fileFailed'));
       }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -82,8 +84,7 @@ export function JmriRosterExport({ collectionId }: { collectionId: string }) {
       notifications.show({
         color: 'green',
         autoClose: 10000,
-        message:
-          'Zip saved. Close JMRI, back up its roster folder, then copy the files in (READ-ME-FIRST.txt has the steps).',
+        message: t('export.saved'),
       });
       close();
     } catch (err) {
@@ -105,29 +106,26 @@ export function JmriRosterExport({ collectionId }: { collectionId: string }) {
     <Paper withBorder p="md" radius="md">
       <Group justify="space-between" wrap="nowrap">
         <div>
-          <Title order={5}>Send changes to JMRI</Title>
+          <Title order={5}>{t('export.title')}</Title>
           <Text size="sm" c="dimmed">
-            Zip your JMRI roster folder and choose the zip. You get back updated copies (road names, numbers, makers and
-            a RailTally ID; new locos too) to copy into JMRI. CVs and DCC settings stay as they are.
+            {t('export.intro')}
           </Text>
         </div>
         <FileButton onChange={upload} accept=".zip,application/zip">
           {(props) => (
             <Button variant="light" loading={busy && !plan} style={{ flexShrink: 0 }} {...props}>
-              Choose zip
+              {t('export.choose')}
             </Button>
           )}
         </FileButton>
       </Group>
 
-      <Modal opened={!!plan} onClose={close} size="lg" title="Send changes to JMRI">
+      <Modal opened={!!plan} onClose={close} size="lg" title={t('export.title')}>
         {plan && (
           <Stack gap="sm">
             <Text size="sm" fw={500}>
-              {plan.updates.length
-                ? `${plan.updates.length} loco${plan.updates.length === 1 ? '' : 's'} in JMRI will change`
-                : 'No changes to locos already in JMRI'}
-              {plan.unchanged ? ` (${plan.unchanged} already match)` : ''}
+              {plan.updates.length ? t('export.willChange', { count: plan.updates.length }) : t('export.noChanges')}
+              {plan.unchanged ? t('export.alreadyMatch', { count: plan.unchanged }) : ''}
             </Text>
             {plan.updates.map((u) => (
               <div key={u.rosterId}>
@@ -137,7 +135,9 @@ export function JmriRosterExport({ collectionId }: { collectionId: string }) {
                 <List size="xs" c="dimmed" withPadding>
                   {u.changes.map((c) => (
                     <List.Item key={c.label}>
-                      {c.label}: {c.label === 'RailTally ID' ? 'added' : `${c.before ?? '—'} → ${c.after}`}
+                      {c.label === 'RailTally ID'
+                        ? t('export.added', { label: t('export.railtallyId') })
+                        : t('export.change', { label: c.label, before: c.before ?? '—', after: c.after })}
                     </List.Item>
                   ))}
                 </List>
@@ -146,32 +146,33 @@ export function JmriRosterExport({ collectionId }: { collectionId: string }) {
             {plan.newLocos.length > 0 && (
               <>
                 <Text size="sm" fw={500} mt="xs">
-                  Your locos JMRI doesn't have
+                  {t('export.missing')}
                 </Text>
                 <Text size="xs" c="dimmed">
-                  Ticked ones are added as new roster entries (no CVs yet: read them from the decoder in DecoderPro).
-                  Locos with DCC are ticked to start with.
+                  {t('export.missingHint')}
                 </Text>
                 {plan.newLocos.map((n) => (
                   <Checkbox
                     key={n.itemId}
                     checked={include.has(n.itemId)}
                     onChange={(e) => toggle(n.itemId, e.currentTarget.checked)}
-                    label={`${n.label} → ${n.rosterId}${n.wasLinked ? ' (exported before, not in JMRI yet)' : ''}`}
+                    label={
+                      t('export.newLoco', { name: n.label, id: n.rosterId }) +
+                      (n.wasLinked ? t('export.exportedBefore') : '')
+                    }
                   />
                 ))}
               </>
             )}
             <Alert variant="light" color="blue">
-              RailTally doesn't touch JMRI. You copy the files in yourself, with JMRI closed and its roster folder
-              backed up first.
+              {t('export.noTouch')}
             </Alert>
             <Group justify="flex-end">
               <Button variant="default" onClick={close}>
-                Cancel
+                {t('export.cancel')}
               </Button>
               <Button onClick={download} loading={busy} disabled={!plan.updates.length && include.size === 0}>
-                Download zip
+                {t('export.download')}
               </Button>
             </Group>
           </Stack>

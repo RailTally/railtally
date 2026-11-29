@@ -5,8 +5,11 @@ import app from '../locales/en/app.json';
 import auth from '../locales/en/auth.json';
 import common from '../locales/en/common.json';
 import dashboard from '../locales/en/dashboard.json';
+// `import` is a reserved word, so this namespace's variable has another name.
+import importNs from '../locales/en/import.json';
 import insurance from '../locales/en/insurance.json';
 import items from '../locales/en/items.json';
+import jmri from '../locales/en/jmri.json';
 import labels from '../locales/en/labels.json';
 import lists from '../locales/en/lists.json';
 import orders from '../locales/en/orders.json';
@@ -18,5 +21,21 @@ import track from '../locales/en/track.json';
 export const defaultNS = 'common';
 
 export const resources = {
-  en: { common, insurance, reports, lists, track, orders, items, dashboard, settings, app, auth, shell, labels },
+  en: {
+    common,
+    import: importNs,
+    jmri,
+    insurance,
+    reports,
+    lists,
+    track,
+    orders,
+    items,
+    dashboard,
+    settings,
+    app,
+    auth,
+    shell,
+    labels,
+  },
 } as const;

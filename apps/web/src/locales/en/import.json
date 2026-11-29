@@ -1,0 +1,22 @@
+{
+  "update": {
+    "rows": "Rows",
+    "matched": "Matched items",
+    "changed": "Items that change",
+    "problems": "Rows with a problem",
+    "matchNote": "Rows are matched by their RailTally ID, so identical cars each keep their own values. Blank cells change nothing.",
+    "readOnly": " Not changed by an update: {{columns}} (road names and numbers change through a modification; cost and catalog details on the item's page).",
+    "unused": "Rows that won't be used ({{count}})",
+    "rowProblem": "Row {{row}}: {{problem}}",
+    "nothing": "Nothing would change: every matched item already has these values.",
+    "row": "Row",
+    "item": "Item",
+    "changes": "Changes",
+    "change": "{{label}}: <dim>{{before}}</dim> → <b>{{after}}</b>",
+    "blank": "blank",
+    "more": "…and {{count}} more.",
+    "showAll": "Show all",
+    "leftAlone": "Cells left alone",
+    "rowWarning": "Row {{row}} ({{label}}): {{warning}}"
+  }
+}
