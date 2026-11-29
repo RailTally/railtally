@@ -5,10 +5,12 @@ import app from '../locales/en/app.json';
 import auth from '../locales/en/auth.json';
 import common from '../locales/en/common.json';
 import dashboard from '../locales/en/dashboard.json';
+import insurance from '../locales/en/insurance.json';
 import items from '../locales/en/items.json';
 import labels from '../locales/en/labels.json';
 import lists from '../locales/en/lists.json';
 import orders from '../locales/en/orders.json';
+import reports from '../locales/en/reports.json';
 import settings from '../locales/en/settings.json';
 import shell from '../locales/en/shell.json';
 import track from '../locales/en/track.json';
@@ -16,5 +18,5 @@ import track from '../locales/en/track.json';
 export const defaultNS = 'common';
 
 export const resources = {
-  en: { common, lists, track, orders, items, dashboard, settings, app, auth, shell, labels },
+  en: { common, insurance, reports, lists, track, orders, items, dashboard, settings, app, auth, shell, labels },
 } as const;

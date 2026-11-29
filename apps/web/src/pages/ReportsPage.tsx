@@ -3,6 +3,7 @@
 
 import { Anchor, Badge, Loader, Paper, Stack, Table, Tabs, Text, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { api, inCollection } from '../lib/api.ts';
 import { useUnits } from '../lib/units.ts';
@@ -45,6 +46,7 @@ interface WheelsetGroup {
 
 export function ReportsPage() {
   const { collectionId = '' } = useParams();
+  const { t } = useTranslation('reports');
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') ?? 'duplicates';
   const link = (id: string) => `/c/${collectionId}/items/${id}`;
@@ -52,12 +54,12 @@ export function ReportsPage() {
 
   return (
     <Stack maw={960} gap="md" pb="xl">
-      <Title order={2}>Reports</Title>
+      <Title order={2}>{t('title')}</Title>
       <Tabs value={tab} onChange={(v) => v && setParams({ tab: v }, { replace: true })}>
         <Tabs.List>
-          <Tabs.Tab value="duplicates">Duplicate road numbers</Tabs.Tab>
-          <Tabs.Tab value="weights">Underweight cars</Tabs.Tab>
-          <Tabs.Tab value="wheelsets">Wheelset planner</Tabs.Tab>
+          <Tabs.Tab value="duplicates">{t('tab.duplicates')}</Tabs.Tab>
+          <Tabs.Tab value="weights">{t('tab.weights')}</Tabs.Tab>
+          <Tabs.Tab value="wheelsets">{t('tab.wheelsets')}</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="duplicates" pt="md">
           {tab === 'duplicates' && <Duplicates collectionId={collectionId} link={link} />}
@@ -74,6 +76,7 @@ export function ReportsPage() {
 }
 
 function Duplicates({ collectionId, link }: { collectionId: string; link: (id: string) => string }) {
+  const { t } = useTranslation('reports');
   const q = useQuery({
     queryKey: [collectionId, 'reports', 'duplicates'],
     queryFn: () => api<{ groups: DuplicateGroup[] }>(inCollection(collectionId, '/reports/duplicates')),
@@ -82,18 +85,17 @@ function Duplicates({ collectionId, link }: { collectionId: string; link: (id: s
   return (
     <Stack gap="sm">
       <Text size="sm" c="dimmed">
-        Owned and preordered cars and locomotives lettered the same with the same number. Identical cars bought as a set
-        show up here until they're renumbered.
+        {t('duplicates.intro')}
       </Text>
       {q.data.groups.length === 0 ? (
-        <Text size="sm">No duplicates.</Text>
+        <Text size="sm">{t('duplicates.none')}</Text>
       ) : (
         q.data.groups.map((g) => (
           <Paper key={g.label} withBorder p="sm" radius="md">
             <Text fw={600} size="sm" mb={4}>
               {g.label}{' '}
               <Badge size="sm" variant="light" color="brass">
-                {g.items.length} items
+                {t('duplicates.items', { count: g.items.length })}
               </Badge>
             </Text>
             <Stack gap={2}>
@@ -124,6 +126,7 @@ function Weights({
     queryFn: () => api<WeightReport>(inCollection(collectionId, '/reports/weights')),
   });
   const units = useUnits(collectionId);
+  const { t } = useTranslation('reports');
   if (!q.data) return <Loader />;
   const r = q.data;
   const metric = units.system === 'metric';
@@ -133,24 +136,24 @@ function Weights({
   return (
     <Stack gap="sm">
       <Text size="sm" c="dimmed">
-        NMRA RP-20.1 recommended weight: a starting weight plus so much per inch of car body length (HO 1 oz + 0.5
-        oz/in, N 0.5 oz + 0.15 oz/in, S 2 oz + 0.5 oz/in, O 5 oz + 1 oz/in; TT and HOn3, Sn3 and On3 narrow gauge too).
-        {metric ? ' Shown here in grams and millimetres.' : ''} Uses the weight and length on each car's page. {r.ok}{' '}
-        cars meet it, {r.notWeighed} have no weight or length yet
-        {r.otherScale ? `, ${r.otherScale} are in a scale not covered here` : ''}.
+        {t('weights.intro')}
+        {metric ? t('weights.metric') : ''}
+        {r.otherScale
+          ? t('weights.countsOther', { ok: r.ok, notWeighed: r.notWeighed, other: r.otherScale })
+          : t('weights.counts', { ok: r.ok, notWeighed: r.notWeighed })}
       </Text>
       {r.underweight.length === 0 ? (
-        <Text size="sm">No underweight cars among those weighed.</Text>
+        <Text size="sm">{t('weights.none')}</Text>
       ) : (
         <Table>
           <Table.Thead>
             <Table.Tr>
-              <Table.Th>Car</Table.Th>
-              <Table.Th>Scale</Table.Th>
-              <Table.Th ta="right">Length ({units.modelLength.label})</Table.Th>
-              <Table.Th ta="right">Weight ({units.weight.label})</Table.Th>
-              <Table.Th ta="right">Recommended</Table.Th>
-              <Table.Th ta="right">Add</Table.Th>
+              <Table.Th>{t('weights.car')}</Table.Th>
+              <Table.Th>{t('weights.scale')}</Table.Th>
+              <Table.Th ta="right">{t('weights.length', { unit: units.modelLength.label })}</Table.Th>
+              <Table.Th ta="right">{t('weights.weight', { unit: units.weight.label })}</Table.Th>
+              <Table.Th ta="right">{t('weights.recommended')}</Table.Th>
+              <Table.Th ta="right">{t('weights.add')}</Table.Th>
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -194,27 +197,30 @@ function Wheelsets({
     queryFn: () =>
       api<{ groups: WheelsetGroup[]; unknownWheels: number }>(inCollection(collectionId, '/reports/wheelsets')),
   });
+  const { t } = useTranslation('reports');
   if (!q.data) return <Loader />;
   const { groups, unknownWheels } = q.data;
   return (
     <Stack gap="sm">
       <Text size="sm" c="dimmed">
-        Owned cars still on plastic wheels, grouped by wheel size and axle length: what to buy to swap them for metal.
-        One wheelset per axle; 4 axles are assumed when a car's axle count isn't recorded.
-        {unknownWheels ? ` ${unknownWheels} cars have no wheel type recorded and aren't counted.` : ''}
+        {t('wheelsets.intro')}
+        {unknownWheels ? t('wheelsets.unknown', { count: unknownWheels }) : ''}
       </Text>
       {groups.length === 0 ? (
-        <Text size="sm">No cars on plastic wheels.</Text>
+        <Text size="sm">{t('wheelsets.none')}</Text>
       ) : (
         groups.map((g) => (
           <Paper key={`${g.wheelDiameterIn}-${g.axleLength}`} withBorder p="sm" radius="md">
             <Text fw={600} size="sm">
-              {g.wheelsets} × {g.wheelDiameterIn ? `${g.wheelDiameterIn}"` : 'unknown size'}{' '}
-              {g.axleLength ? `${g.axleLength} axle` : '(axle length not recorded)'} wheelsets
+              {t('wheelsets.group', {
+                count: g.wheelsets,
+                size: g.wheelDiameterIn ? `${g.wheelDiameterIn}"` : t('wheelsets.unknownSize'),
+                axle: g.axleLength ? t('wheelsets.axle', { length: g.axleLength }) : t('wheelsets.noAxle'),
+              })}
             </Text>
             <Text size="xs" c="dimmed" mb={4}>
-              {g.cars} car{g.cars === 1 ? '' : 's'}
-              {g.assumedAxles ? ` · ${g.assumedAxles} with axle count assumed` : ''}
+              {t('wheelsets.cars', { count: g.cars })}
+              {g.assumedAxles ? t('wheelsets.assumed', { count: g.assumedAxles }) : ''}
             </Text>
             <Stack gap={2}>
               {g.items.map((i) => (

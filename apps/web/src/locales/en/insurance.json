@@ -1,0 +1,31 @@
+{
+  "kind": {
+    "replacement": "Replacement value",
+    "actual_cash": "Actual cash value"
+  },
+  "title": "Insurance report",
+  "intro": "A package to hand your insurer: a PDF with a summary and every item with its photo and value, the same list as a spreadsheet (CSV), and all photos and receipts in one ZIP.",
+  "valueToReport": "Value to report",
+  "replacement": "Replacement",
+  "actualCash": "Actual cash",
+  "both": "Both",
+  "valueHint": "Replacement: what it would cost to buy again today. Actual cash: replacement less wear (what many policies pay out). Ask your insurer which they need.",
+  "category": "Category",
+  "allCategories": "All categories",
+  "location": "Location",
+  "allLocations": "All locations",
+  "preorders": "Include preorders",
+  "preordersHint": "Listed as not yet delivered, at what they cost.",
+  "whatsIn": "What's in it",
+  "items": "Items",
+  "total": "Total",
+  "basis": "{{kind}}: {{valued}} from a recorded value, {{atCost}} at what you paid.",
+  "basisNone": "{{kind}}: {{valued}} from a recorded value, {{atCost}} at what you paid, {{none}} with no value (not in the total).",
+  "files": "{{photos}} photos and {{receipts}} receipts go in the ZIP.",
+  "missing": "Items without a recorded value use what you paid, marked \"purchase cost (no valuation)\". To report current values, use Add value on each item's page.",
+  "goToItems": "Go to items",
+  "zip": "Download package (ZIP)",
+  "pdf": "PDF only",
+  "csv": "CSV only",
+  "noItems": "No items match these choices."
+}

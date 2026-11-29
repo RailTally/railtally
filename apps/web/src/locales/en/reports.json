@@ -1,0 +1,38 @@
+{
+  "title": "Reports",
+  "tab": {
+    "duplicates": "Duplicate road numbers",
+    "weights": "Underweight cars",
+    "wheelsets": "Wheelset planner"
+  },
+  "duplicates": {
+    "intro": "Owned and preordered cars and locomotives lettered the same with the same number. Identical cars bought as a set show up here until they're renumbered.",
+    "none": "No duplicates.",
+    "items": "{{count}} items"
+  },
+  "weights": {
+    "intro": "NMRA RP-20.1 recommended weight: a starting weight plus so much per inch of car body length (HO 1 oz + 0.5 oz/in, N 0.5 oz + 0.15 oz/in, S 2 oz + 0.5 oz/in, O 5 oz + 1 oz/in; TT and HOn3, Sn3 and On3 narrow gauge too).",
+    "metric": " Shown here in grams and millimetres.",
+    "counts": " Uses the weight and length on each car's page. {{ok}} cars meet it, {{notWeighed}} have no weight or length yet.",
+    "countsOther": " Uses the weight and length on each car's page. {{ok}} cars meet it, {{notWeighed}} have no weight or length yet, {{other}} are in a scale not covered here.",
+    "none": "No underweight cars among those weighed.",
+    "car": "Car",
+    "scale": "Scale",
+    "length": "Length ({{unit}})",
+    "weight": "Weight ({{unit}})",
+    "recommended": "Recommended",
+    "add": "Add"
+  },
+  "wheelsets": {
+    "intro": "Owned cars still on plastic wheels, grouped by wheel size and axle length: what to buy to swap them for metal. One wheelset per axle; 4 axles are assumed when a car's axle count isn't recorded.",
+    "unknown": " {{count}} cars have no wheel type recorded and aren't counted.",
+    "none": "No cars on plastic wheels.",
+    "group": "{{count}} × {{size}} {{axle}} wheelsets",
+    "unknownSize": "unknown size",
+    "axle": "{{length}} axle",
+    "noAxle": "(axle length not recorded)",
+    "cars_one": "{{count}} car",
+    "cars_other": "{{count}} cars",
+    "assumed": " · {{count}} with axle count assumed"
+  }
+}
