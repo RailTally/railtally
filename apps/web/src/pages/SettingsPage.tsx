@@ -27,7 +27,7 @@ import { CATEGORIES, REGIONS } from '@railtally/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
-import { AccountSection } from '../components/Account.tsx';
+import { AccountSection, SignInMethodsSection } from '../components/Account.tsx';
 import { AccountsAdmin } from '../components/AccountsAdmin.tsx';
 import { ApiTokens } from '../components/ApiTokens.tsx';
 import { type BackupsData, BackupsSection, type Schedule, useBackups } from '../components/BackupsSection.tsx';
@@ -110,6 +110,7 @@ export function SettingsPage() {
         <TrashSection collectionId={collectionId} canEdit={role !== 'viewer'} isOwner={role === 'owner'} />
       )}
       {tab === 'account' && <AccountSection />}
+      {tab === 'account' && <SignInMethodsSection />}
       {tab === 'admin' && isAdmin && <AccountsAdmin collectionId={collectionId} />}
       {tab === 'admin' && isAdmin && <DangerZone />}
     </Stack>

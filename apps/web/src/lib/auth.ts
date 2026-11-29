@@ -13,7 +13,8 @@ export interface User {
 export interface AuthStatus {
   setupRequired: boolean;
   modes: string[];
-  oidc: { name: string; loginUrl: string } | null;
+  /** Single sign-on providers, one login button each. */
+  oidc: { id: string; name: string; loginUrl: string }[];
   user: User | null;
 }
 

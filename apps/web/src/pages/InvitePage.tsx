@@ -29,7 +29,7 @@ interface InviteInfo {
   user: { displayName: string } | null;
   pendingIdentity: { displayName: string | null; email: string | null } | null;
   modes: string[];
-  oidc: { name: string; loginUrl: string } | null;
+  oidc: { id: string; name: string; loginUrl: string }[];
 }
 
 const ROLE_TEXT = { editor: 'an editor (can add and change items)', viewer: 'a viewer (can look, not change)' };
@@ -112,17 +112,18 @@ export function InvitePage() {
                 </Button>
               ) : (
                 <>
-                  {i.oidc && (
+                  {i.oidc.map((p, n) => (
                     <Button
+                      key={p.id}
                       component="a"
-                      href={`${i.oidc.loginUrl}?returnTo=${encodeURIComponent(`/invite/${token}`)}`}
-                      variant={local ? 'default' : 'filled'}
+                      href={`${p.loginUrl}?returnTo=${encodeURIComponent(`/invite/${token}`)}`}
+                      variant={local || n > 0 ? 'default' : 'filled'}
                       fullWidth
                     >
-                      Continue with {i.oidc.name}
+                      Continue with {p.name}
                     </Button>
-                  )}
-                  {i.oidc && local && <Divider label="or" labelPosition="center" />}
+                  ))}
+                  {!!i.oidc.length && local && <Divider label="or" labelPosition="center" />}
                   {local && (
                     <form onSubmit={submit} noValidate>
                       <Stack gap="sm">

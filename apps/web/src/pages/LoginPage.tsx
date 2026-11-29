@@ -56,12 +56,18 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
             <Title order={3}>Sign in to RailTally</Title>
           </Stack>
           {error && <Alert color="red">RailTally isn't responding. Try again in a moment.</Alert>}
-          {status?.oidc && (
-            <Button component="a" href={status.oidc.loginUrl} variant={local ? 'default' : 'filled'} fullWidth>
-              Continue with {status.oidc.name}
+          {status?.oidc.map((p, i) => (
+            <Button
+              key={p.id}
+              component="a"
+              href={p.loginUrl}
+              variant={local || i > 0 ? 'default' : 'filled'}
+              fullWidth
+            >
+              Continue with {p.name}
             </Button>
-          )}
-          {status?.oidc && local && <Divider label="or" labelPosition="center" />}
+          ))}
+          {!!status?.oidc.length && local && <Divider label="or" labelPosition="center" />}
           {local && (
             <form onSubmit={submit} noValidate>
               <Stack gap="sm">
@@ -101,7 +107,7 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
               </Stack>
             </form>
           )}
-          {status && !local && !status.oidc && (
+          {status && !local && !status.oidc.length && (
             <Text size="sm" c="dimmed">
               This server signs people in through its proxy. Open RailTally through that address.
             </Text>

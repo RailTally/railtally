@@ -8,7 +8,7 @@ import { type Db, openDatabase, runMigrations } from '@railtally/db';
 import { createApp, type Health } from './app.ts';
 import { type ArchiveService, createArchiveService } from './archive-service.ts';
 import { purgeExpiredSessions, userCount } from './auth/accounts.ts';
-import { createOidcProvider, type OidcProvider } from './auth/oidc.ts';
+import { createOidcProvider, type OidcProvider, oidcPaths } from './auth/oidc.ts';
 import type { SetupState } from './auth/routes.ts';
 import { randomToken } from './auth/tokens.ts';
 import type { Config } from './config.ts';
@@ -38,7 +38,7 @@ export interface RunningServer {
 export interface StartOptions {
   log?: Logger;
   /** Tests only: substitute the identity provider. */
-  oidc?: OidcProvider | null;
+  oidc?: OidcProvider[];
   /** Seed data to load; defaults to the bundled seed-data folder. null = no seeding. */
   seed?: SeedSet | null;
 }
@@ -67,9 +67,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
   const oidc =
     options.oidc !== undefined
       ? options.oidc
-      : config.auth.oidc
-        ? createOidcProvider(config.auth.oidc, `${config.auth.publicUrl}/auth/oidc/callback`)
-        : null;
+      : config.auth.oidc.map((p) => createOidcProvider(p, `${config.auth.publicUrl}${oidcPaths(p.id).callback}`));
 
   const seed = options.seed !== undefined ? options.seed : loadSeedSet();
 

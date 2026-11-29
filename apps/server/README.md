@@ -47,6 +47,27 @@ Choose any combination with `RAILTALLY_AUTH_MODES` (comma-separated), e.g. `oidc
 | `RAILTALLY_OIDC_SCOPES`                              | `openid profile email`                              | Must include `openid`                                                                                                                                                                                                                                                                                                        |
 | `RAILTALLY_OIDC_TOKEN_AUTH`                          | `client_secret_basic` with a secret, `none` without | or `client_secret_post`; `none` = public client (no secret; PKCE is always used)                                                                                                                                                                                                                                             |
 | `RAILTALLY_OIDC_NAME`                                | `Single sign-on`                                    | Login button label                                                                                                                                                                                                                                                                                                           |
+| `RAILTALLY_OIDC_PROVIDERS`                           | —                                                   | More single sign-on providers: see Several sign-in providers below                                                                                                                                                                                                                                                           |
+
+### Several sign-in providers
+
+The unnamed `RAILTALLY_OIDC_*` settings are one provider. To offer more (say your own Authelia and Google), list names in `RAILTALLY_OIDC_PROVIDERS` and give each its own settings with the name in capitals after `RAILTALLY_OIDC_`:
+
+```sh
+RAILTALLY_AUTH_MODES=oidc,local
+RAILTALLY_OIDC_PROVIDERS=authelia,google
+RAILTALLY_OIDC_AUTHELIA_ISSUER=https://auth.example.com
+RAILTALLY_OIDC_AUTHELIA_CLIENT_ID=railtally
+RAILTALLY_OIDC_AUTHELIA_CLIENT_SECRET_FILE=/run/secrets/authelia
+RAILTALLY_OIDC_AUTHELIA_NAME=Home login
+RAILTALLY_OIDC_GOOGLE_ISSUER=https://accounts.google.com
+RAILTALLY_OIDC_GOOGLE_CLIENT_ID=1234.apps.googleusercontent.com
+RAILTALLY_OIDC_GOOGLE_CLIENT_SECRET_FILE=/run/secrets/google
+```
+
+Each takes the same settings as the unnamed one: `_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET` or `_CLIENT_SECRET_FILE`, `_SCOPES`, `_TOKEN_AUTH`, `_NAME` (the button label; defaults to the name with a capital letter). Names are letters and numbers. Register `<PUBLIC_URL>/auth/oidc/<name>/callback` with each provider (e.g. `/auth/oidc/google/callback`). The unnamed provider keeps `/auth/oidc/callback`, so you can keep it and add named ones next to it. The login page shows one button per provider, in this order.
+
+People link more ways to sign in to their account in **Settings → Account → Ways to sign in**: they sign in with the new provider once while signed in to RailTally (or add a password). Accounts are never matched up by email address. A sign-in is recognised by the provider's issuer URL and the person's ID there, so renaming a provider is fine, but changing its issuer means people link it again. Someone whose only way in stops working (a provider taken away) can be given a temporary password by an administrator.
 
 ### First-run setup
 
@@ -86,16 +107,21 @@ Sign in with the temporary password and RailTally asks for a new one. It also si
 
 ### Endpoints
 
-| Route                                 |                                                                                        |
-| ------------------------------------- | -------------------------------------------------------------------------------------- |
-| `GET /api/auth/status`                | Setup needed? Enabled methods, current user, pending identity                          |
-| `POST /api/setup`                     | First run only                                                                         |
-| `POST /api/auth/login`                | `{ username, password }`. 10 failures per IP or username in 15 min → 429               |
-| `POST /api/auth/logout`               | Ends the session                                                                       |
-| `GET /api/me`                         | Current user, or 401                                                                   |
-| `GET` / `PATCH /api/me/preferences`   | Your own display preferences (items list column order); browser login only, not tokens |
-| `GET /auth/oidc/login?returnTo=/path` | Starts OIDC (PKCE + state + nonce). `returnTo` must be a same-site path.               |
-| `GET /auth/oidc/callback`             | Redirect URI to register: `<PUBLIC_URL>/auth/oidc/callback`                            |
+| Route                                      |                                                                                                                                                              |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/auth/status`                     | Setup needed? Enabled methods, current user, pending identity                                                                                                |
+| `POST /api/setup`                          | First run only                                                                                                                                               |
+| `POST /api/auth/login`                     | `{ username, password }`. 10 failures per IP or username in 15 min → 429                                                                                     |
+| `POST /api/auth/logout`                    | Ends the session                                                                                                                                             |
+| `GET /api/me`                              | Current user, or 401                                                                                                                                         |
+| `GET` / `PATCH /api/me/preferences`        | Your own display preferences (items list column order); browser login only, not tokens                                                                       |
+| `GET /auth/oidc/login?returnTo=/path`      | Starts OIDC (PKCE + state + nonce). `returnTo` must be a same-site path.                                                                                     |
+| `GET /auth/oidc/callback`                  | Redirect URI to register: `<PUBLIC_URL>/auth/oidc/callback`                                                                                                  |
+| `GET /auth/oidc/<name>/login`, `/callback` | The same for a named provider (`RAILTALLY_OIDC_PROVIDERS`); register `<PUBLIC_URL>/auth/oidc/<name>/callback`                                                |
+| `GET /api/me/sign-in-methods`              | Your ways to sign in, providers you can still link, whether you can add a password. Browser login only                                                       |
+| `POST /api/me/sign-in-methods/oidc/<name>` | Starts linking a provider (`default` for the unnamed one): `{ returnTo }` → `{ redirectTo }`; you come back to `returnTo?linked=ok\|already\|in_use\|failed` |
+| `POST /api/me/sign-in-methods/password`    | `{ username, password }`: adds a password to an account without one                                                                                          |
+| `DELETE /api/me/sign-in-methods/<id>`      | Removes one, as long as one that works is left; signs you out on your other devices                                                                          |
 
 Everything else under `/api` requires a logged-in user. `/healthz` and `/api/version` are public.
 

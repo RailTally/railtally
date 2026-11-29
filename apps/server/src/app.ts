@@ -47,7 +47,7 @@ export interface AppDeps {
   getDb?: () => Db | null;
   auth?: AuthConfig;
   setup?: SetupState;
-  oidc?: OidcProvider | null;
+  oidc?: OidcProvider[];
   log?: Logger;
   /** Peer IP of the request. Defaults to the socket address (Node server). */
   remoteAddress?: (c: Context) => string | undefined;
@@ -84,7 +84,7 @@ export const DEFAULT_AUTH: AuthConfig = {
   sessionDays: 30,
   trustedProxies: [],
   trustedHeader: null,
-  oidc: null,
+  oidc: [],
 };
 
 const socketAddress = (c: Context): string | undefined => {
@@ -123,7 +123,7 @@ export function createApp(deps: AppDeps) {
     getDb: deps.getDb ?? (() => null),
     remoteAddress: deps.remoteAddress ?? socketAddress,
     setup: deps.setup ?? { token: null, windowEndsAt: null },
-    oidc: deps.oidc ?? null,
+    oidc: deps.oidc ?? [],
     log: deps.log ?? consoleLogger,
     limiter: deps.limiter,
     onCollectionCreated: deps.onCollectionCreated,

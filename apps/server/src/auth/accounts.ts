@@ -282,6 +282,108 @@ export function setPassword(
   });
 }
 
+// --- Sign-in methods: several per account, linked by the person (decided 2026-11-29) ------
+// Linking always means signing in with the new method while already signed in. Accounts are
+// never matched up by email address.
+
+export interface SignInMethodRow {
+  id: string;
+  provider: AuthMode;
+  issuer: string;
+  subject: string;
+  createdAt: number;
+}
+
+export function listSignInMethods(db: Db, userId: string): SignInMethodRow[] {
+  return db
+    .select({
+      id: userIdentities.id,
+      provider: userIdentities.provider,
+      issuer: userIdentities.issuer,
+      subject: userIdentities.subject,
+      createdAt: userIdentities.createdAt,
+    })
+    .from(userIdentities)
+    .where(eq(userIdentities.userId, userId))
+    .orderBy(userIdentities.createdAt)
+    .all();
+}
+
+/**
+ * Adds a sign-in method to an account. "already" when it's this account's already; throws
+ * AccountRuleError('in_use') when another account has it (they'd have to remove it there first).
+ */
+export function addSignInMethod(
+  db: Db,
+  userId: string,
+  identity: { provider: AuthMode; issuer: string; subject: string; passwordHash: string | null },
+): 'added' | 'already' {
+  return db.transaction((tx) => {
+    const existing = tx
+      .select({ userId: userIdentities.userId })
+      .from(userIdentities)
+      .where(
+        and(
+          eq(userIdentities.provider, identity.provider),
+          eq(userIdentities.issuer, identity.issuer),
+          eq(userIdentities.subject, identity.subject),
+        ),
+      )
+      .get();
+    if (existing?.userId === userId) return 'already';
+    if (existing) {
+      throw new AccountRuleError(
+        'in_use',
+        identity.provider === 'local'
+          ? 'That username is taken. Pick another.'
+          : 'That sign-in already belongs to another RailTally account.',
+      );
+    }
+    if (identity.provider === 'local') {
+      const hasLocal = tx
+        .select({ id: userIdentities.id })
+        .from(userIdentities)
+        .where(and(eq(userIdentities.userId, userId), eq(userIdentities.provider, 'local')))
+        .get();
+      if (hasLocal) throw new AccountRuleError('has_password', 'You already have a password here.');
+    }
+    tx.insert(userIdentities)
+      .values({ userId, ...identity })
+      .run();
+    return 'added';
+  });
+}
+
+/**
+ * Removes one of the account's sign-in methods, as long as one that works now (`usable`) is
+ * left. Signs the account out everywhere except `keepSessionToken`, so a sign-in someone else
+ * may have (a lost phone's Google account) stops working at once.
+ */
+export function removeSignInMethod(
+  db: Db,
+  userId: string,
+  identityId: string,
+  usable: (m: SignInMethodRow) => boolean,
+  keepSessionToken: string | null,
+): void {
+  db.transaction((tx) => {
+    const mine = listSignInMethods(tx as unknown as Db, userId);
+    const target = mine.find((m) => m.id === identityId);
+    if (!target) throw new AccountRuleError('not_found', 'No such sign-in method on your account.');
+    if (!mine.some((m) => m.id !== identityId && usable(m))) {
+      throw new AccountRuleError(
+        'last_method',
+        'Add another way to sign in first, so you can still get into your account.',
+      );
+    }
+    tx.delete(userIdentities).where(eq(userIdentities.id, identityId)).run();
+    const keep = keepSessionToken ? sha256(keepSessionToken) : null;
+    tx.delete(sessions)
+      .where(keep ? and(eq(sessions.userId, userId), ne(sessions.tokenHash, keep)) : eq(sessions.userId, userId))
+      .run();
+  });
+}
+
 export function recordLogin(db: Db, userId: string): void {
   db.update(users).set({ lastLoginAt: Date.now() }).where(eq(users.id, userId)).run();
 }

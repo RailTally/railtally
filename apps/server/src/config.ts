@@ -62,6 +62,11 @@ const EnvSchema = z.object({
   RAILTALLY_OIDC_TOKEN_AUTH: z.enum(['client_secret_basic', 'client_secret_post', 'none']).optional(),
   /** Button label on the login page. */
   RAILTALLY_OIDC_NAME: z.string().min(1).default('Single sign-on'),
+  /**
+   * More single sign-on providers, comma-separated names (e.g. "google,authelia"). Each reads
+   * RAILTALLY_OIDC_<NAME>_ISSUER, _CLIENT_ID, _CLIENT_SECRET(_FILE), _SCOPES, _TOKEN_AUTH, _NAME.
+   */
+  RAILTALLY_OIDC_PROVIDERS: z.string().optional(),
   /** Built web app folder. Defaults to apps/web/dist next to the server code. */
   RAILTALLY_WEB_DIR: z.string().min(1).optional(),
   /** Largest upload accepted, in MB (photos are shrunk after upload; this is the raw file). */
@@ -76,6 +81,8 @@ export interface TrustedHeaderConfig {
 }
 
 export interface OidcConfig {
+  /** "default" for the unnamed RAILTALLY_OIDC_* settings, else the name from RAILTALLY_OIDC_PROVIDERS. */
+  id: string;
   issuer: string;
   clientId: string;
   clientSecret: string;
@@ -95,7 +102,8 @@ export interface AuthConfig {
    */
   trustedProxies: string[];
   trustedHeader: TrustedHeaderConfig | null;
-  oidc: OidcConfig | null;
+  /** Single sign-on providers, in login-page order; empty without oidc login. */
+  oidc: OidcConfig[];
 }
 
 export interface Config {
@@ -142,11 +150,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     setupWindowMinutes: e.RAILTALLY_SETUP_WINDOW_MINUTES,
     webDir: e.RAILTALLY_WEB_DIR ? resolve(e.RAILTALLY_WEB_DIR) : null,
     maxUploadBytes: e.RAILTALLY_MAX_UPLOAD_MB * 1024 * 1024,
-    auth: loadAuthConfig(e),
+    auth: loadAuthConfig(e, env),
   };
 }
 
-function loadAuthConfig(e: z.infer<typeof EnvSchema>): AuthConfig {
+function loadAuthConfig(e: z.infer<typeof EnvSchema>, env: NodeJS.ProcessEnv): AuthConfig {
   const problems: string[] = [];
   const modes = [...new Set(list(e.RAILTALLY_AUTH_MODES))];
   for (const m of modes) {
@@ -177,40 +185,25 @@ function loadAuthConfig(e: z.infer<typeof EnvSchema>): AuthConfig {
     };
   }
 
-  let oidc: OidcConfig | null = null;
+  // Single sign-on providers (several allowed since 2026-11-29). The unnamed RAILTALLY_OIDC_*
+  // settings are one provider (id "default", the original /auth/oidc/callback address); each
+  // name in RAILTALLY_OIDC_PROVIDERS adds one read from RAILTALLY_OIDC_<NAME>_*.
+  const oidc: OidcConfig[] = [];
   if (modes.includes('oidc')) {
-    let secret = e.RAILTALLY_OIDC_CLIENT_SECRET;
-    if (!secret && e.RAILTALLY_OIDC_CLIENT_SECRET_FILE) {
-      try {
-        secret = readFileSync(e.RAILTALLY_OIDC_CLIENT_SECRET_FILE, 'utf8').trim();
-      } catch {
-        problems.push(`RAILTALLY_OIDC_CLIENT_SECRET_FILE: cannot read ${e.RAILTALLY_OIDC_CLIENT_SECRET_FILE}`);
-      }
-    }
-    if (!e.RAILTALLY_OIDC_ISSUER) problems.push('RAILTALLY_OIDC_ISSUER is required with oidc login');
-    if (!e.RAILTALLY_OIDC_CLIENT_ID) problems.push('RAILTALLY_OIDC_CLIENT_ID is required with oidc login');
-    // A public client (PKCE only) needs no secret (parking lot, 2026-11-27).
-    const tokenAuth = e.RAILTALLY_OIDC_TOKEN_AUTH ?? (secret ? 'client_secret_basic' : 'none');
-    if (!secret && tokenAuth !== 'none') {
-      problems.push(
-        `RAILTALLY_OIDC_CLIENT_SECRET (or _FILE) is required with RAILTALLY_OIDC_TOKEN_AUTH=${tokenAuth}; ` +
-          'use RAILTALLY_OIDC_TOKEN_AUTH=none for a public client without a secret',
-      );
-    }
     if (!e.RAILTALLY_PUBLIC_URL) {
       problems.push('RAILTALLY_PUBLIC_URL is required with oidc login (it builds the redirect address)');
     }
-    if (!list(e.RAILTALLY_OIDC_SCOPES.replaceAll(' ', ',')).includes('openid')) {
-      problems.push('RAILTALLY_OIDC_SCOPES must include "openid"');
+    const named = [...new Set(list(e.RAILTALLY_OIDC_PROVIDERS).map((n) => n.toLowerCase()))];
+    if (!named.length || env.RAILTALLY_OIDC_ISSUER || env.RAILTALLY_OIDC_CLIENT_ID) {
+      oidc.push(readOidcProvider(env, 'default', 'RAILTALLY_OIDC_', problems));
     }
-    oidc = {
-      issuer: e.RAILTALLY_OIDC_ISSUER ?? '',
-      clientId: e.RAILTALLY_OIDC_CLIENT_ID ?? '',
-      clientSecret: secret ?? '',
-      scopes: e.RAILTALLY_OIDC_SCOPES,
-      tokenAuth,
-      displayName: e.RAILTALLY_OIDC_NAME,
-    };
+    for (const name of named) {
+      if (!/^[a-z0-9]{1,30}$/.test(name) || name === 'default') {
+        problems.push(`RAILTALLY_OIDC_PROVIDERS: "${name}" must be letters and numbers only (and not "default")`);
+        continue;
+      }
+      oidc.push(readOidcProvider(env, name, `RAILTALLY_OIDC_${name.toUpperCase()}_`, problems));
+    }
   }
 
   if (problems.length > 0) throw new ConfigError(`Invalid login configuration:\n- ${problems.join('\n- ')}`);
@@ -221,5 +214,53 @@ function loadAuthConfig(e: z.infer<typeof EnvSchema>): AuthConfig {
     trustedProxies: proxies,
     trustedHeader,
     oidc,
+  };
+}
+
+const TOKEN_AUTHS = ['client_secret_basic', 'client_secret_post', 'none'] as const;
+
+/** One single sign-on provider from the variables starting with `prefix`. */
+function readOidcProvider(env: NodeJS.ProcessEnv, id: string, prefix: string, problems: string[]): OidcConfig {
+  const v = (k: string) => {
+    const x = env[prefix + k]?.trim();
+    return x ? x : undefined;
+  };
+  let secret = v('CLIENT_SECRET');
+  const secretFile = v('CLIENT_SECRET_FILE');
+  if (!secret && secretFile) {
+    try {
+      secret = readFileSync(secretFile, 'utf8').trim();
+    } catch {
+      problems.push(`${prefix}CLIENT_SECRET_FILE: cannot read ${secretFile}`);
+    }
+  }
+  const issuer = v('ISSUER');
+  if (!issuer) problems.push(`${prefix}ISSUER is required with oidc login`);
+  else if (!z.url().safeParse(issuer).success) problems.push(`${prefix}ISSUER: "${issuer}" is not a URL`);
+  const clientId = v('CLIENT_ID');
+  if (!clientId) problems.push(`${prefix}CLIENT_ID is required with oidc login`);
+  const rawAuth = v('TOKEN_AUTH');
+  if (rawAuth && !(TOKEN_AUTHS as readonly string[]).includes(rawAuth)) {
+    problems.push(`${prefix}TOKEN_AUTH: use ${TOKEN_AUTHS.join(', ')}`);
+  }
+  // A public client (PKCE only) needs no secret (parking lot, 2026-11-27).
+  const tokenAuth = (rawAuth as OidcConfig['tokenAuth'] | undefined) ?? (secret ? 'client_secret_basic' : 'none');
+  if (!secret && tokenAuth !== 'none') {
+    problems.push(
+      `${prefix}CLIENT_SECRET (or _FILE) is required with ${prefix}TOKEN_AUTH=${tokenAuth}; ` +
+        `use ${prefix}TOKEN_AUTH=none for a public client without a secret`,
+    );
+  }
+  const scopes = v('SCOPES') ?? 'openid profile email';
+  if (!list(scopes.replaceAll(' ', ',')).includes('openid')) problems.push(`${prefix}SCOPES must include "openid"`);
+  const fallbackName = id === 'default' ? 'Single sign-on' : id.charAt(0).toUpperCase() + id.slice(1);
+  return {
+    id,
+    issuer: issuer ?? '',
+    clientId: clientId ?? '',
+    clientSecret: secret ?? '',
+    scopes,
+    tokenAuth,
+    displayName: v('NAME') ?? fallbackName,
   };
 }

@@ -50,8 +50,32 @@ so it describes the app as it ships. Screenshots are taken then too.
   set `RAILTALLY_TRUSTED_PROXIES` so each visitor is counted separately).
 - **Settings:** see `apps/server/README.md` (Login, First-run setup). OIDC works with a client
   secret or as a public client without one (PKCE only, e.g. Pocket ID).
-- **Since:** 0.1.0 (setup window 0.1.1; public OIDC clients and per-visitor limits 0.4.2)
+- **Since:** 0.1.0 (setup window 0.1.1; public OIDC clients and per-visitor limits 0.4.2;
+  several providers after 0.4.3)
 - **Screenshots:** setup page; login page with the single sign-on button.
+
+### Several sign-in providers and linked sign-ins
+
+- **What:** An install can offer more than one single sign-on provider (e.g. a home Authelia
+  and Google), and one account can have several ways to sign in: a password, one or more
+  providers, the proxy header.
+- **Where:** Login page (one "Continue with …" button per provider). Settings → **Account** →
+  **Ways to sign in**.
+- **How:** Ways to sign in lists each method (name, username or server, date added) with
+  **Remove**. **Link Google** (one button per provider not linked yet) sends you to that
+  provider; sign in there and you come back with it linked. **Add a password** (username +
+  password twice) when you don't have one.
+- **Rules and limits:** Linking means signing in with the new method while signed in;
+  RailTally never matches accounts up by email address. A sign-in already on another account
+  can't be linked until it's removed there. Remove is turned off for your last method that
+  works ("Add another way to sign in first"); removing one signs you out on your other
+  devices. A method for a provider that's no longer set up shows "Not available here now"
+  and can always be removed. Browser login only, never API tokens or Claude.
+- **Settings:** `RAILTALLY_OIDC_PROVIDERS` plus `RAILTALLY_OIDC_<NAME>_*` per provider
+  (`apps/server/README.md` → Several sign-in providers).
+- **Since:** after 0.4.3
+- **Screenshots:** login page with two provider buttons and the password form; Settings →
+  Account → Ways to sign in with a password and Google; the "Linked" notice.
 
 ### More than one collection
 

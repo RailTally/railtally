@@ -90,6 +90,7 @@ beforeAll(async () => {
 afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
 const config = (): OidcConfig => ({
+  id: 'default',
   issuer,
   clientId: CLIENT_ID,
   clientSecret: CLIENT_SECRET,

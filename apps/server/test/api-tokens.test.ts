@@ -221,7 +221,7 @@ describe('what a token may reach', () => {
       getDb: () => db,
       remoteAddress: () => undefined,
       setup: { token: null, windowEndsAt: null },
-      oidc: null,
+      oidc: [],
       log: silentLogger,
     });
     const probe = new Hono<AuthEnv>();
@@ -237,7 +237,7 @@ describe('what a token may reach', () => {
       getDb: () => db,
       remoteAddress: () => undefined,
       setup: { token: SETUP_TOKEN, windowEndsAt: null },
-      oidc: null,
+      oidc: [],
       log: silentLogger,
     });
     const app = new Hono<AuthEnv>();

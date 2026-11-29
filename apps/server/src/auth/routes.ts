@@ -5,6 +5,10 @@
 //      An invalid token is a 401, never a silent fallback to the cookie.
 //   2. Trusted header (only from a configured proxy IP; the header is ignored otherwise)
 //   3. Session cookie (local password or OIDC login)
+//
+// An account can have several sign-in methods (a password, one or more single sign-on
+// providers, the proxy header). People link more in Settings → Account by signing in with
+// the new one while signed in (decided 2026-11-29); never matched up by email address.
 
 import { createCollection, getPreferences, updatePreferences, updateSettings, writeAudit } from '@railtally/core';
 import type { Db } from '@railtally/db';
@@ -18,6 +22,7 @@ import {
   AccountExistsError,
   AccountRuleError,
   type AuthUser,
+  addSignInMethod,
   createAccount,
   createInitialSetup,
   createSession,
@@ -25,11 +30,14 @@ import {
   type ExternalIdentity,
   findUserByIdentity,
   listAllAccounts,
+  listSignInMethods,
   localUsername,
   normalizeUsername,
   passwordHashOf,
   recordLogin,
+  removeSignInMethod,
   SetupAlreadyDoneError,
+  type SignInMethodRow,
   setInstanceAdmin,
   setPassword,
   userCount,
@@ -49,7 +57,7 @@ import {
   type TokenAccess,
 } from './api-tokens.ts';
 import { FailureLimiter } from './limiter.ts';
-import type { OidcFlow, OidcProvider } from './oidc.ts';
+import { type OidcFlow, type OidcProvider, oidcPaths, sameIssuer } from './oidc.ts';
 import {
   burnPasswordCheck,
   hashPassword,
@@ -96,7 +104,8 @@ export interface AuthDeps {
   getDb: () => Db | null;
   remoteAddress: (c: Context) => string | undefined;
   setup: SetupState;
-  oidc: OidcProvider | null;
+  /** Single sign-on providers, in login-page order. */
+  oidc: OidcProvider[];
   log: Logger;
   limiter?: FailureLimiter;
   /** Called right after first-run setup creates the first collection (loads seed data). */
@@ -146,10 +155,22 @@ const SetupBody = z.object({
   password: z.string().max(MAX_PASSWORD_LENGTH).optional(),
 });
 
+/** A single sign-on round trip in progress: which provider, and whether it links to an account. */
+type LoginFlow = OidcFlow & { providerId: string; linkUserId: string | null };
+
 export function createAuth(deps: AuthDeps) {
   const { config, log } = deps;
   const limiter = deps.limiter ?? new FailureLimiter();
-  const flows = new PendingStore<OidcFlow>();
+  const flows = new PendingStore<LoginFlow>();
+  const oidcList = deps.oidc.map((p) => ({ id: p.id, name: p.displayName, loginUrl: oidcPaths(p.id).login }));
+  const providerFor = (issuer: string) => deps.oidc.find((p) => sameIssuer(p.issuer, issuer)) ?? null;
+  /** Whether a sign-in method can be used to sign in with the current settings. */
+  const usable = (m: { provider: string; issuer: string }) =>
+    m.provider === 'local'
+      ? config.modes.includes('local')
+      : m.provider === 'oidc'
+        ? config.modes.includes('oidc') && providerFor(m.issuer) !== null
+        : config.modes.includes('trusted_header');
   const pendingSetups = new PendingStore<ExternalIdentity>();
   // A single sign-on identity with no account, arriving to use an invite link.
   const pendingInvites = new PendingStore<ExternalIdentity>();
@@ -276,7 +297,7 @@ export function createAuth(deps: AuthDeps) {
           }
         : null,
       modes: config.modes,
-      oidc: deps.oidc ? { name: deps.oidc.displayName, loginUrl: '/auth/oidc/login' } : null,
+      oidc: oidcList,
       user: c.get('user'),
       pendingIdentity: pending
         ? { provider: pending.provider, displayName: pending.displayName, email: pending.email }
@@ -463,6 +484,125 @@ export function createAuth(deps: AuthDeps) {
     return c.json({ user: { ...user, mustChangePassword: false } });
   });
 
+  const accountError = (c: Context, err: unknown) => {
+    if (err instanceof AccountRuleError) {
+      return c.json({ error: err.code, message: err.message }, err.code === 'not_found' ? 404 : 409);
+    }
+    throw err;
+  };
+
+  // --- Your sign-in methods (decided 2026-11-29) --------------------------------------
+  // Browser login only. Linking a provider = signing in with it while signed in here.
+
+  const describeMethod = (m: SignInMethodRow) => {
+    if (m.provider === 'local') return { label: 'Password', detail: `Username ${m.subject}` };
+    if (m.provider === 'trusted_header') return { label: "Your network's sign-in", detail: m.subject };
+    const p = providerFor(m.issuer);
+    let host = m.issuer;
+    try {
+      host = new URL(m.issuer).host;
+    } catch {
+      // keep the raw issuer
+    }
+    return p ? { label: p.displayName, detail: host } : { label: 'Single sign-on (no longer set up)', detail: host };
+  };
+
+  routes.get('/api/me/sign-in-methods', requireInteractive, (c) => {
+    const db = deps.getDb();
+    const user = c.get('user');
+    if (!db || !user) return c.json({ error: 'starting' }, 503);
+    const mine = listSignInMethods(db, user.id);
+    const usableCount = mine.filter(usable).length;
+    return c.json({
+      methods: mine.map((m) => ({
+        id: m.id,
+        provider: m.provider,
+        ...describeMethod(m),
+        usable: usable(m),
+        createdAt: m.createdAt,
+        // Keep at least one that works now.
+        canRemove: usableCount > 1 || !usable(m),
+      })),
+      canAddPassword: config.modes.includes('local') && !mine.some((m) => m.provider === 'local'),
+      providers: config.modes.includes('oidc')
+        ? oidcList
+            .filter((p) => {
+              const provider = deps.oidc.find((x) => x.id === p.id);
+              return !mine.some((m) => m.provider === 'oidc' && provider && sameIssuer(m.issuer, provider.issuer));
+            })
+            .map((p) => ({ id: p.id, name: p.name }))
+        : [],
+      minPasswordLength: MIN_PASSWORD_LENGTH,
+    });
+  });
+
+  // Starts linking a provider. A POST (so another site can't start it for you), answered with
+  // the address to send the browser to.
+  routes.post('/api/me/sign-in-methods/oidc/:providerId', requireInteractive, async (c) => {
+    const user = c.get('user');
+    if (!user) return c.json({ error: 'unauthenticated' }, 401);
+    const provider = config.modes.includes('oidc') ? deps.oidc.find((p) => p.id === c.req.param('providerId')) : null;
+    if (!provider) return c.json({ error: 'not_found', message: 'That sign-in provider is not set up.' }, 404);
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+    const returnTo = safeReturnTo(typeof body.returnTo === 'string' ? body.returnTo : undefined);
+    try {
+      return c.json({ redirectTo: await beginOidc(c, provider, returnTo, user.id) });
+    } catch (err) {
+      log.error(`OIDC link could not start for ${provider.displayName}`, err);
+      return c.json({ error: 'oidc_unavailable', message: `${provider.displayName} can't be reached right now.` }, 502);
+    }
+  });
+
+  const AddPasswordBody = z.object({
+    username: z.string().max(200),
+    password: z.string().max(MAX_PASSWORD_LENGTH),
+  });
+  routes.post('/api/me/sign-in-methods/password', requireInteractive, async (c) => {
+    const db = deps.getDb();
+    const user = c.get('user');
+    if (!db || !user) return c.json({ error: 'starting' }, 503);
+    if (!config.modes.includes('local')) {
+      return c.json({ error: 'local_disabled', message: 'Password sign-in is turned off here.' }, 400);
+    }
+    const parsed = AddPasswordBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
+    const username = normalizeUsername(parsed.data.username);
+    if (!username) {
+      return c.json({ error: 'invalid_username', message: 'Pick a username (letters, numbers, . _ -).' }, 400);
+    }
+    if (parsed.data.password.length < MIN_PASSWORD_LENGTH) {
+      return c.json(
+        { error: 'weak_password', message: `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.` },
+        400,
+      );
+    }
+    try {
+      addSignInMethod(db, user.id, {
+        provider: 'local',
+        issuer: '',
+        subject: username,
+        passwordHash: await hashPassword(parsed.data.password),
+      });
+    } catch (err) {
+      return accountError(c, err);
+    }
+    log.info(`"${user.displayName}" added a password (username ${username})`);
+    return c.json({ username }, 201);
+  });
+
+  routes.delete('/api/me/sign-in-methods/:identityId', requireInteractive, (c) => {
+    const db = deps.getDb();
+    const user = c.get('user');
+    if (!db || !user) return c.json({ error: 'starting' }, 503);
+    try {
+      removeSignInMethod(db, user.id, c.req.param('identityId'), usable, getCookie(c, SESSION) ?? null);
+    } catch (err) {
+      return accountError(c, err);
+    }
+    log.info(`"${user.displayName}" removed a sign-in method`);
+    return c.body(null, 204);
+  });
+
   // --- Accounts (instance administrators, decided 2026-11-28) ------------------------
   // Browser login + administrator only, like the reset: never API tokens or MCP.
 
@@ -471,12 +611,6 @@ export function createAuth(deps: AuthDeps) {
       return c.json({ error: 'forbidden', message: 'Only an administrator can do this.' }, 403);
     }
     return next();
-  };
-  const accountError = (c: Context, err: unknown) => {
-    if (err instanceof AccountRuleError) {
-      return c.json({ error: err.code, message: err.message }, err.code === 'not_found' ? 404 : 409);
-    }
-    throw err;
   };
 
   routes.get('/api/admin/accounts', requireInteractive, requireAdmin, (c) => {
@@ -731,7 +865,7 @@ export function createAuth(deps: AuthDeps) {
         ? { provider: pending.provider, displayName: pending.displayName, email: pending.email }
         : null,
       modes: config.modes,
-      oidc: deps.oidc ? { name: deps.oidc.displayName, loginUrl: '/auth/oidc/login' } : null,
+      oidc: oidcList,
     });
   });
 
@@ -873,66 +1007,109 @@ export function createAuth(deps: AuthDeps) {
     return c.body(null, 204);
   });
 
-  routes.get('/auth/oidc/login', async (c) => {
-    if (!deps.oidc) return c.json({ error: 'not_found' }, 404);
-    try {
-      const { redirectTo, flow } = await deps.oidc.begin(safeReturnTo(c.req.query('returnTo')));
-      setCookie(c, FLOW, flows.put(flow), { ...cookieOpts, maxAge: 10 * 60 });
-      return c.redirect(redirectTo, 302);
-    } catch (err) {
-      log.error('OIDC login could not start (is the identity provider reachable?)', err);
-      return c.json({ error: 'oidc_unavailable' }, 502);
-    }
-  });
+  // --- Single sign-on: one login + callback address per provider ---------------------
 
-  routes.get('/auth/oidc/callback', async (c) => {
-    if (!deps.oidc) return c.json({ error: 'not_found' }, 404);
-    const flow = flows.take(getCookie(c, FLOW));
-    deleteCookie(c, FLOW, cookieOpts);
-    if (!flow) return c.json({ error: 'login_expired' }, 400);
+  /** Sends the browser to the provider; `linkUserId` adds the result to that account. */
+  const beginOidc = async (
+    c: Context,
+    provider: OidcProvider,
+    returnTo: string,
+    linkUserId: string | null,
+  ): Promise<string> => {
+    const { redirectTo, flow } = await provider.begin(returnTo);
+    setCookie(c, FLOW, flows.put({ ...flow, providerId: provider.id, linkUserId }), {
+      ...cookieOpts,
+      maxAge: 10 * 60,
+    });
+    return redirectTo;
+  };
 
-    // Rebuild the URL as the browser saw it (we may be behind a proxy).
-    const callbackUrl = new URL(`${config.publicUrl}/auth/oidc/callback${new URL(c.req.url).search}`);
-    let claims: Awaited<ReturnType<OidcProvider['complete']>>;
-    try {
-      claims = await deps.oidc.complete(callbackUrl, flow);
-    } catch (err) {
-      log.error('OIDC login failed', err);
-      return c.json({ error: 'oidc_failed' }, 401);
-    }
+  /** Back from linking: to where they started, with the outcome for the page to show. */
+  const linkResult = (c: Context, returnTo: string, result: string) =>
+    c.redirect(`${returnTo}${returnTo.includes('?') ? '&' : '?'}linked=${result}`, 302);
 
-    const db = deps.getDb();
-    if (!db) return c.json({ error: 'starting' }, 503);
-    const found = findUserByIdentity(db, 'oidc', claims.issuer, claims.subject);
-    if (found) {
-      startSession(c, db, found.user, 'oidc');
-      return c.redirect(flow.returnTo, 302);
-    }
-    if (userCount(db) === 0) {
-      const id = pendingSetups.put({
-        provider: 'oidc',
-        issuer: claims.issuer,
-        subject: claims.subject,
-        displayName: claims.name,
-        email: claims.email,
-      });
-      setCookie(c, PENDING, id, { ...cookieOpts, maxAge: 10 * 60 });
-      return c.redirect('/setup', 302);
-    }
-    if (flow.returnTo.startsWith('/invite/')) {
-      const id = pendingInvites.put({
-        provider: 'oidc',
-        issuer: claims.issuer,
-        subject: claims.subject,
-        displayName: claims.name,
-        email: claims.email,
-      });
-      setCookie(c, INVITE_PENDING, id, { ...cookieOpts, maxAge: 10 * 60 });
-      return c.redirect(flow.returnTo, 302);
-    }
-    log.info(`OIDC login refused: ${claims.subject} at ${claims.issuer} has no RailTally account`);
-    return c.json({ error: 'not_invited' }, 403);
-  });
+  for (const provider of deps.oidc) {
+    const paths = oidcPaths(provider.id);
+
+    routes.get(paths.login, async (c) => {
+      try {
+        return c.redirect(await beginOidc(c, provider, safeReturnTo(c.req.query('returnTo')), null), 302);
+      } catch (err) {
+        log.error(`OIDC login could not start for ${provider.displayName} (is the identity provider reachable?)`, err);
+        return c.json({ error: 'oidc_unavailable' }, 502);
+      }
+    });
+
+    routes.get(paths.callback, async (c) => {
+      const flow = flows.take(getCookie(c, FLOW));
+      deleteCookie(c, FLOW, cookieOpts);
+      if (!flow || flow.providerId !== provider.id) return c.json({ error: 'login_expired' }, 400);
+
+      // Rebuild the URL as the browser saw it (we may be behind a proxy).
+      const callbackUrl = new URL(`${config.publicUrl}${paths.callback}${new URL(c.req.url).search}`);
+      let claims: Awaited<ReturnType<OidcProvider['complete']>>;
+      try {
+        claims = await provider.complete(callbackUrl, flow);
+      } catch (err) {
+        log.error(`OIDC login failed (${provider.displayName})`, err);
+        return flow.linkUserId ? linkResult(c, flow.returnTo, 'failed') : c.json({ error: 'oidc_failed' }, 401);
+      }
+
+      const db = deps.getDb();
+      if (!db) return c.json({ error: 'starting' }, 503);
+
+      // Linking: only for the same person, still signed in, who started it.
+      if (flow.linkUserId) {
+        const user = c.get('user');
+        if (!user || user.id !== flow.linkUserId || c.get('apiToken')) {
+          return linkResult(c, flow.returnTo, 'failed');
+        }
+        try {
+          const done = addSignInMethod(db, user.id, {
+            provider: 'oidc',
+            issuer: claims.issuer,
+            subject: claims.subject,
+            passwordHash: null,
+          });
+          if (done === 'added') log.info(`"${user.displayName}" linked ${provider.displayName}`);
+          return linkResult(c, flow.returnTo, done === 'added' ? 'ok' : 'already');
+        } catch (err) {
+          if (err instanceof AccountRuleError && err.code === 'in_use') return linkResult(c, flow.returnTo, 'in_use');
+          throw err;
+        }
+      }
+
+      const found = findUserByIdentity(db, 'oidc', claims.issuer, claims.subject);
+      if (found) {
+        startSession(c, db, found.user, 'oidc');
+        return c.redirect(flow.returnTo, 302);
+      }
+      if (userCount(db) === 0) {
+        const id = pendingSetups.put({
+          provider: 'oidc',
+          issuer: claims.issuer,
+          subject: claims.subject,
+          displayName: claims.name,
+          email: claims.email,
+        });
+        setCookie(c, PENDING, id, { ...cookieOpts, maxAge: 10 * 60 });
+        return c.redirect('/setup', 302);
+      }
+      if (flow.returnTo.startsWith('/invite/')) {
+        const id = pendingInvites.put({
+          provider: 'oidc',
+          issuer: claims.issuer,
+          subject: claims.subject,
+          displayName: claims.name,
+          email: claims.email,
+        });
+        setCookie(c, INVITE_PENDING, id, { ...cookieOpts, maxAge: 10 * 60 });
+        return c.redirect(flow.returnTo, 302);
+      }
+      log.info(`OIDC login refused: ${claims.subject} at ${claims.issuer} has no RailTally account`);
+      return c.json({ error: 'not_invited' }, 403);
+    });
+  }
 
   return { identify, requireUser, requireInteractive, requireScope, routes };
 }

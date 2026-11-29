@@ -256,6 +256,8 @@ describe('OIDC login (with a stand-in provider)', () => {
 
   function fakeProvider(claimsFor: (code: string) => OidcClaims): OidcProvider {
     return {
+      id: 'default',
+      issuer: ISSUER,
       displayName: 'Example SSO',
       async begin(returnTo) {
         const flow: OidcFlow = { state: 'st', nonce: 'no', codeVerifier: 'cv', returnTo };
@@ -284,7 +286,7 @@ describe('OIDC login (with a stand-in provider)', () => {
   }
 
   it('walks a brand-new install through setup, then logs back in', async () => {
-    const { app } = testApp({ modes: ['oidc'] }, { oidc: fakeProvider(claims) });
+    const { app } = testApp({ modes: ['oidc'] }, { oidc: [fakeProvider(claims)] });
 
     const back = await loginRoundTrip(app, 'ada');
     expect(back.status).toBe(302);
@@ -293,7 +295,7 @@ describe('OIDC login (with a stand-in provider)', () => {
 
     const status = await body(app.request('/api/auth/status', { headers: { cookie: pending } }));
     expect(status.pendingIdentity).toEqual({ provider: 'oidc', displayName: 'ada', email: 'ada@example.com' });
-    expect(status.oidc).toEqual({ name: 'Example SSO', loginUrl: '/auth/oidc/login' });
+    expect(status.oidc).toEqual([{ id: 'default', name: 'Example SSO', loginUrl: '/auth/oidc/login' }]);
 
     const setupRes = await app.request(
       '/api/setup',
@@ -313,7 +315,7 @@ describe('OIDC login (with a stand-in provider)', () => {
   });
 
   it('refuses unknown people after setup and never redirects off-site', async () => {
-    const { app } = testApp({ modes: ['oidc'] }, { oidc: fakeProvider(claims) });
+    const { app } = testApp({ modes: ['oidc'] }, { oidc: [fakeProvider(claims)] });
     const first = await loginRoundTrip(app, 'ada');
     await app.request(
       '/api/setup',
@@ -331,7 +333,7 @@ describe('OIDC login (with a stand-in provider)', () => {
   });
 
   it('lets someone with no account sign in from an invite link and join', async () => {
-    const { app } = testApp({ modes: ['oidc'] }, { oidc: fakeProvider(claims) });
+    const { app } = testApp({ modes: ['oidc'] }, { oidc: [fakeProvider(claims)] });
     const first = await loginRoundTrip(app, 'ada');
     const setup = await app.request(
       '/api/setup',
@@ -373,7 +375,7 @@ describe('OIDC login (with a stand-in provider)', () => {
   });
 
   it('rejects a callback with no login in progress', async () => {
-    const { app } = testApp({ modes: ['oidc'] }, { oidc: fakeProvider(claims) });
+    const { app } = testApp({ modes: ['oidc'] }, { oidc: [fakeProvider(claims)] });
     const res = await app.request('/auth/oidc/callback?code=x&state=st');
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'login_expired' });
@@ -386,7 +388,7 @@ describe('OIDC login (with a stand-in provider)', () => {
         throw new Error('invalid_grant');
       },
     };
-    const { app, db } = testApp({ modes: ['oidc'] }, { oidc: failing });
+    const { app, db } = testApp({ modes: ['oidc'] }, { oidc: [failing] });
     const res = await loginRoundTrip(app, 'ada');
     expect(res.status).toBe(401);
     expect(db.select().from(schema.sessions).where(eq(schema.sessions.method, 'oidc')).all()).toHaveLength(0);

@@ -1,5 +1,6 @@
 // OpenID Connect login (Authelia, Keycloak, Authentik, Google…): authorization code
-// flow with PKCE, state and nonce, via openid-client.
+// flow with PKCE, state and nonce, via openid-client. Several providers can be set up
+// (2026-11-29); each has its own login and callback address (oidcPaths).
 
 import * as oidc from 'openid-client';
 import type { OidcConfig } from '../config.ts';
@@ -19,8 +20,24 @@ export interface OidcClaims {
   name: string | null;
 }
 
+/**
+ * Login and callback addresses for a provider. The unnamed one ("default") keeps the original
+ * /auth/oidc/callback, so redirect addresses already registered with an identity provider work.
+ */
+export function oidcPaths(id: string): { login: string; callback: string } {
+  const base = id === 'default' ? '/auth/oidc' : `/auth/oidc/${id}`;
+  return { login: `${base}/login`, callback: `${base}/callback` };
+}
+
+/** Issuers compare without a trailing slash (providers differ on whether they add one). */
+export const sameIssuer = (a: string, b: string) => a.replace(/\/+$/, '') === b.replace(/\/+$/, '');
+
 /** Interface so routes can be tested without a real identity provider. */
 export interface OidcProvider {
+  /** "default" or the name from RAILTALLY_OIDC_PROVIDERS. */
+  readonly id: string;
+  /** The configured issuer URL, to tell which provider a linked sign-in belongs to. */
+  readonly issuer: string;
   readonly displayName: string;
   begin(returnTo: string): Promise<{ redirectTo: string; flow: OidcFlow }>;
   /** `callbackUrl` must be the public URL the browser was sent back to. Throws on any failure. */
@@ -58,6 +75,8 @@ export function createOidcProvider(
   };
 
   return {
+    id: cfg.id,
+    issuer: cfg.issuer,
     displayName: cfg.displayName,
 
     async begin(returnTo) {
