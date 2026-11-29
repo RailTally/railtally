@@ -22,7 +22,7 @@ import {
   Title,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { conditionLabel, MODIFICATION_KINDS } from '@railtally/shared';
+import { MODIFICATION_KINDS } from '@railtally/shared';
 import {
   IconArrowsExchange,
   IconCash,
@@ -52,6 +52,7 @@ import { ValueCard } from '../components/ValueCard.tsx';
 import i18n, { labelMap } from '../i18n/index.ts';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { useCollections } from '../lib/auth.ts';
+import { conditionLabel } from '../lib/condition.ts';
 import { todayLocal } from '../lib/dates.ts';
 import {
   fuzzyDateLabel,

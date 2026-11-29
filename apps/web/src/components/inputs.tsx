@@ -2,8 +2,10 @@
 // dates ({ on, precision }) and condition grades (1–10 shown in the chosen scale).
 
 import { Group, Select, TextInput, type TextInputProps } from '@mantine/core';
-import { type ConditionScale, conditionOptions, conditionPickerValue } from '@railtally/shared';
+import { type ConditionScale, conditionPickerValue } from '@railtally/shared';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { conditionOptions } from '../lib/condition.ts';
 import { moneyInputValue, parseMoney } from '../lib/money.ts';
 
 export interface Money {
@@ -27,6 +29,7 @@ export function MoneyInput({
   currency: string;
   onChange: (m: Money | null) => void;
 }) {
+  const { t } = useTranslation();
   const [text, setText] = useState(moneyInputValue(value?.amountMinor, value?.currency ?? currency));
   const [error, setError] = useState<string | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: resync only when the stored value changes, not while typing
@@ -41,11 +44,11 @@ export function MoneyInput({
       value={text}
       error={error}
       onChange={(e) => {
-        const t = e.currentTarget.value;
-        setText(t);
-        const minor = parseMoney(t, currency);
+        const typed = e.currentTarget.value;
+        setText(typed);
+        const minor = parseMoney(typed, currency);
         if (minor === undefined) {
-          setError('Enter an amount like 32.95');
+          setError(t('input.amountHint'));
           return;
         }
         setError(null);
@@ -57,10 +60,10 @@ export function MoneyInput({
 }
 
 const PRECISIONS = [
-  { value: 'day', label: 'Exact day' },
-  { value: 'month', label: 'Month' },
-  { value: 'year', label: 'Year' },
-];
+  { value: 'day', label: 'input.exactDay' },
+  { value: 'month', label: 'input.month' },
+  { value: 'year', label: 'input.year' },
+] as const;
 
 const PLACEHOLDER = { day: '2026-03-15', month: '2026-03', year: '2026', quarter: '2026-03' } as const;
 
@@ -97,13 +100,14 @@ export function FuzzyDateInput({
   value: FuzzyDate | null | undefined;
   onChange: (v: FuzzyDate | null) => void;
 }) {
+  const { t } = useTranslation();
   const [precision, setPrecision] = useState<FuzzyDate['precision']>(value?.precision ?? 'month');
   const [text, setText] = useState(fuzzyDateText(value));
   const [error, setError] = useState<string | null>(null);
-  const apply = (t: string, p: FuzzyDate['precision']) => {
-    const parsed = toFuzzyDate(t, p);
+  const apply = (typed: string, p: FuzzyDate['precision']) => {
+    const parsed = toFuzzyDate(typed, p);
     if (parsed === undefined) {
-      setError(`Use ${PLACEHOLDER[p]}`);
+      setError(t('input.useFormat', { format: PLACEHOLDER[p] }));
       return;
     }
     setError(null);
@@ -123,8 +127,8 @@ export function FuzzyDateInput({
         style={{ flex: 1 }}
       />
       <Select
-        label="Known to"
-        data={PRECISIONS}
+        label={t('input.knownTo')}
+        data={PRECISIONS.map((p) => ({ value: p.value, label: t(p.label) }))}
         value={precision === 'quarter' ? 'month' : precision}
         allowDeselect={false}
         onChange={(p) => {
@@ -149,10 +153,11 @@ export function ConditionSelect({
   scale: ConditionScale;
   onChange: (grade: number | null) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <Select
       label={label}
-      placeholder="Not graded"
+      placeholder={t('input.notGraded')}
       clearable
       data={conditionOptions(scale).map((o) => ({ value: String(o.value), label: o.label }))}
       value={value == null ? null : String(conditionPickerValue(value, scale))}

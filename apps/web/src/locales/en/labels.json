@@ -129,5 +129,42 @@
     "repair": "Repair",
     "maintenance": "Maintenance",
     "other": "Other"
+  },
+  "condition": {
+    "plain": {
+      "10": "Mint",
+      "8": "Like new",
+      "7": "Excellent",
+      "6": "Very good",
+      "5": "Good",
+      "4": "Fair",
+      "3": "Poor",
+      "1": "For parts"
+    },
+    "collector": {
+      "10": "C10 Mint",
+      "9": "C9 Factory new",
+      "8": "C8 Like new",
+      "7": "C7 Excellent",
+      "6": "C6 Very good",
+      "5": "C5 Good",
+      "4": "C4 Fair",
+      "3": "C3 Poor",
+      "2": "C2 Restoration",
+      "1": "C1 Junk"
+    }
+  },
+  "valuationKind": {
+    "replacement": "Replacement",
+    "actual_cash": "Actual cash",
+    "market": "Market",
+    "appraisal": "Appraisal"
+  },
+  "valuationSource": {
+    "manual": "My estimate",
+    "msrp": "MSRP / list price",
+    "retailer_price": "Retailer price",
+    "sold_listing": "Sold listing",
+    "appraisal": "Appraisal"
   }
 }

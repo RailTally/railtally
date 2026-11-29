@@ -4,6 +4,7 @@
 // else the main type. Both can add a new entry by typing it; a new sub-type goes under the
 // chosen car type.
 
+import { useTranslation } from 'react-i18next';
 import { useReferenceList } from '../lib/queries.ts';
 import { ReferenceSelect } from './ReferenceSelect.tsx';
 
@@ -27,6 +28,7 @@ export function CarTypePicker({
   value: string | null;
   onChange: (id: string | null) => void;
 }) {
+  const { t } = useTranslation('items');
   const { typeId, subId } = useCarTypeParts(collectionId, value);
   return (
     <>
@@ -34,8 +36,8 @@ export function CarTypePicker({
         collectionId={collectionId}
         kind="car_type"
         topLevel
-        label="Car type"
-        placeholder="Pick or type a car type"
+        label={t('carType.label')}
+        placeholder={t('carType.placeholder')}
         value={typeId}
         onChange={(v) => onChange(v)}
       />
@@ -43,8 +45,8 @@ export function CarTypePicker({
         collectionId={collectionId}
         kind="car_type"
         parentId={typeId}
-        label="Sub-type"
-        placeholder={typeId ? 'Optional' : 'Pick a car type first'}
+        label={t('carType.sub')}
+        placeholder={typeId ? t('carType.optional') : t('carType.pickFirst')}
         disabled={!typeId}
         value={subId}
         onChange={(v) => onChange(v ?? typeId)}

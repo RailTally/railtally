@@ -19,7 +19,7 @@ import {
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { GRAMS_PER_OZ, scaleLengthUnit } from '@railtally/core/units';
-import { type ConditionScale, conditionOptions, conditionPickerValue } from '@railtally/shared';
+import { type ConditionScale, conditionPickerValue } from '@railtally/shared';
 import { IconArrowLeft, IconCheck } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
@@ -27,6 +27,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
+import { conditionOptions } from '../lib/condition.ts';
 import { CATEGORY_LABELS, STATUS_VIEWS } from '../lib/labels.ts';
 import { type ItemSummary, useReferenceList, useSettings } from '../lib/queries.ts';
 

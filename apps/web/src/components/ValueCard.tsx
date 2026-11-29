@@ -6,6 +6,8 @@ import { notifications } from '@mantine/notifications';
 import { IconPlus, IconX } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { labelMap } from '../i18n/index.ts';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { todayLocal } from '../lib/dates.ts';
 import { fuzzyDateLabel } from '../lib/items.ts';
@@ -28,29 +30,16 @@ export interface Valuation {
   note: string | null;
 }
 
-export const VALUATION_KIND_LABELS: Record<ValuationKind, string> = {
-  replacement: 'Replacement',
-  actual_cash: 'Actual cash',
-  market: 'Market',
-  appraisal: 'Appraisal',
-};
-
-const KIND_HELP: Record<ValuationKind, string> = {
-  replacement: 'What it would cost to buy the same thing again today.',
-  actual_cash: 'Replacement value minus wear (what many insurers pay out).',
-  market: 'What it would sell for today.',
-  appraisal: 'A professional appraisal.',
-};
-
-export const SOURCE_LABELS: Record<ValuationSource, string> = {
-  manual: 'My estimate',
-  msrp: 'MSRP / list price',
-  retailer_price: 'Retailer price',
-  sold_listing: 'Sold listing',
-  appraisal: 'Appraisal',
-};
-
-const KINDS: ValuationKind[] = ['replacement', 'actual_cash', 'market', 'appraisal'];
+const KINDS = ['replacement', 'actual_cash', 'market', 'appraisal'] as const satisfies readonly ValuationKind[];
+export const VALUATION_KIND_LABELS: Record<ValuationKind, string> = labelMap('labels:valuationKind', KINDS);
+const KIND_HELP: Record<ValuationKind, string> = labelMap('items:value.help', KINDS);
+export const SOURCE_LABELS: Record<ValuationSource, string> = labelMap('labels:valuationSource', [
+  'manual',
+  'msrp',
+  'retailer_price',
+  'sold_listing',
+  'appraisal',
+] as const satisfies readonly ValuationSource[]);
 
 export function ValueCard({
   collectionId,
@@ -63,6 +52,7 @@ export function ValueCard({
   baseCurrency: string;
   canEdit: boolean;
 }) {
+  const { t } = useTranslation(['items', 'common']);
   const queryClient = useQueryClient();
   const key = [collectionId, 'item', itemId, 'valuations'];
   const list = useQuery({
@@ -82,7 +72,7 @@ export function ValueCard({
       await api(inCollection(collectionId, `/valuations/${v.id}`), { method: 'DELETE' });
       await queryClient.invalidateQueries({ queryKey: key });
     } catch (err) {
-      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : 'Could not remove it.' });
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('value.removeFailed') });
     }
   };
 
@@ -99,7 +89,7 @@ export function ValueCard({
             <>
               {' · '}
               <Anchor href={v.sourceUrl} target="_blank" rel="noopener noreferrer" size="xs">
-                link
+                {t('value.link')}
               </Anchor>
             </>
           )}
@@ -111,7 +101,7 @@ export function ValueCard({
           size="compact-xs"
           variant="subtle"
           color="gray"
-          aria-label="Remove this value"
+          aria-label={t('value.remove')}
           onClick={() => remove(v)}
         >
           <IconX size={14} />
@@ -122,18 +112,18 @@ export function ValueCard({
 
   return (
     <Card
-      title="Value"
+      title={t('value.title')}
       action={
         canEdit && (
           <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setAdding(true)}>
-            Add value
+            {t('value.add')}
           </Button>
         )
       }
     >
       {current.length === 0 ? (
         <Text size="sm" c="dimmed">
-          No values yet. Add a replacement value for insurance, or a market value to see what it's worth.
+          {t('value.none')}
         </Text>
       ) : (
         current.map((v) => row(v, false))
@@ -141,7 +131,9 @@ export function ValueCard({
       {older.length > 0 && (
         <>
           <Anchor component="button" type="button" size="xs" mt={4} onClick={() => setShowHistory((x) => !x)}>
-            {showHistory ? 'Hide' : 'Show'} older values ({older.length})
+            {showHistory
+              ? t('value.hideOlder', { count: older.length })
+              : t('value.showOlder', { count: older.length })}
           </Anchor>
           <Collapse expanded={showHistory}>
             <Stack gap={2}>{older.map((v) => row(v, true))}</Stack>
@@ -178,6 +170,7 @@ function AddValueModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const { t } = useTranslation(['items', 'common']);
   const today = todayLocal();
   const [kind, setKind] = useState<ValuationKind>('replacement');
   const [amount, setAmount] = useState<Money | null>(null);
@@ -198,15 +191,15 @@ function AddValueModal({
 
   const save = async () => {
     if (!amount) {
-      setError('Enter the amount');
+      setError(t('value.needAmount'));
       return;
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(asOfOn)) {
-      setError('Date as 2026-11-25');
+      setError(t('value.dateFormat'));
       return;
     }
     if (url.trim() && !/^https?:\/\//i.test(url.trim())) {
-      setError('The link should start with https://');
+      setError(t('value.linkFormat'));
       return;
     }
     setBusy(true);
@@ -227,7 +220,7 @@ function AddValueModal({
       reset();
       onSaved();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not save it.');
+      setError(err instanceof ApiError ? err.message : t('value.saveFailed'));
     } finally {
       setBusy(false);
     }
@@ -240,11 +233,11 @@ function AddValueModal({
         reset();
         onClose();
       }}
-      title="Add a value"
+      title={t('value.addTitle')}
     >
       <Stack>
         <Select
-          label="Kind"
+          label={t('value.kind')}
           description={KIND_HELP[kind]}
           data={KINDS.map((k) => ({ value: k, label: VALUATION_KIND_LABELS[k] }))}
           value={kind}
@@ -252,28 +245,34 @@ function AddValueModal({
           onChange={(v) => setKind((v ?? 'replacement') as ValuationKind)}
         />
         <Group grow align="flex-start">
-          <MoneyInput label="Amount" currency={baseCurrency} value={amount} onChange={setAmount} />
+          <MoneyInput label={t('value.amount')} currency={baseCurrency} value={amount} onChange={setAmount} />
           <TextInput
-            label="As of"
-            placeholder="2026-11-25"
+            label={t('value.asOf')}
+            placeholder={t('value.asOfPlaceholder')}
             value={asOfOn}
             onChange={(e) => setAsOfOn(e.currentTarget.value)}
           />
         </Group>
         <Select
-          label="Where it came from"
+          label={t('value.source')}
           data={(Object.keys(SOURCE_LABELS) as ValuationSource[]).map((s) => ({ value: s, label: SOURCE_LABELS[s] }))}
           value={source}
           allowDeselect={false}
           onChange={(v) => setSource((v ?? 'manual') as ValuationSource)}
         />
         <TextInput
-          label="Link"
-          placeholder="https://… (the listing or price page)"
+          label={t('value.linkLabel')}
+          placeholder={t('value.linkPlaceholder')}
           value={url}
           onChange={(e) => setUrl(e.currentTarget.value)}
         />
-        <Textarea label="Note" autosize minRows={1} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
+        <Textarea
+          label={t('value.note')}
+          autosize
+          minRows={1}
+          value={note}
+          onChange={(e) => setNote(e.currentTarget.value)}
+        />
         {error && (
           <Text c="red" size="sm">
             {error}
@@ -281,10 +280,10 @@ function AddValueModal({
         )}
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
-            Cancel
+            {t('common:cancel')}
           </Button>
           <Button loading={busy} onClick={save}>
-            Add value
+            {t('value.add')}
           </Button>
         </Group>
       </Stack>

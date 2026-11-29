@@ -20,6 +20,7 @@ import {
 import { notifications } from '@mantine/notifications';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { useCollections } from '../lib/auth.ts';
@@ -27,13 +28,8 @@ import { useCollections } from '../lib/auth.ts';
 type Destination = 'collection' | 'file';
 type Mode = 'move' | 'give_away' | 'copy';
 
-const INCLUDE_LABELS = {
-  photos: 'Photos and files',
-  details: 'Details and condition (weight, couplers, DCC, condition, notes, location, tags…)',
-  history: 'Values and history (values, modifications, status history)',
-  paid: 'What you paid',
-} as const;
-type IncludeKey = keyof typeof INCLUDE_LABELS;
+const INCLUDE_KEYS = ['photos', 'details', 'history', 'paid'] as const;
+type IncludeKey = (typeof INCLUDE_KEYS)[number];
 
 export function TransferModal({
   opened,
@@ -48,6 +44,7 @@ export function TransferModal({
   onClose: () => void;
   onDone?: () => void;
 }) {
+  const { t } = useTranslation(['items', 'common']);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const collections = useCollections(true);
@@ -76,7 +73,10 @@ export function TransferModal({
     enabled: opened && itemIds.length > 0,
   });
   const problems = check.data?.problems ?? [];
-  const what = items.length === 1 ? `"${items[0]?.displayName ?? 'this item'}"` : `${items.length} items`;
+  const what =
+    items.length === 1
+      ? t('transfer.quoted', { name: items[0]?.displayName ?? t('transfer.thisItem') })
+      : t('transfer.count', { count: items.length });
 
   const done = async (message: string) => {
     await queryClient.invalidateQueries({ queryKey: [collectionId] });
@@ -95,11 +95,10 @@ export function TransferModal({
           { method: 'POST', body: { targetCollectionId: targetId, itemIds, mode, include } },
         );
         await queryClient.invalidateQueries({ queryKey: [targetId] });
-        const target = others.find((c) => c.id === targetId)?.name ?? 'the other collection';
+        const target = others.find((c) => c.id === targetId)?.name ?? t('transfer.otherCollection');
         await done(
-          `${r.itemIds.length} item${r.itemIds.length === 1 ? '' : 's'} ${mode === 'move' ? 'moved' : 'given'} to ${target}${
-            r.createdReferences ? `; ${r.createdReferences} list entries added there` : ''
-          }.`,
+          t(mode === 'move' ? 'transfer.moved' : 'transfer.given', { count: r.itemIds.length, target }) +
+            (r.createdReferences ? t('transfer.listsAdded', { count: r.createdReferences }) : ''),
         );
         if (mode === 'move') navigate(`/c/${collectionId}/items`);
         return;
@@ -113,7 +112,7 @@ export function TransferModal({
       });
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { message?: string };
-        throw new Error(data.message ?? 'Could not make the file.');
+        throw new Error(data.message ?? t('transfer.fileFailed'));
       }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -123,15 +122,11 @@ export function TransferModal({
         /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'railtally-items.zip';
       a.click();
       URL.revokeObjectURL(url);
-      await done(
-        effectiveMode === 'give_away'
-          ? `File saved, and ${what} marked Given away. Import it on the other RailTally (Import page).`
-          : 'File saved. Import it on the other RailTally (Import page).',
-      );
+      await done(effectiveMode === 'give_away' ? t('transfer.savedGiven', { what }) : t('transfer.saved'));
     } catch (err) {
       notifications.show({
         color: 'red',
-        message: err instanceof ApiError || err instanceof Error ? err.message : 'Could not do that.',
+        message: err instanceof ApiError || err instanceof Error ? err.message : t('common:failed'),
       });
     } finally {
       setBusy(false);
@@ -139,7 +134,7 @@ export function TransferModal({
   };
 
   return (
-    <Modal opened={opened} onClose={onClose} title={`Move or give away ${what}`} size="lg">
+    <Modal opened={opened} onClose={onClose} title={t('transfer.title', { what })} size="lg">
       <Stack>
         <SegmentedControl
           value={destination}
@@ -148,53 +143,47 @@ export function TransferModal({
             if (v === 'file' && mode === 'move') setMode('give_away');
           }}
           data={[
-            { value: 'collection', label: 'To another collection here' },
-            { value: 'file', label: 'As a file for another RailTally' },
+            { value: 'collection', label: t('transfer.toCollection') },
+            { value: 'file', label: t('transfer.toFile') },
           ]}
         />
         {destination === 'collection' &&
           (others.length ? (
             <Select
-              label="Collection"
-              placeholder="Pick a collection"
+              label={t('transfer.collection')}
+              placeholder={t('transfer.pickCollection')}
               data={others.map((c) => ({ value: c.id, label: c.name }))}
               value={targetId}
               onChange={setTargetId}
             />
           ) : (
             <Text size="sm" c="dimmed">
-              You aren't an editor of any other collection here. Use a file instead, or ask the other collection's owner
-              to invite you.
+              {t('transfer.noOthers')}
             </Text>
           ))}
-        <Radio.Group label="And the originals here?" value={mode} onChange={(v) => setMode(v as Mode)}>
+        <Radio.Group label={t('transfer.originals')} value={mode} onChange={(v) => setMode(v as Mode)}>
           <Stack gap={6} mt={4}>
-            {destination === 'collection' && (
-              <Radio value="move" label="Move them: they leave this collection (to its trash, so it can be undone)" />
-            )}
-            <Radio
-              value="give_away"
-              label="Give them away: they stay here as Given away, keeping what you paid and their history"
-            />
-            {destination === 'file' && <Radio value="copy" label="Keep them here as they are (the file is a copy)" />}
+            {destination === 'collection' && <Radio value="move" label={t('transfer.move')} />}
+            <Radio value="give_away" label={t('transfer.giveAway')} />
+            {destination === 'file' && <Radio value="copy" label={t('transfer.copy')} />}
           </Stack>
         </Radio.Group>
         {destination === 'file' && mode === 'give_away' && (
           <TextInput
-            label="Given to"
-            placeholder="The club"
+            label={t('transfer.givenTo')}
+            placeholder={t('transfer.givenToPlaceholder')}
             value={toName}
             onChange={(e) => setToName(e.currentTarget.value)}
           />
         )}
         <Stack gap={6}>
           <Text size="sm" fw={500}>
-            What comes along
+            {t('transfer.comesAlong')}
           </Text>
-          {(Object.keys(INCLUDE_LABELS) as IncludeKey[]).map((k) => (
+          {INCLUDE_KEYS.map((k) => (
             <Checkbox
               key={k}
-              label={INCLUDE_LABELS[k]}
+              label={t(`transfer.include.${k}`)}
               checked={include[k]}
               onChange={(e) => {
                 const checked = e.currentTarget.checked;
@@ -203,12 +192,11 @@ export function TransferModal({
             />
           ))}
           <Text size="xs" c="dimmed">
-            Orders and receipts stay here. Makers, road names, locations and other list entries are matched by name in
-            the other collection, and added there if missing.
+            {t('transfer.staysNote')}
           </Text>
         </Stack>
         {problems.length > 0 && (
-          <Alert color="red" variant="light" title="Can't do this yet">
+          <Alert color="red" variant="light" title={t('transfer.cantYet')}>
             {problems.map((p) => (
               <Text size="sm" key={p}>
                 {p}
@@ -218,14 +206,18 @@ export function TransferModal({
         )}
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
-            Cancel
+            {t('common:cancel')}
           </Button>
           <Button
             loading={busy}
             disabled={problems.length > 0 || check.isPending || (destination === 'collection' && !targetId)}
             onClick={go}
           >
-            {destination === 'file' ? 'Save the file' : mode === 'move' ? 'Move' : 'Give away'}
+            {destination === 'file'
+              ? t('transfer.saveFile')
+              : mode === 'move'
+                ? t('transfer.moveButton')
+                : t('transfer.giveButton')}
           </Button>
         </Group>
       </Stack>

@@ -7,6 +7,7 @@ import { Alert, Button, Checkbox, Group, List, Modal, Stack, Text, TextInput } f
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { todayLocal } from '../lib/dates.ts';
 import { formatMoney } from '../lib/money.ts';
@@ -31,6 +32,7 @@ export function ReceiveModal({
   onClose: () => void;
   onDone: () => void;
 }) {
+  const { t } = useTranslation(['items', 'common']);
   const queryClient = useQueryClient();
   const [receivedOn, setReceivedOn] = useState(todayLocal());
   const [locationId, setLocationId] = useState<string | null>(null);
@@ -44,7 +46,10 @@ export function ReceiveModal({
     const p = i.purchase;
     if (p && p.orderBalanceDueMinor > 0) {
       owing.set(p.orderId, {
-        name: [p.retailerName, p.orderNumber && `#${p.orderNumber}`].filter(Boolean).join(' ') || 'An order',
+        name:
+          [p.retailerName, p.orderNumber && t('receive.orderNumber', { number: p.orderNumber })]
+            .filter(Boolean)
+            .join(' ') || t('receive.anOrder'),
         minor: p.orderBalanceDueMinor,
         currency: p.currency,
       });
@@ -53,7 +58,7 @@ export function ReceiveModal({
 
   const save = async () => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(receivedOn)) {
-      setError('Date as 2026-11-25');
+      setError(t('receive.dateFormat'));
       return;
     }
     setBusy(true);
@@ -68,45 +73,41 @@ export function ReceiveModal({
       const partly = res.orders.filter((o) => o.status === 'partially_received').length;
       notifications.show({
         message: [
-          `${res.itemIds.length} ${res.itemIds.length === 1 ? 'item' : 'items'} now owned`,
-          completed > 0 && `${completed} ${completed === 1 ? 'order' : 'orders'} complete`,
-          partly > 0 && `${partly} partly received`,
+          t('receive.nowOwned', { count: res.itemIds.length }),
+          completed > 0 && t('receive.complete', { count: completed }),
+          partly > 0 && t('receive.partly', { count: partly }),
         ]
           .filter(Boolean)
           .join(' · '),
       });
       onDone();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not save. Check your connection.');
+      setError(err instanceof ApiError ? err.message : t('receive.saveFailed'));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Modal
-      opened={opened}
-      onClose={onClose}
-      title={`Mark ${items.length} ${items.length === 1 ? 'item' : 'items'} arrived`}
-    >
+    <Modal opened={opened} onClose={onClose} title={t('receive.title', { count: items.length })}>
       <Stack>
         <List size="sm" spacing={2}>
           {items.slice(0, 8).map((i) => (
-            <List.Item key={i.id}>{i.displayName ?? 'Unnamed item'}</List.Item>
+            <List.Item key={i.id}>{i.displayName ?? t('receive.unnamed')}</List.Item>
           ))}
-          {items.length > 8 && <List.Item>and {items.length - 8} more</List.Item>}
+          {items.length > 8 && <List.Item>{t('receive.more', { count: items.length - 8 })}</List.Item>}
         </List>
         <TextInput
-          label="Arrived on"
-          placeholder="2026-11-25"
+          label={t('receive.arrivedOn')}
+          placeholder={t('receive.datePlaceholder')}
           value={receivedOn}
           onChange={(e) => setReceivedOn(e.currentTarget.value)}
         />
         <ReferenceSelect
           collectionId={collectionId}
           kind="location"
-          label="Stored at"
-          placeholder="Leave as it is"
+          label={t('receive.storedAt')}
+          placeholder={t('receive.leave')}
           clearable
           value={locationId}
           onChange={setLocationId}
@@ -114,13 +115,14 @@ export function ReceiveModal({
         {owing.size > 0 && (
           <Alert variant="light" color="blue">
             <Checkbox
-              label="Record the remaining balance as paid on orders that are now complete"
+              label={t('receive.payBalance')}
               checked={payBalance}
               onChange={(e) => setPayBalance(e.currentTarget.checked)}
             />
             <Text size="xs" c="dimmed" mt={6}>
-              Still owed: {[...owing.values()].map((o) => `${o.name} ${formatMoney(o.minor, o.currency)}`).join(', ')}.
-              Orders with items still to come stay partly received and keep their balance.
+              {t('receive.owed', {
+                list: [...owing.values()].map((o) => `${o.name} ${formatMoney(o.minor, o.currency)}`).join(', '),
+              })}
             </Text>
           </Alert>
         )}
@@ -131,10 +133,10 @@ export function ReceiveModal({
         )}
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
-            Cancel
+            {t('common:cancel')}
           </Button>
           <Button loading={busy} onClick={save}>
-            Mark arrived
+            {t('receive.button')}
           </Button>
         </Group>
       </Stack>

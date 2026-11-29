@@ -7,6 +7,7 @@
 import { Button, Group, Modal, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { todayLocal } from '../lib/dates.ts';
@@ -30,6 +31,7 @@ export function SellModal({
   items: { id: string; displayName: string | null; askingPriceMinor?: number | null }[];
   onClose: () => void;
 }) {
+  const { t } = useTranslation(['items', 'common']);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const retailers = useReferenceList(collectionId, 'retailer');
@@ -61,11 +63,11 @@ export function SellModal({
 
   const save = async () => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(orderedOn)) {
-      setError('Date as 2026-11-25');
+      setError(t('sell.dateFormat'));
       return;
     }
     if (items.some((i) => prices[i.id] == null)) {
-      setError('Enter a price for each item (0 if it went in free)');
+      setError(t('sell.needPrices'));
       return;
     }
     setBusy(true);
@@ -87,7 +89,7 @@ export function SellModal({
       onClose();
       navigate(`/c/${collectionId}/orders/${sale.id}`);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not save. Check your connection.');
+      setError(err instanceof ApiError ? err.message : t('sell.saveFailed'));
     } finally {
       setBusy(false);
     }
@@ -97,7 +99,7 @@ export function SellModal({
     <Modal
       opened={opened}
       onClose={onClose}
-      title={`Sell ${items.length === 1 ? 'this item' : `${items.length} items`}`}
+      title={items.length === 1 ? t('sell.titleOne') : t('sell.titleMany', { count: items.length })}
       size="lg"
     >
       <Stack>
@@ -105,14 +107,14 @@ export function SellModal({
           <ReferenceSelect
             collectionId={collectionId}
             kind="retailer"
-            label="Sold to / through"
-            placeholder="eBay, a show, a club member…"
+            label={t('sell.soldTo')}
+            placeholder={t('sell.soldToPlaceholder')}
             value={retailerId}
             onChange={setRetailerId}
           />
           <TextInput
-            label="Date"
-            placeholder="2026-11-25"
+            label={t('sell.date')}
+            placeholder={t('sell.datePlaceholder')}
             value={orderedOn}
             onChange={(e) => setOrderedOn(e.currentTarget.value)}
           />
@@ -121,11 +123,11 @@ export function SellModal({
           {items.map((i) => (
             <Group key={i.id} justify="space-between" wrap="nowrap">
               <Text size="sm" style={{ flex: 1, minWidth: 0 }} truncate>
-                {i.displayName ?? 'Unnamed item'}
+                {i.displayName ?? t('sell.unnamed')}
               </Text>
               <MoneyInput
-                aria-label="Sale price"
-                placeholder="Price"
+                aria-label={t('sell.salePrice')}
+                placeholder={t('sell.price')}
                 currency={currency}
                 w={130}
                 value={m(prices[i.id] ?? null)}
@@ -136,14 +138,14 @@ export function SellModal({
         </Stack>
         <SimpleGrid cols={{ base: 2, sm: 4 }}>
           <MoneyInput
-            label="Shipping charged"
+            label={t('sell.shipping')}
             currency={currency}
             value={m(shipping)}
             onChange={(v) => setShipping(v?.amountMinor ?? null)}
           />
           <MoneyInput
-            label="Fees"
-            description={!feesTouched && feeBp != null ? `${feeBp / 100}% usual` : undefined}
+            label={t('sell.fees')}
+            description={!feesTouched && feeBp != null ? t('sell.usualFee', { percent: feeBp / 100 }) : undefined}
             currency={currency}
             value={m(shownFees)}
             onChange={(v) => {
@@ -152,24 +154,28 @@ export function SellModal({
             }}
           />
           <MoneyInput
-            label="Postage you paid"
+            label={t('sell.postage')}
             currency={currency}
             value={m(postage)}
             onChange={(v) => setPostage(v?.amountMinor ?? null)}
           />
           <MoneyInput
-            label="Actually received"
-            description="If you know it"
+            label={t('sell.received')}
+            description={t('sell.ifKnown')}
             currency={currency}
             value={m(net)}
             onChange={(v) => setNet(v?.amountMinor ?? null)}
           />
         </SimpleGrid>
         <Text size="sm">
-          Cash in hand: <b>{formatMoney(cashInHand, currency)}</b>
+          <Trans
+            t={t}
+            i18nKey="sell.cash"
+            values={{ amount: formatMoney(cashInHand, currency) }}
+            components={{ b: <b /> }}
+          />
           <Text span c="dimmed" size="xs">
-            {' '}
-            (gain or loss per item is shown on the sale once it's saved)
+            {t('sell.gainNote')}
           </Text>
         </Text>
         {error && (
@@ -179,10 +185,10 @@ export function SellModal({
         )}
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
-            Cancel
+            {t('common:cancel')}
           </Button>
           <Button loading={busy} onClick={save}>
-            Record sale
+            {t('sell.record')}
           </Button>
         </Group>
       </Stack>

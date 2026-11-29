@@ -19,5 +19,14 @@
   },
   "addTyped": "Add \"{{text}}\"",
   "addFailed": "Could not add it.",
-  "failed": "Could not do that."
+  "failed": "Could not do that.",
+  "input": {
+    "amountHint": "Enter an amount like 32.95",
+    "exactDay": "Exact day",
+    "month": "Month",
+    "year": "Year",
+    "useFormat": "Use {{format}}",
+    "knownTo": "Known to",
+    "notGraded": "Not graded"
+  }
 }
