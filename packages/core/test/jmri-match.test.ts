@@ -114,6 +114,16 @@ describe('matching JMRI roster entries to items', () => {
     expect(both.map((r) => r.match.kind)).toEqual(['linked', 'new']);
   });
 
+  it('follows the RailTally ID tag the export writes, even after a rename in JMRI', () => {
+    const { ns, loco, link, match } = world();
+    const a = loco(ns.id, '3052');
+    link('NS-3052', a.id);
+    expect(
+      match([{ id: 'GP40-3052', roadName: 'NS', roadNumber: '3052', attributes: { RailTally: a.id } } as never])[0]
+        ?.match,
+    ).toEqual({ kind: 'linked', itemId: a.id });
+  });
+
   it('lets the DCC address pick between identical road numbers, else asks', () => {
     const { ns, loco, match } = world();
     const a = loco(ns.id, '8705', { locomotive: { longAddress: 8705 } });

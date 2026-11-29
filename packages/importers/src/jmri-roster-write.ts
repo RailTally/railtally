@@ -1,0 +1,274 @@
+// Writing JMRI roster files for the export (roadmap 4.5, maintainer picks 2026-11-29).
+//
+// Existing files are edited as text, in place: only the <locomotive> start tag's lettering
+// attributes and the RailTally key/value pair change; every other byte stays as JMRI wrote it,
+// so CVs, decoder settings, labels and anything RailTally doesn't know survive untouched.
+// New locos get a fresh file with no CVs (JMRI reads those from the decoder when programming).
+// Nothing here writes to disk: the server zips the results for the person to copy into JMRI.
+
+import { strFromU8, unzipSync } from 'fflate';
+import { JmriFileError } from './jmri-roster.ts';
+
+/** The key/value pair holding the RailTally item ID (data-model §12). */
+export const RAILTALLY_ATTRIBUTE = 'RailTally';
+
+export interface JmriLetteringEdit {
+  /** Attributes of <locomotive> to set (roadName, roadNumber, mfg, model). */
+  attrs?: Partial<Record<'roadName' | 'roadNumber' | 'mfg' | 'model', string>>;
+  /** Value for the RailTally key/value pair (added or replaced). */
+  railtallyId?: string;
+}
+
+export interface NewJmriLoco {
+  id: string;
+  fileName: string;
+  roadName: string | null;
+  roadNumber: string | null;
+  mfg: string | null;
+  model: string | null;
+  owner: string | null;
+  dccAddress: number | null;
+  longAddress: boolean;
+  decoderFamily: string | null;
+  functionLabels: Record<string, string>;
+  railtallyId: string;
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** End of the tag starting at `lt` (the index of its `>`), skipping `>` inside quotes. */
+function tagEnd(xml: string, lt: number): number {
+  let quote: string | null = null;
+  for (let j = lt + 1; j < xml.length; j++) {
+    const ch = xml[j];
+    if (quote) {
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === '>') return j;
+  }
+  throw new JmriFileError('A tag in the roster file is never closed.');
+}
+
+/** Sets (or adds) attributes on one start tag, keeping the others exactly as they were. */
+function setAttrs(tag: string, attrs: Record<string, string>): string {
+  let out = tag;
+  for (const [name, value] of Object.entries(attrs)) {
+    const re = new RegExp(`(\\s${name}\\s*=\\s*)("[^"]*"|'[^']*')`);
+    if (re.test(out)) out = out.replace(re, (_m, pre: string) => `${pre}"${esc(value)}"`);
+    else out = out.replace(/\s*(\/?)>$/, (_m, slash: string) => ` ${name}="${esc(value)}"${slash}>`);
+  }
+  return out;
+}
+
+/** The [start, end) range of each <locomotive ...> ... </locomotive> element, by roster ID. */
+function locomotives(xml: string): Map<string, { start: number; tagEnd: number; end: number }> {
+  const out = new Map<string, { start: number; tagEnd: number; end: number }>();
+  // Not <locomotive-config>: the name must end at whitespace, "/" or ">".
+  const re = /<locomotive(?=[\s/>])/g;
+  for (let m = re.exec(xml); m; m = re.exec(xml)) {
+    const start = m.index;
+    const te = tagEnd(xml, start);
+    const tag = xml.slice(start, te + 1);
+    const id = /\sid\s*=\s*"([^"]*)"/.exec(tag)?.[1] ?? /\sid\s*=\s*'([^']*)'/.exec(tag)?.[1];
+    const selfClosing = xml[te - 1] === '/';
+    const close = selfClosing ? te + 1 : xml.indexOf('</locomotive>', te);
+    if (close === -1) throw new JmriFileError('A <locomotive> in the roster file is never closed.');
+    const end = selfClosing ? close : close + '</locomotive>'.length;
+    if (id !== undefined) out.set(decode(id), { start, tagEnd: te, end });
+    re.lastIndex = end;
+  }
+  return out;
+}
+
+const decode = (s: string) =>
+  s
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+
+/** Indentation of the line `index` sits on. */
+function indentAt(xml: string, index: number): string {
+  const lineStart = xml.lastIndexOf('\n', index - 1) + 1;
+  return /^[ \t]*/.exec(xml.slice(lineStart, index))?.[0] ?? '';
+}
+
+/** Adds or replaces the RailTally key/value pair inside one locomotive element's text. */
+function setRailtallyPair(el: string, railtallyId: string, nl: string): string {
+  const pairRe = /<keyvaluepair>\s*<key>RailTally<\/key>\s*<value>[^<]*<\/value>\s*<\/keyvaluepair>/;
+  if (pairRe.test(el)) {
+    return el.replace(pairRe, (m) => m.replace(/<value>[^<]*<\/value>/, `<value>${esc(railtallyId)}</value>`));
+  }
+  const childIndent = `${indentAt(el, el.indexOf('<locomotive'))}  `;
+  const pair = (indent: string) =>
+    `${indent}<keyvaluepair>${nl}${indent}  <key>${RAILTALLY_ATTRIBUTE}</key>${nl}${indent}  <value>${esc(railtallyId)}</value>${nl}${indent}</keyvaluepair>${nl}`;
+  const open = el.indexOf('<attributepairs>');
+  const close = el.indexOf('</attributepairs>');
+  if (open !== -1 && close !== -1) {
+    const lineStart = el.lastIndexOf('\n', close - 1) + 1;
+    return `${el.slice(0, lineStart)}${pair(`${childIndent}  `)}${el.slice(lineStart)}`;
+  }
+  const block = `${childIndent}<attributepairs>${nl}${pair(`${childIndent}  `)}${childIndent}</attributepairs>${nl}`;
+  const empty = /[ \t]*<attributepairs\s*\/>[ \t]*\r?\n?/.exec(el);
+  if (empty) return el.replace(empty[0], block);
+  // JMRI writes attribute pairs after the labels and before the CVs (<values>).
+  const values = el.indexOf('<values');
+  const at = values !== -1 ? values : el.lastIndexOf('</locomotive>');
+  const lineStart = el.lastIndexOf('\n', at - 1) + 1;
+  return `${el.slice(0, lineStart)}${block}${el.slice(lineStart)}`;
+}
+
+/**
+ * Edits the locomotives in a roster file (roster.xml or one loco file) in place. `edits` is by
+ * roster ID; IDs not in the file are ignored. Returns the new text and the IDs it changed.
+ */
+export function editJmriRosterXml(
+  xml: string,
+  edits: Map<string, JmriLetteringEdit>,
+): { xml: string; changed: string[] } {
+  const nl = xml.includes('\r\n') ? '\r\n' : '\n';
+  const found = locomotives(xml);
+  const targets = [...found.entries()].filter(([id]) => edits.has(id)).sort((a, b) => b[1].start - a[1].start);
+  let out = xml;
+  const changed: string[] = [];
+  for (const [id, pos] of targets) {
+    const edit = edits.get(id) as JmriLetteringEdit;
+    let el = out.slice(pos.start, pos.end);
+    const tagLen = pos.tagEnd - pos.start + 1;
+    const tag = el.slice(0, tagLen);
+    const newTag = edit.attrs ? setAttrs(tag, edit.attrs as Record<string, string>) : tag;
+    el = newTag + el.slice(tagLen);
+    if (edit.railtallyId) {
+      if (el.endsWith('/>')) {
+        // <locomotive ... /> with no children: open it up to hold the pair.
+        const indent = indentAt(out, pos.start);
+        el = `${el.slice(0, -2).trimEnd()}>${nl}${indent}</locomotive>`;
+      }
+      el = setRailtallyPair(el, edit.railtallyId, nl);
+    }
+    if (el !== out.slice(pos.start, pos.end)) {
+      out = out.slice(0, pos.start) + el + out.slice(pos.end);
+      changed.push(id);
+    }
+  }
+  return { xml: out, changed: changed.reverse() };
+}
+
+/** The <locomotive> element for a new loco, at the given indentation. */
+export function jmriLocomotiveElement(loco: NewJmriLoco, indent: string, nl = '\n'): string {
+  const i = indent;
+  const attrs: [string, string][] = [
+    ['id', loco.id],
+    ['fileName', loco.fileName],
+    ['roadNumber', loco.roadNumber ?? ''],
+    ['roadName', loco.roadName ?? ''],
+    ['mfg', loco.mfg ?? ''],
+    ['owner', loco.owner ?? ''],
+    ['model', loco.model ?? ''],
+    ['dccAddress', loco.dccAddress === null ? '' : String(loco.dccAddress)],
+    ['comment', ''],
+  ];
+  const labels = Object.entries(loco.functionLabels)
+    .filter(([k]) => /^F\d+$/.test(k))
+    .sort(([a], [b]) => Number(a.slice(1)) - Number(b.slice(1)));
+  const lines = [
+    `${i}<locomotive ${attrs.map(([k, v]) => `${k}="${esc(v)}"`).join(' ')}>`,
+    `${i}  <decoder model="" family="${esc(loco.decoderFamily ?? '')}" comment="" />`,
+  ];
+  if (loco.dccAddress !== null) {
+    lines.push(
+      `${i}  <locoaddress>`,
+      `${i}    <dcclocoaddress number="${loco.dccAddress}" longaddress="${loco.longAddress ? 'yes' : 'no'}" />`,
+      `${i}    <number>${loco.dccAddress}</number>`,
+      `${i}    <protocol>${loco.longAddress ? 'dcc_long' : 'dcc_short'}</protocol>`,
+      `${i}  </locoaddress>`,
+    );
+  }
+  if (labels.length) {
+    lines.push(`${i}  <functionlabels>`);
+    for (const [k, v] of labels) {
+      lines.push(
+        `${i}    <functionlabel num="${k.slice(1)}" lockable="${k === 'F2' ? 'false' : 'true'}">${esc(v)}</functionlabel>`,
+      );
+    }
+    lines.push(`${i}  </functionlabels>`);
+  }
+  lines.push(
+    `${i}  <attributepairs>`,
+    `${i}    <keyvaluepair>`,
+    `${i}      <key>${RAILTALLY_ATTRIBUTE}</key>`,
+    `${i}      <value>${esc(loco.railtallyId)}</value>`,
+    `${i}    </keyvaluepair>`,
+    `${i}  </attributepairs>`,
+    `${i}</locomotive>`,
+  );
+  return lines.join(nl);
+}
+
+/** A whole JMRI locomotive file for a new loco (no CVs). */
+export function jmriLocomotiveFile(loco: NewJmriLoco): string {
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<?xml-stylesheet href="/xml/XSLT/locomotive.xsl" type="text/xsl"?>',
+    '<locomotive-config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://jmri.org/xml/schema/locomotive-config.xsd">',
+    '  <!--Written by RailTally for JMRI-->',
+    jmriLocomotiveElement(loco, '  '),
+    '</locomotive-config>',
+    '',
+  ].join('\n');
+}
+
+/** Adds new locos to roster.xml, before </roster>. */
+export function addToJmriRosterIndex(xml: string, locos: NewJmriLoco[]): string {
+  if (!locos.length) return xml;
+  const nl = xml.includes('\r\n') ? '\r\n' : '\n';
+  const close = xml.lastIndexOf('</roster>');
+  if (close === -1) throw new JmriFileError('roster.xml has no <roster> section.');
+  const lineStart = xml.lastIndexOf('\n', close - 1) + 1;
+  const indent = `${indentAt(xml, close)}  `;
+  const els = locos.map((l) => `${jmriLocomotiveElement(l, indent, nl)}${nl}`).join('');
+  // An empty <roster/> can't take children.
+  return `${xml.slice(0, lineStart)}${els}${xml.slice(lineStart)}`;
+}
+
+export interface JmriRosterFolder {
+  /** roster.xml's text. */
+  index: string;
+  /** Path of roster.xml inside the zip, so the result mirrors the upload. */
+  indexPath: string;
+  /** Loco files by file name (as roster.xml's fileName attribute names them). */
+  locoFiles: Map<string, { path: string; text: string }>;
+}
+
+const MAX_FILES = 5000;
+
+/**
+ * Reads a zip of a JMRI roster folder: roster.xml plus the loco files next to it. Photos,
+ * backups (.bak) and anything else are ignored.
+ */
+export function readJmriRosterZip(bytes: Uint8Array): JmriRosterFolder {
+  let files: Record<string, Uint8Array>;
+  try {
+    files = unzipSync(bytes, { filter: (f) => /\.xml$/i.test(f.name) && !f.name.includes('__MACOSX') });
+  } catch {
+    throw new JmriFileError("That isn't a zip file. Zip your JMRI roster folder and upload the zip.");
+  }
+  const names = Object.keys(files);
+  if (names.length > MAX_FILES) throw new JmriFileError('That zip has too many files.');
+  const indexPath = names
+    .filter((n) => /(^|\/)roster\.xml$/i.test(n))
+    .sort((a, b) => a.split('/').length - b.split('/').length)[0];
+  if (!indexPath) {
+    throw new JmriFileError('No roster.xml in that zip. Zip the whole roster folder from your JMRI profile.');
+  }
+  const dir = indexPath.slice(0, indexPath.length - 'roster.xml'.length);
+  const locoFiles = new Map<string, { path: string; text: string }>();
+  for (const n of names) {
+    if (n === indexPath || !n.startsWith(dir)) continue;
+    const rest = n.slice(dir.length);
+    if (rest.includes('/')) continue; // only files beside roster.xml
+    locoFiles.set(rest, { path: n, text: strFromU8(files[n] as Uint8Array) });
+  }
+  return { index: strFromU8(files[indexPath] as Uint8Array), indexPath, locoFiles };
+}

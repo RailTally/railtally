@@ -8,17 +8,34 @@
 //   POST /api/collections/:collectionId/jmri/roster         { fileId, profile?, scaleId?, choices? } -> { batch, plan } (201)
 //
 // choices: { [rosterId]: "skip" | "new" | { itemId } }. CVs are never read (packages/importers).
+//
+// Export (roadmap 4.5): the person uploads a zip of their JMRI roster folder and downloads a zip
+// of updated copies to put in a staging folder (never written into a live JMRI profile):
+//   POST /api/collections/:collectionId/jmri/roster/export/files  multipart: file (zip) -> { fileId, filename, count } (201)
+//   POST /api/collections/:collectionId/jmri/roster/export/plan   { fileId, profile? } -> plan
+//   POST /api/collections/:collectionId/jmri/roster/export        { fileId, profile?, include?: itemIds } -> zip
 
 import { createHash } from 'node:crypto';
 import {
   applyJmriRosterImport,
   getAttachment,
   type JmriRosterChoice,
+  planJmriRosterExport,
   planJmriRosterImport,
+  prepareJmriRosterExport,
   registerAttachment,
 } from '@railtally/core';
 import type { Db } from '@railtally/db';
-import { JmriFileError, readJmriRoster } from '@railtally/importers';
+import {
+  addToJmriRosterIndex,
+  editJmriRosterXml,
+  JmriFileError,
+  type JmriLetteringEdit,
+  jmriLocomotiveFile,
+  readJmriRoster,
+  readJmriRosterZip,
+} from '@railtally/importers';
+import { strToU8, zipSync } from 'fflate';
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
@@ -137,6 +154,139 @@ export function jmriRoutes(getDb: () => Db | null, getStore: () => FileStore | n
         sourceAttachmentId: attachment.id,
       });
       return c.json(result, 201);
+    } catch (err) {
+      if (err instanceof JmriFileError) return unsupported(c, err.message);
+      throw err;
+    }
+  });
+
+  // --- Export ------------------------------------------------------------------------
+
+  const ExportBody = z.object({
+    fileId: z.string().max(100),
+    profile: z.string().max(100).optional(),
+    include: z.array(z.string().max(100)).max(5000).nullable().optional(),
+  });
+
+  const loadFolder = async (c: Context<CollectionEnv>, fileId: string) => {
+    const store = getStore();
+    if (!store) throw new JmriFileError('Storage is not ready.');
+    const a = getAttachment(c.get('db'), c.get('collection').id, fileId);
+    const bytes = await store.read(a.sha256);
+    if (!bytes) throw new JmriFileError('The uploaded file is missing from storage. Upload it again.');
+    const folder = readJmriRosterZip(new Uint8Array(bytes));
+    const roster = readJmriRoster(folder.index);
+    if (roster.kind !== 'index') throw new JmriFileError('The roster.xml in that zip is not a roster index.');
+    return { folder, entries: roster.entries };
+  };
+
+  routes.post(
+    `${BASE}/export/files`,
+    write,
+    bodyLimit({
+      maxSize: maxUploadBytes,
+      onError: (c) => c.json({ error: 'too_large', message: 'That file is too large.' }, 413),
+    }),
+    async (c) => {
+      const store = getStore();
+      if (!store) return c.json({ error: 'starting' }, 503);
+      const form = await c.req.parseBody().catch(() => null);
+      const file = form?.file;
+      if (!(file instanceof File)) return c.json({ error: 'validation_failed', message: 'Choose a file.' }, 400);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let count: number;
+      try {
+        const folder = readJmriRosterZip(bytes);
+        count = readJmriRoster(folder.index).entries.length;
+      } catch (err) {
+        if (err instanceof JmriFileError) return unsupported(c, err.message);
+        throw err;
+      }
+      const sha256 = createHash('sha256').update(bytes).digest('hex');
+      await store.put(sha256, bytes, null);
+      const a = registerAttachment(c.get('db'), ctx(c), {
+        sha256,
+        sizeBytes: bytes.length,
+        mimeType: 'application/zip',
+        originalFilename: file.name.slice(0, 255) || null,
+        hasThumbnail: false,
+        metadataStripped: false,
+      });
+      return c.json({ fileId: a.id, filename: file.name, count }, 201);
+    },
+  );
+
+  routes.post(`${BASE}/export/plan`, write, async (c) => {
+    const parsed = ExportBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'validation_failed', message: 'Upload your roster zip first.' }, 400);
+    try {
+      const { entries } = await loadFolder(c, parsed.data.fileId);
+      return c.json(
+        planJmriRosterExport(c.get('db'), c.get('collection').id, entries, { profile: parsed.data.profile }),
+      );
+    } catch (err) {
+      if (err instanceof JmriFileError) return unsupported(c, err.message);
+      throw err;
+    }
+  });
+
+  routes.post(`${BASE}/export`, write, async (c) => {
+    const parsed = ExportBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'validation_failed', message: 'Upload your roster zip first.' }, 400);
+    try {
+      const { folder, entries } = await loadFolder(c, parsed.data.fileId);
+      const { plan, newLocos } = prepareJmriRosterExport(c.get('db'), ctx(c), entries, {
+        profile: parsed.data.profile,
+        include: parsed.data.include ?? null,
+      });
+      const edits = new Map<string, JmriLetteringEdit>(
+        plan.updates.map((u) => [
+          u.rosterId,
+          { attrs: u.attrs, ...(u.railtallyId ? { railtallyId: u.railtallyId } : {}) },
+        ]),
+      );
+      const dir = folder.indexPath.slice(0, folder.indexPath.length - 'roster.xml'.length);
+      const files: Record<string, Uint8Array> = {};
+      const index = addToJmriRosterIndex(editJmriRosterXml(folder.index, edits).xml, newLocos);
+      files[folder.indexPath] = strToU8(index);
+      const missing: string[] = [];
+      for (const u of plan.updates) {
+        const f = u.fileName ? folder.locoFiles.get(u.fileName) : undefined;
+        if (!f) {
+          missing.push(u.fileName ?? u.rosterId);
+          continue;
+        }
+        const one = edits.get(u.rosterId);
+        files[f.path] = strToU8(editJmriRosterXml(f.text, new Map(one ? [[u.rosterId, one]] : [])).xml);
+      }
+      for (const n of newLocos) files[`${dir}${n.fileName}`] = strToU8(jmriLocomotiveFile(n));
+      files['READ-ME-FIRST.txt'] = strToU8(
+        [
+          'RailTally export for JMRI DecoderPro',
+          '',
+          `Changed locos: ${plan.updates.length}. New locos: ${newLocos.length}.`,
+          '',
+          '1. Close JMRI (DecoderPro / PanelPro).',
+          '2. Back up your JMRI roster folder (copy it somewhere safe).',
+          `3. Copy everything inside "${dir || './'}" from this zip into your JMRI roster folder, replacing the files there.`,
+          '   Only the files listed here are included; your other loco files and all CVs are untouched.',
+          '4. Start JMRI. New locos have no CVs yet: read them from the decoder in DecoderPro.',
+          ...(missing.length
+            ? [
+                '',
+                `Not updated (their loco file wasn't in the zip, only roster.xml was): ${missing.join(', ')}.`,
+                'Upload a zip of the whole roster folder to update those too.',
+              ]
+            : []),
+          '',
+        ].join('\r\n'),
+      );
+      const zip = zipSync(files);
+      const day = new Date().toISOString().slice(0, 10);
+      return c.body(zip, 200, {
+        'content-type': 'application/zip',
+        'content-disposition': `attachment; filename="railtally-jmri-roster-${day}.zip"`,
+      });
     } catch (err) {
       if (err instanceof JmriFileError) return unsupported(c, err.message);
       throw err;

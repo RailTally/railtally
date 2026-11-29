@@ -29,9 +29,9 @@ function bundledSeed(): SeedSet {
   return { version: 'bundled', files };
 }
 
-// The real lists are big (~880 road names, ~620 prototype models): loading them takes a
-// couple of seconds, more on slow CI machines.
-describe('bundled seed data', { timeout: 20_000 }, () => {
+// The real lists are big (~880 road names, ~7,000 prototype models across all regions):
+// loading every region takes ~20 s when the whole suite runs in parallel, more on slow CI.
+describe('bundled seed data', { timeout: 60_000 }, () => {
   it('loads with no problems at all, in every region', () => {
     const { db, collectionId } = setup();
     // Every region's rows, so a broken row in any region fails CI (collections load only theirs).

@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createReference } from '@railtally/core';
+import { strFromU8, unzipSync, zipSync } from 'fflate';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FileStore } from '../src/files/store.ts';
 import { body, ownerApp, runCleanups } from './helpers.ts';
@@ -65,6 +66,70 @@ describe('DecoderPro roster import routes', () => {
       const bad = await upload('cars.xml', new TextEncoder().encode('<operations-config/>'));
       expect(bad.status).toBe(415);
       expect((await body(bad)).message).toMatch(/doesn't look like a JMRI roster/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('exports updated copies of the roster folder: RailTally IDs, new locos, CVs untouched', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'railtally-jmri-export-'));
+    try {
+      const t = await ownerApp({ files: new FileStore(dir) });
+      const post = (path: string, name: string, bytes: Uint8Array<ArrayBuffer>) => {
+        const form = new FormData();
+        form.set('file', new File([bytes], name));
+        return t.app.request(`/api/collections/${t.collectionId}${path}`, {
+          method: 'POST',
+          headers: { cookie: t.cookie, origin: 'http://localhost:8080' },
+          body: form,
+        });
+      };
+      const scale = createReference(t.db, { collectionId: t.collectionId, actor: { kind: 'system' } }, 'scale', {
+        name: 'N (test)',
+        ratio: 160,
+        gaugeMm: 9,
+      });
+      // Import the roster first (all 9 become linked items).
+      const up = await body(post('/jmri/roster/files', 'roster.xml', new Uint8Array(fixture('roster.xml'))));
+      await t.send('POST', '/jmri/roster', { fileId: up.fileId, scaleId: scale.id });
+
+      const folder = zipSync({
+        'roster/roster.xml': new Uint8Array(fixture('roster.xml')),
+        'roster/NS_911.xml': new Uint8Array(fixture('NS_911.xml')),
+        'roster/NS_3052.jpg': new Uint8Array([1, 2, 3]),
+      });
+      const zipUp = await post('/jmri/roster/export/files', 'roster.zip', folder as Uint8Array<ArrayBuffer>);
+      expect(zipUp.status).toBe(201);
+      const file = await body(zipUp);
+      expect(file.count).toBe(9);
+
+      const plan = await body(t.send('POST', '/jmri/roster/export/plan', { fileId: file.fileId }));
+      expect(plan.updates).toHaveLength(9);
+      expect(plan.updates.every((u: { railtallyId: string | null }) => u.railtallyId)).toBe(true);
+      expect(plan.newLocos).toEqual([]);
+
+      const res = await t.send('POST', '/jmri/roster/export', { fileId: file.fileId });
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/zip');
+      const out = unzipSync(new Uint8Array(await res.arrayBuffer()));
+      expect(Object.keys(out).sort()).toEqual(['READ-ME-FIRST.txt', 'roster/NS_911.xml', 'roster/roster.xml']);
+      const loco = strFromU8(out['roster/NS_911.xml'] as Uint8Array);
+      for (const line of String(fixture('NS_911.xml'))
+        .split('\n')
+        .filter((l) => l.includes('CVvalue'))) {
+        expect(loco).toContain(line);
+      }
+      expect(loco).toContain('<key>RailTally</key>');
+      const readme = strFromU8(out['READ-ME-FIRST.txt'] as Uint8Array);
+      expect(readme).toMatch(/Close JMRI/);
+      expect(readme).toMatch(/Not updated .*NS_3052\.xml/);
+
+      // Importing the exported roster links everything and changes nothing.
+      const back = await body(
+        post('/jmri/roster/files', 'roster.xml', out['roster/roster.xml'] as Uint8Array<ArrayBuffer>),
+      );
+      const again = await body(t.send('POST', '/jmri/roster/plan', { fileId: back.fileId }));
+      expect(again.counts).toMatchObject({ update: 9, create: 0, changes: 0 });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

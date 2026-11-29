@@ -1,5 +1,7 @@
 // Matching JMRI roster entries to RailTally items (roadmap 4.4, decided 2026-11-27):
-//   1. A stored link (external_refs: system jmri_roster, this profile, the roster ID) wins.
+//   1. A stored link (external_refs: system jmri_roster, this profile, the roster ID) wins;
+//      then the "RailTally" key/value pair the export writes (the item ID), so a loco renamed
+//      in JMRI still finds its item.
 //   2. Otherwise road + number: the entry's road name resolved like any typed road name
 //      (name, alias, reporting mark, merges) and its number compared with normalizeRoadNumber
 //      (leading zeros count). Several items with that road + number? The DCC address picks one
@@ -14,7 +16,7 @@
 
 import type { Db } from '@railtally/db';
 import { externalRefs, itemLocomotive, items } from '@railtally/db/schema';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { normalizeName, normalizeRoadNumber } from '../normalize.ts';
 import { resolveReference } from '../reference/service.ts';
 
@@ -24,6 +26,8 @@ export interface JmriMatchInput {
   roadName: string | null;
   roadNumber: string | null;
   dccAddress: number | null;
+  /** JMRI key/value pairs; "RailTally" holds the item ID when RailTally exported the entry. */
+  attributes?: Record<string, string>;
 }
 
 export type JmriMatch =
@@ -78,7 +82,15 @@ export function matchJmriRoster(
     })
     .from(items)
     .leftJoin(itemLocomotive, eq(itemLocomotive.itemId, items.id))
-    .where(and(eq(items.collectionId, collectionId), eq(items.category, 'locomotive'), isNull(items.deletedAt)))
+    .where(
+      and(
+        eq(items.collectionId, collectionId),
+        eq(items.category, 'locomotive'),
+        // Packs and sets aren't locos themselves; the locos inside them are.
+        ne(items.role, 'pack'),
+        isNull(items.deletedAt),
+      ),
+    )
     .all();
   const liveIds = new Set(locos.map((l) => l.id));
 
@@ -107,6 +119,11 @@ export function matchJmriRoster(
     const roadNameId = roadOf(e.roadName);
     const linked = linkedBy.get(e.id);
     if (linked) return { entryId: e.id, roadNameId, match: { kind: 'linked', itemId: linked } };
+    const tagged = e.attributes?.RailTally;
+    const taggedOwner = tagged ? claimedBy.get(tagged) : undefined;
+    if (tagged && liveIds.has(tagged) && !(taggedOwner && inFile.has(taggedOwner))) {
+      return { entryId: e.id, roadNameId, match: { kind: 'linked', itemId: tagged } };
+    }
 
     const number = normalizeRoadNumber(e.roadNumber);
     if (!number) return { entryId: e.id, roadNameId, match: { kind: 'new' } };

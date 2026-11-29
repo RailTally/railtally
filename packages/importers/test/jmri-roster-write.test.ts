@@ -1,0 +1,133 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { strToU8, zipSync } from 'fflate';
+import { describe, expect, it } from 'vitest';
+import { readJmriRoster } from '../src/jmri-roster.ts';
+import {
+  addToJmriRosterIndex,
+  editJmriRosterXml,
+  jmriLocomotiveFile,
+  type NewJmriLoco,
+  readJmriRosterZip,
+} from '../src/jmri-roster-write.ts';
+
+const FIXTURE = join(import.meta.dirname, '..', '..', '..', 'test-fixtures', 'jmri', 'roster');
+const read = (name: string) => readFileSync(join(FIXTURE, name), 'utf8');
+
+/** Lines in b that aren't in a (order kept), to show exactly what an edit touched. */
+const added = (a: string, b: string) => {
+  const before = new Set(a.split('\n'));
+  return b.split('\n').filter((l) => !before.has(l));
+};
+
+const newLoco: NewJmriLoco = {
+  id: 'NS-1234',
+  fileName: 'NS_1234.xml',
+  roadName: 'Norfolk Southern',
+  roadNumber: '01234',
+  mfg: 'Kato',
+  model: 'EMD SD70ACe',
+  owner: null,
+  dccAddress: 1234,
+  longAddress: true,
+  decoderFamily: 'ESU LokSound 5',
+  functionLabels: { F2: 'Horn', F0: 'Headlight' },
+  railtallyId: '0192f000-0000-7000-8000-000000000001',
+};
+
+describe('editing JMRI roster files', () => {
+  it('changes only the lettering and the RailTally pair, keeping CVs and everything else', () => {
+    const before = read('NS_911.xml');
+    const { xml, changed } = editJmriRosterXml(
+      before,
+      new Map([['NS-911', { attrs: { roadNumber: '0911', model: 'EMD SD60E' }, railtallyId: 'item-1' }]]),
+    );
+    expect(changed).toEqual(['NS-911']);
+    // Every CV line survives byte for byte.
+    for (const line of before.split('\n').filter((l) => /CVvalue|varValue/.test(l))) expect(xml).toContain(line);
+    const newLines = added(before, xml);
+    expect(newLines.some((l) => l.includes('roadNumber="0911"') && l.includes('model="EMD SD60E"'))).toBe(true);
+    expect(newLines.filter((l) => !l.includes('<locomotive ')).map((l) => l.trim())).toEqual([
+      '<attributepairs>',
+      '<keyvaluepair>',
+      '<key>RailTally</key>',
+      '<value>item-1</value>',
+      '</keyvaluepair>',
+      '</attributepairs>',
+    ]);
+    // The pair goes after the labels and before the CVs, where JMRI writes it.
+    expect(xml.indexOf('<attributepairs>')).toBeLessThan(xml.indexOf('<values>'));
+    const [e] = readJmriRoster(xml).entries;
+    expect(e).toMatchObject({ roadNumber: '0911', model: 'EMD SD60E', attributes: { RailTally: 'item-1' } });
+    expect(e?.functionLabels).toEqual(readJmriRoster(before).entries[0]?.functionLabels);
+  });
+
+  it('adds to existing attribute pairs, replaces its own pair, and leaves other locos alone', () => {
+    const before = read('roster.xml');
+    const once = editJmriRosterXml(before, new Map([['NS-6327', { railtallyId: 'a' }]])).xml;
+    const twice = editJmriRosterXml(once, new Map([['NS-6327', { railtallyId: 'b' }]]));
+    const roster = readJmriRoster(twice.xml).entries;
+    const loco = roster.find((r) => r.id === 'NS-6327');
+    expect(loco?.attributes).toMatchObject({ RailTally: 'b', LastOperated: expect.any(String) });
+    expect(twice.xml.match(/<key>RailTally<\/key>/g)).toHaveLength(1);
+    // Other entries are byte-identical.
+    const other = (x: string) =>
+      x.slice(x.indexOf('id="USN-100"'), x.indexOf('</locomotive>', x.indexOf('id="USN-100"')));
+    expect(other(twice.xml)).toBe(other(before));
+    // An edit that changes nothing reports nothing.
+    expect(editJmriRosterXml(twice.xml, new Map([['NS-6327', { railtallyId: 'b' }]])).changed).toEqual([]);
+  });
+
+  it('escapes values and ignores IDs that are not in the file', () => {
+    const { xml, changed } = editJmriRosterXml(
+      read('roster.xml'),
+      new Map([
+        ['NS-3052', { attrs: { roadName: 'Norfolk & "Southern"' } }],
+        ['NOPE', { railtallyId: 'x' }],
+      ]),
+    );
+    expect(changed).toEqual(['NS-3052']);
+    expect(readJmriRoster(xml).entries.find((e) => e.id === 'NS-3052')?.roadName).toBe('Norfolk & "Southern"');
+  });
+});
+
+describe('new JMRI locos', () => {
+  it('writes a loco file JMRI can read back, with no CVs', () => {
+    const file = jmriLocomotiveFile(newLoco);
+    expect(file).not.toMatch(/CVvalue/);
+    const [e] = readJmriRoster(file).entries;
+    expect(e).toMatchObject({
+      id: 'NS-1234',
+      roadNumber: '01234',
+      dccAddress: 1234,
+      longAddress: true,
+      decoderFamily: 'ESU LokSound 5',
+      functionLabels: { F0: 'Headlight', F2: 'Horn' },
+      attributes: { RailTally: newLoco.railtallyId },
+    });
+  });
+
+  it('adds new locos to roster.xml', () => {
+    const xml = addToJmriRosterIndex(read('roster.xml'), [newLoco]);
+    const ids = readJmriRoster(xml).entries.map((e) => e.id);
+    expect(ids).toHaveLength(10);
+    expect(ids.at(-1)).toBe('NS-1234');
+  });
+});
+
+describe('reading a zipped roster folder', () => {
+  it('finds roster.xml and the loco files beside it, ignoring photos and backups', () => {
+    const zip = zipSync({
+      'roster/roster.xml': strToU8(read('roster.xml')),
+      'roster/NS_911.xml': strToU8(read('NS_911.xml')),
+      'roster/NS_911.xml.bak': strToU8('old'),
+      'roster/NS_3052.jpg': new Uint8Array([1, 2, 3]),
+      'roster/consist/wifiConsist.xml': strToU8('<consist-roster-config/>'),
+    });
+    const folder = readJmriRosterZip(zip);
+    expect(folder.indexPath).toBe('roster/roster.xml');
+    expect([...folder.locoFiles.keys()]).toEqual(['NS_911.xml']);
+    expect(() => readJmriRosterZip(zipSync({ 'a.xml': strToU8('<x/>') }))).toThrow(/No roster.xml/);
+    expect(() => readJmriRosterZip(new Uint8Array([1, 2, 3]))).toThrow(/isn't a zip/);
+  });
+});

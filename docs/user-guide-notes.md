@@ -500,6 +500,31 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Screenshots:** the preview with Linked, Matched, Needs your choice and New rows; the scale
   picker; Past imports with a JMRI roster line.
 
+### Send changes to JMRI (DecoderPro roster export)
+
+- **What:** Hands back updated copies of your JMRI roster files so JMRI matches RailTally:
+  lettering for locos already in JMRI, new roster entries for locos JMRI doesn't have, and a
+  RailTally ID on every loco so the link survives renames.
+- **Where:** Import page → **Send changes to JMRI** → Choose zip.
+- **How:** Zip your JMRI roster folder (the `roster` folder of your JMRI profile, with
+  `roster.xml` and the loco files) and choose the zip. A preview lists the locos in JMRI that
+  will change, with each change (road name, road number, maker, model, "RailTally ID: added"),
+  and your locos JMRI doesn't have, with tick boxes (locos with DCC ticked to start with) and the
+  roster ID each will get. **Download zip**, then follow READ-ME-FIRST.txt inside: close JMRI,
+  back up its roster folder, copy the files in.
+- **Rules and limits:** RailTally never writes into JMRI; you copy the files. Only RailTally's
+  own fields are written (road name, number, maker, prototype model), and only where JMRI's
+  text doesn't already mean the same thing (an alias or reporting mark counts as the same).
+  DCC address, decoder, function labels and CVs stay exactly as JMRI has them; every other byte
+  of each file is unchanged. Only changed loco files are in the zip. New locos get a fresh file
+  with no CVs (read them from the decoder in DecoderPro); their roster ID is the road's
+  reporting mark + number, with -2, -3 when that ID is taken. Sets and packs aren't offered
+  (the locos inside them are). A new loco you exported but didn't copy into JMRI is offered
+  again under the same ID next time. If the zip only has roster.xml, loco files can't be
+  updated; READ-ME-FIRST.txt lists them.
+- **Since:** after 0.4.4
+- **Screenshots:** the Send changes to JMRI preview; READ-ME-FIRST.txt.
+
 ### Reports page
 
 - **What:** Duplicate road numbers; underweight cars (NMRA RP-20.1); wheelset planner.
