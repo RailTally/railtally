@@ -30,6 +30,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ImportUpdatePreview, type UpdatePlan } from '../components/ImportUpdatePreview.tsx';
+import { JmriRosterImport } from '../components/JmriRosterImport.tsx';
 import { RefEntryModal } from '../components/RefEntryModal.tsx';
 import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
 import { categoryOptions } from '../lib/labels.ts';
@@ -92,9 +93,12 @@ interface Batch {
     totalCostMinor?: number;
     currency?: string;
     /** Update batches (change existing items): how many items and values changed. */
-    mode?: 'create' | 'update';
+    mode?: 'create' | 'update' | 'jmri_roster';
     changed?: number;
     changes?: number;
+    /** JMRI roster batches: locos updated and added. */
+    update?: number;
+    create?: number;
   };
 }
 
@@ -363,7 +367,7 @@ export function ImportPage() {
 
   return (
     <Stack gap="md" maw={1100} pb="xl">
-      <Title order={2}>Import a spreadsheet</Title>
+      <Title order={2}>Import</Title>
       <Stepper
         active={step}
         size="sm"
@@ -780,7 +784,9 @@ export function ImportPage() {
             <Text size="sm">
               {confirmUndo.summary.mode === 'update'
                 ? `The ${confirmUndo.summary.changed ?? 0} items this update changed get their old values back.`
-                : `The ${confirmUndo.summary.items ?? 0} items from "${confirmUndo.summary.sheet}" go to the trash, with the catalog entries, orders and new list entries this import added. Anything you've used since stays (listed below), and so do list entries other things use.`}
+                : confirmUndo.summary.mode === 'jmri_roster'
+                  ? `The ${confirmUndo.summary.update ?? 0} locos this roster updated get their old DCC details back, and the ${confirmUndo.summary.create ?? 0} it added go to the trash, with any makers, road names and catalog entries it added. Anything you've used since stays (listed below).`
+                  : `The ${confirmUndo.summary.items ?? 0} items from "${confirmUndo.summary.sheet}" go to the trash, with the catalog entries, orders and new list entries this import added. Anything you've used since stays (listed below), and so do list entries other things use.`}
             </Text>
             {confirmUndo.summary.mode !== 'update' && (
               <UndoKeptList collectionId={collectionId} batchId={confirmUndo.id} />
@@ -805,6 +811,8 @@ export function ImportPage() {
         </Modal>
       )}
 
+      {step === 0 && <JmriRosterImport collectionId={collectionId} />}
+
       {step === 0 && <ItemsFileImport collectionId={collectionId} />}
 
       {step === 0 && (history.data ?? []).length > 0 && (
@@ -823,13 +831,17 @@ export function ImportPage() {
                 <Table.Tr key={b.id}>
                   <Table.Td>
                     <Text size="sm">
-                      {b.sourceFilename ?? 'Spreadsheet'} · {b.summary.sheet}
+                      {b.summary.mode === 'jmri_roster'
+                        ? `JMRI roster · ${b.sourceFilename ?? 'roster.xml'}`
+                        : `${b.sourceFilename ?? 'Spreadsheet'} · ${b.summary.sheet}`}
                     </Text>
                     <Text size="xs" c="dimmed">
                       {new Date(b.createdAt).toLocaleString()} ·{' '}
                       {b.summary.mode === 'update'
                         ? `updated ${b.summary.changed ?? 0} items`
-                        : `${b.summary.items ?? 0} items`}
+                        : b.summary.mode === 'jmri_roster'
+                          ? `${b.summary.update ?? 0} locos updated, ${b.summary.create ?? 0} added`
+                          : `${b.summary.items ?? 0} items`}
                     </Text>
                   </Table.Td>
                   <Table.Td>

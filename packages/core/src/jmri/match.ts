@@ -5,11 +5,12 @@
 //      (leading zeros count). Several items with that road + number? The DCC address picks one
 //      if exactly one has it.
 //   3. Anything less certain is "ambiguous" with the candidates listed, never guessed: same
-//      number but the road doesn't agree or can't be read, several items left, or two entries
-//      wanting the same item.
+//      number but the road doesn't agree or can't be read, several items left, two entries
+//      wanting the same item, or an item linked to a roster ID that isn't in this file (the
+//      entry was probably renamed in JMRI; picking it moves the link).
 //   4. No candidates at all: "new".
 // Only locomotives count, owned or preordered (a roster lists physical locos), not deleted,
-// and not already linked to another entry of the same roster.
+// and not linked to another entry that is in the same file.
 
 import type { Db } from '@railtally/db';
 import { externalRefs, itemLocomotive, items } from '@railtally/db/schema';
@@ -31,7 +32,7 @@ export type JmriMatch =
   | {
       kind: 'ambiguous';
       candidates: string[];
-      reason: 'several_items' | 'road_differs' | 'road_unknown' | 'claimed_twice';
+      reason: 'several_items' | 'road_differs' | 'road_unknown' | 'claimed_twice' | 'linked_elsewhere';
     }
   | { kind: 'new' };
 
@@ -83,12 +84,18 @@ export function matchJmriRoster(
 
   // A link to an item that's gone (deleted) doesn't count.
   const linkedBy = new Map<string, string>(); // roster ID -> item
-  for (const r of refs) if (liveIds.has(r.itemId)) linkedBy.set(r.externalId, r.itemId);
-  const claimed = new Set(linkedBy.values());
+  const claimedBy = new Map<string, string>(); // item -> roster ID
+  for (const r of refs) {
+    if (!liveIds.has(r.itemId)) continue;
+    linkedBy.set(r.externalId, r.itemId);
+    claimedBy.set(r.itemId, r.externalId);
+  }
+  const inFile = new Set(entries.map((e) => e.id));
 
-  const pool = locos.filter(
-    (l) => (MATCH_STATUSES as readonly string[]).includes(l.status) && !claimed.has(l.id) && l.numberNorm,
-  );
+  const pool = locos.filter((l) => {
+    const owner = claimedBy.get(l.id);
+    return (MATCH_STATUSES as readonly string[]).includes(l.status) && !(owner && inFile.has(owner)) && l.numberNorm;
+  });
   const roadCache = new Map<string, string | null>();
   const roadOf = (name: string | null) => {
     if (!name) return null;
@@ -142,6 +149,12 @@ export function matchJmriRoster(
     };
   });
 
+  // An item linked to a roster ID missing from this file: probably renamed in JMRI. Ask.
+  for (const r of results) {
+    if (r.match.kind === 'matched' && claimedBy.has(r.match.itemId)) {
+      r.match = { kind: 'ambiguous', candidates: [r.match.itemId], reason: 'linked_elsewhere' };
+    }
+  }
   // Two entries wanting the same item: neither gets it without the person choosing.
   const wanted = new Map<string, number>();
   for (const r of results)

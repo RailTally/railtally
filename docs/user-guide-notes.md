@@ -473,6 +473,33 @@ so it describes the app as it ships. Screenshots are taken then too.
   Coming up (preorders, late and due), Drafts to review, recent activity, Ready for a show.
 - **Since:** 0.3.3
 
+### JMRI DecoderPro roster import
+
+- **What:** Brings in the locomotives from a JMRI DecoderPro roster. Locos you already have get
+  their DCC details from JMRI; the rest can be added as owned items. Each loco is linked to its
+  JMRI entry, so importing again updates instead of duplicating.
+- **Where:** Import page → **JMRI DecoderPro roster** → Choose file (`roster.xml` from the
+  `roster` folder of your JMRI profile; a single loco file such as `NS_3052.xml` works too).
+- **How:** A preview lists every loco with a badge: **Linked** (imported before), **Matched**
+  (same road name and number), **Needs your choice** or **New**. Each has a menu: update one of
+  your locos, add as a new loco, or skip. Updates show each change (DCC address, decoder, DCC
+  with sound, function labels); new locos show the maker, model, road name and decoder they'll
+  get, marking names that will be added to your lists. Pick the scale for new locos (JMRI
+  doesn't record it; defaults to your default scale). **Import**, then Undo from Past imports.
+- **Rules and limits:** Only the DCC address, decoder, DCC status and function labels are taken
+  from JMRI for locos you have; road name, number, maker and model are never changed. CVs are
+  never read or stored. Matching never guesses: same road name + number (leading zeros count),
+  the DCC address breaks a tie, and anything less certain is "Needs your choice" (skipped unless
+  you pick): a different road name, several of your locos, two JMRI entries for one loco, or a
+  loco already linked to another JMRI entry (renamed in JMRI? picking it moves the link). Only
+  locomotives you own or have on preorder are matched. A decoder not in your decoder list is
+  left out (a warning says so; JMRI's text is kept). Undo puts back the old DCC details and
+  trashes the locos, makers, road names and catalog entries the import added (anything used
+  since stays).
+- **Since:** after 0.4.4
+- **Screenshots:** the preview with Linked, Matched, Needs your choice and New rows; the scale
+  picker; Past imports with a JMRI roster line.
+
 ### Reports page
 
 - **What:** Duplicate road numbers; underweight cars (NMRA RP-20.1); wheelset planner.

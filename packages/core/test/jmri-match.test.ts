@@ -98,11 +98,20 @@ describe('matching JMRI roster entries to items', () => {
     });
   });
 
-  it('never matches an item already linked to another entry', () => {
+  it('asks when the item is linked to a roster ID missing from the file, skips it when that ID is there', () => {
     const { ns, loco, link, match } = world();
     const a = loco(ns.id, '3052');
     link('NS-3052-old', a.id);
-    expect(match([{ id: 'NS-3052', roadName: 'NS', roadNumber: '3052' }])[0]?.match).toEqual({ kind: 'new' });
+    expect(match([{ id: 'NS-3052', roadName: 'NS', roadNumber: '3052' }])[0]?.match).toEqual({
+      kind: 'ambiguous',
+      candidates: [a.id],
+      reason: 'linked_elsewhere',
+    });
+    const both = match([
+      { id: 'NS-3052-old', roadName: 'NS', roadNumber: '3052' },
+      { id: 'NS-3052', roadName: 'NS', roadNumber: '3052' },
+    ]);
+    expect(both.map((r) => r.match.kind)).toEqual(['linked', 'new']);
   });
 
   it('lets the DCC address pick between identical road numbers, else asks', () => {
