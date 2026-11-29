@@ -4,8 +4,8 @@
 // rows, and a ZIP holding both plus a photos folder (one subfolder per item, numbered like
 // the PDF rows) and a receipts folder (item receipts and the receipts on each order).
 //
-// The PDF uses pdfkit's built-in Helvetica, so text is limited to the Latin-1 range; anything
-// else is shown as "?" (cleanText). Thumbnails are stored as WebP, which PDFs can't hold, so
+// The PDF uses pdfkit's built-in Helvetica, which covers Windows-1252 (Latin-1 plus €, curly
+// quotes, dashes, …, ™, Œ, Š and a few more); anything else is shown as "?" (cleanText). Thumbnails are stored as WebP, which PDFs can't hold, so
 // they are converted to small JPEGs with sharp.
 
 import type { InsuranceFile, InsuranceReport, InsuranceRow, InsuranceValue, InsuranceValueKind } from '@railtally/core';
@@ -58,16 +58,36 @@ const digitsOf = (currency: string) =>
   new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
 const plain = (minor: number, currency: string) => (minor / 10 ** digitsOf(currency)).toFixed(digitsOf(currency));
 /**
- * "$1,234.50", "£12.00", "¥3,000"; a symbol Helvetica can't draw (€, ₹, ₩…) falls back to the
- * code ("EUR 12.00") rather than printing "?" or garbage.
+ * Characters Helvetica can draw: Windows-1252, i.e. Latin-1 plus these (the code points pdfkit's
+ * standard fonts map into 0x80-0x9F).
+ */
+const WIN_ANSI_EXTRA = new Set([
+  0x20ac, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021, 0x02c6, 0x2030, 0x0160, 0x2039, 0x0152, 0x017d, 0x2018,
+  0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x02dc, 0x2122, 0x0161, 0x203a, 0x0153, 0x017e, 0x0178,
+]);
+const drawable = (ch: string) => {
+  const code = ch.codePointAt(0) ?? 0;
+  return (
+    code === 9 ||
+    code === 10 ||
+    code === 13 ||
+    (code >= 32 && code <= 126) ||
+    (code >= 160 && code <= 255) ||
+    WIN_ANSI_EXTRA.has(code)
+  );
+};
+
+/**
+ * "$1,234.50", "€12.00", "£12.00", "¥3,000"; a symbol Helvetica can't draw (₹, ₩…) falls back
+ * to the code ("INR 12.00") rather than printing "?".
  */
 export const pretty = (minor: number, currency: string) => {
   const amount = minor / 10 ** digitsOf(currency);
   const symbol = new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(amount);
-  if ([...symbol].every((ch) => (ch.codePointAt(0) ?? 0) <= 255)) return symbol;
+  if ([...symbol].every(drawable)) return symbol;
   return new Intl.NumberFormat('en-US', { style: 'currency', currency, currencyDisplay: 'code' })
     .format(amount)
-    .replace(/ /g, ' ');
+    .replace(/\u00a0/g, ' ');
 };
 
 /** How a value was arrived at, in words. */
@@ -77,24 +97,11 @@ export function basisText(v: InsuranceValue | undefined): string {
   return [SOURCE_LABELS[v.source ?? ''] ?? 'valuation', v.asOfOn && `as of ${v.asOfOn}`].filter(Boolean).join(', ');
 }
 
-/** Helvetica in a PDF covers Latin-1 only; replace what it can't show. */
+/** Keeps what Helvetica can draw (Windows-1252); a minus sign becomes "-", anything else "?". */
 export function cleanText(s: string | null | undefined): string {
   if (!s) return '';
-  const swapped = s
-    .replaceAll('‘', "'")
-    .replaceAll('’', "'")
-    .replaceAll('“', '"')
-    .replaceAll('”', '"')
-    .replaceAll('–', '-')
-    .replaceAll('—', '-')
-    .replaceAll('−', '-')
-    .replaceAll('…', '...');
   let out = '';
-  for (const ch of swapped) {
-    const code = ch.codePointAt(0) ?? 0;
-    const ok = code === 9 || code === 10 || code === 13 || (code >= 32 && code <= 126) || (code >= 160 && code <= 255);
-    out += ok ? ch : '?';
-  }
+  for (const ch of s.replaceAll('\u2212', '-')) out += drawable(ch) ? ch : '?';
   return out;
 }
 

@@ -117,11 +117,11 @@ describe('insurance export', () => {
     expect(pretty(123450, 'USD')).toBe('$1,234.50');
     expect(pretty(1200, 'GBP')).toBe('£12.00');
     expect(pretty(3000, 'JPY')).toBe('¥3,000');
-    expect(pretty(1200, 'EUR')).toBe('EUR 12.00');
+    expect(pretty(1200, 'EUR')).toBe('€12.00');
     expect(pretty(1200, 'INR')).toBe('INR 12.00');
   });
 
   it('keeps PDF text within what the built-in font can show', () => {
-    expect(cleanText('“Geep” – 5½ ✓')).toBe('"Geep" - 5½ ?');
+    expect(cleanText('“Geep” – 5½ … ✓ €')).toBe('“Geep” – 5½ … ? €');
   });
 });

@@ -633,8 +633,8 @@ so it describes the app as it ships. Screenshots are taken then too.
 
 - **What:** Start over from scratch (Settings → Danger zone, instance admin, browser login
   only, never via API or Claude).
-- **Other currencies:** amounts print with their symbol when the PDF's font has it ($, £, ¥)
-  and with the code otherwise ("EUR 12.00"), so a euro collection's report never shows "?".
+- **Other currencies:** amounts print with their symbol when the PDF's font has it ($, €, £,
+  ¥) and with the code otherwise ("INR 12.00"), so a report never shows "?" for money.
 - **Since:** 0.3.1
 
 ---
