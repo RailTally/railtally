@@ -1,5 +1,6 @@
 // Shapes of the item and product API responses the item screens use.
 
+import i18n, { labelMap } from '../i18n/index.ts';
 import type { Category, Status } from './queries.ts';
 
 export interface ProductView {
@@ -169,35 +170,37 @@ export const NEXT_STATUSES: Record<Status, Status[]> = {
   disposed: ['owned'],
 };
 
+/** Words for fixed value lists, in the current language (src/locales/<language>/labels.json). */
 export const LABELS = {
-  dccStatus: { dc_only: 'DC only', dcc_ready: 'DCC ready', dcc_installed: 'DCC installed', dcc_sound: 'DCC + sound' },
-  decoderInstall: { factory: 'Factory', drop_in: 'Drop-in', hardwired: 'Hardwired' },
-  buildState: { unbuilt: 'Unbuilt', in_progress: 'In progress', built: 'Built', installed: 'Installed on layout' },
-  construction: { kit: 'Kit', built_up: 'Built-up', scratchbuilt: 'Scratchbuilt', kitbash: 'Kitbash' },
-  partsComplete: { complete: 'Complete', incomplete: 'Incomplete', unknown: 'Unknown' },
-  acquisitionType: {
-    purchase: 'Bought',
-    gift: 'Gift',
-    trade: 'Trade',
-    inherited: 'Inherited',
-    built: 'Built it',
-    found: 'Found',
-    unknown: 'Unknown',
-  },
-  costStatus: { paid: 'Paid', gift: 'Gift', free: 'Free', unknown: 'Unknown', estimated: 'Estimated' },
-} as const;
+  dccStatus: labelMap('labels:dccStatus', ['dc_only', 'dcc_ready', 'dcc_installed', 'dcc_sound']),
+  decoderInstall: labelMap('labels:decoderInstall', ['factory', 'drop_in', 'hardwired']),
+  buildState: labelMap('labels:buildState', ['unbuilt', 'in_progress', 'built', 'installed']),
+  construction: labelMap('labels:construction', ['kit', 'built_up', 'scratchbuilt', 'kitbash']),
+  partsComplete: labelMap('labels:partsComplete', ['complete', 'incomplete', 'unknown']),
+  acquisitionType: labelMap('labels:acquisitionType', [
+    'purchase',
+    'gift',
+    'trade',
+    'inherited',
+    'built',
+    'found',
+    'unknown',
+  ]),
+  costStatus: labelMap('labels:costStatus', ['paid', 'gift', 'free', 'unknown', 'estimated']),
+};
 
 export const options = (map: Record<string, string>) => Object.entries(map).map(([value, label]) => ({ value, label }));
 
 /** Wishlist priority: 1 = high (decided 2026-11-25); stored as a number so finer levels can come later. */
-export const PRIORITY_LABELS: Record<number, string> = { 1: 'High', 2: 'Medium', 3: 'Low' };
+export const PRIORITY_LABELS = labelMap('labels:priority', ['1', '2', '3']) as Record<number, string>;
 
 /** A fuzzy date for reading: "Mar 15, 2027", "March 2027", "Q1 2027", "2027". */
 export function fuzzyDateLabel(on: string | null, precision: string | null): string | null {
   if (!on) return null;
   const d = new Date(`${on}T00:00:00Z`);
   if (precision === 'year') return on.slice(0, 4);
-  if (precision === 'quarter') return `Q${Math.floor(d.getUTCMonth() / 3) + 1} ${on.slice(0, 4)}`;
+  if (precision === 'quarter')
+    return i18n.t('labels:quarter', { quarter: Math.floor(d.getUTCMonth() / 3) + 1, year: on.slice(0, 4) });
   if (precision === 'month')
     return d.toLocaleDateString(undefined, { year: 'numeric', month: 'long', timeZone: 'UTC' });
   return d.toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' });

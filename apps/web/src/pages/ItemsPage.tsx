@@ -34,12 +34,14 @@ import {
   IconTable,
 } from '@tabler/icons-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { fileUrl } from '../components/Attachments.tsx';
 import { useItemOwners } from '../components/ItemOwners.tsx';
 import { ReceiveModal } from '../components/ReceiveModal.tsx';
 import { SellModal } from '../components/SellModal.tsx';
 import { TransferModal } from '../components/TransferModal.tsx';
+import i18n from '../i18n/index.ts';
 import { useCollections } from '../lib/auth.ts';
 import { fuzzyDateLabel, PRIORITY_LABELS } from '../lib/items.ts';
 import {
@@ -65,7 +67,7 @@ const PAGE_SIZE = 50;
 
 interface Column {
   key: string;
-  label: string;
+  readonly label: string;
   /** Sort value. */
   value: (i: ItemSummary) => string;
   align?: 'right';
@@ -75,32 +77,38 @@ const pad = (n: number | null | undefined, missing: number) => String(n ?? missi
 
 // First column (decided 2026-11-27): rolling stock shows its car type and sub-type instead of the
 // model text ("50' Box Car" told cars apart poorly); items without one keep the model/name.
-const NAME: Column = { key: 'displayName', label: 'Name', value: (i) => i.carType ?? i.displayName ?? '' };
+type ColumnLabel = keyof typeof import('../locales/en/items.json')['list']['col'];
+/** A column whose heading reads the current language each time it's shown. */
+const column = (key: string, label: ColumnLabel, value: (i: ItemSummary) => string, align?: 'right'): Column => ({
+  key,
+  value,
+  align,
+  get label() {
+    return i18n.t(`items:list.col.${label}`);
+  },
+});
+const NAME = column('displayName', 'name', (i) => i.carType ?? i.displayName ?? '');
 const nameLabel = (category: Category | undefined) =>
-  category === 'rolling_stock' ? 'Car type' : category ? 'Name' : 'Type / model';
-const MAKER: Column = { key: 'manufacturerName', label: 'Maker', value: (i) => i.manufacturerName ?? '' };
-const CATALOG: Column = { key: 'catalogNumber', label: 'Catalog #', value: (i) => i.catalogNumber ?? '' };
-const ROAD: Column = { key: 'road', label: 'Road and number', value: (i) => roadLabel(i) };
-const SCALE: Column = { key: 'scaleName', label: 'Scale', value: (i) => i.scaleName ?? '' };
-const LOCATION: Column = { key: 'locationName', label: 'Location', value: (i) => i.locationName ?? '' };
-const OWNER: Column = { key: 'ownerName', label: 'Owner', value: (i) => i.ownerName ?? '' };
-const STATUS: Column = { key: 'status', label: 'Status', value: (i) => STATUS_LABELS[i.status] };
-const EXPECTED: Column = { key: 'eta', label: 'Expected', value: (i) => i.etaOn ?? '9999' };
-const SLIPS: Column = { key: 'slips', label: 'Pushed back', value: (i) => pad(i.slipCount, 0), align: 'right' };
-const RETAILER: Column = { key: 'retailer', label: 'From', value: (i) => i.purchase?.retailerName ?? '' };
-const DUE: Column = {
-  key: 'due',
-  label: 'Order balance',
-  value: (i) => pad(i.purchase?.orderBalanceDueMinor, 0),
-  align: 'right',
-};
-const MAX_PRICE: Column = {
-  key: 'maxPrice',
-  label: "Most I'll pay",
-  value: (i) => pad(i.wishlistMaxPriceMinor, 999999999999),
-  align: 'right',
-};
-const PRIORITY: Column = { key: 'priority', label: 'Priority', value: (i) => pad(i.wishlistPriority, 9) };
+  i18n.t(
+    category === 'rolling_stock'
+      ? 'items:list.col.carType'
+      : category
+        ? 'items:list.col.name'
+        : 'items:list.col.typeModel',
+  );
+const MAKER = column('manufacturerName', 'maker', (i) => i.manufacturerName ?? '');
+const CATALOG = column('catalogNumber', 'catalog', (i) => i.catalogNumber ?? '');
+const ROAD = column('road', 'road', (i) => roadLabel(i));
+const SCALE = column('scaleName', 'scale', (i) => i.scaleName ?? '');
+const LOCATION = column('locationName', 'location', (i) => i.locationName ?? '');
+const OWNER = column('ownerName', 'owner', (i) => i.ownerName ?? '');
+const STATUS = column('status', 'status', (i) => STATUS_LABELS[i.status]);
+const EXPECTED = column('eta', 'expected', (i) => i.etaOn ?? '9999');
+const SLIPS = column('slips', 'slips', (i) => pad(i.slipCount, 0), 'right');
+const RETAILER = column('retailer', 'retailer', (i) => i.purchase?.retailerName ?? '');
+const DUE = column('due', 'due', (i) => pad(i.purchase?.orderBalanceDueMinor, 0), 'right');
+const MAX_PRICE = column('maxPrice', 'maxPrice', (i) => pad(i.wishlistMaxPriceMinor, 999999999999), 'right');
+const PRIORITY = column('priority', 'priority', (i) => pad(i.wishlistPriority, 9));
 
 function columnsFor(view: string, category?: Category, withOwner = false): Column[] {
   const NAME_COL = { ...NAME, label: nameLabel(category) };
@@ -143,6 +151,7 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'bas
 /** All items, or one category's tab when `category` is given (sidebar entries). */
 export function ItemsPage({ category }: { category?: Category } = {}) {
   const { collectionId = '' } = useParams();
+  const { t } = useTranslation(['items', 'common']);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const view = STATUS_VIEWS.find((v) => v.value === params.get('view')) ?? STATUS_VIEWS[0];
@@ -245,7 +254,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
   return (
     <Stack gap="sm">
       <Group justify="space-between">
-        <Title order={2}>{category ? CATEGORY_PLURALS[category] : 'All items'}</Title>
+        <Title order={2}>{category ? CATEGORY_PLURALS[category] : t('list.allItems')}</Title>
         <Group gap="xs">
           {role !== 'viewer' && (
             <Button
@@ -262,7 +271,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
                 }).filter(([, v]) => v),
               )}`}
             >
-              Bulk edit
+              {t('list.bulkEdit')}
             </Button>
           )}
           <Button
@@ -280,7 +289,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
             )}`}
             download
           >
-            Export CSV
+            {t('list.exportCsv')}
           </Button>
           <Button.Group>
             <Button
@@ -288,19 +297,23 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
               component={Link}
               to={`/c/${collectionId}/items/new${category ? `?category=${category}` : ''}`}
             >
-              {category ? `Add ${CATEGORY_LABELS[category].toLowerCase()}` : 'Add item'}
+              {category ? t(`list.addCategory.${category}`) : t('list.addItem')}
             </Button>
             <Menu position="bottom-end">
               <Menu.Target>
-                <Button px={8} aria-label="More ways to add" style={{ borderLeft: '1px solid rgba(255,255,255,0.35)' }}>
+                <Button
+                  px={8}
+                  aria-label={t('list.moreWays')}
+                  style={{ borderLeft: '1px solid rgba(255,255,255,0.35)' }}
+                >
                   <IconChevronDown size={16} />
                 </Button>
               </Menu.Target>
               <Menu.Dropdown>
                 <Menu.Item component={Link} to={`/c/${collectionId}/sets/new`}>
-                  Add a set
+                  {t('list.addSet')}
                   <Text size="xs" c="dimmed">
-                    Starter set, multi-pack: locomotives, cars, track
+                    {t('list.addSetHint')}
                   </Text>
                 </Menu.Item>
               </Menu.Dropdown>
@@ -321,29 +334,29 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
 
       <Group gap="xs" wrap="wrap">
         <TextInput
-          placeholder="Search names, roads, numbers…"
+          placeholder={t('list.search')}
           leftSection={<IconSearch size={16} />}
           value={search}
           onChange={(e) => setSearch(e.currentTarget.value)}
           style={{ flex: '1 1 260px' }}
-          aria-label="Search items"
+          aria-label={t('list.searchLabel')}
         />
         {!category && (
           <Select
-            placeholder="Any category"
+            placeholder={t('list.anyCategory')}
             data={categoryOptions()}
             value={params.get('category')}
             onChange={(v) => set('category', v)}
             clearable
             w={170}
-            aria-label="Category"
+            aria-label={t('list.category')}
           />
         )}
         {(owners.data ?? []).length > 0 && (
           <Select
-            placeholder="Any owner"
+            placeholder={t('list.anyOwner')}
             data={[
-              { value: 'collection', label: 'The collection' },
+              { value: 'collection', label: t('list.theCollection') },
               ...(owners.data ?? []).map((o) => ({ value: o.id, label: o.name })),
             ]}
             value={params.get('owner')}
@@ -351,58 +364,58 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
             clearable
             searchable
             w={170}
-            aria-label="Owner"
+            aria-label={t('list.owner')}
           />
         )}
         <Select
-          placeholder="Any location"
+          placeholder={t('list.anyLocation')}
           data={(locations.data ?? []).map((l) => ({ value: l.id, label: l.name }))}
           value={params.get('location')}
           onChange={(v) => set('location', v)}
           clearable
           searchable
           w={170}
-          aria-label="Location"
+          aria-label={t('list.location')}
         />
         <Select
-          placeholder="Any tag"
-          data={(tags.data ?? []).map((t) => ({ value: t.id, label: t.name }))}
+          placeholder={t('list.anyTag')}
+          data={(tags.data ?? []).map((tag) => ({ value: tag.id, label: tag.name }))}
           value={params.get('tag')}
           onChange={(v) => set('tag', v)}
           clearable
           searchable
           w={150}
-          aria-label="Tag"
+          aria-label={t('list.tag')}
         />
       </Group>
 
       {canSelect && selected.size > 0 && (
         <Group gap="xs">
           {canReceive ? (
-            <Button onClick={() => setReceiving(true)}>Mark arrived ({selected.size})</Button>
+            <Button onClick={() => setReceiving(true)}>{t('list.markArrived', { count: selected.size })}</Button>
           ) : (
             <>
-              <Button onClick={() => setSelling(true)}>Sell ({selected.size})</Button>
+              <Button onClick={() => setSelling(true)}>{t('list.sell', { count: selected.size })}</Button>
               <Button variant="light" onClick={() => setTransferring(true)}>
-                Move or give away ({selected.size})
+                {t('list.moveGive', { count: selected.size })}
               </Button>
             </>
           )}
           <Button variant="subtle" color="gray" onClick={() => setSelected(new Set())}>
-            Clear selection
+            {t('list.clearSelection')}
           </Button>
         </Group>
       )}
       {canReceive && selected.size === 0 && (items.data?.length ?? 0) > 0 && (
         <Text size="xs" c="dimmed">
-          Tick the items that arrived, then Mark arrived.
+          {t('list.tickArrived')}
         </Text>
       )}
 
       {items.isError && <Text c="red">{items.error.message}</Text>}
 
       {items.data && rows.length === 0 ? (
-        <EmptyState filtered={filtered} view={view?.label ?? ''} />
+        <EmptyState filtered={filtered} view={viewKey} />
       ) : (
         <ScrollArea type="auto">
           <Table miw={880} striped={false} stickyHeader>
@@ -411,7 +424,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
                 {canSelect && (
                   <Table.Th w={36}>
                     <Checkbox
-                      aria-label="Select all on this page"
+                      aria-label={t('list.selectAll')}
                       checked={pageRows.length > 0 && pageRows.every((i) => selected.has(i.id))}
                       indeterminate={
                         pageRows.some((i) => selected.has(i.id)) && !pageRows.every((i) => selected.has(i.id))
@@ -427,13 +440,13 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
                     />
                   </Table.Th>
                 )}
-                <Table.Th w={48} aria-label="Photo" />
+                <Table.Th w={48} aria-label={t('list.photo')} />
                 {columns.map((c) => (
                   <Table.Th
                     key={c.key}
                     ta={c.align}
                     draggable
-                    title="Drag to move this column"
+                    title={t('list.dragColumn')}
                     onDragStart={(e) => {
                       setDragKey(c.key);
                       e.dataTransfer.effectAllowed = 'move';
@@ -464,7 +477,10 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
                           : undefined,
                     }}
                   >
-                    <UnstyledButton onClick={() => toggleSort(c.key)} aria-label={`Sort by ${c.label}`}>
+                    <UnstyledButton
+                      onClick={() => toggleSort(c.key)}
+                      aria-label={t('list.sortBy', { column: c.label })}
+                    >
                       <Group gap={4} wrap="nowrap">
                         <Text fw={600} size="sm">
                           {c.label}
@@ -492,7 +508,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
                   {canSelect && (
                     <Table.Td onClick={(e) => e.stopPropagation()}>
                       <Checkbox
-                        aria-label="Select"
+                        aria-label={t('list.select')}
                         checked={selected.has(i.id)}
                         onChange={(e) => {
                           const next = new Set(selected);
@@ -530,18 +546,18 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
                         >
                           {i.carType ?? i.displayName ?? (
                             <Text span c="dimmed">
-                              Unnamed {CATEGORY_LABELS[i.category].toLowerCase()}
+                              {t(`list.unnamed.${i.category}`)}
                             </Text>
                           )}
                         </Anchor>
                         {i.role === 'pack' && (
                           <Badge size="xs" variant="light" color="gray" ml={6}>
-                            Set
+                            {t('list.set')}
                           </Badge>
                         )}
                         {i.trackingMode === 'lot' && (
                           <Badge size="xs" variant="light" color="gray" ml={6}>
-                            Lot
+                            {t('list.lot')}
                           </Badge>
                         )}
                       </Table.Td>
@@ -591,13 +607,13 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
             ? (() => {
                 // Sets are listed but not counted: the items in them are.
                 const n = rows.filter((r) => r.role !== 'pack').length;
-                return `${n} item${n === 1 ? '' : 's'}`;
+                return t('list.count', { count: n });
               })()
-            : 'Loading…'}
-          {rows.length >= 1000 && ' (showing the first 1000; narrow the search to see more)'}
+            : t('common:loading')}
+          {rows.length >= 1000 && t('list.first1000')}
           {savedOrder && (
             <Button variant="subtle" color="gray" size="compact-xs" ml="xs" onClick={() => saveOrder(null)}>
-              Reset column order
+              {t('list.resetColumns')}
             </Button>
           )}
         </Text>
@@ -609,12 +625,13 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
   );
 }
 
-function EmptyState({ filtered, view }: { filtered: boolean; view: string }) {
+function EmptyState({ filtered, view }: { filtered: boolean; view: (typeof STATUS_VIEWS)[number]['value'] }) {
+  const { t } = useTranslation('items');
   return (
     <Stack align="center" py="xl" gap={6}>
-      <Text fw={500}>{filtered ? 'No items match' : `No ${view.toLowerCase()} items yet`}</Text>
+      <Text fw={500}>{filtered ? t('list.noMatch') : t(`list.emptyView.${view}`)}</Text>
       <Text c="dimmed" size="sm">
-        {filtered ? 'Try fewer filters or another search.' : 'Add your first item to start your collection.'}
+        {filtered ? t('list.tryFewer') : t('list.addFirst')}
       </Text>
     </Stack>
   );
@@ -654,19 +671,25 @@ function cell(key: string, i: ItemSummary, firstOfOrder: boolean) {
               size="sm"
               c={i.etaTiming === 'late' ? 'red.7' : i.etaTiming === 'due' ? 'orange.7' : undefined}
               fw={i.etaTiming === 'late' || i.etaTiming === 'due' ? 600 : undefined}
-              title={i.etaTiming === 'late' ? 'Past due: check on it' : i.etaTiming === 'due' ? 'Due now' : undefined}
+              title={
+                i.etaTiming === 'late'
+                  ? i18n.t('items:list.pastDueTitle')
+                  : i.etaTiming === 'due'
+                    ? i18n.t('items:list.dueNowTitle')
+                    : undefined
+              }
             >
               {fuzzyDateLabel(i.etaOn, i.etaPrecision)}
-              {i.etaTiming === 'late' ? ' · late' : ''}
+              {i.etaTiming === 'late' ? i18n.t('items:list.late') : ''}
             </Text>
           ) : (
             <Text span c="dimmed" size="sm">
-              Not known
+              {i18n.t('items:list.notKnown')}
             </Text>
           )}
           {i.etaSuggestion && (
-            <Badge size="xs" variant="light" color="grape" ml={6} title="Claude suggests a new date: open the item">
-              Claude: {i.etaSuggestion.label}
+            <Badge size="xs" variant="light" color="grape" ml={6} title={i18n.t('items:list.claudeSuggests')}>
+              {i18n.t('items:list.claude', { label: i.etaSuggestion.label })}
             </Badge>
           )}
         </>
@@ -674,7 +697,7 @@ function cell(key: string, i: ItemSummary, firstOfOrder: boolean) {
     case 'slips':
       return i.slipCount > 0 ? (
         <Badge variant="light" color={i.slipCount >= 3 ? 'red' : 'brass'} size="sm">
-          {i.slipCount}×
+          {i18n.t('items:list.slips', { count: i.slipCount })}
         </Badge>
       ) : (
         <Text span c="dimmed">
@@ -691,7 +714,7 @@ function cell(key: string, i: ItemSummary, firstOfOrder: boolean) {
         </Text>
       ) : (
         <Text span c="dimmed" size="sm">
-          Paid
+          {i18n.t('items:list.paid')}
         </Text>
       );
     case 'maxPrice':
@@ -703,7 +726,7 @@ function cell(key: string, i: ItemSummary, firstOfOrder: boolean) {
           size="sm"
           color={i.wishlistPriority <= 1 ? 'red' : i.wishlistPriority === 2 ? 'brass' : 'gray'}
         >
-          {PRIORITY_LABELS[i.wishlistPriority] ?? `Level ${i.wishlistPriority}`}
+          {PRIORITY_LABELS[i.wishlistPriority] ?? i18n.t('items:list.level', { level: i.wishlistPriority })}
         </Badge>
       ) : null;
     default:

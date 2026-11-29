@@ -61,5 +61,55 @@
     "asia": "Rest of Asia & Middle East",
     "latin_america": "Latin America & Caribbean",
     "africa": "Africa"
-  }
+  },
+  "dccStatus": {
+    "dc_only": "DC only",
+    "dcc_ready": "DCC ready",
+    "dcc_installed": "DCC installed",
+    "dcc_sound": "DCC + sound"
+  },
+  "decoderInstall": {
+    "factory": "Factory",
+    "drop_in": "Drop-in",
+    "hardwired": "Hardwired"
+  },
+  "buildState": {
+    "unbuilt": "Unbuilt",
+    "in_progress": "In progress",
+    "built": "Built",
+    "installed": "Installed on layout"
+  },
+  "construction": {
+    "kit": "Kit",
+    "built_up": "Built-up",
+    "scratchbuilt": "Scratchbuilt",
+    "kitbash": "Kitbash"
+  },
+  "partsComplete": {
+    "complete": "Complete",
+    "incomplete": "Incomplete",
+    "unknown": "Unknown"
+  },
+  "acquisitionType": {
+    "purchase": "Bought",
+    "gift": "Gift",
+    "trade": "Trade",
+    "inherited": "Inherited",
+    "built": "Built it",
+    "found": "Found",
+    "unknown": "Unknown"
+  },
+  "costStatus": {
+    "paid": "Paid",
+    "gift": "Gift",
+    "free": "Free",
+    "unknown": "Unknown",
+    "estimated": "Estimated"
+  },
+  "priority": {
+    "1": "High",
+    "2": "Medium",
+    "3": "Low"
+  },
+  "quarter": "Q{{quarter}} {{year}}"
 }

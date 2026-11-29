@@ -23,6 +23,7 @@ import { type ConditionScale, conditionOptions, conditionPickerValue } from '@ra
 import { IconArrowLeft, IconCheck } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
@@ -59,6 +60,7 @@ function moveDown(e: KeyboardEvent<HTMLElement>) {
 }
 
 export function BulkEditPage() {
+  const { t } = useTranslation('items');
   const { collectionId = '' } = useParams();
   const [params] = useSearchParams();
   const queryClient = useQueryClient();
@@ -129,7 +131,7 @@ export function BulkEditPage() {
     } catch (err) {
       notifications.show({
         color: 'red',
-        message: err instanceof ApiError ? err.message : 'Could not save that change.',
+        message: err instanceof ApiError ? err.message : t('bulk.saveFailed'),
       });
       await queryClient.invalidateQueries({ queryKey: key });
     }
@@ -144,30 +146,29 @@ export function BulkEditPage() {
     <Stack gap="sm" pb="xl">
       <Anchor component={Link} to={backTo} size="sm">
         <Group gap={4}>
-          <IconArrowLeft size={14} /> Back to the list
+          <IconArrowLeft size={14} /> {t('bulk.back')}
         </Group>
       </Anchor>
       <Group justify="space-between" align="flex-end">
         <div>
-          <Title order={2}>Bulk edit</Title>
+          <Title order={2}>{t('bulk.title')}</Title>
           <Text size="sm" c="dimmed">
             {view?.label}
             {params.get('category')
               ? ` · ${CATEGORY_LABELS[params.get('category') as keyof typeof CATEGORY_LABELS]}`
               : ''}
-            {params.get('q') ? ` · "${params.get('q')}"` : ''} · {rows.length} items. Each cell saves when you leave it;
-            Enter moves down to the next item.
+            {params.get('q') ? ` · "${params.get('q')}"` : ''} · {t('bulk.summary', { count: rows.length })}
           </Text>
         </div>
         <Group gap="xs">
-          <Text size="sm">Weight in</Text>
+          <Text size="sm">{t('bulk.weightIn')}</Text>
           <SegmentedControl
             size="xs"
             value={unit}
             onChange={(v) => chooseUnit(v as Unit)}
             data={[
-              { value: 'oz', label: 'oz' },
-              { value: 'g', label: 'g' },
+              { value: 'oz', label: t('bulk.oz') },
+              { value: 'g', label: t('bulk.g') },
             ]}
           />
         </Group>
@@ -179,17 +180,19 @@ export function BulkEditPage() {
           <Table striped highlightOnHover style={{ minWidth: 1300 }} verticalSpacing={4}>
             <Table.Thead>
               <Table.Tr>
-                <Table.Th style={{ minWidth: 220 }}>Item</Table.Th>
-                <Table.Th w={100}>Weight ({unit})</Table.Th>
-                <Table.Th w={90}>Length ({length.label.replace('scale ', '')})</Table.Th>
-                <Table.Th w={150}>Car type</Table.Th>
-                <Table.Th w={160}>Sub-type</Table.Th>
-                <Table.Th w={150}>Couplers</Table.Th>
-                <Table.Th w={130}>Wheels</Table.Th>
-                <Table.Th w={80}>Wheel (in)</Table.Th>
-                <Table.Th w={110}>Axle</Table.Th>
-                <Table.Th w={150}>Location</Table.Th>
-                <Table.Th w={130}>Condition</Table.Th>
+                <Table.Th style={{ minWidth: 220 }}>{t('bulk.item')}</Table.Th>
+                <Table.Th w={100}>{t('bulk.weight', { unit: unit === 'oz' ? t('bulk.oz') : t('bulk.g') })}</Table.Th>
+                <Table.Th w={90}>
+                  {t('bulk.length', { unit: metric ? t('bulk.lengthM') : t('bulk.lengthFt') })}
+                </Table.Th>
+                <Table.Th w={150}>{t('bulk.carType')}</Table.Th>
+                <Table.Th w={160}>{t('bulk.subType')}</Table.Th>
+                <Table.Th w={150}>{t('bulk.couplers')}</Table.Th>
+                <Table.Th w={130}>{t('bulk.wheels')}</Table.Th>
+                <Table.Th w={80}>{t('bulk.wheelIn')}</Table.Th>
+                <Table.Th w={110}>{t('bulk.axle')}</Table.Th>
+                <Table.Th w={150}>{t('bulk.location')}</Table.Th>
+                <Table.Th w={130}>{t('bulk.condition')}</Table.Th>
                 <Table.Th w={24} />
               </Table.Tr>
             </Table.Thead>
@@ -266,7 +269,7 @@ export function BulkEditPage() {
                   <Table.Tr key={r.id}>
                     <Table.Td>
                       <Anchor component={Link} to={`/c/${collectionId}/items/${r.id}`} size="sm" fw={500}>
-                        {r.displayName ?? r.productName ?? 'Unnamed item'}
+                        {r.displayName ?? r.productName ?? t('bulk.unnamed')}
                       </Anchor>
                       <Text size="xs" c="dimmed">
                         {[r.roadName, r.roadNumber].filter(Boolean).join(' ') || CATEGORY_LABELS[r.category]}
@@ -366,7 +369,7 @@ export function BulkEditPage() {
                     </Table.Td>
                     <Table.Td>
                       {saved[r.id] && Date.now() - (saved[r.id] ?? 0) < 4000 && (
-                        <IconCheck size={16} color="var(--mantine-color-rtgreen-6)" aria-label="Saved" />
+                        <IconCheck size={16} color="var(--mantine-color-rtgreen-6)" aria-label={t('bulk.saved')} />
                       )}
                     </Table.Td>
                   </Table.Tr>

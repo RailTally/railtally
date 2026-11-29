@@ -16,8 +16,10 @@ import {
   Title,
 } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { ShowPrepCard } from '../components/ShowPrepCard.tsx';
+import i18n from '../i18n/index.ts';
 import { api, inCollection } from '../lib/api.ts';
 import { fuzzyDateLabel } from '../lib/items.ts';
 import { CATEGORY_PLURALS, STATUS_LABELS } from '../lib/labels.ts';
@@ -62,11 +64,11 @@ interface Dashboard {
 
 /** "Added as owned", "Arrived", "Sold"… in plain words. */
 function what(from: Status | null, to: Status | null): string {
-  if (!from) return `Added${to ? ` as ${STATUS_LABELS[to].toLowerCase()}` : ''}`;
-  if (from === 'preordered' && to === 'owned') return 'Arrived';
-  if (to === 'sold') return 'Sold';
-  if (from === 'sold' && to === 'owned') return 'Back from a sale';
-  return `${STATUS_LABELS[from]} → ${to ? STATUS_LABELS[to] : '?'}`;
+  if (!from) return to ? i18n.t(`dashboard:addedAs.${to}`) : i18n.t('dashboard:added');
+  if (from === 'preordered' && to === 'owned') return i18n.t('dashboard:arrived');
+  if (to === 'sold') return i18n.t('dashboard:sold');
+  if (from === 'sold' && to === 'owned') return i18n.t('dashboard:backFromSale');
+  return i18n.t('dashboard:change', { from: STATUS_LABELS[from], to: to ? STATUS_LABELS[to] : '?' });
 }
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
@@ -89,6 +91,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 
 export function DashboardPage() {
   const { collectionId = '' } = useParams();
+  const { t } = useTranslation('dashboard');
   const d = useQuery({
     queryKey: [collectionId, 'dashboard'],
     queryFn: () => api<Dashboard>(inCollection(collectionId, '/dashboard')),
@@ -97,7 +100,7 @@ export function DashboardPage() {
   if (d.isError || !d.data) {
     return (
       <Stack maw={1000} gap="md" pb="xl">
-        <Title order={2}>Home</Title>
+        <Title order={2}>{t('title')}</Title>
         <ShowPrepCard collectionId={collectionId} />
         {d.isError ? <Text c="red">{d.error.message}</Text> : <Loader />}
       </Stack>
@@ -109,38 +112,35 @@ export function DashboardPage() {
 
   return (
     <Stack maw={1000} gap="md" pb="xl">
-      <Title order={2}>Home</Title>
+      <Title order={2}>{t('title')}</Title>
       <SimpleGrid cols={{ base: 1, sm: 3 }}>
         <Stat
-          label="Collection value"
+          label={t('value')}
           value={m(value.total.valueMinor)}
-          hint={`${value.total.items} owned items · ${value.total.valued} with a recorded value, ${value.total.atCost} at cost`}
+          hint={t('valueHint', { items: value.total.items, valued: value.total.valued, atCost: value.total.atCost })}
         />
-        <Stat label="What you paid" value={m(value.total.costMinor)} hint="Owned items" />
-        <Stat
-          label="Still owed on preorders"
-          value={m(preorders.owedMinor)}
-          hint={`${preorders.count} preorder${preorders.count === 1 ? '' : 's'}`}
-        />
+        <Stat label={t('paid')} value={m(value.total.costMinor)} hint={t('paidHint')} />
+        <Stat label={t('owed')} value={m(preorders.owedMinor)} hint={t('preorders', { count: preorders.count })} />
       </SimpleGrid>
 
       {(drafts.items > 0 || drafts.orders > 0) && (
-        <Alert color="grape" variant="light" title="Drafts to review">
+        <Alert color="grape" variant="light" title={t('draftsTitle')}>
           <Group justify="space-between" gap="xs">
             <Text size="sm">
               {[
                 drafts.items > 0 &&
-                  `${drafts.items} draft item${drafts.items === 1 ? '' : 's'}${drafts.fromClaude ? ` (${drafts.fromClaude} from Claude)` : ''}`,
-                drafts.orders > 0 && `${drafts.orders} draft order${drafts.orders === 1 ? '' : 's'} from Claude`,
+                  t('draftItems', { count: drafts.items }) +
+                    (drafts.fromClaude ? t('fromClaude', { count: drafts.fromClaude }) : ''),
+                drafts.orders > 0 && t('draftOrders', { count: drafts.orders }),
               ]
                 .filter(Boolean)
                 .join(' · ')}
-              . They don't count until you approve them.
+              . {t('draftsNote')}
             </Text>
             <Group gap="xs">
               {drafts.orders > 0 && (
                 <Button size="xs" variant="light" color="grape" component={Link} to={`/c/${collectionId}/orders`}>
-                  Draft orders
+                  {t('draftOrdersButton')}
                 </Button>
               )}
               {drafts.items > 0 && (
@@ -151,7 +151,7 @@ export function DashboardPage() {
                   component={Link}
                   to={`/c/${collectionId}/items?view=draft`}
                 >
-                  Draft items
+                  {t('draftItemsButton')}
                 </Button>
               )}
             </Group>
@@ -163,23 +163,23 @@ export function DashboardPage() {
 
       <Paper withBorder p="md" radius="md">
         <Group justify="space-between" mb="xs">
-          <Title order={5}>Value by category</Title>
+          <Title order={5}>{t('byCategory')}</Title>
           <Anchor component={Link} to={`/c/${collectionId}/insurance`} size="sm">
-            Insurance report
+            {t('insurance')}
           </Anchor>
         </Group>
         {value.rows.length === 0 ? (
           <Text size="sm" c="dimmed">
-            No owned items yet.
+            {t('noOwned')}
           </Text>
         ) : (
           <Table>
             <Table.Thead>
               <Table.Tr>
-                <Table.Th>Category</Table.Th>
-                <Table.Th ta="right">Items</Table.Th>
-                <Table.Th ta="right">Paid</Table.Th>
-                <Table.Th ta="right">Value</Table.Th>
+                <Table.Th>{t('category')}</Table.Th>
+                <Table.Th ta="right">{t('items')}</Table.Th>
+                <Table.Th ta="right">{t('paidCol')}</Table.Th>
+                <Table.Th ta="right">{t('valueCol')}</Table.Th>
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -195,8 +195,7 @@ export function DashboardPage() {
           </Table>
         )}
         <Text size="xs" c="dimmed" mt="xs">
-          Value is each item's latest replacement value, or what you paid when none is recorded. Add values from an
-          item's page.
+          {t('valueNote')}
         </Text>
       </Paper>
 
@@ -204,22 +203,25 @@ export function DashboardPage() {
         <Paper withBorder p="md" radius="md">
           <Group justify="space-between" mb="xs">
             <div>
-              <Title order={5}>Coming up</Title>
+              <Title order={5}>{t('comingUp')}</Title>
               {(preorders.late > 0 || preorders.due > 0) && (
                 <Text size="xs" c={preorders.late > 0 ? 'red.7' : 'orange.7'} fw={600}>
-                  {[preorders.late > 0 && `${preorders.late} past due`, preorders.due > 0 && `${preorders.due} due now`]
+                  {[
+                    preorders.late > 0 && t('pastDue', { count: preorders.late }),
+                    preorders.due > 0 && t('dueNow', { count: preorders.due }),
+                  ]
                     .filter(Boolean)
                     .join(' · ')}
                 </Text>
               )}
             </div>
             <Anchor component={Link} to={`/c/${collectionId}/items?view=preordered`} size="sm">
-              All preorders
+              {t('allPreorders')}
             </Anchor>
           </Group>
           {preorders.next.length === 0 ? (
             <Text size="sm" c="dimmed">
-              No preorders.
+              {t('noPreorders')}
             </Text>
           ) : (
             <Stack gap={8}>
@@ -241,17 +243,17 @@ export function DashboardPage() {
                       c={p.timing === 'late' ? 'red.7' : p.timing === 'due' ? 'orange.7' : undefined}
                       fw={p.timing === 'late' || p.timing === 'due' ? 600 : undefined}
                     >
-                      {p.etaOn ? fuzzyDateLabel(p.etaOn, p.etaPrecision ?? 'month') : 'No date'}
-                      {p.timing === 'late' ? ' · late' : p.timing === 'due' ? ' · due' : ''}
+                      {p.etaOn ? fuzzyDateLabel(p.etaOn, p.etaPrecision ?? 'month') : t('noDate')}
+                      {p.timing === 'late' ? t('late') : p.timing === 'due' ? t('due') : ''}
                     </Text>
                     {p.suggestion && (
                       <Badge size="xs" variant="light" color="grape">
-                        Claude: {p.suggestion.label}
+                        {t('claude', { label: p.suggestion.label })}
                       </Badge>
                     )}
                     {p.slipCount > 0 && (
                       <Badge size="xs" variant="light" color="brass">
-                        pushed back {p.slipCount}×
+                        {t('pushedBack', { count: p.slipCount })}
                       </Badge>
                     )}
                   </div>
@@ -263,11 +265,11 @@ export function DashboardPage() {
 
         <Paper withBorder p="md" radius="md">
           <Title order={5} mb="xs">
-            Recent activity
+            {t('recent')}
           </Title>
           {activity.length === 0 ? (
             <Text size="sm" c="dimmed">
-              Nothing yet.
+              {t('nothing')}
             </Text>
           ) : (
             <Stack gap={8}>
