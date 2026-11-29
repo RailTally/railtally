@@ -1,3 +1,5 @@
+import { collections } from '@railtally/db/schema';
+import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   addValuation,
@@ -61,10 +63,14 @@ describe('item history', () => {
       expect.arrayContaining([
         'Location: Shelf A → Shelf B',
         'Condition note: "Small scratch on roof"',
-        'Weight: 142 g',
+        'Weight: 5.01 oz',
         'Resistor wheels: no → yes',
       ]),
     );
+    // Weights read in the collection's units.
+    t.db.update(collections).set({ units: 'metric' }).where(eq(collections.id, t.collectionId)).run();
+    const metric = itemHistory(t.db, t.collectionId, item.id).find((h) => h.kind === 'edited');
+    expect(metric?.lines).toContain('Weight: 142 g');
     expect(history.find((h) => h.kind === 'value')?.lines).toEqual(['$45.00']);
     expect(history.find((h) => h.kind === 'status')?.lines).toContain('Sold at the show');
     // The status change is not repeated as an edit.

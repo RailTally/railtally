@@ -57,8 +57,18 @@ export interface ExportContext {
 const digitsOf = (currency: string) =>
   new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
 const plain = (minor: number, currency: string) => (minor / 10 ** digitsOf(currency)).toFixed(digitsOf(currency));
-const pretty = (minor: number, currency: string) =>
-  new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(minor / 10 ** digitsOf(currency));
+/**
+ * "$1,234.50", "£12.00", "¥3,000"; a symbol Helvetica can't draw (€, ₹, ₩…) falls back to the
+ * code ("EUR 12.00") rather than printing "?" or garbage.
+ */
+export const pretty = (minor: number, currency: string) => {
+  const amount = minor / 10 ** digitsOf(currency);
+  const symbol = new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(amount);
+  if ([...symbol].every((ch) => (ch.codePointAt(0) ?? 0) <= 255)) return symbol;
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency, currencyDisplay: 'code' })
+    .format(amount)
+    .replace(/ /g, ' ');
+};
 
 /** How a value was arrived at, in words. */
 export function basisText(v: InsuranceValue | undefined): string {

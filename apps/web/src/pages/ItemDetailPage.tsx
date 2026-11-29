@@ -68,6 +68,7 @@ import { CATEGORY_LABELS, CATEGORY_PLURALS, CATEGORY_SLUGS, STATUS_COLORS, STATU
 import { formatMoney } from '../lib/money.ts';
 import { useOrder } from '../lib/orders.ts';
 import { type Status, useReferenceList, useSettings } from '../lib/queries.ts';
+import { showMeasure, useUnits } from '../lib/units.ts';
 
 const MOD_LABELS: Record<(typeof MODIFICATION_KINDS)[number], string> = {
   weathering: 'Weathering',
@@ -109,6 +110,7 @@ export function ItemDetailPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const settings = useSettings(collectionId);
+  const units = useUnits(collectionId);
   const owners = useItemOwners(collectionId);
   const item = useQuery({
     queryKey: [collectionId, 'item', itemId],
@@ -547,7 +549,11 @@ export function ItemDetailPage() {
                   }
                 />
                 <Fact label="Wheels" value={wheel(i.equipment.wheelTypeId as string | null)} />
-                <Fact label="Weight" value={i.equipment.weightG != null ? `${i.equipment.weightG} g` : null} />
+                <Fact label="Weight" value={showMeasure(i.equipment.weightG as number | null, units.weight)} />
+                <Fact
+                  label="Length"
+                  value={showMeasure(i.equipment.lengthScaleFt as number | null, units.scaleLength)}
+                />
                 <Fact label="Built" value={i.equipment.builtLabel as string | null} />
               </>
             )}

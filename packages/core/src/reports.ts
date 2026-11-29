@@ -17,7 +17,7 @@ import { itemEquipment, items, products, referenceValues, roadNames, scales } fr
 import type { ItemStatus } from '@railtally/shared';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 
-const GRAMS_PER_OZ = 28.349523125;
+import { GRAMS_PER_OZ, MM_PER_IN } from './units.ts';
 
 export interface ReportItem {
   itemId: string;
@@ -124,6 +124,11 @@ export interface WeightRow extends ReportItem {
   recommendedOz: number;
   /** Ounces to add. */
   shortOz: number;
+  /** The same in metric, rounded from the exact values (not from the rounded ounces). */
+  lengthMm: number;
+  weightG: number;
+  recommendedG: number;
+  shortG: number;
 }
 
 export interface WeightReport {
@@ -194,6 +199,10 @@ export function underweightCars(db: Db, collectionId: string): WeightReport {
       weightOz: Math.round(weightOz * 100) / 100,
       recommendedOz: Math.round(rec * 100) / 100,
       shortOz: Math.round((rec - weightOz) * 100) / 100,
+      lengthMm: Math.round(lengthIn * MM_PER_IN),
+      weightG: Math.round(e.weightG * 10) / 10,
+      recommendedG: Math.round(rec * GRAMS_PER_OZ * 10) / 10,
+      shortG: Math.round((rec * GRAMS_PER_OZ - e.weightG) * 10) / 10,
     });
   }
   out.underweight.sort((a, b) => b.shortOz - a.shortOz);

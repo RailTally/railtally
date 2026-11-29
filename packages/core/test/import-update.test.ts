@@ -54,6 +54,22 @@ const mapping = {
 };
 
 describe('update existing items from a spreadsheet', () => {
+  it('takes a length in scale metres and stores scale feet', () => {
+    const w = world();
+    const sheet = {
+      name: 'Items',
+      rows: [
+        ['Length (scale m)', 'RailTally ID'],
+        [15.24, w.a.id],
+      ],
+    };
+    const metres = { ...mapping, columns: { A: { field: 'lengthScaleM' }, B: { field: 'railtallyId' } } };
+    const plan = planUpdate(w.db, w.collectionId, sheet, metres);
+    expect(plan.rows[0]?.changes.map((c) => [c.field, c.after])).toEqual([['lengthScaleM', '50 ft']]);
+    applyUpdate(w.db, w.ctx, { sheet, mapping: metres, sourceKind: 'csv' });
+    expect(getItem(w.db, w.collectionId, w.a.id).equipment).toMatchObject({ lengthScaleFt: 50 });
+  });
+
   it('matches by RailTally ID, so identical cars each get their own values', () => {
     const w = world();
     const sheet = {

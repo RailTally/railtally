@@ -15,6 +15,7 @@ import {
   apiTokens,
   attachments,
   auditLog,
+  collections,
   etaSuggestions,
   importBatches,
   importBatchRows,
@@ -30,6 +31,7 @@ import {
 } from '@railtally/db/schema';
 import { ATTACHMENT_TAGS } from '@railtally/shared';
 import { and, eq, inArray } from 'drizzle-orm';
+import { scaleLengthUnit, weightUnit } from '../units.ts';
 import { etaLabel } from './eta.ts';
 
 export interface HistoryEntry {
@@ -98,7 +100,7 @@ const FIELDS: Record<string, string> = {
   tagIds: 'Tags',
   'equipment.carTypeId': 'Car type',
   'equipment.prototypeModelId': 'Prototype',
-  'equipment.lengthScaleFt': 'Length (scale ft)',
+  'equipment.lengthScaleFt': 'Length',
   'equipment.weightG': 'Weight',
   'equipment.color': 'Color',
   'equipment.builtLabel': 'Built date',
@@ -165,6 +167,12 @@ function clip(text: string, max = 80): string {
 }
 
 export function itemHistory(db: Db, collectionId: string, itemId: string): HistoryEntry[] {
+  // Weights and lengths read in the collection's units, like the rest of the app.
+  const system =
+    db.select({ u: collections.units }).from(collections).where(eq(collections.id, collectionId)).get()?.u ??
+    'imperial';
+  const weight = weightUnit(system);
+  const length = scaleLengthUnit(system);
   const audits = db
     .select()
     .from(auditLog)
@@ -327,7 +335,9 @@ export function itemHistory(db: Db, collectionId: string, itemId: string): Histo
     }
     if (field.endsWith('Id')) return names.get(String(value)) ?? '(removed)';
     if (typeof value === 'boolean') return value ? 'yes' : 'no';
-    if (field === 'equipment.weightG') return `${value} g`;
+    if (field === 'equipment.weightG' && typeof value === 'number') return `${weight.toDisplay(value)} ${weight.label}`;
+    if (field === 'equipment.lengthScaleFt' && typeof value === 'number')
+      return `${length.toDisplay(value)} ${length.label}`;
     if (field === 'costWeight' && typeof value === 'number') return `${Math.round(value * 1000) / 10}%`;
     if (field === 'acquiredOn') {
       const precision = changes.acquiredPrecision?.[side];

@@ -18,6 +18,7 @@ import {
   Title,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
+import { GRAMS_PER_OZ, scaleLengthUnit } from '@railtally/core/units';
 import { type ConditionScale, conditionOptions, conditionPickerValue } from '@railtally/shared';
 import { IconArrowLeft, IconCheck } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -43,7 +44,6 @@ interface BulkRow extends ItemSummary {
 }
 
 type Unit = 'oz' | 'g';
-const GRAMS_PER_OZ = 28.349523125;
 const UNIT_KEY = 'railtally.bulkWeightUnit';
 
 /** Moves focus to the same column on the next (or previous) row. */
@@ -82,6 +82,8 @@ export function BulkEditPage() {
   });
 
   const metric = settings.data?.collection.units === 'metric';
+  // Length follows the collection's Units; weight has its own oz/g switch here (scales differ).
+  const length = scaleLengthUnit(metric ? 'metric' : 'imperial');
   const [unit, setUnit] = useState<Unit>('oz');
   useEffect(() => {
     let saved: string | null = null;
@@ -179,7 +181,7 @@ export function BulkEditPage() {
               <Table.Tr>
                 <Table.Th style={{ minWidth: 220 }}>Item</Table.Th>
                 <Table.Th w={100}>Weight ({unit})</Table.Th>
-                <Table.Th w={90}>Length (ft)</Table.Th>
+                <Table.Th w={90}>Length ({length.label.replace('scale ', '')})</Table.Th>
                 <Table.Th w={150}>Car type</Table.Th>
                 <Table.Th w={160}>Sub-type</Table.Th>
                 <Table.Th w={150}>Couplers</Table.Th>
@@ -295,11 +297,11 @@ export function BulkEditPage() {
                         <NumberCell
                           col="length"
                           row={i}
-                          shown={eq.lengthScaleFt}
-                          decimals={1}
-                          onSave={(ft) => {
-                            if (ft !== null && !(ft > 0)) return;
-                            save(r, { equipment: { lengthScaleFt: ft } });
+                          shown={eq.lengthScaleFt == null ? null : length.toDisplay(eq.lengthScaleFt)}
+                          decimals={length.decimals}
+                          onSave={(n) => {
+                            if (n !== null && !(n > 0)) return;
+                            save(r, { equipment: { lengthScaleFt: n === null ? null : length.fromDisplay(n) } });
                           }}
                         />
                       )}

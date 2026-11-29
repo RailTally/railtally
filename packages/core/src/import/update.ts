@@ -37,13 +37,24 @@ import {
   ImportMapping,
   type ImportMappingConfig,
 } from './mapping.ts';
-import { asText, axleNames, colIndex, colLetters, excelDate, guessDcc, ouncesToGrams, usDate } from './plan.ts';
+import {
+  asText,
+  axleNames,
+  colIndex,
+  colLetters,
+  excelDate,
+  guessDcc,
+  metresToFeet,
+  ouncesToGrams,
+  usDate,
+} from './plan.ts';
 
 /** Fields an update may write, and where each one lives on the item. */
 const UPDATABLE: Partial<Record<ImportField, { detail?: 'equipment' | 'locomotive'; key: string }>> = {
   weightG: { detail: 'equipment', key: 'weightG' },
   weightOz: { detail: 'equipment', key: 'weightG' },
   lengthScaleFt: { detail: 'equipment', key: 'lengthScaleFt' },
+  lengthScaleM: { detail: 'equipment', key: 'lengthScaleFt' },
   couplerType: { detail: 'equipment', key: 'couplerTypeId' },
   wheelType: { detail: 'equipment', key: 'wheelTypeId' },
   wheelDiameter: { detail: 'equipment', key: 'wheelDiameterIn' },
@@ -262,10 +273,11 @@ function planRows(
       const was = typeof equipment.weightG === 'number' ? `${equipment.weightG} g` : null;
       set(field, grams, `${grams} g`, was);
     }
-    const length = num('lengthScaleFt');
+    const metres = num('lengthScaleM');
+    const length = num('lengthScaleFt') ?? (metres === null ? null : metresToFeet(metres));
     if (length !== null)
       set(
-        'lengthScaleFt',
+        num('lengthScaleFt') !== null ? 'lengthScaleFt' : 'lengthScaleM',
         length,
         `${length} ft`,
         equipment.lengthScaleFt != null ? `${equipment.lengthScaleFt} ft` : null,

@@ -12,7 +12,7 @@
 
 import { createCollection, getPreferences, updatePreferences, updateSettings, writeAudit } from '@railtally/core';
 import type { Db } from '@railtally/db';
-import { INVITE_ROLES, REGION_KEYS, type RegionKey, type TokenScope } from '@railtally/shared';
+import { INVITE_ROLES, REGION_KEYS, type RegionKey, type TokenScope, UNIT_SYSTEMS } from '@railtally/shared';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
@@ -148,6 +148,8 @@ const SetupBody = z.object({
   email: z.email().max(320).optional(),
   collectionName: z.string().trim().min(1).max(100),
   baseCurrency: z.string().regex(/^[A-Z]{3}$/, 'use a 3-letter ISO currency code, e.g. USD'),
+  /** Metric or imperial display (storage never changes). */
+  units: z.enum(UNIT_SYSTEMS).optional(),
   /** Regions you model: which built-in railways and locomotive models get loaded. */
   regions: z
     .array(z.enum(REGION_KEYS as [RegionKey, ...RegionKey[]]))
@@ -379,6 +381,7 @@ export function createAuth(deps: AuthDeps) {
         email,
         collectionName: body.collectionName,
         baseCurrency: body.baseCurrency,
+        units: body.units,
         identity,
       });
     } catch (err) {

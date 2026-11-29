@@ -1,5 +1,6 @@
 // Database operations behind login. Kept in one place so routes stay thin.
 
+import type { UnitSystem } from '@railtally/core/units';
 import { type Db, schema } from '@railtally/db';
 import { and, count, eq, isNull, lt, ne } from 'drizzle-orm';
 import type { AuthMode } from '../config.ts';
@@ -75,6 +76,8 @@ export interface InitialSetup {
   email: string | null;
   collectionName: string;
   baseCurrency: string;
+  /** Metric or imperial display; imperial when not given (the column default). */
+  units?: UnitSystem;
   identity: { provider: AuthMode; issuer: string; subject: string; passwordHash: string | null };
 }
 
@@ -95,7 +98,12 @@ export function createInitialSetup(db: Db, input: InitialSetup) {
       .run();
     const collection = tx
       .insert(collections)
-      .values({ name: input.collectionName, baseCurrency: input.baseCurrency, createdBy: user.id })
+      .values({
+        name: input.collectionName,
+        baseCurrency: input.baseCurrency,
+        ...(input.units ? { units: input.units } : {}),
+        createdBy: user.id,
+      })
       .returning()
       .get();
     tx.insert(memberships).values({ collectionId: collection.id, userId: user.id, role: 'owner' }).run();

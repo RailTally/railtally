@@ -1,7 +1,7 @@
 import { unzipSync } from 'fflate';
 import sharp from 'sharp';
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanText } from '../src/insurance-export.ts';
+import { cleanText, pretty } from '../src/insurance-export.ts';
 import { silentLogger } from '../src/logger.ts';
 import { startServer } from '../src/server.ts';
 import { body, cleanups, runCleanups, tempConfig } from './helpers.ts';
@@ -111,6 +111,14 @@ describe('insurance export', () => {
   it('refuses a bad value choice', async () => {
     const t = await running();
     expect((await t.call('GET', '/export/insurance.csv?values=market')).status).toBe(400);
+  });
+
+  it('prints money the built-in font can show: symbols when it can, else the currency code', () => {
+    expect(pretty(123450, 'USD')).toBe('$1,234.50');
+    expect(pretty(1200, 'GBP')).toBe('£12.00');
+    expect(pretty(3000, 'JPY')).toBe('¥3,000');
+    expect(pretty(1200, 'EUR')).toBe('EUR 12.00');
+    expect(pretty(1200, 'INR')).toBe('INR 12.00');
   });
 
   it('keeps PDF text within what the built-in font can show', () => {

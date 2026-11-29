@@ -45,6 +45,7 @@ import {
 import { categoryOptions, STATUS_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
 import { type Category, type Status, useReferenceList, useSettings } from '../lib/queries.ts';
+import { useUnits } from '../lib/units.ts';
 
 interface ProductFields {
   category: Category;
@@ -226,6 +227,7 @@ function ItemForm(props: {
 }) {
   const { collectionId, item, product, currency, conditionScale } = props;
   const settings = useSettings(collectionId);
+  const units = useUnits(collectionId);
   const owners = useItemOwners(collectionId);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -851,18 +853,22 @@ function ItemForm(props: {
               setDf('equipment', 'wheelTypeId', v),
             )}
             <NumField
-              label="Weight (g)"
+              label={`Weight (${units.weight.label})`}
               min={0}
               decimals
-              value={d.equipment.weightG}
-              onChange={(v) => setDf('equipment', 'weightG', v)}
+              value={typeof d.equipment.weightG === 'number' ? units.weight.toDisplay(d.equipment.weightG) : null}
+              onChange={(v) => setDf('equipment', 'weightG', v == null ? null : units.weight.fromDisplay(v))}
             />
             <NumField
-              label="Length (scale ft)"
+              label={`Length (${units.scaleLength.label})`}
               min={0}
               decimals
-              value={d.equipment.lengthScaleFt}
-              onChange={(v) => setDf('equipment', 'lengthScaleFt', v)}
+              value={
+                typeof d.equipment.lengthScaleFt === 'number'
+                  ? units.scaleLength.toDisplay(d.equipment.lengthScaleFt)
+                  : null
+              }
+              onChange={(v) => setDf('equipment', 'lengthScaleFt', v == null ? null : units.scaleLength.fromDisplay(v))}
             />
             <TextInput
               label="Built date (as lettered)"

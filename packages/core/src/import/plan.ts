@@ -11,6 +11,7 @@ import { minorDigits, roundHalfEven } from '../orders/cost.ts';
 import { findPossibleDuplicates } from '../products/service.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
 import { guessReference, resolveReference } from '../reference/service.ts';
+import { GRAMS_PER_OZ, M_PER_FT } from '../units.ts';
 import { parseInput } from '../validation.ts';
 import {
   type CellValue,
@@ -186,7 +187,12 @@ export function axleNames(raw: CellValue): string[] {
 
 /** Ounces → grams, to a tenth of a gram (RP-20.1 is in ounces; items store grams). */
 export function ouncesToGrams(oz: number): number {
-  return Math.round(oz * 28.349523125 * 10) / 10;
+  return Math.round(oz * GRAMS_PER_OZ * 10) / 10;
+}
+
+/** Scale metres → scale feet (stored in feet, which JMRI needs). */
+export function metresToFeet(m: number): number {
+  return Math.round((m / M_PER_FT) * 1000) / 1000;
 }
 
 export function planImport(
@@ -410,7 +416,8 @@ export function planImport(
     const grams = numberOf('weightG');
     const ounces = numberOf('weightOz');
     const weightG = grams ?? (ounces === null ? null : ouncesToGrams(ounces));
-    const lengthScaleFt = numberOf('lengthScaleFt');
+    const metres = numberOf('lengthScaleM');
+    const lengthScaleFt = numberOf('lengthScaleFt') ?? (metres === null ? null : metresToFeet(metres));
     const couplerText = asText(cell('couplerType'));
     const couplerType =
       couplerText && category !== 'track'

@@ -5,6 +5,7 @@ import { Anchor, Badge, Loader, Paper, Stack, Table, Tabs, Text, Title } from '@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { api, inCollection } from '../lib/api.ts';
+import { useUnits } from '../lib/units.ts';
 
 interface ReportItem {
   itemId: string;
@@ -22,6 +23,10 @@ interface WeightRow extends ReportItem {
   weightOz: number;
   recommendedOz: number;
   shortOz: number;
+  lengthMm: number;
+  weightG: number;
+  recommendedG: number;
+  shortG: number;
 }
 interface WeightReport {
   underweight: WeightRow[];
@@ -118,15 +123,21 @@ function Weights({
     queryKey: [collectionId, 'reports', 'weights'],
     queryFn: () => api<WeightReport>(inCollection(collectionId, '/reports/weights')),
   });
+  const units = useUnits(collectionId);
   if (!q.data) return <Loader />;
   const r = q.data;
+  const metric = units.system === 'metric';
+  // Core gives both; each is rounded from the exact value, so 20 g never shows as 20.1 g.
+  const len = (w: WeightRow) => (metric ? String(w.lengthMm) : w.lengthIn.toFixed(2));
+  const wt = (oz: number, g: number) => (metric ? g.toFixed(1) : oz.toFixed(2));
   return (
     <Stack gap="sm">
       <Text size="sm" c="dimmed">
         NMRA RP-20.1 recommended weight: a starting weight plus so much per inch of car body length (HO 1 oz + 0.5
         oz/in, N 0.5 oz + 0.15 oz/in, S 2 oz + 0.5 oz/in, O 5 oz + 1 oz/in; TT and HOn3, Sn3 and On3 narrow gauge too).
-        Uses the weight (grams) and length (scale feet) on each car's page. {r.ok} cars meet it, {r.notWeighed} have no
-        weight or length yet{r.otherScale ? `, ${r.otherScale} are in a scale not covered here` : ''}.
+        {metric ? ' Shown here in grams and millimetres.' : ''} Uses the weight and length on each car's page. {r.ok}{' '}
+        cars meet it, {r.notWeighed} have no weight or length yet
+        {r.otherScale ? `, ${r.otherScale} are in a scale not covered here` : ''}.
       </Text>
       {r.underweight.length === 0 ? (
         <Text size="sm">No underweight cars among those weighed.</Text>
@@ -136,8 +147,8 @@ function Weights({
             <Table.Tr>
               <Table.Th>Car</Table.Th>
               <Table.Th>Scale</Table.Th>
-              <Table.Th ta="right">Length (in)</Table.Th>
-              <Table.Th ta="right">Weight (oz)</Table.Th>
+              <Table.Th ta="right">Length ({units.modelLength.label})</Table.Th>
+              <Table.Th ta="right">Weight ({units.weight.label})</Table.Th>
               <Table.Th ta="right">Recommended</Table.Th>
               <Table.Th ta="right">Add</Table.Th>
             </Table.Tr>
@@ -154,11 +165,11 @@ function Weights({
                   </Text>
                 </Table.Td>
                 <Table.Td>{w.scale}</Table.Td>
-                <Table.Td ta="right">{w.lengthIn.toFixed(2)}</Table.Td>
-                <Table.Td ta="right">{w.weightOz.toFixed(2)}</Table.Td>
-                <Table.Td ta="right">{w.recommendedOz.toFixed(2)}</Table.Td>
+                <Table.Td ta="right">{len(w)}</Table.Td>
+                <Table.Td ta="right">{wt(w.weightOz, w.weightG)}</Table.Td>
+                <Table.Td ta="right">{wt(w.recommendedOz, w.recommendedG)}</Table.Td>
                 <Table.Td ta="right" fw={600}>
-                  {w.shortOz.toFixed(2)}
+                  {wt(w.shortOz, w.shortG)}
                 </Table.Td>
               </Table.Tr>
             ))}

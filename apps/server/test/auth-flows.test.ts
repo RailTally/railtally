@@ -65,6 +65,21 @@ describe('first-run setup with a local password', () => {
     expect(getSettings(db, collection.id)['regions.mine']).toEqual(['uk_ireland', 'japan']);
   });
 
+  it('saves metric units picked at setup (imperial when not given)', async () => {
+    const metric = testApp();
+    const res = await metric.app.request('/api/setup', json(setupBody({ baseCurrency: 'EUR', units: 'metric' })));
+    expect(res.status).toBe(201);
+    const { collection } = await body(res);
+    const row = metric.db.select().from(schema.collections).where(eq(schema.collections.id, collection.id)).get();
+    expect(row).toMatchObject({ baseCurrency: 'EUR', units: 'metric' });
+
+    const plain = testApp();
+    const made = await body(await plain.app.request('/api/setup', json(setupBody())));
+    const dflt = plain.db.select().from(schema.collections).where(eq(schema.collections.id, made.collection.id)).get();
+    expect(dflt?.units).toBe('imperial');
+    expect((await plain.app.request('/setup')).status).toBe(200);
+  });
+
   it('refuses an unknown region at setup', async () => {
     const { app } = testApp();
     expect((await app.request('/api/setup', json(setupBody({ regions: ['atlantis'] })))).status).toBe(400);

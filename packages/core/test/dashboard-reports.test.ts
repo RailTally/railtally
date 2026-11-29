@@ -75,6 +75,8 @@ describe('reports', () => {
     const r = underweightCars(db, collectionId);
     expect(r.underweight.map((x) => x.itemId)).toEqual([light.id]);
     expect(r.underweight[0]).toMatchObject({ scale: 'HO', recommendedOz: 4.45, weightOz: 3.53, shortOz: 0.92 });
+    // Metric figures come from the exact values: 100 g stays 100 g.
+    expect(r.underweight[0]).toMatchObject({ lengthMm: 175, weightG: 100, recommendedG: 126.1, shortG: 26.1 });
     expect(r).toMatchObject({ ok: 1, notWeighed: 1, otherScale: 1 });
   });
 

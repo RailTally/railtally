@@ -97,8 +97,8 @@ export function NewCollectionModal({
           <Select
             label="Units"
             data={[
-              { value: 'imperial', label: 'Imperial (oz, in)' },
-              { value: 'metric', label: 'Metric (g, mm)' },
+              { value: 'imperial', label: 'Imperial (oz, in, ft)' },
+              { value: 'metric', label: 'Metric (g, mm, m)' },
             ]}
             value={units}
             allowDeselect={false}

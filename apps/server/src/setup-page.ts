@@ -79,6 +79,10 @@ export const SETUP_PAGE = `<!doctype html>
   <label>Your name <span class="muted">(optional)</span> <input name="displayName"></label>
   <label>Collection name <input name="collectionName" required value="My Collection"></label>
   <label>Currency <input name="baseCurrency" required value="USD" maxlength="3" pattern="[A-Za-z]{3}"></label>
+  <label>Units <select name="units">
+    <option value="imperial">Imperial (ounces, inches, scale feet)</option>
+    <option value="metric">Metric (grams, millimetres, scale metres)</option>
+  </select></label>
 
   <fieldset class="box">
     <legend><strong>Regions you model</strong></legend>
@@ -161,6 +165,27 @@ export const SETUP_PAGE = `<!doctype html>
   const guessed = form.querySelector('input[name="regions"][value="' + guess + '"]');
   if (guessed) guessed.checked = true;
 
+  // Currency and units guesses too (easy to change): from the time zone and the browser language.
+  const currencyGuess = (() => {
+    if (/^Europe/(London|Belfast|Isle_of_Man|Jersey|Guernsey)/.test(tz)) return 'GBP';
+    if (/^Europe/(Zurich|Busingen|Vaduz)/.test(tz)) return 'CHF';
+    if (tz === 'Europe/Stockholm') return 'SEK';
+    if (tz === 'Europe/Oslo') return 'NOK';
+    if (tz === 'Europe/Copenhagen') return 'DKK';
+    if (tz === 'Europe/Warsaw') return 'PLN';
+    if (tz === 'Europe/Prague') return 'CZK';
+    if (tz === 'Europe/Budapest') return 'HUF';
+    if (/^Europe/(Dublin|Paris|Brussels|Amsterdam|Luxembourg|Monaco|Berlin|Vienna|Bratislava|Ljubljana|Helsinki|Rome|Madrid|Lisbon|Athens|Malta|San_Marino|Vatican|Andorra|Tallinn|Riga|Vilnius|Zagreb)/.test(tz) || /^Atlantic/(Canary|Madeira|Azores)/.test(tz)) return 'EUR';
+    if (/^America/(Toronto|Vancouver|Edmonton|Winnipeg|Halifax|St_Johns|Regina|Montreal|Moncton|Whitehorse|Yellowknife|Iqaluit)/.test(tz) || tz.startsWith('Canada/')) return 'CAD';
+    if (tz === 'Asia/Tokyo') return 'JPY';
+    if (tz.startsWith('Australia/')) return 'AUD';
+    if (tz === 'Pacific/Auckland' || tz === 'Pacific/Chatham') return 'NZD';
+    return 'USD';
+  })();
+  form.elements.baseCurrency.value = currencyGuess;
+  const langRegion = ((navigator.language || '').split(/[-_]/)[1] || '').toUpperCase();
+  form.elements.units.value = ['US', 'LR', 'MM'].includes(langRegion) ? 'imperial' : 'metric';
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(form));
@@ -170,7 +195,7 @@ export const SETUP_PAGE = `<!doctype html>
       $('error').hidden = false;
       return;
     }
-    const body = { method, collectionName: data.collectionName, baseCurrency: data.baseCurrency.toUpperCase(), regions };
+    const body = { method, collectionName: data.collectionName, baseCurrency: data.baseCurrency.toUpperCase(), units: data.units, regions };
     if (data.setupToken && data.setupToken.trim()) body.setupToken = data.setupToken.trim();
     if (data.displayName) body.displayName = data.displayName;
     if (method === 'local') { body.username = data.username; body.password = data.password; }

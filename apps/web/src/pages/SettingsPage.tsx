@@ -260,8 +260,8 @@ function SettingsForm({
               onChange={(v) => setC({ ...c, units: v as CollectionFields['units'] })}
               disabled={!isOwner}
               data={[
-                { value: 'imperial', label: 'Imperial (in, ft)' },
-                { value: 'metric', label: 'Metric (mm, m)' },
+                { value: 'imperial', label: 'Imperial (oz, in, ft)' },
+                { value: 'metric', label: 'Metric (g, mm, m)' },
               ]}
             />
           </div>

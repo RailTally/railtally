@@ -39,10 +39,13 @@ so it describes the app as it ships. Screenshots are taken then too.
 ### First-run setup and signing in
 
 - **What:** The first visit creates the administrator account and the first collection
-  (name and base currency).
+  (name, base currency, units and regions).
 - **Where:** `/setup`, shown automatically while no administrator exists.
 - **How:** Sign in with the configured method (local password, OIDC single sign-on, or a
-  trusted header from a reverse proxy), then name the collection and pick its currency.
+  trusted header from a reverse proxy), then name the collection and pick its currency and
+  units. The page guesses the currency from your time zone (pounds in the UK, euros in the
+  euro countries, yen in Japan...) and the units from your browser language (imperial in the
+  US, metric elsewhere); both are easy to change, then and later in Settings.
 - **Rules and limits:** Setup needs no token for 30 minutes after a start with no users;
   afterwards a token printed in the server log is needed (restarting reopens the window).
   Identities without an account get "not invited"; accounts are never matched by email.
@@ -51,7 +54,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Settings:** see `apps/server/README.md` (Login, First-run setup). OIDC works with a client
   secret or as a public client without one (PKCE only, e.g. Pocket ID).
 - **Since:** 0.1.0 (setup window 0.1.1; public OIDC clients and per-visitor limits 0.4.2;
-  several providers after 0.4.3)
+  several providers after 0.4.3; units and the currency guess after 0.4.5)
 - **Screenshots:** setup page; login page with the single sign-on button.
 
 ### Several sign-in providers and linked sign-ins
@@ -319,6 +322,22 @@ so it describes the app as it ships. Screenshots are taken then too.
 
 ---
 
+### Metric or imperial
+
+- **What:** Every weight and length shows in the collection's units: ounces, inches and scale
+  feet (imperial) or grams, millimetres and scale metres (metric).
+- **Where:** Settings → General → Units. A new collection asks when it's created.
+- **How:** Item form and item page (weight, length), bulk edit (length; weight keeps its own
+  oz/g switch, because kitchen and postal scales differ), the underweight report (car length,
+  weight, recommended weight and how much to add).
+- **Rules and limits:** Display only: RailTally always stores grams and scale feet, so
+  switching changes nothing in your data and JMRI still gets feet. Values are rounded for
+  display (0.01 oz, 0.1 g, 0.1 scale ft, 0.01 scale m). The NMRA recommendation itself is
+  defined in ounces and inches; in metric it is converted. Track gauge stays in mm and wheel
+  sizes (33", 0.540") stay in inches everywhere, because that's how they're named. A spreadsheet
+  can bring weight in grams or ounces and length in scale feet or scale metres.
+- **Since:** after 0.4.5 (bulk edit's weight switch 0.3.0)
+
 ## 4. Money
 
 ### Prices and cost
@@ -543,7 +562,8 @@ so it describes the app as it ships. Screenshots are taken then too.
 ### Reports page
 
 - **What:** Duplicate road numbers; underweight cars (NMRA RP-20.1); wheelset planner.
-- **Underweight cars, rules and limits:** Uses each car's weight (grams) and length (scale feet).
+- **Underweight cars, rules and limits:** Uses each car's weight and length, shown in the
+  collection's units (grams and millimetres in metric).
   Recommended weight = a starting weight + so much per inch of car body length, from the NMRA
   table: O 5 oz + 1 oz/in, S 2 oz + 0.5 oz/in, HO 1 oz + 0.5 oz/in, TT 0.75 oz + 0.375 oz/in,
   N 0.5 oz + 0.15 oz/in; narrow gauge On3 1.5 + 0.75, Sn3 1 + 0.5, HOn3 0.75 + 0.375 (On30 and
@@ -613,6 +633,8 @@ so it describes the app as it ships. Screenshots are taken then too.
 
 - **What:** Start over from scratch (Settings → Danger zone, instance admin, browser login
   only, never via API or Claude).
+- **Other currencies:** amounts print with their symbol when the PDF's font has it ($, £, ¥)
+  and with the code otherwise ("EUR 12.00"), so a euro collection's report never shows "?".
 - **Since:** 0.3.1
 
 ---
