@@ -446,8 +446,14 @@ so it describes the app as it ships. Screenshots are taken then too.
 
 ### Reports page
 
-- **What:** Duplicate road numbers; underweight cars (NMRA RP-20.1, HO and N); wheelset planner.
-- **Since:** 0.3.3
+- **What:** Duplicate road numbers; underweight cars (NMRA RP-20.1); wheelset planner.
+- **Underweight cars, rules and limits:** Uses each car's weight (grams) and length (scale feet).
+  Recommended weight = a starting weight + so much per inch of car body length, from the NMRA
+  table: O 5 oz + 1 oz/in, S 2 oz + 0.5 oz/in, HO 1 oz + 0.5 oz/in, TT 0.75 oz + 0.375 oz/in,
+  N 0.5 oz + 0.15 oz/in; narrow gauge On3 1.5 + 0.75, Sn3 1 + 0.5, HOn3 0.75 + 0.375 (On30 and
+  HOn30 use the On3 and HOn3 rows). Z, Nn3, OO, G and Gauge 1 aren't in the NMRA table, so those
+  cars are counted but not judged.
+- **Since:** 0.3.3 (HO and N); S, O, TT and narrow gauge after 0.4.3
 
 ### Insurance export
 

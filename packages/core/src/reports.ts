@@ -4,10 +4,10 @@
 //    reporting mark, else its road name's mark, else the road name) with the same current
 //    road number. Identical cars bought as a group show up here too, which is the point:
 //    you can see which ones still need renumbering.
-//  - Underweight cars (NMRA RP-20.1): rolling stock lighter than the recommended weight
-//    for its length. RP-20.1: HO 1 oz + 0.5 oz per inch of car length; N 0.5 oz + 0.15 oz
-//    per inch. Length is stored in scale feet and converted with the scale's ratio. Other
-//    scales aren't covered; cars without a weight or length are counted, not judged.
+//  - Underweight cars (NMRA RP-20.1): rolling stock lighter than the recommended weight for
+//    its body length (table in RP_20_1 below: O, On3, S, Sn3, HO, HOn3, TT, N). Length is
+//    stored in scale feet and converted with the scale's ratio. Scales the table doesn't list
+//    (Z, Nn3, OO, G, Gauge 1) aren't judged; cars without a weight or length are counted.
 //  - Wheelset planner: owned rolling stock still on plastic wheels, grouped by wheel
 //    diameter and axle length, with how many wheelsets (one per axle) a swap would take.
 //    Axle count defaults to 4 when not recorded, and those cars are counted separately.
@@ -26,11 +26,31 @@ export interface ReportItem {
   roadNumber: string | null;
 }
 
-/** RP-20.1 recommended weight in ounces for a car this many model inches long, by scale ratio. */
-export function recommendedWeightOz(ratio: number, lengthIn: number): number | null {
-  if (ratio === 87) return 1 + 0.5 * lengthIn; // HO
-  if (ratio === 160 || ratio === 150 || ratio === 148) return 0.5 + 0.15 * lengthIn; // N (US, Japan, UK)
-  return null;
+/**
+ * RP-20.1's table (revised Jan. 1990): initial ounces + ounces per inch of car body length,
+ * by scale ratio, standard and narrow gauge separately. RP-20.1 lists On3, Sn3 and HOn3; other
+ * narrow gauges at the same ratio (On30, HOn30) use that row as the nearest match (decided
+ * 2026-11-28). N covers US, Japanese and British N (1:160, 1:150, 1:148).
+ */
+const RP_20_1: { ratios: number[]; narrow: boolean; initial: number; perInch: number }[] = [
+  { ratios: [48], narrow: false, initial: 5, perInch: 1 }, // O
+  { ratios: [48], narrow: true, initial: 1.5, perInch: 0.75 }, // On3
+  { ratios: [64], narrow: false, initial: 2, perInch: 0.5 }, // S
+  { ratios: [64], narrow: true, initial: 1, perInch: 0.5 }, // Sn3
+  { ratios: [87], narrow: false, initial: 1, perInch: 0.5 }, // HO
+  { ratios: [87], narrow: true, initial: 0.75, perInch: 0.375 }, // HOn3
+  { ratios: [120], narrow: false, initial: 0.75, perInch: 0.375 }, // TT
+  { ratios: [160, 150, 148], narrow: false, initial: 0.5, perInch: 0.15 }, // N
+];
+
+/** RP-20.1 recommended weight in ounces for a car body this many model inches long, or null. */
+export function recommendedWeightOz(
+  scale: { ratio: number; trackGaugeKind?: string | null },
+  lengthIn: number,
+): number | null {
+  const narrow = scale.trackGaugeKind === 'narrow';
+  const row = RP_20_1.find((r) => r.narrow === narrow && r.ratios.includes(scale.ratio));
+  return row ? row.initial + row.perInch * lengthIn : null;
 }
 
 function itemRows(db: Db, collectionId: string, status: ItemStatus[]) {
@@ -137,7 +157,7 @@ export function underweightCars(db: Db, collectionId: string): WeightReport {
   const scaleById = new Map(
     scaleIds.length
       ? db
-          .select({ id: scales.id, name: scales.name, ratio: scales.ratio })
+          .select({ id: scales.id, name: scales.name, ratio: scales.ratio, trackGaugeKind: scales.trackGaugeKind })
           .from(scales)
           .where(inArray(scales.id, scaleIds))
           .all()
@@ -153,7 +173,7 @@ export function underweightCars(db: Db, collectionId: string): WeightReport {
       continue;
     }
     const lengthIn = (e.lengthFt * 12) / scale.ratio;
-    const rec = recommendedWeightOz(scale.ratio, lengthIn);
+    const rec = recommendedWeightOz(scale, lengthIn);
     if (rec === null) {
       out.otherScale++;
       continue;

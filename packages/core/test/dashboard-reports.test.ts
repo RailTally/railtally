@@ -41,10 +41,23 @@ function world() {
 }
 
 describe('reports', () => {
-  it('RP-20.1 recommended weights for HO and N, nothing for other scales', () => {
-    expect(recommendedWeightOz(87, 6)).toBe(4); // 1 + 0.5 * 6
-    expect(recommendedWeightOz(160, 4)).toBeCloseTo(1.1); // 0.5 + 0.15 * 4
-    expect(recommendedWeightOz(48, 10)).toBeNull();
+  it('RP-20.1 recommended weights for every scale in its table, nothing for others', () => {
+    const std = (ratio: number) => ({ ratio, trackGaugeKind: 'standard' });
+    const narrow = (ratio: number) => ({ ratio, trackGaugeKind: 'narrow' });
+    expect(recommendedWeightOz(std(87), 6)).toBe(4); // HO: 1 + 0.5 * 6
+    expect(recommendedWeightOz(std(160), 4)).toBeCloseTo(1.1); // N: 0.5 + 0.15 * 4
+    expect(recommendedWeightOz(std(150), 4)).toBeCloseTo(1.1); // Japanese N
+    expect(recommendedWeightOz(std(64), 8)).toBe(6); // S: 2 + 0.5 * 8
+    expect(recommendedWeightOz(std(48), 10)).toBe(15); // O: 5 + 1 * 10
+    expect(recommendedWeightOz(std(120), 4)).toBe(2.25); // TT: 0.75 + 0.375 * 4
+    expect(recommendedWeightOz(narrow(87), 4)).toBe(2.25); // HOn3: 0.75 + 0.375 * 4
+    expect(recommendedWeightOz(narrow(64), 6)).toBe(4); // Sn3: 1 + 0.5 * 6
+    expect(recommendedWeightOz(narrow(48), 6)).toBe(6); // On3 (and On30): 1.5 + 0.75 * 6
+    expect(recommendedWeightOz({ ratio: 87 }, 6)).toBe(4); // gauge unknown: standard
+    expect(recommendedWeightOz(std(220), 4)).toBeNull(); // Z
+    expect(recommendedWeightOz(std(76), 4)).toBeNull(); // OO
+    expect(recommendedWeightOz(narrow(160), 4)).toBeNull(); // Nn3
+    expect(recommendedWeightOz(std(22), 4)).toBeNull(); // G
   });
 
   it('flags cars lighter than RP-20.1 and counts the rest', () => {
@@ -53,12 +66,12 @@ describe('reports', () => {
     const light = car(ho.id, { lengthScaleFt: 50, weightG: 100 });
     car(ho.id, { lengthScaleFt: 50, weightG: 140 }); // 4.94 oz: fine
     car(n.id, { lengthScaleFt: 50 }); // no weight
-    const o = createReference(db, { collectionId, actor: { kind: 'system' } } as never, 'scale', {
-      name: 'O',
-      ratio: 48,
-      gaugeMm: 32,
+    const z = createReference(db, { collectionId, actor: { kind: 'system' } } as never, 'scale', {
+      name: 'Z',
+      ratio: 220,
+      gaugeMm: 6.5,
     });
-    car(o.id, { lengthScaleFt: 50, weightG: 100 });
+    car(z.id, { lengthScaleFt: 50, weightG: 100 });
     const r = underweightCars(db, collectionId);
     expect(r.underweight.map((x) => x.itemId)).toEqual([light.id]);
     expect(r.underweight[0]).toMatchObject({ scale: 'HO', recommendedOz: 4.45, weightOz: 3.53, shortOz: 0.92 });

@@ -123,7 +123,8 @@ function Weights({
   return (
     <Stack gap="sm">
       <Text size="sm" c="dimmed">
-        NMRA RP-20.1 recommended weight: HO 1 oz plus 0.5 oz per inch of car length; N 0.5 oz plus 0.15 oz per inch.
+        NMRA RP-20.1 recommended weight: a starting weight plus so much per inch of car body length (HO 1 oz + 0.5
+        oz/in, N 0.5 oz + 0.15 oz/in, S 2 oz + 0.5 oz/in, O 5 oz + 1 oz/in; TT and HOn3, Sn3 and On3 narrow gauge too).
         Uses the weight (grams) and length (scale feet) on each car's page. {r.ok} cars meet it, {r.notWeighed} have no
         weight or length yet{r.otherScale ? `, ${r.otherScale} are in a scale not covered here` : ''}.
       </Text>
