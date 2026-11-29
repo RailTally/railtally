@@ -4,3 +4,21 @@ decoder_model:esu-lokpilot-5,ESU LokPilot 5,LokPilot 5,mfr:esu,false
 decoder_model:soundtraxx-tsunami2,Soundtraxx Tsunami2,Tsunami 2,mfr:soundtraxx,true
 decoder_model:soundtraxx-econami,Soundtraxx Econami,Econami,mfr:soundtraxx,true
 decoder_model:tcs-wowsound,TCS WOWSound,WOW Sound,mfr:tcs,true
+decoder_model:esu-loksound-v4,ESU LokSound V4.0,LokSound V4.0|LokSound 4,mfr:esu,true
+decoder_model:esu-lokpilot-v4,ESU LokPilot V4.0,LokPilot V4.0|LokPilot 4,mfr:esu,false
+decoder_model:soundtraxx-tsunami,Soundtraxx Tsunami,Tsunami,mfr:soundtraxx,true
+decoder_model:soundtraxx-blackwater,Soundtraxx Blackwater,Blackwater,mfr:soundtraxx,true
+decoder_model:soundtraxx-mc,Soundtraxx Micro-Series,MC1|MC2|Soundtraxx MC Series,mfr:soundtraxx,false
+decoder_model:tcs-motor,TCS motor decoders,TCS Mobile Decoders,mfr:tcs,false
+decoder_model:digitrax-mobile,Digitrax mobile decoders,Digitrax Mobile Decoders,mfr:digitrax,false
+decoder_model:digitrax-soundfx,Digitrax SoundFX,SoundFX,mfr:digitrax,true
+decoder_model:nce-mobile,NCE mobile decoders,NCE Mobile Decoders,mfr:nce,false
+decoder_model:zimo-mx,Zimo MX,Zimo MX decoders,mfr:zimo,false
+decoder_model:zimo-ms,Zimo MS,Zimo MS sound decoders,mfr:zimo,true
+decoder_model:lenz-standard,Lenz Standard+,Lenz Standard Plus,mfr:lenz,false
+decoder_model:lenz-silver,Lenz Silver,,mfr:lenz,false
+decoder_model:lenz-gold,Lenz Gold,,mfr:lenz,false
+decoder_model:mrc-sound,MRC sound decoders,MRC Sound,mfr:mrc,true
+decoder_model:bli-paragon4,BLI Paragon 4,Paragon 4|Paragon4,mfr:broadway-limited,true
+decoder_model:bli-paragon3,BLI Paragon 3,Paragon 3|Paragon3,mfr:broadway-limited,true
+decoder_model:bli-paragon2,BLI Paragon 2,Paragon 2|Paragon2,mfr:broadway-limited,true
