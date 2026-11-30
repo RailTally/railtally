@@ -38,3 +38,7 @@ CLAUDE.md
 
 # Community catalog service data (local runs)
 catalog-data/
+
+# User guide build output
+docs/guide/.vitepress/cache/
+docs/guide/.vitepress/dist/

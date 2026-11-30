@@ -1,0 +1,12 @@
+# Moving and giving away
+
+Move items to another collection (a club collection you're also in, say), or give them away, on the same RailTally or as a file for someone else's RailTally.
+
+- **Items list:** select items, then **Move or give away**. **Item page:** More → Move or give away.
+- **Where to:** another collection here, or a file for another RailTally.
+- **What happens to yours:** **Move** (they go to this collection's trash, so it can be undone) or **Give away** (they stay here as Given away, keeping what you paid and their history). A file can also be just a copy.
+- **What comes along:** tick photos and files, details and condition, values and history, and what you paid (untick that for a donation).
+
+Makers, road names, car types and locations are matched by name in the other collection and added there if missing. Orders and receipts stay behind; a price from an order travels as the item's own price. A set moves whole.
+
+To bring a file in: **Import → Items from another RailTally**.

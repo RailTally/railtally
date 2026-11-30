@@ -1,0 +1,30 @@
+# Cost, orders and payments
+
+## What an item cost you
+
+Each item's cost is its share of an order (its price plus its share of shipping and tax, minus any discount), or a price typed on the item itself, plus what its [modifications](../collection/modifications) cost.
+
+- An unknown cost stays **unknown**, never zero. Gifts and free items cost 0.
+- An estimated cost is marked as estimated.
+- Money is in the collection's currency (Settings → General; locked once you have orders).
+
+## Orders
+
+![An order](/screenshots/order.webp){.shot}
+
+The **Orders** page has Purchases and Sales tabs, and a switch for **Only orders with a balance due**. An order has a retailer, order number, date, lines (items, parts and, if you track them, expenses), shipping, tax, discount, payments and the balance due. Attach receipts to it.
+
+- Shipping and tax are split across the lines evenly or by price.
+- The receipt's own total is kept as you typed it; if the lines don't add up to it, you get a warning.
+- An item is on at most one live purchase.
+- **Track spending that isn't for items** (Settings → General) adds expense lines for paint, tools or club dues.
+
+## Payments
+
+**+ Payment** records a deposit, payment, balance, refund or adjustment with its date, amount and method.
+
+When a shop bills a preorder as two of its own orders (deposit, then final payment), keep **one** order in RailTally and put the shop's number on each payment (**Shop order #**), with that payment's receipt. Searching items finds them by any of those numbers.
+
+## Shops in another currency
+
+A shop can have a usual currency (Lists → Retailers). Pick it on a new order and the order switches to that currency: type the prices from the receipt, then give what your card charged under **What did it cost you in USD?** (or your currency). Item costs use the card amount. RailTally keeps no exchange-rate tables: your card statement already shows the real figure.

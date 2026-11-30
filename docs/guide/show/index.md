@@ -1,0 +1,31 @@
+# Phone, show mode and barcodes
+
+RailTally works on a phone at a train show, even where there's no signal.
+
+## Install it on your phone
+
+**Account menu → Install on this device.** RailTally then opens from a home-screen icon like an app. Where the browser has no install button (iPhone Safari), it shows the steps: Share → Add to Home Screen.
+
+## Prepare for the show
+
+On **Home**, the **Ready for a show?** card: **Prepare for show** keeps a copy of your owned, preordered and wishlist items on the phone, optionally with photos. It refreshes daily while you're online; **Update now** refreshes it by hand.
+
+## Show mode
+
+![Show mode on a phone](/screenshots/phone-show.webp){.shot .phone}
+
+The **Show** tab on the phone (or **Open show mode** on the Home card) is a full-screen search built for standing at a table: big results, a red **You already have this exact one** or an orange **On preorder** banner, and your wishlist.
+
+## Quick purchases
+
+**Add purchase** records what you bought, even offline: one or more items (**Add another item**, **Same again**), the seller, the date and one photo for everything. Give a price per item, or one price for the lot, split by share. All fields are optional.
+
+Purchases sync as **drafts** when you're back online (never twice), and you approve them at home: Home → Drafts to review.
+
+## Scanning barcodes
+
+Scan a box's barcode with the camera, or type the digits, to find what it is in your collection.
+
+- A scan is a hint, not proof: boxes get swapped. A barcode becomes part of the product only after you press **This barcode is right** on the item page.
+- The camera needs HTTPS.
+- Everything stays on your server; no outside lookups.

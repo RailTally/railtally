@@ -17,7 +17,10 @@
     "db:generate": "npm run generate -w @railtally/db",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "check": "npm run lint && npm run typecheck && npm test"
+    "check": "npm run lint && npm run typecheck && npm test",
+    "guide:dev": "vitepress dev docs/guide",
+    "guide:build": "vitepress build docs/guide",
+    "screenshots": "node scripts/screenshots.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
@@ -25,7 +28,9 @@
     "@types/node": "26.6.6",
     "drizzle-kit": "0.31.11",
     "jose": "6.2.18",
+    "playwright": "1.65.1",
     "typescript": "7.0.2",
+    "vitepress": "2.0.0-alpha.21",
     "vitest": "5.1.1"
   },
   "allowScripts": {

@@ -1,0 +1,278 @@
+// Screenshots for the user guide (docs/guide, roadmap 5.6). Starts a throwaway RailTally on a
+// temporary data folder, sets it up, loads the demo collection, and photographs the screens the
+// guide shows, as WebP files in docs/guide/public/screenshots/.
+//
+//   npm run build            (once, so the server has the web app to serve)
+//   npx playwright install chromium   (once)
+//   npm run screenshots
+//
+// Nothing here touches a real install: the server gets its own port and a fresh folder, which is
+// deleted afterwards. The community catalog search is answered by a canned reply (the real
+// catalog isn't needed, and nothing is sent to it).
+
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { chromium, type Page } from 'playwright';
+import sharp from 'sharp';
+
+const ROOT = resolve(import.meta.dirname, '..');
+const OUT = join(ROOT, 'docs', 'guide', 'public', 'screenshots');
+const PORT = 8097;
+const BASE = `http://localhost:${PORT}`;
+const COLLECTION = 'Riverside Lines';
+
+if (!existsSync(join(ROOT, 'apps', 'web', 'dist', 'index.html'))) {
+  console.error('Build the web app first: npm run build');
+  process.exit(1);
+}
+
+const dataDir = mkdtempSync(join(tmpdir(), 'railtally-shots-'));
+const env = { ...process.env, RAILTALLY_DATA_DIR: dataDir, RAILTALLY_PORT: String(PORT) };
+// A one-off password for this throwaway install; never printed or kept.
+const password = randomBytes(18).toString('base64url');
+let server: ChildProcess | null = null;
+
+async function waitForHealthy(): Promise<void> {
+  for (let i = 0; i < 120; i++) {
+    try {
+      if ((await fetch(`${BASE}/healthz`)).ok) return;
+    } catch {
+      // not listening yet
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error('The server did not become healthy.');
+}
+
+async function shoot(page: Page, name: string, opts: { fullPage?: boolean; width?: number } = {}) {
+  await page.waitForLoadState('networkidle');
+  await page.waitForTimeout(400); // let transitions settle
+  const png = await page.screenshot({ fullPage: opts.fullPage ?? false });
+  await sharp(png)
+    .resize({ width: opts.width ?? 1600, withoutEnlargement: true })
+    .webp({ quality: 82 })
+    .toFile(join(OUT, `${name}.webp`));
+  console.log(`  ${name}.webp`);
+}
+
+async function main() {
+  mkdirSync(OUT, { recursive: true });
+  server = spawn(process.execPath, ['apps/server/src/main.ts'], { cwd: ROOT, env, stdio: 'ignore' });
+  await waitForHealthy();
+
+  // First-run setup over the API (the setup window is open right after start).
+  const setup = await fetch(`${BASE}/api/setup`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: BASE },
+    body: JSON.stringify({
+      method: 'local',
+      username: 'demo',
+      password,
+      displayName: 'Alex Morgan',
+      collectionName: COLLECTION,
+      baseCurrency: 'USD',
+    }),
+  });
+  if (!setup.ok) throw new Error(`Setup failed: ${setup.status} ${await setup.text()}`);
+
+  const load = spawnSync(process.execPath, ['apps/server/src/main.ts', 'load-demo', COLLECTION], {
+    cwd: ROOT,
+    env,
+    encoding: 'utf8',
+  });
+  if (load.status !== 0) throw new Error(`load-demo failed: ${load.stderr}`);
+
+  const browser = await chromium.launch();
+  try {
+    const desktop = await browser.newContext({
+      viewport: { width: 1360, height: 860 },
+      deviceScaleFactor: 2,
+      colorScheme: 'light',
+    });
+    const page = await desktop.newPage();
+
+    console.log('Desktop:');
+    await page.goto(`${BASE}/`);
+    await shoot(page, 'login');
+    await page.getByLabel('Username').fill('demo');
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page.waitForURL(/\/c\/[^/]+/);
+    const cid = new URL(page.url()).pathname.split('/')[2];
+    const c = (path = '') => `${BASE}/c/${cid}${path}`;
+    const api = async <T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> => {
+      const res = await page.request.fetch(`${BASE}/api${path}`, {
+        method: init?.method ?? 'GET',
+        headers: { origin: BASE, 'content-type': 'application/json' },
+        data: init?.body === undefined ? undefined : JSON.stringify(init.body),
+      });
+      if (!res.ok()) throw new Error(`${path}: ${res.status()}`);
+      return (await res.json()) as T;
+    };
+
+    await shoot(page, 'home');
+
+    await page.goto(c('/items'));
+    await shoot(page, 'items');
+
+    await page.goto(c('/items?view=preordered'));
+    await shoot(page, 'preorders');
+
+    type Summary = {
+      id: string;
+      role: string;
+      category: string;
+      reportingMark: string | null;
+      productName: string | null;
+      scaleName: string | null;
+    };
+    const { items } = await api<{ items: Summary[] }>(`/collections/${cid}/items?view=summary`);
+    const set = items.find((i) => i.role === 'pack');
+    const withPhoto =
+      items.find((i) => i.reportingMark === 'BNSF' && i.scaleName === 'HO' && /hopper/i.test(i.productName ?? '')) ??
+      items.find((i) => i.category === 'rolling_stock');
+    if (withPhoto) {
+      await page.goto(c(`/items/${withPhoto.id}`));
+      await shoot(page, 'item-page', { fullPage: true });
+    }
+    if (set) {
+      await page.goto(c(`/items/${set.id}`));
+      await shoot(page, 'set-page');
+    }
+
+    await page.goto(c('/items/new'));
+    await shoot(page, 'item-form');
+
+    // Community catalog: turn the lookup on, and answer the search with a canned result.
+    await api('/admin/settings', { method: 'PUT', body: { catalogLookup: true } });
+    await page.route('**/catalog/search**', (route) =>
+      route.fulfill({
+        json: {
+          items: [
+            {
+              id: 'sample-1',
+              name: '3-Bay Covered Hopper',
+              catalogNumber: 'SAMPLE-3010',
+              roadNumber: '402117',
+              manufacturerName: 'Sample Models',
+              scaleName: 'HO',
+              roadName: 'BNSF Railway',
+              licence: 'CC0-1.0',
+              credit: null,
+              localProductId: null,
+            },
+            {
+              id: 'sample-2',
+              name: '3-Bay Covered Hopper',
+              catalogNumber: 'SAMPLE-3011',
+              roadNumber: '402233',
+              manufacturerName: 'Sample Models',
+              scaleName: 'HO',
+              roadName: 'BNSF Railway',
+              licence: 'CC-BY-4.0',
+              credit: 'Sample Models',
+              localProductId: null,
+            },
+          ],
+        },
+      }),
+    );
+    await page.goto(c('/items/new'));
+    await page.getByRole('button', { name: 'Find in the community catalog' }).click();
+    await page.getByLabel('Catalog number, barcode or words').fill('bnsf covered hopper');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await page.getByText('SAMPLE-3011').first().waitFor();
+    await shoot(page, 'catalog-search');
+    await page.unroute('**/catalog/search**');
+    await api('/admin/settings', { method: 'PUT', body: { catalogLookup: false } });
+
+    await page.goto(c('/track'));
+    await shoot(page, 'track');
+
+    await page.goto(c('/lists'));
+    await shoot(page, 'lists');
+
+    type Order = { id: string };
+    const orders = await api<{ items: Order[] }>(`/collections/${cid}/orders?direction=purchase`);
+    if (orders.items[0]) {
+      await page.goto(c(`/orders/${orders.items[0].id}`));
+      await shoot(page, 'order', { fullPage: true });
+    }
+
+    await page.goto(c('/items/bulk'));
+    await shoot(page, 'bulk-edit');
+
+    await page.goto(c('/reports'));
+    await page.getByRole('tab', { name: 'Underweight cars' }).click();
+    await shoot(page, 'reports');
+
+    await page.goto(c('/settings?tab=admin'));
+    await page.getByText('Automatic archives').first().scrollIntoViewIfNeeded();
+    // The default folder is inside this throwaway install's temp path (which names the local
+    // user); show the Docker image's path instead. (A string, because this file is type-checked
+    // without the DOM library.)
+    await page.evaluate(`
+      for (const input of document.querySelectorAll('input')) {
+        if (input.placeholder.includes('railtally-shots')) input.placeholder = '/data/archives';
+        if (input.value.includes('railtally-shots')) input.value = '/data/archives';
+      }
+    `);
+    await shoot(page, 'backups');
+
+    // Spreadsheet import: the sanitized test workbook, up to the table step.
+    await page.goto(c('/import'));
+    const xlsx = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Choose file' }).first().click();
+    await (await xlsx).setFiles(join(ROOT, 'test-fixtures', 'model-rr-inventory.xlsx'));
+    await page.getByRole('button', { name: 'Next: columns' }).waitFor();
+    // Show the rolling stock sheet, which looks like a typical inventory.
+    await page.getByRole('combobox', { name: 'Sheet' }).click();
+    await page.getByRole('option', { name: /^Rolling Stock/ }).click();
+    await shoot(page, 'import');
+
+    // JMRI roster import preview, from the test roster.
+    await page.goto(c('/import'));
+    const xml = page.waitForEvent('filechooser');
+    await page
+      .getByRole('button', { name: /Choose file/ })
+      .nth(1)
+      .click();
+    await (await xml).setFiles(join(ROOT, 'test-fixtures', 'jmri', 'roster', 'roster.xml'));
+    await page.getByText('New', { exact: true }).first().waitFor();
+    await shoot(page, 'jmri-import');
+
+    console.log('Phone:');
+    const phone = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 2,
+      isMobile: true,
+      hasTouch: true,
+      colorScheme: 'light',
+      storageState: await desktop.storageState(),
+    });
+    const mobile = await phone.newPage();
+    await mobile.goto(c());
+    await shoot(mobile, 'phone-home', { width: 780 });
+    await mobile.goto(c('/show'));
+    const search = mobile.getByRole('searchbox').or(mobile.getByRole('textbox')).first();
+    await search.fill('BNSF');
+    await mobile.waitForTimeout(600);
+    await shoot(mobile, 'phone-show', { width: 780 });
+  } finally {
+    await browser.close();
+  }
+}
+
+main()
+  .catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  })
+  .finally(() => {
+    server?.kill();
+    // Windows keeps the database open for a moment after the process ends.
+    setTimeout(() => rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }), 800);
+  });

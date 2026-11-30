@@ -1,0 +1,24 @@
+/* RailTally's "quiet green" and brass (apps/web/src/theme.ts) on the default theme. */
+:root {
+  --vp-c-brand-1: #2e5e47;
+  --vp-c-brand-2: #3d7a5d;
+  --vp-c-brand-3: #4f9573;
+  --vp-c-brand-soft: rgba(46, 94, 71, 0.12);
+  --vp-c-tip-1: #2e5e47;
+  --vp-c-tip-soft: rgba(46, 94, 71, 0.1);
+}
+.dark {
+  --vp-c-brand-1: #6fb08f;
+  --vp-c-brand-2: #89bda1;
+  --vp-c-brand-3: #4f9573;
+  --vp-c-brand-soft: rgba(111, 176, 143, 0.16);
+}
+/* Screenshots: a light frame so white pages don't melt into the background. */
+.vp-doc img.shot {
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  margin: 12px 0;
+}
+.vp-doc img.shot.phone {
+  max-width: 320px;
+}

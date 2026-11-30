@@ -1,0 +1,42 @@
+# Items
+
+Everything you own, have on order or want is an **item**. Each belongs to a category (locomotives, rolling stock, structures, track, electronics, accessories) and has a status: owned, preordered, wishlist, draft, or sold, traded, given away, lost or disposed.
+
+## The items list
+
+![The items list](/screenshots/items.webp){.shot}
+
+**All items** has tabs for Owned, Preordered, Wishlist, Drafts, Sold or gone, and All; each category in the sidebar opens the same list for that category.
+
+- **Search** looks in names, makers, road names, reporting marks, road numbers (old ones too) and catalog numbers. Typing part of a number works: "8521" finds "176-8521".
+- **Filters** for location, tag and owner.
+- **Columns:** rolling stock shows its car type first ("Covered hopper · 2-bay covered hopper"), then road and number. **Drag the column headers** to put them in your order; it's saved with your account, the same on every device. "Reset column order" puts it back. Click a header to sort.
+
+## Adding an item
+
+![The item form](/screenshots/item-form.webp){.shot}
+
+**New item** in the header (or **Add** on a phone). The top part describes the product: category, maker, catalog number, scale, road name and number as delivered. If you already have that product (same maker and catalog number), RailTally offers to use it. The lower part is your copy: status, condition, box, location, how you got it and what you paid.
+
+- Every list field (maker, road name, scale, car type, couplers, location, tags…) suggests entries as you type, and offers **Add "what you typed"** when there's no match, so you never have to leave the form.
+- Road numbers keep their leading zeros.
+- With **Preordered**, the form hides what a preorder doesn't have yet (condition, location, price…); they come back once it arrives.
+- With the [community catalog](../lists/catalog) turned on, **Find in the community catalog** fills the product details from a catalog number, barcode or search.
+
+## The item page
+
+![An item page](/screenshots/item-page.webp){.shot}
+
+One page per item: **as delivered** next to **as it is now**, the category's details (weight, length, couplers, wheels, DCC and decoder…), what it cost, values, barcodes, photos and files, and its **history**: who changed what and when, field by field ("Location: Shelf A → Shelf B"), status changes, imports, photos and values.
+
+## Photos and files
+
+Add several photos or PDFs at once; on a phone you can take them with the camera. Pick the main photo, add captions, open one full size. RailTally removes location data (GPS) from every photo it stores.
+
+## Changing status
+
+**Change status** moves an item on (preordered → owned, owned → sold…) with a date and an optional note, and keeps that in the history. Selling is covered in [Preorders, wishlist, values and sales](../money/preorders#sales-and-gain-or-loss).
+
+::: tip As delivered stays as delivered
+Once an item is owned, its current road name, number and paint change only through a [modification](./modifications) (a repaint, a renumbering…), so both "as delivered" and "as it is now" stay accurate.
+:::
