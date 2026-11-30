@@ -2,6 +2,10 @@
 #
 #   docker run -d -p 8080:8080 -v railtally-data:/data ghcr.io/railtally/railtally:0
 #
+# The community catalog service (catalog.railtally.app) is a second image from the same file:
+#
+#   docker build --target catalog -t railtally-catalog .
+#
 # Configuration is environment variables (see apps/server/README.md).
 # Keep /data on local disk: the server refuses NFS/SMB/FUSE-backed data folders.
 
@@ -19,7 +23,7 @@ COPY packages/shared/package.json packages/shared/
 COPY packages/core/package.json packages/core/
 COPY packages/importers/package.json packages/importers/
 COPY apps/web/package.json apps/web/
-# Every workspace's package.json, or npm ci rejects the lockfile (the catalog service ships separately).
+# Every workspace's package.json, or npm ci rejects the lockfile.
 COPY apps/catalog/package.json apps/catalog/
 # Every workspace with a package.json must be listed here (and in the web stage), or `npm ci`
 # fails on the lockfile.
@@ -39,7 +43,7 @@ COPY packages/shared/package.json packages/shared/
 COPY packages/core/package.json packages/core/
 COPY packages/importers/package.json packages/importers/
 COPY apps/web/package.json apps/web/
-# Every workspace's package.json, or npm ci rejects the lockfile (the catalog service ships separately).
+# Every workspace's package.json, or npm ci rejects the lockfile.
 COPY apps/catalog/package.json apps/catalog/
 RUN npm ci --ignore-scripts
 COPY packages/shared packages/shared
@@ -51,6 +55,36 @@ COPY packages/core/src/units.ts packages/core/src/units.ts
 COPY packages/core/src/locales packages/core/src/locales
 COPY apps/web apps/web
 RUN npm run build -w @railtally/web
+
+# --- Catalog service (docs/community-catalog.md): build with --target catalog ----
+# Not part of a RailTally install; it runs next to the demo at catalog.railtally.app.
+FROM ${NODE_IMAGE} AS catalog
+ARG VERSION=dev
+ARG REVISION=unknown
+LABEL org.opencontainers.image.title="RailTally community catalog"       org.opencontainers.image.description="Open list of model railroad products used by RailTally"       org.opencontainers.image.source="https://github.com/RailTally/railtally"       org.opencontainers.image.licenses="AGPL-3.0-only"       org.opencontainers.image.version="${VERSION}"       org.opencontainers.image.revision="${REVISION}"
+ENV NODE_ENV=production     CATALOG_HOST=0.0.0.0     CATALOG_PORT=8091     CATALOG_DATA_DIR=/data
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json ./
+COPY packages/shared/package.json packages/shared/
+COPY packages/shared/src packages/shared/src
+COPY packages/core/package.json packages/core/
+COPY packages/core/src packages/core/src
+COPY packages/importers/package.json packages/importers/
+COPY packages/importers/src packages/importers/src
+# core's package index imports the RailTally database package; the catalog has its own database.
+COPY packages/db/package.json packages/db/
+COPY packages/db/src packages/db/src
+COPY apps/catalog/package.json apps/catalog/
+COPY apps/catalog/src apps/catalog/src
+# The built-in lists products point into (manufacturers, road names, scales…).
+COPY seed-data seed-data
+RUN mkdir -p /data && chown node:node /data
+USER node
+VOLUME ["/data"]
+EXPOSE 8091
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=2s --retries=3   CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.CATALOG_PORT||8091)+'/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+CMD ["node", "apps/catalog/src/main.ts", "serve"]
 
 # --- Stage 3: runtime ---------------------------------------------------------
 FROM ${NODE_IMAGE}

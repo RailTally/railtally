@@ -1,0 +1,32 @@
+# Caddy: HTTPS certificates (Let's Encrypt, renewed automatically) and the front door for the
+# demo and the catalog. See deploy/README.md.
+
+{
+	email {$ACME_EMAIL}
+}
+
+(common) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}
+
+railtally.app {
+	import common
+	reverse_proxy demo:8080
+}
+
+www.railtally.app {
+	redir https://railtally.app{uri} permanent
+}
+
+catalog.railtally.app {
+	import common
+	# Uploads of manufacturer catalogs are spreadsheets, at most 20 MB.
+	request_body {
+		max_size 25MB
+	}
+	reverse_proxy catalog:8091
+}

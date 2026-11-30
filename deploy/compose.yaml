@@ -1,0 +1,72 @@
+# The public servers: the demo (railtally.app) and the community catalog
+# (catalog.railtally.app) behind Caddy, which gets the HTTPS certificates. See deploy/README.md.
+#
+#   cp .env.example .env    # then edit it
+#   docker compose up -d
+#
+# Only Caddy is reachable from the internet (ports 80 and 443). The demo and the catalog sit
+# on a private network and trust forwarded addresses only from it.
+
+name: railtally-public
+
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [web]
+    depends_on: [demo, catalog]
+
+  # RailTally in demo mode: every visitor gets a private, temporary sandbox.
+  demo:
+    image: ghcr.io/railtally/railtally:${RAILTALLY_VERSION:?set RAILTALLY_VERSION in .env}
+    restart: unless-stopped
+    environment:
+      RAILTALLY_DEMO: "true"
+      RAILTALLY_PUBLIC_URL: https://railtally.app
+      # Visitors upload photos to try it; keep files small.
+      RAILTALLY_MAX_UPLOAD_MB: "3"
+      # Caddy is the only thing in front; its address is in this network.
+      RAILTALLY_TRUSTED_PROXIES: 172.31.250.0/24
+      RAILTALLY_DEMO_MAX_SANDBOXES: ${DEMO_MAX_SANDBOXES:-200}
+      RAILTALLY_DEMO_IDLE_MINUTES: ${DEMO_IDLE_MINUTES:-120}
+      RAILTALLY_DEMO_MAX_HOURS: ${DEMO_MAX_HOURS:-24}
+      RAILTALLY_DEMO_PER_HOUR: ${DEMO_PER_HOUR:-10}
+    volumes:
+      - demo-data:/data
+    networks: [web]
+
+  # The community product catalog (public search API, nightly export, /admin).
+  catalog:
+    image: ghcr.io/railtally/railtally-catalog:${RAILTALLY_VERSION:?set RAILTALLY_VERSION in .env}
+    restart: unless-stopped
+    environment:
+      CATALOG_PUBLIC_URL: https://catalog.railtally.app
+      CATALOG_TRUST_PROXY: "true"
+      CATALOG_NIGHTLY_HOUR_UTC: ${CATALOG_NIGHTLY_HOUR_UTC:-3}
+    volumes:
+      - catalog-data:/data
+    networks: [web]
+
+networks:
+  web:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24
+
+volumes:
+  caddy-data:
+  caddy-config:
+  # Disposable: sandboxes are deleted on their own; wiping it only ends the current ones.
+  demo-data:
+  # The catalog's master copy (database, nightly exports, 14 daily backups). Back this up.
+  catalog-data:

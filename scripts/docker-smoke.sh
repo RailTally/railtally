@@ -35,7 +35,7 @@ wait_healthy() {
 docker run -d --name "$name" -p "${port}:8080" -v "${volume}:/data" "$image" >/dev/null
 wait_healthy
 
-curl -fsS "$base/healthz" | grep -q '"status":"ready"' && echo "ok: /healthz ready"
+curl -fsS "$base/healthz" | grep -q '"status":"ready"' && echo "ok: /healthz ready" || { echo "FAIL: /healthz ready"; exit 1; }
 
 uid="$(docker exec "$name" id -u)"
 [ "$uid" != "0" ] && echo "ok: runs as uid $uid, not root" || { echo "FAIL: running as root"; exit 1; }
@@ -61,13 +61,13 @@ code="$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" -H "origin: http://loca
 [ "$code" = "201" ] && echo "ok: photo upload (sharp works in the image)" || { echo "FAIL: upload returned $code"; exit 1; }
 rm -f "$jar" "$jpeg"
 
-curl -fsS "$base/c/anything/items" | grep -q 'id="root"' && echo "ok: web app served (deep link)"
+curl -fsS "$base/c/anything/items" | grep -q 'id="root"' && echo "ok: web app served (deep link)" || { echo "FAIL: web app served (deep link)"; exit 1; }
 asset="$(curl -fsS "$base/" | sed -nE 's/.*src="(\/assets\/[^"]+\.js)".*/\1/p' | head -n1)"
 [ -n "$asset" ] && curl -fsS -o /dev/null "$base$asset" && echo "ok: web app assets" || { echo "FAIL: web assets"; exit 1; }
 
 docker restart "$name" >/dev/null
 wait_healthy
-curl -fsS "$base/api/auth/status" | grep -q '"setupRequired":false' && echo "ok: data survived a restart"
+curl -fsS "$base/api/auth/status" | grep -q '"setupRequired":false' && echo "ok: data survived a restart" || { echo "FAIL: data survived a restart"; exit 1; }
 
 echo "image size: $(docker image inspect -f '{{.Size}}' "$image" | awk '{printf "%.0f MB", $1/1000/1000}')"
 echo "PASS"
