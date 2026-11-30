@@ -200,7 +200,8 @@
     "tokens": "API tokens",
     "trash": "Trash",
     "account": "Account",
-    "admin": "Admin"
+    "admin": "Admin",
+    "about": "About"
   },
   "title": "Settings",
   "needName": "The collection needs a name.",
@@ -308,5 +309,15 @@
     "addPlaceholder": "Sam Rivera",
     "added": "Owner added.",
     "addButton": "Add"
+  },
+  "about": {
+    "title": "About RailTally",
+    "version": "Version {{version}}",
+    "license": "Free and open source under the <license>GNU AGPL 3.0</license>. <source>Source code on GitHub</source>.",
+    "credits": "Road name and locomotive data from <wikidata>Wikidata</wikidata> (CC0). Thanks to everyone who contributes to it.",
+    "supportTitle": "Support RailTally",
+    "supportText": "RailTally is free and has no ads or tracking. If it helps you keep track of your trains, you can chip in to keep it rolling. Every bit is appreciated, and nothing in the app changes either way.",
+    "sponsors": "GitHub Sponsors",
+    "kofi": "Ko-fi"
   }
 }

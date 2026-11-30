@@ -41,6 +41,13 @@ docker           container build
 
 Bug reports, ideas and corrections to the built-in lists are welcome, no programming needed: see [CONTRIBUTING.md](CONTRIBUTING.md). Please follow the [Code of Conduct](CODE_OF_CONDUCT.md), and report security problems privately ([SECURITY.md](SECURITY.md)).
 
+## Support RailTally
+
+RailTally is free, open source and has no ads or tracking. If it helps you keep track of your trains, you can chip in to cover hosting, test hardware and the occasional new boxcar for "testing":
+
+- [GitHub Sponsors](https://github.com/sponsors/RailTally) (monthly or one-time, no fees)
+- [Ko-fi](https://ko-fi.com/railtally) (one-time, card or PayPal, no account needed)
+
 ## License
 
 [AGPL-3.0](LICENSE). You can run, modify and share RailTally freely. If you run a modified version as a service for others, you must share your changes.

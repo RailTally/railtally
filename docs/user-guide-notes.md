@@ -649,7 +649,14 @@ so it describes the app as it ships. Screenshots are taken then too.
 
 To collect when the guide is written: General (currency, units imperial/metric, condition
 scale, default scale, hidden categories, my regions), Lists & scales, People, API tokens, Trash,
-Account (change password), Admin (backups, online lookups, accounts, danger zone). Keep this list in sync as settings are added.
+Account (change password), Admin (backups, online lookups, accounts, danger zone), About. Keep this list in sync as settings are added.
+
+### About and supporting RailTally
+
+- **What:** Settings → **About** shows the version, the licence (AGPL 3.0) with a link to the source code, the Wikidata credit, and a **Support RailTally** box with buttons for GitHub Sponsors and Ko-fi.
+- **Rules and limits:** the buttons open the donation pages in a new tab; nothing is sent anywhere until someone clicks. No pop-ups or reminders elsewhere in the app, and nothing changes whether or not someone donates.
+- **Since:** the release after 0.4.5.
+- **Screenshots:** the About tab.
 
 ### Language
 

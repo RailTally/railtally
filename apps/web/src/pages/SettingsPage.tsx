@@ -28,6 +28,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams, useSearchParams } from 'react-router';
+import { AboutSection } from '../components/AboutSection.tsx';
 import { AccountSection, LanguageSection, SignInMethodsSection } from '../components/Account.tsx';
 import { AccountsAdmin } from '../components/AccountsAdmin.tsx';
 import { ApiTokens } from '../components/ApiTokens.tsx';
@@ -82,6 +83,7 @@ export function SettingsPage() {
     { value: 'trash', label: t('tabs.trash') },
     { value: 'account', label: t('tabs.account') },
     ...(isAdmin ? [{ value: 'admin', label: t('tabs.admin') }] : []),
+    { value: 'about', label: t('tabs.about') },
   ];
   const tab = tabs.some((x) => x.value === params.get('tab')) ? (params.get('tab') as string) : 'general';
   if (!settings.data || !role || (isAdmin && !backups.data)) return <Loader />;
@@ -117,6 +119,7 @@ export function SettingsPage() {
       {tab === 'account' && <LanguageSection />}
       {tab === 'admin' && isAdmin && <AccountsAdmin collectionId={collectionId} />}
       {tab === 'admin' && isAdmin && <DangerZone />}
+      {tab === 'about' && <AboutSection />}
     </Stack>
   );
 }
