@@ -219,7 +219,13 @@ so it describes the app as it ships. Screenshots are taken then too.
   repairs and so on, with date, cost and what changed.
 - **Rules and limits:** The only way to change an owned item's current road name, number and
   paint. Modification costs add to the item's cost.
-- **Since:** 0.2.0
+- **Photos of the work:** the item page has a **Modification photos** section (under Photos and
+  files, shown once the item has a modification) with a box per modification, newest first:
+  **Add** takes several photos or PDFs at once (phones can use the camera), click a photo to see
+  it full size, caption or remove it. Photos are cleaned of location data like all others. These
+  photos never become the item's main photo.
+- **Since:** 0.2.0 (photos: the release after 0.4.5)
+- **Screenshots:** the Modification photos section with a before and after photo on a repaint.
 
 ### Moving and giving away items
 
@@ -648,7 +654,9 @@ Account (change password), Admin (backups, online lookups, accounts, danger zone
 ### Language
 
 - **What:** RailTally is English only for now, but all its text is kept in message files so it can be translated later without code changes (see `docs/data-model.md` §13, 2026-11-29).
-- **Where:** nothing to set yet; there is no language picker.
+- **Where:** Settings → Account → Language, per person (follows the account to every device;
+  "Automatic" = the browser's language when RailTally has it, otherwise English). **Hidden while
+  English is the only language**; it appears by itself once a second language is added.
 - **Rules and limits:** names you type and the built-in lists (makers, road names, car types) are data and stay as written. Dates, numbers and money already follow the browser's format.
 - **For translators (later, with the contribution guide):** one JSON file per area under `apps/web/src/locales/en/` and `packages/core/src/locales/en/core.json`.
 - **Since:** text made translation-ready in the release after 0.4.5; no visible change.

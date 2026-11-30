@@ -1,10 +1,13 @@
 import { Center, Loader } from '@mantine/core';
 import { CATEGORIES } from '@railtally/shared';
+import { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { PickPasswordPage } from './components/Account.tsx';
 import { Shell } from './components/Shell.tsx';
+import { applyLanguage } from './i18n/index.ts';
 import { lastCollection, useAuthStatus, useCollections } from './lib/auth.ts';
 import { CATEGORY_SLUGS } from './lib/labels.ts';
+import { usePreferences } from './lib/queries.ts';
 import { BulkEditPage } from './pages/BulkEditPage.tsx';
 import { DashboardPage } from './pages/DashboardPage.tsx';
 import { ImportPage } from './pages/ImportPage.tsx';
@@ -26,6 +29,17 @@ import { SettingsPage } from './pages/SettingsPage.tsx';
 import { ShowModePage } from './pages/ShowModePage.tsx';
 import { TrackPage } from './pages/TrackPage.tsx';
 
+/** Follows the signed-in person's language choice (Settings → Account). */
+function LanguageSync() {
+  const preferences = usePreferences();
+  const chosen = preferences.data?.['display.language'];
+  const loaded = preferences.isSuccess;
+  useEffect(() => {
+    if (loaded) applyLanguage(chosen);
+  }, [loaded, chosen]);
+  return null;
+}
+
 export function App() {
   const status = useAuthStatus();
   // Invite links work signed in or not (decided 2026-11-28).
@@ -39,6 +53,7 @@ export function App() {
   if (status.data.user.mustChangePassword) return <PickPasswordPage user={status.data.user} />;
   return (
     <BrowserRouter>
+      <LanguageSync />
       <Routes>
         <Route path="/" element={<Home />} />
         {/* Show mode is full screen, outside the app shell (3.3). */}

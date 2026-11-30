@@ -54,11 +54,17 @@ export function Attachments({
   target,
   targetId,
   canEdit,
+  title,
+  bare = false,
 }: {
   collectionId: string;
   target: 'item' | 'order' | 'modification';
   targetId: string;
   canEdit: boolean;
+  /** Heading instead of "Photos" / "Receipts". */
+  title?: string;
+  /** No border of its own, for a box inside another section (modification photos). */
+  bare?: boolean;
 }) {
   const { t } = useTranslation(['items', 'common']);
   const queryClient = useQueryClient();
@@ -128,10 +134,17 @@ export function Attachments({
   const photos = all.filter((l) => l.attachment.mimeType.startsWith('image/'));
   const files = all.filter((l) => !l.attachment.mimeType.startsWith('image/'));
 
+  const heading = title ?? (receipts ? t('files.receipts') : t('files.photos'));
   return (
-    <Paper withBorder p="md" radius="md">
+    <Paper withBorder={!bare} p={bare ? 0 : 'md'} radius="md">
       <Group justify="space-between" mb="xs">
-        <Title order={5}>{receipts ? t('files.receipts') : t('files.photos')}</Title>
+        {bare ? (
+          <Text size="sm" fw={500}>
+            {heading}
+          </Text>
+        ) : (
+          <Title order={5}>{heading}</Title>
+        )}
         {canEdit && (
           <FileButton onChange={(f) => f.length && upload(f)} accept={ACCEPT} multiple>
             {(props) => (
@@ -170,7 +183,7 @@ export function Attachments({
                   fit="cover"
                 />
               </UnstyledButton>
-              {l.isPrimary && (
+              {l.isPrimary && target !== 'modification' && (
                 <Badge
                   size="xs"
                   color="brass"
@@ -226,7 +239,7 @@ export function Attachments({
               </Text>
               {canEdit && (
                 <Group gap="xs">
-                  {!viewing.isPrimary && (
+                  {!viewing.isPrimary && target !== 'modification' && (
                     <Button
                       size="xs"
                       variant="default"

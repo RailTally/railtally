@@ -12,6 +12,7 @@ import {
   Loader,
   Menu,
   Modal,
+  Paper,
   Select,
   SimpleGrid,
   Stack,
@@ -508,6 +509,14 @@ export function ItemDetailPage() {
         canEdit={role !== 'viewer' && !i.deletedAt}
       />
 
+      {(mods.data ?? []).length > 0 && (
+        <ModificationPhotos
+          collectionId={collectionId}
+          mods={mods.data ?? []}
+          canEdit={role !== 'viewer' && !i.deletedAt}
+        />
+      )}
+
       {[i.locomotive, i.equipment, i.structure, i.electronics].some(hasDetail) && (
         <Card title={t('detail.details')}>
           <SimpleGrid cols={{ base: 1, sm: 3 }} spacing={4}>
@@ -689,6 +698,51 @@ function hasDetail(d: Record<string, unknown> | null): boolean {
   );
 }
 
+/** Photos kept with each modification, newest first (decided 2026-11-29: a section of its own). */
+function ModificationPhotos({
+  collectionId,
+  mods,
+  canEdit,
+}: {
+  collectionId: string;
+  mods: Modification[];
+  canEdit: boolean;
+}) {
+  const { t } = useTranslation(['items']);
+  const sorted = [...mods].sort((a, b) => b.createdAt - a.createdAt);
+  return (
+    <Paper withBorder p="md" radius="md">
+      <Title order={5}>{t('detail.modPhotos')}</Title>
+      <Text size="sm" c="dimmed" mb="sm">
+        {t('detail.modPhotosHint')}
+      </Text>
+      <Stack gap="lg">
+        {sorted.map((m) => (
+          <Attachments
+            key={m.id}
+            collectionId={collectionId}
+            target="modification"
+            targetId={m.id}
+            canEdit={canEdit}
+            bare
+            title={[modTitle(m), m.description].filter(Boolean).join(' · ')}
+          />
+        ))}
+      </Stack>
+    </Paper>
+  );
+}
+
+/** "Repaint (2026-10)", or just the kind when there's no date. */
+function modTitle(m: Modification): string {
+  const kind = MOD_LABELS[m.kind as keyof typeof MOD_LABELS] ?? m.kind;
+  if (!m.performedOn) return kind;
+  return i18n.t('items:detail.modTitle', {
+    kind,
+    when: m.performedOn.slice(0, m.performedPrecision === 'year' ? 4 : m.performedPrecision === 'day' ? 10 : 7),
+  });
+}
+
 function History({
   entries: changes,
   mods,
@@ -715,12 +769,7 @@ function History({
     ...mods.map((m) => ({
       at: m.createdAt,
       key: m.id,
-      title: m.performedOn
-        ? i18n.t('items:detail.modTitle', {
-            kind: MOD_LABELS[m.kind as keyof typeof MOD_LABELS] ?? m.kind,
-            when: m.performedOn.slice(0, m.performedPrecision === 'year' ? 4 : m.performedPrecision === 'day' ? 10 : 7),
-          })
-        : (MOD_LABELS[m.kind as keyof typeof MOD_LABELS] ?? m.kind),
+      title: modTitle(m),
       body: [
         m.description,
         ...m.changes.map((c) =>

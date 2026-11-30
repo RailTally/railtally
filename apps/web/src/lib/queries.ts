@@ -1,7 +1,7 @@
 // Data hooks shared by screens. Query keys start with the collection id so switching
 // collections never shows another collection's cached data.
 
-import type { CATEGORIES, ITEM_STATUSES } from '@railtally/shared';
+import type { CATEGORIES, ITEM_STATUSES, LanguageCode } from '@railtally/shared';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, inCollection } from './api.ts';
 
@@ -148,6 +148,8 @@ export interface CollectionSettings {
 /** The signed-in person's own preferences (they follow the account to every device). */
 export interface Preferences {
   'items.column_order': Record<string, string[]>;
+  /** null = automatic (the browser's language). */
+  'display.language': LanguageCode | null;
 }
 
 const PREFERENCES_KEY = ['me', 'preferences'];

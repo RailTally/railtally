@@ -7,6 +7,7 @@
 
 import type { Db } from '@railtally/db';
 import { userPreferences } from '@railtally/db/schema';
+import { LANGUAGE_CODES } from '@railtally/shared';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { parseInput } from './validation.ts';
@@ -23,6 +24,15 @@ export const PREFERENCE_DEFS = {
       message: 'too many tabs',
     }),
     default: {} as Record<string, string[]>,
+  },
+  /**
+   * The language screens show in (a code from `LANGUAGES` in packages/shared). null = automatic:
+   * the browser's language when RailTally has it, otherwise English. A stored language that is
+   * later removed reads as automatic.
+   */
+  'display.language': {
+    schema: z.enum(LANGUAGE_CODES).nullable(),
+    default: null as (typeof LANGUAGE_CODES)[number] | null,
   },
 } as const;
 

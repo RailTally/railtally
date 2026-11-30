@@ -298,7 +298,7 @@ describe('personal preferences', () => {
   it('are read and saved from a browser login, never with a token', async () => {
     const { app, cookie } = await withAdmin();
     const first = await body(app.request('/api/me/preferences', { headers: { cookie } }));
-    expect(first.preferences).toEqual({ 'items.column_order': {} });
+    expect(first.preferences).toEqual({ 'items.column_order': {}, 'display.language': null });
 
     const saved = await app.request('/api/me/preferences', {
       method: 'PATCH',

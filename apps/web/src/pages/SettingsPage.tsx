@@ -28,7 +28,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams, useSearchParams } from 'react-router';
-import { AccountSection, SignInMethodsSection } from '../components/Account.tsx';
+import { AccountSection, LanguageSection, SignInMethodsSection } from '../components/Account.tsx';
 import { AccountsAdmin } from '../components/AccountsAdmin.tsx';
 import { ApiTokens } from '../components/ApiTokens.tsx';
 import { type BackupsData, BackupsSection, type Schedule, useBackups } from '../components/BackupsSection.tsx';
@@ -114,6 +114,7 @@ export function SettingsPage() {
       )}
       {tab === 'account' && <AccountSection />}
       {tab === 'account' && <SignInMethodsSection />}
+      {tab === 'account' && <LanguageSection />}
       {tab === 'admin' && isAdmin && <AccountsAdmin collectionId={collectionId} />}
       {tab === 'admin' && isAdmin && <DangerZone />}
     </Stack>

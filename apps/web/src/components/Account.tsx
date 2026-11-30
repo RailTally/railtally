@@ -13,6 +13,7 @@ import {
   Modal,
   Paper,
   PasswordInput,
+  Select,
   Stack,
   Text,
   TextInput,
@@ -20,12 +21,14 @@ import {
   Tooltip,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
+import { LANGUAGES, type LanguageCode } from '@railtally/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { ApiError, api } from '../lib/api.ts';
 import { forgetOfflineSignIn, type User } from '../lib/auth.ts';
+import { usePreferences, useSavePreferences } from '../lib/queries.ts';
 import { LogoMark } from './Logo.tsx';
 
 interface AccountInfo {
@@ -207,6 +210,42 @@ const LINKED = {
   in_use: { color: 'red', key: 'account.linkedInUse' },
   failed: { color: 'red', key: 'account.linkedFailed' },
 } as const;
+
+/**
+ * Settings → Account → Language. Hidden while RailTally has only one language; it appears by
+ * itself once a second one is added to LANGUAGES (packages/shared/src/languages.ts).
+ */
+export function LanguageSection() {
+  const { t } = useTranslation('auth');
+  const preferences = usePreferences();
+  const save = useSavePreferences();
+  if (LANGUAGES.length < 2 || !preferences.data) return null;
+  const AUTO = 'auto';
+  return (
+    <Paper withBorder p="md" radius="md">
+      <Stack gap="xs">
+        <Title order={4}>{t('account.language')}</Title>
+        <Text size="sm" c="dimmed">
+          {t('account.languageHint')}
+        </Text>
+        <Select
+          maw={320}
+          aria-label={t('account.language')}
+          data={[
+            { value: AUTO, label: t('account.languageAuto') },
+            ...LANGUAGES.map((l) => ({ value: l.code, label: l.name })),
+          ]}
+          value={preferences.data['display.language'] ?? AUTO}
+          allowDeselect={false}
+          onChange={(v) => {
+            save({ 'display.language': v === AUTO || !v ? null : (v as LanguageCode) });
+            notifications.show({ message: t('account.languageSaved') });
+          }}
+        />
+      </Stack>
+    </Paper>
+  );
+}
 
 /** Settings → Account → Ways to sign in. */
 export function SignInMethodsSection() {

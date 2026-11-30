@@ -256,7 +256,9 @@
       "accept": "Accept {{label}}",
       "dismiss": "Dismiss"
     },
-    "serial": "Serial number"
+    "serial": "Serial number",
+    "modPhotos": "Modification photos",
+    "modPhotosHint": "Before and after photos of repaints, renumbering, weathering and other work, kept with each modification."
   },
   "form": {
     "saveFailed": "Could not save. Check your connection.",
