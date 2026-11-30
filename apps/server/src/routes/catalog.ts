@@ -1,0 +1,104 @@
+// Community catalog lookups (docs/community-catalog.md §7.3). Off until an administrator turns
+// on Community catalog (install setting `catalog.lookup`).
+//
+//   GET  /api/collections/:collectionId/catalog/search?catalog=|barcode=|q=
+//        -> { items: [catalog product + names in this collection + localProductId] }
+//   POST /api/collections/:collectionId/catalog/use  { id }  -> { product }  (copied, or the copy it has)
+
+import {
+  type CatalogProduct,
+  findCommunityProduct,
+  getInstallSetting,
+  listReference,
+  type ReferenceKind,
+  useCatalogProduct,
+} from '@railtally/core';
+import type { Db } from '@railtally/db';
+import { type Context, Hono } from 'hono';
+import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
+import { type CatalogClient, CatalogError } from '../catalog-client.ts';
+import { say } from '../say.ts';
+
+const BASE = '/api/collections/:collectionId';
+
+export function catalogRoutes(getDb: () => Db | null, getClient: () => CatalogClient) {
+  const routes = new Hono<CollectionEnv>();
+  const read = requireCollection(getDb, 'read');
+  const write = requireCollection(getDb, 'write');
+
+  const off = (c: Context<CollectionEnv>) =>
+    getInstallSetting(c.get('db'), 'catalog.lookup')
+      ? null
+      : c.json({ error: 'catalog_off', ...say('server.catalog.turnedOff') }, 409);
+  const failed = (c: Context<CollectionEnv>, err: unknown) => {
+    if (err instanceof CatalogError) return c.json({ error: 'catalog_failed', message: err.message }, 502);
+    throw err;
+  };
+
+  routes.get(`${BASE}/catalog/search`, read, async (c) => {
+    const stop = off(c);
+    if (stop) return stop;
+    const input = {
+      catalog: c.req.query('catalog')?.slice(0, 80),
+      barcode: c.req.query('barcode')?.slice(0, 40),
+      q: c.req.query('q')?.slice(0, 200),
+    };
+    if (!input.catalog?.trim() && !input.barcode?.trim() && !(input.q && input.q.trim().length >= 2)) {
+      return c.json({ error: 'validation_failed', ...say('server.catalog.typeSomething') }, 400);
+    }
+    try {
+      const found = await getClient().search(input);
+      const db = c.get('db');
+      const collectionId = c.get('collection').id;
+      // Names as this collection calls them, for showing the results.
+      const lists = new Map<ReferenceKind, Map<string, string>>();
+      const name = (kind: ReferenceKind, key: string | null) => {
+        if (!key) return null;
+        let map = lists.get(kind);
+        if (!map) {
+          map = new Map(
+            listReference(db, collectionId, kind, { includeHidden: true })
+              .filter((r) => r.globalKey)
+              .map((r) => [r.globalKey as string, r.name]),
+          );
+          lists.set(kind, map);
+        }
+        return map.get(key) ?? null;
+      };
+      return c.json({
+        items: found.map((p: CatalogProduct) => ({
+          ...p,
+          manufacturerName: name('manufacturer', p.manufacturerKey),
+          scaleName: name('scale', p.scaleKey),
+          roadName: name('road_name', p.roadNameKey),
+          localProductId: findCommunityProduct(db, collectionId, p.id),
+        })),
+      });
+    } catch (err) {
+      return failed(c, err);
+    }
+  });
+
+  routes.post(`${BASE}/catalog/use`, write, async (c) => {
+    const stop = off(c);
+    if (stop) return stop;
+    const input = (await c.req.json().catch(() => null)) as { id?: unknown } | null;
+    if (typeof input?.id !== 'string' || input.id.length > 60) {
+      return c.json({ error: 'validation_failed', fields: { id: ['required'] } }, 400);
+    }
+    try {
+      const found = await getClient().get(input.id);
+      if (!found) return c.json({ error: 'not_found', ...say('server.catalog.notFound') }, 404);
+      const product = useCatalogProduct(
+        c.get('db'),
+        { collectionId: c.get('collection').id, actor: actorFor(c.var) },
+        found,
+      );
+      return c.json({ product });
+    } catch (err) {
+      return failed(c, err);
+    }
+  });
+
+  return routes;
+}

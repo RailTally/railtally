@@ -13,6 +13,7 @@ import { userCount } from './auth/accounts.ts';
 import type { FailureLimiter } from './auth/limiter.ts';
 import type { OidcProvider } from './auth/oidc.ts';
 import { type AuthEnv, createAuth, type SetupState } from './auth/routes.ts';
+import { type CatalogClient, catalogClient } from './catalog-client.ts';
 import type { AuthConfig } from './config.ts';
 import type { Demo } from './demo-sandboxes.ts';
 import type { FileStore } from './files/store.ts';
@@ -20,6 +21,7 @@ import { consoleLogger, type Logger } from './logger.ts';
 import { mcpRoutes } from './mcp/http.ts';
 import { archiveRoutes } from './routes/archives.ts';
 import { attachmentRoutes } from './routes/attachments.ts';
+import { catalogRoutes } from './routes/catalog.ts';
 import { clientOpRoutes } from './routes/client-ops.ts';
 import { exportRoutes } from './routes/exports.ts';
 import { historyRoutes } from './routes/history.ts';
@@ -71,6 +73,9 @@ export interface AppDeps {
   wikidata?: WikidataClient;
   /** Demo install only (RAILTALLY_DEMO): visitor sandboxes. */
   demo?: Demo | null;
+  /** Community catalog client. Defaults to the real one at catalogUrl; tests pass a fake. */
+  catalog?: CatalogClient;
+  catalogUrl?: string;
 }
 
 const CORE_ERROR_STATUS = {
@@ -160,6 +165,11 @@ export function createApp(deps: AppDeps) {
   app.route(
     '/',
     lookupRoutes(deps.getDb ?? (() => null), () => wikidata),
+  );
+  const catalog = deps.catalog ?? catalogClient(deps.catalogUrl ?? 'https://catalog.railtally.app');
+  app.route(
+    '/',
+    catalogRoutes(deps.getDb ?? (() => null), () => catalog),
   );
   app.route('/', adminSettingsRoutes(deps.getDb ?? (() => null)));
   app.route(

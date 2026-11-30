@@ -83,6 +83,8 @@ const EnvSchema = z.object({
   RAILTALLY_WEB_DIR: z.string().min(1).optional(),
   /** Largest upload accepted, in MB (photos are shrunk after upload; this is the raw file). */
   RAILTALLY_MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(500).default(30),
+  /** The community catalog used when an administrator turns on catalog lookups. */
+  RAILTALLY_CATALOG_URL: z.url().default('https://catalog.railtally.app'),
 });
 
 export interface TrustedHeaderConfig {
@@ -130,6 +132,8 @@ export interface Config {
   /** Folder with the built web app; null = use the default location. */
   webDir: string | null;
   maxUploadBytes: number;
+  /** Community catalog address (used only when an admin turns lookups on). */
+  catalogUrl: string;
   auth: AuthConfig;
   /** Demo install settings; null on a normal install. */
   demo: DemoConfig | null;
@@ -171,6 +175,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     setupWindowMinutes: e.RAILTALLY_SETUP_WINDOW_MINUTES,
     webDir: e.RAILTALLY_WEB_DIR ? resolve(e.RAILTALLY_WEB_DIR) : null,
     maxUploadBytes: e.RAILTALLY_MAX_UPLOAD_MB * 1024 * 1024,
+    catalogUrl: e.RAILTALLY_CATALOG_URL,
     auth: loadAuthConfig(e, env),
     demo: e.RAILTALLY_DEMO
       ? {

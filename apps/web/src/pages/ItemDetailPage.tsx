@@ -221,6 +221,13 @@ export function ItemDetailPage() {
               .filter(Boolean)
               .join(' · ')}
           </Text>
+          {p?.source === 'community' && (
+            <Text c="dimmed" size="xs">
+              {p.communityCredit
+                ? t('detail.fromCatalogCredit', { credit: p.communityCredit })
+                : t('detail.fromCatalog')}
+            </Text>
+          )}
           {i.partOfItemId && (
             <Text size="sm">
               {t('detail.partOfSet')}{' '}

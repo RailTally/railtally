@@ -31,6 +31,7 @@ export function tempConfig(overrides: Partial<Config> = {}): Config {
     maxUploadBytes: 30 * 1024 * 1024,
     auth: DEFAULT_AUTH,
     demo: null,
+    catalogUrl: 'http://catalog.invalid',
     ...overrides,
   };
 }

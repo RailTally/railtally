@@ -20,6 +20,10 @@ export interface ProductView {
   piecesPerPack: number;
   deletedAt: number | null;
   identifiers?: { kind: string; value: string }[];
+  /** `community` when copied from the community catalog. */
+  source?: 'local' | 'community';
+  /** Credit line for CC BY catalog data (shown with the product). */
+  communityCredit?: string | null;
 }
 
 type Detail = Record<string, unknown> | null;

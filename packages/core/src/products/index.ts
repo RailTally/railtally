@@ -1,3 +1,4 @@
+export { type CatalogProduct, CatalogProductInput, findCommunityProduct, useCatalogProduct } from './community.ts';
 export {
   addIdentifier,
   createProduct,

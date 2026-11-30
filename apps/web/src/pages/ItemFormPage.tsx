@@ -25,11 +25,13 @@ import {
   Title,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
+import { IconWorldSearch } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { CarTypePicker } from '../components/CarTypePicker.tsx';
+import { CatalogSearch } from '../components/CatalogSearch.tsx';
 import { OwnerSelect, useItemOwners } from '../components/ItemOwners.tsx';
 import { ConditionSelect, type FuzzyDate, FuzzyDateInput, type Money, MoneyInput } from '../components/inputs.tsx';
 import { ReferenceMultiSelect, ReferenceSelect } from '../components/ReferenceSelect.tsx';
@@ -229,6 +231,7 @@ function ItemForm(props: {
 }) {
   const { collectionId, item, product, currency, conditionScale } = props;
   const settings = useSettings(collectionId);
+  const [catalogOpen, setCatalogOpen] = useState(false);
   const units = useUnits(collectionId);
   const { t } = useTranslation(['items', 'common']);
   const owners = useItemOwners(collectionId);
@@ -502,6 +505,26 @@ function ItemForm(props: {
               ))}
             </Stack>
           </Alert>
+        )}
+        {!item && !linked && settings.data?.install.catalogLookup && (
+          <Group justify="flex-end">
+            <Button
+              size="xs"
+              variant="light"
+              leftSection={<IconWorldSearch size={14} />}
+              onClick={() => setCatalogOpen(true)}
+            >
+              {t('catalog.find')}
+            </Button>
+          </Group>
+        )}
+        {catalogOpen && (
+          <CatalogSearch
+            collectionId={collectionId}
+            initial={p.catalogNumber}
+            onClose={() => setCatalogOpen(false)}
+            onPick={pickProduct}
+          />
         )}
         {productLocked && (
           <Alert color="rtgreen">

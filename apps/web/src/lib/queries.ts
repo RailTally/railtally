@@ -142,7 +142,7 @@ export interface CollectionSettings {
     'insurance.default_value_kind': 'replacement' | 'actual_cash' | 'both';
   };
   /** Install-wide switches (only administrators change them). */
-  install: { onlineLookup: boolean };
+  install: { onlineLookup: boolean; catalogLookup: boolean };
 }
 
 /** The signed-in person's own preferences (they follow the account to every device). */

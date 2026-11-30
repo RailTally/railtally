@@ -258,7 +258,9 @@
     },
     "serial": "Serial number",
     "modPhotos": "Modification photos",
-    "modPhotosHint": "Before and after photos of repaints, renumbering, weathering and other work, kept with each modification."
+    "modPhotosHint": "Before and after photos of repaints, renumbering, weathering and other work, kept with each modification.",
+    "fromCatalog": "From the community catalog",
+    "fromCatalogCredit": "From the community catalog · {{credit}}"
   },
   "form": {
     "saveFailed": "Could not save. Check your connection.",
@@ -595,5 +597,17 @@
     "cancel": "Cancel",
     "addToOrder": "Add set to order",
     "save": "Save set"
+  },
+  "catalog": {
+    "find": "Find in the community catalog",
+    "title": "Community catalog",
+    "intro": "Search the shared product list by catalog number, barcode or words. Picking a product fills in its details; you can still change anything.",
+    "searchLabel": "Catalog number, barcode or words",
+    "searchPlaceholder": "50005840, or cn hopper",
+    "search": "Search",
+    "none": "Nothing found. You can still enter the product yourself.",
+    "use": "Use this",
+    "inYours": "Already in your lists",
+    "failed": "The community catalog search didn't work."
   }
 }

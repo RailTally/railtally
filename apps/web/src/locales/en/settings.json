@@ -250,7 +250,9 @@
     "title": "Online lookups",
     "hint": "Applies to everyone on this install. Only administrators see this.",
     "label": "Look up road names on Wikidata",
-    "labelHint": "Adds a Look up button when editing a road name: it finds the official name, reporting mark, years and mergers. The name you search for is sent to Wikidata (wikidata.org); nothing else is. Needs this server to reach the internet."
+    "labelHint": "Adds a Look up button when editing a road name: it finds the official name, reporting mark, years and mergers. The name you search for is sent to Wikidata (wikidata.org); nothing else is. Needs this server to reach the internet.",
+    "catalogLabel": "Look up products in the community catalog",
+    "catalogHint": "Adds Find in the community catalog when adding an item: type a catalog number, scan a barcode or search, and pick the product to fill in its details. What you type is sent to catalog.railtally.app (an open, shared product list); nothing else is, and the catalog keeps no record of who asked. Needs this server to reach the internet."
   },
   "unsaved": "You have unsaved changes.",
   "discard": "Discard",

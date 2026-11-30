@@ -200,7 +200,7 @@ Policy (maintainer, 2026-11-30): **CC0 preferred, CC BY 4.0 acceptable, ODbL con
 
 ## 11. Phases
 
-1. **Read-only catalog.** `apps/catalog` with products, identifiers, contents, the maintainer-only upload (§6.1, signed in from the server's command line), the search API, the nightly export and backups. RailTally: the setting, catalog lookup in the item form and show mode, copy-and-link. Seeded with whatever manufacturers allow (5.7b outreach) plus the maintainer's own data.
+1. **Read-only catalog.** `apps/catalog` with products, identifiers, contents, the maintainer-only upload (§6.1, signed in from the server's command line), the search API, the nightly export and backups. RailTally: the setting, catalog lookup in the item form, copy-and-link. Seeded with whatever manufacturers allow (5.7b outreach) plus the maintainer's own data. **Built 2026-11-30** (`apps/catalog`, `apps/server/src/routes/catalog.ts`, core `products/community.ts`); not yet deployed. Lookup in show mode moved to phase 3 with the offline copy, since show mode is meant to work without a connection. Pushing the nightly export to a public repository is a deploy step still to set up.
 2. **Contributions.** Accounts with email links, the web form, the review queue with batches, diffs and duplicate check, withdrawals.
 3. **In-app suggestions and manufacturer self-service.** "Suggest to the community catalog" from RailTally, manufacturer accounts that upload their own catalog, "Check for updates" in RailTally, the offline copy per scale.
 4. **Scale-ups when needed.** Trusted contributors, series checklists, a manufacturer upload API.

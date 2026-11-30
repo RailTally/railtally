@@ -659,6 +659,15 @@ Account (change password), Admin (backups, online lookups, accounts, danger zone
 - **Since:** the release after 0.4.5.
 - **Screenshots:** the sign-in page with Try the demo; the banner inside a sandbox.
 
+### Community catalog lookups
+
+- **What:** look products up in the shared community catalog (catalog.railtally.app) while adding an item: type a catalog number, scan a barcode's digits or search words, pick the product, and its maker, catalog number, scale, railroad, road number, car type, release and MSRP fill in.
+- **Where:** an administrator turns it on in **Settings → Admin → Online lookups → Look up products in the community catalog** (off by default). Then **Add item** shows **Find in the community catalog** above the product fields.
+- **How:** pick a result and the form uses it like an existing product (Don't use it undoes that). The product is copied into your collection; picking it again later reuses that copy. Names come out as your lists call them.
+- **Rules and limits:** only what you type is sent, through your RailTally server; the catalog doesn't learn who asked. Products from manufacturers who license their data CC BY show a credit line under the item's title ("From the community catalog · Product data from …"). Nothing in your collection changes later unless you ask (update checks come later).
+- **Since:** the release after 0.4.5.
+- **Screenshots:** the Admin switch; the catalog search window with results; the item page with the credit line.
+
 ### About and supporting RailTally
 
 - **What:** Settings → **About** shows the version, the licence (AGPL 3.0) with a link to the source code, the Wikidata credit, and a **Support RailTally** box with buttons for GitHub Sponsors and Ko-fi.

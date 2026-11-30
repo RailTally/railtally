@@ -3,8 +3,8 @@
 //   GET  /api/collections/:collectionId/road-lookup?q=Patapsco     -> { items: [candidate + inYourList] }
 //   POST /api/collections/:collectionId/reference/road_name/:id/lookup  { qid, version }
 //        -> { road, linked, notInList }   (renames to the official name, keeps yours as another name)
-//   GET  /api/admin/settings                -> { onlineLookup }       (instance admin, browser login)
-//   PUT  /api/admin/settings  { onlineLookup }
+//   GET  /api/admin/settings                -> { onlineLookup, catalogLookup }  (instance admin, browser login)
+//   PUT  /api/admin/settings  { onlineLookup?, catalogLookup? }
 
 import { applyRoadLookup, findRoadInList, getInstallSetting, setInstallSetting } from '@railtally/core';
 import type { Db } from '@railtally/db';
@@ -89,13 +89,28 @@ export function adminSettingsRoutes(getDb: () => Db | null) {
   };
   const db = () => getDb() as Db;
 
-  routes.get('/api/admin/settings', admin, (c) => c.json({ onlineLookup: getInstallSetting(db(), 'lookup.online') }));
+  const current = () => ({
+    onlineLookup: getInstallSetting(db(), 'lookup.online'),
+    catalogLookup: getInstallSetting(db(), 'catalog.lookup'),
+  });
+  routes.get('/api/admin/settings', admin, (c) => c.json(current()));
   routes.put('/api/admin/settings', admin, async (c) => {
-    const input = (await c.req.json().catch(() => null)) as { onlineLookup?: unknown } | null;
-    if (typeof input?.onlineLookup !== 'boolean') {
-      return c.json({ error: 'validation_failed', fields: { onlineLookup: ['true or false'] } }, 400);
+    const input = (await c.req.json().catch(() => null)) as { onlineLookup?: unknown; catalogLookup?: unknown } | null;
+    const bad = (v: unknown) => v !== undefined && typeof v !== 'boolean';
+    if (
+      !input ||
+      bad(input.onlineLookup) ||
+      bad(input.catalogLookup) ||
+      (input.onlineLookup === undefined && input.catalogLookup === undefined)
+    ) {
+      return c.json(
+        { error: 'validation_failed', fields: { onlineLookup: ['true or false'], catalogLookup: ['true or false'] } },
+        400,
+      );
     }
-    return c.json({ onlineLookup: setInstallSetting(db(), 'lookup.online', input.onlineLookup) });
+    if (typeof input.onlineLookup === 'boolean') setInstallSetting(db(), 'lookup.online', input.onlineLookup);
+    if (typeof input.catalogLookup === 'boolean') setInstallSetting(db(), 'catalog.lookup', input.catalogLookup);
+    return c.json(current());
   });
   return routes;
 }

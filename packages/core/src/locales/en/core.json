@@ -697,6 +697,11 @@
       "collectionName": "My demo collection",
       "notInDemo": "That isn't available in the demo. Install RailTally to use it.",
       "tooManyFiles": "The demo takes up to {{count}} photos and files."
+    },
+    "catalog": {
+      "turnedOff": "Community catalog lookups are turned off. An administrator can turn them on in Settings → Admin.",
+      "typeSomething": "Type a catalog number, scan a barcode or type at least 2 letters.",
+      "notFound": "That product isn't in the community catalog any more."
     }
   }
 }

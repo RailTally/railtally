@@ -1,0 +1,122 @@
+import type { CatalogProduct } from '@railtally/core';
+import { afterEach, describe, expect, it } from 'vitest';
+import { type CatalogClient, CatalogError, catalogClient } from '../src/catalog-client.ts';
+import { body, ownerApp, runCleanups } from './helpers.ts';
+
+afterEach(runCleanups);
+
+const product: CatalogProduct = {
+  id: '01a22ce3-0000-7000-8000-00000000000a',
+  revision: 1,
+  category: 'rolling_stock',
+  manufacturerKey: 'mfr:atlas',
+  productLineKey: null,
+  catalogNumber: '50005840',
+  scaleKey: 'scale:n',
+  name: 'Cylindrical covered hopper',
+  roadNameKey: 'road:cn',
+  roadNumber: '378211',
+  reportingMark: null,
+  carTypeKey: null,
+  prototypeModelKey: null,
+  trackSystemKey: null,
+  piecesPerPack: 1,
+  isKit: false,
+  releases: [],
+  identifiers: [],
+  licence: 'CC0-1.0',
+  credit: null,
+};
+
+function fakeCatalog(opts: { fail?: boolean } = {}): CatalogClient & { searches: unknown[] } {
+  const searches: unknown[] = [];
+  return {
+    searches,
+    async search(input) {
+      if (opts.fail) throw new CatalogError('The community catalog could not be reached.');
+      searches.push(input);
+      return [product];
+    },
+    async get(id) {
+      if (opts.fail) throw new CatalogError('The community catalog could not be reached.');
+      return id === product.id ? product : null;
+    },
+  };
+}
+
+const ORIGIN = { origin: 'http://localhost:8080' };
+
+describe('community catalog lookups', () => {
+  it('are off until an administrator turns them on', async () => {
+    const t = await ownerApp({ catalog: fakeCatalog() });
+    const res = await t.send('GET', '/catalog/search?catalog=5840');
+    expect(res.status).toBe(409);
+    expect((await body(res)).error).toBe('catalog_off');
+    expect((await body(t.send('GET', '/settings'))).install.catalogLookup).toBe(false);
+
+    const on = await t.app.request('/api/admin/settings', {
+      method: 'PUT',
+      headers: { ...ORIGIN, cookie: t.cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ catalogLookup: true }),
+    });
+    expect(await body(on)).toEqual({ onlineLookup: false, catalogLookup: true });
+    expect((await t.send('GET', '/catalog/search?catalog=5840')).status).toBe(200);
+  });
+
+  it('search, then use: copies the product once and links it', async () => {
+    const catalog = fakeCatalog();
+    const t = await ownerApp({ catalog });
+    await t.app.request('/api/admin/settings', {
+      method: 'PUT',
+      headers: { ...ORIGIN, cookie: t.cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ catalogLookup: true }),
+    });
+    const found = await body(t.send('GET', '/catalog/search?catalog=5840'));
+    expect(catalog.searches).toEqual([{ catalog: '5840', barcode: undefined, q: undefined }]);
+    expect(found.items[0]).toMatchObject({ id: product.id, localProductId: null });
+
+    const used = await body(t.send('POST', '/catalog/use', { id: product.id }));
+    expect(used.product).toMatchObject({ source: 'community', communityId: product.id, catalogNumberRaw: '50005840' });
+    const again = await body(t.send('POST', '/catalog/use', { id: product.id }));
+    expect(again.product.id).toBe(used.product.id);
+    const after = await body(t.send('GET', '/catalog/search?catalog=5840'));
+    expect(after.items[0].localProductId).toBe(used.product.id);
+
+    expect((await t.send('POST', '/catalog/use', { id: 'gone' })).status).toBe(404);
+    expect((await t.send('GET', '/catalog/search')).status).toBe(400);
+  });
+
+  it('reports a catalog that can’t be reached', async () => {
+    const t = await ownerApp({ catalog: fakeCatalog({ fail: true }) });
+    await t.app.request('/api/admin/settings', {
+      method: 'PUT',
+      headers: { ...ORIGIN, cookie: t.cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ catalogLookup: true }),
+    });
+    const res = await t.send('GET', '/catalog/search?q=hopper');
+    expect(res.status).toBe(502);
+    expect((await body(res)).message).toMatch(/could not be reached/);
+  });
+});
+
+describe('catalog client', () => {
+  it('sends only the search, and refuses an answer it can’t read', async () => {
+    const calls: { url: string; headers: Record<string, string> }[] = [];
+    const fake = (answer: unknown, status = 200) =>
+      (async (url: string | URL | Request, init?: RequestInit) => {
+        calls.push({ url: String(url), headers: (init?.headers ?? {}) as Record<string, string> });
+        return new Response(JSON.stringify(answer), { status });
+      }) as typeof fetch;
+    const ok = catalogClient('https://catalog.example/', fake({ products: [product] }));
+    expect(await ok.search({ catalog: '50005840' })).toHaveLength(1);
+    expect(calls[0]?.url).toBe('https://catalog.example/api/v1/products?catalog=50005840&limit=25');
+    expect(calls[0]?.headers['user-agent']).toBe('RailTally');
+
+    const bad = catalogClient('https://catalog.example', fake({ products: [{ id: 1 }] }));
+    await expect(bad.search({ q: 'x' })).rejects.toThrow(/cannot read/);
+    const missing = catalogClient('https://catalog.example', fake({ error: 'not_found' }, 404));
+    expect(await missing.get('nope')).toBeNull();
+    const busy = catalogClient('https://catalog.example', fake({}, 429));
+    await expect(busy.search({ q: 'x' })).rejects.toThrow(/busy/);
+  });
+});

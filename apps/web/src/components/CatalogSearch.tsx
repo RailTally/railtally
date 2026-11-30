@@ -1,0 +1,154 @@
+// "Find in the community catalog" (docs/community-catalog.md §7.3): search catalog.railtally.app
+// through this server by catalog number, barcode or words, and pick a product. Picking copies it
+// into the collection (or reuses the copy) and hands it back to the item form like any existing
+// product. Only offered when an administrator has turned on Community catalog.
+
+import { Alert, Badge, Button, Group, Loader, Modal, Paper, Stack, Text, TextInput } from '@mantine/core';
+import { IconSearch } from '@tabler/icons-react';
+import { type FormEvent, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ApiError, api, inCollection } from '../lib/api.ts';
+import type { ProductView } from '../lib/items.ts';
+
+interface CatalogHit {
+  id: string;
+  name: string;
+  catalogNumber: string;
+  roadNumber: string | null;
+  manufacturerName: string | null;
+  scaleName: string | null;
+  roadName: string | null;
+  licence: string;
+  credit: string | null;
+  localProductId: string | null;
+}
+
+export function CatalogSearch({
+  collectionId,
+  initial,
+  onClose,
+  onPick,
+}: {
+  collectionId: string;
+  initial: string;
+  onClose: () => void;
+  onPick: (product: ProductView) => void;
+}) {
+  const { t } = useTranslation('items');
+  const [query, setQuery] = useState(initial);
+  const [hits, setHits] = useState<CatalogHit[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [using, setUsing] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const search = async (e?: FormEvent) => {
+    e?.preventDefault();
+    const text = query.trim();
+    if (!text) return;
+    setBusy(true);
+    setError(null);
+    // Digits only: a barcode; letters and digits without spaces: a catalog number; else words.
+    const param = /^\d{8,14}$/.test(text) ? 'barcode' : /^[\w.-]+$/.test(text) && /\d/.test(text) ? 'catalog' : 'q';
+    try {
+      const res = await api<{ items: CatalogHit[] }>(
+        inCollection(collectionId, `/catalog/search?${param}=${encodeURIComponent(text)}`),
+      );
+      // A catalog-number search that finds nothing tries the words too.
+      if (!res.items.length && param === 'catalog') {
+        const words = await api<{ items: CatalogHit[] }>(
+          inCollection(collectionId, `/catalog/search?q=${encodeURIComponent(text)}`),
+        );
+        setHits(words.items);
+      } else setHits(res.items);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('catalog.failed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const use = async (hit: CatalogHit) => {
+    setUsing(hit.id);
+    setError(null);
+    try {
+      const res = await api<{ product: ProductView }>(inCollection(collectionId, '/catalog/use'), {
+        method: 'POST',
+        body: { id: hit.id },
+      });
+      onPick(res.product);
+      onClose();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('catalog.failed'));
+    } finally {
+      setUsing(null);
+    }
+  };
+
+  return (
+    <Modal opened onClose={onClose} title={t('catalog.title')} size="lg">
+      <Stack gap="sm">
+        <Text size="sm" c="dimmed">
+          {t('catalog.intro')}
+        </Text>
+        <form onSubmit={search}>
+          <Group gap="xs" align="flex-end">
+            <TextInput
+              style={{ flex: 1 }}
+              label={t('catalog.searchLabel')}
+              placeholder={t('catalog.searchPlaceholder')}
+              value={query}
+              onChange={(e) => setQuery(e.currentTarget.value)}
+              data-autofocus
+            />
+            <Button type="submit" leftSection={<IconSearch size={16} />} loading={busy}>
+              {t('catalog.search')}
+            </Button>
+          </Group>
+        </form>
+        {error && <Alert color="red">{error}</Alert>}
+        {busy && !hits && <Loader size="sm" />}
+        {hits && hits.length === 0 && (
+          <Text size="sm" c="dimmed">
+            {t('catalog.none')}
+          </Text>
+        )}
+        {hits?.map((h) => (
+          <Paper key={h.id} withBorder p="sm" radius="md">
+            <Group justify="space-between" wrap="nowrap" align="flex-start">
+              <Stack gap={2}>
+                <Text size="sm" fw={500}>
+                  {h.name}
+                </Text>
+                <Text size="xs" c="dimmed">
+                  {[
+                    h.manufacturerName,
+                    h.catalogNumber,
+                    h.scaleName,
+                    [h.roadName, h.roadNumber].filter(Boolean).join(' '),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+                {h.credit && (
+                  <Text size="xs" c="dimmed">
+                    {h.credit}
+                  </Text>
+                )}
+              </Stack>
+              <Group gap="xs" wrap="nowrap">
+                {h.localProductId && (
+                  <Badge size="sm" variant="light">
+                    {t('catalog.inYours')}
+                  </Badge>
+                )}
+                <Button size="xs" variant="light" loading={using === h.id} onClick={() => use(h)}>
+                  {t('catalog.use')}
+                </Button>
+              </Group>
+            </Group>
+          </Paper>
+        ))}
+      </Stack>
+    </Modal>
+  );
+}

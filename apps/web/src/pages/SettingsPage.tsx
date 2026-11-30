@@ -123,7 +123,7 @@ export function SettingsPage() {
       )}
       <SettingsForm
         tab={tab}
-        key={`${settings.data.collection.version}-${JSON.stringify(settings.data.settings)}-${JSON.stringify(backups.data?.schedule ?? null)}-${settings.data.install.onlineLookup}`}
+        key={`${settings.data.collection.version}-${JSON.stringify(settings.data.settings)}-${JSON.stringify(backups.data?.schedule ?? null)}-${settings.data.install.onlineLookup}-${settings.data.install.catalogLookup}`}
         collectionId={collectionId}
         data={settings.data}
         backups={isAdmin ? (backups.data ?? null) : null}
@@ -192,6 +192,7 @@ function SettingsForm({
   const [p, setP] = useState<Prefs>(data.settings);
   const [schedule, setSchedule] = useState<Schedule | null>(backups?.schedule ?? null);
   const [lookup, setLookup] = useState(data.install.onlineLookup);
+  const [catalogLookup, setCatalogLookup] = useState(data.install.catalogLookup);
   const [busy, setBusy] = useState(false);
   const setPref = <K extends keyof Prefs>(k: K, v: Prefs[K]) =>
     setP((s) => {
@@ -209,7 +210,8 @@ function SettingsForm({
   const pChanged = canEdit ? changedKeys(p, data.settings) : [];
   const scheduleChanged = Boolean(backups && schedule && JSON.stringify(schedule) !== JSON.stringify(backups.schedule));
   // Only the administrator sees (and so can change) install-wide switches.
-  const lookupChanged = Boolean(backups) && lookup !== data.install.onlineLookup;
+  const lookupChanged =
+    Boolean(backups) && (lookup !== data.install.onlineLookup || catalogLookup !== data.install.catalogLookup);
   const dirty = cChanged.length + pChanged.length > 0 || scheduleChanged || lookupChanged;
   const scaleOptions = (scales.data ?? []).map((x) => ({ value: x.id, label: x.name }));
   const mine = p['scales.mine'];
@@ -232,7 +234,7 @@ function SettingsForm({
         await queryClient.invalidateQueries({ queryKey: ['admin-archives'] });
       }
       if (lookupChanged) {
-        await api('/api/admin/settings', { method: 'PUT', body: { onlineLookup: lookup } });
+        await api('/api/admin/settings', { method: 'PUT', body: { onlineLookup: lookup, catalogLookup } });
       }
       if (cChanged.length) {
         await api(inCollection(collectionId, ''), {
@@ -422,6 +424,12 @@ function SettingsForm({
                 checked={lookup}
                 onChange={(e) => setLookup(e.currentTarget.checked)}
               />
+              <Switch
+                label={t('lookup.catalogLabel')}
+                description={t('lookup.catalogHint')}
+                checked={catalogLookup}
+                onChange={(e) => setCatalogLookup(e.currentTarget.checked)}
+              />
             </Section>
           )}
         </>
@@ -445,6 +453,7 @@ function SettingsForm({
                   setP(data.settings);
                   setSchedule(backups?.schedule ?? null);
                   setLookup(data.install.onlineLookup);
+                  setCatalogLookup(data.install.catalogLookup);
                 }}
               >
                 {t('discard')}

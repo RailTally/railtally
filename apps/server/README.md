@@ -8,16 +8,17 @@ npm start -w @railtally/server        # or: node apps/server/src/main.ts
 
 ## Configuration (environment variables)
 
-| Variable                             | Default          | Notes                                                                                                                                                                        |
-| ------------------------------------ | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RAILTALLY_DATA_DIR`                 | `./data`         | Database, attachments, backups. **Must be local disk**: the server refuses network shares (NFS/SMB/UNC), FUSE/9P mounts and cloud-sync folders (Dropbox, OneDrive, iCloud…). |
-| `RAILTALLY_BACKUP_DIR`               | `<data>/backups` | Pre-migration backups. May be a network share.                                                                                                                               |
-| `RAILTALLY_HOST`                     | `127.0.0.1`      | The Docker image sets `0.0.0.0`.                                                                                                                                             |
-| `RAILTALLY_PORT`                     | `8080`           |                                                                                                                                                                              |
-| `RAILTALLY_ALLOW_UNSAFE_DB_LOCATION` | `0`              | `1` skips the storage safety check. Only if you're sure.                                                                                                                     |
-| `RAILTALLY_SETUP_WINDOW_MINUTES`     | `30`             | Minutes after a start with no users during which setup needs no token. `0` = always require the log token.                                                                   |
-| `RAILTALLY_WEB_DIR`                  | `apps/web/dist`  | Folder with the built web app (`npm run build`). If it has no `index.html`, the server runs API-only.                                                                        |
-| `RAILTALLY_MAX_UPLOAD_MB`            | `30`             | Largest file accepted for upload. Photos are shrunk to 3000 px after upload, so this only limits the raw file.                                                               |
+| Variable                             | Default                         | Notes                                                                                                                                                                                        |
+| ------------------------------------ | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RAILTALLY_DATA_DIR`                 | `./data`                        | Database, attachments, backups. **Must be local disk**: the server refuses network shares (NFS/SMB/UNC), FUSE/9P mounts and cloud-sync folders (Dropbox, OneDrive, iCloud…).                 |
+| `RAILTALLY_BACKUP_DIR`               | `<data>/backups`                | Pre-migration backups. May be a network share.                                                                                                                                               |
+| `RAILTALLY_HOST`                     | `127.0.0.1`                     | The Docker image sets `0.0.0.0`.                                                                                                                                                             |
+| `RAILTALLY_PORT`                     | `8080`                          |                                                                                                                                                                                              |
+| `RAILTALLY_ALLOW_UNSAFE_DB_LOCATION` | `0`                             | `1` skips the storage safety check. Only if you're sure.                                                                                                                                     |
+| `RAILTALLY_SETUP_WINDOW_MINUTES`     | `30`                            | Minutes after a start with no users during which setup needs no token. `0` = always require the log token.                                                                                   |
+| `RAILTALLY_WEB_DIR`                  | `apps/web/dist`                 | Folder with the built web app (`npm run build`). If it has no `index.html`, the server runs API-only.                                                                                        |
+| `RAILTALLY_MAX_UPLOAD_MB`            | `30`                            | Largest file accepted for upload. Photos are shrunk to 3000 px after upload, so this only limits the raw file.                                                                               |
+| `RAILTALLY_CATALOG_URL`              | `https://catalog.railtally.app` | The community product catalog. Only contacted after an administrator turns on **Look up products in the community catalog** (Settings → Admin); then only the typed or scanned text is sent. |
 
 ## Public demo install (railtally.app)
 

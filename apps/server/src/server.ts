@@ -149,6 +149,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     webDir: config.webDir ?? DEFAULT_WEB_DIR,
     files,
     maxUploadBytes: config.maxUploadBytes,
+    catalogUrl: config.catalogUrl,
     archives,
     tempDir: join(config.dataDir, 'tmp'),
     onCollectionCreated: (openDb, collectionId) => {

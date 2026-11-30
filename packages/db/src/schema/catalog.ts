@@ -55,6 +55,9 @@ export const products = sqliteTable(
     source: text({ enum: PRODUCT_SOURCES }).notNull().default('local'),
     communityId: text(),
     communityRevision: integer(),
+    /** Licence and credit line of a community catalog product (CC BY needs the credit). */
+    communityLicence: text(),
+    communityCredit: text(),
     /** Field names overridden locally on a community product. */
     localOverrides: json<string[]>()
       .notNull()

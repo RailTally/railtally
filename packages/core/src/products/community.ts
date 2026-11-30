@@ -1,0 +1,151 @@
+// Using a product from the community catalog (docs/community-catalog.md §7.3): the catalog
+// product is copied into the collection as an ordinary product with `source = community`, its
+// catalog id and revision, licence and credit. The copy is the collection's own; nothing changes
+// in it unless the person asks (update checks come in a later phase).
+//
+// The catalog names its manufacturer, scale, road name and so on by the seed `global_key`
+// (`mfr:atlas`, `road:cn`), which every collection's starter lists carry, so they map onto the
+// collection's own entries whatever they've been renamed to. A key the collection doesn't have
+// (a region it didn't load, say) leaves that field empty rather than guessing.
+
+import type { Db } from '@railtally/db';
+import { products } from '@railtally/db/schema';
+import { and, eq, isNull } from 'drizzle-orm';
+import { z } from 'zod';
+import { writeAudit } from '../audit.ts';
+import type { Context } from '../common.ts';
+import type { ReferenceKind } from '../reference/registry.ts';
+import { listReference } from '../reference/service.ts';
+import { parseInput } from '../validation.ts';
+import { addIdentifier, createProduct, getProduct, type ProductView } from './service.ts';
+
+const key = z.string().max(120).nullable();
+
+/** What RailTally reads from a catalog product (a subset of the catalog's answer). */
+export const CatalogProductInput = z.object({
+  id: z.string().min(1).max(60),
+  revision: z.number().int().positive(),
+  category: z.enum(['locomotive', 'rolling_stock', 'structure', 'track', 'electronics', 'accessory']),
+  manufacturerKey: z.string().max(120),
+  productLineKey: key,
+  catalogNumber: z.string().max(80),
+  scaleKey: key,
+  name: z.string().min(1).max(200),
+  roadNameKey: key,
+  roadNumber: z.string().max(40).nullable(),
+  reportingMark: z.string().max(6).nullable(),
+  carTypeKey: key,
+  prototypeModelKey: key,
+  trackSystemKey: key,
+  piecesPerPack: z.number().int().min(1).max(10_000),
+  isKit: z.boolean(),
+  releases: z
+    .array(
+      z.object({
+        label: z.string().max(120).nullable(),
+        on: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .nullable(),
+        precision: z.enum(['day', 'month', 'year']).nullable(),
+        msrpMinor: z.number().int().min(0).nullable(),
+        msrpCurrency: z
+          .string()
+          .regex(/^[A-Z]{3}$/)
+          .nullable(),
+      }),
+    )
+    .max(50),
+  identifiers: z.array(z.object({ kind: z.string().max(20), value: z.string().max(40) })).max(50),
+  licence: z.enum(['CC0-1.0', 'CC-BY-4.0', 'ODbL-1.0']),
+  credit: z.string().max(300).nullable(),
+});
+export type CatalogProduct = z.infer<typeof CatalogProductInput>;
+
+/** The collection's product already copied from this catalog product, if any. */
+export function findCommunityProduct(db: Db, collectionId: string, communityId: string): string | null {
+  return (
+    db
+      .select({ id: products.id })
+      .from(products)
+      .where(
+        and(eq(products.collectionId, collectionId), eq(products.communityId, communityId), isNull(products.deletedAt)),
+      )
+      .get()?.id ?? null
+  );
+}
+
+/** Copies a catalog product into the collection (or returns the copy it already has). */
+export function useCatalogProduct(db: Db, ctx: Context, input: unknown): ProductView {
+  const c = parseInput(CatalogProductInput, input);
+  const existing = findCommunityProduct(db, ctx.collectionId, c.id);
+  if (existing) return getProduct(db, ctx.collectionId, existing);
+
+  const byKey = new Map<ReferenceKind, Map<string, string>>();
+  const idFor = (kind: ReferenceKind, globalKey: string | null): string | null => {
+    if (!globalKey) return null;
+    let map = byKey.get(kind);
+    if (!map) {
+      map = new Map(
+        listReference(db, ctx.collectionId, kind, { includeHidden: true })
+          .filter((r) => r.globalKey)
+          .map((r) => [r.globalKey as string, r.id]),
+      );
+      byKey.set(kind, map);
+    }
+    return map.get(globalKey) ?? null;
+  };
+
+  // The newest release gives the product's release date, label and MSRP.
+  const latest = [...c.releases].sort((a, b) => (a.on ?? '').localeCompare(b.on ?? '')).pop() ?? null;
+  const manufacturerId = idFor('manufacturer', c.manufacturerKey);
+
+  return db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const { product } = createProduct(t, ctx, {
+      category: c.category,
+      name: c.name,
+      manufacturerId,
+      productLineId: idFor('product_line', c.productLineKey),
+      catalogNumber: c.catalogNumber,
+      scaleId: idFor('scale', c.scaleKey),
+      prototypeModelId: idFor('prototype_model', c.prototypeModelKey),
+      carTypeId: idFor('car_type', c.carTypeKey),
+      trackSystemId: c.category === 'track' ? idFor('track_system', c.trackSystemKey) : null,
+      factoryRoadNameId: idFor('road_name', c.roadNameKey),
+      factoryRoadNumber: c.roadNumber,
+      factoryReportingMark: c.reportingMark,
+      releaseLabel: latest?.label ?? null,
+      release: latest?.on && latest.precision ? { on: latest.on, precision: latest.precision } : null,
+      msrp:
+        latest?.msrpMinor != null && latest.msrpCurrency
+          ? { amountMinor: latest.msrpMinor, currency: latest.msrpCurrency }
+          : null,
+      piecesPerPack: c.piecesPerPack,
+      isKit: c.isKit,
+    });
+    t.update(products)
+      .set({
+        source: 'community',
+        communityId: c.id,
+        communityRevision: c.revision,
+        communityLicence: c.licence,
+        communityCredit: c.licence === 'CC0-1.0' ? null : c.credit,
+      })
+      .where(eq(products.id, product.id))
+      .run();
+    for (const ident of c.identifiers) {
+      if (!['upc', 'ean', 'jan', 'mfr_sku'].includes(ident.kind)) continue;
+      addIdentifier(t, ctx, product.id, { kind: ident.kind, value: ident.value });
+    }
+    writeAudit(t, {
+      collectionId: ctx.collectionId,
+      actor: ctx.actor,
+      action: 'update',
+      targetType: 'products',
+      targetId: product.id,
+      changes: { communityId: [null, c.id], source: ['local', 'community'] },
+    });
+    return getProduct(t, ctx.collectionId, product.id);
+  });
+}

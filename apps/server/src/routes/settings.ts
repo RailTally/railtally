@@ -25,7 +25,10 @@ export function settingsRoutes(getDb: () => Db | null, onRegionsChanged?: (db: D
       collection: getCollection(c.get('db'), id),
       settings: getSettings(c.get('db'), id),
       // Install-wide switches the screens need to know about (changed by the admin only).
-      install: { onlineLookup: getInstallSetting(c.get('db'), 'lookup.online') },
+      install: {
+        onlineLookup: getInstallSetting(c.get('db'), 'lookup.online'),
+        catalogLookup: getInstallSetting(c.get('db'), 'catalog.lookup'),
+      },
     });
   });
   routes.patch(`${BASE}/settings`, write, async (c) => {
