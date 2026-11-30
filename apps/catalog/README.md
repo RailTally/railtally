@@ -43,7 +43,7 @@ Sign-in is rate-limited per address (10 wrong passwords in 15 minutes), sessions
 ## Adding a manufacturer's catalog
 
 1. Get **written permission** (an email is enough) to publish their product list under **CC0** (preferred) or **CC BY 4.0** (then you need their credit line). Nothing else is accepted for the public catalog (see the design doc §10).
-2. Send them the template: `node apps/catalog/src/main.ts template > template.csv`, or `/template.csv` on the site. One row per product; `category`, `catalog_number` and `name` are required. The template's example row (catalog number `EXAMPLE-…`) is skipped if they leave it in. Reference columns (`scale`, `road_name`, `car_type`, `prototype_model`, `product_line`, `track_system`) take a name people write ("BNSF", "N") or a seed key (`road:bnsf`). The manufacturer itself must be in `seed-data/manufacturers.csv`.
+2. Ask for whatever Excel or CSV file they already have (no template for them; see the design doc §6.1 for the facts to ask for), then reshape it into the catalog's columns yourself. The template is your working format: `node apps/catalog/src/main.ts template > template.csv`, or `/template.csv` on the site. One row per product; `category`, `catalog_number` and `name` are required. The template's example row (catalog number `EXAMPLE-…`) is skipped if they leave it in. Reference columns (`scale`, `road_name`, `car_type`, `prototype_model`, `product_line`, `track_system`) take a name people write ("BNSF", "N") or a seed key (`road:bnsf`). The manufacturer itself must be in `seed-data/manufacturers.csv`.
 3. Upload it in the admin interface (above), or from the command line. Dry run (writes nothing):
 
    ```sh

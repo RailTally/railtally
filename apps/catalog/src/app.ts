@@ -182,6 +182,6 @@ function homePage(products: number, makers: number): string {
 <h2>Licence</h2>
 <p>Most products are dedicated to the public domain (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>). Some come from manufacturers under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> and carry a credit line: see <a href="/exports/${EXPORT_VERSION}/CREDITS.md">CREDITS.md</a>. No manufacturer images or copied descriptions.</p>
 <h2>Manufacturers</h2>
-<p>Want your catalog included? Download the <a href="/template.csv">template</a> and email <a href="mailto:info@railtally.com">info@railtally.com</a>.</p>
+<p>Want your products included? Email your product list to <a href="mailto:info@railtally.com">info@railtally.com</a> in whatever spreadsheet you already have (Excel or CSV): we take care of the layout.</p>
 </body></html>`;
 }

@@ -112,7 +112,7 @@ Roles: **maintainer** (everything: uploads, edits, withdrawals, accounts), **mod
 
 ### 6.1 Manufacturer uploads (the main road in)
 
-1. The maintainer sends the manufacturer the **catalog template** (CSV, one row per product, columns named after §5, with an example row), or takes their own file and fits it to the template.
+1. The maintainer asks the manufacturer for **whatever spreadsheet they already have** (Excel or CSV), listing the facts the catalog uses: catalog number, product name, scale, type (locomotive, rolling stock, track, structure…), railroad and road number where there is one, car type or locomotive model, release date or run, MSRP and currency, and box barcodes (UPC/EAN/JAN). No template is sent (decided 2026-11-30): making it easy for them matters more than the layout. The maintainer reshapes their file into the catalog's columns (the template, §5) before uploading.
 2. In the **admin web interface** (§6.6) the maintainer uploads the file, picks the manufacturer, licence, credit line and permission note, and sees a **dry run**: new, changed (with the changes), unchanged, and problems (unknown road name, a catalog number twice, a bad barcode). Nothing is written yet. (The same upload also works from the command line.)
 3. On **Apply**, everything without problems is published at once as `source = manufacturer`, one `uploads` row records it, and changed products get a new revision. Rows with problems stay in a list to fix and re-upload.
 4. Products missing from a later upload are **not deleted**: old products stay in the catalog (people still own them). A manufacturer can mark a product discontinued, which is just a field.
