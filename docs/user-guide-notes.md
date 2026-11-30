@@ -644,3 +644,12 @@ so it describes the app as it ships. Screenshots are taken then too.
 To collect when the guide is written: General (currency, units imperial/metric, condition
 scale, default scale, hidden categories, my regions), Lists & scales, People, API tokens, Trash,
 Account (change password), Admin (backups, online lookups, accounts, danger zone). Keep this list in sync as settings are added.
+
+### Language
+
+- **What:** RailTally is English only for now, but all its text is kept in message files so it can be translated later without code changes (see `docs/data-model.md` §13, 2026-11-29).
+- **Where:** nothing to set yet; there is no language picker.
+- **Rules and limits:** names you type and the built-in lists (makers, road names, car types) are data and stay as written. Dates, numbers and money already follow the browser's format.
+- **For translators (later, with the contribution guide):** one JSON file per area under `apps/web/src/locales/en/` and `packages/core/src/locales/en/core.json`.
+- **Since:** text made translation-ready in the release after 0.4.5; no visible change.
+- **Screenshots:** none.
