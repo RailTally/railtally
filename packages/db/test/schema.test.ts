@@ -17,7 +17,7 @@ describe('migrations', () => {
     for (const t of tables) expect(names, getTableConfig(t).name).toContain(getTableConfig(t).name);
     expect(names).toContain('search_index');
     expect(names).toContain('search_codes');
-    expect(tables.length).toBe(47);
+    expect(tables.length).toBe(48);
   });
 
   it('leave a database that passes integrity and foreign key checks', () => {

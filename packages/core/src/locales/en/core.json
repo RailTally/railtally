@@ -691,6 +691,12 @@
         "too_many_attempts": "Too many wrong tokens. Wait 15 minutes.",
         "failed": "Setup failed: {{reason}}"
       }
+    },
+    "demo": {
+      "visitorName": "Demo visitor",
+      "collectionName": "My demo collection",
+      "notInDemo": "That isn't available in the demo. Install RailTally to use it.",
+      "tooManyFiles": "The demo takes up to {{count}} photos and files."
     }
   }
 }

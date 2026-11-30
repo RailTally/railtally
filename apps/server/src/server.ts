@@ -13,6 +13,7 @@ import type { SetupState } from './auth/routes.ts';
 import { randomToken } from './auth/tokens.ts';
 import type { Config } from './config.ts';
 import { assertSafeDatabaseLocation } from './db-location.ts';
+import { createDemo, DEMO_SWEEP_INTERVAL } from './demo-sandboxes.ts';
 import { FileStore } from './files/store.ts';
 import { consoleLogger, type Logger } from './logger.ts';
 import { loadSeedSet, seedAllCollections, seedCollection } from './seed.ts';
@@ -130,6 +131,8 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     },
   });
 
+  const files = new FileStore(config.attachmentsDir);
+  const demo = config.demo ? createDemo({ config: config.demo, files, seed, log }) : null;
   const app = createApp({
     version: VERSION,
     health: () => health,
@@ -139,7 +142,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     oidc,
     log,
     webDir: config.webDir ?? DEFAULT_WEB_DIR,
-    files: new FileStore(config.attachmentsDir),
+    files,
     maxUploadBytes: config.maxUploadBytes,
     archives,
     tempDir: join(config.dataDir, 'tmp'),
@@ -150,6 +153,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     onRegionsChanged: (openDb, collectionId) => {
       if (seed) seedCollection(openDb, collectionId, seed, log);
     },
+    demo,
   });
   const server = await new Promise<Server>((resolveListening, reject) => {
     const s = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, () =>
@@ -162,6 +166,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
 
   let purgeTimer: NodeJS.Timeout | null = null;
   let archiveTimer: NodeJS.Timeout | null = null;
+  let demoTimer: NodeJS.Timeout | null = null;
   try {
     // Opens, migrates (backing up first) and brings collections up to the bundled seed
     // version (which never touches your edits).
@@ -173,6 +178,11 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     purgeTimer.unref();
     archiveTimer = setInterval(() => void archives.tick(), ARCHIVE_CHECK_INTERVAL);
     archiveTimer.unref();
+    if (demo) {
+      log.info('Demo install: visitors get private sandboxes (RAILTALLY_DEMO).');
+      demoTimer = setInterval(() => void (db && demo.sweep(db)), DEMO_SWEEP_INTERVAL);
+      demoTimer.unref();
+    }
 
     if (userCount(db) === 0) openSetupWindow();
     health = { status: 'ready', migrationsApplied: result.applied };
@@ -190,6 +200,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
       new Promise<void>((resolveClosed) => {
         if (purgeTimer) clearInterval(purgeTimer);
         if (archiveTimer) clearInterval(archiveTimer);
+        if (demoTimer) clearInterval(demoTimer);
         server.close(() => {
           db?.$client.close();
           resolveClosed();

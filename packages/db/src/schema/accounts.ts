@@ -206,6 +206,27 @@ export const userPreferences = sqliteTable(
   (t) => [...autoChecks('user_preferences', t), uniqueIndex('user_preferences_user_key_uq').on(t.userId, t.key)],
 );
 
+/** Demo installs only: one visitor's temporary account and collection (docs §2 demo_sandboxes). */
+export const demoSandboxes = sqliteTable(
+  'demo_sandboxes',
+  {
+    id: id(),
+    userId: text()
+      .notNull()
+      .references(() => users.id),
+    collectionId: text()
+      .notNull()
+      .references(() => collections.id),
+    createdAt: createdAt(),
+    expiresAt: integer().notNull(),
+  },
+  (t) => [
+    ...autoChecks('demo_sandboxes', t),
+    uniqueIndex('demo_sandboxes_user_uq').on(t.userId),
+    index('demo_sandboxes_expires_idx').on(t.expiresAt),
+  ],
+);
+
 export const settings = sqliteTable(
   'settings',
   {

@@ -14,6 +14,7 @@ import type { FailureLimiter } from './auth/limiter.ts';
 import type { OidcProvider } from './auth/oidc.ts';
 import { type AuthEnv, createAuth, type SetupState } from './auth/routes.ts';
 import type { AuthConfig } from './config.ts';
+import type { Demo } from './demo-sandboxes.ts';
 import type { FileStore } from './files/store.ts';
 import { consoleLogger, type Logger } from './logger.ts';
 import { mcpRoutes } from './mcp/http.ts';
@@ -68,6 +69,8 @@ export interface AppDeps {
   tempDir?: string;
   /** Online road name lookup. Defaults to the real Wikidata client; tests pass a fake. */
   wikidata?: WikidataClient;
+  /** Demo install only (RAILTALLY_DEMO): visitor sandboxes. */
+  demo?: Demo | null;
 }
 
 const CORE_ERROR_STATUS = {
@@ -128,8 +131,10 @@ export function createApp(deps: AppDeps) {
     log: deps.log ?? consoleLogger,
     limiter: deps.limiter,
     onCollectionCreated: deps.onCollectionCreated,
+    demo: deps.demo ?? null,
   });
   app.use('*', auth.identify);
+  if (deps.demo) app.use('*', deps.demo.guard(deps.getDb ?? (() => null)));
   app.route('/', auth.routes);
   // Data routes check collection membership, role and token scope themselves (access.ts).
   // MCP (read-only tools): API tokens only, never a cookie session (mcp/http.ts).

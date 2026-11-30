@@ -38,6 +38,18 @@ const EnvSchema = z.object({
    */
   RAILTALLY_SETUP_WINDOW_MINUTES: z.coerce.number().int().min(0).max(1440).default(30),
 
+  // --- Demo install (railtally.app) --------------------------------------
+  /** Public demo: "Try the demo" gives each visitor a private, temporary sandbox. Never on a normal install. */
+  RAILTALLY_DEMO: flag,
+  /** Most sandboxes at once; more visitors see "the demo is busy". */
+  RAILTALLY_DEMO_MAX_SANDBOXES: z.coerce.number().int().min(1).max(10_000).default(200),
+  /** A sandbox nobody has used for this long is deleted (checked to within an hour). */
+  RAILTALLY_DEMO_IDLE_MINUTES: z.coerce.number().int().min(10).max(10_080).default(120),
+  /** Every sandbox is deleted this long after it was made. */
+  RAILTALLY_DEMO_MAX_HOURS: z.coerce.number().int().min(1).max(720).default(24),
+  /** New sandboxes per visitor address per hour. */
+  RAILTALLY_DEMO_PER_HOUR: z.coerce.number().int().min(1).max(1000).default(10),
+
   // --- Login -------------------------------------------------------------
   /** The address people use in their browser, e.g. https://railtally.example.com. */
   RAILTALLY_PUBLIC_URL: z.url().optional(),
@@ -119,6 +131,15 @@ export interface Config {
   webDir: string | null;
   maxUploadBytes: number;
   auth: AuthConfig;
+  /** Demo install settings; null on a normal install. */
+  demo: DemoConfig | null;
+}
+
+export interface DemoConfig {
+  maxSandboxes: number;
+  idleMinutes: number;
+  maxHours: number;
+  perHour: number;
 }
 
 /** True for a bare IP or an IP/prefix CIDR range. */
@@ -151,6 +172,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     webDir: e.RAILTALLY_WEB_DIR ? resolve(e.RAILTALLY_WEB_DIR) : null,
     maxUploadBytes: e.RAILTALLY_MAX_UPLOAD_MB * 1024 * 1024,
     auth: loadAuthConfig(e, env),
+    demo: e.RAILTALLY_DEMO
+      ? {
+          maxSandboxes: e.RAILTALLY_DEMO_MAX_SANDBOXES,
+          idleMinutes: e.RAILTALLY_DEMO_IDLE_MINUTES,
+          maxHours: e.RAILTALLY_DEMO_MAX_HOURS,
+          perHour: e.RAILTALLY_DEMO_PER_HOUR,
+        }
+      : null,
   };
 }
 

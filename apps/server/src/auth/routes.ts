@@ -24,6 +24,7 @@ import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { AUTH_MODES, type AuthConfig } from '../config.ts';
+import type { Demo } from '../demo-sandboxes.ts';
 import type { Logger } from '../logger.ts';
 import { say } from '../say.ts';
 import {
@@ -118,6 +119,8 @@ export interface AuthDeps {
   limiter?: FailureLimiter;
   /** Called right after first-run setup creates the first collection (loads seed data). */
   onCollectionCreated?: (db: Db, collectionId: string) => void;
+  /** Demo install only (RAILTALLY_DEMO): visitor sandboxes. */
+  demo?: Demo | null;
 }
 
 export type AuthEnv = {
@@ -319,7 +322,23 @@ export function createAuth(deps: AuthDeps) {
         ? { provider: pending.provider, displayName: pending.displayName, email: pending.email }
         : null,
       pendingLink: c.get('user') ? null : linkOffer(getCookie(c, LINK_PENDING)),
+      demo: deps.demo
+        ? { enabled: true, sandbox: c.get('user') ? deps.demo.info(db, (c.get('user') as AuthUser).id) : null }
+        : null,
     });
+  });
+
+  // Demo install: "Try the demo" / "Start over". A plain form post; answers with a redirect.
+  routes.post('/demo/start', async (c) => {
+    const db = deps.getDb();
+    if (!deps.demo) return c.json({ error: 'not_found' }, 404);
+    if (!db) return c.json({ error: 'starting' }, 503);
+    const current = c.get('user');
+    if (current && !deps.demo.info(db, current.id)) return c.redirect('/', 303); // a real account
+    const result = await deps.demo.start(db, current?.id ?? null, clientIp(c));
+    if ('error' in result) return c.redirect(`/?demo=${result.error}`, 303);
+    startSession(c, db, result.user, 'local');
+    return c.redirect(`/c/${result.collectionId}`, 303);
   });
 
   /** What the login page shows about a sign-in waiting to be linked. */

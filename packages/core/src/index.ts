@@ -1,5 +1,6 @@
 export * from './audit.ts';
 export * from './client-ops.ts';
+export * from './collection-delete.ts';
 export * from './collections.ts';
 export { type Context, checkVersion, type Money, money, splitByWeights } from './common.ts';
 export * from './dashboard.ts';

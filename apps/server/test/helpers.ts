@@ -30,6 +30,7 @@ export function tempConfig(overrides: Partial<Config> = {}): Config {
     webDir: join(dataDir, 'no-web-app'),
     maxUploadBytes: 30 * 1024 * 1024,
     auth: DEFAULT_AUTH,
+    demo: null,
     ...overrides,
   };
 }

@@ -1,0 +1,154 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { countCollectionRows } from '@railtally/core';
+import { demoSandboxes, users } from '@railtally/db/schema';
+import { eq } from 'drizzle-orm';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { DemoConfig } from '../src/config.ts';
+import { allowed, createDemo } from '../src/demo-sandboxes.ts';
+import { FileStore } from '../src/files/store.ts';
+import { silentLogger } from '../src/logger.ts';
+import { loadSeedSet } from '../src/seed.ts';
+import { body, cleanups, cookieHeader, cookiesFrom, json, runCleanups, testApp } from './helpers.ts';
+
+afterEach(runCleanups);
+
+const ORIGIN = { origin: 'http://localhost:8080' };
+
+function demoApp(config: Partial<DemoConfig> = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'rt-demo-files-'));
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  const files = new FileStore(dir);
+  const demo = createDemo({
+    config: { maxSandboxes: 50, idleMinutes: 120, maxHours: 24, perHour: 10, ...config },
+    files,
+    seed: loadSeedSet(),
+    log: silentLogger,
+  });
+  const t = testApp({}, { demo, files });
+  /** "Try the demo" from a visitor (optionally with their cookie and address). */
+  const start = (cookie?: string, peer = '198.51.100.20') =>
+    t.app.request('/demo/start', {
+      method: 'POST',
+      headers: { ...ORIGIN, 'x-test-peer': peer, ...(cookie ? { cookie } : {}) },
+    });
+  return { ...t, demo, files, start };
+}
+
+const collectionOf = (res: Response) => /\/c\/([^/]+)$/.exec(res.headers.get('location') ?? '')?.[1] ?? '';
+
+describe('demo sandboxes', { timeout: 120_000 }, () => {
+  it('gives a visitor their own filled collection and signs them in', async () => {
+    const { app, start } = demoApp();
+    const res = await start();
+    expect(res.status).toBe(303);
+    const collectionId = collectionOf(res);
+    expect(collectionId).not.toBe('');
+    const cookie = cookieHeader(cookiesFrom(res));
+
+    const status = await body(app.request('/api/auth/status', { headers: { cookie } }));
+    expect(status.demo.enabled).toBe(true);
+    expect(status.demo.sandbox.idleMinutes).toBe(120);
+    expect(status.user.isInstanceAdmin).toBe(false);
+
+    const items = await body(app.request(`/api/collections/${collectionId}/items?limit=1000`, { headers: { cookie } }));
+    expect(items.items.length).toBeGreaterThan(50);
+
+    // A second visitor gets a different collection and can't see the first.
+    const other = await start(undefined, '198.51.100.21');
+    const otherCookie = cookieHeader(cookiesFrom(other));
+    expect(collectionOf(other)).not.toBe(collectionId);
+    const peek = await app.request(`/api/collections/${collectionId}/items`, { headers: { cookie: otherCookie } });
+    expect(peek.status).toBe(404);
+  });
+
+  it('keeps visitors out of tokens, admin, invites, people, transfers and new collections', async () => {
+    const { app, start } = demoApp();
+    const res = await start();
+    const cookie = cookieHeader(cookiesFrom(res));
+    const id = collectionOf(res);
+    const headers = { ...ORIGIN, cookie };
+    const refused = [
+      app.request('/api/tokens', json({ name: 'x', scopes: ['read'], collectionId: id }, headers)),
+      app.request('/api/collections', json({ name: 'Another', baseCurrency: 'USD' }, headers)),
+      app.request(`/api/collections/${id}/invites`, json({ role: 'editor' }, headers)),
+      app.request(`/api/collections/${id}/transfer`, json({}, headers)),
+      app.request('/api/admin/settings', {
+        method: 'PUT',
+        headers: { ...headers, 'content-type': 'application/json' },
+        body: '{}',
+      }),
+      app.request('/api/me/password', json({ current: 'x', next: 'y' }, headers)),
+      app.request('/mcp', json({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, headers)),
+    ];
+    for (const r of await Promise.all(refused)) {
+      expect(r.status).toBe(403);
+      expect((await body(r)).error).toBe('demo_limit');
+    }
+    // Their own collection works as usual.
+    const item = await app.request(
+      `/api/collections/${id}/items`,
+      json({ category: 'accessory', name: 'Visitor test item', status: 'owned' }, headers),
+    );
+    expect(item.status).toBe(201);
+  });
+
+  it('"Start over" replaces the old sandbox; expired and idle ones are swept', async () => {
+    const { app, db, demo, start } = demoApp();
+    const first = await start();
+    const firstId = collectionOf(first);
+    const cookie = cookieHeader(cookiesFrom(first));
+    const again = await start(cookie);
+    expect(collectionOf(again)).not.toBe(firstId);
+    expect(countCollectionRows(db, firstId)).toBe(0);
+
+    const keep = collectionOf(await start(undefined, '198.51.100.30'));
+    const old = collectionOf(await start(undefined, '198.51.100.31'));
+    db.update(demoSandboxes).set({ expiresAt: 1 }).where(eq(demoSandboxes.collectionId, old)).run();
+    expect(await demo.sweep(db)).toBe(1);
+    expect(countCollectionRows(db, old)).toBe(0);
+    expect(countCollectionRows(db, keep)).toBeGreaterThan(0);
+    // Idle: nobody has used it for longer than the idle time.
+    expect(await demo.sweep(db, Date.now() + 121 * 60 * 1000)).toBe(2);
+    expect(db.select().from(users).all()).toHaveLength(0);
+    expect(db.$client.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+    const status = await body(app.request('/api/auth/status', { headers: { cookie } }));
+    expect(status.user).toBeNull();
+  });
+
+  it('says busy when full, and limits new sandboxes per visitor', async () => {
+    const full = demoApp({ maxSandboxes: 1 });
+    await full.start(undefined, '198.51.100.40');
+    const busy = await full.start(undefined, '198.51.100.41');
+    expect(busy.headers.get('location')).toBe('/?demo=busy');
+
+    const limited = demoApp({ perHour: 1 });
+    expect((await limited.start(undefined, '198.51.100.50')).headers.get('location')).toMatch(/^\/c\//);
+    expect((await limited.start(undefined, '198.51.100.50')).headers.get('location')).toBe('/?demo=too_many');
+  });
+
+  it('is off on a normal install', async () => {
+    const { app } = testApp();
+    const res = await app.request('/demo/start', { method: 'POST', headers: ORIGIN });
+    expect(res.status).toBe(404);
+    expect((await body(app.request('/api/auth/status'))).demo).toBeNull();
+  });
+});
+
+describe('demo allow-list', () => {
+  const id = 'c1';
+  it('reads freely, writes only to the own collection', () => {
+    expect(allowed('GET', `/api/collections/${id}/items`, id)).toBe(true);
+    expect(allowed('GET', '/api/admin/accounts', id)).toBe(false);
+    expect(allowed('POST', `/api/collections/${id}/items`, id)).toBe(true);
+    expect(allowed('POST', `/api/collections/${id}/attachments`, id)).toBe('files');
+    expect(allowed('POST', '/api/collections/other/items', id)).toBe(false);
+    expect(allowed('POST', `/api/collections/${id}/people`, id)).toBe(false);
+    expect(allowed('POST', `/api/collections/${id}/transfer-export`, id)).toBe(false);
+    expect(allowed('PATCH', '/api/me/preferences', id)).toBe(true);
+    expect(allowed('POST', '/api/auth/logout', id)).toBe(true);
+    expect(allowed('GET', '/mcp', id)).toBe(false);
+    expect(allowed('GET', '/', id)).toBe(true);
+  });
+});

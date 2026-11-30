@@ -166,6 +166,20 @@ An invite link to join a collection (decided 2026-11-28). Only the SHA-256 of th
 | `updated_at` |            |                                                                                     |
 |              |            | Unique (`user_id`, `key`). A key at its default has no row.                         |
 
+### `demo_sandboxes` (demo installs only)
+
+One row per visitor sandbox on a demo install (`RAILTALLY_DEMO`, the railtally.app demo): a temporary user with one collection filled with the demo data. Never used on a normal install.
+
+| Column          | Type             | Notes                                                                                   |
+| --------------- | ---------------- | --------------------------------------------------------------------------------------- |
+| `id`            |                  |                                                                                         |
+| `user_id`       | FK → users       | The temporary visitor account (no sign-in method; its browser session is the only key). |
+| `collection_id` | FK → collections | Its collection.                                                                         |
+| `created_at`    |                  |                                                                                         |
+| `expires_at`    | INTEGER          | Hard limit (instant). Idle sandboxes go sooner: by the session's `last_seen_at`.        |
+
+When a sandbox expires, the server deletes its collection with every row in it (core `deleteCollectionData`, which also removes this row), then the user, its sessions and preferences, and any photo files nothing else uses.
+
 Install-specific paths (JMRI folder, backup folder) are always install-wide settings, never stored on items, so an archive moved to another machine carries no stale paths.
 
 ---
