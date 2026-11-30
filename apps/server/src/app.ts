@@ -188,7 +188,8 @@ export function createApp(deps: AppDeps) {
   // A fresh install goes to first-run setup instead of the app.
   const setupFirst = (c: Context<AuthEnv>) => {
     const db = deps.getDb?.();
-    return db && userCount(db) === 0 ? c.redirect('/setup', 302) : undefined;
+    // A demo install never sends visitors to setup: they get the sign-in page with "Try the demo".
+    return db && !deps.demo && userCount(db) === 0 ? c.redirect('/setup', 302) : undefined;
   };
   if (deps.webDir && existsSync(join(deps.webDir, 'index.html'))) {
     serveWebApp(app, deps.webDir, setupFirst);

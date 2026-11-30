@@ -60,6 +60,7 @@ import { isInstalled, promptInstall, useInstallPrompt } from '../lib/pwa.ts';
 import { type Category, useSettings } from '../lib/queries.ts';
 import { NotFoundPage } from '../pages/NotFoundPage.tsx';
 import { AppStatus, InstallHelp } from './AppStatus.tsx';
+import { DemoBanner, useDemoSandbox } from './Demo.tsx';
 import { IconBoxcar } from './icons.ts';
 import { LogoMark } from './Logo.tsx';
 import { NewCollectionModal } from './NewCollectionModal.tsx';
@@ -97,6 +98,8 @@ export function Shell({ user }: { user: User }) {
   const [installHelp, setInstallHelp] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [newCollection, setNewCollection] = useState(false);
+  // Demo visitors have one sandbox collection and can't make more.
+  const demo = useDemoSandbox();
   // The tab bar is phone-only (48em, same as Shell.module.css); wider screens give its space back.
   const wide = useMediaQuery('(min-width: 48em)', true);
   const navigate = useNavigate();
@@ -186,9 +189,11 @@ export function Shell({ user }: { user: User }) {
                 <Menu.Label>{t('appearance')}</Menu.Label>
                 <AppearanceSwitch />
                 <Menu.Divider />
-                <Menu.Item leftSection={<IconFolderPlus size={14} />} onClick={() => setNewCollection(true)}>
-                  {t('newCollection')}
-                </Menu.Item>
+                {!demo && (
+                  <Menu.Item leftSection={<IconFolderPlus size={14} />} onClick={() => setNewCollection(true)}>
+                    {t('newCollection')}
+                  </Menu.Item>
+                )}
                 {!isInstalled() && (
                   <Menu.Item
                     leftSection={<IconDeviceMobile size={14} />}
@@ -247,6 +252,7 @@ export function Shell({ user }: { user: User }) {
 
       <AppShell.Main>
         <AppStatus />
+        <DemoBanner />
         <Outlet />
       </AppShell.Main>
       <InstallHelp opened={installHelp} onClose={() => setInstallHelp(false)} />

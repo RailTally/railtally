@@ -45,7 +45,8 @@ export function App() {
   // Invite links work signed in or not (decided 2026-11-28).
   if (window.location.pathname.startsWith('/invite/')) return <InvitePage />;
   if (status.isPending) return <FullScreenLoader />;
-  if (status.data?.setupRequired) {
+  // A demo install (railtally.app) shows visitors the sign-in page with "Try the demo" instead.
+  if (status.data?.setupRequired && !status.data.demo?.enabled) {
     window.location.replace('/setup');
     return <FullScreenLoader />;
   }

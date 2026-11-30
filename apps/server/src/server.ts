@@ -64,7 +64,11 @@ export async function startServer(config: Config, options: StartOptions = {}): P
 
   let health: Health = { status: 'starting' };
   let db: Db | null = null;
-  const setup: SetupState = { token: null, windowEndsAt: null, windowMinutes: config.setupWindowMinutes };
+  const setup: SetupState = {
+    token: null,
+    windowEndsAt: null,
+    windowMinutes: config.demo ? 0 : config.setupWindowMinutes,
+  };
   const oidc =
     options.oidc !== undefined
       ? options.oidc
@@ -92,7 +96,8 @@ export async function startServer(config: Config, options: StartOptions = {}): P
   /** With no users: a setup token, and (if configured) a window when setup needs none. */
   const openSetupWindow = () => {
     setup.token = randomToken();
-    const minutes = config.setupWindowMinutes;
+    // A demo install is public from the first minute: setup always needs the token from the log.
+    const minutes = config.demo ? 0 : config.setupWindowMinutes;
     if (minutes > 0) {
       setup.windowEndsAt = Date.now() + minutes * 60 * 1000;
       log.info(

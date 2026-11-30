@@ -149,14 +149,17 @@ export const SETUP_PAGE = `<!doctype html>
     $('identity-name').textContent = pending.displayName || pending.email || say('thisAccount');
     $('identity-via').textContent = pending.provider === 'oidc' ? say('viaSso') : say('viaProxy');
   } else {
-    if (status.oidc) {
+    // status.oidc lists the single sign-on providers (empty when none is set up); setup offers the first.
+    const sso = (status.oidc || [])[0];
+    if (sso) {
       $('sso-first').hidden = false;
-      $('sso-name').textContent = status.oidc.name;
+      $('sso-name').textContent = sso.name;
+      $('sso-link').href = sso.loginUrl + (sso.loginUrl.includes('?') ? '&' : '?') + 'returnTo=/setup';
     }
     if (status.modes.includes('local')) {
       method = 'local';
       $('local-fields').hidden = false;
-      if (status.oidc) $('or-local').hidden = false;
+      if (sso) $('or-local').hidden = false;
     }
   }
   if (!method) { $('submit').hidden = true; return; }

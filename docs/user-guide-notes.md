@@ -651,6 +651,14 @@ To collect when the guide is written: General (currency, units imperial/metric, 
 scale, default scale, hidden categories, my regions), Lists & scales, People, API tokens, Trash,
 Account (change password), Admin (backups, online lookups, accounts, danger zone), About. Keep this list in sync as settings are added.
 
+### Public demo (railtally.app)
+
+- **What:** the public demo at railtally.app. **Try the demo** on the sign-in page gives you your own copy of a sample collection (mixed HO and N, about 55 items with orders, preorders, values, track and photos), signed in straight away, no account needed.
+- **Rules and limits:** your copy is private and deleted automatically after 2 hours without use, or 24 hours at the latest (a banner shows when). **Start over** gives you a fresh copy. Inviting people, API tokens, Claude/MCP, extra collections, moving items out, sign-in settings and admin screens aren't available in the demo, and you can add up to 40 photos and files.
+- **For people running a demo:** `RAILTALLY_DEMO` and friends in `apps/server/README.md`. Never on a real install.
+- **Since:** the release after 0.4.5.
+- **Screenshots:** the sign-in page with Try the demo; the banner inside a sandbox.
+
 ### About and supporting RailTally
 
 - **What:** Settings → **About** shows the version, the licence (AGPL 3.0) with a link to the source code, the Wikidata credit, and a **Support RailTally** box with buttons for GitHub Sponsors and Ko-fi.

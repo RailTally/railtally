@@ -10,7 +10,8 @@ import { allowed, createDemo } from '../src/demo-sandboxes.ts';
 import { FileStore } from '../src/files/store.ts';
 import { silentLogger } from '../src/logger.ts';
 import { loadSeedSet } from '../src/seed.ts';
-import { body, cleanups, cookieHeader, cookiesFrom, json, runCleanups, testApp } from './helpers.ts';
+import { startServer } from '../src/server.ts';
+import { body, cleanups, cookieHeader, cookiesFrom, json, runCleanups, tempConfig, testApp } from './helpers.ts';
 
 afterEach(runCleanups);
 
@@ -126,6 +127,18 @@ describe('demo sandboxes', { timeout: 120_000 }, () => {
     const limited = demoApp({ perHour: 1 });
     expect((await limited.start(undefined, '198.51.100.50')).headers.get('location')).toMatch(/^\/c\//);
     expect((await limited.start(undefined, '198.51.100.50')).headers.get('location')).toBe('/?demo=too_many');
+  });
+
+  it('a fresh demo server never opens first-run setup without the token', async () => {
+    const server = await startServer(
+      tempConfig({ demo: { maxSandboxes: 5, idleMinutes: 120, maxHours: 24, perHour: 10 } }),
+      { log: silentLogger, seed: null },
+    );
+    cleanups.push(() => server.close());
+    const status = await body(fetch(`${server.url}/api/auth/status`));
+    expect(status.setupRequired).toBe(true);
+    expect(status.setup.windowOpen).toBe(false);
+    expect(status.demo.enabled).toBe(true);
   });
 
   it('is off on a normal install', async () => {

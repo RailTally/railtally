@@ -20,6 +20,7 @@ import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { DemoStartCard } from '../components/Demo.tsx';
 import { LogoMark } from '../components/Logo.tsx';
 import { ApiError, api } from '../lib/api.ts';
 import type { AuthStatus } from '../lib/auth.ts';
@@ -83,6 +84,8 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
             <Title order={3}>{t('login.title')}</Title>
           </Stack>
           {error && <Alert color="red">{t('login.notResponding')}</Alert>}
+          <DemoStartCard status={status} />
+          {status?.demo?.enabled && <Divider label={t('demo.orSignIn')} labelPosition="center" />}
           {pendingLink && (
             <Alert color="blue" variant="light" title={t('login.linkTitle', { provider: pendingLink.providerName })}>
               <Stack gap={6}>

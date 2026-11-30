@@ -18,6 +18,8 @@ export interface AuthStatus {
   user: User | null;
   /** A single sign-on sign-in with no account, which they can link by signing in with their password. */
   pendingLink?: { providerName: string; displayName: string | null; email: string | null } | null;
+  /** Demo install (railtally.app): `sandbox` is set when the signed-in person is a demo visitor. */
+  demo?: { enabled: boolean; sandbox: { expiresAt: number; idleMinutes: number } | null } | null;
 }
 
 export interface CollectionSummary {

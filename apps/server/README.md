@@ -19,6 +19,20 @@ npm start -w @railtally/server        # or: node apps/server/src/main.ts
 | `RAILTALLY_WEB_DIR`                  | `apps/web/dist`  | Folder with the built web app (`npm run build`). If it has no `index.html`, the server runs API-only.                                                                        |
 | `RAILTALLY_MAX_UPLOAD_MB`            | `30`             | Largest file accepted for upload. Photos are shrunk to 3000 px after upload, so this only limits the raw file.                                                               |
 
+## Public demo install (railtally.app)
+
+**Only for running a public demo, never for your own collection.** With `RAILTALLY_DEMO=true`, the sign-in page offers **Try the demo**: each visitor gets a private, temporary account with their own copy of the demo collection (about 55 items with photos), signed in straight away. Nobody sees anyone else's changes. Sandboxes are deleted completely when left unused, or at the latest after the maximum age.
+
+| Variable                       | Default | Notes                                                                                |
+| ------------------------------ | ------- | ------------------------------------------------------------------------------------ |
+| `RAILTALLY_DEMO`               | off     | `true` turns the demo on.                                                            |
+| `RAILTALLY_DEMO_MAX_SANDBOXES` | `200`   | Most sandboxes at once; beyond that visitors see "the demo is busy".                 |
+| `RAILTALLY_DEMO_IDLE_MINUTES`  | `120`   | Unused this long, a sandbox is deleted (checked every 5 minutes, to within an hour). |
+| `RAILTALLY_DEMO_MAX_HOURS`     | `24`    | Every sandbox is deleted this long after it was made.                                |
+| `RAILTALLY_DEMO_PER_HOUR`      | `10`    | New sandboxes per visitor address per hour ("Start over" doesn't count).             |
+
+Demo visitors can do anything in their own collection except invite people, move items to another collection or upload more than 40 files. They can't make API tokens, use MCP, create collections, change sign-in settings or open admin screens. Set `RAILTALLY_MAX_UPLOAD_MB` low (e.g. `3`). First-run setup never opens without the token on a demo install, and visitors are never sent to it; you don't need an administrator account at all. Behind a reverse proxy, set `RAILTALLY_TRUSTED_PROXIES` so the per-visitor limit sees real addresses.
+
 ## Startup
 
 1. Validate configuration and the data folder (exit 1 with a clear message if wrong).

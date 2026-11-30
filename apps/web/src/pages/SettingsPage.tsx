@@ -34,6 +34,7 @@ import { AccountsAdmin } from '../components/AccountsAdmin.tsx';
 import { ApiTokens } from '../components/ApiTokens.tsx';
 import { type BackupsData, BackupsSection, type Schedule, useBackups } from '../components/BackupsSection.tsx';
 import { DangerZone } from '../components/DangerZone.tsx';
+import { useDemoSandbox } from '../components/Demo.tsx';
 import { ItemOwnersSection } from '../components/ItemOwners.tsx';
 import { People } from '../components/People.tsx';
 import { labelMap } from '../i18n/index.ts';
@@ -75,13 +76,15 @@ export function SettingsPage() {
   const backups = useBackups(isAdmin);
   // Tabs (decided 2026-11-27); the tab is in the address so a link or reload keeps it.
   const [params, setParams] = useSearchParams();
+  // Demo visitors (railtally.app) can't invite people, make API tokens or change sign-in.
+  const demo = Boolean(useDemoSandbox());
   const tabs = [
     { value: 'general', label: t('tabs.general') },
     { value: 'lists', label: t('tabs.lists') },
-    { value: 'people', label: t('tabs.people') },
-    { value: 'tokens', label: t('tabs.tokens') },
+    ...(demo ? [] : [{ value: 'people', label: t('tabs.people') }]),
+    ...(demo ? [] : [{ value: 'tokens', label: t('tabs.tokens') }]),
     { value: 'trash', label: t('tabs.trash') },
-    { value: 'account', label: t('tabs.account') },
+    ...(demo ? [] : [{ value: 'account', label: t('tabs.account') }]),
     ...(isAdmin ? [{ value: 'admin', label: t('tabs.admin') }] : []),
     { value: 'about', label: t('tabs.about') },
   ];

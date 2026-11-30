@@ -29,6 +29,7 @@ const HOUR = 60 * MINUTE;
 export const DEMO_MAX_FILES = 40;
 
 export interface DemoInfo {
+  /** When the sandbox is deleted at the latest (it goes sooner when left idle). */
   expiresAt: number;
   idleMinutes: number;
 }
@@ -152,11 +153,8 @@ export function createDemo(opts: {
     info(db, userId) {
       const sandbox = sandboxOf(db, userId);
       if (!sandbox) return null;
-      const seen = lastSeen(db, userId) ?? sandbox.createdAt;
-      return {
-        expiresAt: Math.min(sandbox.expiresAt, seen + config.idleMinutes * MINUTE + HOUR),
-        idleMinutes: config.idleMinutes,
-      };
+      // The hard limit; idle sandboxes go sooner (the banner says both).
+      return { expiresAt: sandbox.expiresAt, idleMinutes: config.idleMinutes };
     },
 
     async sweep(db, now = Date.now()) {
