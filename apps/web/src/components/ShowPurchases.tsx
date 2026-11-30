@@ -34,10 +34,20 @@ import {
 } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import i18n from '../i18n/index.ts';
 import { todayLocal } from '../lib/dates.ts';
 import { categoryOptions } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
-import { addToOutbox, clearSynced, listOutbox, type OutboxEntry, type ShowItem, syncOutbox } from '../lib/offline.ts';
+import {
+  addToOutbox,
+  clearSynced,
+  formatBytes,
+  listOutbox,
+  type OutboxEntry,
+  type ShowItem,
+  syncOutbox,
+} from '../lib/offline.ts';
 import type { Category } from '../lib/queries.ts';
 import { scanShow } from '../lib/show-search.ts';
 import { uuidv7 } from '../lib/uuid.ts';
@@ -72,9 +82,6 @@ export function useOutbox(collectionId: string) {
   }, [online, waiting, sync]);
   return { entries: list.data ?? [], waiting, sync, refresh: () => list.refetch() };
 }
-
-const OFFLINE_NOTE =
-  "Names can't be looked up without signal: maker and road are matched to your lists when this syncs. It arrives as a draft to check at home.";
 
 interface PurchaseRow {
   key: number;
@@ -118,8 +125,10 @@ const blankRow = (category: Category = 'rolling_stock'): PurchaseRow => ({
 function previewShare(total: Money | null, rows: PurchaseRow[], key: number): string {
   const sum = rows.reduce((a, r) => a + r.share, 0);
   const row = rows.find((r) => r.key === key);
-  if (!total || !row || sum === 0) return 'share of the total';
-  return `≈ ${formatMoney(Math.round((total.amountMinor * row.share) / sum), total.currency)}`;
+  if (!total || !row || sum === 0) return i18n.t('show:purchase.shareOfTotal');
+  return i18n.t('show:purchase.approx', {
+    amount: formatMoney(Math.round((total.amountMinor * row.share) / sum), total.currency),
+  });
 }
 
 export function QuickAddModal({
@@ -139,6 +148,7 @@ export function QuickAddModal({
   /** Opened from an unknown scan: the first row starts with this barcode. */
   initialBarcode?: string | null;
 }) {
+  const { t } = useTranslation('show');
   const queryClient = useQueryClient();
   const [rows, setRows] = useState<PurchaseRow[]>(() => [blankRow()]);
   const [scanFor, setScanFor] = useState<number | null>(null);
@@ -189,27 +199,29 @@ export function QuickAddModal({
     setTotal(null);
     setPhoto(null);
   };
-  const t = (v: string) => v.trim() || null;
+  const trimmed = (v: string) => v.trim() || null;
 
   const save = async () => {
     setBusy(true);
     try {
       const items = rows.map((r) => ({
         category: r.category,
-        name: t(r.name),
-        maker: t(r.maker),
-        catalogNumber: t(r.catalogNumber),
-        roadName: t(r.roadName),
-        roadNumber: t(r.roadNumber),
+        name: trimmed(r.name),
+        maker: trimmed(r.maker),
+        catalogNumber: trimmed(r.catalogNumber),
+        roadName: trimmed(r.roadName),
+        roadNumber: trimmed(r.roadNumber),
         price: priceMode === 'each' ? r.price : null,
-        barcode: t(r.barcode),
+        barcode: trimmed(r.barcode),
         ...(priceMode === 'total' ? { costWeight: r.share } : {}),
       }));
       const first = items[0];
       const firstLabel =
-        [first?.name, first?.maker, first?.catalogNumber && `#${first.catalogNumber}`].filter(Boolean).join(' · ') ||
-        'Show purchase';
-      const label = items.length > 1 ? `${firstLabel} + ${items.length - 1} more` : firstLabel;
+        [first?.name, first?.maker, first?.catalogNumber && t('purchase.catalog', { number: first.catalogNumber })]
+          .filter(Boolean)
+          .join(' · ') || t('purchase.showPurchase');
+      const label =
+        items.length > 1 ? t('purchase.andMore', { first: firstLabel, count: items.length - 1 }) : firstLabel;
       await addToOutbox({
         clientOpId: uuidv7(),
         collectionId,
@@ -219,7 +231,7 @@ export function QuickAddModal({
         data: {
           items,
           totalPrice: priceMode === 'total' ? total : null,
-          seller: t(seller),
+          seller: trimmed(seller),
           boughtOn: /^\d{4}-\d{2}-\d{2}$/.test(boughtOn) ? boughtOn : null,
         },
         photo,
@@ -228,32 +240,36 @@ export function QuickAddModal({
       await queryClient.invalidateQueries({ queryKey: outboxKey(collectionId) });
       notifications.show({
         color: 'rtgreen',
-        message: `Saved on this phone: ${items.length === 1 ? label : `${items.length} items`}`,
+        message:
+          items.length === 1 ? t('purchase.savedOne', { label }) : t('purchase.savedMany', { count: items.length }),
       });
       reset();
       onClose();
     } catch {
-      notifications.show({ color: 'red', message: "Couldn't save it on this phone." });
+      notifications.show({ color: 'red', message: t('purchase.saveFailed') });
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Modal opened={opened} onClose={onClose} title="Add a purchase" size="lg">
+    <Modal opened={opened} onClose={onClose} title={t('purchase.title')} size="lg">
       <Stack gap="sm">
         <Alert color="gray" variant="light" icon={<IconInfoCircle size={18} />} py={6}>
-          <Text size="xs">{OFFLINE_NOTE} Every field is optional.</Text>
+          <Text size="xs">
+            {t('purchase.offlineNote')}
+            {t('purchase.optional')}
+          </Text>
         </Alert>
         <Group grow align="flex-start">
           <TextInput
-            label="Seller / show"
-            placeholder="Table 12"
+            label={t('purchase.seller')}
+            placeholder={t('purchase.sellerPlaceholder')}
             value={seller}
             onChange={(e) => setSeller(e.currentTarget.value)}
           />
           <TextInput
-            label="Bought on"
+            label={t('purchase.boughtOn')}
             type="date"
             value={boughtOn}
             onChange={(e) => setBoughtOn(e.currentTarget.value)}
@@ -264,18 +280,14 @@ export function QuickAddModal({
           value={priceMode}
           onChange={(v) => setPriceMode(v as 'each' | 'total')}
           data={[
-            { value: 'each', label: 'Price for each item' },
-            { value: 'total', label: 'One price for all' },
+            { value: 'each', label: t('purchase.priceEach') },
+            { value: 'total', label: t('purchase.priceTotal') },
           ]}
         />
         {priceMode === 'total' && (
           <MoneyInput
-            label={`Total paid${rows.length > 1 ? ` for ${rows.length} items` : ''}`}
-            description={
-              rows.length > 1
-                ? 'Split by each item’s share (a locomotive counts as 3); you can change it at home.'
-                : undefined
-            }
+            label={rows.length > 1 ? t('purchase.totalPaidFor', { count: rows.length }) : t('purchase.totalPaid')}
+            description={rows.length > 1 ? t('purchase.splitHint') : undefined}
             currency={currency}
             value={total}
             onChange={setTotal}
@@ -287,7 +299,7 @@ export function QuickAddModal({
           <Paper key={r.key} withBorder p="xs" radius="md">
             <Group justify="space-between" mb={4}>
               <Text size="sm" fw={600}>
-                Item {i + 1}
+                {t('purchase.item', { n: i + 1 })}
               </Text>
               <Group gap={4}>
                 <Button
@@ -296,13 +308,13 @@ export function QuickAddModal({
                   leftSection={<IconCopy size={14} />}
                   onClick={() => sameAgain(r)}
                 >
-                  Same again
+                  {t('purchase.sameAgain')}
                 </Button>
                 {rows.length > 1 && (
                   <ActionIcon
                     variant="subtle"
                     color="red"
-                    aria-label={`Remove item ${i + 1}`}
+                    aria-label={t('purchase.removeItem', { n: i + 1 })}
                     onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
                   >
                     <IconTrash size={16} />
@@ -313,7 +325,7 @@ export function QuickAddModal({
             <Stack gap={6}>
               <Group grow align="flex-start" gap="xs">
                 <Select
-                  aria-label="Type"
+                  aria-label={t('purchase.type')}
                   data={categoryOptions()}
                   value={r.category}
                   allowDeselect={false}
@@ -323,36 +335,36 @@ export function QuickAddModal({
                   }}
                 />
                 <TextInput
-                  aria-label="Name"
-                  placeholder="Name (SD40-2, boxcar…)"
+                  aria-label={t('purchase.name')}
+                  placeholder={t('purchase.namePlaceholder')}
                   value={r.name}
                   onChange={(e) => update(r.key, { name: e.currentTarget.value })}
                 />
               </Group>
               <Group grow align="flex-start" gap="xs">
                 <TextInput
-                  aria-label="Maker"
-                  placeholder="Maker"
+                  aria-label={t('purchase.maker')}
+                  placeholder={t('purchase.maker')}
                   value={r.maker}
                   onChange={(e) => update(r.key, { maker: e.currentTarget.value })}
                 />
                 <TextInput
-                  aria-label="Catalog number"
-                  placeholder="Catalog #"
+                  aria-label={t('purchase.catalogLabel')}
+                  placeholder={t('purchase.catalogPlaceholder')}
                   value={r.catalogNumber}
                   onChange={(e) => update(r.key, { catalogNumber: e.currentTarget.value })}
                 />
               </Group>
               <Group grow align="flex-start" gap="xs">
                 <TextInput
-                  aria-label="Road name or mark"
-                  placeholder="Road or mark (NS)"
+                  aria-label={t('purchase.road')}
+                  placeholder={t('purchase.roadPlaceholder')}
                   value={r.roadName}
                   onChange={(e) => update(r.key, { roadName: e.currentTarget.value })}
                 />
                 <TextInput
-                  aria-label="Road number"
-                  placeholder="Road #"
+                  aria-label={t('purchase.roadNumber')}
+                  placeholder={t('purchase.roadNumberPlaceholder')}
                   inputMode="numeric"
                   autoFocus={focusRoad === r.key}
                   value={r.roadNumber}
@@ -360,27 +372,27 @@ export function QuickAddModal({
                 />
               </Group>
               <TextInput
-                aria-label="Box barcode"
-                placeholder="Box barcode"
+                aria-label={t('purchase.barcode')}
+                placeholder={t('purchase.barcode')}
                 inputMode="numeric"
                 value={r.barcode}
                 onChange={(e) => update(r.key, { barcode: e.currentTarget.value, fromBox: false })}
                 onBlur={(e) => e.currentTarget.value.trim() && setBarcode(r.key, e.currentTarget.value.trim())}
                 rightSection={
-                  <ActionIcon variant="subtle" aria-label="Scan the box barcode" onClick={() => setScanFor(r.key)}>
+                  <ActionIcon variant="subtle" aria-label={t('purchase.scanBarcode')} onClick={() => setScanFor(r.key)}>
                     <IconBarcode size={18} />
                   </ActionIcon>
                 }
               />
               {r.fromBox && (
                 <Text size="xs" c="brass.8">
-                  Filled from the box barcode. Cases get swapped: check the item inside matches.
+                  {t('purchase.fromBox')}
                 </Text>
               )}
               {priceMode === 'each' && (
                 <MoneyInput
-                  aria-label="Price"
-                  placeholder="Price"
+                  aria-label={t('purchase.price')}
+                  placeholder={t('purchase.price')}
                   currency={currency}
                   value={r.price}
                   onChange={(m) => update(r.key, { price: m })}
@@ -390,7 +402,7 @@ export function QuickAddModal({
               {priceMode === 'total' && rows.length > 1 && (
                 <Group gap="xs" wrap="nowrap">
                   <NumberInput
-                    aria-label={`Share for item ${i + 1}`}
+                    aria-label={t('purchase.shareFor', { n: i + 1 })}
                     w={90}
                     min={0}
                     max={1000}
@@ -411,26 +423,28 @@ export function QuickAddModal({
           leftSection={<IconPlus size={16} />}
           onClick={() => setRows((rs) => [...rs, blankRow(rs[rs.length - 1]?.category)])}
         >
-          Add another item
+          {t('purchase.addAnother')}
         </Button>
 
         <Group gap="xs">
           <FileButton onChange={setPhoto} accept="image/*" capture="environment">
             {(props) => (
               <Button {...props} variant="default" leftSection={<IconCamera size={16} />}>
-                {photo ? 'Retake photo' : 'Add photo'}
+                {photo ? t('purchase.retake') : t('purchase.addPhoto')}
               </Button>
             )}
           </FileButton>
           <Text size="xs" c="dimmed">
             {photo
-              ? `Photo ready (${Math.round(photo.size / 1000)} KB); it goes on ${rows.length > 1 ? 'each item' : 'the item'} when this syncs.`
-              : 'One photo of the box, the lot or the receipt.'}
+              ? t(rows.length > 1 ? 'purchase.photoReadyMany' : 'purchase.photoReadyOne', {
+                  size: formatBytes(photo.size),
+                })
+              : t('purchase.photoHint')}
           </Text>
         </Group>
         <BarcodeScanner
           opened={scanFor !== null}
-          title="Scan the box"
+          title={t('purchase.scanTitle')}
           onClose={() => setScanFor(null)}
           onDetected={(code) => {
             if (scanFor !== null) setBarcode(scanFor, code);
@@ -439,10 +453,10 @@ export function QuickAddModal({
         />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
-            Cancel
+            {t('purchase.cancel')}
           </Button>
           <Button loading={busy} onClick={save} size="md">
-            {rows.length > 1 ? `Save ${rows.length} items` : 'Save purchase'}
+            {rows.length > 1 ? t('purchase.saveMany', { count: rows.length }) : t('purchase.saveOne')}
           </Button>
         </Group>
       </Stack>
@@ -461,6 +475,7 @@ export function BoughtItModal({
   currency: string;
   onClose: () => void;
 }) {
+  const { t } = useTranslation('show');
   const queryClient = useQueryClient();
   const [price, setPrice] = useState<Money | null>(null);
   const [seller, setSeller] = useState('');
@@ -485,37 +500,42 @@ export function BoughtItModal({
         label: item.name,
       });
       await queryClient.invalidateQueries({ queryKey: outboxKey(collectionId) });
-      notifications.show({ color: 'rtgreen', message: `Saved on this phone: bought ${item.name}` });
+      notifications.show({ color: 'rtgreen', message: t('boughtIt.saved', { name: item.name }) });
       onClose();
     } finally {
       setBusy(false);
     }
   };
   return (
-    <Modal opened onClose={onClose} title={`Bought: ${item.name}`}>
+    <Modal opened onClose={onClose} title={t('boughtIt.title', { name: item.name })}>
       <Stack gap="sm">
         {item.wishlistMaxPriceMinor != null && (
           <Text size="sm">
-            Your max was <b>{formatMoney(item.wishlistMaxPriceMinor, item.wishlistCurrency ?? currency)}</b>.
+            <Trans
+              t={t}
+              i18nKey="boughtIt.max"
+              values={{ amount: formatMoney(item.wishlistMaxPriceMinor, item.wishlistCurrency ?? currency) }}
+              components={{ b: <b /> }}
+            />
           </Text>
         )}
         <MoneyInput
-          label="Price paid (optional)"
+          label={t('boughtIt.price')}
           currency={currency}
           value={price}
           onChange={setPrice}
           inputMode="decimal"
         />
-        <TextInput label="Seller / show (optional)" value={seller} onChange={(e) => setSeller(e.currentTarget.value)} />
+        <TextInput label={t('boughtIt.seller')} value={seller} onChange={(e) => setSeller(e.currentTarget.value)} />
         <Text size="xs" c="dimmed">
-          It moves off your wishlist as a draft to check at home, once it syncs.
+          {t('boughtIt.note')}
         </Text>
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
-            Cancel
+            {t('boughtIt.cancel')}
           </Button>
           <Button loading={busy} onClick={save} size="md">
-            Bought it
+            {t('boughtIt.button')}
           </Button>
         </Group>
       </Stack>
@@ -533,20 +553,19 @@ export function PurchasesList({
   entries: OutboxEntry[];
   onSync: () => Promise<{ sent: number; failed: number }>;
 }) {
+  const { t } = useTranslation('show');
   const queryClient = useQueryClient();
   const { online } = useNetwork();
   const [busy, setBusy] = useState(false);
   const waiting = entries.filter((e) => e.state !== 'synced').length;
   if (entries.length === 0) {
-    return <Text c="dimmed">Nothing bought yet. Use “Add purchase”, or “Bought it” on a wishlist item.</Text>;
+    return <Text c="dimmed">{t('list.empty')}</Text>;
   }
   return (
     <Stack gap="xs">
       <Group justify="space-between">
         <Text size="sm">
-          {waiting
-            ? `${waiting} waiting to sync${online ? '' : ' (sends when you have signal)'}`
-            : 'All synced: find them under Items > Drafts.'}
+          {waiting ? t('list.waiting', { count: waiting }) + (online ? '' : t('list.noSignal')) : t('list.allSynced')}
         </Text>
         <Group gap="xs">
           {waiting > 0 && online && (
@@ -557,10 +576,10 @@ export function PurchasesList({
               onClick={async () => {
                 setBusy(true);
                 const r = await onSync().finally(() => setBusy(false));
-                if (r.failed) notifications.show({ color: 'red', message: 'Some purchases could not be sent yet.' });
+                if (r.failed) notifications.show({ color: 'red', message: t('list.someFailed') });
               }}
             >
-              Sync now
+              {t('list.syncNow')}
             </Button>
           )}
           {waiting < entries.length && (
@@ -573,7 +592,7 @@ export function PurchasesList({
                 await queryClient.invalidateQueries({ queryKey: outboxKey(collectionId) });
               }}
             >
-              Clear synced
+              {t('list.clearSynced')}
             </Button>
           )}
         </Group>
@@ -583,10 +602,10 @@ export function PurchasesList({
           <Group justify="space-between" wrap="nowrap">
             <div style={{ minWidth: 0 }}>
               <Text fw={600} truncate>
-                {e.kind === 'wishlist_bought' ? `Bought from wishlist: ${e.label}` : e.label}
+                {e.kind === 'wishlist_bought' ? t('list.fromWishlist', { label: e.label }) : e.label}
               </Text>
               <Text size="xs" c="dimmed">
-                {[entryPrice(e), e.data.seller, e.photo ? 'photo' : null].filter(Boolean).join(' · ')}
+                {[entryPrice(e), e.data.seller, e.photo ? t('list.photo') : null].filter(Boolean).join(' · ')}
               </Text>
               {e.error && (
                 <Text size="xs" c="red">
@@ -595,7 +614,11 @@ export function PurchasesList({
               )}
             </div>
             <Badge color={e.state === 'synced' ? 'rtgreen' : 'gray'} variant="light" style={{ flexShrink: 0 }}>
-              {e.state === 'synced' ? 'Synced' : e.state === 'photo' ? 'Photo waiting' : 'Waiting'}
+              {e.state === 'synced'
+                ? t('list.synced')
+                : e.state === 'photo'
+                  ? t('list.photoWaiting')
+                  : t('list.waitingBadge')}
             </Badge>
           </Group>
         </Paper>
@@ -609,7 +632,7 @@ export function outboxAsItems(entries: OutboxEntry[]): ShowItem[] {
   return entries.flatMap((e) => {
     const rows = e.kind === 'quick_add' ? [e.data] : e.kind === 'quick_add_lot' ? e.data.items : [];
     return rows.map((d, n) => {
-      const name = d.name ?? (e.kind === 'quick_add' ? e.label : 'Show purchase');
+      const name = d.name ?? (e.kind === 'quick_add' ? e.label : i18n.t('show:purchase.showPurchase'));
       return {
         id: `${e.clientOpId}:${n}`,
         status: 'owned' as const,
@@ -643,11 +666,15 @@ export function outboxAsItems(entries: OutboxEntry[]): ShowItem[] {
 function entryPrice(e: OutboxEntry): string | null {
   if (e.kind === 'quick_add_lot') {
     if (e.data.totalPrice)
-      return `${formatMoney(e.data.totalPrice.amountMinor, e.data.totalPrice.currency)} for ${e.data.items.length}`;
+      return i18n.t('show:list.lotTotal', {
+        amount: formatMoney(e.data.totalPrice.amountMinor, e.data.totalPrice.currency),
+        count: e.data.items.length,
+      });
     const priced = e.data.items.flatMap((i) => (i.price ? [i.price] : []));
-    if (priced.length === 0) return `${e.data.items.length} item${e.data.items.length === 1 ? '' : 's'}`;
+    const items = i18n.t('show:list.items', { count: e.data.items.length });
+    if (priced.length === 0) return items;
     const sum = priced.reduce((a, p) => a + p.amountMinor, 0);
-    return `${e.data.items.length} item${e.data.items.length === 1 ? '' : 's'} · ${formatMoney(sum, priced[0]?.currency ?? 'USD')}`;
+    return i18n.t('show:list.itemsSum', { items, amount: formatMoney(sum, priced[0]?.currency ?? 'USD') });
   }
   return e.data.price ? formatMoney(e.data.price.amountMinor, e.data.price.currency) : null;
 }

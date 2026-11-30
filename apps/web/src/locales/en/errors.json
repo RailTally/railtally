@@ -1,0 +1,9 @@
+{
+  "unauthenticated": "Your session ended. Sign in again.",
+  "forbidden": "You don't have permission to do that.",
+  "not_found": "That doesn't exist (or was deleted).",
+  "starting": "RailTally is still starting. Try again in a moment.",
+  "invalid_credentials": "Wrong username or password.",
+  "too_many_attempts": "Too many attempts. Wait 15 minutes and try again.",
+  "unknown": "Something went wrong. Try again."
+}

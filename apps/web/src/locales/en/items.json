@@ -255,7 +255,8 @@
       "where": "Where it was found",
       "accept": "Accept {{label}}",
       "dismiss": "Dismiss"
-    }
+    },
+    "serial": "Serial number"
   },
   "form": {
     "saveFailed": "Could not save. Check your connection.",

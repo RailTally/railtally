@@ -5,6 +5,7 @@ import app from '../locales/en/app.json';
 import auth from '../locales/en/auth.json';
 import common from '../locales/en/common.json';
 import dashboard from '../locales/en/dashboard.json';
+import errors from '../locales/en/errors.json';
 // `import` is a reserved word, so this namespace's variable has another name.
 import importNs from '../locales/en/import.json';
 import insurance from '../locales/en/insurance.json';
@@ -24,6 +25,7 @@ export const defaultNS = 'common';
 export const resources = {
   en: {
     common,
+    errors,
     show,
     import: importNs,
     jmri,

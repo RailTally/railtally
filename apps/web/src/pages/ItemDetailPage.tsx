@@ -392,7 +392,7 @@ export function ItemDetailPage() {
               }
             />
           )}
-          <Fact label="Serial number" value={i.serialNumber} />
+          <Fact label={t('detail.serial')} value={i.serialNumber} />
           <Fact label={t('detail.tags')} value={i.tagIds.map((id) => tag(id)).join(', ') || null} />
           {i.forSale && (
             <Fact
