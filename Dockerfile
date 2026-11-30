@@ -19,6 +19,8 @@ COPY packages/shared/package.json packages/shared/
 COPY packages/core/package.json packages/core/
 COPY packages/importers/package.json packages/importers/
 COPY apps/web/package.json apps/web/
+# Every workspace's package.json, or npm ci rejects the lockfile (the catalog service ships separately).
+COPY apps/catalog/package.json apps/catalog/
 # Every workspace with a package.json must be listed here (and in the web stage), or `npm ci`
 # fails on the lockfile.
 
@@ -37,6 +39,8 @@ COPY packages/shared/package.json packages/shared/
 COPY packages/core/package.json packages/core/
 COPY packages/importers/package.json packages/importers/
 COPY apps/web/package.json apps/web/
+# Every workspace's package.json, or npm ci rejects the lockfile (the catalog service ships separately).
+COPY apps/catalog/package.json apps/catalog/
 RUN npm ci --ignore-scripts
 COPY packages/shared packages/shared
 # The browser uses only these browser-safe core files: normalize.ts (show mode's search) and

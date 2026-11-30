@@ -35,3 +35,6 @@ Thumbs.db
 # Maintainer-only notes (roadmap/tracker with personal details). Never commit.
 /private/
 CLAUDE.md
+
+# Community catalog service data (local runs)
+catalog-data/

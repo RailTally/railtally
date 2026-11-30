@@ -1,0 +1,20 @@
+{
+  "name": "@railtally/catalog",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.ts serve"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.11",
+    "@railtally/core": "*",
+    "@railtally/importers": "*",
+    "@railtally/shared": "*",
+    "better-sqlite3": "13.2.0",
+    "hono": "4.13.20",
+    "uuidv7": "1.2.1",
+    "zod": "4.6.7"
+  }
+}

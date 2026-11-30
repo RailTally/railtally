@@ -1,0 +1,488 @@
+// Manufacturer uploads (docs/community-catalog.md §6.1): a spreadsheet of one maker's products
+// is checked row by row, shown as a dry run (new / changed / unchanged / problems), and applied
+// as one batch only when asked. Applied rows are published straight away as the manufacturer's
+// own data; products missing from a later upload are kept (people still own them).
+//
+// Columns (header names, any case, spaces or underscores; see TEMPLATE_COLUMNS):
+//   category, catalog_number, name (required), scale, road_name, road_number, reporting_mark,
+//   paint_scheme, car_type, prototype_model, product_line, track_system, pieces_per_pack,
+//   is_kit, discontinued, release_label, release_date, msrp, msrp_currency, upc, ean, jan, mfr_sku
+// Reference columns take a seed key (`road:bnsf`) or the name people write ("BNSF").
+
+import {
+  isValidGtin,
+  normalizeBarcode,
+  normalizeCatalogNumber,
+  normalizeCode,
+  normalizeRoadNumber,
+} from '@railtally/core/normalize';
+import { type CellValue, excelDate, readSpreadsheet } from '@railtally/importers';
+import { CATEGORIES } from '@railtally/shared';
+import { audit, type CatalogDb, IDENTIFIER_KINDS, type Licence, newId } from './db.ts';
+import type { Release } from './products.ts';
+import type { References, RefKind } from './references.ts';
+
+export const TEMPLATE_COLUMNS = [
+  'category',
+  'catalog_number',
+  'name',
+  'scale',
+  'road_name',
+  'road_number',
+  'reporting_mark',
+  'paint_scheme',
+  'car_type',
+  'prototype_model',
+  'product_line',
+  'track_system',
+  'pieces_per_pack',
+  'is_kit',
+  'discontinued',
+  'release_label',
+  'release_date',
+  'msrp',
+  'msrp_currency',
+  'upc',
+  'ean',
+  'jan',
+  'mfr_sku',
+] as const;
+
+export interface UploadOptions {
+  manufacturerKey: string;
+  licence: Licence;
+  /** Required for CC BY: "Product data from Kato, CC BY 4.0". */
+  credit?: string | null;
+  /** Who agreed to the licence, when and how (kept privately). */
+  permission: string;
+  uploadedBy: string;
+  fileName: string;
+  /** Currency for msrp when a row has none. */
+  currency?: string;
+}
+
+/** A row ready to write: product columns plus identifiers. */
+interface ParsedRow {
+  line: number;
+  fields: {
+    category: string;
+    catalog_number: string;
+    catalog_number_norm: string;
+    scale_key: string | null;
+    name: string;
+    road_name_key: string | null;
+    road_number: string | null;
+    road_number_norm: string;
+    reporting_mark: string | null;
+    paint_scheme: string | null;
+    car_type_key: string | null;
+    prototype_model_key: string | null;
+    product_line_key: string | null;
+    track_system_key: string | null;
+    pieces_per_pack: number;
+    is_kit: number;
+    discontinued: number;
+  };
+  release: Release | null;
+  identifiers: { kind: string; value: string; value_norm: string }[];
+}
+
+export interface PlanEntry {
+  line: number;
+  catalogNumber: string;
+  roadNumber: string | null;
+  name: string;
+  productId?: string;
+  /** Changed fields: name → [old, new]. */
+  changes?: Record<string, [unknown, unknown]>;
+}
+
+export interface UploadPlan {
+  options: UploadOptions;
+  new: PlanEntry[];
+  changed: PlanEntry[];
+  unchanged: PlanEntry[];
+  problems: { line: number; message: string }[];
+  /** Internal: rows to write. */
+  rows: ParsedRow[];
+}
+
+const header = (v: CellValue) =>
+  String(v ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+const text = (v: CellValue | undefined): string | null => {
+  if (v === null || v === undefined) return null;
+  const s = String(v).trim();
+  return s === '' ? null : s;
+};
+const yes = (v: CellValue | undefined) => /^(1|true|yes|y|x)$/i.test(String(v ?? '').trim());
+
+function releaseDate(v: CellValue | undefined): { on: string; precision: Release['precision'] } | null | 'bad' {
+  if (v === null || v === undefined || String(v).trim() === '') return null;
+  if (typeof v === 'number' && v > 3000) {
+    const on = excelDate(v);
+    return on ? { on, precision: 'day' } : 'bad';
+  }
+  const s = String(v).trim();
+  if (/^\d{4}$/.test(s)) return { on: `${s}-01-01`, precision: 'year' };
+  if (/^\d{4}-\d{2}$/.test(s)) return { on: `${s}-01`, precision: 'month' };
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return { on: s, precision: 'day' };
+  return 'bad';
+}
+
+const digitsOf = (currency: string) => {
+  try {
+    return new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  } catch {
+    return null;
+  }
+};
+
+/** Reads and checks the file; writes nothing. */
+export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, options: UploadOptions): UploadPlan {
+  const plan: UploadPlan = { options, new: [], changed: [], unchanged: [], problems: [], rows: [] };
+  if (!refs.get('manufacturer', options.manufacturerKey)) {
+    plan.problems.push({
+      line: 0,
+      message: `Unknown manufacturer key "${options.manufacturerKey}" (see seed-data/manufacturers.csv).`,
+    });
+    return plan;
+  }
+  if (options.licence === 'CC-BY-4.0' && !options.credit?.trim()) {
+    plan.problems.push({ line: 0, message: 'CC BY data needs a credit line (--credit).' });
+    return plan;
+  }
+  const sheet = readSpreadsheet(bytes, options.fileName)[0];
+  if (!sheet || sheet.rows.length < 2) {
+    plan.problems.push({ line: 0, message: 'The file has no rows below the header.' });
+    return plan;
+  }
+  const columns = (sheet.rows[0] ?? []).map(header);
+  for (const required of ['category', 'catalog_number', 'name']) {
+    if (!columns.includes(required)) plan.problems.push({ line: 1, message: `Missing column "${required}".` });
+  }
+  if (plan.problems.length) return plan;
+  const unknownColumns = columns.filter((c) => c && !(TEMPLATE_COLUMNS as readonly string[]).includes(c));
+  if (unknownColumns.length) plan.problems.push({ line: 1, message: `Ignored columns: ${unknownColumns.join(', ')}.` });
+
+  const maker = options.manufacturerKey;
+  const seen = new Map<string, number>();
+  sheet.rows.slice(1).forEach((cells, i) => {
+    const line = i + 2;
+    if (cells.every((c) => text(c) === null)) return;
+    const get = (col: string) => cells[columns.indexOf(col)] ?? null;
+    // The template's example row, left in by mistake.
+    if (/^example/i.test(text(get('catalog_number')) ?? '')) return;
+    const problems: string[] = [];
+    const ref = (kind: RefKind, col: string) => {
+      const value = text(get(col));
+      if (!value) return null;
+      const found = refs.resolve(kind, value, maker);
+      if (!found)
+        problems.push(
+          `${col.replace('_', ' ')} "${value}" isn't in the built-in lists (or matches several entries; use its key)`,
+        );
+      return found?.key ?? null;
+    };
+
+    const category = (text(get('category')) ?? '').toLowerCase().replace(/[\s-]+/g, '_');
+    if (!(CATEGORIES as readonly string[]).includes(category))
+      problems.push(`category "${text(get('category')) ?? ''}" isn't one of ${CATEGORIES.join(', ')}`);
+    const catalogNumber = text(get('catalog_number'));
+    const catalogNorm = normalizeCatalogNumber(catalogNumber);
+    if (!catalogNumber || !catalogNorm) problems.push('no catalog number');
+    const name = text(get('name'));
+    if (!name) problems.push('no name');
+    const roadNumber = text(get('road_number'));
+    const piecesRaw = text(get('pieces_per_pack'));
+    const pieces = piecesRaw === null ? 1 : Number(piecesRaw);
+    if (!Number.isInteger(pieces) || pieces < 1) problems.push(`pieces per pack "${piecesRaw}" isn't a whole number`);
+
+    const date = releaseDate(get('release_date') ?? undefined);
+    if (date === 'bad') problems.push(`release date "${text(get('release_date'))}" isn't YYYY, YYYY-MM or YYYY-MM-DD`);
+    const currency = (text(get('msrp_currency')) ?? options.currency ?? 'USD').toUpperCase();
+    const msrpText = text(get('msrp'));
+    let msrpMinor: number | null = null;
+    if (msrpText !== null) {
+      const digits = digitsOf(currency);
+      const amount = Number(msrpText.replace(/[^0-9.]/g, ''));
+      if (digits === null) problems.push(`unknown currency "${currency}"`);
+      else if (!Number.isFinite(amount) || amount < 0) problems.push(`msrp "${msrpText}" isn't an amount`);
+      else msrpMinor = Math.round(amount * 10 ** digits);
+    }
+    const releaseLabel = text(get('release_label'));
+    const release: Release | null =
+      releaseLabel || (date && date !== 'bad') || msrpMinor !== null
+        ? {
+            label: releaseLabel,
+            on: date && date !== 'bad' ? date.on : null,
+            precision: date && date !== 'bad' ? date.precision : null,
+            msrpMinor,
+            msrpCurrency: msrpMinor === null ? null : currency,
+          }
+        : null;
+
+    const identifiers: ParsedRow['identifiers'] = [];
+    for (const kind of IDENTIFIER_KINDS) {
+      for (const value of (text(get(kind)) ?? '')
+        .split(/[|,;]/)
+        .map((v) => v.trim())
+        .filter(Boolean)) {
+        const norm = kind === 'mfr_sku' ? normalizeCode(value) : normalizeBarcode(value);
+        if (!norm) continue;
+        if (kind !== 'mfr_sku' && !isValidGtin(value.replace(/\D/g, ''))) {
+          problems.push(`${kind.toUpperCase()} "${value}" has a wrong check digit`);
+          continue;
+        }
+        identifiers.push({ kind, value, value_norm: norm });
+      }
+    }
+
+    const fields: ParsedRow['fields'] = {
+      category,
+      catalog_number: catalogNumber ?? '',
+      catalog_number_norm: catalogNorm ?? '',
+      scale_key: ref('scale', 'scale'),
+      name: name ?? '',
+      road_name_key: ref('road_name', 'road_name'),
+      road_number: roadNumber,
+      road_number_norm: normalizeRoadNumber(roadNumber) ?? '',
+      reporting_mark: text(get('reporting_mark'))?.toUpperCase() ?? null,
+      paint_scheme: text(get('paint_scheme')),
+      car_type_key: ref('car_type', 'car_type'),
+      prototype_model_key: ref('prototype_model', 'prototype_model'),
+      product_line_key: ref('product_line', 'product_line'),
+      track_system_key: ref('track_system', 'track_system'),
+      pieces_per_pack: Number.isInteger(pieces) && pieces >= 1 ? pieces : 1,
+      is_kit: yes(get('is_kit') ?? undefined) ? 1 : 0,
+      discontinued: yes(get('discontinued') ?? undefined) ? 1 : 0,
+    };
+
+    const naturalKey = `${fields.catalog_number_norm}|${fields.road_number_norm}`;
+    const earlier = seen.get(naturalKey);
+    if (earlier) problems.push(`same catalog and road number as line ${earlier}`);
+    else seen.set(naturalKey, line);
+
+    if (problems.length) {
+      plan.problems.push({ line, message: problems.join('; ') });
+      return;
+    }
+    plan.rows.push({ line, fields, release, identifiers });
+
+    const entry: PlanEntry = { line, catalogNumber: fields.catalog_number, roadNumber, name: fields.name };
+    const existing = findExisting(db, maker, fields.catalog_number_norm, fields.road_number_norm);
+    if (!existing) {
+      plan.new.push(entry);
+      return;
+    }
+    const changes = diff(db, existing, fields, release, identifiers, options);
+    entry.productId = existing.id;
+    if (Object.keys(changes).length) plan.changed.push({ ...entry, changes });
+    else plan.unchanged.push(entry);
+  });
+  return plan;
+}
+
+interface ExistingRow extends Record<string, unknown> {
+  id: string;
+  revision: number;
+  releases: string;
+  licence: string;
+  credit: string | null;
+  source: string;
+}
+
+function findExisting(db: CatalogDb, maker: string, catalogNorm: string, roadNorm: string): ExistingRow | null {
+  return (
+    (db
+      .prepare(
+        "SELECT * FROM products WHERE manufacturer_key = ? AND catalog_number_norm = ? AND road_number_norm = ? AND status <> 'withdrawn'",
+      )
+      .get(maker, catalogNorm, roadNorm) as ExistingRow | undefined) ?? null
+  );
+}
+
+const sameRelease = (a: Release, b: Release) =>
+  a.label === b.label && a.on === b.on && a.msrpMinor === b.msrpMinor && a.msrpCurrency === b.msrpCurrency;
+
+/** The releases after this upload: a new release is added, an identical one isn't repeated. */
+function mergedReleases(existing: Release[], release: Release | null): Release[] {
+  if (!release || existing.some((r) => sameRelease(r, release))) return existing;
+  // The same release with corrected details (same label, or same date when unlabelled) replaces it.
+  const i = existing.findIndex((r) => (release.label ? r.label === release.label : r.on === release.on && !r.label));
+  if (i >= 0) return existing.map((r, j) => (j === i ? release : r));
+  return [...existing, release];
+}
+
+function diff(
+  db: CatalogDb,
+  existing: ExistingRow,
+  fields: ParsedRow['fields'],
+  release: Release | null,
+  identifiers: ParsedRow['identifiers'],
+  options: UploadOptions,
+): Record<string, [unknown, unknown]> {
+  const changes: Record<string, [unknown, unknown]> = {};
+  for (const [key, value] of Object.entries(fields)) {
+    if (existing[key] !== value) changes[key] = [existing[key], value];
+  }
+  const releases = JSON.parse(existing.releases) as Release[];
+  const after = mergedReleases(releases, release);
+  if (JSON.stringify(after) !== JSON.stringify(releases)) changes.releases = [releases, after];
+  if (existing.licence !== options.licence) changes.licence = [existing.licence, options.licence];
+  const credit = options.licence === 'CC-BY-4.0' ? (options.credit ?? null) : null;
+  if (existing.credit !== credit) changes.credit = [existing.credit, credit];
+  if (existing.source !== 'manufacturer') changes.source = [existing.source, 'manufacturer'];
+  const before = (
+    db.prepare('SELECT kind, value_norm FROM product_identifiers WHERE product_id = ?').all(existing.id) as {
+      kind: string;
+      value_norm: string;
+    }[]
+  )
+    .map((r) => `${r.kind}:${r.value_norm}`)
+    .sort();
+  const now = identifiers.map((r) => `${r.kind}:${r.value_norm}`).sort();
+  if (JSON.stringify(before) !== JSON.stringify(now)) changes.identifiers = [before, now];
+  return changes;
+}
+
+function searchText(fields: ParsedRow['fields'], refs: References): string {
+  const road = fields.road_name_key ? refs.get('road_name', fields.road_name_key) : null;
+  return [
+    fields.name,
+    fields.catalog_number,
+    fields.road_number,
+    fields.reporting_mark,
+    fields.paint_scheme,
+    road?.name,
+    road?.mark,
+  ]
+    .map((v) => normalizeCode(v) ?? '')
+    .filter(Boolean)
+    .join(' ');
+}
+
+export interface ApplyResult {
+  uploadId: string;
+  created: number;
+  updated: number;
+  unchanged: number;
+  skipped: number;
+}
+
+/** Writes a plan made by planUpload. Rows with problems are skipped (they're in the plan). */
+export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): ApplyResult {
+  const { options } = plan;
+  const fatal = plan.problems.some((p) => p.line <= 1 && !p.message.startsWith('Ignored columns'));
+  if (fatal) throw new Error(`The upload can't be applied: ${plan.problems.map((p) => p.message).join(' ')}`);
+  const now = Date.now();
+  const credit = options.licence === 'CC-BY-4.0' ? (options.credit ?? null) : null;
+  return db.transaction((): ApplyResult => {
+    const uploadId = newId();
+    db.prepare(
+      'INSERT INTO uploads (id, manufacturer_key, uploaded_by, file_name, licence, credit, permission, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    ).run(
+      uploadId,
+      options.manufacturerKey,
+      options.uploadedBy,
+      options.fileName,
+      options.licence,
+      credit,
+      options.permission,
+      now,
+    );
+    let created = 0;
+    let updated = 0;
+    let unchanged = 0;
+    const setIdentifiers = (productId: string, identifiers: ParsedRow['identifiers']) => {
+      db.prepare('DELETE FROM product_identifiers WHERE product_id = ?').run(productId);
+      const insert = db.prepare(
+        'INSERT INTO product_identifiers (id, product_id, kind, value, value_norm) VALUES (?, ?, ?, ?, ?)',
+      );
+      for (const r of identifiers) insert.run(newId(), productId, r.kind, r.value, r.value_norm);
+    };
+    for (const row of plan.rows) {
+      const f = row.fields;
+      const existing = findExisting(db, options.manufacturerKey, f.catalog_number_norm, f.road_number_norm);
+      if (!existing) {
+        const id = newId();
+        const cols = {
+          id,
+          ...f,
+          manufacturer_key: options.manufacturerKey,
+          releases: JSON.stringify(row.release ? [row.release] : []),
+          source: 'manufacturer',
+          licence: options.licence,
+          credit,
+          upload_id: uploadId,
+          search_norm: searchText(f, refs),
+          created_at: now,
+          updated_at: now,
+        };
+        const keys = Object.keys(cols);
+        db.prepare(`INSERT INTO products (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`).run(
+          ...Object.values(cols),
+        );
+        setIdentifiers(id, row.identifiers);
+        created++;
+        continue;
+      }
+      const changes = diff(db, existing, f, row.release, row.identifiers, options);
+      if (!Object.keys(changes).length) {
+        unchanged++;
+        continue;
+      }
+      const releases = mergedReleases(JSON.parse(existing.releases) as Release[], row.release);
+      const cols = {
+        ...f,
+        releases: JSON.stringify(releases),
+        source: 'manufacturer',
+        licence: options.licence,
+        credit,
+        upload_id: uploadId,
+        search_norm: searchText(f, refs),
+        revision: existing.revision + 1,
+        updated_at: now,
+      };
+      db.prepare(
+        `UPDATE products SET ${Object.keys(cols)
+          .map((k) => `${k} = ?`)
+          .join(', ')} WHERE id = ?`,
+      ).run(...Object.values(cols), existing.id);
+      setIdentifiers(existing.id, row.identifiers);
+      updated++;
+    }
+    const counts = { created, updated, unchanged, problems: plan.problems.filter((p) => p.line > 1).length };
+    db.prepare('UPDATE uploads SET counts = ?, applied_at = ? WHERE id = ?').run(JSON.stringify(counts), now, uploadId);
+    audit(db, {
+      actor: options.uploadedBy,
+      action: 'upload',
+      targetType: 'uploads',
+      targetId: uploadId,
+      detail: { manufacturer: options.manufacturerKey, file: options.fileName, ...counts },
+    });
+    return { uploadId, created, updated, unchanged, skipped: counts.problems };
+  })();
+}
+
+/** The upload template as CSV (header row and one example row). */
+export function templateCsv(): string {
+  const example: Record<string, string> = {
+    category: 'rolling_stock',
+    // The template's example row: rows whose catalog number starts with EXAMPLE are skipped.
+    catalog_number: 'EXAMPLE-50005840',
+    name: 'Cylindrical covered hopper',
+    scale: 'N',
+    road_name: 'CN',
+    road_number: '378211',
+    car_type: 'Cylindrical covered hopper',
+    release_label: 'Release 1',
+    release_date: '2024-03',
+    msrp: '27.95',
+    msrp_currency: 'USD',
+    upc: '',
+  };
+  return `${TEMPLATE_COLUMNS.join(',')}\n${TEMPLATE_COLUMNS.map((c) => example[c] ?? '').join(',')}\n`;
+}

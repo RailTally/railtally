@@ -1,0 +1,159 @@
+// The catalog service's entry point (apps/catalog/README.md):
+//
+//   node apps/catalog/src/main.ts serve                       the web service + nightly export/backup
+//   node apps/catalog/src/main.ts upload <file> --maker <key> --licence CC0-1.0 --permission "<who, when, how>" [--apply]
+//   node apps/catalog/src/main.ts export | backup | template
+//
+// Phase 1 has no accounts: uploads are made by whoever can run commands on the server.
+
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { serve } from '@hono/node-server';
+import { createCatalogApp } from './app.ts';
+import { backupCatalog } from './backup.ts';
+import { type CatalogConfig, loadCatalogConfig } from './config.ts';
+import { type CatalogDb, LICENCES, type Licence, openCatalog } from './db.ts';
+import { EXPORT_VERSION, writeExport } from './export.ts';
+import { loadReferences } from './references.ts';
+import { applyUpload, planUpload, templateCsv } from './upload.ts';
+
+function args(argv: string[]) {
+  const flags: Record<string, string | true> = {};
+  const rest: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i] as string;
+    if (a.startsWith('--')) {
+      const next = argv[i + 1];
+      if (next !== undefined && !next.startsWith('--')) {
+        flags[a.slice(2)] = next;
+        i++;
+      } else flags[a.slice(2)] = true;
+    } else rest.push(a);
+  }
+  return { flags, rest };
+}
+
+function open(config: CatalogConfig): CatalogDb {
+  mkdirSync(config.dataDir, { recursive: true });
+  return openCatalog(config.dbPath);
+}
+
+async function runServe(config: CatalogConfig) {
+  const db = open(config);
+  const app = createCatalogApp({
+    db: () => db,
+    exportsDir: config.exportsDir,
+    publicUrl: config.publicUrl,
+    ratePerMinute: config.ratePerMinute,
+    clientAddress: (req, socket) => {
+      if (config.trustProxy) {
+        const forwarded = req.headers.get('x-forwarded-for')?.split(',').pop()?.trim();
+        if (forwarded) return forwarded;
+      }
+      return socket ?? 'unknown';
+    },
+  });
+  if (!existsSync(join(config.exportsDir, EXPORT_VERSION, 'manifest.json'))) writeExport(db, config.exportsDir);
+
+  // Nightly export and backup, once a day after the configured hour (UTC).
+  let lastRun = '';
+  const nightly = async () => {
+    const now = new Date();
+    const day = now.toISOString().slice(0, 10);
+    if (now.getUTCHours() < config.nightlyHourUtc || lastRun === day) return;
+    lastRun = day;
+    try {
+      const manifest = writeExport(db, config.exportsDir, now);
+      const backup = await backupCatalog(db, config.backupsDir, now);
+      console.log(`Nightly: exported ${manifest.products} products, backed up to ${basename(backup)}`);
+    } catch (err) {
+      console.error('Nightly export/backup failed', err);
+    }
+  };
+  setInterval(() => void nightly(), 10 * 60 * 1000).unref();
+
+  serve({ fetch: app.fetch, hostname: config.host, port: config.port }, (info) => {
+    console.log(`RailTally catalog listening on http://${config.host}:${info.port} (data: ${config.dataDir})`);
+  });
+}
+
+function runUpload(config: CatalogConfig, argv: string[]) {
+  const { flags, rest } = args(argv);
+  const file = rest[0];
+  const usage =
+    'Usage: upload <file.xlsx|file.csv> --maker <key or name> --licence CC0-1.0|CC-BY-4.0 --permission "<who agreed, when, how>" [--credit "<credit line>"] [--currency USD] [--by <your name>] [--apply]';
+  if (!file || typeof flags.maker !== 'string' || typeof flags.permission !== 'string') throw new Error(usage);
+  const licence = (typeof flags.licence === 'string' ? flags.licence : 'CC0-1.0') as Licence;
+  if (!(LICENCES as readonly string[]).includes(licence))
+    throw new Error(`Licence must be one of ${LICENCES.join(', ')}.`);
+  const refs = loadReferences(config.seedDir);
+  const maker = refs.resolve('manufacturer', flags.maker);
+  if (!maker) throw new Error(`No manufacturer "${flags.maker}" in seed-data/manufacturers.csv.`);
+  const db = open(config);
+  try {
+    const plan = planUpload(db, refs, new Uint8Array(readFileSync(file)), {
+      manufacturerKey: maker.key,
+      licence,
+      credit: typeof flags.credit === 'string' ? flags.credit : null,
+      permission: flags.permission,
+      uploadedBy: typeof flags.by === 'string' ? flags.by : 'maintainer',
+      fileName: basename(file),
+      currency: typeof flags.currency === 'string' ? flags.currency : undefined,
+    });
+    console.log(
+      `${maker.name} (${maker.key}), ${licence}: ${plan.new.length} new, ${plan.changed.length} changed, ${plan.unchanged.length} unchanged, ${plan.problems.length} problem(s).`,
+    );
+    for (const p of plan.problems.slice(0, 30)) console.log(`  line ${p.line}: ${p.message}`);
+    if (plan.problems.length > 30) console.log(`  … and ${plan.problems.length - 30} more`);
+    for (const c of plan.changed.slice(0, 10)) {
+      console.log(
+        `  changed, line ${c.line} (${c.catalogNumber}${c.roadNumber ? ` ${c.roadNumber}` : ''}): ${Object.keys(c.changes ?? {}).join(', ')}`,
+      );
+    }
+    if (!flags.apply) {
+      console.log('Dry run: nothing written. Add --apply to publish the rows without problems.');
+      return;
+    }
+    const result = applyUpload(db, refs, plan);
+    console.log(
+      `Applied: ${result.created} added, ${result.updated} updated, ${result.unchanged} unchanged, ${result.skipped} skipped (upload ${result.uploadId}).`,
+    );
+  } finally {
+    db.close();
+  }
+}
+
+async function main() {
+  const [command, ...rest] = process.argv.slice(2);
+  const config = loadCatalogConfig();
+  switch (command) {
+    case 'serve':
+      return runServe(config);
+    case 'upload':
+      return runUpload(config, rest);
+    case 'export': {
+      const db = open(config);
+      const m = writeExport(db, config.exportsDir);
+      db.close();
+      return console.log(`Exported ${m.products} products to ${join(config.exportsDir, EXPORT_VERSION)}`);
+    }
+    case 'backup': {
+      const db = open(config);
+      const path = await backupCatalog(db, config.backupsDir);
+      db.close();
+      return console.log(`Backed up to ${path}`);
+    }
+    case 'template':
+      return process.stdout.write(templateCsv());
+    default:
+      console.log(
+        'Commands: serve | upload <file> --maker … --licence … --permission … [--apply] | export | backup | template',
+      );
+      process.exitCode = command ? 1 : 0;
+  }
+}
+
+main().catch((err) => {
+  console.error(err instanceof Error ? err.message : err);
+  process.exit(1);
+});

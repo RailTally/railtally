@@ -1,0 +1,255 @@
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createCatalogApp } from '../src/app.ts';
+import { backupCatalog } from '../src/backup.ts';
+import { BUNDLED_SEED_DIR } from '../src/config.ts';
+import { openCatalog } from '../src/db.ts';
+import { writeExport } from '../src/export.ts';
+import { getProduct, searchProducts } from '../src/products.ts';
+import { loadReferences } from '../src/references.ts';
+import { applyUpload, planUpload, templateCsv, type UploadOptions } from '../src/upload.ts';
+
+const refs = loadReferences(BUNDLED_SEED_DIR);
+const dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+const temp = () => {
+  const d = mkdtempSync(join(tmpdir(), 'rt-catalog-'));
+  dirs.push(d);
+  return d;
+};
+
+// biome-ignore lint/suspicious/noExplicitAny: tests read arbitrary JSON answers
+const json = async (res: Response | Promise<Response>): Promise<any> => (await res).json();
+const csv = (rows: string[][]) => new TextEncoder().encode(rows.map((r) => r.join(',')).join('\n'));
+const HEAD = [
+  'category',
+  'catalog_number',
+  'name',
+  'scale',
+  'road_name',
+  'road_number',
+  'car_type',
+  'release_label',
+  'release_date',
+  'msrp',
+  'upc',
+  'pieces_per_pack',
+];
+// 036000291452 is a valid UPC-A check digit; 036000291453 is not.
+const ROWS = [
+  [
+    'rolling_stock',
+    '50005840',
+    'Cylindrical covered hopper',
+    'N',
+    'CN',
+    '378211',
+    'Cylindrical covered hopper',
+    'Release 1',
+    '2024-03',
+    '27.95',
+    '036000291452',
+    '',
+  ],
+  [
+    'rolling_stock',
+    '50005841',
+    'Cylindrical covered hopper',
+    'N',
+    'CN',
+    '378219',
+    'Cylindrical covered hopper',
+    'Release 1',
+    '2024-03',
+    '27.95',
+    '',
+    '',
+  ],
+  ['track', '20-000', 'Unitrack straight 248 mm', 'N', '', '', '', '', '', '11.50', '', '4'],
+  ['rolling_stock', '50005899', 'Mystery car', 'N', 'Not A Railroad', '1', '', '', '', '', '', ''],
+  ['rolling_stock', '50005840', 'Same again', 'N', 'CN', '378211', '', '', '', '', '', ''],
+  ['rolling_stock', '50005900', 'Bad barcode car', 'N', 'CN', '1', '', '', '', '', '036000291453', ''],
+];
+
+const options = (extra: Partial<UploadOptions> = {}): UploadOptions => ({
+  manufacturerKey: 'mfr:atlas',
+  licence: 'CC0-1.0',
+  permission: 'Test: emailed permission, 2026-11-30',
+  uploadedBy: 'tester',
+  fileName: 'atlas.csv',
+  ...extra,
+});
+
+describe('manufacturer upload', () => {
+  it('dry run sorts rows into new and problems, then applies only the good ones', () => {
+    const db = openCatalog(':memory:');
+    const plan = planUpload(db, refs, csv([HEAD, ...ROWS]), options());
+    expect(plan.new.map((r) => r.catalogNumber)).toEqual(['50005840', '50005841', '20-000']);
+    expect(plan.problems.map((p) => p.line)).toEqual([5, 6, 7]);
+    expect(plan.problems[0]?.message).toMatch(/road name "Not A Railroad"/);
+    expect(plan.problems[1]?.message).toMatch(/same catalog and road number as line 2/);
+    expect(plan.problems[2]?.message).toMatch(/check digit/);
+    expect(db.prepare('SELECT count(*) AS n FROM products').get()).toEqual({ n: 0 }); // dry run wrote nothing
+
+    const result = applyUpload(db, refs, plan);
+    expect(result).toMatchObject({ created: 3, updated: 0, unchanged: 0, skipped: 3 });
+
+    const [hopper] = searchProducts(db, { catalog: '5840' });
+    expect(hopper).toMatchObject({
+      manufacturerKey: 'mfr:atlas',
+      scaleKey: 'scale:n',
+      roadNameKey: 'road:cn',
+      roadNumber: '378211',
+      source: 'manufacturer',
+      licence: 'CC0-1.0',
+      revision: 1,
+      identifiers: [{ kind: 'upc', value: '036000291452' }],
+    });
+    expect(hopper?.releases).toEqual([
+      { label: 'Release 1', on: '2024-03-01', precision: 'month', msrpMinor: 2795, msrpCurrency: 'USD' },
+    ]);
+    expect(searchProducts(db, { barcode: '036000291452' }).map((p) => p.id)).toEqual([hopper?.id]);
+    expect(searchProducts(db, { q: 'cn hopper 378219' }).map((p) => p.roadNumber)).toEqual(['378219']);
+    expect(searchProducts(db, { catalog: '20 000' })[0]).toMatchObject({ category: 'track', piecesPerPack: 4 });
+  });
+
+  it('a re-upload changes only what changed, adds a release and bumps the revision', () => {
+    const db = openCatalog(':memory:');
+    applyUpload(db, refs, planUpload(db, refs, csv([HEAD, ...ROWS.slice(0, 3)]), options()));
+    const again = planUpload(db, refs, csv([HEAD, ...ROWS.slice(0, 3)]), options());
+    expect([again.new.length, again.changed.length, again.unchanged.length]).toEqual([0, 0, 3]);
+
+    const rerun = [...(ROWS[0] as string[])];
+    rerun[7] = 'Release 2';
+    rerun[8] = '2026-10';
+    rerun[9] = '29.95';
+    const plan = planUpload(db, refs, csv([HEAD, rerun]), options());
+    expect(plan.changed).toHaveLength(1);
+    expect(Object.keys(plan.changed[0]?.changes ?? {})).toEqual(['releases']);
+    applyUpload(db, refs, plan);
+    const [hopper] = searchProducts(db, { catalog: '50005840' });
+    expect(hopper?.revision).toBe(2);
+    expect(hopper?.releases.map((r) => r.label)).toEqual(['Release 1', 'Release 2']);
+    expect(getProduct(db, hopper?.id ?? '')?.releases).toHaveLength(2);
+  });
+
+  it('CC BY needs a credit line, which the export keeps in its own folder and CREDITS.md', () => {
+    const db = openCatalog(':memory:');
+    const missing = planUpload(db, refs, csv([HEAD, ...ROWS.slice(0, 1)]), options({ licence: 'CC-BY-4.0' }));
+    expect(missing.problems[0]?.message).toMatch(/credit line/);
+    expect(() => applyUpload(db, refs, missing)).toThrow();
+
+    const credit = 'Product data from Atlas, CC BY 4.0';
+    applyUpload(
+      db,
+      refs,
+      planUpload(db, refs, csv([HEAD, ...ROWS.slice(0, 1)]), options({ licence: 'CC-BY-4.0', credit })),
+    );
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        csv([HEAD, ...ROWS.slice(2, 3)]),
+        options({ manufacturerKey: 'mfr:kato', fileName: 'kato.csv' }),
+      ),
+    );
+
+    const root = temp();
+    const manifest = writeExport(db, root);
+    expect(manifest.products).toBe(2);
+    expect(manifest.files.map((f) => f.path)).toEqual([
+      'cc-by/all.jsonl.gz',
+      'cc-by/n.jsonl.gz',
+      'cc0/all.jsonl.gz',
+      'cc0/n.jsonl.gz',
+    ]);
+    const lines = gunzipSync(readFileSync(join(root, 'v1', 'cc-by', 'all.jsonl.gz')))
+      .toString('utf8')
+      .trim()
+      .split('\n');
+    expect(JSON.parse(lines[0] as string)).toMatchObject({ licence: 'CC-BY-4.0', credit });
+    expect(readFileSync(join(root, 'v1', 'CREDITS.md'), 'utf8')).toContain(`- ${credit} (1 products)`);
+  });
+
+  it('refuses an unknown manufacturer and a file without the required columns', () => {
+    const db = openCatalog(':memory:');
+    expect(
+      planUpload(db, refs, csv([HEAD, ...ROWS]), options({ manufacturerKey: 'mfr:nobody' })).problems[0]?.message,
+    ).toMatch(/Unknown manufacturer/);
+    expect(planUpload(db, refs, csv([['name'], ['x']]), options()).problems.map((p) => p.message)).toEqual([
+      'Missing column "category".',
+      'Missing column "catalog_number".',
+    ]);
+  });
+});
+
+describe('upload template', () => {
+  it('its example row is skipped if left in', () => {
+    const db = openCatalog(':memory:');
+    const plan = planUpload(db, refs, new TextEncoder().encode(templateCsv()), options());
+    expect([plan.new.length, plan.problems.length]).toEqual([0, 0]);
+  });
+});
+
+describe('catalog web service', () => {
+  const app = (ratePerMinute = 60) => {
+    const db = openCatalog(':memory:');
+    applyUpload(db, refs, planUpload(db, refs, csv([HEAD, ...ROWS.slice(0, 3)]), options()));
+    const exportsDir = temp();
+    writeExport(db, exportsDir);
+    return {
+      db,
+      app: createCatalogApp({
+        db: () => db,
+        exportsDir,
+        publicUrl: 'https://catalog.example',
+        ratePerMinute,
+        clientAddress: (req) => req.headers.get('x-test-peer') ?? 'x',
+      }),
+    };
+  };
+
+  it('searches, returns one product, lists changes, and serves the export', async () => {
+    const { app: a } = app();
+    const found = await json(a.request('/api/v1/products?catalog=5840'));
+    expect(found.products).toHaveLength(1);
+    const one = await a.request(`/api/v1/products/${found.products[0].id}`);
+    expect((await json(one)).roadNumber).toBe('378211');
+    expect(one.headers.get('access-control-allow-origin')).toBe('*');
+    expect((await a.request('/api/v1/products/nope')).status).toBe(404);
+    expect((await a.request('/api/v1/products')).status).toBe(400);
+    expect((await json(a.request('/api/v1/changes?since=0'))).changes).toHaveLength(3);
+    const manifest = await a.request('/exports/v1/manifest.json');
+    expect((await json(manifest)).products).toBe(3);
+    expect((await a.request('/exports/v1/..%2F..%2Fcatalog.sqlite')).status).toBe(404);
+    expect((await json(a.request('/healthz'))).products).toBe(3);
+    expect(await (await a.request('/')).text()).toContain('3 products from 1 manufacturers');
+  });
+
+  it('limits searches per visitor address', async () => {
+    const { app: a } = app(2);
+    const go = (peer: string) => a.request('/api/v1/products?q=hopper', { headers: { 'x-test-peer': peer } });
+    expect((await go('a')).status).toBe(200);
+    expect((await go('a')).status).toBe(200);
+    expect((await go('a')).status).toBe(429);
+    expect((await go('b')).status).toBe(200);
+  });
+
+  it('backs up the database and keeps a copy that opens', async () => {
+    const { db } = app();
+    const dir = temp();
+    const path = await backupCatalog(db, dir);
+    expect(existsSync(path)).toBe(true);
+    expect(readdirSync(dir)).toHaveLength(1);
+    const copy = openCatalog(path);
+    expect(copy.prepare('SELECT count(*) AS n FROM products').get()).toEqual({ n: 3 });
+    copy.close();
+  });
+});

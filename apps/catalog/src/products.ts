@@ -1,0 +1,218 @@
+// Catalog products: the shape the API and the export publish, and the lookups RailTally uses
+// (docs/community-catalog.md §7.1). Catalog numbers and barcodes are matched with the same
+// normalization as RailTally (`@railtally/core/normalize`), so "176-8521" finds "1768521".
+
+import { normalizeBarcode, normalizeCatalogNumber, normalizeCode } from '@railtally/core/normalize';
+import type { CatalogDb, Licence } from './db.ts';
+
+export interface Release {
+  label: string | null;
+  on: string | null;
+  precision: 'day' | 'month' | 'year' | null;
+  msrpMinor: number | null;
+  msrpCurrency: string | null;
+}
+
+/** A product as published (API answers and export lines). */
+export interface CatalogProduct {
+  id: string;
+  revision: number;
+  status: 'published' | 'needs_reference' | 'withdrawn';
+  replacedBy: string | null;
+  category: string;
+  manufacturerKey: string;
+  productLineKey: string | null;
+  catalogNumber: string;
+  scaleKey: string | null;
+  name: string;
+  roadNameKey: string | null;
+  roadNumber: string | null;
+  reportingMark: string | null;
+  paintScheme: string | null;
+  carTypeKey: string | null;
+  prototypeModelKey: string | null;
+  trackSystemKey: string | null;
+  piecesPerPack: number;
+  isKit: boolean;
+  discontinued: boolean;
+  attributes: Record<string, unknown>;
+  releases: Release[];
+  identifiers: { kind: string; value: string }[];
+  source: 'manufacturer' | 'community';
+  licence: Licence;
+  credit: string | null;
+  updatedAt: number;
+}
+
+interface ProductRow {
+  id: string;
+  revision: number;
+  status: CatalogProduct['status'];
+  replaced_by: string | null;
+  category: string;
+  manufacturer_key: string;
+  product_line_key: string | null;
+  catalog_number: string;
+  scale_key: string | null;
+  name: string;
+  road_name_key: string | null;
+  road_number: string | null;
+  reporting_mark: string | null;
+  paint_scheme: string | null;
+  car_type_key: string | null;
+  prototype_model_key: string | null;
+  track_system_key: string | null;
+  pieces_per_pack: number;
+  is_kit: number;
+  discontinued: number;
+  attributes: string;
+  releases: string;
+  source: CatalogProduct['source'];
+  licence: Licence;
+  credit: string | null;
+  updated_at: number;
+}
+
+function identifiersOf(db: CatalogDb, ids: string[]): Map<string, { kind: string; value: string }[]> {
+  const out = new Map<string, { kind: string; value: string }[]>();
+  if (!ids.length) return out;
+  const rows = db
+    .prepare(
+      `SELECT product_id, kind, value FROM product_identifiers WHERE product_id IN (${ids.map(() => '?').join(',')}) ORDER BY kind, value`,
+    )
+    .all(...ids) as { product_id: string; kind: string; value: string }[];
+  for (const r of rows) out.set(r.product_id, [...(out.get(r.product_id) ?? []), { kind: r.kind, value: r.value }]);
+  return out;
+}
+
+export function toProducts(db: CatalogDb, rows: ProductRow[]): CatalogProduct[] {
+  const idents = identifiersOf(
+    db,
+    rows.map((r) => r.id),
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    revision: r.revision,
+    status: r.status,
+    replacedBy: r.replaced_by,
+    category: r.category,
+    manufacturerKey: r.manufacturer_key,
+    productLineKey: r.product_line_key,
+    catalogNumber: r.catalog_number,
+    scaleKey: r.scale_key,
+    name: r.name,
+    roadNameKey: r.road_name_key,
+    roadNumber: r.road_number,
+    reportingMark: r.reporting_mark,
+    paintScheme: r.paint_scheme,
+    carTypeKey: r.car_type_key,
+    prototypeModelKey: r.prototype_model_key,
+    trackSystemKey: r.track_system_key,
+    piecesPerPack: r.pieces_per_pack,
+    isKit: r.is_kit === 1,
+    discontinued: r.discontinued === 1,
+    attributes: JSON.parse(r.attributes) as Record<string, unknown>,
+    releases: JSON.parse(r.releases) as Release[],
+    identifiers: idents.get(r.id) ?? [],
+    source: r.source,
+    licence: r.licence,
+    credit: r.credit,
+    updatedAt: r.updated_at,
+  }));
+}
+
+/** One product; a withdrawn duplicate leads to the product that replaced it. */
+export function getProduct(db: CatalogDb, id: string): CatalogProduct | null {
+  let current = id;
+  for (let hops = 0; hops < 5; hops++) {
+    const row = db.prepare('SELECT * FROM products WHERE id = ?').get(current) as ProductRow | undefined;
+    if (!row) return null;
+    if (row.status !== 'withdrawn' || !row.replaced_by) return toProducts(db, [row])[0] ?? null;
+    current = row.replaced_by;
+  }
+  return null;
+}
+
+export interface SearchInput {
+  catalog?: string;
+  maker?: string;
+  barcode?: string;
+  q?: string;
+  scale?: string;
+  limit?: number;
+}
+
+const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+/** Published products matching every given filter, best matches first. */
+export function searchProducts(db: CatalogDb, input: SearchInput): CatalogProduct[] {
+  const where = ["p.status = 'published'"];
+  const params: unknown[] = [];
+  let order = 'p.name';
+  const orderParams: unknown[] = [];
+  const catalog = normalizeCatalogNumber(input.catalog);
+  if (catalog) {
+    where.push("p.catalog_number_norm LIKE ? ESCAPE '\\'");
+    params.push(`%${escapeLike(catalog)}%`);
+    // Exact match first, then the shortest numbers containing it.
+    order =
+      'CASE WHEN p.catalog_number_norm = ? THEN 0 ELSE 1 END, length(p.catalog_number_norm), p.catalog_number_norm';
+    orderParams.push(catalog);
+  }
+  const barcode = normalizeBarcode(input.barcode);
+  if (barcode) {
+    where.push('p.id IN (SELECT product_id FROM product_identifiers WHERE value_norm = ?)');
+    params.push(barcode);
+  }
+  if (input.maker) {
+    where.push('p.manufacturer_key = ?');
+    params.push(input.maker);
+  }
+  if (input.scale) {
+    where.push('p.scale_key = ?');
+    params.push(input.scale);
+  }
+  const q = input.q?.trim();
+  if (q) {
+    // Every word must appear somewhere in the product's search text.
+    for (const word of q.split(/\s+/).slice(0, 6)) {
+      const norm = normalizeCode(word);
+      if (!norm) continue;
+      where.push("p.search_norm LIKE ? ESCAPE '\\'");
+      params.push(`%${escapeLike(norm)}%`);
+    }
+  }
+  const limit = Math.max(1, Math.min(input.limit ?? 25, 100));
+  const rows = db
+    .prepare(`SELECT p.* FROM products p WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ${limit}`)
+    .all(...params, ...orderParams) as ProductRow[];
+  return toProducts(db, rows);
+}
+
+/** Ids and revisions changed since an instant, for RailTally's update checks. */
+export function changesSince(
+  db: CatalogDb,
+  since: number,
+  limit = 5000,
+): { id: string; revision: number; status: string; replacedBy: string | null }[] {
+  return (
+    db
+      .prepare(
+        'SELECT id, revision, status, replaced_by FROM products WHERE updated_at > ? ORDER BY updated_at LIMIT ?',
+      )
+      .all(since, limit) as { id: string; revision: number; status: string; replaced_by: string | null }[]
+  ).map((r) => ({ id: r.id, revision: r.revision, status: r.status, replacedBy: r.replaced_by }));
+}
+
+/** Every published product, for the nightly export. */
+export function* allPublished(db: CatalogDb, batch = 500): Generator<CatalogProduct> {
+  let after = '';
+  for (;;) {
+    const rows = db
+      .prepare("SELECT * FROM products WHERE status = 'published' AND id > ? ORDER BY id LIMIT ?")
+      .all(after, batch) as ProductRow[];
+    if (!rows.length) return;
+    yield* toProducts(db, rows);
+    after = (rows[rows.length - 1] as ProductRow).id;
+  }
+}
