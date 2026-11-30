@@ -11,6 +11,7 @@ import type { Db } from '@railtally/db';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
 import type { AuthEnv } from '../auth/routes.ts';
+import { say } from '../say.ts';
 import { LookupError, type WikidataClient } from '../wikidata.ts';
 
 const BASE = '/api/collections/:collectionId';
@@ -25,7 +26,7 @@ export function lookupRoutes(getDb: () => Db | null, getClient: () => WikidataCl
       : c.json(
           {
             error: 'lookup_off',
-            message: 'Online lookups are turned off. The administrator can turn them on in Settings.',
+            ...say('server.lookup.onlineLookupsTurnedOff'),
           },
           409,
         );
@@ -65,7 +66,7 @@ export function lookupRoutes(getDb: () => Db | null, getClient: () => WikidataCl
     try {
       // Fetch it again rather than trusting details sent by the browser.
       const cand = await getClient().getRoad(input.qid);
-      if (!cand) return c.json({ error: 'not_found', message: 'Wikidata has no such railroad.' }, 404);
+      if (!cand) return c.json({ error: 'not_found', ...say('server.lookup.wikidataHasSuchRailroad') }, 404);
       const ctx = { collectionId: c.get('collection').id, actor: actorFor(c.var) };
       return c.json(applyRoadLookup(c.get('db'), ctx, c.req.param('id'), input.version, cand));
     } catch (err) {

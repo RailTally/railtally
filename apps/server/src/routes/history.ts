@@ -11,6 +11,7 @@ import type { Db } from '@railtally/db';
 import { type Context, Hono } from 'hono';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
 import type { FileStore } from '../files/store.ts';
+import { say } from '../say.ts';
 
 const BASE = '/api/collections/:collectionId';
 
@@ -30,9 +31,9 @@ export function historyRoutes(getDb: () => Db | null, getStore: () => FileStore 
   // browser. API tokens (and so Claude) never can.
   const ownerInBrowser = (c: Context<CollectionEnv>) =>
     c.get('apiToken')
-      ? c.json({ error: 'forbidden', message: 'Empty the trash in the RailTally app.' }, 403)
+      ? c.json({ error: 'forbidden', ...say('server.history.emptyTrashRailtallyApp') }, 403)
       : c.get('collection').role !== 'owner'
-        ? c.json({ error: 'forbidden', message: 'Only the collection owner can delete things forever.' }, 403)
+        ? c.json({ error: 'forbidden', ...say('server.history.collectionOwnerDeleteThings') }, 403)
         : null;
   const removeFiles = async (result: PurgeResult) => {
     const store = getStore();

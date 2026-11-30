@@ -423,5 +423,112 @@
     "suggested": "New expected date suggested",
     "suggestionAccepted": "Suggested date accepted",
     "suggestionDismissed": "Suggested date dismissed"
+  },
+  "server": {
+    "routes": {
+      "pickYourOwnPassword": "Pick your own password first.",
+      "youDonTSign": "You don't sign in with a password here.",
+      "isnTYourCurrent": "That isn't your current password.",
+      "pickPasswordDifferentFrom": "Pick a password different from the current one.",
+      "signProviderSetUp": "That sign-in provider is not set up.",
+      "passwordSignTurnedOff": "Password sign-in is turned off here.",
+      "pickUsernameLettersNumbers": "Pick a username (letters, numbers, . _ -).",
+      "administratorDo": "Only an administrator can do this.",
+      "passwordSignTurnedOff2": "Password sign-in is turned off. Use an invite link instead.",
+      "youAddThemCollection": "You can only add them to a collection you own.",
+      "usernameTaken": "That username is taken.",
+      "changeYourOwnPassword": "Change your own password under Settings, Account.",
+      "collectionOwnerManagePeople": "Only the collection owner can manage people.",
+      "inviteLinkValid": "That invite link is not valid.",
+      "signCreateAccountFirst": "Sign in or create an account first.",
+      "usernameTakenSignInstead": "That username is taken. Sign in instead, or pick another.",
+      "weakPassword": "Use a password of at least {{count}} characters.",
+      "providerDown": "{{provider}} can't be reached right now."
+    },
+    "archives": {
+      "railtallyTWriteFolder": "RailTally can't write to that folder.",
+      "archiveTooLarge": "That archive is too large.",
+      "sendArchiveFileRequest": "Send the archive file as the request body.",
+      "typePhrase": "Type {{phrase}} and choose whether to keep backups."
+    },
+    "attachments": {
+      "chooseFileUpload": "Choose a file to upload.",
+      "unknownTarget": "Unknown target.",
+      "giveTargetTargetid": "Give target and targetId.",
+      "fileMissingFromStorage": "The file is missing from storage.",
+      "tooLarge": "Files can be up to {{size}} MB."
+    },
+    "exports": {
+      "fileStorageAvailable": "File storage is not available."
+    },
+    "history": {
+      "emptyTrashRailtallyApp": "Empty the trash in the RailTally app.",
+      "collectionOwnerDeleteThings": "Only the collection owner can delete things forever."
+    },
+    "imports": {
+      "fileTooLarge": "That file is too large.",
+      "chooseFile": "Choose a file."
+    },
+    "items": {
+      "handleSuggestionsRailtallyApp": "Handle suggestions in the RailTally app."
+    },
+    "jmri": {
+      "fileTooLarge": "That file is too large.",
+      "chooseFile": "Choose a file.",
+      "uploadRosterFirst": "Upload a roster first.",
+      "uploadYourRosterZip": "Upload your roster zip first."
+    },
+    "lookup": {
+      "onlineLookupsTurnedOff": "Online lookups are turned off. The administrator can turn them on in Settings.",
+      "wikidataHasSuchRailroad": "Wikidata has no such railroad."
+    },
+    "orders": {
+      "approveDraftsRailtallyApp": "Approve drafts in the RailTally app."
+    },
+    "transfer": {
+      "moveItemsRailtallyApp": "Move items in the RailTally app.",
+      "suchCollection": "No such collection.",
+      "youTAddItems": "You can't add items to that collection.",
+      "fileTooBigImport": "That file is too big to import.",
+      "chooseRailtallyItemsFile": "Choose a RailTally items file (.zip).",
+      "fileIsnTZip": "That file isn't a zip.",
+      "isnTRailtallyItems": "That isn't a RailTally items file."
+    },
+    "accounts": {
+      "noSuchAccount": "No such account.",
+      "turnedOff": "That account is turned off.",
+      "lastAdmin": "RailTally always needs at least one administrator.",
+      "noPassword": "That account doesn't sign in with a password.",
+      "usernameTaken": "That username is taken. Pick another.",
+      "signInInUse": "That sign-in already belongs to another RailTally account.",
+      "hasPassword": "You already have a password here.",
+      "noSuchMethod": "No such sign-in method on your account.",
+      "lastMethod": "Add another way to sign in first, so you can still get into your account.",
+      "methodPassword": "Password",
+      "methodUsername": "Username {{username}}",
+      "methodProxy": "Your network's sign-in",
+      "methodGone": "Single sign-on (no longer set up)"
+    },
+    "people": {
+      "notMember": "That person isn't in this collection.",
+      "lastOwner": "A collection needs at least one owner. Make someone else an owner first.",
+      "noSuchAccount": "No such account.",
+      "alreadyMember": "They're already in this collection.",
+      "inviteExpired": "That invite link has expired. Ask for a new one.",
+      "inviteUsed": "That invite link has already been used.",
+      "inviteRevoked": "That invite link was cancelled.",
+      "inviteInvalid": "That invite link is not valid."
+    },
+    "jmriReadme": {
+      "title": "RailTally export for JMRI DecoderPro",
+      "counts": "Changed locos: {{changed}}. New locos: {{added}}.",
+      "step1": "1. Close JMRI (DecoderPro / PanelPro).",
+      "step2": "2. Back up your JMRI roster folder (copy it somewhere safe).",
+      "step3": "3. Copy everything inside \"{{folder}}\" from this zip into your JMRI roster folder, replacing the files there.",
+      "step3b": "   Only the files listed here are included; your other loco files and all CVs are untouched.",
+      "step4": "4. Start JMRI. New locos have no CVs yet: read them from the decoder in DecoderPro.",
+      "notUpdated": "Not updated (their loco file wasn't in the zip, only roster.xml was): {{files}}.",
+      "uploadWhole": "Upload a zip of the whole roster folder to update those too."
+    }
   }
 }

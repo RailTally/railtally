@@ -30,6 +30,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
 import { membershipsFor } from '../auth/api-tokens.ts';
 import type { FileStore } from '../files/store.ts';
+import { say } from '../say.ts';
 
 const BASE = '/api/collections/:collectionId/items';
 const SHA = /^[0-9a-f]{64}$/;
@@ -55,7 +56,7 @@ export function transferRoutes(getDb: () => Db | null, getStore: () => FileStore
     actor: actorFor(c.var),
   });
   const browserOnly = (c: Context<CollectionEnv>) =>
-    c.get('apiToken') ? c.json({ error: 'forbidden', message: 'Move items in the RailTally app.' }, 403) : null;
+    c.get('apiToken') ? c.json({ error: 'forbidden', ...say('server.transfer.moveItemsRailtallyApp') }, 403) : null;
   const body = async (c: Context<CollectionEnv>) =>
     ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
 
@@ -75,9 +76,9 @@ export function transferRoutes(getDb: () => Db | null, getStore: () => FileStore
     const user = c.get('user');
     const targetId = typeof b.targetCollectionId === 'string' ? b.targetCollectionId : '';
     const target = user ? membershipsFor(db, user.id).find((m) => m.collectionId === targetId) : undefined;
-    if (!target) return c.json({ error: 'not_found', message: 'No such collection.' }, 404);
+    if (!target) return c.json({ error: 'not_found', ...say('server.transfer.suchCollection') }, 404);
     if (target.role === 'viewer') {
-      return c.json({ error: 'forbidden', message: "You can't add items to that collection." }, 403);
+      return c.json({ error: 'forbidden', ...say('server.transfer.youTAddItems') }, 403);
     }
     const mode = b.mode === 'give_away' ? 'give_away' : 'move';
     return c.json(transferItems(db, ctx(c), ctx(c, targetId), ids(b.itemIds), { mode, include: includeOf(b.include) }));
@@ -131,7 +132,7 @@ export function transferRoutes(getDb: () => Db | null, getStore: () => FileStore
     // An items file carries photos, so it may be bigger than a single upload.
     bodyLimit({
       maxSize: maxUploadBytes * 10,
-      onError: (c) => c.json({ error: 'too_large', message: 'That file is too big to import.' }, 413),
+      onError: (c) => c.json({ error: 'too_large', ...say('server.transfer.fileTooBigImport') }, 413),
     }),
     async (c) => {
       const refused = browserOnly(c);
@@ -141,16 +142,16 @@ export function transferRoutes(getDb: () => Db | null, getStore: () => FileStore
       const form = await c.req.parseBody().catch(() => null);
       const file = form?.file;
       if (!(file instanceof File)) {
-        return c.json({ error: 'validation_failed', message: 'Choose a RailTally items file (.zip).' }, 400);
+        return c.json({ error: 'validation_failed', ...say('server.transfer.chooseRailtallyItemsFile') }, 400);
       }
       let entries: Record<string, Uint8Array>;
       try {
         entries = unzipSync(new Uint8Array(await file.arrayBuffer()));
       } catch {
-        return c.json({ error: 'validation_failed', message: "That file isn't a zip." }, 400);
+        return c.json({ error: 'validation_failed', ...say('server.transfer.fileIsnTZip') }, 400);
       }
       const json = entries['package.json'];
-      if (!json) return c.json({ error: 'validation_failed', message: "That isn't a RailTally items file." }, 400);
+      if (!json) return c.json({ error: 'validation_failed', ...say('server.transfer.isnTRailtallyItems') }, 400);
       const pkg = parseTransferPackage(JSON.parse(strFromU8(json)));
       // Store the photos first; only files whose bytes match their name are used.
       const stored = new Set<string>();

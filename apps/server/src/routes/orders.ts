@@ -30,6 +30,7 @@ import type { Db } from '@railtally/db';
 import { ORDER_DIRECTIONS, ORDER_STATUSES } from '@railtally/shared';
 import { type Context, Hono } from 'hono';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
+import { say } from '../say.ts';
 
 const BASE = '/api/collections/:collectionId/orders';
 
@@ -70,7 +71,7 @@ export function orderRoutes(getDb: () => Db | null) {
   // Approving or discarding a draft order (made by Claude) is for a person in the app, never
   // a token: Claude makes drafts, people approve them (decided 2026-11-27).
   const person = (c: Context<CollectionEnv>) =>
-    c.get('apiToken') ? c.json({ error: 'forbidden', message: 'Approve drafts in the RailTally app.' }, 403) : null;
+    c.get('apiToken') ? c.json({ error: 'forbidden', ...say('server.orders.approveDraftsRailtallyApp') }, 403) : null;
   routes.post(
     `${BASE}/:id/approve`,
     write,

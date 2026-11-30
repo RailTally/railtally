@@ -75,6 +75,7 @@ import type { Db } from '@railtally/db';
 import { CATEGORIES, ITEM_STATUSES, type ItemStatus } from '@railtally/shared';
 import { type Context, Hono } from 'hono';
 import { actorFor, type CollectionEnv, draftOnly, requireCollection } from '../access.ts';
+import { say } from '../say.ts';
 
 const BASE = '/api/collections/:collectionId/items';
 const MODS = '/api/collections/:collectionId/modifications';
@@ -150,7 +151,9 @@ export function itemRoutes(getDb: () => Db | null) {
   );
   // Claude's suggested preorder dates: accepting or dismissing is for a person in the app.
   const person = (c: Context<CollectionEnv>) =>
-    c.get('apiToken') ? c.json({ error: 'forbidden', message: 'Handle suggestions in the RailTally app.' }, 403) : null;
+    c.get('apiToken')
+      ? c.json({ error: 'forbidden', ...say('server.items.handleSuggestionsRailtallyApp') }, 403)
+      : null;
   routes.get(`${BASE}/:id/eta`, read, (c) => {
     const id = c.req.param('id');
     const row = listItemSummaries(c.get('db'), c.get('collection').id, { status: ['preordered'], limit: 1000 }).find(

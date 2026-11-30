@@ -32,6 +32,7 @@ import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
 import type { FileStore } from '../files/store.ts';
+import { say } from '../say.ts';
 
 const BASE = '/api/collections/:collectionId';
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -66,14 +67,15 @@ export function importRoutes(getDb: () => Db | null, getStore: () => FileStore |
     write,
     bodyLimit({
       maxSize: maxUploadBytes,
-      onError: (c) => c.json({ error: 'too_large', message: 'That file is too large.' }, 413),
+      onError: (c) => c.json({ error: 'too_large', ...say('server.imports.fileTooLarge') }, 413),
     }),
     async (c) => {
       const store = getStore();
       if (!store) return c.json({ error: 'starting' }, 503);
       const form = await c.req.parseBody().catch(() => null);
       const file = form?.file;
-      if (!(file instanceof File)) return c.json({ error: 'validation_failed', message: 'Choose a file.' }, 400);
+      if (!(file instanceof File))
+        return c.json({ error: 'validation_failed', ...say('server.imports.chooseFile') }, 400);
       const bytes = new Uint8Array(await file.arrayBuffer());
       let sheets: Sheet[];
       try {

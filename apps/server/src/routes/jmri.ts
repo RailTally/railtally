@@ -24,6 +24,7 @@ import {
   planJmriRosterImport,
   prepareJmriRosterExport,
   registerAttachment,
+  messageText as T,
 } from '@railtally/core';
 import type { Db } from '@railtally/db';
 import {
@@ -41,6 +42,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
 import type { FileStore } from '../files/store.ts';
+import { say } from '../say.ts';
 
 const BASE = '/api/collections/:collectionId/jmri/roster';
 
@@ -83,14 +85,14 @@ export function jmriRoutes(getDb: () => Db | null, getStore: () => FileStore | n
     write,
     bodyLimit({
       maxSize: maxUploadBytes,
-      onError: (c) => c.json({ error: 'too_large', message: 'That file is too large.' }, 413),
+      onError: (c) => c.json({ error: 'too_large', ...say('server.jmri.fileTooLarge') }, 413),
     }),
     async (c) => {
       const store = getStore();
       if (!store) return c.json({ error: 'starting' }, 503);
       const form = await c.req.parseBody().catch(() => null);
       const file = form?.file;
-      if (!(file instanceof File)) return c.json({ error: 'validation_failed', message: 'Choose a file.' }, 400);
+      if (!(file instanceof File)) return c.json({ error: 'validation_failed', ...say('server.jmri.chooseFile') }, 400);
       const bytes = new Uint8Array(await file.arrayBuffer());
       let roster: ReturnType<typeof readJmriRoster>;
       try {
@@ -125,7 +127,7 @@ export function jmriRoutes(getDb: () => Db | null, getStore: () => FileStore | n
 
   routes.post(`${BASE}/plan`, write, async (c) => {
     const b = await body(c);
-    if (!b) return c.json({ error: 'validation_failed', message: 'Upload a roster first.' }, 400);
+    if (!b) return c.json({ error: 'validation_failed', ...say('server.jmri.uploadRosterFirst') }, 400);
     try {
       const { roster } = await load(c, b.fileId);
       return c.json(
@@ -143,7 +145,7 @@ export function jmriRoutes(getDb: () => Db | null, getStore: () => FileStore | n
 
   routes.post(BASE, write, async (c) => {
     const b = await body(c);
-    if (!b) return c.json({ error: 'validation_failed', message: 'Upload a roster first.' }, 400);
+    if (!b) return c.json({ error: 'validation_failed', ...say('server.jmri.uploadRosterFirst') }, 400);
     try {
       const { roster, attachment } = await load(c, b.fileId);
       const result = applyJmriRosterImport(c.get('db'), ctx(c), roster.entries, {
@@ -185,14 +187,14 @@ export function jmriRoutes(getDb: () => Db | null, getStore: () => FileStore | n
     write,
     bodyLimit({
       maxSize: maxUploadBytes,
-      onError: (c) => c.json({ error: 'too_large', message: 'That file is too large.' }, 413),
+      onError: (c) => c.json({ error: 'too_large', ...say('server.jmri.fileTooLarge') }, 413),
     }),
     async (c) => {
       const store = getStore();
       if (!store) return c.json({ error: 'starting' }, 503);
       const form = await c.req.parseBody().catch(() => null);
       const file = form?.file;
-      if (!(file instanceof File)) return c.json({ error: 'validation_failed', message: 'Choose a file.' }, 400);
+      if (!(file instanceof File)) return c.json({ error: 'validation_failed', ...say('server.jmri.chooseFile') }, 400);
       const bytes = new Uint8Array(await file.arrayBuffer());
       let count: number;
       try {
@@ -218,7 +220,7 @@ export function jmriRoutes(getDb: () => Db | null, getStore: () => FileStore | n
 
   routes.post(`${BASE}/export/plan`, write, async (c) => {
     const parsed = ExportBody.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ error: 'validation_failed', message: 'Upload your roster zip first.' }, 400);
+    if (!parsed.success) return c.json({ error: 'validation_failed', ...say('server.jmri.uploadYourRosterZip') }, 400);
     try {
       const { entries } = await loadFolder(c, parsed.data.fileId);
       return c.json(
@@ -232,7 +234,7 @@ export function jmriRoutes(getDb: () => Db | null, getStore: () => FileStore | n
 
   routes.post(`${BASE}/export`, write, async (c) => {
     const parsed = ExportBody.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ error: 'validation_failed', message: 'Upload your roster zip first.' }, 400);
+    if (!parsed.success) return c.json({ error: 'validation_failed', ...say('server.jmri.uploadYourRosterZip') }, 400);
     try {
       const { folder, entries } = await loadFolder(c, parsed.data.fileId);
       const { plan, newLocos } = prepareJmriRosterExport(c.get('db'), ctx(c), entries, {
@@ -262,21 +264,17 @@ export function jmriRoutes(getDb: () => Db | null, getStore: () => FileStore | n
       for (const n of newLocos) files[`${dir}${n.fileName}`] = strToU8(jmriLocomotiveFile(n));
       files['READ-ME-FIRST.txt'] = strToU8(
         [
-          'RailTally export for JMRI DecoderPro',
+          T('server.jmriReadme.title'),
           '',
-          `Changed locos: ${plan.updates.length}. New locos: ${newLocos.length}.`,
+          T('server.jmriReadme.counts', { changed: plan.updates.length, added: newLocos.length }),
           '',
-          '1. Close JMRI (DecoderPro / PanelPro).',
-          '2. Back up your JMRI roster folder (copy it somewhere safe).',
-          `3. Copy everything inside "${dir || './'}" from this zip into your JMRI roster folder, replacing the files there.`,
-          '   Only the files listed here are included; your other loco files and all CVs are untouched.',
-          '4. Start JMRI. New locos have no CVs yet: read them from the decoder in DecoderPro.',
+          T('server.jmriReadme.step1'),
+          T('server.jmriReadme.step2'),
+          T('server.jmriReadme.step3', { folder: dir || './' }),
+          T('server.jmriReadme.step3b'),
+          T('server.jmriReadme.step4'),
           ...(missing.length
-            ? [
-                '',
-                `Not updated (their loco file wasn't in the zip, only roster.xml was): ${missing.join(', ')}.`,
-                'Upload a zip of the whole roster folder to update those too.',
-              ]
+            ? ['', T('server.jmriReadme.notUpdated', { files: missing.join(', ') }), T('server.jmriReadme.uploadWhole')]
             : []),
           '',
         ].join('\r\n'),

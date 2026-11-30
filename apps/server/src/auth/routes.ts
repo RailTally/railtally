@@ -10,7 +10,14 @@
 // providers, the proxy header). People link more in Settings → Account by signing in with
 // the new one while signed in (decided 2026-11-29); never matched up by email address.
 
-import { createCollection, getPreferences, updatePreferences, updateSettings, writeAudit } from '@railtally/core';
+import {
+  createCollection,
+  getPreferences,
+  messageText,
+  updatePreferences,
+  updateSettings,
+  writeAudit,
+} from '@railtally/core';
 import type { Db } from '@railtally/db';
 import { INVITE_ROLES, REGION_KEYS, type RegionKey, type TokenScope, UNIT_SYSTEMS } from '@railtally/shared';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
@@ -18,6 +25,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { AUTH_MODES, type AuthConfig } from '../config.ts';
 import type { Logger } from '../logger.ts';
+import { say } from '../say.ts';
 import {
   AccountExistsError,
   AccountRuleError,
@@ -260,7 +268,7 @@ export function createAuth(deps: AuthDeps) {
     const user = c.get('user');
     if (user) {
       if (user.mustChangePassword && !c.get('apiToken') && !PASSWORD_CHANGE_PATHS.has(c.req.path)) {
-        return c.json({ error: 'password_change_required', message: 'Pick your own password first.' }, 403);
+        return c.json({ error: 'password_change_required', ...say('server.routes.pickYourOwnPassword') }, 403);
       }
       return next();
     }
@@ -500,23 +508,23 @@ export function createAuth(deps: AuthDeps) {
     const parsed = PasswordBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
     const hash = passwordHashOf(db, user.id);
-    if (!hash) return c.json({ error: 'no_password', message: "You don't sign in with a password here." }, 400);
+    if (!hash) return c.json({ error: 'no_password', ...say('server.routes.youDonTSign') }, 400);
     const key = `password-user:${user.id}`;
     if (limiter.isBlocked(key)) return c.json({ error: 'too_many_attempts' }, 429);
     if (!(await verifyPassword(parsed.data.currentPassword, hash))) {
       limiter.fail(key);
-      return c.json({ error: 'wrong_password', message: "That isn't your current password." }, 400);
+      return c.json({ error: 'wrong_password', ...say('server.routes.isnTYourCurrent') }, 400);
     }
     limiter.reset(key);
     const { newPassword } = parsed.data;
     if (newPassword.length < MIN_PASSWORD_LENGTH) {
       return c.json(
-        { error: 'weak_password', message: `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.` },
+        { error: 'weak_password', ...say('server.routes.weakPassword', { count: MIN_PASSWORD_LENGTH }) },
         400,
       );
     }
     if (newPassword === parsed.data.currentPassword) {
-      return c.json({ error: 'same_password', message: 'Pick a password different from the current one.' }, 400);
+      return c.json({ error: 'same_password', ...say('server.routes.pickPasswordDifferentFrom') }, 400);
     }
     setPassword(db, user.id, await hashPassword(newPassword), {
       temporary: false,
@@ -528,7 +536,10 @@ export function createAuth(deps: AuthDeps) {
 
   const accountError = (c: Context, err: unknown) => {
     if (err instanceof AccountRuleError) {
-      return c.json({ error: err.code, message: err.message }, err.code === 'not_found' ? 404 : 409);
+      return c.json(
+        { error: err.code, message: err.message, messageKey: err.messageKey, params: err.params },
+        err.code === 'not_found' ? 404 : 409,
+      );
     }
     throw err;
   };
@@ -537,8 +548,13 @@ export function createAuth(deps: AuthDeps) {
   // Browser login only. Linking a provider = signing in with it while signed in here.
 
   const describeMethod = (m: SignInMethodRow) => {
-    if (m.provider === 'local') return { label: 'Password', detail: `Username ${m.subject}` };
-    if (m.provider === 'trusted_header') return { label: "Your network's sign-in", detail: m.subject };
+    if (m.provider === 'local')
+      return {
+        label: messageText('server.accounts.methodPassword'),
+        detail: messageText('server.accounts.methodUsername', { username: m.subject }),
+      };
+    if (m.provider === 'trusted_header')
+      return { label: messageText('server.accounts.methodProxy'), detail: m.subject };
     const p = providerFor(m.issuer);
     let host = m.issuer;
     try {
@@ -546,7 +562,9 @@ export function createAuth(deps: AuthDeps) {
     } catch {
       // keep the raw issuer
     }
-    return p ? { label: p.displayName, detail: host } : { label: 'Single sign-on (no longer set up)', detail: host };
+    return p
+      ? { label: p.displayName, detail: host }
+      : { label: messageText('server.accounts.methodGone'), detail: host };
   };
 
   routes.get('/api/me/sign-in-methods', requireInteractive, (c) => {
@@ -584,14 +602,17 @@ export function createAuth(deps: AuthDeps) {
     const user = c.get('user');
     if (!user) return c.json({ error: 'unauthenticated' }, 401);
     const provider = config.modes.includes('oidc') ? deps.oidc.find((p) => p.id === c.req.param('providerId')) : null;
-    if (!provider) return c.json({ error: 'not_found', message: 'That sign-in provider is not set up.' }, 404);
+    if (!provider) return c.json({ error: 'not_found', ...say('server.routes.signProviderSetUp') }, 404);
     const body = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
     const returnTo = safeReturnTo(typeof body.returnTo === 'string' ? body.returnTo : undefined);
     try {
       return c.json({ redirectTo: await beginOidc(c, provider, returnTo, user.id) });
     } catch (err) {
       log.error(`OIDC link could not start for ${provider.displayName}`, err);
-      return c.json({ error: 'oidc_unavailable', message: `${provider.displayName} can't be reached right now.` }, 502);
+      return c.json(
+        { error: 'oidc_unavailable', ...say('server.routes.providerDown', { provider: provider.displayName }) },
+        502,
+      );
     }
   });
 
@@ -604,17 +625,17 @@ export function createAuth(deps: AuthDeps) {
     const user = c.get('user');
     if (!db || !user) return c.json({ error: 'starting' }, 503);
     if (!config.modes.includes('local')) {
-      return c.json({ error: 'local_disabled', message: 'Password sign-in is turned off here.' }, 400);
+      return c.json({ error: 'local_disabled', ...say('server.routes.passwordSignTurnedOff') }, 400);
     }
     const parsed = AddPasswordBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
     const username = normalizeUsername(parsed.data.username);
     if (!username) {
-      return c.json({ error: 'invalid_username', message: 'Pick a username (letters, numbers, . _ -).' }, 400);
+      return c.json({ error: 'invalid_username', ...say('server.routes.pickUsernameLettersNumbers') }, 400);
     }
     if (parsed.data.password.length < MIN_PASSWORD_LENGTH) {
       return c.json(
-        { error: 'weak_password', message: `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.` },
+        { error: 'weak_password', ...say('server.routes.weakPassword', { count: MIN_PASSWORD_LENGTH }) },
         400,
       );
     }
@@ -650,7 +671,7 @@ export function createAuth(deps: AuthDeps) {
 
   const requireAdmin: MiddlewareHandler<AuthEnv> = async (c, next) => {
     if (!c.get('user')?.isInstanceAdmin) {
-      return c.json({ error: 'forbidden', message: 'Only an administrator can do this.' }, 403);
+      return c.json({ error: 'forbidden', ...say('server.routes.administratorDo') }, 403);
     }
     return next();
   };
@@ -678,26 +699,23 @@ export function createAuth(deps: AuthDeps) {
     const admin = c.get('user');
     if (!db || !admin) return c.json({ error: 'starting' }, 503);
     if (!config.modes.includes('local')) {
-      return c.json(
-        { error: 'method_not_enabled', message: 'Password sign-in is turned off. Use an invite link instead.' },
-        400,
-      );
+      return c.json({ error: 'method_not_enabled', ...say('server.routes.passwordSignTurnedOff2') }, 400);
     }
     const parsed = NewAccountBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
     const body = parsed.data;
     const username = normalizeUsername(body.username);
     if (!username) {
-      return c.json({ error: 'invalid_username', message: 'Pick a username (letters, numbers, . _ -).' }, 400);
+      return c.json({ error: 'invalid_username', ...say('server.routes.pickUsernameLettersNumbers') }, 400);
     }
     if (body.password.length < MIN_PASSWORD_LENGTH) {
       return c.json(
-        { error: 'weak_password', message: `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.` },
+        { error: 'weak_password', ...say('server.routes.weakPassword', { count: MIN_PASSWORD_LENGTH }) },
         400,
       );
     }
     if (body.collectionId && roleIn(db, body.collectionId, admin.id) !== 'owner') {
-      return c.json({ error: 'forbidden', message: 'You can only add them to a collection you own.' }, 403);
+      return c.json({ error: 'forbidden', ...say('server.routes.youAddThemCollection') }, 403);
     }
     let created: AuthUser;
     try {
@@ -709,7 +727,7 @@ export function createAuth(deps: AuthDeps) {
       });
     } catch (err) {
       if (err instanceof AccountExistsError) {
-        return c.json({ error: 'account_exists', message: 'That username is taken.' }, 409);
+        return c.json({ error: 'account_exists', ...say('server.routes.usernameTaken') }, 409);
       }
       throw err;
     }
@@ -746,13 +764,13 @@ export function createAuth(deps: AuthDeps) {
     if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
     if (parsed.data.password.length < MIN_PASSWORD_LENGTH) {
       return c.json(
-        { error: 'weak_password', message: `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.` },
+        { error: 'weak_password', ...say('server.routes.weakPassword', { count: MIN_PASSWORD_LENGTH }) },
         400,
       );
     }
     const userId = c.req.param('userId');
     if (userId === admin.id) {
-      return c.json({ error: 'own_account', message: 'Change your own password under Settings, Account.' }, 400);
+      return c.json({ error: 'own_account', ...say('server.routes.changeYourOwnPassword') }, 400);
     }
     try {
       setPassword(db, userId, await hashPassword(parsed.data.password), { temporary: true, keepSessionToken: null });
@@ -797,12 +815,16 @@ export function createAuth(deps: AuthDeps) {
     return { db, user, collectionId, role: roleIn(db, collectionId, user.id) };
   };
   const peopleError = (c: Context, err: unknown) => {
-    if (err instanceof PeopleError) return c.json({ error: err.code, message: err.message }, err.status);
+    if (err instanceof PeopleError)
+      return c.json(
+        { error: err.code, message: err.message, messageKey: err.messageKey, params: err.params },
+        err.status,
+      );
     throw err;
   };
   const notMember = (c: Context) => c.json({ error: 'not_found' }, 404);
   const ownersOnly = (c: Context) =>
-    c.json({ error: 'forbidden', message: 'Only the collection owner can manage people.' }, 403);
+    c.json({ error: 'forbidden', ...say('server.routes.collectionOwnerManagePeople') }, 403);
   const RoleBody = z.object({ role: z.enum(['owner', 'editor', 'viewer']) });
 
   routes.get('/api/collections/:collectionId/people', requireInteractive, (c) => {
@@ -895,7 +917,7 @@ export function createAuth(deps: AuthDeps) {
     const db = deps.getDb();
     if (!db) return c.json({ error: 'starting' }, 503);
     const invite = findInvite(db, c.req.param('token'));
-    if (!invite) return c.json({ error: 'not_found', message: 'That invite link is not valid.' }, 404);
+    if (!invite) return c.json({ error: 'not_found', ...say('server.routes.inviteLinkValid') }, 404);
     const pending = pendingInvites.peek(getCookie(c, INVITE_PENDING)) ?? c.get('headerIdentity');
     return c.json({
       collectionName: invite.collectionName,
@@ -918,7 +940,7 @@ export function createAuth(deps: AuthDeps) {
     if (!db) return c.json({ error: 'starting' }, 503);
     const token = c.req.param('token');
     const invite = findInvite(db, token);
-    if (!invite) return c.json({ error: 'not_found', message: 'That invite link is not valid.' }, 404);
+    if (!invite) return c.json({ error: 'not_found', ...say('server.routes.inviteLinkValid') }, 404);
     if (invite.problem) return peopleError(c, inviteProblem(invite.problem));
     let user = c.get('user');
     let method: 'local' | 'oidc' | null = null;
@@ -938,11 +960,11 @@ export function createAuth(deps: AuthDeps) {
         } else if (config.modes.includes('local') && typeof body.username === 'string') {
           const username = normalizeUsername(body.username);
           if (!username)
-            return c.json({ error: 'invalid_username', message: 'Pick a username (letters, numbers, . _ -).' }, 400);
+            return c.json({ error: 'invalid_username', ...say('server.routes.pickUsernameLettersNumbers') }, 400);
           const password = typeof body.password === 'string' ? body.password : '';
           if (password.length < MIN_PASSWORD_LENGTH) {
             return c.json(
-              { error: 'weak_password', message: `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.` },
+              { error: 'weak_password', ...say('server.routes.weakPassword', { count: MIN_PASSWORD_LENGTH }) },
               400,
             );
           }
@@ -957,14 +979,11 @@ export function createAuth(deps: AuthDeps) {
           });
           method = 'local';
         } else {
-          return c.json({ error: 'unauthenticated', message: 'Sign in or create an account first.' }, 401);
+          return c.json({ error: 'unauthenticated', ...say('server.routes.signCreateAccountFirst') }, 401);
         }
       } catch (err) {
         if (err instanceof AccountExistsError) {
-          return c.json(
-            { error: 'account_exists', message: 'That username is taken. Sign in instead, or pick another.' },
-            409,
-          );
+          return c.json({ error: 'account_exists', ...say('server.routes.usernameTakenSignInstead') }, 409);
         }
         throw err;
       }

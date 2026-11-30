@@ -27,6 +27,7 @@ import { type Context, Hono } from 'hono';
 import { type CollectionEnv, requireCollection } from '../access.ts';
 import type { FileStore } from '../files/store.ts';
 import { insuranceCsv, insurancePdf, insuranceZip } from '../insurance-export.ts';
+import { say } from '../say.ts';
 
 const BASE = '/api/collections/:collectionId/export';
 
@@ -223,7 +224,7 @@ export function exportRoutes(getDb: () => Db | null, getFiles: () => FileStore |
     routes.get(`${BASE}/insurance.${format}`, read, async (c) => {
       const db = c.get('db');
       const files = getFiles();
-      if (!files) return c.json({ error: 'starting', message: 'File storage is not available.' }, 503);
+      if (!files) return c.json({ error: 'starting', ...say('server.exports.fileStorageAvailable') }, 503);
       const collectionId = c.get('collection').id;
       let report: ReturnType<typeof insuranceReport>;
       try {

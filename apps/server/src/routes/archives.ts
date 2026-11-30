@@ -20,6 +20,7 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import { ArchiveError } from '../archive.ts';
 import type { ArchiveService } from '../archive-service.ts';
 import type { AuthEnv } from '../auth/routes.ts';
+import { say } from '../say.ts';
 
 const MAX_RESTORE_BYTES = 20 * 1024 * 1024 * 1024; // 20 GB
 /** Typed to confirm a reset; checked here too so a stray request can't wipe the install. */
@@ -67,7 +68,7 @@ export function archiveRoutes(getService: () => ArchiveService | null, tempDir: 
         return c.json(
           {
             error: 'validation_failed',
-            message: "RailTally can't write to that folder.",
+            ...say('server.archives.railtallyTWriteFolder'),
             fields: { folder: ['not writable'] },
           },
           400,
@@ -116,7 +117,7 @@ export function archiveRoutes(getService: () => ArchiveService | null, tempDir: 
     const input = (await c.req.json().catch(() => null)) as { keepBackups?: unknown; confirm?: unknown } | null;
     if (input?.confirm !== RESET_PHRASE || typeof input.keepBackups !== 'boolean') {
       return c.json(
-        { error: 'validation_failed', message: `Type ${RESET_PHRASE} and choose whether to keep backups.` },
+        { error: 'validation_failed', ...say('server.archives.typePhrase', { phrase: RESET_PHRASE }) },
         400,
       );
     }
@@ -129,10 +130,10 @@ export function archiveRoutes(getService: () => ArchiveService | null, tempDir: 
 
   routes.post('/api/admin/restore', admin, async (c) => {
     const length = Number(c.req.header('content-length') ?? 0);
-    if (length > MAX_RESTORE_BYTES) return c.json({ error: 'too_large', message: 'That archive is too large.' }, 413);
+    if (length > MAX_RESTORE_BYTES)
+      return c.json({ error: 'too_large', ...say('server.archives.archiveTooLarge') }, 413);
     const body = c.req.raw.body;
-    if (!body)
-      return c.json({ error: 'validation_failed', message: 'Send the archive file as the request body.' }, 400);
+    if (!body) return c.json({ error: 'validation_failed', ...say('server.archives.sendArchiveFileRequest') }, 400);
     await mkdir(tempDir, { recursive: true });
     const upload = path.join(tempDir, `upload-${Date.now()}.zip`);
     try {

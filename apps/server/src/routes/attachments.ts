@@ -26,6 +26,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
 import { processUpload, UnsupportedFileError } from '../files/images.ts';
 import type { FileStore } from '../files/store.ts';
+import { say } from '../say.ts';
 
 const BASE = '/api/collections/:collectionId';
 
@@ -42,7 +43,7 @@ export function attachmentRoutes(getDb: () => Db | null, getStore: () => FileSto
     write,
     bodyLimit({
       maxSize: maxUploadBytes,
-      onError: (c) => c.json({ error: 'too_large', message: `Files can be up to ${mb} MB.` }, 413),
+      onError: (c) => c.json({ error: 'too_large', ...say('server.attachments.tooLarge', { size: mb }) }, 413),
     }),
     async (c) => {
       const store = getStore();
@@ -51,7 +52,7 @@ export function attachmentRoutes(getDb: () => Db | null, getStore: () => FileSto
       const file = form?.file;
       if (!form || !(file instanceof File)) {
         return c.json(
-          { error: 'validation_failed', message: 'Choose a file to upload.', fields: { file: ['required'] } },
+          { error: 'validation_failed', ...say('server.attachments.chooseFileUpload'), fields: { file: ['required'] } },
           400,
         );
       }
@@ -68,7 +69,10 @@ export function attachmentRoutes(getDb: () => Db | null, getStore: () => FileSto
       const target = typeof form.target === 'string' ? form.target : null;
       const targetId = typeof form.targetId === 'string' ? form.targetId : null;
       if (target && !(LINK_TARGETS as readonly string[]).includes(target)) {
-        return c.json({ error: 'validation_failed', message: 'Unknown target.', fields: { target: ['unknown'] } }, 400);
+        return c.json(
+          { error: 'validation_failed', ...say('server.attachments.unknownTarget'), fields: { target: ['unknown'] } },
+          400,
+        );
       }
       if (target && targetId) listAttachments(db, c.get('collection').id, target as LinkTarget, targetId);
 
@@ -99,7 +103,7 @@ export function attachmentRoutes(getDb: () => Db | null, getStore: () => FileSto
   routes.get(`${BASE}/attachments`, read, (c) => {
     const target = c.req.query('target') ?? '';
     if (!(LINK_TARGETS as readonly string[]).includes(target)) {
-      return c.json({ error: 'validation_failed', message: 'Give target and targetId.' }, 400);
+      return c.json({ error: 'validation_failed', ...say('server.attachments.giveTargetTargetid') }, 400);
     }
     return c.json({
       items: listAttachments(c.get('db'), c.get('collection').id, target as LinkTarget, c.req.query('targetId') ?? ''),
@@ -123,7 +127,7 @@ export function attachmentRoutes(getDb: () => Db | null, getStore: () => FileSto
     if (a.mimeType !== 'application/pdf' || thumb) headers['content-security-policy'] = "sandbox; default-src 'none'";
     if (c.req.header('if-none-match') === etag) return new Response(null, { status: 304, headers });
     const bytes = await store.read(a.sha256, thumb);
-    if (!bytes) return c.json({ error: 'not_found', message: 'The file is missing from storage.' }, 404);
+    if (!bytes) return c.json({ error: 'not_found', ...say('server.attachments.fileMissingFromStorage') }, 404);
     return new Response(new Uint8Array(bytes), { headers });
   });
 

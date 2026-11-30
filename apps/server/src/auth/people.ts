@@ -6,6 +6,7 @@
 //    revoked; only its SHA-256 is stored) or add someone who already has an account.
 //  - Anyone can leave a collection, except its last owner.
 
+import { type Message, type MessageKey, type MessageParams, msg } from '@railtally/core';
 import type { Db } from '@railtally/db';
 import { collections, invites, memberships, userIdentities, users } from '@railtally/db/schema';
 import { and, count, eq, isNull } from 'drizzle-orm';
@@ -18,10 +19,15 @@ export const INVITE_DAYS = 7;
 export class PeopleError extends Error {
   readonly status: 400 | 403 | 404 | 409;
   readonly code: string;
-  constructor(code: string, message: string, status: 400 | 403 | 404 | 409 = 400) {
-    super(message);
+  /** The message's key in core.json (server.people.*), so the screen can translate it. */
+  readonly messageKey: MessageKey;
+  readonly params: MessageParams;
+  constructor(code: string, message: Message, status: 400 | 403 | 404 | 409 = 400) {
+    super(message.text);
     this.code = code;
     this.status = status;
+    this.messageKey = message.key;
+    this.params = message.params;
   }
 }
 
@@ -81,13 +87,9 @@ function ownerCount(db: Db, collectionId: string): number {
 
 export function setRole(db: Db, collectionId: string, userId: string, role: Role): void {
   const current = roleIn(db, collectionId, userId);
-  if (!current) throw new PeopleError('not_found', "That person isn't in this collection.", 404);
+  if (!current) throw new PeopleError('not_found', msg('server.people.notMember'), 404);
   if (current === 'owner' && role !== 'owner' && ownerCount(db, collectionId) <= 1) {
-    throw new PeopleError(
-      'last_owner',
-      'A collection needs at least one owner. Make someone else an owner first.',
-      409,
-    );
+    throw new PeopleError('last_owner', msg('server.people.lastOwner'), 409);
   }
   db.update(memberships)
     .set({ role, updatedAt: Date.now() })
@@ -98,13 +100,9 @@ export function setRole(db: Db, collectionId: string, userId: string, role: Role
 /** Removes someone (an owner removing a member, or anyone leaving). Never the last owner. */
 export function removeMember(db: Db, collectionId: string, userId: string): void {
   const current = roleIn(db, collectionId, userId);
-  if (!current) throw new PeopleError('not_found', "That person isn't in this collection.", 404);
+  if (!current) throw new PeopleError('not_found', msg('server.people.notMember'), 404);
   if (current === 'owner' && ownerCount(db, collectionId) <= 1) {
-    throw new PeopleError(
-      'last_owner',
-      'A collection needs at least one owner. Make someone else an owner first.',
-      409,
-    );
+    throw new PeopleError('last_owner', msg('server.people.lastOwner'), 409);
   }
   db.delete(memberships)
     .where(and(eq(memberships.collectionId, collectionId), eq(memberships.userId, userId)))
@@ -113,10 +111,10 @@ export function removeMember(db: Db, collectionId: string, userId: string): void
 
 export function addMember(db: Db, collectionId: string, userId: string, role: Role): void {
   if (!db.select({ id: users.id }).from(users).where(eq(users.id, userId)).get()) {
-    throw new PeopleError('not_found', 'No such account.', 404);
+    throw new PeopleError('not_found', msg('server.people.noSuchAccount'), 404);
   }
   if (roleIn(db, collectionId, userId))
-    throw new PeopleError('already_member', "They're already in this collection.", 409);
+    throw new PeopleError('already_member', msg('server.people.alreadyMember'), 409);
   db.insert(memberships).values({ collectionId, userId, role }).run();
 }
 
@@ -227,10 +225,10 @@ export function inviteProblem(problem: 'used' | 'expired' | 'revoked'): PeopleEr
   return new PeopleError(
     `invite_${problem}`,
     problem === 'expired'
-      ? 'That invite link has expired. Ask for a new one.'
+      ? msg('server.people.inviteExpired')
       : problem === 'used'
-        ? 'That invite link has already been used.'
-        : 'That invite link was cancelled.',
+        ? msg('server.people.inviteUsed')
+        : msg('server.people.inviteRevoked'),
     409,
   );
 }
@@ -241,7 +239,7 @@ export function inviteProblem(problem: 'used' | 'expired' | 'revoked'): PeopleEr
  */
 export function acceptInvite(db: Db, token: string, user: AuthUser, now = Date.now()): string {
   const view = findInvite(db, token, now);
-  if (!view) throw new PeopleError('not_found', 'That invite link is not valid.', 404);
+  if (!view) throw new PeopleError('not_found', msg('server.people.inviteInvalid'), 404);
   if (view.problem) throw inviteProblem(view.problem);
   if (roleIn(db, view.collectionId, user.id)) return view.collectionId;
   db.transaction((tx) => {

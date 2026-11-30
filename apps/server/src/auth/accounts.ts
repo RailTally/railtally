@@ -1,5 +1,6 @@
 // Database operations behind login. Kept in one place so routes stay thin.
 
+import { type Message, type MessageKey, type MessageParams, msg } from '@railtally/core';
 import type { UnitSystem } from '@railtally/core/units';
 import { type Db, schema } from '@railtally/db';
 import { and, count, eq, isNull, lt, ne } from 'drizzle-orm';
@@ -157,9 +158,14 @@ export class AccountExistsError extends Error {
 
 export class AccountRuleError extends Error {
   code: string;
-  constructor(code: string, message: string) {
-    super(message);
+  /** The message's key in core.json (server.accounts.*), so the screen can translate it. */
+  messageKey: MessageKey;
+  params: MessageParams;
+  constructor(code: string, message: Message) {
+    super(message.text);
     this.code = code;
+    this.messageKey = message.key;
+    this.params = message.params;
   }
 }
 
@@ -216,10 +222,10 @@ export function listAllAccounts(db: Db): AccountListRow[] {
 export function setInstanceAdmin(db: Db, userId: string, isAdmin: boolean): AuthUser {
   return db.transaction((tx) => {
     const user = tx.select().from(users).where(eq(users.id, userId)).get();
-    if (!user) throw new AccountRuleError('not_found', 'No such account.');
+    if (!user) throw new AccountRuleError('not_found', msg('server.accounts.noSuchAccount'));
     if (user.isInstanceAdmin === isAdmin) return toAuthUser(user);
     if (isAdmin && user.disabledAt !== null) {
-      throw new AccountRuleError('disabled', 'That account is turned off.');
+      throw new AccountRuleError('disabled', msg('server.accounts.turnedOff'));
     }
     if (!isAdmin) {
       const others = tx
@@ -228,7 +234,7 @@ export function setInstanceAdmin(db: Db, userId: string, isAdmin: boolean): Auth
         .where(and(eq(users.isInstanceAdmin, true), isNull(users.disabledAt), ne(users.id, userId)))
         .get();
       if (!others?.n) {
-        throw new AccountRuleError('last_admin', 'RailTally always needs at least one administrator.');
+        throw new AccountRuleError('last_admin', msg('server.accounts.lastAdmin'));
       }
     }
     const after = tx
@@ -278,7 +284,7 @@ export function setPassword(
       .set({ passwordHash, updatedAt: Date.now() })
       .where(and(eq(userIdentities.userId, userId), eq(userIdentities.provider, 'local')))
       .run().changes;
-    if (!changed) throw new AccountRuleError('no_password', "That account doesn't sign in with a password.");
+    if (!changed) throw new AccountRuleError('no_password', msg('server.accounts.noPassword'));
     tx.update(users)
       .set({ mustChangePassword: opts.temporary, updatedAt: Date.now() })
       .where(eq(users.id, userId))
@@ -342,9 +348,7 @@ export function addSignInMethod(
     if (existing) {
       throw new AccountRuleError(
         'in_use',
-        identity.provider === 'local'
-          ? 'That username is taken. Pick another.'
-          : 'That sign-in already belongs to another RailTally account.',
+        identity.provider === 'local' ? msg('server.accounts.usernameTaken') : msg('server.accounts.signInInUse'),
       );
     }
     if (identity.provider === 'local') {
@@ -353,7 +357,7 @@ export function addSignInMethod(
         .from(userIdentities)
         .where(and(eq(userIdentities.userId, userId), eq(userIdentities.provider, 'local')))
         .get();
-      if (hasLocal) throw new AccountRuleError('has_password', 'You already have a password here.');
+      if (hasLocal) throw new AccountRuleError('has_password', msg('server.accounts.hasPassword'));
     }
     tx.insert(userIdentities)
       .values({ userId, ...identity })
@@ -377,12 +381,9 @@ export function removeSignInMethod(
   db.transaction((tx) => {
     const mine = listSignInMethods(tx as unknown as Db, userId);
     const target = mine.find((m) => m.id === identityId);
-    if (!target) throw new AccountRuleError('not_found', 'No such sign-in method on your account.');
+    if (!target) throw new AccountRuleError('not_found', msg('server.accounts.noSuchMethod'));
     if (!mine.some((m) => m.id !== identityId && usable(m))) {
-      throw new AccountRuleError(
-        'last_method',
-        'Add another way to sign in first, so you can still get into your account.',
-      );
+      throw new AccountRuleError('last_method', msg('server.accounts.lastMethod'));
     }
     tx.delete(userIdentities).where(eq(userIdentities.id, identityId)).run();
     const keep = keepSessionToken ? sha256(keepSessionToken) : null;
