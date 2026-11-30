@@ -21,6 +21,7 @@ import {
   Text,
   TextInput,
   Title,
+  Tooltip,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { CATEGORIES, REGIONS } from '@railtally/shared';
@@ -76,32 +77,50 @@ export function SettingsPage() {
   const backups = useBackups(isAdmin);
   // Tabs (decided 2026-11-27); the tab is in the address so a link or reload keeps it.
   const [params, setParams] = useSearchParams();
-  // Demo visitors (railtally.app) can't invite people, make API tokens or change sign-in.
+  // Demo visitors (railtally.app) can't invite people, make API tokens, change sign-in or open
+  // admin screens. Those tabs show greyed out (decided 2026-11-30), so visitors see they exist.
   const demo = Boolean(useDemoSandbox());
-  const tabs = [
+  const tabs: { value: string; label: string; disabled?: boolean }[] = [
     { value: 'general', label: t('tabs.general') },
     { value: 'lists', label: t('tabs.lists') },
-    ...(demo ? [] : [{ value: 'people', label: t('tabs.people') }]),
-    ...(demo ? [] : [{ value: 'tokens', label: t('tabs.tokens') }]),
+    { value: 'people', label: t('tabs.people'), disabled: demo },
+    { value: 'tokens', label: t('tabs.tokens'), disabled: demo },
     { value: 'trash', label: t('tabs.trash') },
-    ...(demo ? [] : [{ value: 'account', label: t('tabs.account') }]),
-    ...(isAdmin ? [{ value: 'admin', label: t('tabs.admin') }] : []),
+    { value: 'account', label: t('tabs.account'), disabled: demo },
+    ...(isAdmin || demo ? [{ value: 'admin', label: t('tabs.admin'), disabled: demo }] : []),
     { value: 'about', label: t('tabs.about') },
   ];
-  const tab = tabs.some((x) => x.value === params.get('tab')) ? (params.get('tab') as string) : 'general';
+  const tab = tabs.some((x) => x.value === params.get('tab') && !x.disabled)
+    ? (params.get('tab') as string)
+    : 'general';
   if (!settings.data || !role || (isAdmin && !backups.data)) return <Loader />;
   return (
     <Stack gap="md" maw={760} pb={96}>
       <Title order={2}>{t('title')}</Title>
       <Tabs value={tab} onChange={(v) => v && setParams({ tab: v }, { replace: true })}>
         <Tabs.List>
-          {tabs.map((x) => (
-            <Tabs.Tab key={x.value} value={x.value}>
-              {x.label}
-            </Tabs.Tab>
-          ))}
+          {tabs.map((x) =>
+            x.disabled ? (
+              <Tooltip key={x.value} label={t('demoDisabled')}>
+                <span>
+                  <Tabs.Tab value={x.value} disabled>
+                    {x.label}
+                  </Tabs.Tab>
+                </span>
+              </Tooltip>
+            ) : (
+              <Tabs.Tab key={x.value} value={x.value}>
+                {x.label}
+              </Tabs.Tab>
+            ),
+          )}
         </Tabs.List>
       </Tabs>
+      {demo && (
+        <Text size="xs" c="dimmed" mt={-8}>
+          {t('demoDisabledNote')}
+        </Text>
+      )}
       <SettingsForm
         tab={tab}
         key={`${settings.data.collection.version}-${JSON.stringify(settings.data.settings)}-${JSON.stringify(backups.data?.schedule ?? null)}-${settings.data.install.onlineLookup}`}

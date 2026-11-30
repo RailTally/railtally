@@ -319,5 +319,7 @@
     "supportText": "RailTally is free and has no ads or tracking. If it helps you keep track of your trains, you can chip in to keep it rolling. Every bit is appreciated, and nothing in the app changes either way.",
     "sponsors": "GitHub Sponsors",
     "kofi": "Ko-fi"
-  }
+  },
+  "demoDisabled": "Not available in the demo",
+  "demoDisabledNote": "Greyed-out tabs are part of RailTally but aren't available in the demo."
 }

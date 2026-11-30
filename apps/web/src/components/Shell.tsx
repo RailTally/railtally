@@ -189,11 +189,20 @@ export function Shell({ user }: { user: User }) {
                 <Menu.Label>{t('appearance')}</Menu.Label>
                 <AppearanceSwitch />
                 <Menu.Divider />
-                {!demo && (
-                  <Menu.Item leftSection={<IconFolderPlus size={14} />} onClick={() => setNewCollection(true)}>
-                    {t('newCollection')}
-                  </Menu.Item>
-                )}
+                <Menu.Item
+                  leftSection={<IconFolderPlus size={14} />}
+                  onClick={() => setNewCollection(true)}
+                  disabled={Boolean(demo)}
+                  rightSection={
+                    demo ? (
+                      <Text size="xs" c="dimmed">
+                        {t('newCollectionDemo')}
+                      </Text>
+                    ) : undefined
+                  }
+                >
+                  {t('newCollection')}
+                </Menu.Item>
                 {!isInstalled() && (
                   <Menu.Item
                     leftSection={<IconDeviceMobile size={14} />}
