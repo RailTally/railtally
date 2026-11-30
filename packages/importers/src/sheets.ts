@@ -8,7 +8,7 @@
 // Browser-safe (no Node APIs), so the desktop app or a future in-browser preview can use it.
 
 import { parseCsv } from '@railtally/core';
-import { unzipSync } from 'fflate';
+import { unzipLimited, ZipTooLargeError } from './zip.ts';
 
 export type CellValue = string | number | boolean | null;
 
@@ -59,8 +59,10 @@ const textOf = (xml: string) => decodeXml([...xml.matchAll(/<t(?:\s[^>]*)?>([^<]
 export function readXlsx(bytes: Uint8Array): Sheet[] {
   let files: Record<string, Uint8Array>;
   try {
-    files = unzipSync(bytes);
-  } catch {
+    // A workbook within the row and column limits is far smaller than this unpacked.
+    files = unzipLimited(bytes, { maxTotalBytes: 200 * 1024 * 1024, maxFiles: 2000 });
+  } catch (err) {
+    if (err instanceof ZipTooLargeError) throw new SpreadsheetError('That workbook is too large to read.');
     throw new SpreadsheetError("That file isn't a readable .xlsx workbook.");
   }
   const read = (path: string) => {

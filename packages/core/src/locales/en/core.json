@@ -492,7 +492,8 @@
       "fileTooBigImport": "That file is too big to import.",
       "chooseRailtallyItemsFile": "Choose a RailTally items file (.zip).",
       "fileIsnTZip": "That file isn't a zip.",
-      "isnTRailtallyItems": "That isn't a RailTally items file."
+      "isnTRailtallyItems": "That isn't a RailTally items file.",
+      "fileTooLarge": "That file unpacks to more than RailTally accepts."
     },
     "accounts": {
       "noSuchAccount": "No such account.",

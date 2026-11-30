@@ -30,6 +30,17 @@ describe('serving the web app', () => {
       expect(deep.status).toBe(200);
       expect(await deep.text()).toContain('id="root"');
       expect(deep.headers.get('cache-control')).toBe('no-cache');
+      // No inline scripts, nothing from other sites, no framing by other sites.
+      const csp = deep.headers.get('content-security-policy') ?? '';
+      expect(csp).toContain("script-src 'self' 'wasm-unsafe-eval'");
+      expect(csp).toContain("frame-ancestors 'self'");
+      expect(csp).not.toContain("'unsafe-eval'");
+
+      // The setup page's inline script runs only with that request's nonce.
+      const setup = await app.request('/setup');
+      const nonce = /'nonce-([^']+)'/.exec(setup.headers.get('content-security-policy') ?? '')?.[1];
+      expect(nonce).toBeTruthy();
+      expect(await setup.text()).toContain(`<script nonce="${nonce}">`);
 
       expect((await app.request('/favicon.svg')).headers.get('content-type')).toBe('image/svg+xml');
       expect((await app.request('/assets/missing.js')).status).toBe(404);

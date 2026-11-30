@@ -6,8 +6,9 @@
 // New locos get a fresh file with no CVs (JMRI reads those from the decoder when programming).
 // Nothing here writes to disk: the server zips the results for the person to copy into JMRI.
 
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8 } from 'fflate';
 import { JmriFileError } from './jmri-roster.ts';
+import { unzipLimited, ZipTooLargeError } from './zip.ts';
 
 /** The key/value pair holding the RailTally item ID (data-model §12). */
 export const RAILTALLY_ATTRIBUTE = 'RailTally';
@@ -250,8 +251,13 @@ const MAX_FILES = 5000;
 export function readJmriRosterZip(bytes: Uint8Array): JmriRosterFolder {
   let files: Record<string, Uint8Array>;
   try {
-    files = unzipSync(bytes, { filter: (f) => /\.xml$/i.test(f.name) && !f.name.includes('__MACOSX') });
-  } catch {
+    files = unzipLimited(bytes, {
+      keep: (name) => /\.xml$/i.test(name) && !name.includes('__MACOSX'),
+      maxTotalBytes: 200 * 1024 * 1024,
+      maxFiles: MAX_FILES + 1,
+    });
+  } catch (err) {
+    if (err instanceof ZipTooLargeError) throw new JmriFileError('That zip is too large or has too many files.');
     throw new JmriFileError("That isn't a zip file. Zip your JMRI roster folder and upload the zip.");
   }
   const names = Object.keys(files);

@@ -19,6 +19,11 @@ type OutputInfo = { width: number; height: number };
 const require = createRequire(import.meta.url);
 
 export const MAX_EDGE_PX = 3000;
+/**
+ * Largest picture accepted, in pixels (security review 2026-11-30). A small file can describe a
+ * huge picture that takes gigabytes to decode; 100 million covers any phone or camera photo.
+ */
+export const MAX_INPUT_PIXELS = 100_000_000;
 export const THUMB_EDGE_PX = 400;
 
 export type Kind = 'jpeg' | 'png' | 'webp' | 'heic' | 'pdf';
@@ -49,13 +54,26 @@ export interface Processed {
   metadataStripped: boolean;
 }
 
+interface HeicImage {
+  width: number;
+  height: number;
+  decode: () => Promise<{ width: number; height: number; data: Uint8ClampedArray }>;
+}
+
 async function decodeHeic(bytes: Uint8Array): Promise<Sharp> {
-  const decode = require('heic-decode') as (o: { buffer: Uint8Array }) => Promise<{
-    width: number;
-    height: number;
-    data: Uint8ClampedArray;
-  }>;
-  const img = await decode({ buffer: bytes });
+  const heic = require('heic-decode') as {
+    all: (o: { buffer: Uint8Array }) => Promise<HeicImage[] & { dispose: () => void }>;
+  };
+  const images = await heic.all({ buffer: bytes });
+  let img: { width: number; height: number; data: Uint8ClampedArray };
+  try {
+    const first = images[0];
+    // Check the size before decoding: the decoder makes the whole picture in memory.
+    if (!first || first.width * first.height > MAX_INPUT_PIXELS) throw new UnsupportedFileError('too large');
+    img = await first.decode();
+  } finally {
+    images.dispose();
+  }
   return sharp(Buffer.from(img.data.buffer, img.data.byteOffset, img.data.byteLength), {
     raw: { width: img.width, height: img.height, channels: 4 },
   });
@@ -82,8 +100,13 @@ export async function processUpload(input: Uint8Array): Promise<Processed> {
   let image: Sharp;
   try {
     // HEIC from a phone has its rotation applied by the decoder already.
-    image = kind === 'heic' ? await decodeHeic(input) : sharp(input, { failOn: 'error' }).rotate();
-  } catch {
+    image =
+      kind === 'heic'
+        ? await decodeHeic(input)
+        : sharp(input, { failOn: 'error', limitInputPixels: MAX_INPUT_PIXELS }).rotate();
+  } catch (err) {
+    if (err instanceof UnsupportedFileError)
+      throw new UnsupportedFileError('That picture is too large (over 100 megapixels).');
     throw new UnsupportedFileError("That image couldn't be read. It may be damaged.");
   }
   // sharp drops all metadata unless asked to keep it, so the output carries no EXIF/GPS.

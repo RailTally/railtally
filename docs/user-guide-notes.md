@@ -654,7 +654,7 @@ Account (change password), Admin (backups, online lookups, accounts, danger zone
 ### Public demo (railtally.app)
 
 - **What:** the public demo at railtally.app. **Try the demo** on the sign-in page gives you your own copy of a sample collection (mixed HO and N, about 55 items with orders, preorders, values, track and photos), signed in straight away, no account needed.
-- **Rules and limits:** your copy is private and deleted automatically after 2 hours without use, or 24 hours at the latest (a banner shows when). **Start over** gives you a fresh copy. Inviting people, API tokens, Claude/MCP, extra collections, moving items out, sign-in settings and admin screens aren't available in the demo: their Settings tabs (People, API tokens, Account, Admin) and **New collection** show greyed out, with "Not available in the demo" on hover, so visitors can see they exist. You can add up to 40 photos and files.
+- **Rules and limits:** your copy is private and deleted automatically after 2 hours without use, or 24 hours at the latest (a banner shows when). **Start over** gives you a fresh copy. Inviting people, API tokens, Claude/MCP, extra collections, moving items out, sign-in settings and admin screens aren't available in the demo: their Settings tabs (People, API tokens, Account, Admin) and **New collection** show greyed out, with "Not available in the demo" on hover, so visitors can see they exist. You can add up to 20 photos and files of your own.
 - **For people running a demo:** `RAILTALLY_DEMO` and friends in `apps/server/README.md`. Never on a real install.
 - **Since:** the release after 0.4.5.
 - **Screenshots:** the sign-in page with Try the demo; the banner inside a sandbox.

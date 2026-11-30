@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -193,7 +194,15 @@ export function createApp(deps: AppDeps) {
     jmriRoutes(deps.getDb ?? (() => null), () => deps.files ?? null, deps.maxUploadBytes ?? 30 * 1024 * 1024),
   );
 
-  app.get('/setup', (c) => c.html(SETUP_PAGE));
+  app.get('/setup', (c) => {
+    // The setup page's one inline script runs only with this request's nonce.
+    const nonce = randomBytes(16).toString('base64');
+    c.header(
+      'content-security-policy',
+      `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+    );
+    return c.html(SETUP_PAGE.replace('<script>', `<script nonce="${nonce}">`));
+  });
 
   // A fresh install goes to first-run setup instead of the app.
   const setupFirst = (c: Context<AuthEnv>) => {

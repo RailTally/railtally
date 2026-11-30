@@ -133,9 +133,15 @@ export type AuthEnv = {
   };
 };
 
-/** Only same-site paths, so a crafted link can't bounce a fresh login to another site. */
+/**
+ * Only same-site paths, so a crafted link can't bounce a fresh login to another site. Browsers
+ * drop tabs and line breaks from addresses ("/<tab>/evil.example" becomes "//evil.example"), so
+ * only printable characters are accepted, and no backslash anywhere (security review 2026-11-30).
+ */
 export function safeReturnTo(value: string | undefined): string {
-  return value && /^\/(?![/\\])/.test(value) ? value : '/';
+  return value && value.length <= 2000 && /^\/(?![/\\])[\x21-\x7e]*$/.test(value) && !value.includes('\\')
+    ? value
+    : '/';
 }
 
 const LoginBody = z.object({

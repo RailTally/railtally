@@ -126,6 +126,13 @@ describe('safeReturnTo', () => {
     expect(safeReturnTo('//evil.example')).toBe('/');
     expect(safeReturnTo('/\\evil.example')).toBe('/');
     expect(safeReturnTo('javascript:alert(1)')).toBe('/');
+    // Browsers strip tabs and line breaks, which would turn these into //evil.example.
+    expect(safeReturnTo('/\t/evil.example')).toBe('/');
+    expect(safeReturnTo('/\n/evil.example')).toBe('/');
+    expect(safeReturnTo('/ /evil.example')).toBe('/');
+    expect(safeReturnTo('/a\\b')).toBe('/');
+    expect(safeReturnTo(`/${'a'.repeat(2001)}`)).toBe('/');
+    expect(safeReturnTo('/c/abc/items/new?x=1#top')).toBe('/c/abc/items/new?x=1#top');
   });
 });
 

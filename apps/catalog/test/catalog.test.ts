@@ -253,3 +253,19 @@ describe('catalog web service', () => {
     copy.close();
   });
 });
+
+describe('catalog pages', () => {
+  it('send a policy that allows no scripts', async () => {
+    const db = openCatalog(':memory:');
+    const a = createCatalogApp({
+      db: () => db,
+      exportsDir: temp(),
+      publicUrl: 'https://catalog.example',
+      ratePerMinute: 10,
+      clientAddress: () => 'x',
+    });
+    const csp = (await a.request('/')).headers.get('content-security-policy') ?? '';
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).not.toContain('script-src');
+  });
+});

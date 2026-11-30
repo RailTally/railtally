@@ -24,7 +24,8 @@ import {
   transferProblems,
 } from '@railtally/core';
 import type { Db } from '@railtally/db';
-import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { unzipLimited, ZipTooLargeError } from '@railtally/importers';
+import { strFromU8, strToU8, zipSync } from 'fflate';
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
@@ -146,8 +147,12 @@ export function transferRoutes(getDb: () => Db | null, getStore: () => FileStore
       }
       let entries: Record<string, Uint8Array>;
       try {
-        entries = unzipSync(new Uint8Array(await file.arrayBuffer()));
-      } catch {
+        // Photos are stored uncompressed in these files, so twice the upload limit is plenty.
+        entries = unzipLimited(new Uint8Array(await file.arrayBuffer()), { maxTotalBytes: maxUploadBytes * 2 });
+      } catch (err) {
+        if (err instanceof ZipTooLargeError) {
+          return c.json({ error: 'too_large', ...say('server.transfer.fileTooLarge') }, 413);
+        }
         return c.json({ error: 'validation_failed', ...say('server.transfer.fileIsnTZip') }, 400);
       }
       const json = entries['package.json'];

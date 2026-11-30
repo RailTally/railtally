@@ -32,6 +32,28 @@ const TYPES: Record<string, string> = {
 /** Paths the web app must never shadow. */
 const SERVER_PREFIXES = ['/api/', '/auth/', '/healthz', '/setup'];
 
+/**
+ * The web app's Content-Security-Policy (security review 2026-11-30): scripts only from this
+ * server (plus WebAssembly, for the barcode reader), nothing loaded from other sites, and no
+ * framing by other sites. Inline styles are allowed (the UI library sets them); inline scripts
+ * are not, so injected markup can't run code even if a bug ever let it through.
+ */
+export const APP_CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "media-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
+].join('; ');
+
 async function isFile(p: string): Promise<boolean> {
   try {
     return (await stat(p)).isFile();
@@ -86,7 +108,11 @@ export function serveWebApp<E extends { Variables: object }>(
     const early = beforeIndex?.(c);
     if (early) return early;
     return new Response(await readFile(path.join(root, 'index.html')), {
-      headers: { 'content-type': TYPES['.html'] as string, 'cache-control': 'no-cache' },
+      headers: {
+        'content-type': TYPES['.html'] as string,
+        'cache-control': 'no-cache',
+        'content-security-policy': APP_CSP,
+      },
     });
   };
   app.use('*', handler);

@@ -26,7 +26,8 @@ import { seedCollection } from './seed.ts';
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 /** Most photos and files a visitor can add to their sandbox. */
-export const DEMO_MAX_FILES = 40;
+// Counts the demo's own 10 photos, so visitors can add 20 of their own.
+export const DEMO_MAX_FILES = 30;
 
 export interface DemoInfo {
   /** When the sandbox is deleted at the latest (it goes sooner when left idle). */

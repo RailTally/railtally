@@ -60,6 +60,16 @@ export function createCatalogApp(opts: AppOptions) {
   const app = new Hono<Env>();
   const limiter = new MinuteLimiter(opts.ratePerMinute);
   app.use('*', secureHeaders());
+  // Catalog pages have no scripts at all (security review 2026-11-30).
+  app.use('*', async (c, next) => {
+    await next();
+    if (c.res.headers.get('content-type')?.startsWith('text/html')) {
+      c.res.headers.set(
+        'content-security-policy',
+        "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+      );
+    }
+  });
 
   app.use('/api/*', async (c, next) => {
     const ip = opts.clientAddress(c.req.raw, c.env?.incoming?.socket?.remoteAddress);

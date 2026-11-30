@@ -3,3 +3,4 @@ export * from './jmri-roster.ts';
 export * from './jmri-roster-write.ts';
 export * from './sheets.ts';
 export * from './xml.ts';
+export * from './zip.ts';

@@ -32,7 +32,7 @@ npm start -w @railtally/server        # or: node apps/server/src/main.ts
 | `RAILTALLY_DEMO_MAX_HOURS`     | `24`    | Every sandbox is deleted this long after it was made.                                |
 | `RAILTALLY_DEMO_PER_HOUR`      | `10`    | New sandboxes per visitor address per hour ("Start over" doesn't count).             |
 
-Demo visitors can do anything in their own collection except invite people, move items to another collection or upload more than 40 files. They can't make API tokens, use MCP, create collections, change sign-in settings or open admin screens. Set `RAILTALLY_MAX_UPLOAD_MB` low (e.g. `3`). First-run setup never opens without the token on a demo install, and visitors are never sent to it; you don't need an administrator account at all. Behind a reverse proxy, set `RAILTALLY_TRUSTED_PROXIES` so the per-visitor limit sees real addresses.
+Demo visitors can do anything in their own collection except invite people, move items to another collection or add more than 20 photos and files of their own (`DEMO_MAX_FILES`, 30 including the demo's 10). They can't make API tokens, use MCP, create collections, change sign-in settings or open admin screens. Set `RAILTALLY_MAX_UPLOAD_MB` low (e.g. `3`). First-run setup never opens without the token on a demo install, and visitors are never sent to it; you don't need an administrator account at all. Behind a reverse proxy, set `RAILTALLY_TRUSTED_PROXIES` so the per-visitor limit sees real addresses.
 
 ## Startup
 
