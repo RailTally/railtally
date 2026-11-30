@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   applySeed,
   dashboard,
+  getItem,
   insuranceReport,
   listItemSummaries,
   listOrderSummaries,
@@ -68,6 +69,11 @@ describe('demo collection', { timeout: 60_000 }, () => {
     // A few HO cars are deliberately light, so the underweight report has something to show.
     const light = underweightCars(db, collectionId);
     expect(light.underweight.length).toBeGreaterThanOrEqual(2);
+
+    // The weathering jobs made their cars weathered, as the item page's form does.
+    for (const key of ['ho-hop-bnsf', 'ho-gon-csx']) {
+      expect(getItem(db, collectionId, report.itemIds.get(key) as string).isWeathered, key).toBe(true);
+    }
   });
 
   it('dates follow the day it is loaded', () => {

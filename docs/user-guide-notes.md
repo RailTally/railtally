@@ -433,6 +433,8 @@ so it describes the app as it ships. Screenshots are taken then too.
   you've used since (an item you put on your own order or sold, a catalog entry your own items
   use, an imported preorder order you added your own items to); the undo dialog lists what will
   stay and why before you confirm. "Clear undone imports" tidies the history.
+- **Rules and limits:** numbers from Excel are read the way Excel shows them (15 significant
+  digits), so a formula result like a sum of prices never shows as 457.17999999999995.
 - **Since:** 0.2.1
 
 ### Update existing items by RailTally ID

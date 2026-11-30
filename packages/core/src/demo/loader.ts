@@ -262,6 +262,8 @@ export function loadDemoData(db: Db, ctx: Context, opts: { today?: string } = {}
         performedBy: 'self',
         description: m.description,
         cost: m.cost ? USD(m.cost) : null,
+        // As the item page's form does: a weathering job makes the car weathered.
+        ...(m.kind === 'weathering' ? { changes: { isWeathered: true } } : {}),
       });
     }
 

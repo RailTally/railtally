@@ -56,6 +56,15 @@ const decodeXml = (s: string) =>
 /** All <t> text inside a fragment (handles rich text runs). */
 const textOf = (xml: string) => decodeXml([...xml.matchAll(/<t(?:\s[^>]*)?>([^<]*)<\/t>/g)].map((m) => m[1]).join(''));
 
+/**
+ * A number as Excel shows it: rounded to 15 significant digits. Formula results are cached with
+ * binary floating-point noise (a sum of prices stored as 457.17999999999995), which Excel itself
+ * never displays; without this the import preview showed it.
+ */
+export function excelNumber(n: number): number {
+  return Number(n.toPrecision(15));
+}
+
 export function readXlsx(bytes: Uint8Array): Sheet[] {
   let files: Record<string, Uint8Array>;
   try {
@@ -108,7 +117,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
       else if (type === 'str') value = decodeXml(v);
       else if (type === 'b') value = v === '1';
       else if (type === 'e') value = null;
-      else value = Number.isFinite(Number(v)) ? Number(v) : decodeXml(v);
+      else value = Number.isFinite(Number(v)) ? excelNumber(Number(v)) : decodeXml(v);
       if (typeof value === 'string' && value.trim() === '') value = null;
       const r = rows[row] ?? [];
       r[col] = value;

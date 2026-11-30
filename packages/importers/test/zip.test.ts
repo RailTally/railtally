@@ -30,5 +30,5 @@ describe('unzipLimited', () => {
     const huge = zipSync({ 'roster.xml': new Uint8Array(210 * 1024 * 1024) }, { level: 9 });
     expect(() => readXlsx(huge)).toThrow(/too large/);
     expect(() => readJmriRosterZip(huge)).toThrow(/too large/);
-  });
+  }, 30_000); // compresses a 210 MB buffer: about 2.5 s alone, slower while the full suite runs
 });

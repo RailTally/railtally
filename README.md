@@ -4,6 +4,10 @@
 
 > **Status: beta, in private testing.** A public Docker beta is coming soon. Website: [railtally.com](https://railtally.com).
 
+## How RailTally is built
+
+I'm not a software engineer. I'm a model railroader who wanted a better way to track my collection and look things up quickly at train shows. RailTally was coded with help from AI (Anthropic's Claude). I made every decision along the way, and the work was done in small batches so I could review each step before moving on. I tested each feature as it was built, and I use RailTally for my own collection.
+
 ## What it does
 
 - **Inventory that knows trains.** Road names with reporting marks and mergers, scales from Z to G, couplers, wheelsets, DCC status, and multi-car packs.

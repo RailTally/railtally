@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { columnIndex, columnLetters, excelDate, readCsv, readSpreadsheet } from '../src/index.ts';
+import { columnIndex, columnLetters, excelDate, excelNumber, readCsv, readSpreadsheet } from '../src/index.ts';
 
 const fixture = readFileSync(new URL('../../../test-fixtures/model-rr-inventory.xlsx', import.meta.url));
 
@@ -38,6 +38,11 @@ describe('reading the sanitized workbook', () => {
     expect(sheet('Rolling Stock')[1]?.[8]).toBe(36); // =IF(H2<=150000,33,36)
   });
 
+  it('shows formula results as Excel does, without floating-point noise', () => {
+    // A SUM cached in the file as 457.17999999999995.
+    expect(sheet('Turntable Track List')[12]?.[4]).toBe(457.18);
+  });
+
   it('reads the preorder block beside the main table, with dates as serials', () => {
     const header = sheet('Locomotives')[1] ?? [];
     expect(header[columnIndex('L')]).toBe('Manufacture');
@@ -51,6 +56,13 @@ describe('helpers', () => {
   it('converts column letters both ways', () => {
     expect([columnIndex('A'), columnIndex('Z'), columnIndex('AA'), columnIndex('AF')]).toEqual([0, 25, 26, 31]);
     for (const n of [0, 25, 26, 51, 52, 701, 702]) expect(columnIndex(columnLetters(n))).toBe(n);
+  });
+
+  it('rounds numbers to the 15 digits Excel shows', () => {
+    expect(excelNumber(457.17999999999995)).toBe(457.18);
+    expect(excelNumber(0.1 + 0.2)).toBe(0.3);
+    expect(excelNumber(40004747)).toBe(40004747);
+    expect(excelNumber(183.0106)).toBe(183.0106);
   });
 
   it('reads CSV, keeping leading zeros as text', () => {
