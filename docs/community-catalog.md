@@ -1,0 +1,206 @@
+# Community product catalog: design (roadmap 6.1)
+
+Status: **design, not built** (written 2026-11-30). Decisions the maintainer still has to make are collected in [§12 Open questions](#12-open-questions); everything else is the proposal. When this is built, the RailTally side follows `docs/data-model.md` as usual and the catalog service gets its own schema section here.
+
+## 1. What it is, and what it isn't
+
+A shared, openly licensed list of **products**: what manufacturers made, by catalog number. "Atlas 50005840, N scale cylindrical covered hopper, CN 378211, released 2024." RailTally installs look products up in it, copy the ones they pick into their own collection, and can suggest missing ones back.
+
+- **Products only.** The built-in reference lists (manufacturers, road names, car types, scales, decoders, shops) stay in `seed-data/` with pull requests: they change rarely and shape how the app works, so reviewing them in git is right. Products are the opposite: tens of thousands of rows that change often. One pull request per product would bury the maintainers, so products get their own service with a review queue (the approach FilaMan's FilamentDB takes, see §13).
+- **Facts only.** Catalog number, road name and number, scale, type, release, MSRP, barcodes. No manufacturer images, no copied descriptions, no street prices or values.
+- **Never required.** RailTally works fully without it. Lookups are an install-wide switch, like the Wikidata road name lookup.
+
+## 2. Principles
+
+1. **Open and forkable.** The data is published every night as plain files in a public GitHub repository. If the service ever disappears, the data doesn't.
+2. **Private by default.** No installation IDs, no analytics, no accounts needed to search. A RailTally install sends only what the person types or scans.
+3. **Copy, then link.** Picking a catalog product copies it into the collection (`products.source = community`). The copy is the person's: their edits win (`local_overrides`), and "Check for updates" offers catalog corrections later. Nothing changes in a collection by itself.
+4. **One person's mistake never spreads.** Every new or changed product is reviewed before it's published, except bulk uploads from a manufacturer about its own products.
+5. **Same building blocks as RailTally.** Node + Hono + SQLite, one process, the same catalog-number and barcode rules (`@railtally/core/normalize`), the same fixed value lists (`@railtally/shared`). Lives in this monorepo as `apps/catalog`, deployed as a separate program with its own database.
+
+## 3. Where it runs
+
+- **Address:** `catalog.railtally.app` (see §12).
+- **Server:** the same small VPS as the railtally.app demo, but as a **separate program with its own data folder and database**. The demo is a playground for anonymous visitors; the catalog holds moderator accounts and the master copy of the data. A bug in one must not reach the other.
+- **Backups:** the catalog database is backed up nightly (SQLite online backup, kept 14 days, plus a weekly copy off the server). The nightly public export (§7.2) is a second, independent copy of everything that's published.
+- **Size:** 100,000 products is about 30 MB of data, a few MB compressed per scale. Serving daily downloads costs next to nothing; the export files can also be served from GitHub.
+
+## 4. Identity: how a product is recognised
+
+- **Catalog id:** a UUIDv7 made by the catalog. Never reused, never changes. RailTally stores it as `products.community_id`.
+- **Natural key:** (manufacturer, normalized catalog number, normalized road number), using `normalizeCatalogNumber` and `normalizeRoadNumber` from core. The road number is empty for products without one (track, structures, a locomotive sold unnumbered).
+  - Most makers give each road number its own catalog number (Micro-Trains, Atlas). Some reuse one catalog number for several road numbers in a run; the road number keeps those apart.
+  - A **rerun** of the same catalog number and road number is the same product with a second release (`releases` list), not a new product.
+- **References by `global_key`:** a catalog product names its manufacturer, scale, road name, car type, prototype model and track system by the same stable keys as `seed-data/` (`mfr:atlas`, `scale:n`, `road:cn`, `car_type:cylindrical-covered-hopper`). That is what lets every RailTally install map a catalog product onto its own lists, whatever the person renamed them to. The catalog keeps a read-only copy of the seed lists, refreshed from this repository on each deploy.
+  - A product that needs a manufacturer or road name the seed lists don't have yet is held as "needs a list entry". The maintainer adds the entry to `seed-data/` (a normal, rare pull request), and the product is then published.
+
+## 5. Catalog service data
+
+Separate database (`catalog.sqlite`). Same conventions as RailTally (UUIDv7, epoch-ms instants, `YYYY-MM-DD` dates with a precision, money as integer minor units + currency).
+
+### `products`
+
+| Column                                                                    | Notes                                                                                           |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `id`                                                                      | Catalog id (UUIDv7)                                                                             |
+| `revision`                                                                | Starts at 1, +1 on every published change. RailTally compares it for "Check for updates".       |
+| `status`                                                                  | `published`, `needs_reference`, `withdrawn` (a duplicate or a mistake; points to `replaced_by`) |
+| `replaced_by`                                                             | Catalog id, for withdrawn duplicates                                                            |
+| `category`                                                                | Same values as RailTally                                                                        |
+| `manufacturer_key`, `product_line_key`                                    | Seed `global_key`s                                                                              |
+| `catalog_number`, `catalog_number_norm`                                   | As printed / normalized                                                                         |
+| `scale_key`                                                               |                                                                                                 |
+| `name`                                                                    | "50' boxcar, BNSF 724510"                                                                       |
+| `road_name_key`, `road_number`, `road_number_norm`, `reporting_mark`      | As delivered                                                                                    |
+| `paint_scheme`, `car_type_key`, `prototype_model_key`, `track_system_key` |                                                                                                 |
+| `pieces_per_pack`, `is_kit`                                               |                                                                                                 |
+| `attributes`                                                              | JSON, same shapes as RailTally (track geometry, factory DCC status, length…)                    |
+| `releases`                                                                | JSON list: `{label, on, precision, msrp_minor, msrp_currency}` ("Release 2", 2024-03)           |
+| `source`                                                                  | `manufacturer` (their own upload, shown as "from the manufacturer") or `community`              |
+| `created_at`, `updated_at`                                                |                                                                                                 |
+|                                                                           | Unique (`manufacturer_key`, `catalog_number_norm`, `road_number_norm`) among non-withdrawn      |
+
+### `product_identifiers`
+
+Barcodes and SKUs: `product_id`, `kind` (`upc`, `ean`, `jan`, `mfr_sku`), `value`, `value_norm` (`normalizeBarcode`). Not unique: makers reuse UPCs across road numbers, so a scan can return several products.
+
+### `product_contents`
+
+Sets and multi-packs, as in RailTally: `parent_id`, `child_id` (a catalog product) or a described row (`category`, `name`, `road_name_key`, `road_number`), `quantity`.
+
+### `submissions`
+
+Every proposed change, from any source, waits here until a moderator decides.
+
+| Column                                      | Notes                                                                             |
+| ------------------------------------------- | --------------------------------------------------------------------------------- |
+| `id`, `batch_id`                            | A batch groups one person's submissions (an upload, or one "send" from RailTally) |
+| `kind`                                      | `create`, `update`, `withdraw`                                                    |
+| `product_id`                                | For `update` and `withdraw`; the revision it was based on in `base_revision`      |
+| `data`                                      | JSON: the full proposed product (create) or the changed fields (update)           |
+| `source_note`                               | Where the facts come from ("the box", a link to the maker's page)                 |
+| `submitted_by`                              | Account                                                                           |
+| `status`                                    | `pending`, `approved`, `rejected`, `superseded`                                   |
+| `reviewed_by`, `reviewed_at`, `review_note` |                                                                                   |
+| `duplicate_of`                              | Filled by the duplicate check (§6.4) for the reviewer to see                      |
+
+### `uploads`
+
+A manufacturer's (or the maintainer's) bulk file: `id`, `manufacturer_key`, `uploaded_by`, `file_name`, `licence` (§10), `counts` (new / changed / unchanged / problems), `applied_at`. The file itself is kept for 90 days for reference.
+
+### Accounts
+
+| Table           | Notes                                                                                                                                                                 |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `accounts`      | `id`, `email` (private, never published), `display_name` (shown on reviews), `role`, `manufacturer_keys` (for manufacturer accounts), `approved_count`, `disabled_at` |
+| `sign_in_links` | One-time links by email (hash only, 15-minute expiry). No passwords to leak.                                                                                          |
+| `sessions`      | As in RailTally (hash of the cookie, sliding expiry)                                                                                                                  |
+| `api_tokens`    | Hash only; scopes `submit` (RailTally "send to catalog") and `upload` (manufacturer API, phase 3)                                                                     |
+| `audit_log`     | Every approval, rejection, upload, role change and withdrawal                                                                                                         |
+
+Roles: **contributor** (anyone with a confirmed email: can submit), **moderator** (reviews), **manufacturer** (uploads and edits its own products, published without review), **maintainer** (everything, including roles and withdrawals).
+
+## 6. How data gets in
+
+### 6.1 Manufacturer uploads (the main road in)
+
+1. The manufacturer (or the maintainer on their behalf) downloads the **catalog template** (CSV or XLSX, one row per product, columns named after §5, with an example row and a list of valid scales and car types).
+2. They upload their file. The catalog shows a **dry run**: new, changed (with the changes), unchanged, and problems (unknown road name, a catalog number twice, a bad barcode). Nothing is written yet.
+3. On **Apply**, everything without problems is published at once as `source = manufacturer`, one `uploads` row records it, and changed products get a new revision. Rows with problems stay in a list to fix and re-upload.
+4. Products missing from a later upload are **not deleted**: old products stay in the catalog (people still own them). A manufacturer can mark a product discontinued, which is just a field.
+
+RailTally's own spreadsheet import (`packages/importers`, `packages/core/src/import`) already reads XLSX and maps columns; the catalog reuses it.
+
+### 6.2 Suggestions from RailTally (phase 3)
+
+On a product RailTally doesn't know from the catalog, **Suggest to the community catalog** (one product, or a selection from the items list) sends the product's facts, never prices paid, notes, photos, locations or anything personal. It needs a contributor account: the person makes one on the catalog site and pastes a `submit` token into RailTally's settings, or follows a "connect" link that does it for them. Everything sent in one go is one batch.
+
+### 6.3 The web form (phase 2)
+
+Signed-in contributors can propose a new product or a correction on the catalog site, with a field for where the facts come from.
+
+### 6.4 Review
+
+- **The queue groups by batch**, so a moderator approves or rejects someone's 40 hoppers in one decision, not 40. Per-row exceptions are possible.
+- **Updates show a diff** against the current revision. If the product changed since the submission was made, the reviewer sees both.
+- **Duplicate check** on every submission: same natural key, or same maker and a catalog number that differs only in punctuation or leading zeros, or same barcode. Shown as "probably the same as…" with a one-click "merge into it".
+- **Trusted contributors** (phase 4): after, say, 50 approved submissions and no rejections, a maintainer can let someone's corrections publish straight away. Off until the volume needs it.
+
+### 6.5 Corrections and withdrawals
+
+Mistakes are fixed by an `update` submission. Duplicates are **withdrawn**, never deleted: the product points to the one it duplicates (`replaced_by`), so installs that linked the duplicate get pointed to the survivor on their next update check.
+
+## 7. How RailTally uses it
+
+### 7.1 Search API (public, read-only)
+
+| Endpoint                                | Returns                                                                        |
+| --------------------------------------- | ------------------------------------------------------------------------------ |
+| `GET /api/v1/products?catalog=&maker=`  | Products by catalog number (normalized, partial allowed), optionally one maker |
+| `GET /api/v1/products?barcode=`         | Products with that barcode                                                     |
+| `GET /api/v1/products?q=&scale=&maker=` | Text search (name, road name, road number, catalog number)                     |
+| `GET /api/v1/products/:id`              | One product with its identifiers and contents; follows `replaced_by`           |
+| `GET /api/v1/changes?since=<instant>`   | Ids and revisions changed since then, for update checks                        |
+
+No key needed. Limited per address (for example 60 requests a minute) to keep scrapers polite; responses carry cache headers. No installation id or version is sent, and the server keeps no request log beyond what rate limiting needs in memory.
+
+### 7.2 Nightly export (offline and forkable)
+
+Every night the catalog writes `exports/v1/<scale>.jsonl.gz` (one product per line), `exports/v1/all.jsonl.gz` and a `manifest.json` (date, counts, checksums, licence), serves them from the site, and pushes them to a public repository (`RailTally/catalog-data`) as a release. RailTally downloads only the person's scales ("My scales" from the parking lot) for offline use at shows, and anyone can fork the data.
+
+### 7.3 In the app
+
+- **Add an item:** typing a catalog number or scanning a box (item form, quick add, show mode) also searches the catalog. Picking a result creates or reuses a local product with `source = community`, `community_id` and `community_revision`, mapping each `*_key` to the collection's own list entry by `global_key` (all seeded, so they exist; a missing one is created like the importer does).
+- **Show mode:** "does this exist / do I already own it" also checks the offline catalog copy, so a wish-list hunt works for things not yet owned.
+- **Spreadsheet import:** a row with a maker and catalog number gets its missing facts filled in from the catalog (shown in the preview, never applied silently).
+- **Check for updates:** compares `community_revision` with the catalog (`/changes`), then shows "Atlas corrected the road number on 3 products" with Apply / Skip per product. Fields in `local_overrides` are never touched. A withdrawn duplicate offers to switch to its replacement.
+- **Later:** series checklists (6.3) read the catalog's products for a series.
+
+### 7.4 What RailTally needs to change
+
+Almost nothing in the schema: `products.source`, `community_id`, `community_revision` and `local_overrides` already exist for this, and `external_refs` has a `community` system. New: an install setting **Community catalog** (off, lookups only, lookups + offline copy), a small catalog client in `apps/server` (Node-only, it calls the network), core functions to map a catalog product onto local lists and to compute an update's diff, and the screens above. Adding a field later (for example a product's discontinued flag) follows the usual data-model → migration → tests route.
+
+## 8. Privacy and safety
+
+- Searching sends only the typed text or scanned code. Downloads send nothing but the file request.
+- Contributor emails are never published or exported; reviews show the display name. Accounts can be deleted; their approved facts stay (they're CC0), credited to "a former contributor".
+- Sign-in is by emailed one-time link, so there are no passwords to steal. Tokens and links are stored as hashes. Moderator and maintainer actions are in the audit log.
+- Uploads are parsed with the same safe readers as RailTally's import (no formulas executed, size limits). Free-text fields are length-limited and shown as text, never HTML.
+- The catalog is part of the security review before it goes public (5.8), alongside the demo.
+
+## 9. Moderation load
+
+- Manufacturer uploads skip review: the bulk of the data arrives with no moderator work.
+- Batches turn hundreds of rows into a handful of decisions.
+- The duplicate check does the tedious comparison.
+- Trusted contributors (phase 4) remove routine corrections from the queue entirely.
+- Volunteer moderators can be added as the volume grows; a Discussions category or a channel for moderators when needed.
+
+## 10. Licensing
+
+- **Community contributions: CC0 1.0** (public domain), the same as `seed-data/`. Contributors agree when they make an account.
+- **Manufacturer data:** published only with the manufacturer's written permission to release it under CC0. The permission (an email is enough) is recorded on the `uploads` row. A manufacturer that only allows a narrower licence is a decision for the maintainer (§12); mixing licences in one dataset is avoided if at all possible.
+- **Never:** manufacturer images, catalog photos, copied marketing text, data scraped from retailers or other databases without permission.
+- The catalog software itself is AGPL-3.0 like RailTally.
+
+## 11. Phases
+
+1. **Read-only catalog.** `apps/catalog` with products, identifiers, contents, the maintainer-only upload (§6.1, signed in from the server's command line), the search API, the nightly export and backups. RailTally: the setting, catalog lookup in the item form and show mode, copy-and-link. Seeded with whatever manufacturers allow (5.7b outreach) plus the maintainer's own data.
+2. **Contributions.** Accounts with email links, the web form, the review queue with batches, diffs and duplicate check, withdrawals.
+3. **In-app suggestions and manufacturer self-service.** "Suggest to the community catalog" from RailTally, manufacturer accounts that upload their own catalog, "Check for updates" in RailTally, the offline copy per scale.
+4. **Scale-ups when needed.** Trusted contributors, series checklists, a manufacturer upload API.
+
+## 12. Open questions
+
+Each has a recommendation; nothing here is decided until the maintainer says so.
+
+1. **Address:** `catalog.railtally.app` (recommended: next to the demo on the same domain) or `db.railtally.com`.
+2. **Licence for manufacturer data that can't be CC0:** leave it out (recommended) or allow a per-source licence with a filter.
+3. **Default for the RailTally setting:** off until an administrator turns it on (recommended, matches the Wikidata lookup and the privacy rules) or lookups on by default.
+4. **MSRP:** keep (recommended: it's a published fact, useful for insurance) or leave prices out entirely.
+5. **Who can review at first:** the maintainer only (recommended until there's volume) or a few trusted moderators from the start.
+6. **Scope of manufacturers:** model train makers only at first (recommended), or also scenery, DCC electronics and tools from day one.
+
+## 13. Reference: how FilaMan does it (researched 2026-11-30)
+
+FilaMan (filament inventory) keeps its community data in a hosted web app, FilaMan FilamentDB at db.filaman.app, with a REST API; GitHub pull requests are used only for plugins. Manufacturers register their brand and upload their whole catalog as Excel or through the API, and are responsible for its accuracy. Community users sign in by emailed link and their submissions are reviewed by volunteer moderators before publishing. The app searches the database live, copies a picked entry into the local install with a link, and offers "Check for updates" later. Contributions may be used freely under terms accepted at registration (no named licence). It runs on its own server with nginx and daily backups; the server's source isn't public. Two things this design does differently: a named open licence (CC0) with a public nightly export, and no installation id sent with lookups.
