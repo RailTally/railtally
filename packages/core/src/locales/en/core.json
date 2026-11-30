@@ -168,6 +168,39 @@
       "item": "Item"
     }
   },
+  "jmriOps": {
+    "nothingToImport": "Nothing to import: every car and engine is skipped.",
+    "pickScale": "Pick the scale for the new cars and engines.",
+    "weightMetric": "JMRI is set to metres, so its weight was left out (RailTally reads JMRI weights in ounces).",
+    "modelMissing": "Model \"{{model}}\" isn't in your locomotive models, so it was left out.",
+    "newCarType": "{{name}} (new car type)",
+    "car": "Car",
+    "engine": "Locomotive",
+    "unit": {
+      "scaleFt": "scale ft"
+    },
+    "label": {
+      "carType": "Car type",
+      "model": "Model",
+      "length": "Length",
+      "weight": "Weight",
+      "built": "Built",
+      "color": "Colour",
+      "roadName": "Road name",
+      "roadNumber": "Road number"
+    },
+    "nothingToExport": "Nothing to send: JMRI already matches RailTally.",
+    "notOffered": "One of the chosen cars or engines can't be added to JMRI.",
+    "cantAdd": {
+      "noType": "Needs a car type",
+      "noLength": "Needs a length",
+      "noNumber": "Needs a road number",
+      "noRoad": "Needs a road name",
+      "sameNumber": "JMRI already has a car with this road name and number",
+      "noModel": "Needs a locomotive model",
+      "sameNumberEngine": "JMRI already has an engine with this road name and number"
+    }
+  },
   "orders": {
     "rateNeedsTwoDifferent": "A rate needs two different currencies.",
     "suchCollection": "No such collection.",
@@ -476,7 +509,9 @@
       "fileTooLarge": "That file is too large.",
       "chooseFile": "Choose a file.",
       "uploadRosterFirst": "Upload a roster first.",
-      "uploadYourRosterZip": "Upload your roster zip first."
+      "uploadYourRosterZip": "Upload your roster zip first.",
+      "uploadOpsFirst": "Upload your Operations files first.",
+      "uploadOpsZip": "Zip your JMRI operations folder and upload the zip."
     },
     "lookup": {
       "onlineLookupsTurnedOff": "Online lookups are turned off. The administrator can turn them on in Settings.",
@@ -531,28 +566,37 @@
       "notUpdated": "Not updated (their loco file wasn't in the zip, only roster.xml was): {{files}}.",
       "uploadWhole": "Upload a zip of the whole roster folder to update those too."
     },
+    "jmriOpsReadme": {
+      "title": "RailTally export for JMRI OperationsPro",
+      "counts": "Changed cars: {{cars}}. Changed engines: {{engines}}. New cars: {{addedCars}}. New engines: {{addedEngines}}.",
+      "step1": "1. Close JMRI (PanelPro / OperationsPro).",
+      "step2": "2. Back up your JMRI operations folder (copy it somewhere safe).",
+      "step3": "3. Copy everything inside \"{{folder}}\" from this zip into your JMRI operations folder, replacing the files there.",
+      "step3b": "   Only changed files are included. Locations, trains, loads and kernels are untouched.",
+      "step4": "4. Start JMRI and check the new cars in OperationsPro (Cars window)."
+    },
     "condition": {
       "plain": {
-        "10": "Mint",
-        "8": "Like new",
-        "7": "Excellent",
-        "6": "Very good",
-        "5": "Good",
-        "4": "Fair",
+        "1": "For parts",
         "3": "Poor",
-        "1": "For parts"
+        "4": "Fair",
+        "5": "Good",
+        "6": "Very good",
+        "7": "Excellent",
+        "8": "Like new",
+        "10": "Mint"
       },
       "collector": {
-        "10": "C10 Mint",
-        "9": "C9 Factory new",
-        "8": "C8 Like new",
-        "7": "C7 Excellent",
-        "6": "C6 Very good",
-        "5": "C5 Good",
-        "4": "C4 Fair",
-        "3": "C3 Poor",
+        "1": "C1 Junk",
         "2": "C2 Restoration",
-        "1": "C1 Junk"
+        "3": "C3 Poor",
+        "4": "C4 Fair",
+        "5": "C5 Good",
+        "6": "C6 Very good",
+        "7": "C7 Excellent",
+        "8": "C8 Like new",
+        "9": "C9 Factory new",
+        "10": "C10 Mint"
       }
     },
     "insurance": {

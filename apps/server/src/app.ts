@@ -29,6 +29,7 @@ import { historyRoutes } from './routes/history.ts';
 import { importRoutes } from './routes/imports.ts';
 import { itemRoutes } from './routes/items.ts';
 import { jmriRoutes } from './routes/jmri.ts';
+import { jmriOpsRoutes } from './routes/jmri-ops.ts';
 import { adminSettingsRoutes, lookupRoutes } from './routes/lookup.ts';
 import { orderRoutes } from './routes/orders.ts';
 import { productRoutes } from './routes/products.ts';
@@ -192,6 +193,10 @@ export function createApp(deps: AppDeps) {
   app.route(
     '/',
     jmriRoutes(deps.getDb ?? (() => null), () => deps.files ?? null, deps.maxUploadBytes ?? 30 * 1024 * 1024),
+  );
+  app.route(
+    '/',
+    jmriOpsRoutes(deps.getDb ?? (() => null), () => deps.files ?? null, deps.maxUploadBytes ?? 30 * 1024 * 1024),
   );
 
   app.get('/setup', (c) => {

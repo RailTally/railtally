@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet href="/xml/XSLT/operations-config.xsl" type="text/xsl"?>
+<!DOCTYPE operations-config SYSTEM "/xml/DTD/operations-config.dtd">
+<operations-config>
+  <!--Test file for RailTally: only the settings RailTally reads.-->
+  <operations>
+    <railRoad name="Test Railroad" />
+    <settings mainMenu="false" closeOnSave="false" autoSave="true" autoBackup="true" scale="2" carTypes="Descriptive" lengthUnit="Feet" />
+  </operations>
+</operations-config>

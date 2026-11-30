@@ -1,0 +1,32 @@
+# Spreadsheets and bulk edit
+
+## Importing an inventory
+
+Already keep your trains in a spreadsheet? Bring it in from **.xlsx** or **.csv** on the **Import** page.
+
+![Picking the block of the sheet to import](/screenshots/import.webp){.shot}
+
+1. Choose the file and pick the block of the sheet that holds your list (header row and columns).
+2. Match each column to a RailTally field. RailTally guesses from the headers.
+3. Check the preview: new list entries are listed, and car-type guesses are shown for checking.
+4. **Apply.**
+
+**Undo** (under Past imports) moves what that import created to the trash, except what you've used since: an item you've put on your own order or sold, say. The undo dialog lists what will stay, and why, before you confirm.
+
+## Changing many items from a spreadsheet
+
+1. **Export CSV** on the items list. It has a **RailTally ID** column.
+2. Edit the columns you want to change.
+3. Import it back. The Import page sees the RailTally ID column and switches to **Update existing items**, with a before → after preview per item. Undo restores.
+
+Rows match only by RailTally ID, never by name, and blank cells change nothing. Road names and numbers and cost can't be changed this way, on purpose (they have their own rules: [modifications](../collection/modifications) and [orders](../money/orders)).
+
+## Bulk edit table
+
+![The bulk edit table](/screenshots/bulk-edit.webp){.shot}
+
+**Items list → Bulk edit** shows the items in the current tab and filters as a table: weights, lengths, car types, couplers, wheels, location and condition. Each cell saves when you leave it; Enter moves down the column. Handy with a scale and a ruler next to you.
+
+## Exporting
+
+**Export CSV** on the items list gives every item in the current view. Cells that could run as formulas in Excel are made safe.

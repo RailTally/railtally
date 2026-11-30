@@ -567,6 +567,48 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Since:** after 0.4.4
 - **Screenshots:** the Send changes to JMRI preview; READ-ME-FIRST.txt.
 
+### JMRI OperationsPro import
+
+- **What:** Brings in cars and engines from JMRI OperationsPro. Cars match your rolling stock
+  and engines your locomotives; matched ones get the details that are empty in RailTally.
+- **Where:** Import page → **JMRI OperationsPro cars and engines** → Choose file: a zip of the
+  `operations` folder of your JMRI profile (best: it includes the scale and length unit), or
+  `OperationsCarRoster.xml` / `OperationsEngineRoster.xml` on its own.
+- **How:** A preview lists every car and engine: **Linked**, **Matched**, **Needs your choice**
+  or **Not in RailTally**, with the fields that will be filled in. Pick an item for the unclear
+  ones, or **Add as a new car / loco** for ones you own that RailTally doesn't have yet (pick
+  the scale; it's suggested from JMRI's settings). **Import**, then Undo from Past imports.
+- **Rules and limits:** Only empty fields fill in: car type (OperationsPro names like HopGrain
+  are understood), locomotive model, length, weight (cars, ounces), built date and colour.
+  Anything already in RailTally stays, so JMRI's calculated weights never replace measured ones.
+  Cars and engines that aren't in RailTally are left out unless you pick them. Matching never
+  guesses (same rules as the roster import; IC isn't ICG). Locations, loads, kernels, consists
+  and trains stay in JMRI. A JMRI type RailTally doesn't know becomes a new car type. When JMRI
+  is set to metres, lengths are converted and weights are left out.
+- **Since:** the release after 0.4.5.
+- **Screenshots:** the preview with Matched, Needs your choice and Not in RailTally rows.
+
+### Send changes to JMRI OperationsPro
+
+- **What:** Hands back updated copies of your Operations files so JMRI matches RailTally, and
+  adds your cars and locos that JMRI doesn't have yet (no more typing them into OperationsPro).
+- **Where:** Import page → **Send changes to JMRI OperationsPro** → Choose zip.
+- **How:** Zip the `operations` folder of your JMRI profile and choose it. The preview lists the
+  cars and engines that will change (road name, number, car type, model, length, weight, colour,
+  built) and your cars and locos JMRI doesn't have, with tick boxes and Tick all (none ticked to
+  start with). **Download zip**, then follow READ-ME-FIRST.txt: close JMRI, back up the
+  operations folder, copy the files in.
+- **Rules and limits:** RailTally never writes into JMRI; you copy the files. Only fields
+  RailTally has a value for are written; locations, loads, kernels and trains are untouched, and
+  only changed files are in the zip. JMRI needs a road name, number and length plus a car type
+  (cars) or model (locos); items missing one are listed with the reason. Only one car per road
+  name and number (JMRI's rule). New locos are Steam when their model has a wheel arrangement
+  like 4-8-4, otherwise Diesel. A profile with no cars yet works: the zip can hold just
+  Operations.xml and the car and engine files are started for you. No RailTally ID goes into the
+  Ops files; the next import finds the cars by road and number.
+- **Since:** the release after 0.4.5.
+- **Screenshots:** the preview with changes and the two "JMRI doesn't have" lists; READ-ME-FIRST.txt.
+
 ### Reports page
 
 - **What:** Duplicate road numbers; underweight cars (NMRA RP-20.1); wheelset planner.

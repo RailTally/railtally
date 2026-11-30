@@ -35,6 +35,7 @@ import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { createItem, deleteItem } from '../items/service.ts';
+import { restoreJmriOpsImport } from '../jmri/ops-import.ts';
 import { restoreJmriRosterImport } from '../jmri/roster-import.ts';
 import { msg, messageText as T } from '../messages.ts';
 import { addPayment, createOrder, deleteOrder } from '../orders/service.ts';
@@ -568,9 +569,9 @@ export function undoImport(
   // An update puts the old values back instead of trashing anything (update.ts).
   if ((batch.summary as { mode?: string }).mode === 'update')
     return { ...undoUpdate(db, ctx, batch), keptReferences: [], kept: [] };
-  // A JMRI roster import also updated items it matched: those get their old values back, and
-  // only what it created is trashed (roster-import.ts).
-  const isJmri = (batch.summary as { mode?: string }).mode === 'jmri_roster';
+  // A JMRI roster or Ops import also updated items it matched: those get their old values back,
+  // and only what it created is trashed (roster-import.ts, ops-import.ts).
+  const mode = (batch.summary as { mode?: string }).mode;
   const rows = createdRows(db, batch);
   const plan = planUndo(db, rows);
   // Records that stay count as "outside the import" when deciding which list entries can go.
@@ -589,7 +590,8 @@ export function undoImport(
         if (!(e instanceof CoreError && e.code === 'not_found')) throw e;
       }
     };
-    if (isJmri) restoreJmriRosterImport(t, ctx, batch);
+    if (mode === 'jmri_roster') restoreJmriRosterImport(t, ctx, batch);
+    if (mode === 'jmri_ops') restoreJmriOpsImport(t, ctx, batch);
     for (const id of plan.trashOrders) ignoreGone(() => deleteOrder(t, ctx, id));
     for (const id of plan.trashItems) ignoreGone(() => deleteItem(t, ctx, id));
     for (const id of plan.trashProducts) ignoreGone(() => deleteProduct(t, ctx, id));

@@ -35,10 +35,11 @@ export interface NewJmriLoco {
   railtallyId: string;
 }
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export const escapeXmlAttr = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** End of the tag starting at `lt` (the index of its `>`), skipping `>` inside quotes. */
-function tagEnd(xml: string, lt: number): number {
+export function xmlTagEnd(xml: string, lt: number): number {
   let quote: string | null = null;
   for (let j = lt + 1; j < xml.length; j++) {
     const ch = xml[j];
@@ -47,16 +48,16 @@ function tagEnd(xml: string, lt: number): number {
     } else if (ch === '"' || ch === "'") quote = ch;
     else if (ch === '>') return j;
   }
-  throw new JmriFileError('A tag in the roster file is never closed.');
+  throw new JmriFileError('A tag in the file is never closed.');
 }
 
 /** Sets (or adds) attributes on one start tag, keeping the others exactly as they were. */
-function setAttrs(tag: string, attrs: Record<string, string>): string {
+export function setXmlAttrs(tag: string, attrs: Record<string, string>): string {
   let out = tag;
   for (const [name, value] of Object.entries(attrs)) {
     const re = new RegExp(`(\\s${name}\\s*=\\s*)("[^"]*"|'[^']*')`);
-    if (re.test(out)) out = out.replace(re, (_m, pre: string) => `${pre}"${esc(value)}"`);
-    else out = out.replace(/\s*(\/?)>$/, (_m, slash: string) => ` ${name}="${esc(value)}"${slash}>`);
+    if (re.test(out)) out = out.replace(re, (_m, pre: string) => `${pre}"${escapeXmlAttr(value)}"`);
+    else out = out.replace(/\s*(\/?)>$/, (_m, slash: string) => ` ${name}="${escapeXmlAttr(value)}"${slash}>`);
   }
   return out;
 }
@@ -68,20 +69,20 @@ function locomotives(xml: string): Map<string, { start: number; tagEnd: number; 
   const re = /<locomotive(?=[\s/>])/g;
   for (let m = re.exec(xml); m; m = re.exec(xml)) {
     const start = m.index;
-    const te = tagEnd(xml, start);
+    const te = xmlTagEnd(xml, start);
     const tag = xml.slice(start, te + 1);
     const id = /\sid\s*=\s*"([^"]*)"/.exec(tag)?.[1] ?? /\sid\s*=\s*'([^']*)'/.exec(tag)?.[1];
     const selfClosing = xml[te - 1] === '/';
     const close = selfClosing ? te + 1 : xml.indexOf('</locomotive>', te);
     if (close === -1) throw new JmriFileError('A <locomotive> in the roster file is never closed.');
     const end = selfClosing ? close : close + '</locomotive>'.length;
-    if (id !== undefined) out.set(decode(id), { start, tagEnd: te, end });
+    if (id !== undefined) out.set(decodeXmlAttr(id), { start, tagEnd: te, end });
     re.lastIndex = end;
   }
   return out;
 }
 
-const decode = (s: string) =>
+export const decodeXmlAttr = (s: string) =>
   s
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
@@ -90,7 +91,7 @@ const decode = (s: string) =>
     .replace(/&amp;/g, '&');
 
 /** Indentation of the line `index` sits on. */
-function indentAt(xml: string, index: number): string {
+export function xmlIndentAt(xml: string, index: number): string {
   const lineStart = xml.lastIndexOf('\n', index - 1) + 1;
   return /^[ \t]*/.exec(xml.slice(lineStart, index))?.[0] ?? '';
 }
@@ -99,11 +100,13 @@ function indentAt(xml: string, index: number): string {
 function setRailtallyPair(el: string, railtallyId: string, nl: string): string {
   const pairRe = /<keyvaluepair>\s*<key>RailTally<\/key>\s*<value>[^<]*<\/value>\s*<\/keyvaluepair>/;
   if (pairRe.test(el)) {
-    return el.replace(pairRe, (m) => m.replace(/<value>[^<]*<\/value>/, `<value>${esc(railtallyId)}</value>`));
+    return el.replace(pairRe, (m) =>
+      m.replace(/<value>[^<]*<\/value>/, `<value>${escapeXmlAttr(railtallyId)}</value>`),
+    );
   }
-  const childIndent = `${indentAt(el, el.indexOf('<locomotive'))}  `;
+  const childIndent = `${xmlIndentAt(el, el.indexOf('<locomotive'))}  `;
   const pair = (indent: string) =>
-    `${indent}<keyvaluepair>${nl}${indent}  <key>${RAILTALLY_ATTRIBUTE}</key>${nl}${indent}  <value>${esc(railtallyId)}</value>${nl}${indent}</keyvaluepair>${nl}`;
+    `${indent}<keyvaluepair>${nl}${indent}  <key>${RAILTALLY_ATTRIBUTE}</key>${nl}${indent}  <value>${escapeXmlAttr(railtallyId)}</value>${nl}${indent}</keyvaluepair>${nl}`;
   const open = el.indexOf('<attributepairs>');
   const close = el.indexOf('</attributepairs>');
   if (open !== -1 && close !== -1) {
@@ -138,12 +141,12 @@ export function editJmriRosterXml(
     let el = out.slice(pos.start, pos.end);
     const tagLen = pos.tagEnd - pos.start + 1;
     const tag = el.slice(0, tagLen);
-    const newTag = edit.attrs ? setAttrs(tag, edit.attrs as Record<string, string>) : tag;
+    const newTag = edit.attrs ? setXmlAttrs(tag, edit.attrs as Record<string, string>) : tag;
     el = newTag + el.slice(tagLen);
     if (edit.railtallyId) {
       if (el.endsWith('/>')) {
         // <locomotive ... /> with no children: open it up to hold the pair.
-        const indent = indentAt(out, pos.start);
+        const indent = xmlIndentAt(out, pos.start);
         el = `${el.slice(0, -2).trimEnd()}>${nl}${indent}</locomotive>`;
       }
       el = setRailtallyPair(el, edit.railtallyId, nl);
@@ -174,8 +177,8 @@ export function jmriLocomotiveElement(loco: NewJmriLoco, indent: string, nl = '\
     .filter(([k]) => /^F\d+$/.test(k))
     .sort(([a], [b]) => Number(a.slice(1)) - Number(b.slice(1)));
   const lines = [
-    `${i}<locomotive ${attrs.map(([k, v]) => `${k}="${esc(v)}"`).join(' ')}>`,
-    `${i}  <decoder model="" family="${esc(loco.decoderFamily ?? '')}" comment="" />`,
+    `${i}<locomotive ${attrs.map(([k, v]) => `${k}="${escapeXmlAttr(v)}"`).join(' ')}>`,
+    `${i}  <decoder model="" family="${escapeXmlAttr(loco.decoderFamily ?? '')}" comment="" />`,
   ];
   if (loco.dccAddress !== null) {
     lines.push(
@@ -190,7 +193,7 @@ export function jmriLocomotiveElement(loco: NewJmriLoco, indent: string, nl = '\
     lines.push(`${i}  <functionlabels>`);
     for (const [k, v] of labels) {
       lines.push(
-        `${i}    <functionlabel num="${k.slice(1)}" lockable="${k === 'F2' ? 'false' : 'true'}">${esc(v)}</functionlabel>`,
+        `${i}    <functionlabel num="${k.slice(1)}" lockable="${k === 'F2' ? 'false' : 'true'}">${escapeXmlAttr(v)}</functionlabel>`,
       );
     }
     lines.push(`${i}  </functionlabels>`);
@@ -199,7 +202,7 @@ export function jmriLocomotiveElement(loco: NewJmriLoco, indent: string, nl = '\
     `${i}  <attributepairs>`,
     `${i}    <keyvaluepair>`,
     `${i}      <key>${RAILTALLY_ATTRIBUTE}</key>`,
-    `${i}      <value>${esc(loco.railtallyId)}</value>`,
+    `${i}      <value>${escapeXmlAttr(loco.railtallyId)}</value>`,
     `${i}    </keyvaluepair>`,
     `${i}  </attributepairs>`,
     `${i}</locomotive>`,
@@ -227,7 +230,7 @@ export function addToJmriRosterIndex(xml: string, locos: NewJmriLoco[]): string 
   const close = xml.lastIndexOf('</roster>');
   if (close === -1) throw new JmriFileError('roster.xml has no <roster> section.');
   const lineStart = xml.lastIndexOf('\n', close - 1) + 1;
-  const indent = `${indentAt(xml, close)}  `;
+  const indent = `${xmlIndentAt(xml, close)}  `;
   const els = locos.map((l) => `${jmriLocomotiveElement(l, indent, nl)}${nl}`).join('');
   // An empty <roster/> can't take children.
   return `${xml.slice(0, lineStart)}${els}${xml.slice(lineStart)}`;

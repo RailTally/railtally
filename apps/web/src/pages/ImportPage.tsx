@@ -31,6 +31,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { ImportUpdatePreview, type UpdatePlan } from '../components/ImportUpdatePreview.tsx';
+import { JmriOpsExport } from '../components/JmriOpsExport.tsx';
+import { JmriOpsImport } from '../components/JmriOpsImport.tsx';
 import { JmriRosterExport } from '../components/JmriRosterExport.tsx';
 import { JmriRosterImport } from '../components/JmriRosterImport.tsx';
 import { RefEntryModal } from '../components/RefEntryModal.tsx';
@@ -828,6 +830,10 @@ export function ImportPage() {
       {step === 0 && <JmriRosterImport collectionId={collectionId} />}
 
       {step === 0 && <JmriRosterExport collectionId={collectionId} />}
+
+      {step === 0 && <JmriOpsImport collectionId={collectionId} />}
+
+      {step === 0 && <JmriOpsExport collectionId={collectionId} />}
 
       {step === 0 && <ItemsFileImport collectionId={collectionId} />}
 

@@ -1,4 +1,5 @@
-// Matching JMRI roster entries to RailTally items (roadmap 4.4, decided 2026-11-27):
+// Matching JMRI roster entries to RailTally items (roadmap 4.4, decided 2026-11-27; OperationsPro
+// cars and engines use the same rules, 4.3):
 //   1. A stored link (external_refs: system jmri_roster, this profile, the roster ID) wins;
 //      then the "RailTally" key/value pair the export writes (the item ID), so a loco renamed
 //      in JMRI still finds its item.
@@ -49,9 +50,32 @@ export interface JmriMatchResult {
 
 const MATCH_STATUSES = ['owned', 'preordered'] as const;
 
+/** Which JMRI list is being matched: its link system and the item category it holds. */
+export interface JmriMatchScope {
+  system: 'jmri_roster' | 'jmri_ops_car' | 'jmri_ops_engine';
+  category: 'locomotive' | 'rolling_stock';
+}
+
+const ROSTER: JmriMatchScope = { system: 'jmri_roster', category: 'locomotive' };
+
 export function matchJmriRoster(
   db: Db,
   collectionId: string,
+  profile: string,
+  entries: readonly JmriMatchInput[],
+): JmriMatchResult[] {
+  return matchJmriEntries(db, collectionId, ROSTER, profile, entries);
+}
+
+/**
+ * The same rules for any JMRI list: DecoderPro roster entries (locos) and OperationsPro cars
+ * (rolling stock) and engines (locos). Ops files carry no DCC address, so their ties stay
+ * ambiguous.
+ */
+export function matchJmriEntries(
+  db: Db,
+  collectionId: string,
+  scope: JmriMatchScope,
   profile: string,
   entries: readonly JmriMatchInput[],
 ): JmriMatchResult[] {
@@ -61,7 +85,7 @@ export function matchJmriRoster(
     .where(
       and(
         eq(externalRefs.collectionId, collectionId),
-        eq(externalRefs.system, 'jmri_roster'),
+        eq(externalRefs.system, scope.system),
         eq(externalRefs.profile, profile),
         eq(externalRefs.targetType, 'item'),
       ),
@@ -85,7 +109,7 @@ export function matchJmriRoster(
     .where(
       and(
         eq(items.collectionId, collectionId),
-        eq(items.category, 'locomotive'),
+        eq(items.category, scope.category),
         // Packs and sets aren't locos themselves; the locos inside them are.
         ne(items.role, 'pack'),
         isNull(items.deletedAt),

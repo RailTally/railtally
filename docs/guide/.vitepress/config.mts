@@ -61,7 +61,7 @@ export default defineConfig({
         text: 'Bringing data in and out',
         items: [
           { text: 'Spreadsheets and bulk edit', link: '/data/spreadsheets' },
-          { text: 'JMRI DecoderPro', link: '/data/jmri' },
+          { text: 'JMRI DecoderPro and OperationsPro', link: '/data/jmri' },
         ],
       },
       { text: 'At the train show', items: [{ text: 'Phone, show mode and barcodes', link: '/show/' }] },

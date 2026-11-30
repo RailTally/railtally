@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet href="/xml/XSLT/operations-engines.xsl" type="text/xsl"?>
+<!DOCTYPE operations-config SYSTEM "/xml/DTD/operations-engines.dtd">
+<operations-config>
+  <!--Written by JMRI version 5.16+R909e15189e on Mon Nov 30 16:02:08 EST 2026-->
+  <!--Test file for RailTally: made-up engines in JMRI's layout, no real collection data.-->
+  <models>
+    <model name="GP40" />
+  </models>
+  <types>
+    <type name="Diesel" />
+  </types>
+  <lengths>
+    <length value="59" />
+  </lengths>
+  <newConsists>
+    <consist name="Road Pair" />
+  </newConsists>
+  <engines>
+    <engine id="NS3052" roadName="NS" roadNumber="3052" type="Diesel" length="59" weightTons="122" moves="0" date="" selected="false" model="GP40" hp="3000" bUnit="false" consist="Road Pair" />
+    <engine id="OTTX5072" roadName="OTTX" roadNumber="5072" type="Diesel" length="59" weightTons="122" moves="0" date="" selected="false" model="GP40" hp="3000" bUnit="false" />
+  </engines>
+</operations-config>

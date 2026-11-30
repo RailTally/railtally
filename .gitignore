@@ -9,6 +9,7 @@ coverage/
 
 # Runtime data: never commit databases, attachments or backups
 data/
+!docs/guide/data/
 backups/
 attachments/
 *.sqlite

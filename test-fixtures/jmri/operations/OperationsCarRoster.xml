@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet href="/xml/XSLT/operations-cars.xsl" type="text/xsl"?>
+<!DOCTYPE operations-config SYSTEM "/xml/DTD/operations-cars.dtd">
+<operations-config>
+  <!--Written by JMRI version 5.16+R909e15189e on Mon Nov 30 16:08:28 EST 2026-->
+  <!--Test file for RailTally: made-up cars in JMRI's layout, no real collection data.-->
+  <roads>
+    <road name="AESX" />
+    <road name="ATSF" />
+    <road name="B&amp;O" />
+    <road name="IC" />
+    <road name="NATX" />
+    <road name="NS" />
+  </roads>
+  <types>
+    <type name="Boxcar" />
+    <type name="FlatBHPaper" />
+    <type name="HopCoal" />
+    <type name="HopGrain" />
+    <type name="Tank Veg" />
+    <type name="Snowplow" />
+  </types>
+  <colors>
+    <color name="Black" />
+    <color name="Tuscan" />
+  </colors>
+  <lengths>
+    <length value="40" />
+    <length value="50" />
+  </lengths>
+  <owners>
+    <owner name="" />
+  </owners>
+  <loads>
+    <defaults empty="E" load="L" />
+  </loads>
+  <newKernels>
+    <kernel name="Grain Block" />
+  </newKernels>
+  <options />
+  <cars>
+    <car id="NATX250924" roadName="NATX" roadNumber="250924" type="Tank Veg" length="40" color="Black" weight="1.2" weightTons="64" moves="0" date="" selected="false" load="E" />
+    <car id="NATX250932" roadName="NATX" roadNumber="250932" type="Tank Veg" length="40" color="Black" weight="1.2" weightTons="64" built="1979" moves="0" date="" selected="false" load="E" />
+    <car id="AESX04533" roadName="AESX" roadNumber="04533" type="FlatBHPaper" length="50" color="Black" weight="1.4" weightTons="70" moves="3" date="" selected="false" load="E" />
+    <car id="IC910300" roadName="IC" roadNumber="910300" type="HopGrain" length="50" color="Gray" weight="1.4" weightTons="70" moves="0" date="" selected="false" load="E" kernel="Grain Block" leadKernel="true" />
+    <car id="NS76430" roadName="NS" roadNumber="76430" type="HopCoal" length="40" color="Black" weight="0.9" weightTons="72" built="6-77" owner="Club" comment="Brake wheel loose" locationId="12" secLocationId="12s3" moves="17" date="04/27/2015 16:26:00" selected="false" load="L" />
+    <car id="Baltimore &amp; Ohio 281234" roadName="B&amp;O" roadNumber="281234" type="Boxcar" length="40" color="Tuscan" weight="1.2" weightTons="60" moves="0" date="" selected="false" load="E" />
+    <car id="ATSF199" roadName="ATSF" roadNumber="199" type="Snowplow" length="44" color="Black" weight="1.3" weightTons="80" moves="0" date="" selected="false" load="E" />
+  </cars>
+</operations-config>
