@@ -31,6 +31,7 @@ import {
 } from '@railtally/db/schema';
 import { ATTACHMENT_TAGS } from '@railtally/shared';
 import { and, eq, inArray } from 'drizzle-orm';
+import { messageMap, messageText as T } from '../messages.ts';
 import { scaleLengthUnit, weightUnit } from '../units.ts';
 import { etaLabel } from './eta.ts';
 
@@ -45,97 +46,106 @@ export interface HistoryEntry {
   lines: string[];
 }
 
-const STATUS: Record<string, string> = {
-  draft: 'Draft',
-  wishlist: 'Wishlist',
-  preordered: 'Preordered',
-  owned: 'Owned',
-  sold: 'Sold',
-  traded: 'Traded',
-  given_away: 'Given away',
-  lost: 'Lost',
-  disposed: 'Disposed',
-};
+const STATUS = messageMap('history.status', [
+  'draft',
+  'wishlist',
+  'preordered',
+  'owned',
+  'sold',
+  'traded',
+  'given_away',
+  'lost',
+  'disposed',
+]) as Record<string, string>;
+const STATUS_LOWER = messageMap('history.statusLower', [
+  'draft',
+  'wishlist',
+  'preordered',
+  'owned',
+  'sold',
+  'traded',
+  'given_away',
+  'lost',
+  'disposed',
+]) as Record<string, string>;
 
-const VALUE_KINDS: Record<string, string> = {
-  replacement: 'Replacement value',
-  actual_cash: 'Actual cash value',
-  market: 'Market value',
-  appraisal: 'Appraisal',
-};
+const VALUE_KINDS = messageMap('history.valueKind', ['replacement', 'actual_cash', 'market', 'appraisal']) as Record<
+  string,
+  string
+>;
 
 /** Readable names for item and detail fields. Fields not listed here are not shown. */
-const FIELDS: Record<string, string> = {
-  productId: 'Product',
-  name: 'Name',
-  partOfItemId: 'Part of',
-  mountedOnItemId: 'Mounted on',
-  costWeight: 'Share of the pack price',
-  wishlistMaxPriceMinor: 'Most you will pay',
-  wishlistPriority: 'Wishlist priority',
-  deliveredRoadNameId: 'Road name (as delivered)',
-  deliveredRoadNumber: 'Road number (as delivered)',
-  deliveredReportingMark: 'Reporting mark (as delivered)',
-  currentRoadNameId: 'Road name',
-  currentRoadNumber: 'Road number',
-  currentReportingMark: 'Reporting mark',
-  currentPaintSchemeId: 'Paint scheme',
-  isWeathered: 'Weathered',
-  conditionGrade: 'Condition',
-  conditionNote: 'Condition note',
-  packagingTypeId: 'Packaging',
-  boxConditionGrade: 'Box condition',
-  locationId: 'Location',
-  ownerMemberId: 'Owner',
-  serialNumber: 'Serial number',
-  boxBarcode: 'Box barcode',
-  acquisitionType: 'How it was acquired',
-  acquiredOn: 'Date bought',
-  costStatus: 'Cost',
-  pricePaidMinor: 'Price paid',
-  estimatedCostMinor: 'Estimated cost',
-  forSale: 'For sale',
-  askingPriceMinor: 'Asking price',
-  notes: 'Notes',
-  tagIds: 'Tags',
-  'equipment.carTypeId': 'Car type',
-  'equipment.prototypeModelId': 'Prototype',
-  'equipment.lengthScaleFt': 'Length',
-  'equipment.weightG': 'Weight',
-  'equipment.color': 'Color',
-  'equipment.builtLabel': 'Built date',
-  'equipment.capacity': 'Capacity',
-  'equipment.capacityUnit': 'Capacity unit',
-  'equipment.axleCount': 'Axles',
-  'equipment.couplerTypeId': 'Couplers',
-  'equipment.couplersConverted': 'Couplers converted',
-  'equipment.couplerHeightChecked': 'Coupler height checked',
-  'equipment.wheelTypeId': 'Wheels',
-  'equipment.wheelDiameterIn': 'Wheel diameter (in)',
-  'equipment.axleLengthId': 'Axle length',
-  'equipment.resistorWheels': 'Resistor wheels',
-  'equipment.minRadiusMm': 'Minimum radius (mm)',
-  'locomotive.dccStatus': 'DCC',
-  'locomotive.decoderModelId': 'Decoder',
-  'locomotive.decoderInstall': 'Decoder install',
-  'locomotive.shortAddress': 'Short address',
-  'locomotive.longAddress': 'Long address',
-  'locomotive.consistAddress': 'Consist address',
-  'locomotive.lighting': 'Lighting',
-  'locomotive.functionLabels': 'Function labels',
-  'locomotive.driveNote': 'Drive note',
-  'structure.buildState': 'Build state',
-  'structure.construction': 'Construction',
-  'structure.partsComplete': 'Parts complete',
-  'structure.footprintWMm': 'Footprint width (mm)',
-  'structure.footprintDMm': 'Footprint depth (mm)',
-  'structure.lighted': 'Lighted',
-  'electronics.roleId': 'Role',
-  'electronics.firmwareVersion': 'Firmware',
-  'electronics.firmwareCheckedOn': 'Firmware checked',
-  'electronics.hardwareRevision': 'Hardware revision',
-  'electronics.warrantyUntilOn': 'Warranty until',
-};
+const FIELDS = messageMap('history.field', [
+  'productId',
+  'name',
+  'partOfItemId',
+  'mountedOnItemId',
+  'costWeight',
+  'wishlistMaxPriceMinor',
+  'wishlistPriority',
+  'deliveredRoadNameId',
+  'deliveredRoadNumber',
+  'deliveredReportingMark',
+  'currentRoadNameId',
+  'currentRoadNumber',
+  'currentReportingMark',
+  'currentPaintSchemeId',
+  'isWeathered',
+  'conditionGrade',
+  'conditionNote',
+  'packagingTypeId',
+  'boxConditionGrade',
+  'locationId',
+  'ownerMemberId',
+  'serialNumber',
+  'boxBarcode',
+  'acquisitionType',
+  'acquiredOn',
+  'costStatus',
+  'pricePaidMinor',
+  'estimatedCostMinor',
+  'forSale',
+  'askingPriceMinor',
+  'notes',
+  'tagIds',
+  'equipment.carTypeId',
+  'equipment.prototypeModelId',
+  'equipment.lengthScaleFt',
+  'equipment.weightG',
+  'equipment.color',
+  'equipment.builtLabel',
+  'equipment.capacity',
+  'equipment.capacityUnit',
+  'equipment.axleCount',
+  'equipment.couplerTypeId',
+  'equipment.couplersConverted',
+  'equipment.couplerHeightChecked',
+  'equipment.wheelTypeId',
+  'equipment.wheelDiameterIn',
+  'equipment.axleLengthId',
+  'equipment.resistorWheels',
+  'equipment.minRadiusMm',
+  'locomotive.dccStatus',
+  'locomotive.decoderModelId',
+  'locomotive.decoderInstall',
+  'locomotive.shortAddress',
+  'locomotive.longAddress',
+  'locomotive.consistAddress',
+  'locomotive.lighting',
+  'locomotive.functionLabels',
+  'locomotive.driveNote',
+  'structure.buildState',
+  'structure.construction',
+  'structure.partsComplete',
+  'structure.footprintWMm',
+  'structure.footprintDMm',
+  'structure.lighted',
+  'electronics.roleId',
+  'electronics.firmwareVersion',
+  'electronics.firmwareCheckedOn',
+  'electronics.hardwareRevision',
+  'electronics.warrantyUntilOn',
+]) as Record<string, string>;
 
 /** Money fields and the currency field that goes with each. */
 const MONEY: Record<string, string> = {
@@ -319,11 +329,11 @@ export function itemHistory(db: Db, collectionId: string, itemId: string): Histo
     const person = userId ? (userName.get(userId) ?? null) : null;
     if (kind === 'token') {
       const token = tokenId ? tokenName.get(tokenId) : undefined;
-      const via = token ? `API token "${token}"` : 'an API token';
-      return person ? `${person} (${via})` : via;
+      const via = token ? T('history.apiToken', { name: token }) : T('history.anApiToken');
+      return person ? T('history.personVia', { person, via }) : via;
     }
-    if (kind === 'import') return person ? `${person} (import)` : 'Import';
-    if (kind === 'system') return 'RailTally';
+    if (kind === 'import') return person ? T('history.personImport', { person }) : T('history.import');
+    if (kind === 'system') return T('history.railtally');
     return person;
   };
 
@@ -331,10 +341,10 @@ export function itemHistory(db: Db, collectionId: string, itemId: string): Histo
     if (value === null || value === undefined || value === '') return '—';
     if (field in MONEY) return money(value, changes[MONEY[field] as string]?.[side]);
     if (field === 'tagIds' && Array.isArray(value)) {
-      return value.length ? value.map((v) => names.get(String(v)) ?? '(removed)').join(', ') : '—';
+      return value.length ? value.map((v) => names.get(String(v)) ?? T('history.removed')).join(', ') : '—';
     }
-    if (field.endsWith('Id')) return names.get(String(value)) ?? '(removed)';
-    if (typeof value === 'boolean') return value ? 'yes' : 'no';
+    if (field.endsWith('Id')) return names.get(String(value)) ?? T('history.removed');
+    if (typeof value === 'boolean') return value ? T('history.yes') : T('history.no');
     if (field === 'equipment.weightG' && typeof value === 'number') return `${weight.toDisplay(value)} ${weight.label}`;
     if (field === 'equipment.lengthScaleFt' && typeof value === 'number')
       return `${length.toDisplay(value)} ${length.label}`;
@@ -358,8 +368,12 @@ export function itemHistory(db: Db, collectionId: string, itemId: string): Histo
       const [before, after] = pair;
       lines.push(
         before === null || before === undefined || before === ''
-          ? `${label}: ${show(field, after, changes, 1)}`
-          : `${label}: ${show(field, before, changes, 0)} → ${show(field, after, changes, 1)}`,
+          ? T('history.set', { label, value: show(field, after, changes, 1) })
+          : T('history.change', {
+              label,
+              before: show(field, before, changes, 0),
+              after: show(field, after, changes, 1),
+            }),
       );
     }
     return lines;
@@ -379,21 +393,22 @@ export function itemHistory(db: Db, collectionId: string, itemId: string): Histo
           lines.push(names.get(String(after)) ?? String(after));
         } else if (after === null && before !== null) {
           removed++;
-          lines.push(names.get(String(before)) ?? 'a file');
+          lines.push(names.get(String(before)) ?? T('history.aFile'));
         }
-      } else if (what === 'isPrimary' && after === true) lines.push('Made the main photo');
-      else if (what === 'caption') lines.push(`Caption: ${after ? `"${clip(String(after))}"` : '—'}`);
-      else if (what === 'isShareable') lines.push(after ? 'Marked shareable' : 'No longer shareable');
+      } else if (what === 'isPrimary' && after === true) lines.push(T('history.madeMain'));
+      else if (what === 'caption')
+        lines.push(T('history.caption', { caption: after ? `"${clip(String(after))}"` : '—' }));
+      else if (what === 'isShareable') lines.push(after ? T('history.shareable') : T('history.notShareable'));
     }
     if (lines.length === 0) return null;
     const title =
       added && !removed
         ? added === 1
-          ? 'Photo or file added'
-          : 'Photos or files added'
+          ? T('history.fileAdded')
+          : T('history.filesAdded')
         : removed && !added
-          ? 'Photo or file removed'
-          : 'Photos and files changed';
+          ? T('history.fileRemoved')
+          : T('history.filesChanged');
     return { title, lines };
   };
 
@@ -407,7 +422,7 @@ export function itemHistory(db: Db, collectionId: string, itemId: string): Histo
     if (a.action === 'create') {
       addedFromAudit = true;
       const status = a.changes.status?.[1];
-      const as = typeof status === 'string' ? (STATUS[status] ?? status).toLowerCase() : null;
+      const as = typeof status === 'string' ? (STATUS_LOWER[status] ?? status) : null;
       out.push({
         id: a.id,
         at: a.occurredAt,
@@ -416,18 +431,24 @@ export function itemHistory(db: Db, collectionId: string, itemId: string): Histo
         // "Given by Sam's collection (as owned)" for an item that came from another collection.
         title:
           typeof a.changes.transferred?.[1] === 'string'
-            ? `${a.changes.transferred[1]}${as ? ` (as ${as})` : ''}`
+            ? as
+              ? T('history.transferredAs', { what: a.changes.transferred[1], status: as })
+              : a.changes.transferred[1]
             : createdBy
-              ? `Imported${as ? ` as ${as}` : ''}`
+              ? as
+                ? T('history.importedAs', { status: as })
+                : T('history.imported')
               : a.actorKind === 'token' && status === 'draft'
-                ? 'Added by Claude or an app, as a draft'
-                : `Added${as ? ` as ${as}` : ''}`,
+                ? T('history.addedByApp')
+                : as
+                  ? T('history.addedAs', { status: as })
+                  : T('history.added'),
         lines: createdBy
           ? [
               [
-                createdBy.file ? `From ${createdBy.file}` : 'From a spreadsheet',
-                createdBy.sheet && `sheet "${createdBy.sheet}"`,
-                createdBy.row !== null && `row ${createdBy.row}`,
+                createdBy.file ? T('history.fromFile', { file: createdBy.file }) : T('history.fromSpreadsheet'),
+                createdBy.sheet && T('history.sheet', { sheet: createdBy.sheet }),
+                createdBy.row !== null && T('history.row', { row: createdBy.row }),
               ]
                 .filter(Boolean)
                 .join(', '),
@@ -437,7 +458,7 @@ export function itemHistory(db: Db, collectionId: string, itemId: string): Histo
       continue;
     }
     if (a.action === 'delete') {
-      out.push({ id: a.id, at: a.occurredAt, who: person, kind: 'trashed', title: 'Moved to the trash', lines: [] });
+      out.push({ id: a.id, at: a.occurredAt, who: person, kind: 'trashed', title: T('history.trashed'), lines: [] });
       continue;
     }
     if (a.action === 'restore') {
@@ -446,7 +467,7 @@ export function itemHistory(db: Db, collectionId: string, itemId: string): Histo
         at: a.occurredAt,
         who: person,
         kind: 'restored',
-        title: 'Restored from the trash',
+        title: T('history.restored'),
         lines: [],
       });
       continue;
@@ -461,7 +482,11 @@ export function itemHistory(db: Db, collectionId: string, itemId: string): Histo
       at: a.occurredAt,
       who: person,
       kind: 'edited',
-      title: batch ? `Updated from a spreadsheet${batch.file ? ` (${batch.file})` : ''}` : 'Edited',
+      title: batch
+        ? batch.file
+          ? T('history.updatedFromFile', { file: batch.file })
+          : T('history.updatedFromSpreadsheet')
+        : T('history.edited'),
       lines,
     });
   }
@@ -476,20 +501,25 @@ export function itemHistory(db: Db, collectionId: string, itemId: string): Histo
         who: person,
         kind: 'status',
         title: e.fromStatus
-          ? `${STATUS[e.fromStatus] ?? e.fromStatus} → ${STATUS[e.toStatus ?? ''] ?? e.toStatus}`
-          : `Added as ${(STATUS[e.toStatus ?? ''] ?? String(e.toStatus)).toLowerCase()}`,
-        lines: [e.effectiveOn && `On ${e.effectiveOn}`, e.reason].filter((x): x is string => !!x),
+          ? T('history.statusChange', {
+              from: STATUS[e.fromStatus] ?? e.fromStatus,
+              to: STATUS[e.toStatus ?? ''] ?? e.toStatus,
+            })
+          : T('history.addedAs', { status: STATUS_LOWER[e.toStatus ?? ''] ?? String(e.toStatus) }),
+        lines: [e.effectiveOn && T('history.on', { date: e.effectiveOn }), e.reason].filter((x): x is string => !!x),
       });
     } else {
-      const label = (on: string | null) => (on ? etaLabel(on, e.etaPrecision) : 'not known');
+      const label = (on: string | null) => (on ? etaLabel(on, e.etaPrecision) : T('history.notKnown'));
       const later = e.fromEtaOn && e.toEtaOn && e.toEtaOn > e.fromEtaOn;
       out.push({
         id: e.id,
         at: e.occurredAt,
         who: person,
         kind: 'eta',
-        title: later ? 'Pushed back' : 'Expected date changed',
-        lines: [`${label(e.fromEtaOn)} → ${label(e.toEtaOn)}`, e.reason].filter((x): x is string => !!x),
+        title: later ? T('history.pushedBack') : T('history.etaChanged'),
+        lines: [T('history.etaChange', { from: label(e.fromEtaOn), to: label(e.toEtaOn) }), e.reason].filter(
+          (x): x is string => !!x,
+        ),
       });
     }
   }
@@ -500,13 +530,18 @@ export function itemHistory(db: Db, collectionId: string, itemId: string): Histo
       const kind = a.changes.kind;
       const amount = a.changes.amountMinor;
       const currency = valuationRows.find((v) => v.id === a.targetId)?.currency;
-      const label = VALUE_KINDS[String(kind?.[1] ?? kind?.[0] ?? '')] ?? 'Value';
+      const label = VALUE_KINDS[String(kind?.[1] ?? kind?.[0] ?? '')] ?? T('history.value');
       out.push({
         id: a.id,
         at: a.occurredAt,
         who: person,
         kind: 'value',
-        title: a.action === 'create' ? `${label} added` : a.action === 'delete' ? `${label} removed` : 'Value changed',
+        title:
+          a.action === 'create'
+            ? T('history.valueAdded', { label })
+            : a.action === 'delete'
+              ? T('history.valueRemoved', { label })
+              : T('history.valueChanged'),
         lines: amount
           ? [
               a.action === 'update'
@@ -526,10 +561,10 @@ export function itemHistory(db: Db, collectionId: string, itemId: string): Histo
         kind: 'suggestion',
         title:
           a.action === 'create'
-            ? 'New expected date suggested'
+            ? T('history.suggested')
             : resolution === 'accepted'
-              ? 'Suggested date accepted'
-              : 'Suggested date dismissed',
+              ? T('history.suggestionAccepted')
+              : T('history.suggestionDismissed'),
         lines:
           a.action === 'create' && eta?.[1]
             ? [etaLabel(String(eta[1]), typeof precision?.[1] === 'string' ? precision[1] : 'day')]

@@ -55,3 +55,20 @@ export function messageText(key: MessageKey, params: MessageParams = {}): string
 export function msg(key: MessageKey, params: MessageParams = {}): Message {
   return { key, params, text: messageText(key, params) };
 }
+
+/** English text for a key built at run time (an enum value or field name); the key itself when missing. */
+export function messageTextAny(key: string, params: MessageParams = {}): string {
+  return messageText(key as MessageKey, params);
+}
+
+/**
+ * A fixed list of labels (`history.field.<name>`…) that reads the message file each time a label
+ * is used. Keys may contain dots ("equipment.weightG" reads history.field.equipment.weightG).
+ */
+export function messageMap<K extends string>(prefix: string, keys: readonly K[]): Record<K, string> {
+  const out = {} as Record<K, string>;
+  for (const key of keys) {
+    Object.defineProperty(out, key, { enumerable: true, get: () => messageTextAny(`${prefix}.${key}`) });
+  }
+  return out;
+}

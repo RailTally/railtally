@@ -36,7 +36,7 @@ import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { createItem, deleteItem } from '../items/service.ts';
 import { restoreJmriRosterImport } from '../jmri/roster-import.ts';
-import { msg } from '../messages.ts';
+import { msg, messageText as T } from '../messages.ts';
 import { addPayment, createOrder, deleteOrder } from '../orders/service.ts';
 import { createProduct, deleteProduct } from '../products/service.ts';
 import { referencingColumns } from '../reference/foreign-keys.ts';
@@ -412,8 +412,10 @@ function planUndo(db: Db, rows: (typeof importBatchRows.$inferSelect)[]): UndoPl
       keptItems.set(
         l.itemId,
         l.direction === 'sale'
-          ? 'You sold it on a sale made since.'
-          : `It's on your order${l.number ? ` #${l.number}` : ''}.`,
+          ? T('import.kept.soldSince')
+          : l.number
+            ? T('import.kept.onOrderNumber', { number: l.number })
+            : T('import.kept.onOrder'),
       );
     }
   }
@@ -431,11 +433,11 @@ function planUndo(db: Db, rows: (typeof importBatchRows.$inferSelect)[]): UndoPl
     changed = false;
     for (const i of I) {
       if (keptItems.has(i.id) && i.partOf && itemIds.has(i.partOf) && !keptItems.has(i.partOf)) {
-        keptItems.set(i.partOf, 'An item in this set is kept.');
+        keptItems.set(i.partOf, T('import.kept.setItemKept'));
         changed = true;
       }
       if (!keptItems.has(i.id) && i.partOf && keptItems.has(i.partOf)) {
-        keptItems.set(i.id, 'Its set is kept.');
+        keptItems.set(i.id, T('import.kept.setKept'));
         changed = true;
       }
     }
@@ -445,9 +447,9 @@ function planUndo(db: Db, rows: (typeof importBatchRows.$inferSelect)[]): UndoPl
       const own = lineItems.some((id) => !itemIds.has(id));
       const holdsKept = lineItems.some((id) => keptItems.has(id));
       if (own || holdsKept) {
-        keptOrders.set(orderId, own ? 'You added your own items to it.' : 'An item on it is kept.');
+        keptOrders.set(orderId, own ? T('import.kept.ownItems') : T('import.kept.itemKept'));
         for (const id of lineItems) {
-          if (itemIds.has(id) && !keptItems.has(id)) keptItems.set(id, 'Its order is kept.');
+          if (itemIds.has(id) && !keptItems.has(id)) keptItems.set(id, T('import.kept.orderKept'));
         }
         changed = true;
       }
@@ -494,9 +496,9 @@ function planUndo(db: Db, rows: (typeof importBatchRows.$inferSelect)[]): UndoPl
       .where(eq(setTrackLines.productId, productId))
       .all()
       .some((r) => !trashItemSet.has(r.pack));
-    if (usedByItem) keptProducts.set(productId, 'Items you still have use it.');
-    else if (usedByOrder) keptProducts.set(productId, 'An order you keep lists it.');
-    else if (usedInSet || usedBySetTrack) keptProducts.set(productId, 'A set you keep includes it.');
+    if (usedByItem) keptProducts.set(productId, T('import.kept.usedByItems'));
+    else if (usedByOrder) keptProducts.set(productId, T('import.kept.onKeptOrder'));
+    else if (usedInSet || usedBySetTrack) keptProducts.set(productId, T('import.kept.inKeptSet'));
   }
 
   const names = new Map(I.map((i) => [i.id, i.name]));

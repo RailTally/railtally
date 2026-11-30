@@ -21,7 +21,7 @@ import { createDraftItemFromText } from '../client-ops.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { changeItemStatus, deleteItem, getItem } from '../items/service.ts';
-import { msg } from '../messages.ts';
+import { msg, messageText as T } from '../messages.ts';
 import { normalizeCode } from '../normalize.ts';
 import { resolveReference } from '../reference/service.ts';
 import { currencyCode, isoDate, parseInput, text } from '../validation.ts';
@@ -84,7 +84,7 @@ export function createDraftOrder(db: Db, ctx: Context, input: unknown): DraftOrd
       .where(and(eq(orders.collectionId, ctx.collectionId), isNull(orders.deletedAt)))
       .all()
       .filter((o) => o.orderNumber && normalizeCode(o.orderNumber) === norm);
-    if (same.length) warnings.push(`An order with number ${d.orderNumber} already exists; this may be a duplicate.`);
+    if (same.length) warnings.push(T('orders.maybeDuplicate', { number: d.orderNumber }));
   }
 
   return db.transaction((tx) => {

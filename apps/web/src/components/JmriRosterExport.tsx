@@ -14,7 +14,7 @@ interface Plan {
   updates: {
     rosterId: string;
     itemLabel: string;
-    changes: { label: string; before: string | null; after: string }[];
+    changes: { field: string; label: string; before: string | null; after: string }[];
   }[];
   unchanged: number;
   newLocos: { itemId: string; label: string; rosterId: string; suggested: boolean; wasLinked: boolean }[];
@@ -135,7 +135,7 @@ export function JmriRosterExport({ collectionId }: { collectionId: string }) {
                 <List size="xs" c="dimmed" withPadding>
                   {u.changes.map((c) => (
                     <List.Item key={c.label}>
-                      {c.label === 'RailTally ID'
+                      {c.field === 'railtally'
                         ? t('export.added', { label: t('export.railtallyId') })
                         : t('export.change', { label: c.label, before: c.before ?? '—', after: c.after })}
                     </List.Item>

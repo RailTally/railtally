@@ -46,7 +46,7 @@ import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { changeItemStatus, deleteItem, getItem } from '../items/service.ts';
-import { msg } from '../messages.ts';
+import { msg, messageText as T } from '../messages.ts';
 import { itemCost } from '../orders/cost.ts';
 import { createProduct } from '../products/service.ts';
 import { isReferenceKind, kindDef, type ReferenceKind, TABLE_KINDS } from '../reference/registry.ts';
@@ -678,7 +678,10 @@ export function applyTransferPackage(
     }
   };
 
-  const verb = pkg.mode === 'give_away' ? 'Given by' : pkg.mode === 'move' ? 'Moved from' : 'Copied from';
+  const fromText = T(
+    pkg.mode === 'give_away' ? 'transfer.givenBy' : pkg.mode === 'move' ? 'transfer.movedFrom' : 'transfer.copiedFrom',
+    { name: pkg.from.collectionName },
+  );
   const now = Date.now();
   db.transaction((tx) => {
     void tx;
@@ -774,7 +777,7 @@ export function applyTransferPackage(
           fromStatus: null,
           toStatus: row.status as never,
           occurredAt: now,
-          reason: `${verb} ${pkg.from.collectionName}`,
+          reason: fromText,
           actorUserId: ctx.actor.userId ?? null,
         })
         .run();
@@ -804,7 +807,7 @@ export function applyTransferPackage(
         action: 'create',
         targetType: 'items',
         targetId: id,
-        changes: { status: [null, row.status], transferred: [null, `${verb} ${pkg.from.collectionName}`] },
+        changes: { status: [null, row.status], transferred: [null, fromText] },
       });
     }
   });
@@ -837,10 +840,10 @@ export function transferProblems(db: Db, collectionId: string, itemIds: string[]
       ? db.select({ name: products.name }).from(products).where(eq(products.id, productId)).get()?.name
       : null;
   };
-  const label = (id: string) => rows.find((x) => x.id === id)?.name ?? productName(id) ?? 'An item';
+  const label = (id: string) => rows.find((x) => x.id === id)?.name ?? productName(id) ?? T('transfer.anItem');
   if (mode === 'give_away') {
     for (const r of rows) {
-      if (!r.partOf && r.status !== 'owned') problems.push(`${label(r.id)} isn't owned, so it can't be given away.`);
+      if (!r.partOf && r.status !== 'owned') problems.push(T('transfer.notOwned', { item: label(r.id) }));
     }
   }
   if (mode === 'move') {
@@ -851,8 +854,13 @@ export function transferProblems(db: Db, collectionId: string, itemIds: string[]
       .where(and(inArray(orderLines.itemId, all), isNull(orders.deletedAt)))
       .all();
     for (const o of onOrders) {
+      const item = label(o.itemId as string);
       problems.push(
-        `${label(o.itemId as string)} is on ${o.direction === 'sale' ? 'a sale' : `order${o.number ? ` #${o.number}` : ''}`} here. Use Give away (the original keeps its order), or take it off the order first.`,
+        o.direction === 'sale'
+          ? T('transfer.onSale', { item })
+          : o.number
+            ? T('transfer.onOrderNumber', { item, number: o.number })
+            : T('transfer.onOrder', { item }),
       );
     }
   }
@@ -905,7 +913,7 @@ export function markGivenAway(db: Db, ctx: Context, itemIds: string[], toName: s
         to: 'given_away',
         version: item.version,
         effectiveOn: today,
-        reason: `Given to ${toName}`,
+        reason: T('transfer.givenTo', { name: toName }),
         cascade: true,
       });
     }

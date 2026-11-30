@@ -23,7 +23,7 @@ import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { DETAILS_FOR_CATEGORY } from '../items/schemas.ts';
 import { getItem, type ItemView, updateItem } from '../items/service.ts';
-import { msg } from '../messages.ts';
+import { msg, messageText as T } from '../messages.ts';
 import { setItemPrice } from '../orders/service.ts';
 import { getProduct } from '../products/service.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
@@ -223,7 +223,12 @@ function planRows(
       const spec = UPDATABLE[f];
       if (!spec) return;
       if (spec.detail && !details.includes(spec.detail)) {
-        out.warnings.push(`${IMPORT_FIELDS[f].label}: not used for a ${item.category.replace('_', ' ')}, left alone.`);
+        out.warnings.push(
+          T('import.update.notForCategory', {
+            field: IMPORT_FIELDS[f].label,
+            category: item.category.replace('_', ' '),
+          }),
+        );
         return;
       }
       const current =
@@ -245,7 +250,7 @@ function planRows(
       if (v === null || String(v).trim() === '') return null;
       const n = typeof v === 'number' ? v : Number(String(v).replace(/[^\d.-]/g, ''));
       if (!Number.isFinite(n) || n <= 0) {
-        out.warnings.push(`${IMPORT_FIELDS[f].label}: "${v}" is not a number, left alone.`);
+        out.warnings.push(T('import.update.notNumber', { field: IMPORT_FIELDS[f].label, text: String(v) }));
         return null;
       }
       return n;
@@ -258,7 +263,7 @@ function planRows(
       if (chosen && chosen !== 'new') return chosen;
       const names = f === 'axleLength' ? axleNames(cell(f)) : [raw];
       const found = names.map((n) => resolveReference(db, collectionId, kind, n)).find(Boolean);
-      if (!found) out.warnings.push(`${IMPORT_FIELDS[f].label}: "${raw}" isn't in your lists, left alone.`);
+      if (!found) out.warnings.push(T('import.update.notInLists', { field: IMPORT_FIELDS[f].label, text: raw }));
       return found?.id ?? null;
     };
 
@@ -315,7 +320,7 @@ function planRows(
     if (dcc) {
       const v = valuesOf('dccStatus')?.[dcc] ?? guessDcc(dcc);
       if (v) set('dccStatus', v, dcc, (locomotive.dccStatus as string | null) ?? null);
-      else out.warnings.push(`DCC: "${dcc}" not understood, left alone.`);
+      else out.warnings.push(T('import.update.dccNotUnderstood', { text: dcc }));
     }
     const serial = asText(cell('serialNumber'));
     if (serial) set('serialNumber', serial, serial, item.serialNumber);
@@ -335,7 +340,7 @@ function planRows(
           : /^\d{4}-\d{2}-\d{2}/.test(String(bought))
             ? String(bought).slice(0, 10)
             : usDate(String(bought));
-      if (!iso) out.warnings.push(`Date bought "${bought}" not understood, left alone.`);
+      if (!iso) out.warnings.push(T('import.update.dateNotUnderstood', { text: String(bought) }));
       else if (iso !== item.acquiredOn) {
         out.patch.item.acquired = { on: iso, precision: 'day' };
         out.before.item.acquired = item.acquiredOn

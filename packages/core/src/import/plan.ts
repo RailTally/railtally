@@ -6,6 +6,7 @@ import type { Db } from '@railtally/db';
 import { collections } from '@railtally/db/schema';
 import type { CATEGORIES } from '@railtally/shared';
 import { eq } from 'drizzle-orm';
+import { messageText as T } from '../messages.ts';
 import { normalizeCatalogNumber, normalizeName } from '../normalize.ts';
 import { minorDigits, roundHalfEven } from '../orders/cost.ts';
 import { findPossibleDuplicates } from '../products/service.ts';
@@ -278,7 +279,7 @@ export function planImport(
       const mapped = valuesOf(f)?.[raw];
       if (mapped !== undefined) return mapped;
       const guess = guessEnum(f, raw);
-      if (!guess) warnings.push(`${IMPORT_FIELDS[f].label}: "${raw}" not understood, left empty.`);
+      if (!guess) warnings.push(T('import.notUnderstood', { field: IMPORT_FIELDS[f].label, text: raw }));
       return guess;
     };
 
@@ -305,7 +306,7 @@ export function planImport(
       const found =
         mapped && mapped !== 'new' ? { id: mapped } : resolveReference(db, collectionId, 'scale', scaleText);
       if (found) scaleId = found.id;
-      else warnings.push(`Scale "${scaleText}" isn't in your scales list; add it under Lists → Scales first.`);
+      else warnings.push(T('import.scaleMissing', { scale: scaleText }));
     }
     const carTypeText = asText(cell('carType'));
     const carType =
@@ -386,13 +387,13 @@ export function planImport(
       if (v === null) return null;
       const n = typeof v === 'number' ? v : Number(String(v).replace(/[^\d.-]/g, ''));
       if (!Number.isFinite(n)) {
-        warnings.push(`${IMPORT_FIELDS[f].label}: "${v}" is not a number, left empty.`);
+        warnings.push(T('import.notNumber', { field: IMPORT_FIELDS[f].label, text: String(v) }));
         return null;
       }
       return n;
     };
     const costMinor = toMinor(cell('cost'));
-    if (costMinor === undefined) warnings.push(`Cost "${cell('cost')}" is not an amount, left empty.`);
+    if (costMinor === undefined) warnings.push(T('import.costNotAmount', { text: String(cell('cost')) }));
     const depositMinor = toMinor(cell('deposit'));
     const dateOf = (f: 'eta' | 'acquiredOn'): string | null => {
       const raw = cell(f);
@@ -403,7 +404,7 @@ export function planImport(
           : /^\d{4}-\d{2}-\d{2}/.test(String(raw))
             ? String(raw).slice(0, 10)
             : usDate(String(raw));
-      if (!iso) warnings.push(`${IMPORT_FIELDS[f].label} "${raw}" not understood, left empty.`);
+      if (!iso) warnings.push(T('import.dateNotUnderstood', { field: IMPORT_FIELDS[f].label, text: String(raw) }));
       return iso;
     };
     const eta = dateOf('eta');
@@ -438,11 +439,9 @@ export function planImport(
         ? (findPossibleDuplicates(db, collectionId, manufacturer.id, catalogNorm)[0] ?? null)
         : null;
 
-    const skip =
-      !makerText && !catalog && !productName ? 'Nothing to identify the item (no maker, number or name).' : null;
-    if (!skip && costMinor === null && status === 'owned')
-      warnings.push('No cost: the item will show its cost as unknown.');
-    if (!skip && costMinor === 0) warnings.push('Cost is 0: imported as a gift.');
+    const skip = !makerText && !catalog && !productName ? T('import.nothingToIdentify') : null;
+    if (!skip && costMinor === null && status === 'owned') warnings.push(T('import.noCost'));
+    if (!skip && costMinor === 0) warnings.push(T('import.costZero'));
     if (!skip && !existingProductId) productKeys.add(productKey);
 
     rows.push({

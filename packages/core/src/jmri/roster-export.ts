@@ -17,7 +17,7 @@ import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
-import { msg } from '../messages.ts';
+import { msg, messageText as T } from '../messages.ts';
 import { getReference, resolveReference } from '../reference/service.ts';
 
 /** What the export needs from each entry of the uploaded roster.xml. */
@@ -32,6 +32,8 @@ export interface JmriExportEntry {
 }
 
 export interface JmriLetteringChange {
+  /** Stable name of what changes (roadName, roadNumber, mfg, model, railtally). */
+  field: string;
   label: string;
   before: string | null;
   after: string;
@@ -198,23 +200,32 @@ function plan(db: Db, collectionId: string, entries: readonly JmriExportEntry[],
     const changes: JmriLetteringChange[] = [];
     const set = (key: keyof JmriExportUpdate['attrs'], text: string, name: string) => {
       attrs[key] = text;
-      changes.push({ label: name, before: e[key] ?? null, after: text });
+      changes.push({ field: key, label: name, before: e[key] ?? null, after: text });
     };
     if (l.roadNameId && l.roadName) {
       const same = e.roadName && resolveReference(db, collectionId, 'road_name', e.roadName)?.id === l.roadNameId;
-      if (!same) set('roadName', l.roadName, 'Road name');
+      if (!same) set('roadName', l.roadName, T('jmri.label.roadName'));
     }
-    if (l.number && l.number.trim() !== (e.roadNumber ?? '').trim()) set('roadNumber', l.number.trim(), 'Road number');
+    if (l.number && l.number.trim() !== (e.roadNumber ?? '').trim())
+      set('roadNumber', l.number.trim(), T('jmri.label.roadNumber'));
     if (l.manufacturerId) {
       const same = e.mfg && resolveReference(db, collectionId, 'manufacturer', e.mfg)?.id === l.manufacturerId;
-      if (!same) set('mfg', getReference(db, collectionId, 'manufacturer', l.manufacturerId).name, 'Maker');
+      if (!same)
+        set('mfg', getReference(db, collectionId, 'manufacturer', l.manufacturerId).name, T('jmri.label.maker'));
     }
     if (l.prototypeModelId) {
       const same = e.model && resolveReference(db, collectionId, 'prototype_model', e.model)?.id === l.prototypeModelId;
-      if (!same) set('model', getReference(db, collectionId, 'prototype_model', l.prototypeModelId).name, 'Model');
+      if (!same)
+        set('model', getReference(db, collectionId, 'prototype_model', l.prototypeModelId).name, T('jmri.label.model'));
     }
     const railtallyId = e.attributes[RAILTALLY] === l.id ? null : l.id;
-    if (railtallyId) changes.push({ label: 'RailTally ID', before: e.attributes[RAILTALLY] ?? null, after: l.id });
+    if (railtallyId)
+      changes.push({
+        field: 'railtally',
+        label: T('jmri.label.railtallyId'),
+        before: e.attributes[RAILTALLY] ?? null,
+        after: l.id,
+      });
     if (changes.length) {
       updates.push({
         rosterId: e.id,

@@ -43,7 +43,7 @@ import { writeAudit } from '../audit.ts';
 import { type Context, checkReferenceLinks, checkVersion, id, splitByWeights } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { changeItemStatus, updateItem } from '../items/service.ts';
-import { type Message, msg } from '../messages.ts';
+import { type Message, msg, messageText as T } from '../messages.ts';
 import { getProduct } from '../products/service.ts';
 import { reindexItems } from '../search.ts';
 import { recordTrackMovement } from '../track/service.ts';
@@ -234,7 +234,7 @@ function checks(order: OrderRow, lines: OrderLineRow[], pays: PaymentRow[]) {
   if (order.subtotalMinor !== 0 && order.subtotalMinor !== linesTotal) {
     warnings.push({
       code: 'subtotal_mismatch',
-      message: 'The lines do not add up to the subtotal on the receipt.',
+      message: T('orders.warning.subtotal_mismatch'),
       expected: linesTotal,
       actual: order.subtotalMinor,
     });
@@ -249,7 +249,7 @@ function checks(order: OrderRow, lines: OrderLineRow[], pays: PaymentRow[]) {
   if (lines.length > 0 && order.totalMinor !== expectedTotal) {
     warnings.push({
       code: 'total_mismatch',
-      message: 'Lines plus shipping, tax, fees and discount do not match the total.',
+      message: T('orders.warning.total_mismatch'),
       expected: expectedTotal,
       actual: order.totalMinor,
     });
@@ -262,7 +262,7 @@ function checks(order: OrderRow, lines: OrderLineRow[], pays: PaymentRow[]) {
     if (order.netReceivedMinor !== null && order.netReceivedMinor !== calculated) {
       warnings.push({
         code: 'net_received_differs',
-        message: 'What reached your account differs from the calculated proceeds.',
+        message: T('orders.warning.net_received_differs'),
         expected: calculated,
         actual: order.netReceivedMinor,
       });
@@ -273,7 +273,7 @@ function checks(order: OrderRow, lines: OrderLineRow[], pays: PaymentRow[]) {
     if (p.currency !== order.currency) {
       warnings.push({
         code: 'payment_other_currency',
-        message: 'A payment is in another currency; it is not counted in the balance.',
+        message: T('orders.warning.payment_other_currency'),
       });
       continue;
     }

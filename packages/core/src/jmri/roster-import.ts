@@ -19,7 +19,7 @@ import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { createItem, getItem, updateItem } from '../items/service.ts';
-import { msg } from '../messages.ts';
+import { messageMap, msg, messageText as T } from '../messages.ts';
 import { normalizeName } from '../normalize.ts';
 import { createProduct } from '../products/service.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
@@ -108,12 +108,10 @@ interface Work extends JmriRosterRow {
 
 const LABEL_MAX = 40;
 
-const DCC_LABEL: Record<string, string> = {
-  dc_only: 'DC only',
-  dcc_ready: 'DCC ready',
-  dcc_installed: 'DCC installed',
-  dcc_sound: 'DCC with sound',
-};
+const DCC_LABEL = messageMap('jmri.dcc', ['dc_only', 'dcc_ready', 'dcc_installed', 'dcc_sound']) as Record<
+  string,
+  string
+>;
 
 function entryLabel(e: JmriRosterImportEntry): string {
   const lettering = [e.roadName, e.roadNumber].filter(Boolean).join(' ') || e.id;
@@ -183,13 +181,11 @@ function dccFromJmri(
     const long = e.longAddress ?? e.dccAddress > 127;
     if (long && e.dccAddress <= 10_239) patch.longAddress = e.dccAddress;
     else if (!long && e.dccAddress <= 127) patch.shortAddress = e.dccAddress;
-    else warnings.push(`DCC address ${e.dccAddress} is out of range, so it was left out.`);
+    else warnings.push(T('jmri.addressOutOfRange', { address: e.dccAddress }));
   }
   if (decoderModelId) patch.decoderModelId = decoderModelId;
   else if (e.decoderFamily || e.decoderModel) {
-    warnings.push(
-      `Decoder "${[e.decoderFamily, e.decoderModel].filter(Boolean).join(' / ')}" isn't in your decoder list, so it was left out (JMRI's text is kept).`,
-    );
+    warnings.push(T('jmri.decoderMissing', { decoder: [e.decoderFamily, e.decoderModel].filter(Boolean).join(' / ') }));
   }
   if (e.decoderFamily || e.decoderModel) {
     const now = current?.dccStatus ?? null;
@@ -267,7 +263,7 @@ function plan(db: Db, collectionId: string, entries: readonly JmriRosterImportEn
           before[key] = cur[key];
           changes.push({
             field: 'address',
-            label: key === 'longAddress' ? 'Long address' : 'Short address',
+            label: key === 'longAddress' ? T('jmri.label.longAddress') : T('jmri.label.shortAddress'),
             before: cur[key] === null ? null : String(cur[key]),
             after: String(next),
           });
@@ -279,7 +275,7 @@ function plan(db: Db, collectionId: string, entries: readonly JmriRosterImportEn
         const name = (id: string | null) => (id ? getReference(db, collectionId, 'decoder_model', id).name : null);
         changes.push({
           field: 'decoder',
-          label: 'Decoder',
+          label: T('jmri.label.decoder'),
           before: name(cur.decoderModelId),
           after: name(dcc.patch.decoderModelId) ?? '',
         });
@@ -289,7 +285,7 @@ function plan(db: Db, collectionId: string, entries: readonly JmriRosterImportEn
         before.dccStatus = cur.dccStatus;
         changes.push({
           field: 'dccStatus',
-          label: 'DCC',
+          label: T('jmri.label.dcc'),
           before: cur.dccStatus ? (DCC_LABEL[cur.dccStatus] ?? cur.dccStatus) : null,
           after: DCC_LABEL[dcc.patch.dccStatus] ?? dcc.patch.dccStatus,
         });
@@ -299,7 +295,7 @@ function plan(db: Db, collectionId: string, entries: readonly JmriRosterImportEn
         before.functionLabels = cur.functionLabels ?? {};
         changes.push({
           field: 'functionLabels',
-          label: 'Function labels',
+          label: T('jmri.label.functionLabels'),
           before: labelsText(cur.functionLabels),
           after: labelsText(dcc.patch.functionLabels) ?? '',
         });
@@ -330,8 +326,8 @@ function plan(db: Db, collectionId: string, entries: readonly JmriRosterImportEn
       label: entryLabel(entry),
       match: m.match,
       action,
-      item: targetId ? { id: targetId, label: labels.get(targetId) ?? 'Item' } : null,
-      candidates: candidates.map((id) => ({ id, label: labels.get(id) ?? 'Item' })),
+      item: targetId ? { id: targetId, label: labels.get(targetId) ?? T('jmri.label.item') } : null,
+      candidates: candidates.map((id) => ({ id, label: labels.get(id) ?? T('jmri.label.item') })),
       changes,
       creates,
       warnings: action === 'skip' ? [] : dcc.warnings,

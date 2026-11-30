@@ -25,7 +25,7 @@ import { getTableConfig, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { writeAudit } from './audit.ts';
 import type { Context } from './common.ts';
 import { CoreError } from './errors.ts';
-import { msg } from './messages.ts';
+import { messageMap, msg, messageText as T } from './messages.ts';
 import { kindDef } from './reference/registry.ts';
 import { listTrash, type TrashEntry, type TrashType } from './trash.ts';
 
@@ -77,22 +77,22 @@ const RULES: Record<string, Rule> = {
   'road_name_successions.successor_id': 'cascade',
 };
 
-const READABLE: Record<string, string> = {
-  items: 'items',
-  order_lines: 'an order',
-  products: 'products',
-  product_contents: "another product's contents",
-  set_track_lines: 'a set',
-  item_tags: 'items (as a tag)',
-  item_equipment: 'items',
-  item_locomotive: 'items',
-  item_electronics: 'items',
-  orders: 'orders',
-  product_lines: 'product lines',
-  reference_values: 'other list entries',
-  locations: 'other locations',
-  product_identifiers: 'barcodes',
-};
+const READABLE = messageMap('purge.used', [
+  'items',
+  'order_lines',
+  'products',
+  'product_contents',
+  'set_track_lines',
+  'item_tags',
+  'item_equipment',
+  'item_locomotive',
+  'item_electronics',
+  'orders',
+  'product_lines',
+  'reference_values',
+  'locations',
+  'product_identifiers',
+]) as Record<string, string>;
 
 const TABLES = (Object.values(schema) as unknown[]).filter((v): v is SQLiteTable => is(v, SQLiteTable));
 const toSnake = (key: string) => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
@@ -247,7 +247,7 @@ function purge(db: Db, ctx: Context, entries: TrashEntry[], strict: boolean): Pu
         stillOk.push(e);
         continue;
       }
-      const reason = `Still used by ${why.join(', ')}.`;
+      const reason = T('purge.stillUsed', { what: why.join(', ') });
       if (strict) throw new CoreError('validation_failed', msg('purge.cantDelete', { reason }), { reasons: why });
       kept.push({ type: e.type, id: e.id, name: e.name, reason });
     }
