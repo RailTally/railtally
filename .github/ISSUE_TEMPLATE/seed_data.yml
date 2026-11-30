@@ -1,0 +1,63 @@
+name: Seed data (built-in lists)
+description: Add or correct a manufacturer, road name, car type, shop or other built-in list entry. No Git needed.
+labels: [seed-data]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The built-in lists are facts only, and released as public domain (CC0). See the [seed data section of CONTRIBUTING](https://github.com/RailTally/railtally/blob/main/CONTRIBUTING.md#seed-data) for what belongs there.
+        Not wanted: fictional railroads, private sellers, products or prices, logos, or text copied from catalogs.
+  - type: dropdown
+    id: list
+    attributes:
+      label: Which list?
+      options:
+        - Manufacturers / product lines
+        - Road names (railroads, car owners, reporting marks)
+        - Mergers and renames
+        - Shops ("Purchased from")
+        - Car types
+        - Couplers, wheels, axle lengths
+        - Decoders
+        - Track systems
+        - Prototype locomotive models
+        - Scales
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Add or correct?
+      options:
+        - Add a new entry
+        - Correct an existing entry
+        - Another name people use for an existing entry
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: The entry
+      description: Name, and whatever you know for sure (reporting mark, country, years, scales, other spellings…). Leave out anything you're unsure of.
+      placeholder: |
+        Name: Example Valley Railroad
+        Reporting mark: EVRR
+        Country: US
+        Years: 1902–1968, merged into …
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Where does this come from?
+      description: Your own knowledge is fine; a link helps for dates, marks and mergers.
+    validations:
+      required: true
+  - type: checkboxes
+    id: cc0
+    attributes:
+      label: Public domain
+      options:
+        - label: I agree that this information is released under CC0 (public domain), and it isn't copied from a copyrighted catalog or website.
+          required: true

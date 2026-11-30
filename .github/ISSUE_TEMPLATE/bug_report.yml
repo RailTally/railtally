@@ -1,0 +1,53 @@
+name: Bug report
+description: Something doesn't work the way it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please **don't include personal data**: no real names of sellers, addresses, order numbers or screenshots showing someone else's collection details. Made-up examples are perfect.
+        Security problems go through [SECURITY.md](https://github.com/RailTally/railtally/blob/main/SECURITY.md), not here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+      placeholder: "I opened an order, changed the shipping to 4.95 and saved. I expected the item cost to change, but it stayed the same."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to …
+        2. Click …
+        3. See …
+  - type: input
+    id: version
+    attributes:
+      label: RailTally version
+      description: Shown at the bottom of the sidebar (or the More menu on a phone).
+      placeholder: "0.4.5"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run RailTally?
+      options:
+        - Docker
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: "Firefox on Windows, Safari on iPhone (installed app)…"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Server log or error message
+      description: If there's an error, paste it here. Check it for passwords, tokens or addresses first.
+      render: text

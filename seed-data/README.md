@@ -87,6 +87,8 @@ node scripts/wikidata-roads.ts             # rewrite both files, then review the
 
 ## Contributing
 
+The full process (what belongs here, allowed sources, and how to send it, with or without Git) is in [CONTRIBUTING.md](../CONTRIBUTING.md#seed-data). In short:
+
 - Add a row, keep `global_key`s stable, and put the source of a non-obvious fact in your pull request description.
 - Fictional or freelanced railroads do not belong here.
 - Run `npm test`: it loads every seed file into a fresh database and fails on any problem.

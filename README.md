@@ -37,6 +37,10 @@ docs             design documents
 docker           container build
 ```
 
+## Contributing
+
+Bug reports, ideas and corrections to the built-in lists are welcome, no programming needed: see [CONTRIBUTING.md](CONTRIBUTING.md). Please follow the [Code of Conduct](CODE_OF_CONDUCT.md), and report security problems privately ([SECURITY.md](SECURITY.md)).
+
 ## License
 
 [AGPL-3.0](LICENSE). You can run, modify and share RailTally freely. If you run a modified version as a service for others, you must share your changes.
