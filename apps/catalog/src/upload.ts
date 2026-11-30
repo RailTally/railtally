@@ -348,7 +348,14 @@ function diff(
   return changes;
 }
 
-function searchText(fields: ParsedRow['fields'], refs: References): string {
+/** The normalized words a product is found by (name, numbers, road name and mark, paint). */
+export function searchText(
+  fields: Pick<
+    ParsedRow['fields'],
+    'name' | 'catalog_number' | 'road_number' | 'reporting_mark' | 'paint_scheme' | 'road_name_key'
+  >,
+  refs: References,
+): string {
   const road = fields.road_name_key ? refs.get('road_name', fields.road_name_key) : null;
   return [
     fields.name,

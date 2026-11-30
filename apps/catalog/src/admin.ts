@@ -1,0 +1,655 @@
+// The admin web interface (docs/community-catalog.md §6.6, phase 1.5): server-rendered pages
+// at /admin for staff. Plain HTML forms, no scripts. Every page needs a signed-in staff member;
+// every form posts back the session's CSRF token, cookies are HttpOnly + SameSite=Strict (and
+// Secure over HTTPS), and everything shown is escaped.
+
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { normalizeCode } from '@railtally/core/normalize';
+import { CATEGORIES } from '@railtally/shared';
+import { type Context, Hono } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import {
+  changePassword,
+  checkSignIn,
+  endSession,
+  MIN_PASSWORD_LENGTH,
+  SignInLimiter,
+  type Staff,
+  sessionFor,
+  startSession,
+} from './auth.ts';
+import { backupCatalog } from './backup.ts';
+import { type CatalogDb, LICENCES, type Licence, newId } from './db.ts';
+import { type ProductEdit, updateProduct, withdrawProduct } from './edit.ts';
+import { EXPORT_VERSION, writeExport } from './export.ts';
+import { getProduct } from './products.ts';
+import type { References, RefKind } from './references.ts';
+import { applyUpload, planUpload, type UploadOptions, type UploadPlan } from './upload.ts';
+
+export interface AdminOptions {
+  db: () => CatalogDb;
+  refs: References;
+  dataDir: string;
+  exportsDir: string;
+  backupsDir: string;
+  /** https:// → Secure cookies. */
+  publicUrl: string;
+  clientAddress: (req: Request, socketAddress: string | undefined) => string;
+}
+
+const COOKIE = 'catalog_session';
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+const PENDING_MAX_AGE = 60 * 60 * 1000;
+
+type Env = {
+  Bindings: { incoming?: { socket?: { remoteAddress?: string } } };
+  Variables: { staff: Staff & { csrf: string } };
+};
+
+// --- HTML ------------------------------------------------------------------------------
+
+/** Escapes text for HTML (element content and quoted attributes). */
+export const h = (v: unknown): string =>
+  String(v ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string,
+  );
+
+const MESSAGES: Record<string, string> = {
+  published: 'Upload published.',
+  exported: 'Export written.',
+  backedup: 'Backup made.',
+  saved: 'Product saved.',
+  unchanged: 'Nothing changed.',
+  withdrawn: 'Product withdrawn.',
+  password: 'Password changed. Your other sign-ins were signed out.',
+};
+
+function page(title: string, staff: (Staff & { csrf: string }) | null, body: string, message?: string | null): string {
+  const nav = staff
+    ? `<nav><a href="/admin">Dashboard</a><a href="/admin/upload">Upload</a><a href="/admin/uploads">Uploads</a><a href="/admin/products">Products</a><a href="/admin/password">Account</a>
+       <form method="post" action="/admin/logout" class="inline"><input type="hidden" name="csrf" value="${h(staff.csrf)}"><button class="link">Sign out (${h(staff.username)})</button></form></nav>`
+    : '';
+  const note = message && MESSAGES[message] ? `<p class="ok">${h(MESSAGES[message])}</p>` : '';
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>${h(title)} · Catalog admin</title>
+<style>
+  :root { color-scheme: light dark; --green: #2e5e47; --line: #8884; }
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 72rem; margin: 1.5rem auto; padding: 0 1rem; }
+  nav { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; padding-bottom: .75rem; border-bottom: 1px solid var(--line); margin-bottom: 1rem; }
+  a { color: var(--green); } @media (prefers-color-scheme: dark) { a, button.link { color: #6fb08f; } }
+  h1 { font-size: 1.4rem; } h2 { font-size: 1.1rem; margin-top: 1.5rem; }
+  table { border-collapse: collapse; width: 100%; margin: .5rem 0; } th, td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  label { display: block; margin-top: .6rem; font-weight: 600; } .hint { font-weight: 400; opacity: .75; font-size: .9em; }
+  input[type=text], input[type=password], input[type=number], select, textarea { width: 100%; max-width: 32rem; box-sizing: border-box; padding: .4rem; font: inherit; }
+  button { margin-top: .8rem; padding: .45rem 1rem; font: inherit; background: var(--green); color: #fff; border: 0; border-radius: .3rem; cursor: pointer; }
+  button.secondary { background: transparent; color: inherit; border: 1px solid var(--line); }
+  button.link { background: none; border: 0; padding: 0; margin: 0; color: var(--green); text-decoration: underline; }
+  form.inline { display: inline; } .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 1.5rem; }
+  .ok { background: #2e5e4722; border: 1px solid #2e5e4766; padding: .5rem .75rem; border-radius: .3rem; }
+  .bad { background: #c0392b22; border: 1px solid #c0392b66; padding: .5rem .75rem; border-radius: .3rem; }
+  .muted { opacity: .7; } code { font-size: .9em; } .num { text-align: right; }
+</style></head><body>${nav}${note}${body}</body></html>`;
+}
+
+const csrfField = (staff: { csrf: string }) => `<input type="hidden" name="csrf" value="${h(staff.csrf)}">`;
+const date = (ms: number | null | undefined) => (ms ? new Date(ms).toISOString().slice(0, 16).replace('T', ' ') : '—');
+
+// --- Routes ----------------------------------------------------------------------------
+
+export function adminRoutes(opts: AdminOptions) {
+  const app = new Hono<Env>();
+  const limiter = new SignInLimiter();
+  const secure = opts.publicUrl.startsWith('https://');
+  const db = () => opts.db();
+  const pendingDir = join(opts.dataDir, 'pending');
+  const ip = (c: Context<Env>) => opts.clientAddress(c.req.raw, c.env?.incoming?.socket?.remoteAddress);
+  const makerName = (key: string) => opts.refs.get('manufacturer', key)?.name ?? key;
+
+  app.use('/admin/*', async (c, next) => {
+    c.header('Cache-Control', 'no-store');
+    c.header('X-Robots-Tag', 'noindex');
+    await next();
+  });
+
+  // Sign-in (the only admin pages open without a session).
+  app.get('/admin/login', (c) => c.html(loginPage(null)));
+  app.post('/admin/login', async (c) => {
+    const key = ip(c);
+    if (limiter.blocked(key)) return c.html(loginPage('Too many failed sign-ins. Wait 15 minutes.'), 429);
+    const form = await c.req.parseBody();
+    const staff = await checkSignIn(db(), String(form.username ?? ''), String(form.password ?? ''));
+    if (!staff) {
+      limiter.fail(key);
+      return c.html(loginPage('Wrong username or password.'), 401);
+    }
+    limiter.clear(key);
+    setCookie(c, COOKIE, startSession(db(), staff.id), {
+      httpOnly: true,
+      secure,
+      sameSite: 'Strict',
+      path: '/admin',
+      maxAge: 12 * 60 * 60,
+    });
+    return c.redirect('/admin', 303);
+  });
+
+  // Everything else: a signed-in staff member, and the CSRF token on every form.
+  app.use('/admin/*', async (c, next) => {
+    const staff = sessionFor(db(), getCookie(c, COOKIE));
+    if (!staff) return c.redirect('/admin/login', 303);
+    if (c.req.method === 'POST') {
+      const form = await c.req.parseBody();
+      if (form.csrf !== staff.csrf)
+        return c.html(
+          page('Expired', staff, '<p class="bad">That form expired. Go back, reload and try again.</p>'),
+          403,
+        );
+    }
+    c.set('staff', staff);
+    await next();
+  });
+
+  app.post('/admin/logout', (c) => {
+    endSession(db(), getCookie(c, COOKIE));
+    deleteCookie(c, COOKIE, { path: '/admin', secure });
+    return c.redirect('/admin/login', 303);
+  });
+
+  // --- Dashboard ---
+  app.get('/admin', (c) => {
+    const staff = c.get('staff');
+    const n = (sql: string) => (db().prepare(sql).get() as { n: number }).n;
+    const manifestPath = join(opts.exportsDir, EXPORT_VERSION, 'manifest.json');
+    const lastExport = existsSync(manifestPath)
+      ? (JSON.parse(readFileSync(manifestPath, 'utf8')) as { generatedAt: string }).generatedAt
+          .slice(0, 16)
+          .replace('T', ' ')
+      : '—';
+    const backups = existsSync(opts.backupsDir)
+      ? readdirSync(opts.backupsDir)
+          .filter((f) => f.endsWith('.sqlite'))
+          .sort()
+      : [];
+    const lastBackup = backups.length
+      ? date(statSync(join(opts.backupsDir, backups[backups.length - 1] as string)).mtimeMs)
+      : '—';
+    const uploads = db().prepare('SELECT * FROM uploads ORDER BY created_at DESC LIMIT 5').all() as UploadRow[];
+    return c.html(
+      page(
+        'Dashboard',
+        staff,
+        `<h1>Community catalog</h1>
+        <table><tbody>
+          <tr><th>Published products</th><td>${n("SELECT count(*) AS n FROM products WHERE status = 'published'")}</td></tr>
+          <tr><th>Manufacturers</th><td>${n("SELECT count(DISTINCT manufacturer_key) AS n FROM products WHERE status = 'published'")}</td></tr>
+          <tr><th>Withdrawn</th><td>${n("SELECT count(*) AS n FROM products WHERE status = 'withdrawn'")}</td></tr>
+          <tr><th>Last export</th><td>${h(lastExport)} UTC <span class="muted">(nightly; <a href="/exports/${EXPORT_VERSION}/manifest.json">manifest</a>)</span></td></tr>
+          <tr><th>Last backup</th><td>${h(lastBackup)} UTC <span class="muted">(${backups.length} kept)</span></td></tr>
+        </tbody></table>
+        <form method="post" action="/admin/export" class="inline">${csrfField(staff)}<button class="secondary">Export now</button></form>
+        <form method="post" action="/admin/backup" class="inline">${csrfField(staff)}<button class="secondary">Back up now</button></form>
+        <h2>Latest uploads</h2>${uploadsTable(uploads, makerName)}
+        <p><a href="/admin/upload">Upload a catalog</a> · <a href="/admin/uploads">All uploads</a></p>`,
+        c.req.query('msg'),
+      ),
+    );
+  });
+
+  app.post('/admin/export', (c) => {
+    writeExport(db(), opts.exportsDir);
+    return c.redirect('/admin?msg=exported', 303);
+  });
+  app.post('/admin/backup', async (c) => {
+    await backupCatalog(db(), opts.backupsDir);
+    return c.redirect('/admin?msg=backedup', 303);
+  });
+
+  // --- Upload: form → dry run → publish ---
+  app.get('/admin/upload', (c) =>
+    c.html(page('Upload', c.get('staff'), uploadForm(c.get('staff'), opts.refs, null, {}))),
+  );
+
+  app.post('/admin/upload', async (c) => {
+    const staff = c.get('staff');
+    const form = await c.req.parseBody();
+    const file = form.file;
+    const values = Object.fromEntries(
+      ['maker', 'licence', 'credit', 'permission', 'currency'].map((k) => [k, String(form[k] ?? '')]),
+    );
+    const again = (problem: string) =>
+      c.html(page('Upload', staff, uploadForm(staff, opts.refs, problem, values)), 400);
+    if (!(file instanceof File) || file.size === 0) return again('Choose a spreadsheet (.xlsx or .csv).');
+    if (file.size > MAX_UPLOAD_BYTES) return again('That file is larger than 20 MB. Split it into smaller files.');
+    if (!opts.refs.get('manufacturer', values.maker as string)) return again('Pick the manufacturer.');
+    if (!(LICENCES as readonly string[]).includes(values.licence as string) || values.licence === 'ODbL-1.0')
+      return again('Pick CC0 or CC BY.');
+    if (!values.permission?.trim()) return again('Note who gave permission, when and how.');
+    const options: UploadOptions = {
+      manufacturerKey: values.maker as string,
+      licence: values.licence as Licence,
+      credit: values.licence === 'CC-BY-4.0' ? values.credit?.trim() || null : null,
+      permission: (values.permission as string).trim().slice(0, 1000),
+      uploadedBy: staff.username,
+      fileName: file.name.slice(0, 200) || 'upload',
+      currency: values.currency?.trim().toUpperCase() || undefined,
+    };
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let plan: UploadPlan;
+    try {
+      plan = planUpload(db(), opts.refs, bytes, options);
+    } catch (err) {
+      return again(`That file couldn't be read: ${err instanceof Error ? err.message : 'unknown problem'}.`);
+    }
+    // Keep the file until Publish (re-checked then), at most an hour.
+    mkdirSync(pendingDir, { recursive: true });
+    for (const f of readdirSync(pendingDir)) {
+      if (Date.now() - statSync(join(pendingDir, f)).mtimeMs > PENDING_MAX_AGE)
+        rmSync(join(pendingDir, f), { force: true });
+    }
+    const id = newId();
+    writeFileSync(join(pendingDir, `${id}.bin`), bytes);
+    writeFileSync(join(pendingDir, `${id}.json`), JSON.stringify({ options, by: staff.id, at: Date.now() }));
+    return c.html(page('Dry run', staff, dryRunPage(staff, id, plan, makerName)));
+  });
+
+  app.post('/admin/upload/:id/publish', (c) => {
+    const staff = c.get('staff');
+    const id = c.req.param('id');
+    if (!/^[0-9a-f-]{36}$/.test(id)) return c.notFound();
+    const metaPath = join(pendingDir, `${id}.json`);
+    const binPath = join(pendingDir, `${id}.bin`);
+    if (!existsSync(metaPath) || !existsSync(binPath)) {
+      return c.html(
+        page(
+          'Upload',
+          staff,
+          '<p class="bad">That upload expired or was already published. Upload the file again.</p>',
+        ),
+        410,
+      );
+    }
+    const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as { options: UploadOptions; by: string; at: number };
+    if (meta.by !== staff.id || Date.now() - meta.at > PENDING_MAX_AGE) {
+      rmSync(metaPath, { force: true });
+      rmSync(binPath, { force: true });
+      return c.html(page('Upload', staff, '<p class="bad">That upload expired. Upload the file again.</p>'), 410);
+    }
+    const plan = planUpload(db(), opts.refs, new Uint8Array(readFileSync(binPath)), meta.options);
+    try {
+      applyUpload(db(), opts.refs, plan);
+    } catch (err) {
+      return c.html(
+        page('Upload', staff, `<p class="bad">${h(err instanceof Error ? err.message : 'The upload failed.')}</p>`),
+        400,
+      );
+    } finally {
+      rmSync(metaPath, { force: true });
+      rmSync(binPath, { force: true });
+    }
+    return c.redirect('/admin/uploads?msg=published', 303);
+  });
+
+  app.get('/admin/uploads', (c) => {
+    const uploads = db().prepare('SELECT * FROM uploads ORDER BY created_at DESC LIMIT 500').all() as UploadRow[];
+    return c.html(
+      page('Uploads', c.get('staff'), `<h1>Uploads</h1>${uploadsTable(uploads, makerName, true)}`, c.req.query('msg')),
+    );
+  });
+
+  // --- Products ---
+  app.get('/admin/products', (c) => {
+    const q = (c.req.query('q') ?? '').trim().slice(0, 200);
+    const where: string[] = [];
+    const params: unknown[] = [];
+    for (const word of q.split(/\s+/).slice(0, 6)) {
+      const norm = normalizeCode(word);
+      if (!norm) continue;
+      where.push("(search_norm LIKE ? ESCAPE '\\' OR catalog_number_norm LIKE ? ESCAPE '\\' OR id = ?)");
+      const like = `%${norm.replace(/[\\%_]/g, (x) => `\\${x}`)}%`;
+      params.push(like, like, word);
+    }
+    const rows = db()
+      .prepare(
+        `SELECT id, manufacturer_key, catalog_number, name, scale_key, road_name_key, road_number, status, revision, updated_at FROM products ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY updated_at DESC LIMIT 100`,
+      )
+      .all(...params) as ProductListRow[];
+    return c.html(page('Products', c.get('staff'), productsPage(q, rows, opts.refs, makerName)));
+  });
+
+  app.get('/admin/products/:id', (c) => {
+    const staff = c.get('staff');
+    const page_ = productPage(db(), opts.refs, staff, c.req.param('id'), null, makerName);
+    return page_ ? c.html(page('Product', staff, page_, c.req.query('msg'))) : c.notFound();
+  });
+
+  app.post('/admin/products/:id', async (c) => {
+    const staff = c.get('staff');
+    const id = c.req.param('id');
+    const f = await c.req.parseBody();
+    const str = (k: string) => String(f[k] ?? '');
+    const edit: ProductEdit = {
+      category: str('category'),
+      catalogNumber: str('catalogNumber'),
+      name: str('name'),
+      scale: str('scale'),
+      roadName: str('roadName'),
+      roadNumber: str('roadNumber'),
+      reportingMark: str('reportingMark'),
+      paintScheme: str('paintScheme'),
+      carType: str('carType'),
+      prototypeModel: str('prototypeModel'),
+      productLine: str('productLine'),
+      trackSystem: str('trackSystem'),
+      piecesPerPack: str('piecesPerPack'),
+      isKit: f.isKit === 'on',
+      discontinued: f.discontinued === 'on',
+    };
+    const result = updateProduct(db(), opts.refs, id, edit, staff.username);
+    if (!result.ok) {
+      const body = productPage(db(), opts.refs, staff, id, result.problems, makerName, edit);
+      return body ? c.html(page('Product', staff, body), 400) : c.notFound();
+    }
+    return c.redirect(
+      `/admin/products/${encodeURIComponent(id)}?msg=${result.changed.length ? 'saved' : 'unchanged'}`,
+      303,
+    );
+  });
+
+  app.post('/admin/products/:id/withdraw', async (c) => {
+    const staff = c.get('staff');
+    const id = c.req.param('id');
+    const f = await c.req.parseBody();
+    const result = withdrawProduct(
+      db(),
+      id,
+      String(f.replacedBy ?? '').trim() || null,
+      String(f.reason ?? '').slice(0, 500),
+      staff.username,
+    );
+    if (!result.ok) {
+      const body = productPage(db(), opts.refs, staff, id, [result.problem], makerName);
+      return body ? c.html(page('Product', staff, body), 400) : c.notFound();
+    }
+    return c.redirect(`/admin/products/${encodeURIComponent(id)}?msg=withdrawn`, 303);
+  });
+
+  // --- Account ---
+  app.get('/admin/password', (c) =>
+    c.html(page('Account', c.get('staff'), passwordPage(c.get('staff'), null), c.req.query('msg'))),
+  );
+  app.post('/admin/password', async (c) => {
+    const staff = c.get('staff');
+    const f = await c.req.parseBody();
+    const next = String(f.next ?? '');
+    if (next !== String(f.confirm ?? ''))
+      return c.html(page('Account', staff, passwordPage(staff, 'The new passwords don’t match.')), 400);
+    const problem = await changePassword(db(), staff, String(f.current ?? ''), next, getCookie(c, COOKIE) ?? '');
+    if (problem) return c.html(page('Account', staff, passwordPage(staff, problem)), 400);
+    return c.redirect('/admin/password?msg=password', 303);
+  });
+
+  return app;
+}
+
+// --- Page bodies -----------------------------------------------------------------------
+
+interface UploadRow {
+  id: string;
+  manufacturer_key: string;
+  uploaded_by: string;
+  file_name: string;
+  licence: string;
+  credit: string | null;
+  permission: string;
+  counts: string;
+  applied_at: number | null;
+  created_at: number;
+}
+
+interface ProductListRow {
+  id: string;
+  manufacturer_key: string;
+  catalog_number: string;
+  name: string;
+  scale_key: string | null;
+  road_name_key: string | null;
+  road_number: string | null;
+  status: string;
+  revision: number;
+  updated_at: number;
+}
+
+function loginPage(problem: string | null): string {
+  return page(
+    'Sign in',
+    null,
+    `<h1>Catalog admin</h1>${problem ? `<p class="bad">${h(problem)}</p>` : ''}
+    <form method="post" action="/admin/login">
+      <label>Username <input type="text" name="username" autocomplete="username" required></label>
+      <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+      <button>Sign in</button>
+    </form>
+    <p class="muted">Forgot your password? Run <code>node apps/catalog/src/main.ts reset-admin-password &lt;username&gt;</code> on the server.</p>`,
+  );
+}
+
+function uploadsTable(rows: UploadRow[], makerName: (k: string) => string, full = false): string {
+  if (!rows.length) return '<p class="muted">No uploads yet.</p>';
+  return `<table><thead><tr><th>When (UTC)</th><th>Manufacturer</th><th>File</th><th>Licence</th><th class="num">Added</th><th class="num">Updated</th><th class="num">Unchanged</th><th class="num">Skipped</th>${full ? '<th>Permission</th><th>By</th>' : ''}</tr></thead><tbody>
+  ${rows
+    .map((u) => {
+      const n = JSON.parse(u.counts) as { created?: number; updated?: number; unchanged?: number; problems?: number };
+      return `<tr><td>${h(date(u.applied_at ?? u.created_at))}</td><td>${h(makerName(u.manufacturer_key))}</td><td>${h(u.file_name)}</td>
+      <td>${h(u.licence)}${u.credit ? `<br><span class="muted">${h(u.credit)}</span>` : ''}</td>
+      <td class="num">${h(n.created ?? 0)}</td><td class="num">${h(n.updated ?? 0)}</td><td class="num">${h(n.unchanged ?? 0)}</td><td class="num">${h(n.problems ?? 0)}</td>
+      ${full ? `<td>${h(u.permission)}</td><td>${h(u.uploaded_by)}</td>` : ''}</tr>`;
+    })
+    .join('')}</tbody></table>`;
+}
+
+function uploadForm(
+  staff: { csrf: string },
+  refs: References,
+  problem: string | null,
+  values: Record<string, string>,
+): string {
+  const makers = refs
+    .list('manufacturer')
+    .map((m) => `<option value="${h(m.key)}"${values.maker === m.key ? ' selected' : ''}>${h(m.name)}</option>`)
+    .join('');
+  const licence = values.licence || 'CC0-1.0';
+  return `<h1>Upload a catalog</h1>${problem ? `<p class="bad">${h(problem)}</p>` : ''}
+  <p class="muted">One manufacturer per file. Columns as in the <a href="/template.csv">template</a>; <code>category</code>, <code>catalog_number</code> and <code>name</code> are required. You'll see a dry run before anything is published.</p>
+  <form method="post" action="/admin/upload" enctype="multipart/form-data">${csrfField(staff)}
+    <label>Spreadsheet <span class="hint">.xlsx or .csv, up to 20 MB</span><input type="file" name="file" accept=".xlsx,.csv" required></label>
+    <label>Manufacturer <span class="hint">must be in seed-data/manufacturers.csv</span><select name="maker" required><option value="">Pick one…</option>${makers}</select></label>
+    <label>Licence</label>
+    <label class="hint"><input type="radio" name="licence" value="CC0-1.0"${licence === 'CC0-1.0' ? ' checked' : ''}> CC0 1.0 (public domain, preferred)</label>
+    <label class="hint"><input type="radio" name="licence" value="CC-BY-4.0"${licence === 'CC-BY-4.0' ? ' checked' : ''}> CC BY 4.0 (credit required)</label>
+    <label>Credit line <span class="hint">CC BY only, e.g. "Product data from Kato, CC BY 4.0"</span><input type="text" name="credit" maxlength="300" value="${h(values.credit)}"></label>
+    <label>Permission <span class="hint">who agreed, when and how (kept privately)</span><input type="text" name="permission" maxlength="1000" required value="${h(values.permission)}"></label>
+    <label>Currency for MSRP <span class="hint">when a row has none; default USD</span><input type="text" name="currency" maxlength="3" value="${h(values.currency)}"></label>
+    <button>Check the file (dry run)</button>
+  </form>`;
+}
+
+function changeText(v: unknown): string {
+  if (Array.isArray(v)) return `${v.length} item(s)`;
+  if (v === null || v === undefined || v === '') return '—';
+  return String(v);
+}
+
+function dryRunPage(staff: { csrf: string }, id: string, plan: UploadPlan, makerName: (k: string) => string): string {
+  const fatal = plan.problems.some((p) => p.line <= 1 && !p.message.startsWith('Ignored columns'));
+  const o = plan.options;
+  const rows = (list: typeof plan.new, limit = 300) =>
+    list
+      .slice(0, limit)
+      .map(
+        (r) =>
+          `<tr><td class="num">${r.line}</td><td>${h(r.catalogNumber)}</td><td>${h(r.roadNumber)}</td><td>${h(r.name)}</td></tr>`,
+      )
+      .join('');
+  return `<h1>Dry run: ${h(makerName(o.manufacturerKey))}</h1>
+  <p>${h(o.fileName)} · ${h(o.licence)}${o.credit ? ` · ${h(o.credit)}` : ''}</p>
+  <p><strong>${plan.new.length}</strong> new · <strong>${plan.changed.length}</strong> changed · <strong>${plan.unchanged.length}</strong> unchanged · <strong>${plan.problems.length}</strong> problem(s). Nothing has been written yet.</p>
+  ${
+    fatal
+      ? '<p class="bad">This file can’t be published. Fix the problems below and upload it again.</p>'
+      : `<form method="post" action="/admin/upload/${h(id)}/publish">${csrfField(staff)}<button>Publish ${plan.new.length + plan.changed.length} product(s)</button> <a href="/admin/upload">Cancel</a></form>
+         ${plan.problems.length ? '<p class="muted">Rows with problems are skipped; fix them and upload again later.</p>' : ''}`
+  }
+  ${plan.problems.length ? `<h2>Problems</h2><table><thead><tr><th class="num">Line</th><th>What</th></tr></thead><tbody>${plan.problems.map((p) => `<tr><td class="num">${p.line}</td><td>${h(p.message)}</td></tr>`).join('')}</tbody></table>` : ''}
+  ${
+    plan.changed.length
+      ? `<h2>Changed</h2><table><thead><tr><th class="num">Line</th><th>Catalog no.</th><th>Road no.</th><th>Changes</th></tr></thead><tbody>${plan.changed
+          .slice(0, 300)
+          .map(
+            (r) =>
+              `<tr><td class="num">${r.line}</td><td>${h(r.catalogNumber)}</td><td>${h(r.roadNumber)}</td><td>${Object.entries(
+                r.changes ?? {},
+              )
+                .map(([k, [a, b]]) => `${h(k.replace(/_/g, ' '))}: ${h(changeText(a))} → ${h(changeText(b))}`)
+                .join('<br>')}</td></tr>`,
+          )
+          .join('')}</tbody></table>`
+      : ''
+  }
+  ${plan.new.length ? `<h2>New</h2><table><thead><tr><th class="num">Line</th><th>Catalog no.</th><th>Road no.</th><th>Name</th></tr></thead><tbody>${rows(plan.new)}</tbody></table>${plan.new.length > 300 ? `<p class="muted">…and ${plan.new.length - 300} more.</p>` : ''}` : ''}`;
+}
+
+const refName = (refs: References, kind: RefKind, key: string | null) =>
+  key ? (refs.get(kind, key)?.name ?? key) : '';
+
+function productsPage(q: string, rows: ProductListRow[], refs: References, makerName: (k: string) => string): string {
+  return `<h1>Products</h1>
+  <form method="get" action="/admin/products"><label>Search <span class="hint">catalog number, words or a product id</span><input type="text" name="q" value="${h(q)}"></label><button class="secondary">Search</button></form>
+  ${
+    rows.length
+      ? `<table><thead><tr><th>Manufacturer</th><th>Catalog no.</th><th>Name</th><th>Scale</th><th>Road</th><th>Status</th><th class="num">Rev.</th><th>Updated (UTC)</th></tr></thead><tbody>${rows
+          .map(
+            (r) =>
+              `<tr><td>${h(makerName(r.manufacturer_key))}</td><td><a href="/admin/products/${h(r.id)}">${h(r.catalog_number)}</a></td><td>${h(r.name)}</td><td>${h(refName(refs, 'scale', r.scale_key))}</td>
+              <td>${h([refName(refs, 'road_name', r.road_name_key), r.road_number].filter(Boolean).join(' '))}</td><td>${h(r.status)}</td><td class="num">${r.revision}</td><td>${h(date(r.updated_at))}</td></tr>`,
+          )
+          .join(
+            '',
+          )}</tbody></table>${rows.length === 100 ? '<p class="muted">Showing the first 100; search to narrow it down.</p>' : ''}`
+      : '<p class="muted">No products found.</p>'
+  }`;
+}
+
+/** The form value for a reference: its name if that resolves back to it, otherwise its key. */
+function refField(refs: References, kind: RefKind, key: string | null, maker: string): string {
+  if (!key) return '';
+  const name = refs.get(kind, key)?.name;
+  return name && refs.resolve(kind, name, maker)?.key === key ? name : key;
+}
+
+function productPage(
+  db: CatalogDb,
+  refs: References,
+  staff: { csrf: string },
+  id: string,
+  problems: string[] | null,
+  makerName: (k: string) => string,
+  typed?: ProductEdit,
+): string | null {
+  const row = db.prepare('SELECT * FROM products WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+  if (!row) return null;
+  const p = getProduct(db, id);
+  const maker = row.manufacturer_key as string;
+  const v: ProductEdit = typed ?? {
+    category: row.category as string,
+    catalogNumber: row.catalog_number as string,
+    name: row.name as string,
+    scale: refField(refs, 'scale', row.scale_key as string | null, maker),
+    roadName: refField(refs, 'road_name', row.road_name_key as string | null, maker),
+    roadNumber: (row.road_number as string | null) ?? '',
+    reportingMark: (row.reporting_mark as string | null) ?? '',
+    paintScheme: (row.paint_scheme as string | null) ?? '',
+    carType: refField(refs, 'car_type', row.car_type_key as string | null, maker),
+    prototypeModel: refField(refs, 'prototype_model', row.prototype_model_key as string | null, maker),
+    productLine: refField(refs, 'product_line', row.product_line_key as string | null, maker),
+    trackSystem: refField(refs, 'track_system', row.track_system_key as string | null, maker),
+    piecesPerPack: String(row.pieces_per_pack),
+    isKit: row.is_kit === 1,
+    discontinued: row.discontinued === 1,
+  };
+  const withdrawn = row.status === 'withdrawn';
+  const history = db
+    .prepare(
+      "SELECT at, actor, action, detail FROM audit_log WHERE target_type = 'products' AND target_id = ? ORDER BY at DESC LIMIT 50",
+    )
+    .all(id) as { at: number; actor: string; action: string; detail: string }[];
+  const field = (name: keyof ProductEdit, label: string, hint = '') =>
+    `<label>${h(label)}${hint ? ` <span class="hint">${h(hint)}</span>` : ''}<input type="text" name="${name}" value="${h(v[name])}"></label>`;
+  const releases = (
+    JSON.parse(row.releases as string) as {
+      label: string | null;
+      on: string | null;
+      msrpMinor: number | null;
+      msrpCurrency: string | null;
+    }[]
+  )
+    .map(
+      (r) =>
+        `<li>${h([r.label, r.on, r.msrpMinor != null ? `${(r.msrpMinor / 100).toFixed(2)} ${r.msrpCurrency}` : null].filter(Boolean).join(' · '))}</li>`,
+    )
+    .join('');
+  return `<p><a href="/admin/products">← Products</a></p>
+  <h1>${h(row.name)} <span class="muted">(${h(makerName(maker))} ${h(row.catalog_number)})</span></h1>
+  ${problems ? `<div class="bad">${problems.map((x) => `<p>${h(x)}</p>`).join('')}</div>` : ''}
+  <table><tbody>
+    <tr><th>Id</th><td><code>${h(id)}</code></td></tr>
+    <tr><th>Status</th><td>${h(row.status)}${row.replaced_by ? ` → <a href="/admin/products/${h(row.replaced_by)}">${h(row.replaced_by)}</a>` : ''} · revision ${h(row.revision)}</td></tr>
+    <tr><th>Source and licence</th><td>${h(row.source)} · ${h(row.licence)}${row.credit ? ` · ${h(row.credit)}` : ''}</td></tr>
+    <tr><th>Barcodes</th><td>${p?.identifiers.length ? p.identifiers.map((i) => `${h(i.kind.toUpperCase())} ${h(i.value)}`).join(', ') : '—'}</td></tr>
+    <tr><th>Releases</th><td>${releases ? `<ul>${releases}</ul>` : '—'}</td></tr>
+    <tr><th>Updated</th><td>${h(date(row.updated_at as number))} UTC</td></tr>
+  </tbody></table>
+  ${
+    withdrawn
+      ? '<p class="muted">Withdrawn products can’t be edited.</p>'
+      : `<h2>Edit</h2><form method="post" action="/admin/products/${h(id)}">${csrfField(staff)}<div class="grid">
+        <label>Category<select name="category">${CATEGORIES.map((cat) => `<option value="${cat}"${v.category === cat ? ' selected' : ''}>${h(cat.replace('_', ' '))}</option>`).join('')}</select></label>
+        ${field('name', 'Name')}${field('catalogNumber', 'Catalog number')}${field('scale', 'Scale', 'name or key')}
+        ${field('roadName', 'Road name', 'name, mark or key')}${field('roadNumber', 'Road number')}${field('reportingMark', 'Reporting mark', 'only if not the road’s own')}
+        ${field('paintScheme', 'Paint scheme')}${field('carType', 'Car type')}${field('prototypeModel', 'Prototype model')}
+        ${field('productLine', 'Product line')}${field('trackSystem', 'Track system')}${field('piecesPerPack', 'Pieces per pack')}
+        </div>
+        <label class="hint"><input type="checkbox" name="isKit"${v.isKit ? ' checked' : ''}> Kit</label>
+        <label class="hint"><input type="checkbox" name="discontinued"${v.discontinued ? ' checked' : ''}> Discontinued</label>
+        <button>Save</button></form>
+        <h2>Withdraw</h2>
+        <p class="muted">For a duplicate (paste the id of the product it duplicates) or a mistake (leave it empty). Never deleted: installs that linked it are pointed to the replacement.</p>
+        <form method="post" action="/admin/products/${h(id)}/withdraw">${csrfField(staff)}
+          <label>Replaced by <span class="hint">product id, optional</span><input type="text" name="replacedBy" maxlength="60"></label>
+          <label>Reason<input type="text" name="reason" maxlength="500"></label>
+          <button class="secondary">Withdraw</button></form>`
+  }
+  <h2>History</h2>${
+    history.length
+      ? `<table><thead><tr><th>When (UTC)</th><th>Who</th><th>What</th></tr></thead><tbody>${history
+          .map(
+            (e) =>
+              `<tr><td>${h(date(e.at))}</td><td>${h(e.actor)}</td><td>${h(e.action)} <span class="muted">${h(e.detail === '{}' ? '' : e.detail)}</span></td></tr>`,
+          )
+          .join('')}</tbody></table>`
+      : '<p class="muted">No edits yet (uploads are listed under Uploads).</p>'
+  }`;
+}
+
+function passwordPage(staff: Staff & { csrf: string }, problem: string | null): string {
+  return `<h1>Account</h1><p>${h(staff.displayName)} (${h(staff.username)}, ${h(staff.role)})</p>
+  ${problem ? `<p class="bad">${h(problem)}</p>` : ''}
+  <h2>Change password</h2>
+  <form method="post" action="/admin/password">${csrfField(staff)}
+    <label>Current password<input type="password" name="current" autocomplete="current-password" required></label>
+    <label>New password <span class="hint">at least ${MIN_PASSWORD_LENGTH} characters</span><input type="password" name="next" autocomplete="new-password" required></label>
+    <label>New password again<input type="password" name="confirm" autocomplete="new-password" required></label>
+    <button>Change password</button>
+  </form>`;
+}

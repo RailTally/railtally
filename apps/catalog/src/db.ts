@@ -104,6 +104,31 @@ const MIGRATIONS: string[] = [
     detail TEXT NOT NULL DEFAULT '{}'
   );
   `,
+  // 2: staff accounts and sessions (phase 1.5, the admin web interface).
+  `
+  CREATE TABLE accounts (
+    id TEXT PRIMARY KEY,
+    username TEXT UNIQUE,
+    email TEXT UNIQUE,
+    display_name TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('maintainer', 'moderator', 'contributor')),
+    password_hash TEXT,
+    approved_count INTEGER NOT NULL DEFAULT 0,
+    disabled_at INTEGER,
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE sessions (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES accounts(id),
+    token_hash TEXT NOT NULL UNIQUE,
+    csrf TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    last_seen_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+  CREATE INDEX sessions_account_idx ON sessions (account_id);
+  `,
 ];
 
 /** Opens (creating if needed) and migrates the catalog database. `:memory:` for tests. */

@@ -1,0 +1,246 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createCatalogApp } from '../src/app.ts';
+import { createStaff, resetStaffPassword } from '../src/auth.ts';
+import { BUNDLED_SEED_DIR } from '../src/config.ts';
+import { openCatalog } from '../src/db.ts';
+import { getProduct, searchProducts } from '../src/products.ts';
+import { loadReferences } from '../src/references.ts';
+
+const refs = loadReferences(BUNDLED_SEED_DIR);
+const dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+const CSV = [
+  'category,catalog_number,name,scale,road_name,road_number,car_type,msrp',
+  'rolling_stock,50005840,Cylindrical covered hopper,N,CN,378211,Cylindrical covered hopper,27.95',
+  'rolling_stock,50005841,Cylindrical covered hopper,N,CN,378219,Cylindrical covered hopper,27.95',
+  'rolling_stock,50005899,Mystery car,N,Not A Railroad,1,,',
+].join('\n');
+
+async function setup() {
+  const dataDir = mkdtempSync(join(tmpdir(), 'rt-catalog-admin-'));
+  dirs.push(dataDir);
+  const db = openCatalog(':memory:');
+  const password = await createStaff(db, { username: 'Maint', displayName: 'Maintainer' });
+  const app = createCatalogApp({
+    db: () => db,
+    admin: { refs, dataDir, backupsDir: join(dataDir, 'backups') },
+    exportsDir: join(dataDir, 'exports'),
+    publicUrl: 'http://catalog.test',
+    ratePerMinute: 1000,
+    clientAddress: (req) => req.headers.get('x-test-peer') ?? 'peer',
+  });
+  return { db, app, password, dataDir };
+}
+
+type App = Awaited<ReturnType<typeof setup>>['app'];
+
+async function signIn(app: App, password: string, peer = 'peer') {
+  const res = await app.request('/admin/login', {
+    method: 'POST',
+    headers: { 'x-test-peer': peer },
+    body: new URLSearchParams({ username: 'maint', password }),
+  });
+  const cookie = (res.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+  return { res, cookie };
+}
+
+const csrfOf = (html: string) => /name="csrf" value="([^"]+)"/.exec(html)?.[1] ?? '';
+
+async function pageWithCsrf(app: App, cookie: string, path = '/admin') {
+  const html = await (await app.request(path, { headers: { cookie } })).text();
+  return { html, csrf: csrfOf(html) };
+}
+
+const post = (app: App, cookie: string, path: string, fields: Record<string, string>) =>
+  app.request(path, { method: 'POST', headers: { cookie }, body: new URLSearchParams(fields) });
+
+describe('catalog admin interface', () => {
+  it('needs a signed-in staff member, and a CSRF token on every form', async () => {
+    const { app, password } = await setup();
+    const anonymous = await app.request('/admin');
+    expect(anonymous.status).toBe(303);
+    expect(anonymous.headers.get('location')).toBe('/admin/login');
+
+    expect((await signIn(app, 'wrong password')).res.status).toBe(401);
+    const { res, cookie } = await signIn(app, password);
+    expect(res.status).toBe(303);
+    expect(res.headers.get('set-cookie')).toMatch(/HttpOnly/i);
+    expect(res.headers.get('set-cookie')).toMatch(/SameSite=Strict/i);
+
+    const { html, csrf } = await pageWithCsrf(app, cookie);
+    expect(html).toContain('Community catalog');
+    expect(csrf).not.toBe('');
+    expect((await post(app, cookie, '/admin/export', {})).status).toBe(403);
+    expect((await post(app, cookie, '/admin/export', { csrf: 'nope' })).status).toBe(403);
+    expect((await post(app, cookie, '/admin/export', { csrf })).status).toBe(303);
+
+    await post(app, cookie, '/admin/logout', { csrf });
+    expect((await app.request('/admin', { headers: { cookie } })).status).toBe(303);
+  });
+
+  it('upload: dry run first, then Publish writes the good rows', async () => {
+    const { app, db, password } = await setup();
+    const { cookie } = await signIn(app, password);
+    const { csrf } = await pageWithCsrf(app, cookie, '/admin/upload');
+    const form = new FormData();
+    form.set('csrf', csrf);
+    form.set('file', new File([CSV], 'atlas.csv', { type: 'text/csv' }));
+    form.set('maker', 'mfr:atlas');
+    form.set('licence', 'CC-BY-4.0');
+    form.set('credit', 'Product data from Atlas, CC BY 4.0');
+    form.set('permission', 'Test: emailed permission');
+    const dry = await app.request('/admin/upload', { method: 'POST', headers: { cookie }, body: form });
+    const html = await dry.text();
+    expect(dry.status).toBe(200);
+    expect(html).toContain('<strong>2</strong> new');
+    expect(html).toContain('Not A Railroad');
+    expect(searchProducts(db, { catalog: '50005840' })).toHaveLength(0); // nothing written yet
+
+    const action = /action="(\/admin\/upload\/[^"]+\/publish)"/.exec(html)?.[1] ?? '';
+    const published = await post(app, cookie, action, { csrf });
+    expect(published.status).toBe(303);
+    expect(published.headers.get('location')).toBe('/admin/uploads?msg=published');
+    expect(searchProducts(db, { catalog: '50005840' })[0]).toMatchObject({
+      licence: 'CC-BY-4.0',
+      source: 'manufacturer',
+    });
+    // The pending file is gone: publishing twice doesn't work.
+    expect((await post(app, cookie, action, { csrf })).status).toBe(410);
+    const history = await (await app.request('/admin/uploads', { headers: { cookie } })).text();
+    expect(history).toContain('Test: emailed permission');
+  });
+
+  it('refuses an upload without a manufacturer, licence or permission', async () => {
+    const { app, password } = await setup();
+    const { cookie } = await signIn(app, password);
+    const { csrf } = await pageWithCsrf(app, cookie, '/admin/upload');
+    const form = new FormData();
+    form.set('csrf', csrf);
+    form.set('file', new File([CSV], 'atlas.csv'));
+    form.set('licence', 'CC0-1.0');
+    form.set('permission', 'x');
+    const res = await app.request('/admin/upload', { method: 'POST', headers: { cookie }, body: form });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain('Pick the manufacturer.');
+  });
+
+  it('edits a product (new revision, logged) and withdraws a duplicate', async () => {
+    const { app, db, password } = await setup();
+    const { cookie } = await signIn(app, password);
+    const { csrf } = await pageWithCsrf(app, cookie, '/admin/upload');
+    const form = new FormData();
+    form.set('csrf', csrf);
+    form.set('file', new File([CSV], 'atlas.csv'));
+    form.set('maker', 'mfr:atlas');
+    form.set('licence', 'CC0-1.0');
+    form.set('permission', 'Test');
+    const dry = await (await app.request('/admin/upload', { method: 'POST', headers: { cookie }, body: form })).text();
+    await post(app, cookie, /action="(\/admin\/upload\/[^"]+\/publish)"/.exec(dry)?.[1] ?? '', { csrf });
+    const [a] = searchProducts(db, { catalog: '50005840' });
+    const [b] = searchProducts(db, { catalog: '50005841' });
+
+    const edit = {
+      csrf,
+      category: 'rolling_stock',
+      catalogNumber: '50005840',
+      name: 'Cylindrical covered hopper (corrected)',
+      scale: 'N',
+      roadName: 'CN',
+      roadNumber: '378211',
+      reportingMark: '',
+      paintScheme: 'Noodle',
+      carType: 'Cylindrical covered hopper',
+      prototypeModel: '',
+      productLine: '',
+      trackSystem: '',
+      piecesPerPack: '1',
+    };
+    expect((await post(app, cookie, `/admin/products/${a?.id}`, edit)).status).toBe(303);
+    expect(getProduct(db, a?.id ?? '')).toMatchObject({
+      name: 'Cylindrical covered hopper (corrected)',
+      paintScheme: 'Noodle',
+      revision: 2,
+    });
+    const detail = await (await app.request(`/admin/products/${a?.id}`, { headers: { cookie } })).text();
+    expect(detail).toContain('edit');
+    expect(detail).toContain('maint');
+
+    // Same catalog and road number as another product: refused.
+    const clash = await post(app, cookie, `/admin/products/${a?.id}`, {
+      ...edit,
+      catalogNumber: '50005841',
+      roadNumber: '378219',
+    });
+    expect(clash.status).toBe(400);
+    expect(await clash.text()).toContain('Another product already has this catalog and road number');
+
+    expect(
+      (
+        await post(app, cookie, `/admin/products/${b?.id}/withdraw`, {
+          csrf,
+          replacedBy: a?.id ?? '',
+          reason: 'duplicate',
+        })
+      ).status,
+    ).toBe(303);
+    expect(getProduct(db, b?.id ?? '')?.id).toBe(a?.id); // follows the replacement
+    expect(searchProducts(db, { catalog: '50005841' })).toHaveLength(0);
+  });
+
+  it('changes a password (signing out other sessions), and the command line resets one', async () => {
+    const { app, db, password } = await setup();
+    const one = await signIn(app, password);
+    const two = await signIn(app, password);
+    const { csrf } = await pageWithCsrf(app, one.cookie, '/admin/password');
+    const wrong = await post(app, one.cookie, '/admin/password', {
+      csrf,
+      current: 'nope',
+      next: 'a much longer password',
+      confirm: 'a much longer password',
+    });
+    expect(wrong.status).toBe(400);
+    const ok = await post(app, one.cookie, '/admin/password', {
+      csrf,
+      current: password,
+      next: 'a much longer password',
+      confirm: 'a much longer password',
+    });
+    expect(ok.status).toBe(303);
+    expect((await app.request('/admin', { headers: { cookie: one.cookie } })).status).toBe(200);
+    expect((await app.request('/admin', { headers: { cookie: two.cookie } })).status).toBe(303); // signed out
+    expect((await signIn(app, 'a much longer password')).res.status).toBe(303);
+
+    const fresh = await resetStaffPassword(db, 'MAINT');
+    expect((await signIn(app, fresh)).res.status).toBe(303);
+    expect((await app.request('/admin', { headers: { cookie: one.cookie } })).status).toBe(303);
+  });
+
+  it('slows down repeated wrong passwords from one address', async () => {
+    const { app, password } = await setup();
+    for (let i = 0; i < 10; i++) expect((await signIn(app, 'wrong', 'attacker')).res.status).toBe(401);
+    expect((await signIn(app, password, 'attacker')).res.status).toBe(429);
+    expect((await signIn(app, password, 'someone-else')).res.status).toBe(303);
+  });
+
+  it('escapes everything it shows', async () => {
+    const { app, db, password } = await setup();
+    const { cookie } = await signIn(app, password);
+    const { csrf } = await pageWithCsrf(app, cookie, '/admin/upload');
+    const form = new FormData();
+    form.set('csrf', csrf);
+    form.set('file', new File(['category,catalog_number,name\nrolling_stock,1,<script>alert(1)</script>'], 'x.csv'));
+    form.set('maker', 'mfr:atlas');
+    form.set('licence', 'CC0-1.0');
+    form.set('permission', '<b>bold</b>');
+    const html = await (await app.request('/admin/upload', { method: 'POST', headers: { cookie }, body: form })).text();
+    expect(html).not.toContain('<script>alert(1)</script>');
+    expect(html).toContain('&lt;script&gt;');
+    expect(db.prepare('SELECT count(*) AS n FROM products').get()).toEqual({ n: 0 });
+  });
+});

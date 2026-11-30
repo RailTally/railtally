@@ -43,6 +43,8 @@ export interface References {
   resolve(kind: RefKind, value: string, maker?: string | null): RefEntry | null;
   get(kind: RefKind, key: string): RefEntry | null;
   counts(): Record<RefKind, number>;
+  /** Every entry of a kind, by name. */
+  list(kind: RefKind): RefEntry[];
 }
 
 export function loadReferences(seedDir: string): References {
@@ -89,6 +91,7 @@ export function loadReferences(seedDir: string): References {
       const scoped = maker ? found.filter((e) => !e.manufacturer || e.manufacturer === maker) : found;
       return scoped.length === 1 ? (scoped[0] as RefEntry) : null;
     },
+    list: (kind) => [...(byKey.get(kind)?.values() ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
     counts: () => Object.fromEntries([...byKey].map(([k, m]) => [k, m.size])) as Record<RefKind, number>,
   };
 }

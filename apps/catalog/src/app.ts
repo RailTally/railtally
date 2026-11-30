@@ -8,6 +8,7 @@ import { join, normalize, sep } from 'node:path';
 import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
+import { type AdminOptions, adminRoutes } from './admin.ts';
 import type { CatalogDb } from './db.ts';
 import { EXPORT_VERSION } from './export.ts';
 import { changesSince, getProduct, searchProducts } from './products.ts';
@@ -15,6 +16,8 @@ import { templateCsv } from './upload.ts';
 
 export interface AppOptions {
   db: () => CatalogDb;
+  /** The admin web interface (/admin); omitted = no admin pages (some tests). */
+  admin?: Omit<AdminOptions, 'db' | 'clientAddress' | 'exportsDir' | 'publicUrl'>;
   exportsDir: string;
   publicUrl: string;
   ratePerMinute: number;
@@ -69,6 +72,19 @@ export function createCatalogApp(opts: AppOptions) {
     c.header('Access-Control-Allow-Origin', '*');
     c.header('Cache-Control', 'public, max-age=300');
   });
+
+  if (opts.admin) {
+    app.route(
+      '/',
+      adminRoutes({
+        ...opts.admin,
+        db: opts.db,
+        clientAddress: opts.clientAddress,
+        exportsDir: opts.exportsDir,
+        publicUrl: opts.publicUrl,
+      }),
+    );
+  }
 
   app.get('/healthz', (c) => {
     const n = opts.db().prepare("SELECT count(*) AS n FROM products WHERE status = 'published'").get() as { n: number };

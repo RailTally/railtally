@@ -1,6 +1,6 @@
 # RailTally community catalog (catalog.railtally.app)
 
-The shared, openly licensed list of model railroad products that RailTally installs can look up. Design and decisions: [docs/community-catalog.md](../../docs/community-catalog.md). This is **phase 1**: a read-only catalog filled by manufacturer uploads from the command line, a public search API, a nightly export and backups. Accounts, community submissions and the review queue come in phase 2.
+The shared, openly licensed list of model railroad products that RailTally installs can look up. Design and decisions: [docs/community-catalog.md](../../docs/community-catalog.md). Built so far: **phase 1** (the catalog, a public search API, a nightly export and backups) and **phase 1.5** (an admin web interface at `/admin` for uploading and managing products). Contributor accounts, community submissions and the review queue come in phase 2. Manufacturers don't get accounts: they send their catalog and the maintainer uploads it.
 
 It is a separate program from RailTally with its own database. Run it next to the demo, never inside a RailTally install.
 
@@ -21,11 +21,30 @@ node apps/catalog/src/main.ts serve
 | `CATALOG_NIGHTLY_HOUR_UTC` | `3`                             | When the nightly export and backup run.                                                                |
 | `CATALOG_SEED_DIR`         | the repository's `seed-data/`   | The built-in lists products point into (manufacturers, road names, scales…).                           |
 
+## The admin web interface (`/admin`)
+
+Make the first maintainer account on the server, once:
+
+```sh
+node apps/catalog/src/main.ts create-admin <username> --name "Your Name"
+```
+
+It prints a generated password. Sign in at `https://catalog.railtally.app/admin` and change it under **Account**. Forgot it? `node apps/catalog/src/main.ts reset-admin-password <username>` prints a new one and signs that account out everywhere.
+
+In the admin interface:
+
+- **Dashboard:** product counts, when the last export and backup ran, the latest uploads, **Export now** and **Back up now**.
+- **Upload:** choose the spreadsheet, the manufacturer, CC0 or CC BY (with its credit line) and the permission note; **Check the file (dry run)** shows what's new, changed (with the changes) and which lines have problems; **Publish** writes the good rows. The file waits on the server for at most an hour between the two steps and is checked again on Publish.
+- **Uploads:** every upload with its licence, permission note, who made it and the counts.
+- **Products:** search by catalog number, words or id; open one to **edit** its facts (each save is a new revision and is logged) or **withdraw** a duplicate in favour of the product it duplicates.
+
+Sign-in is rate-limited per address (10 wrong passwords in 15 minutes), sessions end after 12 hours without use, cookies are HttpOnly and SameSite=Strict (Secure over HTTPS), and every form carries a CSRF token.
+
 ## Adding a manufacturer's catalog
 
 1. Get **written permission** (an email is enough) to publish their product list under **CC0** (preferred) or **CC BY 4.0** (then you need their credit line). Nothing else is accepted for the public catalog (see the design doc §10).
 2. Send them the template: `node apps/catalog/src/main.ts template > template.csv`, or `/template.csv` on the site. One row per product; `category`, `catalog_number` and `name` are required. The template's example row (catalog number `EXAMPLE-…`) is skipped if they leave it in. Reference columns (`scale`, `road_name`, `car_type`, `prototype_model`, `product_line`, `track_system`) take a name people write ("BNSF", "N") or a seed key (`road:bnsf`). The manufacturer itself must be in `seed-data/manufacturers.csv`.
-3. Dry run (writes nothing):
+3. Upload it in the admin interface (above), or from the command line. Dry run (writes nothing):
 
    ```sh
    node apps/catalog/src/main.ts upload atlas-2026.xlsx --maker Atlas --licence CC0-1.0 \

@@ -94,26 +94,40 @@ A manufacturer's (or the maintainer's) bulk file: `id`, `manufacturer_key`, `upl
 
 ### Accounts
 
-| Table           | Notes                                                                                                                                                                 |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `accounts`      | `id`, `email` (private, never published), `display_name` (shown on reviews), `role`, `manufacturer_keys` (for manufacturer accounts), `approved_count`, `disabled_at` |
-| `sign_in_links` | One-time links by email (hash only, 15-minute expiry). No passwords to leak.                                                                                          |
-| `sessions`      | As in RailTally (hash of the cookie, sliding expiry)                                                                                                                  |
-| `api_tokens`    | Hash only; scopes `submit` (RailTally "send to catalog") and `upload` (manufacturer API, phase 3)                                                                     |
-| `audit_log`     | Every approval, rejection, upload, role change and withdrawal                                                                                                         |
+Phase 1.5 (built first) has staff accounts only: the maintainer, later moderators. Contributor accounts arrive in phase 2 and use the same tables.
 
-Roles: **contributor** (anyone with a confirmed email: can submit), **moderator** (reviews), **manufacturer** (uploads and edits its own products, published without review), **maintainer** (everything, including roles and withdrawals).
+| Table           | Notes                                                                                                                                                                                                                                |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `accounts`      | `id`, `username` (staff sign-in), `email` (contributors, phase 2; private, never published), `display_name` (shown on reviews), `role`, `password_hash` (staff; argon2id, same scheme as RailTally), `approved_count`, `disabled_at` |
+| `sessions`      | As in RailTally: hash of the cookie, sliding expiry, plus a per-session token every form must send back (CSRF protection)                                                                                                            |
+| `sign_in_links` | Phase 2: one-time links by email for contributors (hash only, 15-minute expiry). Needs the catalog to send email, so it waits until there are contributors.                                                                          |
+| `api_tokens`    | Phase 3: hash only; scope `submit` (RailTally "send to catalog")                                                                                                                                                                     |
+| `audit_log`     | Every upload, edit, withdrawal, sign-in method change and role change                                                                                                                                                                |
+
+Roles: **maintainer** (everything: uploads, edits, withdrawals, accounts), **moderator** (reviews and edits, phase 2), **contributor** (submits, phase 2). Manufacturers don't get accounts (decided 2026-11-30): they send their catalog and the maintainer uploads it on their behalf, still published as `source = manufacturer` with their licence and permission recorded.
+
+**Staff sign-in:** username and password. The first maintainer account is made on the server's command line (`create-admin`), which prints a generated password; everything after that happens in the browser (change password there). A forgotten password is reset the same way (`reset-admin-password`). Sign-in is rate-limited per address, cookies are `HttpOnly`, `SameSite=Strict` and `Secure` over HTTPS, sessions slide for 12 hours of inactivity, and every form carries the session's CSRF token.
 
 ## 6. How data gets in
 
 ### 6.1 Manufacturer uploads (the main road in)
 
-1. The manufacturer (or the maintainer on their behalf) downloads the **catalog template** (CSV or XLSX, one row per product, columns named after §5, with an example row and a list of valid scales and car types).
-2. They upload their file. The catalog shows a **dry run**: new, changed (with the changes), unchanged, and problems (unknown road name, a catalog number twice, a bad barcode). Nothing is written yet.
+1. The maintainer sends the manufacturer the **catalog template** (CSV, one row per product, columns named after §5, with an example row), or takes their own file and fits it to the template.
+2. In the **admin web interface** (§6.6) the maintainer uploads the file, picks the manufacturer, licence, credit line and permission note, and sees a **dry run**: new, changed (with the changes), unchanged, and problems (unknown road name, a catalog number twice, a bad barcode). Nothing is written yet. (The same upload also works from the command line.)
 3. On **Apply**, everything without problems is published at once as `source = manufacturer`, one `uploads` row records it, and changed products get a new revision. Rows with problems stay in a list to fix and re-upload.
 4. Products missing from a later upload are **not deleted**: old products stay in the catalog (people still own them). A manufacturer can mark a product discontinued, which is just a field.
 
 RailTally's own spreadsheet import (`packages/importers`, `packages/core/src/import`) already reads XLSX and maps columns; the catalog reuses it.
+
+### 6.6 The admin web interface (phase 1.5)
+
+Server-rendered pages at `/admin` (no separate web app to build), signed in as staff:
+
+- **Dashboard:** product and manufacturer counts, when the last nightly export and backup ran, the latest uploads, buttons to run the export or a backup now.
+- **Upload:** file, manufacturer, licence (CC0 or CC BY with its credit line), permission note, default currency → the dry run as tables → **Publish**. The uploaded file waits on the server (at most an hour) between the dry run and Publish, and is re-checked on Publish so a change in between can't slip through.
+- **Upload history:** every upload with its manufacturer, licence, permission note, who made it and the counts.
+- **Products:** search by catalog number or words, open one to see everything about it, **edit** its facts (each save bumps its revision and is logged), or **withdraw** a duplicate in favour of the product it duplicates.
+- **Account:** change your password, sign out.
 
 ### 6.2 Suggestions from RailTally (phase 3)
 
@@ -201,9 +215,10 @@ Policy (maintainer, 2026-11-30): **CC0 preferred, CC BY 4.0 acceptable, ODbL con
 ## 11. Phases
 
 1. **Read-only catalog.** `apps/catalog` with products, identifiers, contents, the maintainer-only upload (§6.1, signed in from the server's command line), the search API, the nightly export and backups. RailTally: the setting, catalog lookup in the item form, copy-and-link. Seeded with whatever manufacturers allow (5.7b outreach) plus the maintainer's own data. **Built 2026-11-30** (`apps/catalog`, `apps/server/src/routes/catalog.ts`, core `products/community.ts`); not yet deployed. Lookup in show mode moved to phase 3 with the offline copy, since show mode is meant to work without a connection. Pushing the nightly export to a public repository is a deploy step still to set up.
-2. **Contributions.** Accounts with email links, the web form, the review queue with batches, diffs and duplicate check, withdrawals.
-3. **In-app suggestions and manufacturer self-service.** "Suggest to the community catalog" from RailTally, manufacturer accounts that upload their own catalog, "Check for updates" in RailTally, the offline copy per scale.
-4. **Scale-ups when needed.** Trusted contributors, series checklists, a manufacturer upload API.
+   1.5. **Admin web interface** (decided 2026-11-30, before going live). Staff accounts with password sign-in made on the command line, and the pages in §6.6: dashboard, upload with dry run and Publish, upload history, products (search, edit, withdraw), export and backup on demand, change password.
+2. **Contributions.** Contributor accounts with email sign-in links (needs outgoing email), the web form, the review queue with batches, diffs and duplicate check, the moderator role.
+3. **In-app suggestions.** "Suggest to the community catalog" from RailTally, "Check for updates" in RailTally, the offline copy per scale, lookup in show mode. (Manufacturer self-service dropped, 2026-11-30: manufacturers send their catalog and the maintainer uploads it.)
+4. **Scale-ups when needed.** Trusted contributors, series checklists.
 
 ## 12. Decisions taken (2026-11-30)
 
@@ -213,6 +228,7 @@ Policy (maintainer, 2026-11-30): **CC0 preferred, CC BY 4.0 acceptable, ODbL con
 4. **MSRP:** kept, as a published fact (useful for insurance).
 5. **Reviewers:** the maintainer only for now; moderators may be added after going public if people are interested.
 6. **Scope:** every kind of product from the start (locomotives, rolling stock, track, structures, scenery, electronics, tools, accessories), since many makers span several.
+7. **Admin web interface first, no manufacturer accounts:** uploads and management happen in a web interface for the maintainer (and later moderators), not on the command line; manufacturers send their catalogs and the maintainer uploads them (phase 1.5, §6.6).
 
 ## 13. Reference: how FilaMan does it (researched 2026-11-30)
 

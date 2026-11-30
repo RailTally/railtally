@@ -3,13 +3,16 @@
 //   node apps/catalog/src/main.ts serve                       the web service + nightly export/backup
 //   node apps/catalog/src/main.ts upload <file> --maker <key> --licence CC0-1.0 --permission "<who, when, how>" [--apply]
 //   node apps/catalog/src/main.ts export | backup | template
+//   node apps/catalog/src/main.ts create-admin <username> [--name "<display name>"]
+//   node apps/catalog/src/main.ts reset-admin-password <username>
 //
-// Phase 1 has no accounts: uploads are made by whoever can run commands on the server.
+// Staff use the admin web interface at /admin (phase 1.5); the first account is made here.
 
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { createCatalogApp } from './app.ts';
+import { createStaff, resetStaffPassword } from './auth.ts';
 import { backupCatalog } from './backup.ts';
 import { type CatalogConfig, loadCatalogConfig } from './config.ts';
 import { type CatalogDb, LICENCES, type Licence, openCatalog } from './db.ts';
@@ -40,8 +43,10 @@ function open(config: CatalogConfig): CatalogDb {
 
 async function runServe(config: CatalogConfig) {
   const db = open(config);
+  const refs = loadReferences(config.seedDir);
   const app = createCatalogApp({
     db: () => db,
+    admin: { refs, dataDir: config.dataDir, backupsDir: config.backupsDir },
     exportsDir: config.exportsDir,
     publicUrl: config.publicUrl,
     ratePerMinute: config.ratePerMinute,
@@ -145,9 +150,36 @@ async function main() {
     }
     case 'template':
       return process.stdout.write(templateCsv());
+    case 'create-admin': {
+      const { flags, rest: names } = args(rest);
+      if (!names[0]) throw new Error('Usage: create-admin <username> [--name "<display name>"]');
+      const db = open(config);
+      try {
+        const password = await createStaff(db, {
+          username: names[0],
+          displayName: typeof flags.name === 'string' ? flags.name : undefined,
+        });
+        console.log(`Created maintainer "${names[0].toLowerCase()}". Password: ${password}`);
+        console.log('Sign in at /admin and change it under Account.');
+      } finally {
+        db.close();
+      }
+      return;
+    }
+    case 'reset-admin-password': {
+      if (!rest[0]) throw new Error('Usage: reset-admin-password <username>');
+      const db = open(config);
+      try {
+        console.log(`New password for "${rest[0].toLowerCase()}": ${await resetStaffPassword(db, rest[0])}`);
+        console.log('Their other sign-ins were signed out. Change it under Account after signing in.');
+      } finally {
+        db.close();
+      }
+      return;
+    }
     default:
       console.log(
-        'Commands: serve | upload <file> --maker … --licence … --permission … [--apply] | export | backup | template',
+        'Commands: serve | upload <file> --maker … --licence … --permission … [--apply] | export | backup | template | create-admin <username> | reset-admin-password <username>',
       );
       process.exitCode = command ? 1 : 0;
   }
