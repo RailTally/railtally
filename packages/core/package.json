@@ -7,7 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./normalize": "./src/normalize.ts",
-    "./units": "./src/units.ts"
+    "./units": "./src/units.ts",
+    "./locales/en/core.json": "./src/locales/en/core.json"
   },
   "dependencies": {
     "@railtally/db": "*",

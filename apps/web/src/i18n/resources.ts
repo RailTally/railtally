@@ -1,6 +1,9 @@
 // The message files bundled into the app. A new namespace: add its JSON under
 // src/locales/en/ and list it here (the type check then knows its keys).
 
+// Core's own message file (errors, history, warnings): the server sends a message key with
+// each error so the screen can show it in the reader's language.
+import core from '@railtally/core/locales/en/core.json';
 import app from '../locales/en/app.json';
 import auth from '../locales/en/auth.json';
 import common from '../locales/en/common.json';
@@ -25,6 +28,7 @@ export const defaultNS = 'common';
 export const resources = {
   en: {
     common,
+    core,
     errors,
     show,
     import: importNs,

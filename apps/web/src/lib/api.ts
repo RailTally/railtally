@@ -32,13 +32,24 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
     const code = typeof data.error === 'string' ? data.error : `http_${res.status}`;
-    const message = typeof data.message === 'string' ? data.message : friendly(code);
+    const message = errorMessage(code, data);
     throw new ApiError(res.status, code, message, data);
   }
   return data as T;
 }
 
 const FRIENDLY = ['unauthenticated', 'forbidden', 'not_found', 'starting', 'invalid_credentials', 'too_many_attempts'];
+
+/**
+ * The error's words in the reader's language: core errors come with a message key (core.json),
+ * shown translated when the language has it; otherwise the server's English, or a plain fallback.
+ */
+function errorMessage(code: string, data: Record<string, unknown>): string {
+  const english = typeof data.message === 'string' ? data.message : friendly(code);
+  if (typeof data.messageKey !== 'string') return english;
+  const params = typeof data.params === 'object' && data.params ? (data.params as Record<string, unknown>) : {};
+  return tKey(`core:${data.messageKey}`, { ...params, defaultValue: english });
+}
 
 /** A plain-words message for an error the server sent without one (src/locales/<language>/errors.json). */
 function friendly(code: string): string {
@@ -52,7 +63,7 @@ export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
     const code = typeof data.error === 'string' ? data.error : `http_${res.status}`;
-    const message = typeof data.message === 'string' ? data.message : friendly(code);
+    const message = errorMessage(code, data);
     throw new ApiError(res.status, code, message, data);
   }
   return data as T;

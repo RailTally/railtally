@@ -40,9 +40,11 @@ COPY apps/web/package.json apps/web/
 RUN npm ci --ignore-scripts
 COPY packages/shared packages/shared
 # The browser uses only these browser-safe core files: normalize.ts (show mode's search) and
-# units.ts (metric/imperial). Any new @railtally/core/<file> import in apps/web needs a line here.
+# units.ts (metric/imperial), plus core's message files (locales). Any new @railtally/core/<file>
+# import in apps/web needs a line here.
 COPY packages/core/src/normalize.ts packages/core/src/normalize.ts
 COPY packages/core/src/units.ts packages/core/src/units.ts
+COPY packages/core/src/locales packages/core/src/locales
 COPY apps/web apps/web
 RUN npm run build -w @railtally/web
 
