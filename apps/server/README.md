@@ -105,6 +105,14 @@ node apps/server/src/main.ts reset-password <username>
 
 Sign in with the temporary password and RailTally asks for a new one. It also signs that account out everywhere. It works while the server is running. Being able to run commands on the server is the proof that you run it, so keep shell access to the server to people you trust. It isn't available over the API or MCP.
 
+**Demo collection (for trying RailTally out or taking screenshots).** Create a new, empty collection (say "Demo"), then run:
+
+```sh
+node apps/server/src/main.ts load-demo "Demo"
+```
+
+It adds about 55 items (mixed HO and N, modern era) with orders, preorders, values, track, modifications, a sale and ten photos, all dated relative to today. It only adds, never deletes; don't run it on your real collection.
+
 ### Endpoints
 
 | Route                                      |                                                                                                                                                              |

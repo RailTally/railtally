@@ -3,6 +3,7 @@ export * from './client-ops.ts';
 export * from './collections.ts';
 export { type Context, checkVersion, type Money, money, splitByWeights } from './common.ts';
 export * from './dashboard.ts';
+export * from './demo/index.ts';
 export * from './errors.ts';
 export * from './files/index.ts';
 export * from './import/index.ts';

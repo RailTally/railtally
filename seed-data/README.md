@@ -85,6 +85,10 @@ node scripts/wikidata-roads.ts             # rewrite both files, then review the
 - `builder` as modelers say it (EMD, GE, ALCO, MLW, GMD, FM…). `wheel_arrangement` in AAR notation for diesels and electrics (C-C, A1A-A1A) and Whyte for steam (4-6-2); blank when Wikidata's value doesn't translate cleanly. `first_built` only when plausible.
 - Typos in Wikidata labels and classes Wikidata wrongly credits to North America are corrected in the script (`SPELLING`, `NOT_NORTH_AMERICAN`); fixing them in Wikidata too helps everyone.
 
+## Demo collection
+
+`demo/photos/` holds the photos of the demo collection (loaded by `load-demo` and the railtally.app demo; the items themselves are in `packages/core/src/demo/data.ts`). They are AI-generated (Higgsfield, November 2026), checked by hand for lettering, logos and real railroad markings, and released under CC0 like the rest of this folder.
+
 ## Contributing
 
 The full process (what belongs here, allowed sources, and how to send it, with or without Git) is in [CONTRIBUTING.md](../CONTRIBUTING.md#seed-data). In short:
