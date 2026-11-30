@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RailTally: a collection manager for model railroaders</title>
+<meta name="description" content="RailTally is a free, open-source, self-hosted collection manager for model railroaders: locomotives, rolling stock, track, orders, preorders, values, insurance reports and JMRI DecoderPro.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --green: #2e5e47; --green-soft: #ecf5f0; --brass: #d9a531; --brass-soft: #fdf7e8;
+    --text: #1f2a24; --muted: #5b6760; --bg: #fafaf8; --card: #ffffff; --line: #e3e6e1;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --green: #6fb08f; --green-soft: #17342a; --brass: #e8b845; --brass-soft: #2a2414;
+      --text: #e6ebe7; --muted: #a3ada6; --bg: #121614; --card: #1a1f1c; --line: #2b322e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); }
+  a { color: var(--green); }
+  .wrap { max-width: 64rem; margin: 0 auto; padding: 0 1rem; }
+  header { padding: 1.25rem 0; }
+  .brand { display: flex; align-items: center; gap: .6rem; font-weight: 700; font-size: 1.2rem; text-decoration: none; color: var(--text); }
+  .brand img { width: 2rem; height: 2rem; }
+  .hero { padding-top: 3rem; padding-bottom: 2.5rem; }
+  .hero h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.15; margin: 0 0 1rem; letter-spacing: -.01em; }
+  .hero p { font-size: 1.15rem; color: var(--muted); max-width: 42rem; margin: 0 0 1.5rem; }
+  .badge { display: inline-block; font-size: .85rem; font-weight: 600; padding: .2rem .7rem; border-radius: 999px; background: var(--brass-soft); color: var(--text); border: 1px solid var(--brass); margin-bottom: 1rem; }
+  .buttons { display: flex; flex-wrap: wrap; gap: .75rem; }
+  .button { display: inline-block; padding: .7rem 1.2rem; border-radius: .5rem; font-weight: 600; text-decoration: none; }
+  .button.primary { background: var(--green); color: #fff; }
+  @media (prefers-color-scheme: dark) { .button.primary { color: #10231a; } }
+  .button.secondary { border: 1px solid var(--line); color: var(--text); background: var(--card); }
+  h2 { font-size: 1.6rem; margin: 0 0 1.25rem; }
+  section { padding: 2.5rem 0; border-top: 1px solid var(--line); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: .75rem; padding: 1.1rem 1.2rem; }
+  .card h3 { margin: 0 0 .35rem; font-size: 1.05rem; }
+  .card p { margin: 0; color: var(--muted); font-size: .97rem; }
+  .card h3::before { content: ""; display: inline-block; width: .55rem; height: .55rem; border-radius: 2px; background: var(--brass); margin-right: .55rem; vertical-align: .1rem; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 2rem; }
+  ul.plain { padding-left: 1.2rem; margin: 0; }
+  ul.plain li { margin: .3rem 0; }
+  .note { color: var(--muted); font-size: .95rem; }
+  code { font-size: .92em; background: var(--green-soft); padding: .1rem .35rem; border-radius: .3rem; }
+  footer { padding: 2rem 0 3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .92rem; }
+  footer p { margin: .3rem 0; }
+</style>
+</head>
+<body>
+<header class="wrap">
+  <a class="brand" href="/"><img src="favicon.svg" alt="" width="32" height="32"> RailTally</a>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <span class="badge">Free and open source · Docker beta coming soon</span>
+    <h1>Know what's in the box, what you paid, and what it's worth.</h1>
+    <p>RailTally is a collection manager built for model railroaders. Catalog your locomotives, rolling stock, structures, track and electronics, follow every order and preorder, and hand your insurer a complete record. It runs on your own server, so your collection stays yours.</p>
+    <div class="buttons">
+      <a class="button primary" href="#features">See what it does</a>
+      <a class="button secondary" href="https://ko-fi.com/railtally">Support on Ko-fi</a>
+    </div>
+  </div>
+
+  <section id="features">
+    <div class="wrap">
+      <h2>Made for trains, not generic inventory</h2>
+      <div class="grid">
+        <div class="card"><h3>Inventory that knows trains</h3><p>Road names with reporting marks and mergers, scales from Z to G, car types, couplers, wheelsets, DCC and sound status, multi-car packs and starter sets.</p></div>
+        <div class="card"><h3>As delivered, and as it is now</h3><p>Repaints, renumbering, weathering and DCC installs are recorded as modifications with their cost and photos. The original identity is never lost.</p></div>
+        <div class="card"><h3>The money trail</h3><p>Orders with shipping, tax and fees split across items, preorder deposits and balances, sales and gain or loss, values over time, and foreign currencies.</p></div>
+        <div class="card"><h3>Insurance report</h3><p>A PDF and spreadsheet with a photo of every item, replacement or actual cash value, and a ZIP of photos and receipts for your insurer.</p></div>
+        <div class="card"><h3>At the train show</h3><p>Install it on your phone, save an offline copy, and check whether you already own a car before you buy. Quick purchases wait until you're back online.</p></div>
+        <div class="card"><h3>Barcodes and lookups</h3><p>Scan a box barcode with the phone camera to find or add an item. Starter lists of manufacturers, railroads and shops are built in.</p></div>
+        <div class="card"><h3>Bring your spreadsheet</h3><p>Import from Excel or CSV with a column-mapping preview and one-click undo, edit many items at once, and export back to a spreadsheet any time.</p></div>
+        <div class="card"><h3>JMRI DecoderPro</h3><p>Import your DecoderPro roster and send road names and numbers back as files for JMRI. Decoder CVs are never touched.</p></div>
+        <div class="card"><h3>Track by the piece</h3><p>Sealed packs, loose pieces and track on the layout, with a running count of what you have and where it went.</p></div>
+        <div class="card"><h3>Reports</h3><p>Value by category, what you still owe on preorders, possible duplicates, and cars below the NMRA recommended weight.</p></div>
+        <div class="card"><h3>Clubs and families</h3><p>Several collections, invite people as owners, editors or viewers, and record which member owns each item in a club collection.</p></div>
+        <div class="card"><h3>Works with AI assistants</h3><p>A built-in MCP server lets an assistant like Claude answer "do I already own this car?" Anything it adds waits as a draft for your approval.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap two">
+      <div>
+        <h2>Your data, on your server</h2>
+        <ul class="plain">
+          <li>One Docker container and one database file. No account, no cloud service, no ads, no tracking.</li>
+          <li>Built-in backups and restore, a trash you can undo from, and a history of every change.</li>
+          <li>Sign in with a password or your own single sign-on provider.</li>
+          <li>Metric or imperial, any currency, and screens ready for translation.</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Status</h2>
+        <p>RailTally is in private testing on real collections. A public beta, with the source code on GitHub and a Docker image, is coming soon. A desktop app may follow later.</p>
+        <p class="note">RailTally is free software under the GNU AGPL 3.0. Its built-in lists of railroads and locomotive models come largely from <a href="https://www.wikidata.org">Wikidata</a> and are public domain.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Support RailTally</h2>
+      <p>RailTally is a hobby project, built by a model railroader for model railroaders. If it's useful to you, a contribution helps cover hosting and test hardware and keeps it free for everyone.</p>
+      <div class="buttons">
+        <a class="button primary" href="https://ko-fi.com/railtally">Support on Ko-fi</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>RailTally · Free and open source (GNU AGPL 3.0)</p>
+    <p>Questions: <a href="mailto:info@railtally.com">info@railtally.com</a></p>
+  </div>
+</footer>
+</body>
+</html>

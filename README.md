@@ -1,20 +1,20 @@
 # RailTally
 
-**A self-hosted collection manager for model railroaders.** Catalog your locomotives, rolling stock, structures, track, electronics and accessories, track what you paid and what it's worth, and hand your insurer a complete record, all on your own server or desktop.
+**A self-hosted collection manager for model railroaders.** Catalog your locomotives, rolling stock, structures, track, electronics and accessories, track what you paid and what it's worth, and hand your insurer a complete record, all on your own server.
 
-> **Status: pre-alpha.** The data model ([docs/data-model.md](docs/data-model.md)) and database layer exist; no server or UI yet.
+> **Status: beta, in private testing.** A public Docker beta is coming soon. Website: [railtally.com](https://railtally.com).
 
-## What it will do
+## What it does
 
 - **Inventory that knows trains.** Road names with reporting marks and mergers, scales from Z to G, couplers, wheelsets, DCC status, and multi-car packs.
 - **"As delivered" vs "as it is now".** Weathering, repaints, renumbering, custom loads and DCC installs are recorded as modifications with their cost. The original identity is never lost.
 - **The money trail.** Orders with shipping and tax split across items, preorder deposits and balances, sales with fees and net proceeds, dated valuations, and multiple currencies.
 - **Insurance export.** An itemized PDF/CSV with photos and receipts, reporting replacement or actual cash value.
 - **Track by the piece.** Sealed packs, loose pieces and track on the layout, kept as a movement ledger.
-- **Bring your data.** Excel/CSV import with a column-mapping preview and one-click undo. JMRI DecoderPro and OperationsPro roster import and export.
+- **Bring your data.** Excel/CSV import with a column-mapping preview and one-click undo. JMRI DecoderPro roster import and export (OperationsPro to follow).
 - **Works at a train show.** An installable PWA that browses offline and queues quick-adds until you're back on Wi-Fi.
 - **AI-assistant ready.** A built-in MCP server, so an assistant can answer "do I already own this car?"
-- **Yours.** One container with one SQLite file, or a desktop app. No account, no cloud.
+- **Yours.** One container with one SQLite file (a desktop app may follow). No account, no cloud.
 
 ## Stack
 
@@ -45,8 +45,11 @@ Bug reports, ideas and corrections to the built-in lists are welcome, no program
 
 RailTally is free, open source and has no ads or tracking. If it helps you keep track of your trains, you can chip in to cover hosting, test hardware and the occasional new boxcar for "testing":
 
-- [GitHub Sponsors](https://github.com/sponsors/RailTally) (monthly or one-time, no fees)
 - [Ko-fi](https://ko-fi.com/railtally) (one-time, card or PayPal, no account needed)
+
+<!-- GitHub Sponsors joins here once the RailTally organization's Sponsors profile is approved:
+- [GitHub Sponsors](https://github.com/sponsors/RailTally) (monthly or one-time, no fees)
+-->
 
 ## License
 

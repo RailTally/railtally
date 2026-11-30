@@ -1,13 +1,14 @@
 // Settings → About (decided 2026-11-29): version, licence, credits and the support links
-// (GitHub Sponsors and Ko-fi). Quiet on purpose: no pop-ups or reminders anywhere else.
+// (Ko-fi; GitHub Sponsors joins once the RailTally organization's Sponsors profile is approved:
+// add a button for https://github.com/sponsors/RailTally with IconHeart and `about.sponsors`).
+// Quiet on purpose: no pop-ups or reminders anywhere else.
 
 import { Anchor, Button, Group, Paper, Stack, Text, Title } from '@mantine/core';
-import { IconCoffee, IconHeart } from '@tabler/icons-react';
+import { IconCoffee } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { api } from '../lib/api.ts';
 
-const SPONSORS_URL = 'https://github.com/sponsors/RailTally';
 const KOFI_URL = 'https://ko-fi.com/railtally';
 const SOURCE_URL = 'https://github.com/RailTally/railtally';
 const LICENSE_URL = 'https://www.gnu.org/licenses/agpl-3.0.html';
@@ -45,16 +46,6 @@ export function AboutSection() {
             {t('about.supportText')}
           </Text>
           <Group gap="sm" mt={4}>
-            <Button
-              component="a"
-              href={SPONSORS_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              variant="light"
-              leftSection={<IconHeart size={16} />}
-            >
-              {t('about.sponsors')}
-            </Button>
             <Button
               component="a"
               href={KOFI_URL}

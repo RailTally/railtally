@@ -1,3 +1,5 @@
 # The "Sponsor" button on the repository page (decided 2026-11-29: GitHub Sponsors + Ko-fi).
-github: RailTally
+# GitHub Sponsors is switched back on (here, in README.md and in AboutSection.tsx) once the
+# RailTally organization's Sponsors profile is approved.
+# github: RailTally
 ko_fi: railtally
