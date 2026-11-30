@@ -20,6 +20,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import { type Context, id } from '../common.ts';
 import { CoreError } from '../errors.ts';
+import { msg } from '../messages.ts';
 import { normalizeCatalogNumber } from '../normalize.ts';
 import {
   createProduct,
@@ -126,14 +127,14 @@ export function createSet(db: Db, ctx: Context, input: unknown, opts: ItemWriteO
     const t = tx as unknown as Db;
     let product = data.productId ? getProduct(t, ctx.collectionId, data.productId) : null;
     if (product && product.deletedAt !== null) {
-      throw new CoreError('not_found', 'That set is in the trash.', { productId: product.id });
+      throw new CoreError('not_found', msg('items.setTrash'), { productId: product.id });
     }
 
     // What the set holds, as products.
     let contents: { productId: string; category: Category; quantity: number; costWeight?: number }[];
     if (data.contents && data.contents.length > 0) {
       if (product && product.contents.length > 0) {
-        throw new CoreError('validation_failed', "This set's contents are already saved; leave them out.", {
+        throw new CoreError('validation_failed', msg('items.setSContentsAlready'), {
           fields: { contents: ['already saved'] },
         });
       }
@@ -171,7 +172,7 @@ export function createSet(db: Db, ctx: Context, input: unknown, opts: ItemWriteO
       );
     } else {
       if (!product || product.contents.length === 0) {
-        throw new CoreError('validation_failed', "List what's in the set.", {
+        throw new CoreError('validation_failed', msg('items.listWhatSSet'), {
           fields: { contents: ['required'] },
         });
       }
@@ -186,11 +187,7 @@ export function createSet(db: Db, ctx: Context, input: unknown, opts: ItemWriteO
 
     const pieces = contents.filter((c) => c.category !== 'track');
     if (pieces.length === 0) {
-      throw new CoreError(
-        'validation_failed',
-        'A set needs at least one locomotive, car or other item. A box of only track belongs on the Track page.',
-        { fields: { contents: ['only track'] } },
-      );
+      throw new CoreError('validation_failed', msg('items.setNeedsLeastOne'), { fields: { contents: ['only track'] } });
     }
     const { pack } = createPack(
       t,
@@ -411,7 +408,7 @@ const RemoveFromSet = z
 
 function liveSet(db: Db, collectionId: string, packId: string): SetView {
   const set = getSet(db, collectionId, packId);
-  if (set.pack.deletedAt !== null) throw new CoreError('not_found', 'That set is in the trash.', { itemId: packId });
+  if (set.pack.deletedAt !== null) throw new CoreError('not_found', msg('items.setTrash'), { itemId: packId });
   return set;
 }
 
@@ -485,18 +482,14 @@ export function removeFromSet(
     if (data.itemId) {
       const piece = set.children.find((c) => c.id === data.itemId);
       if (!piece) {
-        throw new CoreError('validation_failed', 'That item is not in this set.', {
+        throw new CoreError('validation_failed', msg('items.itemSet'), {
           fields: { itemId: [data.itemId] },
         });
       }
       if (set.children.length === 1) {
-        throw new CoreError(
-          'validation_failed',
-          'A set needs at least one item. Move the whole set to the trash instead.',
-          {
-            fields: { itemId: ['last item'] },
-          },
-        );
+        throw new CoreError('validation_failed', msg('items.setNeedsLeastOne2'), {
+          fields: { itemId: ['last item'] },
+        });
       }
       deleteItem(t, ctx, piece.id, opts);
       productId = piece.productId;
@@ -504,7 +497,7 @@ export function removeFromSet(
     } else {
       const line = trackLines(t, packId).find((x) => x.id === data.trackLineId);
       if (!line) {
-        throw new CoreError('validation_failed', 'That track is not in this set.', {
+        throw new CoreError('validation_failed', msg('items.trackSet'), {
           fields: { trackLineId: [data.trackLineId as string] },
         });
       }

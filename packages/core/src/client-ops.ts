@@ -26,6 +26,7 @@ import { type Context, id, money, splitByWeights } from './common.ts';
 import { CoreError } from './errors.ts';
 import { changeItemStatus, createItem, getItem, updateItem } from './items/service.ts';
 import { defaultSetWeight } from './items/sets.ts';
+import { msg } from './messages.ts';
 import { normalizeCatalogNumber, normalizeCode } from './normalize.ts';
 import { minorDigits } from './orders/cost.ts';
 import { createProduct, findPossibleDuplicates, getProduct } from './products/service.ts';
@@ -248,7 +249,7 @@ export function applyClientOp(db: Db, ctx: Context, input: unknown): ClientOpRes
       .get();
     if (done) {
       if (done.opKind !== op.kind) {
-        throw new CoreError('validation_failed', 'That operation id was already used for something else.', {
+        throw new CoreError('validation_failed', msg('clientOps.operationIdWasAlready'), {
           clientOpId: op.clientOpId,
         });
       }

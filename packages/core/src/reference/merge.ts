@@ -15,6 +15,7 @@ import type { Db } from '@railtally/db';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { writeAudit } from '../audit.ts';
 import { CoreError } from '../errors.ts';
+import { msg } from '../messages.ts';
 import { normalizeName } from '../normalize.ts';
 import { reindexCollection } from '../search.ts';
 import { referencingColumns, sqlTableName, TABLES_WITH_SCALE_IDS } from './foreign-keys.ts';
@@ -35,7 +36,7 @@ const SELF_LINK_TABLES: Record<string, [string, string]> = {
 
 function assertLive(row: RefRow, label: string): void {
   if (row.deletedAt !== null || row.mergedIntoId !== null) {
-    throw new CoreError('merge_invalid', `The ${label} entry is deleted or already merged.`);
+    throw new CoreError('merge_invalid', msg('reference.entryGone', { label }));
   }
 }
 
@@ -56,7 +57,7 @@ export function mergeReference(
   loserId: string,
   winnerId: string,
 ): RefRow {
-  if (loserId === winnerId) throw new CoreError('merge_invalid', 'An entry cannot be merged into itself.');
+  if (loserId === winnerId) throw new CoreError('merge_invalid', msg('reference.entryCannotMergedInto'));
   const result = db.transaction((tx) => mergeInTx(tx as unknown as Db, ctx, kind, loserId, winnerId));
   reindexCollection(db, ctx.collectionId);
   return result;
@@ -80,10 +81,10 @@ function mergeInTx(
   assertLive(loser, 'merged-away');
   assertLive(winner, 'surviving');
   if (kind === 'product_line' && !asPartOfParentMerge && loser.manufacturerId !== winner.manufacturerId) {
-    throw new CoreError('merge_invalid', 'Product lines can only be merged within one manufacturer.');
+    throw new CoreError('merge_invalid', msg('reference.productLinesMergedWithin'));
   }
   if (def.links.parentId && isWithin(db, ctx.collectionId, kind, winnerId, loserId)) {
-    throw new CoreError('merge_invalid', 'An entry cannot be merged into something inside it.');
+    throw new CoreError('merge_invalid', msg('reference.entryCannotMergedInto2'));
   }
 
   // 1. Children that would collide after repointing get merged first.
@@ -147,14 +148,10 @@ function mergeInTx(
       // could not repoint. Never delete real data: abort the whole merge instead.
       const left = db.get<{ n: number }>(sql`select count(*) as n from ${table} where ${column} = ${loserId}`);
       if ((left?.n ?? 0) > 0) {
-        throw new CoreError(
-          'merge_invalid',
-          `Could not repoint ${left?.n} row(s) in ${ref.table}; nothing was changed.`,
-          {
-            table: ref.table,
-            column: ref.column,
-          },
-        );
+        throw new CoreError('merge_invalid', msg('reference.repointFailed', { count: left?.n, table: ref.table }), {
+          table: ref.table,
+          column: ref.column,
+        });
       }
     }
   }

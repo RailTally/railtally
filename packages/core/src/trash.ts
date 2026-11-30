@@ -13,6 +13,7 @@ import { and, desc, eq, isNotNull, lt, type SQL } from 'drizzle-orm';
 import type { Context } from './common.ts';
 import { CoreError } from './errors.ts';
 import { restoreItem } from './items/service.ts';
+import { msg } from './messages.ts';
 import { restoreOrder } from './orders/service.ts';
 import { restoreProduct } from './products/service.ts';
 import { isReferenceKind, REFERENCE_KINDS } from './reference/registry.ts';
@@ -90,7 +91,7 @@ export function restoreFromTrash(db: Db, ctx: Context, type: string, id: string)
   if (type === 'product') return restoreProduct(db, ctx, id);
   if (type === 'order') return restoreOrder(db, ctx, id);
   if (isReferenceKind(type)) return restoreReference(db, ctx, type, id);
-  throw new CoreError('validation_failed', `Nothing of type ${type} can be in the trash.`, {
+  throw new CoreError('validation_failed', msg('trash.unknownType', { type }), {
     fields: { type: ['unknown type'] },
   });
 }

@@ -8,6 +8,7 @@
 import { type CATEGORIES, DATE_PRECISIONS, REFERENCE_LIST_KEYS, type ReferenceListKey } from '@railtally/shared';
 import { z } from 'zod';
 import { CoreError } from './errors.ts';
+import { msg } from './messages.ts';
 import { cleanText } from './normalize.ts';
 
 // --- Primitives -------------------------------------------------------------------
@@ -181,7 +182,7 @@ export const reportingMark = z
 export function parseInput<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
   const result = schema.safeParse(input);
   if (!result.success) {
-    throw new CoreError('validation_failed', 'Some fields are not valid.', {
+    throw new CoreError('validation_failed', msg('validation.someFieldsValid'), {
       fields: z.flattenError(result.error).fieldErrors,
       form: z.flattenError(result.error).formErrors,
     });

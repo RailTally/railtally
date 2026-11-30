@@ -21,6 +21,7 @@ import { createDraftItemFromText } from '../client-ops.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { changeItemStatus, deleteItem, getItem } from '../items/service.ts';
+import { msg } from '../messages.ts';
 import { normalizeCode } from '../normalize.ts';
 import { resolveReference } from '../reference/service.ts';
 import { currencyCode, isoDate, parseInput, text } from '../validation.ts';
@@ -143,7 +144,7 @@ export function createDraftOrder(db: Db, ctx: Context, input: unknown): DraftOrd
 function draftOrder(db: Db, collectionId: string, orderId: string): OrderView {
   const order = getOrder(db, collectionId, orderId);
   if (order.status !== 'draft') {
-    throw new CoreError('validation_failed', 'That order is not a draft.', { orderId, status: order.status });
+    throw new CoreError('validation_failed', msg('orders.orderDraft'), { orderId, status: order.status });
   }
   return order;
 }

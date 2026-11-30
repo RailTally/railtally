@@ -17,6 +17,7 @@ import { and, eq } from 'drizzle-orm';
 import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
+import { msg } from '../messages.ts';
 import { normalizeName } from '../normalize.ts';
 import { kindDef } from './registry.ts';
 import { col, getReference, type RefRow, resolveReference, updateReference } from './service.ts';
@@ -143,17 +144,13 @@ export function applyRoadLookup(db: Db, ctx: Context, id: string, version: numbe
     const tx = txRaw as unknown as Db;
     const before = getReference(tx, ctx.collectionId, 'road_name', id);
     if (before.kind === 'fictional' || before.kind === 'fantasy') {
-      throw new CoreError('validation_failed', 'Made-up and fantasy road names are not looked up.');
+      throw new CoreError('validation_failed', msg('reference.madeUpFantasyRoad'));
     }
     const other = findRoadInList(tx, ctx.collectionId, c);
     if (other && other.id !== id) {
-      throw new CoreError(
-        'name_taken',
-        `This railroad is already in your list as "${other.name}". Merge into it instead.`,
-        {
-          existingId: other.id,
-        },
-      );
+      throw new CoreError('name_taken', msg('reference.alreadyInList', { name: other.name }), {
+        existingId: other.id,
+      });
     }
 
     const patch: Record<string, unknown> = { version };

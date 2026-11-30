@@ -15,6 +15,7 @@ import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { z } from 'zod';
 import { type Actor, diffFields, writeAudit } from '../audit.ts';
 import { CoreError } from '../errors.ts';
+import { msg } from '../messages.ts';
 import { normalizeName } from '../normalize.ts';
 import { reindexCollection } from '../search.ts';
 import { aliases as aliasesSchema, globalKey, parseInput, requiredText, text } from '../validation.ts';
@@ -172,15 +173,15 @@ export function getReference(db: Db, collectionId: string, kind: ReferenceKind, 
     .from(common(def))
     .where(and(eq(common(def).id, id), ...kindFilter(def, collectionId)))
     .get() as RefRow | undefined;
-  if (!row) throw new CoreError('not_found', `No ${kind} with that id in this collection.`, { kind, id });
+  if (!row) throw new CoreError('not_found', msg('reference.noSuchEntry', { kind }), { kind, id });
   return row;
 }
 
 function getLive(db: Db, collectionId: string, kind: ReferenceKind, id: string): RefRow {
   const row = getReference(db, collectionId, kind, id);
-  if (row.deletedAt !== null) throw new CoreError('not_found', `That ${kind} is in the trash.`, { kind, id });
+  if (row.deletedAt !== null) throw new CoreError('not_found', msg('reference.entryInTrash', { kind }), { kind, id });
   if (row.mergedIntoId !== null) {
-    throw new CoreError('not_found', `That ${kind} was merged into another entry.`, {
+    throw new CoreError('not_found', msg('reference.entryMerged', { kind }), {
       kind,
       id,
       mergedIntoId: row.mergedIntoId,
@@ -317,7 +318,7 @@ function ensureUniqueName(
     .where(and(...where))
     .get();
   if (clash) {
-    throw new CoreError('name_taken', `"${clash.name}" already exists.`, {
+    throw new CoreError('name_taken', msg('reference.nameExists', { name: clash.name }), {
       existingId: clash.id,
       existingName: clash.name,
     });
@@ -332,7 +333,7 @@ function checkLinks(db: Db, def: KindDef, collectionId: string, values: Record<s
     try {
       getLive(db, collectionId, linkKind, id);
     } catch {
-      throw new CoreError('validation_failed', `The ${field} does not point at a ${linkKind} in this collection.`, {
+      throw new CoreError('validation_failed', msg('reference.linkNotInCollection', { field, kind: linkKind }), {
         fields: { [field]: [`unknown ${linkKind}`] },
       });
     }
@@ -345,7 +346,7 @@ function checkScaleIds(db: Db, collectionId: string, scaleIds: unknown): void {
     try {
       getLive(db, collectionId, 'scale', String(id));
     } catch {
-      throw new CoreError('validation_failed', 'scaleIds contains an unknown scale.', {
+      throw new CoreError('validation_failed', msg('reference.scaleidsContainsUnknownScale'), {
         fields: { scaleIds: [`unknown scale ${String(id)}`] },
       });
     }
@@ -357,7 +358,7 @@ function checkNoCycle(db: Db, def: KindDef, collectionId: string, id: string, pa
   let current = typeof parentId === 'string' ? parentId : null;
   for (let hops = 0; current && hops < 100; hops++) {
     if (current === id) {
-      throw new CoreError('validation_failed', 'An entry cannot be placed inside itself.', {
+      throw new CoreError('validation_failed', msg('reference.entryCannotPlacedInside'), {
         fields: { parentId: ['would create a loop'] },
       });
     }
@@ -373,7 +374,7 @@ function checkOneLevel(db: Db, def: KindDef, collectionId: string, id: string | 
   if (!ONE_LEVEL.includes(def.kind) || typeof parentId !== 'string') return;
   const parent = getReference(db, collectionId, def.kind, parentId);
   if (parent.parentId) {
-    throw new CoreError('validation_failed', 'Pick a main type: a sub-type cannot have sub-types of its own.', {
+    throw new CoreError('validation_failed', msg('reference.pickMainTypeSub'), {
       fields: { parentId: ['must be a main type'] },
     });
   }
@@ -385,7 +386,7 @@ function checkOneLevel(db: Db, def: KindDef, collectionId: string, id: string | 
       .where(and(eq(t.collectionId, collectionId), eq(t.parentId, id), isNull(t.deletedAt)))
       .get();
     if (child) {
-      throw new CoreError('validation_failed', 'This type has sub-types, so it cannot become a sub-type itself.', {
+      throw new CoreError('validation_failed', msg('reference.typeHasSubTypes'), {
         fields: { parentId: ['has sub-types'] },
       });
     }
@@ -423,7 +424,7 @@ export function createReference(
   const data = withDefaults(def, parseInput(createSchema(def), input) as Record<string, unknown>);
   const missing = def.requiredOnCreate.filter((f) => data[f] === undefined || data[f] === null);
   if (missing.length > 0) {
-    throw new CoreError('validation_failed', 'Some required fields are missing.', {
+    throw new CoreError('validation_failed', msg('reference.someRequiredFieldsMissing'), {
       fields: Object.fromEntries(missing.map((f) => [f, ['required']])),
     });
   }
@@ -467,7 +468,7 @@ export function updateReference(db: Db, ctx: RefContext, kind: ReferenceKind, id
   const { version, ...patch } = parseInput(updateSchema(def), input) as Record<string, unknown> & { version: number };
   const before = getLive(db, ctx.collectionId, kind, id);
   if (before.version !== version) {
-    throw new CoreError('version_conflict', 'Someone else changed this entry. Reload and try again.', {
+    throw new CoreError('version_conflict', msg('reference.someoneElseChangedEntry'), {
       currentVersion: before.version,
     });
   }
@@ -478,7 +479,7 @@ export function updateReference(db: Db, ctx: RefContext, kind: ReferenceKind, id
   if ('parentId' in patch && def.links.parentId) checkNoCycle(db, def, ctx.collectionId, id, patch.parentId);
   if ('parentId' in patch) checkOneLevel(db, def, ctx.collectionId, id, patch.parentId);
   if (def.kind === 'product_line' && 'manufacturerId' in patch && patch.manufacturerId !== before.manufacturerId) {
-    throw new CoreError('validation_failed', 'A product line cannot move to another manufacturer.', {
+    throw new CoreError('validation_failed', msg('reference.productLineCannotMove'), {
       fields: { manufacturerId: ['cannot change'] },
     });
   }

@@ -3,6 +3,7 @@
 import type { Db } from '@railtally/db';
 import { z } from 'zod';
 import { CoreError } from './errors.ts';
+import { msg } from './messages.ts';
 import type { ReferenceKind } from './reference/registry.ts';
 import { getReference } from './reference/service.ts';
 import { currencyCode, moneyMinor } from './validation.ts';
@@ -19,7 +20,7 @@ export const id = z.string().min(1).max(100);
 /** Throws if the row's version differs from what the caller last saw. */
 export function checkVersion(current: number, expected: number): void {
   if (current !== expected) {
-    throw new CoreError('version_conflict', 'Someone else changed this. Reload and try again.', {
+    throw new CoreError('version_conflict', msg('common.someoneElseChangedReload'), {
       currentVersion: current,
     });
   }
@@ -46,7 +47,7 @@ export function checkReferenceLinks(
       ok = false;
     }
     if (!ok) {
-      throw new CoreError('validation_failed', `${field} does not point at a ${kind} in this collection.`, {
+      throw new CoreError('validation_failed', msg('common.notInCollection', { field, kind }), {
         fields: { [field]: [`unknown ${kind}`] },
       });
     }

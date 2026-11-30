@@ -43,6 +43,7 @@ import { writeAudit } from '../audit.ts';
 import { type Context, checkReferenceLinks, checkVersion, id, splitByWeights } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { changeItemStatus, updateItem } from '../items/service.ts';
+import { type Message, msg } from '../messages.ts';
 import { getProduct } from '../products/service.ts';
 import { reindexItems } from '../search.ts';
 import { recordTrackMovement } from '../track/service.ts';
@@ -154,7 +155,7 @@ function checkReceiptLink(db: Db, orderId: string, linkId: string | null | undef
     .where(and(eq(attachmentLinks.id, linkId), eq(attachmentLinks.orderId, orderId)))
     .get();
   if (!link) {
-    throw new CoreError('validation_failed', "That receipt isn't one of this order's files.", {
+    throw new CoreError('validation_failed', msg('orders.receiptIsnTOne'), {
       fields: { receiptLinkId: ['not on this order'] },
     });
   }
@@ -289,7 +290,7 @@ function getOrderRow(db: Db, collectionId: string, orderId: string): OrderRow {
     .from(orders)
     .where(and(eq(orders.id, orderId), eq(orders.collectionId, collectionId)))
     .get();
-  if (!row) throw new CoreError('not_found', 'No such order in this collection.', { orderId });
+  if (!row) throw new CoreError('not_found', msg('orders.suchOrderCollection'), { orderId });
   return row;
 }
 
@@ -455,8 +456,8 @@ export function orderLinesForItem(db: Db, collectionId: string, itemId: string) 
 
 // --- Writing ------------------------------------------------------------------------
 
-function invalid(field: string, message: string): CoreError {
-  return new CoreError('validation_failed', message, { fields: { [field]: [message] } });
+function invalid(field: string, message: Message): CoreError {
+  return new CoreError('validation_failed', message, { fields: { [field]: [message.text] } });
 }
 
 export function baseCurrencyOf(db: Db, collectionId: string): string {
@@ -465,7 +466,7 @@ export function baseCurrencyOf(db: Db, collectionId: string): string {
     .from(collections)
     .where(eq(collections.id, collectionId))
     .get()?.base;
-  if (!base) throw new CoreError('not_found', 'No such collection.');
+  if (!base) throw new CoreError('not_found', msg('orders.suchCollection'));
   return base;
 }
 
@@ -482,9 +483,9 @@ export function rateFromBaseTotal(
   if (totalBaseMinor === null || currency === base) return null;
   if (totalMinor === 0) {
     if (totalBaseMinor === 0) return null;
-    throw invalid('totalBaseMinor', 'Enter the order total first, then what it cost you.');
+    throw invalid('totalBaseMinor', msg('orders.enterOrderTotalFirst'));
   }
-  if (totalBaseMinor === 0) throw invalid('totalBaseMinor', 'What it cost you must be more than zero.');
+  if (totalBaseMinor === 0) throw invalid('totalBaseMinor', msg('orders.whatCostYouMust'));
   return totalBaseMinor / 10 ** minorDigits(base) / (totalMinor / 10 ** minorDigits(currency));
 }
 
@@ -506,10 +507,10 @@ function checkHeader(db: Db, ctx: Context, o: Partial<OrderRow>): void {
   checkReferenceLinks(db, ctx.collectionId, { retailerId: 'retailer' }, o);
   const base = baseCurrencyOf(db, ctx.collectionId);
   if (o.currency === base && o.fxRateToBase != null) {
-    throw invalid('fxRateToBase', 'No exchange rate is needed when the order is in your base currency.');
+    throw invalid('fxRateToBase', msg('orders.exchangeRateNeededWhen'));
   }
   if (o.direction !== 'sale' && ((o.shippingCostMinor ?? 0) !== 0 || o.netReceivedMinor != null)) {
-    throw invalid('shippingCostMinor', 'Shipping cost and net received are for sales only.');
+    throw invalid('shippingCostMinor', msg('orders.shippingCostNetReceived'));
   }
 }
 
@@ -517,8 +518,8 @@ function checkLines(db: Db, ctx: Context, orderId: string | null, direction: str
   const seen = new Set<string>();
   lines.forEach((line, i) => {
     const at = (f: string) => `lines.${i}.${f}`;
-    if (line.kind === 'item' && !line.itemId) throw invalid(at('itemId'), 'An item line needs an item.');
-    if (line.kind !== 'item' && line.itemId) throw invalid(at('itemId'), 'Only item lines point at an item.');
+    if (line.kind === 'item' && !line.itemId) throw invalid(at('itemId'), msg('orders.itemLineNeedsItem'));
+    if (line.kind !== 'item' && line.itemId) throw invalid(at('itemId'), msg('orders.itemLinesPointItem'));
     if (line.expenseCategoryId)
       checkReferenceLinks(
         db,
@@ -527,7 +528,7 @@ function checkLines(db: Db, ctx: Context, orderId: string | null, direction: str
         { [at('expenseCategoryId')]: line.expenseCategoryId },
       );
     if (line.itemId) {
-      if (seen.has(line.itemId)) throw invalid(at('itemId'), 'That item is on this order twice.');
+      if (seen.has(line.itemId)) throw invalid(at('itemId'), msg('orders.itemOrderTwice'));
       seen.add(line.itemId);
       const item = db
         .select({
@@ -539,9 +540,9 @@ function checkLines(db: Db, ctx: Context, orderId: string | null, direction: str
         .from(items)
         .where(and(eq(items.id, line.itemId), eq(items.collectionId, ctx.collectionId)))
         .get();
-      if (!item || item.deletedAt !== null) throw invalid(at('itemId'), 'No such item in this collection.');
+      if (!item || item.deletedAt !== null) throw invalid(at('itemId'), msg('orders.suchItemCollection'));
       if (item.partOfItemId && direction === 'purchase') {
-        throw invalid(at('itemId'), 'That item came in a pack; put the pack on the order instead.');
+        throw invalid(at('itemId'), msg('orders.itemCamePackPut'));
       }
       // A track lot can be sold a few pieces at a time, so it may be on several sales.
       const elsewhere =
@@ -551,7 +552,7 @@ function checkLines(db: Db, ctx: Context, orderId: string | null, direction: str
               (o) => o.direction === direction && o.orderId !== orderId,
             );
       if (elsewhere.length > 0) {
-        throw new CoreError('validation_failed', `That item is already on another ${direction}.`, {
+        throw new CoreError('validation_failed', msg('orders.itemOnAnother', { direction }), {
           fields: { [at('itemId')]: ['already on another order'] },
           orderId: elsewhere[0]?.orderId,
         });
@@ -559,7 +560,7 @@ function checkLines(db: Db, ctx: Context, orderId: string | null, direction: str
     }
     if (line.productId) {
       const p = getProduct(db, ctx.collectionId, line.productId);
-      if (p.deletedAt !== null) throw invalid(at('productId'), 'That product is in the trash.');
+      if (p.deletedAt !== null) throw invalid(at('productId'), msg('orders.productTrash'));
     }
   });
 }
@@ -570,7 +571,7 @@ function writeLines(tx: Db, ctx: Context, order: OrderRow, input: LineIn[] | und
   if (input !== undefined) {
     const keep = new Set(input.map((l) => l.id).filter((x): x is string => !!x));
     for (const lineId of keep) {
-      if (!existing.some((e) => e.id === lineId)) throw invalid('lines', 'A line id does not belong to this order.');
+      if (!existing.some((e) => e.id === lineId)) throw invalid('lines', msg('orders.lineIdDoesBelong'));
     }
     const dropped = existing.filter((e) => !keep.has(e.id)).map((e) => e.id);
     if (dropped.length > 0) {
@@ -585,7 +586,7 @@ function writeLines(tx: Db, ctx: Context, order: OrderRow, input: LineIn[] | und
         .where(and(inArray(modifications.sourceOrderLineId, dropped), isNull(modifications.deletedAt)))
         .get();
       if (usedByTrack || usedByMod) {
-        throw invalid('lines', 'A removed line is used by track movements or modifications.');
+        throw invalid('lines', msg('orders.removedLineUsedTrack'));
       }
       tx.delete(orderLines).where(inArray(orderLines.id, dropped)).run();
     }
@@ -668,7 +669,7 @@ export function updateOrder(db: Db, ctx: Context, orderId: string, input: unknow
   const patch = withBaseTotal(db, ctx, raw, raw.totalMinor ?? before.totalMinor, raw.currency ?? before.currency);
   // Switching an order to the base currency drops its rate.
   if (raw.currency !== undefined && raw.currency === baseCurrencyOf(db, ctx.collectionId)) patch.fxRateToBase = null;
-  if (before.deletedAt !== null) throw new CoreError('not_found', 'That order is in the trash.', { orderId });
+  if (before.deletedAt !== null) throw new CoreError('not_found', msg('orders.orderTrash'), { orderId });
   checkVersion(before.version, version);
   const merged = { ...before, ...patch };
   checkHeader(db, ctx, merged);
@@ -823,7 +824,7 @@ export function restoreOrder(db: Db, ctx: Context, orderId: string): OrderView {
 export function addPayment(db: Db, ctx: Context, orderId: string, input: unknown): OrderView {
   const data = parseInput(PaymentInput, input);
   const order = getOrderRow(db, ctx.collectionId, orderId);
-  if (order.deletedAt !== null) throw new CoreError('not_found', 'That order is in the trash.', { orderId });
+  if (order.deletedAt !== null) throw new CoreError('not_found', msg('orders.orderTrash'), { orderId });
   checkReceiptLink(db, orderId, data.receiptLinkId);
   db.transaction((tx) => {
     const row = tx
@@ -859,7 +860,7 @@ export function updatePayment(db: Db, ctx: Context, orderId: string, paymentId: 
     .from(payments)
     .where(and(eq(payments.id, paymentId), eq(payments.orderId, orderId)))
     .get();
-  if (!before) throw new CoreError('not_found', 'No such payment on this order.');
+  if (!before) throw new CoreError('not_found', msg('orders.suchPaymentOrder'));
   checkReceiptLink(db, orderId, data.receiptLinkId);
   db.transaction((tx) => {
     tx.update(payments).set(data).where(eq(payments.id, paymentId)).run();
@@ -908,7 +909,7 @@ export function removePayment(db: Db, ctx: Context, orderId: string, paymentId: 
     .from(payments)
     .where(and(eq(payments.id, paymentId), eq(payments.orderId, orderId)))
     .get();
-  if (!row) throw new CoreError('not_found', 'No such payment on this order.');
+  if (!row) throw new CoreError('not_found', msg('orders.suchPaymentOrder'));
   db.transaction((tx) => {
     tx.delete(payments).where(eq(payments.id, paymentId)).run();
     writeAudit(tx as unknown as Db, {
@@ -996,9 +997,9 @@ export function setItemPrice(db: Db, ctx: Context, itemId: string, input: unknow
     .from(items)
     .where(and(eq(items.id, itemId), eq(items.collectionId, ctx.collectionId)))
     .get();
-  if (!item || item.deletedAt !== null) throw new CoreError('not_found', 'No such item in this collection.');
+  if (!item || item.deletedAt !== null) throw new CoreError('not_found', msg('orders.suchItemCollection'));
   if (item.partOfItemId) {
-    throw new CoreError('validation_failed', 'This item came in a pack: set the price on the pack.', {
+    throw new CoreError('validation_failed', msg('orders.itemCamePackSet'), {
       fields: { amountMinor: ['set on the pack'] },
     });
   }
@@ -1011,13 +1012,9 @@ export function setItemPrice(db: Db, ctx: Context, itemId: string, input: unknow
 
   const order = getOrder(db, ctx.collectionId, current.orderId);
   if (price && price.currency !== order.currency) {
-    throw new CoreError(
-      'validation_failed',
-      `This item's order is in ${order.currency}; enter the price in ${order.currency}.`,
-      {
-        fields: { currency: ['different from the order'] },
-      },
-    );
+    throw new CoreError('validation_failed', msg('orders.priceCurrency', { currency: order.currency }), {
+      fields: { currency: ['different from the order'] },
+    });
   }
   const consistent = !order.warnings.some((w) => w.code === 'total_mismatch' || w.code === 'subtotal_mismatch');
   const before = current.lineTotalMinor;
@@ -1088,10 +1085,9 @@ export function recordSale(db: Db, ctx: Context, input: unknown): OrderView {
     .all();
   for (const itemId of ids) {
     const row = rows.find((r) => r.id === itemId);
-    if (!row || row.deletedAt !== null)
-      throw new CoreError('not_found', 'No such item in this collection.', { itemId });
+    if (!row || row.deletedAt !== null) throw new CoreError('not_found', msg('orders.suchItemCollection'), { itemId });
     if (row.status !== 'owned') {
-      throw new CoreError('validation_failed', 'Only owned items can be sold.', {
+      throw new CoreError('validation_failed', msg('orders.ownedItemsSold'), {
         fields: { lines: [`${itemId} is ${row.status}`] },
         itemId,
       });
@@ -1199,9 +1195,9 @@ export function sellTrackPieces(db: Db, ctx: Context, lotId: string, input: unkn
     .from(items)
     .where(and(eq(items.id, lotId), eq(items.collectionId, ctx.collectionId)))
     .get();
-  if (!lot || lot.deletedAt !== null) throw new CoreError('not_found', 'No such item in this collection.', { lotId });
+  if (!lot || lot.deletedAt !== null) throw new CoreError('not_found', msg('orders.suchItemCollection'), { lotId });
   if (lot.trackingMode !== 'lot' || lot.status !== 'owned') {
-    throw new CoreError('validation_failed', 'Only owned track lots can be sold by the piece.', { lotId });
+    throw new CoreError('validation_failed', msg('orders.ownedTrackLotsSold'), { lotId });
   }
   const orderId = db.transaction((tx) => {
     const t = tx as unknown as Db;

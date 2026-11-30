@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import { type Context, checkVersion, id } from '../common.ts';
 import { CoreError } from '../errors.ts';
+import { msg } from '../messages.ts';
 import { parseInput, requiredText, text } from '../validation.ts';
 
 export type ItemOwnerRow = typeof members.$inferSelect;
@@ -62,8 +63,7 @@ function checkName(db: Db, collectionId: string, name: string, exceptId?: string
     )
     .all()
     .find((r) => r.id !== exceptId);
-  if (clash)
-    throw new CoreError('name_taken', `There's already an owner called "${name}".`, { fields: { name: ['taken'] } });
+  if (clash) throw new CoreError('name_taken', msg('items.ownerTaken', { name }), { fields: { name: ['taken'] } });
 }
 
 function checkUser(db: Db, collectionId: string, userId: string | null | undefined): void {
@@ -74,7 +74,7 @@ function checkUser(db: Db, collectionId: string, userId: string | null | undefin
     .where(and(eq(memberships.collectionId, collectionId), eq(memberships.userId, userId)))
     .get();
   if (!inCollection) {
-    throw new CoreError('validation_failed', "That person isn't in this collection.", {
+    throw new CoreError('validation_failed', msg('items.personIsnTCollection'), {
       fields: { userId: ['not a member'] },
     });
   }
@@ -86,7 +86,7 @@ function getOwner(db: Db, collectionId: string, ownerId: string): ItemOwnerRow {
     .from(members)
     .where(and(eq(members.id, ownerId), eq(members.collectionId, collectionId), isNull(members.deletedAt)))
     .get();
-  if (!row) throw new CoreError('not_found', 'No such item owner.', { ownerId });
+  if (!row) throw new CoreError('not_found', msg('items.suchItemOwner'), { ownerId });
   return row;
 }
 

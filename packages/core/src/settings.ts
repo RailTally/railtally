@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { writeAudit } from './audit.ts';
 import { type Context, checkReferenceLinks, checkVersion, id } from './common.ts';
 import { CoreError } from './errors.ts';
+import { msg } from './messages.ts';
 import { currencyCode, parseInput, requiredText } from './validation.ts';
 
 export const SETTING_DEFS = {
@@ -77,7 +78,7 @@ export function updateSettings(db: Db, ctx: Context, input: unknown): Settings {
     if (mine.length === 1) next = mine[0] ?? null;
     else if (mine.length > 1 && wanted && !mine.includes(wanted)) {
       if (patch['items.default_scale_id']) {
-        throw new CoreError('validation_failed', 'The default scale has to be one of My scales.', {
+        throw new CoreError('validation_failed', msg('settings.defaultScaleHasOne'), {
           fields: { 'items.default_scale_id': ['not in My scales'] },
         });
       }
@@ -207,7 +208,7 @@ const UpdateCollection = z
 
 export function getCollection(db: Db, collectionId: string): CollectionRow {
   const row = db.select().from(collections).where(eq(collections.id, collectionId)).get();
-  if (!row || row.deletedAt !== null) throw new CoreError('not_found', 'No such collection.');
+  if (!row || row.deletedAt !== null) throw new CoreError('not_found', msg('settings.suchCollection'));
   return row;
 }
 
@@ -217,7 +218,9 @@ export function updateCollection(db: Db, ctx: Context, input: unknown): Collecti
   const before = getCollection(db, ctx.collectionId);
   checkVersion(before.version, version);
   if (patch.timezone !== undefined && !validTimezone(patch.timezone)) {
-    throw new CoreError('validation_failed', 'Unknown timezone.', { fields: { timezone: ['unknown timezone'] } });
+    throw new CoreError('validation_failed', msg('settings.unknownTimezone'), {
+      fields: { timezone: ['unknown timezone'] },
+    });
   }
   if (patch.baseCurrency !== undefined && patch.baseCurrency !== before.baseCurrency) {
     // Order exchange rates are "base per foreign unit"; changing the base would silently
@@ -228,7 +231,7 @@ export function updateCollection(db: Db, ctx: Context, input: unknown): Collecti
       .where(and(eq(orders.collectionId, ctx.collectionId), isNull(orders.deletedAt)))
       .get();
     if (hasOrders) {
-      throw new CoreError('validation_failed', "The base currency can't change once the collection has orders.", {
+      throw new CoreError('validation_failed', msg('settings.baseCurrencyTChange'), {
         fields: { baseCurrency: ['collection has orders'] },
       });
     }

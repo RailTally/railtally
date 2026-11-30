@@ -1,0 +1,188 @@
+{
+  "clientOps": {
+    "operationIdWasAlready": "That operation id was already used for something else."
+  },
+  "collections": {
+    "suchCollectionCopyLists": "No such collection to copy lists from."
+  },
+  "common": {
+    "someoneElseChangedReload": "Someone else changed this. Reload and try again.",
+    "notInCollection": "{{field}} does not point at a {{kind}} in this collection."
+  },
+  "insurance": {
+    "suchCollection": "No such collection."
+  },
+  "purge": {
+    "trash": "That is not in the trash.",
+    "cantDelete": "Can't delete this forever: {{reason}}"
+  },
+  "settings": {
+    "defaultScaleHasOne": "The default scale has to be one of My scales.",
+    "suchCollection": "No such collection.",
+    "unknownTimezone": "Unknown timezone.",
+    "baseCurrencyTChange": "The base currency can't change once the collection has orders."
+  },
+  "trash": {
+    "unknownType": "Nothing of type {{type}} can be in the trash."
+  },
+  "validation": {
+    "someFieldsValid": "Some fields are not valid."
+  },
+  "files": {
+    "suchFileCollection": "No such file in this collection.",
+    "suchAttachmentHere": "No such attachment here.",
+    "filesTheirLocationCamera": "Only files with their location and camera data removed can be shared.",
+    "noSuchTarget": "No such {{target}} in this collection."
+  },
+  "import": {
+    "nothingImportEveryRow": "Nothing to import: every row was skipped.",
+    "suchImport": "No such import.",
+    "importAppliedSoCannot": "That import is not applied, so it cannot be undone.",
+    "mapRailtallyIdColumn": "Map the RailTally ID column: updates match rows to items by it.",
+    "nothingUpdateRowChanges": "Nothing to update: no row changes anything."
+  },
+  "items": {
+    "itemHasBoxBarcode": "This item has no box barcode to confirm.",
+    "pickProductMakerCatalog": "Pick the product (maker and catalog number) first, then confirm.",
+    "doesnTLookLike": "That doesn't look like a barcode.",
+    "preorderedItemsTakeSuggested": "Only preordered items take a suggested date.",
+    "suchSuggestion": "No such suggestion.",
+    "suggestionWasAlreadyHandled": "That suggestion was already handled.",
+    "performedbymemberidMemberCollection": "performedByMemberId is not a member of this collection.",
+    "suchModificationCollection": "No such modification in this collection.",
+    "pickLeastOneItem": "Pick at least one item.",
+    "most1000ItemsPer": "At most 1000 items per job.",
+    "itemTrash": "That item is in the trash.",
+    "modifyItemsPackPack": "Modify the items in a pack, not the pack itself.",
+    "modificationWasRemoved": "That modification was removed.",
+    "thoseFieldsHaveChanged": "Those fields have changed since; record a new modification instead of removing this one.",
+    "personIsnTCollection": "That person isn't in this collection.",
+    "suchItemOwner": "No such item owner.",
+    "itemPack": "That item is not a pack.",
+    "listChildrenPickProduct": "List the children, or pick a product whose contents are set.",
+    "packNeedsLeastOne": "A pack needs at least one child.",
+    "pickCategoryPackContents": "Pick a category for this pack (its contents are mixed).",
+    "packTrash": "That pack is in the trash.",
+    "itemPack2": "That item is not in this pack.",
+    "suchItemCollection": "No such item in this collection.",
+    "preorderedItemsMarkedArrived": "Only preordered items can be marked as arrived.",
+    "tokenCreateDraftItems": "This token can only create draft items.",
+    "tokenEditDraftItems": "This token can only edit draft items.",
+    "currentRoadNameNumber": "The current road name, number and paint change through a modification once an item is owned.",
+    "sayWhereDraftCame": "Say where the draft came from.",
+    "tokenDeleteDraftItems": "This token can only delete draft items.",
+    "restorePackBelongsFirst": "Restore the pack it belongs to first.",
+    "setTrash": "That set is in the trash.",
+    "setSContentsAlready": "This set's contents are already saved; leave them out.",
+    "listWhatSSet": "List what's in the set.",
+    "setNeedsLeastOne": "A set needs at least one locomotive, car or other item. A box of only track belongs on the Track page.",
+    "itemSet": "That item is not in this set.",
+    "setNeedsLeastOne2": "A set needs at least one item. Move the whole set to the trash instead.",
+    "trackSet": "That track is not in this set.",
+    "suchValueRecord": "No such value on record.",
+    "ownermemberidMemberCollection": "ownerMemberId is not a member of this collection.",
+    "itemCannotMountedItself": "An item cannot be mounted on itself.",
+    "productTrash": "That product is in the trash.",
+    "pickCategoryProduct": "Pick a category or a product.",
+    "packHoldsOtherItems": "A pack holds other items; put details on its children.",
+    "draftItemsHaveDraft": "Only draft items have a draft source.",
+    "badExpectedDate": "\"{{text}}\" isn't a date I can read (try \"Q3 2027\" or \"2027-09\").",
+    "noDetailsForCategory": "A {{category}} item has no {{section}} details.",
+    "ownerTaken": "There's already an owner called \"{{name}}\".",
+    "packTooBig": "A pack can hold at most {{max}} items.",
+    "badTransition": "An item can't go from {{from}} to {{to}}.",
+    "productIsCategory": "That product is a {{category}}.",
+    "productIsOtherCategory": "That product is a {{category}}, this item is not."
+  },
+  "jmri": {
+    "oneChosenLocosT": "One of the chosen locos can't be added to this roster.",
+    "nothingExportJmriAlready": "Nothing to export: JMRI already matches RailTally.",
+    "nothingImportEveryLoco": "Nothing to import: every loco is skipped.",
+    "pickScaleNewLocos": "Pick the scale for the new locos.",
+    "notAChoice": "That item isn't one of the choices for {{entry}}.",
+    "bothUpdate": "{{entry}} and {{other}} can't both update the same item."
+  },
+  "orders": {
+    "rateNeedsTwoDifferent": "A rate needs two different currencies.",
+    "suchCollection": "No such collection.",
+    "orderDraft": "That order is not a draft.",
+    "receiptIsnTOne": "That receipt isn't one of this order's files.",
+    "suchOrderCollection": "No such order in this collection.",
+    "orderTrash": "That order is in the trash.",
+    "suchPaymentOrder": "No such payment on this order.",
+    "suchItemCollection": "No such item in this collection.",
+    "itemCamePackSet": "This item came in a pack: set the price on the pack.",
+    "ownedItemsSold": "Only owned items can be sold.",
+    "ownedTrackLotsSold": "Only owned track lots can be sold by the piece.",
+    "enterOrderTotalFirst": "Enter the order total first, then what it cost you.",
+    "whatCostYouMust": "What it cost you must be more than zero.",
+    "exchangeRateNeededWhen": "No exchange rate is needed when the order is in your base currency.",
+    "shippingCostNetReceived": "Shipping cost and net received are for sales only.",
+    "itemLineNeedsItem": "An item line needs an item.",
+    "itemLinesPointItem": "Only item lines point at an item.",
+    "itemOrderTwice": "That item is on this order twice.",
+    "itemCamePackPut": "That item came in a pack; put the pack on the order instead.",
+    "productTrash": "That product is in the trash.",
+    "lineIdDoesBelong": "A line id does not belong to this order.",
+    "removedLineUsedTrack": "A removed line is used by track movements or modifications.",
+    "itemOnAnother": "That item is already on another {{direction}}.",
+    "priceCurrency": "This item's order is in {{currency}}; enter the price in {{currency}}."
+  },
+  "products": {
+    "trackSystemMadeDifferent": "That track system is made by a different manufacturer.",
+    "productLineBelongsDifferent": "That product line belongs to a different manufacturer.",
+    "suchProductCollection": "No such product in this collection.",
+    "productTrash": "That product is in the trash.",
+    "identifierHasLettersDigits": "That identifier has no letters or digits.",
+    "suchIdentifierProduct": "No such identifier on this product.",
+    "productListedTwiceUse": "A product is listed twice; use quantity instead.",
+    "productCannotContainItself": "A product cannot contain itself.",
+    "wouldMakePackContain": "That would make a pack contain itself."
+  },
+  "reference": {
+    "entryCannotMergedInto": "An entry cannot be merged into itself.",
+    "productLinesMergedWithin": "Product lines can only be merged within one manufacturer.",
+    "entryCannotMergedInto2": "An entry cannot be merged into something inside it.",
+    "madeUpFantasyRoad": "Made-up and fantasy road names are not looked up.",
+    "scaleidsContainsUnknownScale": "scaleIds contains an unknown scale.",
+    "entryCannotPlacedInside": "An entry cannot be placed inside itself.",
+    "pickMainTypeSub": "Pick a main type: a sub-type cannot have sub-types of its own.",
+    "typeHasSubTypes": "This type has sub-types, so it cannot become a sub-type itself.",
+    "someRequiredFieldsMissing": "Some required fields are missing.",
+    "someoneElseChangedEntry": "Someone else changed this entry. Reload and try again.",
+    "productLineCannotMove": "A product line cannot move to another manufacturer.",
+    "entryGone": "The {{label}} entry is deleted or already merged.",
+    "repointFailed": "Could not repoint {{count}} row(s) in {{table}}; nothing was changed.",
+    "alreadyInList": "This railroad is already in your list as \"{{name}}\". Merge into it instead.",
+    "noSuchEntry": "No {{kind}} with that id in this collection.",
+    "entryInTrash": "That {{kind}} is in the trash.",
+    "entryMerged": "That {{kind}} was merged into another entry.",
+    "nameExists": "\"{{name}}\" already exists.",
+    "linkNotInCollection": "The {{field}} does not point at a {{kind}} in this collection."
+  },
+  "track": {
+    "itemTrash": "That item is in the trash.",
+    "itemCountedOneUnit": "That item is counted as one unit, not as a lot of pieces.",
+    "movementNeedsFromBucket": "A movement needs a from or a to bucket.",
+    "fromSamePlace": "From and to are the same place.",
+    "suchOrderLineCollection": "No such order line in this collection.",
+    "thereNothingUndo": "There is nothing to undo.",
+    "thesePiecesWereSold": "These pieces were sold on a sale. Delete the sale instead (the pieces come back).",
+    "thesePiecesCameFrom": "These pieces came from a set. Change the set instead.",
+    "somethingWasRecordedAfter": "Something was recorded after this in another lot it touched. Undo that first.",
+    "laterEntriesUseThese": "Later entries use these pieces, so it can no longer be undone.",
+    "onlyPieces": "Only {{count}} pieces in {{bucket}}.",
+    "cantAppear": "Pieces can't appear from nowhere with reason \"{{reason}}\".",
+    "cantVanish": "Pieces can't vanish with reason \"{{reason}}\".",
+    "wholePacks": "{{bucket}} holds whole packs of {{count}}."
+  },
+  "transfer": {
+    "someThoseItemsCollection": "Some of those items are not in this collection.",
+    "itemPartSetMove": "That item is part of a set. Move the whole set instead.",
+    "pickLeastOneItem": "Pick at least one item.",
+    "isnTRailtallyItems": "That isn't a RailTally items file (or it's from a newer version).",
+    "fileHasItems": "That file has no items in it.",
+    "pickDifferentCollectionMove": "Pick a different collection to move them to.",
+    "suchCollection": "No such collection."
+  }
+}

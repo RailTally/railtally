@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
+import { msg } from '../messages.ts';
 import { parseInput, text } from '../validation.ts';
 import { etaLabel, parseRoughDate } from './eta.ts';
 import { getItem, type ItemView, updateItem } from './service.ts';
@@ -47,17 +48,13 @@ export function suggestEta(
   const data = parseInput(SuggestInput, input);
   const date = parseRoughDate(data.expected);
   if (!date) {
-    throw new CoreError(
-      'validation_failed',
-      `"${data.expected}" isn't a date I can read (try "Q3 2027" or "2027-09").`,
-      {
-        fields: { expected: ['not a date'] },
-      },
-    );
+    throw new CoreError('validation_failed', msg('items.badExpectedDate', { text: data.expected }), {
+      fields: { expected: ['not a date'] },
+    });
   }
   const item = getItem(db, ctx.collectionId, itemId);
   if (item.deletedAt !== null || item.status !== 'preordered') {
-    throw new CoreError('validation_failed', 'Only preordered items take a suggested date.', { itemId });
+    throw new CoreError('validation_failed', msg('items.preorderedItemsTakeSuggested'), { itemId });
   }
   if (item.etaOn === date.on && item.etaPrecision === date.precision) return { suggestion: null, unchanged: true };
   const now = Date.now();
@@ -132,8 +129,8 @@ function openRow(db: Db, collectionId: string, suggestionId: string): EtaSuggest
     .from(etaSuggestions)
     .where(and(eq(etaSuggestions.id, suggestionId), eq(etaSuggestions.collectionId, collectionId)))
     .get();
-  if (!row) throw new CoreError('not_found', 'No such suggestion.', { suggestionId });
-  if (row.resolvedAt !== null) throw new CoreError('validation_failed', 'That suggestion was already handled.');
+  if (!row) throw new CoreError('not_found', msg('items.suchSuggestion'), { suggestionId });
+  if (row.resolvedAt !== null) throw new CoreError('validation_failed', msg('items.suggestionWasAlreadyHandled'));
   return row;
 }
 

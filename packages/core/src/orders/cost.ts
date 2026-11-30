@@ -29,6 +29,7 @@ import { z } from 'zod';
 import { CoreError } from '../errors.ts';
 import { packCostShares } from '../items/packs.ts';
 import { getItem } from '../items/service.ts';
+import { msg } from '../messages.ts';
 import { currencyCode, isoDate, parseInput } from '../validation.ts';
 
 export interface CostPart {
@@ -109,7 +110,7 @@ const RateInput = z.strictObject({
 export function setExchangeRate(db: Db, input: unknown): typeof exchangeRates.$inferSelect {
   const data = parseInput(RateInput, input);
   if (data.fromCurrency === data.toCurrency) {
-    throw new CoreError('validation_failed', 'A rate needs two different currencies.', {
+    throw new CoreError('validation_failed', msg('orders.rateNeedsTwoDifferent'), {
       fields: { toCurrency: ['same as fromCurrency'] },
     });
   }
@@ -132,7 +133,7 @@ function baseCurrency(db: Db, collectionId: string): string {
     .from(collections)
     .where(eq(collections.id, collectionId))
     .get();
-  if (!row) throw new CoreError('not_found', 'No such collection.');
+  if (!row) throw new CoreError('not_found', msg('orders.suchCollection'));
   return row.base;
 }
 

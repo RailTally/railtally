@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import { type Context, checkReferenceLinks, checkVersion, id, money } from '../common.ts';
 import { CoreError } from '../errors.ts';
+import { msg } from '../messages.ts';
 import { cleanText, normalizeCatalogNumber, normalizeIdentifier, normalizeRoadNumber } from '../normalize.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
 import { getReference } from '../reference/service.ts';
@@ -120,7 +121,7 @@ function checkProductLinks(db: Db, ctx: Context, values: Record<string, unknown>
   if (typeof values.trackSystemId === 'string' && manufacturerId) {
     const system = getReference(db, ctx.collectionId, 'track_system', values.trackSystemId);
     if (system.manufacturerId && system.manufacturerId !== manufacturerId) {
-      throw new CoreError('validation_failed', 'That track system is made by a different manufacturer.', {
+      throw new CoreError('validation_failed', msg('products.trackSystemMadeDifferent'), {
         fields: { trackSystemId: ['belongs to another manufacturer'] },
       });
     }
@@ -128,7 +129,7 @@ function checkProductLinks(db: Db, ctx: Context, values: Record<string, unknown>
   if (typeof values.productLineId === 'string') {
     const line = getReference(db, ctx.collectionId, 'product_line', values.productLineId);
     if (line.manufacturerId !== manufacturerId) {
-      throw new CoreError('validation_failed', 'That product line belongs to a different manufacturer.', {
+      throw new CoreError('validation_failed', msg('products.productLineBelongsDifferent'), {
         fields: { productLineId: ['belongs to another manufacturer'] },
       });
     }
@@ -184,7 +185,7 @@ export function getProduct(db: Db, collectionId: string, productId: string): Pro
     .from(products)
     .where(and(eq(products.id, productId), eq(products.collectionId, collectionId)))
     .get();
-  if (!row) throw new CoreError('not_found', 'No such product in this collection.', { productId });
+  if (!row) throw new CoreError('not_found', msg('products.suchProductCollection'), { productId });
   const identifiers = db
     .select()
     .from(productIdentifiers)
@@ -209,7 +210,7 @@ export function getProduct(db: Db, collectionId: string, productId: string): Pro
 
 function getLiveProduct(db: Db, collectionId: string, productId: string): ProductView {
   const p = getProduct(db, collectionId, productId);
-  if (p.deletedAt !== null) throw new CoreError('not_found', 'That product is in the trash.', { productId });
+  if (p.deletedAt !== null) throw new CoreError('not_found', msg('products.productTrash'), { productId });
   return p;
 }
 
@@ -397,7 +398,7 @@ export function addIdentifier(
   if (data.retailerId) checkReferenceLinks(db, ctx.collectionId, { retailerId: 'retailer' }, data);
   const valueNorm = normalizeIdentifier(data.kind, data.value);
   if (!valueNorm) {
-    throw new CoreError('validation_failed', 'That identifier has no letters or digits.', {
+    throw new CoreError('validation_failed', msg('products.identifierHasLettersDigits'), {
       fields: { value: ['empty'] },
     });
   }
@@ -466,7 +467,7 @@ export function removeIdentifier(db: Db, ctx: Context, productId: string, identi
     .from(productIdentifiers)
     .where(and(eq(productIdentifiers.id, identifierId), eq(productIdentifiers.productId, productId)))
     .get();
-  if (!row) throw new CoreError('not_found', 'No such identifier on this product.');
+  if (!row) throw new CoreError('not_found', msg('products.suchIdentifierProduct'));
   db.transaction((tx) => {
     tx.delete(productIdentifiers).where(eq(productIdentifiers.id, identifierId)).run();
     writeAudit(tx as unknown as Db, {
@@ -513,13 +514,13 @@ export function setProductContents(db: Db, ctx: Context, productId: string, inpu
   getLiveProduct(db, ctx.collectionId, productId);
   const childIds = contents.map((c) => c.childProductId);
   if (new Set(childIds).size !== childIds.length) {
-    throw new CoreError('validation_failed', 'A product is listed twice; use quantity instead.');
+    throw new CoreError('validation_failed', msg('products.productListedTwiceUse'));
   }
   for (const child of childIds) {
-    if (child === productId) throw new CoreError('validation_failed', 'A product cannot contain itself.');
+    if (child === productId) throw new CoreError('validation_failed', msg('products.productCannotContainItself'));
     getLiveProduct(db, ctx.collectionId, child);
     if (descendants(db, child).has(productId)) {
-      throw new CoreError('validation_failed', 'That would make a pack contain itself.');
+      throw new CoreError('validation_failed', msg('products.wouldMakePackContain'));
     }
   }
   db.transaction((tx) => {

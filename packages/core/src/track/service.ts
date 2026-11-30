@@ -19,6 +19,7 @@ import { writeAudit } from '../audit.ts';
 import { type Context, id } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { createItem, getItem, type ItemView } from '../items/service.ts';
+import { type Message, msg } from '../messages.ts';
 import { getProduct } from '../products/service.ts';
 import { isoDate, parseInput, text } from '../validation.ts';
 
@@ -81,9 +82,9 @@ function piecesPerPack(db: Db, item: ItemView): number {
 
 function getLot(db: Db, collectionId: string, itemId: string): ItemView {
   const item = getItem(db, collectionId, itemId);
-  if (item.deletedAt !== null) throw new CoreError('not_found', 'That item is in the trash.', { itemId });
+  if (item.deletedAt !== null) throw new CoreError('not_found', msg('track.itemTrash'), { itemId });
   if (item.trackingMode !== 'lot') {
-    throw new CoreError('validation_failed', 'That item is counted as one unit, not as a lot of pieces.', {
+    throw new CoreError('validation_failed', msg('track.itemCountedOneUnit'), {
       itemId,
     });
   }
@@ -189,34 +190,38 @@ interface PlannedMovement {
   note?: string | null;
 }
 
-function invalid(message: string, field = 'pieces'): CoreError {
-  return new CoreError('validation_failed', message, { fields: { [field]: [message] } });
+function invalid(message: Message, field = 'pieces'): CoreError {
+  return new CoreError('validation_failed', message, { fields: { [field]: [message.text] } });
 }
 
 /** Checks one movement against the lot's current balance (plus earlier movements in the same group). */
 function checkMovement(m: PlannedMovement, ppp: number, balance: Map<string, number>): void {
-  if (!m.from && !m.to) throw invalid('A movement needs a from or a to bucket.', 'from');
+  if (!m.from && !m.to) throw invalid(msg('track.movementNeedsFromBucket'), 'from');
   if (m.from && m.to && m.from.bucket === m.to.bucket && m.from.flag === m.to.flag) {
-    throw invalid('From and to are the same place.', 'to');
+    throw invalid(msg('track.fromSamePlace'), 'to');
   }
   if (!m.from && !MAY_ARRIVE.includes(m.reason)) {
-    throw invalid(`Pieces can't appear from nowhere with reason "${m.reason}".`, 'from');
+    throw invalid(msg('track.cantAppear', { reason: m.reason }), 'from');
   }
   if (!m.to && !MAY_LEAVE.includes(m.reason)) {
-    throw invalid(`Pieces can't vanish with reason "${m.reason}".`, 'to');
+    throw invalid(msg('track.cantVanish', { reason: m.reason }), 'to');
   }
   for (const place of [m.from, m.to]) {
     if (place && WHOLE_PACK_BUCKETS.includes(place.bucket) && m.pieces % ppp !== 0) {
-      throw invalid(`${place.bucket.replace('_', ' ')} holds whole packs of ${ppp}.`);
+      throw invalid(msg('track.wholePacks', { bucket: place.bucket.replace('_', ' '), count: ppp }));
     }
   }
   if (m.from) {
     const have = balance.get(key(m.from.bucket, m.from.flag)) ?? 0;
     if (have < m.pieces) {
-      throw new CoreError('validation_failed', `Only ${have} pieces in ${m.from.bucket.replace('_', ' ')}.`, {
-        fields: { pieces: ['more than you have'] },
-        available: have,
-      });
+      throw new CoreError(
+        'validation_failed',
+        msg('track.onlyPieces', { count: have, bucket: m.from.bucket.replace('_', ' ') }),
+        {
+          fields: { pieces: ['more than you have'] },
+          available: have,
+        },
+      );
     }
     balance.set(key(m.from.bucket, m.from.flag), have - m.pieces);
   }
@@ -287,7 +292,7 @@ export function recordTrackMovement(db: Db, ctx: Context, itemId: string, input:
       .from(orderLines)
       .where(and(eq(orderLines.id, data.orderLineId), eq(orderLines.collectionId, ctx.collectionId)))
       .get();
-    if (!line) throw invalid('No such order line in this collection.', 'orderLineId');
+    if (!line) throw invalid(msg('track.suchOrderLineCollection'), 'orderLineId');
   }
   checkMovement(planned, ppp, balanceMap(movementsOf(db, itemId)));
   insertMovements(db, ctx, [planned]);
@@ -449,19 +454,19 @@ export function undoLastMovement(db: Db, ctx: Context, itemId: string): TrackVie
       .orderBy(desc(trackMovements.createdAt), desc(trackMovements.id))
       .get();
   const last = latest(itemId);
-  if (!last) throw invalid('There is nothing to undo.');
+  if (!last) throw invalid(msg('track.thereNothingUndo'));
   if (last.orderLineId && last.reason === 'sell') {
-    throw invalid('These pieces were sold on a sale. Delete the sale instead (the pieces come back).');
+    throw invalid(msg('track.thesePiecesWereSold'));
   }
   if (last.note?.startsWith('From set:')) {
-    throw invalid('These pieces came from a set. Change the set instead.');
+    throw invalid(msg('track.thesePiecesCameFrom'));
   }
   const group = last.groupId
     ? db.select().from(trackMovements).where(eq(trackMovements.groupId, last.groupId)).all()
     : [last];
   for (const m of group) {
     if (latest(m.itemId)?.id !== m.id) {
-      throw invalid('Something was recorded after this in another lot it touched. Undo that first.');
+      throw invalid(msg('track.somethingWasRecordedAfter'));
     }
   }
   const gone = new Set(group.map((m) => m.id));
@@ -469,7 +474,7 @@ export function undoLastMovement(db: Db, ctx: Context, itemId: string): TrackVie
   for (const lotId of new Set(group.map((m) => m.itemId))) {
     const after = balanceMap(movementsOf(db, lotId).filter((m) => !gone.has(m.id)));
     if ([...after.values()].some((n) => n < 0)) {
-      throw invalid('Later entries use these pieces, so it can no longer be undone.');
+      throw invalid(msg('track.laterEntriesUseThese'));
     }
   }
   db.transaction((tx) => {

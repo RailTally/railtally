@@ -28,6 +28,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import { type Context, checkReferenceLinks, checkVersion, id, money, splitByWeights } from '../common.ts';
 import { CoreError } from '../errors.ts';
+import { msg } from '../messages.ts';
 import { normalizeRoadNumber } from '../normalize.ts';
 import { toSnake } from '../reference/foreign-keys.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
@@ -124,7 +125,7 @@ function checkPerformer(db: Db, ctx: Context, data: { performedBy?: string; perf
       .where(and(eq(members.id, data.performedByMemberId), eq(members.collectionId, ctx.collectionId)))
       .get();
     if (!m) {
-      throw new CoreError('validation_failed', 'performedByMemberId is not a member of this collection.', {
+      throw new CoreError('validation_failed', msg('items.performedbymemberidMemberCollection'), {
         fields: { performedByMemberId: ['unknown member'] },
       });
     }
@@ -140,10 +141,14 @@ function planChanges(item: ItemView, changes: z.infer<typeof ItemChanges>): Chan
     if ((DETAILS as readonly string[]).includes(key)) {
       const detailKey = key as DetailKey;
       if (!allowed.includes(detailKey)) {
-        throw new CoreError('validation_failed', `A ${item.category.replace('_', ' ')} item has no ${key} details.`, {
-          fields: { [`changes.${key}`]: ['not for this category'] },
-          itemId: item.id,
-        });
+        throw new CoreError(
+          'validation_failed',
+          msg('items.noDetailsForCategory', { category: item.category.replace('_', ' '), section: key }),
+          {
+            fields: { [`changes.${key}`]: ['not for this category'] },
+            itemId: item.id,
+          },
+        );
       }
       const current = (item[detailKey] ?? {}) as Record<string, unknown>;
       for (const [field, after] of Object.entries(value as Record<string, unknown>)) {
@@ -205,7 +210,7 @@ export function getModification(db: Db, collectionId: string, modificationId: st
     .from(modifications)
     .where(and(eq(modifications.id, modificationId), eq(modifications.collectionId, collectionId)))
     .get();
-  if (!row) throw new CoreError('not_found', 'No such modification in this collection.', { modificationId });
+  if (!row) throw new CoreError('not_found', msg('items.suchModificationCollection'), { modificationId });
   return row;
 }
 
@@ -228,8 +233,8 @@ export function listModifications(db: Db, collectionId: string, itemId: string):
 export function addModification(db: Db, ctx: Context, itemIds: string[], input: unknown): ModificationRow[] {
   const data = parseInput(CreateModification, input);
   const ids = [...new Set(itemIds)];
-  if (ids.length === 0) throw new CoreError('validation_failed', 'Pick at least one item.');
-  if (ids.length > 1000) throw new CoreError('validation_failed', 'At most 1000 items per job.');
+  if (ids.length === 0) throw new CoreError('validation_failed', msg('items.pickLeastOneItem'));
+  if (ids.length > 1000) throw new CoreError('validation_failed', msg('items.most1000ItemsPer'));
   checkPerformer(db, ctx, data);
 
   const changes = data.changes ?? {};
@@ -240,9 +245,9 @@ export function addModification(db: Db, ctx: Context, itemIds: string[], input: 
 
   const targets = ids.map((itemId) => {
     const item = getItem(db, ctx.collectionId, itemId);
-    if (item.deletedAt !== null) throw new CoreError('not_found', 'That item is in the trash.', { itemId });
+    if (item.deletedAt !== null) throw new CoreError('not_found', msg('items.itemTrash'), { itemId });
     if (item.role === 'pack') {
-      throw new CoreError('validation_failed', 'Modify the items in a pack, not the pack itself.', { itemId });
+      throw new CoreError('validation_failed', msg('items.modifyItemsPackPack'), { itemId });
     }
     return { item, planned: planChanges(item, changes) };
   });
@@ -296,7 +301,7 @@ export function addModification(db: Db, ctx: Context, itemIds: string[], input: 
 export function updateModification(db: Db, ctx: Context, modificationId: string, input: unknown): ModificationRow {
   const { version, ...patch } = parseInput(UpdateModification, input);
   const before = getModification(db, ctx.collectionId, modificationId);
-  if (before.deletedAt !== null) throw new CoreError('not_found', 'That modification was removed.');
+  if (before.deletedAt !== null) throw new CoreError('not_found', msg('items.modificationWasRemoved'));
   checkVersion(before.version, version);
   checkPerformer(db, ctx, patch);
   const columns = modificationColumns(patch);
@@ -338,11 +343,9 @@ export function removeModification(db: Db, ctx: Context, modificationId: string)
   };
   const drifted = mod.changes.filter((c) => JSON.stringify(current(c.field)) !== JSON.stringify(c.after));
   if (drifted.length > 0) {
-    throw new CoreError(
-      'validation_failed',
-      'Those fields have changed since; record a new modification instead of removing this one.',
-      { fields: Object.fromEntries(drifted.map((c) => [c.field, ['changed since']])) },
-    );
+    throw new CoreError('validation_failed', msg('items.thoseFieldsHaveChanged'), {
+      fields: Object.fromEntries(drifted.map((c) => [c.field, ['changed since']])),
+    });
   }
   const now = Date.now();
   db.transaction((tx) => {

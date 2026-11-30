@@ -14,6 +14,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { type Context, checkReferenceLinks, id } from '../common.ts';
 import { CoreError } from '../errors.ts';
+import { msg } from '../messages.ts';
 import { addPayment, getOrder, updateOrder } from '../orders/service.ts';
 import { isoDate, parseInput } from '../validation.ts';
 import { changeItemStatus, updateItem } from './service.ts';
@@ -44,10 +45,9 @@ export function receiveItems(db: Db, ctx: Context, input: unknown): ReceiveResul
     .all();
   for (const itemId of itemIds) {
     const row = rows.find((r) => r.id === itemId);
-    if (!row || row.deletedAt !== null)
-      throw new CoreError('not_found', 'No such item in this collection.', { itemId });
+    if (!row || row.deletedAt !== null) throw new CoreError('not_found', msg('items.suchItemCollection'), { itemId });
     if (row.status !== 'preordered') {
-      throw new CoreError('validation_failed', 'Only preordered items can be marked as arrived.', {
+      throw new CoreError('validation_failed', msg('items.preorderedItemsMarkedArrived'), {
         fields: { itemIds: [`${itemId} is ${row.status}`] },
         itemId,
       });

@@ -23,6 +23,7 @@ import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { DETAILS_FOR_CATEGORY } from '../items/schemas.ts';
 import { getItem, type ItemView, updateItem } from '../items/service.ts';
+import { msg } from '../messages.ts';
 import { setItemPrice } from '../orders/service.ts';
 import { getProduct } from '../products/service.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
@@ -149,7 +150,7 @@ function planRows(
     }
   }
   if (!fieldColumn.has('railtallyId')) {
-    throw new CoreError('validation_failed', 'Map the RailTally ID column: updates match rows to items by it.', {
+    throw new CoreError('validation_failed', msg('import.mapRailtallyIdColumn'), {
       fields: { columns: ['no RailTally ID column'] },
     });
   }
@@ -403,7 +404,7 @@ export function applyUpdate(
   const plan = planUpdate(db, ctx.collectionId, input.sheet, input.mapping);
   const { rows } = planRows(db, ctx.collectionId, input.sheet, mapping);
   const changed = rows.filter((r) => r.itemId && r.changes.length > 0);
-  if (changed.length === 0) throw new CoreError('validation_failed', 'Nothing to update: no row changes anything.');
+  if (changed.length === 0) throw new CoreError('validation_failed', msg('import.nothingUpdateRowChanges'));
 
   const batchId = db.transaction((tx) => {
     const t = tx as unknown as Db;

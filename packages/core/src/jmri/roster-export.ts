@@ -17,6 +17,7 @@ import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
+import { msg } from '../messages.ts';
 import { getReference, resolveReference } from '../reference/service.ts';
 
 /** What the export needs from each entry of the uploaded roster.xml. */
@@ -295,10 +296,10 @@ export function prepareJmriRosterExport(
   if (opts.include) {
     const offered = new Set(p.newLocos.map((n) => n.itemId));
     const bad = opts.include.find((id) => !offered.has(id));
-    if (bad) throw new CoreError('validation_failed', "One of the chosen locos can't be added to this roster.");
+    if (bad) throw new CoreError('validation_failed', msg('jmri.oneChosenLocosT'));
   }
   if (!p.updates.length && !chosen.length) {
-    throw new CoreError('validation_failed', 'Nothing to export: JMRI already matches RailTally.');
+    throw new CoreError('validation_failed', msg('jmri.nothingExportJmriAlready'));
   }
 
   const name = (kind: 'manufacturer' | 'prototype_model' | 'decoder_model', id: string | null) =>

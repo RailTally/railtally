@@ -46,6 +46,7 @@ import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { changeItemStatus, deleteItem, getItem } from '../items/service.ts';
+import { msg } from '../messages.ts';
 import { itemCost } from '../orders/cost.ts';
 import { createProduct } from '../products/service.ts';
 import { isReferenceKind, kindDef, type ReferenceKind, TABLE_KINDS } from '../reference/registry.ts';
@@ -423,11 +424,11 @@ function expandSelection(db: Db, collectionId: string, itemIds: string[]): strin
         .all()
     : [];
   if (rows.length !== chosen.size || rows.some((r) => r.deletedAt !== null)) {
-    throw new CoreError('not_found', 'Some of those items are not in this collection.');
+    throw new CoreError('not_found', msg('transfer.someThoseItemsCollection'));
   }
   for (const r of rows) {
     if (r.partOf && !chosen.has(r.partOf)) {
-      throw new CoreError('validation_failed', 'That item is part of a set. Move the whole set instead.', {
+      throw new CoreError('validation_failed', msg('transfer.itemPartSetMove'), {
         itemId: r.id,
       });
     }
@@ -448,7 +449,7 @@ export function buildTransferPackage(
   itemIds: string[],
   opts: { mode: TransferMode; include: TransferInclude },
 ): TransferPackage {
-  if (itemIds.length === 0) throw new CoreError('validation_failed', 'Pick at least one item.');
+  if (itemIds.length === 0) throw new CoreError('validation_failed', msg('transfer.pickLeastOneItem'));
   const collection = db
     .select({ name: collections.name })
     .from(collections)
@@ -491,9 +492,9 @@ export function parseTransferPackage(value: unknown): TransferPackage {
     !p.references ||
     !p.products
   ) {
-    throw new CoreError('validation_failed', "That isn't a RailTally items file (or it's from a newer version).");
+    throw new CoreError('validation_failed', msg('transfer.isnTRailtallyItems'));
   }
-  if (p.items.length === 0) throw new CoreError('validation_failed', 'That file has no items in it.');
+  if (p.items.length === 0) throw new CoreError('validation_failed', msg('transfer.fileHasItems'));
   return p as TransferPackage;
 }
 
@@ -871,7 +872,7 @@ export function transferItems(
   opts: { mode: 'move' | 'give_away'; include: TransferInclude },
 ): TransferResult {
   if (targetCtx.collectionId === ctx.collectionId) {
-    throw new CoreError('validation_failed', 'Pick a different collection to move them to.');
+    throw new CoreError('validation_failed', msg('transfer.pickDifferentCollectionMove'));
   }
   const problems = transferProblems(db, ctx.collectionId, itemIds, opts.mode);
   if (problems.length) throw new CoreError('validation_failed', problems[0] as string, { problems });
@@ -880,7 +881,7 @@ export function transferItems(
     .from(collections)
     .where(eq(collections.id, targetCtx.collectionId))
     .get();
-  if (!target) throw new CoreError('not_found', 'No such collection.');
+  if (!target) throw new CoreError('not_found', msg('transfer.suchCollection'));
   return db.transaction((tx) => {
     const t = tx as unknown as Db;
     const pkg = buildTransferPackage(t, ctx.collectionId, itemIds, opts);

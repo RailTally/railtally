@@ -9,6 +9,7 @@ export * from './import/index.ts';
 export * from './insurance.ts';
 export * from './items/index.ts';
 export * from './jmri/index.ts';
+export * from './messages.ts';
 export * from './normalize.ts';
 export * from './orders/index.ts';
 export * from './preferences.ts';

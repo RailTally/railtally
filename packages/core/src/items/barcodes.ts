@@ -7,6 +7,7 @@
 import type { Db } from '@railtally/db';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
+import { msg } from '../messages.ts';
 import { normalizeBarcode } from '../normalize.ts';
 import { addIdentifier, type Warning } from '../products/service.ts';
 import { getItem, type ItemView, updateItem } from './service.ts';
@@ -23,17 +24,17 @@ export function barcodeKind(code: string): 'upc' | 'ean' | 'jan' {
 export function confirmBoxBarcode(db: Db, ctx: Context, itemId: string): { item: ItemView; warnings: Warning[] } {
   const item = getItem(db, ctx.collectionId, itemId);
   if (!item.boxBarcode) {
-    throw new CoreError('validation_failed', 'This item has no box barcode to confirm.', {
+    throw new CoreError('validation_failed', msg('items.itemHasBoxBarcode'), {
       fields: { boxBarcode: ['empty'] },
     });
   }
   if (!item.productId) {
-    throw new CoreError('validation_failed', 'Pick the product (maker and catalog number) first, then confirm.', {
+    throw new CoreError('validation_failed', msg('items.pickProductMakerCatalog'), {
       fields: { productId: ['required'] },
     });
   }
   if (!normalizeBarcode(item.boxBarcode)) {
-    throw new CoreError('validation_failed', "That doesn't look like a barcode.", { fields: { boxBarcode: ['bad'] } });
+    throw new CoreError('validation_failed', msg('items.doesnTLookLike'), { fields: { boxBarcode: ['bad'] } });
   }
   const productId = item.productId;
   return db.transaction((tx) => {

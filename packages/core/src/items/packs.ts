@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import { type Context, id, splitByWeights } from '../common.ts';
 import { CoreError } from '../errors.ts';
+import { msg } from '../messages.ts';
 import { getProduct } from '../products/service.ts';
 import { parseInput } from '../validation.ts';
 import { CreateItem } from './schemas.ts';
@@ -48,7 +49,7 @@ export interface PackView {
 
 export function getPack(db: Db, collectionId: string, packId: string): PackView {
   const pack = getItem(db, collectionId, packId);
-  if (pack.role !== 'pack') throw new CoreError('validation_failed', 'That item is not a pack.', { itemId: packId });
+  if (pack.role !== 'pack') throw new CoreError('validation_failed', msg('items.itemPack'), { itemId: packId });
   return { pack, children: packChildren(db, packId) };
 }
 
@@ -68,7 +69,7 @@ export function createPack(db: Db, ctx: Context, input: unknown, opts: ItemWrite
   let children: z.infer<typeof ChildInput>[] = explicit ?? [];
   if (!explicit) {
     if (!packInput.productId) {
-      throw new CoreError('validation_failed', 'List the children, or pick a product whose contents are set.', {
+      throw new CoreError('validation_failed', msg('items.listChildrenPickProduct'), {
         fields: { children: ['required without a product'] },
       });
     }
@@ -77,10 +78,10 @@ export function createPack(db: Db, ctx: Context, input: unknown, opts: ItemWrite
   }
   const expanded = children.flatMap(({ quantity, ...child }) => Array.from({ length: quantity ?? 1 }, () => child));
   if (expanded.length === 0) {
-    throw new CoreError('validation_failed', 'A pack needs at least one child.', { fields: { children: ['empty'] } });
+    throw new CoreError('validation_failed', msg('items.packNeedsLeastOne'), { fields: { children: ['empty'] } });
   }
   if (expanded.length > MAX_CHILDREN) {
-    throw new CoreError('validation_failed', `A pack can hold at most ${MAX_CHILDREN} items.`, {
+    throw new CoreError('validation_failed', msg('items.packTooBig', { max: MAX_CHILDREN }), {
       fields: { children: ['too many'] },
     });
   }
@@ -95,7 +96,7 @@ export function createPack(db: Db, ctx: Context, input: unknown, opts: ItemWrite
     );
     category = cats.size === 1 ? [...cats][0] : undefined;
     if (!category) {
-      throw new CoreError('validation_failed', 'Pick a category for this pack (its contents are mixed).', {
+      throw new CoreError('validation_failed', msg('items.pickCategoryPackContents'), {
         fields: { category: ['required for mixed packs'] },
       });
     }
@@ -128,11 +129,11 @@ const WeightsInput = z
 export function setCostWeights(db: Db, ctx: Context, packId: string, input: unknown): PackView {
   const weights = parseInput(WeightsInput, input);
   const { pack, children } = getPack(db, ctx.collectionId, packId);
-  if (pack.deletedAt !== null) throw new CoreError('not_found', 'That pack is in the trash.', { itemId: packId });
+  if (pack.deletedAt !== null) throw new CoreError('not_found', msg('items.packTrash'), { itemId: packId });
   const byId = new Map(children.map((c) => [c.id, c]));
   for (const w of weights) {
     if (!byId.has(w.itemId)) {
-      throw new CoreError('validation_failed', 'That item is not in this pack.', { fields: { itemId: [w.itemId] } });
+      throw new CoreError('validation_failed', msg('items.itemPack2'), { fields: { itemId: [w.itemId] } });
     }
   }
   db.transaction((tx) => {

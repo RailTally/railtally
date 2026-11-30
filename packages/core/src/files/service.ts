@@ -16,6 +16,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import { type Context, id } from '../common.ts';
 import { CoreError } from '../errors.ts';
+import { msg } from '../messages.ts';
 import { parseInput, text } from '../validation.ts';
 
 export type AttachmentRow = typeof attachments.$inferSelect;
@@ -112,7 +113,7 @@ export function getAttachment(db: Db, collectionId: string, attachmentId: string
     .from(attachments)
     .where(and(eq(attachments.id, attachmentId), eq(attachments.collectionId, collectionId)))
     .get();
-  if (!row || row.deletedAt !== null) throw new CoreError('not_found', 'No such file in this collection.');
+  if (!row || row.deletedAt !== null) throw new CoreError('not_found', msg('files.suchFileCollection'));
   return row;
 }
 
@@ -126,7 +127,7 @@ function checkTarget(db: Db, collectionId: string, target: LinkTarget, targetId:
     .where(and(eq(table.id, targetId), eq(table.collectionId, collectionId)))
     .get();
   if (!row || row.deletedAt !== null) {
-    throw new CoreError('validation_failed', `No such ${target} in this collection.`, {
+    throw new CoreError('validation_failed', msg('files.noSuchTarget', { target }), {
       fields: { targetId: [`unknown ${target}`] },
     });
   }
@@ -223,7 +224,7 @@ function getLink(db: Db, collectionId: string, linkId: string): LinkRow {
     .from(attachmentLinks)
     .where(and(eq(attachmentLinks.id, linkId), eq(attachmentLinks.collectionId, collectionId)))
     .get();
-  if (!row) throw new CoreError('not_found', 'No such attachment here.');
+  if (!row) throw new CoreError('not_found', msg('files.suchAttachmentHere'));
   return row;
 }
 
@@ -232,7 +233,7 @@ export function updateAttachmentLink(db: Db, ctx: Context, linkId: string, input
   const before = getLink(db, ctx.collectionId, linkId);
   const file = getAttachment(db, ctx.collectionId, before.attachmentId);
   if (patch.isShareable && !file.metadataStripped) {
-    throw new CoreError('validation_failed', 'Only files with their location and camera data removed can be shared.', {
+    throw new CoreError('validation_failed', msg('files.filesTheirLocationCamera'), {
       fields: { isShareable: ['metadata not removed'] },
     });
   }

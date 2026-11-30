@@ -25,6 +25,7 @@ import { getTableConfig, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { writeAudit } from './audit.ts';
 import type { Context } from './common.ts';
 import { CoreError } from './errors.ts';
+import { msg } from './messages.ts';
 import { kindDef } from './reference/registry.ts';
 import { listTrash, type TrashEntry, type TrashType } from './trash.ts';
 
@@ -247,7 +248,7 @@ function purge(db: Db, ctx: Context, entries: TrashEntry[], strict: boolean): Pu
         continue;
       }
       const reason = `Still used by ${why.join(', ')}.`;
-      if (strict) throw new CoreError('validation_failed', `Can't delete this forever: ${reason}`, { reasons: why });
+      if (strict) throw new CoreError('validation_failed', msg('purge.cantDelete', { reason }), { reasons: why });
       kept.push({ type: e.type, id: e.id, name: e.name, reason });
     }
     if (stillOk.length === todo.length) break;
@@ -384,7 +385,7 @@ function removeUnusedFiles(db: Db, collectionId: string, candidates: string[]): 
 /** "Delete forever" for one trash entry. Throws with the reason when something still uses it. */
 export function purgeFromTrash(db: Db, ctx: Context, type: string, id: string): PurgeResult {
   const entry = listTrash(db, ctx.collectionId).find((e) => e.type === type && e.id === id);
-  if (!entry) throw new CoreError('not_found', 'That is not in the trash.', { type, id });
+  if (!entry) throw new CoreError('not_found', msg('purge.trash'), { type, id });
   return purge(db, ctx, [entry], true);
 }
 

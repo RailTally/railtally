@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import { type Context, checkVersion } from '../common.ts';
 import { CoreError } from '../errors.ts';
+import { msg } from '../messages.ts';
 import { currencyCode, isoDate, parseInput, text } from '../validation.ts';
 
 export type ValuationRow = typeof valuations.$inferSelect;
@@ -46,7 +47,7 @@ function liveItem(db: Db, collectionId: string, itemId: string) {
     .from(items)
     .where(and(eq(items.id, itemId), eq(items.collectionId, collectionId)))
     .get();
-  if (!row || row.deletedAt !== null) throw new CoreError('not_found', 'No such item in this collection.', { itemId });
+  if (!row || row.deletedAt !== null) throw new CoreError('not_found', msg('items.suchItemCollection'), { itemId });
 }
 
 function getRow(db: Db, collectionId: string, valuationId: string): ValuationRow {
@@ -55,7 +56,7 @@ function getRow(db: Db, collectionId: string, valuationId: string): ValuationRow
     .from(valuations)
     .where(and(eq(valuations.id, valuationId), eq(valuations.collectionId, collectionId)))
     .get();
-  if (!row || row.deletedAt !== null) throw new CoreError('not_found', 'No such value on record.', { valuationId });
+  if (!row || row.deletedAt !== null) throw new CoreError('not_found', msg('items.suchValueRecord'), { valuationId });
   return row;
 }
 

@@ -27,6 +27,7 @@ import { listAttachments } from './files/service.ts';
 import { listItems } from './items/service.ts';
 import { listItemSummaries } from './items/summaries.ts';
 import { currentValues } from './items/valuations.ts';
+import { msg } from './messages.ts';
 import { itemCost } from './orders/cost.ts';
 import { getItemPurchase } from './orders/service.ts';
 import { listTrackLots } from './track/service.ts';
@@ -146,7 +147,7 @@ function addTo(t: InsuranceTotals, row: InsuranceRow, currency: string) {
 export function insuranceReport(db: Db, collectionId: string, input: unknown = {}): InsuranceReport {
   const opts = parseInput(InsuranceOptions, input);
   const collection = db.select().from(collections).where(eq(collections.id, collectionId)).get();
-  if (!collection) throw new CoreError('not_found', 'No such collection.');
+  if (!collection) throw new CoreError('not_found', msg('insurance.suchCollection'));
   const currency = collection.baseCurrency;
   const kinds: InsuranceValueKind[] = opts.values === 'both' ? ['replacement', 'actual_cash'] : [opts.values];
   const status: ItemStatus[] = opts.includePreordered ? ['owned', 'preordered'] : ['owned'];

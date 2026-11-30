@@ -207,7 +207,15 @@ export function createApp(deps: AppDeps) {
     if (err instanceof HTTPException) return err.getResponse();
     // Business-rule errors from core carry a stable code; map it to an HTTP status.
     if (isCoreError(err)) {
-      return c.json({ error: err.code, message: err.message, ...(err.details ?? {}) }, CORE_ERROR_STATUS[err.code]);
+      return c.json(
+        {
+          error: err.code,
+          message: err.message,
+          ...(err.messageKey ? { messageKey: err.messageKey, params: err.params } : {}),
+          ...(err.details ?? {}),
+        },
+        CORE_ERROR_STATUS[err.code],
+      );
     }
     (deps.log ?? consoleLogger).error('Unhandled error', err);
     return c.json({ error: 'internal_error' }, 500);

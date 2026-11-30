@@ -26,6 +26,7 @@ import { and, asc, desc, eq, inArray, isNull, type SQL } from 'drizzle-orm';
 import { writeAudit } from '../audit.ts';
 import { type Context, checkReferenceLinks, checkVersion } from '../common.ts';
 import { CoreError } from '../errors.ts';
+import { type Message, msg } from '../messages.ts';
 import { normalizeRoadNumber } from '../normalize.ts';
 import { getProduct } from '../products/service.ts';
 import { reindexItems, searchItems } from '../search.ts';
@@ -164,14 +165,15 @@ function splitInput<T extends Record<string, unknown>>(data: T) {
 
 // --- Checks -------------------------------------------------------------------------
 
-function invalid(field: string, message: string): CoreError {
-  return new CoreError('validation_failed', message, { fields: { [field]: [message] } });
+function invalid(field: string, message: Message): CoreError {
+  return new CoreError('validation_failed', message, { fields: { [field]: [message.text] } });
 }
 
 function checkDetailsAllowed(category: Category, details: Partial<Record<DetailKey, unknown>>): void {
   const allowed = DETAILS_FOR_CATEGORY[category];
   for (const key of Object.keys(details) as DetailKey[]) {
-    if (!allowed.includes(key)) throw invalid(key, `A ${category.replace('_', ' ')} item has no ${key} details.`);
+    if (!allowed.includes(key))
+      throw invalid(key, msg('items.noDetailsForCategory', { category: category.replace('_', ' '), section: key }));
   }
 }
 
@@ -200,15 +202,15 @@ function checkItemLinks(
         ),
       )
       .get();
-    if (!member) throw invalid('ownerMemberId', 'ownerMemberId is not a member of this collection.');
+    if (!member) throw invalid('ownerMemberId', msg('items.ownermemberidMemberCollection'));
   }
   if (typeof fields.mountedOnItemId === 'string') {
-    if (fields.mountedOnItemId === itemId) throw invalid('mountedOnItemId', 'An item cannot be mounted on itself.');
+    if (fields.mountedOnItemId === itemId) throw invalid('mountedOnItemId', msg('items.itemCannotMountedItself'));
     getLiveItemRow(db, ctx.collectionId, fields.mountedOnItemId);
   }
   if (typeof fields.productId === 'string') {
     const p = getProduct(db, ctx.collectionId, fields.productId);
-    if (p.deletedAt !== null) throw invalid('productId', 'That product is in the trash.');
+    if (p.deletedAt !== null) throw invalid('productId', msg('items.productTrash'));
   }
 }
 
@@ -220,13 +222,13 @@ function getItemRow(db: Db, collectionId: string, itemId: string): ItemRow {
     .from(items)
     .where(and(eq(items.id, itemId), eq(items.collectionId, collectionId)))
     .get();
-  if (!row) throw new CoreError('not_found', 'No such item in this collection.', { itemId });
+  if (!row) throw new CoreError('not_found', msg('items.suchItemCollection'), { itemId });
   return row;
 }
 
 function getLiveItemRow(db: Db, collectionId: string, itemId: string): ItemRow {
   const row = getItemRow(db, collectionId, itemId);
-  if (row.deletedAt !== null) throw new CoreError('not_found', 'That item is in the trash.', { itemId });
+  if (row.deletedAt !== null) throw new CoreError('not_found', msg('items.itemTrash'), { itemId });
   return row;
 }
 
@@ -382,22 +384,22 @@ export function createItem(
   const product = data.productId ? getProduct(db, ctx.collectionId, data.productId) : null;
 
   const category = data.category ?? product?.category;
-  if (!category) throw invalid('category', 'Pick a category or a product.');
+  if (!category) throw invalid('category', msg('items.pickCategoryProduct'));
   if (product && data.category && data.category !== product.category) {
-    throw invalid('category', `That product is a ${product.category.replace('_', ' ')}.`);
+    throw invalid('category', msg('items.productIsCategory', { category: product.category.replace('_', ' ') }));
   }
   checkDetailsAllowed(category, details);
   const role = internal.role ?? 'normal';
   if (role === 'pack' && Object.keys(details).length > 0) {
-    throw invalid('role', 'A pack holds other items; put details on its children.');
+    throw invalid('role', msg('items.packHoldsOtherItems'));
   }
 
   const status: ItemStatus = data.status ?? (opts.draftOnly ? 'draft' : 'owned');
   if (opts.draftOnly && status !== 'draft') {
-    throw new CoreError('forbidden', 'This token can only create draft items.');
+    throw new CoreError('forbidden', msg('items.tokenCreateDraftItems'));
   }
   if (status !== 'draft' && data.draftSource) {
-    throw invalid('draftSource', 'Only draft items have a draft source.');
+    throw invalid('draftSource', msg('items.draftItemsHaveDraft'));
   }
   const draftSource = status === 'draft' ? (data.draftSource ?? (opts.draftOnly ? 'mcp' : 'quick_add')) : null;
 
@@ -477,31 +479,29 @@ export function updateItem(
 ): ItemView {
   const { version, ...patch } = parseInput(UpdateItem, input) as UpdateItemInput;
   const before = getItem(db, ctx.collectionId, itemId);
-  if (before.deletedAt !== null) throw new CoreError('not_found', 'That item is in the trash.', { itemId });
+  if (before.deletedAt !== null) throw new CoreError('not_found', msg('items.itemTrash'), { itemId });
   if (opts.draftOnly && before.status !== 'draft') {
-    throw new CoreError('forbidden', 'This token can only edit draft items.');
+    throw new CoreError('forbidden', msg('items.tokenEditDraftItems'));
   }
   checkVersion(before.version, version);
   const { details, fields, tagIds } = splitInput(patch);
   checkDetailsAllowed(before.category, details);
   if (before.role === 'pack' && Object.keys(details).length > 0) {
-    throw invalid('role', 'A pack holds other items; put details on its children.');
+    throw invalid('role', msg('items.packHoldsOtherItems'));
   }
 
   if (!ROAD_EDITABLE.includes(before.status)) {
     const touched = ROAD_FIELDS.filter((f) => fields[f] !== undefined);
     if (touched.length > 0) {
-      throw new CoreError(
-        'validation_failed',
-        'The current road name, number and paint change through a modification once an item is owned.',
-        { fields: Object.fromEntries(touched.map((f) => [f, ['record a modification instead']])) },
-      );
+      throw new CoreError('validation_failed', msg('items.currentRoadNameNumber'), {
+        fields: Object.fromEntries(touched.map((f) => [f, ['record a modification instead']])),
+      });
     }
   }
   if (patch.productId) {
     const product = getProduct(db, ctx.collectionId, patch.productId);
     if (product.category !== before.category) {
-      throw invalid('productId', `That product is a ${product.category.replace('_', ' ')}, this item is not.`);
+      throw invalid('productId', msg('items.productIsOtherCategory', { category: product.category.replace('_', ' ') }));
     }
   }
   checkItemLinks(db, ctx, itemId, fields, details, tagIds);
@@ -575,13 +575,13 @@ export function changeItemStatus(db: Db, ctx: Context, itemId: string, input: un
   checkVersion(before.version, data.version);
   if (before.status === data.to) return getItem(db, ctx.collectionId, itemId);
   if (!canTransition(before.status, data.to)) {
-    throw new CoreError('validation_failed', `An item can't go from ${before.status} to ${data.to}.`, {
+    throw new CoreError('validation_failed', msg('items.badTransition', { from: before.status, to: data.to }), {
       fields: { to: [`not allowed from ${before.status}`] },
       allowed: TRANSITIONS[before.status],
     });
   }
   if (data.to === 'draft' && !before.draftSource && !data.draftSource) {
-    throw new CoreError('validation_failed', 'Say where the draft came from.', {
+    throw new CoreError('validation_failed', msg('items.sayWhereDraftCame'), {
       fields: { draftSource: ['required'] },
     });
   }
@@ -644,7 +644,7 @@ function localDay(ms: number): string {
 export function deleteItem(db: Db, ctx: Context, itemId: string, opts: ItemWriteOptions = {}): void {
   const before = getLiveItemRow(db, ctx.collectionId, itemId);
   if (opts.draftOnly && before.status !== 'draft') {
-    throw new CoreError('forbidden', 'This token can only delete draft items.');
+    throw new CoreError('forbidden', msg('items.tokenDeleteDraftItems'));
   }
   const now = Date.now();
   // Trashing a pack trashes its live children with the same timestamp, so restore can
@@ -682,7 +682,7 @@ export function restoreItem(db: Db, ctx: Context, itemId: string): ItemView {
   if (row.partOfItemId) {
     const pack = getItemRow(db, ctx.collectionId, row.partOfItemId);
     if (pack.deletedAt !== null) {
-      throw new CoreError('validation_failed', 'Restore the pack it belongs to first.', { packId: pack.id });
+      throw new CoreError('validation_failed', msg('items.restorePackBelongsFirst'), { packId: pack.id });
     }
   }
   const children = db

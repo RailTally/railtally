@@ -33,6 +33,7 @@ import { z } from 'zod';
 import { writeAudit } from './audit.ts';
 import { id } from './common.ts';
 import { CoreError } from './errors.ts';
+import { msg } from './messages.ts';
 import { currencyCode, parseInput, requiredText } from './validation.ts';
 
 const CreateCollection = z.strictObject({
@@ -71,7 +72,7 @@ export function createCollection(
       .from(memberships)
       .where(and(eq(memberships.collectionId, data.copyListsFrom), eq(memberships.userId, userId)))
       .get();
-    if (!member) throw new CoreError('not_found', 'No such collection to copy lists from.');
+    if (!member) throw new CoreError('not_found', msg('collections.suchCollectionCopyLists'));
   }
   return db.transaction((tx) => {
     const t = tx as unknown as Db;

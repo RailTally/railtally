@@ -36,6 +36,7 @@ import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { createItem, deleteItem } from '../items/service.ts';
 import { restoreJmriRosterImport } from '../jmri/roster-import.ts';
+import { msg } from '../messages.ts';
 import { addPayment, createOrder, deleteOrder } from '../orders/service.ts';
 import { createProduct, deleteProduct } from '../products/service.ts';
 import { referencingColumns } from '../reference/foreign-keys.ts';
@@ -79,7 +80,7 @@ export function applyImport(
   const plan = planImport(db, ctx.collectionId, input.sheet, input.mapping);
   const mapping = input.mapping as ImportMappingConfig;
   const live = plan.rows.filter((r) => !r.skip);
-  if (live.length === 0) throw new CoreError('validation_failed', 'Nothing to import: every row was skipped.');
+  if (live.length === 0) throw new CoreError('validation_failed', msg('import.nothingImportEveryRow'));
   const today = new Date().toISOString().slice(0, 10);
 
   const batchId = db.transaction((tx) => {
@@ -269,7 +270,7 @@ export function getImportBatch(db: Db, collectionId: string, batchId: string): B
     .from(importBatches)
     .where(and(eq(importBatches.id, batchId), eq(importBatches.collectionId, collectionId)))
     .get();
-  if (!row) throw new CoreError('not_found', 'No such import.');
+  if (!row) throw new CoreError('not_found', msg('import.suchImport'));
   return row;
 }
 
@@ -561,8 +562,7 @@ export function undoImport(
   batchId: string,
 ): { removed: number; keptReferences: string[]; kept: UndoKept[] } {
   const batch = getImportBatch(db, ctx.collectionId, batchId);
-  if (batch.status !== 'applied')
-    throw new CoreError('validation_failed', 'That import is not applied, so it cannot be undone.');
+  if (batch.status !== 'applied') throw new CoreError('validation_failed', msg('import.importAppliedSoCannot'));
   // An update puts the old values back instead of trashing anything (update.ts).
   if ((batch.summary as { mode?: string }).mode === 'update')
     return { ...undoUpdate(db, ctx, batch), keptReferences: [], kept: [] };

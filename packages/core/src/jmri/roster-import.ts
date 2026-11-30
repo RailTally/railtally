@@ -19,6 +19,7 @@ import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { createItem, getItem, updateItem } from '../items/service.ts';
+import { msg } from '../messages.ts';
 import { normalizeName } from '../normalize.ts';
 import { createProduct } from '../products/service.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
@@ -224,7 +225,7 @@ function plan(db: Db, collectionId: string, entries: readonly JmriRosterImportEn
       const allowed =
         candidates.includes(choice.itemId) ||
         ((m.match.kind === 'linked' || m.match.kind === 'matched') && m.match.itemId === choice.itemId);
-      if (!allowed) throw new CoreError('validation_failed', `That item isn't one of the choices for ${entry.id}.`);
+      if (!allowed) throw new CoreError('validation_failed', msg('jmri.notAChoice', { entry: entry.id }));
       targetId = choice.itemId;
       action = 'update';
     } else if (m.match.kind === 'linked' || m.match.kind === 'matched') {
@@ -234,7 +235,7 @@ function plan(db: Db, collectionId: string, entries: readonly JmriRosterImportEn
 
     if (targetId) {
       const other = claimedByChoice.get(targetId);
-      if (other) throw new CoreError('validation_failed', `${entry.id} and ${other} can't both update the same item.`);
+      if (other) throw new CoreError('validation_failed', msg('jmri.bothUpdate', { entry: entry.id, other }));
       claimedByChoice.set(targetId, entry.id);
     }
 
@@ -405,10 +406,10 @@ export function applyJmriRosterImport(
   const result = planJmriRosterImport(db, ctx.collectionId, entries, opts);
   const { profile, work } = plan(db, ctx.collectionId, entries, opts);
   const live = work.filter((w) => w.action !== 'skip');
-  if (!live.length) throw new CoreError('validation_failed', 'Nothing to import: every loco is skipped.');
+  if (!live.length) throw new CoreError('validation_failed', msg('jmri.nothingImportEveryLoco'));
   const creating = live.filter((w) => w.action === 'create');
   if (creating.length && !opts.scaleId) {
-    throw new CoreError('validation_failed', 'Pick the scale for the new locos.');
+    throw new CoreError('validation_failed', msg('jmri.pickScaleNewLocos'));
   }
   if (opts.scaleId) getReference(db, ctx.collectionId, 'scale', opts.scaleId); // must exist
 
