@@ -108,6 +108,8 @@ export function exportRoutes(getDb: () => Db | null, getFiles: () => FileStore |
         s.id,
       ];
     });
+    // Headers stay English on purpose: the import screen recognises them when this file is
+    // re-imported (packages/shared/src/import-fields.ts), whatever language the screen is in.
     const header = [
       'Name',
       'Category',

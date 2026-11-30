@@ -9,42 +9,35 @@
 // they are converted to small JPEGs with sharp.
 
 import type { InsuranceFile, InsuranceReport, InsuranceRow, InsuranceValue, InsuranceValueKind } from '@railtally/core';
+import { messageMap, messageTextAny, messageText as T } from '@railtally/core';
 import { toCsv } from '@railtally/importers';
-import { type ConditionScale, conditionLabel } from '@railtally/shared';
+import { type ConditionScale, conditionPickerValue } from '@railtally/shared';
 import { Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 import PDFDocument from 'pdfkit';
 import sharp from 'sharp';
 import type { FileStore } from './files/store.ts';
 
-export const KIND_LABELS: Record<InsuranceValueKind, string> = {
-  replacement: 'Replacement value',
-  actual_cash: 'Actual cash value',
-};
-const SHORT_KIND: Record<InsuranceValueKind, string> = { replacement: 'Replacement', actual_cash: 'Actual cash' };
-const CATEGORY_LABELS: Record<string, string> = {
-  locomotive: 'Locomotives',
-  rolling_stock: 'Rolling stock',
-  structure: 'Structures',
-  track: 'Track',
-  electronics: 'Electronics',
-  accessory: 'Accessories',
-};
+// The words come from core's message file (server.insurance.*, server.condition.*).
+const KINDS = ['replacement', 'actual_cash'] as const;
+const CATS = ['locomotive', 'rolling_stock', 'structure', 'track', 'electronics', 'accessory'] as const;
+export const KIND_LABELS: Record<InsuranceValueKind, string> = messageMap('server.insurance.kind', KINDS);
+const SHORT_KIND: Record<InsuranceValueKind, string> = messageMap('server.insurance.shortKind', KINDS);
+const CATEGORY_LABELS: Record<string, string> = messageMap('server.insurance.categories', CATS);
 /** One item's type, for its row. */
-const CATEGORY_SINGULAR: Record<string, string> = {
-  locomotive: 'Locomotive',
-  rolling_stock: 'Rolling stock',
-  structure: 'Structure',
-  track: 'Track',
-  electronics: 'Electronics',
-  accessory: 'Accessory',
-};
-const SOURCE_LABELS: Record<string, string> = {
-  manual: 'own estimate',
-  msrp: 'MSRP / list price',
-  retailer_price: 'retailer price',
-  sold_listing: 'sold listing',
-  appraisal: 'appraisal',
-};
+const CATEGORY_SINGULAR: Record<string, string> = messageMap('server.insurance.category', CATS);
+const SOURCE_LABELS: Record<string, string> = messageMap('server.insurance.source', [
+  'manual',
+  'msrp',
+  'retailer_price',
+  'sold_listing',
+  'appraisal',
+]);
+
+/** A condition grade in words, in the chosen scale; '' for "not graded". */
+function conditionText(grade: number | null | undefined, scale: ConditionScale): string {
+  const value = conditionPickerValue(grade, scale);
+  return value == null ? '' : messageTextAny(`server.condition.${scale}.${value}`);
+}
 
 export interface ExportContext {
   report: InsuranceReport;
@@ -92,9 +85,14 @@ export const pretty = (minor: number, currency: string) => {
 
 /** How a value was arrived at, in words. */
 export function basisText(v: InsuranceValue | undefined): string {
-  if (!v || v.basis === 'none') return 'no value recorded';
-  if (v.basis === 'cost') return 'purchase cost (no valuation)';
-  return [SOURCE_LABELS[v.source ?? ''] ?? 'valuation', v.asOfOn && `as of ${v.asOfOn}`].filter(Boolean).join(', ');
+  if (!v || v.basis === 'none') return T('server.insurance.basisNone');
+  if (v.basis === 'cost') return T('server.insurance.basisCost');
+  return [
+    SOURCE_LABELS[v.source ?? ''] ?? T('server.insurance.basisValuation'),
+    v.asOfOn && T('server.insurance.asOf', { date: v.asOfOn }),
+  ]
+    .filter(Boolean)
+    .join(', ');
 }
 
 /** Keeps what Helvetica can draw (Windows-1252); a minus sign becomes "-", anything else "?". */
@@ -127,34 +125,38 @@ export function insuranceCsv(ctx: ExportContext): string {
   const { report } = ctx;
   const header = [
     '#',
-    'Description',
-    'Type',
-    'Status',
-    'Manufacturer',
-    'Catalog number',
-    'Scale',
-    'Road name',
-    'Road number',
-    'Serial number',
-    'Condition',
-    'Location',
-    'Acquired',
-    `Cost (${report.currency})`,
-    ...report.kinds.flatMap((k) => [`${KIND_LABELS[k]}`, `${SHORT_KIND[k]} currency`, `${SHORT_KIND[k]} basis`]),
-    'Photos',
+    T('server.insurance.col.description'),
+    T('server.insurance.col.type'),
+    T('server.insurance.col.status'),
+    T('server.insurance.col.manufacturer'),
+    T('server.insurance.col.catalogNumber'),
+    T('server.insurance.col.scale'),
+    T('server.insurance.col.roadName'),
+    T('server.insurance.col.roadNumber'),
+    T('server.insurance.col.serialNumber'),
+    T('server.insurance.col.condition'),
+    T('server.insurance.col.location'),
+    T('server.insurance.col.acquired'),
+    T('server.insurance.col.cost', { currency: report.currency }),
+    ...report.kinds.flatMap((k) => [
+      KIND_LABELS[k],
+      T('server.insurance.col.currency', { kind: SHORT_KIND[k] }),
+      T('server.insurance.col.basis', { kind: SHORT_KIND[k] }),
+    ]),
+    T('server.insurance.col.photos'),
   ];
   const rows = report.rows.map((r) => [
     r.number,
     r.description,
     CATEGORY_SINGULAR[r.category] ?? r.category,
-    r.status === 'preordered' ? 'Preordered (not yet delivered)' : 'Owned',
+    r.status === 'preordered' ? T('server.insurance.preordered') : T('server.insurance.owned'),
     r.manufacturer,
     r.catalogNumber,
     r.scale,
     r.road,
     r.roadNumber,
     r.serialNumber,
-    conditionLabel(r.conditionGrade, ctx.conditionScale),
+    conditionText(r.conditionGrade, ctx.conditionScale) || null,
     r.location,
     r.acquiredOn,
     r.costMinor === null ? null : plain(r.costMinor, report.currency),
@@ -186,7 +188,10 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
     layout: 'landscape',
     margins: { top: 40, bottom: 40, left: 36, right: 36 },
     bufferPages: true,
-    info: { Title: `${cleanText(report.collectionName)} - insurance inventory`, Creator: 'RailTally' },
+    info: {
+      Title: cleanText(T('server.insurance.pdfTitle', { collection: report.collectionName })),
+      Creator: 'RailTally',
+    },
   });
   const chunks: Buffer[] = [];
   doc.on('data', (c: Buffer) => chunks.push(c));
@@ -198,21 +203,31 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
   const money = (minor: number | null | undefined) => (minor == null ? '-' : pretty(minor, report.currency));
 
   // Summary page.
-  doc.font('Helvetica-Bold').fontSize(20).text('Insurance inventory', left, 48);
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(20)
+    .text(cleanText(T('server.insurance.heading')), left, 48);
   doc.moveDown(0.3).font('Helvetica').fontSize(12).fillColor('#333');
   doc.text(cleanText(report.collectionName));
-  if (ctx.ownerName) doc.text(`Prepared for ${cleanText(ctx.ownerName)}`);
-  doc.text(`Date: ${date}`);
+  if (ctx.ownerName) doc.text(cleanText(T('server.insurance.preparedFor', { name: ctx.ownerName })));
+  doc.text(cleanText(T('server.insurance.date', { date })));
   doc.text(
-    `Includes: ${report.filters.includePreordered ? 'owned and preordered items' : 'owned items'}${
-      report.filters.category ? `, ${CATEGORY_LABELS[report.filters.category]} only` : ''
-    }${report.filters.locationId ? ', one location' : ''}. ${report.totals.items} items.`,
+    cleanText(
+      T('server.insurance.includes', {
+        what: T(report.filters.includePreordered ? 'server.insurance.includesBoth' : 'server.insurance.includesOwned'),
+        only: report.filters.category
+          ? T('server.insurance.onlyCategory', { category: CATEGORY_LABELS[report.filters.category] })
+          : '',
+        where: report.filters.locationId ? T('server.insurance.oneLocation') : '',
+        count: report.totals.items,
+      }),
+    ),
   );
   doc.moveDown(1).fillColor('#000');
 
   const sumCols = [
-    { label: 'Category', w: 220 },
-    { label: 'Items', w: 70 },
+    { label: T('server.insurance.col.category'), w: 220 },
+    { label: T('server.insurance.col.items'), w: 70 },
     ...report.kinds.map((k) => ({ label: KIND_LABELS[k], w: 170 })),
   ];
   const sumRow = (cells: string[], bold = false) => {
@@ -227,7 +242,7 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
     doc.y = y + 18;
   };
   sumRow(
-    sumCols.map((c) => c.label),
+    sumCols.map((c) => cleanText(c.label)),
     true,
   );
   doc
@@ -238,13 +253,17 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
   for (const [cat, t] of Object.entries(report.byCategory)) {
     if (!t) continue;
     sumRow([
-      CATEGORY_LABELS[cat] ?? cat,
+      cleanText(CATEGORY_LABELS[cat] ?? cat),
       String(t.items),
       ...report.kinds.map((k) => money(t.byKind[k]?.totalMinor ?? 0)),
     ]);
   }
   sumRow(
-    ['Total', String(report.totals.items), ...report.kinds.map((k) => money(report.totals.byKind[k]?.totalMinor ?? 0))],
+    [
+      cleanText(T('server.insurance.total')),
+      String(report.totals.items),
+      ...report.kinds.map((k) => money(report.totals.byKind[k]?.totalMinor ?? 0)),
+    ],
     true,
   );
 
@@ -253,33 +272,33 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
     const t = report.totals.byKind[k];
     if (!t) continue;
     doc.text(
-      `${KIND_LABELS[k]}: ${t.valued} from a recorded valuation, ${t.atCost} at purchase cost (no valuation yet)${
-        t.none ? `, ${t.none} with no value recorded (not in the total)` : ''
-      }.`,
+      cleanText(
+        T(t.none ? 'server.insurance.basisSummaryNone' : 'server.insurance.basisSummary', {
+          kind: KIND_LABELS[k],
+          valued: t.valued,
+          atCost: t.atCost,
+          none: t.none,
+        }),
+      ),
       left,
       doc.y,
       { width },
     );
   }
   doc.moveDown(0.5);
-  doc.text(
-    'Replacement value is what it would cost to buy the same item again today. Actual cash value is replacement value less wear. Photos and receipts are in the accompanying ZIP: folder names start with the item number shown here.',
-    left,
-    doc.y,
-    { width },
-  );
+  doc.text(cleanText(T('server.insurance.explainer')), left, doc.y, { width });
   doc.fillColor('#000');
 
   // Item table.
   const valueCols = report.kinds.map((k) => ({ key: k, label: SHORT_KIND[k], w: 96 }));
   const cols = [
     { label: '#', w: 28 },
-    { label: 'Photo', w: 74 },
-    { label: 'Item', w: 0 },
-    { label: 'Road / number', w: 120 },
-    { label: 'Serial', w: 70 },
-    { label: 'Condition', w: 70 },
-    ...valueCols.map((v) => ({ label: v.label, w: v.w })),
+    { label: T('server.insurance.col.photo'), w: 74 },
+    { label: T('server.insurance.col.item'), w: 0 },
+    { label: T('server.insurance.col.roadAndNumber'), w: 120 },
+    { label: T('server.insurance.col.serial'), w: 70 },
+    { label: T('server.insurance.col.condition'), w: 70 },
+    ...valueCols.map((v) => ({ label: v.label, w: v.w, right: true })),
   ];
   const fixed = cols.reduce((a, c) => a + c.w, 0);
   (cols[2] as { w: number }).w = width - fixed;
@@ -289,9 +308,9 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
     const y = doc.page.margins.top;
     doc.font('Helvetica-Bold').fontSize(9);
     for (const c of cols) {
-      doc.text(c.label, x + 3, y, {
+      doc.text(cleanText(c.label), x + 3, y, {
         width: c.w - 6,
-        align: c.label === 'Replacement' || c.label === 'Actual cash' ? 'right' : 'left',
+        align: 'right' in c ? 'right' : 'left',
       });
       x += c.w;
     }
@@ -320,7 +339,13 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
       .font('Helvetica-Bold')
       .fontSize(11)
       .text(
-        `${CATEGORY_LABELS[category] ?? category}${continued ? ' (continued)' : t ? ` - ${t.items} item${t.items === 1 ? '' : 's'}` : ''}`,
+        cleanText(
+          continued
+            ? T('server.insurance.continued', { category: CATEGORY_LABELS[category] ?? category })
+            : t
+              ? T('server.insurance.sectionCount', { category: CATEGORY_LABELS[category] ?? category, count: t.items })
+              : (CATEGORY_LABELS[category] ?? category),
+        ),
         left + 6,
         y + 4,
         { width: width - 12, lineBreak: false },
@@ -335,10 +360,15 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
     doc
       .font('Helvetica-Bold')
       .fontSize(9)
-      .text(`${CATEGORY_LABELS[category] ?? category} subtotal`, left + 3, y + 3, {
-        width: valuesX - left - 6,
-        align: 'right',
-      });
+      .text(
+        cleanText(T('server.insurance.subtotal', { category: CATEGORY_LABELS[category] ?? category })),
+        left + 3,
+        y + 3,
+        {
+          width: valuesX - left - 6,
+          align: 'right',
+        },
+      );
     valueCols.forEach((vc, i) => {
       const w = vc.w;
       const x = valuesX + valueCols.slice(0, i).reduce((a, c) => a + c.w, 0);
@@ -395,8 +425,8 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
       [CATEGORY_SINGULAR[r.category], r.manufacturer, r.catalogNumber && `#${r.catalogNumber}`, r.scale]
         .filter(Boolean)
         .join(' · '),
-      r.location && `Location: ${r.location}`,
-      r.status === 'preordered' ? 'Preordered (not yet delivered)' : null,
+      r.location && T('server.insurance.rowLocation', { location: r.location }),
+      r.status === 'preordered' ? T('server.insurance.preordered') : null,
     ]
       .filter(Boolean)
       .join('\n');
@@ -419,7 +449,7 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
     x += widths[3] as number;
     cell(cleanText(r.serialNumber), widths[4] as number);
     x += widths[4] as number;
-    cell(cleanText(conditionLabel(r.conditionGrade, ctx.conditionScale)), widths[5] as number);
+    cell(cleanText(conditionText(r.conditionGrade, ctx.conditionScale)), widths[5] as number);
     x += widths[5] as number;
     valueCols.forEach((vc, i) => {
       const w = widths[6 + i] as number;
@@ -471,11 +501,11 @@ export async function insurancePdf(ctx: ExportContext): Promise<Buffer> {
       .font('Helvetica')
       .fontSize(8)
       .fillColor('#777')
-      .text(`${cleanText(report.collectionName)} · insurance inventory · ${date}`.replaceAll(' · ', ' - '), left, y, {
+      .text(cleanText(T('server.insurance.footer', { collection: report.collectionName, date })), left, y, {
         width: width / 2,
         lineBreak: false,
       })
-      .text(`Page ${i + 1} of ${range.count}`, left + width / 2, y, {
+      .text(cleanText(T('server.insurance.page', { page: i + 1, pages: range.count })), left + width / 2, y, {
         width: width / 2,
         align: 'right',
         lineBreak: false,
