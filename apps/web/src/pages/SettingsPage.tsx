@@ -41,6 +41,7 @@ import { People } from '../components/People.tsx';
 import { labelMap } from '../i18n/index.ts';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { useAuthStatus, useCollections } from '../lib/auth.ts';
+import { browserDateExample } from '../lib/dates.ts';
 import { CATEGORY_PLURALS, REGION_LABELS } from '../lib/labels.ts';
 import { type Category, type CollectionSettings, useReferenceList, useSettings } from '../lib/queries.ts';
 
@@ -400,6 +401,19 @@ function SettingsForm({
             ]}
             value={p['insurance.default_value_kind']}
             onChange={(v) => v && setPref('insurance.default_value_kind', v as Prefs['insurance.default_value_kind'])}
+            allowDeselect={false}
+            disabled={!canEdit}
+          />
+          <Select
+            label={t('display.dateOrder')}
+            description={t('display.dateOrderHint')}
+            data={[
+              { value: 'auto', label: t('display.dateOrderAuto', { example: browserDateExample() }) },
+              { value: 'mdy', label: t('display.dateOrderMdy') },
+              { value: 'dmy', label: t('display.dateOrderDmy') },
+            ]}
+            value={p['import.date_order']}
+            onChange={(v) => v && setPref('import.date_order', v as Prefs['import.date_order'])}
             allowDeselect={false}
             disabled={!canEdit}
           />

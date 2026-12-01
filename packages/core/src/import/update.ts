@@ -46,9 +46,10 @@ import {
   colLetters,
   excelDate,
   guessDcc,
+  importDateOrder,
   metresToFeet,
   ouncesToGrams,
-  usDate,
+  textDate,
 } from './plan.ts';
 
 /** Fields an update may write, and where each one lives on the item. */
@@ -133,6 +134,7 @@ function planRows(
   sheet: { name: string; rows: CellValue[][] },
   mapping: ImportMappingConfig,
 ) {
+  const dateOrder = importDateOrder(db, collectionId, mapping);
   const currency =
     db.select({ c: collections.baseCurrency }).from(collections).where(eq(collections.id, collectionId)).get()?.c ??
     'USD';
@@ -346,7 +348,7 @@ function planRows(
           ? excelDate(bought)
           : /^\d{4}-\d{2}-\d{2}/.test(String(bought))
             ? String(bought).slice(0, 10)
-            : usDate(String(bought));
+            : textDate(String(bought), dateOrder);
       if (!iso) out.warnings.push(T('import.update.dateNotUnderstood', { text: String(bought) }));
       else if (iso !== item.acquiredOn) {
         out.patch.item.acquired = { on: iso, precision: 'day' };

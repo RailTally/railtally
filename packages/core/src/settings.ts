@@ -32,6 +32,12 @@ export const SETTING_DEFS = {
   },
   /** Categories left out of the sidebar (their items still exist and show under All items). */
   'display.hidden_categories': { schema: z.array(z.enum(CATEGORIES)).max(CATEGORIES.length), default: [] as string[] },
+  /**
+   * How dates typed as text in a spreadsheet are read (L2 review C3; maintainer, 2026-11-30):
+   * month/day/year (US), day/month/year (UK and most of the world), or auto: the web app
+   * follows the browser's language and region. Excel's own date cells are never affected.
+   */
+  'import.date_order': { schema: z.enum(['auto', 'mdy', 'dmy']), default: 'auto' },
   /** Which value an insurance export reports by default. */
   'insurance.default_value_kind': { schema: z.enum(['replacement', 'actual_cash', 'both']), default: 'replacement' },
 } as const;

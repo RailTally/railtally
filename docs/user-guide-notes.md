@@ -450,6 +450,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   "24,99" and "1.234,56" (decimal comma), "1'234.50", and a currency sign or code ("€49.95",
   "12.50 USD") all work. One comma followed by exactly three digits ("1,200") is read as a
   thousands separator.
+  Dates typed as text ("03/04/2024", "14.03.2024", "2024/03/14") follow **Settings → General →
+  Dates in spreadsheets** (since 0.5.1): Automatic (the browser's language and region: en-GB
+  reads day first, en-US month first), Month first, or Day first. Dates Excel stores as dates
+  are always right. Without a browser (API, Claude) Automatic means month first.
 - **Since:** 0.2.1
 
 ### Update existing items by RailTally ID

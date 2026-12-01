@@ -37,6 +37,12 @@ export const ImportMapping = z.strictObject({
       values: z.record(z.string().max(200), z.string().max(100).nullable()).optional(),
     }),
   ),
+  /**
+   * How text dates are read: month/day/year or day/month/year. The web app sends what the
+   * collection setting (or, for "auto", the browser) says; without it the collection setting
+   * decides, and month/day/year when that is "auto" (API and MCP callers).
+   */
+  dateOrder: z.enum(['mdy', 'dmy']).optional(),
   /** "Master 40004747" → product line "Master", catalog number "40004747". Default on. */
   splitProductLine: z.boolean().default(true),
   /** Name a mapping to reuse it for the same layout next time. */

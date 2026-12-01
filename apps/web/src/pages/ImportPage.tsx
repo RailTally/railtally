@@ -38,6 +38,7 @@ import { JmriRosterImport } from '../components/JmriRosterImport.tsx';
 import { RefEntryModal } from '../components/RefEntryModal.tsx';
 import i18n, { labelMap, tKey } from '../i18n/index.ts';
 import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
+import { browserDateOrder } from '../lib/dates.ts';
 import { categoryOptions, STATUS_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
 import { type Category, useReferenceList, useSettings } from '../lib/queries.ts';
@@ -168,6 +169,9 @@ export function ImportPage() {
   const [done, setDone] = useState<Batch | null>(null);
   const [created, setCreated] = useState<CreatedRef[]>([]);
   const settings = useSettings(collectionId);
+  // How text dates in the sheet are read: the collection setting, or the browser's way for "auto".
+  const dateOrderSetting = settings.data?.settings['import.date_order'] ?? 'auto';
+  const dateOrder = dateOrderSetting === 'auto' ? browserDateOrder() : dateOrderSetting;
   const scales = useReferenceList(collectionId, 'scale');
   const makers = useReferenceList(collectionId, 'manufacturer');
   const roads = useReferenceList(collectionId, 'road_name');
@@ -277,7 +281,7 @@ export function ImportPage() {
     try {
       const result = await api<Plan | UpdatePlan>(inCollection(collectionId, '/imports/plan'), {
         method: 'POST',
-        body: { fileId: file?.fileId, sheet: sheetIndex, mapping: m },
+        body: { fileId: file?.fileId, sheet: sheetIndex, mapping: { ...m, dateOrder } },
       });
       if ('mode' in result && result.mode === 'update') {
         setUpdatePlan(result);
@@ -317,7 +321,7 @@ export function ImportPage() {
         inCollection(collectionId, '/imports'),
         {
           method: 'POST',
-          body: { fileId: file?.fileId, sheet: sheetIndex, mapping },
+          body: { fileId: file?.fileId, sheet: sheetIndex, mapping: { ...mapping, dateOrder } },
         },
       );
       setDone(res.batch);

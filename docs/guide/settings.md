@@ -6,16 +6,17 @@
 
 Only the collection's owner can change these.
 
-| Setting                                 | Does                                                                                             |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| **Name**                                | The collection's name                                                                            |
-| **Base currency**                       | Costs and totals are shown in it. Locked once you have orders                                    |
-| **Timezone**                            | The collection's local time zone                                                                 |
-| **Units**                               | [Imperial or metric](./lists/units)                                                              |
-| **Condition scale**                     | Plain words (Excellent, Good…) or collector grades (C1–C10). Only changes how condition is shown |
-| **Insurance export value**              | Replacement, actual cash or both, by default                                                     |
-| **Track spending that isn't for items** | Adds expense lines (paint, tools, club dues) to orders                                           |
-| **Categories**                          | Unticked categories leave the sidebar; their items stay under All items                          |
+| Setting                                 | Does                                                                                               |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| **Name**                                | The collection's name                                                                              |
+| **Base currency**                       | Costs and totals are shown in it. Locked once you have orders                                      |
+| **Timezone**                            | The collection's local time zone                                                                   |
+| **Units**                               | [Imperial or metric](./lists/units)                                                                |
+| **Condition scale**                     | Plain words (Excellent, Good…) or collector grades (C1–C10). Only changes how condition is shown   |
+| **Insurance export value**              | Replacement, actual cash or both, by default                                                       |
+| **Dates in spreadsheets**               | Whether a text date like 03/04/2024 is day or month first on import. Automatic follows the browser |
+| **Track spending that isn't for items** | Adds expense lines (paint, tools, club dues) to orders                                             |
+| **Categories**                          | Unticked categories leave the sidebar; their items stay under All items                            |
 
 ## Lists & scales
 

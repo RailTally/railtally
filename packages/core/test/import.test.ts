@@ -21,7 +21,9 @@ import {
   splitProductLine,
   splitReportingMark,
   suggestField,
+  textDate,
   undoImport,
+  updateSettings,
   usDate,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
@@ -431,5 +433,40 @@ describe('usDate', () => {
     expect(usDate('6/1/97', now)).toBe('1997-06-01');
     expect(usDate('1/2/26', now)).toBe('2026-01-02');
     expect(usDate('2/30/24', now)).toBeNull();
+  });
+});
+
+describe('dates typed as text, day or month first (L2 review C3)', () => {
+  it('reads day/month/year with slashes, dots or dashes, and year-first either way', () => {
+    const now = new Date(2026, 10, 27);
+    expect(textDate('03/04/2024', 'dmy', now)).toBe('2024-04-03');
+    expect(textDate('03/04/2024', 'mdy', now)).toBe('2024-03-04');
+    expect(textDate('14.03.2024', 'dmy', now)).toBe('2024-03-14');
+    expect(textDate('14-03-24', 'dmy', now)).toBe('2024-03-14');
+    expect(textDate('14/03/2024', 'mdy', now)).toBeNull(); // no 14th month
+    expect(textDate('2024/03/14', 'dmy', now)).toBe('2024-03-14');
+    expect(textDate('2024.3.14', 'mdy', now)).toBe('2024-03-14');
+    expect(textDate('14/03.2024', 'dmy', now)).toBeNull(); // mixed separators
+  });
+
+  it('uses the collection setting, and the mapping when it says', () => {
+    const { db, ctx, collectionId } = setup();
+    const rows = [
+      ['Manufacturer', 'Model', 'Bought'],
+      ['Atlas', 'GP38-2', '03/04/2024'],
+    ];
+    const mapping = {
+      headerRow: 1,
+      firstColumn: 'A',
+      lastColumn: 'C',
+      defaults: { category: 'locomotive', status: 'owned' },
+      columns: { A: { field: 'manufacturer' }, B: { field: 'productName' }, C: { field: 'acquiredOn' } },
+    };
+    const read = (m: object) => planImport(db, collectionId, { name: 'S', rows }, m).rows[0]?.acquiredOn;
+    // "auto" without a browser to ask (API, MCP): month first, as before.
+    expect(read(mapping)).toBe('2024-03-04');
+    updateSettings(db, ctx, { 'import.date_order': 'dmy' });
+    expect(read(mapping)).toBe('2024-04-03');
+    expect(read({ ...mapping, dateOrder: 'mdy' })).toBe('2024-03-04');
   });
 });

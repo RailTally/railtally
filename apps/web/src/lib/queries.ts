@@ -140,6 +140,7 @@ export interface CollectionSettings {
     'regions.mine': string[];
     'display.hidden_categories': Category[];
     'insurance.default_value_kind': 'replacement' | 'actual_cash' | 'both';
+    'import.date_order': 'auto' | 'mdy' | 'dmy';
   };
   /** Install-wide switches (only administrators change them). */
   install: { onlineLookup: boolean; catalogLookup: boolean };

@@ -13,6 +13,7 @@ import { minorDigits, roundHalfEven } from '../orders/cost.ts';
 import { findPossibleDuplicates } from '../products/service.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
 import { guessReference, resolveReference } from '../reference/service.ts';
+import { getSettings } from '../settings.ts';
 import { GRAMS_PER_OZ, M_PER_FT } from '../units.ts';
 import { parseInput } from '../validation.ts';
 import {
@@ -162,21 +163,45 @@ function guessEnum(field: 'category' | 'status' | 'dccStatus', raw: string): str
   return null;
 }
 
+export type DateOrder = 'mdy' | 'dmy';
+
 /**
- * "3/14/2024" or "3/14/24" (US month/day/year, as Excel shows dates) → 2024-03-14. A two-digit
- * year after this year's is last century ("6/1/97" → 1997), like Excel's own rule of thumb.
+ * A date typed as text → YYYY-MM-DD, or null. "3/14/2024" or "3/14/24" with month/day/year
+ * (US, as Excel shows dates there); "14/03/2024", "14.03.2024" or "14-03-24" with
+ * day/month/year (L2 review C3). Year-first "2024/03/14" works either way. A two-digit year
+ * after this year's is last century ("6/1/97" → 1997), like Excel's own rule of thumb.
  */
-export function usDate(value: string, now = new Date()): string | null {
-  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec(value.trim());
-  if (!m) return null;
-  const [, mm, dd, yy = ''] = m;
-  const thisYear = now.getFullYear() % 100;
-  const year = yy.length === 2 ? (Number(yy) > thisYear ? 1900 : 2000) + Number(yy) : Number(yy);
-  const month = Number(mm);
-  const day = Number(dd);
+export function textDate(value: string, order: DateOrder = 'mdy', now = new Date()): string | null {
+  const v = value.trim();
+  const ymd = /^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})$/.exec(v);
+  let year: number;
+  let month: number;
+  let day: number;
+  if (ymd) {
+    [year, month, day] = [Number(ymd[1]), Number(ymd[2]), Number(ymd[3])];
+  } else {
+    const m = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{2}|\d{4})$/.exec(v);
+    if (!m) return null;
+    const [, a = '', , b = '', yy = ''] = m;
+    const thisYear = now.getFullYear() % 100;
+    year = yy.length === 2 ? (Number(yy) > thisYear ? 1900 : 2000) + Number(yy) : Number(yy);
+    [month, day] = order === 'dmy' ? [Number(b), Number(a)] : [Number(a), Number(b)];
+  }
   const d = new Date(Date.UTC(year, month - 1, day));
-  if (d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
   return d.toISOString().slice(0, 10);
+}
+
+/** Month/day/year only (kept for callers that mean the US way). */
+export function usDate(value: string, now = new Date()): string | null {
+  return textDate(value, 'mdy', now);
+}
+
+/** The date order an import uses: the mapping's, else the collection setting's, else month/day/year. */
+export function importDateOrder(db: Db, collectionId: string, mapping: { dateOrder?: DateOrder }): DateOrder {
+  if (mapping.dateOrder) return mapping.dateOrder;
+  const setting = getSettings(db, collectionId)['import.date_order'];
+  return setting === 'auto' ? 'mdy' : setting;
 }
 
 /** Name candidates for an axle length cell like 0.553 (seed names look like "0.553 in"). */
@@ -209,6 +234,7 @@ export function planImport(
     db.select({ c: collections.baseCurrency }).from(collections).where(eq(collections.id, collectionId)).get()?.c ??
     'USD';
   const digits = minorDigits(currency);
+  const dateOrder = importDateOrder(db, collectionId, mapping);
   const first = colIndex(mapping.firstColumn);
   const last = Math.max(first, colIndex(mapping.lastColumn));
   const headerCells = sheet.rows[mapping.headerRow - 1] ?? [];
@@ -407,7 +433,7 @@ export function planImport(
           ? excelDate(raw)
           : /^\d{4}-\d{2}-\d{2}/.test(String(raw))
             ? String(raw).slice(0, 10)
-            : usDate(String(raw));
+            : textDate(String(raw), dateOrder);
       if (!iso) warnings.push(T('import.dateNotUnderstood', { field: IMPORT_FIELDS[f].label, text: String(raw) }));
       return iso;
     };
