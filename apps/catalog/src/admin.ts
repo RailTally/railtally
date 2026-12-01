@@ -290,8 +290,9 @@ export function adminRoutes(opts: AdminOptions) {
       rmSync(binPath, { force: true });
       return c.html(page('Upload', staff, '<p class="bad">That upload expired. Upload the file again.</p>'), 410);
     }
-    const plan = planUpload(db(), opts.refs, new Uint8Array(readFileSync(binPath)), meta.options);
     try {
+      // The re-check too: a failure is shown like any other, and the pending files go (L2 review F2).
+      const plan = planUpload(db(), opts.refs, new Uint8Array(readFileSync(binPath)), meta.options);
       applyUpload(db(), opts.refs, plan);
     } catch (err) {
       return c.html(

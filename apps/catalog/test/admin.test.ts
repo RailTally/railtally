@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -116,6 +116,26 @@ describe('catalog admin interface', () => {
     expect((await post(app, cookie, action, { csrf })).status).toBe(410);
     const history = await (await app.request('/admin/uploads', { headers: { cookie } })).text();
     expect(history).toContain('Test: emailed permission');
+  });
+
+  it('a file that fails the re-check on Publish says why, and is cleared (L2 review F2)', async () => {
+    const { app, password, dataDir } = await setup();
+    const { cookie } = await signIn(app, password);
+    const { csrf } = await pageWithCsrf(app, cookie, '/admin/upload');
+    const form = new FormData();
+    form.set('csrf', csrf);
+    form.set('file', new File([CSV], 'atlas.csv', { type: 'text/csv' }));
+    form.set('maker', 'mfr:atlas');
+    form.set('licence', 'CC0-1.0');
+    form.set('credit', '');
+    form.set('permission', 'Test');
+    const html = await (await app.request('/admin/upload', { method: 'POST', headers: { cookie }, body: form })).text();
+    const action = /action="(\/admin\/upload\/([^"]+)\/publish)"/.exec(html);
+    // The pending file is damaged before Publish.
+    writeFileSync(join(dataDir, 'pending', `${action?.[2]}.bin`), new Uint8Array([0x50, 0x4b, 0, 0]));
+    const published = await post(app, cookie, action?.[1] ?? '', { csrf });
+    expect(published.status).toBe(400);
+    expect(readdirSync(join(dataDir, 'pending'))).toEqual([]);
   });
 
   it('refuses an upload without a manufacturer, licence or permission', async () => {
