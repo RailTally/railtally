@@ -470,7 +470,9 @@ export function createAuth(deps: AuthDeps) {
     if (!parsed.success) return c.json({ error: 'invalid_credentials' }, 401);
 
     const username = normalizeUsername(parsed.data.username) ?? parsed.data.username.toLowerCase();
-    const keys = [`login-ip:${clientIp(c)}`, `login-user:${username}`];
+    // Counted per address only (L1 design; Ben, 2026-11-30, L2 review A8). A per-username count
+    // would let a bot guessing "admin" from anywhere keep the real administrator locked out.
+    const keys = [`login-ip:${clientIp(c)}`];
     if (limiter.isBlocked(...keys)) {
       c.header('Retry-After', '900');
       return c.json({ error: 'too_many_attempts' }, 429);

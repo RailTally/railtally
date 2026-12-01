@@ -174,6 +174,16 @@ describe('local login', () => {
     expect(res.headers.get('retry-after')).toBe('900');
   });
 
+  it("counts failures per address only: guessing elsewhere doesn't lock the account (L2 review A8)", async () => {
+    const { app } = await appWithAdmin(new FailureLimiter(3));
+    const from = (peer: string, password: string) =>
+      app.request('/api/auth/login', json({ username: 'ada', password }, { 'x-test-peer': peer }));
+    for (let i = 0; i < 5; i++) await from('203.0.113.9', `bot guess ${i}`);
+    expect((await from('203.0.113.9', 'a long enough password')).status).toBe(429);
+    // The real person, somewhere else, still gets in.
+    expect((await from('198.51.100.20', 'a long enough password')).status).toBe(200);
+  });
+
   it('rejects expired sessions and disabled users', async () => {
     const { app, db } = await appWithAdmin();
     const login = await app.request('/api/auth/login', json({ username: 'ada', password: 'a long enough password' }));

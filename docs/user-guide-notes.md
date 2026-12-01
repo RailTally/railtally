@@ -50,7 +50,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   afterwards a token printed in the server log is needed (restarting reopens the window).
   Identities without an account get "not invited"; accounts are never matched by email.
   Failed local logins are rate limited (10 per 15 minutes per visitor; behind a reverse proxy
-  set `RAILTALLY_TRUSTED_PROXIES` so each visitor is counted separately).
+  set `RAILTALLY_TRUSTED_PROXIES` so each visitor is counted separately). Only the visitor's
+  address is counted, never the username (since 0.5.1), so someone guessing passwords for your
+  username elsewhere can't lock you out.
 - **Settings:** see `apps/server/README.md` (Login, First-run setup). OIDC works with a client
   secret or as a public client without one (PKCE only, e.g. Pocket ID).
 - **Since:** 0.1.0 (setup window 0.1.1; public OIDC clients and per-visitor limits 0.4.2;
