@@ -165,6 +165,29 @@ describe('dashboard', () => {
     expect(d.activity[0]).toMatchObject({ itemId: owned.id, fromStatus: 'owned', toStatus: 'sold' });
     expect(d.activity.length).toBeGreaterThanOrEqual(4);
   });
+
+  it('converts what is owed on foreign preorders, never adding yen to dollars (L2 review B2)', () => {
+    const { db, ctx, collectionId } = world();
+    const preorder = (name: string, currency: string, totalMinor: number, fxRateToBase?: number) => {
+      const it = createItem(db, ctx, { category: 'locomotive', name, status: 'preordered' });
+      createOrder(db, ctx, {
+        orderedOn: '2026-10-01',
+        currency,
+        status: 'open',
+        totalMinor,
+        ...(fxRateToBase ? { fxRateToBase } : {}),
+        lines: [{ kind: 'item', itemId: it.id, unitPriceMinor: totalMinor }],
+      });
+      return it;
+    };
+    preorder('Dollar loco', 'USD', 5000);
+    preorder('Yen loco', 'JPY', 15000, 0.0067); // ¥15,000 at 0.0067 USD per yen = $100.50
+    preorder('Pound loco', 'GBP', 2000); // no rate anywhere
+    const d = dashboard(db, collectionId);
+    expect(d.preorders).toMatchObject({ count: 3, owedMinor: 5000 + 10050, owedUnconverted: 1 });
+    const yen = d.preorders.next.find((p) => p.name === 'Yen loco');
+    expect(yen).toMatchObject({ orderBalanceDueMinor: 15000, orderCurrency: 'JPY' });
+  });
 });
 
 describe('itemCounts', () => {

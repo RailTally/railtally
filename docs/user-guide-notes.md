@@ -527,6 +527,10 @@ so it describes the app as it ships. Screenshots are taken then too.
 
 - **What:** Collection value, what you paid, still owed on preorders, value by category,
   Coming up (preorders, late and due), Drafts to review, recent activity, Ready for a show.
+- **Rules and limits:** Still owed on preorders is in the collection's currency (since 0.5.1):
+  foreign orders are converted at the order's exchange rate, else the latest rate RailTally
+  knows. An order with no rate at all isn't added in; the card says "Plus 1 order with no
+  exchange rate" instead.
 - **Since:** 0.3.3
 
 ### JMRI DecoderPro roster import

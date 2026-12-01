@@ -21,6 +21,8 @@
   "paid": "What you paid",
   "paidHint": "Owned items",
   "owed": "Still owed on preorders",
+  "owedUnconverted_one": "Plus {{count}} order with no exchange rate",
+  "owedUnconverted_other": "Plus {{count}} orders with no exchange rate",
   "preorders_one": "{{count}} preorder",
   "preorders_other": "{{count}} preorders",
   "draftsTitle": "Drafts to review",

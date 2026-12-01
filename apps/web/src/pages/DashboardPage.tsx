@@ -44,6 +44,7 @@ interface Dashboard {
     due: number;
     count: number;
     owedMinor: number;
+    owedUnconverted: number;
     next: {
       itemId: string;
       name: string;
@@ -55,6 +56,7 @@ interface Dashboard {
       orderId: string | null;
       retailerName: string | null;
       orderBalanceDueMinor: number;
+      orderCurrency: string | null;
       timing: 'upcoming' | 'due' | 'late' | null;
       suggestion: { label: string; sourceUrl: string | null } | null;
     }[];
@@ -120,7 +122,15 @@ export function DashboardPage() {
           hint={t('valueHint', { items: value.total.items, valued: value.total.valued, atCost: value.total.atCost })}
         />
         <Stat label={t('paid')} value={m(value.total.costMinor)} hint={t('paidHint')} />
-        <Stat label={t('owed')} value={m(preorders.owedMinor)} hint={t('preorders', { count: preorders.count })} />
+        <Stat
+          label={t('owed')}
+          value={m(preorders.owedMinor)}
+          hint={
+            preorders.owedUnconverted
+              ? t('owedUnconverted', { count: preorders.owedUnconverted })
+              : t('preorders', { count: preorders.count })
+          }
+        />
       </SimpleGrid>
 
       {(drafts.items > 0 || drafts.orders > 0) && (

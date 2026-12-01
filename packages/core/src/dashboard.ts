@@ -14,7 +14,8 @@ import type { Category, ItemStatus } from '@railtally/shared';
 import { and, count, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { insuranceReport } from './insurance.ts';
 import { listItemSummaries } from './items/summaries.ts';
-import { listOrderSummaries } from './orders/service.ts';
+import { convertMinor, findRate } from './orders/cost.ts';
+import { getOrder } from './orders/service.ts';
 
 export interface DashboardValueRow {
   category: Category;
@@ -37,7 +38,9 @@ export interface DashboardPreorder {
   slipCount: number;
   orderId: string | null;
   retailerName: string | null;
+  /** In the order's currency (orderCurrency). */
   orderBalanceDueMinor: number;
+  orderCurrency: string | null;
   timing: 'upcoming' | 'due' | 'late' | null;
   suggestion: { label: string; sourceUrl: string | null } | null;
 }
@@ -53,7 +56,16 @@ export interface DashboardActivity {
 export interface Dashboard {
   currency: string;
   value: { rows: DashboardValueRow[]; total: Omit<DashboardValueRow, 'category'> };
-  preorders: { count: number; owedMinor: number; late: number; due: number; next: DashboardPreorder[] };
+  preorders: {
+    count: number;
+    /** In the collection's base currency. */
+    owedMinor: number;
+    /** Orders with money owed that couldn't be converted (no exchange rate): not in owedMinor. */
+    owedUnconverted: number;
+    late: number;
+    due: number;
+    next: DashboardPreorder[];
+  };
   activity: DashboardActivity[];
   /** Waiting for approval: draft items (shows, Claude, imports) and draft orders (Claude). */
   drafts: { items: number; fromClaude: number; orders: number };
@@ -103,16 +115,36 @@ export function dashboard(
 
   // Preorders: soonest first, undated last.
   // A set counts once (the set itself, not also each item in it).
-  const pre = listItemSummaries(db, collectionId, { status: ['preordered'], limit: 1000 }).filter(
-    (p) => !p.partOfItemId,
-  );
+  // Every preorder, page by page (no silent cap; L2 review B2).
+  const pre: ReturnType<typeof listItemSummaries> = [];
+  for (let offset = 0; ; offset += 1000) {
+    const page = listItemSummaries(db, collectionId, { status: ['preordered'], limit: 1000, offset });
+    pre.push(...page.filter((p) => !p.partOfItemId));
+    if (page.length < 1000) break;
+  }
   pre.sort((a, b) => (a.etaOn ?? '9999').localeCompare(b.etaOn ?? '9999'));
+  // What's still owed, in the base currency: each order's balance converted at the order's
+  // own rate, else the latest known rate. Orders with no rate at all are counted separately,
+  // never added in their own currency.
   const orderIds = [...new Set(pre.map((p) => p.purchase?.orderId).filter((x): x is string => !!x))];
-  const owedMinor = orderIds.length
-    ? listOrderSummaries(db, collectionId, { direction: 'purchase', limit: 1000 })
-        .filter((o) => orderIds.includes(o.id) && o.status !== 'cancelled' && o.status !== 'draft')
-        .reduce((a, o) => a + Math.max(0, o.balanceDueMinor), 0)
-    : 0;
+  const today = new Date().toISOString().slice(0, 10);
+  let owedMinor = 0;
+  let owedUnconverted = 0;
+  const orderCurrency = new Map<string, string>();
+  for (const id of orderIds) {
+    const o = getOrder(db, collectionId, id);
+    orderCurrency.set(id, o.currency);
+    if (o.deletedAt !== null || o.status === 'cancelled' || o.status === 'draft') continue;
+    const due = Math.max(0, o.balanceDueMinor);
+    if (due === 0) continue;
+    if (o.currency === report.currency) {
+      owedMinor += due;
+      continue;
+    }
+    const rate = o.fxRateToBase ?? findRate(db, o.currency, report.currency, today);
+    if (rate === null) owedUnconverted++;
+    else owedMinor += convertMinor(due, o.currency, report.currency, rate);
+  }
 
   // Recent status changes.
   const events = db
@@ -157,6 +189,7 @@ export function dashboard(
     preorders: {
       count: pre.length,
       owedMinor,
+      owedUnconverted,
       late: pre.filter((p) => p.etaTiming === 'late').length,
       due: pre.filter((p) => p.etaTiming === 'due').length,
       next: pre.slice(0, opts.preorders ?? 8).map((p) => ({
@@ -170,6 +203,7 @@ export function dashboard(
         orderId: p.purchase?.orderId ?? null,
         retailerName: p.purchase?.retailerName ?? null,
         orderBalanceDueMinor: p.purchase?.orderBalanceDueMinor ?? 0,
+        orderCurrency: p.purchase?.orderId ? (orderCurrency.get(p.purchase.orderId) ?? null) : null,
         timing: p.etaTiming,
         suggestion: p.etaSuggestion ? { label: p.etaSuggestion.label, sourceUrl: p.etaSuggestion.sourceUrl } : null,
       })),
