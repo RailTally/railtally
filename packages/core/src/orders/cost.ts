@@ -263,20 +263,26 @@ export function itemCost(db: Db, collectionId: string, itemId: string): ItemCost
 }
 
 /**
- * What a pack still cost when it is sold (fixed 2026-11-27): its cost minus the shares of
- * items that already left it on their own (sold separately, traded, given away, lost or
- * disposed). Without this, selling one car out of a 3-pack and then the rest counted the
- * whole pack's price against the second sale. Null when any needed cost is unknown.
+ * What a pack still cost when it is sold (fixed 2026-11-27, again in L2 review B1): the pack's
+ * own cost, minus the purchase share of each item that already left it on its own (sold
+ * separately, traded, given away, lost or disposed), plus what was spent on the items still in
+ * it (their modifications). A departed item's own modifications never come off the pack: they
+ * were never part of its price. Null when any needed cost is unknown.
  */
 export function packCostAtSale(db: Db, collectionId: string, packId: string, saleOrderId: string): number | null {
   const total = itemCost(db, collectionId, packId).totalMinor;
   if (total === null) return null;
+  const pack = getItem(db, collectionId, packId);
+  // The children's purchase shares come out of the pack's price only when the pack has one.
+  const sharesFromPack = purchaseLine(db, collectionId, packId) !== undefined || pack.pricePaidMinor !== null;
   const children = db
     .select({ id: items.id, status: items.status })
     .from(items)
     .where(and(eq(items.collectionId, collectionId), eq(items.partOfItemId, packId), isNull(items.deletedAt)))
     .all();
   let left = total;
+  const sum = (parts: CostPart[]) =>
+    parts.some((p) => p.baseMinor === null) ? null : parts.reduce((a, p) => a + (p.baseMinor as number), 0);
   for (const child of children) {
     const ownSale = db
       .select({ id: orderLines.id })
@@ -292,10 +298,19 @@ export function packCostAtSale(db: Db, collectionId: string, packId: string, sal
       )
       .get();
     const goneOtherwise = ['traded', 'given_away', 'lost', 'disposed'].includes(child.status);
-    if (!ownSale && !goneOtherwise) continue;
-    const share = itemCost(db, collectionId, child.id).totalMinor;
-    if (share === null) return null;
-    left -= share;
+    const cost = itemCost(db, collectionId, child.id);
+    if (ownSale || goneOtherwise) {
+      // Bought on its own order: its price was never in the pack's.
+      if (!sharesFromPack || purchaseLine(db, collectionId, child.id)) continue;
+      const share = sum(cost.parts.filter((p) => p.source === 'purchase' || p.source === 'price_paid'));
+      if (share === null) return null;
+      left -= share;
+    } else {
+      // Still in the pack: what was spent on it is part of what's being sold.
+      const spent = sum(cost.parts.filter((p) => p.source === 'modification'));
+      if (spent === null) return null;
+      left += spent;
+    }
   }
   return left;
 }

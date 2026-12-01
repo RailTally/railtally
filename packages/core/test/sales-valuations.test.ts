@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  addModification,
   addValuation,
   CoreError,
   createItem,
@@ -174,6 +175,34 @@ describe('sales', () => {
     // The other two cost 6000 of the 9000.
     const rest = recordSale(db, ctx, { orderedOn: '2026-03-01', lines: [{ itemId: pack.id, priceMinor: 7000 }] });
     expect(rest.lines[0]?.gainMinor).toBe(1000);
+  });
+
+  it("a pack's cost at sale ignores departed items' upgrades and counts those still in it (L2 review B1)", () => {
+    const { db, ctx } = setup();
+    const { pack, children } = createPack(db, ctx, {
+      category: 'rolling_stock',
+      name: '3-pack',
+      status: 'owned',
+      children: [
+        { category: 'rolling_stock', name: 'A' },
+        { category: 'rolling_stock', name: 'B' },
+        { category: 'rolling_stock', name: 'C' },
+      ],
+    });
+    const [a, b] = [children[0]?.id ?? '', children[1]?.id ?? ''];
+    createOrder(db, ctx, {
+      orderedOn: '2026-01-01',
+      currency: 'USD',
+      lines: [{ kind: 'item', itemId: pack.id, unitPriceMinor: 9000 }],
+    });
+    // A gets a 120.00 decoder and is sold on its own; B gets 10.00 of weathering and stays.
+    addModification(db, ctx, [a], { kind: 'dcc_install', cost: { amountMinor: 12000, currency: 'USD' } });
+    addModification(db, ctx, [b], { kind: 'weathering', cost: { amountMinor: 1000, currency: 'USD' } });
+    const one = recordSale(db, ctx, { orderedOn: '2026-02-01', lines: [{ itemId: a, priceMinor: 5000 }] });
+    expect(one.lines[0]?.gainMinor).toBe(5000 - 3000 - 12000);
+    // The rest cost 9000 - 3000 (A's share) + 1000 (B's weathering): never negative.
+    const rest = recordSale(db, ctx, { orderedOn: '2026-03-01', lines: [{ itemId: pack.id, priceMinor: 7000 }] });
+    expect(rest.lines[0]?.gainMinor).toBe(7000 - 7000);
   });
 
   it('gain is unknown when the item has no known cost', () => {
