@@ -338,5 +338,6 @@ export function lotCostOfPieces(db: Db, collectionId: string, lotId: string, pie
     .filter((m) => !m.fromSet)
     .reduce((a, m) => a + m.pieces, 0);
   if (bought <= 0) return null;
-  return Math.round((total * pieces) / bought);
+  // Half to even, like every other split in this file (L2 review B7).
+  return roundHalfEven((total * pieces) / bought);
 }

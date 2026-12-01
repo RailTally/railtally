@@ -7,6 +7,7 @@ import {
   getItem,
   getOrder,
   getTrackLot,
+  lotCostOfPieces,
   recordTrackMovement,
   restoreOrder,
   sellTrackPieces,
@@ -109,5 +110,26 @@ describe('selling part of a track lot', () => {
     expect(
       sellTrackPieces(t.db, t.ctx, free.id, { occurredOn: day, pieces: 2, priceMinor: 400 }).lines[0]?.gainMinor,
     ).toBeNull();
+  });
+});
+
+describe('part of a lot at its average cost (L2 review B7)', () => {
+  it('rounds half to even like every other split', () => {
+    const t = setup();
+    const straight = createProduct(t.db, t.ctx, { category: 'track', name: 'Straight', piecesPerPack: 1 }).product;
+    const lot = createItem(t.db, t.ctx, { productId: straight.id, trackingMode: 'lot', status: 'owned' });
+    // 2 pieces for $1.01: one piece is 50.5 cents.
+    createOrder(t.db, t.ctx, {
+      orderedOn: '2026-01-01',
+      currency: 'USD',
+      lines: [{ kind: 'item', itemId: lot.id, unitPriceMinor: 101 }],
+    });
+    recordTrackMovement(t.db, t.ctx, lot.id, {
+      occurredOn: '2026-01-01',
+      to: { bucket: 'loose' },
+      pieces: 2,
+      reason: 'purchase',
+    });
+    expect(lotCostOfPieces(t.db, t.collectionId, lot.id, 1)).toBe(50);
   });
 });
