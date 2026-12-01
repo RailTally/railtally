@@ -212,7 +212,7 @@
     "ownerOnly": "Only the owner can change these.",
     "name": "Name",
     "currency": "Base currency",
-    "currencyHint": "Costs and totals are shown in this currency. Locked once you have orders.",
+    "currencyHint": "Costs and totals are shown in this currency. Locked once you have orders (also ones in the trash).",
     "timezone": "Timezone",
     "units": "Units"
   },
