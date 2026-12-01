@@ -129,5 +129,21 @@ describe('reading a zipped roster folder', () => {
     expect([...folder.locoFiles.keys()]).toEqual(['NS_911.xml']);
     expect(() => readJmriRosterZip(zipSync({ 'a.xml': strToU8('<x/>') }))).toThrow(/No roster.xml/);
     expect(() => readJmriRosterZip(new Uint8Array([1, 2, 3]))).toThrow(/isn't a zip/);
+    expect(folder.locoDir).toBe('roster/');
+  });
+
+  it('also reads a whole profile: roster.xml at the top, loco files in roster/ (L2 review D1)', () => {
+    const zip = zipSync({
+      'My_JMRI/roster.xml': strToU8(read('roster.xml')),
+      'My_JMRI/ProfileConfig.xml': strToU8('<profile/>'),
+      'My_JMRI/roster/NS_911.xml': strToU8(read('NS_911.xml')),
+      'My_JMRI/roster/NS_911.xml.bak': strToU8('old'),
+    });
+    const folder = readJmriRosterZip(zip);
+    expect(folder.indexPath).toBe('My_JMRI/roster.xml');
+    expect(folder.locoDir).toBe('My_JMRI/roster/');
+    expect([...folder.locoFiles.entries()].map(([name, f]) => [name, f.path])).toEqual([
+      ['NS_911.xml', 'My_JMRI/roster/NS_911.xml'],
+    ]);
   });
 });

@@ -585,7 +585,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   RailTally ID on every loco so the link survives renames.
 - **Where:** Import page → **Send changes to JMRI** → Choose zip.
 - **How:** Zip your JMRI roster folder (the `roster` folder of your JMRI profile, with
-  `roster.xml` and the loco files) and choose the zip. A preview lists the locos in JMRI that
+  `roster.xml` and the loco files) and choose the zip. Since 0.5.1 a zip of the whole profile
+  folder works too (`roster.xml` at the top, the loco files in its `roster` folder): new loco
+  files then go into `roster/`. A preview lists the locos in JMRI that
   will change, with each change (road name, road number, maker, model, "RailTally ID: added"),
   and your locos JMRI doesn't have, with tick boxes (locos with DCC ticked to start with) and the
   roster ID each will get. **Download zip**, then follow READ-ME-FIRST.txt inside: close JMRI,

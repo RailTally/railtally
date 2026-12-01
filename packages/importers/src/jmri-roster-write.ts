@@ -243,13 +243,18 @@ export interface JmriRosterFolder {
   indexPath: string;
   /** Loco files by file name (as roster.xml's fileName attribute names them). */
   locoFiles: Map<string, { path: string; text: string }>;
+  /** Folder inside the zip where the loco files are (new ones are written there too). */
+  locoDir: string;
 }
 
 const MAX_FILES = 5000;
 
 /**
- * Reads a zip of a JMRI roster folder: roster.xml plus the loco files next to it. Photos,
- * backups (.bak) and anything else are ignored.
+ * Reads a zip of a JMRI roster: roster.xml plus the loco files. Two layouts work (L2 review D1):
+ * the loco files next to roster.xml (a roster folder zipped on its own), or in a `roster`
+ * folder beside it (the whole JMRI profile or user files folder zipped, where JMRI keeps
+ * roster.xml at the top and the loco files in roster/). Photos, backups (.bak) and anything
+ * else are ignored.
  */
 export function readJmriRosterZip(bytes: Uint8Array): JmriRosterFolder {
   let files: Record<string, Uint8Array>;
@@ -272,12 +277,18 @@ export function readJmriRosterZip(bytes: Uint8Array): JmriRosterFolder {
     throw new JmriFileError('No roster.xml in that zip. Zip the whole roster folder from your JMRI profile.');
   }
   const dir = indexPath.slice(0, indexPath.length - 'roster.xml'.length);
-  const locoFiles = new Map<string, { path: string; text: string }>();
-  for (const n of names) {
-    if (n === indexPath || !n.startsWith(dir)) continue;
-    const rest = n.slice(dir.length);
-    if (rest.includes('/')) continue; // only files beside roster.xml
-    locoFiles.set(rest, { path: n, text: strFromU8(files[n] as Uint8Array) });
-  }
-  return { index: strFromU8(files[indexPath] as Uint8Array), indexPath, locoFiles };
+  const filesIn = (folder: string) => {
+    const found = new Map<string, { path: string; text: string }>();
+    for (const n of names) {
+      if (n === indexPath || !n.startsWith(folder)) continue;
+      const rest = n.slice(folder.length);
+      if (rest.includes('/')) continue; // only files directly in that folder
+      found.set(rest, { path: n, text: strFromU8(files[n] as Uint8Array) });
+    }
+    return found;
+  };
+  // A roster/ folder beside roster.xml holds the loco files when there is one.
+  const sub = names.find((n) => n.toLowerCase().startsWith(`${dir}roster/`.toLowerCase()) && n !== indexPath);
+  const locoDir = sub ? sub.slice(0, dir.length + 'roster/'.length) : dir;
+  return { index: strFromU8(files[indexPath] as Uint8Array), indexPath, locoFiles: filesIn(locoDir), locoDir };
 }

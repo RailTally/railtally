@@ -261,7 +261,7 @@ export function jmriRoutes(getDb: () => Db | null, getStore: () => FileStore | n
         const one = edits.get(u.rosterId);
         files[f.path] = strToU8(editJmriRosterXml(f.text, new Map(one ? [[u.rosterId, one]] : [])).xml);
       }
-      for (const n of newLocos) files[`${dir}${n.fileName}`] = strToU8(jmriLocomotiveFile(n));
+      for (const n of newLocos) files[`${folder.locoDir}${n.fileName}`] = strToU8(jmriLocomotiveFile(n));
       files['READ-ME-FIRST.txt'] = strToU8(
         [
           T('server.jmriReadme.title'),

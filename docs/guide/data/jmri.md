@@ -30,7 +30,7 @@ Each row has a menu: update one of your locos, add it as a new loco, or skip. Pi
 
 **Import → Send changes to JMRI → Choose zip.**
 
-1. Zip the `roster` folder of your JMRI profile (with `roster.xml` and the loco files) and choose the zip.
+1. Zip the `roster` folder of your JMRI profile (with `roster.xml` and the loco files) and choose the zip. A zip of the whole profile folder works too.
 2. The preview lists locos in JMRI that will change (road name, number, maker, model, "RailTally ID: added"), and your locos JMRI doesn't have yet, with tick boxes.
 3. **Download zip** and follow `READ-ME-FIRST.txt` inside: close JMRI, back up its roster folder, copy the files in.
 

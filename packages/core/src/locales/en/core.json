@@ -564,7 +564,7 @@
       "counts": "Changed locos: {{changed}}. New locos: {{added}}.",
       "step1": "1. Close JMRI (DecoderPro / PanelPro).",
       "step2": "2. Back up your JMRI roster folder (copy it somewhere safe).",
-      "step3": "3. Copy everything inside \"{{folder}}\" from this zip into your JMRI roster folder, replacing the files there.",
+      "step3": "3. Copy everything inside \"{{folder}}\" from this zip back to the same place in JMRI (the folder you zipped), replacing the files there.",
       "step3b": "   Only the files listed here are included; your other loco files and all CVs are untouched.",
       "step4": "4. Start JMRI. New locos have no CVs yet: read them from the decoder in DecoderPro.",
       "notUpdated": "Not updated (their loco file wasn't in the zip, only roster.xml was): {{files}}.",
