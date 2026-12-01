@@ -2,10 +2,14 @@
 #
 #   git tag v0.1.0 && git push origin v0.1.0
 #
-# Images: ghcr.io/railtally/railtally:<version>, :<major>.<minor>, :<major>, :latest, and the
-# community catalog service as ghcr.io/railtally/railtally-catalog with the same tags.
-# Pin the major in production; before 1.0 pin <major>.<minor> (e.g. :0.1), since
-# 0.x minor releases may contain breaking changes (:0 would follow them).
+# First the full CI (lint, type check, tests on Linux and Windows, Node 24 and 26, both
+# images): nothing is published unless all of it passes (L2 review H1).
+#
+# Images: ghcr.io/railtally/railtally:<version>, :<major>.<minor>, :latest, and from 1.0
+# also :<major>; the community catalog service as ghcr.io/railtally/railtally-catalog with the
+# same tags. docker/metadata-action makes no :<major> tag while the version is 0.x (so there
+# is no :0). Before 1.0 pin <major>.<minor> (e.g. :0.5), since 0.x minor releases may contain
+# breaking changes; from 1.0 pin the major.
 name: Release
 
 on:
@@ -25,7 +29,11 @@ env:
   CATALOG_IMAGE: ghcr.io/railtally/railtally-catalog
 
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
   publish:
+    needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

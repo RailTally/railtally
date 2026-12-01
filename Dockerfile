@@ -1,6 +1,6 @@
 # RailTally: one image, one process, one SQLite file.
 #
-#   docker run -d -p 8080:8080 -v railtally-data:/data ghcr.io/railtally/railtally:0
+#   docker run -d -p 8080:8080 -v railtally-data:/data ghcr.io/railtally/railtally:0.5
 #
 # The community catalog service (catalog.railtally.app) is a second image from the same file:
 #

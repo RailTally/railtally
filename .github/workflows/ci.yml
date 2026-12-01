@@ -4,14 +4,16 @@
 # double), a push to main runs only Linux / Node 24 and the Docker image, and skips pushes that
 # change only docs. The full set (Node 26, and Windows, because the desktop app and many users'
 # machines run it and path handling differs) runs for release tags, pull requests, once a week,
-# and by hand (Actions → CI → Run workflow) before a release.
+# and by hand (Actions → CI → Run workflow) before a release. For a release tag the Release
+# workflow runs this one (workflow_call) and publishes only if every job passes.
 name: CI
 
 on:
   push:
     branches: [main]
-    tags: ["v*"]
     paths-ignore: ["**.md", "docs/**"]
+  # Release tags: run from release.yml, so publishing waits for the result.
+  workflow_call:
   pull_request:
   schedule:
     - cron: "0 6 * * 1"
