@@ -202,6 +202,16 @@ function countFiles(db: Db, collectionId: string): number {
   );
 }
 
+/** POST routes (after /api/collections/<id>/) that save an uploaded file as an attachment. */
+const DEMO_UPLOAD_ROUTES = new Set([
+  'attachments',
+  'imports/files',
+  'jmri/roster/files',
+  'jmri/roster/export/files',
+  'jmri/ops/files',
+  'jmri/ops/export/files',
+]);
+
 /**
  * What a demo visitor may do: read anything they can see (except admin and token screens), and
  * change only their own collection, minus inviting people, moving items out and the like.
@@ -217,8 +227,11 @@ export function allowed(method: string, path: string, collectionId: string): boo
   const own = `/api/collections/${collectionId}/`;
   if (!path.startsWith(own)) return false;
   const rest = path.slice(own.length);
-  if (/^(invites|people|transfer|transfer-check|transfer-export)(\/|$)/.test(rest)) return false;
-  if (method === 'POST' && rest === 'attachments') return 'files';
+  if (/^(invites|people)(\/|$)/.test(rest)) return false;
+  // Moving items out, and items files (they carry photos straight into storage).
+  if (/^items\/transfer(-check|-export|-import)?(\/|$)/.test(rest)) return false;
+  // Every route that stores an uploaded file counts against DEMO_MAX_FILES.
+  if (method === 'POST' && DEMO_UPLOAD_ROUTES.has(rest)) return 'files';
   return true;
 }
 

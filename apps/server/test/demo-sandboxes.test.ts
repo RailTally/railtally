@@ -74,7 +74,11 @@ describe('demo sandboxes', { timeout: 120_000 }, () => {
       app.request('/api/tokens', json({ name: 'x', scopes: ['read'], collectionId: id }, headers)),
       app.request('/api/collections', json({ name: 'Another', baseCurrency: 'USD' }, headers)),
       app.request(`/api/collections/${id}/invites`, json({ role: 'editor' }, headers)),
-      app.request(`/api/collections/${id}/transfer`, json({}, headers)),
+      // The real transfer routes live under /items (L2 review A2).
+      app.request(`/api/collections/${id}/items/transfer`, json({}, headers)),
+      app.request(`/api/collections/${id}/items/transfer-check`, json({}, headers)),
+      app.request(`/api/collections/${id}/items/transfer-export`, json({}, headers)),
+      app.request(`/api/collections/${id}/items/transfer-import`, json({}, headers)),
       app.request('/api/admin/settings', {
         method: 'PUT',
         headers: { ...headers, 'content-type': 'application/json' },
@@ -158,7 +162,19 @@ describe('demo allow-list', () => {
     expect(allowed('POST', `/api/collections/${id}/attachments`, id)).toBe('files');
     expect(allowed('POST', '/api/collections/other/items', id)).toBe(false);
     expect(allowed('POST', `/api/collections/${id}/people`, id)).toBe(false);
-    expect(allowed('POST', `/api/collections/${id}/transfer-export`, id)).toBe(false);
+    for (const t of ['transfer', 'transfer-check', 'transfer-export', 'transfer-import']) {
+      expect([t, allowed('POST', `/api/collections/${id}/items/${t}`, id)]).toEqual([t, false]);
+    }
+    // Every upload counts against the file limit, not just photos.
+    for (const u of [
+      'imports/files',
+      'jmri/roster/files',
+      'jmri/roster/export/files',
+      'jmri/ops/files',
+      'jmri/ops/export/files',
+    ]) {
+      expect([u, allowed('POST', `/api/collections/${id}/${u}`, id)]).toEqual([u, 'files']);
+    }
     expect(allowed('PATCH', '/api/me/preferences', id)).toBe(true);
     expect(allowed('POST', '/api/auth/logout', id)).toBe(true);
     expect(allowed('GET', '/mcp', id)).toBe(false);
