@@ -104,6 +104,22 @@ describe('runMigrations', () => {
     expect(runMigrations(db, { backupDir: join(dir, 'backups') })).toEqual({ applied: 0, backupPath: null });
   });
 
+  it('keeps refusing to start on broken references, not just right after migrating (L2 review E1)', () => {
+    const dir = tempDir();
+    const db = openTracked(join(dir, 'railtally.sqlite'));
+    runMigrations(db, { backupDir: join(dir, 'backups') });
+    // What a bad migration could leave behind: an item in a collection that isn't there.
+    const sql = db.$client;
+    sql.pragma('foreign_keys = OFF');
+    sql
+      .prepare(
+        "insert into items (id, collection_id, created_at, updated_at, category, status, status_changed_at, custom_fields) values ('i1', 'gone', 0, 0, 'locomotive', 'owned', 0, '{}')",
+      )
+      .run();
+    sql.pragma('foreign_keys = ON');
+    expect(() => runMigrations(db, { backupDir: join(dir, 'backups') })).toThrow(/broken reference/);
+  });
+
   it('runs in WAL mode on a file database', () => {
     const dir = tempDir();
     const db = openTracked(join(dir, 'railtally.sqlite'));

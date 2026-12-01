@@ -42,6 +42,16 @@ export function backupDatabase(db: Db, backupDir: string, label: string): string
   return file;
 }
 
+/** Throws when any row points at a row that isn't there (PRAGMA foreign_key_check). */
+function checkReferences(db: Db, backupPath: string | null): void {
+  const dangling = db.$client.pragma('foreign_key_check') as unknown[];
+  if (dangling.length > 0) {
+    throw new Error(
+      `The database has ${dangling.length} broken reference(s), left by a migration. Restore the pre-migration backup${backupPath ? ` (${backupPath})` : ' from the backups folder'} and report it.`,
+    );
+  }
+}
+
 export interface MigrationResult {
   applied: number;
   backupPath: string | null;
@@ -57,7 +67,14 @@ export interface MigrationResult {
  */
 export function runMigrations(db: Db, options: { backupDir: string | null }): MigrationResult {
   const pending = pendingMigrations(db);
-  if (pending <= 0) return { applied: 0, backupPath: null };
+  if (pending <= 0) {
+    // Checked on every start, not just right after migrating (L2 review E1): a failed check
+    // can't undo a migration the migrator already recorded, so without this the next start
+    // would run "healthy" on damaged data. Foreign keys are enforced while the server runs, so
+    // broken references can only come from a migration.
+    checkReferences(db, null);
+    return { applied: 0, backupPath: null };
+  }
 
   const already = appliedCount(db);
   let backupPath: string | null = null;
@@ -77,12 +94,7 @@ export function runMigrations(db: Db, options: { backupDir: string | null }): Mi
   sqlite.pragma('foreign_keys = OFF');
   try {
     migrate(db, { migrationsFolder: MIGRATIONS_DIR });
-    const dangling = sqlite.pragma('foreign_key_check') as unknown[];
-    if (dangling.length > 0) {
-      throw new Error(
-        `Migration left ${dangling.length} broken reference(s); restore the backup${backupPath ? ` (${backupPath})` : ''}.`,
-      );
-    }
+    checkReferences(db, backupPath);
   } finally {
     sqlite.pragma('foreign_keys = ON');
   }
