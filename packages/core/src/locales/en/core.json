@@ -136,6 +136,7 @@
     "ownerTaken": "There's already an owner called \"{{name}}\".",
     "packTooBig": "A pack can hold at most {{max}} items.",
     "badTransition": "An item can't go from {{from}} to {{to}}.",
+    "stillOnSale": "This item is on sale {{order}}. Delete or cancel that sale, and it goes back to owned by itself.",
     "productIsCategory": "That product is a {{category}}.",
     "productIsOtherCategory": "That product is a {{category}}, this item is not."
   },
@@ -225,6 +226,7 @@
     "lineIdDoesBelong": "A line id does not belong to this order.",
     "removedLineUsedTrack": "A removed line is used by track movements or modifications.",
     "itemOnAnother": "That item is already on another {{direction}}.",
+    "saleItemsFixed": "The items on a sale can't be changed once it's recorded. Delete or cancel the sale and record a new one.",
     "priceCurrency": "This item's order is in {{currency}}; enter the price in {{currency}}.",
     "warning": {
       "subtotal_mismatch": "The lines do not add up to the subtotal on the receipt.",

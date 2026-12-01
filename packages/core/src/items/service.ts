@@ -20,9 +20,11 @@ import {
   items,
   itemTags,
   members,
+  orderLines,
+  orders,
 } from '@railtally/db/schema';
 import type { CATEGORIES, ItemStatus } from '@railtally/shared';
-import { and, asc, desc, eq, inArray, isNull, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, or, type SQL } from 'drizzle-orm';
 import { writeAudit } from '../audit.ts';
 import { type Context, checkReferenceLinks, checkVersion } from '../common.ts';
 import { CoreError } from '../errors.ts';
@@ -579,6 +581,31 @@ export function changeItemStatus(db: Db, ctx: Context, itemId: string, input: un
       fields: { to: [`not allowed from ${before.status}`] },
       allowed: TRANSITIONS[before.status],
     });
+  }
+  // Sold → owned only once no live sale lists it (or its set): delete or cancel the sale
+  // instead, which puts it back itself (L2 review B4).
+  if (before.status === 'sold' && data.to === 'owned') {
+    const onSale = db
+      .select({ orderNumber: orders.orderNumber })
+      .from(orderLines)
+      .innerJoin(orders, eq(orders.id, orderLines.orderId))
+      .where(
+        and(
+          eq(orderLines.collectionId, ctx.collectionId),
+          before.partOfItemId
+            ? or(eq(orderLines.itemId, itemId), eq(orderLines.itemId, before.partOfItemId))
+            : eq(orderLines.itemId, itemId),
+          eq(orders.direction, 'sale'),
+          isNull(orders.deletedAt),
+          ne(orders.status, 'cancelled'),
+        ),
+      )
+      .get();
+    if (onSale) {
+      throw new CoreError('validation_failed', msg('items.stillOnSale', { order: onSale.orderNumber ?? '' }), {
+        fields: { to: ['on a sale'] },
+      });
+    }
   }
   if (data.to === 'draft' && !before.draftSource && !data.draftSource) {
     throw new CoreError('validation_failed', msg('items.sayWhereDraftCame'), {

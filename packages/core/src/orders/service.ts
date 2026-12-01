@@ -447,7 +447,13 @@ export function listOrderSummaries(db: Db, collectionId: string, opts: OrderList
 /** Live order lines (purchase or sale) that point at this item. */
 export function orderLinesForItem(db: Db, collectionId: string, itemId: string) {
   return db
-    .select({ line: orderLines, direction: orders.direction, currency: orders.currency, orderId: orders.id })
+    .select({
+      line: orderLines,
+      direction: orders.direction,
+      currency: orders.currency,
+      orderId: orders.id,
+      status: orders.status,
+    })
     .from(orderLines)
     .innerJoin(orders, eq(orders.id, orderLines.orderId))
     .where(and(eq(orderLines.collectionId, collectionId), eq(orderLines.itemId, itemId), isNull(orders.deletedAt)))
@@ -549,7 +555,11 @@ function checkLines(db: Db, ctx: Context, orderId: string | null, direction: str
         direction === 'sale' && item.trackingMode === 'lot'
           ? []
           : orderLinesForItem(db, ctx.collectionId, line.itemId).filter(
-              (o) => o.direction === direction && o.orderId !== orderId,
+              // A cancelled sale gave its items back, so they can go on another one.
+              (o) =>
+                o.direction === direction &&
+                o.orderId !== orderId &&
+                !(direction === 'sale' && o.status === 'cancelled'),
             );
       if (elsewhere.length > 0) {
         throw new CoreError('validation_failed', msg('orders.itemOnAnother', { direction }), {
@@ -674,6 +684,13 @@ export function updateOrder(db: Db, ctx: Context, orderId: string, input: unknow
   const merged = { ...before, ...patch };
   checkHeader(db, ctx, merged);
   if (lines) checkLines(db, ctx, orderId, before.direction, lines);
+  // A sale's items change status with it, so they're fixed once it's recorded: changing them
+  // here would leave items sold that aren't on it, or on it but still owned (L2 review B3).
+  const isSale = before.direction === 'sale';
+  if (isSale && lines) checkSaleLinesKept(db, orderId, lines);
+  const cancelling = isSale && before.status !== 'cancelled' && merged.status === 'cancelled';
+  const reopening = isSale && before.status === 'cancelled' && merged.status !== 'cancelled';
+  if (reopening && !lines) checkLines(db, ctx, orderId, 'sale', liveLinesOf(db, orderId));
   db.transaction((tx) => {
     const t = tx as unknown as Db;
     const after = t
@@ -683,6 +700,15 @@ export function updateOrder(db: Db, ctx: Context, orderId: string, input: unknow
       .returning()
       .get();
     writeLines(t, ctx, after, lines);
+    // Cancelling a sale gives its items back; reopening it sells them again.
+    if (cancelling) {
+      const today = new Date().toISOString().slice(0, 10);
+      moveSaleItems(t, ctx, orderId, 'sold', 'owned', today);
+      moveSoldPieces(t, ctx, orderId, 'back', today);
+    } else if (reopening) {
+      moveSaleItems(t, ctx, orderId, 'owned', 'sold', after.orderedOn);
+      moveSoldPieces(t, ctx, orderId, 'out', after.orderedOn);
+    }
     const changes: Record<string, [unknown, unknown]> = {};
     for (const key of Object.keys(patch)) {
       const k = key as keyof OrderRow;
@@ -702,7 +728,35 @@ export function updateOrder(db: Db, ctx: Context, orderId: string, input: unknow
   return getOrder(db, ctx.collectionId, orderId);
 }
 
-/** Moves a sale's items between sold and owned (deleting / restoring the sale). */
+/** A sale's item lines as checkLines takes them. */
+function liveLinesOf(db: Db, orderId: string): LineIn[] {
+  return db
+    .select()
+    .from(orderLines)
+    .where(eq(orderLines.orderId, orderId))
+    .all()
+    .filter((l) => l.itemId)
+    .map((l) => ({ id: l.id, kind: 'item' as const, itemId: l.itemId, quantity: l.quantity, unitPriceMinor: 0 }));
+}
+
+/** Refuses an edit that adds or removes a sale's items, or changes how many track pieces it sold. */
+function checkSaleLinesKept(db: Db, orderId: string, lines: LineIn[]): void {
+  const before = db
+    .select({ itemId: orderLines.itemId, quantity: orderLines.quantity, trackingMode: items.trackingMode })
+    .from(orderLines)
+    .innerJoin(items, eq(items.id, orderLines.itemId))
+    .where(eq(orderLines.orderId, orderId))
+    .all();
+  const after = new Map(lines.filter((l) => l.itemId).map((l) => [l.itemId as string, l.quantity ?? 1]));
+  const same =
+    before.length === after.size &&
+    before.every(
+      (b) =>
+        after.has(b.itemId as string) && (b.trackingMode !== 'lot' || after.get(b.itemId as string) === b.quantity),
+    );
+  if (!same) throw invalid('lines', msg('orders.saleItemsFixed'));
+}
+
 /**
  * Track pieces on a sale: deleting the sale puts them back loose; restoring it takes them
  * out again (refused, like any movement, if they are no longer there).
@@ -768,7 +822,8 @@ export function deleteOrder(db: Db, ctx: Context, orderId: string): void {
       .set({ deletedAt: Date.now(), version: before.version + 1 })
       .where(eq(orders.id, orderId))
       .run();
-    if (before.direction === 'sale') {
+    // A cancelled sale already gave its items back.
+    if (before.direction === 'sale' && before.status !== 'cancelled') {
       const today = new Date().toISOString().slice(0, 10);
       moveSaleItems(tx as unknown as Db, ctx, orderId, 'sold', 'owned', today);
       moveSoldPieces(tx as unknown as Db, ctx, orderId, 'back', today);
@@ -803,7 +858,7 @@ export function restoreOrder(db: Db, ctx: Context, orderId: string): OrderView {
       .set({ deletedAt: null, version: row.version + 1 })
       .where(eq(orders.id, orderId))
       .run();
-    if (row.direction === 'sale') {
+    if (row.direction === 'sale' && row.status !== 'cancelled') {
       moveSaleItems(tx as unknown as Db, ctx, orderId, 'owned', 'sold', row.orderedOn);
       moveSoldPieces(tx as unknown as Db, ctx, orderId, 'out', row.orderedOn);
     }

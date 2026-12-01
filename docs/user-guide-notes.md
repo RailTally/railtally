@@ -422,7 +422,12 @@ so it describes the app as it ships. Screenshots are taken then too.
   hand and a gain or loss (unknown when its cost is unknown).
 - **Where:** Sell on the item page (or several items at once); Orders → Sales.
 - **Rules and limits:** Deleting a sale puts its items back to owned; restoring sells them
-  again. Fees can be suggested from the marketplace's usual rate.
+  again. Cancelling a sale does the same (since 0.5.1), and reopening it sells them again.
+  Once recorded, a sale's items can't be added or removed by editing it (prices and fees can
+  change): delete or cancel it and record a new one. A sold item can't be set back to owned
+  while a sale still lists it. Fees can be suggested from the marketplace's usual rate. When a
+  set is sold after some of its items left on their own, its cost is the set's price minus those
+  items' shares, plus anything spent on the items still in it (since 0.5.1).
 - **Since:** 0.3.0 (track pieces and pack fix 0.4.2)
 
 ---

@@ -3,6 +3,7 @@ import {
   addModification,
   addValuation,
   CoreError,
+  changeItemStatus,
   createItem,
   createOrder,
   createPack,
@@ -18,6 +19,7 @@ import {
   listValuations,
   recordSale,
   restoreOrder,
+  updateOrder,
   updateValuation,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
@@ -220,6 +222,58 @@ describe('sales', () => {
     restoreOrder(db, ctx, sale.id);
     expect(getItem(db, ctx.collectionId, a.id).status).toBe('sold');
     expect(getOrder(db, ctx.collectionId, sale.id).deletedAt).toBeNull();
+  });
+
+  it("a recorded sale's items can't be changed by editing it; prices can (L2 review B3)", () => {
+    const { db, ctx, a, b } = world();
+    const sale = recordSale(db, ctx, { orderedOn: '2026-11-20', lines: [{ itemId: a.id, priceMinor: 5000 }] });
+    const line = sale.lines[0];
+    const add = () =>
+      updateOrder(db, ctx, sale.id, {
+        version: sale.version,
+        lines: [
+          { id: line?.id, kind: 'item', itemId: a.id, unitPriceMinor: 5000 },
+          { kind: 'item', itemId: b.id, unitPriceMinor: 1000 },
+        ],
+      });
+    expect(errorCode(add)).toBe('validation_failed');
+    expect(errorCode(() => updateOrder(db, ctx, sale.id, { version: sale.version, lines: [] }))).toBe(
+      'validation_failed',
+    );
+    expect(getItem(db, ctx.collectionId, b.id).status).toBe('owned');
+    const repriced = updateOrder(db, ctx, sale.id, {
+      version: sale.version,
+      lines: [{ id: line?.id, kind: 'item', itemId: a.id, unitPriceMinor: 5500 }],
+    });
+    expect(repriced.lines[0]?.lineTotalMinor).toBe(5500);
+  });
+
+  it('cancelling a sale gives its items back; reopening sells them again (L2 review B3)', () => {
+    const { db, ctx, a } = world();
+    const sale = recordSale(db, ctx, { orderedOn: '2026-11-20', lines: [{ itemId: a.id, priceMinor: 5000 }] });
+    const cancelled = updateOrder(db, ctx, sale.id, { version: sale.version, status: 'cancelled' });
+    expect(getItem(db, ctx.collectionId, a.id).status).toBe('owned');
+    const reopened = updateOrder(db, ctx, sale.id, { version: cancelled.version, status: 'complete' });
+    expect(getItem(db, ctx.collectionId, a.id).status).toBe('sold');
+    // Cancelled again, it can go on a new sale; the old one can't reopen while it's there.
+    const again = updateOrder(db, ctx, sale.id, { version: reopened.version, status: 'cancelled' });
+    recordSale(db, ctx, { orderedOn: '2026-11-25', lines: [{ itemId: a.id, priceMinor: 4500 }] });
+    expect(errorCode(() => updateOrder(db, ctx, sale.id, { version: again.version, status: 'complete' }))).toBe(
+      'validation_failed',
+    );
+    // Deleting the cancelled sale leaves the item as the new sale has it.
+    deleteOrder(db, ctx, sale.id);
+    expect(getItem(db, ctx.collectionId, a.id).status).toBe('sold');
+  });
+
+  it("a sold item can't be made owned while a live sale lists it (L2 review B4)", () => {
+    const { db, ctx, a } = world();
+    recordSale(db, ctx, { orderedOn: '2026-11-20', lines: [{ itemId: a.id, priceMinor: 5000 }] });
+    const sold = getItem(db, ctx.collectionId, a.id);
+    expect(errorCode(() => changeItemStatus(db, ctx, a.id, { to: 'owned', version: sold.version }))).toBe(
+      'validation_failed',
+    );
+    expect(getItem(db, ctx.collectionId, a.id).status).toBe('sold');
   });
 
   it('only owned items can be sold, and nothing changes on refusal', () => {
