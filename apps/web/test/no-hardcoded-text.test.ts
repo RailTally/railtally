@@ -27,17 +27,25 @@ function files(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const p = join(dir, e.name);
     if (e.isDirectory()) return files(p);
-    return e.name.endsWith('.tsx') ? [p] : [];
+    return e.name.endsWith('.tsx') || e.name.endsWith('.ts') ? [p] : [];
   });
 }
 
+/** In plain .ts files: a string that reads like a sentence ('The server said no.'), L2 review G2. */
+const SENTENCE = /(['"`])([A-Z][a-z]+ [^'"`]*[.?!)])\1/g;
+
 function findText(path: string): string[] {
   const lines = readFileSync(path, 'utf-8').split('\n');
+  const plainTs = path.endsWith('.ts');
   const hits: string[] = [];
   const where = (i: number, text: string) => `${relative(SRC, path)}:${i + 1}: ${text.trim()}`;
   lines.forEach((line, i) => {
     const s = line.trim();
     if (s.startsWith('//') || s.startsWith('*') || s.startsWith('/*') || s.endsWith('// i18n-ignore')) return;
+    if (plainTs) {
+      for (const m of line.matchAll(SENTENCE)) if (hasWords(m[2] ?? '')) hits.push(where(i, m[2] ?? ''));
+      return;
+    }
     for (const m of line.matchAll(TEXT_PROPS)) if (hasWords(m[2] ?? '')) hits.push(where(i, m[2] ?? ''));
     for (const m of line.matchAll(BEFORE_CLOSE)) if (hasWords(m[1] ?? '')) hits.push(where(i, m[1] ?? ''));
     const own = OWN_LINE.exec(line);

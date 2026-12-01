@@ -332,7 +332,7 @@ export function syncOutbox(collectionId: string, userId: string | null): Promise
               message?: string;
             };
             if (!res.ok) {
-              entry.error = body.message ?? `The server said no (${res.status}).`;
+              entry.error = body.message ?? i18n.t('show:outbox.refused', { status: res.status });
               await putEntry(entry);
               failed++;
               if (res.status === 401 || res.status === 403) break; // signed out: try later

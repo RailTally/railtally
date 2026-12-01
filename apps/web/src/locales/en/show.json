@@ -32,7 +32,8 @@
     "download": "Download"
   },
   "outbox": {
-    "photoFailed": "The photo could not be uploaded yet."
+    "photoFailed": "The photo could not be uploaded yet.",
+    "refused": "The server said no ({{status}})."
   },
   "mode": {
     "title": "Show mode",
