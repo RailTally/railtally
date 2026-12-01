@@ -275,7 +275,7 @@
     "fromSamePlace": "From and to are the same place.",
     "suchOrderLineCollection": "No such order line in this collection.",
     "thereNothingUndo": "There is nothing to undo.",
-    "thesePiecesWereSold": "These pieces were sold on a sale. Delete the sale instead (the pieces come back).",
+    "thesePiecesWereSold": "This entry belongs to a sale. Delete, cancel or restore the sale instead, and the pieces follow it.",
     "thesePiecesCameFrom": "These pieces came from a set. Change the set instead.",
     "somethingWasRecordedAfter": "Something was recorded after this in another lot it touched. Undo that first.",
     "laterEntriesUseThese": "Later entries use these pieces, so it can no longer be undone.",

@@ -306,6 +306,7 @@ function addTrackLine(
     addPiecesToLot(db, ctx, productId, {
       pieces,
       occurredOn: addedOn,
+      fromSet: true,
       note: `From set: ${setName(db, ctx.collectionId, packId)}`,
     });
   }
@@ -336,7 +337,7 @@ export function sendSetTrack(db: Db, ctx: Context, packId: string, occurredOn: s
   if (pending.length === 0) return;
   const note = `From set: ${setName(db, ctx.collectionId, packId)}`;
   for (const line of pending) {
-    addPiecesToLot(db, ctx, line.productId, { pieces: line.pieces, occurredOn, note });
+    addPiecesToLot(db, ctx, line.productId, { pieces: line.pieces, occurredOn, note, fromSet: true });
     markLine(db, ctx, line, occurredOn);
   }
 }

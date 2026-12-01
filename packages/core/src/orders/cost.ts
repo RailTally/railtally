@@ -325,7 +325,7 @@ export function lotCostOfPieces(db: Db, collectionId: string, lotId: string, pie
   const total = itemCost(db, collectionId, lotId).totalMinor;
   if (total === null) return null;
   const bought = db
-    .select({ pieces: trackMovements.pieces, note: trackMovements.note })
+    .select({ pieces: trackMovements.pieces, fromSet: trackMovements.fromSet })
     .from(trackMovements)
     .where(
       and(
@@ -335,7 +335,7 @@ export function lotCostOfPieces(db: Db, collectionId: string, lotId: string, pie
       ),
     )
     .all()
-    .filter((m) => !m.note?.startsWith('From set:'))
+    .filter((m) => !m.fromSet)
     .reduce((a, m) => a + m.pieces, 0);
   if (bought <= 0) return null;
   return Math.round((total * pieces) / bought);

@@ -71,9 +71,19 @@ describe('runMigrations', () => {
         "insert into items (id, collection_id, created_at, updated_at, category, status, status_changed_at, current_road_name_id, product_id, custom_fields) values ('i1', 'c1', ?, ?, 'locomotive', 'owned', ?, 'r1', 'p1', '{}')",
       )
       .run(now, now, now);
+    // 0017 (track_movements rebuild): set pieces get from_set from the old note marker.
+    const move = sql.prepare(
+      "insert into track_movements (id, collection_id, item_id, occurred_on, to_bucket, pieces, reason, note, created_at) values (?, 'c1', 'i1', '2026-01-01', 'loose', 4, 'purchase', ?, ?)",
+    );
+    move.run('t1', 'From set: Starter set', now);
+    move.run('t2', 'Bought at the show', now);
 
     const result = runMigrations(db, { backupDir: join(dir, 'backups') });
     expect(result.applied).toBe(1);
+    expect(sql.prepare('select id, from_set as f from track_movements order by id').all()).toEqual([
+      { id: 't1', f: 1 },
+      { id: 't2', f: 0 },
+    ]);
     expect(sql.prepare("select current_road_name_id as r from items where id = 'i1'").get()).toEqual({ r: 'r1' });
     expect(sql.prepare("select manufacturer_id as m from products where id = 'p1'").get()).toEqual({ m: 'm1' });
     expect(sql.pragma('foreign_key_check')).toEqual([]);

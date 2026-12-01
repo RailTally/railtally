@@ -308,6 +308,8 @@ export const trackMovements = sqliteTable(
     reason: text({ enum: MOVEMENT_REASONS }).notNull(),
     orderLineId: text().references((): AnySQLiteColumn => orderLines.id),
     groupId: text(),
+    /** Pieces that came in a set: their cost sits on the set, and they're changed through it. */
+    fromSet: bool(),
     note: text(),
     createdAt: createdAt(),
     createdBy: text().references(() => users.id),

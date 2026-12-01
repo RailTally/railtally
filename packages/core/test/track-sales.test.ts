@@ -56,13 +56,41 @@ describe('selling part of a track lot', () => {
   it('deleting the sale puts the pieces back; restoring takes them out again', () => {
     const { db, ctx, collectionId, lot } = lotWorld();
     const sale = sellTrackPieces(db, ctx, lot.id, { occurredOn: day, pieces: 10, priceMinor: 3000 });
-    expect(() => undoLastMovement(db, ctx, lot.id)).toThrow(/Delete the sale/);
+    expect(() => undoLastMovement(db, ctx, lot.id)).toThrow(/belongs to a sale/);
     deleteOrder(db, ctx, sale.id);
     expect(getTrackLot(db, collectionId, lot.id).totalPieces).toBe(40);
     expect(getItem(db, collectionId, lot.id).status).toBe('owned');
+    // The put-back belongs to the sale too: undoing it and then restoring the sale would
+    // take the pieces out twice (L2 review B6).
+    expect(() => undoLastMovement(db, ctx, lot.id)).toThrow(/belongs to a sale/);
     restoreOrder(db, ctx, sale.id);
     expect(getTrackLot(db, collectionId, lot.id).totalPieces).toBe(30);
     expect(getOrder(db, collectionId, sale.id).deletedAt).toBeNull();
+  });
+
+  it('a note that happens to start with "From set:" changes nothing (L2 review B5)', () => {
+    const { db, ctx, lot } = lotWorld();
+    recordTrackMovement(db, ctx, lot.id, {
+      occurredOn: '2026-02-01',
+      to: { bucket: 'loose' },
+      pieces: 40,
+      reason: 'purchase',
+      note: 'From set: grandpa gave me these',
+    });
+    // Counted as bought: 80 pieces for $80 is $1 a piece.
+    const sale = sellTrackPieces(db, ctx, lot.id, { occurredOn: day, pieces: 10, priceMinor: 1000 });
+    expect(sale.lines[0]?.gainMinor).toBe(0);
+    deleteOrder(db, ctx, sale.id);
+    // And it can be undone like any typo once it's the latest of the user's own entries.
+    const t2 = lotWorld();
+    recordTrackMovement(t2.db, t2.ctx, t2.lot.id, {
+      occurredOn: '2026-02-01',
+      to: { bucket: 'loose' },
+      pieces: 4,
+      reason: 'purchase',
+      note: 'From set: typo',
+    });
+    expect(undoLastMovement(t2.db, t2.ctx, t2.lot.id).totalPieces).toBe(40);
   });
 
   it('refuses more pieces than are loose, and shows the gain as unknown without a cost', () => {

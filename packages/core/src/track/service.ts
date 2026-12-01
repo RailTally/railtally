@@ -187,6 +187,8 @@ interface PlannedMovement {
   pieces: number;
   reason: Reason;
   orderLineId?: string | null;
+  /** Pieces that came in a set (their cost sits on the set). */
+  fromSet?: boolean;
   note?: string | null;
 }
 
@@ -246,6 +248,7 @@ function insertMovements(db: Db, ctx: Context, planned: PlannedMovement[]): Move
           reason: m.reason,
           orderLineId: m.orderLineId ?? null,
           groupId,
+          fromSet: m.fromSet ?? false,
           note: m.note ?? null,
           createdBy: ctx.actor.userId ?? null,
         })
@@ -326,7 +329,7 @@ export function addPiecesToLot(
   db: Db,
   ctx: Context,
   productId: string,
-  m: { pieces: number; occurredOn: string; note?: string | null },
+  m: { pieces: number; occurredOn: string; note?: string | null; fromSet?: boolean },
 ): void {
   const lot = lotForProduct(db, ctx, productId);
   insertMovements(db, ctx, [
@@ -337,6 +340,7 @@ export function addPiecesToLot(
       to: { bucket: 'loose', flag: 'none' },
       pieces: m.pieces,
       reason: 'purchase',
+      fromSet: m.fromSet ?? false,
       note: m.note ?? null,
     },
   ]);
@@ -455,10 +459,13 @@ export function undoLastMovement(db: Db, ctx: Context, itemId: string): TrackVie
       .get();
   const last = latest(itemId);
   if (!last) throw invalid(msg('track.thereNothingUndo'));
-  if (last.orderLineId && last.reason === 'sell') {
+  // Anything a sale wrote (selling the pieces, or putting them back when the sale was deleted)
+  // changes with the sale: undoing one half here would count the pieces twice when the sale
+  // is restored (L2 review B6).
+  if (last.orderLineId) {
     throw invalid(msg('track.thesePiecesWereSold'));
   }
-  if (last.note?.startsWith('From set:')) {
+  if (last.fromSet) {
     throw invalid(msg('track.thesePiecesCameFrom'));
   }
   const group = last.groupId
