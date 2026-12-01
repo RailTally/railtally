@@ -36,12 +36,14 @@ afterEach(() => {
  * Works no matter how many migrations exist, by applying a copy of the migrations
  * folder whose journal stops one entry short.
  */
-function migrateAllButNewest(db: Db) {
+function migrateAllButNewest(db: Db, upTo?: string) {
   const older = tempDir();
   cpSync(MIGRATIONS_DIR, older, { recursive: true });
   const journalPath = join(older, 'meta', '_journal.json');
-  const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as { entries: unknown[] };
-  journal.entries = journal.entries.slice(0, -1);
+  const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as { entries: { tag: string }[] };
+  // Without `upTo`, every migration but the newest; with it, every migration before that one.
+  const stop = upTo ? journal.entries.findIndex((e) => e.tag === upTo) : journal.entries.length - 1;
+  journal.entries = journal.entries.slice(0, stop);
   writeFileSync(journalPath, JSON.stringify(journal));
   migrate(db, { migrationsFolder: older });
 }
@@ -78,19 +80,8 @@ describe('runMigrations', () => {
         "insert into items (id, collection_id, created_at, updated_at, category, status, status_changed_at, current_road_name_id, product_id, custom_fields) values ('i1', 'c1', ?, ?, 'locomotive', 'owned', ?, 'r1', 'p1', '{}')",
       )
       .run(now, now, now);
-    // 0017 (track_movements rebuild): set pieces get from_set from the old note marker.
-    const move = sql.prepare(
-      "insert into track_movements (id, collection_id, item_id, occurred_on, to_bucket, pieces, reason, note, created_at) values (?, 'c1', 'i1', '2026-01-01', 'loose', 4, 'purchase', ?, ?)",
-    );
-    move.run('t1', 'From set: Starter set', now);
-    move.run('t2', 'Bought at the show', now);
-
     const result = runMigrations(db, { backupDir: join(dir, 'backups') });
     expect(result.applied).toBe(1);
-    expect(sql.prepare('select id, from_set as f from track_movements order by id').all()).toEqual([
-      { id: 't1', f: 1 },
-      { id: 't2', f: 0 },
-    ]);
     expect(sql.prepare("select current_road_name_id as r from items where id = 'i1'").get()).toEqual({ r: 'r1' });
     expect(sql.prepare("select manufacturer_id as m from products where id = 'p1'").get()).toEqual({ m: 'm1' });
     expect(sql.pragma('foreign_key_check')).toEqual([]);
@@ -161,6 +152,37 @@ describe('runMigrations', () => {
     const db = openTracked(join(dir, 'railtally.sqlite'));
     migrateAllButNewest(db);
     expect(() => runMigrations(db, { backupDir: null })).toThrow(/without a backup/);
+  });
+});
+
+describe('0017: track pieces from a set get a real flag (L2 review B5)', () => {
+  it('rebuilds track_movements, keeps rows pointing at it, and sets from_set from the old note', () => {
+    const dir = tempDir();
+    const db = openTracked(join(dir, 'railtally.sqlite'));
+    migrateAllButNewest(db, '0017_track_from_set');
+    const sql = db.$client;
+    const now = Date.now();
+    sql
+      .prepare(
+        "insert into collections (id, name, base_currency, created_at, updated_at) values ('c1', 'T', 'USD', ?, ?)",
+      )
+      .run(now, now);
+    sql
+      .prepare(
+        "insert into items (id, collection_id, created_at, updated_at, category, status, status_changed_at, custom_fields, tracking_mode) values ('i1', 'c1', ?, ?, 'track', 'owned', ?, '{}', 'lot')",
+      )
+      .run(now, now, now);
+    const move = sql.prepare(
+      "insert into track_movements (id, collection_id, item_id, occurred_on, to_bucket, pieces, reason, note, created_at) values (?, 'c1', 'i1', '2026-01-01', 'loose', 4, 'purchase', ?, ?)",
+    );
+    move.run('t1', 'From set: Starter set', now);
+    move.run('t2', 'Bought at the show', now);
+    runMigrations(db, { backupDir: join(dir, 'backups') });
+    expect(sql.prepare('select id, from_set as f from track_movements order by id').all()).toEqual([
+      { id: 't1', f: 1 },
+      { id: 't2', f: 0 },
+    ]);
+    expect(sql.pragma('foreign_key_check')).toEqual([]);
   });
 });
 

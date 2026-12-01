@@ -123,7 +123,12 @@ export const memberships = sqliteTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [...autoChecks('memberships', t), uniqueIndex('memberships_uq').on(t.collectionId, t.userId)],
+  (t) => [
+    ...autoChecks('memberships', t),
+    uniqueIndex('memberships_uq').on(t.collectionId, t.userId),
+    // Every request looks up the signed-in person's memberships (L2 review E7).
+    index('memberships_user_idx').on(t.userId),
+  ],
 );
 
 /** People who own items but may not log in (club members, lenders). */

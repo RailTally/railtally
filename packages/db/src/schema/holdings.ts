@@ -319,6 +319,9 @@ export const trackMovements = sqliteTable(
     rule('track_movements', 'has_bucket', sql`${t.fromBucket} is not null or ${t.toBucket} is not null`),
     rule('track_movements', 'pieces', sql`${t.pieces} > 0`),
     index('track_movements_item_idx').on(t.itemId, t.occurredOn),
+    // Undo of an opened pack and deleting/restoring a sale look movements up by these (L2 review E7).
+    index('track_movements_group_idx').on(t.groupId),
+    index('track_movements_order_line_idx').on(t.orderLineId),
   ],
 );
 
