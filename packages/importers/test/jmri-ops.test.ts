@@ -141,6 +141,28 @@ describe('editing Operations files', () => {
     expect(readJmriOps(xml).entries.map((e) => e.id)).toEqual(['X1']);
   });
 
+  it('adds into one-line lists and knows single-quoted names (L2 review D3)', () => {
+    const oneLine = cars
+      .replace(/<cars>[\s\S]*<\/cars>/, '<cars></cars>')
+      .replace(/<roads>[\s\S]*?<\/roads>/, "<roads><road name='CSX' /></roads>");
+    const { xml } = editJmriOpsXml(oneLine, 'car', new Map(), [
+      {
+        id: 'CSX1',
+        roadName: 'CSX',
+        roadNumber: '1',
+        type: 'Boxcar',
+        length: '40',
+        color: null,
+        weightOz: null,
+        built: null,
+      },
+    ]);
+    // The car lands inside <cars>, not before it, and CSX isn't listed twice.
+    expect(xml).toMatch(/<cars>\n\s+<car id="CSX1"[^>]*\/>\n\s*<\/cars>/);
+    expect(xml.match(/<road name=/g) ?? []).toHaveLength(1);
+    expect(readJmriOps(xml).entries.map((e) => e.id)).toEqual(['CSX1']);
+  });
+
   it('edits engines and adds a new model name to the list', () => {
     const { xml, changed } = editJmriOpsXml(engines, 'engine', new Map([['NS3052', { attrs: { model: 'GP40-2' } }]]));
     expect(changed).toEqual(['NS3052']);

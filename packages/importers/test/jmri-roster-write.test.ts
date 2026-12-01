@@ -113,6 +113,23 @@ describe('new JMRI locos', () => {
     expect(ids).toHaveLength(10);
     expect(ids.at(-1)).toBe('NS-1234');
   });
+  it('adds to an empty roster written as <roster/> or <roster></roster> (L2 review D3)', () => {
+    const base = read('roster.xml');
+    for (const empty of ['<roster/>', '<roster></roster>']) {
+      const xml = addToJmriRosterIndex(base.replace(/<roster>[\s\S]*<\/roster>/, empty), [newLoco]);
+      expect([empty, readJmriRoster(xml).entries.map((e) => e.id)]).toEqual([empty, ['NS-1234']]);
+    }
+  });
+
+  it('adds the RailTally pair inside one-line attribute pairs, not before them (L2 review D3)', () => {
+    const one = jmriLocomotiveFile({ ...newLoco, railtallyId: '' }).replace(
+      /<attributepairs>[\s\S]*?<\/attributepairs>/,
+      '<attributepairs></attributepairs>',
+    );
+    const { xml } = editJmriRosterXml(one, new Map([['NS-1234', { railtallyId: 'item-9' }]]));
+    expect(xml.indexOf('<attributepairs>')).toBeLessThan(xml.indexOf('<key>RailTally</key>'));
+    expect(readJmriRoster(xml).entries[0]?.attributes).toMatchObject({ RailTally: 'item-9' });
+  });
 });
 
 describe('reading a zipped roster folder', () => {

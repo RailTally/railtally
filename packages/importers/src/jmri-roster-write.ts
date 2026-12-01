@@ -96,6 +96,18 @@ export function xmlIndentAt(xml: string, index: number): string {
   return /^[ \t]*/.exec(xml.slice(lineStart, index))?.[0] ?? '';
 }
 
+/**
+ * Puts `block` (whole lines, each ending in a line break) just before the closing tag at
+ * `close`. When that tag shares its line with the opening one (`<cars></cars>`), the line is
+ * broken first, so the new lines never land before the opening tag (L2 review D3).
+ */
+export function insertBeforeClose(text: string, close: number, block: string, nl: string, closeIndent: string): string {
+  const lineStart = text.lastIndexOf('\n', close - 1) + 1;
+  if (/^[ \t]*$/.test(text.slice(lineStart, close)))
+    return `${text.slice(0, lineStart)}${block}${text.slice(lineStart)}`;
+  return `${text.slice(0, close)}${nl}${block}${closeIndent}${text.slice(close)}`;
+}
+
 /** Adds or replaces the RailTally key/value pair inside one locomotive element's text. */
 function setRailtallyPair(el: string, railtallyId: string, nl: string): string {
   const pairRe = /<keyvaluepair>\s*<key>RailTally<\/key>\s*<value>[^<]*<\/value>\s*<\/keyvaluepair>/;
@@ -109,10 +121,7 @@ function setRailtallyPair(el: string, railtallyId: string, nl: string): string {
     `${indent}<keyvaluepair>${nl}${indent}  <key>${RAILTALLY_ATTRIBUTE}</key>${nl}${indent}  <value>${escapeXmlAttr(railtallyId)}</value>${nl}${indent}</keyvaluepair>${nl}`;
   const open = el.indexOf('<attributepairs>');
   const close = el.indexOf('</attributepairs>');
-  if (open !== -1 && close !== -1) {
-    const lineStart = el.lastIndexOf('\n', close - 1) + 1;
-    return `${el.slice(0, lineStart)}${pair(`${childIndent}  `)}${el.slice(lineStart)}`;
-  }
+  if (open !== -1 && close !== -1) return insertBeforeClose(el, close, pair(`${childIndent}  `), nl, childIndent);
   const block = `${childIndent}<attributepairs>${nl}${pair(`${childIndent}  `)}${childIndent}</attributepairs>${nl}`;
   const empty = /[ \t]*<attributepairs\s*\/>[ \t]*\r?\n?/.exec(el);
   if (empty) return el.replace(empty[0], block);
@@ -227,13 +236,19 @@ export function jmriLocomotiveFile(loco: NewJmriLoco): string {
 export function addToJmriRosterIndex(xml: string, locos: NewJmriLoco[]): string {
   if (!locos.length) return xml;
   const nl = xml.includes('\r\n') ? '\r\n' : '\n';
+  // An empty <roster/> can't take children: open it up (L2 review D3).
+  const empty = /<roster(\s[^>]*?)?\s*\/>/.exec(xml);
+  if (empty) {
+    const outer = xmlIndentAt(xml, empty.index);
+    const els = locos.map((l) => `${jmriLocomotiveElement(l, `${outer}  `, nl)}${nl}`).join('');
+    const end = empty.index + empty[0].length;
+    return `${xml.slice(0, empty.index)}<roster${(empty[1] ?? '').trimEnd()}>${nl}${els}${outer}</roster>${xml.slice(end)}`;
+  }
   const close = xml.lastIndexOf('</roster>');
   if (close === -1) throw new JmriFileError('roster.xml has no <roster> section.');
-  const lineStart = xml.lastIndexOf('\n', close - 1) + 1;
-  const indent = `${xmlIndentAt(xml, close)}  `;
-  const els = locos.map((l) => `${jmriLocomotiveElement(l, indent, nl)}${nl}`).join('');
-  // An empty <roster/> can't take children.
-  return `${xml.slice(0, lineStart)}${els}${xml.slice(lineStart)}`;
+  const outer = xmlIndentAt(xml, close);
+  const els = locos.map((l) => `${jmriLocomotiveElement(l, `${outer}  `, nl)}${nl}`).join('');
+  return insertBeforeClose(xml, close, els, nl, outer);
 }
 
 export interface JmriRosterFolder {

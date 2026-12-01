@@ -9,7 +9,14 @@
 
 import { strFromU8 } from 'fflate';
 import { JmriFileError } from './jmri-roster.ts';
-import { decodeXmlAttr, escapeXmlAttr, setXmlAttrs, xmlIndentAt, xmlTagEnd } from './jmri-roster-write.ts';
+import {
+  decodeXmlAttr,
+  escapeXmlAttr,
+  insertBeforeClose,
+  setXmlAttrs,
+  xmlIndentAt,
+  xmlTagEnd,
+} from './jmri-roster-write.ts';
 import { child, childrenNamed, parseXml, type XmlElement } from './xml.ts';
 import { unzipLimited, ZipTooLargeError } from './zip.ts';
 
@@ -241,8 +248,9 @@ function addToList(xml: string, list: string, item: string, attr: string, values
   const close = open[2] === '/' ? -1 : xml.indexOf(`</${list}>`, open.index);
   if (close !== -1) {
     const body = xml.slice(open.index, close);
-    for (const m of body.matchAll(new RegExp(`<${item}\\s[^>]*${attr}\\s*=\\s*"([^"]*)"`, 'g')))
-      have.add(decodeXmlAttr(m[1] as string).toLowerCase());
+    // Either quote style: name="BNSF" or name='BNSF' (L2 review D3).
+    for (const m of body.matchAll(new RegExp(`<${item}\\s[^>]*${attr}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'g')))
+      have.add(decodeXmlAttr((m[1] ?? m[2]) as string).toLowerCase());
   }
   const missing = [...new Set(values.filter((v) => v.trim() && !have.has(v.trim().toLowerCase())))];
   if (!missing.length) return xml;
@@ -253,8 +261,7 @@ function addToList(xml: string, list: string, item: string, attr: string, values
     const end = open.index + open[0].length;
     return `${xml.slice(0, open.index)}<${list}${(open[1] ?? '').trimEnd()}>${nl}${lines}${indent}</${list}>${xml.slice(end)}`;
   }
-  const lineStart = xml.lastIndexOf('\n', close - 1) + 1;
-  return `${xml.slice(0, lineStart)}${lines}${xml.slice(lineStart)}`;
+  return insertBeforeClose(xml, close, lines, nl, indent);
 }
 
 /** A new engine for OperationsEngineRoster.xml. */
@@ -308,8 +315,8 @@ function insertElements(xml: string, list: 'cars' | 'engines', lines: (indent: s
   }
   const close = xml.lastIndexOf(`</${list}>`);
   if (close === -1) throw new JmriFileError(`The Operations file has no <${list}> section.`);
-  const lineStart = xml.lastIndexOf('\n', close - 1) + 1;
-  return `${xml.slice(0, lineStart)}${lines(`${xmlIndentAt(xml, close)}  `)}${xml.slice(lineStart)}`;
+  const outer = xmlIndentAt(xml, close);
+  return insertBeforeClose(xml, close, lines(`${outer}  `), nl, outer);
 }
 
 const element = (name: string, attrs: [string, string | null][], indent: string, nl: string) =>
