@@ -229,6 +229,7 @@ describe('catalog web service', () => {
     const manifest = await a.request('/exports/v1/manifest.json');
     expect((await json(manifest)).products).toBe(3);
     expect((await a.request('/exports/v1/..%2F..%2Fcatalog.sqlite')).status).toBe(404);
+    expect((await a.request('/exports/v1/%E0%A4%A')).status).toBe(404); // a broken escape (L2 review F3)
     expect((await json(a.request('/healthz'))).products).toBe(3);
     expect(await (await a.request('/')).text()).toContain('3 products from 1 manufacturers');
   });

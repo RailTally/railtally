@@ -135,7 +135,12 @@ export function createCatalogApp(opts: AppOptions) {
   // The nightly export, read-only, only files inside the export folder.
   app.get(`/exports/${EXPORT_VERSION}/*`, (c) => {
     const root = join(opts.exportsDir, EXPORT_VERSION);
-    const rel = decodeURIComponent(c.req.path.slice(`/exports/${EXPORT_VERSION}/`.length));
+    let rel: string;
+    try {
+      rel = decodeURIComponent(c.req.path.slice(`/exports/${EXPORT_VERSION}/`.length));
+    } catch {
+      return c.json({ error: 'not_found' }, 404); // a broken % escape (L2 review F3)
+    }
     const path = normalize(join(root, rel));
     if (!path.startsWith(root + sep) || !existsSync(path) || !statSync(path).isFile()) {
       return c.json({ error: 'not_found', message: 'No such export file.' }, 404);
