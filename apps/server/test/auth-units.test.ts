@@ -94,6 +94,17 @@ describe('FailureLimiter', () => {
     expect(limiter.isBlocked('ip:1')).toBe(false);
   });
 
+  it('forgets expired keys when it fills up, and keeps a fresh lockout (L2 review E5)', () => {
+    let now = 0;
+    const limiter = new FailureLimiter(3, 1000, () => now);
+    for (let i = 0; i < 10_000; i++) limiter.fail(`ip:old-${i}`);
+    now = 2000; // all of those have expired
+    for (let i = 0; i < 3; i++) limiter.fail('ip:attacker');
+    limiter.fail('ip:one-more');
+    expect(limiter.size).toBeLessThanOrEqual(2);
+    expect(limiter.isBlocked('ip:attacker')).toBe(true);
+  });
+
   it('blocks when any of several keys is over the limit', () => {
     const limiter = new FailureLimiter(1);
     limiter.fail('user:ada');

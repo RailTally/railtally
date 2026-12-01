@@ -214,8 +214,22 @@ export class SignInLimiter {
     return recent.length >= this.limit;
   }
   fail(key: string, now = Date.now()): void {
-    this.failures.set(key, [...(this.failures.get(key) ?? []), now]);
-    if (this.failures.size > 10_000) this.failures.clear();
+    const times = [...(this.failures.get(key) ?? []), now];
+    this.failures.delete(key); // re-insert: the Map's order is oldest activity first
+    this.failures.set(key, times);
+    // Bounded without wiping every lockout at once (L2 review E5): expired keys go first,
+    // then the oldest.
+    if (this.failures.size > 10_000) {
+      for (const [k, t] of this.failures) if (t.every((x) => now - x >= 15 * 60 * 1000)) this.failures.delete(k);
+      for (const k of this.failures.keys()) {
+        if (this.failures.size <= 10_000) break;
+        this.failures.delete(k);
+      }
+    }
+  }
+  /** Keys being tracked (for tests). */
+  get size(): number {
+    return this.failures.size;
   }
   clear(key: string): void {
     this.failures.delete(key);

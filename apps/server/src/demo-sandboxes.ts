@@ -51,8 +51,16 @@ class HourlyCounter {
       return false;
     }
     recent.push(now);
+    this.hits.delete(key); // re-insert: the Map's order is oldest activity first
     this.hits.set(key, recent);
-    if (this.hits.size > 10_000) this.hits.clear(); // never grows without bound
+    // Never grows without bound, and never forgets everyone at once (L2 review E5).
+    if (this.hits.size > 10_000) {
+      for (const [k, t] of this.hits) if (t.every((x) => now - x >= HOUR)) this.hits.delete(k);
+      for (const k of this.hits.keys()) {
+        if (this.hits.size <= 10_000) break;
+        this.hits.delete(k);
+      }
+    }
     return true;
   }
 }
