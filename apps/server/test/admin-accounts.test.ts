@@ -60,6 +60,18 @@ describe('administrators managing accounts', () => {
     const blocked = await t.call('GET', '/api/collections', undefined, grace.cookie);
     expect(blocked.status).toBe(403);
     expect((await body(blocked)).error).toBe('password_change_required');
+    // Routes that check collection access themselves are blocked too (L2 review A1).
+    for (const path of [
+      `/api/collections/${t.collectionId}/items`,
+      `/api/collections/${t.collectionId}/orders`,
+      `/api/collections/${t.collectionId}/settings`,
+    ]) {
+      const res = await t.call('GET', path, undefined, grace.cookie);
+      expect([path, res.status]).toEqual([path, 403]);
+      expect((await body(res)).error).toBe('password_change_required');
+    }
+    // Status and sign-out stay open.
+    expect((await t.call('GET', '/api/auth/status', undefined, grace.cookie)).status).toBe(200);
     expect((await body(t.call('GET', '/api/me/account', undefined, grace.cookie))).username).toBe('grace');
 
     const same = await t.call(
@@ -172,5 +184,10 @@ describe('reset-password on the server command line', () => {
     expect((await t.login('ada', 'a long enough password')).status).toBe(401);
     const back = await t.login('ada', temp);
     expect(back.user).toMatchObject({ isInstanceAdmin: true, mustChangePassword: true });
+    // An administrator on a temporary password can't reach admin routes either (L2 review A1).
+    for (const path of ['/api/admin/settings', '/api/admin/archives', '/api/admin/accounts']) {
+      const res = await t.call('GET', path, undefined, back.cookie);
+      expect([path, res.status]).toEqual([path, 403]);
+    }
   });
 });

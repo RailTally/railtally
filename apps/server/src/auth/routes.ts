@@ -272,13 +272,31 @@ export function createAuth(deps: AuthDeps) {
   /** While they must pick their own password, a browser login reaches only these. */
   const PASSWORD_CHANGE_PATHS = new Set(['/api/me', '/api/me/account', '/api/me/password']);
 
+  /** True when this request is a browser login that must pick its own password first. */
+  const mustPickPassword = (c: Context<AuthEnv>): boolean => {
+    const user = c.get('user');
+    return !!user?.mustChangePassword && !c.get('apiToken') && !PASSWORD_CHANGE_PATHS.has(c.req.path);
+  };
+  const passwordChangeRequired = (c: Context<AuthEnv>) =>
+    c.json({ error: 'password_change_required', ...say('server.routes.pickYourOwnPassword') }, 403);
+
+  /**
+   * Registered for all of /api right after identify, before any data route, so a temporary
+   * password can't skip the password change by calling a route that checks access itself
+   * (requireCollection, admin routes). Sign-in, sign-out and status stay open.
+   */
+  const passwordChangeGate: MiddlewareHandler<AuthEnv> = async (c, next) => {
+    const path = c.req.path;
+    const open = path === '/api/version' || path.startsWith('/api/auth/');
+    if (!open && path.startsWith('/api/') && mustPickPassword(c)) return passwordChangeRequired(c);
+    return next();
+  };
+
   /** Rejects requests without a user. */
   const requireUser: MiddlewareHandler<AuthEnv> = async (c, next) => {
     const user = c.get('user');
     if (user) {
-      if (user.mustChangePassword && !c.get('apiToken') && !PASSWORD_CHANGE_PATHS.has(c.req.path)) {
-        return c.json({ error: 'password_change_required', ...say('server.routes.pickYourOwnPassword') }, 403);
-      }
+      if (mustPickPassword(c)) return passwordChangeRequired(c);
       return next();
     }
     if (c.get('headerIdentity')) return c.json({ error: 'not_invited' }, 403);
@@ -1210,5 +1228,5 @@ export function createAuth(deps: AuthDeps) {
     });
   }
 
-  return { identify, requireUser, requireInteractive, requireScope, routes };
+  return { identify, passwordChangeGate, requireUser, requireInteractive, requireScope, routes };
 }

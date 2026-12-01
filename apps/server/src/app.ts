@@ -141,6 +141,8 @@ export function createApp(deps: AppDeps) {
     demo: deps.demo ?? null,
   });
   app.use('*', auth.identify);
+  // Before every data route: a temporary password reaches only the password change.
+  app.use('/api/*', auth.passwordChangeGate);
   if (deps.demo) app.use('*', deps.demo.guard(deps.getDb ?? (() => null)));
   app.route('/', auth.routes);
   // Data routes check collection membership, role and token scope themselves (access.ts).
