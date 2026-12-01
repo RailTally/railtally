@@ -9,7 +9,7 @@ Only the collection's owner can change these.
 | Setting                                 | Does                                                                                               |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | **Name**                                | The collection's name                                                                              |
-| **Base currency**                       | Costs and totals are shown in it. Locked once you have orders                                      |
+| **Base currency**                       | Costs and totals are shown in it. Locked once you have orders (also ones in the trash)             |
 | **Timezone**                            | The collection's local time zone                                                                   |
 | **Units**                               | [Imperial or metric](./lists/units)                                                                |
 | **Condition scale**                     | Plain words (Excellent, Good…) or collector grades (C1–C10). Only changes how condition is shown   |

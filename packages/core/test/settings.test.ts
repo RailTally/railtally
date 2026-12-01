@@ -5,6 +5,7 @@ import {
   createOrder,
   createProduct,
   createReference,
+  deleteOrder,
   getSettings,
   listItemSummaries,
   listReference,
@@ -114,7 +115,10 @@ describe('settings', () => {
     expect(errorCode(() => updateCollection(db, ctx, { version: 2, timezone: 'Mars/Olympus' }))).toBe(
       'validation_failed',
     );
-    createOrder(db, ctx, { orderedOn: '2026-11-01', currency: 'CAD' });
+    const order = createOrder(db, ctx, { orderedOn: '2026-11-01', currency: 'CAD' });
+    expect(errorCode(() => updateCollection(db, ctx, { version: 2, baseCurrency: 'USD' }))).toBe('validation_failed');
+    // An order in the trash still counts: restoring it would bring back a rate for the old base (L2 review B8).
+    deleteOrder(db, ctx, order.id);
     expect(errorCode(() => updateCollection(db, ctx, { version: 2, baseCurrency: 'USD' }))).toBe('validation_failed');
     expect(updateCollection(db, ctx, { version: 2, timezone: 'America/Chicago' }).timezone).toBe('America/Chicago');
   });

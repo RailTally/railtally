@@ -232,12 +232,9 @@ export function updateCollection(db: Db, ctx: Context, input: unknown): Collecti
   }
   if (patch.baseCurrency !== undefined && patch.baseCurrency !== before.baseCurrency) {
     // Order exchange rates are "base per foreign unit"; changing the base would silently
-    // reinterpret every one of them.
-    const hasOrders = db
-      .select({ id: orders.id })
-      .from(orders)
-      .where(and(eq(orders.collectionId, ctx.collectionId), isNull(orders.deletedAt)))
-      .get();
+    // reinterpret every one of them. Orders in the trash count too: restoring one later would
+    // bring back a rate for the old base (L2 review B8).
+    const hasOrders = db.select({ id: orders.id }).from(orders).where(eq(orders.collectionId, ctx.collectionId)).get();
     if (hasOrders) {
       throw new CoreError('validation_failed', msg('settings.baseCurrencyTChange'), {
         fields: { baseCurrency: ['collection has orders'] },

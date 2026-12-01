@@ -37,7 +37,7 @@
     "defaultScaleHasOne": "The default scale has to be one of My scales.",
     "suchCollection": "No such collection.",
     "unknownTimezone": "Unknown timezone.",
-    "baseCurrencyTChange": "The base currency can't change once the collection has orders."
+    "baseCurrencyTChange": "The base currency can't change once the collection has orders, including any in the trash (delete them forever first)."
   },
   "trash": {
     "unknownType": "Nothing of type {{type}} can be in the trash."
