@@ -1,4 +1,4 @@
-import { auditLog, itemEvents, items, valuations } from '@railtally/db/schema';
+import { auditLog, externalRefs, itemEvents, items, valuations } from '@railtally/db/schema';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -6,6 +6,7 @@ import {
   addValuation,
   createItem,
   createOrder,
+  createPack,
   createProduct,
   createReference,
   deleteItem,
@@ -59,6 +60,40 @@ describe('delete forever', () => {
     // The audit log keeps a record that it was deleted forever.
     const last = t.db.select().from(auditLog).where(eq(auditLog.targetId, item.id)).all().at(-1);
     expect(last?.changes).toMatchObject({ permanently: [false, true] });
+  });
+
+  it('audits every item a set takes with it, and removes its JMRI links (L2 review E2)', () => {
+    const t = setup();
+    const { pack, children } = createPack(t.db, t.ctx, {
+      category: 'locomotive',
+      name: 'Starter set',
+      status: 'owned',
+      children: [{ category: 'locomotive', name: 'GP38-2' }],
+    });
+    const loco = children[0]?.id as string;
+    t.db
+      .insert(externalRefs)
+      .values({
+        collectionId: t.collectionId,
+        system: 'jmri_roster',
+        profile: '',
+        targetType: 'item',
+        targetId: loco,
+        externalId: 'NS-1',
+      })
+      .run();
+    deleteItem(t.db, t.ctx, pack.id);
+    purgeFromTrash(t.db, t.ctx, 'item', pack.id);
+    const forever = (id: string) =>
+      t.db
+        .select()
+        .from(auditLog)
+        .where(eq(auditLog.targetId, id))
+        .all()
+        .filter((a) => (a.changes as { permanently?: unknown })?.permanently);
+    expect(forever(pack.id)).toHaveLength(1);
+    expect(forever(loco)).toHaveLength(1);
+    expect(t.db.select().from(externalRefs).all()).toEqual([]);
   });
 
   it('keeps a file another item still uses', () => {

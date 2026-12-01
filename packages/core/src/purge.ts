@@ -309,17 +309,15 @@ function purge(db: Db, ctx: Context, entries: TrashEntry[], strict: boolean): Pu
       t.run(sql`delete from search_index where item_id in (${chunk})`);
       t.run(sql`delete from search_codes where item_id in (${chunk})`);
     }
-    // Import history rows naming what's gone (undo would find nothing to remove).
-    for (const [table, kind] of [
-      ['items', 'item'],
-      ['products', 'product'],
-      ['orders', 'order'],
-    ] as const) {
-      const list = [...(set.get(table) ?? [])];
+    // Rows that name what's gone by id without a foreign key (L2 review E2): import history
+    // (undo would find nothing to remove; list entries count too) and JMRI links. Ids are
+    // UUIDv7, unique across tables, so the id alone is enough.
+    for (const ids of set.values()) {
+      const list = [...ids];
       for (let i = 0; i < list.length; i += 500) {
-        t.run(
-          sql`delete from import_batch_rows where target_type = ${kind} and target_id in (${inList(list.slice(i, i + 500))})`,
-        );
+        const chunk = inList(list.slice(i, i + 500));
+        t.run(sql`delete from import_batch_rows where target_id in (${chunk})`);
+        t.run(sql`delete from external_refs where collection_id = ${ctx.collectionId} and target_id in (${chunk})`);
       }
     }
 
@@ -331,6 +329,20 @@ function purge(db: Db, ctx: Context, entries: TrashEntry[], strict: boolean): Pu
         targetType: tableOf(e.type),
         targetId: e.id,
         changes: { permanently: [false, true], name: [e.name, null] },
+      });
+    }
+    // Everything else that went with them (the items in a set) gets its own row too: every
+    // permanent delete is in the audit log (L2 review E2).
+    const audited = new Set(todo.map((e) => e.id));
+    for (const id of itemIds) {
+      if (audited.has(id)) continue;
+      writeAudit(t, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'delete',
+        targetType: 'items',
+        targetId: id,
+        changes: { permanently: [false, true], withSet: [null, true] },
       });
     }
 
