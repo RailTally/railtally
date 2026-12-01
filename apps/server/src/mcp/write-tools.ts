@@ -138,31 +138,36 @@ export function registerWriteTools(server: McpServer, db: Db, ctx: Context): voi
         const currency = baseCurrencyOf(db, ctx.collectionId);
         const digits = minorDigits(currency);
         const minorOf = (n: number) => Math.round(n * 10 ** digits);
-        const made = items.map((i) => {
-          const { intent = 'owned', pricePaid, maxPrice, boughtOn, seller, ...fields } = i;
-          const r = createDraftItemFromText(
-            db,
-            ctx,
-            {
-              ...fields,
-              price:
-                intent === 'owned' && pricePaid !== undefined ? { amountMinor: minorOf(pricePaid), currency } : null,
-              boughtOn: boughtOn ?? null,
-              seller: seller ?? null,
-            },
-            { source: 'mcp', header: `Added by Claude. Meant to be: ${intent}.` },
-          );
-          if (r.itemId && intent === 'wishlist' && maxPrice !== undefined) {
-            const item = getItem(db, ctx.collectionId, r.itemId);
-            updateItem(
-              db,
+        // All or nothing (L2 review E3): a failure halfway used to leave some drafts made, and
+        // Claude retrying the whole list then made duplicates.
+        const made = db.transaction((tx) => {
+          const t = tx as unknown as typeof db;
+          return items.map((i) => {
+            const { intent = 'owned', pricePaid, maxPrice, boughtOn, seller, ...fields } = i;
+            const r = createDraftItemFromText(
+              t,
               ctx,
-              r.itemId,
-              { version: item.version, wishlistMaxPrice: { amountMinor: minorOf(maxPrice), currency } },
-              { draftOnly: true },
+              {
+                ...fields,
+                price:
+                  intent === 'owned' && pricePaid !== undefined ? { amountMinor: minorOf(pricePaid), currency } : null,
+                boughtOn: boughtOn ?? null,
+                seller: seller ?? null,
+              },
+              { source: 'mcp', header: `Added by Claude. Meant to be: ${intent}.` },
             );
-          }
-          return { itemId: r.itemId, intent, notMatched: r.unmatched ?? null };
+            if (r.itemId && intent === 'wishlist' && maxPrice !== undefined) {
+              const item = getItem(t, ctx.collectionId, r.itemId);
+              updateItem(
+                t,
+                ctx,
+                r.itemId,
+                { version: item.version, wishlistMaxPrice: { amountMinor: minorOf(maxPrice), currency } },
+                { draftOnly: true },
+              );
+            }
+            return { itemId: r.itemId, intent, notMatched: r.unmatched ?? null };
+          });
         });
         return text({
           created: made,

@@ -178,6 +178,20 @@ describe('MCP write tools (always drafts)', () => {
     expect(refused === null || refused.isError).toBe(true);
   });
 
+  it('adds a list of drafts all or nothing, so a retry never makes duplicates (L2 review E3)', async () => {
+    const t = await world();
+    const { call } = await connect(t, tokenFor(t, 'write:draft'));
+    const before = (await call('list_drafts')).items.length;
+    const r = await call('create_draft_items', {
+      items: [
+        { category: 'locomotive', name: 'GP38-2' },
+        { category: 'locomotive', name: 'SD40-2', boughtOn: '2026-02-30' }, // no such day
+      ],
+    }).catch(() => null);
+    expect(r === null || r.isError).toBe(true);
+    expect((await call('list_drafts')).items).toHaveLength(before);
+  });
+
   it('suggests a new preorder date that the user accepts in the app, never through a token', async () => {
     const t = await world();
     const { call } = await connect(t, tokenFor(t, 'write:draft'));
