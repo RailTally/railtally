@@ -1,12 +1,37 @@
 import { readFileSync } from 'node:fs';
+import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { columnIndex, columnLetters, excelDate, excelNumber, readCsv, readSpreadsheet } from '../src/index.ts';
+import {
+  columnIndex,
+  columnLetters,
+  excelDate,
+  excelNumber,
+  readCsv,
+  readSpreadsheet,
+  readXlsx,
+} from '../src/index.ts';
 
 const fixture = readFileSync(new URL('../../../test-fixtures/model-rr-inventory.xlsx', import.meta.url));
 
 describe('reading the sanitized workbook', () => {
   const sheets = readSpreadsheet(new Uint8Array(fixture), 'model-rr-inventory.xlsx');
   const sheet = (name: string) => sheets.find((s) => s.name === name)?.rows ?? [];
+
+  it('leaves out Japanese phonetic guides from cell text (L2 review C10)', () => {
+    const xlsx = zipSync({
+      'xl/workbook.xml': strToU8(
+        '<workbook xmlns:r="r"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>',
+      ),
+      'xl/_rels/workbook.xml.rels': strToU8(
+        '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+      ),
+      'xl/sharedStrings.xml': strToU8('<sst><si><t>東海道</t><rPh sb="0" eb="3"><t>トウカイドウ</t></rPh></si></sst>'),
+      'xl/worksheets/sheet1.xml': strToU8(
+        '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row></sheetData></worksheet>',
+      ),
+    });
+    expect(readXlsx(xlsx)[0]?.rows).toEqual([['東海道']]);
+  });
 
   it('lists every sheet with its cells', () => {
     expect(sheets.map((s) => s.name)).toContain('Locomotives');
@@ -71,6 +96,14 @@ describe('helpers', () => {
       ['Maker', 'Number', 'Road #'],
       ['Kato', '176-8521', '06510'],
       ['Atlas', 40004747, 3052],
+    ]);
+  });
+
+  it('keeps numbers that would change as text: trailing zeros, very long codes (L2 review C9)', () => {
+    const [s] = readCsv('Price,Code,Barcode\n12.50,1.10,12345678901234567890\n12.5,7,4006592070011\n');
+    expect(s?.rows.slice(1)).toEqual([
+      ['12.50', '1.10', '12345678901234567890'],
+      [12.5, 7, 4006592070011],
     ]);
   });
 

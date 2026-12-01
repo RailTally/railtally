@@ -53,8 +53,14 @@ const decodeXml = (s: string) =>
     .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(Number.parseInt(h, 16)))
     .replace(/&amp;/g, '&');
 
-/** All <t> text inside a fragment (handles rich text runs). */
-const textOf = (xml: string) => decodeXml([...xml.matchAll(/<t(?:\s[^>]*)?>([^<]*)<\/t>/g)].map((m) => m[1]).join(''));
+/**
+ * All <t> text inside a fragment (handles rich text runs). Phonetic guides (<rPh>, the
+ * furigana Excel keeps for Japanese text) aren't part of what the cell shows (L2 review C10).
+ */
+const textOf = (xml: string) =>
+  decodeXml(
+    [...xml.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').matchAll(/<t(?:\s[^>]*)?>([^<]*)<\/t>/g)].map((m) => m[1]).join(''),
+  );
 
 /**
  * A number as Excel shows it: rounded to 15 significant digits. Formula results are cached with
@@ -146,7 +152,10 @@ export function readCsv(text: string, name = 'CSV'): Sheet[] {
         Array.from({ length: width }, (_, i) => {
           const v = (r[i] ?? '').trim();
           if (v === '') return null;
-          return /^-?\d+(\.\d+)?$/.test(v) && !/^0\d/.test(v) ? Number(v) : v;
+          // A number only when it reads back exactly: "12.50", "1.10" and long codes (barcodes
+          // past 15 digits) stay text, so nothing is lost (L2 review C9). Prices and numbers
+          // typed as text are read by the importers either way.
+          return /^-?\d+(\.\d+)?$/.test(v) && String(Number(v)) === v ? Number(v) : v;
         }),
       ),
     },
