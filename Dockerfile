@@ -34,7 +34,10 @@ COPY apps/catalog/package.json apps/catalog/
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 
 # --- Stage 2: build the web app (needs dev tools; only its static output ships) -
-FROM ${NODE_IMAGE} AS web
+# Runs on the build machine's own platform: dist/ is the same for amd64 and arm64, and
+# installing the dev tools under arm64 emulation took over 40 minutes (the 0.5.1 release
+# timed out on it).
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS web
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/server/package.json apps/server/
