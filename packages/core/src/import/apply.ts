@@ -38,6 +38,7 @@ import { createItem, deleteItem } from '../items/service.ts';
 import { restoreJmriOpsImport } from '../jmri/ops-import.ts';
 import { restoreJmriRosterImport } from '../jmri/roster-import.ts';
 import { msg, messageText as T } from '../messages.ts';
+import { normalizeName } from '../normalize.ts';
 import { addPayment, createOrder, deleteOrder } from '../orders/service.ts';
 import { createProduct, deleteProduct } from '../products/service.ts';
 import { referencingColumns } from '../reference/foreign-keys.ts';
@@ -134,7 +135,9 @@ export function applyImport(
     const pick = (kind: ReferenceKind, p: RefPick, row: number, scope: Record<string, unknown> = {}): string | null => {
       if (!p) return null;
       if ('id' in p) return p.id;
-      const key = `${kind}:${p.new.toLowerCase()}:${JSON.stringify(scope)}`;
+      // Same normalising as planImport and the unique name_norm index: "Micro-Trains" and
+      // "Micro Trains" are one entry, created once (L2 review C5).
+      const key = `${kind}:${normalizeName(p.new)}:${JSON.stringify(scope)}`;
       const existing = created.get(key);
       if (existing) return existing;
       const ref = createReference(t, ctx, kind, { name: p.new, ...NEW_DEFAULTS[kind], ...p.extra, ...scope });

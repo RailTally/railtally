@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { manufacturers } from '@railtally/db/schema';
 import { readSpreadsheet } from '@railtally/importers';
 import { suggestFields } from '@railtally/shared';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -361,6 +362,32 @@ describe('importing the sample workbook', () => {
     const plan = planImport(db, collectionId, { name: 'S', rows }, mapping);
     expect(plan.rows.map((r) => r.costMinor)).toEqual([1250, 4995, 123456, 3500]);
     expect(plan.rows.flatMap((r) => r.warnings)).toEqual([]);
+  });
+
+  it('creates a new list entry once when rows spell it differently (L2 review C5)', () => {
+    const { db, ctx, collectionId } = setup();
+    const rows = [
+      ['Manufacturer', 'Model'],
+      ['Micro-Trains', 'Boxcar'],
+      ['Micro Trains', 'Hopper'],
+      ['MICRO-TRAINS', 'Caboose'],
+    ];
+    const mapping = {
+      headerRow: 1,
+      firstColumn: 'A',
+      lastColumn: 'B',
+      defaults: { category: 'rolling_stock', status: 'owned' },
+      columns: { A: { field: 'manufacturer' }, B: { field: 'productName' } },
+    };
+    const { plan } = applyImport(db, ctx, { sheet: { name: 'S', rows }, mapping, sourceKind: 'csv' });
+    expect(plan.rows).toHaveLength(3);
+    const micro = db
+      .select()
+      .from(manufacturers)
+      .all()
+      .filter((m) => /micro/i.test(m.name));
+    expect(micro.map((m) => m.name)).toEqual(['Micro-Trains']);
+    expect(listItems(db, collectionId)).toHaveLength(3);
   });
 
   it('clears undone imports from the history and keeps applied ones', () => {
