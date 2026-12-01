@@ -751,6 +751,8 @@ export function applyTransferPackage(
     { name: pkg.from.collectionName },
   );
   const now = Date.now();
+  /** Package item → the package item it's mounted on (a decoder in a loco). */
+  const mountedOn = new Map<string, string>();
   db.transaction((tx) => {
     void tx;
     for (const it of pkg.items) {
@@ -767,7 +769,9 @@ export function applyTransferPackage(
         if (k in row) row[k] = mapRef(row[k]);
       }
       row.partOfItemId = row.partOfItemId ? (itemMap.get(row.partOfItemId as string) ?? null) : null;
-      row.mountedOnItemId = row.mountedOnItemId ? (itemMap.get(row.mountedOnItemId as string) ?? null) : null;
+      // Set after every item is in (below): the host may come later in the package (L2 review C8).
+      if (row.mountedOnItemId) mountedOn.set(it.sourceId, row.mountedOnItemId as string);
+      row.mountedOnItemId = null;
       if (!pkg.include.paid) {
         row.acquisitionType = pkg.mode === 'give_away' ? 'gift' : 'unknown';
         row.costStatus = pkg.mode === 'give_away' ? 'gift' : 'unknown';
@@ -893,6 +897,11 @@ export function applyTransferPackage(
         targetId: id,
         changes: { status: [null, row.status], transferred: [null, fromText] },
       });
+    }
+    for (const [mounted, host] of mountedOn) {
+      const mountedId = itemMap.get(mounted);
+      const hostId = itemMap.get(host);
+      if (mountedId && hostId) db.update(items).set({ mountedOnItemId: hostId }).where(eq(items.id, mountedId)).run();
     }
   });
   const itemIds = [...itemMap.values()];

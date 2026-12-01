@@ -179,6 +179,33 @@ describe('items files for another install', () => {
     expect(() => parseTransferPackage({ format: 'something-else' })).toThrow(/isn't a RailTally items file/);
   });
 
+  it('keeps a decoder mounted in its loco whatever order the package lists them (L2 review C8)', () => {
+    const t = withClub();
+    const loco = createItem(t.db, t.ctx, { category: 'locomotive', name: 'GP38-2', status: 'owned' });
+    const decoder = createItem(t.db, t.ctx, {
+      category: 'electronics',
+      name: 'Sound decoder',
+      status: 'owned',
+      mountedOnItemId: loco.id,
+    });
+    const pkg = parseTransferPackage(
+      JSON.parse(
+        JSON.stringify(
+          buildTransferPackage(t.db, t.collectionId, [loco.id, decoder.id], { mode: 'copy', include: INCLUDE_ALL }),
+        ),
+      ),
+    );
+    // The decoder first, as SQLite may return it.
+    pkg.items.sort((a) => (a.sourceId === decoder.id ? -1 : 1));
+    expect(pkg.items[0]?.sourceId).toBe(decoder.id);
+    const other = setup();
+    const result = applyTransferPackage(other.db, other.ctx, pkg, () => null);
+    const copies = result.itemIds.map((id) => getItem(other.db, other.collectionId, id));
+    const newLoco = copies.find((c) => c.category === 'locomotive');
+    const newDecoder = copies.find((c) => c.category === 'electronics');
+    expect(newDecoder?.mountedOnItemId).toBe(newLoco?.id);
+  });
+
   it('never takes ids, trash or ownership from a file, and checks its shape (L2 review A3)', () => {
     const t = withClub();
     const { loco } = locoWithEverything(t);
