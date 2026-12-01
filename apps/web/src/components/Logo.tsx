@@ -1,22 +1,28 @@
-// Placeholder mark until the human-drawn logo (roadmap 1.16b) lands: four ties, two rails
-// and the tally stroke, in the palette colours.
+// The RailTally mark, drawn by Ben in Inkscape (roadmap L3, 2026-12-01): four ties behind two
+// rails, crossed by the tally stroke. Same shapes as apps/web/public/favicon.svg. Colours come
+// from --rt-logo-* in theme.ts, so dark mode gets lighter greens.
+
+const TIES = [4.751, 10.983, 17.214, 23.445];
+const RAILS = [9.418, 20.031];
 
 export function LogoMark({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" role="img" aria-label="RailTally">
-      <rect x="3" y="11" width="26" height="3" rx="1.5" fill="var(--mantine-color-brass-5)" />
-      <rect x="3" y="19" width="26" height="3" rx="1.5" fill="var(--mantine-color-brass-5)" />
-      {[7, 13, 19, 25].map((x) => (
-        <rect key={x} x={x - 2} y="6" width="4" height="20" rx="2" fill="var(--mantine-color-rtgreen-7)" />
+      {TIES.map((x) => (
+        <rect key={x} x={x} y="5.981" width="3.906" height="20.039" rx="1.34" ry="1.5" fill="var(--rt-logo-tie)" />
+      ))}
+      {RAILS.map((y) => (
+        <rect key={y} x="0.133" y={y} width="31.735" height="2.52" rx="1.24" ry="1.25" fill="var(--rt-logo-rail)" />
       ))}
       <rect
-        x="4"
-        y="15"
-        width="25"
-        height="3.2"
-        rx="1.6"
-        fill="var(--mantine-color-brass-4)"
-        transform="rotate(-22 16 16.5)"
+        x="-8.044"
+        y="19.533"
+        width="29.754"
+        height="2.947"
+        rx="1.495"
+        ry="1.473"
+        transform="matrix(0.92265 -0.38563 0.46153 0.88712 0 0)"
+        fill="var(--rt-logo-tally)"
       />
     </svg>
   );

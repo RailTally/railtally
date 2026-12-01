@@ -1,5 +1,5 @@
 // Makes the app icon set (roadmap 3.0) from the SVG mark in apps/web/public/favicon.svg.
-// Run again whenever the mark changes (the human-drawn logo, 5.6b):
+// Run again whenever the mark changes:
 //
 //   node scripts/make-icons.ts
 //

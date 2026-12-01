@@ -44,9 +44,16 @@ export const theme = createTheme({
   },
 });
 
-/** Dark mode: dark text on the light green primary button, not white. */
+/**
+ * Dark mode: dark text on the light green primary button, not white. The logo's ties and
+ * tally switch to lighter greens so they don't vanish on the dark background (L3).
+ */
 export const cssVariables: CSSVariablesResolver = () => ({
-  variables: {},
-  light: {},
-  dark: { '--mantine-primary-color-contrast': '#0e1a14' },
+  variables: { '--rt-logo-rail': brass[5] },
+  light: { '--rt-logo-tie': rtgreen[7], '--rt-logo-tally': rtgreen[9] },
+  dark: {
+    '--mantine-primary-color-contrast': '#0e1a14',
+    '--rt-logo-tie': rtgreen[6],
+    '--rt-logo-tally': rtgreen[2],
+  },
 });
