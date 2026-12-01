@@ -171,10 +171,12 @@ export function listItemSummaries(db: Db, collectionId: string, opts: ItemListOp
         .all()
     : [];
   const orderOf = new Map(lineRows.map((l) => [l.itemId as string, l.orderId]));
+  // Exactly the orders these items are on: the newest 1000 missed older ones (L2 review C1).
   const orderInfo = new Map(
-    (lineRows.length ? listOrderSummaries(db, collectionId, { direction: 'purchase', limit: 1000 }) : [])
-      .filter((o) => orderOf.size > 0 && new Set(orderOf.values()).has(o.id))
-      .map((o) => [o.id, o]),
+    listOrderSummaries(db, collectionId, { direction: 'purchase', ids: [...new Set(orderOf.values())] }).map((o) => [
+      o.id,
+      o,
+    ]),
   );
 
   // Car type per item, with the main type in front of a sub-type.

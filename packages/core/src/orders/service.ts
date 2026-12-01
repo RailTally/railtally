@@ -359,6 +359,8 @@ export interface OrderListOptions {
   direction?: (typeof ORDER_DIRECTIONS)[number];
   status?: (typeof ORDER_STATUSES)[number];
   retailerId?: string;
+  /** Just these orders, all of them (no page limit). */
+  ids?: string[];
   limit?: number;
   offset?: number;
 }
@@ -368,13 +370,17 @@ export function listOrders(db: Db, collectionId: string, opts: OrderListOptions 
   if (opts.direction) where.push(eq(orders.direction, opts.direction));
   if (opts.status) where.push(eq(orders.status, opts.status));
   if (opts.retailerId) where.push(eq(orders.retailerId, opts.retailerId));
+  if (opts.ids) {
+    if (opts.ids.length === 0) return [];
+    where.push(inArray(orders.id, opts.ids));
+  }
   return db
     .select()
     .from(orders)
     .where(and(...where))
     .orderBy(desc(orders.orderedOn), desc(orders.id))
-    .limit(Math.min(opts.limit ?? 200, 1000))
-    .offset(opts.offset ?? 0)
+    .limit(opts.ids ? opts.ids.length : Math.min(opts.limit ?? 200, 1000))
+    .offset(opts.ids ? 0 : (opts.offset ?? 0))
     .all();
 }
 

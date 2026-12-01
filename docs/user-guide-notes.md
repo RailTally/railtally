@@ -474,6 +474,8 @@ so it describes the app as it ships. Screenshots are taken then too.
 ### CSV export
 
 - **Where:** Items list → Export CSV.
+- **Rules and limits:** Every matching item or order is exported, however many (since 0.5.1;
+  before, items and orders stopped at 1000 without saying so).
 - **Since:** 0.2.1
 
 ---

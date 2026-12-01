@@ -31,6 +31,19 @@ import { say } from '../say.ts';
 
 const BASE = '/api/collections/:collectionId/export';
 
+/** The list functions return at most this many rows at a time. */
+const PAGE = 1000;
+
+/** Every row, a page at a time: an export never stops at the first page (L2 review C1). */
+function allPages<T>(page: (offset: number) => T[]): T[] {
+  const out: T[] = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const rows = page(offset);
+    out.push(...rows);
+    if (rows.length < PAGE) return out;
+  }
+}
+
 const today = () => new Date().toISOString().slice(0, 10);
 const money = (minor: number | null | undefined, currency: string | null | undefined) => {
   if (minor == null || !currency) return null;
@@ -65,49 +78,52 @@ export function exportRoutes(getDb: () => Db | null, getFiles: () => FileStore |
       locationId: c.req.query('locationId'),
       tagId: c.req.query('tagId'),
       q: c.req.query('q'),
-      limit: 1000,
     };
     const scale = getSettings(db, collectionId)['display.condition_scale'];
-    const full = new Map(listItems(db, collectionId, opts).map((i) => [i.id, i]));
+    const full = new Map(
+      allPages((offset) => listItems(db, collectionId, { ...opts, limit: PAGE, offset })).map((i) => [i.id, i]),
+    );
     // Car details, so the export can be filled in and re-imported with "Update existing items".
     const refNames = (kind: 'car_type' | 'coupler_type') =>
       new Map(listReference(db, collectionId, kind, { includeHidden: true }).map((r) => [r.id, r.name]));
     const carTypes = refNames('car_type');
     const couplers = refNames('coupler_type');
-    const rows = listItemSummaries(db, collectionId, opts).map((s) => {
-      const i = full.get(s.id);
-      const cost = itemCost(db, collectionId, s.id);
-      const eq = (
-        s.category === 'rolling_stock' || s.category === 'locomotive'
-          ? (getItem(db, collectionId, s.id).equipment ?? {})
-          : {}
-      ) as Record<string, unknown>;
-      return [
-        s.displayName,
-        s.category,
-        s.status,
-        s.manufacturerName,
-        s.catalogNumber,
-        s.scaleName,
-        s.roadName,
-        s.reportingMark,
-        s.roadNumber,
-        s.locationName,
-        conditionLabel(s.conditionGrade, scale),
-        i?.serialNumber,
-        i?.acquiredOn,
-        money(cost.totalMinor, cost.currency),
-        cost.totalMinor == null ? null : cost.currency,
-        cost.estimated ? 'yes' : null,
-        s.forSale,
-        typeof eq.carTypeId === 'string' ? (carTypes.get(eq.carTypeId) ?? null) : null,
-        typeof eq.couplerTypeId === 'string' ? (couplers.get(eq.couplerTypeId) ?? null) : null,
-        (eq.weightG as number | null | undefined) ?? null,
-        (eq.lengthScaleFt as number | null | undefined) ?? null,
-        i?.notes,
-        s.id,
-      ];
-    });
+    const rows = allPages((offset) => listItemSummaries(db, collectionId, { ...opts, limit: PAGE, offset })).map(
+      (s) => {
+        const i = full.get(s.id);
+        const cost = itemCost(db, collectionId, s.id);
+        const eq = (
+          s.category === 'rolling_stock' || s.category === 'locomotive'
+            ? (getItem(db, collectionId, s.id).equipment ?? {})
+            : {}
+        ) as Record<string, unknown>;
+        return [
+          s.displayName,
+          s.category,
+          s.status,
+          s.manufacturerName,
+          s.catalogNumber,
+          s.scaleName,
+          s.roadName,
+          s.reportingMark,
+          s.roadNumber,
+          s.locationName,
+          conditionLabel(s.conditionGrade, scale),
+          i?.serialNumber,
+          i?.acquiredOn,
+          money(cost.totalMinor, cost.currency),
+          cost.totalMinor == null ? null : cost.currency,
+          cost.estimated ? 'yes' : null,
+          s.forSale,
+          typeof eq.carTypeId === 'string' ? (carTypes.get(eq.carTypeId) ?? null) : null,
+          typeof eq.couplerTypeId === 'string' ? (couplers.get(eq.couplerTypeId) ?? null) : null,
+          (eq.weightG as number | null | undefined) ?? null,
+          (eq.lengthScaleFt as number | null | undefined) ?? null,
+          i?.notes,
+          s.id,
+        ];
+      },
+    );
     // Headers stay English on purpose: the import screen recognises them when this file is
     // re-imported (packages/shared/src/import-fields.ts), whatever language the screen is in.
     const header = [
@@ -162,7 +178,7 @@ export function exportRoutes(getDb: () => Db | null, getFiles: () => FileStore |
     const sellers = new Map(
       listReference(db, collectionId, 'retailer', { includeHidden: true }).map((r) => [r.id, r.name]),
     );
-    const rows = listOrders(db, collectionId, { limit: 1000 }).map((o) => [
+    const rows = allPages((offset) => listOrders(db, collectionId, { limit: PAGE, offset })).map((o) => [
       o.orderedOn,
       o.direction,
       o.retailerId ? sellers.get(o.retailerId) : null,

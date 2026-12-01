@@ -1,3 +1,4 @@
+import { createItem } from '@railtally/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { body, ownerApp, runCleanups } from './helpers.ts';
 
@@ -41,4 +42,18 @@ describe('CSV exports', () => {
     expect((await send('GET', '/export/reference/spaceships.csv')).status).toBe(404);
     expect(await (await send('GET', '/export/orders.csv')).text()).toContain('183.01');
   });
+});
+
+describe('CSV exports of big collections (L2 review C1)', () => {
+  it('exports every item, not just the first 1000', async () => {
+    const { db, collectionId, userId, send } = await ownerApp();
+    const ctx = { collectionId, actor: { kind: 'user' as const, userId } };
+    db.transaction((tx) => {
+      for (let i = 0; i < 1001; i++) {
+        createItem(tx as unknown as typeof db, ctx, { category: 'accessory', name: `Item ${i}`, status: 'owned' });
+      }
+    });
+    const text = await (await send('GET', '/export/items.csv')).text();
+    expect(text.trim().split('\r\n')).toHaveLength(1 + 1001);
+  }, 60_000);
 });
