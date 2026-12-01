@@ -216,7 +216,10 @@ function planRows(
     out.itemId = item.id;
     const productName = item.productId ? getProduct(db, collectionId, item.productId).name : null;
     out.label = itemLabel(item, productName);
-    const details = DETAILS_FOR_CATEGORY[item.category];
+    // A set or pack holds other items and has no details of its own (updateItem refuses
+    // them), so say so in the preview instead of failing the whole apply (L2 review C6).
+    const isPack = item.role === 'pack';
+    const details = isPack ? [] : DETAILS_FOR_CATEGORY[item.category];
     const equipment = (item.equipment ?? {}) as Record<string, unknown>;
     const locomotive = (item.locomotive ?? {}) as Record<string, unknown>;
 
@@ -225,10 +228,12 @@ function planRows(
       if (!spec) return;
       if (spec.detail && !details.includes(spec.detail)) {
         out.warnings.push(
-          T('import.update.notForCategory', {
-            field: IMPORT_FIELDS[f].label,
-            category: item.category.replace('_', ' '),
-          }),
+          isPack
+            ? T('import.update.notForPack', { field: IMPORT_FIELDS[f].label })
+            : T('import.update.notForCategory', {
+                field: IMPORT_FIELDS[f].label,
+                category: item.category.replace('_', ' '),
+              }),
         );
         return;
       }

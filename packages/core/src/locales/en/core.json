@@ -67,6 +67,7 @@
     "costZero": "Cost is 0: imported as a gift.",
     "update": {
       "notForCategory": "{{field}}: not used for a {{category}}, left alone.",
+      "notForPack": "{{field}}: a set or pack has no details of its own (the items in it do), left alone.",
       "notNumber": "{{field}}: \"{{text}}\" is not a number, left alone.",
       "notInLists": "{{field}}: \"{{text}}\" isn't in your lists, left alone.",
       "dccNotUnderstood": "DCC: \"{{text}}\" not understood, left alone.",

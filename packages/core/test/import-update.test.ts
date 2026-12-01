@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   applyUpdate,
   createItem,
+  createPack,
   createReference,
   getItem,
   listImportBatches,
@@ -123,6 +124,28 @@ describe('update existing items from a spreadsheet', () => {
     expect(plan.rows[4]?.changes).toEqual([]);
     expect(plan.rows[4]?.warnings[0]).toMatch(/not used for a track/);
     expect(plan.rows[5]?.warnings[0]).toMatch(/isn't in your lists/);
+  });
+
+  it('leaves details on a set or pack alone in the preview, so apply never fails on them (L2 review C6)', () => {
+    const w = world();
+    const { pack } = createPack(w.db, w.ctx, {
+      category: 'rolling_stock',
+      name: '3-pack',
+      status: 'owned',
+      children: [{ category: 'rolling_stock', name: 'A' }],
+    });
+    const sheet = {
+      name: 'Items',
+      rows: [
+        ['Name', 'Road number', 'Weight (oz)', 'Couplers', 'Notes', 'RailTally ID'],
+        ['3-pack', null, 4, 'Kadee #5', 'Kept in the blue box', pack.id],
+      ],
+    };
+    const plan = planUpdate(w.db, w.collectionId, sheet, mapping);
+    expect(plan.rows[0]?.warnings.join(' ')).toMatch(/set or pack has no details/);
+    expect(plan.rows[0]?.changes.map((c) => c.field)).toEqual(['notes']);
+    applyUpdate(w.db, w.ctx, { sheet, mapping, sourceKind: 'csv' });
+    expect(getItem(w.db, w.collectionId, pack.id).notes).toBe('Kept in the blue box');
   });
 
   it('can be undone: the old values come back', () => {
