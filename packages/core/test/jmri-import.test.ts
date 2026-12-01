@@ -9,7 +9,9 @@ import {
   getItem,
   type JmriRosterImportEntry,
   planJmriRosterImport,
+  recordSale,
   undoImport,
+  updateItem,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
@@ -195,5 +197,45 @@ describe('DecoderPro roster import', () => {
     ]);
     expect(plan.rows[0]?.changes.map((c) => c.label)).toEqual(['Decoder']);
     expect(plan.rows[0]?.item?.id).toBe(a.id);
+  });
+});
+
+describe('undoing a roster import later (L2 review C4)', () => {
+  it("keeps a new loco's link when the loco stays, and fields changed since", () => {
+    const { db, ctx, collectionId, loco, n, links } = world();
+    const a = loco('3052', { locomotive: { longAddress: 1234 } });
+    const { batch } = applyJmriRosterImport(
+      db,
+      ctx,
+      [
+        entry({ id: 'NS-3052', roadNumber: '3052', dccAddress: 3052, longAddress: true }),
+        entry({ id: 'NS-6327', roadNumber: '6327', dccAddress: 6327, longAddress: true }),
+      ],
+      { scaleId: n.id },
+    );
+    const created = links().find((l) => l.externalId === 'NS-6327')?.targetId as string;
+    // The new loco is sold since, so Undo keeps it; its link must stay with it.
+    recordSale(db, ctx, { orderedOn: '2026-11-30', lines: [{ itemId: created, priceMinor: 9000 }] });
+    // And the matched loco's address was corrected by hand.
+    const now = getItem(db, collectionId, a.id);
+    updateItem(db, ctx, a.id, { version: now.version, locomotive: { longAddress: 3053 } });
+
+    const result = undoImport(db, ctx, batch.id);
+    expect(result.kept.map((k) => k.id).sort()).toEqual([a.id, created].sort());
+    expect(links().map((l) => [l.externalId, l.targetId])).toEqual([['NS-6327', created]]);
+    const after = getItem(db, collectionId, a.id).locomotive;
+    expect(after?.longAddress).toBe(3053); // the hand edit stays
+    expect(after?.decoderModelId).toBeNull(); // what nobody touched goes back
+  });
+
+  it("doesn't roll back a link a later import changed", () => {
+    const { db, ctx, loco, n, links } = world();
+    loco('3052');
+    applyJmriRosterImport(db, ctx, [entry({ id: 'NS-3052', roadNumber: '3052' })], { scaleId: n.id });
+    const second = applyJmriRosterImport(db, ctx, [entry({ id: 'NS-3052', roadNumber: '3052', owner: 'Club' })]);
+    const third = applyJmriRosterImport(db, ctx, [entry({ id: 'NS-3052', roadNumber: '3052', owner: 'Me again' })]);
+    undoImport(db, ctx, second.batch.id);
+    expect(links()[0]?.extra).toMatchObject({ owner: 'Me again' });
+    expect(third.batch.id).toBeTruthy();
   });
 });

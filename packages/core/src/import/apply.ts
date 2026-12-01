@@ -47,7 +47,8 @@ import { createReference, deleteReference } from '../reference/service.ts';
 import { reindexItems } from '../search.ts';
 import { type CellValue, headerFingerprint, type ImportMappingConfig } from './mapping.ts';
 import { type ImportPlan, planImport, type RefPick } from './plan.ts';
-import { undoUpdate } from './update.ts';
+import { changedSinceKept, jmriChangedSince } from './undo-guard.ts';
+import { previewUndoUpdate, undoUpdate } from './update.ts';
 
 export type BatchRow = typeof importBatches.$inferSelect;
 
@@ -557,8 +558,19 @@ function createdRows(db: Db, batch: BatchRow) {
 
 export function previewUndoImport(db: Db, collectionId: string, batchId: string): { kept: UndoKept[] } {
   const batch = getImportBatch(db, collectionId, batchId);
-  if ((batch.summary as { mode?: string }).mode === 'update') return { kept: [] };
-  return { kept: planUndo(db, createdRows(db, batch)).kept };
+  if ((batch.summary as { mode?: string }).mode === 'update')
+    return { kept: previewUndoUpdate(db, collectionId, batch) };
+  return { kept: [...planUndo(db, createdRows(db, batch)).kept, ...jmriChangedKept(db, collectionId, batch)] };
+}
+
+/** JMRI imports: items whose fields were changed since (Undo leaves those fields alone). */
+function jmriChangedKept(db: Db, collectionId: string, batch: BatchRow): UndoKept[] {
+  const mode = (batch.summary as { mode?: string }).mode;
+  const section = mode === 'jmri_roster' ? 'locomotive' : mode === 'jmri_ops' ? 'equipment' : null;
+  if (!section) return [];
+  return [...jmriChangedSince(db, collectionId, batch, section)].map(([itemId, n]) =>
+    changedSinceKept(db, collectionId, itemId, n),
+  );
 }
 
 /** Trashes everything an import created. Returns how many records were removed and kept. */
@@ -571,7 +583,7 @@ export function undoImport(
   if (batch.status !== 'applied') throw new CoreError('validation_failed', msg('import.importAppliedSoCannot'));
   // An update puts the old values back instead of trashing anything (update.ts).
   if ((batch.summary as { mode?: string }).mode === 'update')
-    return { ...undoUpdate(db, ctx, batch), keptReferences: [], kept: [] };
+    return { ...undoUpdate(db, ctx, batch), keptReferences: [] };
   // A JMRI roster or Ops import also updated items it matched: those get their old values back,
   // and only what it created is trashed (roster-import.ts, ops-import.ts).
   const mode = (batch.summary as { mode?: string }).mode;
@@ -579,6 +591,8 @@ export function undoImport(
   const plan = planUndo(db, rows);
   // Records that stay count as "outside the import" when deciding which list entries can go.
   const keptIds = new Set(plan.kept.map((k) => k.id));
+  const keptItemIds = new Set(plan.kept.filter((k) => k.type === 'item').map((k) => k.id));
+  const changedKept = jmriChangedKept(db, ctx.collectionId, batch);
   const ids = rows.map((r) => r.targetId).filter((id) => !keptIds.has(id));
   let removed = 0;
   const keptReferences: string[] = [];
@@ -593,8 +607,9 @@ export function undoImport(
         if (!(e instanceof CoreError && e.code === 'not_found')) throw e;
       }
     };
-    if (mode === 'jmri_roster') restoreJmriRosterImport(t, ctx, batch);
-    if (mode === 'jmri_ops') restoreJmriOpsImport(t, ctx, batch);
+    // Links on items Undo keeps stay with them (L2 review C4).
+    if (mode === 'jmri_roster') restoreJmriRosterImport(t, ctx, batch, keptItemIds);
+    if (mode === 'jmri_ops') restoreJmriOpsImport(t, ctx, batch, keptItemIds);
     for (const id of plan.trashOrders) ignoreGone(() => deleteOrder(t, ctx, id));
     for (const id of plan.trashItems) ignoreGone(() => deleteItem(t, ctx, id));
     for (const id of plan.trashProducts) ignoreGone(() => deleteProduct(t, ctx, id));
@@ -613,5 +628,5 @@ export function undoImport(
       .where(eq(importBatches.id, batchId))
       .run();
   });
-  return { removed, keptReferences, kept: plan.kept };
+  return { removed, keptReferences, kept: [...plan.kept, ...changedKept] };
 }

@@ -462,7 +462,9 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **How:** The items CSV export has a RailTally ID column; the Import page switches to "Update
   existing items" when it sees it. Preview shows before → after per item; Undo restores.
 - **Rules and limits:** Rows match only by RailTally ID, never by name. Blank cells change
-  nothing. Road names and numbers and cost can't be changed this way (by design).
+  nothing. Road names and numbers and cost can't be changed this way (by design). Undo puts a
+  field back only if it still holds what the import wrote (since 0.5.1): anything you or a later
+  import changed since stays, and the undo dialog lists those items before you confirm.
 - **Since:** 0.4.1
 
 ### Bulk edit table
@@ -570,7 +572,8 @@ so it describes the app as it ships. Screenshots are taken then too.
   locomotives you own or have on preorder are matched. A decoder not in your decoder list is
   left out (a warning says so; JMRI's text is kept). Undo puts back the old DCC details and
   trashes the locos, makers, road names and catalog entries the import added (anything used
-  since stays).
+  since stays). Since 0.5.1 it leaves alone details changed after the import, links of locos it
+  keeps, and links a later import changed.
 - **Since:** after 0.4.4
 - **Screenshots:** the preview with Linked, Matched, Needs your choice and New rows; the scale
   picker; Past imports with a JMRI roster line.
@@ -617,7 +620,8 @@ so it describes the app as it ships. Screenshots are taken then too.
   Cars and engines that aren't in RailTally are left out unless you pick them. Matching never
   guesses (same rules as the roster import; IC isn't ICG). Locations, loads, kernels, consists
   and trains stay in JMRI. A JMRI type RailTally doesn't know becomes a new car type. When JMRI
-  is set to metres, lengths are converted and weights are left out.
+  is set to metres, lengths are converted and weights are left out. Undo, like the roster
+  import's, leaves alone fields changed since (since 0.5.1).
 - **Since:** 0.5.0.
 - **Screenshots:** the preview with Matched, Needs your choice and Not in RailTally rows.
 

@@ -51,6 +51,7 @@ import {
   ouncesToGrams,
   textDate,
 } from './plan.ts';
+import { changedSinceKept, currentSection, snapshot, stillAsImported } from './undo-guard.ts';
 
 /** Fields an update may write, and where each one lives on the item. */
 const UPDATABLE: Partial<Record<ImportField, { detail?: 'equipment' | 'locomotive'; key: string }>> = {
@@ -459,8 +460,14 @@ export function applyUpdate(
       })
       .returning()
       .get();
+    const afters: { itemId: string; before: Patch; after: Patch }[] = [];
     for (const r of changed) {
       writePatch(t, ctx, r.itemId as string, r.patch);
+      afters.push({
+        itemId: r.itemId as string,
+        before: r.before,
+        after: patchSnapshot(t, ctx.collectionId, r.itemId as string, r.before),
+      });
       t.insert(importBatchRows)
         .values({
           batchId: batch.id,
@@ -472,6 +479,12 @@ export function applyUpdate(
         })
         .run();
     }
+    // What each item had before and what the import wrote, so Undo restores only what
+    // nobody changed since (L2 review C4).
+    t.update(importBatches)
+      .set({ summary: { ...(batch.summary as Record<string, unknown>), before: afters } as Record<string, unknown> })
+      .where(eq(importBatches.id, batch.id))
+      .run();
     return batch.id;
   });
   reindexItems(
@@ -487,15 +500,67 @@ export function applyUpdate(
 }
 
 /** Undo for an update batch: puts back what each item had. Items since trashed are skipped. */
-export function undoUpdate(db: Db, ctx: Context, batch: typeof importBatches.$inferSelect): { removed: number } {
-  const before = ((batch.summary as { before?: { itemId: string; before: Patch }[] }).before ?? []).slice().reverse();
+type UpdateBefore = { itemId: string; before: Patch; after?: Patch };
+const SECTIONS = ['item', 'equipment', 'locomotive'] as const;
+
+/** What the import wrote, read back, in the shape of its "before" patch. */
+function patchSnapshot(db: Db, collectionId: string, itemId: string, before: Patch): Patch {
+  const item = getItem(db, collectionId, itemId);
+  const out: Patch = { item: {}, equipment: {}, locomotive: {} };
+  for (const sec of SECTIONS) out[sec] = snapshot(currentSection(item, sec), Object.keys(before[sec] ?? {}));
+  return out;
+}
+
+/** The part of b.before still safe to put back, and how many fields were changed since. */
+function restorable(item: ItemView, b: UpdateBefore): { patch: Patch; changed: number } {
+  const patch: Patch = { item: {}, equipment: {}, locomotive: {} };
+  let changed = 0;
+  for (const sec of SECTIONS) {
+    const r = stillAsImported(b.before[sec] ?? {}, b.after?.[sec], currentSection(item, sec));
+    patch[sec] = r.patch;
+    changed += r.changed.length;
+  }
+  if (b.before.price !== undefined) patch.price = b.before.price;
+  return { patch, changed };
+}
+
+const isEmptyPatch = (p: Patch) =>
+  SECTIONS.every((sec) => Object.keys(p[sec] ?? {}).length === 0) && p.price === undefined;
+
+/** Items whose fields were changed since this update import (the undo preview's list). */
+export function previewUndoUpdate(db: Db, collectionId: string, batch: typeof importBatches.$inferSelect) {
+  const before = (batch.summary as { before?: UpdateBefore[] }).before ?? [];
+  const kept = [];
+  for (const b of before) {
+    try {
+      const item = getItem(db, collectionId, b.itemId);
+      if (item.deletedAt !== null) continue;
+      const { changed } = restorable(item, b);
+      if (changed) kept.push(changedSinceKept(db, collectionId, b.itemId, changed));
+    } catch (e) {
+      if (!(e instanceof CoreError && e.code === 'not_found')) throw e;
+    }
+  }
+  return kept;
+}
+
+export function undoUpdate(
+  db: Db,
+  ctx: Context,
+  batch: typeof importBatches.$inferSelect,
+): { removed: number; kept: ReturnType<typeof previewUndoUpdate> } {
+  const before = ((batch.summary as { before?: UpdateBefore[] }).before ?? []).slice().reverse();
+  const kept = previewUndoUpdate(db, ctx.collectionId, batch);
   let restored = 0;
   db.transaction((tx) => {
     const t = tx as unknown as Db;
     for (const b of before) {
       try {
-        if (getItem(t, ctx.collectionId, b.itemId).deletedAt !== null) continue;
-        writePatch(t, ctx, b.itemId, b.before);
+        const item = getItem(t, ctx.collectionId, b.itemId);
+        if (item.deletedAt !== null) continue;
+        const { patch } = restorable(item, b);
+        if (isEmptyPatch(patch)) continue;
+        writePatch(t, ctx, b.itemId, patch);
         restored++;
       } catch (e) {
         if (!(e instanceof CoreError && e.code === 'not_found')) throw e;
@@ -510,5 +575,5 @@ export function undoUpdate(db: Db, ctx: Context, batch: typeof importBatches.$in
     db,
     before.map((b) => b.itemId),
   );
-  return { removed: restored };
+  return { removed: restored, kept };
 }

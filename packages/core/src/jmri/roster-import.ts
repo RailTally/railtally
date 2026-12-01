@@ -18,6 +18,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
+import { currentSection, linksToRemove, linksTouchedLater, snapshot, stillAsImported } from '../import/undo-guard.ts';
 import { createItem, getItem, updateItem } from '../items/service.ts';
 import { messageMap, msg, messageText as T } from '../messages.ts';
 import { normalizeName } from '../normalize.ts';
@@ -483,7 +484,7 @@ export function applyJmriRosterImport(
       return id;
     };
 
-    const updates: { itemId: string; before: LocoPatch }[] = [];
+    const updates: { itemId: string; before: LocoPatch; after: Record<string, unknown> }[] = [];
     const linksBefore: LinkBefore[] = [];
     const linksCreated: string[] = [];
     // Links moved off an item to this entry (renamed in JMRI), kept whole for Undo.
@@ -516,7 +517,9 @@ export function applyJmriRosterImport(
         if (Object.keys(w.patch).length) {
           const item = getItem(t, ctx.collectionId, itemId);
           updateItem(t, ctx, itemId, { version: item.version, locomotive: w.patch });
-          updates.push({ itemId, before: w.before });
+          // What the import wrote, so Undo can tell what was changed since (L2 review C4).
+          const now = currentSection(getItem(t, ctx.collectionId, itemId), 'locomotive');
+          updates.push({ itemId, before: w.before, after: snapshot(now, Object.keys(w.before)) });
           record('item', itemId, 'updated');
         }
       }
@@ -641,9 +644,15 @@ export function applyJmriRosterImport(
  * created: puts back each updated item's DCC details and each link as it was, and removes the
  * links the import made.
  */
-export function restoreJmriRosterImport(db: Db, ctx: Context, batch: typeof importBatches.$inferSelect): number {
+export function restoreJmriRosterImport(
+  db: Db,
+  ctx: Context,
+  batch: typeof importBatches.$inferSelect,
+  /** Items Undo keeps: their links stay. */
+  keep: ReadonlySet<string> = new Set(),
+): number {
   const s = batch.summary as {
-    before?: { itemId: string; before: LocoPatch }[];
+    before?: { itemId: string; before: LocoPatch; after?: Record<string, unknown> }[];
     linksBefore?: LinkBefore[];
     linksCreated?: string[];
     linksRemoved?: (typeof externalRefs.$inferSelect)[];
@@ -653,13 +662,18 @@ export function restoreJmriRosterImport(db: Db, ctx: Context, batch: typeof impo
     try {
       const item = getItem(db, ctx.collectionId, b.itemId);
       if (item.deletedAt !== null) continue;
-      updateItem(db, ctx, b.itemId, { version: item.version, locomotive: b.before });
+      // Only fields still as the import left them (L2 review C4).
+      const { patch } = stillAsImported(b.before, b.after, currentSection(item, 'locomotive'));
+      if (Object.keys(patch).length === 0) continue;
+      updateItem(db, ctx, b.itemId, { version: item.version, locomotive: patch });
       restored++;
     } catch (e) {
       if (!(e instanceof CoreError && e.code === 'not_found')) throw e;
     }
   }
+  const later = linksTouchedLater(db, batch);
   for (const l of s.linksBefore ?? []) {
+    if (later.has(l.refId)) continue; // a later import changed it since
     db.update(externalRefs)
       .set({
         extra: l.extra as Record<string, never>,
@@ -670,11 +684,13 @@ export function restoreJmriRosterImport(db: Db, ctx: Context, batch: typeof impo
       .where(and(eq(externalRefs.id, l.refId), eq(externalRefs.collectionId, ctx.collectionId)))
       .run();
   }
-  if (s.linksCreated?.length) {
+  // Links made for items Undo keeps stay with them.
+  const created = linksToRemove(db, ctx.collectionId, s.linksCreated ?? [], keep);
+  if (created.length) {
     db.delete(externalRefs)
-      .where(and(eq(externalRefs.collectionId, ctx.collectionId), inArray(externalRefs.id, s.linksCreated)))
+      .where(and(eq(externalRefs.collectionId, ctx.collectionId), inArray(externalRefs.id, created)))
       .run();
-    for (const id of s.linksCreated) {
+    for (const id of created) {
       writeAudit(db, {
         collectionId: ctx.collectionId,
         actor: ctx.actor,

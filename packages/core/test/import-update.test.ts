@@ -7,7 +7,9 @@ import {
   getItem,
   listImportBatches,
   planUpdate,
+  previewUndoImport,
   undoImport,
+  updateItem,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
@@ -164,6 +166,30 @@ describe('update existing items from a spreadsheet', () => {
     expect(a.equipment).toMatchObject({ weightG: 100, couplerTypeId: null });
     expect(a.notes).toBeNull();
     expect(listImportBatches(w.db, w.collectionId)[0]?.status).toBe('undone');
+  });
+
+  it('undo leaves alone what was changed since, and the preview says so (L2 review C4)', () => {
+    const w = world();
+    const sheet = {
+      name: 'Items',
+      rows: [
+        ['Name', 'Road number', 'Weight (oz)', 'Couplers', 'Notes', 'RailTally ID'],
+        ['50ft boxcar', '3200', 5, 'Kadee #5', 'Weighed', w.a.id],
+      ],
+    };
+    applyUpdate(w.db, w.ctx, { sheet, mapping, sourceKind: 'csv' });
+    // Edited by hand afterwards.
+    const now = getItem(w.db, w.collectionId, w.a.id);
+    updateItem(w.db, w.ctx, w.a.id, { version: now.version, notes: 'Reweighed with trucks' });
+    const batch = listImportBatches(w.db, w.collectionId)[0];
+    const preview = previewUndoImport(w.db, w.collectionId, batch?.id as string);
+    expect(preview.kept).toEqual([expect.objectContaining({ type: 'item', id: w.a.id })]);
+    expect(preview.kept[0]?.reason).toMatch(/1 of the fields/);
+    const result = undoImport(w.db, w.ctx, batch?.id as string);
+    expect(result.kept).toHaveLength(1);
+    const a = getItem(w.db, w.collectionId, w.a.id);
+    expect(a.notes).toBe('Reweighed with trucks');
+    expect(a.equipment).toMatchObject({ weightG: 100, couplerTypeId: null });
   });
 
   it('needs a RailTally ID column', () => {

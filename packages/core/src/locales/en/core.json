@@ -75,6 +75,7 @@
     },
     "kept": {
       "soldSince": "You sold it on a sale made since.",
+      "changedSince": "Changed since this import: {{count}} of the fields it set stay as they are now.",
       "onOrderNumber": "It's on your order #{{number}}.",
       "onOrder": "It's on your order.",
       "setItemKept": "An item in this set is kept.",
