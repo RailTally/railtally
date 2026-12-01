@@ -9,8 +9,9 @@
 // file that looks like a finished archive. Extraction only accepts the paths above (no
 // "../" tricks), and refuses archives made by a newer RailTally than this one.
 
+import { once } from 'node:events';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { type FileHandle, mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { type Db, openDatabase, pendingMigrations } from '@railtally/db';
 import { Unzip, UnzipInflate, Zip, ZipDeflate, ZipPassThrough } from 'fflate';
@@ -74,18 +75,21 @@ export async function createArchive(
       else out.write(chunk);
       if (last) out.end();
     });
-    const add = (entry: string, bytes: Uint8Array, store: boolean) => {
+    // One file at a time, waiting for the disk to catch up: otherwise a slow disk lets the
+    // whole archive pile up in memory (L2 review E4).
+    const add = async (entry: string, bytes: Uint8Array, store: boolean) => {
       const f = store ? new ZipPassThrough(entry) : new ZipDeflate(entry, { level: 6 });
       zip.add(f);
       f.push(bytes, true);
+      if (out.writableNeedDrain) await once(out, 'drain');
     };
     const manifest: Manifest = { app: 'RailTally', version: opts.version, createdAt: Date.now(), label: opts.label };
-    add('manifest.json', new TextEncoder().encode(JSON.stringify(manifest, null, 2)), false);
-    add('railtally.sqlite', await readFile(snapshot), false);
+    await add('manifest.json', new TextEncoder().encode(JSON.stringify(manifest, null, 2)), false);
+    await add('railtally.sqlite', await readFile(snapshot), false);
     for await (const rel of walk(opts.attachmentsDir)) {
       const entry = `attachments/${rel}`;
       if (!ATTACHMENT_PATH.test(entry)) continue;
-      add(entry, await readFile(path.join(opts.attachmentsDir, rel)), ALREADY_COMPRESSED.test(entry));
+      await add(entry, await readFile(path.join(opts.attachmentsDir, rel)), ALREADY_COMPRESSED.test(entry));
     }
     zip.end();
     await done;
@@ -136,6 +140,12 @@ export async function extractArchive(zipPath: string, dest: string): Promise<Man
   await mkdir(dest, { recursive: false });
   const writes: Promise<void>[] = [];
   let bad: string | null = null;
+  // Each file goes straight to disk as it unpacks, and the whole archive may unpack to at most
+  // 20 times its size plus 100 MB (photos are stored as they are; the database shrinks a few
+  // times), so a damaged or hostile zip can't fill the memory or the disk (L2 review E4).
+  const maxTotal = (await stat(zipPath)).size * 20 + 100 * 1024 * 1024;
+  let total = 0;
+  let tooBig = false;
   const unzip = new Unzip((file) => {
     const entry = file.name;
     if (entry.endsWith('/')) return;
@@ -144,28 +154,41 @@ export async function extractArchive(zipPath: string, dest: string): Promise<Man
       return;
     }
     const target = path.join(dest, ...entry.split('/'));
-    const chunks: Uint8Array[] = [];
-    writes.push(
-      new Promise<void>((resolve, reject) => {
-        file.ondata = (err, data, last) => {
-          if (err) return reject(err);
-          chunks.push(data);
-          if (last) {
-            mkdir(path.dirname(target), { recursive: true })
-              .then(() => writeFile(target, Buffer.concat(chunks)))
-              .then(resolve, reject);
-          }
-        };
-        file.start();
-      }),
-    );
+    const written = new Promise<void>((resolve, reject) => {
+      let chain: Promise<FileHandle> = mkdir(path.dirname(target), { recursive: true }).then(() => open(target, 'w'));
+      chain.catch(() => {});
+      file.ondata = (err, data, last) => {
+        if (err) return reject(err);
+        total += data.length;
+        if (total > maxTotal) {
+          tooBig = true;
+          file.terminate();
+          chain.then((h) => h.close()).catch(() => {});
+          return reject(new Error('too large'));
+        }
+        chain = chain.then(async (h) => {
+          await h.write(data);
+          return h;
+        });
+        chain.catch(() => {});
+        if (last) chain.then((h) => h.close()).then(resolve, reject);
+      };
+      file.start();
+    });
+    // Awaited below with Promise.all; marked handled here, since it can fail while reading goes on.
+    written.catch(() => {});
+    writes.push(written);
   });
   unzip.register(UnzipInflate);
   try {
-    for await (const chunk of createReadStream(zipPath)) unzip.push(chunk as Uint8Array);
+    for await (const chunk of createReadStream(zipPath)) {
+      if (tooBig) break;
+      unzip.push(chunk as Uint8Array);
+    }
     unzip.push(new Uint8Array(0), true);
     await Promise.all(writes);
   } catch {
+    if (tooBig) throw new ArchiveError('That archive unpacks to far more than its size: it looks damaged.');
     throw new ArchiveError("That file isn't a readable RailTally archive.");
   }
   if (bad) throw new ArchiveError(`That archive contains an unexpected file (${String(bad).slice(0, 80)}).`);

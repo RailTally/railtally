@@ -1,8 +1,10 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { strToU8, zipSync } from 'fflate';
+import { strToU8, Zip, ZipDeflate, zipSync } from 'fflate';
 import sharp from 'sharp';
 import { afterEach, describe, expect, it } from 'vitest';
+import { extractArchive } from '../src/archive.ts';
 import { silentLogger } from '../src/logger.ts';
 import { startServer } from '../src/server.ts';
 import { body, cleanups, runCleanups, tempConfig } from './helpers.ts';
@@ -242,4 +244,24 @@ describe('scheduled archives', () => {
     setInstallSetting(db, 'archive.schedule', { mode: 'off', everyDays: 1, time: '00:00', keep: 2, folder: null });
     expect(await svc.tick(start + 10 * day)).toBeNull();
   }, 20_000);
+});
+
+describe('restoring a damaged archive (L2 review E4)', () => {
+  it('stops when the archive unpacks to far more than its size', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'railtally-bomb-'));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    // ~200 MB of zeros that compress to a few hundred KB, written a chunk at a time.
+    const zipPath = join(dir, 'bomb.zip');
+    const parts: Uint8Array[] = [];
+    const zip = new Zip((err, chunk) => {
+      if (!err) parts.push(chunk);
+    });
+    const db = new ZipDeflate('railtally.sqlite', { level: 9 });
+    zip.add(db);
+    const mb = new Uint8Array(1024 * 1024);
+    for (let i = 0; i < 200; i++) db.push(mb, i === 199);
+    zip.end();
+    writeFileSync(zipPath, Buffer.concat(parts));
+    await expect(extractArchive(zipPath, join(dir, 'out'))).rejects.toThrow(/far more than its size/);
+  }, 60_000);
 });
