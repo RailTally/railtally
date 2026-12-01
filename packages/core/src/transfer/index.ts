@@ -42,6 +42,7 @@ import {
   valuations,
 } from '@railtally/db/schema';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
@@ -77,7 +78,7 @@ interface TransferRef {
   fields: Record<string, unknown>;
 }
 
-interface TransferFile {
+export interface TransferFile {
   sha256: string;
   sizeBytes: number;
   mimeType: string;
@@ -482,32 +483,85 @@ export interface TransferResult {
   createdProducts: number;
 }
 
+// The shape of a package read from a file (L2 review A3). Column values inside rows are
+// checked by the database (CHECK constraints and foreign keys) when they're inserted; ids and
+// bookkeeping columns are dropped on apply, so a file can't choose them.
+const RowSchema = z.record(z.string(), z.unknown());
+const LinkSchema = z.object({
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  tag: z.string(),
+  caption: z.string().nullable(),
+  isPrimary: z.boolean(),
+  isShareable: z.boolean(),
+  sortOrder: z.number().int(),
+});
+const WithPhotos = z.looseObject({ photos: z.array(LinkSchema).optional() });
+const PackageSchema = z.object({
+  format: z.literal('railtally-transfer'),
+  version: z.literal(1),
+  exportedAt: z.number(),
+  from: z.object({ collectionName: z.string() }),
+  mode: z.enum(['move', 'give_away', 'copy']),
+  include: z.object({ photos: z.boolean(), details: z.boolean(), history: z.boolean(), paid: z.boolean() }),
+  references: z.record(
+    z.string(),
+    z.object({
+      kind: z.string().refine(isReferenceKind),
+      name: z.string(),
+      globalKey: z.string().nullable(),
+      aliases: z.array(z.string()),
+      fields: RowSchema,
+    }),
+  ),
+  products: z.record(z.string(), z.looseObject({ identifiers: z.array(RowSchema), contents: z.array(RowSchema) })),
+  items: z.array(
+    z.object({
+      sourceId: z.string().min(1),
+      row: RowSchema,
+      details: z.record(z.string(), RowSchema),
+      tagIds: z.array(z.string()),
+      valuations: z.array(WithPhotos),
+      modifications: z.array(WithPhotos),
+      events: z.array(RowSchema),
+      movements: z.array(RowSchema),
+      setTrack: z.array(RowSchema),
+      photos: z.array(LinkSchema),
+    }),
+  ),
+  files: z.array(
+    z.object({
+      sha256: z.string().regex(/^[0-9a-f]{64}$/),
+      sizeBytes: z.number(),
+      mimeType: z.string(),
+      originalFilename: z.string().nullable(),
+      widthPx: z.number().nullable(),
+      heightPx: z.number().nullable(),
+      hasThumbnail: z.boolean(),
+      metadataStripped: z.boolean(),
+    }),
+  ),
+});
+
 /** Checks the shape of a package read from a file before anything is written. */
 export function parseTransferPackage(value: unknown): TransferPackage {
-  const p = value as Partial<TransferPackage> | null;
-  if (
-    p?.format !== 'railtally-transfer' ||
-    p.version !== 1 ||
-    !Array.isArray(p.items) ||
-    !p.references ||
-    !p.products
-  ) {
-    throw new CoreError('validation_failed', msg('transfer.isnTRailtallyItems'));
-  }
-  if (p.items.length === 0) throw new CoreError('validation_failed', msg('transfer.fileHasItems'));
-  return p as TransferPackage;
+  const parsed = PackageSchema.safeParse(value);
+  if (!parsed.success) throw new CoreError('validation_failed', msg('transfer.isnTRailtallyItems'));
+  if (parsed.data.items.length === 0) throw new CoreError('validation_failed', msg('transfer.fileHasItems'));
+  return parsed.data as TransferPackage;
 }
 
 /**
- * Adds the package's items to `ctx.collectionId`. `fileAvailable` says whether a photo's bytes
- * are on this install (always true on the same install; the server stores a file's photos
- * first). Runs in one transaction.
+ * Adds the package's items to `ctx.collectionId`. `localFile` gives a photo's file as stored on
+ * this install, or null when it isn't here. On the same install that's the package's own entry;
+ * for a file from another install the server processes each photo first (stripping metadata,
+ * which changes its sha256) and passes what it stored, so nothing about a file is taken on trust.
+ * Runs in one transaction.
  */
 export function applyTransferPackage(
   db: Db,
   ctx: Context,
   pkg: TransferPackage,
-  fileAvailable: (sha256: string) => boolean = () => true,
+  localFile: (sha256: string) => TransferFile | null = (sha) => pkg.files.find((f) => f.sha256 === sha) ?? null,
 ): TransferResult {
   const target = ctx.collectionId;
   let createdReferences = 0;
@@ -606,7 +660,7 @@ export function applyTransferPackage(
       for (const ident of p.identifiers) {
         db.insert(productIdentifiers)
           .values({
-            ...(ident as typeof productIdentifiers.$inferInsert),
+            ...(strip(ident) as typeof productIdentifiers.$inferInsert),
             collectionId: target,
             productId: id,
             retailerId: mapRef(ident.retailerId),
@@ -637,24 +691,37 @@ export function applyTransferPackage(
   const mapFile = (f: TransferLink): string | null => {
     const hit = fileMap.get(f.sha256);
     if (hit) return hit;
-    const meta = pkg.files.find((x) => x.sha256 === f.sha256);
-    if (!meta || !fileAvailable(f.sha256)) return null;
+    const meta = localFile(f.sha256);
+    if (!meta) return null;
     const existing = db
       .select({ id: attachments.id })
       .from(attachments)
-      .where(and(eq(attachments.collectionId, target), eq(attachments.sha256, f.sha256)))
+      .where(and(eq(attachments.collectionId, target), eq(attachments.sha256, meta.sha256)))
       .get();
     const id =
       existing?.id ??
       db
         .insert(attachments)
-        .values({ ...meta, collectionId: target, createdBy: ctx.actor.userId ?? null })
+        .values({
+          sha256: meta.sha256,
+          sizeBytes: meta.sizeBytes,
+          mimeType: meta.mimeType,
+          originalFilename: meta.originalFilename?.slice(0, 255) ?? null,
+          widthPx: meta.widthPx,
+          heightPx: meta.heightPx,
+          hasThumbnail: meta.hasThumbnail,
+          metadataStripped: meta.metadataStripped,
+          collectionId: target,
+          createdBy: ctx.actor.userId ?? null,
+        })
         .returning({ id: attachments.id })
         .get().id;
     if (existing) db.update(attachments).set({ deletedAt: null }).where(eq(attachments.id, id)).run();
     fileMap.set(f.sha256, id);
+    stripped.set(f.sha256, meta.metadataStripped);
     return id;
   };
+  const stripped = new Map<string, boolean>();
   const linkPhotos = (
     links: TransferLink[] | undefined,
     column: 'itemId' | 'modificationId' | 'valuationId',
@@ -671,7 +738,8 @@ export function applyTransferPackage(
           tag: l.tag as never,
           caption: l.caption,
           isPrimary: l.isPrimary,
-          isShareable: l.isShareable,
+          // Only a file with its metadata stripped can be shared (privacy rule).
+          isShareable: l.isShareable && (stripped.get(l.sha256) ?? false),
           sortOrder: l.sortOrder,
         })
         .run();
@@ -686,7 +754,8 @@ export function applyTransferPackage(
   db.transaction((tx) => {
     void tx;
     for (const it of pkg.items) {
-      const row: Row = { ...it.row };
+      // Ids, ownership and bookkeeping never come from the package.
+      const row: Row = strip(it.row);
       row.productId = mapProduct(row.productId);
       for (const k of [
         'deliveredRoadNameId',
@@ -721,7 +790,9 @@ export function applyTransferPackage(
         const table = DETAIL_TABLES[key as keyof typeof DETAIL_TABLES];
         if (!table) continue;
         const values: Row = { itemId: id };
-        for (const [k, v] of Object.entries(d)) values[k] = k.endsWith('Id') ? mapRef(v) : v;
+        for (const [k, v] of Object.entries(d)) {
+          if (k !== 'itemId') values[k] = k.endsWith('Id') ? mapRef(v) : v;
+        }
         db.insert(table)
           .values(values as never)
           .run();
@@ -735,7 +806,7 @@ export function applyTransferPackage(
         const vid = db
           .insert(valuations)
           .values({
-            ...(rest as typeof valuations.$inferInsert),
+            ...(strip(rest) as typeof valuations.$inferInsert),
             collectionId: target,
             itemId: id,
             createdBy: ctx.actor.userId ?? null,
@@ -754,7 +825,9 @@ export function applyTransferPackage(
         const mid = db
           .insert(modifications)
           .values({
-            ...(rest as typeof modifications.$inferInsert),
+            ...(strip(rest) as typeof modifications.$inferInsert),
+            performedByMemberId: null,
+            sourceOrderLineId: null,
             changes,
             collectionId: target,
             itemId: id,
@@ -766,7 +839,12 @@ export function applyTransferPackage(
       }
       for (const e of it.events) {
         db.insert(itemEvents)
-          .values({ ...(e as typeof itemEvents.$inferInsert), collectionId: target, itemId: id })
+          .values({
+            ...(strip(e) as typeof itemEvents.$inferInsert),
+            actorUserId: null,
+            collectionId: target,
+            itemId: id,
+          })
           .run();
       }
       db.insert(itemEvents)
@@ -784,7 +862,8 @@ export function applyTransferPackage(
       for (const m of it.movements) {
         db.insert(trackMovements)
           .values({
-            ...(m as typeof trackMovements.$inferInsert),
+            ...(strip(m) as typeof trackMovements.$inferInsert),
+            orderLineId: null,
             collectionId: target,
             itemId: id,
             groupId: null,
@@ -796,7 +875,12 @@ export function applyTransferPackage(
         const productId = mapProduct(s.productId);
         if (productId) {
           db.insert(setTrackLines)
-            .values({ ...(s as typeof setTrackLines.$inferInsert), collectionId: target, packItemId: id, productId })
+            .values({
+              ...(strip(s) as typeof setTrackLines.$inferInsert),
+              collectionId: target,
+              packItemId: id,
+              productId,
+            })
             .run();
         }
       }

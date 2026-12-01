@@ -16,10 +16,11 @@ import { createHash } from 'node:crypto';
 import {
   applyTransferPackage,
   buildTransferPackage,
-  INCLUDE_ALL,
   markGivenAway,
   parseTransferPackage,
+  type TransferFile,
   type TransferInclude,
+  type TransferPackage,
   transferItems,
   transferProblems,
 } from '@railtally/core';
@@ -30,6 +31,7 @@ import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
 import { membershipsFor } from '../auth/api-tokens.ts';
+import { processUpload, UnsupportedFileError } from '../files/images.ts';
 import type { FileStore } from '../files/store.ts';
 import { say } from '../say.ts';
 
@@ -48,6 +50,10 @@ function includeOf(value: unknown): TransferInclude {
 
 const ids = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string').slice(0, 2000) : [];
+
+/** better-sqlite3 marks CHECK, foreign key, UNIQUE and NOT NULL failures with these codes. */
+const isConstraintError = (err: unknown) =>
+  err instanceof Error && String((err as { code?: unknown }).code ?? '').startsWith('SQLITE_CONSTRAINT');
 
 export function transferRoutes(getDb: () => Db | null, getStore: () => FileStore | null, maxUploadBytes: number) {
   const routes = new Hono<CollectionEnv>();
@@ -156,21 +162,53 @@ export function transferRoutes(getDb: () => Db | null, getStore: () => FileStore
         return c.json({ error: 'validation_failed', ...say('server.transfer.fileIsnTZip') }, 400);
       }
       const json = entries['package.json'];
-      if (!json) return c.json({ error: 'validation_failed', ...say('server.transfer.isnTRailtallyItems') }, 400);
-      const pkg = parseTransferPackage(JSON.parse(strFromU8(json)));
-      // Store the photos first; only files whose bytes match their name are used.
-      const stored = new Set<string>();
-      for (const f of pkg.files ?? []) {
-        const bytes = entries[`files/${f.sha256}`];
-        if (!SHA.test(f.sha256) || !bytes) continue;
-        if (createHash('sha256').update(bytes).digest('hex') !== f.sha256) continue;
-        await store.put(f.sha256, bytes, entries[`thumbs/${f.sha256}`] ?? null);
-        stored.add(f.sha256);
+      const notItemsFile = () =>
+        c.json({ error: 'validation_failed', ...say('server.transfer.isnTRailtallyItems') }, 400);
+      if (!json) return notItemsFile();
+      // Check the whole package before writing anything (L2 review A3).
+      let pkg: TransferPackage;
+      try {
+        pkg = parseTransferPackage(JSON.parse(strFromU8(json)));
+      } catch {
+        return notItemsFile();
       }
-      const result = applyTransferPackage(c.get('db'), ctx(c), { ...pkg, include: pkg.include ?? INCLUDE_ALL }, (sha) =>
-        stored.has(sha),
-      );
-      return c.json({ ...result, photos: stored.size }, 201);
+      // Each photo goes through the same processing as an upload: only real photos and PDFs,
+      // metadata (EXIF/GPS) stripped, a fresh thumbnail. What the file says about a photo
+      // (type, size, "metadata stripped") is never used. Only files whose bytes match their
+      // name are considered.
+      const stored = new Map<string, TransferFile>();
+      for (const f of pkg.files) {
+        const bytes = entries[`files/${f.sha256}`];
+        if (!SHA.test(f.sha256) || !bytes || stored.has(f.sha256)) continue;
+        if (createHash('sha256').update(bytes).digest('hex') !== f.sha256) continue;
+        let processed: Awaited<ReturnType<typeof processUpload>>;
+        try {
+          processed = await processUpload(bytes);
+        } catch (err) {
+          if (err instanceof UnsupportedFileError) continue;
+          throw err;
+        }
+        await store.put(processed.sha256, processed.bytes, processed.thumbnail);
+        stored.set(f.sha256, {
+          sha256: processed.sha256,
+          sizeBytes: processed.bytes.length,
+          mimeType: processed.mimeType,
+          originalFilename: f.originalFilename,
+          widthPx: processed.widthPx,
+          heightPx: processed.heightPx,
+          hasThumbnail: processed.thumbnail !== null,
+          metadataStripped: processed.metadataStripped,
+        });
+      }
+      try {
+        const result = applyTransferPackage(c.get('db'), ctx(c), pkg, (sha) => stored.get(sha) ?? null);
+        return c.json({ ...result, photos: stored.size }, 201);
+      } catch (err) {
+        // A value the database refuses (unknown status, broken link...) means the file was
+        // damaged or edited by hand. Nothing was saved: it all runs in one transaction.
+        if (isConstraintError(err)) return notItemsFile();
+        throw err;
+      }
     },
   );
 

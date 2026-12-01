@@ -1,7 +1,10 @@
+import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as schema from '@railtally/db/schema';
+import { eq } from 'drizzle-orm';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import sharp from 'sharp';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FileStore } from '../src/files/store.ts';
@@ -10,7 +13,8 @@ import { body, json, ownerApp, runCleanups } from './helpers.ts';
 afterEach(runCleanups);
 
 async function twoCollections() {
-  const t = await ownerApp({ files: new FileStore(mkdtempSync(join(tmpdir(), 'railtally-files-'))) });
+  const files = new FileStore(mkdtempSync(join(tmpdir(), 'railtally-files-')));
+  const t = await ownerApp({ files });
   const club = t.db
     .insert(schema.collections)
     .values({ name: 'Club Layout', baseCurrency: 'USD', createdBy: t.userId })
@@ -27,7 +31,16 @@ async function twoCollections() {
       },
       body: payload === undefined ? undefined : JSON.stringify(payload),
     });
-  return { ...t, club, sendTo };
+  const importZip = (collectionId: string, zip: Uint8Array) => {
+    const form = new FormData();
+    form.set('file', new File([new Uint8Array(zip)], 'railtally-items.zip'));
+    return t.app.request(`/api/collections/${collectionId}/items/transfer-import`, {
+      method: 'POST',
+      headers: { cookie: t.cookie, origin: 'http://localhost:8080' },
+      body: form,
+    });
+  };
+  return { ...t, files, club, sendTo, importZip };
 }
 
 describe('transfer routes', () => {
@@ -109,5 +122,60 @@ describe('transfer routes', () => {
     expect(copy).toMatchObject({ status: 'owned', acquisitionType: 'gift' });
     const photos = await body(t.sendTo(t.club.id, 'GET', `/attachments?target=item&targetId=${copy.id}`));
     expect(photos.items).toHaveLength(1);
+  });
+
+  it("doesn't trust what an items file says about itself (L2 review A3)", async () => {
+    const t = await twoCollections();
+    const loco = await body(t.send('POST', '/items', { category: 'locomotive', name: 'GP38-2', status: 'owned' }));
+    const exported = await t.send('POST', '/items/transfer-export', { itemIds: [loco.id], mode: 'copy' });
+    const original = unzipSync(new Uint8Array(await exported.arrayBuffer()));
+    const pkg = JSON.parse(strFromU8(original['package.json'] as Uint8Array));
+
+    // A photo that still carries EXIF, described as an already-stripped web page.
+    const withExif = await sharp({ create: { width: 40, height: 30, channels: 3, background: { r: 1, g: 2, b: 3 } } })
+      .jpeg()
+      .withExif({ IFD0: { Copyright: 'home address here' } })
+      .toBuffer();
+    expect((await sharp(withExif).metadata()).exif).toBeDefined();
+    const sha = createHash('sha256').update(withExif).digest('hex');
+    pkg.files = [
+      {
+        sha256: sha,
+        sizeBytes: 1,
+        mimeType: 'text/html',
+        originalFilename: 'x.html',
+        widthPx: 1,
+        heightPx: 1,
+        hasThumbnail: false,
+        metadataStripped: true,
+      },
+    ];
+    pkg.items[0].photos = [
+      { sha256: sha, tag: 'photo', caption: null, isPrimary: true, isShareable: true, sortOrder: 0 },
+    ];
+    const zip = (p: unknown, extra: Record<string, Uint8Array> = {}) =>
+      zipSync({ 'package.json': strToU8(JSON.stringify(p)), ...extra });
+
+    const imported = await t.importZip(t.club.id, zip(pkg, { [`files/${sha}`]: new Uint8Array(withExif) }));
+    expect(imported.status).toBe(201);
+    expect(await body(imported)).toMatchObject({ photos: 1 });
+    const stored = t.db.select().from(schema.attachments).where(eq(schema.attachments.collectionId, t.club.id)).all();
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({ mimeType: 'image/jpeg', widthPx: 40, hasThumbnail: true });
+    expect(stored[0]?.sha256).not.toBe(sha);
+    const bytes = await t.files.read(stored[0]?.sha256 as string);
+    expect((await sharp(bytes as Buffer).metadata()).exif).toBeUndefined();
+
+    // Not JSON, the wrong shape, or a value the database refuses: 400, nothing saved.
+    const before = (await body(t.sendTo(t.club.id, 'GET', '/items?view=summary'))).items.length;
+    const notJson = await t.importZip(t.club.id, zipSync({ 'package.json': strToU8('{"format": "railtally-tr') }));
+    expect(notJson.status).toBe(400);
+    expect((await t.importZip(t.club.id, zip({ ...pkg, items: 'nope' }))).status).toBe(400);
+    const badStatus = JSON.parse(JSON.stringify(pkg));
+    badStatus.items[0].row.status = 'stolen_by_aliens';
+    badStatus.files = [];
+    badStatus.items[0].photos = [];
+    expect((await t.importZip(t.club.id, zip(badStatus))).status).toBe(400);
+    expect((await body(t.sendTo(t.club.id, 'GET', '/items?view=summary'))).items.length).toBe(before);
   });
 });

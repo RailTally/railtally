@@ -245,6 +245,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   price). A set moves whole. An item on an order or sale here can't be moved, only given away.
   Only owned items can be given away. You need to be an editor of both collections. Not with
   API tokens or Claude. The moved item's history starts with "Moved from …" or "Given by …".
+  Bringing a file in (since 0.5.1): its photos are processed like a fresh upload (location and
+  camera details removed, new thumbnails, anything that isn't a photo or PDF left out), and a
+  file that was damaged or edited by hand is refused as a whole, with nothing added.
 - **Since:** after 0.4.2
 - **Screenshots:** the Move or give away dialog; the "Can't do this yet" notice; the Import
   page card.

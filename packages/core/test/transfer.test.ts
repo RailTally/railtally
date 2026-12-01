@@ -1,4 +1,4 @@
-import { collections, memberships } from '@railtally/db/schema';
+import { attachmentLinks, collections, memberships } from '@railtally/db/schema';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   addModification,
@@ -172,10 +172,61 @@ describe('items files for another install', () => {
     );
     expect(pkg.files.map((f) => f.sha256)).toEqual(['a'.repeat(64)]);
     const other = setup();
-    const result = applyTransferPackage(other.db, other.ctx, pkg, () => false);
+    const result = applyTransferPackage(other.db, other.ctx, pkg, () => null);
     expect(getItem(other.db, other.collectionId, result.itemIds[0] as string)).toMatchObject({
       currentRoadNumber: '01000',
     });
     expect(() => parseTransferPackage({ format: 'something-else' })).toThrow(/isn't a RailTally items file/);
+  });
+
+  it('never takes ids, trash or ownership from a file, and checks its shape (L2 review A3)', () => {
+    const t = withClub();
+    const { loco } = locoWithEverything(t);
+    const pkg = JSON.parse(
+      JSON.stringify(buildTransferPackage(t.db, t.collectionId, [loco.id], { mode: 'copy', include: INCLUDE_ALL })),
+    );
+    const other = setup();
+    const theirs = createItem(other.db, other.ctx, { category: 'accessory', name: 'Already here', status: 'owned' });
+    // A hand-edited file: someone else's id, straight into the trash, owned by a stranger.
+    Object.assign(pkg.items[0].row, {
+      id: theirs.id,
+      deletedAt: 1,
+      ownerMemberId: 'not-a-member',
+      createdBy: 'not-a-user',
+      version: 99,
+    });
+    pkg.items[0].details.locomotive.itemId = theirs.id;
+    pkg.items[0].events.push({
+      id: theirs.id,
+      kind: 'status',
+      toStatus: 'owned',
+      occurredAt: 1,
+      actorUserId: 'not-a-user',
+    });
+    pkg.items[0].valuations[0].id = theirs.id;
+    pkg.items[0].modifications[0].performedByMemberId = 'not-a-member';
+    // The file claims its photo was stripped and may be shared; this install says otherwise.
+    pkg.items[0].photos[0].isShareable = true;
+    const parsed = parseTransferPackage(pkg);
+    const result = applyTransferPackage(other.db, other.ctx, parsed, (sha) => ({
+      ...(parsed.files.find((f) => f.sha256 === sha) as (typeof parsed.files)[number]),
+      metadataStripped: false,
+    }));
+    const copy = getItem(other.db, other.collectionId, result.itemIds[0] as string);
+    expect(copy.id).not.toBe(theirs.id);
+    expect(copy).toMatchObject({ deletedAt: null, ownerMemberId: null, version: 1 });
+    expect(copy.locomotive).toMatchObject({ dccStatus: 'dcc_sound' });
+    expect(getItem(other.db, other.collectionId, theirs.id).name).toBe('Already here');
+    expect(listTrash(other.db, other.collectionId)).toEqual([]);
+    const links = other.db.select().from(attachmentLinks).all();
+    expect(links.map((l) => l.isShareable)).toEqual([false]);
+
+    // Shape checks: a row that isn't an object, a photo link without a real sha256.
+    const broken = JSON.parse(JSON.stringify(pkg));
+    broken.items[0].row = 'nope';
+    expect(() => parseTransferPackage(broken)).toThrow(/isn't a RailTally items file/);
+    const badLink = JSON.parse(JSON.stringify(pkg));
+    badLink.items[0].photos[0].sha256 = '../../etc/passwd';
+    expect(() => parseTransferPackage(badLink)).toThrow(/isn't a RailTally items file/);
   });
 });
