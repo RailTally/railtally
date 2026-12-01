@@ -719,6 +719,8 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **What:** Built-in archives: a zip with the database and all photos, daily at 03:00 keeping
   7 by default; restore from the same screen (the current state is archived first).
 - **Where:** Settings → Backups (admin only). Details in `apps/server/README.md` → Backups.
+- **Rules and limits:** Before an update changes the database, RailTally also saves a copy in
+  the backups folder (`pre-migration-…sqlite`); the newest 5 are kept (since 0.5.1).
 - **Since:** 0.2.1
 
 ### Reset

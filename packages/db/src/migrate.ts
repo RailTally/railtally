@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
@@ -52,6 +52,26 @@ function checkReferences(db: Db, backupPath: string | null): void {
   }
 }
 
+/** How many pre-migration backups are kept (the newest; L2 review E6). */
+export const PRE_MIGRATION_BACKUPS_KEPT = 5;
+
+/** Deletes all but the newest `keep` pre-migration backups in the folder. */
+export function prunePreMigrationBackups(backupDir: string, keep = PRE_MIGRATION_BACKUPS_KEPT): string[] {
+  let names: string[];
+  try {
+    names = readdirSync(backupDir);
+  } catch {
+    return [];
+  }
+  // pre-migration-<migrations applied, 4 digits>-<ISO time>: name order is age order.
+  const old = names
+    .filter((n) => /^pre-migration-\d+-.*\.sqlite$/.test(n))
+    .sort()
+    .slice(0, -keep);
+  for (const n of old) rmSync(join(backupDir, n), { force: true });
+  return old;
+}
+
 export interface MigrationResult {
   applied: number;
   backupPath: string | null;
@@ -83,6 +103,7 @@ export function runMigrations(db: Db, options: { backupDir: string | null }): Mi
       throw new Error('Refusing to migrate an existing database without a backup directory.');
     }
     backupPath = backupDatabase(db, options.backupDir, `pre-migration-${String(already).padStart(4, '0')}`);
+    prunePreMigrationBackups(options.backupDir);
   }
 
   // SQLite can't change a CHECK or column in place, so some migrations rebuild a table

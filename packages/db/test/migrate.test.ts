@@ -1,9 +1,16 @@
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type Db, MIGRATIONS_DIR, openDatabase, pendingMigrations, runMigrations } from '../src/index.ts';
+import {
+  type Db,
+  MIGRATIONS_DIR,
+  openDatabase,
+  pendingMigrations,
+  prunePreMigrationBackups,
+  runMigrations,
+} from '../src/index.ts';
 
 const dirs: string[] = [];
 const open: Db[] = [];
@@ -154,5 +161,15 @@ describe('runMigrations', () => {
     const db = openTracked(join(dir, 'railtally.sqlite'));
     migrateAllButNewest(db);
     expect(() => runMigrations(db, { backupDir: null })).toThrow(/without a backup/);
+  });
+});
+
+describe('pre-migration backups (L2 review E6)', () => {
+  it('keeps the newest five', () => {
+    const dir = tempDir();
+    const names = Array.from({ length: 7 }, (_, i) => `pre-migration-00${10 + i}-2026-11-30T10-00-0${i}-000Z.sqlite`);
+    for (const n of [...names, 'scheduled-2026-11-30.zip']) writeFileSync(join(dir, n), 'x');
+    expect(prunePreMigrationBackups(dir)).toEqual(names.slice(0, 2));
+    expect(readdirSync(dir).sort()).toEqual([...names.slice(2), 'scheduled-2026-11-30.zip'].sort());
   });
 });
