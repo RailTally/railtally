@@ -9,7 +9,7 @@ Try RailTally without installing anything at [railtally.app](https://railtally.a
 - Your copy is private: other visitors never see it, and you never see theirs.
 - It's deleted automatically after **2 hours without use**, or 24 hours at the latest. A banner shows when.
 - **Start over** gives you a fresh copy.
-- You can add up to 20 photos and files of your own.
+- You can add up to 20 photos and files of your own. Spreadsheet and JMRI uploads count too.
 - Some things aren't available in the demo: inviting people, API tokens and Claude, extra collections, moving items out, sign-in settings and the admin screens. Their Settings tabs and **New collection** show greyed out, so you can see they exist.
 
 Running your own demo server? See `RAILTALLY_DEMO` in the server README. Never turn it on for a real install.

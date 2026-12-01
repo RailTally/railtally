@@ -17,7 +17,7 @@ Share a collection, for example a club's. In **Settings → People**:
 | **Editor** | Add and change items, orders and lists             |
 | **Viewer** | Look only                                          |
 
-Owners change roles, remove people, **make an invite link** (editor or viewer; it works once, for 7 days, and can be cancelled) or **add someone who already has an account**. Anyone can leave a collection. A collection always keeps at least one owner.
+Owners change roles, remove people, **make an invite link** (editor or viewer; it works once, for 7 days, and can be cancelled) or, if they are also an administrator, **add someone who already has an account** (only administrators see the list of accounts). Anyone can leave a collection. A collection always keeps at least one owner.
 
 The invite link opens a page saying who invited you and with what role. Signed in: **Join**. Not signed in: continue with single sign-on, sign in, or create an account.
 

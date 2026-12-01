@@ -128,7 +128,9 @@ describe('people in a collection', () => {
     const mine = await body(
       t.call('POST', '/api/collections', { name: "Grace's HO", baseCurrency: 'USD' }, graceCookie),
     );
-    const accounts = await body(t.call('GET', '/api/accounts', undefined, graceCookie));
+    // Only administrators see the list of accounts (L2 review A9); Ada set up the install.
+    expect((await t.call('GET', '/api/accounts', undefined, graceCookie)).status).toBe(403);
+    const accounts = await body(t.call('GET', '/api/accounts'));
     expect(accounts.accounts.map((a: { displayName: string }) => a.displayName).sort()).toEqual(['ada', 'grace']);
     const added = await t.call(
       'POST',

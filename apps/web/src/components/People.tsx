@@ -1,6 +1,7 @@
 // Settings → People (decided 2026-11-28): who's in this collection and what they can do.
-// Owners change roles, remove people, add someone who already has an account, and make
-// invite links (editor or viewer; one use; 7 days). Anyone can leave, except the last owner.
+// Owners change roles, remove people and make invite links (editor or viewer; one use; 7 days).
+// Owners who are also administrators can add someone who already has an account: only
+// administrators see the account list (decided 2026-11-30). Anyone can leave, except the last owner.
 
 import { ActionIcon, Badge, Button, CopyButton, Group, Paper, Select, Stack, Table, Text, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
@@ -9,6 +10,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api } from '../lib/api.ts';
+import { useAuthStatus } from '../lib/auth.ts';
 import { ROLE_LABELS } from '../lib/labels.ts';
 
 type Role = 'owner' | 'editor' | 'viewer';
@@ -35,10 +37,11 @@ export function People({ collectionId }: { collectionId: string }) {
     queryFn: () => api<PeopleData>(`/api/collections/${collectionId}/people`),
   });
   const isOwner = people.data?.you.role === 'owner';
+  const isAdmin = Boolean(useAuthStatus().data?.user?.isInstanceAdmin);
   const accounts = useQuery({
     queryKey: ['accounts'],
     queryFn: async () => (await api<{ accounts: { id: string; displayName: string }[] }>('/api/accounts')).accounts,
-    enabled: isOwner,
+    enabled: isOwner && isAdmin,
   });
   const [inviteRole, setInviteRole] = useState<'editor' | 'viewer'>('editor');
   const [newLink, setNewLink] = useState<string | null>(null);
@@ -237,7 +240,7 @@ export function People({ collectionId }: { collectionId: string }) {
         </Paper>
       )}
 
-      {isOwner && (
+      {isOwner && isAdmin && (
         <Paper withBorder p="md" radius="md">
           <Stack gap="sm">
             <div>

@@ -106,14 +106,15 @@ so it describes the app as it ships. Screenshots are taken then too.
   and permanent delete), **Editor** (add and change items and lists), **Viewer** (look only).
 - **Where:** Settings → **People**.
 - **How:** Owners change roles, remove people, **make an invite link** (choose editor or viewer;
-  copy and send it; it works once, for 7 days, and can be cancelled), or **add someone who
-  already has an account** here. Anyone can **Leave** a collection.
+  copy and send it; it works once, for 7 days, and can be cancelled), or, if they're also an
+  administrator, **add someone who already has an account** here. Anyone can **Leave** a collection.
 - **Joining:** the invite link opens a page saying who invited you and with what role. Signed
   in: Join. Not signed in: continue with single sign-on (an account is made from it), sign in
   with your username, or create an account (when local logins are on).
 - **Rules and limits:** A collection always keeps at least one owner. The link is shown once.
   People only see the collections they're in. New accounts aren't administrators (an
-  administrator can make them one: see Accounts). Not with API tokens or Claude.
+  administrator can make them one: see Accounts). Only administrators see the list of everyone
+  with an account (since 0.5.1); other owners use invite links. Not with API tokens or Claude.
 - **Since:** after 0.4.2
 - **Screenshots:** Settings → People (owner view); the invite page signed out; the link box.
 
@@ -698,7 +699,7 @@ Account (change password), Admin (backups, online lookups, accounts, danger zone
 ### Public demo (railtally.app)
 
 - **What:** the public demo at railtally.app. **Try the demo** on the sign-in page gives you your own copy of a sample collection (mixed HO and N, about 55 items with orders, preorders, values, track and photos), signed in straight away, no account needed.
-- **Rules and limits:** your copy is private and deleted automatically after 2 hours without use, or 24 hours at the latest (a banner shows when). **Start over** gives you a fresh copy. Inviting people, API tokens, Claude/MCP, extra collections, moving items out, sign-in settings and admin screens aren't available in the demo: their Settings tabs (People, API tokens, Account, Admin) and **New collection** show greyed out, with "Not available in the demo" on hover, so visitors can see they exist. You can add up to 20 photos and files of your own.
+- **Rules and limits:** your copy is private and deleted automatically after 2 hours without use, or 24 hours at the latest (a banner shows when). **Start over** gives you a fresh copy. Inviting people, API tokens, Claude/MCP, extra collections, moving items out, sign-in settings and admin screens aren't available in the demo: their Settings tabs (People, API tokens, Account, Admin) and **New collection** show greyed out, with "Not available in the demo" on hover, so visitors can see they exist. You can add up to 20 photos and files of your own (spreadsheet and JMRI uploads count too, since 0.5.1).
 - **For people running a demo:** `RAILTALLY_DEMO` and friends in `apps/server/README.md`. Never on a real install.
 - **Since:** 0.5.0.
 - **Screenshots:** the sign-in page with Try the demo; the banner inside a sandbox.

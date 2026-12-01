@@ -949,7 +949,9 @@ export function createAuth(deps: AuthDeps) {
     return c.body(null, 204);
   });
 
-  routes.get('/api/accounts', requireInteractive, (c) => {
+  // Only administrators see everyone who has an account (Ben, 2026-11-30, L2 review A9).
+  // Collection owners who aren't administrators add people with invite links.
+  routes.get('/api/accounts', requireInteractive, requireAdmin, (c) => {
     const db = deps.getDb();
     if (!db) return c.json({ error: 'starting' }, 503);
     return c.json({ accounts: listAccounts(db) });
