@@ -51,6 +51,9 @@ function includeOf(value: unknown): TransferInclude {
 const ids = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string').slice(0, 2000) : [];
 
+/** An items file may be this many times the single-upload limit (it carries photos). */
+const TRANSFER_UPLOAD_FACTOR = 10;
+
 /** better-sqlite3 marks CHECK, foreign key, UNIQUE and NOT NULL failures with these codes. */
 const isConstraintError = (err: unknown) =>
   err instanceof Error && String((err as { code?: unknown }).code ?? '').startsWith('SQLITE_CONSTRAINT');
@@ -138,7 +141,7 @@ export function transferRoutes(getDb: () => Db | null, getStore: () => FileStore
     write,
     // An items file carries photos, so it may be bigger than a single upload.
     bodyLimit({
-      maxSize: maxUploadBytes * 10,
+      maxSize: maxUploadBytes * TRANSFER_UPLOAD_FACTOR,
       onError: (c) => c.json({ error: 'too_large', ...say('server.transfer.fileTooBigImport') }, 413),
     }),
     async (c) => {
@@ -153,8 +156,13 @@ export function transferRoutes(getDb: () => Db | null, getStore: () => FileStore
       }
       let entries: Record<string, Uint8Array>;
       try {
-        // Photos are stored uncompressed in these files, so twice the upload limit is plenty.
-        entries = unzipLimited(new Uint8Array(await file.arrayBuffer()), { maxTotalBytes: maxUploadBytes * 2 });
+        // Photos are stored uncompressed in these files, so they unpack to about the size of
+        // the upload itself: allow as much as the upload may be (L2 review C7; it was 2x the
+        // single-file limit, so files with more than ~60 MB of photos uploaded but couldn't
+        // be imported).
+        entries = unzipLimited(new Uint8Array(await file.arrayBuffer()), {
+          maxTotalBytes: maxUploadBytes * TRANSFER_UPLOAD_FACTOR,
+        });
       } catch (err) {
         if (err instanceof ZipTooLargeError) {
           return c.json({ error: 'too_large', ...say('server.transfer.fileTooLarge') }, 413);
