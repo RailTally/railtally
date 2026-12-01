@@ -54,7 +54,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Settings:** see `apps/server/README.md` (Login, First-run setup). OIDC works with a client
   secret or as a public client without one (PKCE only, e.g. Pocket ID).
 - **Since:** 0.1.0 (setup window 0.1.1; public OIDC clients and per-visitor limits 0.4.2;
-  several providers after 0.4.3; units and the currency guess after 0.4.5)
+  several providers after 0.4.3; units and the currency guess 0.5.0)
 - **Screenshots:** setup page; login page with the single sign-on button.
 
 ### Several sign-in providers and linked sign-ins
@@ -224,7 +224,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   **Add** takes several photos or PDFs at once (phones can use the camera), click a photo to see
   it full size, caption or remove it. Photos are cleaned of location data like all others. These
   photos never become the item's main photo.
-- **Since:** 0.2.0 (photos: the release after 0.4.5)
+- **Since:** 0.2.0 (photos: 0.5.0)
 - **Screenshots:** the Modification photos section with a before and after photo on a repaint.
 
 ### Moving and giving away items
@@ -323,7 +323,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Settings:** My regions; Online lookups (road name "Look up online" via Wikidata, off by
   default, admin only; sends only the typed text).
 - **Since:** 0.2.0 (worldwide lists and regions 0.3.0; online lookup 0.2.3; starter shops,
-  AAR codes and OperationsPro names after 0.4.5)
+  AAR codes and OperationsPro names 0.5.0)
 - **Screenshots:** Lists page; merge dialog; road name with kind and mark.
 
 ---
@@ -342,7 +342,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   defined in ounces and inches; in metric it is converted. Track gauge stays in mm and wheel
   sizes (33", 0.540") stay in inches everywhere, because that's how they're named. A spreadsheet
   can bring weight in grams or ounces and length in scale feet or scale metres.
-- **Since:** after 0.4.5 (bulk edit's weight switch 0.3.0)
+- **Since:** 0.5.0 (bulk edit's weight switch 0.3.0)
 
 ## 4. Money
 
@@ -375,7 +375,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   currency, so you type the prices from the receipt, then give the amount your card charged
   under "What did it cost you in USD?"; item costs use the card amount. Pick a currency
   yourself and the shop no longer changes it. Editing an existing order never switches it.
-  Since: after 0.4.5.
+  Since: 0.5.0.
 - **Since:** 0.3.0
 - **Screenshots:** order page with lines and payments.
 
@@ -585,7 +585,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   guesses (same rules as the roster import; IC isn't ICG). Locations, loads, kernels, consists
   and trains stay in JMRI. A JMRI type RailTally doesn't know becomes a new car type. When JMRI
   is set to metres, lengths are converted and weights are left out.
-- **Since:** the release after 0.4.5.
+- **Since:** 0.5.0.
 - **Screenshots:** the preview with Matched, Needs your choice and Not in RailTally rows.
 
 ### Send changes to JMRI OperationsPro
@@ -606,7 +606,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   like 4-8-4, otherwise Diesel. A profile with no cars yet works: the zip can hold just
   Operations.xml and the car and engine files are started for you. No RailTally ID goes into the
   Ops files; the next import finds the cars by road and number.
-- **Since:** the release after 0.4.5.
+- **Since:** 0.5.0.
 - **Screenshots:** the preview with changes and the two "JMRI doesn't have" lists; READ-ME-FIRST.txt.
 
 ### Reports page
@@ -700,7 +700,7 @@ Account (change password), Admin (backups, online lookups, accounts, danger zone
 - **What:** the public demo at railtally.app. **Try the demo** on the sign-in page gives you your own copy of a sample collection (mixed HO and N, about 55 items with orders, preorders, values, track and photos), signed in straight away, no account needed.
 - **Rules and limits:** your copy is private and deleted automatically after 2 hours without use, or 24 hours at the latest (a banner shows when). **Start over** gives you a fresh copy. Inviting people, API tokens, Claude/MCP, extra collections, moving items out, sign-in settings and admin screens aren't available in the demo: their Settings tabs (People, API tokens, Account, Admin) and **New collection** show greyed out, with "Not available in the demo" on hover, so visitors can see they exist. You can add up to 20 photos and files of your own.
 - **For people running a demo:** `RAILTALLY_DEMO` and friends in `apps/server/README.md`. Never on a real install.
-- **Since:** the release after 0.4.5.
+- **Since:** 0.5.0.
 - **Screenshots:** the sign-in page with Try the demo; the banner inside a sandbox.
 
 ### Community catalog lookups
@@ -709,14 +709,14 @@ Account (change password), Admin (backups, online lookups, accounts, danger zone
 - **Where:** an administrator turns it on in **Settings → Admin → Online lookups → Look up products in the community catalog** (off by default). Then **Add item** shows **Find in the community catalog** above the product fields.
 - **How:** pick a result and the form uses it like an existing product (Don't use it undoes that). The product is copied into your collection; picking it again later reuses that copy. Names come out as your lists call them.
 - **Rules and limits:** only what you type is sent, through your RailTally server; the catalog doesn't learn who asked. Products from manufacturers who license their data CC BY show a credit line under the item's title ("From the community catalog · Product data from …"). Nothing in your collection changes later unless you ask (update checks come later).
-- **Since:** the release after 0.4.5.
+- **Since:** 0.5.0.
 - **Screenshots:** the Admin switch; the catalog search window with results; the item page with the credit line.
 
 ### About and supporting RailTally
 
 - **What:** Settings → **About** shows the version, the licence (AGPL 3.0) with a link to the source code, the Wikidata credit, and a **Support RailTally** box with buttons for GitHub Sponsors and Ko-fi.
 - **Rules and limits:** the buttons open the donation pages in a new tab; nothing is sent anywhere until someone clicks. No pop-ups or reminders elsewhere in the app, and nothing changes whether or not someone donates.
-- **Since:** the release after 0.4.5.
+- **Since:** 0.5.0.
 - **Screenshots:** the About tab.
 
 ### Language
@@ -727,5 +727,5 @@ Account (change password), Admin (backups, online lookups, accounts, danger zone
   English is the only language**; it appears by itself once a second language is added.
 - **Rules and limits:** names you type and the built-in lists (makers, road names, car types) are data and stay as written. Dates, numbers and money already follow the browser's format.
 - **For translators (later, with the contribution guide):** one JSON file per area under `apps/web/src/locales/en/` and `packages/core/src/locales/en/core.json`.
-- **Since:** text made translation-ready in the release after 0.4.5; no visible change.
+- **Since:** text made translation-ready in 0.5.0; no visible change.
 - **Screenshots:** none.
