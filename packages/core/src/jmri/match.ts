@@ -139,6 +139,8 @@ export function matchJmriEntries(
     return roadCache.get(name) ?? null;
   };
 
+  /** Entries linked only by the RailTally ID written into them (not a stored link). */
+  const byTag = new Set<string>();
   const results: JmriMatchResult[] = entries.map((e) => {
     const roadNameId = roadOf(e.roadName);
     const linked = linkedBy.get(e.id);
@@ -146,6 +148,7 @@ export function matchJmriEntries(
     const tagged = e.attributes?.RailTally;
     const taggedOwner = tagged ? claimedBy.get(tagged) : undefined;
     if (tagged && liveIds.has(tagged) && !(taggedOwner && inFile.has(taggedOwner))) {
+      byTag.add(e.id);
       return { entryId: e.id, roadNameId, match: { kind: 'linked', itemId: tagged } };
     }
 
@@ -196,12 +199,17 @@ export function matchJmriEntries(
       r.match = { kind: 'ambiguous', candidates: [r.match.itemId], reason: 'linked_elsewhere' };
     }
   }
-  // Two entries wanting the same item: neither gets it without the person choosing.
+  // Two entries wanting the same item: neither gets it without the person choosing. That
+  // includes two entries carrying the same RailTally ID (a copied file in JMRI), which used to
+  // fail the whole preview (L2 review D2).
   const wanted = new Map<string, number>();
-  for (const r of results)
-    if (r.match.kind === 'matched') wanted.set(r.match.itemId, (wanted.get(r.match.itemId) ?? 0) + 1);
+  const contested = (r: JmriMatchResult) =>
+    r.match.kind === 'matched' || (r.match.kind === 'linked' && byTag.has(r.entryId));
   for (const r of results) {
-    if (r.match.kind === 'matched' && (wanted.get(r.match.itemId) ?? 0) > 1) {
+    if (contested(r) && 'itemId' in r.match) wanted.set(r.match.itemId, (wanted.get(r.match.itemId) ?? 0) + 1);
+  }
+  for (const r of results) {
+    if (contested(r) && 'itemId' in r.match && (wanted.get(r.match.itemId) ?? 0) > 1) {
       r.match = { kind: 'ambiguous', candidates: [r.match.itemId], reason: 'claimed_twice' };
     }
   }

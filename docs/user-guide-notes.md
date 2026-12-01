@@ -601,7 +601,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   reporting mark + number, with -2, -3 when that ID is taken. Sets and packs aren't offered
   (the locos inside them are). A new loco you exported but didn't copy into JMRI is offered
   again under the same ID next time. If the zip only has roster.xml, loco files can't be
-  updated; READ-ME-FIRST.txt lists them.
+  updated; READ-ME-FIRST.txt lists them. A loco you sold (or traded, gave away…) stays in sync while
+  JMRI still has it; once you remove it from JMRI it's never offered again (since 0.5.1). Only
+  owned locos are offered as new. Two JMRI entries with the same RailTally ID (a copied file)
+  wait for you to choose instead of stopping the import.
 - **Since:** after 0.4.4
 - **Screenshots:** the Send changes to JMRI preview; READ-ME-FIRST.txt.
 

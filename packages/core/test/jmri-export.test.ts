@@ -2,6 +2,7 @@ import { externalRefs } from '@railtally/db/schema';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  changeItemStatus,
   createItem,
   createPack,
   createProduct,
@@ -149,5 +150,20 @@ describe('export to JMRI', () => {
     const entries = [entry({ id: 'NS-3052', roadNumber: '3052', attributes: { RailTally: a.id } })];
     expect(() => prepareJmriRosterExport(db, ctx, entries)).toThrow(/already matches/);
     expect(() => prepareJmriRosterExport(db, ctx, entries, { include: [a.id] })).toThrow(/can't be added/);
+  });
+});
+
+describe('sold locos and JMRI (Ben, 2026-11-30, L2 review D2)', () => {
+  it('keeps a sold loco in sync while JMRI has it, and never adds it back once JMRI drops it', () => {
+    const { db, ctx, collectionId, loco, link } = world();
+    const sold = loco('3052');
+    link('NS-3052', sold.id);
+    changeItemStatus(db, ctx, sold.id, { to: 'sold', version: sold.version });
+    // Still in JMRI: its lettering is still kept right.
+    const still = planJmriRosterExport(db, collectionId, [entry({ id: 'NS-3052', roadNumber: '305' })]);
+    expect(still.updates.map((u) => [u.rosterId, u.attrs.roadNumber])).toEqual([['NS-3052', '3052']]);
+    // Removed from JMRI: not offered as a loco JMRI lacks.
+    const gone = planJmriRosterExport(db, collectionId, [entry({ id: 'NS-9999', roadNumber: '9999' })]);
+    expect(gone.newLocos.map((n) => n.itemId)).not.toContain(sold.id);
   });
 });

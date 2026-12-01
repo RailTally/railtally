@@ -184,6 +184,16 @@ describe('matching JMRI roster entries to items', () => {
     ]);
     for (const x of r) expect(x.match).toEqual({ kind: 'ambiguous', candidates: [a.id], reason: 'claimed_twice' });
   });
+
+  it('two entries carrying the same RailTally ID ask too, instead of failing (L2 review D2)', () => {
+    const { ns, loco, match } = world();
+    const a = loco(ns.id, '6920');
+    const r = match([
+      { id: 'NS-6920', roadName: 'NS', roadNumber: '6920', attributes: { RailTally: a.id } } as never,
+      { id: 'NS-6920-copy', roadName: 'NS', roadNumber: '6920', attributes: { RailTally: a.id } } as never,
+    ]);
+    for (const x of r) expect(x.match).toEqual({ kind: 'ambiguous', candidates: [a.id], reason: 'claimed_twice' });
+  });
 });
 
 describe('decoders from a JMRI roster', () => {

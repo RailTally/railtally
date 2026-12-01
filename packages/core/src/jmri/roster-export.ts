@@ -105,7 +105,15 @@ interface LocoRow {
   functionLabels: Record<string, string> | null;
 }
 
-function ownedLocos(db: Db, collectionId: string): LocoRow[] {
+/**
+ * Locos that stay in sync with JMRI while JMRI still has them (Ben, 2026-11-30, L2 review D2):
+ * owned and preordered ones, and ones that have left (sold, traded…) as long as their JMRI
+ * entry is still in the roster. Only owned locos are ever added to JMRI, so a loco removed
+ * from JMRI after it was sold doesn't come back.
+ */
+const SYNCED_STATUSES = ['owned', 'preordered', 'sold', 'traded', 'given_away', 'lost', 'disposed'] as const;
+
+function syncedLocos(db: Db, collectionId: string): LocoRow[] {
   return db
     .select({
       id: items.id,
@@ -133,7 +141,7 @@ function ownedLocos(db: Db, collectionId: string): LocoRow[] {
       and(
         eq(items.collectionId, collectionId),
         eq(items.category, 'locomotive'),
-        eq(items.status, 'owned'),
+        inArray(items.status, [...SYNCED_STATUSES]),
         // Packs and sets aren't locos themselves; the locos inside them are.
         ne(items.role, 'pack'),
         isNull(items.deletedAt),
@@ -164,7 +172,7 @@ function proposedId(l: LocoRow): string {
 const fileNameFor = (id: string) => `${id.replace(/[^A-Za-z0-9_-]/g, '_')}.xml`;
 
 function plan(db: Db, collectionId: string, entries: readonly JmriExportEntry[], profile: string) {
-  const locos = ownedLocos(db, collectionId);
+  const locos = syncedLocos(db, collectionId);
   const byId = new Map(locos.map((l) => [l.id, l]));
   const refs = db
     .select()
@@ -246,7 +254,7 @@ function plan(db: Db, collectionId: string, entries: readonly JmriExportEntry[],
   const oldLink = new Map(refs.filter((r) => !inRoster.has(r.externalId)).map((r) => [r.targetId, r.externalId]));
   const newLocos: (JmriExportNew & { suffix: string | null })[] = [];
   for (const l of [...locos].sort((a, b) => label(a).localeCompare(label(b)))) {
-    if (represented.has(l.id)) continue;
+    if (represented.has(l.id) || l.status !== 'owned') continue;
     const kept = oldLink.get(l.id);
     let rosterId = kept ?? proposedId(l);
     let suffix: string | null = null;
