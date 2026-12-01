@@ -49,12 +49,12 @@ import {
   IconTrees,
   type TablerIcon,
 } from '@tabler/icons-react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router';
 import { api } from '../lib/api.ts';
-import { forgetOfflineSignIn, rememberCollection, type User, useCollections } from '../lib/auth.ts';
+import { rememberCollection, type User, useCollections } from '../lib/auth.ts';
 import { CATEGORY_PLURALS, CATEGORY_SLUGS, ROLE_LABELS } from '../lib/labels.ts';
 import { isInstalled, promptInstall, useInstallPrompt } from '../lib/pwa.ts';
 import { type Category, useSettings } from '../lib/queries.ts';
@@ -67,6 +67,7 @@ import { NewCollectionModal } from './NewCollectionModal.tsx';
 import classes from './Shell.module.css';
 import { useOfflineRefresh } from './ShowPrepCard.tsx';
 import { useOutbox } from './ShowPurchases.tsx';
+import { useSignOut } from './SignOut.tsx';
 
 export const CATEGORY_ICONS: Record<Category, TablerIcon> = {
   locomotive: IconTrain,
@@ -95,6 +96,7 @@ export function Shell({ user }: { user: User }) {
   useOfflineRefresh(collectionId);
   // Purchases made in show mode send themselves as soon as there's a connection.
   useOutbox(collectionId);
+  const { signOut, confirm: signOutConfirm } = useSignOut();
   const [installHelp, setInstallHelp] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [newCollection, setNewCollection] = useState(false);
@@ -103,7 +105,6 @@ export function Shell({ user }: { user: User }) {
   // The tab bar is phone-only (48em, same as Shell.module.css); wider screens give its space back.
   const wide = useMediaQuery('(min-width: 48em)', true);
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const collections = useCollections(true);
   const settings = useSettings(collectionId);
   // The version the server is running (not the one the page was built with).
@@ -124,13 +125,6 @@ export function Shell({ user }: { user: User }) {
   if (collections.data && !current) {
     return <NotFoundPage message={t('notMember')} />;
   }
-
-  const logout = async () => {
-    await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
-    forgetOfflineSignIn();
-    queryClient.clear();
-    window.location.assign('/');
-  };
 
   return (
     <AppShell
@@ -214,7 +208,7 @@ export function Shell({ user }: { user: User }) {
                     {t('install')}
                   </Menu.Item>
                 )}
-                <Menu.Item leftSection={<IconLogout size={14} />} onClick={logout}>
+                <Menu.Item leftSection={<IconLogout size={14} />} onClick={signOut}>
                   {t('signOut')}
                 </Menu.Item>
               </Menu.Dropdown>
@@ -348,6 +342,7 @@ export function Shell({ user }: { user: User }) {
           </Text>
         )}
       </Drawer>
+      {signOutConfirm}
     </AppShell>
   );
 }

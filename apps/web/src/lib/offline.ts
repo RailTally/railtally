@@ -6,6 +6,10 @@
 // Stores: `copies` (one per collection: the snapshot + when, photos yes/no, sizes),
 // `photos` (thumbnail blobs keyed "collectionId:attachmentId") and `outbox` (purchases
 // added in show mode, waiting to be sent: roadmap 3.4).
+//
+// Signing out deletes all of it from the device (L2 review A4): someone else may use this
+// browser next. Each outbox entry also records who added it, and only that person's sign-in
+// sends it.
 
 import i18n from '../i18n/index.ts';
 import { api, inCollection } from './api.ts';
@@ -238,6 +242,8 @@ export interface WishlistBoughtData {
 export type OutboxEntry = {
   clientOpId: string;
   collectionId: string;
+  /** Who added it; only they send it. Missing on entries made before 0.5.1. */
+  userId?: string | null;
   createdAt: number;
   /** waiting: not sent yet; photo: sent, photo still to upload; synced: done. */
   state: 'waiting' | 'photo' | 'synced';
@@ -254,9 +260,29 @@ export type OutboxEntry = {
   | { kind: 'wishlist_bought'; data: WishlistBoughtData }
 );
 
-export async function listOutbox(collectionId: string): Promise<OutboxEntry[]> {
-  const all = await withStore('outbox', 'readonly', (s) => done(s.getAll() as IDBRequest<OutboxEntry[]>));
-  return all.filter((e) => e.collectionId === collectionId).sort((a, b) => a.createdAt - b.createdAt);
+const allOutbox = () => withStore('outbox', 'readonly', (s) => done(s.getAll() as IDBRequest<OutboxEntry[]>));
+
+/** This person's purchases for this collection, oldest first. */
+export async function listOutbox(collectionId: string, userId: string | null): Promise<OutboxEntry[]> {
+  return (await allOutbox())
+    .filter((e) => e.collectionId === collectionId && (!e.userId || e.userId === userId))
+    .sort((a, b) => a.createdAt - b.createdAt);
+}
+
+/** Purchases on this device not sent yet, anyone's, any collection (asked before signing out). */
+export async function unsentCount(): Promise<number> {
+  return (await allOutbox()).filter((e) => e.state !== 'synced').length;
+}
+
+/** Deletes the offline copies, their photos and the outbox from this device (on sign-out). */
+export function clearOfflineData(): Promise<void> {
+  return new Promise((resolve) => {
+    const req = indexedDB.deleteDatabase(DB_NAME);
+    req.onsuccess = () => resolve();
+    req.onerror = () => resolve();
+    // Another tab still has it open: it's deleted once that tab lets go.
+    req.onblocked = () => resolve();
+  });
 }
 
 function putEntry(entry: OutboxEntry): Promise<unknown> {
@@ -268,26 +294,29 @@ export function addToOutbox(entry: OutboxEntry): Promise<unknown> {
 }
 
 /** Removes the purchases that have been sent (the list of synced ones is just a receipt). */
-export async function clearSynced(collectionId: string): Promise<void> {
-  const synced = (await listOutbox(collectionId)).filter((e) => e.state === 'synced');
+export async function clearSynced(collectionId: string, userId: string | null): Promise<void> {
+  const synced = (await listOutbox(collectionId, userId)).filter((e) => e.state === 'synced');
   await withStore('outbox', 'readwrite', async (s) => {
     for (const e of synced) await done(s.delete(e.clientOpId));
   });
 }
 
-let syncing: Promise<{ sent: number; failed: number }> | null = null;
+/** One send at a time per collection. */
+const syncing = new Map<string, Promise<{ sent: number; failed: number }>>();
 
 /**
  * Sends what's waiting, oldest first: the op (a retry returns the same item, so nothing is
  * doubled), then its photo. Stops at the first network failure; a refusal from the server
  * is kept on the entry so it can be shown.
  */
-export function syncOutbox(collectionId: string): Promise<{ sent: number; failed: number }> {
-  syncing ??= (async () => {
+export function syncOutbox(collectionId: string, userId: string | null): Promise<{ sent: number; failed: number }> {
+  const running = syncing.get(collectionId);
+  if (running) return running;
+  const run = (async () => {
     let sent = 0;
     let failed = 0;
     try {
-      for (const entry of await listOutbox(collectionId)) {
+      for (const entry of await listOutbox(collectionId, userId)) {
         if (entry.state === 'synced') continue;
         try {
           if (entry.state === 'waiting') {
@@ -349,9 +378,10 @@ export function syncOutbox(collectionId: string): Promise<{ sent: number; failed
         }
       }
     } finally {
-      syncing = null;
+      syncing.delete(collectionId);
     }
     return { sent, failed };
   })();
-  return syncing;
+  syncing.set(collectionId, run);
+  return run;
 }

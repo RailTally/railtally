@@ -27,9 +27,10 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { ApiError, api } from '../lib/api.ts';
-import { forgetOfflineSignIn, type User } from '../lib/auth.ts';
+import type { User } from '../lib/auth.ts';
 import { usePreferences, useSavePreferences } from '../lib/queries.ts';
 import { LogoMark } from './Logo.tsx';
+import { useSignOut } from './SignOut.tsx';
 
 interface AccountInfo {
   user: User;
@@ -118,11 +119,7 @@ export function PickPasswordPage({ user }: { user: User }) {
   const { t } = useTranslation('auth');
   const queryClient = useQueryClient();
   const info = useAccountInfo();
-  const signOut = async () => {
-    await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
-    forgetOfflineSignIn();
-    window.location.assign('/');
-  };
+  const { signOut, confirm: signOutConfirm } = useSignOut();
   return (
     <Center mih="100vh" p="md">
       <Paper withBorder p="xl" w={380} radius="md">
@@ -144,6 +141,7 @@ export function PickPasswordPage({ user }: { user: User }) {
           <Button variant="subtle" color="gray" onClick={signOut} w="fit-content">
             {t('account.signOut')}
           </Button>
+          {signOutConfirm}
         </Stack>
       </Paper>
     </Center>

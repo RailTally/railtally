@@ -22,6 +22,8 @@ The **Show** tab on the phone (or **Open show mode** on the Home card) is a full
 
 Purchases sync as **drafts** when you're back online (never twice), and you approve them at home: Home → Drafts to review.
 
+Purchases are sent only while the person who added them is signed in. **Signing out** deletes the offline copy, its photos and any purchases still waiting from the device; if some haven't been sent yet, RailTally asks first.
+
 ## Scanning barcodes
 
 Scan a box's barcode with the camera, or type the digits, to find what it is in your collection.

@@ -482,6 +482,10 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **What:** Keeps a copy of owned, preordered and wishlist items on the phone, optionally with
   photos, refreshed daily while online.
 - **Where:** Home → Ready for a show? card: Prepare for show / Update now, then Open show mode.
+- **Rules and limits:** Signing out deletes the offline copy, its photos and any show-mode
+  purchases from the device (since 0.5.1), because someone else may use the browser next. If
+  purchases haven't been sent yet, RailTally asks first ("Purchases not sent yet": Cancel, or
+  Sign out and delete).
 - **Since:** 0.4.0
 
 ### Show mode
@@ -499,7 +503,11 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **How:** Add purchase: one or more rows ("Add another item", "Same again"), seller, date,
   one photo for all; price for each item, or one price for the lot split by share. Name
   lookup doesn't work offline; all fields are optional.
+- **Rules and limits:** Purchases are sent only while the person who added them is signed in
+  (since 0.5.1), so a shared phone or tablet never sends one person's purchases under another's
+  account. Signing out with purchases not sent yet asks first, then deletes them from the device.
 - **Since:** 0.4.0
+- **Screenshots:** the "Purchases not sent yet" box when signing out.
 
 ### Barcode scanning
 

@@ -36,6 +36,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import i18n from '../i18n/index.ts';
+import { useAuthStatus } from '../lib/auth.ts';
 import { todayLocal } from '../lib/dates.ts';
 import { categoryOptions } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
@@ -59,20 +60,21 @@ export const outboxKey = (collectionId: string) => ['outbox', collectionId];
 /** The outbox for this collection, and syncing it whenever there's a connection. */
 export function useOutbox(collectionId: string) {
   const queryClient = useQueryClient();
+  const userId = useAuthStatus().data?.user?.id ?? null;
   const { online } = useNetwork();
   const list = useQuery({
     queryKey: outboxKey(collectionId),
-    queryFn: () => listOutbox(collectionId),
+    queryFn: () => listOutbox(collectionId, userId),
     networkMode: 'always',
     enabled: !!collectionId,
   });
   const sync = useCallback(async () => {
     if (!collectionId) return { sent: 0, failed: 0 };
-    const r = await syncOutbox(collectionId);
+    const r = await syncOutbox(collectionId, userId);
     await queryClient.invalidateQueries({ queryKey: outboxKey(collectionId) });
     if (r.sent) await queryClient.invalidateQueries({ queryKey: [collectionId] });
     return r;
-  }, [collectionId, queryClient]);
+  }, [collectionId, queryClient, userId]);
   const waiting = (list.data ?? []).filter((e) => e.state !== 'synced').length;
   useEffect(() => {
     if (!online || waiting === 0) return;
@@ -149,6 +151,7 @@ export function QuickAddModal({
   initialBarcode?: string | null;
 }) {
   const { t } = useTranslation('show');
+  const userId = useAuthStatus().data?.user?.id ?? null;
   const queryClient = useQueryClient();
   const [rows, setRows] = useState<PurchaseRow[]>(() => [blankRow()]);
   const [scanFor, setScanFor] = useState<number | null>(null);
@@ -225,6 +228,7 @@ export function QuickAddModal({
       await addToOutbox({
         clientOpId: uuidv7(),
         collectionId,
+        userId,
         createdAt: Date.now(),
         state: 'waiting',
         kind: 'quick_add_lot',
@@ -476,6 +480,7 @@ export function BoughtItModal({
   onClose: () => void;
 }) {
   const { t } = useTranslation('show');
+  const userId = useAuthStatus().data?.user?.id ?? null;
   const queryClient = useQueryClient();
   const [price, setPrice] = useState<Money | null>(null);
   const [seller, setSeller] = useState('');
@@ -493,6 +498,7 @@ export function BoughtItModal({
       await addToOutbox({
         clientOpId: uuidv7(),
         collectionId,
+        userId,
         createdAt: Date.now(),
         state: 'waiting',
         kind: 'wishlist_bought',
@@ -554,6 +560,7 @@ export function PurchasesList({
   onSync: () => Promise<{ sent: number; failed: number }>;
 }) {
   const { t } = useTranslation('show');
+  const userId = useAuthStatus().data?.user?.id ?? null;
   const queryClient = useQueryClient();
   const { online } = useNetwork();
   const [busy, setBusy] = useState(false);
@@ -588,7 +595,7 @@ export function PurchasesList({
               variant="subtle"
               color="gray"
               onClick={async () => {
-                await clearSynced(collectionId);
+                await clearSynced(collectionId, userId);
                 await queryClient.invalidateQueries({ queryKey: outboxKey(collectionId) });
               }}
             >
