@@ -15,6 +15,10 @@
 
 railtally.app {
 	import common
+	# The demo takes uploads of at most RAILTALLY_MAX_UPLOAD_MB (3 MB in compose.yaml).
+	request_body {
+		max_size 10MB
+	}
 	reverse_proxy demo:8080
 }
 

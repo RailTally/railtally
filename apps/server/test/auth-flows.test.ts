@@ -3,6 +3,7 @@ import { schema } from '@railtally/db';
 import { REGIONS } from '@railtally/shared';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
+import { ANONYMOUS_BODY_BYTES } from '../src/app.ts';
 import { FailureLimiter } from '../src/auth/limiter.ts';
 import type { OidcClaims, OidcFlow, OidcProvider } from '../src/auth/oidc.ts';
 import { body, cookieHeader, cookiesFrom, json, runCleanups, SETUP_TOKEN, testApp } from './helpers.ts';
@@ -140,6 +141,18 @@ describe('local login', () => {
     for (let i = 0; i < 3; i++) await via('198.51.100.66', `wrong ${i} password`, `nobody${i}`);
     expect((await via('198.51.100.66', 'x', 'someone')).status).toBe(429);
     expect((await via('198.51.100.7', 'a long enough password')).status).toBe(200);
+  });
+
+  it('refuses a huge body from someone not signed in before reading it (L2 review A5)', async () => {
+    const { app } = await appWithAdmin();
+    const huge = await app.request(
+      '/api/auth/login',
+      json({ username: 'ada', password: 'x'.repeat(ANONYMOUS_BODY_BYTES + 1) }),
+    );
+    expect(huge.status).toBe(413);
+    // An ordinary sign-in still works.
+    const ok = await app.request('/api/auth/login', json({ username: 'ada', password: 'a long enough password' }));
+    expect(ok.status).toBe(200);
   });
 
   it('gives the same answer for a wrong password and an unknown user', async () => {

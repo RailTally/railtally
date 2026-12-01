@@ -6,6 +6,7 @@ import { getConnInfo } from '@hono/node-server/conninfo';
 import { isCoreError } from '@railtally/core';
 import type { Db } from '@railtally/db';
 import { type Context, Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { csrf } from 'hono/csrf';
 import { HTTPException } from 'hono/http-exception';
 import { secureHeaders } from 'hono/secure-headers';
@@ -106,6 +107,9 @@ const socketAddress = (c: Context): string | undefined => {
   }
 };
 
+/** Largest request body accepted from someone not signed in. */
+export const ANONYMOUS_BODY_BYTES = 64 * 1024;
+
 /**
  * The HTTP app. Routes stay thin: validate, call core, return JSON.
  * `/healthz` is the container health check: 200 only once migrations have finished.
@@ -141,6 +145,14 @@ export function createApp(deps: AppDeps) {
     demo: deps.demo ?? null,
   });
   app.use('*', auth.identify);
+  // Nobody signed in: requests carry at most a small JSON body (sign-in, setup, accepting an
+  // invite), so anything bigger is refused before it's read into memory (L2 review A5).
+  // Signed-in uploads have their own, larger limits on each route.
+  const anonymousLimit = bodyLimit({
+    maxSize: ANONYMOUS_BODY_BYTES,
+    onError: (c) => c.json({ error: 'too_large' }, 413),
+  });
+  app.use('*', (c, next) => (c.get('user') ? next() : anonymousLimit(c, next)));
   // Before every data route: a temporary password reaches only the password change.
   app.use('/api/*', auth.passwordChangeGate);
   if (deps.demo) app.use('*', deps.demo.guard(deps.getDb ?? (() => null)));

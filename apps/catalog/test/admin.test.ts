@@ -68,6 +68,8 @@ describe('catalog admin interface', () => {
     expect(anonymous.headers.get('location')).toBe('/admin/login');
 
     expect((await signIn(app, 'wrong password')).res.status).toBe(401);
+    // A huge sign-in form is refused before it's read (L2 review A5).
+    expect((await signIn(app, 'x'.repeat(100_000))).res.status).toBe(413);
     const { res, cookie } = await signIn(app, password);
     expect(res.status).toBe(303);
     expect(res.headers.get('set-cookie')).toMatch(/HttpOnly/i);

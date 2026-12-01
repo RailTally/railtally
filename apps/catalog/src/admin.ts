@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { normalizeCode } from '@railtally/core/normalize';
 import { CATEGORIES } from '@railtally/shared';
 import { type Context, Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import {
   changePassword,
@@ -111,6 +112,19 @@ export function adminRoutes(opts: AdminOptions) {
     c.header('Cache-Control', 'no-store');
     c.header('X-Robots-Tag', 'noindex');
     await next();
+  });
+
+  // Bodies are read whole into memory, so cap them before anything parses one (L2 review A5).
+  // Sign-in is the only form anyone can post without a session; uploads are the only big one.
+  const tooLarge = (c: Context<Env>) => c.text('Request too large.', 413);
+  const loginLimit = bodyLimit({ maxSize: 16 * 1024, onError: tooLarge });
+  const uploadLimit = bodyLimit({ maxSize: MAX_UPLOAD_BYTES + 1024 * 1024, onError: tooLarge });
+  const formLimit = bodyLimit({ maxSize: 1024 * 1024, onError: tooLarge });
+  app.use('/admin/*', (c, next) => {
+    if (c.req.method !== 'POST') return next();
+    if (c.req.path === '/admin/login') return loginLimit(c, next);
+    if (c.req.path === '/admin/upload') return uploadLimit(c, next);
+    return formLimit(c, next);
   });
 
   // Sign-in (the only admin pages open without a session).
