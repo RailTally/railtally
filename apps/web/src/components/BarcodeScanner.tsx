@@ -82,7 +82,12 @@ export function BarcodeScanner({
           video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } },
           audio: false,
         });
-        if (stopped || !video.current) return;
+        // Closed while the browser was still asking for the camera: the cleanup below ran
+        // before there was a stream to stop, so stop it here (L2 review A7).
+        if (stopped || !video.current) {
+          for (const track of stream.getTracks()) track.stop();
+          return;
+        }
         video.current.srcObject = stream;
         await video.current.play();
         const native = await nativeDetector();
