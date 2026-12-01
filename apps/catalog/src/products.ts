@@ -133,6 +133,24 @@ export function getProduct(db: CatalogDb, id: string): CatalogProduct | null {
   return null;
 }
 
+/**
+ * One product as the public API shows it: published, or withdrawn (which leads to its
+ * replacement). Products waiting for a reference fix (needs_reference) aren't public yet
+ * (L2 review A6).
+ */
+export function getPublicProduct(db: CatalogDb, id: string): CatalogProduct | null {
+  let current = id;
+  for (let hops = 0; hops < 5; hops++) {
+    const row = db.prepare('SELECT status, replaced_by FROM products WHERE id = ?').get(current) as
+      | { status: string; replaced_by: string | null }
+      | undefined;
+    if (!row || row.status === 'needs_reference') return null;
+    if (row.status !== 'withdrawn' || !row.replaced_by) return getProduct(db, current);
+    current = row.replaced_by;
+  }
+  return null;
+}
+
 export interface SearchInput {
   catalog?: string;
   maker?: string;
@@ -189,19 +207,49 @@ export function searchProducts(db: CatalogDb, input: SearchInput): CatalogProduc
   return toProducts(db, rows);
 }
 
-/** Ids and revisions changed since an instant, for RailTally's update checks. */
+export interface CatalogChange {
+  id: string;
+  revision: number;
+  status: string;
+  replacedBy: string | null;
+  updatedAt: number;
+}
+
+/**
+ * Ids and revisions changed since an instant, for RailTally's update checks, a page at a
+ * time (L2 review F1). Ordered by (updated_at, id); `after` is the last id of the previous
+ * page, so products changed in the same millisecond are never skipped at a page edge. `next`
+ * is the cursor for the following page, or null on the last one. Products waiting for a
+ * reference fix aren't public, so they're left out.
+ */
 export function changesSince(
   db: CatalogDb,
   since: number,
-  limit = 5000,
-): { id: string; revision: number; status: string; replacedBy: string | null }[] {
-  return (
-    db
-      .prepare(
-        'SELECT id, revision, status, replaced_by FROM products WHERE updated_at > ? ORDER BY updated_at LIMIT ?',
-      )
-      .all(since, limit) as { id: string; revision: number; status: string; replaced_by: string | null }[]
-  ).map((r) => ({ id: r.id, revision: r.revision, status: r.status, replacedBy: r.replaced_by }));
+  after: string | null = null,
+  limit = 1000,
+): { changes: CatalogChange[]; next: { since: number; after: string } | null } {
+  const rows = db
+    .prepare(
+      `SELECT id, revision, status, replaced_by, updated_at FROM products
+       WHERE status != 'needs_reference' AND (updated_at > ? OR (updated_at = ? AND id > ?))
+       ORDER BY updated_at, id LIMIT ?`,
+    )
+    .all(since, since, after ?? '\uffff', limit) as {
+    id: string;
+    revision: number;
+    status: string;
+    replaced_by: string | null;
+    updated_at: number;
+  }[];
+  const changes = rows.map((r) => ({
+    id: r.id,
+    revision: r.revision,
+    status: r.status,
+    replacedBy: r.replaced_by,
+    updatedAt: r.updated_at,
+  }));
+  const last = changes.at(-1);
+  return { changes, next: changes.length === limit && last ? { since: last.updatedAt, after: last.id } : null };
 }
 
 /** Every published product, for the nightly export. */

@@ -8,7 +8,7 @@ import { backupCatalog } from '../src/backup.ts';
 import { BUNDLED_SEED_DIR } from '../src/config.ts';
 import { openCatalog } from '../src/db.ts';
 import { writeExport } from '../src/export.ts';
-import { getProduct, searchProducts } from '../src/products.ts';
+import { changesSince, getProduct, searchProducts } from '../src/products.ts';
 import { loadReferences } from '../src/references.ts';
 import { applyUpload, planUpload, templateCsv, type UploadOptions } from '../src/upload.ts';
 
@@ -231,6 +231,25 @@ describe('catalog web service', () => {
     expect((await a.request('/exports/v1/..%2F..%2Fcatalog.sqlite')).status).toBe(404);
     expect((await json(a.request('/healthz'))).products).toBe(3);
     expect(await (await a.request('/')).text()).toContain('3 products from 1 manufacturers');
+  });
+
+  it('keeps unpublished products private, and pages changes without skipping ties (L2 review A6, F1)', async () => {
+    const { db, app: a } = app();
+    const ids = (db.prepare('SELECT id FROM products ORDER BY id').all() as { id: string }[]).map((r) => r.id);
+    // All three changed in the same millisecond; one waits for a reference fix.
+    db.prepare('UPDATE products SET updated_at = 1000').run();
+    db.prepare("UPDATE products SET status = 'needs_reference' WHERE id = ?").run(ids[2]);
+    expect((await a.request(`/api/v1/products/${ids[2]}`)).status).toBe(404);
+    const all = changesSince(db, 0);
+    expect(all.changes.map((c) => c.id)).toEqual(ids.slice(0, 2));
+    // One per page: the second page starts after the first id, not after the millisecond.
+    const first = changesSince(db, 0, null, 1);
+    expect(first.changes.map((c) => c.id)).toEqual([ids[0]]);
+    const second = changesSince(db, first.next?.since ?? 0, first.next?.after ?? null, 1);
+    expect(second.changes.map((c) => c.id)).toEqual([ids[1]]);
+    const page = await json(a.request(`/api/v1/changes?since=${first.next?.since}&after=${first.next?.after}`));
+    expect(page.changes.map((c: { id: string }) => c.id)).toEqual([ids[1]]);
+    expect(page.next).toBeNull();
   });
 
   it('limits searches per visitor address', async () => {

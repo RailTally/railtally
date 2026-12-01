@@ -152,14 +152,14 @@ Mistakes are fixed by an `update` submission. Duplicates are **withdrawn**, neve
 
 ### 7.1 Search API (public, read-only)
 
-| Endpoint                                | Returns                                                                        |
-| --------------------------------------- | ------------------------------------------------------------------------------ |
-| `GET /api/v1/products?catalog=&maker=`  | Products by catalog number (normalized, partial allowed), optionally one maker |
-| `GET /api/v1/products?barcode=`         | Products with that barcode                                                     |
-| `GET /api/v1/products?q=&scale=&maker=` | Text search (name, road name, road number, catalog number)                     |
-| `GET /api/v1/products/:id`              | One product with its identifiers and contents; follows `replaced_by`           |
-| (every answer)                          | Each product carries its `licence` and, for CC BY, its `credit`                |
-| `GET /api/v1/changes?since=<instant>`   | Ids and revisions changed since then, for update checks                        |
+| Endpoint                                | Returns                                                                                                 |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/products?catalog=&maker=`  | Products by catalog number (normalized, partial allowed), optionally one maker                          |
+| `GET /api/v1/products?barcode=`         | Products with that barcode                                                                              |
+| `GET /api/v1/products?q=&scale=&maker=` | Text search (name, road name, road number, catalog number)                                              |
+| `GET /api/v1/products/:id`              | One product with its identifiers and contents; follows `replaced_by`                                    |
+| (every answer)                          | Each product carries its `licence` and, for CC BY, its `credit`                                         |
+| `GET /api/v1/changes?since=<instant>`   | Ids and revisions changed since then, for update checks; 1000 a page, follow `next` (`since` + `after`) |
 
 No key needed. Limited per address (for example 60 requests a minute) to keep scrapers polite; responses carry cache headers. No installation id or version is sent, and the server keeps no request log beyond what rate limiting needs in memory.
 

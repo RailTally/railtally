@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { type AdminOptions, adminRoutes } from './admin.ts';
 import type { CatalogDb } from './db.ts';
 import { EXPORT_VERSION } from './export.ts';
-import { changesSince, getProduct, searchProducts } from './products.ts';
+import { changesSince, getPublicProduct, searchProducts } from './products.ts';
 import { templateCsv } from './upload.ts';
 
 export interface AppOptions {
@@ -112,7 +112,7 @@ export function createCatalogApp(opts: AppOptions) {
   });
 
   app.get('/api/v1/products/:id', (c) => {
-    const product = getProduct(opts.db(), c.req.param('id'));
+    const product = getPublicProduct(opts.db(), c.req.param('id'));
     return product ? c.json(product) : c.json({ error: 'not_found', message: 'No such product.' }, 404);
   });
 
@@ -120,7 +120,10 @@ export function createCatalogApp(opts: AppOptions) {
     const since = Number(c.req.query('since') ?? 0);
     if (!Number.isFinite(since) || since < 0)
       return c.json({ error: 'validation_failed', message: 'since must be an instant in milliseconds.' }, 400);
-    return c.json({ changes: changesSince(opts.db(), since) });
+    const after = c.req.query('after') ?? null;
+    if (after !== null && !/^[0-9a-f-]{36}$/i.test(after))
+      return c.json({ error: 'validation_failed', message: 'after must be a product id.' }, 400);
+    return c.json(changesSince(opts.db(), since, after));
   });
 
   app.get('/template.csv', (c) => {
@@ -176,7 +179,7 @@ function homePage(products: number, makers: number): string {
 <h2>Use it</h2>
 <ul>
   <li>In <a href="https://railtally.com">RailTally</a>: an administrator turns on <em>Community catalog</em> in Settings; then typing a catalog number or scanning a box finds the product.</li>
-  <li>Search API: <code>GET /api/v1/products?catalog=50005840</code>, <code>?barcode=…</code> or <code>?q=cn hopper</code>; <code>GET /api/v1/products/&lt;id&gt;</code>; <code>GET /api/v1/changes?since=&lt;ms&gt;</code>. No key needed; please keep it under 60 requests a minute.</li>
+  <li>Search API: <code>GET /api/v1/products?catalog=50005840</code>, <code>?barcode=…</code> or <code>?q=cn hopper</code>; <code>GET /api/v1/products/&lt;id&gt;</code>; <code>GET /api/v1/changes?since=&lt;ms&gt;</code> (follow <code>next</code> for more). No key needed; please keep it under 60 requests a minute.</li>
   <li>Download everything: <a href="/exports/${EXPORT_VERSION}/manifest.json">manifest</a> (updated nightly), one file per licence and scale.</li>
 </ul>
 <h2>Licence</h2>
