@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./amount": "./src/amount.ts",
     "./normalize": "./src/normalize.ts",
     "./units": "./src/units.ts",
     "./locales/en/core.json": "./src/locales/en/core.json"

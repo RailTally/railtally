@@ -6,6 +6,7 @@ import type { Db } from '@railtally/db';
 import { collections } from '@railtally/db/schema';
 import type { CATEGORIES } from '@railtally/shared';
 import { eq } from 'drizzle-orm';
+import { parseAmountMinor, parseNumberText } from '../amount.ts';
 import { messageText as T } from '../messages.ts';
 import { normalizeCatalogNumber, normalizeName } from '../normalize.ts';
 import { minorDigits, roundHalfEven } from '../orders/cost.ts';
@@ -180,7 +181,8 @@ export function usDate(value: string, now = new Date()): string | null {
 
 /** Name candidates for an axle length cell like 0.553 (seed names look like "0.553 in"). */
 export function axleNames(raw: CellValue): string[] {
-  const n = typeof raw === 'number' ? raw : Number(String(raw).replace(/[^\d.]/g, ''));
+  // "0.553 in", "0,553": the unit dropped, then the shared reader (decimal comma too).
+  const n = typeof raw === 'number' ? raw : (parseNumberText(String(raw).replace(/[^\d.,]/g, '')) ?? Number.NaN);
   if (!Number.isFinite(n) || n <= 0) return [String(raw)];
   const fixed = n.toFixed(Math.max(3, (String(n).split('.')[1] ?? '').length));
   return [`${fixed} in`, fixed, `.${fixed.split('.')[1]}`];
@@ -253,8 +255,9 @@ export function planImport(
 
   const toMinor = (v: CellValue): number | null | undefined => {
     if (v === null) return null;
-    const n = typeof v === 'number' ? v : Number(String(v).replace(/[$,\s]/g, ''));
-    return Number.isFinite(n) ? roundHalfEven(n * 10 ** digits) : undefined;
+    // Text goes through the shared reader: "24,99", "€49.95", "12.50 USD" (L2 review C2).
+    if (typeof v !== 'number') return parseAmountMinor(String(v), digits, { round: true }) ?? undefined;
+    return Number.isFinite(v) ? roundHalfEven(v * 10 ** digits) : undefined;
   };
 
   const productKeys = new Set<string>();
@@ -385,7 +388,8 @@ export function planImport(
     const numberOf = (f: ImportField): number | null => {
       const v = cell(f);
       if (v === null) return null;
-      const n = typeof v === 'number' ? v : Number(String(v).replace(/[^\d.-]/g, ''));
+      // "12,5" is twelve and a half, not 125 (L2 review C2).
+      const n = typeof v === 'number' ? v : (parseNumberText(String(v)) ?? Number.NaN);
       if (!Number.isFinite(n)) {
         warnings.push(T('import.notNumber', { field: IMPORT_FIELDS[f].label, text: String(v) }));
         return null;

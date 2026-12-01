@@ -1,6 +1,8 @@
 // Money is stored as integer minor units + currency (CLAUDE.md rule 5). People type and read
 // major units ("32.95"), so these helpers convert at the edges and nowhere else.
 
+import { parseAmountMinor } from '@railtally/core/amount';
+
 const digitsCache = new Map<string, number>();
 
 export function minorDigits(currency: string): number {
@@ -17,19 +19,12 @@ export function minorDigits(currency: string): number {
 }
 
 /**
- * "32.95" → 3295 (USD), "1,200" → 1200 (JPY). Returns null for blank input and undefined
- * for something that isn't an amount, so a form can tell "empty" from "invalid".
+ * "32.95" → 3295 (USD), "24,99" → 2499, "1,200" → 1200 (JPY). Returns null for blank input and
+ * undefined for something that isn't an amount, so a form can tell "empty" from "invalid".
+ * The rules for "," and "." live in core (amount.ts), shared with the spreadsheet import.
  */
 export function parseMoney(text: string, currency: string): number | null | undefined {
-  // Drop a leading currency symbol ($, €, ¥…) but keep letters, so "abc" stays invalid.
-  const cleaned = text.replace(/[\s,]/g, '').replace(/^[^\p{L}\d.-]+/u, '');
-  if (cleaned === '') return null;
-  if (!/^-?\d*(\.\d*)?$/.test(cleaned) || cleaned === '.' || cleaned === '-') return undefined;
-  const digits = minorDigits(currency);
-  const [whole = '0', frac = ''] = cleaned.replace('-', '').split('.');
-  if (frac.length > digits) return undefined;
-  const minor = Number(whole || '0') * 10 ** digits + Number(frac.padEnd(digits, '0') || '0');
-  return cleaned.startsWith('-') ? -minor : minor;
+  return parseAmountMinor(text, minorDigits(currency));
 }
 
 /** 3295, 'USD' → "32.95" (for an input box). */

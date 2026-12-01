@@ -342,6 +342,27 @@ describe('importing the sample workbook', () => {
     expect(dates.sort()).toEqual([null, '2023-03-15', '2024-03-14'].sort());
   });
 
+  it('reads prices typed with a decimal comma or a currency sign (L2 review C2)', () => {
+    const { db, collectionId } = setup();
+    const rows = [
+      ['Manufacturer', 'Model', 'Cost'],
+      ['Atlas', 'GP38-2', '12,50'],
+      ['Atlas', 'SD40-2', '€49.95'],
+      ['Atlas', 'C44-9W', '1.234,56'],
+      ['Atlas', 'GP7', '£35.00'],
+    ];
+    const mapping = {
+      headerRow: 1,
+      firstColumn: 'A',
+      lastColumn: 'C',
+      defaults: { category: 'locomotive', status: 'owned' },
+      columns: { A: { field: 'manufacturer' }, B: { field: 'productName' }, C: { field: 'cost' } },
+    };
+    const plan = planImport(db, collectionId, { name: 'S', rows }, mapping);
+    expect(plan.rows.map((r) => r.costMinor)).toEqual([1250, 4995, 123456, 3500]);
+    expect(plan.rows.flatMap((r) => r.warnings)).toEqual([]);
+  });
+
   it('clears undone imports from the history and keeps applied ones', () => {
     const { db, ctx, collectionId } = setup();
     const first = applyImport(db, ctx, { sheet: sheet('Locomotives'), mapping: LOCOS, sourceKind: 'xlsx' });

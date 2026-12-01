@@ -47,9 +47,10 @@ COPY apps/web/package.json apps/web/
 COPY apps/catalog/package.json apps/catalog/
 RUN npm ci --ignore-scripts
 COPY packages/shared packages/shared
-# The browser uses only these browser-safe core files: normalize.ts (show mode's search) and
-# units.ts (metric/imperial), plus core's message files (locales). Any new @railtally/core/<file>
-# import in apps/web needs a line here.
+# The browser uses only these browser-safe core files: normalize.ts (show mode's search),
+# units.ts (metric/imperial) and amount.ts (reading typed amounts), plus core's message files
+# (locales). Any new @railtally/core/<file> import in apps/web needs a line here.
+COPY packages/core/src/amount.ts packages/core/src/amount.ts
 COPY packages/core/src/normalize.ts packages/core/src/normalize.ts
 COPY packages/core/src/units.ts packages/core/src/units.ts
 COPY packages/core/src/locales packages/core/src/locales

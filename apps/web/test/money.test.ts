@@ -12,6 +12,9 @@ describe('money input', () => {
     expect(parseMoney('12.345', 'USD')).toBeUndefined();
     expect(parseMoney('12.5', 'JPY')).toBeUndefined();
     expect(parseMoney('abc', 'USD')).toBeUndefined();
+    // A phone in a European language has a comma key (L2 review C2).
+    expect(parseMoney('24,99', 'EUR')).toBe(2499);
+    expect(parseMoney('1.234,56', 'EUR')).toBe(123456);
   });
 
   it('shows minor units back as an editable amount', () => {

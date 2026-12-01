@@ -446,6 +446,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   stay and why before you confirm. "Clear undone imports" tidies the history.
 - **Rules and limits:** numbers from Excel are read the way Excel shows them (15 significant
   digits), so a formula result like a sum of prices never shows as 457.17999999999995.
+  Prices and numbers typed as text are read the same way everywhere in RailTally (since 0.5.1):
+  "24,99" and "1.234,56" (decimal comma), "1'234.50", and a currency sign or code ("€49.95",
+  "12.50 USD") all work. One comma followed by exactly three digits ("1,200") is read as a
+  thousands separator.
 - **Since:** 0.2.1
 
 ### Update existing items by RailTally ID

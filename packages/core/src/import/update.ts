@@ -19,6 +19,7 @@
 import type { Db } from '@railtally/db';
 import { collections, importBatches, importBatchRows, importMappings } from '@railtally/db/schema';
 import { eq } from 'drizzle-orm';
+import { parseNumberText } from '../amount.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { DETAILS_FOR_CATEGORY } from '../items/schemas.ts';
@@ -248,7 +249,8 @@ function planRows(
     const num = (f: ImportField): number | null => {
       const v = cell(f);
       if (v === null || String(v).trim() === '') return null;
-      const n = typeof v === 'number' ? v : Number(String(v).replace(/[^\d.-]/g, ''));
+      // "12,5" is twelve and a half, not 125 (L2 review C2).
+      const n = typeof v === 'number' ? v : (parseNumberText(String(v)) ?? Number.NaN);
       if (!Number.isFinite(n) || n <= 0) {
         out.warnings.push(T('import.update.notNumber', { field: IMPORT_FIELDS[f].label, text: String(v) }));
         return null;
