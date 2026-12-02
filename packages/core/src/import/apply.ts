@@ -246,7 +246,10 @@ export function applyImport(
         orderNumber: first?.orderNumber ?? null,
         subtotalMinor: total,
         totalMinor: total,
-        notes: `Preorder imported from ${input.sourceFilename ?? 'a spreadsheet'} (${plan.sheet}).`,
+        notes: T('import.preorderImported', {
+          file: input.sourceFilename ?? T('import.aSpreadsheet'),
+          sheet: plan.sheet,
+        }),
         lines,
       });
       record('order', order.id, first?.row ?? null);
@@ -522,7 +525,7 @@ function planUndo(db: Db, rows: (typeof importBatchRows.$inferSelect)[]): UndoPl
           .where(inArray(orders.id, [...O]))
           .all()
       : []
-    ).map((o) => [o.id, o.n ? `Order #${o.n}` : `Order of ${o.on}`]),
+    ).map((o) => [o.id, o.n ? T('import.orderNumber', { number: o.n }) : T('import.orderOn', { date: o.on })]),
   );
   return {
     trashOrders,

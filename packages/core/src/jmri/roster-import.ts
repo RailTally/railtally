@@ -141,7 +141,7 @@ function itemLabels(db: Db, collectionId: string, ids: string[]): Map<string, st
   return new Map(
     rows.map((r) => {
       const lettering = [r.mark ?? r.road, r.number].filter(Boolean).join(' ');
-      const name = r.name ?? r.productName ?? 'Unnamed item';
+      const name = r.name ?? r.productName ?? T('common.unnamedItem');
       return [r.id, `${lettering ? `${lettering} · ` : ''}${name}${r.status === 'preordered' ? ' (preordered)' : ''}`];
     }),
   );

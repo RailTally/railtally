@@ -11,6 +11,7 @@ import { collections, productIdentifiers } from '@railtally/db/schema';
 import type { Category, ItemStatus } from '@railtally/shared';
 import { and, eq, inArray } from 'drizzle-orm';
 import { listItemSummaries } from './items/summaries.ts';
+import { messageText } from './messages.ts';
 import { normalizeCatalogNumber, normalizeName, normalizeRoadNumber } from './normalize.ts';
 import { listTrackLots } from './track/service.ts';
 
@@ -98,7 +99,7 @@ export function showSnapshot(db: Db, collectionId: string): ShowSnapshot {
     currency: collection?.currency ?? 'USD',
     generatedAt: Date.now(),
     items: kept.map((s) => {
-      const name = s.displayName ?? s.productName ?? 'Unnamed item';
+      const name = s.displayName ?? s.productName ?? messageText('common.unnamedItem');
       return {
         id: s.id,
         status: s.status as ShowItem['status'],

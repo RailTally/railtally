@@ -442,7 +442,7 @@ export function planImport(
     const resistorText = asText(cell('resistorWheels'));
     const wheelDiameter = numberOf('wheelDiameter');
     const axleMeasuredValue = numberOf('axleMeasured');
-    const measuredAxle = axleMeasuredValue === null ? null : `Measured axle length: ${axleMeasuredValue} in`;
+    const measuredAxle = axleMeasuredValue === null ? null : T('import.measuredAxle', { value: axleMeasuredValue });
     const capacity = numberOf('capacity');
     const grams = numberOf('weightG');
     const ounces = numberOf('weightOz');

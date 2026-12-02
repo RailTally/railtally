@@ -221,7 +221,8 @@ export function applyRoadLookup(db: Db, ctx: Context, id: string, version: numbe
             predecessorId: [null, id],
             successorId: [null, next.id],
             year: [null, c.toYear],
-            source: [null, `Wikidata ${s.qid}`],
+            // A source label (name + id), the same in every language.
+            source: [null, `Wikidata ${s.qid}`], // i18n-ignore
           },
         });
       }

@@ -28,7 +28,7 @@ import { and, asc, desc, eq, inArray, isNull, ne, or, type SQL } from 'drizzle-o
 import { writeAudit } from '../audit.ts';
 import { type Context, checkReferenceLinks, checkVersion } from '../common.ts';
 import { CoreError } from '../errors.ts';
-import { type Message, msg } from '../messages.ts';
+import { type Message, messageText, msg } from '../messages.ts';
 import { normalizeRoadNumber } from '../normalize.ts';
 import { getProduct } from '../products/service.ts';
 import { reindexItems, searchItems } from '../search.ts';
@@ -684,7 +684,7 @@ export function deleteItem(db: Db, ctx: Context, itemId: string, opts: ItemWrite
   db.transaction((tx) => {
     // A set's counted track comes back off the Track page (restore puts it back).
     if (before.role === 'pack') {
-      takeBackSetTrack(tx as unknown as Db, ctx, itemId, localDay(now), 'Set moved to the trash');
+      takeBackSetTrack(tx as unknown as Db, ctx, itemId, localDay(now), messageText('items.setMovedToTrash'));
     }
     for (const row of [before, ...children]) {
       tx.update(items)

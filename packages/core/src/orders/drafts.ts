@@ -98,7 +98,7 @@ export function createDraftOrder(db: Db, ctx: Context, input: unknown): DraftOrd
           t,
           ctx,
           { ...fields, boughtOn: d.orderedOn, price: null, seller: null },
-          { source: 'mcp', header: 'Added by Claude from a receipt.' },
+          { source: 'mcp', header: T('orders.draftItemHeader') },
         );
         if (!made.itemId) continue;
         itemIds.push(made.itemId);
@@ -117,8 +117,8 @@ export function createDraftOrder(db: Db, ctx: Context, input: unknown): DraftOrd
     const discount = minor(d.discount);
     const total = d.total === undefined ? subtotal + shipping + tax - discount : minor(d.total);
     const notes = [
-      'Draft made by Claude from a receipt. Check it, attach the receipt, then approve.',
-      unmatched.retailer ? `Retailer (not in your list yet): ${unmatched.retailer}` : '',
+      T('orders.draftOrderNote'),
+      unmatched.retailer ? T('orders.retailerNotInList', { retailer: unmatched.retailer }) : '',
       d.notes ?? '',
     ]
       .filter(Boolean)
@@ -164,7 +164,7 @@ export function approveDraftOrder(db: Db, ctx: Context, orderId: string, input: 
         to: arrived ? 'owned' : 'preordered',
         version: item.version,
         cascade: true,
-        reason: 'Draft order approved',
+        reason: T('orders.draftApproved'),
       });
     }
   });

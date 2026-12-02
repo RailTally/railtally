@@ -16,7 +16,7 @@ import type { Db } from '@railtally/db';
 import { itemEquipment, items, products, referenceValues, roadNames, scales } from '@railtally/db/schema';
 import type { ItemStatus } from '@railtally/shared';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
-
+import { messageText } from './messages.ts';
 import { GRAMS_PER_OZ, MM_PER_IN } from './units.ts';
 
 export interface ReportItem {
@@ -86,7 +86,7 @@ function roadInfo(db: Db, ids: string[]) {
 }
 
 const nameOf = (r: { itemName: string | null; productName: string | null }) =>
-  r.itemName ?? r.productName ?? 'Unnamed item';
+  r.itemName ?? r.productName ?? messageText('common.unnamedItem');
 
 // --- Duplicate road numbers ----------------------------------------------------------
 

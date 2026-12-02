@@ -781,7 +781,7 @@ function moveSoldPieces(tx: Db, ctx: Context, orderId: string, way: 'back' | 'ou
       pieces: l.quantity,
       reason: way === 'back' ? 'count_correction' : 'sell',
       orderLineId: l.id,
-      note: way === 'back' ? 'Sale deleted' : 'Sale restored',
+      note: T(way === 'back' ? 'orders.saleDeleted' : 'orders.saleRestored'),
     });
   }
 }
@@ -814,7 +814,7 @@ function moveSaleItems(
       to,
       version: row.version,
       effectiveOn: on,
-      reason: to === 'owned' ? 'Sale deleted' : 'Sale restored',
+      reason: T(to === 'owned' ? 'orders.saleDeleted' : 'orders.saleRestored'),
       cascade: true,
     });
   }

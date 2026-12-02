@@ -14,6 +14,7 @@ import type { Category, ItemStatus } from '@railtally/shared';
 import { and, count, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { insuranceReport } from './insurance.ts';
 import { listItemSummaries } from './items/summaries.ts';
+import { messageText } from './messages.ts';
 import { convertMinor, findRate } from './orders/cost.ts';
 import { getOrder } from './orders/service.ts';
 
@@ -163,7 +164,7 @@ export function dashboard(
       .leftJoin(products, eq(products.id, items.productId))
       .where(inArray(items.id, ids))
       .all()) {
-      if (r.deletedAt === null) names.set(r.id, r.name ?? r.productName ?? 'Unnamed item');
+      if (r.deletedAt === null) names.set(r.id, r.name ?? r.productName ?? messageText('common.unnamedItem'));
     }
   }
 
@@ -194,7 +195,7 @@ export function dashboard(
       due: pre.filter((p) => p.etaTiming === 'due').length,
       next: pre.slice(0, opts.preorders ?? 8).map((p) => ({
         itemId: p.id,
-        name: p.displayName ?? p.productName ?? 'Unnamed item',
+        name: p.displayName ?? p.productName ?? messageText('common.unnamedItem'),
         roadName: p.roadName,
         roadNumber: p.roadNumber,
         etaOn: p.etaOn,

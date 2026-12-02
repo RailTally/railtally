@@ -125,7 +125,7 @@ interface Planned extends UpdateRow {
 }
 
 function itemLabel(item: ItemView, productName: string | null): string {
-  const name = item.name ?? productName ?? 'Unnamed item';
+  const name = item.name ?? productName ?? T('common.unnamedItem');
   return [name, [item.currentRoadNumber].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
 }
 
@@ -197,11 +197,11 @@ function planRows(
     rows.push(out);
     const id = asText(cell('railtallyId'));
     if (!id) {
-      out.problem = 'No RailTally ID in this row.';
+      out.problem = T('import.updateNoId');
       continue;
     }
     if (seen.has(id)) {
-      out.problem = `The same RailTally ID is also on row ${seen.get(id)}; only that one is used.`;
+      out.problem = T('import.updateIdOnOtherRow', { row: seen.get(id) });
       continue;
     }
     seen.set(id, r + 1);
@@ -209,11 +209,11 @@ function planRows(
     try {
       item = getItem(db, collectionId, id);
     } catch {
-      out.problem = 'No item in this collection has that RailTally ID.';
+      out.problem = T('import.updateNoSuchItem');
       continue;
     }
     if (item.deletedAt !== null) {
-      out.problem = 'That item is in the trash.';
+      out.problem = T('import.updateItemInTrash');
       continue;
     }
     out.itemId = item.id;

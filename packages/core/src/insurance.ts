@@ -27,7 +27,7 @@ import { listAttachments } from './files/service.ts';
 import { listItems } from './items/service.ts';
 import { listItemSummaries } from './items/summaries.ts';
 import { currentValues } from './items/valuations.ts';
-import { msg } from './messages.ts';
+import { messageText, msg } from './messages.ts';
 import { itemCost } from './orders/cost.ts';
 import { getItemPurchase } from './orders/service.ts';
 import { listTrackLots } from './track/service.ts';
@@ -233,7 +233,7 @@ export function insuranceReport(db: Db, collectionId: string, input: unknown = {
       itemId: s.id,
       category: s.category,
       status: s.status,
-      description: s.displayName ?? s.productName ?? 'Unnamed item',
+      description: s.displayName ?? s.productName ?? messageText('common.unnamedItem'),
       manufacturer: s.manufacturerName,
       catalogNumber: s.catalogNumber,
       scale: s.scaleName,

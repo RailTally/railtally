@@ -1,13 +1,28 @@
 {
   "clientOps": {
-    "operationIdWasAlready": "That operation id was already used for something else."
+    "operationIdWasAlready": "That operation id was already used for something else.",
+    "addedAtShow": "Added at a show (quick add).",
+    "showPurchase": "Show purchase",
+    "boughtFrom": "Bought from: {{seller}}",
+    "catalogNumber": "Catalog number: {{catalogNumber}}",
+    "makerNotInList": "Maker (not in your list yet): {{maker}}",
+    "roadNotInList": "Road name (not in your list yet): {{roadName}}",
+    "boxBarcodeUnchecked": "Box barcode (not checked against the item): {{barcode}}",
+    "lotSplitEvenly": "Bought as a lot of {{count}} for {{price}} (price split evenly).",
+    "lotSplitByShare": "Bought as a lot of {{count}} for {{price}} (price split by share).",
+    "boughtWithOthers_one": "Bought with {{count}} other item at the same time.",
+    "boughtWithOthers_other": "Bought with {{count}} other items at the same time.",
+    "boughtAtShow": "Bought at a show",
+    "boughtAtShowQuick": "Bought at a show (quick add)."
   },
   "collections": {
     "suchCollectionCopyLists": "No such collection to copy lists from."
   },
   "common": {
     "someoneElseChangedReload": "Someone else changed this. Reload and try again.",
-    "notInCollection": "{{field}} does not point at a {{kind}} in this collection."
+    "notInCollection": "{{field}} does not point at a {{kind}} in this collection.",
+    "unnamedItem": "Unnamed item",
+    "unnamedLoco": "Unnamed loco"
   },
   "insurance": {
     "suchCollection": "No such collection."
@@ -86,7 +101,16 @@
       "usedByItems": "Items you still have use it.",
       "onKeptOrder": "An order you keep lists it.",
       "inKeptSet": "A set you keep includes it."
-    }
+    },
+    "orderNumber": "Order #{{number}}",
+    "orderOn": "Order of {{date}}",
+    "measuredAxle": "Measured axle length: {{value}} in",
+    "preorderImported": "Preorder imported from {{file}} ({{sheet}}).",
+    "aSpreadsheet": "a spreadsheet",
+    "updateNoId": "No RailTally ID in this row.",
+    "updateIdOnOtherRow": "The same RailTally ID is also on row {{row}}; only that one is used.",
+    "updateNoSuchItem": "No item in this collection has that RailTally ID.",
+    "updateItemInTrash": "That item is in the trash."
   },
   "items": {
     "itemHasBoxBarcode": "This item has no box barcode to confirm.",
@@ -140,7 +164,10 @@
     "badTransition": "An item can't go from {{from}} to {{to}}.",
     "stillOnSale": "This item is on sale {{order}}. Delete or cancel that sale, and it goes back to owned by itself.",
     "productIsCategory": "That product is a {{category}}.",
-    "productIsOtherCategory": "That product is a {{category}}, this item is not."
+    "productIsOtherCategory": "That product is a {{category}}, this item is not.",
+    "setMovedToTrash": "Set moved to the trash",
+    "fromSet": "From set: {{name}}",
+    "takenOutOfSet": "Taken out of set: {{name}}"
   },
   "jmri": {
     "oneChosenLocosT": "One of the chosen locos can't be added to this roster.",
@@ -236,7 +263,13 @@
       "net_received_differs": "What reached your account differs from the calculated proceeds.",
       "payment_other_currency": "A payment is in another currency; it is not counted in the balance."
     },
-    "maybeDuplicate": "An order with number {{number}} already exists; this may be a duplicate."
+    "maybeDuplicate": "An order with number {{number}} already exists; this may be a duplicate.",
+    "draftItemHeader": "Added by Claude from a receipt.",
+    "draftOrderNote": "Draft made by Claude from a receipt. Check it, attach the receipt, then approve.",
+    "retailerNotInList": "Retailer (not in your list yet): {{retailer}}",
+    "draftApproved": "Draft order approved",
+    "saleDeleted": "Sale deleted",
+    "saleRestored": "Sale restored"
   },
   "products": {
     "trackSystemMadeDifferent": "That track system is made by a different manufacturer.",
@@ -247,7 +280,9 @@
     "suchIdentifierProduct": "No such identifier on this product.",
     "productListedTwiceUse": "A product is listed twice; use quantity instead.",
     "productCannotContainItself": "A product cannot contain itself.",
-    "wouldMakePackContain": "That would make a pack contain itself."
+    "wouldMakePackContain": "That would make a pack contain itself.",
+    "sameCatalogNumber": "Another product from this manufacturer has the same catalog number.",
+    "sharedBarcode": "Other products carry this same code."
   },
   "reference": {
     "entryCannotMergedInto": "An entry cannot be merged into itself.",

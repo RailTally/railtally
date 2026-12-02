@@ -14,7 +14,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import { type Context, checkReferenceLinks, checkVersion, id, money } from '../common.ts';
 import { CoreError } from '../errors.ts';
-import { msg } from '../messages.ts';
+import { messageText, msg } from '../messages.ts';
 import { cleanText, normalizeCatalogNumber, normalizeIdentifier, normalizeRoadNumber } from '../normalize.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
 import { getReference } from '../reference/service.ts';
@@ -170,7 +170,7 @@ function duplicateWarnings(db: Db, row: ProductRow): Warning[] {
     ? [
         {
           code: 'possible_duplicate',
-          message: 'Another product from this manufacturer has the same catalog number.',
+          message: messageText('products.sameCatalogNumber'),
           productIds: dupes,
         },
       ]
@@ -455,7 +455,7 @@ export function addIdentifier(
     .map((r) => r.productId);
   const warnings: Warning[] =
     others.length > 0
-      ? [{ code: 'shared_barcode', message: 'Other products carry this same code.', productIds: [...new Set(others)] }]
+      ? [{ code: 'shared_barcode', message: messageText('products.sharedBarcode'), productIds: [...new Set(others)] }]
       : [];
   return { identifier, warnings };
 }

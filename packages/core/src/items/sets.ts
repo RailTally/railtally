@@ -20,7 +20,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import { type Context, id } from '../common.ts';
 import { CoreError } from '../errors.ts';
-import { msg } from '../messages.ts';
+import { messageText, msg } from '../messages.ts';
 import { normalizeCatalogNumber } from '../normalize.ts';
 import {
   createProduct,
@@ -233,7 +233,7 @@ function childProduct(
     factoryRoadNameId: r.roadNameId ?? null,
     factoryRoadNumber: r.roadNumber ?? null,
     factoryReportingMark: r.reportingMark ?? null,
-    description: `From set: ${set.name}`,
+    description: messageText('items.fromSet', { name: set.name }),
   }).product.id;
 }
 
@@ -307,7 +307,7 @@ function addTrackLine(
       pieces,
       occurredOn: addedOn,
       fromSet: true,
-      note: `From set: ${setName(db, ctx.collectionId, packId)}`,
+      note: messageText('items.fromSet', { name: setName(db, ctx.collectionId, packId) }),
     });
   }
 }
@@ -335,7 +335,7 @@ export function sendSetTrack(db: Db, ctx: Context, packId: string, occurredOn: s
     .where(and(eq(setTrackLines.packItemId, packId), isNull(setTrackLines.addedOn)))
     .all();
   if (pending.length === 0) return;
-  const note = `From set: ${setName(db, ctx.collectionId, packId)}`;
+  const note = messageText('items.fromSet', { name: setName(db, ctx.collectionId, packId) });
   for (const line of pending) {
     addPiecesToLot(db, ctx, line.productId, { pieces: line.pieces, occurredOn, note, fromSet: true });
     markLine(db, ctx, line, occurredOn);
@@ -374,7 +374,7 @@ export function getSet(db: Db, collectionId: string, packId: string): SetView {
     ...view,
     pieces: view.children.map((c) => ({
       itemId: c.id,
-      name: c.name ?? nameOf(c.productId) ?? 'Unnamed item',
+      name: c.name ?? nameOf(c.productId) ?? messageText('common.unnamedItem'),
       category: c.category,
       status: c.status,
       roadNameId: c.currentRoadNameId,
@@ -506,7 +506,7 @@ export function removeFromSet(
         removeLoosePieces(t, ctx, line.productId, {
           pieces: line.pieces,
           occurredOn: today(),
-          note: `Taken out of set: ${setName(t, ctx.collectionId, packId)}`,
+          note: messageText('items.takenOutOfSet', { name: setName(t, ctx.collectionId, packId) }),
         });
       }
       t.delete(setTrackLines).where(eq(setTrackLines.id, line.id)).run();

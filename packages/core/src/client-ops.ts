@@ -26,7 +26,7 @@ import { type Context, id, money, splitByWeights } from './common.ts';
 import { CoreError } from './errors.ts';
 import { changeItemStatus, createItem, getItem, updateItem } from './items/service.ts';
 import { defaultSetWeight } from './items/sets.ts';
-import { msg } from './messages.ts';
+import { messageText, msg } from './messages.ts';
 import { normalizeCatalogNumber, normalizeCode } from './normalize.ts';
 import { minorDigits } from './orders/cost.ts';
 import { createProduct, findPossibleDuplicates, getProduct } from './products/service.ts';
@@ -127,7 +127,7 @@ function quickAdd(
   extraNotes: string[] = [],
   opts: { source: 'quick_add' | 'mcp'; header: string } = {
     source: 'quick_add',
-    header: 'Added at a show (quick add).',
+    header: messageText('clientOps.addedAtShow'),
   },
 ): Omit<ClientOpResult, 'replayed'> {
   const unmatched: ClientOpResult['unmatched'] = {};
@@ -153,7 +153,7 @@ function quickAdd(
     }
     productId ??= createProduct(db, ctx, {
       category,
-      name: d.name ?? d.catalogNumber ?? 'Show purchase',
+      name: d.name ?? d.catalogNumber ?? messageText('clientOps.showPurchase'),
       manufacturerId: makerId,
       catalogNumber: d.catalogNumber ?? null,
     }).product.id;
@@ -161,11 +161,11 @@ function quickAdd(
 
   const notes = appendNote(null, [
     opts.header,
-    d.seller ? `Bought from: ${d.seller}` : '',
-    !productId && d.catalogNumber ? `Catalog number: ${d.catalogNumber}` : '',
-    unmatched.maker ? `Maker (not in your list yet): ${unmatched.maker}` : '',
-    unmatched.roadName ? `Road name (not in your list yet): ${unmatched.roadName}` : '',
-    d.barcode ? `Box barcode (not checked against the item): ${d.barcode}` : '',
+    d.seller ? messageText('clientOps.boughtFrom', { seller: d.seller }) : '',
+    !productId && d.catalogNumber ? messageText('clientOps.catalogNumber', { catalogNumber: d.catalogNumber }) : '',
+    unmatched.maker ? messageText('clientOps.makerNotInList', { maker: unmatched.maker }) : '',
+    unmatched.roadName ? messageText('clientOps.roadNotInList', { roadName: unmatched.roadName }) : '',
+    d.barcode ? messageText('clientOps.boxBarcodeUnchecked', { barcode: d.barcode }) : '',
     ...extraNotes,
   ]);
   const item = createItem(db, ctx, {
@@ -198,9 +198,12 @@ function quickAddLot(db: Db, ctx: Context, d: z.infer<typeof QuickAddLot>): Omit
   const shares = d.totalPrice ? splitByWeights(d.totalPrice.amountMinor, weights) : null;
   const lotNote =
     d.totalPrice && n > 1
-      ? `Bought as a lot of ${n} for ${lotPrice(d.totalPrice)} (price split ${even ? 'evenly' : 'by share'}).`
+      ? messageText(even ? 'clientOps.lotSplitEvenly' : 'clientOps.lotSplitByShare', {
+          count: n,
+          price: lotPrice(d.totalPrice),
+        })
       : n > 1
-        ? `Bought with ${n - 1} other item${n === 2 ? '' : 's'} at the same time.`
+        ? messageText('clientOps.boughtWithOthers', { count: n - 1 })
         : '';
   const ids: string[] = [];
   const unmatched: NonNullable<ClientOpResult['unmatched']> = {};
@@ -224,7 +227,7 @@ function wishlistBought(db: Db, ctx: Context, d: z.infer<typeof WishlistBought>)
     version: before.version,
     draftSource: 'quick_add',
     ...(d.boughtOn ? { effectiveOn: d.boughtOn } : {}),
-    reason: 'Bought at a show',
+    reason: messageText('clientOps.boughtAtShow'),
   });
   updateItem(db, ctx, moved.id, {
     version: moved.version,
@@ -232,7 +235,10 @@ function wishlistBought(db: Db, ctx: Context, d: z.infer<typeof WishlistBought>)
     acquired: d.boughtOn ? { on: d.boughtOn, precision: 'day' } : null,
     pricePaid: d.price ?? null,
     ...(d.price ? { costStatus: 'paid' as const } : {}),
-    notes: appendNote(moved.notes, ['Bought at a show (quick add).', d.seller ? `Bought from: ${d.seller}` : '']),
+    notes: appendNote(moved.notes, [
+      messageText('clientOps.boughtAtShowQuick'),
+      d.seller ? messageText('clientOps.boughtFrom', { seller: d.seller }) : '',
+    ]),
   });
   return { itemId: moved.id };
 }

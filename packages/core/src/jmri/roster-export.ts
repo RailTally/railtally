@@ -152,7 +152,7 @@ function syncedLocos(db: Db, collectionId: string): LocoRow[] {
 
 const label = (l: LocoRow) => {
   const lettering = [l.mark ?? l.roadMark ?? l.roadName, l.number].filter(Boolean).join(' ');
-  return `${lettering ? `${lettering} · ` : ''}${l.name ?? l.productName ?? 'Unnamed loco'}`;
+  return `${lettering ? `${lettering} · ` : ''}${l.name ?? l.productName ?? T('common.unnamedLoco')}`;
 };
 
 /** A roster ID JMRI is happy with: letters, digits and - _ . only. */

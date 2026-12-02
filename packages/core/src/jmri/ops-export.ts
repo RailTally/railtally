@@ -143,7 +143,7 @@ const jmriRoad = (r: ItemRow) => r.mark ?? r.roadMark ?? r.roadName;
 
 const label = (r: ItemRow) => {
   const lettering = [jmriRoad(r), r.number].filter(Boolean).join(' ');
-  return `${lettering ? `${lettering} · ` : ''}${r.name ?? r.productName ?? 'Unnamed item'}`;
+  return `${lettering ? `${lettering} · ` : ''}${r.name ?? r.productName ?? T('common.unnamedItem')}`;
 };
 
 /** A length in the file's unit, as JMRI writes it (whole numbers). */
