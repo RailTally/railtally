@@ -44,6 +44,8 @@ Sign-in is rate-limited per address (10 wrong passwords in 15 minutes), sessions
 
 Products are recorded **as sold**: the factory road name, number, paint and features. Owners' weathering, repaints, renumbering or DCC installs never go in the catalog; they're modifications in each person's own RailTally (design doc §1).
 
+The `category` column follows RailTally's rule (data-model §4, "Which category?"): **electronics** runs or controls the railroad (DCC, power, loose decoders including stationary ones, detection, signal controllers); **accessory** dresses the layout or helps you work on it (scenery, figures, vehicles, lighting, animated scene items, tools). On the control system → electronics; a scene item that just needs power → accessory.
+
 1. Get **written permission** (an email is enough) to publish their product list under **CC0** (preferred) or **CC BY 4.0** (then you need their credit line). Nothing else is accepted for the public catalog (see the design doc §10).
 2. Ask for whatever Excel or CSV file they already have (no template for them; see the design doc §6.1 for the facts to ask for), then reshape it into the catalog's columns yourself. The template is your working format: `node apps/catalog/src/main.ts template > template.csv`, or `/template.csv` on the site. One row per product; `category`, `catalog_number` and `name` are required. The template's example row (catalog number `EXAMPLE-…`) is skipped if they leave it in. Reference columns (`scale`, `road_name`, `car_type`, `prototype_model`, `product_line`, `track_system`) take a name people write ("BNSF", "N") or a seed key (`road:bnsf`). The manufacturer itself must be in `seed-data/manufacturers.csv`.
 3. Upload it in the admin interface (above), or from the command line. Dry run (writes nothing):
@@ -60,7 +62,7 @@ A road name or manufacturer that isn't in the built-in lists yet is added to `se
 
 ## Public pages
 
-The home page shows the catalog in numbers, by category and scale, every manufacturer and the newest products, with a search box, a short note about RailTally and one for manufacturers (no API instructions or download links). `/search` searches by catalog number, barcode or words (with scale and manufacturer filters) and `/products/<id>` shows one product. No scripts, no cookies. Details: design doc §7.5.
+The home page shows the catalog in numbers, a browse tile per category, tags for every scale and manufacturer, and the newest products, with a search box, a short note about RailTally and one for manufacturers (no API instructions or download links). `/search` searches by catalog number, barcode or words (with scale and manufacturer filters) and `/products/<id>` shows one product. No scripts, no cookies. Details: design doc §7.5.
 
 ## Lookup API (for RailTally; not a public API)
 

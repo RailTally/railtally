@@ -183,6 +183,11 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **What:** Everything you own, have on order or want. Categories: locomotives, rolling stock,
   structures, track, electronics, accessories. Statuses: draft, wishlist, preordered, owned,
   sold, traded, given away, lost, disposed.
+- **Which category (decided 2026-12-02, data-model §4):** electronics runs or controls the
+  railroad (DCC, power, decoders bought loose, detection, signal controllers); accessories dress
+  the layout or help you work on it (scenery, figures, vehicles, lighting, animated scene items,
+  tools). Tie-breaker: on the control system → electronics; a scene item that just needs power
+  (crossing gate, lighting kit) → accessory. An installed loco decoder is a modification.
 - **Where:** All items (tabs Owned / Preordered / Wishlist / Drafts / Sold or gone / All) and
   each category page. New item in the header, or Add on the phone.
 - **How:** An item can point at a catalog entry (maker, catalog number, scale, product line)
@@ -761,9 +766,9 @@ Account (change password), Admin (backups, online lookups, accounts, danger zone
 
 ### Community catalog website
 
-- **What:** catalog.railtally.app itself can be browsed without RailTally: a home page with the catalog in numbers (products, manufacturers, railroads, scales), products by category and scale, the manufacturers and the newest products; a search page; and a page per product with its details, releases and list prices, barcodes and licence.
+- **What:** catalog.railtally.app itself can be browsed without RailTally: a home page with the catalog in numbers (products, manufacturers, railroads, scales), browse tiles for each category (saying what goes in it), tags for every scale and manufacturer, and the newest products; a search page; and a page per product with its details, releases and list prices, barcodes and licence.
 - **Where:** https://catalog.railtally.app (search at `/search`).
-- **How:** type a catalog number, a box barcode or words; narrow by scale or manufacturer; open a product. Clicking a manufacturer, scale or category on the home page lists its products.
+- **How:** type a catalog number, a box barcode or words; narrow by scale or manufacturer; open a product. Clicking a category tile, scale or manufacturer on the home page lists its products.
 - **Rules and limits:** published products only; first 50 results per search; a per-visitor limit on searches a minute. No sign-in, cookies or tracking. To add a product to a collection you still use RailTally (Add item → Find in the community catalog).
 - **Since:** the catalog's launch (with RailTally 0.5.2 or later).
 - **Screenshots:** the home page (light and dark); a search; a product page with a CC BY credit.

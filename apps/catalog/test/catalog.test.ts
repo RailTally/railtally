@@ -318,6 +318,12 @@ describe('catalog pages', () => {
     expect(html).toContain('<b>3</b><span>Products</span>');
     expect(html).toContain('<b>1</b><span>Manufacturer</span>');
     expect(html).toContain('Atlas <small>3</small>');
+    // Every category as a browse tile, with what goes in it; empty ones say so (no bar charts).
+    expect(html).toContain('Browse by category');
+    expect(html).toContain('<b>Rolling stock</b><small>2</small>');
+    expect(html).toContain('<b>Electronics</b><small>none yet</small>');
+    expect(html).toContain('Runs or controls the railroad');
+    expect(html).not.toContain('class="bar');
     expect(html).toContain('Canadian National');
     expect(html).not.toContain('mfr:atlas<');
     expect(html).toContain('https://github.com/RailTally/railtally');

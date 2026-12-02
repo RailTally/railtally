@@ -5,6 +5,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { CATEGORIES } from '@railtally/shared';
 import { h } from './admin.ts';
 import type { CatalogProduct, Release } from './products.ts';
 import type { References, RefKind } from './references.ts';
@@ -32,6 +33,15 @@ const CATEGORY_LABELS: Record<string, string> = {
   track: 'Track',
   electronics: 'Electronics',
   accessory: 'Accessories',
+};
+/** What goes in each category (data-model §4, decided 2026-12-02). */
+const CATEGORY_HINTS: Record<string, string> = {
+  locomotive: 'Diesel, steam and electric engines, powered or dummy',
+  rolling_stock: 'Freight and passenger cars, cabooses and work equipment',
+  structure: 'Buildings, bridges and other structures, built or as kits',
+  track: 'Track, turnouts and crossings',
+  electronics: 'Runs or controls the railroad: DCC systems, power, decoders, detection, signal controllers',
+  accessory: 'Dresses the layout or helps you work on it: scenery, figures, vehicles, lighting, tools',
 };
 const CATEGORY_ONE: Record<string, string> = {
   locomotive: 'Locomotive',
@@ -139,14 +149,13 @@ const CSS = `
   .stat:nth-child(even) b { color: var(--brass); }
   .stat span { color: var(--muted); }
   .facts { margin: .9rem 0 0; color: var(--muted); font-size: .95rem; }
-  .bars { list-style: none; margin: 0; padding: 0; }
-  .bars li { display: grid; grid-template-columns: minmax(6rem, 9rem) 1fr 3.5rem; align-items: center; gap: .6rem; margin: .35rem 0; }
-  .bars li a { text-decoration: none; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .bars li a:hover { color: var(--green); text-decoration: underline; }
-  .bar { height: .7rem; border-radius: 99px; background: var(--green-soft); overflow: hidden; }
-  .bar i { display: block; height: 100%; border-radius: 99px; background: var(--green); }
-  .bars.brass .bar { background: var(--brass-soft); } .bars.brass .bar i { background: var(--brass); }
-  .bars small { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); gap: .75rem; }
+  .tiles a { display: block; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--green); border-radius: .7rem; padding: .8rem 1rem; text-decoration: none; color: var(--text); }
+  .tiles a:nth-child(even) { border-left-color: var(--brass); }
+  .tiles a:hover { border-color: var(--green); }
+  .tiles b { font-size: 1.05rem; } .tiles small { float: right; color: var(--muted); font-variant-numeric: tabular-nums; padding-top: .15rem; }
+  .tiles span { display: block; color: var(--muted); font-size: .92rem; margin-top: .15rem; }
+  .tiles a.empty { opacity: .6; }
   .chips { display: flex; flex-wrap: wrap; gap: .45rem; }
   .chip { display: inline-flex; gap: .45rem; align-items: baseline; padding: .3rem .75rem; border-radius: 99px; border: 1px solid var(--line); background: var(--card); text-decoration: none; color: var(--text); font-size: .95rem; }
   .chip small { color: var(--muted); } .chip:hover { border-color: var(--green); }
@@ -249,15 +258,18 @@ function productList(products: CatalogProduct[], names: Names, grid = false): st
     .join('')}</ul>`;
 }
 
-function bars(rows: { label: string; href: string; n: number }[], tone = ''): string {
-  const max = Math.max(1, ...rows.map((r) => r.n));
-  return `<ul class="bars ${tone}">${rows
-    .map(
-      (r) =>
-        `<li><a href="${h(r.href)}">${h(r.label)}</a><span class="bar"><i style="width:${Math.max(2, Math.round((r.n / max) * 100))}%"></i></span><small>${n(r.n)}</small></li>`,
-    )
-    .join('')}</ul>`;
+function categoryTiles(counts: { key: string; n: number }[]): string {
+  const byKey = new Map(counts.map((c) => [c.key, c.n]));
+  return `<div class="tiles">${CATEGORIES.map((key) => {
+    const count = byKey.get(key) ?? 0;
+    return `<a href="${h(q({ category: key }))}"${count ? '' : ' class="empty"'}><b>${h(CATEGORY_LABELS[key] ?? key)}</b><small>${count ? n(count) : 'none yet'}</small><span>${h(CATEGORY_HINTS[key] ?? '')}</span></a>`;
+  }).join('')}</div>`;
 }
+
+const chips = (rows: { key: string; label: string; n: number }[], param: 'scale' | 'maker') =>
+  `<div class="chips">${rows
+    .map((r) => `<a class="chip" href="${h(q({ [param]: r.key }))}">${h(r.label)} <small>${n(r.n)}</small></a>`)
+    .join('')}</div>`;
 
 // --- Home -------------------------------------------------------------------------------
 
@@ -271,7 +283,6 @@ export function homePage(s: CatalogStats, names: Names, publicUrl: string): stri
       : '',
     s.lastUpdated ? `last updated ${day(s.lastUpdated)}` : '',
   ].filter(Boolean);
-  const topScales = s.byScale.slice(0, 8);
   const body = `
 <h1>Model railroad products, by catalog number</h1>
 <p class="lead">An open list of what manufacturers made, as sold: catalog numbers, road names and numbers, scales, release dates, list prices and barcodes. Free to search here, and built into RailTally: type a catalog number there and the details fill in.</p>
@@ -290,19 +301,20 @@ ${searchForm({})}
 
 ${
   s.products
-    ? `<section class="cols">
-  <div class="card"><h2>By category</h2>${bars(s.byCategory.map((c) => ({ label: CATEGORY_LABELS[c.key] ?? c.key, href: q({ category: c.key }), n: c.n })))}</div>
-  <div class="card"><h2>By scale</h2>${bars(
-    topScales.map((c) => ({ label: names.of('scale', c.key), href: q({ scale: c.key }), n: c.n })),
-    'brass',
-  )}${s.byScale.length > topScales.length ? `<p class="hint">and ${plural(s.byScale.length - topScales.length, 'more scale', 'more scales')}</p>` : ''}</div>
-</section>
+    ? `<section><h2>Browse by category</h2>${categoryTiles(s.byCategory)}</section>
 
-<section><h2>Manufacturers</h2><div class="chips">${s.byMaker
-        .map((m) => ({ ...m, label: names.of('manufacturer', m.key) }))
-        .sort((a, b) => a.label.localeCompare(b.label))
-        .map((m) => `<a class="chip" href="${h(q({ maker: m.key }))}">${h(m.label)} <small>${n(m.n)}</small></a>`)
-        .join('')}</div></section>
+<section class="cols">
+  <div><h2>Browse by scale</h2>${chips(
+    s.byScale.map((r) => ({ ...r, label: names.of('scale', r.key) })),
+    'scale',
+  )}</div>
+  <div><h2>Browse by manufacturer</h2>${chips(
+    s.byMaker
+      .map((r) => ({ ...r, label: names.of('manufacturer', r.key) }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
+    'maker',
+  )}</div>
+</section>
 
 <section><h2>Recently added</h2>${productList(s.recent, names, true)}</section>`
     : '<section class="card"><p>The catalog is empty for now: the first manufacturers’ lists are on their way.</p></section>'
