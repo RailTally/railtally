@@ -146,6 +146,70 @@ On the machine that keeps the copies (Linux with `rsync`, `restic` and `git`):
 
    The old `-wal`/`-shm` files must go, or SQLite would replay stale changes onto the restored copy; `1000` is the `node` user the catalog runs as. Check `/admin`, then delete the backup file from `deploy/`.
 
+## Monitoring
+
+Point an uptime monitor (Uptime Kuma, healthchecks.io or similar, running somewhere other than this server) at:
+
+| Check                     | Address                                                  | Healthy                                                                                                                             |
+| ------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Demo                      | `https://railtally.app/healthz`                          | HTTP 200 (503 while it starts or migrates)                                                                                          |
+| Catalog                   | `https://catalog.railtally.app/healthz`                  | HTTP 200                                                                                                                            |
+| Catalog lookup (optional) | `https://catalog.railtally.app/api/v1/products?q=hopper` | HTTP 200 and the word `products` (a keyword check). This catches a proxy or firewall that answers the lookup with a challenge page. |
+
+Every 5 minutes is plenty; one check a minute is far below the per-address limits. Turn on the monitor's certificate expiry warning too, in case Caddy stops renewing.
+
+## If the sites are attacked
+
+Most trouble is one address or a few hammering a site. Work down this list and stop when it's calm.
+
+1. **See what's happening.** `docker stats` shows which container is busy, and `docker compose logs --since 30m demo catalog caddy` shows errors. Nothing logs visitors' requests by default (privacy). To see which addresses are hammering, turn on Caddy's access log for a while: add a line `log` to the `(common)` block in the Caddyfile, reload (command in step 3), and read `docker compose logs -f caddy` (the `client_ip` field). Remove the line again afterwards.
+2. **Tighten the limits.** In `.env`, for example:
+
+   ```sh
+   DEMO_PER_HOUR=3            # new demo sandboxes per visitor per hour (default 10)
+   DEMO_MAX_SANDBOXES=50      # at once (default 200); when full, new visitors are told to try later
+   DEMO_IDLE_MINUTES=30       # unused sandboxes go sooner (default 120)
+   CATALOG_RATE_PER_MINUTE=20 # catalog requests per address per minute (default 60)
+   ```
+
+   Then `docker compose up -d`. Restarting keeps existing sandboxes and all catalog data. A RailTally install adding items one at a time stays well under 20 lookups a minute.
+3. **Block an address or range.** Docker's published ports bypass `ufw`, so block in Caddy instead. Add to the `(common)` block in the Caddyfile:
+
+   ```
+   @blocked client_ip 203.0.113.7 198.51.100.0/24
+   abort @blocked
+   ```
+
+   and reload with `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile`. Blocked visitors get their connection closed. Remove the lines when it's over.
+4. **Take the demo off for a while** if it's the target: `docker compose stop demo` (railtally.app then shows an error; the catalog keeps working). `docker compose start demo` brings it back.
+5. **Put Cloudflare in front** (below), for floods from many addresses that nothing on one server can absorb.
+
+Afterwards, put the `.env` values back and run `docker compose up -d` again.
+
+### Cloudflare (free plan), only if needed
+
+Cloudflare sits between visitors and this server, absorbs floods and hides the server's address. Three things matter, or the RailTally catalog lookup breaks for every install:
+
+1. **Move DNS:** add railtally.app to Cloudflare and change the nameservers at the registrar (takes up to a day the first time, minutes after that). Turn on the proxy (orange cloud) for `railtally.app`, `www` and `catalog`.
+2. **Settings in the Cloudflare dashboard:**
+   - **SSL/TLS: Full (strict).** Caddy keeps its own certificates.
+   - **Always Use HTTPS: off.** Caddy already redirects, and it needs plain HTTP to renew certificates.
+   - **Security → Bots → Bot Fight Mode: off.** RailTally installs look products up from their servers, not a browser, so Bot Fight Mode would answer them with a challenge page; the free plan can't exempt one address from it.
+   - Never turn on **I'm Under Attack** for the whole site. To challenge browsers, use a WAF custom rule with **Managed Challenge** that leaves the API out, e.g. `(http.host eq "railtally.app") or (http.host eq "catalog.railtally.app" and not starts_with(http.request.uri.path, "/api/"))`.
+   - Off: Web Analytics (automatic setup), Rocket Loader, Email Address Obfuscation. The sites promise no tracking, and the catalog pages block scripts anyway.
+3. **Tell Caddy to trust Cloudflare**, or every visitor arrives with a Cloudflare address and they all share one rate limit. Add to the global block at the top of the Caddyfile (copy the current ranges from https://www.cloudflare.com/ips/, they change now and then):
+
+   ```
+   servers {
+   	trusted_proxies static 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
+   	client_ip_headers CF-Connecting-IP
+   }
+   ```
+
+   Reload Caddy. The `header_up X-Forwarded-For {client_ip}` lines already in the Caddyfile then pass the real visitor address on to the demo and the catalog, and `client_ip` blocks (step 3 above) keep working.
+
+Check it: the lookup monitor stays green, a lookup from a RailTally install works, and a few catalog searches in a browser go through without a challenge page. Also add a line to the catalog's and demo's privacy wording that traffic passes through Cloudflare, which sees it.
+
 ## Logs and troubleshooting
 
 ```sh

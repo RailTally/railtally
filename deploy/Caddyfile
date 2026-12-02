@@ -7,6 +7,7 @@
 
 (common) {
 	encode zstd gzip
+	# Blocking an address during an attack: see deploy/README.md, "If the sites are attacked".
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		-Server
@@ -19,7 +20,10 @@ railtally.app {
 	request_body {
 		max_size 10MB
 	}
-	reverse_proxy demo:8080
+	# One visitor address for the app: the real one even behind Cloudflare (README, Cloudflare).
+	reverse_proxy demo:8080 {
+		header_up X-Forwarded-For {client_ip}
+	}
 }
 
 www.railtally.app {
@@ -32,5 +36,7 @@ catalog.railtally.app {
 	request_body {
 		max_size 25MB
 	}
-	reverse_proxy catalog:8091
+	reverse_proxy catalog:8091 {
+		header_up X-Forwarded-For {client_ip}
+	}
 }
