@@ -1,0 +1,15 @@
+# Keeps the GitHub Actions in .github/workflows up to date. They're pinned by commit SHA (with
+# the version in a comment) so a moved tag can't change what runs; Dependabot updates both.
+# Monthly and grouped into one pull request, because every pull request runs the full CI
+# (Windows minutes count double while the repo is private).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "CI"
