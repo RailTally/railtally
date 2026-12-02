@@ -768,7 +768,7 @@ Account (change password), Admin (backups, online lookups, accounts, danger zone
 
 - **What:** catalog.railtally.app itself can be browsed without RailTally: a home page with the catalog in numbers (products, manufacturers, railroads, scales), browse tiles for each category (saying what goes in it), tags for every scale and manufacturer, and the newest products; a search page; and a page per product with its details, releases and list prices, barcodes and licence.
 - **Where:** https://catalog.railtally.app (search at `/search`).
-- **How:** type a catalog number, a box barcode or words; narrow by scale or manufacturer; open a product. Clicking a category tile, scale or manufacturer on the home page lists its products.
+- **How:** type a catalog number, a box barcode or words; a manufacturer's name among the words ("Walthers hopper", "micro trains boxcar") lists that maker's matching products first; narrow by scale or manufacturer; open a product. Clicking a category tile, scale or manufacturer on the home page lists its products.
 - **Rules and limits:** published products only; first 50 results per search; a per-visitor limit on searches a minute. No sign-in, cookies or tracking. To add a product to a collection you still use RailTally (Add item → Find in the community catalog).
 - **Since:** the catalog's launch (with RailTally 0.5.2 or later).
 - **Screenshots:** the home page (light and dark); a search; a product page with a CC BY credit.

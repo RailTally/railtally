@@ -14,7 +14,13 @@ import { z } from 'zod';
 import { type AdminOptions, adminRoutes } from './admin.ts';
 import type { CatalogDb } from './db.ts';
 import { EXPORT_VERSION } from './export.ts';
-import { type CatalogProduct, changesSince, getPublicProduct, searchProducts } from './products.ts';
+import {
+  type CatalogProduct,
+  changesSince,
+  getPublicProduct,
+  searchProducts,
+  searchWithMakerWords,
+} from './products.ts';
 import type { References } from './references.ts';
 import { homePage, logo, messagePage, Names, productPage, searchPage } from './site.ts';
 import { type CatalogStats, catalogStats } from './stats.ts';
@@ -68,6 +74,8 @@ export function createCatalogApp(opts: AppOptions) {
   const app = new Hono<Env>();
   const limiter = new MinuteLimiter(opts.ratePerMinute);
   const pageLimiter = new MinuteLimiter(opts.ratePerMinute);
+  /** A maker's key from a name people type ("Walthers", "micro trains"); null without the lists. */
+  const makerKey = opts.refs ? (name: string) => opts.refs?.resolve('manufacturer', name)?.key ?? null : null;
   app.use('*', secureHeaders());
   // Catalog pages have no scripts at all (security review 2026-11-30).
   app.use('*', async (c, next) => {
@@ -117,7 +125,11 @@ export function createCatalogApp(opts: AppOptions) {
     if (!input.catalog?.trim() && !input.barcode?.trim() && !input.q?.trim()) {
       return c.json({ error: 'validation_failed', message: 'Give a catalog number, a barcode or search words.' }, 400);
     }
-    return c.json({ products: searchProducts(opts.db(), input) });
+    // Search words may name a maker ("kato unitrack"): that narrows to the maker, plain matches follow.
+    const products = input.q?.trim()
+      ? searchWithMakerWords(opts.db(), input, makerKey)
+      : searchProducts(opts.db(), input);
+    return c.json({ products });
   });
 
   app.get('/api/v1/products/:id', (c) => {
@@ -206,7 +218,9 @@ export function createCatalogApp(opts: AppOptions) {
       const byBarcode = /^\d{8,14}$/.test(digits)
         ? searchProducts(opts.db(), { ...filters, barcode: digits, limit: PAGE_LIMIT })
         : [];
-      const byText = searchProducts(opts.db(), { ...filters, q: v.q || undefined, limit: PAGE_LIMIT });
+      const byText = v.q.trim()
+        ? searchWithMakerWords(opts.db(), { ...filters, q: v.q, limit: PAGE_LIMIT }, makerKey)
+        : searchProducts(opts.db(), { ...filters, limit: PAGE_LIMIT });
       const seen = new Set<string>();
       results = [...byBarcode, ...byText].filter((p) => !seen.has(p.id) && seen.add(p.id)).slice(0, PAGE_LIMIT);
     }

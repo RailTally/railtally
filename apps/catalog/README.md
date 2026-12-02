@@ -66,14 +66,14 @@ The home page shows the catalog in numbers, a browse tile per category, tags for
 
 ## Lookup API (for RailTally; not a public API)
 
-| Request                                               | Answer                                                                                                  |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `GET /api/v1/products?catalog=5840[&maker=mfr:atlas]` | Products whose catalog number contains it (normalized), exact match first                               |
-| `GET /api/v1/products?barcode=036000291452`           | Products with that barcode                                                                              |
-| `GET /api/v1/products?q=cn hopper[&scale=scale:n]`    | Every word must appear (name, road name or mark, numbers)                                               |
-| `GET /api/v1/products/<id>`                           | One product; a withdrawn duplicate answers with its replacement                                         |
-| `GET /api/v1/changes?since=<ms>`                      | Ids and revisions changed since then                                                                    |
-| `GET /exports/v1/manifest.json`                       | The nightly export: `cc0/` and `cc-by/` folders, one `.jsonl.gz` per scale plus `all`, and `CREDITS.md` |
+| Request                                               | Answer                                                                                                      |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/products?catalog=5840[&maker=mfr:atlas]` | Products whose catalog number contains it (normalized), exact match first                                   |
+| `GET /api/v1/products?barcode=036000291452`           | Products with that barcode                                                                                  |
+| `GET /api/v1/products?q=cn hopper[&scale=scale:n]`    | Every word must appear (name, road name or mark, numbers); a maker's name lists that maker's products first |
+| `GET /api/v1/products/<id>`                           | One product; a withdrawn duplicate answers with its replacement                                             |
+| `GET /api/v1/changes?since=<ms>`                      | Ids and revisions changed since then                                                                        |
+| `GET /exports/v1/manifest.json`                       | The nightly export: `cc0/` and `cc-by/` folders, one `.jsonl.gz` per scale plus `all`, and `CREDITS.md`     |
 
 RailTally installs call these from their own servers. They aren't advertised on the site, carry no cross-site (CORS) header, and may change with RailTally (design doc §7.1, decision 8). 60 requests a minute per address (`CATALOG_RATE_PER_MINUTE`); more get HTTP 429. Every product carries its `licence` and, for CC BY, its `credit`. The service keeps no request log and asks for no installation id. The export is served for the admin dashboard; its public copy is the [catalog-data](https://github.com/RailTally/catalog-data) repository.
 

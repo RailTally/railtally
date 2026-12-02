@@ -287,7 +287,7 @@ export function homePage(s: CatalogStats, names: Names, publicUrl: string): stri
 <h1>Model railroad products, by catalog number</h1>
 <p class="lead">An open list of what manufacturers made, as sold: catalog numbers, road names and numbers, scales, release dates, list prices and barcodes. Free to search here, and built into RailTally: type a catalog number there and the details fill in.</p>
 ${searchForm({})}
-<p class="hint">Try a catalog number like <code>50005840</code>, a box barcode, or words like <a href="${q({ q: 'BNSF hopper' })}">BNSF hopper</a>.</p>
+<p class="hint">Try a catalog number like <code>50005840</code>, a box barcode, or words like <a href="${q({ q: 'BNSF hopper' })}">BNSF hopper</a> or <a href="${q({ q: 'Walthers hopper' })}">Walthers hopper</a>.</p>
 
 <section aria-label="The catalog in numbers">
   <div class="stats">

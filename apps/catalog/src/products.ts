@@ -213,6 +213,44 @@ export function searchProducts(db: CatalogDb, input: SearchInput): CatalogProduc
   return toProducts(db, rows);
 }
 
+/**
+ * A manufacturer named among the search words ("walthers hopper", "micro trains boxcar"): the
+ * longest run of up to three words that `resolve` recognises as a maker (name, alias or key),
+ * and the words left over. Search then narrows to that maker, alongside the plain word search.
+ */
+export function findMakerInWords(
+  q: string,
+  resolve: (name: string) => string | null,
+): { maker: string; rest: string } | null {
+  const words = q.trim().split(/\s+/).filter(Boolean).slice(0, 6);
+  for (let len = Math.min(3, words.length); len >= 1; len--) {
+    for (let i = 0; i + len <= words.length; i++) {
+      const maker = resolve(words.slice(i, i + len).join(' '));
+      if (maker) return { maker, rest: [...words.slice(0, i), ...words.slice(i + len)].join(' ') };
+    }
+  }
+  return null;
+}
+
+/**
+ * Text search for people: a maker's name among the words narrows to that maker (first), then
+ * the plain word search, without duplicates. With an explicit maker, or no maker named, it's
+ * the plain search.
+ */
+export function searchWithMakerWords(
+  db: CatalogDb,
+  input: SearchInput,
+  resolve: ((name: string) => string | null) | null,
+): CatalogProduct[] {
+  const limit = Math.max(1, Math.min(input.limit ?? 25, 100));
+  const q = input.q?.trim() ?? '';
+  const named = q && !input.maker && resolve ? findMakerInWords(q, resolve) : null;
+  const byMaker = named ? searchProducts(db, { ...input, maker: named.maker, q: named.rest || undefined, limit }) : [];
+  const byText = q ? searchProducts(db, { ...input, limit }) : [];
+  const seen = new Set<string>();
+  return [...byMaker, ...byText].filter((p) => !seen.has(p.id) && seen.add(p.id)).slice(0, limit);
+}
+
 export interface CatalogChange {
   id: string;
   revision: number;

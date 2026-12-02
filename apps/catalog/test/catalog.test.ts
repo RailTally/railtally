@@ -8,7 +8,7 @@ import { backupCatalog } from '../src/backup.ts';
 import { BUNDLED_SEED_DIR } from '../src/config.ts';
 import { openCatalog } from '../src/db.ts';
 import { writeExport } from '../src/export.ts';
-import { changesSince, getProduct, searchProducts } from '../src/products.ts';
+import { changesSince, findMakerInWords, getProduct, searchProducts } from '../src/products.ts';
 import { loadReferences } from '../src/references.ts';
 import { catalogStats } from '../src/stats.ts';
 import { applyUpload, planUpload, templateCsv, type UploadOptions } from '../src/upload.ts';
@@ -297,6 +297,26 @@ describe('catalog pages', () => {
     return { db, page, id };
   };
 
+  it('finds a maker named among the search words, by name, alias or several words', async () => {
+    const resolve = (name: string) => refs.resolve('manufacturer', name)?.key ?? null;
+    expect(findMakerInWords('walthers hopper', resolve)).toEqual({ maker: 'mfr:walthers', rest: 'hopper' });
+    expect(findMakerInWords('micro trains boxcar', resolve)).toEqual({ maker: 'mfr:micro-trains', rest: 'boxcar' });
+    expect(findMakerInWords('BNSF hopper', resolve)).toBeNull();
+    // The API RailTally calls does the same, and plain word matches still come back.
+    const db = openCatalog(':memory:');
+    applyUpload(db, refs, planUpload(db, refs, csv([HEAD, ...ROWS.slice(0, 3)]), options()));
+    const a = createCatalogApp({
+      db: () => db,
+      refs,
+      exportsDir: temp(),
+      publicUrl: 'https://catalog.example',
+      ratePerMinute: 60,
+      clientAddress: () => 'x',
+    });
+    expect((await json(a.request('/api/v1/products?q=atlas+unitrack'))).products).toHaveLength(1);
+    expect((await json(a.request('/api/v1/products?q=hopper'))).products).toHaveLength(2);
+  });
+
   it('counts the catalog for the home page', () => {
     const { db } = site();
     const s = catalogStats(db);
@@ -348,6 +368,10 @@ describe('catalog pages', () => {
     expect(track.html).toContain('name="category" value="track"'); // kept for the next search
     expect((await page('/search?category=nonsense')).html).toContain('Type a catalog number'); // ignored
     expect((await page('/search?q=no+such+thing')).html).toContain('Nothing found');
+    // A maker's name among the words narrows to that maker (Ben, 2026-12-02).
+    expect((await page('/search?q=atlas')).html).toContain('3 products');
+    expect((await page('/search?q=Atlas+hopper')).html).toContain('2 products');
+    expect((await page('/search?q=kato+hopper')).html).toContain('Nothing found'); // no Kato products
     const hostile = await page('/search?q=%3Cscript%3Ealert(1)%3C%2Fscript%3E');
     expect(hostile.html).not.toContain('<script>');
     expect(hostile.html).toContain('&lt;script&gt;');
