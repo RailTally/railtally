@@ -56,6 +56,10 @@ Sign-in is rate-limited per address (10 wrong passwords in 15 minutes), sessions
 
 A road name or manufacturer that isn't in the built-in lists yet is added to `seed-data/` first (a normal pull request), then the row uploads.
 
+## Public pages
+
+The home page shows the catalog in numbers, by category and scale, every manufacturer and the newest products, with a search box and a short note about RailTally. `/search` searches by catalog number, barcode or words (with scale and manufacturer filters) and `/products/<id>` shows one product. No scripts, no cookies. Details: design doc §7.5.
+
 ## API (public, read-only, no key)
 
 | Request                                               | Answer                                                                                                  |

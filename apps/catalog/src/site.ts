@@ -1,0 +1,448 @@
+// The catalog's public pages (docs/community-catalog.md §7.5): the home page with the catalog's
+// numbers, search, and one page per product. Server-rendered HTML in RailTally's look (the
+// "quiet green" palette and the logo from apps/web/public/favicon.svg), no scripts: forms are
+// plain GET requests, so the pages work everywhere and the strict CSP in app.ts stays.
+
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { h } from './admin.ts';
+import { EXPORT_VERSION } from './export.ts';
+import type { CatalogProduct, Release } from './products.ts';
+import type { References, RefKind } from './references.ts';
+import type { CatalogStats } from './stats.ts';
+
+/** The logo, shared with the web app (keep one copy: CLAUDE.md, PWA notes). */
+export const LOGO_PATH = fileURLToPath(new URL('../../web/public/favicon.svg', import.meta.url));
+let logoSvg: string | null = null;
+export function logo(): string {
+  if (logoSvg === null) logoSvg = existsSync(LOGO_PATH) ? readFileSync(LOGO_PATH, 'utf8') : '';
+  return logoSvg;
+}
+
+export const LINKS = {
+  website: 'https://railtally.com',
+  guide: 'https://railtally.com/guide/',
+  github: 'https://github.com/RailTally/railtally',
+  demo: 'https://railtally.app',
+  data: 'https://github.com/RailTally/catalog-data',
+};
+
+const CATEGORY_LABELS: Record<string, string> = {
+  locomotive: 'Locomotives',
+  rolling_stock: 'Rolling stock',
+  structure: 'Structures',
+  track: 'Track',
+  electronics: 'Electronics',
+  accessory: 'Accessories',
+};
+const CATEGORY_ONE: Record<string, string> = {
+  locomotive: 'Locomotive',
+  rolling_stock: 'Rolling stock',
+  structure: 'Structure',
+  track: 'Track',
+  electronics: 'Electronics',
+  accessory: 'Accessory',
+};
+const IDENTIFIER_LABELS: Record<string, string> = { upc: 'UPC', ean: 'EAN', jan: 'JAN', mfr_sku: "Maker's SKU" };
+
+/** Display names for the seed keys products point at; falls back to the key without its prefix. */
+export class Names {
+  private readonly refs: References | undefined;
+  constructor(refs: References | undefined) {
+    this.refs = refs;
+  }
+  of(kind: RefKind, key: string | null): string {
+    if (!key) return '';
+    return this.refs?.get(kind, key)?.name ?? key.replace(/^[a-z]+:/, '');
+  }
+  mark(key: string | null): string | null {
+    return key ? (this.refs?.get('road_name', key)?.mark ?? null) : null;
+  }
+}
+
+const n = (v: number) => v.toLocaleString('en-US');
+const plural = (v: number, one: string, many: string) => `${n(v)} ${v === 1 ? one : many}`;
+const day = (ms: number) =>
+  new Date(ms).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const q = (params: Record<string, string>) => `/search?${new URLSearchParams(params).toString()}`;
+
+function releaseDate(r: Release): string {
+  if (!r.on) return '';
+  const [y, m, d] = r.on.split('-').map(Number);
+  if (!y) return h(r.on);
+  if (r.precision === 'year' || !m) return String(y);
+  const date = new Date(Date.UTC(y, m - 1, d || 1));
+  return r.precision === 'month' || !d
+    ? date.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    : date.toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
+function money(minor: number | null, currency: string | null): string {
+  if (minor === null || !currency) return '';
+  try {
+    const fmt = new Intl.NumberFormat('en-US', { style: 'currency', currency });
+    const digits = fmt.resolvedOptions().maximumFractionDigits ?? 2;
+    return fmt.format(minor / 10 ** digits);
+  } catch {
+    return `${minor} ${currency}`; // an unknown currency code: show it as stored
+  }
+}
+
+// --- The page shell ---------------------------------------------------------------------
+
+const CSS = `
+  :root {
+    --green: #2e5e47; --green-strong: #234a38; --green-soft: #ecf5f0; --brass: #d9a531; --brass-soft: #fdf7e8;
+    --text: #1f2a24; --muted: #5b6760; --bg: #fafaf8; --card: #ffffff; --line: #e3e6e1; --on-green: #fff;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --green: #6fb08f; --green-strong: #8cc4a7; --green-soft: #17342a; --brass: #e8b845; --brass-soft: #2a2414;
+      --text: #e6ebe7; --muted: #a3ada6; --bg: #121614; --card: #1a1f1c; --line: #2b322e; --on-green: #10231a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); }
+  a { color: var(--green); }
+  .wrap { max-width: 68rem; margin: 0 auto; padding: 0 1rem; }
+  .top { border-bottom: 1px solid var(--line); background: var(--card); }
+  .top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding-top: .7rem; padding-bottom: .7rem; }
+  .brand { display: flex; align-items: center; gap: .55rem; text-decoration: none; color: var(--text); }
+  .brand svg { width: 2rem; height: 2rem; flex: none; }
+  .brand b { font-size: 1.1rem; } .brand span { color: var(--muted); font-size: .95rem; }
+  .top nav { display: flex; gap: 1.1rem; flex-wrap: wrap; font-weight: 600; font-size: .95rem; }
+  .top nav a { text-decoration: none; }
+  main.wrap { padding-top: 2.25rem; padding-bottom: 3.5rem; }
+  h1 { font-size: clamp(1.7rem, 4vw, 2.4rem); line-height: 1.2; margin: 0 0 .6rem; letter-spacing: -.01em; }
+  h2 { font-size: 1.25rem; margin: 0 0 .9rem; }
+  .lead { color: var(--muted); font-size: 1.1rem; max-width: 44rem; margin: 0 0 1.4rem; }
+  .muted { color: var(--muted); }
+  section { margin-top: 2.2rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: .8rem; padding: 1.1rem 1.25rem; }
+  .card h3 { margin: 0 0 .4rem; font-size: 1.05rem; }
+  .card p { margin: 0 0 .7rem; color: var(--muted); } .card p:last-child { margin-bottom: 0; }
+  .accent-green { border-left: 4px solid var(--green); } .accent-brass { border-left: 4px solid var(--brass); }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: 1rem; }
+  .cols3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
+  form.search { display: flex; gap: .5rem; flex-wrap: wrap; max-width: 44rem; }
+  form.search input[type=search] { flex: 1 1 18rem; min-width: 0; padding: .75rem .9rem; font: inherit; font-size: 1.05rem; border: 1px solid var(--line); border-radius: .55rem; background: var(--card); color: var(--text); }
+  form.search select { padding: .6rem .5rem; font: inherit; border: 1px solid var(--line); border-radius: .55rem; background: var(--card); color: var(--text); max-width: 100%; }
+  form.search input[type=search]:focus, form.search select:focus { outline: 2px solid var(--green); outline-offset: 1px; }
+  .button, form.search button { display: inline-flex; align-items: center; gap: .4rem; padding: .7rem 1.2rem; border-radius: .55rem; font: inherit; font-weight: 600; text-decoration: none; border: 0; cursor: pointer; background: var(--green); color: var(--on-green); }
+  .button.secondary { background: var(--card); color: var(--text); border: 1px solid var(--line); padding: .5rem .95rem; }
+  .buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .hint { color: var(--muted); font-size: .92rem; margin: .5rem 0 0; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 1rem; }
+  @media (max-width: 30rem) { .stats { gap: .6rem; } .stat { padding: .9rem .6rem; } .stat b { font-size: 1.8rem; } }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: .8rem; padding: 1.2rem 1rem; text-align: center; border-top: 4px solid var(--green); }
+  .stat:nth-child(even) { border-top-color: var(--brass); }
+  .stat b { display: block; font-size: 2.2rem; line-height: 1.1; color: var(--green); font-variant-numeric: tabular-nums; }
+  .stat:nth-child(even) b { color: var(--brass); }
+  .stat span { color: var(--muted); }
+  .facts { margin: .9rem 0 0; color: var(--muted); font-size: .95rem; }
+  .bars { list-style: none; margin: 0; padding: 0; }
+  .bars li { display: grid; grid-template-columns: minmax(6rem, 9rem) 1fr 3.5rem; align-items: center; gap: .6rem; margin: .35rem 0; }
+  .bars li a { text-decoration: none; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bars li a:hover { color: var(--green); text-decoration: underline; }
+  .bar { height: .7rem; border-radius: 99px; background: var(--green-soft); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 99px; background: var(--green); }
+  .bars.brass .bar { background: var(--brass-soft); } .bars.brass .bar i { background: var(--brass); }
+  .bars small { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .chips { display: flex; flex-wrap: wrap; gap: .45rem; }
+  .chip { display: inline-flex; gap: .45rem; align-items: baseline; padding: .3rem .75rem; border-radius: 99px; border: 1px solid var(--line); background: var(--card); text-decoration: none; color: var(--text); font-size: .95rem; }
+  .chip small { color: var(--muted); } .chip:hover { border-color: var(--green); }
+  .products { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+  .products.grid { grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); }
+  .products a { display: block; height: 100%; background: var(--card); border: 1px solid var(--line); border-radius: .7rem; padding: .75rem 1rem; text-decoration: none; color: var(--text); }
+  .products a:hover { border-color: var(--green); }
+  .products b { display: block; } .products span { color: var(--muted); font-size: .93rem; }
+  .tag { display: inline-block; font-size: .78rem; font-weight: 600; padding: .05rem .5rem; border-radius: 99px; background: var(--green-soft); color: var(--green-strong); margin-right: .35rem; vertical-align: .1rem; }
+  .tag.brass { background: var(--brass-soft); color: var(--text); border: 1px solid var(--brass); }
+  .crumbs { font-size: .93rem; color: var(--muted); margin-bottom: .8rem; }
+  .crumbs a { color: var(--muted); }
+  dl.facts-table { display: grid; grid-template-columns: fit-content(12rem) 1fr; gap: .45rem 1.5rem; margin: 0; }
+  dl.facts-table dt { color: var(--muted); } dl.facts-table dd { margin: 0; font-weight: 500; }
+  table { width: 100%; border-collapse: collapse; } th, td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: .9rem; }
+  code { font-size: .9em; background: var(--green-soft); padding: .1rem .35rem; border-radius: .3rem; overflow-wrap: anywhere; }
+  .notice { background: var(--brass-soft); border: 1px solid var(--brass); border-radius: .6rem; padding: .7rem 1rem; margin-bottom: 1rem; }
+  footer { border-top: 1px solid var(--line); padding: 1.6rem 0 2.5rem; color: var(--muted); font-size: .9rem; }
+  footer p { margin: .3rem 0; } footer a { color: var(--muted); }
+`;
+
+interface PageOptions {
+  title: string;
+  description?: string;
+  canonical?: string;
+  body: string;
+}
+
+export function page(o: PageOptions): string {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${h(o.title)}</title>
+${o.description ? `<meta name="description" content="${h(o.description)}">` : ''}
+${o.canonical ? `<link rel="canonical" href="${h(o.canonical)}">` : ''}
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>${CSS}</style></head><body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">${logo().replace('<svg ', '<svg aria-hidden="true" ')}<b>RailTally</b><span>community catalog</span></a>
+  <nav><a href="/search">Search</a><a href="/#data">Data and API</a><a href="${LINKS.website}">About RailTally</a></nav>
+</div></header>
+<main class="wrap">${o.body}</main>
+<footer><div class="wrap">
+  <p>Product facts are public domain (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>) or <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> with the maker's credit (<a href="/exports/${EXPORT_VERSION}/CREDITS.md">credits</a>). No manufacturer images or copied descriptions. Manufacturer and railroad names belong to their owners.</p>
+  <p>Part of <a href="${LINKS.website}">RailTally</a>, free and open source (<a href="${LINKS.github}">GitHub</a>, AGPL 3.0). The RailTally name and logo are trademarks: see the <a href="${LINKS.github}/blob/main/BRANDING.md">branding policy</a>. Questions: <a href="mailto:info@railtally.com">info@railtally.com</a></p>
+</div></footer>
+</body></html>`;
+}
+
+function searchForm(
+  values: { q?: string; scale?: string; maker?: string; category?: string },
+  facets?: Facets,
+  names?: Names,
+): string {
+  const select = (name: string, label: string, options: { key: string; label: string }[], current?: string) =>
+    options.length
+      ? `<select name="${name}" aria-label="${label}"><option value="">${label}</option>${options
+          .map((o) => `<option value="${h(o.key)}"${o.key === current ? ' selected' : ''}>${h(o.label)}</option>`)
+          .join('')}</select>`
+      : '';
+  const filters =
+    facets && names
+      ? select(
+          'scale',
+          'Any scale',
+          facets.scales.map((k) => ({ key: k, label: names.of('scale', k) })),
+          values.scale,
+        ) +
+        select(
+          'maker',
+          'Any manufacturer',
+          facets.makers
+            .map((k) => ({ key: k, label: names.of('manufacturer', k) }))
+            .sort((a, b) => a.label.localeCompare(b.label)),
+          values.maker,
+        )
+      : '';
+  return `<form class="search" method="get" action="/search" role="search">
+  <input type="search" name="q" value="${h(values.q)}" placeholder="Catalog number, barcode or words" aria-label="Search the catalog" maxlength="200">
+  ${filters}${values.category ? `<input type="hidden" name="category" value="${h(values.category)}">` : ''}<button type="submit">Search</button>
+</form>`;
+}
+
+function productLine(p: CatalogProduct, names: Names): string {
+  const road = [names.of('road_name', p.roadNameKey), p.roadNumber].filter(Boolean).join(' ');
+  const bits = [
+    `${names.of('manufacturer', p.manufacturerKey)} ${p.catalogNumber}`,
+    p.scaleKey ? `${names.of('scale', p.scaleKey)} scale` : '',
+    road,
+  ].filter(Boolean);
+  return bits.map(h).join(' · ');
+}
+
+function productList(products: CatalogProduct[], names: Names, grid = false): string {
+  return `<ul class="products${grid ? ' grid' : ''}">${products
+    .map(
+      (p) =>
+        `<li><a href="/products/${h(p.id)}"><b><span class="tag">${h(CATEGORY_ONE[p.category] ?? p.category)}</span>${h(p.name)}</b><span>${productLine(p, names)}</span></a></li>`,
+    )
+    .join('')}</ul>`;
+}
+
+function bars(rows: { label: string; href: string; n: number }[], tone = ''): string {
+  const max = Math.max(1, ...rows.map((r) => r.n));
+  return `<ul class="bars ${tone}">${rows
+    .map(
+      (r) =>
+        `<li><a href="${h(r.href)}">${h(r.label)}</a><span class="bar"><i style="width:${Math.max(2, Math.round((r.n / max) * 100))}%"></i></span><small>${n(r.n)}</small></li>`,
+    )
+    .join('')}</ul>`;
+}
+
+// --- Home -------------------------------------------------------------------------------
+
+export function homePage(s: CatalogStats, names: Names, publicUrl: string): string {
+  const facts = [
+    s.barcodes ? plural(s.barcodes, 'barcode', 'barcodes') : '',
+    s.releaseYears
+      ? s.releaseYears.from === s.releaseYears.to
+        ? `releases from ${s.releaseYears.from}`
+        : `releases from ${s.releaseYears.from} to ${s.releaseYears.to}`
+      : '',
+    s.lastUpdated ? `last updated ${day(s.lastUpdated)}` : '',
+  ].filter(Boolean);
+  const topScales = s.byScale.slice(0, 8);
+  const body = `
+<h1>Model railroad products, by catalog number</h1>
+<p class="lead">An open list of what manufacturers made: catalog numbers, road names and numbers, scales, release dates, list prices and barcodes. Free for anyone to search, download and build on.</p>
+${searchForm({})}
+<p class="hint">Try a catalog number like <code>50005840</code>, a box barcode, or words like <a href="${q({ q: 'BNSF hopper' })}">BNSF hopper</a>.</p>
+
+<section aria-label="The catalog in numbers">
+  <div class="stats">
+    <div class="stat"><b>${n(s.products)}</b><span>${s.products === 1 ? 'Product' : 'Products'}</span></div>
+    <div class="stat"><b>${n(s.manufacturers)}</b><span>${s.manufacturers === 1 ? 'Manufacturer' : 'Manufacturers'}</span></div>
+    <div class="stat"><b>${n(s.roadNames)}</b><span>${s.roadNames === 1 ? 'Railroad' : 'Railroads'}</span></div>
+    <div class="stat"><b>${n(s.scales)}</b><span>${s.scales === 1 ? 'Scale' : 'Scales'}</span></div>
+  </div>
+  ${facts.length ? `<p class="facts">${h(facts.join(' · '))}</p>` : ''}
+</section>
+
+${
+  s.products
+    ? `<section class="cols">
+  <div class="card"><h2>By category</h2>${bars(s.byCategory.map((c) => ({ label: CATEGORY_LABELS[c.key] ?? c.key, href: q({ category: c.key }), n: c.n })))}</div>
+  <div class="card"><h2>By scale</h2>${bars(
+    topScales.map((c) => ({ label: names.of('scale', c.key), href: q({ scale: c.key }), n: c.n })),
+    'brass',
+  )}${s.byScale.length > topScales.length ? `<p class="hint">and ${plural(s.byScale.length - topScales.length, 'more scale', 'more scales')}</p>` : ''}</div>
+</section>
+
+<section><h2>Manufacturers</h2><div class="chips">${s.byMaker
+        .map((m) => ({ ...m, label: names.of('manufacturer', m.key) }))
+        .sort((a, b) => a.label.localeCompare(b.label))
+        .map((m) => `<a class="chip" href="${h(q({ maker: m.key }))}">${h(m.label)} <small>${n(m.n)}</small></a>`)
+        .join('')}</div></section>
+
+<section><h2>Recently added</h2>${productList(s.recent, names, true)}</section>`
+    : '<section class="card"><p>The catalog is empty for now: the first manufacturers’ lists are on their way.</p></section>'
+}
+
+<section class="card accent-green">
+  <h2>About RailTally</h2>
+  <p>RailTally is a free, open-source collection manager for model railroaders. Catalog your locomotives, rolling stock, track and structures, follow every order and preorder, and hand your insurer a complete record, on your own server. With the community catalog turned on, typing a catalog number or scanning a box in RailTally fills in the product for you.</p>
+  <div class="buttons"><a class="button" href="${LINKS.demo}">Try the demo</a><a class="button secondary" href="${LINKS.website}">Website</a><a class="button secondary" href="${LINKS.github}">GitHub</a><a class="button secondary" href="${LINKS.guide}">Guide</a></div>
+</section>
+
+<section class="cols" id="data">
+  <div class="card accent-brass"><h3>For manufacturers</h3><p>Want your products listed? Email your product list to <a href="mailto:info@railtally.com">info@railtally.com</a> in whatever spreadsheet you already have (Excel or CSV): we take care of the layout. Public domain (CC0) is preferred; CC BY with your credit line works too.</p></div>
+  <div class="card accent-green"><h3>Data and API</h3><p>Download everything: the <a href="/exports/${EXPORT_VERSION}/manifest.json">nightly export</a>, one file per licence and scale, also kept in the <a href="${LINKS.data}">catalog-data repository</a>.</p><p>Search API, no key needed (please stay under 60 requests a minute): <code>GET ${h(publicUrl)}/api/v1/products?q=cn+hopper</code>, <code>?catalog=</code>, <code>?barcode=</code>; one product at <code>/api/v1/products/&lt;id&gt;</code>; changes at <code>/api/v1/changes?since=&lt;ms&gt;</code>.</p></div>
+</section>`;
+  return page({
+    title: 'RailTally community catalog: model railroad products by catalog number',
+    description: `An open list of ${n(s.products)} model railroad products from ${n(s.manufacturers)} manufacturers: catalog numbers, road names, scales, releases and barcodes. Free to search and download.`,
+    canonical: `${publicUrl}/`,
+    body,
+  });
+}
+
+// --- Search -----------------------------------------------------------------------------
+
+export interface Facets {
+  scales: string[];
+  makers: string[];
+}
+
+export interface SearchView {
+  q: string;
+  scale: string;
+  maker: string;
+  category: string;
+  results: CatalogProduct[] | null;
+  limit: number;
+}
+
+export function searchPage(v: SearchView, facets: Facets, names: Names): string {
+  const filters = [
+    v.category ? CATEGORY_LABELS[v.category] : '',
+    v.scale ? `${names.of('scale', v.scale)} scale` : '',
+    v.maker ? names.of('manufacturer', v.maker) : '',
+  ].filter(Boolean);
+  const what = [v.q ? `“${v.q}”` : '', ...filters].filter(Boolean).join(', ');
+  let results =
+    '<p class="muted">Type a catalog number, a barcode or a few words, or pick a scale or manufacturer.</p>';
+  if (v.results) {
+    results = v.results.length
+      ? `<p class="muted">${
+          v.results.length >= v.limit
+            ? `Showing the first ${v.limit}. Add a word or pick a scale to narrow it down.`
+            : plural(v.results.length, 'product', 'products')
+        }</p>${productList(v.results, names)}`
+      : `<p>Nothing found${what ? ` for ${h(what)}` : ''}. Check the catalog number, or try fewer words.</p>`;
+  }
+  const body = `
+<h1>${what ? `Search: ${h(what)}` : 'Search the catalog'}</h1>
+${searchForm(v, facets, names)}
+${v.category ? `<p class="hint">Only ${h(CATEGORY_LABELS[v.category] ?? v.category)}. <a href="${h(q({ ...(v.q ? { q: v.q } : {}), ...(v.scale ? { scale: v.scale } : {}), ...(v.maker ? { maker: v.maker } : {}) }))}">Show every category</a></p>` : ''}
+<section>${results}</section>`;
+  return page({ title: what ? `${what} · RailTally community catalog` : 'Search · RailTally community catalog', body });
+}
+
+// --- One product ------------------------------------------------------------------------
+
+export function productPage(p: CatalogProduct, names: Names, publicUrl: string): string {
+  const maker = names.of('manufacturer', p.manufacturerKey);
+  const mark = names.mark(p.roadNameKey);
+  const road = p.roadNameKey ? names.of('road_name', p.roadNameKey) + (mark ? ` (${mark})` : '') : '';
+  const row = (label: string, value: string, raw = false) =>
+    value ? `<dt>${h(label)}</dt><dd>${raw ? value : h(value)}</dd>` : '';
+  const facts = [
+    row('Manufacturer', `<a href="${h(q({ maker: p.manufacturerKey }))}">${h(maker)}</a>`, true),
+    row('Catalog number', p.catalogNumber),
+    row('Product line', names.of('product_line', p.productLineKey)),
+    row(
+      'Scale',
+      p.scaleKey ? `<a href="${h(q({ scale: p.scaleKey }))}">${h(names.of('scale', p.scaleKey))}</a>` : '',
+      true,
+    ),
+    row('Category', CATEGORY_ONE[p.category] ?? p.category),
+    row('Railroad', road),
+    row('Road number', p.roadNumber ?? ''),
+    row('Reporting mark', p.reportingMark && p.reportingMark !== mark ? p.reportingMark : ''),
+    row('Paint scheme', p.paintScheme ?? ''),
+    row('Car type', names.of('car_type', p.carTypeKey)),
+    row('Prototype', names.of('prototype_model', p.prototypeModelKey)),
+    row('Track system', names.of('track_system', p.trackSystemKey)),
+    row('Pieces per pack', p.piecesPerPack > 1 ? String(p.piecesPerPack) : ''),
+    row('Kit', p.isKit ? 'Yes, a kit to build' : ''),
+    row('Discontinued', p.discontinued ? 'Yes' : ''),
+  ].join('');
+  const releases = p.releases.length
+    ? `<section class="card"><h2>${p.releases.length === 1 ? 'Release' : 'Releases'}</h2><table><thead><tr><th>Release</th><th>Date</th><th>List price (MSRP)</th></tr></thead><tbody>${p.releases
+        .map(
+          (r) =>
+            `<tr><td>${h(r.label ?? '—')}</td><td>${releaseDate(r) || '—'}</td><td>${h(money(r.msrpMinor, r.msrpCurrency) || '—')}</td></tr>`,
+        )
+        .join('')}</tbody></table></section>`
+    : '';
+  const codes = p.identifiers.length
+    ? `<section class="card"><h2>Barcodes and codes</h2><dl class="facts-table">${p.identifiers
+        .map((i) => `<dt>${h(IDENTIFIER_LABELS[i.kind] ?? i.kind)}</dt><dd><code>${h(i.value)}</code></dd>`)
+        .join('')}</dl></section>`
+    : '';
+  const licence =
+    p.licence === 'CC-BY-4.0'
+      ? `<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>${p.credit ? `: ${h(p.credit)}` : ''}`
+      : p.licence === 'CC0-1.0'
+        ? 'Public domain (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>)'
+        : h(p.licence);
+  const body = `
+<p class="crumbs"><a href="/">Catalog</a> › <a href="${h(q({ maker: p.manufacturerKey }))}">${h(maker)}</a> › ${h(p.catalogNumber)}</p>
+${p.status === 'withdrawn' ? '<p class="notice">This product was withdrawn from the catalog.</p>' : ''}
+<h1>${h(p.name)}</h1>
+<p class="lead"><span class="tag">${h(CATEGORY_ONE[p.category] ?? p.category)}</span>${productLine(p, names)}${p.discontinued ? ' <span class="tag brass">Discontinued</span>' : ''}</p>
+<div class="cols">
+  <section class="card" style="margin-top:0"><h2>Details</h2><dl class="facts-table">${facts}</dl></section>
+  <div style="display:grid;gap:1rem;align-content:start">
+    <section class="card accent-green" style="margin-top:0"><h3>In RailTally</h3><p>With the community catalog turned on, type <code>${h(p.catalogNumber)}</code> under <b>Add item → Find in the community catalog</b> to add this product to your collection.</p><p><a href="${LINKS.website}">What's RailTally?</a></p></section>
+    <section class="card" style="margin-top:0"><h3>Data</h3><p>Source: ${p.source === 'manufacturer' ? 'the manufacturer' : 'the community'}. Licence: ${licence}.</p><p>Updated ${h(day(p.updatedAt))} (revision ${p.revision}). <a href="/api/v1/products/${h(p.id)}">This product as JSON</a></p></section>
+  </div>
+</div>
+${releases}
+${codes}`;
+  return page({
+    title: `${maker} ${p.catalogNumber}: ${p.name} · RailTally community catalog`,
+    description: `${maker} ${p.catalogNumber}: ${p.name}${road ? `, ${road}` : ''}${p.roadNumber ? ` ${p.roadNumber}` : ''}${p.scaleKey ? `, ${names.of('scale', p.scaleKey)} scale` : ''}.`,
+    canonical: `${publicUrl}/products/${p.id}`,
+    body,
+  });
+}
+
+export function messagePage(title: string, text: string): string {
+  return page({
+    title: `${title} · RailTally community catalog`,
+    body: `<h1>${h(title)}</h1><p>${h(text)}</p><p><a href="/">Back to the catalog</a></p>`,
+  });
+}

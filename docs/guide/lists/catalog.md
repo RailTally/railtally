@@ -1,6 +1,6 @@
 # Community catalog
 
-The community catalog at catalog.railtally.app is an open, shared list of model railroad products, built from manufacturers' own catalogs. RailTally can look products up in it while you add an item.
+The community catalog at catalog.railtally.app is an open, shared list of model railroad products, built from manufacturers' own catalogs. RailTally can look products up in it while you add an item, and you can browse and search it in any web browser at [catalog.railtally.app](https://catalog.railtally.app).
 
 ## Turning it on
 

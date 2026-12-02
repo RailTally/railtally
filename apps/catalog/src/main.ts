@@ -46,6 +46,7 @@ async function runServe(config: CatalogConfig) {
   const refs = loadReferences(config.seedDir);
   const app = createCatalogApp({
     db: () => db,
+    refs,
     admin: { refs, dataDir: config.dataDir, backupsDir: config.backupsDir },
     exportsDir: config.exportsDir,
     publicUrl: config.publicUrl,

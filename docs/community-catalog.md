@@ -1,6 +1,6 @@
 # Community product catalog: design (roadmap 6.1)
 
-Status: **design, not built** (written 2026-11-30). The maintainer's decisions are in [§12](#12-decisions-taken-2026-11-30). When this is built, the RailTally side follows `docs/data-model.md` as usual and the catalog service gets its own schema section here.
+Status: **phases 1 and 1.5 built** (designed 2026-11-30; public pages added 2026-12-02, §7.5), **not yet deployed**. The maintainer's decisions are in [§12](#12-decisions-taken-2026-11-30). When this is built, the RailTally side follows `docs/data-model.md` as usual and the catalog service gets its own schema section here.
 
 ## 1. What it is, and what it isn't
 
@@ -179,6 +179,18 @@ Every night the catalog writes `exports/v1/<licence>/<scale>.jsonl.gz` (one prod
 ### 7.4 What RailTally needs to change
 
 Almost nothing in the schema: `products.source`, `community_id`, `community_revision` and `local_overrides` already exist for this, and `external_refs` has a `community` system. New: an install setting **Community catalog** (off, lookups only, lookups + offline copy), a small catalog client in `apps/server` (Node-only, it calls the network), core functions to map a catalog product onto local lists and to compute an update's diff, and the screens above. Adding a field later (for example a product's discontinued flag) follows the usual data-model → migration → tests route.
+
+### 7.5 Public pages (built 2026-12-02)
+
+For people, not programs: the same data the API serves, readable in a browser, in RailTally's look (the "quiet green" palette, the logo shared with the web app, light and dark). Server-rendered HTML with no scripts, so the strict content policy stays.
+
+| Page                                 | Shows                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`                                  | A search box; the catalog in numbers (products, manufacturers, railroads, scales, plus barcodes, release years and the last update); products by category and by scale; every manufacturer with its count; the newest products; a short description of RailTally with links to the demo, website, GitHub and guide; notes for manufacturers and developers |
+| `/search?q=&scale=&maker=&category=` | One box for a catalog number, a barcode (its product first) or words, with scale and manufacturer filters; the first 50 results                                                                                                                                                                                                                            |
+| `/products/:id`                      | Every fact of one product with names instead of keys, its releases with list prices, barcodes, licence and credit, a JSON link; a withdrawn duplicate redirects to its replacement, products waiting for a reference fix aren't shown                                                                                                                      |
+
+Search and product pages have their own per-address limit (the same number as the API's); the home page's numbers are recounted at most once a minute. Unpublished products never appear.
 
 ## 8. Privacy and safety
 

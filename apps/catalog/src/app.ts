@@ -1,21 +1,28 @@
 // The catalog's web service (docs/community-catalog.md §7): a public, read-only search API,
-// the nightly export files, the upload template and a small home page. No accounts in phase 1
-// (uploads are made from the server's command line). No installation ids, no analytics, no
-// request log: the only thing remembered about a visitor is a per-minute count for rate limiting.
+// the nightly export files, the upload template, and the public pages (home with the catalog's
+// numbers, search, one page per product: site.ts). Staff sign in at /admin. No installation ids,
+// no analytics, no request log: the only thing remembered about a visitor is a per-minute count
+// for rate limiting.
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
-import { Hono } from 'hono';
+import { CATEGORIES } from '@railtally/shared';
+import { type Context, Hono, type Next } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 import { type AdminOptions, adminRoutes } from './admin.ts';
 import type { CatalogDb } from './db.ts';
 import { EXPORT_VERSION } from './export.ts';
-import { changesSince, getPublicProduct, searchProducts } from './products.ts';
+import { type CatalogProduct, changesSince, getPublicProduct, searchProducts } from './products.ts';
+import type { References } from './references.ts';
+import { homePage, logo, messagePage, Names, productPage, searchPage } from './site.ts';
+import { type CatalogStats, catalogStats } from './stats.ts';
 import { templateCsv } from './upload.ts';
 
 export interface AppOptions {
   db: () => CatalogDb;
+  /** The built-in lists, for showing names instead of keys on the public pages. */
+  refs?: References;
   /** The admin web interface (/admin); omitted = no admin pages (some tests). */
   admin?: Omit<AdminOptions, 'db' | 'clientAddress' | 'exportsDir' | 'publicUrl'>;
   exportsDir: string;
@@ -59,6 +66,7 @@ type Env = { Bindings: { incoming?: { socket?: { remoteAddress?: string } } } };
 export function createCatalogApp(opts: AppOptions) {
   const app = new Hono<Env>();
   const limiter = new MinuteLimiter(opts.ratePerMinute);
+  const pageLimiter = new MinuteLimiter(opts.ratePerMinute);
   app.use('*', secureHeaders());
   // Catalog pages have no scripts at all (security review 2026-11-30).
   app.use('*', async (c, next) => {
@@ -156,40 +164,80 @@ export function createCatalogApp(opts: AppOptions) {
     return c.body(readFileSync(path));
   });
 
+  // --- Public pages (site.ts): home, search, one product ---------------------------------
+
+  const names = new Names(opts.refs);
+  // The home page's numbers, kept for a minute so a busy home page doesn't recount each time.
+  let stats: { at: number; value: CatalogStats } | null = null;
+  const currentStats = () => {
+    if (!stats || Date.now() - stats.at > 60_000) stats = { at: Date.now(), value: catalogStats(opts.db()) };
+    return stats.value;
+  };
+
+  // Search and product pages run queries, so they get their own per-address budget.
+  app.use('/search', pageLimit);
+  app.use('/products/*', pageLimit);
+  async function pageLimit(c: Context<Env>, next: Next) {
+    const ip = opts.clientAddress(c.req.raw, c.env?.incoming?.socket?.remoteAddress);
+    if (!pageLimiter.allow(ip)) {
+      c.header('Retry-After', '60');
+      return c.html(messagePage('Slow down a little', 'Too many pages in a minute. Try again in a minute.'), 429);
+    }
+    await next();
+  }
+
   app.get('/', (c) => {
-    const n = opts.db().prepare("SELECT count(*) AS n FROM products WHERE status = 'published'").get() as { n: number };
-    const makers = opts
-      .db()
-      .prepare("SELECT count(DISTINCT manufacturer_key) AS n FROM products WHERE status = 'published'")
-      .get() as { n: number };
-    return c.html(homePage(n.n, makers.n));
+    c.header('Cache-Control', 'public, max-age=60');
+    return c.html(homePage(currentStats(), names, opts.publicUrl));
+  });
+
+  app.get('/search', (c) => {
+    const parsed = PageSearch.safeParse(c.req.query());
+    if (!parsed.success) return c.html(messagePage('Check the search', 'That search is too long.'), 400);
+    const v = parsed.data;
+    const category = (CATEGORIES as readonly string[]).includes(v.category) ? v.category : '';
+    const filters = { scale: v.scale || undefined, maker: v.maker || undefined, category: category || undefined };
+    let results: CatalogProduct[] | null = null;
+    if (v.q.trim() || filters.scale || filters.maker || filters.category) {
+      // A box barcode finds its product first; the same digits may also be (part of) a catalog number.
+      const digits = v.q.replace(/[\s-]/g, '');
+      const byBarcode = /^\d{8,14}$/.test(digits)
+        ? searchProducts(opts.db(), { ...filters, barcode: digits, limit: PAGE_LIMIT })
+        : [];
+      const byText = searchProducts(opts.db(), { ...filters, q: v.q || undefined, limit: PAGE_LIMIT });
+      const seen = new Set<string>();
+      results = [...byBarcode, ...byText].filter((p) => !seen.has(p.id) && seen.add(p.id)).slice(0, PAGE_LIMIT);
+    }
+    const s = currentStats();
+    const facets = { scales: s.byScale.map((r) => r.key), makers: s.byMaker.map((r) => r.key) };
+    return c.html(searchPage({ ...v, category, results, limit: PAGE_LIMIT }, facets, names));
+  });
+
+  app.get('/products/:id', (c) => {
+    const id = c.req.param('id');
+    const product = /^[0-9a-f-]{36}$/i.test(id) ? getPublicProduct(opts.db(), id) : null;
+    if (!product) return c.html(messagePage('Not in the catalog', 'There is no product at this address.'), 404);
+    // A withdrawn duplicate leads to the product that replaced it.
+    if (product.id !== id) return c.redirect(`/products/${product.id}`, 301);
+    return c.html(productPage(product, names, opts.publicUrl));
+  });
+
+  app.get('/favicon.svg', (c) => {
+    const svg = logo();
+    if (!svg) return c.notFound();
+    c.header('Content-Type', 'image/svg+xml');
+    c.header('Cache-Control', 'public, max-age=86400');
+    return c.body(svg);
   });
 
   return app;
 }
 
-function homePage(products: number, makers: number): string {
-  return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RailTally community catalog</title>
-<style>
-  :root { color-scheme: light dark; --green: #2e5e47; }
-  body { font: 16px/1.6 system-ui, sans-serif; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
-  h1 { font-size: 1.6rem; margin-bottom: .25rem; } a { color: var(--green); }
-  @media (prefers-color-scheme: dark) { a { color: #6fb08f; } }
-  code { font-size: .92em; } .muted { opacity: .75; }
-</style></head><body>
-<h1>RailTally community catalog</h1>
-<p class="muted">An open list of model railroad products by catalog number: what manufacturers made, as facts. ${products.toLocaleString('en-US')} products from ${makers} manufacturers so far.</p>
-<h2>Use it</h2>
-<ul>
-  <li>In <a href="https://railtally.com">RailTally</a>: an administrator turns on <em>Community catalog</em> in Settings; then typing a catalog number or scanning a box finds the product.</li>
-  <li>Search API: <code>GET /api/v1/products?catalog=50005840</code>, <code>?barcode=…</code> or <code>?q=cn hopper</code>; <code>GET /api/v1/products/&lt;id&gt;</code>; <code>GET /api/v1/changes?since=&lt;ms&gt;</code> (follow <code>next</code> for more). No key needed; please keep it under 60 requests a minute.</li>
-  <li>Download everything: <a href="/exports/${EXPORT_VERSION}/manifest.json">manifest</a> (updated nightly), one file per licence and scale.</li>
-</ul>
-<h2>Licence</h2>
-<p>Most products are dedicated to the public domain (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>). Some come from manufacturers under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> and carry a credit line: see <a href="/exports/${EXPORT_VERSION}/CREDITS.md">CREDITS.md</a>. No manufacturer images or copied descriptions.</p>
-<h2>Manufacturers</h2>
-<p>Want your products included? Email your product list to <a href="mailto:info@railtally.com">info@railtally.com</a> in whatever spreadsheet you already have (Excel or CSV): we take care of the layout.</p>
-</body></html>`;
-}
+const PAGE_LIMIT = 50;
+
+const PageSearch = z.object({
+  q: z.string().max(200).default(''),
+  scale: z.string().max(40).default(''),
+  maker: z.string().max(80).default(''),
+  category: z.string().max(40).default(''),
+});

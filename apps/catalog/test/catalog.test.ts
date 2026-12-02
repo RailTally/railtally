@@ -10,6 +10,7 @@ import { openCatalog } from '../src/db.ts';
 import { writeExport } from '../src/export.ts';
 import { changesSince, getProduct, searchProducts } from '../src/products.ts';
 import { loadReferences } from '../src/references.ts';
+import { catalogStats } from '../src/stats.ts';
 import { applyUpload, planUpload, templateCsv, type UploadOptions } from '../src/upload.ts';
 
 const refs = loadReferences(BUNDLED_SEED_DIR);
@@ -231,7 +232,7 @@ describe('catalog web service', () => {
     expect((await a.request('/exports/v1/..%2F..%2Fcatalog.sqlite')).status).toBe(404);
     expect((await a.request('/exports/v1/%E0%A4%A')).status).toBe(404); // a broken escape (L2 review F3)
     expect((await json(a.request('/healthz'))).products).toBe(3);
-    expect(await (await a.request('/')).text()).toContain('3 products from 1 manufacturers');
+    expect(await (await a.request('/')).text()).toContain('<b>3</b><span>Products</span>');
   });
 
   it('keeps unpublished products private, and pages changes without skipping ties (L2 review A6, F1)', async () => {
@@ -275,6 +276,103 @@ describe('catalog web service', () => {
 });
 
 describe('catalog pages', () => {
+  const site = (ratePerMinute = 60) => {
+    const db = openCatalog(':memory:');
+    applyUpload(db, refs, planUpload(db, refs, csv([HEAD, ...ROWS.slice(0, 3)]), options()));
+    const app = createCatalogApp({
+      db: () => db,
+      refs,
+      exportsDir: temp(),
+      publicUrl: 'https://catalog.example',
+      ratePerMinute,
+      clientAddress: (req) => req.headers.get('x-test-peer') ?? 'x',
+    });
+    const page = async (path: string) => {
+      const res = await app.request(path);
+      return { status: res.status, html: await res.text(), res };
+    };
+    const id = (catalog: string) =>
+      (db.prepare('SELECT id FROM products WHERE catalog_number = ?').get(catalog) as { id: string }).id;
+    return { db, page, id };
+  };
+
+  it('counts the catalog for the home page', () => {
+    const { db } = site();
+    const s = catalogStats(db);
+    expect([s.products, s.manufacturers, s.scales, s.roadNames, s.barcodes]).toEqual([3, 1, 1, 1, 1]);
+    expect(s.releaseYears).toEqual({ from: 2024, to: 2024 });
+    expect(s.byCategory).toEqual([
+      { key: 'rolling_stock', n: 2 },
+      { key: 'track', n: 1 },
+    ]);
+    expect(s.recent).toHaveLength(3);
+    const empty = catalogStats(openCatalog(':memory:'));
+    expect([empty.products, empty.releaseYears, empty.lastUpdated]).toEqual([0, null, null]);
+  });
+
+  it('shows the numbers, names instead of keys, and links to RailTally', async () => {
+    const { page } = site();
+    const { html, status } = await page('/');
+    expect(status).toBe(200);
+    expect(html).toContain('<b>3</b><span>Products</span>');
+    expect(html).toContain('<b>1</b><span>Manufacturer</span>');
+    expect(html).toContain('Atlas <small>3</small>');
+    expect(html).toContain('Canadian National');
+    expect(html).not.toContain('mfr:atlas<');
+    expect(html).toContain('https://github.com/RailTally/railtally');
+    expect(html).toContain('https://railtally.com');
+    expect(html).toContain('<svg aria-hidden="true"'); // the logo, inline
+    expect(await page('/favicon.svg').then((p) => p.res.headers.get('content-type'))).toBe('image/svg+xml');
+  });
+
+  it('searches by words, barcode, maker and category, and escapes what was typed', async () => {
+    const { page } = site();
+    expect((await page('/search')).html).toContain('Type a catalog number');
+    const words = await page('/search?q=hopper');
+    expect(words.html).toContain('2 products');
+    expect(words.html).toContain('378211');
+    expect((await page('/search?q=036000291452')).html).toContain('1 product<');
+    expect((await page('/search?maker=mfr%3Aatlas')).html).toContain('3 products');
+    const track = await page('/search?category=track');
+    expect(track.html).toContain('1 product<');
+    expect(track.html).toContain('name="category" value="track"'); // kept for the next search
+    expect((await page('/search?category=nonsense')).html).toContain('Type a catalog number'); // ignored
+    expect((await page('/search?q=no+such+thing')).html).toContain('Nothing found');
+    const hostile = await page('/search?q=%3Cscript%3Ealert(1)%3C%2Fscript%3E');
+    expect(hostile.html).not.toContain('<script>');
+    expect(hostile.html).toContain('&lt;script&gt;');
+    expect((await page(`/search?q=${'x'.repeat(201)}`)).status).toBe(400);
+  });
+
+  it('shows one product, leads withdrawn ones to their replacement, and hides unpublished ones', async () => {
+    const { db, page, id } = site();
+    const hopper = id('50005840');
+    const one = await page(`/products/${hopper}`);
+    expect(one.status).toBe(200);
+    expect(one.html).toContain('Cylindrical covered hopper');
+    expect(one.html).toContain('March 2024');
+    expect(one.html).toContain('$27.95');
+    expect(one.html).toContain('036000291452');
+    expect(one.html).toContain('Public domain');
+    expect(one.html).toContain(`/api/v1/products/${hopper}`);
+    const other = id('50005841');
+    db.prepare("UPDATE products SET status = 'withdrawn', replaced_by = ? WHERE id = ?").run(hopper, other);
+    const moved = await page(`/products/${other}`);
+    expect(moved.status).toBe(301);
+    expect(moved.res.headers.get('location')).toBe(`/products/${hopper}`);
+    db.prepare("UPDATE products SET status = 'needs_reference' WHERE id = ?").run(hopper);
+    expect((await page(`/products/${hopper}`)).status).toBe(404);
+    expect((await page('/products/not-an-id')).status).toBe(404);
+  });
+
+  it('limits search and product pages per visitor address', async () => {
+    const { page } = site(2);
+    expect((await page('/search?q=a')).status).toBe(200);
+    expect((await page('/search?q=b')).status).toBe(200);
+    expect((await page('/search?q=c')).status).toBe(429);
+    expect((await page('/')).status).toBe(200); // the home page isn't counted
+  });
+
   it('send a policy that allows no scripts', async () => {
     const db = openCatalog(':memory:');
     const a = createCatalogApp({

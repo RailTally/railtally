@@ -759,6 +759,15 @@ Account (change password), Admin (backups, online lookups, accounts, danger zone
 - **Since:** 0.5.0.
 - **Screenshots:** the Admin switch; the catalog search window with results; the item page with the credit line.
 
+### Community catalog website
+
+- **What:** catalog.railtally.app itself can be browsed without RailTally: a home page with the catalog in numbers (products, manufacturers, railroads, scales), products by category and scale, the manufacturers and the newest products; a search page; and a page per product with its details, releases and list prices, barcodes and licence.
+- **Where:** https://catalog.railtally.app (search at `/search`).
+- **How:** type a catalog number, a box barcode or words; narrow by scale or manufacturer; open a product. Clicking a manufacturer, scale or category on the home page lists its products.
+- **Rules and limits:** published products only; first 50 results per search; a per-visitor limit on searches a minute. No sign-in, cookies or tracking. To add a product to a collection you still use RailTally (Add item → Find in the community catalog).
+- **Since:** the catalog's launch (with RailTally 0.5.2 or later).
+- **Screenshots:** the home page (light and dark); a search; a product page with a CC BY credit.
+
 ### About and supporting RailTally
 
 - **What:** Settings → **About** shows the version, the licence (AGPL 3.0) with a link to the source code, the Wikidata credit, and a **Support RailTally** box with buttons for GitHub Sponsors and Ko-fi.

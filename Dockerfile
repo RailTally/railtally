@@ -83,6 +83,8 @@ COPY apps/catalog/package.json apps/catalog/
 COPY apps/catalog/src apps/catalog/src
 # The built-in lists products point into (manufacturers, road names, scales…).
 COPY seed-data seed-data
+# The logo, shared with the web app (the public pages show it and serve it as the favicon).
+COPY apps/web/public/favicon.svg apps/web/public/favicon.svg
 RUN mkdir -p /data && chown node:node /data
 USER node
 VOLUME ["/data"]

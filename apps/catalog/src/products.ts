@@ -157,6 +157,8 @@ export interface SearchInput {
   barcode?: string;
   q?: string;
   scale?: string;
+  /** Used by the public search page (not part of the API yet). */
+  category?: string;
   limit?: number;
 }
 
@@ -189,6 +191,10 @@ export function searchProducts(db: CatalogDb, input: SearchInput): CatalogProduc
   if (input.scale) {
     where.push('p.scale_key = ?');
     params.push(input.scale);
+  }
+  if (input.category) {
+    where.push('p.category = ?');
+    params.push(input.category);
   }
   const q = input.q?.trim();
   if (q) {
@@ -250,6 +256,14 @@ export function changesSince(
   }));
   const last = changes.at(-1);
   return { changes, next: changes.length === limit && last ? { since: last.updatedAt, after: last.id } : null };
+}
+
+/** The newest published products, for the home page. */
+export function recentProducts(db: CatalogDb, limit: number): CatalogProduct[] {
+  const rows = db
+    .prepare("SELECT * FROM products WHERE status = 'published' ORDER BY created_at DESC, id DESC LIMIT ?")
+    .all(limit) as ProductRow[];
+  return toProducts(db, rows);
 }
 
 /** Every published product, for the nightly export. */
