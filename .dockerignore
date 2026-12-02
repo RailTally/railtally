@@ -12,7 +12,6 @@ docs
 test-fixtures
 apps/web/dist
 apps/web/node_modules
-apps/desktop
 **/test
 **/*.test.ts
 coverage

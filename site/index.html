@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RailTally: a collection manager for model railroaders</title>
-<meta name="description" content="RailTally is a free, open-source, self-hosted collection manager for model railroaders: locomotives, rolling stock, track, orders, preorders, values, insurance reports and JMRI DecoderPro.">
+<meta name="description" content="RailTally is a free, open-source, self-hosted collection manager for model railroaders: locomotives, rolling stock, track, orders, preorders, values, insurance reports and JMRI DecoderPro and OperationsPro. Public beta: try the demo or run it with Docker.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="canonical" href="https://railtally.com/">
 <meta property="og:type" content="website">
@@ -58,6 +58,9 @@
   ul.plain li { margin: .3rem 0; }
   .note { color: var(--muted); font-size: .95rem; }
   code { font-size: .92em; background: var(--green-soft); padding: .1rem .35rem; border-radius: .3rem; }
+  pre { background: var(--card); border: 1px solid var(--line); border-radius: .6rem; padding: .9rem 1rem; overflow-x: auto; margin: 0 0 1rem; line-height: 1.45; }
+  pre code { background: none; padding: 0; font-size: .9rem; }
+  .links { display: flex; flex-wrap: wrap; gap: .35rem 1.2rem; }
   footer { padding: 2rem 0 3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .92rem; }
   footer p { margin: .3rem 0; }
 </style>
@@ -69,12 +72,13 @@
 
 <main>
   <div class="wrap hero">
-    <span class="badge">Free and open source · Docker beta coming soon</span>
+    <span class="badge">Free and open source · Public beta</span>
     <h1>Know what's in the box, what you paid, and what it's worth.</h1>
     <p>RailTally is a collection manager built for model railroaders. Catalog your locomotives, rolling stock, structures, track and electronics, follow every order and preorder, and hand your insurer a complete record. It runs on your own server, so your collection stays yours.</p>
     <div class="buttons">
-      <a class="button primary" href="#features">See what it does</a>
-      <a class="button secondary" href="https://ko-fi.com/railtally">Support on Ko-fi</a>
+      <a class="button primary" href="https://railtally.app">Try the demo</a>
+      <a class="button secondary" href="#install">Install it</a>
+      <a class="button secondary" href="/guide/">Read the guide</a>
     </div>
     <img class="hero-art" src="hero-1600.webp" srcset="hero-960.webp 960w, hero-1600.webp 1600w" sizes="(max-width: 64rem) 100vw, 62rem" width="1600" height="905" alt="Illustration of a model freight train crossing a wooden trestle on a model railroad layout">
   </div>
@@ -88,9 +92,9 @@
         <div class="card"><h3>The money trail</h3><p>Orders with shipping, tax and fees split across items, preorder deposits and balances, sales and gain or loss, values over time, and foreign currencies.</p></div>
         <div class="card"><h3>Insurance report</h3><p>A PDF and spreadsheet with a photo of every item, replacement or actual cash value, and a ZIP of photos and receipts for your insurer.</p></div>
         <div class="card"><h3>At the train show</h3><p>Install it on your phone, save an offline copy, and check whether you already own a car before you buy. Quick purchases wait until you're back online.</p></div>
-        <div class="card"><h3>Barcodes and lookups</h3><p>Scan a box barcode with the phone camera to find or add an item. Starter lists of manufacturers, railroads and shops are built in.</p></div>
+        <div class="card"><h3>Barcodes and lookups</h3><p>Scan a box barcode with the phone camera to find or add an item. Starter lists of manufacturers, railroads and shops are built in, and the optional <a href="https://catalog.railtally.app">community catalog</a> fills in product details.</p></div>
         <div class="card"><h3>Bring your spreadsheet</h3><p>Import from Excel or CSV with a column-mapping preview and one-click undo, edit many items at once, and export back to a spreadsheet any time.</p></div>
-        <div class="card"><h3>JMRI DecoderPro</h3><p>Import your DecoderPro roster and send road names and numbers back as files for JMRI. Decoder CVs are never touched.</p></div>
+        <div class="card"><h3>JMRI DecoderPro and OperationsPro</h3><p>Import your DecoderPro roster and your OperationsPro cars and engines, and send road names, numbers and new cars back as files for JMRI. Decoder CVs are never touched.</p></div>
         <div class="card"><h3>Track by the piece</h3><p>Sealed packs, loose pieces and track on the layout, with a running count of what you have and where it went.</p></div>
         <div class="card"><h3>Reports</h3><p>Value by category, what you still owe on preorders, possible duplicates, and cars below the NMRA recommended weight.</p></div>
         <div class="card"><h3>Clubs and families</h3><p>Several collections, invite people as owners, editors or viewers, and record which member owns each item in a club collection.</p></div>
@@ -111,10 +115,24 @@
         </ul>
       </div>
       <div>
-        <h2>Status</h2>
-        <p>RailTally is in private testing on real collections. A public beta, with the source code on GitHub and a Docker image, is coming soon. A desktop app may follow later.</p>
+        <h2>Status: public beta</h2>
+        <p>RailTally is used on real collections, but it's still a beta: expect rough edges, and keep the backups it makes for you. The source code is on <a href="https://github.com/RailTally/railtally">GitHub</a>; bug reports and ideas are welcome there. A desktop app may follow later.</p>
         <p class="note">RailTally is free software under the GNU AGPL 3.0. Its built-in lists of railroads and locomotive models come largely from <a href="https://www.wikidata.org">Wikidata</a> and are public domain.</p>
       </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <h2>Try it, then install it</h2>
+      <p><strong>No install:</strong> the <a href="https://railtally.app">demo</a> gives you a private copy filled with a sample collection. Click around, add and change things; it's deleted when you leave.</p>
+      <p><strong>Your own copy</strong> runs as one Docker container, on a home server, a NAS or a small cloud server:</p>
+<pre><code>docker run -d --name railtally \
+  -p 8080:8080 \
+  -v railtally-data:/data \
+  --restart unless-stopped \
+  ghcr.io/railtally/railtally:0.5</code></pre>
+      <p>Then open <code>http://&lt;your server&gt;:8080</code> and the setup page creates your account and first collection. The <a href="/guide/start/install">install guide</a> covers Docker Compose, HTTPS (needed for the phone camera and the offline copy), single sign-on and updates.</p>
     </div>
   </section>
 
@@ -131,8 +149,9 @@
 
 <footer>
   <div class="wrap">
-    <p>RailTally · Free and open source (GNU AGPL 3.0)</p>
-    <p>Questions: <a href="mailto:info@railtally.com">info@railtally.com</a></p>
+    <p class="links"><a href="https://railtally.app">Demo</a> <a href="/guide/">Guide</a> <a href="https://catalog.railtally.app">Community catalog</a> <a href="https://github.com/RailTally/railtally">GitHub</a> <a href="https://ko-fi.com/railtally">Ko-fi</a></p>
+    <p>RailTally · Free and open source (GNU AGPL 3.0) · Questions: <a href="mailto:info@railtally.com">info@railtally.com</a></p>
+    <p>The RailTally name and logo are trademarks and aren't covered by the AGPL: see the <a href="https://github.com/RailTally/railtally/blob/main/BRANDING.md">branding policy</a>.</p>
   </div>
 </footer>
 </body>

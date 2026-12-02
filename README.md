@@ -2,7 +2,28 @@
 
 **A self-hosted collection manager for model railroaders.** Catalog your locomotives, rolling stock, structures, track, electronics and accessories, track what you paid and what it's worth, and hand your insurer a complete record, all on your own server.
 
-> **Status: beta, in private testing.** A public Docker beta is coming soon. Website: [railtally.com](https://railtally.com).
+> **Status: public beta.** RailTally is used on real collections, but expect rough edges, and keep backups (it makes them for you).
+
+- **Try it:** [railtally.app](https://railtally.app) gives you a private sandbox filled with a sample collection. Nothing to install, and it's deleted when you leave.
+- **Read the guide:** [railtally.com/guide](https://railtally.com/guide/)
+- **Community catalog:** [catalog.railtally.app](https://catalog.railtally.app), an open list of model railroad products that RailTally can look up while you add an item
+- **Website:** [railtally.com](https://railtally.com)
+
+## Quick start
+
+RailTally runs as one Docker container. On any machine with Docker:
+
+```sh
+docker run -d --name railtally \
+  -p 8080:8080 \
+  -v railtally-data:/data \
+  --restart unless-stopped \
+  ghcr.io/railtally/railtally:0.5
+```
+
+Open `http://<your server>:8080`. The setup page creates the administrator account and your first collection. Everything lives in the `railtally-data` volume: one SQLite file, your photos and receipts, and the automatic backups.
+
+For Docker Compose, HTTPS (needed for the phone camera, installing the app and the offline copy), single sign-on and updating, see [Install](https://railtally.com/guide/start/install) in the guide. Every setting is listed in [apps/server/README.md](apps/server/README.md).
 
 ## How RailTally is built
 
@@ -15,30 +36,30 @@ I'm not a software engineer. I'm a model railroader who wanted a better way to t
 - **The money trail.** Orders with shipping and tax split across items, preorder deposits and balances, sales with fees and net proceeds, dated valuations, and multiple currencies.
 - **Insurance export.** An itemized PDF/CSV with photos and receipts, reporting replacement or actual cash value.
 - **Track by the piece.** Sealed packs, loose pieces and track on the layout, kept as a movement ledger.
-- **Bring your data.** Excel/CSV import with a column-mapping preview and one-click undo. JMRI DecoderPro roster import and export (OperationsPro to follow).
-- **Works at a train show.** An installable PWA that browses offline and queues quick-adds until you're back on Wi-Fi.
-- **AI-assistant ready.** A built-in MCP server, so an assistant can answer "do I already own this car?"
-- **Yours.** One container with one SQLite file (a desktop app may follow). No account, no cloud.
+- **Bring your data.** Excel/CSV import with a column-mapping preview and one-click undo. JMRI DecoderPro roster and OperationsPro cars and engines, import and export.
+- **Works at a train show.** Install it on your phone, keep an offline copy, scan box barcodes, and queue quick purchases until you're back on Wi-Fi.
+- **AI-assistant ready.** A built-in MCP server, so an assistant can answer "do I already own this car?" Anything it adds waits as a draft for your approval.
+- **Yours.** One container with one SQLite file. No account with us, no cloud, no ads, no tracking.
 
 ## Stack
 
-TypeScript throughout: Node + Hono, SQLite + Drizzle, React + Vite + Mantine for the web app (PWA later), Electron for desktop. See [docs/data-model.md](docs/data-model.md) for the schema.
+TypeScript throughout: Node + Hono, SQLite + Drizzle, React + Vite + Mantine for the web app (an installable PWA). See [docs/data-model.md](docs/data-model.md) for the schema.
 
 ## Repository layout
 
 ```
-apps/server      API, MCP endpoint, serves the web app
-apps/web         React PWA
-apps/desktop     Electron shell (community-release phase)
-packages/core    business rules: cost allocation, status changes, validation
-packages/db      tables, migrations, seed loader
-packages/shared  types shared by web and server
+apps/server         API, MCP endpoint, serves the web app
+apps/web            React PWA
+apps/catalog        the community catalog service (catalog.railtally.app)
+packages/core       business rules: cost allocation, status changes, validation
+packages/db         tables, migrations, seed loader
+packages/shared     types shared by web and server
 packages/importers  Excel/CSV mapping, JMRI XML read/write
-packages/mcp     MCP tools built on core
-seed-data        manufacturers, road names, scales… as editable data files
-test-fixtures    sanitized sample spreadsheets and JMRI files
-docs             design documents
-docker           container build
+seed-data           manufacturers, road names, scales… as editable data files
+test-fixtures       sanitized sample spreadsheets and JMRI files
+docs                design documents; docs/guide is the user guide
+deploy              how the public demo and catalog servers run
+Dockerfile          the container images
 ```
 
 ## Contributing
