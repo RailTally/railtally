@@ -58,9 +58,9 @@ A road name or manufacturer that isn't in the built-in lists yet is added to `se
 
 ## Public pages
 
-The home page shows the catalog in numbers, by category and scale, every manufacturer and the newest products, with a search box and a short note about RailTally. `/search` searches by catalog number, barcode or words (with scale and manufacturer filters) and `/products/<id>` shows one product. No scripts, no cookies. Details: design doc §7.5.
+The home page shows the catalog in numbers, by category and scale, every manufacturer and the newest products, with a search box, a short note about RailTally and one for manufacturers (no API instructions or download links). `/search` searches by catalog number, barcode or words (with scale and manufacturer filters) and `/products/<id>` shows one product. No scripts, no cookies. Details: design doc §7.5.
 
-## API (public, read-only, no key)
+## Lookup API (for RailTally; not a public API)
 
 | Request                                               | Answer                                                                                                  |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -71,7 +71,7 @@ The home page shows the catalog in numbers, by category and scale, every manufac
 | `GET /api/v1/changes?since=<ms>`                      | Ids and revisions changed since then                                                                    |
 | `GET /exports/v1/manifest.json`                       | The nightly export: `cc0/` and `cc-by/` folders, one `.jsonl.gz` per scale plus `all`, and `CREDITS.md` |
 
-Every product carries its `licence` and, for CC BY, its `credit`. The service keeps no request log and asks for no installation id.
+RailTally installs call these from their own servers. They aren't advertised on the site, carry no cross-site (CORS) header, and may change with RailTally (design doc §7.1, decision 8). 60 requests a minute per address (`CATALOG_RATE_PER_MINUTE`); more get HTTP 429. Every product carries its `licence` and, for CC BY, its `credit`. The service keeps no request log and asks for no installation id. The export is served for the admin dashboard; its public copy is the [catalog-data](https://github.com/RailTally/catalog-data) repository.
 
 ## Other commands
 

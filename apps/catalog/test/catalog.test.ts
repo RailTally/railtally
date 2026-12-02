@@ -223,7 +223,8 @@ describe('catalog web service', () => {
     expect(found.products).toHaveLength(1);
     const one = await a.request(`/api/v1/products/${found.products[0].id}`);
     expect((await json(one)).roadNumber).toBe('378211');
-    expect(one.headers.get('access-control-allow-origin')).toBe('*');
+    // RailTally calls from its server: no cross-site access for other websites (2026-12-02).
+    expect(one.headers.get('access-control-allow-origin')).toBeNull();
     expect((await a.request('/api/v1/products/nope')).status).toBe(404);
     expect((await a.request('/api/v1/products')).status).toBe(400);
     expect((await json(a.request('/api/v1/changes?since=0'))).changes).toHaveLength(3);
@@ -322,6 +323,9 @@ describe('catalog pages', () => {
     expect(html).toContain('https://github.com/RailTally/railtally');
     expect(html).toContain('https://railtally.com');
     expect(html).toContain('<svg aria-hidden="true"'); // the logo, inline
+    // No API instructions or download links on the pages (maintainer, 2026-12-02).
+    expect(html).not.toContain('/api/v1/');
+    expect(html).not.toContain('/exports/');
     expect(await page('/favicon.svg').then((p) => p.res.headers.get('content-type'))).toBe('image/svg+xml');
   });
 
@@ -354,7 +358,7 @@ describe('catalog pages', () => {
     expect(one.html).toContain('$27.95');
     expect(one.html).toContain('036000291452');
     expect(one.html).toContain('Public domain');
-    expect(one.html).toContain(`/api/v1/products/${hopper}`);
+    expect(one.html).not.toContain('/api/v1/'); // the API isn't advertised (2026-12-02)
     const other = id('50005841');
     db.prepare("UPDATE products SET status = 'withdrawn', replaced_by = ? WHERE id = ?").run(hopper, other);
     const moved = await page(`/products/${other}`);

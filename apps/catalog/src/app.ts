@@ -1,5 +1,6 @@
-// The catalog's web service (docs/community-catalog.md §7): a public, read-only search API,
-// the nightly export files, the upload template, and the public pages (home with the catalog's
+// The catalog's web service (docs/community-catalog.md §7): the lookup API RailTally installs
+// call (read-only, rate-limited, not advertised or offered as a public API), the nightly export
+// files, the upload template, and the public pages (home with the catalog's
 // numbers, search, one page per product: site.ts). Staff sign in at /admin. No installation ids,
 // no analytics, no request log: the only thing remembered about a visitor is a per-minute count
 // for rate limiting.
@@ -86,8 +87,8 @@ export function createCatalogApp(opts: AppOptions) {
       return c.json({ error: 'rate_limited', message: 'Too many requests. Try again in a minute.' }, 429);
     }
     await next();
-    // Public, read-only data: any site may read it, and caches may keep it for a few minutes.
-    c.header('Access-Control-Allow-Origin', '*');
+    // RailTally installs call this from their own servers, never from a browser, so there is no
+    // Access-Control-Allow-Origin: other websites' pages can't use it (decided 2026-12-02).
     c.header('Cache-Control', 'public, max-age=300');
   });
 
@@ -140,7 +141,9 @@ export function createCatalogApp(opts: AppOptions) {
     return c.body(templateCsv());
   });
 
-  // The nightly export, read-only, only files inside the export folder.
+  // The nightly export, read-only, only files inside the export folder. Not linked from the
+  // public pages (the public copy is the catalog-data repository on GitHub); the admin
+  // dashboard links to the manifest.
   app.get(`/exports/${EXPORT_VERSION}/*`, (c) => {
     const root = join(opts.exportsDir, EXPORT_VERSION);
     let rel: string;
@@ -159,7 +162,6 @@ export function createCatalogApp(opts: AppOptions) {
         ? 'text/markdown; charset=utf-8'
         : 'application/gzip';
     c.header('Content-Type', type);
-    c.header('Access-Control-Allow-Origin', '*');
     c.header('Cache-Control', 'public, max-age=3600');
     return c.body(readFileSync(path));
   });

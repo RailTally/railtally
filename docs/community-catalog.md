@@ -150,7 +150,7 @@ Mistakes are fixed by an `update` submission. Duplicates are **withdrawn**, neve
 
 ## 7. How RailTally uses it
 
-### 7.1 Search API (public, read-only)
+### 7.1 Lookup API (for RailTally, read-only)
 
 | Endpoint                                | Returns                                                                                                 |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -161,11 +161,11 @@ Mistakes are fixed by an `update` submission. Duplicates are **withdrawn**, neve
 | (every answer)                          | Each product carries its `licence` and, for CC BY, its `credit`                                         |
 | `GET /api/v1/changes?since=<instant>`   | Ids and revisions changed since then, for update checks; 1000 a page, follow `next` (`since` + `after`) |
 
-No key needed. Limited per address (for example 60 requests a minute) to keep scrapers polite; responses carry cache headers. No installation id or version is sent, and the server keeps no request log beyond what rate limiting needs in memory.
+This is RailTally's lookup service, **not a public API** (maintainer, 2026-12-02): it isn't advertised on the site, has no stability promise beyond what RailTally needs, and sends no cross-site (CORS) header, so other websites' pages can't call it from a browser. RailTally installs call it from their own servers. It can't be locked to RailTally alone: installs are self-hosted open source, so there's no secret they could keep, and a key per install would mean an installation id. No key needed. Limited per address (60 requests a minute; the 61st gets HTTP 429 with Retry-After); responses carry cache headers. No installation id or version is sent, and the server keeps no request log beyond what rate limiting needs in memory.
 
 ### 7.2 Nightly export (offline and forkable)
 
-Every night the catalog writes `exports/v1/<licence>/<scale>.jsonl.gz` (one product per line, one folder per licence: `cc0/`, `cc-by/`), `exports/v1/<licence>/all.jsonl.gz`, a `CREDITS.md` listing every CC BY source with its credit line, and a `manifest.json` (date, counts, checksums, licences), serves them from the site, and a server job (`deploy/catalog-nightly.sh`, 04:00 UTC) commits them to the public repository [`RailTally/catalog-data`](https://github.com/RailTally/catalog-data) under `v1/`, only on nights when products changed (the export is deterministic: products in id order, gzip without timestamps, so only `manifest.json`'s date changes on a quiet night). Git history is the archive of past exports. RailTally downloads only the person's scales ("My scales" from the parking lot) for offline use at shows, and anyone can fork the data.
+Every night the catalog writes `exports/v1/<licence>/<scale>.jsonl.gz` (one product per line, one folder per licence: `cc0/`, `cc-by/`), `exports/v1/<licence>/all.jsonl.gz`, a `CREDITS.md` listing every CC BY source with its credit line, and a `manifest.json` (date, counts, checksums, licences) into its data folder (also served at `/exports/v1/`, but not linked from the public pages: the public copy is the GitHub repository, maintainer 2026-12-02), and a server job (`deploy/catalog-nightly.sh`, 04:00 UTC) commits them to the public repository [`RailTally/catalog-data`](https://github.com/RailTally/catalog-data) under `v1/`, only on nights when products changed (the export is deterministic: products in id order, gzip without timestamps, so only `manifest.json`'s date changes on a quiet night). Git history is the archive of past exports. RailTally downloads only the person's scales ("My scales" from the parking lot) for offline use at shows, and anyone can fork the data.
 
 ### 7.3 In the app
 
@@ -182,13 +182,13 @@ Almost nothing in the schema: `products.source`, `community_id`, `community_revi
 
 ### 7.5 Public pages (built 2026-12-02)
 
-For people, not programs: the same data the API serves, readable in a browser, in RailTally's look (the "quiet green" palette, the logo shared with the web app, light and dark). Server-rendered HTML with no scripts, so the strict content policy stays.
+For people, not programs: the same data RailTally looks up, readable in a browser, in RailTally's look (the "quiet green" palette, the logo shared with the web app, light and dark). Server-rendered HTML with no scripts, so the strict content policy stays.
 
-| Page                                 | Shows                                                                                                                                                                                                                                                                                                                                                      |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/`                                  | A search box; the catalog in numbers (products, manufacturers, railroads, scales, plus barcodes, release years and the last update); products by category and by scale; every manufacturer with its count; the newest products; a short description of RailTally with links to the demo, website, GitHub and guide; notes for manufacturers and developers |
-| `/search?q=&scale=&maker=&category=` | One box for a catalog number, a barcode (its product first) or words, with scale and manufacturer filters; the first 50 results                                                                                                                                                                                                                            |
-| `/products/:id`                      | Every fact of one product with names instead of keys, its releases with list prices, barcodes, licence and credit, a JSON link; a withdrawn duplicate redirects to its replacement, products waiting for a reference fix aren't shown                                                                                                                      |
+| Page                                 | Shows                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/`                                  | A search box; the catalog in numbers (products, manufacturers, railroads, scales, plus barcodes, release years and the last update); products by category and by scale; every manufacturer with its count; the newest products; a short description of RailTally with links to the demo, website, GitHub and guide; a note for manufacturers. No API instructions or download links (maintainer, 2026-12-02) |
+| `/search?q=&scale=&maker=&category=` | One box for a catalog number, a barcode (its product first) or words, with scale and manufacturer filters; the first 50 results                                                                                                                                                                                                                                                                              |
+| `/products/:id`                      | Every fact of one product with names instead of keys, its releases with list prices, barcodes, licence and credit; a withdrawn duplicate redirects to its replacement, products waiting for a reference fix aren't shown                                                                                                                                                                                     |
 
 Search and product pages have their own per-address limit (the same number as the API's); the home page's numbers are recounted at most once a minute. Unpublished products never appear.
 
@@ -241,6 +241,7 @@ Policy (maintainer, 2026-11-30): **CC0 preferred, CC BY 4.0 acceptable, ODbL con
 5. **Reviewers:** the maintainer only for now; moderators may be added after going public if people are interested.
 6. **Scope:** every kind of product from the start (locomotives, rolling stock, track, structures, scenery, electronics, tools, accessories), since many makers span several.
 7. **Admin web interface first, no manufacturer accounts:** uploads and management happen in a web interface for the maintainer (and later moderators), not on the command line; manufacturers send their catalogs and the maintainer uploads them (phase 1.5, §6.6).
+8. **No public API, no download links on the site** (2026-12-02): the catalog is for RailTally. Its lookup API stays reachable for RailTally installs but isn't advertised or offered to other developers, and has no cross-site access (§7.1). The nightly export stays open in the public catalog-data repository on GitHub, without a link from the catalog's pages (§7.2, §7.5).
 
 ## 13. Reference: how FilaMan does it (researched 2026-11-30)
 

@@ -6,7 +6,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { h } from './admin.ts';
-import { EXPORT_VERSION } from './export.ts';
 import type { CatalogProduct, Release } from './products.ts';
 import type { References, RefKind } from './references.ts';
 import type { CatalogStats } from './stats.ts';
@@ -24,7 +23,6 @@ export const LINKS = {
   guide: 'https://railtally.com/guide/',
   github: 'https://github.com/RailTally/railtally',
   demo: 'https://railtally.app',
-  data: 'https://github.com/RailTally/catalog-data',
 };
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -188,11 +186,11 @@ ${o.canonical ? `<link rel="canonical" href="${h(o.canonical)}">` : ''}
 <style>${CSS}</style></head><body>
 <header class="top"><div class="wrap">
   <a class="brand" href="/">${logo().replace('<svg ', '<svg aria-hidden="true" ')}<b>RailTally</b><span>community catalog</span></a>
-  <nav><a href="/search">Search</a><a href="/#data">Data and API</a><a href="${LINKS.website}">About RailTally</a></nav>
+  <nav><a href="/search">Search</a><a href="${LINKS.website}">About RailTally</a></nav>
 </div></header>
 <main class="wrap">${o.body}</main>
 <footer><div class="wrap">
-  <p>Product facts are public domain (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>) or <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> with the maker's credit (<a href="/exports/${EXPORT_VERSION}/CREDITS.md">credits</a>). No manufacturer images or copied descriptions. Manufacturer and railroad names belong to their owners.</p>
+  <p>Product facts are public domain (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>) or <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> with the maker's credit, shown on each product. No manufacturer images or copied descriptions. Manufacturer and railroad names belong to their owners.</p>
   <p>Part of <a href="${LINKS.website}">RailTally</a>, free and open source (<a href="${LINKS.github}">GitHub</a>, AGPL 3.0). The RailTally name and logo are trademarks: see the <a href="${LINKS.github}/blob/main/BRANDING.md">branding policy</a>. Questions: <a href="mailto:info@railtally.com">info@railtally.com</a></p>
 </div></footer>
 </body></html>`;
@@ -276,7 +274,7 @@ export function homePage(s: CatalogStats, names: Names, publicUrl: string): stri
   const topScales = s.byScale.slice(0, 8);
   const body = `
 <h1>Model railroad products, by catalog number</h1>
-<p class="lead">An open list of what manufacturers made: catalog numbers, road names and numbers, scales, release dates, list prices and barcodes. Free for anyone to search, download and build on.</p>
+<p class="lead">An open list of what manufacturers made: catalog numbers, road names and numbers, scales, release dates, list prices and barcodes. Free to search here, and built into RailTally: type a catalog number there and the details fill in.</p>
 ${searchForm({})}
 <p class="hint">Try a catalog number like <code>50005840</code>, a box barcode, or words like <a href="${q({ q: 'BNSF hopper' })}">BNSF hopper</a>.</p>
 
@@ -316,9 +314,9 @@ ${
   <div class="buttons"><a class="button" href="${LINKS.demo}">Try the demo</a><a class="button secondary" href="${LINKS.website}">Website</a><a class="button secondary" href="${LINKS.github}">GitHub</a><a class="button secondary" href="${LINKS.guide}">Guide</a></div>
 </section>
 
-<section class="cols" id="data">
-  <div class="card accent-brass"><h3>For manufacturers</h3><p>Want your products listed? Email your product list to <a href="mailto:info@railtally.com">info@railtally.com</a> in whatever spreadsheet you already have (Excel or CSV): we take care of the layout. Public domain (CC0) is preferred; CC BY with your credit line works too.</p></div>
-  <div class="card accent-green"><h3>Data and API</h3><p>Download everything: the <a href="/exports/${EXPORT_VERSION}/manifest.json">nightly export</a>, one file per licence and scale, also kept in the <a href="${LINKS.data}">catalog-data repository</a>.</p><p>Search API, no key needed (please stay under 60 requests a minute): <code>GET ${h(publicUrl)}/api/v1/products?q=cn+hopper</code>, <code>?catalog=</code>, <code>?barcode=</code>; one product at <code>/api/v1/products/&lt;id&gt;</code>; changes at <code>/api/v1/changes?since=&lt;ms&gt;</code>.</p></div>
+<section class="card accent-brass">
+  <h2>For manufacturers</h2>
+  <p>Want your products listed? Email your product list to <a href="mailto:info@railtally.com">info@railtally.com</a> in whatever spreadsheet you already have (Excel or CSV): we take care of the layout. Public domain (CC0) is preferred; CC BY with your credit line works too.</p>
 </section>`;
   return page({
     title: 'RailTally community catalog: model railroad products by catalog number',
@@ -427,7 +425,7 @@ ${p.status === 'withdrawn' ? '<p class="notice">This product was withdrawn from 
   <section class="card" style="margin-top:0"><h2>Details</h2><dl class="facts-table">${facts}</dl></section>
   <div style="display:grid;gap:1rem;align-content:start">
     <section class="card accent-green" style="margin-top:0"><h3>In RailTally</h3><p>With the community catalog turned on, type <code>${h(p.catalogNumber)}</code> under <b>Add item → Find in the community catalog</b> to add this product to your collection.</p><p><a href="${LINKS.website}">What's RailTally?</a></p></section>
-    <section class="card" style="margin-top:0"><h3>Data</h3><p>Source: ${p.source === 'manufacturer' ? 'the manufacturer' : 'the community'}. Licence: ${licence}.</p><p>Updated ${h(day(p.updatedAt))} (revision ${p.revision}). <a href="/api/v1/products/${h(p.id)}">This product as JSON</a></p></section>
+    <section class="card" style="margin-top:0"><h3>Data</h3><p>Source: ${p.source === 'manufacturer' ? 'the manufacturer' : 'the community'}. Licence: ${licence}.</p><p>Updated ${h(day(p.updatedAt))} (revision ${p.revision}).</p></section>
   </div>
 </div>
 ${releases}
