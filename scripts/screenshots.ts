@@ -12,9 +12,10 @@
 
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { strToU8, zipSync } from 'fflate';
 import { chromium, type Page } from 'playwright';
 import sharp from 'sharp';
 
@@ -243,6 +244,44 @@ async function main() {
     await (await xml).setFiles(join(ROOT, 'test-fixtures', 'jmri', 'roster', 'roster.xml'));
     await page.getByText('New', { exact: true }).first().waitFor();
     await shoot(page, 'jmri-import');
+
+    // OperationsPro: the made-up test files, with three entries given demo road numbers so the
+    // preview shows Matched rows next to Not in RailTally ones. Written to the temp data folder.
+    const opsDir = join(ROOT, 'test-fixtures', 'jmri', 'operations');
+    const opsText = (name: string) => readFileSync(join(opsDir, name), 'utf8');
+    const cars = opsText('OperationsCarRoster.xml')
+      .replace(
+        'id="Baltimore &amp; Ohio 281234" roadName="B&amp;O" roadNumber="281234"',
+        'id="TTX651044" roadName="TTX" roadNumber="651044"',
+      )
+      .replace('id="NS76430" roadName="NS" roadNumber="76430"', 'id="UP91524" roadName="UP" roadNumber="91524"');
+    const engines = opsText('OperationsEngineRoster.xml').replace(
+      'id="NS3052" roadName="NS" roadNumber="3052"',
+      'id="UP8519" roadName="UP" roadNumber="8519"',
+    );
+    const opsZip = join(dataDir, 'operations.zip');
+    writeFileSync(
+      opsZip,
+      zipSync({
+        'operations/Operations.xml': strToU8(opsText('Operations.xml')),
+        'operations/OperationsCarRoster.xml': strToU8(cars),
+        'operations/OperationsEngineRoster.xml': strToU8(engines),
+      }),
+    );
+
+    await page.goto(c('/import'));
+    const opsIn = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Choose file', exact: true }).nth(2).click();
+    await (await opsIn).setFiles(opsZip);
+    await page.getByText('Not in RailTally').first().waitFor();
+    await shoot(page, 'jmri-ops-import');
+
+    await page.goto(c('/import'));
+    const opsOut = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Choose zip', exact: true }).nth(1).click();
+    await (await opsOut).setFiles(opsZip);
+    await page.getByText("Your cars JMRI doesn't have").waitFor();
+    await shoot(page, 'jmri-ops-export');
 
     console.log('Phone:');
     const phone = await browser.newContext({

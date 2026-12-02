@@ -44,6 +44,8 @@ Each row has a menu: update one of your locos, add it as a new loco, or skip. Pi
 
 **Import → JMRI OperationsPro cars and engines → Choose file.** The best choice is a zip of the `operations` folder of your JMRI profile (Help → File Locations shows where it is), because it includes your scale and length unit. `OperationsCarRoster.xml` or `OperationsEngineRoster.xml` on its own works too.
 
+![The OperationsPro import preview](/screenshots/jmri-ops-import.webp){.shot}
+
 Cars are matched to your rolling stock and engines to your locomotives, with the same badges and rules as the roster import. Cars that aren't in RailTally show **Not in RailTally** and are left out unless you pick **Add as a new car**.
 
 - Only **empty** fields fill in: car type (OperationsPro names like HopGrain are understood), locomotive model, length, weight, built date and colour. Anything you already have stays, so JMRI's calculated weights never replace your measured ones.
@@ -53,7 +55,10 @@ Cars are matched to your rolling stock and engines to your locomotives, with the
 
 **Import → Send changes to JMRI OperationsPro → Choose zip.** Zip the `operations` folder and choose it.
 
-1. The preview lists the cars and engines that will change, then **your cars and locos JMRI doesn't have**, each with a tick box (and Tick all).
+1. The preview lists the cars and engines that will change, then **your cars and locos JMRI doesn't have**, each with a tick box (and Tick all). Items JMRI can't take yet are greyed out with the reason.
+
+   ![The OperationsPro export preview](/screenshots/jmri-ops-export.webp){.shot}
+
 2. **Download zip** and follow `READ-ME-FIRST.txt`: close JMRI, back up the operations folder, copy the files in.
 
 ### Rules

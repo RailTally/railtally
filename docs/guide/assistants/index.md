@@ -14,9 +14,122 @@ An assistant or script signs in with an **API token**. Make one in **Settings �
 
 Each token works for one collection only, and never for more than your own role allows. It's shown **once**: copy it then. Revoke it any time; anything using it stops at once. Tokens are yours; other members don't see them.
 
-## Connecting Claude
+## Connecting an assistant
 
-After creating a token, **Connect Claude Code** shows the command to run in a terminal. For Claude Desktop and other clients, RailTally serves MCP over HTTP at `/mcp` (with the token), or over stdio for local installs; the server README has the details.
+RailTally offers MCP in two ways:
+
+- **Over the network** at `https://<your RailTally address>/mcp`, signing in with an API token sent as the header `Authorization: Bearer rt_...`. This works from any computer that can reach RailTally. `/mcp` only accepts API tokens, never a browser login, so it's safe even behind a reverse proxy that doesn't check sign-ins for that path.
+- **Locally** (stdio), on the machine that runs RailTally. No token is needed, because anyone who can run it can already read the database file. It's read-only: no drafts.
+
+In the examples below, replace `railtally.example.com` with your own address and `rt_...` with your token. Keep the token out of shared or synced folders: it's a password for your collection.
+
+### Claude Code
+
+After you create a token, **Connect Claude Code** shows this command with your address and token filled in. Run it in a terminal on the computer you use Claude Code on:
+
+```sh
+claude mcp add --transport http railtally https://railtally.example.com/mcp --header "Authorization: Bearer rt_..."
+```
+
+### Claude Desktop
+
+**On the computer that runs RailTally in Docker**, use stdio. Open **Settings → Developer → Edit Config** in Claude Desktop and add:
+
+```json
+{
+  "mcpServers": {
+    "railtally": {
+      "command": "docker",
+      "args": ["exec", "-i", "railtally", "node", "apps/server/src/main.ts", "--stdio"]
+    }
+  }
+}
+```
+
+`railtally` is the container name from the [install page](../start/install). With more than one collection, add `"--collection", "<id>"` at the end of `args` (run it once without, and it lists the ids).
+
+**On another computer**, Claude Desktop needs a small bridge, `mcp-remote` (needs [Node.js](https://nodejs.org/)), to reach RailTally over the network:
+
+```json
+{
+  "mcpServers": {
+    "railtally": {
+      "command": "npx",
+      "args": ["mcp-remote", "https://railtally.example.com/mcp", "--header", "Authorization:${AUTH_HEADER}"],
+      "env": { "AUTH_HEADER": "Bearer rt_..." }
+    }
+  }
+}
+```
+
+The token goes in `env`, not in `args`, because Windows splits arguments at spaces. Quit and reopen Claude Desktop after saving.
+
+### VS Code (GitHub Copilot)
+
+Add a `.vscode/mcp.json` to a folder, or run **MCP: Open User Configuration** for all folders. VS Code asks for the token once and stores it safely:
+
+```json
+{
+  "inputs": [
+    { "type": "promptString", "id": "railtally-token", "description": "RailTally API token", "password": true }
+  ],
+  "servers": {
+    "railtally": {
+      "type": "http",
+      "url": "https://railtally.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${input:railtally-token}" }
+    }
+  }
+}
+```
+
+### Cursor
+
+In `~/.cursor/mcp.json` (all projects; better than a project's `.cursor/mcp.json`, which could end up in a git repo):
+
+```json
+{
+  "mcpServers": {
+    "railtally": {
+      "url": "https://railtally.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${env:RAILTALLY_TOKEN}" }
+    }
+  }
+}
+```
+
+Set the `RAILTALLY_TOKEN` environment variable to your token, or write the token in place of `${env:RAILTALLY_TOKEN}`.
+
+### Gemini CLI
+
+```sh
+gemini mcp add --scope user --transport http --header "Authorization: Bearer rt_..." railtally https://railtally.example.com/mcp
+```
+
+Or by hand, in `~/.gemini/settings.json`: note the key is `httpUrl`, not `url`.
+
+```json
+{
+  "mcpServers": {
+    "railtally": {
+      "httpUrl": "https://railtally.example.com/mcp",
+      "headers": { "Authorization": "Bearer rt_..." }
+    }
+  }
+}
+```
+
+### Other clients
+
+Any MCP client that supports **Streamable HTTP with a custom header** works: give it the `/mcp` address and the `Authorization: Bearer rt_...` header. Clients that add servers only by web address with a sign-in step (such as custom connectors on claude.ai, in the Claude phone apps, or in ChatGPT) can't connect yet, because RailTally signs in with a token rather than OAuth.
+
+### Checking it works
+
+Ask the assistant something only your collection knows, such as "how many items are in my RailTally collection?". If it can't connect:
+
+- **401 / unauthorized:** the token is wrong, revoked, or was copied with a missing character. Make a new one.
+- **Can't reach the server:** open `https://<your address>/healthz` in a browser on the same computer; it should show `"status":"ready"`.
+- **Wrong collection:** each token belongs to the collection it was made in. Make one in the other collection.
 
 ## What Claude can and can't do
 

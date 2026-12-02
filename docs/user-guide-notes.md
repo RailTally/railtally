@@ -694,7 +694,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   RailTally (Home → Drafts to review; approving and discarding works only from a browser
   login). Claude can never approve, change approved items, delete, import, archive or reset.
 - **How to connect:** `apps/server/README.md` → MCP (HTTP at `/mcp` with a token, or stdio for
-  local installs). Per-client setup notes are planned for the docs site.
+  local installs). Per-client setup (Claude Code, Claude Desktop local and via mcp-remote,
+  VS Code, Cursor, Gemini CLI) and troubleshooting are on the guide's assistants page. Web
+  connectors (claude.ai, phone apps, ChatGPT) can't connect: they need OAuth, RailTally uses
+  bearer tokens.
 - **Since:** 0.3.4 (read), 0.4.2 (drafts and suggested dates)
 
 ---
