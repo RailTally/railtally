@@ -1,6 +1,9 @@
 // The RailTally mark, drawn by Ben in Inkscape (roadmap L3, 2026-12-01): four ties behind two
 // rails, crossed by the tally stroke. Same shapes as apps/web/public/favicon.svg. Colours come
 // from --rt-logo-* in theme.ts, so dark mode gets lighter greens.
+//
+// The logo drawing (the shapes below) is a trademark and isn't covered by the AGPL: see
+// BRANDING.md. A fork you share should replace it with its own mark.
 
 const TIES = [4.751, 10.983, 17.214, 23.445];
 const RAILS = [9.418, 20.031];

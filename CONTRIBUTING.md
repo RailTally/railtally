@@ -84,4 +84,4 @@ RailTally's screens are ready for translation (all text is in message files), bu
 
 ## License
 
-Code contributions are licensed under [AGPL-3.0](LICENSE). Seed data contributions are released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+Code contributions are licensed under [AGPL-3.0](LICENSE). Seed data contributions are released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The name and logo aren't open for contributions; see [BRANDING.md](BRANDING.md).

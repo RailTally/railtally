@@ -61,6 +61,8 @@ RailTally is free, open source and has no ads or tracking. If it helps you keep 
 
 The starter lists in `seed-data/` are dedicated to the public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)).
 
+The RailTally name and logo are trademarks and aren't covered by the AGPL. Running RailTally unchanged and writing about it are fine; a fork you share needs its own name and logo. See [BRANDING.md](BRANDING.md).
+
 ## Data sources
 
 Most built-in road names, with their reporting marks, years and mergers, come from [Wikidata](https://www.wikidata.org) (CC0). The optional "Look up online" button for road names also searches Wikidata, and only when an administrator has turned it on. Thanks to the Wikidata community.
