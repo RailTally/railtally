@@ -22,8 +22,8 @@ Only what you type is sent, through your RailTally server. The catalog never lea
 
 ## Credits
 
-Manufacturers who license their data CC BY get a credit line under the item's title: "From the community catalog · Product data from …".
+Products from a manufacturer's own data carry a credit line under the item's title: "From the community catalog · Product data from …".
 
 ## Sending your catalog (manufacturers)
 
-Manufacturers can send their product list as any Excel or CSV file to info@railtally.com; there's no template to fill in. The useful facts are catalog number, product name, scale, type of product, railroad and road number, car type or locomotive model, release date, MSRP with currency, and barcodes, plus which licence the data can be shared under (CC0 preferred, CC BY 4.0 is fine).
+Manufacturers can send their product list as any Excel or CSV file to info@railtally.com; there's no template to fill in. The useful facts are catalog number, product name, scale, type of product, railroad and road number, car type or locomotive model, release date, MSRP with currency, and barcodes, plus which licence the data can be shared under (CC BY 4.0, which credits you wherever the data goes, or CC0 if you prefer; either way the catalog credits you).

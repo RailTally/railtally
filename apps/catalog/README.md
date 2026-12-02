@@ -34,7 +34,7 @@ It prints a generated password. Sign in at `https://catalog.railtally.app/admin`
 In the admin interface:
 
 - **Dashboard:** product counts, when the last export and backup ran, the latest uploads, **Export now** and **Back up now**.
-- **Upload:** choose the spreadsheet, the manufacturer, CC0 or CC BY (with its credit line) and the permission note; **Check the file (dry run)** shows what's new, changed (with the changes) and which lines have problems; **Publish** writes the good rows. The file waits on the server for at most an hour between the two steps and is checked again on Publish.
+- **Upload:** choose the spreadsheet, the manufacturer, CC BY (the default) or CC0, the credit line (empty = "Product data from <maker>") and the permission note; **Check the file (dry run)** shows what's new, changed (with the changes) and which lines have problems; **Publish** writes the good rows. The file waits on the server for at most an hour between the two steps and is checked again on Publish.
 - **Uploads:** every upload with its licence, permission note, who made it and the counts.
 - **Products:** search by catalog number, words or id; open one to **edit** its facts (each save is a new revision and is logged) or **withdraw** a duplicate in favour of the product it duplicates.
 
@@ -46,12 +46,12 @@ Products are recorded **as sold**: the factory road name, number, paint and feat
 
 The `category` column follows RailTally's rule (data-model §4, "Which category?"): **electronics** runs or controls the railroad (DCC, power, loose decoders including stationary ones, detection, signal controllers); **accessory** dresses the layout or helps you work on it (scenery, figures, vehicles, lighting, animated scene items, tools). On the control system → electronics; a scene item that just needs power → accessory.
 
-1. Get **written permission** (an email is enough) to publish their product list under **CC0** (preferred) or **CC BY 4.0** (then you need their credit line). Nothing else is accepted for the public catalog (see the design doc §10).
+1. Get **written permission** (an email is enough) to publish their product list under **CC BY 4.0** (the default ask) or **CC0** (if they prefer). Either way their products carry a credit line: ask how they'd like to be named, or it's "Product data from <maker>". Nothing else is accepted for the public catalog (see the design doc §10).
 2. Ask for whatever Excel or CSV file they already have (no template for them; see the design doc §6.1 for the facts to ask for), then reshape it into the catalog's columns yourself. The template is your working format: `node apps/catalog/src/main.ts template > template.csv`, or `/template.csv` on the site. One row per product; `category`, `catalog_number` and `name` are required. The template's example row (catalog number `EXAMPLE-…`) is skipped if they leave it in. Reference columns (`scale`, `road_name`, `car_type`, `prototype_model`, `product_line`, `track_system`) take a name people write ("BNSF", "N") or a seed key (`road:bnsf`). The manufacturer itself must be in `seed-data/manufacturers.csv`.
 3. Upload it in the admin interface (above), or from the command line. Dry run (writes nothing):
 
    ```sh
-   node apps/catalog/src/main.ts upload atlas-2026.xlsx --maker Atlas --licence CC0-1.0 \
+   node apps/catalog/src/main.ts upload atlas-2026.xlsx --maker Atlas --licence CC-BY-4.0 \
      --permission "Jane Doe, Atlas marketing, email 2026-12-01"
    ```
 

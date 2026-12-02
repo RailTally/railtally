@@ -760,7 +760,7 @@ Account (change password), Admin (backups, online lookups, accounts, danger zone
 - **What:** look products up in the shared community catalog (catalog.railtally.app) while adding an item: type a catalog number, scan a barcode's digits or search words, pick the product, and its maker, catalog number, scale, railroad, road number, car type, release and MSRP fill in.
 - **Where:** an administrator turns it on in **Settings → Admin → Online lookups → Look up products in the community catalog** (off by default). Then **Add item** shows **Find in the community catalog** above the product fields.
 - **How:** pick a result and the form uses it like an existing product (Don't use it undoes that). The product is copied into your collection; picking it again later reuses that copy. Names come out as your lists call them.
-- **Rules and limits:** only what you type is sent, through your RailTally server; the catalog doesn't learn who asked. Products from manufacturers who license their data CC BY show a credit line under the item's title ("From the community catalog · Product data from …"). Nothing in your collection changes later unless you ask (update checks come later).
+- **Rules and limits:** only what you type is sent, through your RailTally server; the catalog doesn't learn who asked. Products from a manufacturer's own data show a credit line under the item's title, whatever the licence ("From the community catalog · Product data from …"). Nothing in your collection changes later unless you ask (update checks come later).
 - **Since:** 0.5.0.
 - **Screenshots:** the Admin switch; the catalog search window with results; the item page with the credit line.
 
@@ -771,7 +771,7 @@ Account (change password), Admin (backups, online lookups, accounts, danger zone
 - **How:** type a catalog number, a box barcode or words; a manufacturer's name among the words ("Walthers hopper", "micro trains boxcar") lists that maker's matching products first; narrow by scale or manufacturer; open a product. Clicking a category tile, scale or manufacturer on the home page lists its products.
 - **Rules and limits:** published products only; first 50 results per search; a per-visitor limit on searches a minute. No sign-in, cookies or tracking. To add a product to a collection you still use RailTally (Add item → Find in the community catalog).
 - **Since:** the catalog's launch (with RailTally 0.5.2 or later).
-- **Screenshots:** the home page (light and dark); a search; a product page with a CC BY credit.
+- **Screenshots:** the home page (light and dark); a search; a product page with its manufacturer credit.
 
 ### About and supporting RailTally
 

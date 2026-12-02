@@ -92,10 +92,10 @@ describe('using a community catalog product', { timeout: 60_000 }, () => {
       id: '01a22ce3-0000-7000-8000-000000000002',
       roadNameKey: 'road:no-such-road',
       licence: 'CC0-1.0',
-      credit: null,
+      credit: 'Product data from Atlas',
     });
     expect(p.factoryRoadNameId).toBeNull();
-    expect(p.communityCredit).toBeNull();
+    expect(p.communityCredit).toBe('Product data from Atlas'); // CC0 makers are thanked too
     expect(p.name).toBe('Cylindrical covered hopper');
   });
 

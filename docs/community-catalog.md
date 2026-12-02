@@ -42,28 +42,28 @@ Separate database (`catalog.sqlite`). Same conventions as RailTally (UUIDv7, epo
 
 ### `products`
 
-| Column                                                                    | Notes                                                                                                |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `id`                                                                      | Catalog id (UUIDv7)                                                                                  |
-| `revision`                                                                | Starts at 1, +1 on every published change. RailTally compares it for "Check for updates".            |
-| `status`                                                                  | `published`, `needs_reference`, `withdrawn` (a duplicate or a mistake; points to `replaced_by`)      |
-| `replaced_by`                                                             | Catalog id, for withdrawn duplicates                                                                 |
-| `category`                                                                | Same values as RailTally                                                                             |
-| `manufacturer_key`, `product_line_key`                                    | Seed `global_key`s                                                                                   |
-| `catalog_number`, `catalog_number_norm`                                   | As printed / normalized                                                                              |
-| `scale_key`                                                               |                                                                                                      |
-| `name`                                                                    | "50' boxcar, BNSF 724510"                                                                            |
-| `road_name_key`, `road_number`, `road_number_norm`, `reporting_mark`      | As delivered                                                                                         |
-| `paint_scheme`, `car_type_key`, `prototype_model_key`, `track_system_key` |                                                                                                      |
-| `pieces_per_pack`, `is_kit`                                               |                                                                                                      |
-| `attributes`                                                              | JSON, same shapes as RailTally (track geometry, factory DCC status, length…)                         |
-| `releases`                                                                | JSON list: `{label, on, precision, msrp_minor, msrp_currency}` ("Release 2", 2024-03)                |
-| `source`                                                                  | `manufacturer` (their own upload, shown as "from the manufacturer") or `community`                   |
-| `licence`                                                                 | `CC0-1.0` (default), `CC-BY-4.0`, or `ODbL-1.0` if ever adopted (§10). From the upload it came from. |
-| `credit`                                                                  | Credit line for CC BY data ("Product data from Kato, CC BY 4.0"); null for CC0                       |
-| `upload_id`                                                               | The `uploads` row it came from, if any                                                               |
-| `created_at`, `updated_at`                                                |                                                                                                      |
-|                                                                           | Unique (`manufacturer_key`, `catalog_number_norm`, `road_number_norm`) among non-withdrawn           |
+| Column                                                                    | Notes                                                                                                                      |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `id`                                                                      | Catalog id (UUIDv7)                                                                                                        |
+| `revision`                                                                | Starts at 1, +1 on every published change. RailTally compares it for "Check for updates".                                  |
+| `status`                                                                  | `published`, `needs_reference`, `withdrawn` (a duplicate or a mistake; points to `replaced_by`)                            |
+| `replaced_by`                                                             | Catalog id, for withdrawn duplicates                                                                                       |
+| `category`                                                                | Same values as RailTally                                                                                                   |
+| `manufacturer_key`, `product_line_key`                                    | Seed `global_key`s                                                                                                         |
+| `catalog_number`, `catalog_number_norm`                                   | As printed / normalized                                                                                                    |
+| `scale_key`                                                               |                                                                                                                            |
+| `name`                                                                    | "50' boxcar, BNSF 724510"                                                                                                  |
+| `road_name_key`, `road_number`, `road_number_norm`, `reporting_mark`      | As delivered                                                                                                               |
+| `paint_scheme`, `car_type_key`, `prototype_model_key`, `track_system_key` |                                                                                                                            |
+| `pieces_per_pack`, `is_kit`                                               |                                                                                                                            |
+| `attributes`                                                              | JSON, same shapes as RailTally (track geometry, factory DCC status, length…)                                               |
+| `releases`                                                                | JSON list: `{label, on, precision, msrp_minor, msrp_currency}` ("Release 2", 2024-03)                                      |
+| `source`                                                                  | `manufacturer` (their own upload, shown as "from the manufacturer") or `community`                                         |
+| `licence`                                                                 | `CC-BY-4.0` (default for manufacturer data), `CC0-1.0`, or `ODbL-1.0` if ever adopted (§10). From the upload it came from. |
+| `credit`                                                                  | Credit line ("Product data from Kato") for every manufacturer upload, whatever the licence; null for community facts       |
+| `upload_id`                                                               | The `uploads` row it came from, if any                                                                                     |
+| `created_at`, `updated_at`                                                |                                                                                                                            |
+|                                                                           | Unique (`manufacturer_key`, `catalog_number_norm`, `road_number_norm`) among non-withdrawn                                 |
 
 ### `product_identifiers`
 
@@ -174,7 +174,7 @@ Every night the catalog writes `exports/v1/<licence>/<scale>.jsonl.gz` (one prod
 - **Show mode:** "does this exist / do I already own it" also checks the offline catalog copy, so a wish-list hunt works for things not yet owned.
 - **Spreadsheet import:** a row with a maker and catalog number gets its missing facts filled in from the catalog (shown in the preview, never applied silently).
 - **Check for updates:** compares `community_revision` with the catalog (`/changes`), then shows "Atlas corrected the road number on 3 products" with Apply / Skip per product. Fields in `local_overrides` are never touched. A withdrawn duplicate offers to switch to its replacement.
-- **Credits:** a product copied from CC BY data keeps its credit line, shown on the product page ("Product data from Kato, CC BY 4.0"). Keeping a copy in your own collection isn't redistribution; RailTally's community export and any future sharing feature carry the credit along.
+- **Credits:** a product copied from a manufacturer's data keeps its credit line, shown on the product page ("Product data from Kato"), whatever the licence. Keeping a copy in your own collection isn't redistribution; RailTally's community export and any future sharing feature carry the credit along.
 - **Later:** series checklists (6.3) read the catalog's products for a series.
 
 ### 7.4 What RailTally needs to change
@@ -211,13 +211,14 @@ Search and product pages have their own per-address limit (the same number as th
 
 ## 10. Licensing
 
-Policy (maintainer, 2026-11-30): **CC0 preferred, CC BY 4.0 acceptable, ODbL considered if needed.** Not legal advice: check with someone qualified before signing anything with a manufacturer.
+Policy (maintainer, 2026-11-30, changed 2026-12-02): **manufacturer data is CC BY 4.0 by default, CC0 if the maker prefers it, ODbL considered if needed; every manufacturer is credited whatever the licence.** Asking a maker for their list and not crediting them would be rude; CC BY makes the credit travel with the data. Not legal advice: check with someone qualified before signing anything with a manufacturer.
 
 - **Why a licence matters for facts at all.** Individual facts (a catalog number, a road number, a release date) aren't protected by copyright, and naming the maker is ordinary trademark use. But a whole catalog file can carry a thin copyright in its selection and arrangement, the EU and UK protect databases themselves (the "database right", relevant to European makers), and a file sent "on these terms" is a contract. So a manufacturer's own file is loaded only with their written permission. Community members entering facts from boxes they own need no one's permission.
 - **Community contributions: CC0 1.0** (public domain), the same as `seed-data/`. Contributors agree when they make an account.
 - **Manufacturer data, in order of preference:**
-  - **CC0 1.0:** no conditions. The default.
-  - **CC BY 4.0:** accepted. The only condition is credit: each product records its `licence` and `credit`, the API returns them, the nightly export keeps CC BY data in its own folder with a `CREDITS.md`, and RailTally shows the credit on a copied product. Community corrections to a CC BY product stay CC BY.
+  - **CC BY 4.0:** the default ask. The only condition is credit: anyone who shares the data on (a fork, another app, a published copy) must name the source. Each product records its `licence` and `credit`, the API returns them, the nightly export keeps CC BY data in its own folder with a `CREDITS.md`, and RailTally shows the credit on a copied product. Community corrections to a CC BY product stay CC BY. Keeping copies in your own collection asks nothing of you.
+  - **CC0 1.0:** no conditions, if the maker prefers it. They are still credited on the product page, in RailTally and in `CREDITS.md` (as a thank-you, not a condition).
+  - **The credit line** is set per upload; left empty it is "Product data from <maker>".
   - **ODbL 1.0:** considered only if an important manufacturer requires it. It is share-alike: anyone who publishes an improved copy of the database must share it under ODbL too, so mixing it in would make the combined catalog ODbL in effect. If it's ever needed, the choice is between moving the whole catalog to ODbL (as OpenStreetMap does) and keeping that maker's data as a separate ODbL file; decided then, not per upload.
   - **Not accepted for the public catalog:** non-commercial (CC BY-NC: the data stops being open), no-derivatives (CC BY-ND: corrections and merges become impossible), and private "RailTally only" permissions (they can't be exported or forked, and can be withdrawn). That maker's products can still come in from the community, one fact at a time.
 - **Merging across licences:** when a duplicate is merged, the surviving product keeps the stricter licence and its credit.
@@ -236,7 +237,7 @@ Policy (maintainer, 2026-11-30): **CC0 preferred, CC BY 4.0 acceptable, ODbL con
 ## 12. Decisions taken (2026-11-30)
 
 1. **Address:** `catalog.railtally.app`.
-2. **Licences:** CC0 preferred, CC BY 4.0 acceptable, ODbL considered if needed (§10).
+2. **Licences:** manufacturer data CC BY 4.0 by default, CC0 if the maker prefers, ODbL considered if needed; every maker credited; community facts CC0 (§10; changed 2026-12-02, was CC0 preferred).
 3. **RailTally setting:** off by default (privacy, local-first); an administrator can turn it on.
 4. **MSRP:** kept, as a published fact (useful for insurance).
 5. **Reviewers:** the maintainer only for now; moderators may be added after going public if people are interested.

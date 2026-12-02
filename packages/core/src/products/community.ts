@@ -130,7 +130,7 @@ export function useCatalogProduct(db: Db, ctx: Context, input: unknown): Product
         communityId: c.id,
         communityRevision: c.revision,
         communityLicence: c.licence,
-        communityCredit: c.licence === 'CC0-1.0' ? null : c.credit,
+        communityCredit: c.credit, // shown whatever the licence (a thank-you for CC0)
       })
       .where(eq(products.id, product.id))
       .run();

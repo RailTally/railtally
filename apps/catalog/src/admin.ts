@@ -243,7 +243,7 @@ export function adminRoutes(opts: AdminOptions) {
     const options: UploadOptions = {
       manufacturerKey: values.maker as string,
       licence: values.licence as Licence,
-      credit: values.licence === 'CC-BY-4.0' ? values.credit?.trim() || null : null,
+      credit: values.credit?.trim() || null,
       permission: (values.permission as string).trim().slice(0, 1000),
       uploadedBy: staff.username,
       fileName: file.name.slice(0, 200) || 'upload',
@@ -474,16 +474,16 @@ function uploadForm(
     .list('manufacturer')
     .map((m) => `<option value="${h(m.key)}"${values.maker === m.key ? ' selected' : ''}>${h(m.name)}</option>`)
     .join('');
-  const licence = values.licence || 'CC0-1.0';
+  const licence = values.licence || 'CC-BY-4.0';
   return `<h1>Upload a catalog</h1>${problem ? `<p class="bad">${h(problem)}</p>` : ''}
   <p class="muted">One manufacturer per file. Columns as in the <a href="/template.csv">template</a>; <code>category</code>, <code>catalog_number</code> and <code>name</code> are required. You'll see a dry run before anything is published.</p>
   <form method="post" action="/admin/upload" enctype="multipart/form-data">${csrfField(staff)}
     <label>Spreadsheet <span class="hint">.xlsx or .csv, up to 20 MB</span><input type="file" name="file" accept=".xlsx,.csv" required></label>
     <label>Manufacturer <span class="hint">must be in seed-data/manufacturers.csv</span><select name="maker" required><option value="">Pick one…</option>${makers}</select></label>
     <label>Licence</label>
-    <label class="hint"><input type="radio" name="licence" value="CC0-1.0"${licence === 'CC0-1.0' ? ' checked' : ''}> CC0 1.0 (public domain, preferred)</label>
-    <label class="hint"><input type="radio" name="licence" value="CC-BY-4.0"${licence === 'CC-BY-4.0' ? ' checked' : ''}> CC BY 4.0 (credit required)</label>
-    <label>Credit line <span class="hint">CC BY only, e.g. "Product data from Kato, CC BY 4.0"</span><input type="text" name="credit" maxlength="300" value="${h(values.credit)}"></label>
+    <label class="hint"><input type="radio" name="licence" value="CC-BY-4.0"${licence === 'CC-BY-4.0' ? ' checked' : ''}> CC BY 4.0 (anyone sharing the data must credit the maker; the default)</label>
+    <label class="hint"><input type="radio" name="licence" value="CC0-1.0"${licence === 'CC0-1.0' ? ' checked' : ''}> CC0 1.0 (public domain, if the maker prefers it)</label>
+    <label>Credit line <span class="hint">shown with every product, whatever the licence; leave empty for "Product data from &lt;maker&gt;"</span><input type="text" name="credit" maxlength="300" value="${h(values.credit)}"></label>
     <label>Permission <span class="hint">who agreed, when and how (kept privately)</span><input type="text" name="permission" maxlength="1000" required value="${h(values.permission)}"></label>
     <label>Currency for MSRP <span class="hint">when a row has none; default USD</span><input type="text" name="currency" maxlength="3" value="${h(values.currency)}"></label>
     <button>Check the file (dry run)</button>

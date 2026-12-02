@@ -139,11 +139,12 @@ describe('manufacturer upload', () => {
     expect(getProduct(db, hopper?.id ?? '')?.releases).toHaveLength(2);
   });
 
-  it('CC BY needs a credit line, which the export keeps in its own folder and CREDITS.md', () => {
+  it('credits every manufacturer upload, CC0 too; the export keeps CC BY in its own folder and CREDITS.md', () => {
     const db = openCatalog(':memory:');
-    const missing = planUpload(db, refs, csv([HEAD, ...ROWS.slice(0, 1)]), options({ licence: 'CC-BY-4.0' }));
-    expect(missing.problems[0]?.message).toMatch(/credit line/);
-    expect(() => applyUpload(db, refs, missing)).toThrow();
+    // No credit line given: the maker's name, whatever the licence (Ben, 2026-12-02).
+    const plain = planUpload(db, refs, csv([HEAD, ...ROWS.slice(0, 1)]), options({ licence: 'CC-BY-4.0' }));
+    expect(plain.problems).toEqual([]);
+    expect(plain.options.credit).toBe('Product data from Atlas');
 
     const credit = 'Product data from Atlas, CC BY 4.0';
     applyUpload(
@@ -176,7 +177,13 @@ describe('manufacturer upload', () => {
       .trim()
       .split('\n');
     expect(JSON.parse(lines[0] as string)).toMatchObject({ licence: 'CC-BY-4.0', credit });
-    expect(readFileSync(join(root, 'v1', 'CREDITS.md'), 'utf8')).toContain(`- ${credit} (1 products)`);
+    const credits = readFileSync(join(root, 'v1', 'CREDITS.md'), 'utf8');
+    expect(credits).toContain(`- ${credit} (1 products)`);
+    // The CC0 Kato upload is thanked too, in its own list.
+    expect(credits.indexOf('- Product data from Kato (1 products)')).toBeGreaterThan(credits.indexOf('cc0/'));
+    expect(getProduct(db, (searchProducts(db, { maker: 'mfr:kato', q: '' })[0] as { id: string }).id)?.credit).toBe(
+      'Product data from Kato',
+    );
   });
 
   it('refuses an unknown manufacturer and a file without the required columns', () => {
@@ -388,6 +395,7 @@ describe('catalog pages', () => {
     expect(one.html).toContain('$27.95');
     expect(one.html).toContain('036000291452');
     expect(one.html).toContain('Public domain');
+    expect(one.html).toContain('<b>Product data from Atlas</b>'); // CC0 makers are credited too
     expect(one.html).not.toContain('/api/v1/'); // the API isn't advertised (2026-12-02)
     const other = id('50005841');
     db.prepare("UPDATE products SET status = 'withdrawn', replaced_by = ? WHERE id = ?").run(hopper, other);

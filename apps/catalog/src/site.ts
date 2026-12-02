@@ -424,7 +424,7 @@ export function productPage(p: CatalogProduct, names: Names, publicUrl: string):
     : '';
   const licence =
     p.licence === 'CC-BY-4.0'
-      ? `<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>${p.credit ? `: ${h(p.credit)}` : ''}`
+      ? '<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> (credit the source when you share it)'
       : p.licence === 'CC0-1.0'
         ? 'Public domain (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>)'
         : h(p.licence);
@@ -437,7 +437,7 @@ ${p.status === 'withdrawn' ? '<p class="notice">This product was withdrawn from 
   <section class="card" style="margin-top:0"><h2>Details</h2><dl class="facts-table">${facts}</dl></section>
   <div style="display:grid;gap:1rem;align-content:start">
     <section class="card accent-green" style="margin-top:0"><h3>In RailTally</h3><p>With the community catalog turned on, type <code>${h(p.catalogNumber)}</code> under <b>Add item → Find in the community catalog</b> to add this product to your collection. Your own weathering, repaints or DCC installs go there as modifications: the catalog keeps the model as it was sold.</p><p><a href="${LINKS.website}">What's RailTally?</a></p></section>
-    <section class="card" style="margin-top:0"><h3>Data</h3><p>Source: ${p.source === 'manufacturer' ? 'the manufacturer' : 'the community'}. Licence: ${licence}.</p><p>Updated ${h(day(p.updatedAt))} (revision ${p.revision}).</p></section>
+    <section class="card" style="margin-top:0"><h3>Data</h3>${p.credit ? `<p><b>${h(p.credit)}</b></p>` : ''}<p>Source: ${p.source === 'manufacturer' ? 'the manufacturer' : 'the community'}. Licence: ${licence}.</p><p>Updated ${h(day(p.updatedAt))} (revision ${p.revision}).</p></section>
   </div>
 </div>
 ${releases}

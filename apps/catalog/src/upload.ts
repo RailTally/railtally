@@ -51,7 +51,10 @@ export const TEMPLATE_COLUMNS = [
 export interface UploadOptions {
   manufacturerKey: string;
   licence: Licence;
-  /** Required for CC BY: "Product data from Kato, CC BY 4.0". */
+  /**
+   * The thank-you shown with every product from this upload, whatever the licence (Ben,
+   * 2026-12-02). Empty = "Product data from <maker>". For CC BY it is also the required credit.
+   */
   credit?: string | null;
   /** Who agreed to the licence, when and how (kept privately). */
   permission: string;
@@ -141,17 +144,17 @@ const digitsOf = (currency: string) => {
 };
 
 /** Reads and checks the file; writes nothing. */
-export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, options: UploadOptions): UploadPlan {
+export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, given: UploadOptions): UploadPlan {
+  const makerRef = refs.get('manufacturer', given.manufacturerKey);
+  // Every manufacturer upload credits its maker, CC0 included (docs/community-catalog.md §10).
+  const credit = given.credit?.trim().slice(0, 300) || (makerRef ? `Product data from ${makerRef.name}` : null);
+  const options: UploadOptions = { ...given, credit };
   const plan: UploadPlan = { options, new: [], changed: [], unchanged: [], problems: [], rows: [] };
-  if (!refs.get('manufacturer', options.manufacturerKey)) {
+  if (!makerRef) {
     plan.problems.push({
       line: 0,
       message: `Unknown manufacturer key "${options.manufacturerKey}" (see seed-data/manufacturers.csv).`,
     });
-    return plan;
-  }
-  if (options.licence === 'CC-BY-4.0' && !options.credit?.trim()) {
-    plan.problems.push({ line: 0, message: 'CC BY data needs a credit line (--credit).' });
     return plan;
   }
   const sheet = readSpreadsheet(bytes, options.fileName)[0];
@@ -332,7 +335,7 @@ function diff(
   const after = mergedReleases(releases, release);
   if (JSON.stringify(after) !== JSON.stringify(releases)) changes.releases = [releases, after];
   if (existing.licence !== options.licence) changes.licence = [existing.licence, options.licence];
-  const credit = options.licence === 'CC-BY-4.0' ? (options.credit ?? null) : null;
+  const credit = options.credit ?? null;
   if (existing.credit !== credit) changes.credit = [existing.credit, credit];
   if (existing.source !== 'manufacturer') changes.source = [existing.source, 'manufacturer'];
   const before = (
@@ -385,7 +388,7 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
   const fatal = plan.problems.some((p) => p.line <= 1 && !p.message.startsWith('Ignored columns'));
   if (fatal) throw new Error(`The upload can't be applied: ${plan.problems.map((p) => p.message).join(' ')}`);
   const now = Date.now();
-  const credit = options.licence === 'CC-BY-4.0' ? (options.credit ?? null) : null;
+  const credit = options.credit ?? null;
   return db.transaction((): ApplyResult => {
     const uploadId = newId();
     db.prepare(

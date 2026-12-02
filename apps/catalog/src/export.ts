@@ -30,7 +30,7 @@ export interface ExportManifest {
 /** Writes the export into `<root>/v1`; returns the manifest. */
 export function writeExport(db: CatalogDb, root: string, now = new Date()): ExportManifest {
   const groups = new Map<string, { licence: Licence; scale: string | null; lines: string[] }>();
-  const credits = new Map<string, number>();
+  const credits = { required: new Map<string, number>(), thanks: new Map<string, number>() };
   let total = 0;
   const add = (licence: Licence, scale: string | null, line: string) => {
     const key = `${licence}|${scale ?? 'all'}`;
@@ -42,7 +42,8 @@ export function writeExport(db: CatalogDb, root: string, now = new Date()): Expo
     const line = JSON.stringify(p satisfies CatalogProduct);
     add(p.licence, null, line);
     add(p.licence, (p.scaleKey ?? 'scale:none').replace(/^scale:/, ''), line);
-    if (p.credit) credits.set(p.credit, (credits.get(p.credit) ?? 0) + 1);
+    const list = p.licence === 'CC0-1.0' ? credits.thanks : credits.required;
+    if (p.credit) list.set(p.credit, (list.get(p.credit) ?? 0) + 1);
     total++;
   }
 
@@ -81,10 +82,14 @@ export function writeExport(db: CatalogDb, root: string, now = new Date()): Expo
     [
       '# Credits',
       '',
-      'Products in `cc0/` are dedicated to the public domain (CC0 1.0): no credit needed.',
       'Products in `cc-by/` are licensed CC BY 4.0. When you share them, credit their source:',
       '',
-      ...(credits.size ? [...credits].sort().map(([credit, n]) => `- ${credit} (${n} products)`) : ['- (none yet)']),
+      ...creditLines(credits.required),
+      '',
+      'Products in `cc0/` are dedicated to the public domain (CC0 1.0): no credit is required,',
+      'but these manufacturers gave their data, and a thank-you is appreciated:',
+      '',
+      ...creditLines(credits.thanks),
       '',
     ].join('\n'),
   );
@@ -92,3 +97,6 @@ export function writeExport(db: CatalogDb, root: string, now = new Date()): Expo
   renameSync(staging, target);
   return manifest;
 }
+
+const creditLines = (m: Map<string, number>) =>
+  m.size ? [...m].sort().map(([credit, n]) => `- ${credit} (${n} products)`) : ['- (none yet)'];

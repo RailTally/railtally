@@ -1,7 +1,7 @@
 // The catalog service's entry point (apps/catalog/README.md):
 //
 //   node apps/catalog/src/main.ts serve                       the web service + nightly export/backup
-//   node apps/catalog/src/main.ts upload <file> --maker <key> --licence CC0-1.0 --permission "<who, when, how>" [--apply]
+//   node apps/catalog/src/main.ts upload <file> --maker <key> --licence CC-BY-4.0 --permission "<who, when, how>" [--apply]
 //   node apps/catalog/src/main.ts export | backup | template
 //   node apps/catalog/src/main.ts create-admin <username> [--name "<display name>"]
 //   node apps/catalog/src/main.ts reset-admin-password <username>
@@ -87,9 +87,9 @@ function runUpload(config: CatalogConfig, argv: string[]) {
   const { flags, rest } = args(argv);
   const file = rest[0];
   const usage =
-    'Usage: upload <file.xlsx|file.csv> --maker <key or name> --licence CC0-1.0|CC-BY-4.0 --permission "<who agreed, when, how>" [--credit "<credit line>"] [--currency USD] [--by <your name>] [--apply]';
+    'Usage: upload <file.xlsx|file.csv> --maker <key or name> --licence CC-BY-4.0|CC0-1.0 --permission "<who agreed, when, how>" [--credit "<credit line>"] [--currency USD] [--by <your name>] [--apply]';
   if (!file || typeof flags.maker !== 'string' || typeof flags.permission !== 'string') throw new Error(usage);
-  const licence = (typeof flags.licence === 'string' ? flags.licence : 'CC0-1.0') as Licence;
+  const licence = (typeof flags.licence === 'string' ? flags.licence : 'CC-BY-4.0') as Licence;
   if (!(LICENCES as readonly string[]).includes(licence))
     throw new Error(`Licence must be one of ${LICENCES.join(', ')}.`);
   const refs = loadReferences(config.seedDir);
