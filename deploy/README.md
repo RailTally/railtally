@@ -31,8 +31,9 @@ Leave any mail records alone. Caddy can only get certificates once these resolve
 ## 3. Start it
 
 ```sh
-git clone https://github.com/RailTally/railtally.git   # or copy just this deploy/ folder
-cd railtally/deploy
+sudo mkdir -p /opt/railtally && sudo chown "$USER" /opt/railtally
+git clone https://github.com/RailTally/railtally.git /opt/railtally   # the backup timer expects this path
+cd /opt/railtally/deploy
 cp .env.example .env        # set RAILTALLY_VERSION; ACME_EMAIL is for certificate notices
 docker compose up -d
 docker compose ps           # all three "healthy" / "running" after a minute
@@ -68,8 +69,82 @@ docker compose pull && docker compose up -d
 
 ## Backups
 
-- **Catalog:** every night it backs up its database into the `catalog-data` volume (14 kept) and writes the export. Those are on the same disk as the server, so copy `catalog-data` off the server regularly (roadmap L11 sets up the weekly copy and pushes the nightly export to a public repository). A manual backup any time: **Back up now** in `/admin`.
-- **Demo:** nothing to keep. To start the demo completely fresh: `docker compose stop demo && docker compose rm -f demo && docker volume rm railtally-public_demo-data && docker compose up -d demo`.
+The catalog is the only thing worth keeping (demo sandboxes are temporary). Every night at 03:00 UTC it backs up its database into the `catalog-data` volume (14 kept) and writes the export; **Back up now** in `/admin` makes an extra backup any time. Those copies sit on the server's own disk, so two jobs take them elsewhere (roadmap L11):
+
+| Job                                                  | Runs      | Does                                                                                                                                                                                                                            |
+| ---------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `catalog-nightly.sh` (this server)                   | 04:00 UTC | Publishes the export to the public [RailTally/catalog-data](https://github.com/RailTally/catalog-data) repository (a commit only when products changed) and copies the database backups to `/srv/railtally/backups` for pulling |
+| `homelab/catalog-backup-pull.sh` (a machine at home) | 05:00 UTC | Pulls those backups over SSH with a read-only account, keeps 30, mirrors the public repository, and sends both to restic: a local disk and Backblaze B2, encrypted                                                              |
+
+The database holds admin accounts and the record of who allowed each upload, so it **never** goes to the public repository, and the B2 copy is encrypted before it leaves home.
+
+### On the server (once)
+
+1. **Push access to the data repository.** A deploy key that can push to `RailTally/catalog-data` and nothing else:
+
+   ```sh
+   sudo mkdir -p /etc/railtally
+   sudo ssh-keygen -t ed25519 -N "" -C "catalog-data deploy" -f /etc/railtally/catalog-data-key
+   sudo cat /etc/railtally/catalog-data-key.pub
+   ```
+
+   Add the printed key on GitHub: catalog-data → Settings → Deploy keys → **Add deploy key**, tick **Allow write access**.
+2. **The clone it pushes from:**
+
+   ```sh
+   sudo mkdir -p /srv/railtally
+   sudo GIT_SSH_COMMAND="ssh -i /etc/railtally/catalog-data-key -o IdentitiesOnly=yes" \
+     git clone git@github.com:RailTally/catalog-data.git /srv/railtally/catalog-data
+   sudo git -C /srv/railtally/catalog-data config user.name "RailTally catalog"
+   sudo git -C /srv/railtally/catalog-data config user.email "info@railtally.com"
+   ```
+3. **A backup account that can only read the backups**, for the machine at home:
+
+   ```sh
+   sudo adduser --disabled-password --gecos "" catalog-backup
+   sudo mkdir -p ~catalog-backup/.ssh
+   ```
+
+   Put the home machine's public key in `~catalog-backup/.ssh/authorized_keys`, as one line starting with the restriction (rrsync comes with rsync on Ubuntu/Debian):
+
+   ```
+   command="/usr/bin/rrsync -ro /srv/railtally/backups",restrict ssh-ed25519 AAAA... home-backup
+   ```
+
+   Then `sudo chown -R catalog-backup: ~catalog-backup/.ssh && sudo chmod 700 ~catalog-backup/.ssh && sudo chmod 600 ~catalog-backup/.ssh/authorized_keys`.
+4. **Settings and timer:**
+
+   ```sh
+   printf 'DEPLOY_KEY=/etc/railtally/catalog-data-key\nBACKUP_GROUP=catalog-backup\n' | sudo tee /etc/railtally/catalog-nightly.env
+   sudo cp /opt/railtally/deploy/systemd/catalog-nightly.* /etc/systemd/system/
+   sudo systemctl daemon-reload && sudo systemctl enable --now catalog-nightly.timer
+   sudo systemctl start catalog-nightly.service && journalctl -u catalog-nightly -n 20   # try it now
+   ```
+
+   Optional: a free [healthchecks.io](https://healthchecks.io) check, with `PING_URL=` in the same file, emails you if a night is missed.
+
+### At home (once)
+
+On the machine that keeps the copies (Linux with `rsync`, `restic` and `git`):
+
+1. An SSH key for the pull (`ssh-keygen -t ed25519 -f ~/.ssh/catalog-backup -N ""`); its `.pub` goes into the server's `catalog-backup` account (step 3 above). Connect once by hand to accept the server's host key and check the restriction works: `rsync -e "ssh -i ~/.ssh/catalog-backup" catalog-backup@<server>: /tmp/x/` (it copies only `catalog-*.sqlite` files; delete `/tmp/x` afterwards).
+2. A Backblaze B2 bucket (private), and an application key limited to that bucket.
+3. A restic password: `openssl rand -base64 32 | sudo tee /etc/railtally/restic-password` (mode 600). **Save it in your password manager too**; without it nobody can read the backups, including you.
+4. Copy `homelab/catalog-backup.env.example` to `/etc/railtally/catalog-backup.env` (mode 600) and fill it in. Copy the script to `/usr/local/bin/`, the `.service` (set `User=`) and `.timer` to `/etc/systemd/system/`, then `systemctl daemon-reload && systemctl enable --now catalog-backup.timer`.
+
+### Restoring the catalog
+
+1. Pick a backup: the newest in the home machine's `pulled/` folder, or from restic (`restic snapshots`, then `restic restore latest --target /tmp/restore`).
+2. Copy it to the server (e.g. `scp` into `/opt/railtally/deploy/`), then from that folder:
+
+   ```sh
+   docker compose stop catalog
+   docker run --rm -v railtally-public_catalog-data:/data -v "$PWD":/r alpine \
+     sh -c 'cp /data/catalog.sqlite /data/catalog-before-restore.sqlite; rm -f /data/catalog.sqlite-wal /data/catalog.sqlite-shm; cp /r/<backup file> /data/catalog.sqlite; chown 1000:1000 /data/catalog.sqlite'
+   docker compose start catalog
+   ```
+
+   The old `-wal`/`-shm` files must go, or SQLite would replay stale changes onto the restored copy; `1000` is the `node` user the catalog runs as. Check `/admin`, then delete the backup file from `deploy/`.
 
 ## Logs and troubleshooting
 

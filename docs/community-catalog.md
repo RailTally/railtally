@@ -23,7 +23,7 @@ A shared, openly licensed list of **products**: what manufacturers made, by cata
 
 - **Address:** `catalog.railtally.app` (decided 2026-11-30).
 - **Server:** the same small VPS as the railtally.app demo, but as a **separate program with its own data folder and database**. The demo is a playground for anonymous visitors; the catalog holds moderator accounts and the master copy of the data. A bug in one must not reach the other.
-- **Backups:** the catalog database is backed up nightly (SQLite online backup, kept 14 days, plus a weekly copy off the server). The nightly public export (§7.2) is a second, independent copy of everything that's published.
+- **Backups:** the catalog database is backed up nightly (SQLite online backup, kept 14 days). A machine at the maintainer's home pulls those backups every day over SSH with a read-only account (it connects out, so a compromised server can't reach the copies), keeps 30, and sends them to restic on a local disk and to Backblaze B2, encrypted (decided 2026-12-02; scripts and setup in `deploy/`). The database never goes anywhere public: it holds admin accounts and permission records. The nightly public export (§7.2) is a second, independent copy of everything that's published.
 - **Size:** 100,000 products is about 30 MB of data, a few MB compressed per scale. Serving daily downloads costs next to nothing; the export files can also be served from GitHub.
 
 ## 4. Identity: how a product is recognised
@@ -165,7 +165,7 @@ No key needed. Limited per address (for example 60 requests a minute) to keep sc
 
 ### 7.2 Nightly export (offline and forkable)
 
-Every night the catalog writes `exports/v1/<licence>/<scale>.jsonl.gz` (one product per line, one folder per licence: `cc0/`, `cc-by/`), `exports/v1/<licence>/all.jsonl.gz`, a `CREDITS.md` listing every CC BY source with its credit line, and a `manifest.json` (date, counts, checksums, licences), serves them from the site, and pushes them to a public repository (`RailTally/catalog-data`) as a release. RailTally downloads only the person's scales ("My scales" from the parking lot) for offline use at shows, and anyone can fork the data.
+Every night the catalog writes `exports/v1/<licence>/<scale>.jsonl.gz` (one product per line, one folder per licence: `cc0/`, `cc-by/`), `exports/v1/<licence>/all.jsonl.gz`, a `CREDITS.md` listing every CC BY source with its credit line, and a `manifest.json` (date, counts, checksums, licences), serves them from the site, and a server job (`deploy/catalog-nightly.sh`, 04:00 UTC) commits them to the public repository [`RailTally/catalog-data`](https://github.com/RailTally/catalog-data) under `v1/`, only on nights when products changed (the export is deterministic: products in id order, gzip without timestamps, so only `manifest.json`'s date changes on a quiet night). Git history is the archive of past exports. RailTally downloads only the person's scales ("My scales" from the parking lot) for offline use at shows, and anyone can fork the data.
 
 ### 7.3 In the app
 

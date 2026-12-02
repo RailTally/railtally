@@ -1,0 +1,12 @@
+# Server: publishes the catalog export and stages backups (deploy/catalog-nightly.sh).
+# Install: copy this and catalog-nightly.timer to /etc/systemd/system/, then
+#   systemctl daemon-reload && systemctl enable --now catalog-nightly.timer
+[Unit]
+Description=RailTally catalog: publish the nightly export, stage backups
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/railtally/catalog-nightly.env
+ExecStart=/opt/railtally/deploy/catalog-nightly.sh

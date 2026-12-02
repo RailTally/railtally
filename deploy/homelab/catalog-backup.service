@@ -1,0 +1,13 @@
+# Home machine: pulls the catalog's backups and sends them to restic (catalog-backup-pull.sh).
+# Install: copy the script to /usr/local/bin/, this and catalog-backup.timer to
+# /etc/systemd/system/ (set User= to the account that owns the SSH key), then
+#   systemctl daemon-reload && systemctl enable --now catalog-backup.timer
+[Unit]
+Description=RailTally catalog: pull backups, update restic
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=backup-user
+ExecStart=/usr/local/bin/catalog-backup-pull.sh

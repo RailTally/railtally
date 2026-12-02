@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Runs on the server once a night, after the catalog has written its export and backup
+# (roadmap L11, docs/community-catalog.md §7.2). Two jobs:
+#
+#   1. Publishes the export to the public RailTally/catalog-data repository, committing only
+#      when products changed (manifest.json's date alone doesn't count).
+#   2. Copies the catalog's database backups to a folder a restricted backup account can read,
+#      so the homelab can pull them (deploy/homelab/catalog-backup-pull.sh). The database holds
+#      admin accounts and permission records: it never goes to the public repository.
+#
+# Settings come from the environment (the systemd unit reads /etc/railtally/catalog-nightly.env).
+# See deploy/README.md "Backups" for the one-time setup.
+#
+#   COMPOSE_FILE   compose file of the running stack           (default: next to this script)
+#   DATA_REPO      clone of RailTally/catalog-data              (default: /srv/railtally/catalog-data)
+#   DEPLOY_KEY     SSH key allowed to push to that repository   (optional; else the default key)
+#   STAGE_DIR      where the backups are copied for pulling     (default: /srv/railtally/backups)
+#   BACKUP_GROUP   group that may read STAGE_DIR                (optional, e.g. catalog-backup)
+#   PING_URL       URL fetched after a successful run, e.g. a healthchecks.io check (optional)
+#   EXPORT_SRC / BACKUP_SRC   read these folders instead of the container (for testing)
+
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+COMPOSE_FILE="${COMPOSE_FILE:-$here/compose.yaml}"
+DATA_REPO="${DATA_REPO:-/srv/railtally/catalog-data}"
+STAGE_DIR="${STAGE_DIR:-/srv/railtally/backups}"
+
+log() { echo "catalog-nightly: $*"; }
+fail() {
+  echo "catalog-nightly: $*" >&2
+  exit 1
+}
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+# Fetch the export and the backups out of the catalog container (or the test folders).
+fetch() { # <path in container> <test folder> <destination>
+  if [ -n "$2" ]; then
+    cp -R "$2" "$3"
+  else
+    docker compose -f "$COMPOSE_FILE" cp "catalog:$1" "$3" >/dev/null
+  fi
+}
+fetch /data/exports/v1 "${EXPORT_SRC:-}" "$work/v1"
+fetch /data/backups "${BACKUP_SRC:-}" "$work/backups"
+[ -f "$work/v1/manifest.json" ] || fail "the export has no manifest.json; is the catalog running?"
+
+# --- 1. Backups for the homelab -----------------------------------------------------------
+# Backup files are named by time and never change, so new ones are added and ones the catalog
+# has dropped (it keeps 14) are removed. Each file is copied under a temporary name first, so
+# a pull running at the same moment never sees half a file.
+mkdir -p "$STAGE_DIR"
+added=0
+for f in "$work/backups"/catalog-*.sqlite; do
+  [ -e "$f" ] || continue
+  name="$(basename "$f")"
+  if [ ! -e "$STAGE_DIR/$name" ]; then
+    cp "$f" "$STAGE_DIR/.$name.part"
+    mv "$STAGE_DIR/.$name.part" "$STAGE_DIR/$name"
+    added=$((added + 1))
+  fi
+done
+for f in "$STAGE_DIR"/catalog-*.sqlite; do
+  [ -e "$f" ] || continue
+  [ -e "$work/backups/$(basename "$f")" ] || rm -f "$f"
+done
+chmod 750 "$STAGE_DIR"
+find "$STAGE_DIR" -maxdepth 1 -type f -name 'catalog-*.sqlite' -exec chmod 640 {} +
+if [ -n "${BACKUP_GROUP:-}" ]; then chgrp -R "$BACKUP_GROUP" "$STAGE_DIR"; fi
+log "backups staged ($added new, $(find "$STAGE_DIR" -maxdepth 1 -name 'catalog-*.sqlite' | wc -l) kept)"
+
+# --- 2. Public export -----------------------------------------------------------------------
+[ -d "$DATA_REPO/.git" ] || fail "$DATA_REPO is not a clone of RailTally/catalog-data"
+if [ -n "${DEPLOY_KEY:-}" ]; then
+  export GIT_SSH_COMMAND="ssh -i $DEPLOY_KEY -o IdentitiesOnly=yes"
+fi
+cd "$DATA_REPO"
+git fetch -q origin
+git reset -q --hard origin/main
+rm -rf v1
+cp -R "$work/v1" v1
+git add -A v1
+if git diff --cached --quiet -- v1 ':(exclude)v1/manifest.json'; then
+  git reset -q --hard
+  log "export unchanged, nothing to publish"
+else
+  products="$(sed -n 's/^  "products": \([0-9]*\),$/\1/p' v1/manifest.json | head -n 1)"
+  noun=products
+  [ "$products" = 1 ] && noun=product
+  git commit -q -m "Export $(date -u +%Y-%m-%d): ${products:-?} $noun"
+  git push -q origin HEAD:main
+  log "export published ($products $noun)"
+fi
+
+if [ -n "${PING_URL:-}" ]; then curl -fsS -m 10 --retry 3 "$PING_URL" >/dev/null || log "ping failed"; fi
