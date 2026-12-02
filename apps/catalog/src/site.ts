@@ -274,7 +274,7 @@ export function homePage(s: CatalogStats, names: Names, publicUrl: string): stri
   const topScales = s.byScale.slice(0, 8);
   const body = `
 <h1>Model railroad products, by catalog number</h1>
-<p class="lead">An open list of what manufacturers made: catalog numbers, road names and numbers, scales, release dates, list prices and barcodes. Free to search here, and built into RailTally: type a catalog number there and the details fill in.</p>
+<p class="lead">An open list of what manufacturers made, as sold: catalog numbers, road names and numbers, scales, release dates, list prices and barcodes. Free to search here, and built into RailTally: type a catalog number there and the details fill in.</p>
 ${searchForm({})}
 <p class="hint">Try a catalog number like <code>50005840</code>, a box barcode, or words like <a href="${q({ q: 'BNSF hopper' })}">BNSF hopper</a>.</p>
 
@@ -424,7 +424,7 @@ ${p.status === 'withdrawn' ? '<p class="notice">This product was withdrawn from 
 <div class="cols">
   <section class="card" style="margin-top:0"><h2>Details</h2><dl class="facts-table">${facts}</dl></section>
   <div style="display:grid;gap:1rem;align-content:start">
-    <section class="card accent-green" style="margin-top:0"><h3>In RailTally</h3><p>With the community catalog turned on, type <code>${h(p.catalogNumber)}</code> under <b>Add item → Find in the community catalog</b> to add this product to your collection.</p><p><a href="${LINKS.website}">What's RailTally?</a></p></section>
+    <section class="card accent-green" style="margin-top:0"><h3>In RailTally</h3><p>With the community catalog turned on, type <code>${h(p.catalogNumber)}</code> under <b>Add item → Find in the community catalog</b> to add this product to your collection. Your own weathering, repaints or DCC installs go there as modifications: the catalog keeps the model as it was sold.</p><p><a href="${LINKS.website}">What's RailTally?</a></p></section>
     <section class="card" style="margin-top:0"><h3>Data</h3><p>Source: ${p.source === 'manufacturer' ? 'the manufacturer' : 'the community'}. Licence: ${licence}.</p><p>Updated ${h(day(p.updatedAt))} (revision ${p.revision}).</p></section>
   </div>
 </div>

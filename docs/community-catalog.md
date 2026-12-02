@@ -9,6 +9,7 @@ A shared, openly licensed list of **products**: what manufacturers made, by cata
 - **Products only.** The built-in reference lists (manufacturers, road names, car types, scales, decoders, shops) stay in `seed-data/` with pull requests: they change rarely and shape how the app works, so reviewing them in git is right. Products are the opposite: tens of thousands of rows that change often. One pull request per product would bury the maintainers, so products get their own service with a review queue (the approach FilaMan's FilamentDB takes, see §13).
 - **Every kind of product a model railroader buys** (maintainer, 2026-11-30): locomotives, rolling stock, track, structures, scenery, DCC and other electronics, tools and accessories. Many makers span several (Kato makes locomotives, cars, track and structures), so the catalog doesn't split them.
 - **Facts only.** Catalog number, road name and number, scale, type, release, MSRP, barcodes. No manufacturer images, no copied descriptions, no street prices or values.
+- **As sold, never as modified** (maintainer, 2026-12-02). A product is what came in the box from the manufacturer: its factory road name, number, paint and features. Weathering, repaints, renumbering, kitbashes, DCC or sound installs and other changes belong in the owner's own RailTally as modifications (data-model §5, `modifications`), never in the catalog. A custom-painted car is not a new catalog product. This matters most once contributions open (§6.3, §6.4): reviewers reject a submission that describes a modified model.
 - **Never required.** RailTally works fully without it. Lookups are an install-wide switch, **off until an administrator turns it on** (privacy and local-first), like the Wikidata road name lookup.
 
 ## 2. Principles
@@ -135,7 +136,7 @@ On a product RailTally doesn't know from the catalog, **Suggest to the community
 
 ### 6.3 The web form (phase 2)
 
-Signed-in contributors can propose a new product or a correction on the catalog site, with a field for where the facts come from.
+Signed-in contributors can propose a new product or a correction on the catalog site, with a field for where the facts come from. The form says plainly that products are recorded **as sold** (§1): their own weathering, repaints or DCC installs go in their RailTally as modifications, not here.
 
 ### 6.4 Review
 
@@ -242,6 +243,7 @@ Policy (maintainer, 2026-11-30): **CC0 preferred, CC BY 4.0 acceptable, ODbL con
 6. **Scope:** every kind of product from the start (locomotives, rolling stock, track, structures, scenery, electronics, tools, accessories), since many makers span several.
 7. **Admin web interface first, no manufacturer accounts:** uploads and management happen in a web interface for the maintainer (and later moderators), not on the command line; manufacturers send their catalogs and the maintainer uploads them (phase 1.5, §6.6).
 8. **No public API, no download links on the site** (2026-12-02): the catalog is for RailTally. Its lookup API stays reachable for RailTally installs but isn't advertised or offered to other developers, and has no cross-site access (§7.1). The nightly export stays open in the public catalog-data repository on GitHub, without a link from the catalog's pages (§7.2, §7.5).
+9. **As sold, never as modified** (2026-12-02): catalog products describe the model as the manufacturer sold it; owners' modifications live only in their own RailTally (§1).
 
 ## 13. Reference: how FilaMan does it (researched 2026-11-30)
 
