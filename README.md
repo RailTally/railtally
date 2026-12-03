@@ -11,17 +11,17 @@
 
 ## Quick start
 
-RailTally runs as one Docker container. On any machine with Docker:
+RailTally runs as one Docker container.
+
+**New to Docker?** Docker is free software that runs programs like RailTally in a self-contained box. Install it first: [Docker Desktop](https://docs.docker.com/get-started/get-docker/) for Windows and Mac, or [Docker Engine](https://docs.docker.com/engine/install/) for a Linux server. You don't need to download RailTally itself: the command below fetches it.
+
+Then open a terminal (PowerShell on Windows, Terminal on Mac) and run:
 
 ```sh
-docker run -d --name railtally \
-  -p 8080:8080 \
-  -v railtally-data:/data \
-  --restart unless-stopped \
-  ghcr.io/railtally/railtally:0.5
+docker run -d --name railtally -p 8080:8080 -v railtally-data:/data --restart unless-stopped ghcr.io/railtally/railtally:0.5
 ```
 
-Open `http://<your server>:8080`. The setup page creates the administrator account and your first collection. Everything lives in the `railtally-data` volume: one SQLite file, your photos and receipts, and the automatic backups.
+Open `http://localhost:8080` (or `http://<your server>:8080` from another computer). The setup page creates the administrator account and your first collection. Everything lives in the `railtally-data` volume: one SQLite file, your photos and receipts, and the automatic backups.
 
 For Docker Compose, HTTPS (needed for the phone camera, installing the app and the offline copy), single sign-on and updating, see [Install](https://railtally.com/guide/start/install) in the guide. Every setting is listed in [apps/server/README.md](apps/server/README.md).
 

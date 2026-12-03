@@ -8,15 +8,13 @@ Try the [public demo](https://railtally.app) first: you get your own copy of a s
 
 ## Quick start
 
+**New to Docker?** Install it first: [Docker Desktop](https://docs.docker.com/get-started/get-docker/) for Windows and Mac, or [Docker Engine](https://docs.docker.com/engine/install/) for a Linux server. You don't need to download RailTally itself: the command below fetches it. Run it in a terminal (PowerShell on Windows, Terminal on Mac):
+
 ```sh
-docker run -d --name railtally \
-  -p 8080:8080 \
-  -v railtally-data:/data \
-  --restart unless-stopped \
-  ghcr.io/railtally/railtally:0.5
+docker run -d --name railtally -p 8080:8080 -v railtally-data:/data --restart unless-stopped ghcr.io/railtally/railtally:0.5
 ```
 
-Then open `http://<your server>:8080` in a browser and follow [First run](./first-run).
+Then open `http://localhost:8080` in a browser (or `http://<your server>:8080` from another computer) and follow [First run](./first-run).
 
 - **`-v railtally-data:/data`** keeps your collection (the database, photos, receipts and backups) in a Docker volume, so it survives updates. Keep it on the server's own disk: RailTally refuses network shares and cloud-sync folders, because the database can be damaged on them.
 - **`:0.5`** follows bug-fix releases of 0.5. A new minor version (0.6) may change things, so you move to it on purpose.
