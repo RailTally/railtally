@@ -44,10 +44,35 @@ All settings, sign-in methods (passwords, single sign-on, a proxy's login) and b
 
 ## Updating
 
+Your collection lives in the volume (or folder) mounted at `/data`, not in the container. Updating replaces the container with a new one made from the new version and leaves `/data` alone. RailTally backs up its database before changing it for a new version, and the health check stays "starting" until that has finished.
+
+### With Docker Compose
+
+In the folder with your `compose.yaml` (or `docker-compose.yml`):
+
 ```sh
-docker pull ghcr.io/railtally/railtally:0.5
-docker stop railtally && docker rm railtally
-# then the same docker run command as above
+docker compose pull
+docker compose up -d
 ```
 
-With Compose: `docker compose pull && docker compose up -d`. RailTally backs up its database before changing it for a new version, and the health check stays "starting" until it has finished.
+`pull` downloads the newest 0.5 release, and `up -d` replaces the container only if the version changed. Your settings stay in the file, so nothing else is needed. If you change settings now and then, Compose is the easier way to run RailTally.
+
+### With docker run
+
+A container never switches to a newer version on its own, even after a restart, so you download the new version, remove the old container and start a new one:
+
+```sh
+docker pull ghcr.io/railtally/railtally:0.5
+docker stop railtally
+docker rm railtally
+```
+
+Then run **your own** `docker run` command again, exactly as you first started RailTally: the same port, the same `-v` volume or folder, and every `-e` setting you added. If you used the quick start above unchanged, that's the quick start command. `docker run` reuses the version you just pulled instead of downloading it again.
+
+::: warning Use the same volume and settings
+If the new container gets a different `-v`, it starts with an empty collection and shows the setup page. Your data is still in the old volume or folder: remove the new container and start it again with the right `-v`. If you leave out an `-e` setting (your public address or single sign-on, for example), that setting is simply missing until you add it back.
+:::
+
+### Moving to a new minor version
+
+`:0.5` follows bug-fix releases of 0.5 (0.5.1, 0.5.2…). For 0.6, read its release notes, then change `0.5` to `0.6` in your `compose.yaml` or `docker run` command and update as above.
