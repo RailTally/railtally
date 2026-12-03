@@ -24,7 +24,9 @@ Everything you own, have on order or want is an **item**. Each belongs to a cate
 
 - Every list field (maker, road name, scale, car type, couplers, location, tags…) suggests entries as you type, and offers **Add "what you typed"** when there's no match, so you never have to leave the form.
 - Road numbers keep their leading zeros.
-- With **Preordered**, the form hides what a preorder doesn't have yet (condition, location, price…); they come back once it arrives.
+- **Price paid** is there from the start: type it and **Price is** switches to Paid. Pick Gift or Free instead when it cost nothing.
+- With **Preordered**, the form hides what a preorder doesn't have yet (condition, location, price paid…) and asks for the **expected price**, **deposit paid**, seller and order number instead. See [Preorders](../money/preorders).
+- Dates you only roughly know (acquired, expected) can be **known to** an exact day, a month, a quarter ("Q2 2027") or a year.
 - With the [community catalog](../lists/catalog) turned on, **Find in the community catalog** fills the product details from a catalog number, barcode or search.
 
 ## The item page

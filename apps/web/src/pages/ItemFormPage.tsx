@@ -264,9 +264,34 @@ function ItemForm(props: {
   // (decided 2026-11-27). Those fields are hidden and left at their defaults until it's owned;
   // what it costs lives on its order.
   const preorder = f.status === 'preordered';
+  // Price paid shows while "Price is" says Paid or is still Unknown: typing a price makes it Paid.
+  const showPrice = f.costStatus === 'paid' || f.costStatus === 'unknown';
   const savePrice = async (id: string) => {
-    if (preorder || f.costStatus !== 'paid' || !priceChanged || inPack) return;
+    if (preorder || !showPrice || !priceChanged || inPack) return;
     await api(inCollection(collectionId, `/items/${id}/price`), { method: 'PUT', body: price });
+  };
+  // A preorder not on an order yet: seller, order number, expected price and deposit start one
+  // open order (like a preorder row in a spreadsheet import). Once on an order, they're edited there.
+  const [pre, setPre] = useState<{
+    retailerId: string | null;
+    orderNumber: string;
+    price: Money | null;
+    deposit: Money | null;
+  }>({ retailerId: null, orderNumber: '', price: null, deposit: null });
+  const preorderOrderFields = preorder && !purchase && !inPack;
+  const preorderOrderMissingPrice =
+    preorderOrderFields && !pre.price && Boolean(pre.deposit || pre.retailerId || pre.orderNumber.trim());
+  const savePreorderOrder = async (id: string) => {
+    if (!preorderOrderFields || !pre.price) return;
+    await api(inCollection(collectionId, `/items/${id}/preorder-order`), {
+      method: 'POST',
+      body: {
+        retailerId: pre.retailerId,
+        orderNumber: blankToNull(pre.orderNumber),
+        price: pre.price,
+        depositMinor: pre.deposit?.amountMinor ?? null,
+      },
+    });
   };
   const itemsPath = `/c/${collectionId}/items`;
   const [busy, setBusy] = useState(false);
@@ -381,6 +406,10 @@ function ItemForm(props: {
       setErrors({ productName: t('form.needName') });
       return;
     }
+    if (preorderOrderMissingPrice) {
+      setErrors({ preorderPrice: t('form.preorderNeedsPrice') });
+      return;
+    }
     setBusy(true);
     try {
       if (!item) {
@@ -405,6 +434,7 @@ function ItemForm(props: {
           },
         });
         await savePrice(created.id);
+        await savePreorderOrder(created.id);
         await queryClient.invalidateQueries({ queryKey: [collectionId, 'items'] });
         notifications.show({ message: t('form.added') });
         navigate(`${itemsPath}/${created.id}`);
@@ -460,6 +490,7 @@ function ItemForm(props: {
       }
       // After the item's own changes: a price kept on the item bumps its version.
       await savePrice(item.id);
+      await savePreorderOrder(item.id);
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
       notifications.show({ message: t('form.saved') });
       navigate(`${itemsPath}/${item.id}`);
@@ -689,6 +720,46 @@ function ItemForm(props: {
           {f.status === 'preordered' && (
             <FuzzyDateInput label={t('form.expected')} value={f.eta} onChange={(v) => setIf('eta', v)} />
           )}
+          {preorder && purchase && (
+            <Text size="sm" c="dimmed" mt="lg">
+              {t('form.preorderOnOrder')}{' '}
+              <Anchor component={Link} to={`/c/${collectionId}/orders/${purchase.orderId}`} size="sm">
+                {purchase.orderNumber
+                  ? t('form.preorderOrderNumber', { number: purchase.orderNumber })
+                  : t('form.preorderOrderDate', { date: purchase.orderedOn })}
+              </Anchor>
+            </Text>
+          )}
+          {preorderOrderFields && (
+            <>
+              <MoneyInput
+                label={t('form.preorderPrice')}
+                description={t('form.preorderPriceHint')}
+                currency={currency}
+                value={pre.price}
+                onChange={(v) => setPre((s) => ({ ...s, price: v }))}
+                error={errors.preorderPrice}
+              />
+              <MoneyInput
+                label={t('form.preorderDeposit')}
+                description={t('form.preorderDepositHint')}
+                currency={currency}
+                value={pre.deposit}
+                onChange={(v) => setPre((s) => ({ ...s, deposit: v }))}
+              />
+              {ref('retailer', t('form.preorderSeller'), pre.retailerId, (v) =>
+                setPre((s) => ({ ...s, retailerId: v })),
+              )}
+              <TextInput
+                label={t('form.preorderNumber')}
+                value={pre.orderNumber}
+                onChange={(e) => {
+                  const v = e.currentTarget.value;
+                  setPre((s) => ({ ...s, orderNumber: v }));
+                }}
+              />
+            </>
+          )}
           {!preorder && (
             <>
               <ConditionSelect
@@ -727,7 +798,7 @@ function ItemForm(props: {
                 onChange={(v) => v && setIf('costStatus', v)}
                 allowDeselect={false}
               />
-              {f.costStatus === 'paid' && (
+              {showPrice && (
                 <MoneyInput
                   label={t('form.pricePaid')}
                   currency={priceCurrency}

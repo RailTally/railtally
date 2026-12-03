@@ -2,7 +2,7 @@
 
 ## Importing an inventory
 
-Already keep your trains in a spreadsheet? Bring it in from **.xlsx** or **.csv** on the **Import** page.
+Already keep your trains in a spreadsheet? Bring it in from **.xlsx** or **.csv** on the **Import** page (the **Spreadsheet** tab, which it opens on).
 
 ![Picking the block of the sheet to import](/screenshots/import.webp){.shot}
 

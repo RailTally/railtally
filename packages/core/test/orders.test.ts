@@ -20,6 +20,7 @@ import {
   removePayment,
   restoreOrder,
   setItemPrice,
+  startPreorderOrder,
   updateOrder,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
@@ -249,6 +250,42 @@ describe('track movements and order lines', () => {
     expect(errorCode(() => recordTrackMovement(db, ctx, lot.id, { ...move, orderLineId: 'nope' }))).toBe(
       'validation_failed',
     );
+  });
+});
+
+describe('a preorder put on its first order from the item form', () => {
+  it('makes one open order at the expected price with the deposit paid', () => {
+    const { db, ctx, collectionId, shop } = world();
+    const p = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });
+    const order = startPreorderOrder(db, ctx, p.id, {
+      retailerId: shop.id,
+      orderNumber: 'PO-77',
+      price: { amountMinor: 26995, currency: 'USD' },
+      depositMinor: 5000,
+    });
+    expect(order).toMatchObject({ status: 'open', retailerId: shop.id, orderNumber: 'PO-77', totalMinor: 26995 });
+    expect(order.payments).toHaveLength(1);
+    expect(order.payments[0]).toMatchObject({ kind: 'deposit', amountMinor: 5000 });
+    expect(order.balanceDueMinor).toBe(21995);
+    expect(getItemPurchase(db, collectionId, p.id)).toMatchObject({ orderId: order.id, lineTotalMinor: 26995 });
+  });
+
+  it('needs no deposit, seller or order number', () => {
+    const { db, ctx } = world();
+    const p = createItem(db, ctx, { category: 'rolling_stock', status: 'preordered' });
+    const order = startPreorderOrder(db, ctx, p.id, { price: { amountMinor: 4000, currency: 'USD' } });
+    expect(order.payments).toEqual([]);
+    expect(order.balanceDueMinor).toBe(4000);
+  });
+
+  it('refuses an item that is not a preorder, one already on an order, or a deposit above the price', () => {
+    const { db, ctx, a } = world();
+    const price = { amountMinor: 4000, currency: 'USD' };
+    expect(errorCode(() => startPreorderOrder(db, ctx, a.id, { price }))).toBe('validation_failed');
+    const p = createItem(db, ctx, { category: 'rolling_stock', status: 'preordered' });
+    expect(errorCode(() => startPreorderOrder(db, ctx, p.id, { price, depositMinor: 4001 }))).toBe('validation_failed');
+    startPreorderOrder(db, ctx, p.id, { price });
+    expect(errorCode(() => startPreorderOrder(db, ctx, p.id, { price }))).toBe('validation_failed');
   });
 });
 

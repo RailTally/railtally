@@ -9,7 +9,8 @@ Items on order that haven't arrived yet: their expected date, how often it was p
 - Find them under **All items → Preordered**, in Home's **Coming up** card and on each item page. **Mark arrived** when it comes in.
 - The expected date can be exact or rough: a month, a quarter ("Q3 2027") or a year.
 - A preorder is **due** (orange) while today is inside its expected period, and **late** (red) once the whole period is over: Q2 2027 is late from July 1.
-- What it costs goes on its order; the item form hides the fields a preorder doesn't have yet.
+- On the item form, a new preorder asks for the **expected price**, the **deposit paid**, the seller and the order number. Saving starts an open order for it, so the balance still owed (price minus deposit) shows in the list and on Home. Once it's on an order, change the price there if the final bill differs, and add the remaining payments there.
+- Importing preorders from a spreadsheet: the cost column is the expected price and the deposit column what you've paid so far. Each seller + order number becomes one open order.
 
 ### Suggested dates from Claude
 

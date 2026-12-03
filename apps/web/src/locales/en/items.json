@@ -355,7 +355,17 @@
     "hardware": "Hardware revision",
     "saveChanges": "Save changes",
     "addItem": "Add item",
-    "markHint": "Only if the car carries another company's mark (leased cars)"
+    "markHint": "Only if the car carries another company's mark (leased cars)",
+    "preorderPrice": "Expected price",
+    "preorderPriceHint": "What the shop says it will cost. Change it on the order if the final bill is different.",
+    "preorderDeposit": "Deposit paid",
+    "preorderDepositHint": "Leave empty if you haven't paid anything yet.",
+    "preorderSeller": "Seller",
+    "preorderNumber": "Order number",
+    "preorderNeedsPrice": "Add the expected price, so the deposit and seller have an order to go on.",
+    "preorderOnOrder": "Price and deposit are on",
+    "preorderOrderNumber": "order #{{number}}",
+    "preorderOrderDate": "the order of {{date}}"
   },
   "carType": {
     "label": "Car type",

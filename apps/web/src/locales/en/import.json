@@ -64,7 +64,7 @@
     "header": "Header",
     "examples": "Examples",
     "importAs": "Import as",
-    "tip": "Tip: for cost, pick the column that already includes shipping and tax (often \"Extended Cost\"). Catalog numbers like \"Master 40004747\" are split into product line + number automatically.",
+    "tip": "Tip: for cost, pick the column that already includes shipping and tax (often \"Extended Cost\"). Catalog numbers like \"Master 40004747\" are split into product line + number automatically. Preorders: the cost column is the expected price and the deposit column what you've paid so far; each seller + order number becomes an open order, and the balance owed is the price minus the deposit. A preorder row needs a cost for its deposit to be kept. If the price changes when the order is billed, edit the order.",
     "back": "Back",
     "preview": "Preview",
     "updateItems_one": "Update {{count}} item",
@@ -147,6 +147,14 @@
     "fileFailed": "Could not import that file.",
     "fileTitle": "Items from another RailTally",
     "fileIntro": "A file someone made with Move or give away → As a file. The items are added here with their photos and details; makers, road names and other list entries are matched by name.",
-    "fileButton": "Import a file"
+    "fileButton": "Import a file",
+    "tab": {
+      "spreadsheet": "Spreadsheet",
+      "railtally": "Another RailTally",
+      "jmri": "JMRI"
+    },
+    "jmriIntro": "Bring locos, cars and engines in from your JMRI profile, or get updated copies of JMRI's files to put back yourself. RailTally never writes into JMRI, and never reads or writes CVs.",
+    "decoderPro": "DecoderPro roster",
+    "operationsPro": "OperationsPro cars and engines"
   }
 }

@@ -27,7 +27,8 @@
     "year": "Year",
     "useFormat": "Use {{format}}",
     "knownTo": "Known to",
-    "notGraded": "Not graded"
+    "notGraded": "Not graded",
+    "quarter": "Quarter"
   },
   "scanner": {
     "title": "Scan a barcode",

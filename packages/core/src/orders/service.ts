@@ -1110,7 +1110,68 @@ export function setItemPrice(db: Db, ctx: Context, itemId: string, input: unknow
   return getItemPurchase(db, ctx.collectionId, itemId);
 }
 
-// --- Selling (2.7) -------------------------------------------------------------------
+const PreorderOrderInput = z.strictObject({
+  retailerId: id.nullable().optional(),
+  orderNumber: text(80).nullable().optional(),
+  /** Defaults to today. */
+  orderedOn: isoDate.optional(),
+  /** The expected price (it can still change when the order is billed: edit the order then). */
+  price: z.strictObject({ amountMinor: amount, currency: currencyCode }),
+  /** A deposit already paid, in the price's currency. */
+  depositMinor: amount.nullable().optional(),
+});
+
+/**
+ * Puts a preorder that isn't on an order yet on a new open order: one line at the expected
+ * price, plus the deposit as a payment, all or nothing. The same shape a spreadsheet import makes
+ * for preorder rows, so the preorders list shows the balance still owed.
+ */
+export function startPreorderOrder(db: Db, ctx: Context, itemId: string, input: unknown): OrderView {
+  const data = parseInput(PreorderOrderInput, input);
+  const item = db
+    .select({ id: items.id, status: items.status, partOfItemId: items.partOfItemId, deletedAt: items.deletedAt })
+    .from(items)
+    .where(and(eq(items.id, itemId), eq(items.collectionId, ctx.collectionId)))
+    .get();
+  if (!item || item.deletedAt !== null) throw new CoreError('not_found', msg('orders.suchItemCollection'));
+  if (item.status !== 'preordered') {
+    throw new CoreError('validation_failed', msg('orders.preorderOnly'), { fields: { status: ['not a preorder'] } });
+  }
+  if (item.partOfItemId) {
+    throw new CoreError('validation_failed', msg('orders.itemCamePackSet'), {
+      fields: { price: ['set on the pack'] },
+    });
+  }
+  if (getItemPurchase(db, ctx.collectionId, itemId)) {
+    throw new CoreError('validation_failed', msg('orders.preorderAlreadyOnOrder'), {
+      fields: { price: ['already on an order'] },
+    });
+  }
+  const deposit = data.depositMinor ?? 0;
+  if (deposit > data.price.amountMinor) {
+    throw new CoreError('validation_failed', msg('orders.depositOverPrice'), {
+      fields: { depositMinor: ['more than the price'] },
+    });
+  }
+  const total = data.price.amountMinor;
+  return db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const order = createOrder(t, ctx, {
+      orderedOn: data.orderedOn ?? new Date().toISOString().slice(0, 10),
+      currency: data.price.currency,
+      status: 'open',
+      retailerId: data.retailerId ?? null,
+      orderNumber: data.orderNumber ?? null,
+      subtotalMinor: total,
+      totalMinor: total,
+      lines: [{ kind: 'item', itemId, quantity: 1, unitPriceMinor: total, lineTotalMinor: total }],
+    });
+    if (deposit === 0) return order;
+    return addPayment(t, ctx, order.id, { kind: 'deposit', paidOn: order.orderedOn, amountMinor: deposit });
+  });
+}
+
+// --- Selling (2.7)-------------------------------------------------------------------
 
 const SaleInput = z.strictObject({
   /** The buyer or marketplace (a retailer entry). */

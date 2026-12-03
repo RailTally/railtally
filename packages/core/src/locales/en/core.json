@@ -269,7 +269,10 @@
     "retailerNotInList": "Retailer (not in your list yet): {{retailer}}",
     "draftApproved": "Draft order approved",
     "saleDeleted": "Sale deleted",
-    "saleRestored": "Sale restored"
+    "saleRestored": "Sale restored",
+    "preorderOnly": "Only a preorder can be put on an order this way.",
+    "preorderAlreadyOnOrder": "This preorder is already on an order. Change its price and deposit on the order.",
+    "depositOverPrice": "The deposit is more than the price."
   },
   "products": {
     "trackSystemMadeDifferent": "That track system is made by a different manufacturer.",

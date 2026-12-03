@@ -240,7 +240,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **What:** Move items to another collection (e.g. a club collection you're also in), or give
   them away, either directly on the same RailTally or as a file for another RailTally install.
 - **Where:** Items list: select items, then **Move or give away**. Item page: More → Move or give
-  away. To bring a file in: Import page → **Items from another RailTally**.
+  away. To bring a file in: Import page → **Another RailTally** tab.
 - **How:** Pick _To another collection here_ (choose it) or _As a file for another RailTally_.
   Then what happens to the originals: **Move** (they go to this collection's trash, so it can
   be undone) or **Give away** (they stay here as Given away, keeping what you paid and their
@@ -365,6 +365,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   An estimated cost is marked as estimated. Money is in the collection's currency; an order in
   another currency records what it cost you in your own (no exchange-rate tables, by design:
   card statements already show your currency).
+- **Typing a price:** the item form's **Price paid** shows while **Price is** says Paid or is
+  still Unknown (the default on a new item); typing a price makes it Paid. Gift, Free and
+  Estimated hide it (Estimated has its own box). Since 0.5.3 (before, Price paid only appeared
+  after picking Paid, so it looked missing).
 - **Since:** 0.2.0 (prices on items without an order 0.3.1)
 
 ### Orders and payments
@@ -399,6 +403,15 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Adding one:** with status Preordered the item form hides what a preorder doesn't have yet
   (condition, box condition, packaging, location, acquired date, how you got it, price, serial
   number, for sale, condition notes); they come back once it's owned. What it costs goes on its order.
+- **Price and deposit on the form (since 0.5.3):** a preorder that isn't on an order yet shows
+  **Expected price**, **Deposit paid**, **Seller** and **Order number**. Saving with an expected
+  price starts one open order: the item at that price, the deposit as a payment, so the
+  Preordered list and Home show the balance still owed (price minus deposit). Deposit, seller
+  and order number need an expected price; a deposit can't be more than the price. Once the
+  preorder is on an order the form shows a link to it instead: change the price there when the
+  final bill differs, and add later payments there.
+- **Dates known to a quarter (since 0.5.3):** every fuzzy date box (expected, acquired…) has
+  **Known to → Quarter**; type "Q2 2027" (or "2027 Q2", or a month, which means its quarter).
 - **Late and due:** a preorder is **due** (orange) while today is inside its expected period
   and **late** (red, "· late") once the whole period is over: Q2 2027 is late from July 1.
   Home shows "N past due · N due now".
@@ -442,7 +455,8 @@ so it describes the app as it ships. Screenshots are taken then too.
 ### Spreadsheet import
 
 - **What:** Import an existing inventory from .xlsx or .csv, with preview and undo.
-- **Where:** Import page.
+- **Where:** Import page → **Spreadsheet** tab (the one it opens on). The tabs hide while an
+  import is under way, so the steps have the whole page.
 - **How:** Pick the block of the sheet (header row and columns), match each column to a field
   (guessed from the header), check the preview (new list entries listed, car-type best guesses
   shown for checking), apply. Undo moves what that import created to the trash, except what
@@ -459,6 +473,12 @@ so it describes the app as it ships. Screenshots are taken then too.
   Dates in spreadsheets** (since 0.5.1): Automatic (the browser's language and region: en-GB
   reads day first, en-US month first), Month first, or Day first. Dates Excel stores as dates
   are always right. Without a browser (API, Claude) Automatic means month first.
+- **Preorder rows:** map the expected price to **Cost paid (incl. shipping), or a preorder's
+  expected price** and what you've paid so far to **Deposit paid (preorders)**. Each seller +
+  order number becomes one open order; the balance owed is the price minus the deposit. A row
+  with no cost keeps no deposit. If the price changes when the order is billed, edit the order.
+  A column headed "Price" is now guessed as the cost (since 0.5.3; the field names and the tip
+  under the column table say this since 0.5.3 too).
 - **Since:** 0.2.1
 
 ### Update existing items by RailTally ID
@@ -560,7 +580,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **What:** Brings in the locomotives from a JMRI DecoderPro roster. Locos you already have get
   their DCC details from JMRI; the rest can be added as owned items. Each loco is linked to its
   JMRI entry, so importing again updates instead of duplicating.
-- **Where:** Import page → **JMRI DecoderPro roster** → Choose file (`roster.xml` from the
+- **Where:** Import page → **JMRI** tab → DecoderPro roster → **From JMRI** → Choose file (`roster.xml` from the
   `roster` folder of your JMRI profile; a single loco file such as `NS_3052.xml` works too).
 - **How:** A preview lists every loco with a badge: **Linked** (imported before), **Matched**
   (same road name and number), **Needs your choice** or **New**. Each has a menu: update one of
@@ -588,7 +608,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **What:** Hands back updated copies of your JMRI roster files so JMRI matches RailTally:
   lettering for locos already in JMRI, new roster entries for locos JMRI doesn't have, and a
   RailTally ID on every loco so the link survives renames.
-- **Where:** Import page → **Send changes to JMRI** → Choose zip.
+- **Where:** Import page → **JMRI** tab → DecoderPro roster → **Back to JMRI** → Choose zip.
 - **How:** Zip your JMRI roster folder (the `roster` folder of your JMRI profile, with
   `roster.xml` and the loco files) and choose the zip. Since 0.5.1 a zip of the whole profile
   folder works too (`roster.xml` at the top, the loco files in its `roster` folder): new loco
@@ -617,7 +637,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 
 - **What:** Brings in cars and engines from JMRI OperationsPro. Cars match your rolling stock
   and engines your locomotives; matched ones get the details that are empty in RailTally.
-- **Where:** Import page → **JMRI OperationsPro cars and engines** → Choose file: a zip of the
+- **Where:** Import page → **JMRI** tab → OperationsPro cars and engines → **From JMRI** → Choose file: a zip of the
   `operations` folder of your JMRI profile (best: it includes the scale and length unit), or
   `OperationsCarRoster.xml` / `OperationsEngineRoster.xml` on its own.
 - **How:** A preview lists every car and engine: **Linked**, **Matched**, **Needs your choice**
@@ -639,7 +659,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 
 - **What:** Hands back updated copies of your Operations files so JMRI matches RailTally, and
   adds your cars and locos that JMRI doesn't have yet (no more typing them into OperationsPro).
-- **Where:** Import page → **Send changes to JMRI OperationsPro** → Choose zip.
+- **Where:** Import page → **JMRI** tab → OperationsPro cars and engines → **Back to JMRI** → Choose zip.
 - **How:** Zip the `operations` folder of your JMRI profile and choose it. The preview lists the
   cars and engines that will change (road name, number, car type, model, length, weight, colour,
   built) and your cars and locos JMRI doesn't have, with tick boxes and Tick all (none ticked to

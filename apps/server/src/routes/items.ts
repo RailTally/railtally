@@ -9,6 +9,7 @@
 //   POST   /api/collections/:collectionId/items/:id/status { to, version, effectiveOn?, reason?, cascade? }
 //   GET    /api/collections/:collectionId/items/:id/events
 //   GET    /api/collections/:collectionId/items/:id/purchase -> the item's order line (price paid), or null
+//   POST   /api/collections/:collectionId/items/:id/preorder-order -> a preorder's first order (price + deposit)
 //   PUT    /api/collections/:collectionId/items/:id/price    { amountMinor, currency } | null
 //   GET    /api/collections/:collectionId/items/:id/cost     -> { currency, totalMinor | null, estimated, parts, unknownBecause }
 //   GET    /api/collections/:collectionId/items/:id/sale        -> the item's sale (cash in hand, gain), or null
@@ -66,6 +67,7 @@ import {
   restoreItem,
   setCostWeights,
   setItemPrice,
+  startPreorderOrder,
   updateItem,
   updateItemOwner,
   updateModification,
@@ -202,6 +204,9 @@ export function itemRoutes(getDb: () => Db | null) {
   );
   routes.put(`${BASE}/:id/price`, write, async (c) =>
     c.json({ purchase: setItemPrice(c.get('db'), ctx(c), c.req.param('id'), await body(c)) }),
+  );
+  routes.post(`${BASE}/:id/preorder-order`, write, async (c) =>
+    c.json(startPreorderOrder(c.get('db'), ctx(c), c.req.param('id'), await body(c)), 201),
   );
   routes.get(`${BASE}/:id/cost`, read, (c) => c.json(itemCost(c.get('db'), c.get('collection').id, c.req.param('id'))));
   routes.get(`${BASE}/:id/events`, read, (c) =>

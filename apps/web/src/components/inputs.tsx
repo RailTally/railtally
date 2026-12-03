@@ -23,6 +23,7 @@ export function MoneyInput({
   value,
   currency,
   onChange,
+  error: outsideError,
   ...rest
 }: Omit<TextInputProps, 'value' | 'onChange'> & {
   value: Money | null | undefined;
@@ -42,7 +43,7 @@ export function MoneyInput({
       rightSection={<span style={{ fontSize: 11, opacity: 0.6 }}>{currency}</span>}
       rightSectionWidth={44}
       value={text}
-      error={error}
+      error={error ?? outsideError}
       onChange={(e) => {
         const typed = e.currentTarget.value;
         setText(typed);
@@ -62,15 +63,38 @@ export function MoneyInput({
 const PRECISIONS = [
   { value: 'day', label: 'input.exactDay' },
   { value: 'month', label: 'input.month' },
+  { value: 'quarter', label: 'input.quarter' },
   { value: 'year', label: 'input.year' },
 ] as const;
 
-const PLACEHOLDER = { day: '2026-03-15', month: '2026-03', year: '2026', quarter: '2026-03' } as const;
+const PLACEHOLDER = { day: '2026-03-15', month: '2026-03', year: '2026', quarter: 'Q2 2026' } as const;
 
-/** Converts typed text to a stored fuzzy date (month/year stored as their first day). */
+/**
+ * Converts typed text to a stored fuzzy date (month, quarter and year stored as their first day).
+ * A quarter is typed "Q2 2026" or "2026 Q2"; a month typed while Quarter is picked means its quarter.
+ */
 export function toFuzzyDate(text: string, precision: FuzzyDate['precision']): FuzzyDate | null | undefined {
   const t = text.trim();
   if (!t) return null;
+  if (precision === 'quarter') {
+    const qFirst = /^[Qq]([1-4])\s*[-/ ]?\s*(\d{4})$/.exec(t);
+    const yearFirst = /^(\d{4})\s*[-/ ]?\s*[Qq]([1-4])$/.exec(t);
+    const ym = /^(\d{4})-(\d{2})$/.exec(t);
+    let year: string | undefined;
+    let quarter: number | undefined;
+    if (qFirst) {
+      year = qFirst[2];
+      quarter = Number(qFirst[1]);
+    } else if (yearFirst) {
+      year = yearFirst[1];
+      quarter = Number(yearFirst[2]);
+    } else if (ym && Number(ym[2]) >= 1 && Number(ym[2]) <= 12) {
+      year = ym[1];
+      quarter = Math.floor((Number(ym[2]) - 1) / 3) + 1;
+    }
+    if (!year || !quarter) return undefined;
+    return { on: `${year}-${String((quarter - 1) * 3 + 1).padStart(2, '0')}-01`, precision };
+  }
   const m =
     precision === 'year'
       ? /^(\d{4})$/.exec(t)
@@ -88,6 +112,7 @@ export function fuzzyDateText(v: FuzzyDate | null | undefined): string {
   if (!v) return '';
   if (v.precision === 'year') return v.on.slice(0, 4);
   if (v.precision === 'day') return v.on;
+  if (v.precision === 'quarter') return `Q${Math.floor((Number(v.on.slice(5, 7)) - 1) / 3) + 1} ${v.on.slice(0, 4)}`;
   return v.on.slice(0, 7);
 }
 
@@ -129,7 +154,7 @@ export function FuzzyDateInput({
       <Select
         label={t('input.knownTo')}
         data={PRECISIONS.map((p) => ({ value: p.value, label: t(p.label) }))}
-        value={precision === 'quarter' ? 'month' : precision}
+        value={precision}
         allowDeselect={false}
         onChange={(p) => {
           const next = (p ?? 'month') as FuzzyDate['precision'];
