@@ -5,6 +5,7 @@
 
 import {
   Alert,
+  Anchor,
   Badge,
   Button,
   Code,
@@ -23,8 +24,11 @@ import { notifications } from '@mantine/notifications';
 import { IconAlertTriangle, IconCheck, IconCopy, IconPlus } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { ApiError, api } from '../lib/api.ts';
+
+/** Where the guide explains connecting Claude and other assistants. */
+const ASSISTANTS_GUIDE = 'https://railtally.com/guide/assistants/#connecting-an-assistant';
 
 type Level = 'read' | 'write:draft' | 'write';
 interface Token {
@@ -311,7 +315,11 @@ function ShowToken({ token, onDone }: { token: string; onDone: () => void }) {
           {t('tokens.connect')}
         </Text>
         <Text size="xs" c="dimmed" mb={4}>
-          {t('tokens.connectHint')}
+          <Trans
+            t={t}
+            i18nKey="tokens.connectHint"
+            components={{ guide: <Anchor href={ASSISTANTS_GUIDE} target="_blank" rel="noopener noreferrer" /> }}
+          />
         </Text>
         <Group gap="xs" wrap="nowrap">
           <Code block style={{ flex: 1, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>

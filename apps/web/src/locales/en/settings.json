@@ -143,7 +143,7 @@
     "copied": "Copied",
     "copy": "Copy",
     "connect": "Connect Claude Code",
-    "connectHint": "Run this in a terminal on the computer you use Claude on. For Claude Desktop, see the README's MCP section.",
+    "connectHint": "Run this in a terminal on the computer you use Claude on. For Claude Desktop, VS Code, Cursor and others, see <guide>Connecting an assistant</guide> in the guide.",
     "done": "Done"
   },
   "accounts": {
