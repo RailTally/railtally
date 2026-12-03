@@ -9,4 +9,4 @@ Move items to another collection (a club collection you're also in, say), or giv
 
 Makers, road names, car types and locations are matched by name in the other collection and added there if missing. Orders and receipts stay behind; a price from an order travels as the item's own price. A set moves whole.
 
-To bring a file in: **Import → Items from another RailTally**.
+To bring a file in: **Import → Another RailTally** tab.

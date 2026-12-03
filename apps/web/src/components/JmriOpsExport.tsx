@@ -161,22 +161,20 @@ export function JmriOpsExport({ collectionId }: { collectionId: string }) {
   };
 
   return (
-    <Paper withBorder p="md" radius="md">
-      <Group justify="space-between" wrap="nowrap">
-        <div>
-          <Title order={5}>{t('opsExport.title')}</Title>
-          <Text size="sm" c="dimmed">
-            {t('opsExport.intro')}
-          </Text>
-        </div>
+    <Paper withBorder p="md" radius="md" h="100%">
+      <Stack gap="xs" h="100%">
+        <Title order={5}>{t('card.to')}</Title>
+        <Text size="sm" c="dimmed" style={{ flexGrow: 1 }}>
+          {t('opsExport.intro')}
+        </Text>
         <FileButton onChange={upload} accept=".zip,application/zip">
           {(props) => (
-            <Button variant="light" loading={busy && !plan} style={{ flexShrink: 0 }} {...props}>
+            <Button variant="light" loading={busy && !plan} style={{ alignSelf: 'flex-start' }} {...props}>
               {t('export.choose')}
             </Button>
           )}
         </FileButton>
-      </Group>
+      </Stack>
 
       <Modal opened={!!plan} onClose={close} size="lg" title={t('opsExport.title')}>
         {plan && (

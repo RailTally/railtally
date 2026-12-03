@@ -235,12 +235,9 @@ async function main() {
     await shoot(page, 'import');
 
     // JMRI roster import preview, from the test roster.
-    await page.goto(c('/import'));
+    await page.goto(c('/import?tab=jmri'));
     const xml = page.waitForEvent('filechooser');
-    await page
-      .getByRole('button', { name: /Choose file/ })
-      .nth(1)
-      .click();
+    await page.getByRole('button', { name: 'Choose file', exact: true }).first().click();
     await (await xml).setFiles(join(ROOT, 'test-fixtures', 'jmri', 'roster', 'roster.xml'));
     await page.getByText('New', { exact: true }).first().waitFor();
     await shoot(page, 'jmri-import');
@@ -269,14 +266,14 @@ async function main() {
       }),
     );
 
-    await page.goto(c('/import'));
+    await page.goto(c('/import?tab=jmri'));
     const opsIn = page.waitForEvent('filechooser');
-    await page.getByRole('button', { name: 'Choose file', exact: true }).nth(2).click();
+    await page.getByRole('button', { name: 'Choose file', exact: true }).nth(1).click();
     await (await opsIn).setFiles(opsZip);
     await page.getByText('Not in RailTally').first().waitFor();
     await shoot(page, 'jmri-ops-import');
 
-    await page.goto(c('/import'));
+    await page.goto(c('/import?tab=jmri'));
     const opsOut = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: 'Choose zip', exact: true }).nth(1).click();
     await (await opsOut).setFiles(opsZip);

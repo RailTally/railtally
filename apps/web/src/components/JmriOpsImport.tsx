@@ -184,22 +184,20 @@ export function JmriOpsImport({ collectionId }: { collectionId: string }) {
 
   const counts = plan?.counts;
   return (
-    <Paper withBorder p="md" radius="md">
-      <Group justify="space-between" wrap="nowrap">
-        <div>
-          <Title order={5}>{t('ops.title')}</Title>
-          <Text size="sm" c="dimmed">
-            {t('ops.intro')}
-          </Text>
-        </div>
+    <Paper withBorder p="md" radius="md" h="100%">
+      <Stack gap="xs" h="100%">
+        <Title order={5}>{t('card.from')}</Title>
+        <Text size="sm" c="dimmed" style={{ flexGrow: 1 }}>
+          {t('ops.intro')}
+        </Text>
         <FileButton onChange={upload} accept=".zip,.xml,application/zip,text/xml,application/xml">
           {(props) => (
-            <Button variant="light" loading={busy && !file} style={{ flexShrink: 0 }} {...props}>
+            <Button variant="light" loading={busy && !file} style={{ alignSelf: 'flex-start' }} {...props}>
               {t('ops.choose')}
             </Button>
           )}
         </FileButton>
-      </Group>
+      </Stack>
 
       <Modal opened={!!file && !!plan} onClose={close} size="xl" title={t('ops.modalTitle')}>
         {file && plan && counts && (

@@ -19,17 +19,18 @@ import {
   Stack,
   Stepper,
   Table,
+  Tabs,
   Text,
   TextInput,
   Title,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { type CellValue, headerFingerprint, IMPORT_FIELDS, type ImportField, suggestFields } from '@railtally/shared';
-import { IconFileSpreadsheet, IconUpload } from '@tabler/icons-react';
+import { IconFileSpreadsheet, IconFileZip, IconTrain, IconUpload } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { ImportUpdatePreview, type UpdatePlan } from '../components/ImportUpdatePreview.tsx';
 import { JmriOpsExport } from '../components/JmriOpsExport.tsx';
 import { JmriOpsImport } from '../components/JmriOpsImport.tsx';
@@ -155,10 +156,17 @@ const FIELD_OPTIONS = (Object.entries(IMPORT_FIELDS) as [ImportField, { label: s
   },
 }));
 
+const TABS = ['spreadsheet', 'railtally', 'jmri'] as const;
+type ImportTab = (typeof TABS)[number];
+
 export function ImportPage() {
   const { collectionId = '' } = useParams();
   const { t } = useTranslation(['import', 'common']);
   const queryClient = useQueryClient();
+  // Which kind of file (?tab=railtally / jmri), so other pages and the guide can link straight to it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const tab: ImportTab = TABS.find((x) => x === tabParam) ?? 'spreadsheet';
   const [step, setStep] = useState(0);
   const [file, setFile] = useState<UploadedFile | null>(null);
   const [sheetIndex, setSheetIndex] = useState<number | null>(null);
@@ -389,411 +397,452 @@ export function ImportPage() {
   return (
     <Stack gap="md" maw={1100} pb="xl">
       <Title order={2}>{t('page.title')}</Title>
-      <Stepper
-        active={step}
-        size="sm"
-        allowNextStepsSelect={false}
-        onStepClick={(s) => s < step && step < 4 && setStep(s)}
+      <Tabs
+        value={tab}
+        onChange={(v) => setSearchParams(v && v !== 'spreadsheet' ? { tab: v } : {}, { replace: true })}
+        keepMounted={false}
       >
-        <Stepper.Step label={t('page.step.file')}>
-          <Paper withBorder p="lg" radius="md">
-            <Stack align="center" gap="sm">
-              <IconFileSpreadsheet size={40} stroke={1.3} />
-              <Text>{t('page.chooseHint')}</Text>
-              <Text size="sm" c="dimmed">
-                {t('page.safeHint')}
-              </Text>
-              <FileButton
-                onChange={upload}
-                accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-              >
-                {(props) => (
-                  <Button {...props} leftSection={<IconUpload size={16} />} loading={busy}>
-                    {t('page.chooseFile')}
-                  </Button>
-                )}
-              </FileButton>
-            </Stack>
-          </Paper>
-        </Stepper.Step>
+        {/* The tabs hide while a spreadsheet import is under way, so the steps have the page. */}
+        {step === 0 && (
+          <Tabs.List mb="md">
+            <Tabs.Tab value="spreadsheet" leftSection={<IconFileSpreadsheet size={16} />}>
+              {t('page.tab.spreadsheet')}
+            </Tabs.Tab>
+            <Tabs.Tab value="railtally" leftSection={<IconFileZip size={16} />}>
+              {t('page.tab.railtally')}
+            </Tabs.Tab>
+            <Tabs.Tab value="jmri" leftSection={<IconTrain size={16} />}>
+              {t('page.tab.jmri')}
+            </Tabs.Tab>
+          </Tabs.List>
+        )}
 
-        <Stepper.Step label={t('page.step.table')}>
-          {file && (
-            <Stack gap="sm">
-              <Group align="flex-end" wrap="wrap">
-                <Select
-                  label={t('page.sheet')}
-                  data={file.sheets.map((s) => ({
-                    value: String(s.index),
-                    label: t('page.sheetOption', { name: s.name, count: s.rowCount }),
-                  }))}
-                  value={sheetIndex === null ? null : String(sheetIndex)}
-                  onChange={(v) => {
-                    setMapping(null);
-                    setSheetIndex(v === null ? null : Number(v));
-                  }}
-                  allowDeselect={false}
-                  w={260}
-                />
-                {mapping && (
-                  <>
-                    <NumberInput
-                      label={t('page.headerRow')}
-                      min={1}
-                      w={110}
-                      value={mapping.headerRow}
-                      onChange={(v) => {
-                        const r = Number(v) || 1;
-                        setMapping({ ...mapping, ...detectTable(rows, r, index(mapping.firstColumn)), columns: {} });
-                      }}
-                    />
-                    <TextInput
-                      label={t('page.fromColumn')}
-                      w={100}
-                      value={mapping.firstColumn}
-                      onChange={(e) => {
-                        const c = e.currentTarget.value.toUpperCase().replace(/[^A-Z]/g, '');
-                        if (c)
-                          setMapping({ ...mapping, ...detectTable(rows, mapping.headerRow, index(c)), columns: {} });
-                      }}
-                    />
-                    <TextInput
-                      label={t('page.toColumn')}
-                      w={100}
-                      value={mapping.lastColumn}
-                      onChange={(e) => {
-                        const c = e.currentTarget.value.toUpperCase().replace(/[^A-Z]/g, '');
-                        if (c) setMapping({ ...mapping, lastColumn: c, columns: {} });
-                      }}
-                    />
+        <Tabs.Panel value="railtally">
+          <ItemsFileImport collectionId={collectionId} />
+        </Tabs.Panel>
+
+        <Tabs.Panel value="jmri">
+          <JmriTab collectionId={collectionId} />
+        </Tabs.Panel>
+
+        <Tabs.Panel value="spreadsheet">
+          <Stepper
+            active={step}
+            size="sm"
+            allowNextStepsSelect={false}
+            onStepClick={(s) => s < step && step < 4 && setStep(s)}
+          >
+            <Stepper.Step label={t('page.step.file')}>
+              <Paper withBorder p="lg" radius="md">
+                <Stack align="center" gap="sm">
+                  <IconFileSpreadsheet size={40} stroke={1.3} />
+                  <Text>{t('page.chooseHint')}</Text>
+                  <Text size="sm" c="dimmed">
+                    {t('page.safeHint')}
+                  </Text>
+                  <FileButton
+                    onChange={upload}
+                    accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                  >
+                    {(props) => (
+                      <Button {...props} leftSection={<IconUpload size={16} />} loading={busy}>
+                        {t('page.chooseFile')}
+                      </Button>
+                    )}
+                  </FileButton>
+                </Stack>
+              </Paper>
+            </Stepper.Step>
+
+            <Stepper.Step label={t('page.step.table')}>
+              {file && (
+                <Stack gap="sm">
+                  <Group align="flex-end" wrap="wrap">
                     <Select
-                      label={t('page.itemsAre')}
-                      data={categoryOptions()}
-                      value={mapping.defaults.category}
-                      onChange={(v) =>
-                        v && setMapping({ ...mapping, defaults: { ...mapping.defaults, category: v as Category } })
-                      }
-                      allowDeselect={false}
-                      w={160}
-                    />
-                    <Select
-                      label={t('page.status')}
-                      data={(['owned', 'preordered', 'wishlist', 'draft'] as const).map((s) => ({
-                        value: s,
-                        label: STATUS_LABELS[s],
+                      label={t('page.sheet')}
+                      data={file.sheets.map((s) => ({
+                        value: String(s.index),
+                        label: t('page.sheetOption', { name: s.name, count: s.rowCount }),
                       }))}
-                      value={mapping.defaults.status}
-                      onChange={(v) =>
-                        v &&
-                        setMapping({
-                          ...mapping,
-                          defaults: { ...mapping.defaults, status: v as Mapping['defaults']['status'] },
-                        })
-                      }
+                      value={sheetIndex === null ? null : String(sheetIndex)}
+                      onChange={(v) => {
+                        setMapping(null);
+                        setSheetIndex(v === null ? null : Number(v));
+                      }}
                       allowDeselect={false}
-                      w={140}
+                      w={260}
                     />
-                    <Select
-                      label={t('page.scale')}
-                      description={t('page.scaleHint')}
-                      placeholder={t('page.none')}
-                      data={(scales.data ?? [])
-                        .filter((x) => {
-                          const mine = settings.data?.settings['scales.mine'] ?? [];
-                          return mine.length === 0 || mine.includes(x.id);
-                        })
-                        .map((x) => ({ value: x.id, label: x.name }))}
-                      value={mapping.defaults.scaleId ?? null}
-                      onChange={(v) => setMapping({ ...mapping, defaults: { ...mapping.defaults, scaleId: v } })}
-                      clearable
-                      searchable
-                      w={170}
-                    />
-                  </>
-                )}
-              </Group>
-              <Text size="sm" c="dimmed">
-                {t('page.blockHint')}
-              </Text>
-              {grid.isPending ? <Loader /> : mapping && <Grid rows={rows} mapping={mapping} />}
-              <Group justify="space-between">
-                <Button variant="default" onClick={reset}>
-                  {t('page.startOver')}
-                </Button>
-                <Button
-                  disabled={!mapping}
-                  onClick={() => {
-                    if (!mapping) return;
-                    const columns = suggested(mapping, headers);
-                    const hasIds = Object.values(columns).some((c) => c.field === 'railtallyId');
-                    setMapping({ ...mapping, columns, mode: mapping.mode ?? (hasIds ? 'update' : 'create') });
-                    setStep(2);
-                  }}
-                >
-                  {t('page.nextColumns')}
-                </Button>
-              </Group>
-            </Stack>
-          )}
-        </Stepper.Step>
-
-        <Stepper.Step label={t('page.step.columns')}>
-          {mapping && (
-            <Stack gap="sm">
-              <SegmentedControl
-                value={mapping.mode ?? 'create'}
-                onChange={(v) => setMapping({ ...mapping, mode: v as 'create' | 'update' })}
-                data={[
-                  { value: 'create', label: t('page.addNew') },
-                  { value: 'update', label: t('page.updateExisting') },
-                ]}
-                style={{ alignSelf: 'flex-start' }}
-              />
-              {mapping.mode === 'update' && (
-                <Text size="sm" c="dimmed">
-                  {t('page.updateHint')}
-                </Text>
-              )}
-              {matchingSaved && (
-                <Alert color="brass">
-                  <Group justify="space-between">
-                    <Text size="sm">{t('page.seenBefore', { name: matchingSaved.name })}</Text>
-                    <Button
-                      size="xs"
-                      variant="light"
-                      onClick={() => setMapping({ ...matchingSaved.config, saveAs: null })}
-                    >
-                      {t('page.useThose')}
-                    </Button>
-                  </Group>
-                </Alert>
-              )}
-              <Table>
-                <Table.Thead>
-                  <Table.Tr>
-                    <Table.Th w={60}>{t('page.column')}</Table.Th>
-                    <Table.Th>{t('page.header')}</Table.Th>
-                    <Table.Th>{t('page.examples')}</Table.Th>
-                    <Table.Th w={260}>{t('page.importAs')}</Table.Th>
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>
-                  {headers.map((h) => (
-                    <Table.Tr key={h.col}>
-                      <Table.Td ff="monospace">{h.col}</Table.Td>
-                      <Table.Td>{String(h.header ?? '')}</Table.Td>
-                      <Table.Td>
-                        <Text size="xs" c="dimmed" lineClamp={1}>
-                          {h.samples
-                            .map((s) =>
-                              typeof s === 'number' && !Number.isInteger(s) ? String(Number(s.toFixed(4))) : String(s),
-                            )
-                            .join(' · ')}
-                        </Text>
-                      </Table.Td>
-                      <Table.Td>
-                        <Select
-                          size="xs"
-                          data={FIELD_OPTIONS}
-                          value={mapping.columns[h.col]?.field ?? 'ignore'}
-                          allowDeselect={false}
-                          searchable
-                          onChange={(v) =>
+                    {mapping && (
+                      <>
+                        <NumberInput
+                          label={t('page.headerRow')}
+                          min={1}
+                          w={110}
+                          value={mapping.headerRow}
+                          onChange={(v) => {
+                            const r = Number(v) || 1;
                             setMapping({
                               ...mapping,
-                              columns: { ...mapping.columns, [h.col]: { field: (v ?? 'ignore') as ImportField } },
+                              ...detectTable(rows, r, index(mapping.firstColumn)),
+                              columns: {},
+                            });
+                          }}
+                        />
+                        <TextInput
+                          label={t('page.fromColumn')}
+                          w={100}
+                          value={mapping.firstColumn}
+                          onChange={(e) => {
+                            const c = e.currentTarget.value.toUpperCase().replace(/[^A-Z]/g, '');
+                            if (c)
+                              setMapping({
+                                ...mapping,
+                                ...detectTable(rows, mapping.headerRow, index(c)),
+                                columns: {},
+                              });
+                          }}
+                        />
+                        <TextInput
+                          label={t('page.toColumn')}
+                          w={100}
+                          value={mapping.lastColumn}
+                          onChange={(e) => {
+                            const c = e.currentTarget.value.toUpperCase().replace(/[^A-Z]/g, '');
+                            if (c) setMapping({ ...mapping, lastColumn: c, columns: {} });
+                          }}
+                        />
+                        <Select
+                          label={t('page.itemsAre')}
+                          data={categoryOptions()}
+                          value={mapping.defaults.category}
+                          onChange={(v) =>
+                            v && setMapping({ ...mapping, defaults: { ...mapping.defaults, category: v as Category } })
+                          }
+                          allowDeselect={false}
+                          w={160}
+                        />
+                        <Select
+                          label={t('page.status')}
+                          data={(['owned', 'preordered', 'wishlist', 'draft'] as const).map((s) => ({
+                            value: s,
+                            label: STATUS_LABELS[s],
+                          }))}
+                          value={mapping.defaults.status}
+                          onChange={(v) =>
+                            v &&
+                            setMapping({
+                              ...mapping,
+                              defaults: { ...mapping.defaults, status: v as Mapping['defaults']['status'] },
                             })
                           }
+                          allowDeselect={false}
+                          w={140}
                         />
-                      </Table.Td>
-                    </Table.Tr>
-                  ))}
-                </Table.Tbody>
-              </Table>
-              <Text size="xs" c="dimmed">
-                {t('page.tip')}
-              </Text>
-              <Group justify="space-between">
-                <Button variant="default" onClick={() => setStep(1)}>
-                  {t('page.back')}
-                </Button>
-                <Button onClick={() => runPlan(mapping)} loading={busy}>
-                  {t('page.preview')}
-                </Button>
-              </Group>
-            </Stack>
-          )}
-        </Stepper.Step>
-
-        <Stepper.Step label={t('page.step.preview')}>
-          {updatePlan && mapping && (
-            <Stack gap="sm">
-              <ImportUpdatePreview plan={updatePlan} />
-              <Group justify="space-between">
-                <Button variant="default" onClick={() => setStep(2)}>
-                  {t('page.back')}
-                </Button>
-                <Button onClick={apply} loading={busy} disabled={updatePlan.counts.changed === 0}>
-                  {t('page.updateItems', { count: updatePlan.counts.changed })}
-                </Button>
-              </Group>
-            </Stack>
-          )}
-          {plan && mapping && (
-            <Stack gap="sm">
-              <SimpleGrid cols={{ base: 2, sm: 5 }}>
-                <Stat label={t('page.items')} value={plan.counts.items} />
-                <Stat label={t('page.newProducts')} value={plan.counts.newProducts} />
-                <Stat label={t('page.orders')} value={plan.counts.orders} />
-                <Stat label={t('page.skipped')} value={plan.counts.skipped} />
-                <Stat label={t('page.totalCost')} value={formatMoney(plan.totalCostMinor, plan.currency)} />
-              </SimpleGrid>
-              {plan.guessedReferences.length > 0 && (
-                <Paper withBorder p="sm" radius="md">
-                  <Text fw={500} size="sm" mb={4}>
-                    {t('page.guesses', { count: plan.guessedReferences.length })}
+                        <Select
+                          label={t('page.scale')}
+                          description={t('page.scaleHint')}
+                          placeholder={t('page.none')}
+                          data={(scales.data ?? [])
+                            .filter((x) => {
+                              const mine = settings.data?.settings['scales.mine'] ?? [];
+                              return mine.length === 0 || mine.includes(x.id);
+                            })
+                            .map((x) => ({ value: x.id, label: x.name }))}
+                          value={mapping.defaults.scaleId ?? null}
+                          onChange={(v) => setMapping({ ...mapping, defaults: { ...mapping.defaults, scaleId: v } })}
+                          clearable
+                          searchable
+                          w={170}
+                        />
+                      </>
+                    )}
+                  </Group>
+                  <Text size="sm" c="dimmed">
+                    {t('page.blockHint')}
                   </Text>
-                  <Text size="xs" c="dimmed" mb="xs">
-                    {t('page.guessesHint')}
-                  </Text>
-                  <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
-                    {plan.guessedReferences.map((r) => (
-                      <NewEntry
-                        key={`${r.kind}:${r.raw}`}
-                        collectionId={collectionId}
-                        entry={{ kind: r.kind, name: r.raw, raw: r.raw, field: r.field }}
-                        picked={r.id}
-                        onPick={(id) => pickValue(r.field, r.raw, id)}
-                      />
-                    ))}
-                  </SimpleGrid>
-                </Paper>
+                  {grid.isPending ? <Loader /> : mapping && <Grid rows={rows} mapping={mapping} />}
+                  <Group justify="space-between">
+                    <Button variant="default" onClick={reset}>
+                      {t('page.startOver')}
+                    </Button>
+                    <Button
+                      disabled={!mapping}
+                      onClick={() => {
+                        if (!mapping) return;
+                        const columns = suggested(mapping, headers);
+                        const hasIds = Object.values(columns).some((c) => c.field === 'railtallyId');
+                        setMapping({ ...mapping, columns, mode: mapping.mode ?? (hasIds ? 'update' : 'create') });
+                        setStep(2);
+                      }}
+                    >
+                      {t('page.nextColumns')}
+                    </Button>
+                  </Group>
+                </Stack>
               )}
-              {plan.newReferences.length > 0 && (
-                <Paper withBorder p="sm" radius="md">
-                  <Text fw={500} size="sm" mb={4}>
-                    {t('page.newEntries', { count: plan.newReferences.length })}
-                  </Text>
-                  <Text size="xs" c="dimmed" mb="xs">
-                    {t('page.newEntriesHint')}
-                  </Text>
-                  <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
-                    {plan.newReferences.map((r) => (
-                      <NewEntry
-                        key={`${r.kind}:${r.raw}`}
-                        collectionId={collectionId}
-                        entry={r}
-                        onPick={(id) => pickValue(r.field, r.raw, id)}
-                      />
-                    ))}
-                  </SimpleGrid>
-                </Paper>
-              )}
-              <ScrollArea h={360} type="auto">
-                <Table stickyHeader>
-                  <Table.Thead>
-                    <Table.Tr>
-                      <Table.Th>{t('page.col.row')}</Table.Th>
-                      <Table.Th>{t('page.col.manufacturer')}</Table.Th>
-                      <Table.Th>{t('page.col.model')}</Table.Th>
-                      {hasCarTypes && <Table.Th>{t('page.col.carType')}</Table.Th>}
-                      <Table.Th>{t('page.col.productLine')}</Table.Th>
-                      <Table.Th>{t('page.col.catalog')}</Table.Th>
-                      <Table.Th>{t('page.col.roadName')}</Table.Th>
-                      <Table.Th>{t('page.col.roadNumber')}</Table.Th>
-                      <Table.Th>{t('page.col.cost')}</Table.Th>
-                      <Table.Th>{t('page.col.notes')}</Table.Th>
-                      <Table.Th>{t('page.col.warnings')}</Table.Th>
-                    </Table.Tr>
-                  </Table.Thead>
-                  <Table.Tbody>
-                    {plan.rows.map((r) => (
-                      <Table.Tr key={r.row} style={{ opacity: r.skip ? 0.5 : 1 }}>
-                        <Table.Td>{r.row}</Table.Td>
-                        <Table.Td>{refName(r.manufacturer, makers.data)}</Table.Td>
-                        <Table.Td>{r.productName}</Table.Td>
-                        {hasCarTypes && <Table.Td>{refName(r.carType, carTypes.data)}</Table.Td>}
-                        <Table.Td>{r.productLine}</Table.Td>
-                        <Table.Td>{r.catalogNumber}</Table.Td>
-                        <Table.Td>{refName(r.roadName, roads.data)}</Table.Td>
-                        <Table.Td>{r.roadNumber}</Table.Td>
-                        <Table.Td>{r.costMinor === null ? '—' : formatMoney(r.costMinor, plan.currency)}</Table.Td>
-                        <Table.Td>
-                          <Text size="xs" lineClamp={2}>
-                            {r.notes}
-                          </Text>
-                        </Table.Td>
-                        <Table.Td>
-                          {r.skip && (
-                            <Badge size="xs" color="gray">
-                              {t('page.skippedBadge')}
-                            </Badge>
-                          )}
-                          <Text size="xs" c={r.skip ? 'dimmed' : 'brass.8'}>
-                            {r.skip ?? r.warnings.join(' ')}
-                          </Text>
-                        </Table.Td>
-                      </Table.Tr>
-                    ))}
-                  </Table.Tbody>
-                </Table>
-              </ScrollArea>
-              <TextInput
-                label={t('page.remember')}
-                description={t('page.rememberHint')}
-                placeholder={t('page.rememberPlaceholder')}
-                value={mapping.saveAs ?? ''}
-                onChange={(e) => setMapping({ ...mapping, saveAs: e.currentTarget.value || null })}
-                maw={360}
-              />
-              <Group justify="space-between">
-                <Button variant="default" onClick={() => setStep(2)}>
-                  {t('page.back')}
-                </Button>
-                <Button onClick={apply} loading={busy} disabled={plan.counts.items === 0}>
-                  {t('page.importItems', { count: plan.counts.items })}
-                </Button>
-              </Group>
-            </Stack>
-          )}
-        </Stepper.Step>
+            </Stepper.Step>
 
-        <Stepper.Completed>
-          {done && (
-            <Paper withBorder p="lg" radius="md">
-              <Stack gap="sm">
-                {done.summary.mode === 'update' ? (
-                  <>
-                    <Title order={4}>{t('page.updatedTitle', { count: done.summary.changed ?? 0 })}</Title>
-                    <Text size="sm">{t('page.updatedBody', { count: done.summary.changes ?? 0 })}</Text>
-                  </>
-                ) : (
-                  <>
-                    <Title order={4}>{t('page.importedTitle', { count: done.summary.items ?? 0 })}</Title>
-                    <Text size="sm">
-                      {t('page.importedBody', {
-                        amount: formatMoney(done.summary.totalCostMinor ?? 0, done.summary.currency ?? 'USD'),
-                      })}
+            <Stepper.Step label={t('page.step.columns')}>
+              {mapping && (
+                <Stack gap="sm">
+                  <SegmentedControl
+                    value={mapping.mode ?? 'create'}
+                    onChange={(v) => setMapping({ ...mapping, mode: v as 'create' | 'update' })}
+                    data={[
+                      { value: 'create', label: t('page.addNew') },
+                      { value: 'update', label: t('page.updateExisting') },
+                    ]}
+                    style={{ alignSelf: 'flex-start' }}
+                  />
+                  {mapping.mode === 'update' && (
+                    <Text size="sm" c="dimmed">
+                      {t('page.updateHint')}
                     </Text>
-                  </>
-                )}
-                {created.length > 0 && <NewEntries collectionId={collectionId} entries={created} />}
-                <Group>
-                  <Button component={Link} to={`/c/${collectionId}/items`}>
-                    {t('page.seeItems')}
-                  </Button>
-                  <Button variant="default" onClick={reset}>
-                    {t('page.another')}
-                  </Button>
-                  <Button variant="subtle" color="red" onClick={() => setConfirmUndo(done)}>
-                    {t('page.undoThis')}
-                  </Button>
-                </Group>
-              </Stack>
-            </Paper>
-          )}
-        </Stepper.Completed>
-      </Stepper>
+                  )}
+                  {matchingSaved && (
+                    <Alert color="brass">
+                      <Group justify="space-between">
+                        <Text size="sm">{t('page.seenBefore', { name: matchingSaved.name })}</Text>
+                        <Button
+                          size="xs"
+                          variant="light"
+                          onClick={() => setMapping({ ...matchingSaved.config, saveAs: null })}
+                        >
+                          {t('page.useThose')}
+                        </Button>
+                      </Group>
+                    </Alert>
+                  )}
+                  <Table>
+                    <Table.Thead>
+                      <Table.Tr>
+                        <Table.Th w={60}>{t('page.column')}</Table.Th>
+                        <Table.Th>{t('page.header')}</Table.Th>
+                        <Table.Th>{t('page.examples')}</Table.Th>
+                        <Table.Th w={260}>{t('page.importAs')}</Table.Th>
+                      </Table.Tr>
+                    </Table.Thead>
+                    <Table.Tbody>
+                      {headers.map((h) => (
+                        <Table.Tr key={h.col}>
+                          <Table.Td ff="monospace">{h.col}</Table.Td>
+                          <Table.Td>{String(h.header ?? '')}</Table.Td>
+                          <Table.Td>
+                            <Text size="xs" c="dimmed" lineClamp={1}>
+                              {h.samples
+                                .map((s) =>
+                                  typeof s === 'number' && !Number.isInteger(s)
+                                    ? String(Number(s.toFixed(4)))
+                                    : String(s),
+                                )
+                                .join(' · ')}
+                            </Text>
+                          </Table.Td>
+                          <Table.Td>
+                            <Select
+                              size="xs"
+                              data={FIELD_OPTIONS}
+                              value={mapping.columns[h.col]?.field ?? 'ignore'}
+                              allowDeselect={false}
+                              searchable
+                              onChange={(v) =>
+                                setMapping({
+                                  ...mapping,
+                                  columns: { ...mapping.columns, [h.col]: { field: (v ?? 'ignore') as ImportField } },
+                                })
+                              }
+                            />
+                          </Table.Td>
+                        </Table.Tr>
+                      ))}
+                    </Table.Tbody>
+                  </Table>
+                  <Text size="xs" c="dimmed">
+                    {t('page.tip')}
+                  </Text>
+                  <Group justify="space-between">
+                    <Button variant="default" onClick={() => setStep(1)}>
+                      {t('page.back')}
+                    </Button>
+                    <Button onClick={() => runPlan(mapping)} loading={busy}>
+                      {t('page.preview')}
+                    </Button>
+                  </Group>
+                </Stack>
+              )}
+            </Stepper.Step>
+
+            <Stepper.Step label={t('page.step.preview')}>
+              {updatePlan && mapping && (
+                <Stack gap="sm">
+                  <ImportUpdatePreview plan={updatePlan} />
+                  <Group justify="space-between">
+                    <Button variant="default" onClick={() => setStep(2)}>
+                      {t('page.back')}
+                    </Button>
+                    <Button onClick={apply} loading={busy} disabled={updatePlan.counts.changed === 0}>
+                      {t('page.updateItems', { count: updatePlan.counts.changed })}
+                    </Button>
+                  </Group>
+                </Stack>
+              )}
+              {plan && mapping && (
+                <Stack gap="sm">
+                  <SimpleGrid cols={{ base: 2, sm: 5 }}>
+                    <Stat label={t('page.items')} value={plan.counts.items} />
+                    <Stat label={t('page.newProducts')} value={plan.counts.newProducts} />
+                    <Stat label={t('page.orders')} value={plan.counts.orders} />
+                    <Stat label={t('page.skipped')} value={plan.counts.skipped} />
+                    <Stat label={t('page.totalCost')} value={formatMoney(plan.totalCostMinor, plan.currency)} />
+                  </SimpleGrid>
+                  {plan.guessedReferences.length > 0 && (
+                    <Paper withBorder p="sm" radius="md">
+                      <Text fw={500} size="sm" mb={4}>
+                        {t('page.guesses', { count: plan.guessedReferences.length })}
+                      </Text>
+                      <Text size="xs" c="dimmed" mb="xs">
+                        {t('page.guessesHint')}
+                      </Text>
+                      <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
+                        {plan.guessedReferences.map((r) => (
+                          <NewEntry
+                            key={`${r.kind}:${r.raw}`}
+                            collectionId={collectionId}
+                            entry={{ kind: r.kind, name: r.raw, raw: r.raw, field: r.field }}
+                            picked={r.id}
+                            onPick={(id) => pickValue(r.field, r.raw, id)}
+                          />
+                        ))}
+                      </SimpleGrid>
+                    </Paper>
+                  )}
+                  {plan.newReferences.length > 0 && (
+                    <Paper withBorder p="sm" radius="md">
+                      <Text fw={500} size="sm" mb={4}>
+                        {t('page.newEntries', { count: plan.newReferences.length })}
+                      </Text>
+                      <Text size="xs" c="dimmed" mb="xs">
+                        {t('page.newEntriesHint')}
+                      </Text>
+                      <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
+                        {plan.newReferences.map((r) => (
+                          <NewEntry
+                            key={`${r.kind}:${r.raw}`}
+                            collectionId={collectionId}
+                            entry={r}
+                            onPick={(id) => pickValue(r.field, r.raw, id)}
+                          />
+                        ))}
+                      </SimpleGrid>
+                    </Paper>
+                  )}
+                  <ScrollArea h={360} type="auto">
+                    <Table stickyHeader>
+                      <Table.Thead>
+                        <Table.Tr>
+                          <Table.Th>{t('page.col.row')}</Table.Th>
+                          <Table.Th>{t('page.col.manufacturer')}</Table.Th>
+                          <Table.Th>{t('page.col.model')}</Table.Th>
+                          {hasCarTypes && <Table.Th>{t('page.col.carType')}</Table.Th>}
+                          <Table.Th>{t('page.col.productLine')}</Table.Th>
+                          <Table.Th>{t('page.col.catalog')}</Table.Th>
+                          <Table.Th>{t('page.col.roadName')}</Table.Th>
+                          <Table.Th>{t('page.col.roadNumber')}</Table.Th>
+                          <Table.Th>{t('page.col.cost')}</Table.Th>
+                          <Table.Th>{t('page.col.notes')}</Table.Th>
+                          <Table.Th>{t('page.col.warnings')}</Table.Th>
+                        </Table.Tr>
+                      </Table.Thead>
+                      <Table.Tbody>
+                        {plan.rows.map((r) => (
+                          <Table.Tr key={r.row} style={{ opacity: r.skip ? 0.5 : 1 }}>
+                            <Table.Td>{r.row}</Table.Td>
+                            <Table.Td>{refName(r.manufacturer, makers.data)}</Table.Td>
+                            <Table.Td>{r.productName}</Table.Td>
+                            {hasCarTypes && <Table.Td>{refName(r.carType, carTypes.data)}</Table.Td>}
+                            <Table.Td>{r.productLine}</Table.Td>
+                            <Table.Td>{r.catalogNumber}</Table.Td>
+                            <Table.Td>{refName(r.roadName, roads.data)}</Table.Td>
+                            <Table.Td>{r.roadNumber}</Table.Td>
+                            <Table.Td>{r.costMinor === null ? '—' : formatMoney(r.costMinor, plan.currency)}</Table.Td>
+                            <Table.Td>
+                              <Text size="xs" lineClamp={2}>
+                                {r.notes}
+                              </Text>
+                            </Table.Td>
+                            <Table.Td>
+                              {r.skip && (
+                                <Badge size="xs" color="gray">
+                                  {t('page.skippedBadge')}
+                                </Badge>
+                              )}
+                              <Text size="xs" c={r.skip ? 'dimmed' : 'brass.8'}>
+                                {r.skip ?? r.warnings.join(' ')}
+                              </Text>
+                            </Table.Td>
+                          </Table.Tr>
+                        ))}
+                      </Table.Tbody>
+                    </Table>
+                  </ScrollArea>
+                  <TextInput
+                    label={t('page.remember')}
+                    description={t('page.rememberHint')}
+                    placeholder={t('page.rememberPlaceholder')}
+                    value={mapping.saveAs ?? ''}
+                    onChange={(e) => setMapping({ ...mapping, saveAs: e.currentTarget.value || null })}
+                    maw={360}
+                  />
+                  <Group justify="space-between">
+                    <Button variant="default" onClick={() => setStep(2)}>
+                      {t('page.back')}
+                    </Button>
+                    <Button onClick={apply} loading={busy} disabled={plan.counts.items === 0}>
+                      {t('page.importItems', { count: plan.counts.items })}
+                    </Button>
+                  </Group>
+                </Stack>
+              )}
+            </Stepper.Step>
+
+            <Stepper.Completed>
+              {done && (
+                <Paper withBorder p="lg" radius="md">
+                  <Stack gap="sm">
+                    {done.summary.mode === 'update' ? (
+                      <>
+                        <Title order={4}>{t('page.updatedTitle', { count: done.summary.changed ?? 0 })}</Title>
+                        <Text size="sm">{t('page.updatedBody', { count: done.summary.changes ?? 0 })}</Text>
+                      </>
+                    ) : (
+                      <>
+                        <Title order={4}>{t('page.importedTitle', { count: done.summary.items ?? 0 })}</Title>
+                        <Text size="sm">
+                          {t('page.importedBody', {
+                            amount: formatMoney(done.summary.totalCostMinor ?? 0, done.summary.currency ?? 'USD'),
+                          })}
+                        </Text>
+                      </>
+                    )}
+                    {created.length > 0 && <NewEntries collectionId={collectionId} entries={created} />}
+                    <Group>
+                      <Button component={Link} to={`/c/${collectionId}/items`}>
+                        {t('page.seeItems')}
+                      </Button>
+                      <Button variant="default" onClick={reset}>
+                        {t('page.another')}
+                      </Button>
+                      <Button variant="subtle" color="red" onClick={() => setConfirmUndo(done)}>
+                        {t('page.undoThis')}
+                      </Button>
+                    </Group>
+                  </Stack>
+                </Paper>
+              )}
+            </Stepper.Completed>
+          </Stepper>
+        </Tabs.Panel>
+      </Tabs>
 
       {confirmUndo && (
         <Modal opened onClose={() => setConfirmUndo(null)} title={t('page.undoTitle')}>
@@ -830,16 +879,6 @@ export function ImportPage() {
           </Stack>
         </Modal>
       )}
-
-      {step === 0 && <JmriRosterImport collectionId={collectionId} />}
-
-      {step === 0 && <JmriRosterExport collectionId={collectionId} />}
-
-      {step === 0 && <JmriOpsImport collectionId={collectionId} />}
-
-      {step === 0 && <JmriOpsExport collectionId={collectionId} />}
-
-      {step === 0 && <ItemsFileImport collectionId={collectionId} />}
 
       {step === 0 && (history.data ?? []).length > 0 && (
         <Paper withBorder p="md" radius="md">
@@ -1159,22 +1198,50 @@ function ItemsFileImport({ collectionId }: { collectionId: string }) {
     }
   };
   return (
-    <Paper withBorder p="md" radius="md">
-      <Group justify="space-between" wrap="nowrap">
-        <div>
-          <Title order={5}>{t('page.fileTitle')}</Title>
-          <Text size="sm" c="dimmed">
-            {t('page.fileIntro')}
-          </Text>
-        </div>
+    <Paper withBorder p="lg" radius="md">
+      <Stack align="center" gap="sm" ta="center">
+        <IconFileZip size={40} stroke={1.3} />
+        <Text>{t('page.fileTitle')}</Text>
+        <Text size="sm" c="dimmed" maw={560}>
+          {t('page.fileIntro')}
+        </Text>
         <FileButton onChange={upload} accept=".zip,application/zip">
           {(props) => (
-            <Button variant="light" loading={busy} {...props}>
+            <Button leftSection={<IconUpload size={16} />} loading={busy} {...props}>
               {t('page.fileButton')}
             </Button>
           )}
         </FileButton>
-      </Group>
+      </Stack>
     </Paper>
+  );
+}
+
+/**
+ * The JMRI tab: one row per JMRI program, each with "from JMRI" on the left and "back to JMRI"
+ * on the right.
+ */
+function JmriTab({ collectionId }: { collectionId: string }) {
+  const { t } = useTranslation('import');
+  return (
+    <Stack gap="lg">
+      <Text size="sm" c="dimmed">
+        {t('page.jmriIntro')}
+      </Text>
+      <Stack gap="xs">
+        <Title order={4}>{t('page.decoderPro')}</Title>
+        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+          <JmriRosterImport collectionId={collectionId} />
+          <JmriRosterExport collectionId={collectionId} />
+        </SimpleGrid>
+      </Stack>
+      <Stack gap="xs">
+        <Title order={4}>{t('page.operationsPro')}</Title>
+        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+          <JmriOpsImport collectionId={collectionId} />
+          <JmriOpsExport collectionId={collectionId} />
+        </SimpleGrid>
+      </Stack>
+    </Stack>
   );
 }

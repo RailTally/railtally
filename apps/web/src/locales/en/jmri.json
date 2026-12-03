@@ -111,5 +111,9 @@
     "saved": "Zip saved. Close JMRI, back up its operations folder, then copy the files in (READ-ME-FIRST.txt has the steps).",
     "missingLocos": "Your locos JMRI doesn't have",
     "missingLocosHint": "Ticked ones are added as engines. JMRI needs a road name, number, model and length. The type is Steam for wheel arrangements like 4-8-4, otherwise Diesel: change it in JMRI if needed."
+  },
+  "card": {
+    "from": "From JMRI",
+    "to": "Back to JMRI"
   }
 }

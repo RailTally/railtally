@@ -4,7 +4,7 @@ RailTally and [JMRI](https://www.jmri.org/) can share your equipment: DecoderPro
 
 ## Importing a roster
 
-**Import → JMRI DecoderPro roster → Choose file.** Pick `roster.xml` from the `roster` folder of your JMRI profile (a single loco file such as `NS_3052.xml` works too).
+**Import → JMRI tab → DecoderPro roster → From JMRI → Choose file.** Pick `roster.xml` from the `roster` folder of your JMRI profile (a single loco file such as `NS_3052.xml` works too).
 
 ![The JMRI roster preview](/screenshots/jmri-import.webp){.shot}
 
@@ -28,7 +28,7 @@ Each row has a menu: update one of your locos, add it as a new loco, or skip. Pi
 
 ## Sending changes to JMRI
 
-**Import → Send changes to JMRI → Choose zip.**
+**Import → JMRI tab → DecoderPro roster → Back to JMRI → Choose zip.**
 
 1. Zip the `roster` folder of your JMRI profile (with `roster.xml` and the loco files) and choose the zip. A zip of the whole profile folder works too.
 2. The preview lists locos in JMRI that will change (road name, number, maker, model, "RailTally ID: added"), and your locos JMRI doesn't have yet, with tick boxes.
@@ -42,7 +42,7 @@ Each row has a menu: update one of your locos, add it as a new loco, or skip. Pi
 
 ## OperationsPro: importing cars and engines
 
-**Import → JMRI OperationsPro cars and engines → Choose file.** The best choice is a zip of the `operations` folder of your JMRI profile (Help → File Locations shows where it is), because it includes your scale and length unit. `OperationsCarRoster.xml` or `OperationsEngineRoster.xml` on its own works too.
+**Import → JMRI tab → OperationsPro cars and engines → From JMRI → Choose file.** The best choice is a zip of the `operations` folder of your JMRI profile (Help → File Locations shows where it is), because it includes your scale and length unit. `OperationsCarRoster.xml` or `OperationsEngineRoster.xml` on its own works too.
 
 ![The OperationsPro import preview](/screenshots/jmri-ops-import.webp){.shot}
 
@@ -53,7 +53,7 @@ Cars are matched to your rolling stock and engines to your locomotives, with the
 
 ## OperationsPro: sending changes and new cars
 
-**Import → Send changes to JMRI OperationsPro → Choose zip.** Zip the `operations` folder and choose it.
+**Import → JMRI tab → OperationsPro cars and engines → Back to JMRI → Choose zip.** Zip the `operations` folder and choose it.
 
 1. The preview lists the cars and engines that will change, then **your cars and locos JMRI doesn't have**, each with a tick box (and Tick all). Items JMRI can't take yet are greyed out with the reason.
 

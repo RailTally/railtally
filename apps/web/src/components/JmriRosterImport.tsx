@@ -173,22 +173,20 @@ export function JmriRosterImport({ collectionId }: { collectionId: string }) {
 
   const counts = plan?.counts;
   return (
-    <Paper withBorder p="md" radius="md">
-      <Group justify="space-between" wrap="nowrap">
-        <div>
-          <Title order={5}>{t('import.title')}</Title>
-          <Text size="sm" c="dimmed">
-            {t('import.intro')}
-          </Text>
-        </div>
+    <Paper withBorder p="md" radius="md" h="100%">
+      <Stack gap="xs" h="100%">
+        <Title order={5}>{t('card.from')}</Title>
+        <Text size="sm" c="dimmed" style={{ flexGrow: 1 }}>
+          {t('import.intro')}
+        </Text>
         <FileButton onChange={upload} accept=".xml,text/xml,application/xml">
           {(props) => (
-            <Button variant="light" loading={busy && !file} style={{ flexShrink: 0 }} {...props}>
+            <Button variant="light" loading={busy && !file} style={{ alignSelf: 'flex-start' }} {...props}>
               {t('import.choose')}
             </Button>
           )}
         </FileButton>
-      </Group>
+      </Stack>
 
       <Modal opened={!!file && !!plan} onClose={close} size="xl" title={t('import.modalTitle')}>
         {file && plan && counts && (
