@@ -39,7 +39,7 @@ docker compose up -d
 docker compose ps           # all three "healthy" / "running" after a minute
 ```
 
-**While the repository is private** the images need a sign-in first: make a GitHub token with only `read:packages`, then `docker login ghcr.io -u <github user>` and paste it as the password. Once the repository and images are public, this step goes away.
+The repository and images are public, so neither the clone nor the image download needs a sign-in.
 
 ## 4. The catalog's first admin account (once)
 
@@ -127,7 +127,7 @@ The database holds admin accounts and the record of who allowed each upload, so 
 
 On the machine that keeps the copies (Linux with `rsync`, `restic` and `git`):
 
-1. An SSH key for the pull (`ssh-keygen -t ed25519 -f ~/.ssh/catalog-backup -N ""`); its `.pub` goes into the server's `catalog-backup` account (step 3 above). Connect once by hand to accept the server's host key and check the restriction works: `rsync -e "ssh -i ~/.ssh/catalog-backup" catalog-backup@<server>: /tmp/x/` (it copies only `catalog-*.sqlite` files; delete `/tmp/x` afterwards).
+1. An SSH key for the pull (`ssh-keygen -t ed25519 -f ~/.ssh/catalog-backup -N ""`); its `.pub` goes into the server's `catalog-backup` account (step 3 above). Connect once by hand to accept the server's host key (the nightly job can't answer that question) and check the pull works: `rsync -a --include='catalog-*.sqlite' --exclude='*' -e "ssh -i ~/.ssh/catalog-backup" catalog-backup@<server>: /tmp/x/` (the same options the script uses; without `-a` rsync skips the folder and copies nothing). It should copy the `catalog-*.sqlite` files; delete `/tmp/x` afterwards. `ssh -i ~/.ssh/catalog-backup catalog-backup@<server>` should be refused rather than open a shell.
 2. A Backblaze B2 bucket (private), and an application key limited to that bucket.
 3. A restic password: `openssl rand -base64 32 | sudo tee /etc/railtally/restic-password` (mode 600). **Save it in your password manager too**; without it nobody can read the backups, including you.
 4. Copy `homelab/catalog-backup.env.example` to `/etc/railtally/catalog-backup.env` (mode 600) and fill it in. Copy the script to `/usr/local/bin/`, the `.service` (set `User=`) and `.timer` to `/etc/systemd/system/`, then `systemctl daemon-reload && systemctl enable --now catalog-backup.timer`.
