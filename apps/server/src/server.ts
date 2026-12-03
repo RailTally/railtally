@@ -192,6 +192,8 @@ export async function startServer(config: Config, options: StartOptions = {}): P
 
     if (userCount(db) === 0) openSetupWindow();
     health = { status: 'ready', migrationsApplied: result.applied };
+    // Fill the demo's pool of ready sandboxes once the server answers.
+    if (demo && config.demo?.pool) setImmediate(() => void (db && demo.refill(db)));
   } catch (err) {
     health = { status: 'failed', reason: 'startup_failed' };
     log.error('Startup failed; /healthz will report 503 until this is fixed.', err);
@@ -207,6 +209,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
         if (purgeTimer) clearInterval(purgeTimer);
         if (archiveTimer) clearInterval(archiveTimer);
         if (demoTimer) clearInterval(demoTimer);
+        demo?.stop();
         server.close(() => {
           db?.$client.close();
           resolveClosed();

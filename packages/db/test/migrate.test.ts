@@ -186,6 +186,35 @@ describe('0017: track pieces from a set get a real flag (L2 review B5)', () => {
   });
 });
 
+describe('0019: demo sandbox pool', () => {
+  it('marks sandboxes that existed before the pool as claimed, so none is handed to another visitor', () => {
+    const dir = tempDir();
+    const db = openTracked(join(dir, 'railtally.sqlite'));
+    migrateAllButNewest(db, '0019_demo_pool');
+    const sql = db.$client;
+    sql
+      .prepare(
+        "insert into users (id, display_name, is_instance_admin, created_at, updated_at) values ('u1', 'Visitor', 0, 0, 0)",
+      )
+      .run();
+    sql
+      .prepare(
+        "insert into collections (id, name, base_currency, created_at, updated_at) values ('c1', 'Demo', 'USD', 0, 0)",
+      )
+      .run();
+    sql
+      .prepare(
+        "insert into demo_sandboxes (id, user_id, collection_id, created_at, expires_at) values ('d1', 'u1', 'c1', 1234, 9999)",
+      )
+      .run();
+    runMigrations(db, { backupDir: join(dir, 'backups') });
+    expect(sql.prepare('select claimed_at as c, expires_at as e from demo_sandboxes').get()).toEqual({
+      c: 1234,
+      e: 9999,
+    });
+  });
+});
+
 describe('pre-migration backups (L2 review E6)', () => {
   it('keeps the newest five', () => {
     const dir = tempDir();

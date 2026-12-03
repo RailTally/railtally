@@ -45,10 +45,12 @@ const EnvSchema = z.object({
   RAILTALLY_DEMO_MAX_SANDBOXES: z.coerce.number().int().min(1).max(10_000).default(200),
   /** A sandbox nobody has used for this long is deleted (checked to within an hour). */
   RAILTALLY_DEMO_IDLE_MINUTES: z.coerce.number().int().min(10).max(10_080).default(120),
-  /** Every sandbox is deleted this long after it was made. */
+  /** Every sandbox is deleted this long after a visitor was given it. */
   RAILTALLY_DEMO_MAX_HOURS: z.coerce.number().int().min(1).max(720).default(24),
   /** New sandboxes per visitor address per hour. */
   RAILTALLY_DEMO_PER_HOUR: z.coerce.number().int().min(1).max(1000).default(10),
+  /** Sandboxes kept filled and ready, so "Try the demo" opens at once (0 = make each on demand). */
+  RAILTALLY_DEMO_POOL: z.coerce.number().int().min(0).max(50).default(3),
 
   // --- Login -------------------------------------------------------------
   /** The address people use in their browser, e.g. https://railtally.example.com. */
@@ -144,6 +146,8 @@ export interface DemoConfig {
   idleMinutes: number;
   maxHours: number;
   perHour: number;
+  /** Ready sandboxes kept waiting for visitors. */
+  pool: number;
 }
 
 /** True for a bare IP or an IP/prefix CIDR range. */
@@ -183,6 +187,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
           idleMinutes: e.RAILTALLY_DEMO_IDLE_MINUTES,
           maxHours: e.RAILTALLY_DEMO_MAX_HOURS,
           perHour: e.RAILTALLY_DEMO_PER_HOUR,
+          pool: e.RAILTALLY_DEMO_POOL,
         }
       : null,
   };

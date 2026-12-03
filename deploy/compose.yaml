@@ -41,6 +41,7 @@ services:
       RAILTALLY_DEMO_IDLE_MINUTES: ${DEMO_IDLE_MINUTES:-120}
       RAILTALLY_DEMO_MAX_HOURS: ${DEMO_MAX_HOURS:-24}
       RAILTALLY_DEMO_PER_HOUR: ${DEMO_PER_HOUR:-10}
+      RAILTALLY_DEMO_POOL: ${DEMO_POOL:-3}
     volumes:
       - demo-data:/data
     networks: [web]

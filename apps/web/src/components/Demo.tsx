@@ -2,8 +2,9 @@
 // page, and the banner inside a visitor's sandbox. Both post a plain form to /demo/start, which
 // answers with a redirect into a fresh sandbox (or back to the sign-in page with ?demo=busy).
 
-import { Alert, Button, Group, Paper, Stack, Text, Title } from '@mantine/core';
+import { Alert, Button, Group, Loader, Paper, Stack, Text, Title } from '@mantine/core';
 import { IconPlayerPlay, IconRefresh } from '@tabler/icons-react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type AuthStatus, useAuthStatus } from '../lib/auth.ts';
 
@@ -14,10 +15,29 @@ export function useDemoSandbox() {
   return useAuthStatus().data?.demo?.sandbox ?? null;
 }
 
-function StartForm({ children }: { children: React.ReactNode }) {
+/**
+ * The plain form post to /demo/start. Its button shows it's working once clicked: usually a
+ * ready sandbox opens at once, but with the server's pool empty one is made on the spot, which
+ * takes a few seconds. Coming back with the browser's Back button resets it.
+ */
+function StartForm({ children }: { children: (busy: boolean) => React.ReactNode }) {
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const reset = (e: PageTransitionEvent) => e.persisted && setBusy(false);
+    window.addEventListener('pageshow', reset);
+    return () => window.removeEventListener('pageshow', reset);
+  }, []);
   return (
-    <form method="post" action="/demo/start" style={{ display: 'contents' }}>
-      {children}
+    <form
+      method="post"
+      action="/demo/start"
+      style={{ display: 'contents' }}
+      onSubmit={(e) => {
+        if (busy) e.preventDefault(); // one sandbox per click
+        setBusy(true);
+      }}
+    >
+      {children(busy)}
     </form>
   );
 }
@@ -37,9 +57,16 @@ export function DemoStartCard({ status }: { status: AuthStatus | null }) {
         {problem === 'busy' && <Alert color="yellow">{t('demo.busy')}</Alert>}
         {problem === 'too_many' && <Alert color="yellow">{t('demo.tooMany')}</Alert>}
         <StartForm>
-          <Button type="submit" leftSection={<IconPlayerPlay size={16} />} fullWidth>
-            {t('demo.start')}
-          </Button>
+          {(busy) => (
+            <Button
+              type="submit"
+              leftSection={busy ? <Loader size={16} color="white" /> : <IconPlayerPlay size={16} />}
+              fullWidth
+              aria-busy={busy}
+            >
+              {busy ? t('demo.starting') : t('demo.start')}
+            </Button>
+          )}
         </StartForm>
       </Stack>
     </Paper>
@@ -60,9 +87,17 @@ export function DemoBanner() {
         </Text>
         <Group gap="xs">
           <StartForm>
-            <Button type="submit" size="xs" variant="default" leftSection={<IconRefresh size={14} />}>
-              {t('demo.startOver')}
-            </Button>
+            {(busy) => (
+              <Button
+                type="submit"
+                size="xs"
+                variant="default"
+                leftSection={busy ? <Loader size={14} /> : <IconRefresh size={14} />}
+                aria-busy={busy}
+              >
+                {busy ? t('demo.starting') : t('demo.startOver')}
+              </Button>
+            )}
           </StartForm>
           <Button component="a" href={INSTALL_URL} size="xs" variant="light">
             {t('demo.getIt')}

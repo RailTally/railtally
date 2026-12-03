@@ -3,7 +3,13 @@
 // sign-in method, one collection filled with the demo data, and a browser session. Nobody else
 // can see what a visitor types or deletes. Sandboxes are deleted after RAILTALLY_DEMO_IDLE_MINUTES
 // without use (judged by the session's last_seen_at, which moves at most hourly) or
-// RAILTALLY_DEMO_MAX_HOURS after they were made, whichever comes first.
+// RAILTALLY_DEMO_MAX_HOURS after a visitor was given them, whichever comes first.
+//
+// Pool (Ben's ask 2026-12-03): filling a sandbox takes a few seconds, so the server keeps
+// RAILTALLY_DEMO_POOL of them filled and waiting (claimed_at null, no session). "Try the demo"
+// claims the oldest one, which starts its clock, and a replacement is made a little later, once
+// the visitor's first page has loaded (filling blocks the server while it runs). With the pool
+// empty, a sandbox is made on the spot as before.
 //
 // Limits: at most RAILTALLY_DEMO_MAX_SANDBOXES at once, RAILTALLY_DEMO_PER_HOUR new ones per
 // visitor address, and the guard below: a demo visitor can use their own collection but not
@@ -13,7 +19,7 @@
 import { createCollection, deleteCollectionData, type SeedSet } from '@railtally/core';
 import type { Db } from '@railtally/db';
 import { attachments, demoSandboxes, sessions, userIdentities, userPreferences, users } from '@railtally/db/schema';
-import { and, count, eq, max } from 'drizzle-orm';
+import { and, asc, count, eq, isNull, max } from 'drizzle-orm';
 import type { Context, MiddlewareHandler } from 'hono';
 import type { AuthUser } from './auth/accounts.ts';
 import type { DemoConfig } from './config.ts';
@@ -69,8 +75,12 @@ export interface Demo {
   config: DemoConfig;
   start(db: Db, previousUserId: string | null, clientKey: string): Promise<StartResult>;
   info(db: Db, userId: string): DemoInfo | null;
-  /** Deletes expired and idle sandboxes; returns how many. */
+  /** Deletes expired and idle sandboxes, then tops up the pool; returns how many were deleted. */
   sweep(db: Db, now?: number): Promise<number>;
+  /** Fills the pool up to RAILTALLY_DEMO_POOL ready sandboxes (one run at a time). */
+  refill(db: Db): Promise<void>;
+  /** Stops a waiting refill (server shutdown). */
+  stop(): void;
   /** Limits what a demo visitor can do. Runs after auth.identify. */
   guard: (getDb: () => Db | null) => MiddlewareHandler;
 }
@@ -81,9 +91,17 @@ export function createDemo(opts: {
   seed: SeedSet | null;
   log: Logger;
   photoDir?: string;
+  /** How long after a claim the replacement is made (default 15 s; tests use 0). */
+  refillDelayMs?: number;
 }): Demo {
   const { config, log } = opts;
   const counter = new HourlyCounter(config.perHour);
+  const refillDelay = opts.refillDelayMs ?? 15_000;
+  let refilling: Promise<void> | null = null;
+  /** The pool sandbox being filled right now, if any. */
+  let filling: Promise<void> | null = null;
+  let refillTimer: NodeJS.Timeout | null = null;
+  let stopped = false;
 
   const sandboxOf = (db: Db, userId: string) =>
     db.select().from(demoSandboxes).where(eq(demoSandboxes.userId, userId)).get() ?? null;
@@ -107,56 +125,141 @@ export function createDemo(opts: {
       .where(eq(sessions.userId, userId))
       .get()?.at ?? null;
 
+  const openCount = (db: Db) => db.select({ n: count() }).from(demoSandboxes).get()?.n ?? 0;
+  const readyCount = (db: Db) =>
+    db.select({ n: count() }).from(demoSandboxes).where(isNull(demoSandboxes.claimedAt)).get()?.n ?? 0;
+
+  /** Makes and fills a sandbox: claimed now when `claimed`, otherwise left ready in the pool. */
+  const make = async (db: Db, claimed: boolean) => {
+    const now = Date.now();
+    const user = db
+      .insert(users)
+      .values({ displayName: say('server.demo.visitorName').message })
+      .returning()
+      .get();
+    const { id: collectionId } = createCollection(db, user.id, {
+      name: say('server.demo.collectionName').message,
+      baseCurrency: 'USD',
+    });
+    try {
+      if (opts.seed) seedCollection(db, collectionId, opts.seed, log);
+      if (opts.files) {
+        await loadDemoCollection(
+          db,
+          opts.files,
+          { collectionId, actor: { kind: 'user', userId: user.id } },
+          { photoDir: opts.photoDir },
+        );
+      }
+    } catch (err) {
+      await remove(db, { userId: user.id, collectionId });
+      throw err;
+    }
+    // The row is written only once the sandbox is full: filling waits on the photos part way,
+    // and a visitor must never be handed a half-filled one. A pool sandbox nobody takes within
+    // the hard limit is replaced by a fresh one (sweep).
+    const at = claimed ? Date.now() : null;
+    db.insert(demoSandboxes)
+      .values({ userId: user.id, collectionId, expiresAt: (at ?? now) + config.maxHours * HOUR, claimedAt: at })
+      .run();
+    return { userId: user.id, displayName: user.displayName, collectionId };
+  };
+
+  /** Takes the oldest ready sandbox and starts its clock; null when the pool is empty. */
+  const claim = (db: Db) =>
+    db.transaction((tx) => {
+      const ready = tx
+        .select()
+        .from(demoSandboxes)
+        .where(isNull(demoSandboxes.claimedAt))
+        .orderBy(asc(demoSandboxes.createdAt), asc(demoSandboxes.id))
+        .limit(1)
+        .get();
+      if (!ready) return null;
+      const now = Date.now();
+      tx.update(demoSandboxes)
+        .set({ claimedAt: now, expiresAt: now + config.maxHours * HOUR })
+        .where(eq(demoSandboxes.id, ready.id))
+        .run();
+      const user = tx.select().from(users).where(eq(users.id, ready.userId)).get();
+      return { userId: ready.userId, displayName: user?.displayName ?? '', collectionId: ready.collectionId };
+    });
+
+  const refill = (db: Db): Promise<void> => {
+    if (refilling) return refilling;
+    const run = async () => {
+      try {
+        while (!stopped && readyCount(db) < config.pool && openCount(db) < config.maxSandboxes) {
+          filling = make(db, false).then(() => undefined);
+          try {
+            await filling;
+          } finally {
+            filling = null;
+          }
+          // Let waiting requests through between sandboxes.
+          await new Promise((r) => setImmediate(r));
+        }
+      } catch (err) {
+        if (!stopped) log.error('Demo: preparing a sandbox for the pool failed', err);
+      }
+    };
+    // .finally always runs later, so a run with nothing to do can't clear the marker before
+    // it's set (and leave it set for good).
+    refilling = run().finally(() => {
+      refilling = null;
+    });
+    return refilling;
+  };
+
+  /** Tops up the pool a little later, after the visitor's first page has loaded. */
+  const scheduleRefill = (db: Db) => {
+    if (stopped || config.pool === 0 || refillTimer) return;
+    refillTimer = setTimeout(() => {
+      refillTimer = null;
+      void refill(db);
+    }, refillDelay);
+    refillTimer.unref();
+  };
+
   return {
     config,
 
     async start(db, previousUserId, clientKey) {
-      const now = Date.now();
       // "Start over": the visitor's old sandbox goes first, and doesn't count against them.
       const previous = previousUserId ? sandboxOf(db, previousUserId) : null;
       if (previous) await remove(db, previous);
-      else if (!counter.allow(clientKey, now)) return { error: 'too_many' };
-      const open = db.select({ n: count() }).from(demoSandboxes).get()?.n ?? 0;
-      if (open >= config.maxSandboxes) return { error: 'busy' };
+      else if (!counter.allow(clientKey, Date.now())) return { error: 'too_many' };
 
-      const user = db
-        .insert(users)
-        .values({ displayName: say('server.demo.visitorName').message })
-        .returning()
-        .get();
-      const { id: collectionId } = createCollection(db, user.id, {
-        name: say('server.demo.collectionName').message,
-        baseCurrency: 'USD',
-      });
-      db.insert(demoSandboxes)
-        .values({ userId: user.id, collectionId, expiresAt: now + config.maxHours * HOUR })
-        .run();
-      try {
-        if (opts.seed) seedCollection(db, collectionId, opts.seed, log);
-        if (opts.files) {
-          await loadDemoCollection(
-            db,
-            opts.files,
-            { collectionId, actor: { kind: 'user', userId: user.id } },
-            {
-              photoDir: opts.photoDir,
-            },
-          );
-        }
-      } catch (err) {
-        await remove(db, { userId: user.id, collectionId });
-        throw err;
+      let sandbox = claim(db);
+      // One is being filled for the pool: waiting for it beats making a second one alongside
+      // (both would run at half speed).
+      if (!sandbox && filling) {
+        await filling.catch(() => undefined);
+        sandbox = claim(db);
       }
+      if (!sandbox) {
+        if (openCount(db) >= config.maxSandboxes) return { error: 'busy' };
+        sandbox = await make(db, true);
+      }
+      scheduleRefill(db);
       return {
         user: {
-          id: user.id,
-          displayName: user.displayName,
+          id: sandbox.userId,
+          displayName: sandbox.displayName,
           email: null,
           isInstanceAdmin: false,
           mustChangePassword: false,
         },
-        collectionId,
+        collectionId: sandbox.collectionId,
       };
+    },
+
+    refill,
+
+    stop() {
+      stopped = true;
+      if (refillTimer) clearTimeout(refillTimer);
+      refillTimer = null;
     },
 
     info(db, userId) {
@@ -170,8 +273,10 @@ export function createDemo(opts: {
       const all = db.select().from(demoSandboxes).all();
       let removed = 0;
       for (const s of all) {
-        const seen = lastSeen(db, s.userId) ?? s.createdAt;
-        if (s.expiresAt <= now || seen + config.idleMinutes * MINUTE <= now) {
+        // A ready pool sandbox has nobody to be idle; it only goes at its hard limit.
+        const idle =
+          s.claimedAt !== null && (lastSeen(db, s.userId) ?? s.claimedAt) + config.idleMinutes * MINUTE <= now;
+        if (s.expiresAt <= now || idle) {
           try {
             await remove(db, s);
             removed++;
@@ -181,6 +286,7 @@ export function createDemo(opts: {
         }
       }
       if (removed) log.info(`Demo: removed ${removed} expired sandbox(es)`);
+      if (config.pool > 0) void refill(db);
       return removed;
     },
 

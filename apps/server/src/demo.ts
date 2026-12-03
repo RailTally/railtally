@@ -21,6 +21,21 @@ import { BUNDLED_SEED_DIR } from './seed.ts';
 
 export const DEMO_PHOTO_DIR = join(BUNDLED_SEED_DIR, 'demo', 'photos');
 
+/**
+ * Each demo photo, cleaned and thumbnailed once per server start: every sandbox gets the same
+ * photos, and processing them took about 1.6 s of each one (measured 2026-12-03).
+ */
+const processedPhotos = new Map<string, ReturnType<typeof processUpload>>();
+function processedPhoto(path: string): ReturnType<typeof processUpload> {
+  let p = processedPhotos.get(path);
+  if (!p) {
+    p = readFile(path).then((bytes) => processUpload(new Uint8Array(bytes)));
+    p.catch(() => processedPhotos.delete(path)); // a failure is retried next time
+    processedPhotos.set(path, p);
+  }
+  return p;
+}
+
 /** Fills the collection with the demo data and its photos. */
 export async function loadDemoCollection(
   db: Db,
@@ -35,7 +50,7 @@ export async function loadDemoCollection(
     const itemId = report.itemIds.get(key);
     const path = join(dir, `${key}.webp`);
     if (!itemId || !existsSync(path)) continue;
-    const processed = await processUpload(new Uint8Array(await readFile(path)));
+    const processed = await processedPhoto(path);
     await files.put(processed.sha256, processed.bytes, processed.thumbnail);
     const attachment = registerAttachment(db, ctx, {
       sha256: processed.sha256,

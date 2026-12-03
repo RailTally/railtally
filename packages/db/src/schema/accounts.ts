@@ -224,6 +224,8 @@ export const demoSandboxes = sqliteTable(
       .references(() => collections.id),
     createdAt: createdAt(),
     expiresAt: integer().notNull(),
+    /** When a visitor was given it; null while it waits, ready, in the pool. */
+    claimedAt: integer(),
   },
   (t) => [
     ...autoChecks('demo_sandboxes', t),

@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { countCollectionRows } from '@railtally/core';
-import { demoSandboxes, users } from '@railtally/db/schema';
-import { eq } from 'drizzle-orm';
+import { demoSandboxes, sessions, users } from '@railtally/db/schema';
+import { eq, isNull } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { DemoConfig } from '../src/config.ts';
 import { allowed, createDemo } from '../src/demo-sandboxes.ts';
@@ -22,11 +22,13 @@ function demoApp(config: Partial<DemoConfig> = {}) {
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   const files = new FileStore(dir);
   const demo = createDemo({
-    config: { maxSandboxes: 50, idleMinutes: 120, maxHours: 24, perHour: 10, ...config },
+    config: { maxSandboxes: 50, idleMinutes: 120, maxHours: 24, perHour: 10, pool: 0, ...config },
+    refillDelayMs: 0,
     files,
     seed: loadSeedSet(),
     log: silentLogger,
   });
+  cleanups.push(() => demo.stop());
   const t = testApp({}, { demo, files });
   /** "Try the demo" from a visitor (optionally with their cookie and address). */
   const start = (cookie?: string, peer = '198.51.100.20') =>
@@ -133,9 +135,55 @@ describe('demo sandboxes', { timeout: 120_000 }, () => {
     expect((await limited.start(undefined, '198.51.100.50')).headers.get('location')).toBe('/?demo=too_many');
   });
 
+  it('hands out a ready sandbox from the pool, starts its clock then, and makes a replacement', async () => {
+    const { app, db, demo, start } = demoApp({ pool: 2 });
+    const ready = () => db.select().from(demoSandboxes).where(isNull(demoSandboxes.claimedAt)).all();
+    await demo.refill(db);
+    const waiting = ready();
+    expect(waiting).toHaveLength(2);
+    // Nobody can be signed in to a waiting sandbox.
+    expect(db.select().from(sessions).all()).toHaveLength(0);
+
+    const before = Date.now();
+    const res = await start();
+    const id = collectionOf(res);
+    expect(waiting.map((s) => s.collectionId)).toContain(id);
+    const claimed = db.select().from(demoSandboxes).where(eq(demoSandboxes.collectionId, id)).get();
+    expect(claimed?.claimedAt).toBeGreaterThanOrEqual(before);
+    expect(claimed?.expiresAt).toBeGreaterThanOrEqual(before + 24 * 60 * 60 * 1000);
+    const cookie = cookieHeader(cookiesFrom(res));
+    const items = await body(app.request(`/api/collections/${id}/items?limit=1000`, { headers: { cookie } }));
+    expect(items.items.length).toBeGreaterThan(50);
+
+    // The replacement is made shortly after (0 ms in tests).
+    await new Promise((r) => setTimeout(r, 10));
+    await demo.refill(db);
+    expect(ready()).toHaveLength(2);
+
+    // Idle time only counts once a visitor has it; waiting ones go at their hard limit.
+    expect(await demo.sweep(db, Date.now() + 121 * 60 * 1000)).toBe(1);
+    await demo.refill(db);
+    expect(ready()).toHaveLength(2);
+    db.update(demoSandboxes).set({ expiresAt: 1 }).where(isNull(demoSandboxes.claimedAt)).run();
+    expect(await demo.sweep(db)).toBe(2);
+    await demo.refill(db);
+    expect(ready()).toHaveLength(2);
+    expect(db.$client.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+  });
+
+  it('never fills the pool past the most sandboxes allowed, and still serves a full pool', async () => {
+    const { db, demo, start } = demoApp({ pool: 3, maxSandboxes: 2 });
+    await demo.refill(db);
+    expect(db.select().from(demoSandboxes).all()).toHaveLength(2);
+    // Taking a ready one doesn't add a sandbox, so it works even at the limit.
+    expect((await start(undefined, '198.51.100.60')).headers.get('location')).toMatch(/^\/c\//);
+    expect((await start(undefined, '198.51.100.61')).headers.get('location')).toMatch(/^\/c\//);
+    expect((await start(undefined, '198.51.100.62')).headers.get('location')).toBe('/?demo=busy');
+  });
+
   it('a fresh demo server never opens first-run setup without the token', async () => {
     const server = await startServer(
-      tempConfig({ demo: { maxSandboxes: 5, idleMinutes: 120, maxHours: 24, perHour: 10 } }),
+      tempConfig({ demo: { maxSandboxes: 5, idleMinutes: 120, maxHours: 24, perHour: 10, pool: 0 } }),
       { log: silentLogger, seed: null },
     );
     cleanups.push(() => server.close());
