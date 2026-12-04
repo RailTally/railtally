@@ -20,7 +20,8 @@
     "check": "npm run lint && npm run typecheck && npm test",
     "guide:dev": "vitepress dev docs/guide",
     "guide:build": "vitepress build docs/guide",
-    "screenshots": "node scripts/screenshots.ts"
+    "screenshots": "node scripts/screenshots.ts",
+    "preview": "node scripts/preview.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
