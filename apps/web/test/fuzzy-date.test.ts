@@ -20,6 +20,23 @@ describe('fuzzy dates typed on forms', () => {
 
   it('shows a stored quarter the way it is typed', () => {
     expect(fuzzyDateText({ on: '2027-04-01', precision: 'quarter' })).toBe('Q2 2027');
-    expect(fuzzyDateText({ on: '2026-03-01', precision: 'month' })).toBe('2026-03');
+  });
+
+  it('shows days and months in the date order from Settings', () => {
+    expect(fuzzyDateText({ on: '2026-03-01', precision: 'month' }, 'mdy')).toBe('03/2026');
+    expect(fuzzyDateText({ on: '2026-03-15', precision: 'day' }, 'mdy')).toBe('03/15/2026');
+    expect(fuzzyDateText({ on: '2026-03-15', precision: 'day' }, 'dmy')).toBe('15/03/2026');
+  });
+
+  it('reads days and months typed in that order, or year first', () => {
+    expect(toFuzzyDate('11/2025', 'month', 'mdy')).toEqual({ on: '2025-11-01', precision: 'month' });
+    expect(toFuzzyDate('11-2025', 'month', 'mdy')).toEqual({ on: '2025-11-01', precision: 'month' });
+    expect(toFuzzyDate('2025-11', 'month', 'mdy')).toEqual({ on: '2025-11-01', precision: 'month' });
+    expect(toFuzzyDate('3-15-2026', 'day', 'mdy')).toEqual({ on: '2026-03-15', precision: 'day' });
+    expect(toFuzzyDate('15/03/2026', 'day', 'dmy')).toEqual({ on: '2026-03-15', precision: 'day' });
+    expect(toFuzzyDate('2026-03-15', 'day', 'dmy')).toEqual({ on: '2026-03-15', precision: 'day' });
+    expect(toFuzzyDate('15/03/2026', 'day', 'mdy')).toBeUndefined();
+    expect(toFuzzyDate('13/2025', 'month', 'mdy')).toBeUndefined();
+    expect(toFuzzyDate('02/30/2026', 'day', 'mdy')).toBeUndefined();
   });
 });

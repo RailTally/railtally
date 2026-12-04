@@ -29,7 +29,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { type AttachmentLink, Attachments, fileUrl } from '../components/Attachments.tsx';
 import { Card, Fact } from '../components/Facts.tsx';
-import { type Money, MoneyInput } from '../components/inputs.tsx';
+import { DayInput, type Money, MoneyInput } from '../components/inputs.tsx';
 import i18n from '../i18n/index.ts';
 import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
 import { useCollections } from '../lib/auth.ts';
@@ -673,12 +673,7 @@ function PaymentModal({
         )}
         {!payment && (
           <Group grow align="flex-start">
-            <TextInput
-              label={t('payment.date')}
-              placeholder={t('payment.datePlaceholder')}
-              value={paidOn}
-              onChange={(e) => setPaidOn(e.currentTarget.value)}
-            />
+            <DayInput label={t('payment.date')} value={paidOn} onChange={setPaidOn} />
             <MoneyInput label={t('payment.amount')} currency={order.currency} value={amount} onChange={setAmount} />
           </Group>
         )}

@@ -13,7 +13,7 @@ import { todayLocal } from '../lib/dates.ts';
 import { fuzzyDateLabel } from '../lib/items.ts';
 import { formatMoney } from '../lib/money.ts';
 import { Card } from './Facts.tsx';
-import { type Money, MoneyInput } from './inputs.tsx';
+import { DayInput, type Money, MoneyInput } from './inputs.tsx';
 
 export type ValuationKind = 'replacement' | 'actual_cash' | 'market' | 'appraisal';
 export type ValuationSource = 'manual' | 'msrp' | 'retailer_price' | 'sold_listing' | 'appraisal';
@@ -246,12 +246,7 @@ function AddValueModal({
         />
         <Group grow align="flex-start">
           <MoneyInput label={t('value.amount')} currency={baseCurrency} value={amount} onChange={setAmount} />
-          <TextInput
-            label={t('value.asOf')}
-            placeholder={t('value.asOfPlaceholder')}
-            value={asOfOn}
-            onChange={(e) => setAsOfOn(e.currentTarget.value)}
-          />
+          <DayInput label={t('value.asOf')} value={asOfOn} onChange={setAsOfOn} />
         </Group>
         <Select
           label={t('value.source')}

@@ -29,7 +29,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { type Money, MoneyInput } from '../components/inputs.tsx';
+import { DayInput, type Money, MoneyInput } from '../components/inputs.tsx';
 import { QuickItemModal } from '../components/QuickItemModal.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
@@ -322,13 +322,7 @@ export function OrderFormPage() {
             value={orderNumber}
             onChange={(e) => setOrderNumber(e.currentTarget.value)}
           />
-          <TextInput
-            label={t('form.date')}
-            placeholder={t('form.datePlaceholder')}
-            value={orderedOn}
-            error={errors.orderedOn}
-            onChange={(e) => setOrderedOn(e.currentTarget.value)}
-          />
+          <DayInput label={t('form.date')} value={orderedOn} error={errors.orderedOn} onChange={setOrderedOn} />
           {!isSale && (
             <Select
               label={t('form.status')}

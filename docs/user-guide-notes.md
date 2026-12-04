@@ -427,6 +427,12 @@ so it describes the app as it ships. Screenshots are taken then too.
   final bill differs, and add later payments there.
 - **Dates known to a quarter (since 0.5.3):** every fuzzy date box (expected, acquired…) has
   **Known to → Quarter**; type "Q2 2027" (or "2027 Q2", or a month, which means its quarter).
+- **Typing dates (since 0.5.4):** date boxes on forms (Expected, Acquired, Arrived on, Sold,
+  value As of, payment and order dates) show and read dates in **Settings → General → Date
+  order**: month first "03/15/2026" and "03/2026" in the US, day first "15/03/2026" elsewhere.
+  Slashes, dashes or dots all work, and year first ("2026-03-15", "2026-03") is always
+  understood. Automatic follows the browser's language and region. Before 0.5.4 these boxes
+  were always year first.
 - **Late and due:** a preorder is **due** (orange) while today is inside its expected period
   and **late** (red, "· late") once the whole period is over: Q2 2027 is late from July 1.
   Home shows "N past due · N due now".
@@ -485,7 +491,8 @@ so it describes the app as it ships. Screenshots are taken then too.
   "12.50 USD") all work. One comma followed by exactly three digits ("1,200") is read as a
   thousands separator.
   Dates typed as text ("03/04/2024", "14.03.2024", "2024/03/14") follow **Settings → General →
-  Dates in spreadsheets** (since 0.5.1): Automatic (the browser's language and region: en-GB
+  Date order** (since 0.5.1; called "Dates in spreadsheets" before 0.5.4, when it started
+  covering form dates too): Automatic (the browser's language and region: en-GB
   reads day first, en-US month first), Month first, or Day first. Dates Excel stores as dates
   are always right. Without a browser (API, Claude) Automatic means month first.
 - **Preorder rows:** map the expected price to **Cost paid (incl. shipping), or a preorder's

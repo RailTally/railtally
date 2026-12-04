@@ -3,7 +3,7 @@
 // balance as paid on orders that are now complete. Core does the rest (items owned, orders
 // complete or partly received).
 
-import { Alert, Button, Checkbox, Group, List, Modal, Stack, Text, TextInput } from '@mantine/core';
+import { Alert, Button, Checkbox, Group, List, Modal, Stack, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -12,6 +12,7 @@ import { ApiError, api, inCollection } from '../lib/api.ts';
 import { todayLocal } from '../lib/dates.ts';
 import { formatMoney } from '../lib/money.ts';
 import type { ItemSummary } from '../lib/queries.ts';
+import { DayInput } from './inputs.tsx';
 import { ReferenceSelect } from './ReferenceSelect.tsx';
 
 interface ReceiveResult {
@@ -97,12 +98,7 @@ export function ReceiveModal({
           ))}
           {items.length > 8 && <List.Item>{t('receive.more', { count: items.length - 8 })}</List.Item>}
         </List>
-        <TextInput
-          label={t('receive.arrivedOn')}
-          placeholder={t('receive.datePlaceholder')}
-          value={receivedOn}
-          onChange={(e) => setReceivedOn(e.currentTarget.value)}
-        />
+        <DayInput label={t('receive.arrivedOn')} value={receivedOn} onChange={setReceivedOn} />
         <ReferenceSelect
           collectionId={collectionId}
           kind="location"

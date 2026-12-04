@@ -4,7 +4,7 @@
 // optionally what actually reached your account. Core records the sale and marks the items
 // sold; the sale's page then shows cash in hand and gain or loss per item.
 
-import { Button, Group, Modal, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
+import { Button, Group, Modal, SimpleGrid, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
@@ -14,7 +14,7 @@ import { todayLocal } from '../lib/dates.ts';
 import { formatMoney } from '../lib/money.ts';
 import type { OrderView } from '../lib/orders.ts';
 import { useReferenceList } from '../lib/queries.ts';
-import { type Money, MoneyInput } from './inputs.tsx';
+import { DayInput, type Money, MoneyInput } from './inputs.tsx';
 import { ReferenceSelect } from './ReferenceSelect.tsx';
 
 export function SellModal({
@@ -112,12 +112,7 @@ export function SellModal({
             value={retailerId}
             onChange={setRetailerId}
           />
-          <TextInput
-            label={t('sell.date')}
-            placeholder={t('sell.datePlaceholder')}
-            value={orderedOn}
-            onChange={(e) => setOrderedOn(e.currentTarget.value)}
-          />
+          <DayInput label={t('sell.date')} value={orderedOn} onChange={setOrderedOn} />
         </SimpleGrid>
         <Stack gap={6}>
           {items.map((i) => (

@@ -5,8 +5,11 @@ import { Group, Select, TextInput, type TextInputProps } from '@mantine/core';
 import { type ConditionScale, conditionPickerValue } from '@railtally/shared';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useParams } from 'react-router';
 import { conditionOptions } from '../lib/condition.ts';
+import { browserDateOrder, type DateOrder, dayText, monthText, parseDay, parseMonth } from '../lib/dates.ts';
 import { moneyInputValue, parseMoney } from '../lib/money.ts';
+import { useSettings } from '../lib/queries.ts';
 
 export interface Money {
   amountMinor: number;
@@ -67,53 +70,67 @@ const PRECISIONS = [
   { value: 'year', label: 'input.year' },
 ] as const;
 
-const PLACEHOLDER = { day: '2026-03-15', month: '2026-03', year: '2026', quarter: 'Q2 2026' } as const;
+/** The date order typed dates use: the collection's setting, or this browser's when it's "auto". */
+export function useDateOrder(): DateOrder {
+  const { collectionId = '' } = useParams();
+  const setting = useSettings(collectionId).data?.settings['import.date_order'] ?? 'auto';
+  return setting === 'auto' ? browserDateOrder() : setting;
+}
+
+/** The example shown in an empty date box, written in the user's date order. */
+function placeholder(precision: FuzzyDate['precision'], order: DateOrder): string {
+  if (precision === 'day') return dayText('2026-03-15', order);
+  if (precision === 'month') return monthText('2026-03');
+  return precision === 'year' ? '2026' : 'Q2 2026';
+}
 
 /**
  * Converts typed text to a stored fuzzy date (month, quarter and year stored as their first day).
- * A quarter is typed "Q2 2026" or "2026 Q2"; a month typed while Quarter is picked means its quarter.
+ * Days and months are read in the given date order (year-first always works). A quarter is typed
+ * "Q2 2026" or "2026 Q2"; a month typed while Quarter is picked means its quarter.
  */
-export function toFuzzyDate(text: string, precision: FuzzyDate['precision']): FuzzyDate | null | undefined {
+export function toFuzzyDate(
+  text: string,
+  precision: FuzzyDate['precision'],
+  order: DateOrder = 'mdy',
+): FuzzyDate | null | undefined {
   const t = text.trim();
   if (!t) return null;
   if (precision === 'quarter') {
     const qFirst = /^[Qq]([1-4])\s*[-/ ]?\s*(\d{4})$/.exec(t);
     const yearFirst = /^(\d{4})\s*[-/ ]?\s*[Qq]([1-4])$/.exec(t);
-    const ym = /^(\d{4})-(\d{2})$/.exec(t);
+    const ym = parseMonth(t);
     let year: string | undefined;
     let quarter: number | undefined;
     if (qFirst) {
-      year = qFirst[2];
       quarter = Number(qFirst[1]);
+      year = qFirst[2];
     } else if (yearFirst) {
       year = yearFirst[1];
       quarter = Number(yearFirst[2]);
-    } else if (ym && Number(ym[2]) >= 1 && Number(ym[2]) <= 12) {
-      year = ym[1];
-      quarter = Math.floor((Number(ym[2]) - 1) / 3) + 1;
+    } else if (ym) {
+      year = ym.slice(0, 4);
+      quarter = Math.floor((Number(ym.slice(5, 7)) - 1) / 3) + 1;
     }
     if (!year || !quarter) return undefined;
     return { on: `${year}-${String((quarter - 1) * 3 + 1).padStart(2, '0')}-01`, precision };
   }
-  const m =
-    precision === 'year'
-      ? /^(\d{4})$/.exec(t)
-      : precision === 'day'
-        ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(t)
-        : /^(\d{4})-(\d{2})$/.exec(t);
-  if (!m) return undefined;
-  const on = precision === 'year' ? `${m[1]}-01-01` : precision === 'day' ? t : `${m[1]}-${m[2]}-01`;
-  const d = new Date(`${on}T00:00:00Z`);
-  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== on) return undefined;
-  return { on, precision };
+  if (precision === 'year') return /^\d{4}$/.test(t) ? { on: `${t}-01-01`, precision } : undefined;
+  if (precision === 'day') {
+    const on = parseDay(t, order);
+    return on ? { on, precision } : undefined;
+  }
+  const ym = parseMonth(t);
+  return ym ? { on: `${ym}-01`, precision } : undefined;
 }
 
-export function fuzzyDateText(v: FuzzyDate | null | undefined): string {
+/** A stored fuzzy date as it's typed, in the given date order. */
+export function fuzzyDateText(v: FuzzyDate | null | undefined, order: DateOrder = 'mdy'): string {
   if (!v) return '';
   if (v.precision === 'year') return v.on.slice(0, 4);
-  if (v.precision === 'day') return v.on;
+  if (v.precision === 'day') return dayText(v.on, order);
   if (v.precision === 'quarter') return `Q${Math.floor((Number(v.on.slice(5, 7)) - 1) / 3) + 1} ${v.on.slice(0, 4)}`;
-  return v.on.slice(0, 7);
+  return monthText(v.on);
 }
 
 export function FuzzyDateInput({
@@ -126,13 +143,17 @@ export function FuzzyDateInput({
   onChange: (v: FuzzyDate | null) => void;
 }) {
   const { t } = useTranslation();
+  const order = useDateOrder();
   const [precision, setPrecision] = useState<FuzzyDate['precision']>(value?.precision ?? 'month');
-  const [text, setText] = useState(fuzzyDateText(value));
+  // Until the person types, the box shows the stored value in their date order (which can
+  // arrive a moment later, with the collection's settings).
+  const [typed, setTyped] = useState<string | null>(null);
+  const text = typed ?? fuzzyDateText(value, order);
   const [error, setError] = useState<string | null>(null);
-  const apply = (typed: string, p: FuzzyDate['precision']) => {
-    const parsed = toFuzzyDate(typed, p);
+  const apply = (input: string, p: FuzzyDate['precision']) => {
+    const parsed = toFuzzyDate(input, p, order);
     if (parsed === undefined) {
-      setError(t('input.useFormat', { format: PLACEHOLDER[p] }));
+      setError(t('input.useFormat', { format: placeholder(p, order) }));
       return;
     }
     setError(null);
@@ -142,11 +163,11 @@ export function FuzzyDateInput({
     <Group gap={6} align="flex-start" wrap="nowrap">
       <TextInput
         label={label}
-        placeholder={PLACEHOLDER[precision]}
+        placeholder={placeholder(precision, order)}
         value={text}
         error={error}
         onChange={(e) => {
-          setText(e.currentTarget.value);
+          setTyped(e.currentTarget.value);
           apply(e.currentTarget.value, precision);
         }}
         style={{ flex: 1 }}
@@ -164,6 +185,40 @@ export function FuzzyDateInput({
         w={120}
       />
     </Group>
+  );
+}
+
+/**
+ * An exact-day box (YYYY-MM-DD stored), shown and typed in the user's date order. `value` is
+ * what the parent holds: a valid YYYY-MM-DD, or the raw text while it isn't one yet, so a
+ * parent's own `^\d{4}-\d{2}-\d{2}$` check still refuses to save a half-typed date.
+ */
+export function DayInput({
+  value,
+  onChange,
+  ...rest
+}: Omit<TextInputProps, 'value' | 'onChange' | 'placeholder'> & { value: string; onChange: (v: string) => void }) {
+  const { t } = useTranslation();
+  const order = useDateOrder();
+  const example = dayText('2026-03-15', order);
+  // What was typed, and what that sent up; if the parent's value has since changed (a reset),
+  // show the parent's value instead.
+  const [typed, setTyped] = useState<{ text: string; sent: string } | null>(null);
+  const mine = typed && typed.sent === value ? typed.text : null;
+  const bad = mine !== null && mine.trim() !== '' && !parseDay(mine, order);
+  return (
+    <TextInput
+      {...rest}
+      placeholder={example}
+      value={mine ?? dayText(value, order)}
+      error={rest.error ?? (bad ? t('input.useFormat', { format: example }) : null)}
+      onChange={(e) => {
+        const input = e.currentTarget.value;
+        const sent = parseDay(input, order) ?? input;
+        setTyped({ text: input, sent });
+        onChange(sent);
+      }}
+    />
   );
 }
 
