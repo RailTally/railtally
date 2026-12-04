@@ -190,6 +190,8 @@
     "item": "Item",
     "category": "Category",
     "expensePlaceholder": "What, e.g. 2 gal. earth paint",
+    "billsPreorder": "Preordered on {{order}}: saving moves it to this order with its deposit, and links the two.",
+    "billsPreorderUnnamed": "Preordered on another order: saving moves it to this order with its deposit, and links the two.",
     "pickItemPlaceholder": "Pick an item…",
     "noSuchItem": "No such item. Use “New item” below.",
     "partsPlaceholder": "Parts, e.g. Kadee #58 couplers",

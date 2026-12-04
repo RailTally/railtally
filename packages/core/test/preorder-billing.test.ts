@@ -10,6 +10,7 @@ import {
   getOrder,
   itemCost,
   receiveItems,
+  updateOrder,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
@@ -274,5 +275,79 @@ describe('order page figures for preorders', () => {
     expect(byItem(loco1.id)).toMatchObject({ paidMinor: 5000, balanceDueMinor: 15000, itemStatus: 'preordered' });
     expect(byItem(loco2.id)).toMatchObject({ paidMinor: 0, balanceDueMinor: 20000 });
     expect(byItem(caboose.id)).toMatchObject({ paidMinor: 1000, balanceDueMinor: 1999 });
+  });
+});
+
+describe('entering the order that billed a preorder', () => {
+  it('a new order with the preordered item takes its line, deposit and link', () => {
+    const { db, ctx, caboose, loco1, order } = preorder();
+    // Trainworld 001701288 as the receipt shows it: the caboose at 29.99 plus its own shipping and tax.
+    const billed = createOrder(db, ctx, {
+      orderedOn: '2026-08-28',
+      currency: 'USD',
+      status: 'complete',
+      orderNumber: '001701288',
+      shippingMinor: 927,
+      taxMinor: 249,
+      totalMinor: 4175,
+      lines: [{ kind: 'item', itemId: caboose.id, unitPriceMinor: 2999 }],
+    });
+    expect(billed.totalMinor).toBe(4175);
+    expect(billed.warnings).toEqual([]);
+    expect(billed.lines).toHaveLength(1);
+    expect(billed.lines[0]).toMatchObject({
+      itemId: caboose.id,
+      lineTotalMinor: 2999,
+      fromOrder: { id: order.id, orderNumber: '001313548' },
+    });
+    expect(billed.payments.map((p) => [p.kind, p.amountMinor])).toEqual([['deposit', 1000]]);
+    expect(itemCost(db, ctx.collectionId, caboose.id).totalMinor).toBe(4175);
+
+    const pre = getOrder(db, ctx.collectionId, order.id);
+    expect(pre.lines.map((l) => l.itemId)).not.toContain(caboose.id);
+    expect(pre.totalMinor).toBe(40000);
+    expect(pre.billedElsewhere.map((b) => b.orderId)).toEqual([billed.id]);
+    expect(itemCost(db, ctx.collectionId, loco1.id).totalMinor).toBe(20000);
+  });
+
+  it('adding the preordered item to an order already entered moves it too', () => {
+    const { db, ctx, caboose, order } = preorder();
+    const other = createOrder(db, ctx, {
+      orderedOn: '2026-08-28',
+      currency: 'USD',
+      status: 'open',
+      orderNumber: '001701288',
+      shippingMinor: 927,
+      taxMinor: 249,
+      totalMinor: 1176,
+      lines: [],
+    });
+    const next = updateOrder(db, ctx, other.id, {
+      version: other.version,
+      totalMinor: 4175,
+      lines: [{ kind: 'item', itemId: caboose.id, unitPriceMinor: 3199 }],
+    });
+    expect(next.lines[0]).toMatchObject({ itemId: caboose.id, lineTotalMinor: 3199 });
+    expect(next.lines[0]?.fromOrder?.id).toBe(order.id);
+  });
+
+  it('still refuses an item bought on another complete order', () => {
+    const { db, ctx } = preorder();
+    const car = createItem(db, ctx, { category: 'rolling_stock', status: 'owned' });
+    createOrder(db, ctx, {
+      orderedOn: '2026-01-01',
+      currency: 'USD',
+      status: 'complete',
+      lines: [{ kind: 'item', itemId: car.id, unitPriceMinor: 1000 }],
+    });
+    expect(
+      errorOf(() =>
+        createOrder(db, ctx, {
+          orderedOn: '2026-02-01',
+          currency: 'USD',
+          lines: [{ kind: 'item', itemId: car.id, unitPriceMinor: 1000 }],
+        }),
+      ),
+    ).toBe('orders.itemOnAnother');
   });
 });

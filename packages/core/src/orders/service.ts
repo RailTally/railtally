@@ -49,6 +49,7 @@ import { getProduct } from '../products/service.ts';
 import { reindexItems } from '../search.ts';
 import { recordTrackMovement } from '../track/service.ts';
 import { currencyCode, isoDate, parseInput, text } from '../validation.ts';
+import { billItems } from './billing.ts';
 import { convertMinor, itemCost, lotCostOfPieces, minorDigits, packCostAtSale } from './cost.ts';
 import { lineRefunds, orderRefunds } from './refunds.ts';
 
@@ -701,8 +702,14 @@ function checkHeader(db: Db, ctx: Context, o: Partial<OrderRow>): void {
   }
 }
 
-function checkLines(db: Db, ctx: Context, orderId: string | null, direction: string, lines: LineIn[]): void {
+/**
+ * Checks an order's lines. Returns the new item lines that bill a preorder: the item is
+ * preordered on another open or partly received purchase order. Saving moves its line
+ * here with its deposit, as Mark arrived → on a new order does (billing.ts, 2026-12-04).
+ */
+function checkLines(db: Db, ctx: Context, orderId: string | null, direction: string, lines: LineIn[]): LineIn[] {
   const seen = new Set<string>();
+  const billing: LineIn[] = [];
   lines.forEach((line, i) => {
     const at = (f: string) => `lines.${i}.${f}`;
     if (line.kind === 'item' && !line.itemId) throw invalid(at('itemId'), msg('orders.itemLineNeedsItem'));
@@ -723,6 +730,7 @@ function checkLines(db: Db, ctx: Context, orderId: string | null, direction: str
           deletedAt: items.deletedAt,
           partOfItemId: items.partOfItemId,
           trackingMode: items.trackingMode,
+          status: items.status,
         })
         .from(items)
         .where(and(eq(items.id, line.itemId), eq(items.collectionId, ctx.collectionId)))
@@ -742,7 +750,19 @@ function checkLines(db: Db, ctx: Context, orderId: string | null, direction: str
                 o.orderId !== orderId &&
                 !(direction === 'sale' && o.status === 'cancelled'),
             );
-      if (elsewhere.length > 0) {
+      const preorder = elsewhere[0];
+      if (
+        direction === 'purchase' &&
+        !line.id &&
+        elsewhere.length === 1 &&
+        preorder &&
+        (preorder.status === 'open' || preorder.status === 'partially_received') &&
+        // Only preorders: an owned item picked by mistake must not leave its order quietly
+        // (owned items that still owe go through "Add preordered items" on purpose).
+        item.status === 'preordered'
+      ) {
+        billing.push(line);
+      } else if (elsewhere.length > 0) {
         throw new CoreError('validation_failed', msg('orders.itemOnAnother', { direction }), {
           fields: { [at('itemId')]: ['already on another order'] },
           orderId: elsewhere[0]?.orderId,
@@ -753,6 +773,20 @@ function checkLines(db: Db, ctx: Context, orderId: string | null, direction: str
       const p = getProduct(db, ctx.collectionId, line.productId);
       if (p.deletedAt !== null) throw invalid(at('productId'), msg('orders.productTrash'));
     }
+  });
+  return billing;
+}
+
+/** Moves the preorder lines `checkLines` found onto this order, at the prices given here. */
+function billPreorderLines(t: Db, ctx: Context, orderId: string, billing: LineIn[]): void {
+  if (billing.length === 0) return;
+  billItems(t, ctx, {
+    items: billing.map((l) => ({
+      itemId: l.itemId as string,
+      priceMinor: l.lineTotalMinor ?? l.unitPriceMinor * l.quantity,
+    })),
+    // The totals typed on the order already count these items.
+    target: { kind: 'existing', orderId, keepTotals: true },
   });
 }
 
@@ -833,7 +867,8 @@ export function createOrder(db: Db, ctx: Context, input: unknown): OrderView {
   const header = withBaseTotal(db, ctx, raw, raw.totalMinor ?? 0, raw.currency);
   const direction = header.direction ?? 'purchase';
   checkHeader(db, ctx, { ...header, direction });
-  checkLines(db, ctx, null, direction, lines ?? []);
+  const billing = checkLines(db, ctx, null, direction, lines ?? []);
+  const own = (lines ?? []).filter((l) => !billing.includes(l));
   const orderId = db.transaction((tx) => {
     const t = tx as unknown as Db;
     const order = t
@@ -841,7 +876,8 @@ export function createOrder(db: Db, ctx: Context, input: unknown): OrderView {
       .values({ ...header, direction, collectionId: ctx.collectionId, createdBy: ctx.actor.userId ?? null })
       .returning()
       .get();
-    writeLines(t, ctx, order, lines ?? []);
+    writeLines(t, ctx, order, own);
+    billPreorderLines(t, ctx, order.id, billing);
     writeAudit(t, {
       collectionId: ctx.collectionId,
       actor: ctx.actor,
@@ -866,7 +902,8 @@ export function updateOrder(db: Db, ctx: Context, orderId: string, input: unknow
   checkVersion(before.version, version);
   const merged = { ...before, ...patch };
   checkHeader(db, ctx, merged);
-  if (lines) checkLines(db, ctx, orderId, before.direction, lines);
+  const billing = lines ? checkLines(db, ctx, orderId, before.direction, lines) : [];
+  const own = lines?.filter((l) => !billing.includes(l));
   // A sale's items change status with it, so they're fixed once it's recorded: changing them
   // here would leave items sold that aren't on it, or on it but still owned (L2 review B3).
   const isSale = before.direction === 'sale';
@@ -882,7 +919,8 @@ export function updateOrder(db: Db, ctx: Context, orderId: string, input: unknow
       .where(eq(orders.id, orderId))
       .returning()
       .get();
-    writeLines(t, ctx, after, lines);
+    writeLines(t, ctx, after, own);
+    billPreorderLines(t, ctx, orderId, billing);
     // Cancelling a sale gives its items back; reopening it sells them again.
     if (cancelling) {
       const today = new Date().toISOString().slice(0, 10);

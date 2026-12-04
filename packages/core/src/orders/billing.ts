@@ -42,7 +42,12 @@ export const BillTarget = z.discriminatedUnion('kind', [
   /** Billed on the order the items are already on: update prices, add what was charged now. */
   z.strictObject({ kind: z.literal('same'), ...extras }),
   /** Billed on an order that is already entered. Its own totals are left as they are. */
-  z.strictObject({ kind: z.literal('existing'), orderId: id }),
+  z.strictObject({
+    kind: z.literal('existing'),
+    orderId: id,
+    /** Its totals already include these items (saved from the order form): leave them alone. */
+    keepTotals: z.boolean().optional(),
+  }),
   /** Billed on a new order, linked back to the preorder. */
   z.strictObject({
     kind: z.literal('new'),
@@ -308,7 +313,7 @@ export function billItems(db: Db, ctx: Context, input: unknown): OrderView {
       version: fresh.version,
       lines,
       // A new order was given its totals already; an existing one follows only if it added up.
-      ...(target.kind === 'existing' && adds(targetBefore)
+      ...(target.kind === 'existing' && !target.keepTotals && adds(targetBefore)
         ? {
             totalMinor: Math.max(0, targetBefore.totalMinor + grew),
             ...(targetBefore.subtotalMinor !== 0

@@ -30,6 +30,10 @@ Items on order that haven't arrived yet: their expected date, how often it was p
 
 The new order and the preorder link to each other: the line says **Preordered on order …**, and the preorder lists what was **Billed on other orders**. Deposits paid for the item go with it; a deposit for the whole preorder stays there until no items are left on it.
 
+Entering the final order from its receipt? In the order form, **Existing item** can pick the preordered item: a note under it says it will move to this order with its deposit. Type the price it was billed at, plus the order's own shipping and tax, and save. It stays preordered (a **Waiting** tag) until you **Mark arrived**.
+
+![A preordered item on a new order](/screenshots/order-form-preorder.webp){.shot}
+
 Already entered the final order? Open it and choose **Add preordered items** from its menu: pick the preordered items it billed (or items you marked arrived that still owe something), with an optional new price. They move over the same way. Only orders in the same currency can take them.
 
 ![Add preordered items](/screenshots/bill-items.webp){.shot}

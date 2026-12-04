@@ -227,6 +227,16 @@ async function main() {
       await dialog.getByRole('button', { name: 'Mark arrived', exact: true }).click();
       await dialog.waitFor({ state: 'hidden' });
 
+      // A new order's form picking the preordered SD40-2 (shown, not saved).
+      await page.goto(c('/orders/new'));
+      await page.getByLabel('Order #').fill('MM-24415');
+      await page.getByRole('button', { name: 'Existing item' }).click();
+      await page.getByPlaceholder('Pick an item…').first().click();
+      await page.getByRole('option', { name: /SD40-2 · CP 5683/ }).click();
+      await page.getByPlaceholder('Price').first().fill('319.99');
+      await page.getByText(/saving moves it to this order/).waitFor();
+      await shoot(page, 'order-form-preorder');
+
       // Another order from the same shop takes the SD40-2 (shown, not saved).
       const other = allOrders.items.find((o) => o.orderNumber && o.orderNumber !== 'MM-23810' && o.id !== preorder.id);
       if (other) {

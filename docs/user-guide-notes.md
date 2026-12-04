@@ -465,6 +465,13 @@ so it describes the app as it ships. Screenshots are taken then too.
   - On the billing order's page, **⋯ → Add preordered items** lists preordered items on other
     orders in the same currency (and owned items that still owe something there), with an
     optional "Billed at" price each.
+  - Entering the final order yourself: in a new (or existing) order's form, **Existing item**
+    can pick an item that's preordered on another order. A note under it says it will move:
+    "Preordered on Trainworld #001313548: saving moves it to this order with its deposit, and
+    links the two." The price typed on the line is what it was billed at; the order's
+    shipping, tax and total stay as typed. It stays Preordered (a Waiting tag) until you Mark
+    it arrived. Only preordered items move this way; an owned item already on another order
+    is still refused (use Add preordered items for one that still owes).
 - **Rules and limits (billing):** the item moves to the billing order with its deposit (the
   deposit's shop order number is set to the preorder's number), so what it cost is its price
   plus that order's own shipping and tax, counted once. The preorder order loses the item's

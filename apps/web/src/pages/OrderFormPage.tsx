@@ -187,6 +187,15 @@ export function OrderFormPage() {
     const it = items.data?.find((i) => i.id === itemId);
     return it?.pricePaidMinor != null && it.pricePaidCurrency === cur ? it.pricePaidMinor : null;
   };
+  // A preorder from another order moves here with its deposit when the order is saved (core
+  // orders/service.ts checkLines → billing.ts). Say so under the line.
+  const preorderNote = (itemId: string | null): string | undefined => {
+    const it = items.data?.find((i) => i.id === itemId);
+    const p = it?.purchase;
+    if (isSale || it?.status !== 'preordered' || !p || p.orderId === orderId) return undefined;
+    const order = [p.retailerName, p.orderNumber && `#${p.orderNumber}`].filter(Boolean).join(' ');
+    return order ? t('form.billsPreorder', { order }) : t('form.billsPreorderUnnamed');
+  };
   const usedItems = new Set(lines.map((l) => l.itemId).filter(Boolean));
   const itemOptions = useMemo(
     () =>
@@ -403,6 +412,8 @@ export function OrderFormPage() {
                     setLine(l.key, { itemId: v, ...(l.totalMinor == null ? { totalMinor: priceOf(v) } : {}) })
                   }
                   error={errors[`line-${l.key}`]}
+                  description={preorderNote(l.itemId)}
+                  inputWrapperOrder={['input', 'description', 'error']}
                   style={{ flex: 1 }}
                 />
               ) : (
