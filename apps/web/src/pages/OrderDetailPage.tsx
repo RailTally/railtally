@@ -114,6 +114,8 @@ export function OrderDetailPage() {
   const shownCols = isSale ? [] : cols.filter((c) => o.lines.some((l) => l[c.key] !== 0));
   // Each line's own balance, when there is something owed and more than one line to tell apart.
   const showOwed = !isSale && o.balanceDueMinor > 0 && o.lines.length > 1;
+  // Refunds that lowered a line's cost get their own column; Cost is then after them.
+  const showRefunds = !isSale && o.lines.some((l) => l.refundMinor !== 0);
   const gain = (minor: number | null) =>
     minor == null ? (
       <Text span c="dimmed" size="sm">
@@ -212,6 +214,7 @@ export function OrderDetailPage() {
                 </>
               ) : (
                 <>
+                  {showRefunds && <Table.Th ta="right">{t('detail.refunded')}</Table.Th>}
                   <Table.Th ta="right">{t('detail.cost')}</Table.Th>
                   {foreign && <Table.Th ta="right">{t('detail.inBase', { currency: o.baseCurrency })}</Table.Th>}
                   {showOwed && <Table.Th ta="right">{t('detail.owed')}</Table.Th>}
@@ -256,8 +259,13 @@ export function OrderDetailPage() {
                   </>
                 ) : (
                   <>
+                    {showRefunds && (
+                      <Table.Td ta="right" c="green.8">
+                        {l.refundMinor ? `−${money(l.refundMinor)}` : '—'}
+                      </Table.Td>
+                    )}
                     <Table.Td ta="right" fw={600}>
-                      {money(l.costMinor)}
+                      {money(l.costMinor - l.refundMinor)}
                     </Table.Td>
                     {foreign && <Table.Td ta="right">{formatMoney(l.costBaseMinor, o.baseCurrency)}</Table.Td>}
                     {showOwed && <Table.Td ta="right">{money(l.balanceDueMinor)}</Table.Td>}
@@ -303,6 +311,12 @@ export function OrderDetailPage() {
             {o.feesMinor !== 0 && <Fact label={t('detail.fees')} value={money(o.feesMinor)} />}
             {o.discountMinor !== 0 && <Fact label={t('detail.discount')} value={`−${money(o.discountMinor)}`} />}
             <Fact label={t('detail.total')} value={<b>{money(o.totalMinor)}</b>} />
+            {o.costRefundMinor !== 0 && (
+              <>
+                <Fact label={t('detail.refunds')} value={`−${money(o.costRefundMinor)}`} />
+                <Fact label={t('detail.afterRefunds')} value={<b>{money(o.netTotalMinor)}</b>} />
+              </>
+            )}
             {foreign && (
               <Fact
                 label={t('detail.costIn', { currency: o.baseCurrency })}
@@ -669,6 +683,7 @@ function PaymentModal({
             value={kind}
             allowDeselect={false}
             onChange={(v) => setKind((v ?? 'payment') as PaymentKind)}
+            description={kind === 'refund' ? t('payment.refundHint') : undefined}
           />
         )}
         {!payment && (

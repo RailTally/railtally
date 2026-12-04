@@ -3,7 +3,8 @@
   "tab": {
     "duplicates": "Duplicate road numbers",
     "weights": "Underweight cars",
-    "wheelsets": "Wheelset planner"
+    "wheelsets": "Wheelset planner",
+    "spending": "Spending"
   },
   "duplicates": {
     "intro": "Owned and preordered cars and locomotives lettered the same with the same number. Identical cars bought as a set show up here until they're renumbered.",
@@ -34,5 +35,28 @@
     "cars_one": "{{count}} car",
     "cars_other": "{{count}} cars",
     "assumed": " · {{count}} with axle count assumed"
+  },
+  "spending": {
+    "intro": "What the hobby has cost, in the collection's currency: purchase orders by order date (each line with its share of shipping and tax), prices paid on items that aren't on an order by the date bought, and item modifications with their own cost. Cancelled orders and Claude's unapproved drafts are left out. Sales are shown alongside.",
+    "none": "Nothing spent yet.",
+    "year": "Year",
+    "noDate": "Date not known",
+    "allTime": "All time",
+    "allYears": "All years",
+    "col": {
+      "itemsMinor": "Items",
+      "partsMinor": "Parts",
+      "expensesMinor": "Expenses",
+      "workMinor": "Item modifications",
+      "otherMinor": "Other",
+      "spentMinor": "Spent",
+      "salesMinor": "Sales",
+      "net": "Spent less sales"
+    },
+    "stillOwed": "Spent includes {{amount}} still owed on open orders.",
+    "leftOut_one": "{{count}} order or item in another currency can't be converted, so it isn't counted. On an order, fill in what it cost you in {{currency}}.",
+    "leftOut_other": "{{count}} orders or items in another currency can't be converted, so they aren't counted. On an order, fill in what it cost you in {{currency}}.",
+    "byCategory": "Expenses by category",
+    "noCategory": "No category"
   }
 }

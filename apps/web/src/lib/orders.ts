@@ -63,6 +63,8 @@ export interface OrderLine {
   gainMinor: number | null;
   /** What is still owed on this line alone. */
   balanceDueMinor: number;
+  /** Refunds that came off this line's cost; costMinor is before them. */
+  refundMinor: number;
 }
 
 export interface Payment {
@@ -93,6 +95,10 @@ export interface OrderView extends OrderRow {
   payments: Payment[];
   linesTotalMinor: number;
   balanceDueMinor: number;
+  /** Refunds that lowered what the order cost (the rest gave back an overpayment). */
+  costRefundMinor: number;
+  /** total − costRefundMinor. */
+  netTotalMinor: number;
   totalBaseMinor: number | null;
   baseCurrency: string;
   netProceedsMinor: number | null;

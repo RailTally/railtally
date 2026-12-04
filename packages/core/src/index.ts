@@ -24,6 +24,7 @@ export * from './search.ts';
 export * from './seed/index.ts';
 export * from './settings.ts';
 export * from './show.ts';
+export * from './spending.ts';
 export * from './track/index.ts';
 export * from './transfer/index.ts';
 export * from './trash.ts';

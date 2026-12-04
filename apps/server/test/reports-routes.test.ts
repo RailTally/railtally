@@ -31,6 +31,24 @@ describe('dashboard and report routes', () => {
     expect(await body(send('GET', '/reports/weights'))).toMatchObject({ underweight: [], notWeighed: 2 });
     expect(await body(send('GET', '/reports/wheelsets'))).toMatchObject({ groups: [], unknownWheels: 2 });
   });
+
+  it('serves the spending report', async () => {
+    const { send } = await ownerApp();
+    await body(
+      send('POST', '/items', {
+        category: 'rolling_stock',
+        name: 'Hopper',
+        status: 'owned',
+        pricePaid: { amountMinor: 4500, currency: 'USD' },
+        acquired: { on: '2026-03-01', precision: 'day' },
+      }),
+    );
+    expect(await body(send('GET', '/reports/spending'))).toMatchObject({
+      baseCurrency: 'USD',
+      years: [{ year: 2026, itemsMinor: 4500, spentMinor: 4500 }],
+      leftOut: 0,
+    });
+  });
 });
 
 describe('show snapshot and outbox routes', () => {

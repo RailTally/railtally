@@ -380,13 +380,22 @@ so it describes the app as it ships. Screenshots are taken then too.
 
 - **What:** Purchases with retailer, order number, date, lines (items, parts, expenses),
   shipping, tax, discount, payments and balance due. Receipts attach to the order.
-- **Where:** Orders page (Purchases / Sales tabs; "Only orders with a balance due").
+- **Where:** Orders page (Purchases / Sales tabs; "Only orders with a balance due"). The Items
+  column counts items in the collection, then lines that aren't items (parts, expenses) as
+  "+ 1 other"; an order with only those shows "1 other" (since 0.5.4; it read "0 +1" before).
 - **Payments:** + Payment records a deposit, payment, balance, refund or adjustment with its
   date, amount and method. When a shop bills a payment as its own order (a preorder's deposit
   and final payment as two shop orders), keep one order in RailTally and put the shop's number
   on each payment ("Shop order #"), with that payment's receipt (pick one of the order's files
   or upload it). Edit a payment later to add them. Searching items finds them by the order's
   number or any payment's shop order number.
+- **Refunds (since 0.5.4):** + Payment → Refund records money the shop gave back. It first
+  covers anything paid over the total (paid twice); the rest lowers what the order cost: on the
+  item picked under **For**, or spread over the order by cost. The order page then shows a
+  Refunded column on the lines (Cost is after it) and "Refunds" and "Cost after refunds" under
+  Totals; the receipt's total stays as entered. Item costs, Still owed and Reports → Spending use
+  the lower cost. On a sale, a refund to the buyer comes off the cash in hand. No need to edit the
+  total by hand any more (before 0.5.4 a refund showed as owed again).
 - **Payments for one item (since 0.5.4):** on an order with more than one line, a payment has
   **For**: the whole order (the default) or one item, such as one preorder's deposit. Each item
   then shows **Still owed** on its own: its price (with its share of shipping and tax) minus its
@@ -701,7 +710,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 
 ### Reports page
 
-- **What:** Duplicate road numbers; underweight cars (NMRA RP-20.1); wheelset planner.
+- **What:** Duplicate road numbers; underweight cars (NMRA RP-20.1); wheelset planner; spending.
 - **Underweight cars, rules and limits:** Uses each car's weight and length, shown in the
   collection's units (grams and millimetres in metric).
   Recommended weight = a starting weight + so much per inch of car body length, from the NMRA
@@ -709,6 +718,15 @@ so it describes the app as it ships. Screenshots are taken then too.
   N 0.5 oz + 0.15 oz/in; narrow gauge On3 1.5 + 0.75, Sn3 1 + 0.5, HOn3 0.75 + 0.375 (On30 and
   HOn30 use the On3 and HOn3 rows). Z, Nn3, OO, G and Gauge 1 aren't in the NMRA table, so those
   cars are counted but not judged.
+- **Spending tab (since 0.5.4):** Reports → Spending shows what the hobby has cost per year and
+  all time, in the base currency: Items, Parts, Expenses, Item modifications (and Other for orders
+  without lines; empty columns hide), Spent, Sales and Spent less sales. It counts purchase orders
+  by order date (lines with their share of shipping and tax; open orders in full, with "Spent
+  includes $X still owed on open orders"), prices paid on items not on an order by date bought
+  ("Date not known" without one; sold items still count), and modification costs not bought on
+  an order. Cancelled and draft orders are left out. Refunds that lowered an order's cost come
+  off. **Expenses by category** with a year picker. Foreign amounts without a
+  rate are left out with a count. Not on Home (maintainer, 2026-12-04).
 - **Since:** 0.3.3 (HO and N); S, O, TT and narrow gauge after 0.4.3
 
 ### Insurance export

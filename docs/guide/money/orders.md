@@ -25,6 +25,8 @@ The **Orders** page has Purchases and Sales tabs, and a switch for **Only orders
 
 On an order with more than one item, **For** says whether a payment is for the **whole order** or for **one item**, such as one preorder's deposit. Each item then shows what's still owed on it (the order's **Still owed** column, and the items list): its price minus its own payments, minus its share of the payments for the whole order. Once the order is paid, no item owes anything.
 
+**Refunds:** record money a shop gave back as a **Refund** payment, with **For** set to the item it was for (a partial refund for a damaged car) or the whole order. A refund first covers anything you paid over the total; the rest lowers what the order cost. The order shows a **Refunded** column and **Cost after refunds**, and the item's cost and Reports → Spending use the lower amount. Leave the receipt's total as it is. On a sale, a refund you gave the buyer comes off your cash in hand.
+
 When a shop bills a preorder as two of its own orders (deposit, then final payment), keep **one** order in RailTally and put the shop's number on each payment (**Shop order #**), with that payment's receipt. Searching items finds them by any of those numbers.
 
 ## Shops in another currency

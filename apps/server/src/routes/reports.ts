@@ -5,9 +5,17 @@
 //   GET /api/collections/:collectionId/reports/duplicates   -> groups of items lettered the same
 //   GET /api/collections/:collectionId/reports/weights      -> NMRA RP-20.1 underweight cars
 //   GET /api/collections/:collectionId/reports/wheelsets    -> wheelset planner
+//   GET /api/collections/:collectionId/reports/spending     -> spent per year (orders, item prices, work), sales
 //   GET /api/collections/:collectionId/show-snapshot        -> the offline copy for a train show (3.2)
 
-import { dashboard, duplicateRoadNumbers, showSnapshot, underweightCars, wheelsetPlanner } from '@railtally/core';
+import {
+  dashboard,
+  duplicateRoadNumbers,
+  showSnapshot,
+  spendingReport,
+  underweightCars,
+  wheelsetPlanner,
+} from '@railtally/core';
 import type { Db } from '@railtally/db';
 import { Hono } from 'hono';
 import { type CollectionEnv, requireCollection } from '../access.ts';
@@ -23,6 +31,7 @@ export function reportRoutes(getDb: () => Db | null) {
   );
   routes.get(`${BASE}/reports/weights`, read, (c) => c.json(underweightCars(c.get('db'), c.get('collection').id)));
   routes.get(`${BASE}/reports/wheelsets`, read, (c) => c.json(wheelsetPlanner(c.get('db'), c.get('collection').id)));
+  routes.get(`${BASE}/reports/spending`, read, (c) => c.json(spendingReport(c.get('db'), c.get('collection').id)));
   routes.get(`${BASE}/show-snapshot`, read, (c) => c.json(showSnapshot(c.get('db'), c.get('collection').id)));
   return routes;
 }

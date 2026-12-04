@@ -1,0 +1,149 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  addModification,
+  addPayment,
+  createItem,
+  createOrder,
+  createReference,
+  recordSale,
+  spendingReport,
+} from '../src/index.ts';
+import { closeAll, setup } from './helpers.ts';
+
+afterEach(closeAll);
+
+describe('spending report', () => {
+  it('adds up orders, item prices and paid work per year, without counting anything twice', () => {
+    const { db, ctx, collectionId } = setup();
+    const benchwork = createReference(db, ctx, 'expense_category', { name: 'Benchwork' });
+    // Imported owned items keep their price on the item.
+    createItem(db, ctx, {
+      category: 'rolling_stock',
+      status: 'owned',
+      pricePaid: { amountMinor: 4500, currency: 'USD' },
+      acquired: { on: '2025-03-01', precision: 'day' },
+    });
+    createItem(db, ctx, {
+      category: 'rolling_stock',
+      status: 'owned',
+      pricePaid: { amountMinor: 1000, currency: 'USD' },
+    });
+    // Wishlist prices aren't spending.
+    createItem(db, ctx, {
+      category: 'rolling_stock',
+      status: 'wishlist',
+      pricePaid: { amountMinor: 9999, currency: 'USD' },
+    });
+    // An item on an order: the order line counts, not the item's own price.
+    const loco = createItem(db, ctx, {
+      category: 'locomotive',
+      status: 'owned',
+      pricePaid: { amountMinor: 50000, currency: 'USD' },
+    });
+    createOrder(db, ctx, {
+      orderedOn: '2026-02-10',
+      currency: 'USD',
+      status: 'complete',
+      shippingMinor: 1000,
+      allocationMethod: 'by_price',
+      lines: [
+        { kind: 'item', itemId: loco.id, unitPriceMinor: 20000 },
+        { kind: 'expense', expenseCategoryId: benchwork.id, description: 'Benchwork kit', unitPriceMinor: 80000 },
+      ],
+    });
+    // Paid work on an item, and a sale.
+    addModification(db, ctx, [loco.id], {
+      kind: 'repaint',
+      performed: { on: '2026-06-01', precision: 'day' },
+      cost: { amountMinor: 7500, currency: 'USD' },
+    });
+    const sold = createItem(db, ctx, { category: 'rolling_stock', status: 'owned' });
+    recordSale(db, ctx, { orderedOn: '2026-08-01', lines: [{ itemId: sold.id, priceMinor: 3000 }] });
+
+    const r = spendingReport(db, collectionId);
+    expect(r.baseCurrency).toBe('USD');
+    expect(r.years.map((p) => p.year)).toEqual([2026, 2025, null]);
+    const [y2026, y2025, noDate] = r.years;
+    // Shipping split by price: 200 to the loco, 800 to the benchwork.
+    expect(y2026).toMatchObject({
+      itemsMinor: 20200,
+      expensesMinor: 80800,
+      workMinor: 7500,
+      spentMinor: 108500,
+      salesMinor: 3000,
+      expenseCategories: [{ categoryId: benchwork.id, name: 'Benchwork', amountMinor: 80800 }],
+    });
+    expect(y2025).toMatchObject({ itemsMinor: 4500, spentMinor: 4500 });
+    expect(noDate).toMatchObject({ itemsMinor: 1000, spentMinor: 1000 });
+    expect(r.allTime).toMatchObject({ spentMinor: 114000, salesMinor: 3000 });
+    expect(r.leftOut).toBe(0);
+  });
+
+  it('counts open orders in full with what they still owe, and skips cancelled orders', () => {
+    const { db, ctx, collectionId } = setup();
+    const a = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });
+    const open = createOrder(db, ctx, {
+      orderedOn: '2026-11-20',
+      currency: 'USD',
+      status: 'open',
+      subtotalMinor: 20999,
+      totalMinor: 20999,
+      lines: [{ kind: 'item', itemId: a.id, unitPriceMinor: 20999 }],
+    });
+    addPayment(db, ctx, open.id, { kind: 'deposit', paidOn: '2026-11-20', amountMinor: 5000, currency: 'USD' });
+    const b = createItem(db, ctx, { category: 'rolling_stock', status: 'owned' });
+    createOrder(db, ctx, {
+      orderedOn: '2026-05-01',
+      currency: 'USD',
+      status: 'complete',
+      subtotalMinor: 4000,
+      totalMinor: 4000,
+      lines: [{ kind: 'item', itemId: b.id, unitPriceMinor: 4000 }],
+    });
+    createOrder(db, ctx, { orderedOn: '2026-04-01', currency: 'USD', status: 'cancelled', totalMinor: 99900 });
+
+    const [y] = spendingReport(db, collectionId).years;
+    expect(y).toMatchObject({ year: 2026, itemsMinor: 24999, spentMinor: 24999, stillOwedMinor: 15999 });
+  });
+
+  it('converts other currencies with the order rate, and counts what it cannot convert', () => {
+    const { db, ctx, collectionId } = setup();
+    createOrder(db, ctx, {
+      orderedOn: '2026-01-05',
+      currency: 'JPY',
+      status: 'complete',
+      totalMinor: 10000,
+      totalBaseMinor: 6700,
+    });
+    createItem(db, ctx, {
+      category: 'rolling_stock',
+      status: 'owned',
+      pricePaid: { amountMinor: 3000, currency: 'GBP' },
+      acquired: { on: '2026-01-05', precision: 'day' },
+    });
+    const r = spendingReport(db, collectionId);
+    expect(r.years[0]).toMatchObject({ year: 2026, otherMinor: 6700, spentMinor: 6700 });
+    expect(r.leftOut).toBe(1);
+  });
+
+  it('takes refunds that lowered the cost off what was spent', () => {
+    const { db, ctx, collectionId } = setup();
+    const a = createItem(db, ctx, { category: 'rolling_stock', status: 'owned' });
+    const o = createOrder(db, ctx, {
+      orderedOn: '2026-05-01',
+      currency: 'USD',
+      status: 'complete',
+      subtotalMinor: 4000,
+      totalMinor: 4000,
+      lines: [{ kind: 'item', itemId: a.id, unitPriceMinor: 4000 }],
+    });
+    addPayment(db, ctx, o.id, { kind: 'payment', paidOn: '2026-05-01', amountMinor: 4000 });
+    addPayment(db, ctx, o.id, { kind: 'refund', paidOn: '2026-05-09', amountMinor: 1500 });
+    expect(spendingReport(db, collectionId).years[0]).toMatchObject({ itemsMinor: 2500, spentMinor: 2500 });
+  });
+
+  it('is empty for a new collection', () => {
+    const { db, collectionId } = setup();
+    expect(spendingReport(db, collectionId)).toMatchObject({ years: [], leftOut: 0, allTime: { spentMinor: 0 } });
+  });
+});

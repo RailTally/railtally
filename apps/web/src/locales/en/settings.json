@@ -249,7 +249,7 @@
     "actualCash": "Actual cash value",
     "both": "Both",
     "spend": "Track spending that isn't for items",
-    "spendHint": "Adds expense lines (paint, tools, club dues) to orders and spend totals."
+    "spendHint": "Adds expense lines (paint, tools, club dues) to orders. Reports → Spending totals them by category."
   },
   "lookup": {
     "title": "Online lookups",

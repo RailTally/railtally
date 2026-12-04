@@ -93,7 +93,10 @@
     "deleted": "Order moved to the trash",
     "deleteFailed": "Could not delete it.",
     "delete": "Delete",
-    "receipt": "receipt"
+    "receipt": "receipt",
+    "refunded": "Refunded",
+    "refunds": "Refunds",
+    "afterRefunds": "Cost after refunds"
   },
   "payment": {
     "uploadFailed": "Upload failed.",
@@ -122,7 +125,8 @@
     "note": "Note",
     "cancel": "Cancel",
     "save": "Save",
-    "add": "Add payment"
+    "add": "Add payment",
+    "refundHint": "Money the shop gave back. It first covers anything paid over the total; the rest lowers what the order cost, for the item picked under For or spread over the whole order."
   },
   "draft": {
     "failed": "Could not do that.",

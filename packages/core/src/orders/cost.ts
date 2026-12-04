@@ -22,6 +22,7 @@ import {
   modifications,
   orderLines,
   orders,
+  payments,
   trackMovements,
 } from '@railtally/db/schema';
 import { and, desc, eq, inArray, isNull, lte, ne } from 'drizzle-orm';
@@ -31,6 +32,7 @@ import { packCostShares } from '../items/packs.ts';
 import { getItem } from '../items/service.ts';
 import { msg } from '../messages.ts';
 import { currencyCode, isoDate, parseInput } from '../validation.ts';
+import { lineRefunds } from './refunds.ts';
 
 export interface CostPart {
   source: 'purchase' | 'gift' | 'price_paid' | 'estimate' | 'modification';
@@ -169,6 +171,19 @@ function purchaseLine(db: Db, collectionId: string, itemId: string) {
 const lineCost = (l: typeof orderLines.$inferSelect) =>
   l.lineTotalMinor + l.allocShippingMinor + l.allocTaxMinor + l.allocFeesMinor - l.allocDiscountMinor;
 
+/** What a purchase line cost after refunds on its order (refunds.ts). */
+function netLineCost(db: Db, order: typeof orders.$inferSelect, line: typeof orderLines.$inferSelect): number {
+  const pays = db.select().from(payments).where(eq(payments.orderId, order.id)).all();
+  if (!pays.some((p) => p.kind === 'refund')) return lineCost(line);
+  const lines = db.select().from(orderLines).where(eq(orderLines.orderId, order.id)).all();
+  const refunds = lineRefunds(
+    order,
+    lines.map((l) => ({ id: l.id, costMinor: lineCost(l) })),
+    pays,
+  );
+  return lineCost(line) - (refunds.get(line.id) ?? 0);
+}
+
 export function itemCost(db: Db, collectionId: string, itemId: string): ItemCost {
   const item = getItem(db, collectionId, itemId);
   const base = baseCurrency(db, collectionId);
@@ -188,11 +203,11 @@ export function itemCost(db: Db, collectionId: string, itemId: string): ItemCost
 
   // 1. What it cost to acquire.
   let found = purchaseLine(db, collectionId, itemId);
-  let amount: number | null = found ? lineCost(found.line) : null;
+  let amount: number | null = found ? netLineCost(db, found.order, found.line) : null;
   if (!found && item.partOfItemId) {
     found = purchaseLine(db, collectionId, item.partOfItemId);
     if (found) {
-      const share = packCostShares(db, collectionId, item.partOfItemId, lineCost(found.line)).find(
+      const share = packCostShares(db, collectionId, item.partOfItemId, netLineCost(db, found.order, found.line)).find(
         (s) => s.itemId === itemId,
       );
       amount = share?.amountMinor ?? 0;

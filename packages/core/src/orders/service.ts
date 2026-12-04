@@ -49,6 +49,7 @@ import { reindexItems } from '../search.ts';
 import { recordTrackMovement } from '../track/service.ts';
 import { currencyCode, isoDate, parseInput, text } from '../validation.ts';
 import { convertMinor, itemCost, lotCostOfPieces, minorDigits, packCostAtSale } from './cost.ts';
+import { lineRefunds, orderRefunds } from './refunds.ts';
 
 export type OrderRow = typeof orders.$inferSelect;
 export type OrderLineRow = typeof orderLines.$inferSelect;
@@ -64,7 +65,7 @@ export interface OrderWarning {
 export interface OrderLineView extends OrderLineRow {
   /** Line total + its share of shipping, tax and fees − its share of the discount. */
   costMinor: number;
-  /** costMinor in base currency; null when a foreign order has no rate. */
+  /** What the line cost after refunds, in base currency; null when a foreign order has no rate. */
   costBaseMinor: number | null;
   /** Sales: this line's share of the cash in hand (order currency). */
   proceedsMinor: number | null;
@@ -72,14 +73,20 @@ export interface OrderLineView extends OrderLineRow {
   gainMinor: number | null;
   /** What is still owed on this line (order currency; see lineBalances). */
   balanceDueMinor: number;
+  /** Refunds that came off this line's cost (order currency; see refunds.ts). costMinor is before them. */
+  refundMinor: number;
 }
 
 export interface OrderView extends OrderRow {
   lines: OrderLineView[];
   payments: PaymentRow[];
   linesTotalMinor: number;
-  /** total − payments + refunds, in the order's currency (see balanceDue). */
+  /** total − payments + refunds that gave back an overpayment, in the order's currency (see refunds.ts). */
   balanceDueMinor: number;
+  /** Refunds that lowered what the order cost (the rest gave back an overpayment). */
+  costRefundMinor: number;
+  /** What the order cost after those refunds: total − costRefundMinor. */
+  netTotalMinor: number;
   /** The total in the collection's base currency (same as total when the order is in base). Null when a foreign order has no rate. */
   totalBaseMinor: number | null;
   baseCurrency: string;
@@ -221,35 +228,39 @@ export function allocateExtras(
 }
 
 /**
- * total − payments + refunds. A complete or cancelled order with no payments recorded counts
- * as settled: most purchases are paid at once, and imported or item-entered prices never
- * record payments. Open orders owe their total until payments are added.
+ * What's still owed: total − payments + the refunds that gave back an overpayment (refunds
+ * beyond that lower the order's cost instead; see refunds.ts). A complete or cancelled order with
+ * no payments recorded counts as settled: most purchases are paid at once, and imported or
+ * item-entered prices never record payments. Open orders owe their total until payments are
+ * added. A draft (made by Claude, not approved yet) isn't a real purchase: nothing is owed.
  */
-export function balanceDue(order: Pick<OrderRow, 'status' | 'totalMinor'>, hasPayments: boolean, paid: number): number {
-  // A draft (made by Claude, not approved yet) isn't a real purchase: nothing is owed.
-  if (order.status === 'draft') return 0;
-  if (!hasPayments && (order.status === 'complete' || order.status === 'cancelled')) return 0;
-  return order.totalMinor - paid;
+export function balanceDue(
+  order: Pick<OrderRow, 'status' | 'totalMinor' | 'currency'>,
+  pays: Pick<PaymentRow, 'kind' | 'amountMinor' | 'currency' | 'orderLineId'>[],
+): number {
+  return orderRefunds(order, pays).balanceMinor;
 }
 
 /**
- * What is still owed on each line (data-model §payments): its cost − payments tied to it, then
- * minus its share of the payments for the whole order, split in proportion to what each line
- * still owed. When the order owes nothing, no line does. Payments in another currency are left
- * out, as in the order's balance. Never below zero.
+ * What is still owed on each line (data-model §payments): its cost after refunds − payments
+ * tied to it, then minus its share of the payments for the whole order, split in proportion to
+ * what each line still owed. When the order owes nothing, no line does. Payments in another
+ * currency are left out, as in the order's balance. Never below zero. (While something is owed,
+ * every refund is a cost refund: an overpayment refund only happens on an order paid in full.)
  */
 export function lineBalances(
-  order: Pick<OrderRow, 'currency'>,
+  order: Pick<OrderRow, 'currency' | 'status' | 'totalMinor'>,
   orderBalance: number,
   lines: { id: string; costMinor: number }[],
   pays: Pick<PaymentRow, 'kind' | 'amountMinor' | 'currency' | 'orderLineId'>[],
 ): Map<string, number> {
   if (orderBalance <= 0) return new Map(lines.map((l) => [l.id, 0]));
-  const own = new Map(lines.map((l) => [l.id, l.costMinor]));
+  const refunds = lineRefunds(order, lines, pays);
+  const own = new Map(lines.map((l) => [l.id, l.costMinor - (refunds.get(l.id) ?? 0)]));
   let whole = 0;
   for (const p of pays) {
-    if (p.currency !== order.currency) continue;
-    const paid = p.kind === 'refund' ? -p.amountMinor : p.amountMinor;
+    if (p.currency !== order.currency || p.kind === 'refund') continue;
+    const paid = p.amountMinor;
     const lineCost = p.orderLineId ? own.get(p.orderLineId) : undefined;
     if (p.orderLineId && lineCost !== undefined) own.set(p.orderLineId, lineCost - paid);
     else whole += paid;
@@ -344,11 +355,13 @@ function checks(order: OrderRow, lines: OrderLineRow[], pays: PaymentRow[]) {
       actual: order.totalMinor,
     });
   }
+  const refunds = orderRefunds(order, pays);
   let netProceeds: number | null = null;
   if (order.direction === 'sale') {
     const calculated =
       linesTotal - order.discountMinor + order.shippingMinor - order.feesMinor - order.shippingCostMinor;
-    netProceeds = order.netReceivedMinor ?? calculated;
+    // A refund to the buyer (part of the price given back) comes off the cash in hand.
+    netProceeds = (order.netReceivedMinor ?? calculated) - refunds.costRefundMinor;
     if (order.netReceivedMinor !== null && order.netReceivedMinor !== calculated) {
       warnings.push({
         code: 'net_received_differs',
@@ -358,18 +371,13 @@ function checks(order: OrderRow, lines: OrderLineRow[], pays: PaymentRow[]) {
       });
     }
   }
-  let paid = 0;
-  for (const p of pays) {
-    if (p.currency !== order.currency) {
-      warnings.push({
-        code: 'payment_other_currency',
-        message: T('orders.warning.payment_other_currency'),
-      });
-      continue;
-    }
-    paid += p.kind === 'refund' ? -p.amountMinor : p.amountMinor;
+  if (pays.some((p) => p.currency !== order.currency)) {
+    warnings.push({
+      code: 'payment_other_currency',
+      message: T('orders.warning.payment_other_currency'),
+    });
   }
-  return { linesTotal, balanceDue: balanceDue(order, pays.length > 0, paid), netProceeds, warnings };
+  return { linesTotal, balanceDue: refunds.balanceMinor, refunds, netProceeds, warnings };
 }
 
 // --- Reading ------------------------------------------------------------------------
@@ -411,16 +419,15 @@ export function getOrder(db: Db, collectionId: string, orderId: string): OrderVi
     baseCurrency: base,
     totalBaseMinor: toBase(order.totalMinor),
     lines: (() => {
-      const proceeds = order.direction === 'sale' ? lineProceeds(lines, c.netProceeds ?? 0) : null;
-      const owed = lineBalances(
-        order,
-        c.balanceDue,
-        lines.map((l) => ({ id: l.id, costMinor: lineCost(l) })),
-        pays,
-      );
+      const costs = lines.map((l) => ({ id: l.id, costMinor: lineCost(l) }));
+      const refunds = lineRefunds(order, costs, pays);
+      // Sales: each line's share of the cash before refunds, less the refunds that came off it.
+      const proceeds =
+        order.direction === 'sale' ? lineProceeds(lines, (c.netProceeds ?? 0) + c.refunds.costRefundMinor) : null;
+      const owed = lineBalances(order, c.balanceDue, costs, pays);
       return lines.map((l, i) => {
         const cost = lineCost(l);
-        const share = proceeds ? (proceeds[i] ?? 0) : null;
+        const share = proceeds ? (proceeds[i] ?? 0) - (refunds.get(l.id) ?? 0) : null;
         let gain: number | null = null;
         if (share !== null && l.kind === 'item' && l.itemId) {
           const shareBase = toBase(share);
@@ -442,16 +449,19 @@ export function getOrder(db: Db, collectionId: string, orderId: string): OrderVi
         return {
           ...l,
           costMinor: cost,
-          costBaseMinor: toBase(cost),
+          costBaseMinor: toBase(cost - (refunds.get(l.id) ?? 0)),
           proceedsMinor: share,
           gainMinor: gain,
           balanceDueMinor: owed.get(l.id) ?? 0,
+          refundMinor: refunds.get(l.id) ?? 0,
         };
       });
     })(),
     payments: pays,
     linesTotalMinor: c.linesTotal,
     balanceDueMinor: c.balanceDue,
+    costRefundMinor: c.refunds.costRefundMinor,
+    netTotalMinor: c.refunds.netTotalMinor,
     netProceedsMinor: c.netProceeds,
     warnings: c.warnings,
   };
@@ -493,8 +503,10 @@ export interface OrderSummary extends OrderRow {
   /** Lines that are not items (parts, expenses). */
   otherLineCount: number;
   balanceDueMinor: number;
+  /** Refunds that lowered what the order cost (see refunds.ts). */
+  costRefundMinor: number;
   totalBaseMinor: number | null;
-  /** Sales: cash in hand (net received if known, else calculated). */
+  /** Sales: cash in hand (net received if known, else calculated), less refunds to the buyer. */
   netProceedsMinor: number | null;
 }
 
@@ -524,32 +536,38 @@ export function listOrderSummaries(db: Db, collectionId: string, opts: OrderList
     c.total += l.lineTotalMinor;
     lineCounts.set(l.orderId, c);
   }
-  const paid = new Map<string, number>();
-  const hasPayments = new Set<string>();
+  const paysByOrder = new Map<string, PaymentRow[]>();
   for (const p of db.select().from(payments).where(inArray(payments.orderId, ids)).all()) {
-    hasPayments.add(p.orderId);
-    const order = rows.find((r) => r.id === p.orderId);
-    if (!order || p.currency !== order.currency) continue;
-    paid.set(p.orderId, (paid.get(p.orderId) ?? 0) + (p.kind === 'refund' ? -p.amountMinor : p.amountMinor));
+    const list = paysByOrder.get(p.orderId) ?? [];
+    list.push(p);
+    paysByOrder.set(p.orderId, list);
   }
-  return rows.map((r) => ({
-    ...r,
-    retailerName: r.retailerId ? (retailerNames.get(r.retailerId) ?? null) : null,
-    itemCount: lineCounts.get(r.id)?.items ?? 0,
-    otherLineCount: lineCounts.get(r.id)?.other ?? 0,
-    balanceDueMinor: balanceDue(r, hasPayments.has(r.id), paid.get(r.id) ?? 0),
-    totalBaseMinor:
-      r.currency === base
-        ? r.totalMinor
-        : r.fxRateToBase === null
-          ? null
-          : convertMinor(r.totalMinor, r.currency, base, r.fxRateToBase),
-    netProceedsMinor:
-      r.direction === 'sale'
-        ? (r.netReceivedMinor ??
-          (lineCounts.get(r.id)?.total ?? 0) - r.discountMinor + r.shippingMinor - r.feesMinor - r.shippingCostMinor)
-        : null,
-  }));
+  return rows.map((r) => {
+    const refunds = orderRefunds(r, paysByOrder.get(r.id) ?? []);
+    return {
+      ...r,
+      retailerName: r.retailerId ? (retailerNames.get(r.retailerId) ?? null) : null,
+      itemCount: lineCounts.get(r.id)?.items ?? 0,
+      otherLineCount: lineCounts.get(r.id)?.other ?? 0,
+      balanceDueMinor: refunds.balanceMinor,
+      costRefundMinor: refunds.costRefundMinor,
+      totalBaseMinor:
+        r.currency === base
+          ? r.totalMinor
+          : r.fxRateToBase === null
+            ? null
+            : convertMinor(r.totalMinor, r.currency, base, r.fxRateToBase),
+      netProceedsMinor:
+        r.direction === 'sale'
+          ? (r.netReceivedMinor ??
+              (lineCounts.get(r.id)?.total ?? 0) -
+                r.discountMinor +
+                r.shippingMinor -
+                r.feesMinor -
+                r.shippingCostMinor) - refunds.costRefundMinor
+          : null,
+    };
+  });
 }
 
 /** Live order lines (purchase or sale) that point at this item. */

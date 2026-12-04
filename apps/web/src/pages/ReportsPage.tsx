@@ -1,11 +1,14 @@
 // Reports (roadmap 2.12, decided 2026-11-26): one page, three tabs. Duplicate road numbers,
 // underweight cars (NMRA RP-20.1) and the wheelset planner; every row links to the item.
+// Spending (2026-12-04): what the hobby cost per year, from core spendingReport.
 
-import { Anchor, Badge, Loader, Paper, Stack, Table, Tabs, Text, Title } from '@mantine/core';
+import { Anchor, Badge, Loader, Paper, Select, Stack, Table, Tabs, Text, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { api, inCollection } from '../lib/api.ts';
+import { formatMoney } from '../lib/money.ts';
 import { useUnits } from '../lib/units.ts';
 
 interface ReportItem {
@@ -44,6 +47,25 @@ interface WheelsetGroup {
   items: ReportItem[];
 }
 
+interface SpendingPeriod {
+  year: number | null;
+  itemsMinor: number;
+  partsMinor: number;
+  expensesMinor: number;
+  workMinor: number;
+  otherMinor: number;
+  spentMinor: number;
+  stillOwedMinor: number;
+  salesMinor: number;
+  expenseCategories: { categoryId: string | null; name: string | null; amountMinor: number }[];
+}
+interface SpendingReport {
+  baseCurrency: string;
+  years: SpendingPeriod[];
+  allTime: SpendingPeriod;
+  leftOut: number;
+}
+
 export function ReportsPage() {
   const { collectionId = '' } = useParams();
   const { t } = useTranslation('reports');
@@ -60,6 +82,7 @@ export function ReportsPage() {
           <Tabs.Tab value="duplicates">{t('tab.duplicates')}</Tabs.Tab>
           <Tabs.Tab value="weights">{t('tab.weights')}</Tabs.Tab>
           <Tabs.Tab value="wheelsets">{t('tab.wheelsets')}</Tabs.Tab>
+          <Tabs.Tab value="spending">{t('tab.spending')}</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="duplicates" pt="md">
           {tab === 'duplicates' && <Duplicates collectionId={collectionId} link={link} />}
@@ -69,6 +92,9 @@ export function ReportsPage() {
         </Tabs.Panel>
         <Tabs.Panel value="wheelsets" pt="md">
           {tab === 'wheelsets' && <Wheelsets collectionId={collectionId} link={link} road={road} />}
+        </Tabs.Panel>
+        <Tabs.Panel value="spending" pt="md">
+          {tab === 'spending' && <Spending collectionId={collectionId} />}
         </Tabs.Panel>
       </Tabs>
     </Stack>
@@ -232,6 +258,123 @@ function Wheelsets({
             </Stack>
           </Paper>
         ))
+      )}
+    </Stack>
+  );
+}
+
+type SpendingColumn = 'itemsMinor' | 'partsMinor' | 'expensesMinor' | 'workMinor' | 'otherMinor';
+
+function Spending({ collectionId }: { collectionId: string }) {
+  const { t } = useTranslation('reports');
+  const [catYear, setCatYear] = useState('all');
+  const q = useQuery({
+    queryKey: [collectionId, 'reports', 'spending'],
+    queryFn: () => api<SpendingReport>(inCollection(collectionId, '/reports/spending')),
+  });
+  if (!q.data) return <Loader />;
+  const r = q.data;
+  const money = (minor: number) => formatMoney(minor, r.baseCurrency);
+  const all = r.allTime;
+  // Columns with nothing in them (no parts bought, no paid work) stay hidden.
+  const columns = (['itemsMinor', 'partsMinor', 'expensesMinor', 'workMinor', 'otherMinor'] as SpendingColumn[]).filter(
+    (k) => k === 'itemsMinor' || all[k] !== 0,
+  );
+  const showSales = all.salesMinor !== 0;
+  const yearLabel = (p: SpendingPeriod) => (p.year === null ? t('spending.noDate') : String(p.year));
+  const row = (p: SpendingPeriod, label: string, bold = false) => (
+    <Table.Tr key={label} fw={bold ? 700 : undefined}>
+      <Table.Td>{label}</Table.Td>
+      {columns.map((k) => (
+        <Table.Td key={k} ta="right">
+          {p[k] ? money(p[k]) : '—'}
+        </Table.Td>
+      ))}
+      <Table.Td ta="right" fw={700}>
+        {money(p.spentMinor)}
+      </Table.Td>
+      {showSales && (
+        <>
+          <Table.Td ta="right">{p.salesMinor ? money(p.salesMinor) : '—'}</Table.Td>
+          <Table.Td ta="right">{money(p.spentMinor - p.salesMinor)}</Table.Td>
+        </>
+      )}
+    </Table.Tr>
+  );
+  const catPeriod = catYear === 'all' ? all : r.years.find((p) => String(p.year ?? 'none') === catYear);
+  const catYears = r.years.filter((p) => p.expensesMinor !== 0);
+
+  return (
+    <Stack gap="sm">
+      <Text size="sm" c="dimmed">
+        {t('spending.intro')}
+      </Text>
+      {r.years.length === 0 ? (
+        <Text size="sm">{t('spending.none')}</Text>
+      ) : (
+        <Table.ScrollContainer minWidth={640}>
+          <Table striped verticalSpacing={6}>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>{t('spending.year')}</Table.Th>
+                {columns.map((k) => (
+                  <Table.Th key={k} ta="right">
+                    {t(`spending.col.${k}`)}
+                  </Table.Th>
+                ))}
+                <Table.Th ta="right">{t('spending.col.spentMinor')}</Table.Th>
+                {showSales && (
+                  <>
+                    <Table.Th ta="right">{t('spending.col.salesMinor')}</Table.Th>
+                    <Table.Th ta="right">{t('spending.col.net')}</Table.Th>
+                  </>
+                )}
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {r.years.map((p) => row(p, yearLabel(p)))}
+              {r.years.length > 1 && row(all, t('spending.allTime'), true)}
+            </Table.Tbody>
+          </Table>
+        </Table.ScrollContainer>
+      )}
+      {all.stillOwedMinor > 0 && (
+        <Text size="sm" c="dimmed">
+          {t('spending.stillOwed', { amount: money(all.stillOwedMinor) })}
+        </Text>
+      )}
+      {r.leftOut > 0 && (
+        <Text size="sm" c="orange.7">
+          {t('spending.leftOut', { count: r.leftOut, currency: r.baseCurrency })}
+        </Text>
+      )}
+      {all.expensesMinor !== 0 && (
+        <Paper withBorder p="sm" radius="md" maw={480}>
+          <Stack gap="xs">
+            <Title order={5}>{t('spending.byCategory')}</Title>
+            <Select
+              aria-label={t('spending.year')}
+              data={[
+                { value: 'all', label: t('spending.allYears') },
+                ...catYears.map((p) => ({ value: String(p.year ?? 'none'), label: yearLabel(p) })),
+              ]}
+              value={catYear}
+              onChange={(v) => setCatYear(v ?? 'all')}
+              allowDeselect={false}
+              w={180}
+            />
+            <Table verticalSpacing={4}>
+              <Table.Tbody>
+                {(catPeriod?.expenseCategories ?? []).map((c) => (
+                  <Table.Tr key={c.categoryId ?? 'none'}>
+                    <Table.Td>{c.name ?? t('spending.noCategory')}</Table.Td>
+                    <Table.Td ta="right">{money(c.amountMinor)}</Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
+          </Stack>
+        </Paper>
       )}
     </Stack>
   );

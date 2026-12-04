@@ -190,8 +190,11 @@ describe('purchase orders', () => {
     addPayment(db, ctx, order.id, { kind: 'deposit', paidOn: '2026-11-20', amountMinor: 2000 });
     const paid = addPayment(db, ctx, order.id, { kind: 'balance', paidOn: '2026-11-28', amountMinor: 8000 });
     expect(paid.balanceDueMinor).toBe(0);
+    // Paid in full, then a partial refund: it lowers what the order cost, nothing is owed again.
     const refunded = addPayment(db, ctx, order.id, { kind: 'refund', paidOn: '2026-12-01', amountMinor: 1500 });
-    expect(refunded.balanceDueMinor).toBe(1500);
+    expect(refunded).toMatchObject({ balanceDueMinor: 0, costRefundMinor: 1500, netTotalMinor: 8500 });
+    expect(refunded.lines[0]).toMatchObject({ costMinor: 10_000, refundMinor: 1500 });
+    expect(itemCost(db, ctx.collectionId, a.id).totalMinor).toBe(8500);
     const eur = addPayment(db, ctx, order.id, {
       kind: 'payment',
       paidOn: '2026-12-01',
@@ -426,7 +429,10 @@ describe('order summaries (list screen)', () => {
       retailerName: 'Hobby Shop',
       itemCount: 2,
       otherLineCount: 1,
-      balanceDueMinor: 3500,
+      // The 500 refund lowered the cost to 4500 (nothing was overpaid); paid 2000, got 500
+      // back: 4500 − 1500 still owed.
+      balanceDueMinor: 3000,
+      costRefundMinor: 500,
       totalBaseMinor: 5000,
     });
   });
