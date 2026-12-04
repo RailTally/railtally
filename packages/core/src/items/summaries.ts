@@ -17,7 +17,7 @@ import {
 } from '@railtally/db/schema';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { primaryPhotos } from '../files/service.ts';
-import { listOrderSummaries } from '../orders/service.ts';
+import { itemBalancesForOrders, listOrderSummaries } from '../orders/service.ts';
 import { type EtaTiming, etaTiming } from './eta.ts';
 import { type OpenEtaSuggestion, openEtaSuggestions } from './eta-suggestions.ts';
 import { slipCounts } from './preorders.ts';
@@ -73,6 +73,8 @@ export interface ItemSummary {
     currency: string;
     /** The whole order's balance due (shared by every item on it). */
     orderBalanceDueMinor: number;
+    /** What is still owed on this item: its own price share minus its own deposits (orders lineBalances). */
+    itemBalanceDueMinor: number;
   } | null;
   /** Attachment id of the primary photo, if any. */
   primaryPhotoId: string | null;
@@ -178,6 +180,7 @@ export function listItemSummaries(db: Db, collectionId: string, opts: ItemListOp
       o,
     ]),
   );
+  const itemOwed = itemBalancesForOrders(db, collectionId, [...orderInfo.keys()]);
 
   // Car type per item, with the main type in front of a sub-type.
   const carTypeIds = rowIds.length
@@ -265,6 +268,7 @@ export function listItemSummaries(db: Db, collectionId: string, opts: ItemListOp
               orderNumber: o.orderNumber,
               currency: o.currency,
               orderBalanceDueMinor: o.balanceDueMinor,
+              itemBalanceDueMinor: itemOwed.get(r.id) ?? 0,
             }
           : null;
       })(),

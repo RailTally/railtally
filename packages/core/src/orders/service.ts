@@ -70,6 +70,8 @@ export interface OrderLineView extends OrderLineRow {
   proceedsMinor: number | null;
   /** Sales, item lines: proceeds in base currency − the item's cost. Null when unknown. */
   gainMinor: number | null;
+  /** What is still owed on this line (order currency; see lineBalances). */
+  balanceDueMinor: number;
 }
 
 export interface OrderView extends OrderRow {
@@ -142,9 +144,32 @@ const PaymentInput = z.strictObject({
   reference: text(80).nullable().optional(),
   /** One of this order's files: the receipt for this payment. */
   receiptLinkId: id.nullable().optional(),
+  /** The one line (item) of this order the payment is for, such as one preorder's deposit; null = the whole order. */
+  orderLineId: id.nullable().optional(),
 });
 
-const PaymentPatch = PaymentInput.pick({ method: true, note: true, reference: true, receiptLinkId: true }).partial();
+const PaymentPatch = PaymentInput.pick({
+  method: true,
+  note: true,
+  reference: true,
+  receiptLinkId: true,
+  orderLineId: true,
+}).partial();
+
+/** A payment can be for one line of its own order only. */
+function checkPaymentLine(db: Db, orderId: string, lineId: string | null | undefined): void {
+  if (!lineId) return;
+  const line = db
+    .select({ id: orderLines.id })
+    .from(orderLines)
+    .where(and(eq(orderLines.id, lineId), eq(orderLines.orderId, orderId)))
+    .get();
+  if (!line) {
+    throw new CoreError('validation_failed', msg('orders.paymentLineNotOnOrder'), {
+      fields: { orderLineId: ['not on this order'] },
+    });
+  }
+}
 
 /** A payment's receipt must be a file on the same order. */
 function checkReceiptLink(db: Db, orderId: string, linkId: string | null | undefined): void {
@@ -205,6 +230,71 @@ export function balanceDue(order: Pick<OrderRow, 'status' | 'totalMinor'>, hasPa
   if (order.status === 'draft') return 0;
   if (!hasPayments && (order.status === 'complete' || order.status === 'cancelled')) return 0;
   return order.totalMinor - paid;
+}
+
+/**
+ * What is still owed on each line (data-model §payments): its cost − payments tied to it, then
+ * minus its share of the payments for the whole order, split in proportion to what each line
+ * still owed. When the order owes nothing, no line does. Payments in another currency are left
+ * out, as in the order's balance. Never below zero.
+ */
+export function lineBalances(
+  order: Pick<OrderRow, 'currency'>,
+  orderBalance: number,
+  lines: { id: string; costMinor: number }[],
+  pays: Pick<PaymentRow, 'kind' | 'amountMinor' | 'currency' | 'orderLineId'>[],
+): Map<string, number> {
+  if (orderBalance <= 0) return new Map(lines.map((l) => [l.id, 0]));
+  const own = new Map(lines.map((l) => [l.id, l.costMinor]));
+  let whole = 0;
+  for (const p of pays) {
+    if (p.currency !== order.currency) continue;
+    const paid = p.kind === 'refund' ? -p.amountMinor : p.amountMinor;
+    const lineCost = p.orderLineId ? own.get(p.orderLineId) : undefined;
+    if (p.orderLineId && lineCost !== undefined) own.set(p.orderLineId, lineCost - paid);
+    else whole += paid;
+  }
+  const before = lines.map((l) => own.get(l.id) ?? 0);
+  const shares =
+    whole === 0
+      ? before.map(() => 0)
+      : splitByWeights(
+          whole,
+          before.map((x) => Math.max(0, x)),
+        );
+  return new Map(lines.map((l, i) => [l.id, Math.max(0, (before[i] ?? 0) - (shares[i] ?? 0))]));
+}
+
+const lineCost = (l: OrderLineRow) =>
+  l.lineTotalMinor + l.allocShippingMinor + l.allocTaxMinor + l.allocFeesMinor - l.allocDiscountMinor;
+
+/**
+ * Each item's remaining balance on its purchase order, for many orders at once (lists).
+ * Keyed by item id.
+ */
+export function itemBalancesForOrders(db: Db, collectionId: string, orderIds: string[]): Map<string, number> {
+  const out = new Map<string, number>();
+  if (orderIds.length === 0) return out;
+  const rows = db
+    .select()
+    .from(orders)
+    .where(and(eq(orders.collectionId, collectionId), inArray(orders.id, orderIds)))
+    .all();
+  const allLines = db.select().from(orderLines).where(inArray(orderLines.orderId, orderIds)).all();
+  const allPays = db.select().from(payments).where(inArray(payments.orderId, orderIds)).all();
+  for (const order of rows) {
+    const lines = allLines.filter((l) => l.orderId === order.id);
+    const pays = allPays.filter((p) => p.orderId === order.id);
+    const balance = checks(order, lines, pays).balanceDue;
+    const byLine = lineBalances(
+      order,
+      balance,
+      lines.map((l) => ({ id: l.id, costMinor: lineCost(l) })),
+      pays,
+    );
+    for (const l of lines) if (l.itemId) out.set(l.itemId, byLine.get(l.id) ?? 0);
+  }
+  return out;
 }
 
 /**
@@ -322,9 +412,14 @@ export function getOrder(db: Db, collectionId: string, orderId: string): OrderVi
     totalBaseMinor: toBase(order.totalMinor),
     lines: (() => {
       const proceeds = order.direction === 'sale' ? lineProceeds(lines, c.netProceeds ?? 0) : null;
+      const owed = lineBalances(
+        order,
+        c.balanceDue,
+        lines.map((l) => ({ id: l.id, costMinor: lineCost(l) })),
+        pays,
+      );
       return lines.map((l, i) => {
-        const cost =
-          l.lineTotalMinor + l.allocShippingMinor + l.allocTaxMinor + l.allocFeesMinor - l.allocDiscountMinor;
+        const cost = lineCost(l);
         const share = proceeds ? (proceeds[i] ?? 0) : null;
         let gain: number | null = null;
         if (share !== null && l.kind === 'item' && l.itemId) {
@@ -344,7 +439,14 @@ export function getOrder(db: Db, collectionId: string, orderId: string): OrderVi
                 : itemCost(db, collectionId, l.itemId).totalMinor;
           gain = shareBase === null || itemCostBase === null ? null : shareBase - itemCostBase;
         }
-        return { ...l, costMinor: cost, costBaseMinor: toBase(cost), proceedsMinor: share, gainMinor: gain };
+        return {
+          ...l,
+          costMinor: cost,
+          costBaseMinor: toBase(cost),
+          proceedsMinor: share,
+          gainMinor: gain,
+          balanceDueMinor: owed.get(l.id) ?? 0,
+        };
       });
     })(),
     payments: pays,
@@ -604,6 +706,8 @@ function writeLines(tx: Db, ctx: Context, order: OrderRow, input: LineIn[] | und
       if (usedByTrack || usedByMod) {
         throw invalid('lines', msg('orders.removedLineUsedTrack'));
       }
+      // A payment for a removed line stays on the order, for the whole order.
+      tx.update(payments).set({ orderLineId: null }).where(inArray(payments.orderLineId, dropped)).run();
       tx.delete(orderLines).where(inArray(orderLines.id, dropped)).run();
     }
     // Park kept lines on unique negative numbers first, so renumbering never collides
@@ -887,6 +991,7 @@ export function addPayment(db: Db, ctx: Context, orderId: string, input: unknown
   const order = getOrderRow(db, ctx.collectionId, orderId);
   if (order.deletedAt !== null) throw new CoreError('not_found', msg('orders.orderTrash'), { orderId });
   checkReceiptLink(db, orderId, data.receiptLinkId);
+  checkPaymentLine(db, orderId, data.orderLineId);
   db.transaction((tx) => {
     const row = tx
       .insert(payments)
@@ -912,7 +1017,7 @@ export function addPayment(db: Db, ctx: Context, orderId: string, input: unknown
   return getOrder(db, ctx.collectionId, orderId);
 }
 
-/** Changes a payment's shop order number, receipt, method or note (amounts stay as recorded). */
+/** Changes a payment's shop order number, receipt, method, note or item (amounts stay as recorded). */
 export function updatePayment(db: Db, ctx: Context, orderId: string, paymentId: string, input: unknown): OrderView {
   const data = parseInput(PaymentPatch, input);
   getOrderRow(db, ctx.collectionId, orderId);
@@ -923,6 +1028,7 @@ export function updatePayment(db: Db, ctx: Context, orderId: string, paymentId: 
     .get();
   if (!before) throw new CoreError('not_found', msg('orders.suchPaymentOrder'));
   checkReceiptLink(db, orderId, data.receiptLinkId);
+  checkPaymentLine(db, orderId, data.orderLineId);
   db.transaction((tx) => {
     tx.update(payments).set(data).where(eq(payments.id, paymentId)).run();
     const changes: Record<string, [unknown, unknown]> = {};
@@ -1167,7 +1273,12 @@ export function startPreorderOrder(db: Db, ctx: Context, itemId: string, input: 
       lines: [{ kind: 'item', itemId, quantity: 1, unitPriceMinor: total, lineTotalMinor: total }],
     });
     if (deposit === 0) return order;
-    return addPayment(t, ctx, order.id, { kind: 'deposit', paidOn: order.orderedOn, amountMinor: deposit });
+    return addPayment(t, ctx, order.id, {
+      kind: 'deposit',
+      paidOn: order.orderedOn,
+      amountMinor: deposit,
+      orderLineId: order.lines[0]?.id ?? null,
+    });
   });
 }
 

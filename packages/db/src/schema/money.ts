@@ -127,6 +127,8 @@ export const payments = sqliteTable(
     reference: text(),
     /** This payment's receipt: one of the order's files (attachment link on the order). */
     receiptLinkId: text().references((): AnySQLiteColumn => attachmentLinks.id),
+    /** The one line (item) this payment is for, such as one preorder's deposit; null = the whole order. */
+    orderLineId: text().references(() => orderLines.id),
     createdAt: createdAt(),
     createdBy: text().references(() => users.id),
   },

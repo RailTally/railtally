@@ -10,7 +10,8 @@ Items on order that haven't arrived yet: their expected date, how often it was p
 - The expected date can be exact or rough: a month, a quarter ("Q3 2027") or a year.
 - A preorder is **due** (orange) while today is inside its expected period, and **late** (red) once the whole period is over: Q2 2027 is late from July 1.
 - On the item form, a new preorder asks for the **expected price**, the **deposit paid**, the seller and the order number. Saving starts an open order for it, so the balance still owed (price minus deposit) shows in the list and on Home. Once it's on an order, change the price there if the final bill differs, and add the remaining payments there.
-- Importing preorders from a spreadsheet: the cost column is the expected price and the deposit column what you've paid so far. Each seller + order number becomes one open order.
+- Importing preorders from a spreadsheet: the cost column is the expected price and the deposit column what you've paid so far. Each seller + order number becomes one open order, and each row's deposit is recorded for its own item.
+- The list's **Still owed** column shows what's left to pay on each item, even when several items share one order: its price minus its own deposit, minus its share of any payment for the whole order.
 
 ### Suggested dates from Claude
 

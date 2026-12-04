@@ -42,7 +42,10 @@ export interface ItemSummary {
     retailerName: string | null;
     orderNumber: string | null;
     currency: string;
+    /** The whole order's balance due. */
     orderBalanceDueMinor: number;
+    /** What is still owed on this item alone. */
+    itemBalanceDueMinor: number;
   } | null;
   primaryPhotoId: string | null;
   /** Club collections: who owns it (null = the collection). */

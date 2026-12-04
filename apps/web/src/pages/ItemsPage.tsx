@@ -106,7 +106,7 @@ const STATUS = column('status', 'status', (i) => STATUS_LABELS[i.status]);
 const EXPECTED = column('eta', 'expected', (i) => i.etaOn ?? '9999');
 const SLIPS = column('slips', 'slips', (i) => pad(i.slipCount, 0), 'right');
 const RETAILER = column('retailer', 'retailer', (i) => i.purchase?.retailerName ?? '');
-const DUE = column('due', 'due', (i) => pad(i.purchase?.orderBalanceDueMinor, 0), 'right');
+const DUE = column('due', 'due', (i) => pad(i.purchase?.itemBalanceDueMinor, 0), 'right');
 const MAX_PRICE = column('maxPrice', 'maxPrice', (i) => pad(i.wishlistMaxPriceMinor, 999999999999), 'right');
 const PRIORITY = column('priority', 'priority', (i) => pad(i.wishlistPriority, 9));
 
@@ -236,16 +236,6 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
     return sort.desc ? sorted.reverse() : sorted;
   }, [items.data, sort, viewKey, columns]);
   const pageRows = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  // An order's balance is shown once, on its first row on the page.
-  const firstOfOrder = new Set<string>();
-  const seenOrders = new Set<string>();
-  for (const i of pageRows) {
-    const o = i.purchase?.orderId;
-    if (o && !seenOrders.has(o)) {
-      seenOrders.add(o);
-      firstOfOrder.add(i.id);
-    }
-  }
   const filtered = Boolean(debounced || params.get('category') || params.get('location') || params.get('tag'));
 
   const toggleSort = (key: string) =>
@@ -563,7 +553,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
                       </Table.Td>
                     ) : (
                       <Table.Td key={c.key} ta={c.align} style={c.align ? { whiteSpace: 'nowrap' } : undefined}>
-                        {cell(c.key, i, firstOfOrder.has(i.id))}
+                        {cell(c.key, i)}
                       </Table.Td>
                     ),
                   )}
@@ -637,7 +627,7 @@ function EmptyState({ filtered, view }: { filtered: boolean; view: (typeof STATU
   );
 }
 
-function cell(key: string, i: ItemSummary, firstOfOrder: boolean) {
+function cell(key: string, i: ItemSummary) {
   switch (key) {
     case 'manufacturerName':
       return i.manufacturerName;
@@ -707,10 +697,12 @@ function cell(key: string, i: ItemSummary, firstOfOrder: boolean) {
     case 'retailer':
       return i.purchase?.retailerName ?? null;
     case 'due':
-      if (!i.purchase || !firstOfOrder) return null;
-      return i.purchase.orderBalanceDueMinor > 0 ? (
+      // Each item's own balance: its price minus its own deposits and its share of payments for
+      // the whole order (decided 2026-12-03; it was the whole order's balance, on its first row).
+      if (!i.purchase) return null;
+      return i.purchase.itemBalanceDueMinor > 0 ? (
         <Text span size="sm" fw={500}>
-          {formatMoney(i.purchase.orderBalanceDueMinor, i.purchase.currency)}
+          {formatMoney(i.purchase.itemBalanceDueMinor, i.purchase.currency)}
         </Text>
       ) : (
         <Text span c="dimmed" size="sm">

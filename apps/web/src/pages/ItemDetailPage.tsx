@@ -636,6 +636,7 @@ export function ItemDetailPage() {
                     orderNumber: purchase.data.orderNumber,
                     currency: purchase.data.currency,
                     orderBalanceDueMinor: purchaseOrder.data.balanceDueMinor,
+                    itemBalanceDueMinor: purchaseOrder.data.lines.find((l) => l.itemId === i.id)?.balanceDueMinor ?? 0,
                   }
                 : null,
           },

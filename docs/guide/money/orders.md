@@ -23,6 +23,8 @@ The **Orders** page has Purchases and Sales tabs, and a switch for **Only orders
 
 **+ Payment** records a deposit, payment, balance, refund or adjustment with its date, amount and method.
 
+On an order with more than one item, **For** says whether a payment is for the **whole order** or for **one item**, such as one preorder's deposit. Each item then shows what's still owed on it (the order's **Still owed** column, and the items list): its price minus its own payments, minus its share of the payments for the whole order. Once the order is paid, no item owes anything.
+
 When a shop bills a preorder as two of its own orders (deposit, then final payment), keep **one** order in RailTally and put the shop's number on each payment (**Shop order #**), with that payment's receipt. Searching items finds them by any of those numbers.
 
 ## Shops in another currency

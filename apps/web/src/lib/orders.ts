@@ -61,6 +61,8 @@ export interface OrderLine {
   costBaseMinor: number | null;
   proceedsMinor: number | null;
   gainMinor: number | null;
+  /** What is still owed on this line alone. */
+  balanceDueMinor: number;
 }
 
 export interface Payment {
@@ -75,6 +77,8 @@ export interface Payment {
   reference: string | null;
   /** One of the order's files: this payment's receipt. */
   receiptLinkId: string | null;
+  /** The one line (item) this payment is for; null = the whole order. */
+  orderLineId: string | null;
 }
 
 export interface OrderWarning {

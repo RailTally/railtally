@@ -215,6 +215,36 @@ describe('0019: demo sandbox pool', () => {
   });
 });
 
+describe('0020: a payment can be for one order line', () => {
+  it('keeps existing payments, for the whole order', () => {
+    const dir = tempDir();
+    const db = openTracked(join(dir, 'railtally.sqlite'));
+    migrateAllButNewest(db, '0020_payment_line');
+    const sql = db.$client;
+    sql
+      .prepare(
+        "insert into collections (id, name, base_currency, created_at, updated_at) values ('c1', 'T', 'USD', 0, 0)",
+      )
+      .run();
+    sql
+      .prepare(
+        "insert into orders (id, collection_id, direction, ordered_on, status, currency, allocation_method, created_at, updated_at) values ('o1', 'c1', 'purchase', '2026-01-01', 'open', 'USD', 'even', 0, 0)",
+      )
+      .run();
+    sql
+      .prepare(
+        "insert into payments (id, collection_id, order_id, kind, paid_on, amount_minor, currency, created_at) values ('p1', 'c1', 'o1', 'deposit', '2026-01-01', 5000, 'USD', 0)",
+      )
+      .run();
+    runMigrations(db, { backupDir: join(dir, 'backups') });
+    expect(sql.prepare('select amount_minor as a, order_line_id as l from payments').get()).toEqual({
+      a: 5000,
+      l: null,
+    });
+    expect(sql.pragma('foreign_key_check')).toEqual([]);
+  });
+});
+
 describe('pre-migration backups (L2 review E6)', () => {
   it('keeps the newest five', () => {
     const dir = tempDir();

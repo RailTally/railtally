@@ -253,6 +253,47 @@ describe('importing the sample workbook', () => {
     expect(withDeposit?.balanceDueMinor).toBeLessThan(withDeposit?.totalMinor ?? 0);
   });
 
+  it("records each preorder row's deposit against its own item, so two on one order each show their balance", () => {
+    const { db, ctx, collectionId } = setup();
+    const twoU23Bs = {
+      name: 'Preorders',
+      rows: [
+        ['Maker', 'Name', 'Road number', 'Cost', 'Deposit', 'Seller', 'Order'],
+        ['Atlas', 'U23B', '2203', 209.99, null, 'Trainworld', '001313548'],
+        ['Atlas', 'U23B', '2209', 209.99, 50, 'Trainworld', '001313548'],
+      ],
+    };
+    applyImport(db, ctx, {
+      sheet: twoU23Bs,
+      mapping: {
+        headerRow: 1,
+        firstColumn: 'A',
+        lastColumn: 'G',
+        defaults: { category: 'locomotive', status: 'preordered' },
+        columns: {
+          A: { field: 'manufacturer' },
+          B: { field: 'productName' },
+          C: { field: 'roadNumber' },
+          D: { field: 'cost' },
+          E: { field: 'deposit' },
+          F: { field: 'vendor' },
+          G: { field: 'orderNumber' },
+        },
+      },
+      sourceKind: 'csv',
+    });
+    const [only] = listOrders(db, collectionId);
+    const order = getOrder(db, collectionId, only?.id ?? '');
+    expect(order.lines).toHaveLength(2);
+    expect(order.payments).toHaveLength(1);
+    expect(order.balanceDueMinor).toBe(36998);
+    const items = listItems(db, collectionId);
+    const owedOn = (road: string) =>
+      order.lines.find((l) => l.itemId === items.find((i) => i.currentRoadNumber === road)?.id)?.balanceDueMinor;
+    expect(owedOn('2203')).toBe(20999);
+    expect(owedOn('2209')).toBe(15999);
+  });
+
   it('lists the list entries it added, once each, so they can be finished off', () => {
     const { db, ctx } = setup();
     createReference(db, ctx, 'manufacturer', { name: 'Atlas' });

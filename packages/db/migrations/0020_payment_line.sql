@@ -1,0 +1,1 @@
+ALTER TABLE `payments` ADD `order_line_id` text REFERENCES order_lines(id);

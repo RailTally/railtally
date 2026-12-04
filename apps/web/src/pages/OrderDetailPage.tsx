@@ -112,6 +112,8 @@ export function OrderDetailPage() {
   ] as const;
   const isSale = o.direction === 'sale';
   const shownCols = isSale ? [] : cols.filter((c) => o.lines.some((l) => l[c.key] !== 0));
+  // Each line's own balance, when there is something owed and more than one line to tell apart.
+  const showOwed = !isSale && o.balanceDueMinor > 0 && o.lines.length > 1;
   const gain = (minor: number | null) =>
     minor == null ? (
       <Text span c="dimmed" size="sm">
@@ -212,6 +214,7 @@ export function OrderDetailPage() {
                 <>
                   <Table.Th ta="right">{t('detail.cost')}</Table.Th>
                   {foreign && <Table.Th ta="right">{t('detail.inBase', { currency: o.baseCurrency })}</Table.Th>}
+                  {showOwed && <Table.Th ta="right">{t('detail.owed')}</Table.Th>}
                 </>
               )}
             </Table.Tr>
@@ -257,13 +260,14 @@ export function OrderDetailPage() {
                       {money(l.costMinor)}
                     </Table.Td>
                     {foreign && <Table.Td ta="right">{formatMoney(l.costBaseMinor, o.baseCurrency)}</Table.Td>}
+                    {showOwed && <Table.Td ta="right">{money(l.balanceDueMinor)}</Table.Td>}
                   </>
                 )}
               </Table.Tr>
             ))}
             {o.lines.length === 0 && (
               <Table.Tr>
-                <Table.Td colSpan={3 + shownCols.length + (foreign ? 1 : 0)}>
+                <Table.Td colSpan={3 + shownCols.length + (foreign ? 1 : 0) + (showOwed ? 1 : 0)}>
                   <Text c="dimmed" size="sm">
                     {t('detail.empty')}
                   </Text>
@@ -339,6 +343,16 @@ export function OrderDetailPage() {
             <Group key={p.id} justify="space-between" wrap="nowrap">
               <Text size="sm">
                 {orderDate(p.paidOn)} · {PAYMENT_KIND_LABELS[p.kind]}
+                {p.orderLineId && (
+                  <Text span c="dimmed" size="sm">
+                    {t('detail.paymentFor', {
+                      item: (() => {
+                        const line = o.lines.find((l) => l.id === p.orderLineId);
+                        return line ? lineName(line) : '';
+                      })(),
+                    })}
+                  </Text>
+                )}
                 {p.reference && (
                   <Text span c="dimmed" size="sm">
                     {t('detail.shopOrder', { number: p.reference })}
@@ -411,6 +425,7 @@ export function OrderDetailPage() {
       <PaymentModal
         opened={dialog === 'payment' || editingPayment !== null}
         order={o}
+        lineName={lineName}
         payment={editingPayment}
         onClose={() => {
           setDialog(null);
@@ -485,18 +500,21 @@ function PaymentReceipt({ collectionId, orderId, linkId }: { collectionId: strin
 }
 
 /**
- * Add a payment, or edit one (`payment`): then only its shop order #, receipt, method and note
- * change; the amount stays as recorded (remove and re-add to correct it).
+ * Add a payment, or edit one (`payment`): then only its shop order #, receipt, method, note and
+ * item change; the amount stays as recorded (remove and re-add to correct it). On an order with
+ * more than one line, a payment can be for one item (a preorder's deposit) or the whole order.
  */
 function PaymentModal({
   opened,
   order,
+  lineName,
   payment,
   onClose,
   onSaved,
 }: {
   opened: boolean;
   order: OrderView;
+  lineName: (l: OrderLine) => string;
   payment?: Payment | null;
   onClose: () => void;
   onSaved: (o: OrderView) => void;
@@ -513,6 +531,8 @@ function PaymentModal({
   const [note, setNote] = useState('');
   const [reference, setReference] = useState('');
   const [receiptLinkId, setReceiptLinkId] = useState<string | null>(null);
+  /** The line (item) it's for; null = the whole order. */
+  const [lineId, setLineId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -523,7 +543,11 @@ function PaymentModal({
     setNote(payment.note ?? '');
     setReference(payment.reference ?? '');
     setReceiptLinkId(payment.receiptLinkId);
+    setLineId(payment.orderLineId);
   }
+
+  // "Use the balance due" offers what's owed on the chosen item, or on the whole order.
+  const dueHere = lineId ? (order.lines.find((l) => l.id === lineId)?.balanceDueMinor ?? 0) : order.balanceDueMinor;
 
   const reset = () => {
     setKind(firstKind);
@@ -533,6 +557,7 @@ function PaymentModal({
     setNote('');
     setReference('');
     setReceiptLinkId(null);
+    setLineId(null);
     setLoadedFor(null);
     setError(null);
   };
@@ -573,6 +598,7 @@ function PaymentModal({
               receiptLinkId,
               method: method.trim() || null,
               note: note.trim() || null,
+              orderLineId: lineId,
             },
           },
         );
@@ -605,6 +631,7 @@ function PaymentModal({
           note: note.trim() || null,
           reference: reference.trim() || null,
           receiptLinkId,
+          orderLineId: lineId,
         },
       });
       reset();
@@ -655,14 +682,27 @@ function PaymentModal({
             <MoneyInput label={t('payment.amount')} currency={order.currency} value={amount} onChange={setAmount} />
           </Group>
         )}
-        {!payment && order.balanceDueMinor > 0 && kind !== 'refund' && (
+        {order.lines.length > 1 && (
+          <Select
+            label={t('payment.for')}
+            description={t('payment.forHint')}
+            data={[
+              { value: '', label: t('payment.wholeOrder') },
+              ...order.lines.map((l) => ({ value: l.id, label: lineName(l) })),
+            ]}
+            value={lineId ?? ''}
+            allowDeselect={false}
+            onChange={(v) => setLineId(v || null)}
+          />
+        )}
+        {!payment && dueHere > 0 && kind !== 'refund' && (
           <Anchor
             size="sm"
             component="button"
             type="button"
-            onClick={() => setAmount({ amountMinor: order.balanceDueMinor, currency: order.currency })}
+            onClick={() => setAmount({ amountMinor: dueHere, currency: order.currency })}
           >
-            {t('payment.useBalance', { amount: formatMoney(order.balanceDueMinor, order.currency) })}
+            {t('payment.useBalance', { amount: formatMoney(dueHere, order.currency) })}
           </Anchor>
         )}
         <TextInput

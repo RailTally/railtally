@@ -5,8 +5,8 @@
 //  - Costs (decided 2026-11-26, replacing the 2026-11-24 "opening balance" order): rows that
 //    aren't preorders keep the sheet's cost as the item's own price paid, with the date
 //    bought when the sheet has one; no order is made, so the Orders screen only lists real
-//    purchases. Preorder rows go on one order per seller + order number, with deposits as
-//    payments.
+//    purchases. Preorder rows go on one order per seller + order number, with each row's
+//    deposit as a payment for its own item (2026-12-03), so each item shows its own balance.
 //  - Every created record is listed in import_batch_rows with its sheet and row, which is
 //    what undo uses and what answers "which spreadsheet row made this?".
 //  - Undo trashes what the import created (newest first), except what has been used since
@@ -253,9 +253,16 @@ export function applyImport(
         lines,
       });
       record('order', order.id, first?.row ?? null);
-      const deposit = rows.reduce((a, r) => a + (r.depositMinor ?? 0), 0);
-      if (deposit > 0) {
-        addPayment(t, ctx, order.id, { kind: 'deposit', paidOn: today, amountMinor: deposit });
+      // Each row's deposit is for its own item, so every item shows what's still owed on it.
+      const lineOf = new Map(order.lines.map((l) => [l.itemId, l.id]));
+      for (const r of rows) {
+        if (!r.depositMinor) continue;
+        addPayment(t, ctx, order.id, {
+          kind: 'deposit',
+          paidOn: today,
+          amountMinor: r.depositMinor,
+          orderLineId: lineOf.get(itemByRow.get(r.row) ?? null) ?? null,
+        });
       }
     }
     return batch.id;

@@ -236,6 +236,7 @@
     "suchCollection": "No such collection.",
     "orderDraft": "That order is not a draft.",
     "receiptIsnTOne": "That receipt isn't one of this order's files.",
+    "paymentLineNotOnOrder": "That item isn't on this order.",
     "suchOrderCollection": "No such order in this collection.",
     "orderTrash": "That order is in the trash.",
     "suchPaymentOrder": "No such payment on this order.",

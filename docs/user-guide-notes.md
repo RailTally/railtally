@@ -382,6 +382,14 @@ so it describes the app as it ships. Screenshots are taken then too.
   on each payment ("Shop order #"), with that payment's receipt (pick one of the order's files
   or upload it). Edit a payment later to add them. Searching items finds them by the order's
   number or any payment's shop order number.
+- **Payments for one item (since 0.5.4):** on an order with more than one line, a payment has
+  **For**: the whole order (the default) or one item, such as one preorder's deposit. Each item
+  then shows **Still owed** on its own: its price (with its share of shipping and tax) minus its
+  own deposits, minus its share of the payments for the whole order (split by what each item
+  still owed). The order page shows a Still owed column per line while something is owed, and
+  "for <item>" on each such payment. Spreadsheet imports and the item form's deposit are
+  recorded against their item automatically. A payment for a line removed from the order goes
+  back to the whole order. When the order is paid, no item owes anything.
 - **Rules and limits:** Shipping and tax are split across lines evenly or by price. The
   receipt's own total is kept as entered; a mismatch gives a warning. An item is on at most
   one live purchase.
@@ -397,7 +405,9 @@ so it describes the app as it ships. Screenshots are taken then too.
 ### Preorders
 
 - **What:** Items on order that haven't arrived: expected date (exact or rough: a month, a
-  quarter like "Q3 2027", or a year), how often it was pushed back, balance owed.
+  quarter like "Q3 2027", or a year), how often it was pushed back, and what's still owed on
+  each item (the list's **Still owed** column; since 0.5.4 per item even when several items
+  share an order, where it used to show the whole order's balance once).
 - **Where:** All items → Preordered; Home's Coming up card; the item page. Mark arrived when it
   comes in.
 - **Adding one:** with status Preordered the item form hides what a preorder doesn't have yet
@@ -475,7 +485,8 @@ so it describes the app as it ships. Screenshots are taken then too.
   are always right. Without a browser (API, Claude) Automatic means month first.
 - **Preorder rows:** map the expected price to **Cost paid (incl. shipping), or a preorder's
   expected price** and what you've paid so far to **Deposit paid (preorders)**. Each seller +
-  order number becomes one open order; the balance owed is the price minus the deposit. A row
+  order number becomes one open order; each row's deposit is recorded for its own item (since
+  0.5.4), so each item owes its price minus its own deposit. A row
   with no cost keeps no deposit. If the price changes when the order is billed, edit the order.
   A column headed "Price" is now guessed as the cost (since 0.5.3; the field names and the tip
   under the column table say this since 0.5.3 too).

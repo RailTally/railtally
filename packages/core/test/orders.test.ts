@@ -14,6 +14,7 @@ import {
   getItemPurchase,
   getOrder,
   itemCost,
+  listItemSummaries,
   listOrderSummaries,
   listOrders,
   recordTrackMovement,
@@ -468,5 +469,107 @@ describe('balance due', () => {
     const summaries = listOrderSummaries(db, ctx.collectionId);
     expect(summaries.find((o) => o.id === open.id)?.balanceDueMinor).toBe(900);
     expect(summaries.find((o) => o.id === done.id)?.balanceDueMinor).toBe(500);
+  });
+});
+
+describe("each item's own balance on a shared order (2026-12-03)", () => {
+  const twoPreorders = () => {
+    const w = world();
+    const order = createOrder(w.db, w.ctx, {
+      retailerId: w.shop.id,
+      orderNumber: '001313548',
+      orderedOn: '2026-11-20',
+      currency: 'USD',
+      status: 'open',
+      subtotalMinor: 41998,
+      totalMinor: 41998,
+      lines: [
+        { kind: 'item', itemId: w.a.id, unitPriceMinor: 20999 },
+        { kind: 'item', itemId: w.b.id, unitPriceMinor: 20999 },
+      ],
+    });
+    const [lineA, lineB] = order.lines;
+    if (!lineA || !lineB) throw new Error('two lines expected');
+    return { ...w, order, lineA, lineB };
+  };
+  const owed = (o: { lines: { itemId: string | null; balanceDueMinor: number }[] }) =>
+    o.lines.map((l) => l.balanceDueMinor);
+
+  it('owes each item its own price when nothing is paid', () => {
+    const { order } = twoPreorders();
+    expect(order.balanceDueMinor).toBe(41998);
+    expect(owed(order)).toEqual([20999, 20999]);
+  });
+
+  it("takes a deposit for one item off that item only; whole-order payments are shared by what's owed", () => {
+    const { db, ctx, collectionId, order, lineA } = twoPreorders();
+    let o = addPayment(db, ctx, order.id, {
+      kind: 'deposit',
+      paidOn: '2026-11-20',
+      amountMinor: 5000,
+      orderLineId: lineA.id,
+    });
+    expect(o.payments[0]?.orderLineId).toBe(lineA.id);
+    expect(owed(o)).toEqual([15999, 20999]);
+    // 10000 for the whole order, split 15999 : 20999.
+    o = addPayment(db, ctx, order.id, { kind: 'payment', paidOn: '2026-11-21', amountMinor: 10000 });
+    expect(owed(o)).toEqual([11675, 15323]);
+    expect(owed(o).reduce((a, b) => a + b, 0)).toBe(o.balanceDueMinor);
+    // The item summaries show the same per item.
+    const sums = listItemSummaries(db, collectionId, { status: ['owned', 'preordered'] });
+    const forA = sums.find((s) => s.id === o.lines[0]?.itemId)?.purchase;
+    expect(forA).toMatchObject({ orderBalanceDueMinor: 26998, itemBalanceDueMinor: 11675 });
+  });
+
+  it('owes nothing on any line once the order is paid, even if one item was overpaid', () => {
+    const { db, ctx, order, lineA } = twoPreorders();
+    addPayment(db, ctx, order.id, { kind: 'deposit', paidOn: '2026-11-20', amountMinor: 30000, orderLineId: lineA.id });
+    const o = addPayment(db, ctx, order.id, { kind: 'balance', paidOn: '2026-11-22', amountMinor: 11998 });
+    expect(o.balanceDueMinor).toBe(0);
+    expect(owed(o)).toEqual([0, 0]);
+  });
+
+  it("refuses a line from another order, and moves a removed line's payment to the whole order", () => {
+    const { db, ctx, collectionId, order, lineA, lineB, c } = twoPreorders();
+    const other = createOrder(db, ctx, {
+      orderedOn: '2026-11-20',
+      currency: 'USD',
+      status: 'open',
+      totalMinor: 1000,
+      lines: [{ kind: 'item', itemId: c.id, unitPriceMinor: 1000 }],
+    });
+    const otherLine = other.lines[0]?.id;
+    expect(
+      errorCode(() =>
+        addPayment(db, ctx, order.id, {
+          kind: 'deposit',
+          paidOn: '2026-11-20',
+          amountMinor: 100,
+          orderLineId: otherLine,
+        }),
+      ),
+    ).toBe('validation_failed');
+    const paid = addPayment(db, ctx, order.id, {
+      kind: 'deposit',
+      paidOn: '2026-11-20',
+      amountMinor: 5000,
+      orderLineId: lineB.id,
+    });
+    const after = updateOrder(db, ctx, order.id, {
+      version: getOrder(db, collectionId, order.id).version,
+      subtotalMinor: 20999,
+      totalMinor: 20999,
+      lines: [{ id: lineA.id, kind: 'item', itemId: lineA.itemId, unitPriceMinor: 20999 }],
+    });
+    expect(after.payments.find((p) => p.id === paid.payments[0]?.id)?.orderLineId).toBeNull();
+    expect(owed(after)).toEqual([15999]);
+  });
+
+  it('ties the item form deposit to the item', () => {
+    const { db, ctx } = world();
+    const p = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });
+    const o = startPreorderOrder(db, ctx, p.id, { price: { amountMinor: 26995, currency: 'USD' }, depositMinor: 5000 });
+    expect(o.payments[0]?.orderLineId).toBe(o.lines[0]?.id);
+    expect(owed(o)).toEqual([21995]);
   });
 });
