@@ -69,6 +69,7 @@ import {
   type ProductView,
 } from '../lib/items.ts';
 import { CATEGORY_LABELS, CATEGORY_PLURALS, CATEGORY_SLUGS, STATUS_COLORS, STATUS_LABELS } from '../lib/labels.ts';
+import { RESTORE_STATE, recalledList, viewSearchFor } from '../lib/list-return.ts';
 import { formatMoney } from '../lib/money.ts';
 import { useOrder } from '../lib/orders.ts';
 import { type Status, useReferenceList, useSettings } from '../lib/queries.ts';
@@ -197,10 +198,24 @@ export function ItemDetailPage() {
       ? `${road(nameId)} · ${[mark, number].filter(Boolean).join(' ')}`
       : [road(nameId), number].filter(Boolean).join(' ') || '—';
 
+  // Back to the list this item was opened from (its tab, filters, page and sort), when that
+  // list is this item's category or All items; otherwise to the tab the item lives in.
+  const categoryPath = `/c/${collectionId}/${CATEGORY_SLUGS[i.category]}`;
+  const allPath = `/c/${collectionId}/items`;
+  const from = recalledList();
+  const back =
+    from && (from.path === categoryPath || from.path === allPath)
+      ? {
+          to: from.path + from.search,
+          restore: true,
+          label: from.path === allPath ? t('list.allItems') : CATEGORY_PLURALS[i.category],
+        }
+      : { to: categoryPath + viewSearchFor(i.status), restore: false, label: CATEGORY_PLURALS[i.category] };
+
   return (
     <Stack maw={960} gap="md" pb="xl">
-      <Anchor component={Link} to={`/c/${collectionId}/${CATEGORY_SLUGS[i.category]}`} size="sm">
-        ← {CATEGORY_PLURALS[i.category]}
+      <Anchor component={Link} to={back.to} state={back.restore ? RESTORE_STATE : undefined} size="sm">
+        ← {back.label}
       </Anchor>
       <Group justify="space-between" align="flex-start">
         <div>

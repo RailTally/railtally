@@ -218,7 +218,12 @@ so it describes the app as it ships. Screenshots are taken then too.
   B"), status changes, expected-date changes, photos, values, Claude's suggested dates, trash
   and restore. Changes made with an API token say which token. Modifications appear in the
   same timeline.
-- **Since:** 0.2.0 (readable history 0.4.2)
+- **Back link:** the "← Locomotives" (or "← All items") link at the top goes back to the list
+  you opened the item from, on the same tab (Preordered, Wishlist...), with its filters, search,
+  page and sort, even after editing the item. Handy for working through several preorders in a
+  row. Opened some other way (an order, a link, search from the header), it goes to the tab the
+  item's status belongs in. Remembered per browser tab.
+- **Since:** 0.2.0 (readable history 0.4.2; back link keeps the tab 0.5.4)
 - **Screenshots:** a full item page; the History card.
 
 ### Modifications

@@ -33,9 +33,9 @@ import {
   IconSelector,
   IconTable,
 } from '@tabler/icons-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { fileUrl } from '../components/Attachments.tsx';
 import { useItemOwners } from '../components/ItemOwners.tsx';
 import { ReceiveModal } from '../components/ReceiveModal.tsx';
@@ -52,6 +52,7 @@ import {
   STATUS_LABELS,
   STATUS_VIEWS,
 } from '../lib/labels.ts';
+import { rememberList, restoredListState } from '../lib/list-return.ts';
 import { formatMoney } from '../lib/money.ts';
 import {
   type Category,
@@ -157,8 +158,11 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
   const view = STATUS_VIEWS.find((v) => v.value === params.get('view')) ?? STATUS_VIEWS[0];
   const [search, setSearch] = useState(params.get('q') ?? '');
   const [debounced] = useDebouncedValue(search, 250);
-  const [sort, setSort] = useState<{ key: string; desc: boolean } | null>(null);
-  const [page, setPage] = useState(1);
+  const location = useLocation();
+  // Coming back from an item via its back link: start on the page and sort we left.
+  const [restored] = useState(() => restoredListState(location.pathname, location.search, location.state));
+  const [sort, setSort] = useState<{ key: string; desc: boolean } | null>(restored.sort);
+  const [page, setPage] = useState(restored.page);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [receiving, setReceiving] = useState(false);
   const viewKey = view?.value ?? 'owned';
@@ -192,11 +196,16 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
   const [selling, setSelling] = useState(false);
   const [transferring, setTransferring] = useState(false);
   const settings = useSettings(collectionId);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: clear selection and sort when the tab changes
+  // Clear selection and sort when the tab changes (not on first render, which may be restoring them).
+  const shownView = useRef(viewKey);
   useEffect(() => {
+    if (shownView.current === viewKey) return;
+    shownView.current = viewKey;
     setSelected(new Set());
     setSort(null);
   }, [viewKey]);
+  /** Opening an item remembers this list, so the item's back link returns here. */
+  const openItem = () => rememberList({ path: location.pathname, search: location.search, page, sort });
 
   const set = (key: string, value: string | null) => {
     const next = new URLSearchParams(params);
@@ -492,7 +501,10 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
               {pageRows.map((i) => (
                 <Table.Tr
                   key={i.id}
-                  onClick={() => navigate(`/c/${collectionId}/items/${i.id}`)}
+                  onClick={() => {
+                    openItem();
+                    navigate(`/c/${collectionId}/items/${i.id}`);
+                  }}
                   style={{ cursor: 'pointer' }}
                 >
                   {canSelect && (
@@ -529,7 +541,10 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
                         <Anchor
                           component={Link}
                           to={`/c/${collectionId}/items/${i.id}`}
-                          onClick={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openItem();
+                          }}
                           c="inherit"
                           fw={500}
                           size="sm"
