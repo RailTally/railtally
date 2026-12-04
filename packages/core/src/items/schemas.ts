@@ -171,6 +171,12 @@ export const ChangeStatus = z.strictObject({
   draftSource: z.enum(DRAFT_SOURCES).optional(),
 });
 
+/** Undo the item's latest status change. `eventId` must be that change, so a stale screen can't undo the wrong one. */
+export const UndoStatusChange = z.strictObject({
+  version: z.number().int().positive(),
+  eventId: z.string().min(1).max(100),
+});
+
 export type CreateItemInput = z.infer<typeof CreateItem>;
 export type UpdateItemInput = z.infer<typeof UpdateItem>;
 

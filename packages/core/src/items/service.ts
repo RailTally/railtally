@@ -40,6 +40,7 @@ import {
   DETAIL_LINKS,
   DETAILS_FOR_CATEGORY,
   ITEM_LINKS,
+  UndoStatusChange,
   UpdateItem,
   type UpdateItemInput,
 } from './schemas.ts';
@@ -658,6 +659,141 @@ export function changeItemStatus(db: Db, ctx: Context, itemId: string, input: un
     }
     // A set becoming owned sends its track (what hasn't gone yet) to the Track page.
     if (before.role === 'pack' && data.to === 'owned') sendSetTrack(t, ctx, itemId, data.effectiveOn ?? localDay(now));
+  });
+  return getItem(db, ctx.collectionId, itemId);
+}
+
+/** The item's latest status change (a row in item_events), or null when it has none. */
+function latestStatusEvent(db: Db, collectionId: string, itemId: string): ItemEventRow | null {
+  return (
+    db
+      .select()
+      .from(itemEvents)
+      .where(
+        and(eq(itemEvents.collectionId, collectionId), eq(itemEvents.itemId, itemId), eq(itemEvents.kind, 'status')),
+      )
+      .orderBy(desc(itemEvents.occurredAt), desc(itemEvents.id))
+      .limit(1)
+      .get() ?? null
+  );
+}
+
+/**
+ * Can the status change `ev` be undone? Yes when the item is still where that change left it
+ * and the change did not come from `sold` (a sale is undone by cancelling or deleting the
+ * sale) or `draft` (the draft source is cleared on leaving draft and can't be recovered).
+ */
+function undoableEvent(db: Db, collectionId: string, itemId: string, ev: ItemEventRow): boolean {
+  if (!ev.fromStatus || ev.fromStatus === 'sold' || ev.fromStatus === 'draft') return false;
+  const row = getItemRow(db, collectionId, itemId);
+  return row.deletedAt === null && row.status === ev.toStatus;
+}
+
+/**
+ * The status change the item's Undo button would reverse, or null. Only the latest change
+ * can be undone, so the history stays a true record: an undo is itself a new change, and
+ * undoing it again is a redo.
+ */
+export function undoableStatusChange(db: Db, collectionId: string, itemId: string): ItemEventRow | null {
+  const last = latestStatusEvent(db, collectionId, itemId);
+  return last && undoableEvent(db, collectionId, itemId, last) ? last : null;
+}
+
+/**
+ * Put the item back the way it was before its latest status change (e.g. a preordered item
+ * wrongly moved to owned goes back to preordered). Writes a new item_events row and an audit
+ * entry; it doesn't delete anything. For a pack, children that moved in the same change go
+ * back too. Bypasses the transition table on purpose: the reverse move isn't a normal one.
+ */
+export function undoStatusChange(db: Db, ctx: Context, itemId: string, input: unknown): ItemView {
+  const data = parseInput(UndoStatusChange, input);
+  const before = getLiveItemRow(db, ctx.collectionId, itemId);
+  checkVersion(before.version, data.version);
+  const last = latestStatusEvent(db, ctx.collectionId, itemId);
+  if (!last || last.id !== data.eventId) {
+    throw new CoreError('validation_failed', msg('items.undoNotLatest'), { eventId: data.eventId });
+  }
+  if (!undoableEvent(db, ctx.collectionId, itemId, last) || !last.fromStatus) {
+    throw new CoreError(
+      'validation_failed',
+      msg('items.undoNotAllowed', { from: last.fromStatus ?? '', to: last.toStatus ?? '' }),
+      {
+        fields: { eventId: ['not undoable'] },
+      },
+    );
+  }
+
+  // Steps: the pack itself, plus children whose latest status change is the same one
+  // (same moment, same target), each going back to the status it came from.
+  const steps: { row: ItemRow; to: ItemStatus }[] = [{ row: before, to: last.fromStatus as ItemStatus }];
+  if (before.role === 'pack') {
+    const kids = db
+      .select()
+      .from(items)
+      .where(and(eq(items.collectionId, ctx.collectionId), eq(items.partOfItemId, itemId), isNull(items.deletedAt)))
+      .all();
+    const moved = kids.length
+      ? db
+          .select()
+          .from(itemEvents)
+          .where(
+            and(
+              eq(itemEvents.collectionId, ctx.collectionId),
+              eq(itemEvents.kind, 'status'),
+              eq(itemEvents.occurredAt, last.occurredAt),
+              inArray(
+                itemEvents.itemId,
+                kids.map((k) => k.id),
+              ),
+            ),
+          )
+          .all()
+      : [];
+    for (const ev of moved) {
+      const kid = kids.find((k) => k.id === ev.itemId);
+      if (!kid || !ev.fromStatus || ev.toStatus !== last.toStatus) continue;
+      // Only a child still sitting in this change (its latest status change) moves back.
+      const stillThere = kid.status === ev.toStatus && latestStatusEvent(db, ctx.collectionId, kid.id)?.id === ev.id;
+      if (stillThere && ev.fromStatus !== 'sold' && ev.fromStatus !== 'draft') {
+        steps.push({ row: kid, to: ev.fromStatus as ItemStatus });
+      }
+    }
+  }
+
+  const now = Date.now();
+  const reason = messageText('items.undoneReason');
+  db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    for (const { row, to } of steps) {
+      t.update(items)
+        .set({ status: to, statusChangedAt: now, draftSource: null, version: row.version + 1, updatedAt: now })
+        .where(eq(items.id, row.id))
+        .run();
+      t.insert(itemEvents)
+        .values({
+          collectionId: ctx.collectionId,
+          itemId: row.id,
+          kind: 'status',
+          fromStatus: row.status,
+          toStatus: to,
+          occurredAt: now,
+          effectiveOn: null,
+          reason,
+          actorUserId: ctx.actor.userId ?? null,
+        })
+        .run();
+      writeAudit(t, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'update',
+        targetType: 'items',
+        targetId: row.id,
+        changes: { status: [row.status, to] },
+      });
+      // Keep the Track page in step with a set (mirrors changeItemStatus).
+      if (row.role === 'pack' && row.status === 'owned') takeBackSetTrack(t, ctx, row.id, localDay(now), reason);
+      if (row.role === 'pack' && to === 'owned') sendSetTrack(t, ctx, row.id, localDay(now));
+    }
   });
   return getItem(db, ctx.collectionId, itemId);
 }

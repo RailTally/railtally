@@ -105,6 +105,8 @@ export function OrderFormPage() {
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [quickAddFor, setQuickAddFor] = useState<string | null>(null);
+  // Deposits for preorders added from this form, by item id: recorded once the order is saved.
+  const [pendingDeposits, setPendingDeposits] = useState<Record<string, number>>({});
   const [setAddFor, setSetAddFor] = useState<string | null>(null);
 
   const cur = currency ?? base;
@@ -266,7 +268,17 @@ export function OrderFormPage() {
             body: { ...body, version: existing.data?.version },
           })
         : await api<OrderView>(inCollection(collectionId, '/orders'), { method: 'POST', body });
-      queryClient.setQueryData([collectionId, 'order', saved.id], saved);
+      let latest = saved;
+      for (const line of saved.lines) {
+        const depositMinor = line.itemId ? pendingDeposits[line.itemId] : undefined;
+        if (!depositMinor) continue;
+        latest = await api<OrderView>(inCollection(collectionId, `/orders/${saved.id}/payments`), {
+          method: 'POST',
+          body: { kind: 'deposit', paidOn: saved.orderedOn, amountMinor: depositMinor, orderLineId: line.id },
+        });
+      }
+      setPendingDeposits({});
+      queryClient.setQueryData([collectionId, 'order', saved.id], latest);
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'orders'] });
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'item'] });
       notifications.show({
@@ -604,8 +616,10 @@ export function OrderFormPage() {
         collectionId={collectionId}
         acquiredOn={/^\d{4}-\d{2}-\d{2}$/.test(orderedOn) ? orderedOn : todayLocal()}
         defaultStatus={status === 'open' ? 'preordered' : 'owned'}
+        currency={currency ?? settings.data?.collection.baseCurrency ?? 'USD'}
         onClose={() => setQuickAddFor(null)}
-        onCreated={(itemId) => {
+        onCreated={(itemId, { depositMinor }) => {
+          if (depositMinor) setPendingDeposits((d) => ({ ...d, [itemId]: depositMinor }));
           setLines((ls) => [
             // A blank item line (the starting one) is filled instead of adding another.
             ...ls.filter((l) => !(l.kind === 'item' && !l.itemId && l.totalMinor == null)),

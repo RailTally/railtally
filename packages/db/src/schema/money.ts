@@ -91,6 +91,8 @@ export const orderLines = sqliteTable(
     allocFeesMinor: money(),
     allocDiscountMinor: money(),
     allocShippingCostMinor: money(),
+    /** The preorder order this line was moved from when the item was billed on this order. */
+    fromOrderId: text().references((): AnySQLiteColumn => orders.id),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -100,6 +102,7 @@ export const orderLines = sqliteTable(
     rule('order_lines', 'quantity', sql`${t.quantity} >= 1`),
     uniqueIndex('order_lines_order_line_no_uq').on(t.orderId, t.lineNo),
     index('order_lines_item_idx').on(t.itemId),
+    index('order_lines_from_order_idx').on(t.fromOrderId),
   ],
 );
 

@@ -65,6 +65,21 @@ export interface OrderLine {
   balanceDueMinor: number;
   /** Refunds that came off this line's cost; costMinor is before them. */
   refundMinor: number;
+  /** Paid so far on this line (purchases). */
+  paidMinor: number;
+  /** Item lines: the item's status now; 'preordered' = still waiting. */
+  itemStatus: string | null;
+  /** The preorder order this line was moved from when it was billed here. */
+  fromOrder: { id: string; orderNumber: string | null } | null;
+}
+
+/** An item preordered on this order and billed on another one. */
+export interface BilledElsewhere {
+  lineId: string;
+  itemId: string | null;
+  orderId: string;
+  orderNumber: string | null;
+  lineTotalMinor: number;
 }
 
 export interface Payment {
@@ -103,6 +118,7 @@ export interface OrderView extends OrderRow {
   baseCurrency: string;
   netProceedsMinor: number | null;
   warnings: OrderWarning[];
+  billedElsewhere: BilledElsewhere[];
 }
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = labelMap('labels:orderStatus', [

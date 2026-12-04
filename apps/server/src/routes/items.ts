@@ -68,6 +68,8 @@ import {
   setCostWeights,
   setItemPrice,
   startPreorderOrder,
+  undoableStatusChange,
+  undoStatusChange,
   updateItem,
   updateItemOwner,
   updateModification,
@@ -199,6 +201,9 @@ export function itemRoutes(getDb: () => Db | null) {
   routes.post(`${BASE}/:id/status`, write, async (c) =>
     c.json(changeItemStatus(c.get('db'), ctx(c), c.req.param('id'), await body(c))),
   );
+  routes.post(`${BASE}/:id/status/undo`, write, async (c) =>
+    c.json(undoStatusChange(c.get('db'), ctx(c), c.req.param('id'), await body(c))),
+  );
   routes.get(`${BASE}/:id/purchase`, read, (c) =>
     c.json({ purchase: getItemPurchase(c.get('db'), c.get('collection').id, c.req.param('id')) }),
   );
@@ -218,7 +223,12 @@ export function itemRoutes(getDb: () => Db | null) {
     const cid = c.get('collection').id;
     const id = c.req.param('id');
     getItem(db, cid, id); // 404 for an item from another collection
-    return c.json({ entries: itemHistory(db, cid, id) });
+    const undo = undoableStatusChange(db, cid, id);
+    return c.json({
+      entries: itemHistory(db, cid, id),
+      // The status change Undo would reverse, and the status it puts the item back to.
+      undo: undo ? { eventId: undo.id, to: undo.fromStatus } : null,
+    });
   });
 
   routes.get(`${BASE}/:id/modifications`, read, (c) =>

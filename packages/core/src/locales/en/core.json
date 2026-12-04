@@ -163,6 +163,9 @@
     "packTooBig": "A pack can hold at most {{max}} items.",
     "badTransition": "An item can't go from {{from}} to {{to}}.",
     "stillOnSale": "This item is on sale {{order}}. Delete or cancel that sale, and it goes back to owned by itself.",
+    "undoNotLatest": "Only the item's latest status change can be undone. Reload the item and try again.",
+    "undoNotAllowed": "The change from {{from}} to {{to}} can't be undone from here.",
+    "undoneReason": "Undone: put back the way it was before.",
     "productIsCategory": "That product is a {{category}}.",
     "productIsOtherCategory": "That product is a {{category}}, this item is not.",
     "setMovedToTrash": "Set moved to the trash",
@@ -273,7 +276,13 @@
     "saleRestored": "Sale restored",
     "preorderOnly": "Only a preorder can be put on an order this way.",
     "preorderAlreadyOnOrder": "This preorder is already on an order. Change its price and deposit on the order.",
-    "depositOverPrice": "The deposit is more than the price."
+    "depositOverPrice": "The deposit is more than the price.",
+    "billNeedsPrice": "This item isn't on an order yet: give the price it was billed at.",
+    "billSourceNotOpen": "Only items on an open or partly received purchase order can be billed on another order.",
+    "billItemNotPreorder": "Only preordered or owned items can be billed on another order.",
+    "billSameOneOrder": "\"Same order\" works only when all the items are on one order.",
+    "billCurrency": "The items' orders are in different currencies from the order they're billed on.",
+    "billTargetNotOpen": "Items can only be billed on a purchase order that isn't cancelled or a draft."
   },
   "products": {
     "trackSystemMadeDifferent": "That track system is made by a different manufacturer.",

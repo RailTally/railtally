@@ -3,6 +3,10 @@
 // filled in later on the item's own page. An existing product with the same maker and
 // catalog number is reused rather than duplicated. Fields, labels and defaults (the
 // default scale from Settings) follow the full item form.
+//
+// A preorder also asks when it's expected and any deposit paid (2026-12-04, maintainer
+// request). The deposit goes back to the order form, which records it as a payment for the
+// item's line once the order is saved.
 
 import { Button, Group, Modal, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
@@ -12,6 +16,7 @@ import { ApiError, api, inCollection } from '../lib/api.ts';
 import type { ItemView, ProductView } from '../lib/items.ts';
 import { categoryOptions, STATUS_LABELS } from '../lib/labels.ts';
 import { type Category, useReferenceList, useSettings } from '../lib/queries.ts';
+import { type FuzzyDate, FuzzyDateInput, type Money, MoneyInput } from './inputs.tsx';
 import { ReferenceSelect } from './ReferenceSelect.tsx';
 
 const ROAD_CATEGORIES: Category[] = ['locomotive', 'rolling_stock'];
@@ -21,6 +26,7 @@ export function QuickItemModal({
   collectionId,
   acquiredOn,
   defaultStatus,
+  currency,
   onClose,
   onCreated,
 }: {
@@ -29,8 +35,11 @@ export function QuickItemModal({
   /** The order date, used as the item's acquired date. */
   acquiredOn: string;
   defaultStatus: 'owned' | 'preordered';
+  /** The order's currency, for a preorder's deposit. */
+  currency: string;
   onClose: () => void;
-  onCreated: (itemId: string) => void;
+  /** depositMinor: a preorder's deposit, to record on the order once it is saved. */
+  onCreated: (itemId: string, extra: { depositMinor: number | null }) => void;
 }) {
   const { t } = useTranslation(['items', 'common']);
   const queryClient = useQueryClient();
@@ -47,6 +56,8 @@ export function QuickItemModal({
   const [roadNameId, setRoadNameId] = useState<string | null>(null);
   const [roadNumber, setRoadNumber] = useState('');
   const [status, setStatus] = useState<'owned' | 'preordered'>(defaultStatus);
+  const [eta, setEta] = useState<FuzzyDate | null>(null);
+  const [deposit, setDeposit] = useState<Money | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,6 +75,8 @@ export function QuickItemModal({
     setRoadNameId(null);
     setRoadNumber('');
     setStatus(defaultStatus);
+    setEta(null);
+    setDeposit(null);
     setError(null);
   };
 
@@ -114,11 +127,13 @@ export function QuickItemModal({
           ...(productId ? { productId } : { category, name: name.trim() }),
           status,
           acquired: status === 'owned' ? { on: acquiredOn, precision: 'day' } : null,
+          ...(status === 'preordered' && eta ? { eta } : {}),
         },
       });
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'items'] });
+      const depositMinor = status === 'preordered' && deposit ? deposit.amountMinor : null;
       reset();
-      onCreated(created.id);
+      onCreated(created.id, { depositMinor });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('quick.addFailed'));
     } finally {
@@ -236,6 +251,19 @@ export function QuickItemModal({
           value={status}
           onChange={(v) => setStatus(v as 'owned' | 'preordered')}
         />
+        {status === 'preordered' && (
+          <>
+            <FuzzyDateInput label={t('quick.expectedBy')} value={eta} onChange={setEta} />
+            <MoneyInput
+              label={t('quick.deposit')}
+              placeholder={t('quick.noDeposit')}
+              currency={currency}
+              value={deposit}
+              onChange={setDeposit}
+              maw={240}
+            />
+          </>
+        )}
         <Text size="xs" c="dimmed">
           {t('quick.later')}
         </Text>

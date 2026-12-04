@@ -25,6 +25,7 @@ import {
 import { notifications } from '@mantine/notifications';
 import { MODIFICATION_KINDS } from '@railtally/shared';
 import {
+  IconArrowBackUp,
   IconArrowsExchange,
   IconCash,
   IconCheck,
@@ -115,8 +116,10 @@ export function ItemDetailPage() {
   });
   const history = useQuery({
     queryKey: [collectionId, 'item', itemId, 'history'],
-    queryFn: async () =>
-      (await api<{ entries: HistoryEntry[] }>(inCollection(collectionId, `/items/${itemId}/history`))).entries,
+    queryFn: () =>
+      api<{ entries: HistoryEntry[]; undo: { eventId: string; to: Status } | null }>(
+        inCollection(collectionId, `/items/${itemId}/history`),
+      ),
   });
   const mods = useQuery({
     queryKey: [collectionId, 'item', itemId, 'modifications'],
@@ -620,7 +623,15 @@ export function ItemDetailPage() {
       )}
 
       <Card title={t('detail.history')}>
-        <History entries={history.data ?? []} mods={mods.data ?? []} roadName={road} />
+        <History
+          entries={history.data?.entries ?? []}
+          mods={mods.data ?? []}
+          roadName={road}
+          undo={history.data?.undo ?? null}
+          collectionId={collectionId}
+          item={i}
+          onDone={refresh}
+        />
       </Card>
 
       <TransferModal
@@ -770,11 +781,21 @@ function History({
   entries: changes,
   mods,
   roadName,
+  undo,
+  collectionId,
+  item,
+  onDone,
 }: {
   entries: HistoryEntry[];
   mods: Modification[];
   roadName: (id: string | null) => string | null;
+  /** The latest status change, if Undo can reverse it (from GET /items/:id/history). */
+  undo: { eventId: string; to: Status } | null;
+  collectionId: string;
+  item: ItemView;
+  onDone: () => Promise<unknown>;
 }) {
+  const [undoing, setUndoing] = useState(false);
   const show = (field: string, v: unknown) => {
     if (v == null) return '—';
     if (field.endsWith('road_name_id')) return roadName(v as string) ?? '—';
@@ -816,28 +837,58 @@ function History({
       </Text>
     );
   return (
-    <Timeline bulletSize={12} lineWidth={2}>
-      {entries.map((e) => (
-        <Timeline.Item
-          key={e.key}
-          title={
-            <Text size="sm" fw={500}>
-              {e.title}
-            </Text>
-          }
+    <>
+      {undo && (
+        <Button
+          variant="default"
+          size="xs"
+          mb="md"
+          loading={undoing}
+          leftSection={<IconArrowBackUp size={14} />}
+          onClick={async () => {
+            setUndoing(true);
+            try {
+              await api(inCollection(collectionId, `/items/${item.id}/status/undo`), {
+                method: 'POST',
+                body: { version: item.version, eventId: undo.eventId },
+              });
+              await onDone();
+            } catch (err) {
+              notifications.show({
+                color: 'red',
+                message: err instanceof ApiError ? err.message : i18n.t('items:detail.failed'),
+              });
+            } finally {
+              setUndoing(false);
+            }
+          }}
         >
-          {e.body && (
-            <Text size="sm" c="dimmed">
-              {e.body}
+          {i18n.t('items:detail.undoStatus', { status: STATUS_LABELS[undo.to] })}
+        </Button>
+      )}
+      <Timeline bulletSize={12} lineWidth={2}>
+        {entries.map((e) => (
+          <Timeline.Item
+            key={e.key}
+            title={
+              <Text size="sm" fw={500}>
+                {e.title}
+              </Text>
+            }
+          >
+            {e.body && (
+              <Text size="sm" c="dimmed">
+                {e.body}
+              </Text>
+            )}
+            <Text size="xs" c="dimmed">
+              {new Date(e.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+              {e.who ? i18n.t('items:detail.by', { who: e.who }) : ''}
             </Text>
-          )}
-          <Text size="xs" c="dimmed">
-            {new Date(e.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
-            {e.who ? i18n.t('items:detail.by', { who: e.who }) : ''}
-          </Text>
-        </Timeline.Item>
-      ))}
-    </Timeline>
+          </Timeline.Item>
+        ))}
+      </Timeline>
+    </>
   );
 }
 
@@ -1076,6 +1127,18 @@ function PurchaseFacts({ purchase: pu }: { purchase: ItemPurchase }) {
           </Anchor>
         }
       />
+      {pu.preorderedOn && (
+        <Fact
+          label={t('detail.preorderedOn')}
+          value={
+            <Anchor component={Link} to={`../../orders/${pu.preorderedOn.orderId}`} relative="path" size="sm">
+              {pu.preorderedOn.orderNumber
+                ? t('detail.orderNumber', { number: pu.preorderedOn.orderNumber })
+                : t('detail.anotherOrder')}
+            </Anchor>
+          }
+        />
+      )}
       <Fact label={t('detail.price')} value={m(pu.lineTotalMinor)} />
       {pu.shippingMinor !== 0 && <Fact label={t('detail.shippingShare')} value={m(pu.shippingMinor)} />}
       {pu.taxMinor !== 0 && <Fact label={t('detail.taxShare')} value={m(pu.taxMinor)} />}

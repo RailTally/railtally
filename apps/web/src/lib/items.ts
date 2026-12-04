@@ -138,6 +138,8 @@ export interface ItemPurchase {
   discountMinor: number;
   retailerName: string | null;
   otherLines: number;
+  /** Preordered on another order and billed on this one. */
+  preorderedOn: { orderId: string; orderNumber: string | null } | null;
 }
 
 export interface ItemCost {

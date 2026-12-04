@@ -22,12 +22,13 @@ import {
   Title,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { IconChevronDown, IconEdit, IconPlus, IconTrash, IconX } from '@tabler/icons-react';
+import { IconChevronDown, IconEdit, IconPackageImport, IconPlus, IconTrash, IconX } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { type AttachmentLink, Attachments, fileUrl } from '../components/Attachments.tsx';
+import { BillItemsModal } from '../components/BillItemsModal.tsx';
 import { Card, Fact } from '../components/Facts.tsx';
 import { DayInput, type Money, MoneyInput } from '../components/inputs.tsx';
 import i18n from '../i18n/index.ts';
@@ -67,7 +68,7 @@ export function OrderDetailPage() {
   const retailers = useReferenceList(collectionId, 'retailer', { hidden: true });
   const expenseCats = useReferenceList(collectionId, 'expense_category', { hidden: true });
   const role = useCollections(true).data?.find((c) => c.id === collectionId)?.role;
-  const [dialog, setDialog] = useState<'payment' | 'delete' | null>(null);
+  const [dialog, setDialog] = useState<'payment' | 'delete' | 'bill' | null>(null);
   const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
 
   if (order.isError) return <Text c="red">{order.error.message}</Text>;
@@ -112,8 +113,12 @@ export function OrderDetailPage() {
   ] as const;
   const isSale = o.direction === 'sale';
   const shownCols = isSale ? [] : cols.filter((c) => o.lines.some((l) => l[c.key] !== 0));
-  // Each line's own balance, when there is something owed and more than one line to tell apart.
-  const showOwed = !isSale && o.balanceDueMinor > 0 && o.lines.length > 1;
+  // Items on it still waiting to arrive: it's (partly) a preorder.
+  const hasPreorders = !isSale && o.lines.some((l) => l.itemStatus === 'preordered');
+  // Paid and still to pay per line: on preorders, or when something is owed and there is more
+  // than one line to tell apart.
+  const showOwed = !isSale && (hasPreorders || (o.balanceDueMinor > 0 && o.lines.length > 1));
+  const canBill = canEdit && !isSale && o.status !== 'cancelled' && o.status !== 'draft';
   // Refunds that lowered a line's cost get their own column; Cost is then after them.
   const showRefunds = !isSale && o.lines.some((l) => l.refundMinor !== 0);
   const gain = (minor: number | null) =>
@@ -150,6 +155,11 @@ export function OrderDetailPage() {
             <Badge variant="light" color={ORDER_STATUS_COLORS[o.status]}>
               {ORDER_STATUS_LABELS[o.status]}
             </Badge>
+            {hasPreorders && (
+              <Badge variant="light" color="violet">
+                {t('detail.preorder')}
+              </Badge>
+            )}
             {o.orderNumber && (
               <Text size="sm" c="dimmed">
                 {t('detail.orderNumber', { number: o.orderNumber })}
@@ -174,6 +184,11 @@ export function OrderDetailPage() {
                 </Button>
               </Menu.Target>
               <Menu.Dropdown>
+                {canBill && (
+                  <Menu.Item leftSection={<IconPackageImport size={16} />} onClick={() => setDialog('bill')}>
+                    {t('detail.addPreordered')}
+                  </Menu.Item>
+                )}
                 <Menu.Item color="red" leftSection={<IconTrash size={16} />} onClick={() => setDialog('delete')}>
                   {isSale ? t('detail.deleteSale') : t('detail.deleteOrder')}
                 </Menu.Item>
@@ -217,7 +232,12 @@ export function OrderDetailPage() {
                   {showRefunds && <Table.Th ta="right">{t('detail.refunded')}</Table.Th>}
                   <Table.Th ta="right">{t('detail.cost')}</Table.Th>
                   {foreign && <Table.Th ta="right">{t('detail.inBase', { currency: o.baseCurrency })}</Table.Th>}
-                  {showOwed && <Table.Th ta="right">{t('detail.owed')}</Table.Th>}
+                  {showOwed && (
+                    <>
+                      <Table.Th ta="right">{t('detail.paidCol')}</Table.Th>
+                      <Table.Th ta="right">{t('detail.owed')}</Table.Th>
+                    </>
+                  )}
                 </>
               )}
             </Table.Tr>
@@ -242,6 +262,20 @@ export function OrderDetailPage() {
                     <Badge ml="xs" size="xs" variant="light" color="gray">
                       {LINE_KIND_LABELS[l.kind]}
                     </Badge>
+                  )}
+                  {!isSale && l.itemStatus === 'preordered' && (
+                    <Badge ml="xs" size="xs" variant="light" color="violet">
+                      {t('detail.waiting')}
+                    </Badge>
+                  )}
+                  {l.fromOrder && (
+                    <Text size="xs" c="dimmed">
+                      <Anchor component={Link} to={`../${l.fromOrder.id}`} relative="path" inherit>
+                        {l.fromOrder.orderNumber
+                          ? t('detail.preorderedOn', { number: l.fromOrder.orderNumber })
+                          : t('detail.preorderedOnOther')}
+                      </Anchor>
+                    </Text>
                   )}
                 </Table.Td>
                 <Table.Td ta="right">{money(l.lineTotalMinor)}</Table.Td>
@@ -268,14 +302,21 @@ export function OrderDetailPage() {
                       {money(l.costMinor - l.refundMinor)}
                     </Table.Td>
                     {foreign && <Table.Td ta="right">{formatMoney(l.costBaseMinor, o.baseCurrency)}</Table.Td>}
-                    {showOwed && <Table.Td ta="right">{money(l.balanceDueMinor)}</Table.Td>}
+                    {showOwed && (
+                      <>
+                        <Table.Td ta="right">{money(l.paidMinor)}</Table.Td>
+                        <Table.Td ta="right" c={l.balanceDueMinor > 0 ? 'red.7' : undefined}>
+                          {money(l.balanceDueMinor)}
+                        </Table.Td>
+                      </>
+                    )}
                   </>
                 )}
               </Table.Tr>
             ))}
             {o.lines.length === 0 && (
               <Table.Tr>
-                <Table.Td colSpan={3 + shownCols.length + (foreign ? 1 : 0) + (showOwed ? 1 : 0)}>
+                <Table.Td colSpan={3 + shownCols.length + (foreign ? 1 : 0) + (showOwed ? 2 : 0)}>
                   <Text c="dimmed" size="sm">
                     {t('detail.empty')}
                   </Text>
@@ -285,6 +326,22 @@ export function OrderDetailPage() {
           </Table.Tbody>
         </Table>
       </ScrollArea>
+
+      {o.billedElsewhere.length > 0 && (
+        <Alert variant="light" color="gray" title={t('detail.billedElsewhere')}>
+          <Stack gap={2}>
+            {o.billedElsewhere.map((b) => (
+              <Text key={b.lineId} size="sm">
+                {itemLabel(b.itemId ? byId.get(b.itemId) : undefined)} ·{' '}
+                <Anchor component={Link} to={`../${b.orderId}`} relative="path" inherit>
+                  {b.orderNumber ? t('detail.billedOn', { number: b.orderNumber }) : t('detail.billedOnOther')}
+                </Anchor>{' '}
+                · {money(b.lineTotalMinor)}
+              </Text>
+            ))}
+          </Stack>
+        </Alert>
+      )}
 
       <SimpleGrid cols={{ base: 1, sm: 2 }}>
         {isSale ? (
@@ -451,6 +508,19 @@ export function OrderDetailPage() {
           await refresh(next);
         }}
       />
+      {dialog === 'bill' && (
+        <BillItemsModal
+          collectionId={collectionId}
+          order={o}
+          items={items.data ?? []}
+          retailerName={retailer}
+          onClose={() => setDialog(null)}
+          onDone={async (next) => {
+            await refresh(next);
+            await queryClient.invalidateQueries({ queryKey: [collectionId, 'order'] });
+          }}
+        />
+      )}
       <Modal opened={dialog === 'delete'} onClose={() => setDialog(null)} title={t('detail.deleteTitle')}>
         <Stack>
           <Text size="sm">{t('detail.deleteBody')}</Text>

@@ -1,0 +1,353 @@
+// Billing preorders on another order (decided 2026-12-04, maintainer request).
+//
+// A shop often takes a preorder on one order and bills each item later, when it ships, on an
+// order of its own with its own shipping and tax (Trainworld does). An item still has exactly
+// one purchase line, so its cost is never counted twice: billing *moves* the item's line from
+// the preorder order to the order that billed it.
+//
+//  - The moved line keeps its id and remembers the preorder order (`order_lines.from_order_id`),
+//    so both order pages can link to each other. A line moved twice keeps the first preorder.
+//  - Payments tied to the line (its deposit) move with it; their `reference` is set to the
+//    preorder's order number when empty. Payments for the whole preorder order stay on it,
+//    unless no line is left on it: then they move too (nothing is left for them to pay for).
+//  - The preorder order loses the line's price from its subtotal and total when they added
+//    up before (as setItemPrice does), and its status follows what is still waiting:
+//    complete when nothing is left waiting, partly received otherwise.
+//  - The billing order can be a new order (number, date, shipping, tax...), an existing one,
+//    or the same order (the price is updated and any extra shipping or tax charged at billing
+//    is added to it). The new price per item is optional: the preorder price is kept.
+//  - Only items on an open or partly received purchase order, and only preordered or owned
+//    items. An item on no order yet can be billed on a new or existing order with its price.
+
+import type { Db } from '@railtally/db';
+import { items, orderLines, orders, payments } from '@railtally/db/schema';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { z } from 'zod';
+import { writeAudit } from '../audit.ts';
+import { type Context, id } from '../common.ts';
+import { CoreError } from '../errors.ts';
+import { msg } from '../messages.ts';
+import { isoDate, parseInput, text } from '../validation.ts';
+import { baseCurrencyOf, createOrder, getOrder, type OrderLineRow, type OrderView, updateOrder } from './service.ts';
+
+const amount = z.number().int().min(0).max(1_000_000_000_000);
+
+const extras = {
+  shippingMinor: amount.optional(),
+  taxMinor: amount.optional(),
+  feesMinor: amount.optional(),
+};
+
+export const BillTarget = z.discriminatedUnion('kind', [
+  /** Billed on the order the items are already on: update prices, add what was charged now. */
+  z.strictObject({ kind: z.literal('same'), ...extras }),
+  /** Billed on an order that is already entered. Its own totals are left as they are. */
+  z.strictObject({ kind: z.literal('existing'), orderId: id }),
+  /** Billed on a new order, linked back to the preorder. */
+  z.strictObject({
+    kind: z.literal('new'),
+    retailerId: id.nullable().optional(),
+    orderNumber: text(80).nullable().optional(),
+    orderedOn: isoDate,
+    ...extras,
+    discountMinor: amount.optional(),
+    /** As charged; defaults to prices + shipping + tax + fees − discount. */
+    totalMinor: amount.optional(),
+  }),
+]);
+export type BillTargetInput = z.infer<typeof BillTarget>;
+
+export const BillInput = z.strictObject({
+  items: z
+    .array(
+      z.strictObject({
+        itemId: id,
+        /** What the item was billed at; defaults to its current line price. */
+        priceMinor: amount.optional(),
+      }),
+    )
+    .min(1)
+    .max(500),
+  target: BillTarget,
+});
+
+interface Found {
+  itemId: string;
+  priceMinor: number | undefined;
+  line: OrderLineRow | null;
+  order: typeof orders.$inferSelect | null;
+}
+
+/** An order line as updateOrder takes it, keeping the line's id. */
+function asInput(l: OrderLineRow, priceMinor?: number) {
+  const total = priceMinor ?? l.lineTotalMinor;
+  return {
+    id: l.id,
+    kind: l.kind,
+    itemId: l.itemId,
+    productId: l.productId,
+    expenseCategoryId: l.expenseCategoryId,
+    description: l.description,
+    quantity: l.quantity,
+    unitPriceMinor: priceMinor === undefined ? l.unitPriceMinor : Math.round(total / Math.max(1, l.quantity)),
+    lineTotalMinor: total,
+  };
+}
+
+const adds = (o: OrderView) => !o.warnings.some((w) => w.code === 'total_mismatch' || w.code === 'subtotal_mismatch');
+
+/** Each item's live purchase line and its order (null when it has none). */
+function findLines(db: Db, ctx: Context, wanted: { itemId: string; priceMinor?: number }[]): Found[] {
+  const ids = wanted.map((w) => w.itemId);
+  const rows = db
+    .select({ id: items.id, status: items.status, deletedAt: items.deletedAt, partOfItemId: items.partOfItemId })
+    .from(items)
+    .where(and(eq(items.collectionId, ctx.collectionId), inArray(items.id, ids)))
+    .all();
+  const lines = db
+    .select({ line: orderLines, order: orders })
+    .from(orderLines)
+    .innerJoin(orders, eq(orders.id, orderLines.orderId))
+    .where(
+      and(
+        eq(orderLines.collectionId, ctx.collectionId),
+        inArray(orderLines.itemId, ids),
+        eq(orders.direction, 'purchase'),
+        isNull(orders.deletedAt),
+      ),
+    )
+    .all();
+  return wanted.map((w) => {
+    const item = rows.find((r) => r.id === w.itemId);
+    if (!item || item.deletedAt !== null) {
+      throw new CoreError('not_found', msg('orders.suchItemCollection'), { itemId: w.itemId });
+    }
+    if (item.partOfItemId) {
+      throw new CoreError('validation_failed', msg('orders.itemCamePackSet'), { itemId: w.itemId });
+    }
+    if (item.status !== 'preordered' && item.status !== 'owned') {
+      throw new CoreError('validation_failed', msg('orders.billItemNotPreorder'), { itemId: w.itemId });
+    }
+    const hit = lines.find((l) => l.line.itemId === w.itemId);
+    if (hit && hit.order.status !== 'open' && hit.order.status !== 'partially_received') {
+      throw new CoreError('validation_failed', msg('orders.billSourceNotOpen'), {
+        itemId: w.itemId,
+        orderId: hit.order.id,
+      });
+    }
+    return { itemId: w.itemId, priceMinor: w.priceMinor, line: hit?.line ?? null, order: hit?.order ?? null };
+  });
+}
+
+/**
+ * Bills items on another order (or the same one; see the top of this file). Returns the order
+ * they're billed on. All or nothing.
+ */
+export function billItems(db: Db, ctx: Context, input: unknown): OrderView {
+  const data = parseInput(BillInput, input);
+  const found = findLines(db, ctx, data.items);
+  const target = data.target;
+  const sources = [...new Map(found.flatMap((f) => (f.order ? [[f.order.id, f.order]] : []))).values()];
+
+  if (target.kind === 'same') {
+    const only = sources[0];
+    if (sources.length !== 1 || !only || found.some((f) => !f.line)) {
+      throw new CoreError('validation_failed', msg('orders.billSameOneOrder'), {
+        fields: { target: ['several orders'] },
+      });
+    }
+    return billOnSameOrder(db, ctx, only.id, found, target);
+  }
+
+  for (const f of found) {
+    if (!f.line && f.priceMinor === undefined) {
+      throw new CoreError('validation_failed', msg('orders.billNeedsPrice'), { itemId: f.itemId });
+    }
+  }
+  let existing: typeof orders.$inferSelect | undefined;
+  if (target.kind === 'existing') {
+    existing = db
+      .select()
+      .from(orders)
+      .where(and(eq(orders.id, target.orderId), eq(orders.collectionId, ctx.collectionId)))
+      .get();
+    if (!existing || existing.deletedAt !== null) {
+      throw new CoreError('not_found', msg('orders.suchOrderCollection'), { orderId: target.orderId });
+    }
+    if (existing.direction !== 'purchase' || existing.status === 'cancelled' || existing.status === 'draft') {
+      throw new CoreError('validation_failed', msg('orders.billTargetNotOpen'), { orderId: target.orderId });
+    }
+  }
+  const currency = existing?.currency ?? sources[0]?.currency ?? null;
+  if (sources.some((s) => s.currency !== currency)) {
+    throw new CoreError('validation_failed', msg('orders.billCurrency'), { fields: { target: ['currency'] } });
+  }
+  return db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    let targetId: string;
+    if (target.kind === 'new') {
+      const prices = found.map((f) => f.priceMinor ?? f.line?.lineTotalMinor ?? 0).reduce((a, b) => a + b, 0);
+      const shipping = target.shippingMinor ?? 0;
+      const tax = target.taxMinor ?? 0;
+      const fees = target.feesMinor ?? 0;
+      const discount = target.discountMinor ?? 0;
+      const retailers = [...new Set(sources.map((s) => s.retailerId))];
+      targetId = createOrder(t, ctx, {
+        orderedOn: target.orderedOn,
+        // No preorder order to take the currency from: the collection's.
+        currency: currency ?? baseCurrencyOf(t, ctx.collectionId),
+        status: 'open',
+        retailerId: target.retailerId !== undefined ? target.retailerId : retailers.length === 1 ? retailers[0] : null,
+        orderNumber: target.orderNumber ?? null,
+        subtotalMinor: prices,
+        shippingMinor: shipping,
+        taxMinor: tax,
+        feesMinor: fees,
+        discountMinor: discount,
+        totalMinor: target.totalMinor ?? prices + shipping + tax + fees - discount,
+        lines: [],
+      }).id;
+    } else {
+      targetId = (existing as typeof orders.$inferSelect).id;
+    }
+
+    // Before anything moves: whether each order's numbers add up (then they follow the move).
+    const sourceBefore = new Map(
+      sources.filter((s) => s.id !== targetId).map((s) => [s.id, getOrder(t, ctx.collectionId, s.id)]),
+    );
+    const targetBefore = getOrder(t, ctx.collectionId, targetId);
+
+    // Move the lines, and the payments tied to them.
+    const moving = found.filter((f) => f.line && f.order && f.order.id !== targetId);
+    moving.forEach((f, i) => {
+      const line = f.line as OrderLineRow;
+      const from = f.order as typeof orders.$inferSelect;
+      t.update(orderLines)
+        .set({ orderId: targetId, fromOrderId: line.fromOrderId ?? from.id, lineNo: 1_000_000 + i }) // after the order's own lines; renumbered below
+        .where(eq(orderLines.id, line.id))
+        .run();
+      for (const p of t.select().from(payments).where(eq(payments.orderLineId, line.id)).all()) {
+        t.update(payments)
+          .set({ orderId: targetId, reference: p.reference ?? from.orderNumber })
+          .where(eq(payments.id, p.id))
+          .run();
+      }
+      writeAudit(t, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'update',
+        targetType: 'order_lines',
+        targetId: line.id,
+        changes: { orderId: [from.id, targetId] },
+      });
+    });
+
+    // The preorder orders: without the moved lines.
+    for (const [sourceId, before] of sourceBefore) {
+      const left = t
+        .select()
+        .from(orderLines)
+        .where(eq(orderLines.orderId, sourceId))
+        .orderBy(asc(orderLines.lineNo))
+        .all();
+      const gone = moving
+        .filter((f) => f.order?.id === sourceId)
+        .reduce((sum, f) => sum + (f.line?.lineTotalMinor ?? 0), 0);
+      if (left.length === 0) {
+        const number = sourceBefore.get(sourceId)?.orderNumber ?? null;
+        for (const p of t.select().from(payments).where(eq(payments.orderId, sourceId)).all()) {
+          t.update(payments)
+            .set({ orderId: targetId, reference: p.reference ?? number })
+            .where(eq(payments.id, p.id))
+            .run();
+        }
+      }
+      const leftItems = left.map((l) => l.itemId).filter((x): x is string => !!x);
+      const waiting =
+        leftItems.length === 0
+          ? 0
+          : t
+              .select({ id: items.id })
+              .from(items)
+              .where(and(inArray(items.id, leftItems), eq(items.status, 'preordered'), isNull(items.deletedAt)))
+              .all().length;
+      updateOrder(t, ctx, sourceId, {
+        version: before.version,
+        lines: left.map((l) => asInput(l)),
+        status: waiting === 0 ? 'complete' : 'partially_received',
+        ...(adds(before)
+          ? {
+              totalMinor: Math.max(0, before.totalMinor - gone),
+              ...(before.subtotalMinor !== 0 ? { subtotalMinor: Math.max(0, before.subtotalMinor - gone) } : {}),
+            }
+          : {}),
+      });
+    }
+
+    // The billing order: its lines (moved ones last), new prices, and new item lines.
+    const now = t
+      .select()
+      .from(orderLines)
+      .where(eq(orderLines.orderId, targetId))
+      .orderBy(asc(orderLines.lineNo))
+      .all();
+    const priceOf = new Map(found.filter((f) => f.line).map((f) => [f.line?.id as string, f.priceMinor]));
+    const added = found
+      .filter((f) => !f.line)
+      .map((f) => ({
+        kind: 'item' as const,
+        itemId: f.itemId,
+        quantity: 1,
+        unitPriceMinor: f.priceMinor ?? 0,
+        lineTotalMinor: f.priceMinor ?? 0,
+      }));
+    const lines = [...now.map((l) => asInput(l, priceOf.get(l.id))), ...added];
+    const grew = lines.reduce((sum, l) => sum + l.lineTotalMinor, 0) - targetBefore.linesTotalMinor;
+    const fresh = getOrder(t, ctx.collectionId, targetId);
+    updateOrder(t, ctx, targetId, {
+      version: fresh.version,
+      lines,
+      // A new order was given its totals already; an existing one follows only if it added up.
+      ...(target.kind === 'existing' && adds(targetBefore)
+        ? {
+            totalMinor: Math.max(0, targetBefore.totalMinor + grew),
+            ...(targetBefore.subtotalMinor !== 0
+              ? { subtotalMinor: Math.max(0, targetBefore.subtotalMinor + grew) }
+              : {}),
+          }
+        : {}),
+    });
+    return getOrder(t, ctx.collectionId, targetId);
+  });
+}
+
+/** Same order: new prices, plus shipping, tax and fees charged at billing added to the order. */
+function billOnSameOrder(
+  db: Db,
+  ctx: Context,
+  orderId: string,
+  found: Found[],
+  target: { shippingMinor?: number; taxMinor?: number; feesMinor?: number },
+): OrderView {
+  const order = getOrder(db, ctx.collectionId, orderId);
+  const priceOf = new Map(found.map((f) => [f.line?.id as string, f.priceMinor]));
+  const delta = order.lines.reduce((sum, l) => {
+    const p = priceOf.get(l.id);
+    return p === undefined ? sum : sum + p - l.lineTotalMinor;
+  }, 0);
+  const more = (target.shippingMinor ?? 0) + (target.taxMinor ?? 0) + (target.feesMinor ?? 0);
+  const consistent = adds(order);
+  return updateOrder(db, ctx, orderId, {
+    version: order.version,
+    lines: order.lines.map((l) => asInput(l, priceOf.get(l.id))),
+    shippingMinor: order.shippingMinor + (target.shippingMinor ?? 0),
+    taxMinor: order.taxMinor + (target.taxMinor ?? 0),
+    feesMinor: order.feesMinor + (target.feesMinor ?? 0),
+    ...(consistent
+      ? {
+          totalMinor: Math.max(0, order.totalMinor + delta + more),
+          ...(order.subtotalMinor !== 0 ? { subtotalMinor: Math.max(0, order.subtotalMinor + delta) } : {}),
+        }
+      : {}),
+  });
+}

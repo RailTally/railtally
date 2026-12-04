@@ -14,6 +14,7 @@
 import {
   addPayment,
   approveDraftOrder,
+  billItems,
   createOrder,
   deleteOrder,
   discardDraftOrder,
@@ -84,6 +85,12 @@ export function orderRoutes(getDb: () => Db | null) {
     return c.body(null, 204);
   });
   routes.post(`${BASE}/:id/restore`, write, (c) => c.json(restoreOrder(c.get('db'), ctx(c), c.req.param('id'))));
+  // Items preordered on other orders, billed on this one: their lines (and deposits) move here.
+  routes.post(`${BASE}/:id/bill`, write, async (c) => {
+    const input = (await body(c)) as { items?: unknown } | null;
+    const target = { kind: 'existing', orderId: c.req.param('id') };
+    return c.json(billItems(c.get('db'), ctx(c), { items: input?.items, target }));
+  });
   routes.post(`${BASE}/:id/payments`, write, async (c) =>
     c.json(addPayment(c.get('db'), ctx(c), c.req.param('id'), await body(c)), 201),
   );

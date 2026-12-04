@@ -218,6 +218,19 @@ so it describes the app as it ships. Screenshots are taken then too.
   B"), status changes, expected-date changes, photos, values, Claude's suggested dates, trash
   and restore. Changes made with an API token say which token. Modifications appear in the
   same timeline.
+- **Undo a status change:** above the timeline, "Undo: put back to Preordered" (or whatever
+  the item was before) reverses the item's latest status change, e.g. an item moved from
+  Preordered to Owned by mistake goes back to Preordered. The undo is itself a new line in
+  the history, so nothing disappears and the undo can be undone the same way. Only the latest
+  status change can be undone, and only while the item is still where that change left it.
+  Going back from Sold is not offered: to undo a sale, delete or cancel it. Undoing a move
+  out of Draft isn't offered either; use Change status. For a set, its children that moved
+  with it go back too, and its set track follows.
+- **Rules and limits:** Undo asks for no reason or date; the history line says "Undone: put
+  back the way it was before." It is on the item page only. Through the API it needs a token
+  with full write access; draft-only tokens (Claude's) can't use it.
+- **Since:** 0.5.4 (not yet released)
+- **Screenshots:** item page with the Undo button above the history timeline.
 - **Back link:** the "← Locomotives" (or "← All items") link at the top goes back to the list
   you opened the item from, on the same tab (Preordered, Wishlist...), with its filters, search,
   page and sort, even after editing the item. Handy for working through several preorders in a
@@ -434,6 +447,35 @@ so it describes the app as it ships. Screenshots are taken then too.
   and order number need an expected price; a deposit can't be more than the price. Once the
   preorder is on an order the form shows a link to it instead: change the price there when the
   final bill differs, and add later payments there.
+- **Adding one from an order (since 0.5.4):** in the order form's **New item** dialog, picking
+  Preordered also asks **Expected by** (a rough date is fine) and **Deposit paid**. The
+  deposit is recorded on the order as a payment for that item when the order is saved.
+- **On the order page (since 0.5.4):** an order with items still to come shows a **Preorder**
+  badge, a **Waiting** tag on each item not yet arrived, and **Paid** and **Still to pay**
+  columns per item (deposits tied to an item count on that item; payments for the whole order
+  are shared out by what each item still owed).
+- **Billed on a separate order (since 0.5.4):** shops often take a preorder on one order and
+  bill each item later, when it ships, on an order of its own with its own shipping and tax.
+  Two ways to record it:
+  - **Mark arrived** asks "How was the rest billed?" when money is still owed: **On the same
+    order** (optionally a new price, plus shipping and tax charged now, which are added to that
+    order) or **On a new order** (its order number, date, price per item, shipping, tax, and
+    the total charged if it differs from the sum). Leaving a price empty keeps the preorder
+    price. "Record what is still owed as paid" applies to the order that billed it.
+  - On the billing order's page, **⋯ → Add preordered items** lists preordered items on other
+    orders in the same currency (and owned items that still owe something there), with an
+    optional "Billed at" price each.
+- **Rules and limits (billing):** the item moves to the billing order with its deposit (the
+  deposit's shop order number is set to the preorder's number), so what it cost is its price
+  plus that order's own shipping and tax, counted once. The preorder order loses the item's
+  price from its total (when its numbers added up) and links to where each item was billed
+  ("Billed on other orders"); the billing order shows "Preordered on order …" under each moved
+  item, and the item page shows it too. Payments for the whole preorder order stay on it
+  until its last item moves, then they move too. Only
+  items on an open or partly received order can move; a preorder order with nothing left on
+  it becomes complete. Same order with items from several orders just marks them arrived.
+  With Add preordered items, the billing order keeps its own shipping, tax and total as
+  entered; its total follows only if it added up before.
 - **Dates known to a quarter (since 0.5.3):** every fuzzy date box (expected, acquired…) has
   **Known to → Quarter**; type "Q2 2027" (or "2027 Q2", or a month, which means its quarter).
 - **Typing dates (since 0.5.4):** date boxes on forms (Expected, Acquired, Arrived on, Sold,
@@ -450,7 +492,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   Accept changes the date (a later date counts as a push-back), Dismiss drops it. Only from a
   browser login.
 - **Since:** 0.3.0 (late/due and suggestions 0.4.2)
-- **Screenshots:** Preordered list with colours and a badge; Coming up card; suggestion bar.
+- **Screenshots:** Preordered list with colours and a badge; Coming up card; suggestion bar;
+  order page of a preorder (badge, Paid / Still to pay); Mark arrived with "On a new order";
+  Add preordered items dialog; New item dialog with Expected by and Deposit paid.
 
 ### Wishlist
 

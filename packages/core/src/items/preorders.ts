@@ -7,6 +7,10 @@
 //    becomes complete (everything on it arrived) or partially received. When asked, a
 //    completed order's remaining balance is recorded as a "balance" payment. (Without it,
 //    a completed order with no payments at all counts as settled; see orders balanceDue.)
+//  - Billing (2026-12-04): Mark arrived can also say how the items were billed: on the same
+//    order (new price, extra shipping/tax) or on a new order linked back to the preorder
+//    (orders/billing.ts). Billing happens first, so "complete" and the balance payment then
+//    apply to the order that billed them.
 
 import type { Db } from '@railtally/db';
 import { items, orderLines, orders } from '@railtally/db/schema';
@@ -15,6 +19,7 @@ import { z } from 'zod';
 import { type Context, checkReferenceLinks, id } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { msg } from '../messages.ts';
+import { BillTarget, billItems } from '../orders/billing.ts';
 import { addPayment, getOrder, updateOrder } from '../orders/service.ts';
 import { isoDate, parseInput } from '../validation.ts';
 import { changeItemStatus, updateItem } from './service.ts';
@@ -27,6 +32,14 @@ const ReceiveInput = z.strictObject({
   locationId: id.nullable().optional(),
   /** Record the remaining balance as paid on orders that this completes. */
   payBalance: z.boolean().optional(),
+  /** How the items were billed (orders/billing.ts). Items on no order need a price to be billed. */
+  billing: z
+    .strictObject({
+      target: BillTarget,
+      /** Billed price per item id; items left out keep their preorder price. */
+      prices: z.record(z.string(), z.number().int().min(0).max(1_000_000_000_000)).optional(),
+    })
+    .optional(),
 });
 
 export interface ReceiveResult {
@@ -54,8 +67,33 @@ export function receiveItems(db: Db, ctx: Context, input: unknown): ReceiveResul
     }
   }
 
+  // The purchase orders the items are on before billing moves any of them.
+  const purchaseOrdersOf = (t: Db) =>
+    t
+      .select({ orderId: orderLines.orderId, itemId: orderLines.itemId })
+      .from(orderLines)
+      .innerJoin(orders, eq(orders.id, orderLines.orderId))
+      .where(
+        and(
+          eq(orderLines.collectionId, ctx.collectionId),
+          inArray(orderLines.itemId, itemIds),
+          eq(orders.direction, 'purchase'),
+          isNull(orders.deletedAt),
+        ),
+      )
+      .all();
+
   return db.transaction((tx) => {
     const t = tx as unknown as Db;
+    const before = purchaseOrdersOf(t);
+    if (data.billing) {
+      const prices = data.billing.prices ?? {};
+      const same = data.billing.target.kind === 'same';
+      const billed = itemIds
+        .filter((itemId) => before.some((r) => r.itemId === itemId) || (!same && prices[itemId] !== undefined))
+        .map((itemId) => ({ itemId, ...(prices[itemId] !== undefined ? { priceMinor: prices[itemId] } : {}) }));
+      if (billed.length > 0) billItems(t, ctx, { items: billed, target: data.billing.target });
+    }
     for (const itemId of itemIds) {
       const moved = changeItemStatus(t, ctx, itemId, {
         to: 'owned',
@@ -71,24 +109,8 @@ export function receiveItems(db: Db, ctx: Context, input: unknown): ReceiveResul
     }
 
     // Orders these items are on: complete when nothing on them is still preordered.
-    const orderIds = [
-      ...new Set(
-        t
-          .select({ orderId: orderLines.orderId })
-          .from(orderLines)
-          .innerJoin(orders, eq(orders.id, orderLines.orderId))
-          .where(
-            and(
-              eq(orderLines.collectionId, ctx.collectionId),
-              inArray(orderLines.itemId, itemIds),
-              eq(orders.direction, 'purchase'),
-              isNull(orders.deletedAt),
-            ),
-          )
-          .all()
-          .map((r) => r.orderId),
-      ),
-    ];
+    // (and the ones billing moved them from).
+    const orderIds = [...new Set([...before, ...purchaseOrdersOf(t)].map((r) => r.orderId))];
     const result: ReceiveResult['orders'] = [];
     for (const orderId of orderIds) {
       const order = getOrder(t, ctx.collectionId, orderId);

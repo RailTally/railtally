@@ -32,6 +32,7 @@ import {
 } from '@railtally/db/schema';
 import {
   ALLOCATION_METHODS,
+  type ITEM_STATUSES,
   ORDER_DIRECTIONS,
   ORDER_LINE_KINDS,
   ORDER_STATUSES,
@@ -75,6 +76,21 @@ export interface OrderLineView extends OrderLineRow {
   balanceDueMinor: number;
   /** Refunds that came off this line's cost (order currency; see refunds.ts). costMinor is before them. */
   refundMinor: number;
+  /** Paid so far on this line: its cost after refunds − what is still owed (purchases). */
+  paidMinor: number;
+  /** Item lines: the item's status now (a preordered item is still waiting). */
+  itemStatus: (typeof ITEM_STATUSES)[number] | null;
+  /** The preorder order this line was moved from when it was billed here (billing.ts). */
+  fromOrder: { id: string; orderNumber: string | null } | null;
+}
+
+/** A line that was preordered on this order and moved to the order that billed it. */
+export interface BilledElsewhere {
+  lineId: string;
+  itemId: string | null;
+  orderId: string;
+  orderNumber: string | null;
+  lineTotalMinor: number;
 }
 
 export interface OrderView extends OrderRow {
@@ -93,6 +109,8 @@ export interface OrderView extends OrderRow {
   /** Sales only: net_received if known, otherwise the calculated cash in hand. */
   netProceedsMinor: number | null;
   warnings: OrderWarning[];
+  /** Items preordered on this order that were billed on another one. */
+  billedElsewhere: BilledElsewhere[];
 }
 
 const amount = z.number().int().min(0).max(1_000_000_000_000);
@@ -425,6 +443,28 @@ export function getOrder(db: Db, collectionId: string, orderId: string): OrderVi
       const proceeds =
         order.direction === 'sale' ? lineProceeds(lines, (c.netProceeds ?? 0) + c.refunds.costRefundMinor) : null;
       const owed = lineBalances(order, c.balanceDue, costs, pays);
+      const itemIds = lines.map((l) => l.itemId).filter((x): x is string => !!x);
+      const statusOf = new Map(
+        itemIds.length === 0
+          ? []
+          : db
+              .select({ id: items.id, status: items.status })
+              .from(items)
+              .where(inArray(items.id, itemIds))
+              .all()
+              .map((r) => [r.id, r.status]),
+      );
+      const fromIds = [...new Set(lines.map((l) => l.fromOrderId).filter((x): x is string => !!x))];
+      const fromOrders = new Map(
+        fromIds.length === 0
+          ? []
+          : db
+              .select({ id: orders.id, orderNumber: orders.orderNumber })
+              .from(orders)
+              .where(inArray(orders.id, fromIds))
+              .all()
+              .map((r) => [r.id, r]),
+      );
       return lines.map((l, i) => {
         const cost = lineCost(l);
         const share = proceeds ? (proceeds[i] ?? 0) - (refunds.get(l.id) ?? 0) : null;
@@ -454,6 +494,9 @@ export function getOrder(db: Db, collectionId: string, orderId: string): OrderVi
           gainMinor: gain,
           balanceDueMinor: owed.get(l.id) ?? 0,
           refundMinor: refunds.get(l.id) ?? 0,
+          paidMinor: Math.max(0, cost - (refunds.get(l.id) ?? 0) - (owed.get(l.id) ?? 0)),
+          itemStatus: l.itemId ? (statusOf.get(l.itemId) ?? null) : null,
+          fromOrder: l.fromOrderId ? (fromOrders.get(l.fromOrderId) ?? null) : null,
         };
       });
     })(),
@@ -464,6 +507,18 @@ export function getOrder(db: Db, collectionId: string, orderId: string): OrderVi
     netTotalMinor: c.refunds.netTotalMinor,
     netProceedsMinor: c.netProceeds,
     warnings: c.warnings,
+    billedElsewhere: db
+      .select({
+        lineId: orderLines.id,
+        itemId: orderLines.itemId,
+        orderId: orders.id,
+        orderNumber: orders.orderNumber,
+        lineTotalMinor: orderLines.lineTotalMinor,
+      })
+      .from(orderLines)
+      .innerJoin(orders, eq(orders.id, orderLines.orderId))
+      .where(and(eq(orderLines.fromOrderId, orderId), isNull(orders.deletedAt)))
+      .all(),
   };
 }
 
@@ -1129,6 +1184,8 @@ export interface ItemPurchase {
   retailerName: string | null;
   /** Other items on the same order. */
   otherLines: number;
+  /** When the item was preordered on another order and billed on this one (billing.ts). */
+  preorderedOn: { orderId: string; orderNumber: string | null } | null;
 }
 
 /** The item's purchase line, if it has one. */
@@ -1156,6 +1213,13 @@ export function getItemPurchase(db: Db, collectionId: string, itemId: string): I
         null)
       : null,
     otherLines: others,
+    preorderedOn: l.fromOrderId
+      ? {
+          orderId: l.fromOrderId,
+          orderNumber:
+            db.select({ n: orders.orderNumber }).from(orders).where(eq(orders.id, l.fromOrderId)).get()?.n ?? null,
+        }
+      : null,
   };
 }
 
