@@ -215,13 +215,23 @@ export function DashboardPage() {
             <div>
               <Title order={5}>{t('comingUp')}</Title>
               {(preorders.late > 0 || preorders.due > 0) && (
-                <Text size="xs" c={preorders.late > 0 ? 'red.7' : 'orange.7'} fw={600}>
-                  {[
-                    preorders.late > 0 && t('pastDue', { count: preorders.late }),
-                    preorders.due > 0 && t('dueNow', { count: preorders.due }),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
+                // Same colours as the list: past due red, due now orange (decided 2026-11-27).
+                <Text size="xs" fw={600}>
+                  {preorders.late > 0 && (
+                    <Text span inherit c="red.7">
+                      {t('pastDue', { count: preorders.late })}
+                    </Text>
+                  )}
+                  {preorders.late > 0 && preorders.due > 0 && (
+                    <Text span inherit c="dimmed">
+                      {' · '}
+                    </Text>
+                  )}
+                  {preorders.due > 0 && (
+                    <Text span inherit c="orange.7">
+                      {t('dueNow', { count: preorders.due })}
+                    </Text>
+                  )}
                 </Text>
               )}
             </div>
