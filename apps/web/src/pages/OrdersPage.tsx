@@ -159,12 +159,14 @@ export function OrdersPage() {
                     </Table.Td>
                     <Table.Td>{o.retailerName ?? <Text c="dimmed">—</Text>}</Table.Td>
                     <Table.Td>{o.orderNumber}</Table.Td>
-                    <Table.Td ta="right">
-                      {o.itemCount}
+                    {/* Items, then lines that aren't items (parts, expenses): "2 + 1 other", or
+                        "1 other" on an order with no items (once read "0 +1"). */}
+                    <Table.Td ta="right" title={o.otherLineCount > 0 ? t('list.otherHint') : undefined}>
+                      {(o.itemCount > 0 || o.otherLineCount === 0) && o.itemCount}
                       {o.otherLineCount > 0 && (
-                        <Text span c="dimmed" size="xs">
-                          {' '}
-                          +{o.otherLineCount}
+                        <Text span c="dimmed" size={o.itemCount > 0 ? 'xs' : 'sm'}>
+                          {o.itemCount > 0 && ' + '}
+                          {t('list.other', { count: o.otherLineCount })}
                         </Text>
                       )}
                     </Table.Td>

@@ -16,6 +16,8 @@
     "retailer": "Retailer",
     "orderNumber": "Order #",
     "items": "Items",
+    "other": "{{count}} other",
+    "otherHint": "Lines that aren't items in your collection: parts and expenses",
     "buyerPaid": "Buyer paid",
     "total": "Total",
     "cash": "Cash in hand",
