@@ -16,7 +16,7 @@ The **Orders** page has Purchases and Sales tabs, and a switch for **Only orders
 
 - Shipping and tax are split across the lines evenly or by price.
 - The receipt's own total is kept as you typed it; if the lines don't add up to it, you get a warning.
-- An item is on at most one live purchase.
+- An item is on at most one live purchase. A preordered item billed on a later order moves to that order, which links back to the preorder (see [Preorders](./preorders#billed-on-a-new-order)).
 - **Track spending that isn't for items** (Settings → General) adds expense lines for paint, tools or club dues.
 
 ## Payments
@@ -27,7 +27,7 @@ On an order with more than one item, **For** says whether a payment is for the *
 
 **Refunds:** record money a shop gave back as a **Refund** payment, with **For** set to the item it was for (a partial refund for a damaged car) or the whole order. A refund first covers anything you paid over the total; the rest lowers what the order cost. The order shows a **Refunded** column and **Cost after refunds**, and the item's cost and Reports → Spending use the lower amount. Leave the receipt's total as it is. On a sale, a refund you gave the buyer comes off your cash in hand.
 
-When a shop bills a preorder as two of its own orders (deposit, then final payment), keep **one** order in RailTally and put the shop's number on each payment (**Shop order #**), with that payment's receipt. Searching items finds them by any of those numbers.
+When a shop takes a deposit on one order and bills the rest on another, you can keep both: see [Billed on a new order](./preorders#billed-on-a-new-order). If the shop keeps one order number throughout, keep one order and put the number on each payment (**Shop order #**) with that payment's receipt. Searching items finds them by any of those numbers.
 
 ## Shops in another currency
 

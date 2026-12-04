@@ -43,6 +43,12 @@ Add several photos or PDFs at once; on a phone you can take them with the camera
 
 **Change status** moves an item on (preordered → owned, owned → sold…) with a date and an optional note, and keeps that in the history. Selling is covered in [Preorders, wishlist, values and sales](../money/preorders#sales-and-gain-or-loss).
 
+### Undoing a status change
+
+Moved the wrong item? Above the item's **History**, **Undo: put back to Preordered** (or wherever it was before) reverses its latest status change. Items of a set that moved with it go back too. The undo is a new line in the history, so nothing disappears and the undo can itself be undone. It works only while the item is still where that change left it. A sale can't be undone this way (delete the sale instead), nor a move out of Draft (use Change status).
+
+![Undo in the history](/screenshots/item-undo.webp){.shot}
+
 ::: tip As delivered stays as delivered
 Once an item is owned, its current road name, number and paint change only through a [modification](./modifications) (a repaint, a renumbering…), so both "as delivered" and "as it is now" stay accurate.
 :::

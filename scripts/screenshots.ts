@@ -203,6 +203,48 @@ async function main() {
       await shoot(page, 'order', { fullPage: true });
     }
 
+    // Preorders (0.5.4): the demo's open preorder order, billing on a new order, Add preordered
+    // items, and Undo in the history. Mark arrived is saved, so these run after the other
+    // order and item shots.
+    const allOrders = await api<{ items: (Order & { orderNumber: string | null })[] }>(
+      `/collections/${cid}/orders?direction=purchase&limit=200`,
+    );
+    const preorder = allOrders.items.find((o) => o.orderNumber === 'MM-23810');
+    const hopper = items.find((i) => i.productName === 'Trinity 5161 covered hopper');
+    if (preorder && hopper) {
+      await page.goto(c(`/orders/${preorder.id}`));
+      await shoot(page, 'preorder-order');
+
+      await page.goto(c(`/items/${hopper.id}`));
+      await page.getByRole('button', { name: 'Mark arrived', exact: true }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByText('On a new order', { exact: true }).click();
+      await dialog.getByLabel('New order number').fill('MM-24107');
+      await dialog.getByLabel(/^Price for/).fill('34.95');
+      await dialog.getByLabel('Shipping', { exact: true }).fill('7.99');
+      await dialog.getByLabel('Tax', { exact: true }).fill('2.62');
+      await shoot(page, 'receive-new-order');
+      await dialog.getByRole('button', { name: 'Mark arrived', exact: true }).click();
+      await dialog.waitFor({ state: 'hidden' });
+
+      // Another order from the same shop takes the SD40-2 (shown, not saved).
+      const other = allOrders.items.find((o) => o.orderNumber && o.orderNumber !== 'MM-23810' && o.id !== preorder.id);
+      if (other) {
+        await page.goto(c(`/orders/${other.id}`));
+        await page.getByRole('button', { name: 'More actions' }).click();
+        await page.getByRole('menuitem', { name: 'Add preordered items' }).click();
+        await page.getByRole('dialog').getByRole('checkbox').first().check();
+        await shoot(page, 'bill-items');
+        await page.keyboard.press('Escape');
+      }
+
+      await page.goto(c(`/items/${hopper.id}`));
+      const undo = page.getByRole('button', { name: /^Undo:/ });
+      await undo.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      await page.mouse.wheel(0, -140);
+      await shoot(page, 'item-undo');
+    }
+
     await page.goto(c('/items/bulk'));
     await shoot(page, 'bulk-edit');
 

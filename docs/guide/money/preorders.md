@@ -12,6 +12,29 @@ Items on order that haven't arrived yet: their expected date, how often it was p
 - On the item form, a new preorder asks for the **expected price**, the **deposit paid**, the seller and the order number. Saving starts an open order for it, so the balance still owed (price minus deposit) shows in the list and on Home. Once it's on an order, change the price there if the final bill differs, and add the remaining payments there.
 - Importing preorders from a spreadsheet: the cost column is the expected price and the deposit column what you've paid so far. Each seller + order number becomes one open order, and each row's deposit is recorded for its own item.
 - The list's **Still owed** column shows what's left to pay on each item, even when several items share one order: its price minus its own deposit, minus its share of any payment for the whole order.
+- On an order page, a preorder shows a **Preorder** badge, each waiting item a **Waiting** tag, and the lines get **Paid** and **Still to pay** columns (a deposit for one item counts on that item; payments for the whole order are shared out).
+- Adding a new item while editing an order: switch on **Preordered** in the New item dialog and it also asks for **Expected by** and **Deposit paid**. Saving the order records the deposit as a payment for that item.
+
+![A preorder order](/screenshots/preorder-order.webp){.shot}
+
+### Marking arrived
+
+**Mark arrived** (item page, or select several in the Preordered list) asks the arrival date and where it's stored. When something is still owed, it also asks how the rest was billed:
+
+- **On the same order**: the shop kept its order number. Change the item's price if the final bill differs, add any shipping and tax charged now, and tick **Record the remaining balance as paid** if you've paid it.
+- **On a new order**: the shop billed it as an order of its own. Give its order number, date, the price per item, its own shipping and tax, and the total charged (worked out if you leave it empty). Leave a price empty to keep the preorder price. The item moves to that order with its deposit, so the new order's shipping and tax land on that item only, and the other items on the preorder keep their costs.
+
+![Mark arrived on a new order](/screenshots/receive-new-order.webp){.shot}
+
+### Billed on a new order
+
+The new order and the preorder link to each other: the line says **Preordered on order …**, and the preorder lists what was **Billed on other orders**. Deposits paid for the item go with it; a deposit for the whole preorder stays there until no items are left on it.
+
+Already entered the final order? Open it and choose **Add preordered items** from its menu: pick the preordered items it billed (or items you marked arrived that still owe something), with an optional new price. They move over the same way. Only orders in the same currency can take them.
+
+![Add preordered items](/screenshots/bill-items.webp){.shot}
+
+Marked the wrong item arrived? **Undo** it from the item's history (see [Items](../collection/items#undoing-a-status-change)).
 
 ### Suggested dates from Claude
 
