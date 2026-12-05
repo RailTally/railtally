@@ -142,8 +142,11 @@
     "copyNow": "Copy it now: this is the only time RailTally shows the whole token. If you lose it, revoke it and make a new one.",
     "copied": "Copied",
     "copy": "Copy",
-    "connect": "Connect Claude Code",
-    "connectHint": "Run this in a terminal on the computer you use Claude on. For Claude Desktop, VS Code, Cursor and others, see <guide>Connecting an assistant</guide> in the guide.",
+    "connect": "Connect Claude",
+    "claudeCode": "Claude Code",
+    "claudeDesktop": "Claude Desktop",
+    "connectHint": "Run this in a terminal on the computer you use Claude on. For VS Code, Cursor and others, see <guide>Connecting an assistant</guide> in the guide.",
+    "desktopHint": "In Claude Desktop: Settings → Developer → Edit Config, paste this into claude_desktop_config.json (merge it with any servers already there), save, then quit and reopen Claude Desktop. Needs Node.js on that computer. More in <guide>Connecting an assistant</guide>.",
     "done": "Done"
   },
   "accounts": {

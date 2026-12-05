@@ -853,6 +853,10 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **What:** Tokens let an assistant or script use your collection. Scopes: Read only, Drafts
   only, Full write. Each token belongs to one collection and is capped by your role.
 - **Where:** Settings → API tokens (create, copy once, revoke).
+- **Connect Claude (since 0.5.7):** the screen that shows a new token has **Claude Code** and
+  **Claude Desktop** tabs, each filled in with this RailTally's address and the token: the
+  `claude mcp add` command, or the `claude_desktop_config.json` entry (mcp-remote, token in
+  `env`) with where to paste it. Before, only the Claude Code command was shown.
 - **Since:** 0.3.4
 
 ### MCP (Model Context Protocol)

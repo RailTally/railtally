@@ -13,6 +13,7 @@ import {
   Group,
   Modal,
   Paper,
+  SegmentedControl,
   Select,
   Stack,
   Table,
@@ -287,7 +288,33 @@ function NewToken({
 function ShowToken({ token, onDone }: { token: string; onDone: () => void }) {
   const { t } = useTranslation('settings');
   const mcpUrl = `${window.location.origin}/mcp`;
+  const [client, setClient] = useState<'code' | 'desktop'>('code');
   const command = `claude mcp add --transport http railtally ${mcpUrl} --header "Authorization: Bearer ${token}"`;
+  // Claude Desktop on another computer reaches /mcp through the mcp-remote bridge. The token
+  // goes in env, not args: Windows splits arguments at the space in "Bearer rt_...".
+  // mcp-remote refuses plain http:// except for localhost unless told --allow-http.
+  const plainHttp =
+    window.location.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+  const desktopConfig = JSON.stringify(
+    {
+      mcpServers: {
+        railtally: {
+          command: 'npx',
+          args: [
+            'mcp-remote',
+            mcpUrl,
+            '--header',
+            'Authorization:${AUTH_HEADER}',
+            ...(plainHttp ? ['--allow-http'] : []),
+          ],
+          env: { AUTH_HEADER: `Bearer ${token}` },
+        },
+      },
+    },
+    null,
+    2,
+  );
+  const snippet = client === 'code' ? command : desktopConfig;
   return (
     <Stack>
       <Alert color="brass" icon={<IconAlertTriangle size={18} />}>
@@ -311,21 +338,32 @@ function ShowToken({ token, onDone }: { token: string; onDone: () => void }) {
         </CopyButton>
       </Group>
       <div>
-        <Text size="sm" fw={500}>
-          {t('tokens.connect')}
-        </Text>
+        <Group justify="space-between" mb={4}>
+          <Text size="sm" fw={500}>
+            {t('tokens.connect')}
+          </Text>
+          <SegmentedControl
+            size="xs"
+            value={client}
+            onChange={(v) => setClient(v as 'code' | 'desktop')}
+            data={[
+              { value: 'code', label: t('tokens.claudeCode') },
+              { value: 'desktop', label: t('tokens.claudeDesktop') },
+            ]}
+          />
+        </Group>
         <Text size="xs" c="dimmed" mb={4}>
           <Trans
             t={t}
-            i18nKey="tokens.connectHint"
+            i18nKey={client === 'code' ? 'tokens.connectHint' : 'tokens.desktopHint'}
             components={{ guide: <Anchor href={ASSISTANTS_GUIDE} target="_blank" rel="noopener noreferrer" /> }}
           />
         </Text>
-        <Group gap="xs" wrap="nowrap">
+        <Group gap="xs" wrap="nowrap" align="flex-start">
           <Code block style={{ flex: 1, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
-            {command}
+            {snippet}
           </Code>
-          <CopyButton value={command}>
+          <CopyButton value={snippet}>
             {({ copied, copy }) => (
               <Button
                 size="xs"

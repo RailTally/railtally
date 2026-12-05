@@ -25,7 +25,7 @@ In the examples below, replace `railtally.example.com` with your own address and
 
 ### Claude Code
 
-After you create a token, **Connect Claude Code** shows this command with your address and token filled in. Run it in a terminal on the computer you use Claude Code on:
+After you create a token, the **Claude Code** tab under **Connect Claude** shows this command with your address and token filled in. Run it in a terminal on the computer you use Claude Code on:
 
 ```sh
 claude mcp add --transport http railtally https://railtally.example.com/mcp --header "Authorization: Bearer rt_..."
@@ -33,22 +33,12 @@ claude mcp add --transport http railtally https://railtally.example.com/mcp --he
 
 ### Claude Desktop
 
-**On the computer that runs RailTally in Docker**, use stdio. Open **Settings → Developer → Edit Config** in Claude Desktop and add:
+Claude Desktop keeps its MCP servers in a file, `claude_desktop_config.json`. Open it from Claude Desktop with **Settings → Developer → Edit Config**. Where Claude Desktop runs decides what goes in it:
 
-```json
-{
-  "mcpServers": {
-    "railtally": {
-      "command": "docker",
-      "args": ["exec", "-i", "railtally", "node", "apps/server/src/main.ts", "--stdio"]
-    }
-  }
-}
-```
+- **Another computer** (the usual case: RailTally on a server, Claude on your laptop): needs an **API token**.
+- **The computer that runs RailTally in Docker**: no token, read-only.
 
-`railtally` is the container name from the [install page](../start/install). With more than one collection, add `"--collection", "<id>"` at the end of `args` (run it once without, and it lists the ids).
-
-**On another computer**, Claude Desktop needs a small bridge, `mcp-remote` (needs [Node.js](https://nodejs.org/)), to reach RailTally over the network:
+**On another computer**, make a token first (**Settings → API tokens → New token**; **Drafts only** if Claude should draft orders). The screen that shows the token has a **Claude Desktop** tab with this already filled in with your address and token: copy it into `claude_desktop_config.json`. If the file already has servers, add `"railtally": {…}` inside its `mcpServers` instead of pasting a second one.
 
 ```json
 {
@@ -62,7 +52,22 @@ claude mcp add --transport http railtally https://railtally.example.com/mcp --he
 }
 ```
 
-The token goes in `env`, not in `args`, because Windows splits arguments at spaces. Quit and reopen Claude Desktop after saving.
+The token goes in `env` (after `Bearer `), not in `args`, because Windows splits arguments at spaces. If you reach RailTally by a plain `http://` address (not `https://`), add `"--allow-http"` at the end of `args`; the **Claude Desktop** tab does that for you. `mcp-remote` is a small bridge from Claude Desktop to RailTally's `/mcp` address; it needs [Node.js](https://nodejs.org/) on that computer. Save the file, then quit Claude Desktop completely (on Windows, also from the tray icon) and open it again.
+
+**On the computer that runs RailTally in Docker**, use stdio instead, without a token:
+
+```json
+{
+  "mcpServers": {
+    "railtally": {
+      "command": "docker",
+      "args": ["exec", "-i", "railtally", "node", "apps/server/src/main.ts", "--stdio"]
+    }
+  }
+}
+```
+
+`railtally` is the container name from the [install page](../start/install). With more than one collection, add `"--collection", "<id>"` at the end of `args` (run it once without, and it lists the ids).
 
 ### VS Code (GitHub Copilot)
 
