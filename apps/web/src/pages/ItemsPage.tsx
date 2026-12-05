@@ -233,7 +233,13 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
   const tags = useReferenceList(collectionId, 'tag');
 
   const rows = useMemo(() => {
-    const list = items.data ?? [];
+    let list = items.data ?? [];
+    // Preorders: a set is one row; its pieces are on the set's page (2026-12-05, maintainer
+    // request). A piece whose set isn't listed (preordered on its own) still shows.
+    if (viewKey === 'preordered') {
+      const listed = new Set(list.map((i) => i.id));
+      list = list.filter((i) => !(i.partOfItemId && listed.has(i.partOfItemId)));
+    }
     // Default order: wishlist by priority, preorders by expected date, else the server's
     // (best search match first, else newest first).
     const fallback = viewKey === 'wishlist' ? PRIORITY : viewKey === 'preordered' ? EXPECTED : null;
@@ -610,8 +616,9 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
         <Text size="sm" c="dimmed">
           {items.data
             ? (() => {
-                // Sets are listed but not counted: the items in them are.
-                const n = rows.filter((r) => r.role !== 'pack').length;
+                // Sets are listed but not counted: the items in them are (also when the
+                // Preordered tab shows a set as one row).
+                const n = items.data.filter((r) => r.role !== 'pack').length;
                 return t('list.count', { count: n });
               })()
             : t('common:loading')}

@@ -395,7 +395,11 @@ export function ItemDetailPage() {
                     : t('detail.expected')
               }
               value={[
-                dateText(i.etaOn, i.etaPrecision) ?? t('detail.notKnown'),
+                // A piece of a set with no date of its own is expected with the set.
+                (i.etaOn
+                  ? dateText(i.etaOn, i.etaPrecision)
+                  : dateText(parentSet.data?.etaOn ?? null, parentSet.data?.etaPrecision ?? null)) ??
+                  t('detail.notKnown'),
                 i.slipCount > 0 && t('detail.pushedBack', { count: i.slipCount }),
               ]
                 .filter(Boolean)
