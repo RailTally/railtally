@@ -16,6 +16,8 @@ The **Orders** page has Purchases and Sales tabs, and a switch for **Only orders
 
 A new order starts with no lines: add them with **+ Existing item**, **+ New item**, **+ New set** or **+ Parts**. In the item picker, type part of the name, move with the arrow keys, then press Enter or Tab to take the highlighted item.
 
+Items and sets you make with **+ New item** or **+ New set** are saved straight away. If you then press **Cancel**, RailTally lists them: untick any you want to keep and choose **Trash and leave** (a set goes with its pieces, and Settings → Trash can bring them back), or **Keep all** to leave them in your collection without an order. Leaving another way, such as the sidebar, keeps them without asking.
+
 - Shipping and tax are split across the lines evenly or by price.
 - The receipt's own total is kept as you typed it; if the lines don't add up to it, you get a warning.
 - An item is on at most one live purchase. A preordered item billed on a later order moves to that order, which links back to the preorder (see [Preorders](./preorders#billed-on-a-new-order)).

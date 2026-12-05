@@ -429,6 +429,12 @@ so it describes the app as it ships. Screenshots are taken then too.
   set**, **+ Parts** (and **+ Expense**) add them (since 0.5.6; before, it started with one
   empty Existing item line). Starting from an item ("Put it on an order") still starts with
   that item.
+- **Cancel after making items (since 0.5.7):** items and sets made with + New item, + New set
+  or from an invoice line are saved as soon as they're made. Cancel then asks **Leave without
+  saving?** and lists them, all ticked: **Trash N and leave** moves the ticked ones to the trash
+  (a set with its pieces; restore from Settings → Trash), **Keep all** leaves them in the
+  collection without an order, **Back to the order** stays. Only Cancel asks: leaving another
+  way (the sidebar, the browser's back button) keeps them without asking.
 - **Picking from a list:** in any searchable dropdown (an order's item picker, makers, road
   names…), type to narrow it, move with the arrow keys, then Enter or **Tab** takes the
   highlighted choice (since 0.5.6; Tab used to clear what was typed).

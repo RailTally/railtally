@@ -15,6 +15,7 @@ import {
   Alert,
   Anchor,
   Button,
+  Checkbox,
   FileButton,
   Group,
   Loader,
@@ -91,6 +92,12 @@ export function OrderFormPage() {
   const base = settings.data?.collection.baseCurrency ?? 'USD';
 
   const [loaded, setLoaded] = useState(false);
+  // Items and sets made from this page. They are saved as soon as they're made, so leaving
+  // without saving the order asks whether to keep them.
+  const [createdHere, setCreatedHere] = useState<string[]>([]);
+  const [leaving, setLeaving] = useState(false);
+  const [toTrash, setToTrash] = useState<string[]>([]);
+  const [trashing, setTrashing] = useState(false);
   const [retailerId, setRetailerId] = useState<string | null>(null);
   const [orderNumber, setOrderNumber] = useState('');
   const [orderedOn, setOrderedOn] = useState(todayLocal());
@@ -359,6 +366,28 @@ export function OrderFormPage() {
       },
     ]);
     setInvoiceLines((xs) => xs.filter((x) => x.key !== entry.key));
+  };
+
+  /** Cancel: moves the ticked new items (a set with its pieces) to the trash, then leaves. */
+  const leaveAndTrash = async () => {
+    setTrashing(true);
+    let failed = 0;
+    for (const id of toTrash) {
+      try {
+        await api(inCollection(collectionId, `/items/${id}`), { method: 'DELETE' });
+      } catch {
+        failed++;
+      }
+    }
+    setTrashing(false);
+    await queryClient.invalidateQueries({ queryKey: [collectionId, 'item'] });
+    await queryClient.invalidateQueries({ queryKey: [collectionId, 'items'] });
+    if (failed) {
+      notifications.show({ color: 'red', message: t('form.leave.trashFailed', { count: failed }) });
+      return;
+    }
+    notifications.show({ message: t('form.leave.trashed', { count: toTrash.length }) });
+    navigate('..', { relative: 'path' });
   };
 
   const save = async () => {
@@ -891,9 +920,21 @@ export function OrderFormPage() {
       </Paper>
 
       <Group justify="flex-end">
-        <Button variant="default" component={Link} to=".." relative="path">
-          {t('form.cancel')}
-        </Button>
+        {createdHere.length === 0 ? (
+          <Button variant="default" component={Link} to=".." relative="path">
+            {t('form.cancel')}
+          </Button>
+        ) : (
+          <Button
+            variant="default"
+            onClick={() => {
+              setToTrash(createdHere);
+              setLeaving(true);
+            }}
+          >
+            {t('form.cancel')}
+          </Button>
+        )}
         <Button loading={busy} onClick={save}>
           {isSale ? t('form.saveSale') : editing ? t('form.saveOrder') : t('form.addOrder')}
         </Button>
@@ -911,6 +952,7 @@ export function OrderFormPage() {
           setFromInvoice(null);
         }}
         onCreated={(itemId, { depositMinor }) => {
+          setCreatedHere((ids) => [...ids, itemId]);
           if (depositMinor) setPendingDeposits((d) => ({ ...d, [itemId]: depositMinor }));
           setLines((ls) => [
             // A blank item line (the starting one) is filled instead of adding another.
@@ -953,6 +995,7 @@ export function OrderFormPage() {
               setInvoiceSet(null);
             }}
             onSaved={(itemId, { depositMinor }) => {
+              setCreatedHere((ids) => [...ids, itemId]);
               if (depositMinor) setPendingDeposits((d) => ({ ...d, [itemId]: depositMinor }));
               setLines((ls) => [
                 ...ls.filter((l) => !(l.kind === 'item' && !l.itemId && l.totalMinor == null)),
@@ -970,6 +1013,40 @@ export function OrderFormPage() {
             }}
           />
         )}
+      </Modal>
+      <Modal opened={leaving} onClose={() => setLeaving(false)} title={t('form.leave.title')} size={500}>
+        <Text size="sm" mb="sm">
+          {t('form.leave.body', { count: createdHere.length })}
+        </Text>
+        <Stack gap="xs" mb="md">
+          {createdHere.map((id) => (
+            <Checkbox
+              key={id}
+              label={itemLabel(items.data?.find((i) => i.id === id))}
+              checked={toTrash.includes(id)}
+              onChange={(e) => {
+                const on = e.currentTarget.checked;
+                setToTrash((ids) => (on ? [...ids, id] : ids.filter((x) => x !== id)));
+              }}
+            />
+          ))}
+        </Stack>
+        <Text size="xs" c="dimmed" mb="md">
+          {t('form.leave.hint')}
+        </Text>
+        <Group justify="space-between">
+          <Button variant="subtle" onClick={() => setLeaving(false)}>
+            {t('form.leave.stay')}
+          </Button>
+          <Group gap="xs">
+            <Button variant="default" disabled={trashing} onClick={() => navigate('..', { relative: 'path' })}>
+              {t('form.leave.keepAll')}
+            </Button>
+            <Button color="red" loading={trashing} disabled={toTrash.length === 0} onClick={leaveAndTrash}>
+              {t('form.leave.trash', { count: toTrash.length })}
+            </Button>
+          </Group>
+        </Group>
       </Modal>
     </Stack>
   );
