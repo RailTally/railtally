@@ -100,7 +100,11 @@ export function OrderDetailPage() {
   };
 
   const lineName = (l: OrderLine) => {
-    if (l.kind === 'item') return itemLabel(l.itemId ? byId.get(l.itemId) : undefined);
+    if (l.kind === 'item') {
+      const listed = l.itemId ? byId.get(l.itemId) : undefined;
+      // Items in the trash aren't in the item lists: the order line carries the name.
+      return listed || !l.itemName ? itemLabel(listed) : l.itemName;
+    }
     const cat = expenseCats.data?.find((c) => c.id === l.expenseCategoryId)?.name;
     return l.description ?? cat ?? LINE_KIND_LABELS[l.kind];
   };
@@ -263,7 +267,12 @@ export function OrderDetailPage() {
                       {LINE_KIND_LABELS[l.kind]}
                     </Badge>
                   )}
-                  {!isSale && l.itemStatus === 'preordered' && (
+                  {l.itemInTrash && (
+                    <Badge ml="xs" size="xs" variant="light" color="red">
+                      {t('detail.inTrash')}
+                    </Badge>
+                  )}
+                  {!isSale && !l.itemInTrash && l.itemStatus === 'preordered' && (
                     <Badge ml="xs" size="xs" variant="light" color="violet">
                       {t('detail.waiting')}
                     </Badge>

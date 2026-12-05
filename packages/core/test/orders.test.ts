@@ -9,7 +9,9 @@ import {
   createPack,
   createProduct,
   createReference,
+  deleteItem,
   deleteOrder,
+  emptyTrash,
   getItem,
   getItemPurchase,
   getOrder,
@@ -577,5 +579,33 @@ describe("each item's own balance on a shared order (2026-12-03)", () => {
     const o = startPreorderOrder(db, ctx, p.id, { price: { amountMinor: 26995, currency: 'USD' }, depositMinor: 5000 });
     expect(o.payments[0]?.orderLineId).toBe(o.lines[0]?.id);
     expect(owed(o)).toEqual([21995]);
+  });
+});
+
+describe('an item in the trash that an order lists', () => {
+  it('is still named on the order, and goes for good once its order is trashed too', () => {
+    const { db, ctx, shop } = world();
+    const loco = createItem(db, ctx, { category: 'locomotive', name: 'T1 4-8-4' });
+    const order = createOrder(db, ctx, {
+      retailerId: shop.id,
+      orderedOn: '2026-12-05',
+      currency: 'USD',
+      lines: [{ kind: 'item', itemId: loco.id, unitPriceMinor: 2999 }],
+    });
+    expect(getOrder(db, ctx.collectionId, order.id).lines[0]).toMatchObject({
+      itemName: 'T1 4-8-4',
+      itemInTrash: false,
+    });
+
+    deleteItem(db, ctx, loco.id);
+    expect(getOrder(db, ctx.collectionId, order.id).lines[0]).toMatchObject({
+      itemName: 'T1 4-8-4',
+      itemInTrash: true,
+    });
+    // A live order still lists it: Empty trash keeps it.
+    expect(emptyTrash(db, ctx)).toMatchObject({ deleted: 0, kept: [{ id: loco.id }] });
+
+    deleteOrder(db, ctx, order.id);
+    expect(emptyTrash(db, ctx)).toMatchObject({ deleted: 2, kept: [] });
   });
 });

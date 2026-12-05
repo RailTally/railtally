@@ -6,6 +6,8 @@ Deleting moves things to the trash: items, catalog entries, orders and list entr
 
 **Settings → Trash.** Collection owners can **Delete forever** or **Empty trash** (always confirmed, from a browser login only, never with a token). That deletes the record and what belongs to it: photos, history, values and details; a set takes its items. Anything still in use (a catalog entry a live item uses, an item on an active order) stays in the trash with the reason. Photos and receipts nothing uses any more are removed at the same time.
 
+Moving an item that's on an order to the trash also offers to move the order. That's ticked when the item is all the order lists. If you keep the order, it goes on listing the item (marked **In the trash**), and Empty trash keeps the item until the order goes too.
+
 ## Backups
 
 An **archive** is one .zip with every collection, account and photo on the install. Use it to move RailTally to another machine or to go back after a mistake.

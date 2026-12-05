@@ -147,6 +147,10 @@ export function ItemDetailPage() {
   const carType = useNames(collectionId, 'car_type');
   const decoder = useNames(collectionId, 'decoder_model');
   const [dialog, setDialog] = useState<'status' | 'mod' | 'delete' | 'receive' | 'sell' | 'transfer' | null>(null);
+  // Trashing an item that's on an order: also trash the order? Ticked when the item is all it
+  // lists (2026-12-05, maintainer request; a live order keeps a trashed item from being deleted
+  // forever).
+  const [trashOrder, setTrashOrder] = useState(false);
   const sale = useQuery({
     queryKey: [collectionId, 'item', itemId, 'sale'],
     queryFn: async () =>
@@ -315,7 +319,14 @@ export function ItemDetailPage() {
                   </Menu.Item>
                 )}
                 <Menu.Divider />
-                <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => setDialog('delete')}>
+                <Menu.Item
+                  color="red"
+                  leftSection={<IconTrash size={14} />}
+                  onClick={() => {
+                    setTrashOrder(purchase.data?.otherLines === 0);
+                    setDialog('delete');
+                  }}
+                >
                   {t('detail.trash')}
                 </Menu.Item>
               </Menu.Dropdown>
@@ -693,6 +704,30 @@ export function ItemDetailPage() {
               {i.role === 'pack' ? t('detail.trashSet') : ''}
               {t('detail.trashRestore')}
             </Text>
+            {purchase.data && (
+              <>
+                <Checkbox
+                  label={t('detail.trashOrder', {
+                    order:
+                      [purchase.data.retailerName, purchase.data.orderNumber && `#${purchase.data.orderNumber}`]
+                        .filter(Boolean)
+                        .join(' ') || t('detail.trashOrderUnnamed'),
+                  })}
+                  description={
+                    purchase.data.otherLines > 0
+                      ? t('detail.trashOrderOthers', { count: purchase.data.otherLines })
+                      : undefined
+                  }
+                  checked={trashOrder}
+                  onChange={(e) => setTrashOrder(e.currentTarget.checked)}
+                />
+                {!trashOrder && (
+                  <Text size="xs" c="dimmed">
+                    {t('detail.trashKeepOrder')}
+                  </Text>
+                )}
+              </>
+            )}
             <Group justify="flex-end">
               <Button variant="default" onClick={() => setDialog(null)}>
                 {t('common:cancel')}
@@ -702,8 +737,18 @@ export function ItemDetailPage() {
                 onClick={async () => {
                   try {
                     await api(inCollection(collectionId, `/items/${i.id}`), { method: 'DELETE' });
+                    const orderId = trashOrder ? purchase.data?.orderId : undefined;
+                    if (orderId) {
+                      try {
+                        await api(inCollection(collectionId, `/orders/${orderId}`), { method: 'DELETE' });
+                      } catch {
+                        notifications.show({ color: 'red', message: t('detail.trashOrderFailed') });
+                      }
+                    }
                     await refresh();
-                    notifications.show({ message: t('detail.movedToTrash') });
+                    notifications.show({
+                      message: orderId ? t('detail.movedToTrashWithOrder') : t('detail.movedToTrash'),
+                    });
                     navigate('..', { relative: 'path' });
                   } catch (err) {
                     notifications.show({

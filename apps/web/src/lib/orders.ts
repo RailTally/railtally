@@ -69,6 +69,10 @@ export interface OrderLine {
   paidMinor: number;
   /** Item lines: the item's status now; 'preordered' = still waiting. */
   itemStatus: string | null;
+  /** Item lines: the item's own name, else its product's (also for one in the trash). */
+  itemName: string | null;
+  /** Item lines: the item is in the trash. */
+  itemInTrash: boolean;
   /** The preorder order this line was moved from when it was billed here. */
   fromOrder: { id: string; orderNumber: string | null } | null;
 }

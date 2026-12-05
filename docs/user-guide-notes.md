@@ -884,6 +884,13 @@ so it describes the app as it ships. Screenshots are taken then too.
   history, values, details); a set takes its items. Anything still in use (a catalog entry a
   live item uses, an item on an active order) stays in the trash with the reason. Photos and
   receipts nothing uses any more are removed from disk at the same time.
+- **An item on an order (since 0.5.7):** Move to trash on the item page offers **Also move its
+  order (shop #number) to the trash**, ticked when the item is all the order lists; with other
+  lines it warns that their items lose this purchase price until the order is restored. Left
+  unticked, the order keeps listing the item, and Empty trash keeps the item until the order goes
+  too. The order page names an item in the trash, with an **In the trash** badge (it said just
+  "Item"). Editing an order that lists a trashed item still refuses to save until that item is
+  restored or its line removed.
 - **Where:** Settings → Trash.
 - **Since:** 0.2.0 (permanent delete 0.4.2)
 - **Screenshots:** Trash with both buttons; the "Kept in the trash" notice.

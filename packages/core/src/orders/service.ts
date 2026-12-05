@@ -27,6 +27,7 @@ import {
   orderLines,
   orders,
   payments,
+  products,
   retailers,
   trackMovements,
 } from '@railtally/db/schema';
@@ -81,6 +82,13 @@ export interface OrderLineView extends OrderLineRow {
   paidMinor: number;
   /** Item lines: the item's status now (a preordered item is still waiting). */
   itemStatus: (typeof ITEM_STATUSES)[number] | null;
+  /**
+   * Item lines: the item's own name, else its product's. Lets the order name an item the
+   * item lists leave out, such as one in the trash.
+   */
+  itemName: string | null;
+  /** Item lines: the item is in the trash (the order still lists it). */
+  itemInTrash: boolean;
   /** The preorder order this line was moved from when it was billed here (billing.ts). */
   fromOrder: { id: string; orderNumber: string | null } | null;
 }
@@ -445,15 +453,22 @@ export function getOrder(db: Db, collectionId: string, orderId: string): OrderVi
         order.direction === 'sale' ? lineProceeds(lines, (c.netProceeds ?? 0) + c.refunds.costRefundMinor) : null;
       const owed = lineBalances(order, c.balanceDue, costs, pays);
       const itemIds = lines.map((l) => l.itemId).filter((x): x is string => !!x);
-      const statusOf = new Map(
+      const itemOf = new Map(
         itemIds.length === 0
           ? []
           : db
-              .select({ id: items.id, status: items.status })
+              .select({
+                id: items.id,
+                status: items.status,
+                name: items.name,
+                productName: products.name,
+                deletedAt: items.deletedAt,
+              })
               .from(items)
+              .leftJoin(products, eq(products.id, items.productId))
               .where(inArray(items.id, itemIds))
               .all()
-              .map((r) => [r.id, r.status]),
+              .map((r) => [r.id, r]),
       );
       const fromIds = [...new Set(lines.map((l) => l.fromOrderId).filter((x): x is string => !!x))];
       const fromOrders = new Map(
@@ -496,7 +511,9 @@ export function getOrder(db: Db, collectionId: string, orderId: string): OrderVi
           balanceDueMinor: owed.get(l.id) ?? 0,
           refundMinor: refunds.get(l.id) ?? 0,
           paidMinor: Math.max(0, cost - (refunds.get(l.id) ?? 0) - (owed.get(l.id) ?? 0)),
-          itemStatus: l.itemId ? (statusOf.get(l.itemId) ?? null) : null,
+          itemStatus: l.itemId ? (itemOf.get(l.itemId)?.status ?? null) : null,
+          itemName: l.itemId ? (itemOf.get(l.itemId)?.name ?? itemOf.get(l.itemId)?.productName ?? null) : null,
+          itemInTrash: l.itemId ? itemOf.get(l.itemId)?.deletedAt != null : false,
           fromOrder: l.fromOrderId ? (fromOrders.get(l.fromOrderId) ?? null) : null,
         };
       });
