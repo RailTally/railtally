@@ -404,6 +404,23 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Where:** Orders page (Purchases / Sales tabs; "Only orders with a balance due"). The Items
   column counts items in the collection, then lines that aren't items (parts, expenses) as
   "+ 1 other"; an order with only those shows "1 other" (since 0.5.4; it read "0 +1" before).
+- **Fill from an invoice (since 0.5.6):** at the top of a new order, **Choose PDF** reads the
+  shop's invoice or order confirmation (a PDF saved from the shop's site or email). It fills the
+  seller (when its name is in your sellers list), order number, date, status (Open for
+  preorders, Complete when the invoice says so), shipping, tax, discount and total. Each line is
+  matched to an item you already have by catalog number and maker (a preorder first); the others
+  are listed under What you bought to add with **New item** (the dialog starts filled in: type,
+  name, maker, catalog number, scale, road name and number, preordered or owned), **As parts**,
+  or the bin to leave out. A preorder deposit bill (a "discount" bringing the bill down to the
+  deposit, as Midwest Model Railroad does) keeps the full prices, puts only the coupon in
+  Discount, and records the amount charged as a deposit ("Don't record it" undoes that). Nothing
+  is saved until **Add order**; the PDF is then attached under Receipts and invoices.
+- **Rules and limits (invoices):** read in your browser, never sent anywhere. Only PDFs with
+  text: a scan or phone photo says so and is still attached. Works best on invoices with a table
+  that has price and quantity headings; amounts with two decimals. Each unmatched line must be
+  added or left out before saving. Always check the result: a warning shows when the lines don't
+  add up to the invoice's subtotal. New orders only.
+- **Screenshots:** order-from-invoice (New order filled from a sample invoice).
 - **Lines:** a new order starts with no lines; **+ Existing item**, **+ New item**, **+ New
   set**, **+ Parts** (and **+ Expense**) add them (since 0.5.6; before, it started with one
   empty Existing item line). Starting from an item ("Put it on an order") still starts with

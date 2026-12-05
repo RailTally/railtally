@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { strToU8, zipSync } from 'fflate';
+import PDFDocument from 'pdfkit';
 import { chromium, type Page } from 'playwright';
 import sharp from 'sharp';
 
@@ -57,6 +58,45 @@ async function shoot(page: Page, name: string, opts: { fullPage?: boolean; width
     .webp({ quality: 82 })
     .toFile(join(OUT, `${name}.webp`));
   console.log(`  ${name}.webp`);
+}
+
+/** A made-up invoice from a demo shop, for the "Fill from an invoice" shot. */
+async function sampleInvoice(file: string): Promise<void> {
+  const doc = new PDFDocument({ size: 'LETTER', margin: 50 });
+  const done = new Promise<void>((ok) => doc.on('end', ok));
+  const chunks: Buffer[] = [];
+  doc.on('data', (b: Buffer) => chunks.push(b));
+  doc.font('Helvetica-Bold').fontSize(16).text('Model Train Stuff', 50, 50);
+  doc.font('Helvetica').fontSize(10).text('Order #4519987', 50, 80).text('Order Date: November 28, 2026', 50, 95);
+  doc.font('Helvetica-Bold').text('Product', 50, 140).text('SKU', 300, 140).text('Price', 400, 140);
+  doc.text('Qty', 460, 140).text('Total', 510, 140);
+  doc.font('Helvetica');
+  const rows: [string, string, string, string, string, string][] = [
+    ["Atlas #50005840 40' PS-1 Boxcar", 'NYC #174339 - N Scale', 'ATL-50005840', '$27.95', '1', '$27.95'],
+    ['Kato #176-8312 EMD SD40-2', 'CP Rail CP #5683 - N Scale', 'KAT-1768312', '$159.99', '1', '$159.99'],
+    ['Woodland Scenics Fine Turf', 'Burnt Grass', 'WOO-T44', '$5.49', '2', '$10.98'],
+  ];
+  rows.forEach(([a, b, sku, price, qty, total], i) => {
+    const y = 165 + i * 34;
+    doc
+      .text(a, 50, y)
+      .text(b, 50, y + 12)
+      .text(sku, 300, y)
+      .text(price, 400, y)
+      .text(qty, 465, y)
+      .text(total, 510, y);
+  });
+  [
+    ['Subtotal', '$198.92'],
+    ['Shipping', '$9.95'],
+    ['Tax', '$12.53'],
+    ['Grand Total', '$221.40'],
+  ].forEach(([label, amount], i) => {
+    doc.text(label as string, 400, 290 + i * 16).text(amount as string, 510, 290 + i * 16);
+  });
+  doc.end();
+  await done;
+  writeFileSync(file, Buffer.concat(chunks));
 }
 
 async function main() {
@@ -246,6 +286,15 @@ async function main() {
       await page.getByPlaceholder('Price').first().fill('319.99');
       await page.getByText(/saving moves it to this order/).waitFor();
       await shoot(page, 'order-form-preorder');
+
+      // A new order filled from an invoice PDF (made up here; shown, not saved).
+      const invoice = join(dataDir, 'sample-invoice.pdf');
+      await sampleInvoice(invoice);
+      await page.goto(c('/orders/new'));
+      await page.getByRole('button', { name: 'Choose PDF' }).waitFor();
+      await page.locator('input[type=file]').setInputFiles(invoice);
+      await page.getByText(/Read \d+ lines? from the invoice/).waitFor({ timeout: 20000 });
+      await shoot(page, 'order-from-invoice', { fullPage: true });
 
       // Another order from the same shop takes the SD40-2 (shown, not saved).
       const other = allOrders.items.find((o) => o.orderNumber && o.orderNumber !== 'MM-23810' && o.id !== preorder.id);

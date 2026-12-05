@@ -19,7 +19,7 @@ function filesUnder(dir: string, base = dir): string[] {
 
 /**
  * Writes dist/sw.js from sw-template.js after the build: the list of files to cache for
- * offline use (everything but source maps) and a version that changes with them.
+ * offline use (everything but source maps and pdf.js) and a version that changes with them.
  */
 function serviceWorker(): Plugin {
   let outDir = 'dist';
@@ -33,7 +33,9 @@ function serviceWorker(): Plugin {
     },
     writeBundle() {
       const files = filesUnder(outDir)
-        .filter((f) => !f.endsWith('.map') && f !== '/sw.js')
+        // pdf.js (invoice autofill, ~1.7 MB) loads when someone reads an invoice; phones don't
+        // download it up front.
+        .filter((f) => !f.endsWith('.map') && f !== '/sw.js' && !/^\/assets\/pdf[.-]/.test(f))
         .sort();
       const hash = createHash('sha256');
       for (const f of files) hash.update(f).update(readFileSync(path.join(outDir, f)));

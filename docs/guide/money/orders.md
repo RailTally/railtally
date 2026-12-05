@@ -21,6 +21,18 @@ A new order starts with no lines: add them with **+ Existing item**, **+ New ite
 - An item is on at most one live purchase. A preordered item billed on a later order moves to that order, which links back to the preorder (see [Preorders](./preorders#billed-on-a-new-order)).
 - **Track spending that isn't for items** (Settings → General) adds expense lines for paint, tools or club dues.
 
+### Fill an order from an invoice
+
+At the top of a new order, **Choose PDF** and pick the shop's invoice or order confirmation, saved as a PDF from the shop's site or email. RailTally reads it in your browser (it isn't sent anywhere) and fills in the seller, order number, date, shipping, tax, discount and total.
+
+![A new order filled from an invoice](/screenshots/order-from-invoice.webp){.shot}
+
+- Lines for items you already have (a preorder being billed, say) are filled in by catalog number and maker.
+- The others are listed under **What you bought**: **New item** opens the New item dialog already filled in (type, name, maker, catalog number, scale, road name and number), **As parts** adds a parts line, and the bin leaves the line out.
+- A preorder deposit bill, where a big "discount" brings the bill down to the deposit, keeps the full prices, puts only a coupon in **Discount**, and records what you were charged as a deposit.
+- Check everything before **Add order**. The PDF is attached under **Receipts and invoices** when you save.
+- Scans and phone photos have no text to read: fill those in yourself (the PDF is still attached).
+
 ## Payments
 
 **+ Payment** records a deposit, payment, balance, refund or adjustment with its date, amount and method.

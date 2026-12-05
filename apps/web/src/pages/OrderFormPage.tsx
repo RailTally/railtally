@@ -4,12 +4,18 @@
 // another currency asks what it cost you in your own currency (decided 2026-11-25).
 // Editing a sale (2.7) changes prices and fees only; its items stay as sold. Expense lines
 // (2.8) appear when spend tracking is on in Settings.
+//
+// A new order can be filled from the shop's invoice PDF (2026-12-05, maintainer request): it's
+// read in the browser (lib/pdf-text.ts → core invoice/), lines matching items already entered
+// are filled in, the others are listed to add as new items or parts, a preorder deposit bill's
+// charge becomes a deposit, and the PDF is attached as the receipt when the order is saved.
 
 import {
   ActionIcon,
   Alert,
   Anchor,
   Button,
+  FileButton,
   Group,
   Loader,
   Modal,
@@ -24,18 +30,21 @@ import {
   Title,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { IconPlus, IconTrash } from '@tabler/icons-react';
+import { groupTextLines, type InvoiceLine, parseInvoice } from '@railtally/core/invoice';
+import { IconFileInvoice, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { DayInput, type Money, MoneyInput } from '../components/inputs.tsx';
-import { QuickItemModal } from '../components/QuickItemModal.tsx';
+import { type QuickItemInitial, QuickItemModal } from '../components/QuickItemModal.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
-import { ApiError, api, inCollection } from '../lib/api.ts';
-import { todayLocal } from '../lib/dates.ts';
+import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
+import { browserDateOrder, todayLocal } from '../lib/dates.ts';
+import { matchItem, matchRef, matchRetailer, matchRoadName } from '../lib/invoice-fill.ts';
 import { currencyOptions, formatMoney } from '../lib/money.ts';
 import { ORDER_STATUS_LABELS, type OrderStatus, type OrderView, useOrder } from '../lib/orders.ts';
+import { pdfTextItems } from '../lib/pdf-text.ts';
 import { useItemSummaries, useReferenceList, useSettings } from '../lib/queries.ts';
 import { SetForm } from './NewSetPage.tsx';
 import { itemLabel } from './OrderDetailPage.tsx';
@@ -108,6 +117,25 @@ export function OrderFormPage() {
   // Deposits for preorders added from this form, by item id: recorded once the order is saved.
   const [pendingDeposits, setPendingDeposits] = useState<Record<string, number>>({});
   const [setAddFor, setSetAddFor] = useState<string | null>(null);
+  // Invoice autofill: the PDF (attached on save), what reading it found, lines still to add,
+  // the deposit charged now on a preorder deposit bill, and a New item started from a line.
+  const [invoiceFile, setInvoiceFile] = useState<File | null>(null);
+  const [reading, setReading] = useState(false);
+  const [invoiceNote, setInvoiceNote] = useState<
+    | { kind: 'filled'; count: number; matched: number; warnings: ('linesDontAddUp' | 'noLines')[] }
+    | { kind: 'noText' | 'failed' }
+    | null
+  >(null);
+  const [invoiceLines, setInvoiceLines] = useState<{ key: string; line: InvoiceLine }[]>([]);
+  const [orderDeposit, setOrderDeposit] = useState<number | null>(null);
+  const [fromInvoice, setFromInvoice] = useState<{
+    key: string;
+    priceMinor: number;
+    initial: QuickItemInitial;
+  } | null>(null);
+  const makers = useReferenceList(collectionId, 'manufacturer', { enabled: Boolean(invoiceFile) });
+  const scales = useReferenceList(collectionId, 'scale', { enabled: Boolean(invoiceFile) });
+  const roadNames = useReferenceList(collectionId, 'road_name', { enabled: Boolean(invoiceFile) });
 
   const cur = currency ?? base;
   const foreign = cur !== base;
@@ -216,8 +244,102 @@ export function OrderFormPage() {
   const asMoney = (minor: number | null): Money | null =>
     minor == null ? null : { amountMinor: minor, currency: cur };
 
+  const readInvoice = async (file: File | null) => {
+    if (!file) return;
+    setInvoiceFile(file);
+    setReading(true);
+    setInvoiceNote(null);
+    try {
+      const textItems = await pdfTextItems(file);
+      if (textItems.length === 0) {
+        setInvoiceNote({ kind: 'noText' });
+        return;
+      }
+      const pref = settings.data?.settings['import.date_order'] ?? 'auto';
+      const parsed = parseInvoice(groupTextLines(textItems), {
+        dateOrder: pref === 'auto' ? browserDateOrder() : pref,
+      });
+      if (parsed.orderNumber) setOrderNumber(parsed.orderNumber);
+      if (parsed.orderedOn) setOrderedOn(parsed.orderedOn);
+      if (parsed.status) setStatus(parsed.status);
+      const shopId = matchRetailer(retailers.data, parsed.text);
+      if (shopId) {
+        setRetailerId(shopId);
+        const shop = retailers.data?.find((r) => r.id === shopId);
+        if (!currencyTouched) setCurrency(typeof shop?.defaultCurrency === 'string' ? shop.defaultCurrency : base);
+      }
+      setShipping(parsed.shippingMinor || null);
+      setTax(parsed.taxMinor || null);
+      setFees(parsed.feesMinor || null);
+      setDiscount(parsed.discountMinor || null);
+      if (parsed.totalMinor != null) {
+        setTotal(parsed.totalMinor);
+        setTotalTouched(true);
+      }
+      setOrderDeposit(parsed.depositMinor);
+      const taken = new Set(lines.map((l) => l.itemId).filter((x): x is string => !!x));
+      const matched: LineState[] = [];
+      const left: { key: string; line: InvoiceLine }[] = [];
+      for (const line of parsed.lines) {
+        const itemId = matchItem(items.data, line, taken);
+        if (itemId) {
+          taken.add(itemId);
+          matched.push({ ...blank('item'), itemId, totalMinor: line.lineTotalMinor });
+        } else {
+          left.push({ key: newKey(), line });
+        }
+      }
+      setLines((ls) => [...ls.filter((l) => !(l.kind === 'item' && !l.itemId && l.totalMinor == null)), ...matched]);
+      setInvoiceLines(left);
+      setInvoiceNote({
+        kind: 'filled',
+        count: parsed.lines.length,
+        matched: matched.length,
+        warnings: parsed.warnings,
+      });
+    } catch {
+      setInvoiceNote({ kind: 'failed' });
+    } finally {
+      setReading(false);
+    }
+  };
+
+  // A line from the invoice becomes a new item (the New item dialog, filled in from it)...
+  const newItemFromInvoice = (entry: { key: string; line: InvoiceLine }) => {
+    const l = entry.line;
+    setFromInvoice({
+      key: entry.key,
+      priceMinor: l.lineTotalMinor,
+      initial: {
+        category: l.locomotive ? 'locomotive' : 'rolling_stock',
+        name: l.name,
+        manufacturerId: matchRef(makers.data, l.maker),
+        catalogNumber: l.catalogNumber ?? '',
+        scaleId: matchRef(scales.data, l.scale),
+        roadNameId: matchRoadName(roadNames.data, l.reportingMark),
+        roadNumber: l.roadNumber ?? '',
+        status: l.preorder || status === 'open' ? 'preordered' : 'owned',
+      },
+    });
+    setQuickAddFor(newKey());
+  };
+  // ...or a parts line, or is left out.
+  const partsFromInvoice = (entry: { key: string; line: InvoiceLine }) => {
+    setLines((ls) => [
+      ...ls,
+      {
+        ...blank('parts'),
+        description: entry.line.text.slice(0, 200),
+        quantity: entry.line.quantity,
+        totalMinor: entry.line.lineTotalMinor,
+      },
+    ]);
+    setInvoiceLines((xs) => xs.filter((x) => x.key !== entry.key));
+  };
+
   const save = async () => {
     const errs: Record<string, string> = {};
+    if (invoiceLines.length > 0) errs.invoiceLines = t('form.invoice.addLinesFirst');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(orderedOn)) errs.orderedOn = t('form.dateFormat');
     lines.forEach((l) => {
       if (l.kind === 'item' && !l.itemId) errs[`line-${l.key}`] = t('form.pickItem');
@@ -288,6 +410,26 @@ export function OrderFormPage() {
         });
       }
       setPendingDeposits({});
+      // A preorder deposit bill: what was charged now, for the whole order.
+      if (orderDeposit) {
+        latest = await api<OrderView>(inCollection(collectionId, `/orders/${saved.id}/payments`), {
+          method: 'POST',
+          body: { kind: 'deposit', paidOn: saved.orderedOn, amountMinor: orderDeposit, orderLineId: null },
+        });
+        setOrderDeposit(null);
+      }
+      if (invoiceFile) {
+        try {
+          const form = new FormData();
+          form.set('file', invoiceFile);
+          form.set('target', 'order');
+          form.set('targetId', saved.id);
+          form.set('tag', 'invoice');
+          await apiUpload(inCollection(collectionId, '/attachments'), form);
+        } catch {
+          notifications.show({ color: 'red', message: t('form.invoice.attachFailed') });
+        }
+      }
       queryClient.setQueryData([collectionId, 'order', saved.id], latest);
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'orders'] });
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'item'] });
@@ -322,6 +464,57 @@ export function OrderFormPage() {
         {isSale ? t('form.backSale') : editing ? t('form.backOrder') : t('form.backOrders')}
       </Anchor>
       <Title order={2}>{isSale ? t('form.editSale') : editing ? t('form.editOrder') : t('form.newOrder')}</Title>
+
+      {!editing && (
+        <Paper withBorder p="md" radius="md">
+          <Group justify="space-between" wrap="nowrap" align="center">
+            <div>
+              <Text fw={500} size="sm">
+                {t('form.invoice.title')}
+              </Text>
+              <Text size="xs" c="dimmed">
+                {t('form.invoice.hint')}
+              </Text>
+            </div>
+            <FileButton onChange={readInvoice} accept="application/pdf">
+              {(props) => (
+                <Button
+                  variant="light"
+                  leftSection={<IconFileInvoice size={16} />}
+                  loading={reading}
+                  style={{ flexShrink: 0 }}
+                  {...props}
+                >
+                  {invoiceFile ? t('form.invoice.another') : t('form.invoice.pick')}
+                </Button>
+              )}
+            </FileButton>
+          </Group>
+          {invoiceNote && (
+            <Alert
+              mt="sm"
+              variant="light"
+              color={invoiceNote.kind === 'filled' && invoiceNote.warnings.length === 0 ? 'rtgreen' : 'orange'}
+            >
+              {invoiceNote.kind === 'filled' ? (
+                <Stack gap={4}>
+                  <Text size="sm">
+                    {t('form.invoice.filled', { count: invoiceNote.count, matched: invoiceNote.matched })}
+                  </Text>
+                  {invoiceNote.warnings.map((w) => (
+                    <Text key={w} size="sm">
+                      {t(`form.invoice.${w}`)}
+                    </Text>
+                  ))}
+                  <Text size="sm">{t('form.invoice.check')}</Text>
+                </Stack>
+              ) : (
+                <Text size="sm">{t(`form.invoice.${invoiceNote.kind}`)}</Text>
+              )}
+            </Alert>
+          )}
+        </Paper>
+      )}
 
       <Paper withBorder p="md" radius="md">
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
@@ -457,6 +650,51 @@ export function OrderFormPage() {
               )}
             </Group>
           ))}
+          {invoiceLines.length > 0 && (
+            <Stack gap={4}>
+              <Text size="sm" fw={500}>
+                {t('form.invoice.toAdd')}
+              </Text>
+              {invoiceLines.map((e) => (
+                <Group key={e.key} wrap="nowrap" gap="xs">
+                  <Text size="sm" style={{ flex: 1 }} lineClamp={2}>
+                    {e.line.quantity > 1 ? `${t('form.invoice.qty', { count: e.line.quantity })} ` : ''}
+                    {e.line.text}
+                  </Text>
+                  <Text size="sm">{formatMoney(e.line.lineTotalMinor, cur)}</Text>
+                  <Button size="compact-xs" variant="light" onClick={() => newItemFromInvoice(e)}>
+                    {t('form.invoice.asNewItem')}
+                  </Button>
+                  <Button size="compact-xs" variant="subtle" onClick={() => partsFromInvoice(e)}>
+                    {t('form.invoice.asParts')}
+                  </Button>
+                  <ActionIcon
+                    variant="subtle"
+                    color="gray"
+                    aria-label={t('form.invoice.skip')}
+                    onClick={() => setInvoiceLines((xs) => xs.filter((x) => x.key !== e.key))}
+                  >
+                    <IconTrash size={14} />
+                  </ActionIcon>
+                </Group>
+              ))}
+              {errors.invoiceLines && (
+                <Text c="red" size="xs">
+                  {errors.invoiceLines}
+                </Text>
+              )}
+            </Stack>
+          )}
+          {orderDeposit != null && orderDeposit > 0 && (
+            <Group gap="xs">
+              <Text size="sm" c="dimmed">
+                {t('form.invoice.deposit', { amount: formatMoney(orderDeposit, cur) })}
+              </Text>
+              <Anchor component="button" type="button" size="xs" onClick={() => setOrderDeposit(null)}>
+                {t('form.invoice.noDeposit')}
+              </Anchor>
+            </Group>
+          )}
           {isSale && (
             <Text size="xs" c="dimmed">
               {t('form.sellMore')}
@@ -629,14 +867,25 @@ export function OrderFormPage() {
         acquiredOn={/^\d{4}-\d{2}-\d{2}$/.test(orderedOn) ? orderedOn : todayLocal()}
         defaultStatus={status === 'open' ? 'preordered' : 'owned'}
         currency={currency ?? settings.data?.collection.baseCurrency ?? 'USD'}
-        onClose={() => setQuickAddFor(null)}
+        initial={fromInvoice?.initial ?? null}
+        onClose={() => {
+          setQuickAddFor(null);
+          setFromInvoice(null);
+        }}
         onCreated={(itemId, { depositMinor }) => {
           if (depositMinor) setPendingDeposits((d) => ({ ...d, [itemId]: depositMinor }));
           setLines((ls) => [
             // A blank item line (the starting one) is filled instead of adding another.
             ...ls.filter((l) => !(l.kind === 'item' && !l.itemId && l.totalMinor == null)),
-            { ...blank('item'), key: quickAddFor ?? newKey(), itemId },
+            {
+              ...blank('item'),
+              key: quickAddFor ?? newKey(),
+              itemId,
+              totalMinor: fromInvoice ? fromInvoice.priceMinor : null,
+            },
           ]);
+          if (fromInvoice) setInvoiceLines((xs) => xs.filter((x) => x.key !== fromInvoice.key));
+          setFromInvoice(null);
           setQuickAddFor(null);
         }}
       />

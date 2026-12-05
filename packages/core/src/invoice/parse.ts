@@ -1,0 +1,387 @@
+// Reading an order out of a shop's invoice (invoice autofill, 2026-12-05, maintainer request).
+//
+// Input: the invoice's text as lines of cells (text-lines.ts). Output: what the order form can
+// fill in: order number, date, the lines with their prices, shipping, tax, discount, total, and a
+// preorder deposit. Everything is a suggestion: the order form shows it for checking and saves
+// nothing until the person does.
+//
+// General rules, no per-shop templates:
+//  - The items table starts after a header row naming a price and a quantity column; that row
+//    also tells which column holds the product name and which the SKU / code. A row with an
+//    amount in it starts an item; rows under it without an amount continue its name.
+//  - The table ends at the first totals label (Subtotal, Shipping, Tax, Discount, Total...). Only
+//    the first totals block counts (Trainworld repeats it on every page).
+//  - A preorder whose "discount" brings the bill down to a small part of the subtotal (Midwest
+//    Model Railroad charges a 5% deposit that way) isn't a discount: the order keeps its full
+//    prices, the amount charged is a deposit, and any other discount (a coupon) is the real one.
+//
+// Browser-safe (no Node imports).
+
+import { parseDecimalText } from '../amount.ts';
+import type { TextCell, TextLine } from './text-lines.ts';
+
+export interface InvoiceLine {
+  /** The product text as printed, joined into one line. */
+  text: string;
+  /** The name without maker, catalog number, road number or scale. */
+  name: string;
+  sku: string | null;
+  maker: string | null;
+  catalogNumber: string | null;
+  reportingMark: string | null;
+  roadNumber: string | null;
+  scale: string | null;
+  quantity: number;
+  unitPriceMinor: number;
+  lineTotalMinor: number;
+  preorder: boolean;
+  /** Looks like a locomotive (wheel arrangement, "locomotive", diesel models). */
+  locomotive: boolean;
+}
+
+export interface ParsedInvoice {
+  orderNumber: string | null;
+  /** YYYY-MM-DD. */
+  orderedOn: string | null;
+  /** Open when anything on it is a preorder, complete when the invoice says so. */
+  status: 'open' | 'complete' | null;
+  lines: InvoiceLine[];
+  subtotalMinor: number | null;
+  shippingMinor: number | null;
+  taxMinor: number | null;
+  feesMinor: number | null;
+  /** The real discount (coupons included), not a preorder's deposit arithmetic. */
+  discountMinor: number | null;
+  /** What the order costs in full. */
+  totalMinor: number | null;
+  /** What was charged now on a preorder (its deposit), when the invoice is a deposit bill. */
+  depositMinor: number | null;
+  /** All the invoice's text, for matching the shop against the sellers list. */
+  text: string;
+  /** Things worth checking: `linesDontAddUp` (the lines miss the subtotal), `noLines`. */
+  warnings: ('linesDontAddUp' | 'noLines')[];
+}
+
+const MONEY = /^[-−(]?\s*(?:[A-Z]{3}\s?)?[\p{Sc}]?\s?[-−]?\d{1,3}(?:[,.' ]?\d{3})*[.,]\d{2}\)?(?:\s?[A-Z]{3})?$/u;
+
+/** An amount printed on the invoice, in minor units (2 decimals); null if the cell isn't one. */
+export function moneyCell(text: string): number | null {
+  const t = text.trim();
+  if (!MONEY.test(t)) return null;
+  // The sign can come before the currency symbol ("-$14.00"), which the amount reader doesn't take.
+  const negative = /^[-−(]|[\p{Sc}\s][-−]/u.test(t);
+  const d = parseDecimalText(t.replace(/[-−()]/g, ''));
+  if (!d) return null;
+  const minor = Number(d.whole || '0') * 100 + Number(`${d.frac}00`.slice(0, 2));
+  return negative ? -minor : minor;
+}
+
+const QTY_NOISE = /^(ordered|shipped|refunded|cancel+ed|back-?ordered|invoiced)\s*:?\s*\d+$/i;
+const PLAIN_QTY = /^(?:qty\s*:?\s*)?(\d{1,4})$/i;
+
+type Totals = 'subtotal' | 'shipping' | 'tax' | 'fees' | 'discount' | 'total';
+const TOTAL_LABELS: [Totals, RegExp][] = [
+  ['subtotal', /^sub[- ]?total\b/i],
+  ['shipping', /^(shipping|postage|delivery|freight|s\s*&\s*h)\b/i],
+  ['tax', /^((sales|state|county) )?(tax|vat|gst|hst|pst)\b/i],
+  ['discount', /(discount|coupon|promo|savings|reward|gift card|store credit)/i],
+  ['fees', /^(handling|fees?|surcharge|insurance)\b/i],
+  ['total', /^(grand total|order total|invoice total|total( due| paid| charged)?)\b/i],
+];
+
+function totalsLabel(text: string): Totals | null {
+  const t = text.replace(/:\s*$/, '').trim();
+  for (const [kind, re] of TOTAL_LABELS) if (re.test(t)) return kind;
+  return null;
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const pad = (n: number) => String(n).padStart(2, '0');
+function isoDate(y: number, m: number, d: number): string | null {
+  if (m < 1 || m > 12 || d < 1 || d > 31 || y < 1950 || y > 2100) return null;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCDate() === d ? `${y}-${pad(m)}-${pad(d)}` : null;
+}
+const year = (s: string) => (s.length === 2 ? 2000 + Number(s) : Number(s));
+
+/**
+ * The first date in some text: "4th Dec 2026", "December 31, 2024", "2024-12-31", or
+ * 12/31/2024 read in `order` (month first unless told otherwise).
+ */
+export function findDate(text: string, order: 'mdy' | 'dmy' = 'mdy'): string | null {
+  const month = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?';
+  const patterns: [RegExp, (m: RegExpMatchArray) => string | null][] = [
+    [/\b(\d{4})-(\d{2})-(\d{2})\b/, (m) => isoDate(Number(m[1]), Number(m[2]), Number(m[3]))],
+    [
+      new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${month},?\\s+(\\d{4})\\b`, 'i'),
+      (m) => isoDate(Number(m[3]), MONTHS.indexOf((m[2] as string).toLowerCase()) + 1, Number(m[1])),
+    ],
+    [
+      new RegExp(`\\b${month}\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})\\b`, 'i'),
+      (m) => isoDate(Number(m[3]), MONTHS.indexOf((m[1] as string).toLowerCase()) + 1, Number(m[2])),
+    ],
+    [
+      /\b(\d{1,2})[/.](\d{1,2})[/.](\d{4}|\d{2})\b/,
+      (m) =>
+        order === 'dmy'
+          ? isoDate(year(m[3] as string), Number(m[2]), Number(m[1]))
+          : isoDate(year(m[3] as string), Number(m[1]), Number(m[2])),
+    ],
+  ];
+  let best: { at: number; date: string } | null = null;
+  for (const [re, read] of patterns) {
+    const m = text.match(re);
+    if (m?.index === undefined) continue;
+    const date = read(m);
+    if (date && (!best || m.index < best.at)) best = { at: m.index, date };
+  }
+  return best?.date ?? null;
+}
+
+/** "Order #669050", "ORDER # 001113311", "Order No. A-1234", "Invoice for Order #669050". */
+export function findOrderNumber(text: string): string | null {
+  const m = text.match(/\border\s*(?:#|no\.?|number|num\.?|id)?\s*:?\s*#?\s*([A-Z0-9][A-Z0-9-]*\d[A-Z0-9-]*)\b/i);
+  return m ? (m[1] as string) : null;
+}
+
+const WHEELS = /\b\d-\d{1,2}-\d{1,2}(-\d)?\b/;
+const LOCO_WORDS =
+  /\b(locomotive|loco|engine|diesel|steam|switcher|[GS]D\d{1,2}\w*|GP\d{1,2}\w*|F[3579]\w*|ES44\w*|AC4400\w*|Dash ?[89]|C44-9W|RS-?\d+|U\d{2}[BC]|SW\d+|E[78]\w*|Mikado|Pacific|Consolidation|Mallet|Big Boy|Challenger|Mogul|Hudson|Northern)\b/i;
+const SCALE_AFTER = /\bscale:?\s+(N|HO|O|S|Z|G|TT|OO|On3|On30|HOn3|HOn30|Sn3|Nn3|1|F)\b/i;
+const SCALE_BEFORE = /\b(N|HO|O|S|Z|G|TT|OO|On3|On30|HOn3|HOn30|Sn3|Nn3)\s+scale\b/i;
+
+/** Pulls maker, catalog number, road number and scale out of a product's text and SKU. */
+export function describeProduct(
+  text: string,
+  sku: string | null,
+): Pick<
+  InvoiceLine,
+  'name' | 'maker' | 'catalogNumber' | 'reportingMark' | 'roadNumber' | 'scale' | 'preorder' | 'locomotive'
+> {
+  let rest = text.replace(/\s+/g, ' ').trim();
+  const preorder = /\bpre-?\s?orders?\b/i.test(rest) || /\bpre-?order\b/i.test(sku ?? '');
+  rest = rest.replace(/^\s*pre-?\s?order\s*[:\-–]?\s*/i, '');
+  let scale: string | null = null;
+  for (const re of [SCALE_AFTER, SCALE_BEFORE]) {
+    const m = rest.match(re);
+    if (m) {
+      scale = m[1] as string;
+      rest = rest.replace(m[0], ' ');
+      break;
+    }
+  }
+  rest = rest.replace(/\s*[-–]\s*$/, '').trim();
+
+  // The catalog number: a "#123" or a number of 4+ digits in the text, best one the SKU shares.
+  const skuDigits = (sku ?? '').match(/\d{3,}/g) ?? [];
+  const numbers = [...rest.matchAll(/(?:#\s?)?\b(\d[\dA-Z-]{2,}\d|\d{4,})\b/g)].map((m) => ({
+    value: m[1] as string,
+    at: m.index ?? 0,
+    length: m[0].length,
+    hash: m[0].startsWith('#'),
+  }));
+  const shared = numbers.find((n) => skuDigits.some((d) => n.value.replace(/\D/g, '').includes(d)));
+  // Without a SKU to confirm it: a "#" number near the start, else a number of 4+ digits right
+  // after a short maker name ("Kato 176-8312 ...").
+  const afterMaker = (n: (typeof numbers)[number]) => {
+    const before = rest.slice(0, n.at).trim();
+    return /^[A-Z][\w&.'-]*( [A-Z][\w&.'-]*){0,2}$/.test(before) && n.value.replace(/\D/g, '').length >= 4;
+  };
+  const catalog = shared ?? numbers.find((n) => n.hash && n.at < 40) ?? numbers.find(afterMaker) ?? null;
+  let maker: string | null = null;
+  let catalogNumber: string | null = catalog?.value ?? null;
+  if (catalog) {
+    const before = rest
+      .slice(0, catalog.at)
+      .replace(/[-–:#\s]+$/, '')
+      .trim();
+    // The words before the catalog number name the maker when they are short ("Atlas",
+    // "Broadway Limited"): long text there is the product's name.
+    if (before && before.split(' ').length <= 4) maker = before;
+    rest = `${maker ? '' : `${before} `}${rest.slice(catalog.at + catalog.length)}`.replace(/^\s*[-–:]\s*/, '').trim();
+  } else if (sku) {
+    // Only a SKU: "Atlas-50006149" → Atlas, 50006149.
+    const m = sku.match(/^([A-Za-z][A-Za-z .&]*?)[-\s]?(\d[\dA-Z-]*?)(?:-P)?$/);
+    if (m) {
+      maker = (m[1] as string).trim();
+      catalogNumber = m[2] as string;
+    }
+  }
+
+  // A road number at the end: "ACFX #71928", "CP 5683".
+  let reportingMark: string | null = null;
+  let roadNumber: string | null = null;
+  const road = rest.match(/\b([A-Z]{2,4}X?)\s+#?\s?(\d{1,6})\s*$/);
+  if (road && !/^(NO|SET|CAR|PACK|PK)$/.test(road[1] as string)) {
+    reportingMark = road[1] as string;
+    roadNumber = road[2] as string;
+    rest = rest.slice(0, road.index).trim();
+  }
+  const name = titleIfShouting(rest.replace(/\s*[-–]\s*$/, '').trim());
+  return {
+    name,
+    maker,
+    catalogNumber,
+    reportingMark,
+    roadNumber,
+    scale,
+    preorder,
+    locomotive: WHEELS.test(text) || LOCO_WORDS.test(text),
+  };
+}
+
+/** "KAOLIN TANK CAR" → "Kaolin Tank Car"; mixed-case text stays as it is. */
+function titleIfShouting(s: string): string {
+  if (!/[A-Z]{3}/.test(s) || /[a-z]/.test(s)) return s;
+  return s.toLowerCase().replace(/\b([a-z])/g, (c) => c.toUpperCase());
+}
+
+type Column = 'name' | 'sku' | 'other';
+
+function headerColumns(line: TextLine): { x: number; kind: Column }[] | null {
+  const words = line.cells.map((c) => c.text.toLowerCase());
+  const price = words.some((w) => /\b(price|amount|each|unit|cost|total)\b/.test(w));
+  const qty = words.some((w) => /\b(qty|quantity|qnty|units?)\b/.test(w));
+  if (!price || !qty) return null;
+  return line.cells.map((c) => {
+    const w = c.text.toLowerCase();
+    const kind: Column = /\b(sku|code|part|item ?#|item no|model ?#|stock)\b/.test(w)
+      ? 'sku'
+      : /\b(product|description|item|name|title)\b/.test(w)
+        ? 'name'
+        : 'other';
+    return { x: c.x, kind };
+  });
+}
+
+function columnOf(cols: { x: number; kind: Column }[] | null, cell: TextCell): Column | null {
+  if (!cols) return null;
+  let found: { x: number; kind: Column } | null = null;
+  for (const c of cols) if (c.x <= cell.x + 4 && (!found || c.x > found.x)) found = c;
+  return found?.kind ?? cols[0]?.kind ?? null;
+}
+
+const joinSku = (a: string, b: string) => (a.endsWith('-') ? a + b : `${a} ${b}`);
+
+/** Reads an invoice's lines of text (see the top of this file). */
+export function parseInvoice(lines: TextLine[], opts: { dateOrder?: 'mdy' | 'dmy' } = {}): ParsedInvoice {
+  const text = lines.map((l) => l.cells.map((c) => c.text).join('  ')).join('\n');
+  let cols: { x: number; kind: Column }[] | null = null;
+  let inTable = false;
+  const totals = new Map<Totals, number>();
+  const discounts: number[] = [];
+  const items: { name: string[]; sku: string[]; qty: number | null; amounts: number[] }[] = [];
+  let current: (typeof items)[number] | null = null;
+
+  for (const line of lines) {
+    const header = headerColumns(line);
+    if (header) {
+      // A header repeated on the next page carries the table on.
+      cols = header;
+      inTable = true;
+      current = null;
+      continue;
+    }
+    // Totals: a label and an amount on one line.
+    const label = line.cells.map((c) => totalsLabel(c.text)).find((k) => k !== null) ?? null;
+    const amounts = line.cells.map((c) => moneyCell(c.text)).filter((a): a is number => a !== null);
+    if (label && amounts.length > 0) {
+      const seenTotal = totals.has('total');
+      if (!seenTotal) {
+        const amount = Math.abs(amounts.at(-1) as number);
+        if (label === 'discount') discounts.push(amount);
+        else if (!totals.has(label)) totals.set(label, amount);
+      }
+      inTable = false;
+      current = null;
+      continue;
+    }
+    if (!inTable) continue;
+    const kept = line.cells.filter((c) => !QTY_NOISE.test(c.text));
+    if (amounts.length > 0) {
+      const qtyCell = line.cells.find((c) => PLAIN_QTY.test(c.text) || /^ordered\s*:?\s*\d+$/i.test(c.text));
+      const qty = qtyCell ? Number(qtyCell.text.match(/\d+/)?.[0]) : null;
+      current = { name: [], sku: [], qty, amounts };
+      items.push(current);
+      for (const c of kept) {
+        if (moneyCell(c.text) !== null || c === qtyCell) continue;
+        (columnOf(cols, c) === 'sku' ? current.sku : current.name).push(c.text);
+      }
+    } else if (current) {
+      for (const c of kept) {
+        const col = columnOf(cols, c);
+        if (col === 'sku') current.sku.push(c.text);
+        else if (col !== 'other' || !cols) current.name.push(c.text);
+      }
+    }
+  }
+
+  const parsed: InvoiceLine[] = items.map((it) => {
+    const sku = it.sku.length > 0 ? it.sku.reduce(joinSku) : null;
+    const lineTotal = it.amounts.at(-1) as number;
+    const unit = it.amounts[0] as number;
+    const qty = it.qty ?? (unit > 0 && lineTotal % unit === 0 ? lineTotal / unit : 1);
+    const joined = it.name.join(' ').replace(/\s+/g, ' ').trim();
+    return {
+      text: joined,
+      sku,
+      quantity: qty || 1,
+      unitPriceMinor: unit,
+      lineTotalMinor: lineTotal,
+      ...describeProduct(joined, sku),
+    };
+  });
+
+  const subtotal = totals.get('subtotal') ?? null;
+  const shipping = totals.get('shipping') ?? null;
+  const tax = totals.get('tax') ?? null;
+  const fees = totals.get('fees') ?? null;
+  const grand = totals.get('total') ?? null;
+  const linesSum = parsed.reduce((s, l) => s + l.lineTotalMinor, 0);
+  const base = subtotal ?? linesSum;
+  const preorder = parsed.some((l) => l.preorder);
+
+  // A preorder deposit bill: one "discount" leaves a small part of the subtotal to pay now.
+  let depositMinor: number | null = null;
+  let realDiscounts = discounts;
+  if (preorder && base > 0) {
+    const i = discounts.findIndex((d) => d >= 0.7 * base);
+    if (i >= 0) {
+      realDiscounts = discounts.filter((_, k) => k !== i);
+      depositMinor = grand;
+    }
+  }
+  const discount = realDiscounts.length > 0 ? realDiscounts.reduce((a, b) => a + b, 0) : null;
+  const total =
+    depositMinor !== null
+      ? base + (shipping ?? 0) + (tax ?? 0) + (fees ?? 0) - (discount ?? 0)
+      : (grand ?? (parsed.length > 0 ? base + (shipping ?? 0) + (tax ?? 0) + (fees ?? 0) - (discount ?? 0) : null));
+
+  const warnings: ParsedInvoice['warnings'] = [];
+  if (parsed.length === 0) warnings.push('noLines');
+  else if (subtotal !== null && linesSum !== subtotal) warnings.push('linesDontAddUp');
+
+  const head = lines
+    .slice(0, 40)
+    .map((l) => l.cells.map((c) => c.text).join(' '))
+    .join('\n');
+  const dateLine = lines.find((l) => /\b(order|invoice)?\s*date\b/i.test(l.cells.map((c) => c.text).join(' ')));
+  const orderedOn =
+    (dateLine ? findDate(dateLine.cells.map((c) => c.text).join(' '), opts.dateOrder) : null) ??
+    findDate(head, opts.dateOrder);
+  return {
+    orderNumber: findOrderNumber(text),
+    orderedOn,
+    status: preorder ? 'open' : /\b(complete|completed|shipped|delivered|fulfilled)\b/i.test(head) ? 'complete' : null,
+    lines: parsed,
+    subtotalMinor: subtotal,
+    shippingMinor: shipping,
+    taxMinor: tax,
+    feesMinor: fees,
+    discountMinor: discount,
+    totalMinor: total,
+    depositMinor,
+    text,
+    warnings,
+  };
+}

@@ -233,6 +233,28 @@
     "saveOrder": "Save order",
     "addOrder": "Add order",
     "setTitle": "New set on this order",
-    "setHint": "A starter set or multi-pack. Put the set's price on its order line; it's split across what's inside."
+    "setHint": "A starter set or multi-pack. Put the set's price on its order line; it's split across what's inside.",
+    "invoice": {
+      "title": "Fill from an invoice",
+      "hint": "Pick the shop's invoice or order PDF: the order number, date, lines and totals are filled in for you to check. It's read in your browser, and attached as the receipt when you save.",
+      "pick": "Choose PDF",
+      "another": "Choose another PDF",
+      "filled_one": "Read {{count}} line from the invoice; {{matched}} matched an item you already have.",
+      "filled_other": "Read {{count}} lines from the invoice; {{matched}} matched items you already have.",
+      "check": "Check everything before saving. Lines that didn't match are listed under What you bought.",
+      "linesDontAddUp": "The lines read don't add up to the invoice's subtotal: a line may be missing.",
+      "noLines": "No lines were found on it: add them yourself.",
+      "noText": "This PDF has no text to read (a scan or a photo). Fill the order in yourself; the PDF is still attached when you save.",
+      "failed": "This file couldn't be read as a PDF.",
+      "toAdd": "From the invoice: add each line",
+      "qty": "{{count}} ×",
+      "asNewItem": "New item",
+      "asParts": "As parts",
+      "skip": "Leave this line out",
+      "deposit": "Charged now: {{amount}}. It's recorded as a deposit when you save.",
+      "noDeposit": "Don't record it",
+      "addLinesFirst": "Add or leave out each line read from the invoice first.",
+      "attachFailed": "The order is saved, but the invoice PDF couldn't be attached. Add it on the order page."
+    }
   }
 }

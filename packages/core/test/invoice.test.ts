@@ -1,0 +1,188 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  describeProduct,
+  findDate,
+  findOrderNumber,
+  groupTextLines,
+  moneyCell,
+  type PdfTextItem,
+  parseInvoice,
+  type TextLine,
+} from '../src/invoice/index.ts';
+
+// Text pieces as pdf.js reads them from two real invoices, with the buyer's details, order
+// numbers and coupon code replaced by made-up ones.
+const fixture = (name: string): PdfTextItem[] =>
+  JSON.parse(readFileSync(join(import.meta.dirname, '../../../test-fixtures/invoices', name), 'utf8'));
+
+/** A line of cells at made-up positions, for small cases. */
+const row = (y: number, ...cells: [string, number][]): TextLine => ({
+  page: 1,
+  y,
+  cells: cells.map(([text, x]) => ({ text, x })),
+});
+
+describe('reading a Trainworld invoice', () => {
+  const parsed = parseInvoice(groupTextLines(fixture('trainworld.json')));
+
+  it('finds the order number, date and that it is complete', () => {
+    expect(parsed).toMatchObject({ orderNumber: '001000042', orderedOn: '2024-12-31', status: 'complete' });
+  });
+
+  it('reads every line over both pages, with maker, catalog and road numbers', () => {
+    expect(
+      parsed.lines.map((l) => [
+        l.maker,
+        l.catalogNumber,
+        l.name,
+        l.reportingMark,
+        l.roadNumber,
+        l.scale,
+        l.lineTotalMinor,
+      ]),
+    ).toEqual([
+      ['Atlas', '50006149', 'Kaolin Tank Car', 'ACFX', '71928', 'N', 2499],
+      ['Atlas', '50006151', 'Kaolin Tank Car', 'ACFX', '71942', 'N', 2499],
+      ['Atlas', '50006160', 'Kaolin Tank Car', 'SHPX', '201026', 'N', 2499],
+      ['Atlas', '50006158', 'Kaolin Tank Car', 'SHPX', '200953', 'N', 2199],
+    ]);
+    expect(parsed.lines.every((l) => l.quantity === 1 && !l.preorder && !l.locomotive)).toBe(true);
+    expect(parsed.lines[0]?.sku).toBe('Atlas-50006149');
+  });
+
+  it('takes the totals once although they are printed on every page', () => {
+    expect(parsed).toMatchObject({
+      subtotalMinor: 9696,
+      shippingMinor: 1340,
+      taxMinor: 702,
+      discountMinor: null,
+      totalMinor: 11738,
+      depositMinor: null,
+      warnings: [],
+    });
+    expect(parsed.text).toContain('Trainworld');
+  });
+});
+
+describe('reading a Midwest Model Railroad preorder deposit bill', () => {
+  const parsed = parseInvoice(groupTextLines(fixture('midwest-preorder.json')));
+
+  it('finds the order and that it is a preorder', () => {
+    expect(parsed).toMatchObject({ orderNumber: '600123', orderedOn: '2026-12-04', status: 'open' });
+  });
+
+  it('splits a tightly set table into its columns, and joins a SKU wrapped onto two lines', () => {
+    expect(parsed.lines.map((l) => [l.sku, l.maker, l.catalogNumber, l.name, l.scale, l.lineTotalMinor])).toEqual([
+      [
+        'BLI10330-P',
+        'Broadway Limited',
+        '10330',
+        'Reading T1 4-8-4 (Paragon4 Sound/DC/DCC/Smoke) Holiday Fantasy Scheme',
+        'N',
+        39779,
+      ],
+      ['BLI10764-P', 'Broadway Limited', '10764', 'Heavyweight 5-Car Passenger Set Christmas Paint Scheme', 'N', 26519],
+    ]);
+    expect(parsed.lines.map((l) => [l.preorder, l.locomotive])).toEqual([
+      [true, true],
+      [true, false],
+    ]);
+  });
+
+  it('keeps full prices: the coupon is the discount and the amount charged is the deposit', () => {
+    expect(parsed).toMatchObject({
+      subtotalMinor: 66298,
+      discountMinor: 1400,
+      totalMinor: 64898,
+      depositMinor: 1915,
+      warnings: [],
+    });
+  });
+});
+
+describe('invoice rules', () => {
+  it('reads amounts with the sign before or after the currency symbol', () => {
+    expect([moneyCell('$24.99'), moneyCell('-$14.00'), moneyCell('$-14.00'), moneyCell('(3.50)')]).toEqual([
+      2499, -1400, -1400, -350,
+    ]);
+    expect([moneyCell('1,234.56 USD'), moneyCell('€ 12,50'), moneyCell('Ordered: 1'), moneyCell('2024')]).toEqual([
+      123456,
+      1250,
+      null,
+      null,
+    ]);
+  });
+
+  it('reads dates in the ways shops print them', () => {
+    expect(findDate('Order Date: 4th Dec 2026')).toBe('2026-12-04');
+    expect(findDate('December 31, 2024')).toBe('2024-12-31');
+    expect(findDate('Placed Sept. 3 2025')).toBe('2025-09-03');
+    expect(findDate('2025-02-28')).toBe('2025-02-28');
+    expect(findDate('03/04/2025')).toBe('2025-03-04');
+    expect(findDate('03/04/2025', 'dmy')).toBe('2025-04-03');
+    expect(findDate('02/30/2025')).toBeNull();
+    expect(findDate('Copyright 2026')).toBeNull();
+  });
+
+  it('finds the order number but not words that follow "order"', () => {
+    expect(findOrderNumber('Order Items\nOrder Information\nORDER # 001000042')).toBe('001000042');
+    expect(findOrderNumber('Order No. A-1234')).toBe('A-1234');
+    expect(findOrderNumber('Order Date: 4th Dec')).toBeNull();
+  });
+
+  it('pulls maker, catalog and road numbers out of product text', () => {
+    expect(describeProduct('Kato 176-8312 EMD SD40-2 CP Rail CP 5683', null)).toMatchObject({
+      maker: 'Kato',
+      catalogNumber: '176-8312',
+      name: 'EMD SD40-2 CP Rail',
+      reportingMark: 'CP',
+      roadNumber: '5683',
+      locomotive: true,
+    });
+    // Only a SKU to go on.
+    expect(describeProduct('Covered hopper', 'Atlas-50005840')).toMatchObject({
+      maker: 'Atlas',
+      catalogNumber: '50005840',
+      name: 'Covered hopper',
+    });
+  });
+
+  it('keeps an ordinary discount, and works out quantities from the amounts', () => {
+    const parsed = parseInvoice([
+      row(10, ['Item', 10], ['Qty', 200], ['Price', 260], ['Total', 320]),
+      row(20, ['Micro-Trains 99305 Boxcar', 10], ['$19.95', 260], ['$59.85', 320]),
+      row(30, ['Subtotal', 250], ['$59.85', 320]),
+      row(40, ['Discount (SAVE10)', 230], ['-$5.99', 320]),
+      row(50, ['Total', 260], ['$53.86', 320]),
+    ]);
+    expect(parsed.lines[0]).toMatchObject({ quantity: 3, unitPriceMinor: 1995, lineTotalMinor: 5985 });
+    expect(parsed).toMatchObject({ discountMinor: 599, totalMinor: 5386, depositMinor: null, status: null });
+  });
+
+  it('warns when the lines miss the subtotal, or none are found', () => {
+    const missing = parseInvoice([
+      row(10, ['Product', 10], ['Qty', 200], ['Price', 260]),
+      row(20, ['Something', 10], ['1', 200], ['$10.00', 260]),
+      row(30, ['Subtotal', 200], ['$25.00', 260]),
+    ]);
+    expect(missing.warnings).toEqual(['linesDontAddUp']);
+    expect(parseInvoice([row(10, ['Thanks for your order', 10])]).warnings).toEqual(['noLines']);
+  });
+
+  it('groups pieces into lines and columns by position', () => {
+    const lines = groupTextLines([
+      { page: 1, x: 10, y: 100, width: 20, height: 10, str: 'Kaolin' },
+      { page: 1, x: 32, y: 100.4, width: 12, height: 10, str: 'tank' },
+      { page: 1, x: 200, y: 100, width: 30, height: 10, str: '$24.99' },
+      { page: 1, x: 10, y: 120, width: 20, height: 10, str: 'Next' },
+      { page: 2, x: 10, y: 5, width: 20, height: 10, str: 'Page two' },
+    ]);
+    expect(lines.map((l) => [l.page, l.cells.map((c) => c.text)])).toEqual([
+      [1, ['Kaolin tank', '$24.99']],
+      [1, ['Next']],
+      [2, ['Page two']],
+    ]);
+  });
+});

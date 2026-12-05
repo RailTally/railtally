@@ -1,0 +1,786 @@
+[
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 198.0,
+    "width": 31.39,
+    "height": 10.53,
+    "str": "Bill To"
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 219.0,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 219.0,
+    "width": 76.53,
+    "height": 9.0,
+    "str": "Alex Morgan"
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 229.5,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 229.5,
+    "width": 72.03,
+    "height": 9.0,
+    "str": "12 Example Street"
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 240.0,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 240.0,
+    "width": 128.1,
+    "height": 9.0,
+    "str": "Springfield, Connecticut 06000"
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 250.5,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 250.5,
+    "width": 54.03,
+    "height": 9.0,
+    "str": "United States"
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 271.5,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 271.5,
+    "width": 81.08,
+    "height": 9.0,
+    "str": "Phone: 5555550100"
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 282.0,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 282.0,
+    "width": 117.17,
+    "height": 9.0,
+    "str": "Email: alex@example.com"
+  },
+  {
+    "page": 1,
+    "x": 146.25,
+    "y": 313.5,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 146.25,
+    "y": 313.5,
+    "width": 35.04,
+    "height": 9.0,
+    "str": "#600123"
+  },
+  {
+    "page": 1,
+    "x": 146.25,
+    "y": 329.25,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 146.25,
+    "y": 329.25,
+    "width": 82.04,
+    "height": 9.0,
+    "str": "Credit Card ($19.15)"
+  },
+  {
+    "page": 1,
+    "x": 400.77,
+    "y": 313.5,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 400.77,
+    "y": 313.5,
+    "width": 53.54,
+    "height": 9.0,
+    "str": "4th Dec 2026"
+  },
+  {
+    "page": 1,
+    "x": 45.0,
+    "y": 132.75,
+    "width": 0,
+    "height": 11.25,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 45.0,
+    "y": 132.75,
+    "width": 268.84,
+    "height": 11.25,
+    "str": "Midwest Model Railroad Invoice for Order #600123"
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 154.5,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 154.5,
+    "width": 100.55,
+    "height": 9.0,
+    "str": "17331 E US Highway 40"
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 165.0,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 165.0,
+    "width": 39.52,
+    "height": 9.0,
+    "str": "Suite 107"
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 175.5,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 175.5,
+    "width": 107.54,
+    "height": 9.0,
+    "str": "Independence, MO 64055"
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 372.75,
+    "width": 0,
+    "height": 11.25,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 372.75,
+    "width": 63.15,
+    "height": 11.25,
+    "str": "Order Items"
+  },
+  {
+    "page": 1,
+    "x": 67.49,
+    "y": 394.5,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 67.49,
+    "y": 394.5,
+    "width": 15.0,
+    "height": 9.0,
+    "str": "Qty"
+  },
+  {
+    "page": 1,
+    "x": 82.49,
+    "y": 394.5,
+    "width": 10.01,
+    "height": 9.0,
+    "str": " "
+  },
+  {
+    "page": 1,
+    "x": 90.0,
+    "y": 394.5,
+    "width": 44.0,
+    "height": 9.0,
+    "str": "Code/SKU"
+  },
+  {
+    "page": 1,
+    "x": 134.0,
+    "y": 394.5,
+    "width": 10.97,
+    "height": 9.0,
+    "str": " "
+  },
+  {
+    "page": 1,
+    "x": 142.23,
+    "y": 394.5,
+    "width": 61.01,
+    "height": 9.0,
+    "str": "Product Name"
+  },
+  {
+    "page": 1,
+    "x": 203.24,
+    "y": 394.5,
+    "width": 296.65,
+    "height": 9.0,
+    "str": " "
+  },
+  {
+    "page": 1,
+    "x": 425.73,
+    "y": 394.5,
+    "width": 22.02,
+    "height": 9.0,
+    "str": "Price"
+  },
+  {
+    "page": 1,
+    "x": 447.75,
+    "y": 394.5,
+    "width": 132.22,
+    "height": 9.0,
+    "str": " "
+  },
+  {
+    "page": 1,
+    "x": 546.91,
+    "y": 394.5,
+    "width": 20.83,
+    "height": 9.0,
+    "str": "Total"
+  },
+  {
+    "page": 1,
+    "x": 77.48,
+    "y": 412.5,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 77.48,
+    "y": 412.5,
+    "width": 5.01,
+    "height": 9.0,
+    "str": "1"
+  },
+  {
+    "page": 1,
+    "x": 82.49,
+    "y": 412.5,
+    "width": 10.01,
+    "height": 9.0,
+    "str": " "
+  },
+  {
+    "page": 1,
+    "x": 90.0,
+    "y": 412.5,
+    "width": 41.53,
+    "height": 9.0,
+    "str": "BLI10330-"
+  },
+  {
+    "page": 1,
+    "x": 90.0,
+    "y": 423.0,
+    "width": 6.0,
+    "height": 9.0,
+    "str": "P"
+  },
+  {
+    "page": 1,
+    "x": 142.23,
+    "y": 412.5,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 142.23,
+    "y": 412.5,
+    "width": 163.56,
+    "height": 9.0,
+    "str": "PRE-ORDER: Broadway Limited 10330 -"
+  },
+  {
+    "page": 1,
+    "x": 142.23,
+    "y": 423.0,
+    "width": 114.41,
+    "height": 9.0,
+    "str": "Reading T1 4-8-4 (Paragon4"
+  },
+  {
+    "page": 1,
+    "x": 142.23,
+    "y": 433.5,
+    "width": 164.06,
+    "height": 9.0,
+    "str": "Sound/DC/DCC/Smoke) Holiday Fantasy"
+  },
+  {
+    "page": 1,
+    "x": 142.23,
+    "y": 444.0,
+    "width": 72.53,
+    "height": 9.0,
+    "str": "Scheme - N Scale"
+  },
+  {
+    "page": 1,
+    "x": 415.21,
+    "y": 412.5,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 415.21,
+    "y": 412.5,
+    "width": 32.53,
+    "height": 9.0,
+    "str": "$397.79"
+  },
+  {
+    "page": 1,
+    "x": 447.74,
+    "y": 412.5,
+    "width": 116.62,
+    "height": 9.0,
+    "str": " "
+  },
+  {
+    "page": 1,
+    "x": 535.21,
+    "y": 412.5,
+    "width": 32.53,
+    "height": 9.0,
+    "str": "$397.79"
+  },
+  {
+    "page": 1,
+    "x": 77.48,
+    "y": 462.0,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 77.48,
+    "y": 462.0,
+    "width": 5.01,
+    "height": 9.0,
+    "str": "1"
+  },
+  {
+    "page": 1,
+    "x": 82.49,
+    "y": 462.0,
+    "width": 10.01,
+    "height": 9.0,
+    "str": " "
+  },
+  {
+    "page": 1,
+    "x": 90.0,
+    "y": 462.0,
+    "width": 41.53,
+    "height": 9.0,
+    "str": "BLI10764-"
+  },
+  {
+    "page": 1,
+    "x": 90.0,
+    "y": 472.5,
+    "width": 6.0,
+    "height": 9.0,
+    "str": "P"
+  },
+  {
+    "page": 1,
+    "x": 142.23,
+    "y": 462.0,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 142.23,
+    "y": 462.0,
+    "width": 163.56,
+    "height": 9.0,
+    "str": "PRE-ORDER: Broadway Limited 10764 -"
+  },
+  {
+    "page": 1,
+    "x": 142.23,
+    "y": 472.5,
+    "width": 181.07,
+    "height": 9.0,
+    "str": "Heavyweight 5-Car Passenger Set Christmas"
+  },
+  {
+    "page": 1,
+    "x": 142.23,
+    "y": 483.0,
+    "width": 95.54,
+    "height": 9.0,
+    "str": "Paint Scheme - N Scale"
+  },
+  {
+    "page": 1,
+    "x": 415.21,
+    "y": 462.0,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 415.21,
+    "y": 462.0,
+    "width": 32.53,
+    "height": 9.0,
+    "str": "$265.19"
+  },
+  {
+    "page": 1,
+    "x": 447.74,
+    "y": 462.0,
+    "width": 116.62,
+    "height": 9.0,
+    "str": " "
+  },
+  {
+    "page": 1,
+    "x": 535.21,
+    "y": 462.0,
+    "width": 32.53,
+    "height": 9.0,
+    "str": "$265.19"
+  },
+  {
+    "page": 1,
+    "x": 414.71,
+    "y": 501.75,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 414.71,
+    "y": 501.75,
+    "width": 33.02,
+    "height": 9.0,
+    "str": "Subtotal"
+  },
+  {
+    "page": 1,
+    "x": 447.74,
+    "y": 501.75,
+    "width": 116.62,
+    "height": 9.0,
+    "str": " "
+  },
+  {
+    "page": 1,
+    "x": 535.21,
+    "y": 501.75,
+    "width": 32.53,
+    "height": 9.0,
+    "str": "$662.98"
+  },
+  {
+    "page": 1,
+    "x": 412.73,
+    "y": 519.75,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 412.73,
+    "y": 519.75,
+    "width": 35.02,
+    "height": 9.0,
+    "str": "Discount"
+  },
+  {
+    "page": 1,
+    "x": 447.75,
+    "y": 519.75,
+    "width": 112.63,
+    "height": 9.0,
+    "str": " "
+  },
+  {
+    "page": 1,
+    "x": 532.22,
+    "y": 519.75,
+    "width": 35.53,
+    "height": 9.0,
+    "str": "-$629.83"
+  },
+  {
+    "page": 1,
+    "x": 326.65,
+    "y": 537.75,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 326.65,
+    "y": 537.75,
+    "width": 121.09,
+    "height": 9.0,
+    "str": "Coupon Code (0000test0000)"
+  },
+  {
+    "page": 1,
+    "x": 447.74,
+    "y": 537.75,
+    "width": 119.31,
+    "height": 9.0,
+    "str": " "
+  },
+  {
+    "page": 1,
+    "x": 537.22,
+    "y": 537.75,
+    "width": 30.52,
+    "height": 9.0,
+    "str": "-$14.00"
+  },
+  {
+    "page": 1,
+    "x": 412.71,
+    "y": 555.75,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 412.71,
+    "y": 555.75,
+    "width": 35.03,
+    "height": 9.0,
+    "str": "Shipping"
+  },
+  {
+    "page": 1,
+    "x": 447.74,
+    "y": 555.75,
+    "width": 129.98,
+    "height": 9.0,
+    "str": " "
+  },
+  {
+    "page": 1,
+    "x": 545.23,
+    "y": 555.75,
+    "width": 22.52,
+    "height": 9.0,
+    "str": "$0.00"
+  },
+  {
+    "page": 1,
+    "x": 433.73,
+    "y": 573.75,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 433.73,
+    "y": 573.75,
+    "width": 14.01,
+    "height": 9.0,
+    "str": "Tax"
+  },
+  {
+    "page": 1,
+    "x": 447.74,
+    "y": 573.75,
+    "width": 129.98,
+    "height": 9.0,
+    "str": " "
+  },
+  {
+    "page": 1,
+    "x": 545.23,
+    "y": 573.75,
+    "width": 22.52,
+    "height": 9.0,
+    "str": "$0.00"
+  },
+  {
+    "page": 1,
+    "x": 399.74,
+    "y": 591.75,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 399.74,
+    "y": 591.75,
+    "width": 48.0,
+    "height": 9.0,
+    "str": "Grand total"
+  },
+  {
+    "page": 1,
+    "x": 447.74,
+    "y": 591.75,
+    "width": 123.31,
+    "height": 9.0,
+    "str": " "
+  },
+  {
+    "page": 1,
+    "x": 540.22,
+    "y": 591.75,
+    "width": 27.53,
+    "height": 9.0,
+    "str": "$19.15"
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 608.25,
+    "width": 0,
+    "height": 11.25,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 608.25,
+    "width": 58.13,
+    "height": 11.25,
+    "str": "Comments"
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 314.25,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 314.25,
+    "width": 27.51,
+    "height": 9.0,
+    "str": "Order:"
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 330.0,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 41.25,
+    "y": 330.0,
+    "width": 75.01,
+    "height": 9.0,
+    "str": "Payment Method:"
+  },
+  {
+    "page": 1,
+    "x": 295.77,
+    "y": 314.25,
+    "width": 0,
+    "height": 9.0,
+    "str": ""
+  },
+  {
+    "page": 1,
+    "x": 295.77,
+    "y": 314.25,
+    "width": 49.51,
+    "height": 9.0,
+    "str": "Order Date:"
+  }
+]

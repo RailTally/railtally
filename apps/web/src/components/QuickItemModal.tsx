@@ -7,6 +7,8 @@
 // A preorder also asks when it's expected and any deposit paid (2026-12-04, maintainer
 // request). The deposit goes back to the order form, which records it as a payment for the
 // item's line once the order is saved.
+//
+// `initial` starts the form from a line read off an invoice (invoice autofill, 2026-12-05).
 
 import { Button, Group, Modal, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
@@ -21,12 +23,25 @@ import { ReferenceSelect } from './ReferenceSelect.tsx';
 
 const ROAD_CATEGORIES: Category[] = ['locomotive', 'rolling_stock'];
 
+/** Starting values, e.g. from an invoice line. */
+export interface QuickItemInitial {
+  category: Category;
+  name: string;
+  manufacturerId: string | null;
+  catalogNumber: string;
+  scaleId: string | null;
+  roadNameId: string | null;
+  roadNumber: string;
+  status: 'owned' | 'preordered';
+}
+
 export function QuickItemModal({
   opened,
   collectionId,
   acquiredOn,
   defaultStatus,
   currency,
+  initial,
   onClose,
   onCreated,
 }: {
@@ -37,6 +52,7 @@ export function QuickItemModal({
   defaultStatus: 'owned' | 'preordered';
   /** The order's currency, for a preorder's deposit. */
   currency: string;
+  initial?: QuickItemInitial | null;
   onClose: () => void;
   /** depositMinor: a preorder's deposit, to record on the order once it is saved. */
   onCreated: (itemId: string, extra: { depositMinor: number | null }) => void;
@@ -63,8 +79,20 @@ export function QuickItemModal({
 
   // Settings may arrive after the dialog first renders; start at the default scale then.
   useEffect(() => {
-    if (opened) setScaleId(defaultScale);
-  }, [opened, defaultScale]);
+    if (opened) setScaleId(initial?.scaleId ?? defaultScale);
+  }, [opened, defaultScale, initial]);
+
+  // Opened from an invoice line: start from what it says.
+  useEffect(() => {
+    if (!opened || !initial) return;
+    setCategory(initial.category);
+    setName(initial.name);
+    setManufacturerId(initial.manufacturerId);
+    setCatalogNumber(initial.catalogNumber);
+    setRoadNameId(initial.roadNameId);
+    setRoadNumber(initial.roadNumber);
+    setStatus(initial.status);
+  }, [opened, initial]);
 
   const reset = () => {
     setManufacturerId(null);
