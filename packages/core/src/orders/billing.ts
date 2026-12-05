@@ -13,6 +13,12 @@
 //  - The preorder order loses the line's price from its subtotal and total when they added
 //    up before (as setItemPrice does), and its status follows what is still waiting:
 //    complete when nothing is left waiting, partly received otherwise.
+//  - The line takes its share of the preorder order's discount, shipping, tax and fees with it
+//    (2026-12-05, maintainer request: a coupon on a preorder deposit). The share is what the
+//    line carried on the preorder order; the last line to leave takes whatever is left. The
+//    preorder order's amounts go down and the billing order's go up by it, and each total
+//    follows when it added up before. So every item keeps its part of a coupon wherever it is
+//    billed, and the items left behind don't take on the whole of it.
 //  - The billing order can be a new order (number, date, shipping, tax...), an existing one,
 //    or the same order (the price is updated and any extra shipping or tax charged at billing
 //    is added to it). The new price per item is optional: the preorder price is kept.
@@ -75,6 +81,18 @@ export const BillInput = z.strictObject({
     .max(500),
   target: BillTarget,
 });
+
+type Extras = { shippingMinor: number; taxMinor: number; feesMinor: number; discountMinor: number };
+const NO_EXTRAS: Extras = { shippingMinor: 0, taxMinor: 0, feesMinor: 0, discountMinor: 0 };
+const plus = (a: Extras, b: Extras): Extras => ({
+  shippingMinor: a.shippingMinor + b.shippingMinor,
+  taxMinor: a.taxMinor + b.taxMinor,
+  feesMinor: a.feesMinor + b.feesMinor,
+  discountMinor: a.discountMinor + b.discountMinor,
+});
+/** What the extras add to an order's total (the discount takes away). */
+const net = (e: Extras) => e.shippingMinor + e.taxMinor + e.feesMinor - e.discountMinor;
+const hasAny = (e: Extras) => e.shippingMinor + e.taxMinor + e.feesMinor + e.discountMinor > 0;
 
 interface Found {
   itemId: string;
@@ -247,7 +265,8 @@ export function billItems(db: Db, ctx: Context, input: unknown): OrderView {
       });
     });
 
-    // The preorder orders: without the moved lines.
+    // The preorder orders: without the moved lines, and without their share of the extras.
+    let carried: Extras = NO_EXTRAS;
     for (const [sourceId, before] of sourceBefore) {
       const left = t
         .select()
@@ -255,9 +274,26 @@ export function billItems(db: Db, ctx: Context, input: unknown): OrderView {
         .where(eq(orderLines.orderId, sourceId))
         .orderBy(asc(orderLines.lineNo))
         .all();
-      const gone = moving
-        .filter((f) => f.order?.id === sourceId)
-        .reduce((sum, f) => sum + (f.line?.lineTotalMinor ?? 0), 0);
+      const leaving = moving.filter((f) => f.order?.id === sourceId);
+      const gone = leaving.reduce((sum, f) => sum + (f.line?.lineTotalMinor ?? 0), 0);
+      const share: Extras =
+        left.length === 0
+          ? {
+              shippingMinor: before.shippingMinor,
+              taxMinor: before.taxMinor,
+              feesMinor: before.feesMinor,
+              discountMinor: before.discountMinor,
+            }
+          : leaving.reduce<Extras>((sum, f) => {
+              const l = f.line as OrderLineRow;
+              return plus(sum, {
+                shippingMinor: l.allocShippingMinor,
+                taxMinor: l.allocTaxMinor,
+                feesMinor: l.allocFeesMinor,
+                discountMinor: l.allocDiscountMinor,
+              });
+            }, NO_EXTRAS);
+      carried = plus(carried, share);
       if (left.length === 0) {
         const number = sourceBefore.get(sourceId)?.orderNumber ?? null;
         for (const p of t.select().from(payments).where(eq(payments.orderId, sourceId)).all()) {
@@ -280,9 +316,13 @@ export function billItems(db: Db, ctx: Context, input: unknown): OrderView {
         version: before.version,
         lines: left.map((l) => asInput(l)),
         status: waiting === 0 ? 'complete' : 'partially_received',
+        shippingMinor: before.shippingMinor - share.shippingMinor,
+        taxMinor: before.taxMinor - share.taxMinor,
+        feesMinor: before.feesMinor - share.feesMinor,
+        discountMinor: before.discountMinor - share.discountMinor,
         ...(adds(before)
           ? {
-              totalMinor: Math.max(0, before.totalMinor - gone),
+              totalMinor: Math.max(0, before.totalMinor - gone - net(share)),
               ...(before.subtotalMinor !== 0 ? { subtotalMinor: Math.max(0, before.subtotalMinor - gone) } : {}),
             }
           : {}),
@@ -322,6 +362,18 @@ export function billItems(db: Db, ctx: Context, input: unknown): OrderView {
           }
         : {}),
     });
+    // The extras the moved lines carried from their preorder orders.
+    if (hasAny(carried)) {
+      const o = getOrder(t, ctx.collectionId, targetId);
+      updateOrder(t, ctx, targetId, {
+        version: o.version,
+        shippingMinor: o.shippingMinor + carried.shippingMinor,
+        taxMinor: o.taxMinor + carried.taxMinor,
+        feesMinor: o.feesMinor + carried.feesMinor,
+        discountMinor: o.discountMinor + carried.discountMinor,
+        ...(adds(o) ? { totalMinor: Math.max(0, o.totalMinor + net(carried)) } : {}),
+      });
+    }
     return getOrder(t, ctx.collectionId, targetId);
   });
 }

@@ -480,6 +480,13 @@ so it describes the app as it ships. Screenshots are taken then too.
   - On the billing order's page, **⋯ → Add preordered items** lists preordered items on other
     orders in the same currency (and owned items that still owe something there), with an
     optional "Billed at" price each.
+- **Discounts and coupons on a preorder (since 0.5.6):** put a coupon taken off the deposit in
+  the preorder order's **Discount** (not the shop's "discount" that only brings the bill down to
+  the deposit; leave that out and let the total follow the lines). When an item is billed on
+  another order, its share of the preorder's discount, shipping, tax and fees goes with it: the
+  preorder order's amounts go down and the billing order's go up (its Discount shows the share),
+  so each item keeps the cost it had. The last item to leave takes whatever is left. Before
+  0.5.6 the discount stayed behind, and items billed elsewhere lost their part of it.
   - Entering the final order yourself: in a new (or existing) order's form, **Existing item**
     can pick an item that's preordered on another order. A note under it says it will move:
     "Preordered on Trainworld #001313548: saving moves it to this order with its deposit, and

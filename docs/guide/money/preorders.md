@@ -30,6 +30,12 @@ Items on order that haven't arrived yet: their expected date, how often it was p
 
 The new order and the preorder link to each other: the line says **Preordered on order …**, and the preorder lists what was **Billed on other orders**. Deposits paid for the item go with it; a deposit for the whole preorder stays there until no items are left on it.
 
+The item also takes its share of the preorder's discount, shipping, tax and fees, so it costs the same as before plus what the new order adds. The new order's **Discount** then shows that share, even though the shop's invoice doesn't.
+
+### Coupons on a deposit
+
+Some shops show a preorder deposit as a big "discount" that brings the bill down to the deposit, then take a coupon off that. Enter the order at the full prices, put only the **coupon** in **Discount**, and let the total follow the lines. Record what you paid as a **Deposit**. For example, $662.98 of preorders with a $14 coupon off a $33.15 deposit: Discount $14.00, total $648.98, deposit $19.15, still owed $629.83. Each item carries its part of the coupon to the order it's billed on.
+
 Entering the final order from its receipt? In the order form, **Existing item** can pick the preordered item: a note under it says it will move to this order with its deposit. Type the price it was billed at, plus the order's own shipping and tax, and save. It stays preordered (a **Waiting** tag) until you **Mark arrived**.
 
 ![A preordered item on a new order](/screenshots/order-form-preorder.webp){.shot}

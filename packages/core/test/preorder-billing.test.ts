@@ -351,3 +351,77 @@ describe('entering the order that billed a preorder', () => {
     ).toBe('orders.itemOnAnother');
   });
 });
+
+/** A Midwest-style preorder: a locomotive and a set, a coupon off the deposit for the whole order. */
+function couponPreorder() {
+  const s = setup();
+  const loco = createItem(s.db, s.ctx, { category: 'locomotive', status: 'preordered' });
+  const set = createItem(s.db, s.ctx, { category: 'rolling_stock', status: 'preordered' });
+  let order = createOrder(s.db, s.ctx, {
+    orderedOn: '2026-12-04',
+    currency: 'USD',
+    status: 'open',
+    orderNumber: '669050',
+    allocationMethod: 'by_price',
+    discountMinor: 1400,
+    totalMinor: 64898,
+    lines: [
+      { kind: 'item', itemId: loco.id, unitPriceMinor: 39779 },
+      { kind: 'item', itemId: set.id, unitPriceMinor: 26519 },
+    ],
+  });
+  order = addPayment(s.db, s.ctx, order.id, { kind: 'deposit', paidOn: '2026-12-04', amountMinor: 1915 });
+  return { ...s, loco, set, order };
+}
+
+describe('a discount on the preorder order follows the items billed elsewhere', () => {
+  it('each item takes its share of the coupon to its own billing order', () => {
+    const { db, ctx, loco, set, order } = couponPreorder();
+    const locoShare = getOrder(db, ctx.collectionId, order.id).lines.find((l) => l.itemId === loco.id)
+      ?.allocDiscountMinor as number;
+    expect(locoShare).toBe(840);
+    expect(itemCost(db, ctx.collectionId, loco.id).totalMinor).toBe(39779 - 840);
+
+    const first = billItems(db, ctx, {
+      items: [{ itemId: loco.id }],
+      target: { kind: 'new', orderNumber: '671200', orderedOn: '2027-03-01' },
+    });
+    expect(first).toMatchObject({ discountMinor: 840, totalMinor: 39779 - 840 });
+    expect(first.warnings).toEqual([]);
+    let pre = getOrder(db, ctx.collectionId, order.id);
+    expect(pre).toMatchObject({ discountMinor: 560, totalMinor: 26519 - 560 });
+    expect(pre.warnings).toEqual([]);
+    // Neither item's cost changed: the set no longer takes the whole coupon.
+    expect(itemCost(db, ctx.collectionId, loco.id).totalMinor).toBe(39779 - 840);
+    expect(itemCost(db, ctx.collectionId, set.id).totalMinor).toBe(26519 - 560);
+
+    // The last item off the preorder takes the rest, and the deposit for the whole order.
+    const second = billItems(db, ctx, {
+      items: [{ itemId: set.id }],
+      target: { kind: 'new', orderNumber: '673400', orderedOn: '2027-05-01', shippingMinor: 995 },
+    });
+    expect(second).toMatchObject({ discountMinor: 560, shippingMinor: 995, totalMinor: 26519 - 560 + 995 });
+    expect(second.payments.map((p) => [p.kind, p.amountMinor])).toEqual([['deposit', 1915]]);
+    pre = getOrder(db, ctx.collectionId, order.id);
+    expect(pre).toMatchObject({ discountMinor: 0, totalMinor: 0, status: 'complete' });
+    expect(itemCost(db, ctx.collectionId, set.id).totalMinor).toBe(26519 - 560 + 995);
+    expect(itemCost(db, ctx.collectionId, loco.id).totalMinor).toBe(39779 - 840);
+  });
+
+  it('also when the billing order is entered from its receipt', () => {
+    const { db, ctx, loco, set, order } = couponPreorder();
+    // The shop's invoice for the locomotive knows nothing of the coupon.
+    const billed = createOrder(db, ctx, {
+      orderedOn: '2027-03-01',
+      currency: 'USD',
+      status: 'complete',
+      orderNumber: '671200',
+      totalMinor: 39779,
+      lines: [{ kind: 'item', itemId: loco.id, unitPriceMinor: 39779 }],
+    });
+    expect(billed).toMatchObject({ discountMinor: 840, totalMinor: 39779 - 840 });
+    expect(billed.warnings).toEqual([]);
+    expect(getOrder(db, ctx.collectionId, order.id)).toMatchObject({ discountMinor: 560, totalMinor: 26519 - 560 });
+    expect(itemCost(db, ctx.collectionId, set.id).totalMinor).toBe(26519 - 560);
+  });
+});
