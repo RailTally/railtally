@@ -410,8 +410,12 @@ so it describes the app as it ships. Screenshots are taken then too.
   preorders, Complete when the invoice says so), shipping, tax, discount and total. Each line is
   matched to an item you already have by catalog number and maker (a preorder first); the others
   are listed under What you bought to add with **New item** (the dialog starts filled in: type,
-  name, maker, catalog number, scale, road name and number, preordered or owned), **As parts**,
-  or the bin to leave out. A preorder deposit bill (a "discount" bringing the bill down to the
+  name, maker, catalog number, scale, road name and number, preordered or owned), **As set**
+  (the New set form starts filled in: maker, catalog number, name, scale, preordered or owned,
+  and one row of as many pieces as the name says, "5-Car" → 5 rolling stock; a set entered
+  before with the same maker and catalog number brings back its contents), **As parts**, or the
+  bin to leave out. Lines that look like a set or multi-pack ("set", "5-Car", "2-Pack", "pack
+  of 4") show As set first. The new item or set goes on the order at the invoice's price. A preorder deposit bill (a "discount" bringing the bill down to the
   deposit, as Midwest Model Railroad does) keeps the full prices, puts only the coupon in
   Discount, and records the amount charged as a deposit ("Don't record it" undoes that). Nothing
   is saved until **Add order**; the PDF is then attached under Receipts and invoices.

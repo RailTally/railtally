@@ -46,7 +46,7 @@ import { currencyOptions, formatMoney } from '../lib/money.ts';
 import { ORDER_STATUS_LABELS, type OrderStatus, type OrderView, useOrder } from '../lib/orders.ts';
 import { pdfTextItems } from '../lib/pdf-text.ts';
 import { useItemSummaries, useReferenceList, useSettings } from '../lib/queries.ts';
-import { SetForm } from './NewSetPage.tsx';
+import { SetForm, type SetInitial } from './NewSetPage.tsx';
 import { itemLabel } from './OrderDetailPage.tsx';
 
 interface LineState {
@@ -132,6 +132,12 @@ export function OrderFormPage() {
     key: string;
     priceMinor: number;
     initial: QuickItemInitial;
+  } | null>(null);
+  const [invoiceSet, setInvoiceSet] = useState<{
+    key: string;
+    priceMinor: number;
+    preorder: boolean;
+    initial: SetInitial;
   } | null>(null);
   const makers = useReferenceList(collectionId, 'manufacturer', { enabled: Boolean(invoiceFile) });
   const scales = useReferenceList(collectionId, 'scale', { enabled: Boolean(invoiceFile) });
@@ -322,6 +328,24 @@ export function OrderFormPage() {
       },
     });
     setQuickAddFor(newKey());
+  };
+  // ...or a set (the set form, started from it)...
+  const setFromInvoiceLine = (entry: { key: string; line: InvoiceLine }) => {
+    const l = entry.line;
+    setInvoiceSet({
+      key: entry.key,
+      priceMinor: l.lineTotalMinor,
+      preorder: l.preorder,
+      initial: {
+        manufacturerId: matchRef(makers.data, l.maker),
+        catalogNumber: l.catalogNumber ?? '',
+        name: l.name,
+        scaleId: matchRef(scales.data, l.scale),
+        pieces: l.setCount,
+        locomotives: l.locomotive && !/\bcars?\b/i.test(l.text),
+      },
+    });
+    setSetAddFor(newKey());
   };
   // ...or a parts line, or is left out.
   const partsFromInvoice = (entry: { key: string; line: InvoiceLine }) => {
@@ -662,9 +686,23 @@ export function OrderFormPage() {
                     {e.line.text}
                   </Text>
                   <Text size="sm">{formatMoney(e.line.lineTotalMinor, cur)}</Text>
-                  <Button size="compact-xs" variant="light" onClick={() => newItemFromInvoice(e)}>
+                  {e.line.set && (
+                    <Button size="compact-xs" variant="light" onClick={() => setFromInvoiceLine(e)}>
+                      {t('form.invoice.asSet')}
+                    </Button>
+                  )}
+                  <Button
+                    size="compact-xs"
+                    variant={e.line.set ? 'subtle' : 'light'}
+                    onClick={() => newItemFromInvoice(e)}
+                  >
                     {t('form.invoice.asNewItem')}
                   </Button>
+                  {!e.line.set && (
+                    <Button size="compact-xs" variant="subtle" onClick={() => setFromInvoiceLine(e)}>
+                      {t('form.invoice.asSet')}
+                    </Button>
+                  )}
                   <Button size="compact-xs" variant="subtle" onClick={() => partsFromInvoice(e)}>
                     {t('form.invoice.asParts')}
                   </Button>
@@ -889,7 +927,15 @@ export function OrderFormPage() {
           setQuickAddFor(null);
         }}
       />
-      <Modal opened={setAddFor !== null} onClose={() => setSetAddFor(null)} title={t('form.setTitle')} size="xl">
+      <Modal
+        opened={setAddFor !== null}
+        onClose={() => {
+          setSetAddFor(null);
+          setInvoiceSet(null);
+        }}
+        title={t('form.setTitle')}
+        size="xl"
+      >
         <Text size="sm" c="dimmed" mb="sm">
           {t('form.setHint')}
         </Text>
@@ -898,16 +944,28 @@ export function OrderFormPage() {
             collectionId={collectionId}
             order={{
               acquiredOn: /^\d{4}-\d{2}-\d{2}$/.test(orderedOn) ? orderedOn : todayLocal(),
-              defaultStatus: status === 'open' ? 'preordered' : 'owned',
+              defaultStatus: invoiceSet?.preorder || status === 'open' ? 'preordered' : 'owned',
               currency: currency ?? base,
+              ...(invoiceSet ? { initial: invoiceSet.initial } : {}),
             }}
-            onCancel={() => setSetAddFor(null)}
+            onCancel={() => {
+              setSetAddFor(null);
+              setInvoiceSet(null);
+            }}
             onSaved={(itemId, { depositMinor }) => {
               if (depositMinor) setPendingDeposits((d) => ({ ...d, [itemId]: depositMinor }));
               setLines((ls) => [
                 ...ls.filter((l) => !(l.kind === 'item' && !l.itemId && l.totalMinor == null)),
-                { ...blank('item'), key: setAddFor ?? newKey(), itemId },
+                {
+                  ...blank('item'),
+                  key: setAddFor ?? newKey(),
+                  itemId,
+                  // From an invoice line: the set's line takes the invoice's price.
+                  totalMinor: invoiceSet ? invoiceSet.priceMinor : null,
+                },
               ]);
+              if (invoiceSet) setInvoiceLines((xs) => xs.filter((x) => x.key !== invoiceSet.key));
+              setInvoiceSet(null);
               setSetAddFor(null);
             }}
           />

@@ -74,6 +74,7 @@ async function sampleInvoice(file: string): Promise<void> {
   const rows: [string, string, string, string, string, string][] = [
     ["Atlas #50005840 40' PS-1 Boxcar", 'NYC #174339 - N Scale', 'ATL-50005840', '$27.95', '1', '$27.95'],
     ['Kato #176-8312 EMD SD40-2', 'CP Rail CP #5683 - N Scale', 'KAT-1768312', '$159.99', '1', '$159.99'],
+    ['Kato #10-1767 Amtrak Superliner', '4-Car Set - N Scale', 'KAT-101767', '$199.00', '1', '$199.00'],
     ['Woodland Scenics Fine Turf', 'Burnt Grass', 'WOO-T44', '$5.49', '2', '$10.98'],
   ];
   rows.forEach(([a, b, sku, price, qty, total], i) => {
@@ -87,12 +88,12 @@ async function sampleInvoice(file: string): Promise<void> {
       .text(total, 510, y);
   });
   [
-    ['Subtotal', '$198.92'],
+    ['Subtotal', '$397.92'],
     ['Shipping', '$9.95'],
     ['Tax', '$12.53'],
-    ['Grand Total', '$221.40'],
+    ['Grand Total', '$420.40'],
   ].forEach(([label, amount], i) => {
-    doc.text(label as string, 400, 290 + i * 16).text(amount as string, 510, 290 + i * 16);
+    doc.text(label as string, 400, 324 + i * 16).text(amount as string, 510, 324 + i * 16);
   });
   doc.end();
   await done;

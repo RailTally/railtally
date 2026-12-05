@@ -85,9 +85,9 @@ describe('reading a Midwest Model Railroad preorder deposit bill', () => {
       ],
       ['BLI10764-P', 'Broadway Limited', '10764', 'Heavyweight 5-Car Passenger Set Christmas Paint Scheme', 'N', 26519],
     ]);
-    expect(parsed.lines.map((l) => [l.preorder, l.locomotive])).toEqual([
-      [true, true],
-      [true, false],
+    expect(parsed.lines.map((l) => [l.preorder, l.locomotive, l.set, l.setCount])).toEqual([
+      [true, true, false, null],
+      [true, false, true, 5],
     ]);
   });
 
@@ -147,6 +147,19 @@ describe('invoice rules', () => {
       catalogNumber: '50005840',
       name: 'Covered hopper',
     });
+  });
+
+  it('spots sets and multi-packs, and how many pieces they say', () => {
+    const set = (text: string) => {
+      const d = describeProduct(text, null);
+      return [d.set, d.setCount];
+    };
+    expect(set('Heavyweight 5-Car Passenger Set Christmas Paint Scheme')).toEqual([true, 5]);
+    expect(set('Atlas 50005840 PS-1 Boxcar NYC 2-Pack')).toEqual([true, 2]);
+    expect(set('Micro-Trains 99305 Hopper pack of 4')).toEqual([true, 4]);
+    expect(set('Bachmann Thoroughbred Starter Set')).toEqual([true, null]);
+    expect(set('Kaolin Tank Car ACFX 71928')).toEqual([false, null]);
+    expect(set('1 car')).toEqual([false, null]);
   });
 
   it('keeps an ordinary discount, and works out quantities from the amounts', () => {

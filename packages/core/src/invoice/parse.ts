@@ -37,6 +37,10 @@ export interface InvoiceLine {
   preorder: boolean;
   /** Looks like a locomotive (wheel arrangement, "locomotive", diesel models). */
   locomotive: boolean;
+  /** Looks like a set or multi-pack ("5-Car Passenger Set", "2-Pack", "starter set"). */
+  set: boolean;
+  /** How many pieces its name says ("5-Car" → 5), when it says. */
+  setCount: number | null;
 }
 
 export interface ParsedInvoice {
@@ -156,7 +160,16 @@ export function describeProduct(
   sku: string | null,
 ): Pick<
   InvoiceLine,
-  'name' | 'maker' | 'catalogNumber' | 'reportingMark' | 'roadNumber' | 'scale' | 'preorder' | 'locomotive'
+  | 'name'
+  | 'maker'
+  | 'catalogNumber'
+  | 'reportingMark'
+  | 'roadNumber'
+  | 'scale'
+  | 'preorder'
+  | 'locomotive'
+  | 'set'
+  | 'setCount'
 > {
   let rest = text.replace(/\s+/g, ' ').trim();
   const preorder = /\bpre-?\s?orders?\b/i.test(rest) || /\bpre-?order\b/i.test(sku ?? '');
@@ -227,7 +240,19 @@ export function describeProduct(
     scale,
     preorder,
     locomotive: WHEELS.test(text) || LOCO_WORDS.test(text),
+    ...setOf(text),
   };
+}
+
+const PIECES = /\b(\d{1,2})[- ]?(?:car|cars|pack|pk|piece|pieces|pc|pcs)\b/i;
+const PACK_OF = /\bpack of (\d{1,2})\b/i;
+
+/** A set or multi-pack, and how many pieces its name says. */
+function setOf(text: string): { set: boolean; setCount: number | null } {
+  const m = text.match(PIECES) ?? text.match(PACK_OF);
+  const count = m ? Number(m[1]) : null;
+  const set = /\b(set|multi-?pack|pack)\b/i.test(text) || (count !== null && count > 1);
+  return { set, setCount: set && count !== null && count > 1 ? count : null };
 }
 
 /** "KAOLIN TANK CAR" → "Kaolin Tank Car"; mixed-case text stays as it is. */

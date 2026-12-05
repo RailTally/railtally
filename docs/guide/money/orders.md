@@ -28,7 +28,8 @@ At the top of a new order, **Choose PDF** and pick the shop's invoice or order c
 ![A new order filled from an invoice](/screenshots/order-from-invoice.webp){.shot}
 
 - Lines for items you already have (a preorder being billed, say) are filled in by catalog number and maker.
-- The others are listed under **What you bought**: **New item** opens the New item dialog already filled in (type, name, maker, catalog number, scale, road name and number), **As parts** adds a parts line, and the bin leaves the line out.
+- The others are listed under **What you bought**: **New item** opens the New item dialog already filled in (type, name, maker, catalog number, scale, road name and number), **As set** opens the New set form filled in the same way, **As parts** adds a parts line, and the bin leaves the line out.
+- For a set, "5-Car" in its name starts one row of 5 cars: give them a name (and road numbers if you like) before adding it. A set you've entered before, with the same maker and catalog number, brings back its contents. Lines that look like sets or multi-packs show **As set** first.
 - A preorder deposit bill, where a big "discount" brings the bill down to the deposit, keeps the full prices, puts only a coupon in **Discount**, and records what you were charged as a deposit.
 - Check everything before **Add order**. The PDF is attached under **Receipts and invoices** when you save.
 - Scans and phone photos have no text to read: fill those in yourself (the PDF is still attached).

@@ -249,6 +249,7 @@
       "toAdd": "From the invoice: add each line",
       "qty": "{{count}} ×",
       "asNewItem": "New item",
+      "asSet": "As set",
       "asParts": "As parts",
       "skip": "Leave this line out",
       "deposit": "Charged now: {{amount}}. It's recorded as a deposit when you save.",

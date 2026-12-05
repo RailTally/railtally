@@ -73,8 +73,25 @@ export function NewSetPage() {
   );
 }
 
+/** Starting values, e.g. from an invoice line (invoice autofill "As set", 2026-12-05). */
+export interface SetInitial {
+  manufacturerId: string | null;
+  catalogNumber: string;
+  name: string;
+  scaleId: string | null;
+  /** How many pieces the name says ("5-Car"): starts one row of that many. */
+  pieces: number | null;
+  /** The pieces are locomotives (a locomotive multi-pack), else rolling stock. */
+  locomotives: boolean;
+}
+
 /** currency: the order's, for a preorder's deposit. */
-type OrderContext = { acquiredOn: string; defaultStatus: 'owned' | 'preordered'; currency: string };
+type OrderContext = {
+  acquiredOn: string;
+  defaultStatus: 'owned' | 'preordered';
+  currency: string;
+  initial?: SetInitial;
+};
 /** depositMinor: a preorder's deposit, for the order form to record once the order is saved. */
 type OnSaved = (packId: string, extra: { depositMinor: number | null }) => void;
 
@@ -124,10 +141,11 @@ function SetFormFields({
 }) {
   const { t } = useTranslation('items');
   const queryClient = useQueryClient();
-  const [manufacturerId, setManufacturerId] = useState<string | null>(null);
-  const [catalogNumber, setCatalogNumber] = useState('');
-  const [name, setName] = useState('');
-  const [scaleId, setScaleId] = useState<string | null>(defaultScale);
+  const initial = order?.initial;
+  const [manufacturerId, setManufacturerId] = useState<string | null>(initial?.manufacturerId ?? null);
+  const [catalogNumber, setCatalogNumber] = useState(initial?.catalogNumber ?? '');
+  const [name, setName] = useState(initial?.name ?? '');
+  const [scaleId, setScaleId] = useState<string | null>(initial?.scaleId ?? defaultScale);
   const [status, setStatus] = useState<'owned' | 'preordered' | 'wishlist'>(order?.defaultStatus ?? 'owned');
   const [acquired, setAcquired] = useState<FuzzyDate | null>({
     on: order?.acquiredOn ?? todayLocal(),
@@ -138,7 +156,12 @@ function SetFormFields({
   const [deposit, setDeposit] = useState<Money | null>(null);
   const [retailerId, setRetailerId] = useState<string | null>(null);
   const [orderNumber, setOrderNumber] = useState('');
-  const [rows, setRows] = useState<Row[]>([newRow('locomotive'), newRow('rolling_stock')]);
+  // "5-Car Passenger Set" starts one row of 5 cars; otherwise a locomotive and a car.
+  const [rows, setRows] = useState<Row[]>(() =>
+    initial?.pieces
+      ? [{ ...newRow(initial.locomotives ? 'locomotive' : 'rolling_stock'), quantity: initial.pieces }]
+      : [newRow('locomotive'), newRow('rolling_stock')],
+  );
   const [saved, setSaved] = useState<SavedSet | null>(null);
   const [savedWeights, setSavedWeights] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
