@@ -14,6 +14,8 @@ Each item's cost is its share of an order (its price plus its share of shipping 
 
 The **Orders** page has Purchases and Sales tabs, and a switch for **Only orders with a balance due**. An order has a retailer, order number, date, lines (items, parts and, if you track them, expenses), shipping, tax, discount, payments and the balance due. Attach receipts to it.
 
+A new order starts with no lines: add them with **+ Existing item**, **+ New item**, **+ New set** or **+ Parts**. In the item picker, type part of the name, move with the arrow keys, then press Enter or Tab to take the highlighted item.
+
 - Shipping and tax are split across the lines evenly or by price.
 - The receipt's own total is kept as you typed it; if the lines don't add up to it, you get a warning.
 - An item is on at most one live purchase. A preordered item billed on a later order moves to that order, which links back to the preorder (see [Preorders](./preorders#billed-on-a-new-order)).

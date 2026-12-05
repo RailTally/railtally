@@ -297,10 +297,18 @@ so it describes the app as it ships. Screenshots are taken then too.
   move to the Track page when the set becomes owned. Contents can be changed afterwards (add or
   remove items). The price is split across the items by share (a locomotive counts more than a
   car by default).
+- **Preordered sets (since 0.5.6):** picking Preordered asks **Expected by** (a rough date is
+  fine). On an order's New set dialog it also asks **Deposit paid**, recorded on the order as a
+  payment for the set when the order is saved. On the New set page it asks **Expected price**,
+  **Deposit paid**, **Seller** and **Order number**, like the item form: an expected price
+  starts one open order for the set with the deposit as a payment; deposit, seller and order
+  number need an expected price. (Before 0.5.6 a preordered set had neither, and its price was
+  saved as a price paid.)
 - **Rules and limits:** A set is never counted itself in totals; its items are. Selling one
   item out of a set and later the rest counts each part of the price once.
 - **Since:** 0.3.4 (per-copy set track 0.3.4; pack gain fix 0.4.2)
-- **Screenshots:** set page with contents; new set form.
+- **Screenshots:** set page with contents; new set form; new set form with Preordered
+  (set-form-preorder).
 
 ### Track
 
@@ -396,6 +404,13 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Where:** Orders page (Purchases / Sales tabs; "Only orders with a balance due"). The Items
   column counts items in the collection, then lines that aren't items (parts, expenses) as
   "+ 1 other"; an order with only those shows "1 other" (since 0.5.4; it read "0 +1" before).
+- **Lines:** a new order starts with no lines; **+ Existing item**, **+ New item**, **+ New
+  set**, **+ Parts** (and **+ Expense**) add them (since 0.5.6; before, it started with one
+  empty Existing item line). Starting from an item ("Put it on an order") still starts with
+  that item.
+- **Picking from a list:** in any searchable dropdown (an order's item picker, makers, road
+  names…), type to narrow it, move with the arrow keys, then Enter or **Tab** takes the
+  highlighted choice (since 0.5.6; Tab used to clear what was typed).
 - **Payments:** + Payment records a deposit, payment, balance, refund or adjustment with its
   date, amount and method. When a shop bills a payment as its own order (a preorder's deposit
   and final payment as two shop orders), keep one order in RailTally and put the shop's number

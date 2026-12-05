@@ -13,7 +13,7 @@ Items on order that haven't arrived yet: their expected date, how often it was p
 - Importing preorders from a spreadsheet: the cost column is the expected price and the deposit column what you've paid so far. Each seller + order number becomes one open order, and each row's deposit is recorded for its own item.
 - The list's **Still owed** column shows what's left to pay on each item, even when several items share one order: its price minus its own deposit, minus its share of any payment for the whole order.
 - On an order page, a preorder shows a **Preorder** badge, each waiting item a **Waiting** tag, and the lines get **Paid** and **Still to pay** columns (a deposit for one item counts on that item; payments for the whole order are shared out).
-- Adding a new item while editing an order: switch on **Preordered** in the New item dialog and it also asks for **Expected by** and **Deposit paid**. Saving the order records the deposit as a payment for that item.
+- Adding a new item while editing an order: switch on **Preordered** in the New item dialog and it also asks for **Expected by** and **Deposit paid**. Saving the order records the deposit as a payment for that item. The **New set** dialog does the same for a preordered set.
 
 ![A preorder order](/screenshots/preorder-order.webp){.shot}
 

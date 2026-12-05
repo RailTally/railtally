@@ -144,6 +144,16 @@ async function main() {
       await shoot(page, 'set-page');
     }
 
+    // A preordered set on its own page: expected by, price and deposit (filled, not saved).
+    await page.goto(c('/sets/new'));
+    await page.getByPlaceholder('Amtrak starter set').fill('Amtrak Superliner starter set');
+    await page.getByText('Preordered', { exact: true }).click();
+    await page.getByLabel('Expected price').fill('429.99');
+    await page.getByLabel('Deposit paid').fill('50');
+    await page.getByLabel('Order number').fill('MM-24502');
+    await page.getByLabel('Order number').blur();
+    await shoot(page, 'set-form-preorder', { fullPage: true });
+
     await page.goto(c('/items/new'));
     await shoot(page, 'item-form');
 

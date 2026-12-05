@@ -41,6 +41,9 @@ export const theme = createTheme({
   headings: { fontWeight: '600' },
   components: {
     Table: { defaultProps: { verticalSpacing: 6, highlightOnHover: true } },
+    // Tab (or clicking away) takes the option picked with the arrow keys, like Enter does,
+    // instead of clearing what was typed.
+    Select: { defaultProps: { autoSelectOnBlur: true } },
   },
 });
 

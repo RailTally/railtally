@@ -154,8 +154,9 @@ export function OrderFormPage() {
       setNotes(o.notes ?? '');
     } else {
       setCurrency(base);
+      // A new order starts with no lines (the + buttons add them), unless it starts from an item.
       const item = params.get('item');
-      setLines([{ ...blank('item'), itemId: item }]);
+      setLines(item ? [{ ...blank('item'), itemId: item }] : []);
     }
     setLoaded(true);
   }, [loaded, settings.data, editing, existing.data, params, base]);
@@ -649,9 +650,11 @@ export function OrderFormPage() {
             order={{
               acquiredOn: /^\d{4}-\d{2}-\d{2}$/.test(orderedOn) ? orderedOn : todayLocal(),
               defaultStatus: status === 'open' ? 'preordered' : 'owned',
+              currency: currency ?? base,
             }}
             onCancel={() => setSetAddFor(null)}
-            onSaved={(itemId) => {
+            onSaved={(itemId, { depositMinor }) => {
+              if (depositMinor) setPendingDeposits((d) => ({ ...d, [itemId]: depositMinor }));
               setLines((ls) => [
                 ...ls.filter((l) => !(l.kind === 'item' && !l.itemId && l.totalMinor == null)),
                 { ...blank('item'), key: setAddFor ?? newKey(), itemId },

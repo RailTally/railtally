@@ -3,6 +3,10 @@
 // product, so adding the same manufacturer + catalog number again fills them in. Track rows
 // go to the Track page when the set is owned; the price is split by each row's cost share
 // (a locomotive counts as 3 by default).
+//
+// A preordered set asks when it's expected and any deposit, like a single preorder
+// (2026-12-05, maintainer request). Inside an order the deposit goes back to the order form;
+// on its own page an expected price starts an open order for it, as on the item form.
 
 import {
   Alert,
@@ -13,6 +17,7 @@ import {
   NumberInput,
   Paper,
   SegmentedControl,
+  SimpleGrid,
   Stack,
   Text,
   TextInput,
@@ -68,7 +73,10 @@ export function NewSetPage() {
   );
 }
 
-type OrderContext = { acquiredOn: string; defaultStatus: 'owned' | 'preordered' };
+/** currency: the order's, for a preorder's deposit. */
+type OrderContext = { acquiredOn: string; defaultStatus: 'owned' | 'preordered'; currency: string };
+/** depositMinor: a preorder's deposit, for the order form to record once the order is saved. */
+type OnSaved = (packId: string, extra: { depositMinor: number | null }) => void;
 
 /**
  * The set form, on its own page or inside an order (`order` given): there the order's
@@ -82,7 +90,7 @@ export function SetForm({
 }: {
   collectionId: string;
   order?: OrderContext;
-  onSaved: (packId: string) => void;
+  onSaved: OnSaved;
   onCancel: () => void;
 }) {
   const settings = useSettings(collectionId);
@@ -111,7 +119,7 @@ function SetFormFields({
   currency: string;
   defaultScale: string | null;
   order?: OrderContext;
-  onSaved: (packId: string) => void;
+  onSaved: OnSaved;
   onCancel: () => void;
 }) {
   const { t } = useTranslation('items');
@@ -126,6 +134,10 @@ function SetFormFields({
     precision: 'day',
   });
   const [price, setPrice] = useState<Money | null>(null);
+  const [eta, setEta] = useState<FuzzyDate | null>(null);
+  const [deposit, setDeposit] = useState<Money | null>(null);
+  const [retailerId, setRetailerId] = useState<string | null>(null);
+  const [orderNumber, setOrderNumber] = useState('');
   const [rows, setRows] = useState<Row[]>([newRow('locomotive'), newRow('rolling_stock')]);
   const [saved, setSaved] = useState<SavedSet | null>(null);
   const [savedWeights, setSavedWeights] = useState<number[]>([]);
@@ -181,12 +193,20 @@ function SetFormFields({
       setError(t('newSet.needContents'));
       return;
     }
+    const preorder = status === 'preordered';
+    // On its own page a preorder's price is the expected price of a new open order (like the
+    // item form): the deposit and seller need that order to go on.
+    if (preorder && !order && !price && (deposit || retailerId || orderNumber.trim())) {
+      setError(t('form.preorderNeedsPrice'));
+      return;
+    }
     setBusy(true);
     try {
       const item = {
         status,
         acquired: status === 'owned' ? acquired : null,
-        pricePaid: status === 'wishlist' || order ? null : price,
+        pricePaid: status === 'owned' && !order ? price : null,
+        ...(preorder && eta ? { eta } : {}),
       };
       const body = saved
         ? { productId: saved.id, costWeights: savedWeights, item }
@@ -199,8 +219,19 @@ function SetFormFields({
         method: 'POST',
         body,
       });
+      if (preorder && !order && price) {
+        await api(inCollection(collectionId, `/items/${res.pack.id}/preorder-order`), {
+          method: 'POST',
+          body: {
+            retailerId,
+            orderNumber: orderNumber.trim() || null,
+            price,
+            depositMinor: deposit?.amountMinor ?? null,
+          },
+        });
+      }
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
-      onSaved(res.pack.id);
+      onSaved(res.pack.id, { depositMinor: preorder && order && deposit ? deposit.amountMinor : null });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('newSet.saveFailed'));
     } finally {
@@ -269,11 +300,9 @@ function SetFormFields({
             onChange={(v) => setStatus(v as typeof status)}
             style={{ alignSelf: 'flex-start' }}
           />
-          <Group grow align="flex-start">
-            {status === 'owned' && !order && (
+          {status === 'owned' && !order && (
+            <Group grow align="flex-start">
               <FuzzyDateInput label={t('newSet.acquired')} value={acquired} onChange={setAcquired} />
-            )}
-            {status !== 'wishlist' && !order && (
               <MoneyInput
                 label={t('newSet.price')}
                 description={t('newSet.priceHint')}
@@ -281,8 +310,51 @@ function SetFormFields({
                 value={price}
                 onChange={setPrice}
               />
-            )}
-          </Group>
+            </Group>
+          )}
+          {status === 'preordered' && (
+            <SimpleGrid cols={{ base: 1, sm: 2 }}>
+              <FuzzyDateInput label={t('quick.expectedBy')} value={eta} onChange={setEta} />
+              {order ? (
+                <MoneyInput
+                  label={t('quick.deposit')}
+                  placeholder={t('quick.noDeposit')}
+                  currency={order.currency}
+                  value={deposit}
+                  onChange={setDeposit}
+                />
+              ) : (
+                <>
+                  <MoneyInput
+                    label={t('form.preorderPrice')}
+                    description={t('form.preorderPriceHint')}
+                    currency={currency}
+                    value={price}
+                    onChange={setPrice}
+                  />
+                  <MoneyInput
+                    label={t('form.preorderDeposit')}
+                    description={t('form.preorderDepositHint')}
+                    currency={currency}
+                    value={deposit}
+                    onChange={setDeposit}
+                  />
+                  <ReferenceSelect
+                    collectionId={collectionId}
+                    kind="retailer"
+                    label={t('form.preorderSeller')}
+                    value={retailerId}
+                    onChange={setRetailerId}
+                  />
+                  <TextInput
+                    label={t('form.preorderNumber')}
+                    value={orderNumber}
+                    onChange={(e) => setOrderNumber(e.currentTarget.value)}
+                  />
+                </>
+              )}
+            </SimpleGrid>
+          )}
         </Stack>
       </Paper>
 
