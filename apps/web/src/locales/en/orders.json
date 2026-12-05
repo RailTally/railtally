@@ -229,6 +229,7 @@
     "costInLabel": "Cost in {{currency}}",
     "notes": "Notes",
     "cancel": "Cancel",
+    "itemInTrash": "{{name}} (in the trash)",
     "leave": {
       "title": "Leave without saving?",
       "body_one": "The order isn't saved, but the item you made here already is. Tick it to move it to the trash, or keep it in your collection without this order.",

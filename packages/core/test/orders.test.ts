@@ -608,4 +608,40 @@ describe('an item in the trash that an order lists', () => {
     deleteOrder(db, ctx, order.id);
     expect(emptyTrash(db, ctx)).toMatchObject({ deleted: 2, kept: [] });
   });
+
+  it('stays on its order when the order is edited, but cannot go on another one', () => {
+    const { db, ctx, shop, a, b } = world();
+    const order = createOrder(db, ctx, {
+      retailerId: shop.id,
+      orderedOn: '2026-12-05',
+      currency: 'USD',
+      lines: [
+        { kind: 'item', itemId: a.id, unitPriceMinor: 2999 },
+        { kind: 'item', itemId: b.id, unitPriceMinor: 1000 },
+      ],
+    });
+    deleteItem(db, ctx, a.id);
+    const [lineA, lineB] = order.lines;
+    const edited = updateOrder(db, ctx, order.id, {
+      version: order.version,
+      notes: 'Edited after the T1 went to the trash',
+      lines: [
+        { id: lineA?.id, kind: 'item', itemId: a.id, unitPriceMinor: 2999 },
+        { id: lineB?.id, kind: 'item', itemId: b.id, unitPriceMinor: 1200 },
+      ],
+    });
+    expect(edited.lines.map((l) => [l.itemInTrash, l.lineTotalMinor])).toEqual([
+      [true, 2999],
+      [false, 1200],
+    ]);
+    expect(
+      errorCode(() =>
+        createOrder(db, ctx, {
+          orderedOn: '2026-12-05',
+          currency: 'USD',
+          lines: [{ kind: 'item', itemId: a.id, unitPriceMinor: 100 }],
+        }),
+      ),
+    ).toBe('validation_failed');
+  });
 });

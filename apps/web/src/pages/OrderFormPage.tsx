@@ -240,12 +240,20 @@ export function OrderFormPage() {
   };
   const usedItems = new Set(lines.map((l) => l.itemId).filter(Boolean));
   const itemOptions = useMemo(
-    () =>
-      (items.data ?? [])
+    () => [
+      ...(items.data ?? [])
         .filter((i) => !i.partOfItemId)
         .map((i) => ({ value: i.id, label: itemLabel(i) }))
         .sort((a, b) => a.label.localeCompare(b.label)),
-    [items.data],
+      // Items in the trash this order still lists: kept on it (the item lists leave them out).
+      ...(existing.data?.lines ?? [])
+        .filter((l) => l.itemInTrash && l.itemId)
+        .map((l) => ({
+          value: l.itemId as string,
+          label: t('form.itemInTrash', { name: l.itemName ?? t('form.item') }),
+        })),
+    ],
+    [items.data, existing.data, t],
   );
 
   if (editing && existing.isError) return <Text c="red">{existing.error.message}</Text>;

@@ -889,8 +889,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   lines it warns that their items lose this purchase price until the order is restored. Left
   unticked, the order keeps listing the item, and Empty trash keeps the item until the order goes
   too. The order page names an item in the trash, with an **In the trash** badge (it said just
-  "Item"). Editing an order that lists a trashed item still refuses to save until that item is
-  restored or its line removed.
+  "Item"). Editing such an order keeps the item on it, shown as "(in the trash)" in the item
+  picker; it saves as before (it used to refuse with "no such item"). An item in the trash can't
+  be added to an order.
 - **Where:** Settings → Trash.
 - **Since:** 0.2.0 (permanent delete 0.4.2)
 - **Screenshots:** Trash with both buttons; the "Kept in the trash" notice.

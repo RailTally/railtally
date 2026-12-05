@@ -752,7 +752,19 @@ function checkLines(db: Db, ctx: Context, orderId: string | null, direction: str
         .from(items)
         .where(and(eq(items.id, line.itemId), eq(items.collectionId, ctx.collectionId)))
         .get();
-      if (!item || item.deletedAt !== null) throw invalid(at('itemId'), msg('orders.suchItemCollection'));
+      // An item in the trash may stay on an order that already lists it (editing the order's
+      // other fields must not fail; 2026-12-05), but can't be added to one.
+      const keptFromTrash =
+        item?.deletedAt != null &&
+        orderId !== null &&
+        db
+          .select({ id: orderLines.id })
+          .from(orderLines)
+          .where(and(eq(orderLines.orderId, orderId), eq(orderLines.itemId, line.itemId)))
+          .get() !== undefined;
+      if (!item || (item.deletedAt !== null && !keptFromTrash)) {
+        throw invalid(at('itemId'), msg('orders.suchItemCollection'));
+      }
       if (item.partOfItemId && direction === 'purchase') {
         throw invalid(at('itemId'), msg('orders.itemCamePackPut'));
       }
