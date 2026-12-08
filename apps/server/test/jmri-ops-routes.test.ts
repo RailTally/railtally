@@ -137,6 +137,19 @@ describe('OperationsPro routes', () => {
           'operations/OperationsEngineRoster.xml',
         ]);
       }
+      // A DecoderPro file renamed to Operations.xml isn't kept either.
+      const disguised = zipSync({
+        'operations/OperationsCarRoster.xml': strToU8(fixture('OperationsCarRoster.xml')),
+        'operations/Operations.xml': new Uint8Array(loco),
+      });
+      const sneaky = await body(await t.upload('/jmri/ops/files', 'sneaky.zip', disguised));
+      expect(sneaky.cars).toBe(7);
+      const afterSneaky = readdirSync(dir, { recursive: true, withFileTypes: true })
+        .filter((e) => e.isFile())
+        .map((e) => readFileSync(join(e.parentPath, e.name)));
+      for (const bytes of afterSneaky) {
+        for (const f of Object.values(unzipSync(new Uint8Array(bytes)))) expect(strFromU8(f)).not.toContain('CVvalue');
+      }
       // The slim copy still exports.
       const up = await body(await t.upload('/jmri/ops/export/files', 'profile.zip', profile));
       expect((await t.send('POST', '/jmri/ops/export/plan', { fileId: up.fileId })).status).toBe(200);

@@ -382,3 +382,52 @@ describe('why an archive check failed', () => {
     expect(checkFailure(new Error('x'), damaged)).toBe(damaged);
   });
 });
+
+describe('what goes in an archive', () => {
+  it('only files the database refers to, not strays left on disk', async () => {
+    const { openDatabase, runMigrations } = await import('@railtally/db');
+    const { createArchive } = await import('../src/archive.ts');
+    const { FileStore } = await import('../src/files/store.ts');
+    const { registerAttachment } = await import('@railtally/core');
+    const config = tempConfig();
+    const db = openDatabase(config.dbPath);
+    cleanups.push(() => {
+      db.$client.close();
+    });
+    runMigrations(db, { backupDir: null });
+    db.$client
+      .prepare(
+        "insert into collections (id, name, base_currency, created_at, updated_at) values ('0190a0b0-0000-7000-8000-000000000001', 'C', 'USD', 1, 1)",
+      )
+      .run();
+    const store = new FileStore(config.attachmentsDir);
+    const kept = 'a'.repeat(64);
+    const stray = 'b'.repeat(64);
+    await store.put(kept, strToU8('kept'), null);
+    await store.put(stray, strToU8('stray with CVs'), null);
+    registerAttachment(
+      db,
+      { collectionId: '0190a0b0-0000-7000-8000-000000000001', actor: { kind: 'system' } },
+      {
+        sha256: kept,
+        sizeBytes: 4,
+        mimeType: 'application/pdf',
+        originalFilename: 'k.pdf',
+        widthPx: null,
+        heightPx: null,
+        hasThumbnail: false,
+        metadataStripped: false,
+      },
+    );
+    const made = await createArchive(db, {
+      attachmentsDir: config.attachmentsDir,
+      folder: join(config.dataDir, 'archives'),
+      label: 'manual',
+      version: 'test',
+    });
+    const { unzipSync } = await import('fflate');
+    const names = Object.keys(unzipSync(new Uint8Array(readFileSync(join(config.dataDir, 'archives', made.name)))));
+    expect(names.some((n) => n.includes(kept))).toBe(true);
+    expect(names.some((n) => n.includes(stray))).toBe(false);
+  });
+});

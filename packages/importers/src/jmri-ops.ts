@@ -212,7 +212,26 @@ export function readJmriOpsZip(bytes: Uint8Array): JmriOpsFolder {
  */
 export function slimJmriOpsZip(folder: JmriOpsFolder): Uint8Array {
   const files: Record<string, Uint8Array> = {};
-  for (const f of [folder.cars, folder.engines, folder.settings]) if (f) files[f.path] = strToU8(f.text);
+  // Kept only when the file really is what its name says (a DecoderPro file renamed to
+  // Operations.xml is dropped, not kept with its CVs: Codex review of 7025bb2).
+  const isKind = (text: string, kind: JmriOpsKind) => {
+    try {
+      return readJmriOps(text).kind === kind;
+    } catch {
+      return false;
+    }
+  };
+  const isSettings = (text: string) => {
+    try {
+      return parseXml(text).name === 'operations-config';
+    } catch {
+      return false;
+    }
+  };
+  if (folder.cars && isKind(folder.cars.text, 'car')) files[folder.cars.path] = strToU8(folder.cars.text);
+  if (folder.engines && isKind(folder.engines.text, 'engine'))
+    files[folder.engines.path] = strToU8(folder.engines.text);
+  if (folder.settings && isSettings(folder.settings.text)) files[folder.settings.path] = strToU8(folder.settings.text);
   // A fixed date: the same files always give the same bytes (so the same stored file).
   return zipSync(files, { mtime: new Date('2000-01-01T00:00:00Z') });
 }

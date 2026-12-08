@@ -85,6 +85,17 @@ export async function createArchive(
   const temp = `${final}.part`;
   const snapshot = path.join(opts.folder, `.snapshot-${process.pid}-${Date.now()}.sqlite`);
   db.$client.prepare('VACUUM INTO ?').run(snapshot);
+  // Only files the snapshot refers to go in: a file left behind on disk (a cleanup cut short,
+  // say) never reaches an archive (Codex review of 7025bb2). Read from the snapshot itself,
+  // attached for a moment, so the list matches the database in the archive exactly.
+  const wanted = new Set<string>();
+  db.$client.prepare('ATTACH DATABASE ? AS archived').run(snapshot);
+  try {
+    const rows = db.$client.prepare('select distinct sha256 from archived.attachments').all() as { sha256: string }[];
+    for (const r of rows) wanted.add(r.sha256);
+  } finally {
+    db.$client.prepare('DETACH DATABASE archived').run();
+  }
 
   try {
     const out = createWriteStream(temp);
@@ -112,6 +123,8 @@ export async function createArchive(
     for await (const rel of walk(opts.attachmentsDir)) {
       const entry = `attachments/${rel}`;
       if (!ATTACHMENT_PATH.test(entry)) continue;
+      const sha = /([0-9a-f]{64})(?:\.webp)?$/.exec(entry)?.[1];
+      if (!sha || !wanted.has(sha)) continue;
       await add(entry, await readFile(path.join(opts.attachmentsDir, rel)), ALREADY_COMPRESSED.test(entry));
     }
     zip.end();
