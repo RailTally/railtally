@@ -522,7 +522,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   leave takes whatever is left. Before 0.5.6 the discount stayed behind, and items billed
   elsewhere lost their part of it. Until the next release after 0.5.6 the share went into the
   billing order's Discount (or Shipping), where it was spread over that order's other items too.
-  Limit: a share bigger than the line's price stops the line at zero.
+  Limits: a share bigger than the line's price stops the line at zero. Changing that item's price
+  on the billing order later replaces the line total, so the share is lost (type the price after
+  the share). On a billing order that spreads its own shipping by price, the share nudges how
+  that shipping splits between its items (a few cents for a typical coupon).
   - Entering the final order yourself: in a new (or existing) order's form, **Existing item**
     can pick an item that's preordered on another order. A note under it says it will move:
     "Preordered on Trainworld #001313548: saving moves it to this order with its deposit, and

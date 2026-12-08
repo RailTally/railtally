@@ -400,7 +400,10 @@ export function billItems(db: Db, ctx: Context, input: unknown): OrderView {
     // line totals so they stay with those items (Codex review #8).
     if ([...carried.values()].some(hasAny)) {
       const o = getOrder(t, ctx.collectionId, targetId);
-      const consistent = adds(o);
+      // Subtotal and total each follow on their own: a total that didn't add up (the shop's
+      // own figure) mustn't leave a subtotal that matched its lines behind (Antigravity review).
+      const subtotalAdds = !o.warnings.some((w) => w.code === 'subtotal_mismatch');
+      const totalAdds = !o.warnings.some((w) => w.code === 'total_mismatch');
       let grewBy = 0;
       const withShare = t
         .select()
@@ -419,12 +422,8 @@ export function billItems(db: Db, ctx: Context, input: unknown): OrderView {
       updateOrder(t, ctx, targetId, {
         version: o.version,
         lines: withShare,
-        ...(consistent
-          ? {
-              totalMinor: Math.max(0, o.totalMinor + grewBy),
-              ...(o.subtotalMinor !== 0 ? { subtotalMinor: Math.max(0, o.subtotalMinor + grewBy) } : {}),
-            }
-          : {}),
+        ...(totalAdds && subtotalAdds ? { totalMinor: Math.max(0, o.totalMinor + grewBy) } : {}),
+        ...(subtotalAdds && o.subtotalMinor !== 0 ? { subtotalMinor: Math.max(0, o.subtotalMinor + grewBy) } : {}),
       });
     }
 

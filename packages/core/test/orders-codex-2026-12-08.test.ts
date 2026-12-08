@@ -198,6 +198,28 @@ describe("a preorder's coupon billed onto an order with other items (#8)", () =>
   });
 });
 
+describe('a carried coupon on a new order whose total is the shop’s own figure', () => {
+  it('keeps the subtotal matching the lines (only the total is flagged)', () => {
+    const { db, ctx } = setup();
+    const car = createItem(db, ctx, { category: 'rolling_stock', status: 'preordered' });
+    createOrder(db, ctx, {
+      orderedOn: '2026-06-01',
+      currency: 'USD',
+      status: 'open',
+      discountMinor: 100,
+      totalMinor: 900,
+      lines: [{ kind: 'item', itemId: car.id, unitPriceMinor: 1000 }],
+    });
+    const billed = billItems(db, ctx, {
+      items: [{ itemId: car.id }],
+      target: { kind: 'new', orderedOn: '2026-07-01', shippingMinor: 50, totalMinor: 1000 },
+    });
+    expect(billed.subtotalMinor).toBe(900);
+    expect(billed.totalMinor).toBe(1000);
+    expect(billed.warnings.map((w) => w.code)).toEqual(['total_mismatch']);
+  });
+});
+
 describe('a billed deposit keeps its receipt (#32)', () => {
   it('the receipt comes along to the billing order', () => {
     const { db, ctx } = setup();
