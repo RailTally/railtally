@@ -123,9 +123,13 @@ function setRailtallyPair(el: string, railtallyId: string, nl: string): string {
   const pairRe = /<keyvaluepair>\s*<key>RailTally<\/key>\s*<value>[^<]*<\/value>\s*<\/keyvaluepair>/;
   const existing = pairRe.exec(maskXmlComments(el));
   if (existing) {
-    const m = el.slice(existing.index, existing.index + existing[0].length);
-    const next = m.replace(/<value>[^<]*<\/value>/, `<value>${escapeXmlAttr(railtallyId)}</value>`);
-    return el.slice(0, existing.index) + next + el.slice(existing.index + existing[0].length);
+    // The live <value> inside the pair, found in the masked text (a comment between the key and
+    // the value may hold a <value> of its own: Codex review of bef390f).
+    const v = /<value>[^<]*<\/value>/.exec(existing[0]);
+    if (v) {
+      const at = existing.index + v.index;
+      return `${el.slice(0, at)}<value>${escapeXmlAttr(railtallyId)}</value>${el.slice(at + v[0].length)}`;
+    }
   }
   // Searched with comments blanked out, so nothing lands inside a comment (Codex review #29).
   const masked = maskXmlComments(el);
@@ -137,10 +141,13 @@ function setRailtallyPair(el: string, railtallyId: string, nl: string): string {
   const close = masked.indexOf('</attributepairs>', tagEnd);
   if (open !== -1 && close > open) return insertBeforeClose(el, close, pair(`${childIndent}  `), nl, childIndent);
   const block = `${childIndent}<attributepairs>${nl}${pair(`${childIndent}  `)}${childIndent}</attributepairs>${nl}`;
-  const empty = /[ \t]*<attributepairs\s*\/>[ \t]*\r?\n?/.exec(masked.slice(tagEnd));
+  // Only the tag itself is replaced: anything around it on its line (a comment, say) stays
+  // (Antigravity review of bef390f).
+  const empty = /<attributepairs\s*\/>/.exec(masked.slice(tagEnd));
   if (empty) {
     const at = tagEnd + empty.index;
-    return `${el.slice(0, at)}${block}${el.slice(at + empty[0].length)}`;
+    const opened = `<attributepairs>${nl}${pair(`${childIndent}  `)}${childIndent}</attributepairs>`;
+    return `${el.slice(0, at)}${opened}${el.slice(at + empty[0].length)}`;
   }
   // JMRI writes attribute pairs after the labels and before the CVs (<values>).
   const values = masked.indexOf('<values', tagEnd);
@@ -256,15 +263,17 @@ export function jmriLocomotiveFile(loco: NewJmriLoco): string {
 export function addToJmriRosterIndex(xml: string, locos: NewJmriLoco[]): string {
   if (!locos.length) return xml;
   const nl = xml.includes('\r\n') ? '\r\n' : '\n';
+  // Searched with comments blanked out (Antigravity review of bef390f).
+  const masked = maskXmlComments(xml);
   // An empty <roster/> can't take children: open it up (L2 review D3).
-  const empty = /<roster(\s[^>]*?)?\s*\/>/.exec(xml);
+  const empty = /<roster(\s[^>]*?)?\s*\/>/.exec(masked);
   if (empty) {
     const outer = xmlIndentAt(xml, empty.index);
     const els = locos.map((l) => `${jmriLocomotiveElement(l, `${outer}  `, nl)}${nl}`).join('');
     const end = empty.index + empty[0].length;
     return `${xml.slice(0, empty.index)}<roster${(empty[1] ?? '').trimEnd()}>${nl}${els}${outer}</roster>${xml.slice(end)}`;
   }
-  const close = xml.lastIndexOf('</roster>');
+  const close = masked.lastIndexOf('</roster>');
   if (close === -1) throw new JmriFileError('roster.xml has no <roster> section.');
   const outer = xmlIndentAt(xml, close);
   const els = locos.map((l) => `${jmriLocomotiveElement(l, `${outer}  `, nl)}${nl}`).join('');

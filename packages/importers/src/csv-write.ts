@@ -11,7 +11,7 @@ export function csvCell(value: CsvCell): string {
   if (typeof value === 'boolean') return value ? 'yes' : 'no';
   let s = value;
   // Also after leading spaces or line breaks, which spreadsheets skip (Codex review #25).
-  if ((/^[\t\r\n]/.test(s) || /^ *[=+\-@]/.test(s)) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
+  if ((/^[\t\r\n]/.test(s) || /^[ \t\r\n]*[=+\-@]/.test(s)) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

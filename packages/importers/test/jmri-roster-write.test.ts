@@ -135,6 +135,28 @@ describe('new JMRI locos', () => {
     expect(readJmriRoster(after).entries[0]?.attributes).toMatchObject({ RailTally: 'item-9' });
   });
 
+  it('changes the live RailTally value, not one in a comment between key and value (Codex review of bef390f)', () => {
+    const file = jmriLocomotiveFile({ ...newLoco, railtallyId: 'old' }).replace(
+      /(<key>RailTally<\/key>)(\s*)(<value>)/,
+      '$1$2<!-- <value>stale</value> -->$2$3',
+    );
+    const { xml } = editJmriRosterXml(file, new Map([['NS-1234', { railtallyId: 'new' }]]));
+    expect(xml).toContain('<!-- <value>stale</value> -->');
+    expect(readJmriRoster(xml).entries[0]?.attributes).toMatchObject({ RailTally: 'new' });
+  });
+
+  it('keeps a comment beside an empty <attributepairs />, and adds new locos outside comments (Antigravity review of bef390f)', () => {
+    const file =
+      '<roster-config><roster><locomotive id="NS-1234" fileName="NS_1234.xml">\n  <!-- keep --><attributepairs />\n</locomotive></roster></roster-config>';
+    const { xml } = editJmriRosterXml(file, new Map([['NS-1234', { railtallyId: 'item-1' }]]));
+    expect(xml).toContain('<!-- keep --><attributepairs>');
+    expect(readJmriRoster(xml).entries[0]?.attributes).toMatchObject({ RailTally: 'item-1' });
+    const index = '<roster-config>\n  <roster>\n  </roster>\n  <!-- </roster> -->\n</roster-config>';
+    const added = addToJmriRosterIndex(index, [newLoco]);
+    expect(added).toContain('<!-- </roster> -->');
+    expect(readJmriRoster(added).entries.map((e) => e.id)).toEqual(['NS-1234']);
+  });
+
   it('adds the RailTally pair inside one-line attribute pairs, not before them (L2 review D3)', () => {
     const one = jmriLocomotiveFile({ ...newLoco, railtallyId: '' }).replace(
       /<attributepairs>[\s\S]*?<\/attributepairs>/,
