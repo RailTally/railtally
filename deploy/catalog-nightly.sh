@@ -24,6 +24,8 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COMPOSE_FILE="${COMPOSE_FILE:-$here/compose.yaml}"
+# Absolute, so it still resolves after the script changes folder (Codex review of 517f6ab).
+case "$COMPOSE_FILE" in /*) ;; *) COMPOSE_FILE="$PWD/$COMPOSE_FILE" ;; esac
 DATA_REPO="${DATA_REPO:-/srv/railtally/catalog-data}"
 STAGE_DIR="${STAGE_DIR:-/srv/railtally/backups}"
 
@@ -78,11 +80,13 @@ fetch /data/exports/v1 "${EXPORT_SRC:-}" "$work/v1" ||
 # Every copied file must be the one the copied manifest describes: a new export swapped in
 # during the copy could otherwise leave an old file beside the new manifest (Codex review of
 # 92d3eb1).
-while IFS= read -r -d '' f; do
-  sum="$(sha256sum "$f" | cut -d' ' -f1)"
-  grep -q "\"sha256\": \"$sum\"" "$work/v1/manifest.json" ||
-    fail "the copied export is mixed (a new one was written during the copy); it runs again tomorrow"
-done < <(find "$work/v1" -type f -name '*.jsonl.gz' -print0)
+# Each listed file is checked at its own path, and no unlisted one may come along (Codex review
+# of 517f6ab). The manifest lists "path" before "sha256" in every file entry.
+mixed="the copied export is mixed (a new one was written during the copy); it runs again tomorrow"
+awk -F'"' '/^      "path": /{p=$4} /^      "sha256": /{print $4 "  " p}' "$work/v1/manifest.json" >"$work/sums"
+[ -s "$work/sums" ] || fail "$mixed"
+(cd "$work/v1" && sha256sum -c --quiet --status "$work/sums") || fail "$mixed"
+[ "$(find "$work/v1" -type f -name '*.jsonl.gz' | wc -l)" -eq "$(wc -l <"$work/sums")" ] || fail "$mixed"
 
 # Never publish an export written before the latest withdrawal: it may hold what was withdrawn.
 # The number in the copied manifest must match the catalog's (Codex review of 9d00418). Checked
