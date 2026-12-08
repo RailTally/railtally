@@ -512,7 +512,6 @@ export function OrderFormPage() {
     // carry a request id the server can recognise on a retry, that's the safe way round.
     let latest = saved;
     const unconfirmed: string[] = [];
-    let verified = true;
     const deposits = [
       ...saved.lines
         .filter((line) => line.itemId && pendingDeposits[line.itemId])
@@ -543,13 +542,6 @@ export function OrderFormPage() {
         autoClose: false,
         message: t('form.depositFailed', { count: unconfirmed.length, list: unconfirmed.join('; ') }),
       });
-      // Read the order again so the order page shows what was really recorded. If that fails
-      // too, drop the cached copy: the page then loads fresh instead of showing old payments.
-      try {
-        latest = await api<OrderView>(inCollection(collectionId, `/orders/${saved.id}`));
-      } catch {
-        verified = false;
-      }
     }
     if (invoiceFile) {
       try {
@@ -563,8 +555,11 @@ export function OrderFormPage() {
         notifications.show({ color: 'red', message: t('form.invoice.attachFailed') });
       }
     }
-    if (verified) queryClient.setQueryData([collectionId, 'order', saved.id], latest);
-    else queryClient.removeQueries({ queryKey: [collectionId, 'order', saved.id] });
+    // After a deposit that may not have been recorded, drop the cached copy: the order page then
+    // loads fresh (what was really recorded) instead of showing old payments. No waiting here,
+    // so a stalled connection can't keep the person on the form of an order that's saved.
+    if (unconfirmed.length) queryClient.removeQueries({ queryKey: [collectionId, 'order', saved.id] });
+    else queryClient.setQueryData([collectionId, 'order', saved.id], latest);
     await queryClient.invalidateQueries({ queryKey: [collectionId, 'order', saved.id] });
     await queryClient.invalidateQueries({ queryKey: [collectionId, 'orders'] });
     await queryClient.invalidateQueries({ queryKey: [collectionId, 'item'] });
