@@ -70,6 +70,9 @@ networks:
     ipam:
       config:
         - subnet: 172.31.250.0/24
+          # Containers without a fixed address get one from the upper half, so Caddy's fixed
+          # 172.31.250.2 is never handed to the demo or the catalog first (Antigravity review).
+          ip_range: 172.31.250.128/25
 
 volumes:
   caddy-data:

@@ -132,15 +132,19 @@ export function adminRoutes(opts: AdminOptions) {
   app.post('/admin/login', async (c) => {
     const key = ip(c);
     if (limiter.blocked(key)) return c.html(loginPage('Too many failed sign-ins. Wait 15 minutes.'), 429);
+    // The form is read before a slot is taken, so slow uploads can't hold the slots (Codex review
+    // of 1690fc6); both limits are checked again just before the password check.
+    const form = await c.req.parseBody();
+    if (limiter.blocked(key)) return c.html(loginPage('Too many failed sign-ins. Wait 15 minutes.'), 429);
     if (limiter.busy) {
       c.header('Retry-After', '5');
       return c.html(loginPage('Sign-in is busy. Try again in a few seconds.'), 503);
     }
-    // Counted before anything is awaited, so attempts sent together see each other (Codex review #21).
+    // Counted with nothing awaited since the checks above, so attempts sent together see each
+    // other (Codex review #21).
     limiter.start(key);
     let staff: Awaited<ReturnType<typeof checkSignIn>>;
     try {
-      const form = await c.req.parseBody();
       staff = await checkSignIn(db(), String(form.username ?? ''), String(form.password ?? ''));
     } finally {
       limiter.finish(key);
@@ -398,6 +402,10 @@ export function adminRoutes(opts: AdminOptions) {
       const body = productPage(db(), opts.refs, staff, id, [result.problem], makerName);
       return body ? c.html(page('Product', staff, body), 400) : c.notFound();
     }
+    // The served export is rewritten at once, so a product withdrawn for text that shouldn't be
+    // public doesn't stay downloadable until the night (Codex review of 1690fc6). The public
+    // GitHub copy changes on the next nightly push.
+    writeExport(db(), opts.exportsDir);
     return c.redirect(`/admin/products/${encodeURIComponent(id)}?msg=withdrawn`, 303);
   });
 

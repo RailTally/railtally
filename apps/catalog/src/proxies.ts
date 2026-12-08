@@ -18,8 +18,11 @@ export function proxyMatcher(entries: string[]): (address: string | undefined) =
     const [ip = '', prefix, extra] = entry.split('/');
     const family = isIP(ip);
     const max = family === 6 ? 128 : 32;
+    // Digits only: "10.0.0.1/" must not become /0 (trust everyone) (Codex review of 1690fc6).
+    if (prefix !== undefined && !/^\d{1,3}$/.test(prefix))
+      throw new Error(`CATALOG_TRUSTED_PROXIES: "${entry}" is not an address or address/prefix.`);
     const bits = prefix === undefined ? null : Number(prefix);
-    if (family === 0 || extra !== undefined || (bits !== null && (!Number.isInteger(bits) || bits < 0 || bits > max)))
+    if (family === 0 || extra !== undefined || (bits !== null && bits > max))
       throw new Error(`CATALOG_TRUSTED_PROXIES: "${entry}" is not an address or address/prefix.`);
     const type = family === 6 ? 'ipv6' : 'ipv4';
     if (bits === null) list.addAddress(ip, type);
@@ -34,8 +37,9 @@ export function proxyMatcher(entries: string[]): (address: string | undefined) =
 }
 
 /**
- * The visitor's address: the socket's, or, when the socket is a trusted proxy, the last address
- * in X-Forwarded-For (the one that proxy saw; anything to its left could be made up).
+ * The visitor's address: the socket's, or, when the socket is a trusted proxy, read from the
+ * right of X-Forwarded-For: each proxy appends the address it saw, so the first one that isn't
+ * one of ours is the visitor (anything to its left could be made up). Same rule as the server.
  */
 export function visitorAddress(
   socket: string | undefined,
@@ -44,6 +48,14 @@ export function visitorAddress(
 ): string {
   const peer = socket ? normalizeAddress(socket) : 'unknown';
   if (!forwardedFor || !trusts(socket)) return peer;
-  const last = normalizeAddress(forwardedFor.split(',').pop()?.trim() ?? '');
-  return isIP(last) ? last : peer;
+  const hops = forwardedFor
+    .split(',')
+    .map((h) => normalizeAddress(h.trim()))
+    .filter(Boolean);
+  for (let i = hops.length - 1; i >= 0; i--) {
+    const hop = hops[i] as string;
+    if (isIP(hop) === 0) break; // garbage: fall back to the proxy itself
+    if (!trusts(hop) || i === 0) return hop;
+  }
+  return peer;
 }

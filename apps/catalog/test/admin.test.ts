@@ -1,6 +1,7 @@
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createCatalogApp } from '../src/app.ts';
 import { createStaff, resetStaffPassword, SignInLimiter } from '../src/auth.ts';
@@ -154,7 +155,7 @@ describe('catalog admin interface', () => {
   });
 
   it('edits a product (new revision, logged) and withdraws a duplicate', async () => {
-    const { app, db, password } = await setup();
+    const { app, db, password, dataDir } = await setup();
     const { cookie } = await signIn(app, password);
     const { csrf } = await pageWithCsrf(app, cookie, '/admin/upload');
     const form = new FormData();
@@ -214,6 +215,12 @@ describe('catalog admin interface', () => {
     ).toBe(303);
     expect(getProduct(db, b?.id ?? '')?.id).toBe(a?.id); // follows the replacement
     expect(searchProducts(db, { catalog: '50005841' })).toHaveLength(0);
+    // The served export is rewritten at once, without the withdrawn product (Codex review of 1690fc6).
+    const manifest = await app.request('/exports/v1/manifest.json');
+    expect(manifest.headers.get('cache-control')).toBe('no-cache');
+    const all = gunzipSync(readFileSync(join(dataDir, 'exports', 'v1', 'cc0', 'all.jsonl.gz'))).toString();
+    expect(all).toContain('378211');
+    expect(all).not.toContain('378219');
   });
 
   it('changes a password (signing out other sessions), and the command line resets one', async () => {
@@ -297,6 +304,22 @@ describe('sign-in limits (Codex review #21)', () => {
     expect(tries.every((s) => s === 401 || s === 429 || s === 503)).toBe(true);
     expect((await signIn(app, 'wrong password', 'flood')).res.status).toBe(429);
   });
+
+  it('takes no slot while a form is still arriving (Codex review of 1690fc6)', async () => {
+    const { app, password } = await setup();
+    // Five sign-ins whose bodies never finish arriving.
+    const stalled = Array.from({ length: 5 }, () =>
+      app.request('/admin/login', {
+        method: 'POST',
+        headers: { 'x-test-peer': 'slow', 'content-type': 'application/x-www-form-urlencoded' },
+        body: new ReadableStream({ start() {} }),
+        duplex: 'half',
+      } as RequestInit),
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    expect((await signIn(app, password, 'staff')).res.status).toBe(303);
+    void stalled;
+  });
 });
 
 describe('trusted proxies (Codex review #23)', () => {
@@ -308,9 +331,17 @@ describe('trusted proxies (Codex review #23)', () => {
     expect(visitorAddress('172.31.250.3', '203.0.113.9', trusts)).toBe('172.31.250.3');
     expect(visitorAddress('172.31.250.2', 'not-an-ip', trusts)).toBe('172.31.250.2');
     expect(visitorAddress(undefined, null, trusts)).toBe('unknown');
+    // Two proxies in a row: read from the right past our own (Antigravity review of 1690fc6).
+    const chain = proxyMatcher(['10.0.0.1', '10.0.0.2']);
+    expect(visitorAddress('10.0.0.2', '203.0.113.9, 10.0.0.1', chain)).toBe('203.0.113.9');
+    expect(visitorAddress('10.0.0.2', '6.6.6.6, 203.0.113.9, 10.0.0.1', chain)).toBe('203.0.113.9');
     expect(proxyMatcher(['10.0.0.0/8'])('10.1.2.3')).toBe(true);
     expect(() => proxyMatcher(['10.0.0.0/33'])).toThrow();
     expect(() => proxyMatcher(['caddy'])).toThrow();
+    // A stray slash or blank prefix must not become /0 (Codex review of 1690fc6).
+    expect(() => proxyMatcher(['172.31.250.2/'])).toThrow();
+    expect(() => proxyMatcher(['172.31.250.2/ '])).toThrow();
+    expect(() => proxyMatcher(['172.31.250.2/-1'])).toThrow();
   });
 
   it('refuses the old trust-everyone setting on its own', () => {

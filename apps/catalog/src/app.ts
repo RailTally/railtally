@@ -5,7 +5,7 @@
 // no analytics, no request log: the only thing remembered about a visitor is a per-minute count
 // for rate limiting.
 
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { closeSync, createReadStream, fstatSync, openSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { CATEGORIES } from '@railtally/shared';
@@ -188,8 +188,20 @@ export function createCatalogApp(opts: AppOptions) {
       return c.json({ error: 'not_found' }, 404); // a broken % escape (L2 review F3)
     }
     const path = normalize(join(root, rel));
-    if (!path.startsWith(root + sep) || !existsSync(path) || !statSync(path).isFile()) {
-      return c.json({ error: 'not_found', message: 'No such export file.' }, 404);
+    const notFound = () => c.json({ error: 'not_found', message: 'No such export file.' }, 404);
+    if (!path.startsWith(root + sep)) return notFound();
+    // Opened once, then sized and streamed from that handle: a new export swapping the folder
+    // meanwhile can't change the file under us (Antigravity review of 1690fc6).
+    let fd: number;
+    try {
+      fd = openSync(path, 'r');
+    } catch {
+      return notFound();
+    }
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) {
+      closeSync(fd);
+      return notFound();
     }
     const type = path.endsWith('.json')
       ? 'application/json'
@@ -197,11 +209,15 @@ export function createCatalogApp(opts: AppOptions) {
         ? 'text/markdown; charset=utf-8'
         : 'application/gzip';
     c.header('Content-Type', type);
-    c.header('Cache-Control', 'public, max-age=3600');
+    // Checked again on every use: a withdrawal rewrites these files at once (Codex review of 1690fc6).
+    c.header('Cache-Control', 'no-cache');
     // Streamed from disk, never read whole into memory (Codex review #22).
-    c.header('Content-Length', String(statSync(path).size));
-    if (c.req.method === 'HEAD') return c.body(null);
-    return c.body(Readable.toWeb(createReadStream(path)) as ReadableStream);
+    c.header('Content-Length', String(stat.size));
+    if (c.req.method === 'HEAD') {
+      closeSync(fd);
+      return c.body(null);
+    }
+    return c.body(Readable.toWeb(createReadStream('', { fd, autoClose: true })) as ReadableStream);
   });
 
   // --- Public pages (site.ts): home, search, one product ---------------------------------
