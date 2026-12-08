@@ -143,9 +143,9 @@ export function OrderFormPage() {
         count: number;
         matched: number;
         warnings: ('linesDontAddUp' | 'noLines')[];
-        /** The seller usually bills in this currency, but amounts kept from before are in another. */
-        sellerCurrency?: string;
       }
+    /** The seller bills in `seller`, amounts kept from the last PDF are in `kept`. */
+    | { kind: 'currencyClash'; seller: string; kept: string }
     | { kind: 'noText' | 'failed' }
     | null
   >(null);
@@ -378,25 +378,26 @@ export function OrderFormPage() {
       });
       const shopId = matchRetailer(retailers.data, parsed.text);
       const shop = shopId ? retailers.data?.find((r) => r.id === shopId) : undefined;
+      const shopCurrency = typeof shop?.defaultCurrency === 'string' ? shop.defaultCurrency : null;
+      // Amounts kept from the last PDF are in one currency and this seller bills in another: an
+      // order holds one currency, so this PDF's amounts and lines wait until that's sorted out.
+      const clash = keptCurrency.current !== null && shopCurrency !== null && shopCurrency !== keptCurrency.current;
       const filled: typeof invoiceFields.current = {
         orderNumber: parsed.orderNumber || undefined,
         orderedOn: parsed.orderedOn || undefined,
         status: parsed.status || undefined,
         retailerId: shopId || undefined,
-        // Amounts kept from before stay in their currency: the seller's is only pointed out below.
-        currency:
-          shopId && !currencyTouched && keptCurrency.current === null
-            ? typeof shop?.defaultCurrency === 'string'
-              ? shop.defaultCurrency
-              : base
-            : undefined,
-        total: parsed.totalMinor ?? undefined,
-        // Only charges the invoice shows: one you corrected stays when the new one has none.
-        shipping: parsed.shippingMinor || undefined,
-        tax: parsed.taxMinor || undefined,
-        fees: parsed.feesMinor || undefined,
-        discount: parsed.discountMinor || undefined,
+        // Amounts kept from before stay in their currency.
+        currency: shopId && !currencyTouched && keptCurrency.current === null ? (shopCurrency ?? base) : undefined,
       };
+      if (!clash) {
+        filled.total = parsed.totalMinor ?? undefined;
+        // Only charges the invoice shows: one you corrected stays when the new one has none.
+        filled.shipping = parsed.shippingMinor || undefined;
+        filled.tax = parsed.taxMinor || undefined;
+        filled.fees = parsed.feesMinor || undefined;
+        filled.discount = parsed.discountMinor || undefined;
+      }
       if (filled.orderNumber !== undefined) setOrderNumber(filled.orderNumber);
       if (filled.orderedOn !== undefined) setOrderedOn(filled.orderedOn);
       if (filled.status !== undefined) setStatus(filled.status);
@@ -411,6 +412,10 @@ export function OrderFormPage() {
         setTotalTouched(true);
       }
       invoiceFields.current = filled;
+      if (clash && shopCurrency && keptCurrency.current) {
+        setInvoiceNote({ kind: 'currencyClash', seller: shopCurrency, kept: keptCurrency.current });
+        return;
+      }
       setOrderDeposit(parsed.depositMinor);
       // The lines as they are now: the last invoice's are already out, edits made meanwhile are in.
       const taken = new Set(linesNow.current.map((l) => l.itemId).filter((x): x is string => !!x));
@@ -428,18 +433,11 @@ export function OrderFormPage() {
       setLines((ls) => [...ls, ...matched.filter((m) => !ls.some((l) => l.itemId === m.itemId))]);
       invoiceAdded.current = new Map(matched.map((l) => [l.key, l]));
       setInvoiceLines(left);
-      const sellerCurrency =
-        shopId && keptCurrency.current !== null
-          ? typeof shop?.defaultCurrency === 'string'
-            ? shop.defaultCurrency
-            : base
-          : undefined;
       setInvoiceNote({
         kind: 'filled',
         count: parsed.lines.length,
         matched: matched.length,
         warnings: parsed.warnings,
-        sellerCurrency: sellerCurrency && sellerCurrency !== keptCurrency.current ? sellerCurrency : undefined,
       });
     } catch {
       setInvoiceNote({ kind: 'failed' });
@@ -712,29 +710,18 @@ export function OrderFormPage() {
                 )}
               </FileButton>
             </Group>
-            {invoiceNote && (
+            {/* A currency clash note goes once the currency is changed (the user sorted it out). */}
+            {invoiceNote && !(invoiceNote.kind === 'currencyClash' && cur !== invoiceNote.kept) && (
               <Alert
                 mt="sm"
                 variant="light"
-                color={
-                  invoiceNote.kind === 'filled' && invoiceNote.warnings.length === 0 && !invoiceNote.sellerCurrency
-                    ? 'rtgreen'
-                    : 'orange'
-                }
+                color={invoiceNote.kind === 'filled' && invoiceNote.warnings.length === 0 ? 'rtgreen' : 'orange'}
               >
                 {invoiceNote.kind === 'filled' ? (
                   <Stack gap={4}>
                     <Text size="sm">
                       {t('form.invoice.filled', { count: invoiceNote.count, matched: invoiceNote.matched })}
                     </Text>
-                    {invoiceNote.sellerCurrency && (
-                      <Text size="sm">
-                        {t('form.invoice.sellerCurrency', {
-                          seller: invoiceNote.sellerCurrency,
-                          kept: currency ?? base,
-                        })}
-                      </Text>
-                    )}
                     {invoiceNote.warnings.map((w) => (
                       <Text key={w} size="sm">
                         {t(`form.invoice.${w}`)}
@@ -742,6 +729,10 @@ export function OrderFormPage() {
                     ))}
                     <Text size="sm">{t('form.invoice.check')}</Text>
                   </Stack>
+                ) : invoiceNote.kind === 'currencyClash' ? (
+                  <Text size="sm">
+                    {t('form.invoice.currencyClash', { seller: invoiceNote.seller, kept: invoiceNote.kept })}
+                  </Text>
                 ) : (
                   <Text size="sm">{t(`form.invoice.${invoiceNote.kind}`)}</Text>
                 )}

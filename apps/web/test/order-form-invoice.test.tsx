@@ -136,9 +136,10 @@ describe('order form: another invoice PDF', () => {
     expect(corrected).toMatch(/7\.5/);
   });
 
-  it('keeps kept amounts in their currency and says when the new seller bills in another', async () => {
+  it("holds a new invoice's amounts when kept ones are in another currency", async () => {
     renderApp(<OrderFormPage />);
     const shipping = (await screen.findByLabelText('Shipping')) as HTMLInputElement;
+    const orderNo = screen.getByLabelText('Order #') as HTMLInputElement;
     const currency = screen.getByRole('combobox', { name: 'Currency' }) as HTMLInputElement;
     await waitFor(() =>
       expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/reference/retailer'), expect.anything()),
@@ -151,11 +152,13 @@ describe('order form: another invoice PDF', () => {
     fireEvent.blur(shipping);
 
     pdf.read.mockResolvedValueOnce([{}]);
-    pdf.parse.mockReturnValueOnce(invoice({ text: 'Eagle Trains order' }));
+    pdf.parse.mockReturnValueOnce(invoice({ text: 'Eagle Trains order', orderNumber: 'E-9', taxMinor: 300 }));
     await choose('second.pdf');
-    expect(await screen.findByText(/usually bills in USD/)).toBeTruthy();
+    expect(await screen.findByText(/bills in USD/)).toBeTruthy();
+    expect(orderNo.value).toBe('E-9');
     expect(currency.value).toContain('CAD');
     expect(shipping.value).toMatch(/7\.5/);
+    expect((screen.getByLabelText('Tax') as HTMLInputElement).value).toBe('');
   });
 
   it('holds Add order while a PDF is being read', async () => {
