@@ -73,10 +73,20 @@ const ExportBody = z.object({
 
 const isZip = (b: Uint8Array) => b[0] === 0x50 && b[1] === 0x4b;
 
-/** The uploaded files as Ops data, plus the folder (zips only) for the export. */
-function readUpload(bytes: Uint8Array): { data: JmriOpsData; folder: JmriOpsFolder | null; version: string | null } {
+/**
+ * The uploaded files as Ops data, the folder (zips only) for the export, and the bytes to keep.
+ * A zip is slimmed to its Ops files first (never the rest of a profile, CVs: rule 9) and read
+ * back from that, so what's checked is what's kept: a zip left with no Ops files is refused.
+ */
+function readUpload(bytes: Uint8Array): {
+  data: JmriOpsData;
+  folder: JmriOpsFolder | null;
+  version: string | null;
+  keep: Uint8Array;
+} {
   if (isZip(bytes)) {
-    const folder = readJmriOpsZip(bytes);
+    const keep = slimJmriOpsZip(readJmriOpsZip(bytes));
+    const folder = readJmriOpsZip(keep);
     const cars = folder.cars ? readJmriOps(folder.cars.text) : null;
     const engines = folder.engines ? readJmriOps(folder.engines.text) : null;
     const settings = folder.settings ? readJmriOpsSettings(folder.settings.text) : { scale: null, lengthUnit: null };
@@ -89,6 +99,7 @@ function readUpload(bytes: Uint8Array): { data: JmriOpsData; folder: JmriOpsFold
       },
       folder,
       version: cars?.jmriVersion ?? engines?.jmriVersion ?? null,
+      keep,
     };
   }
   const file = readJmriOps(new TextDecoder().decode(bytes));
@@ -101,6 +112,7 @@ function readUpload(bytes: Uint8Array): { data: JmriOpsData; folder: JmriOpsFold
     },
     folder: null,
     version: file.jmriVersion,
+    keep: bytes,
   };
 }
 
@@ -161,8 +173,7 @@ export function jmriOpsRoutes(getDb: () => Db | null, getStore: () => FileStore 
         if (!exportOnly && !read.data.cars.length && !read.data.engines.length) {
           return unsupported(c, 'There are no cars or engines in that file.');
         }
-        // Only the Ops files are kept, never the rest of a profile (CVs: rule 9).
-        const a = await store(c, file, read.folder ? slimJmriOpsZip(read.folder) : bytes);
+        const a = await store(c, file, read.keep);
         return c.json(
           {
             fileId: a.id,

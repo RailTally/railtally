@@ -430,4 +430,26 @@ describe('what goes in an archive', () => {
     expect(names.some((n) => n.includes(kept))).toBe(true);
     expect(names.some((n) => n.includes(stray))).toBe(false);
   });
+
+  it('leaves no snapshot behind when reading its file list fails', async () => {
+    const { openDatabase, runMigrations } = await import('@railtally/db');
+    const { createArchive } = await import('../src/archive.ts');
+    const config = tempConfig();
+    const db = openDatabase(config.dbPath);
+    cleanups.push(() => {
+      db.$client.close();
+    });
+    runMigrations(db, { backupDir: null });
+    const folder = join(config.dataDir, 'archives');
+    const prepare = db.$client.prepare.bind(db.$client);
+    // A read that fails (a full disk, a damaged copy) once the snapshot is written.
+    db.$client.prepare = ((source: string) => {
+      if (source.includes('archived.attachments')) throw new Error('disk I/O error');
+      return prepare(source);
+    }) as typeof db.$client.prepare;
+    await expect(
+      createArchive(db, { attachmentsDir: config.attachmentsDir, folder, label: 'manual', version: 'test' }),
+    ).rejects.toThrow('disk I/O error');
+    expect(readdirSync(folder)).toEqual([]);
+  });
 });

@@ -84,20 +84,22 @@ export async function createArchive(
   const final = path.join(opts.folder, name);
   const temp = `${final}.part`;
   const snapshot = path.join(opts.folder, `.snapshot-${process.pid}-${Date.now()}.sqlite`);
-  db.$client.prepare('VACUUM INTO ?').run(snapshot);
-  // Only files the snapshot refers to go in: a file left behind on disk (a cleanup cut short,
-  // say) never reaches an archive (Codex review of 7025bb2). Read from the snapshot itself,
-  // attached for a moment, so the list matches the database in the archive exactly.
-  const wanted = new Set<string>();
-  db.$client.prepare('ATTACH DATABASE ? AS archived').run(snapshot);
+  // Everything from the snapshot on sits in the try, so a failure (a full disk, say) never
+  // leaves a snapshot behind in the archives folder (Codex review of d1ad021).
   try {
-    const rows = db.$client.prepare('select distinct sha256 from archived.attachments').all() as { sha256: string }[];
-    for (const r of rows) wanted.add(r.sha256);
-  } finally {
-    db.$client.prepare('DETACH DATABASE archived').run();
-  }
+    db.$client.prepare('VACUUM INTO ?').run(snapshot);
+    // Only files the snapshot refers to go in: a file left behind on disk (a cleanup cut short,
+    // say) never reaches an archive (Codex review of 7025bb2). Read from the snapshot itself,
+    // attached for a moment, so the list matches the database in the archive exactly.
+    const wanted = new Set<string>();
+    db.$client.prepare('ATTACH DATABASE ? AS archived').run(snapshot);
+    try {
+      const rows = db.$client.prepare('select distinct sha256 from archived.attachments').all() as { sha256: string }[];
+      for (const r of rows) wanted.add(r.sha256);
+    } finally {
+      db.$client.prepare('DETACH DATABASE archived').run();
+    }
 
-  try {
     const out = createWriteStream(temp);
     const done = new Promise<void>((resolve, reject) => {
       out.on('finish', resolve);

@@ -150,6 +150,12 @@ describe('OperationsPro routes', () => {
       for (const bytes of afterSneaky) {
         for (const f of Object.values(unzipSync(new Uint8Array(bytes)))) expect(strFromU8(f)).not.toContain('CVvalue');
       }
+      // A zip left with no Ops files once the disguised one is dropped is refused, not stored.
+      const before = afterSneaky.length;
+      const onlyDisguised = zipSync({ 'operations/Operations.xml': new Uint8Array(loco) });
+      const empty = await t.upload('/jmri/ops/export/files', 'empty.zip', onlyDisguised);
+      expect(empty.status).toBe(415);
+      expect(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())).toHaveLength(before);
       // The slim copy still exports.
       const up = await body(await t.upload('/jmri/ops/export/files', 'profile.zip', profile));
       expect((await t.send('POST', '/jmri/ops/export/plan', { fileId: up.fileId })).status).toBe(200);
