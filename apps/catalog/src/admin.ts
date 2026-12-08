@@ -64,6 +64,8 @@ const MESSAGES: Record<string, string> = {
   saved: 'Product saved.',
   unchanged: 'Nothing changed.',
   withdrawn: 'Product withdrawn.',
+  withdrawnNoExport:
+    'Product withdrawn, but the export could not be rewritten, so export downloads are off. Use Export now on the dashboard to bring them back.',
   password: 'Password changed. Your other sign-ins were signed out.',
 };
 
@@ -72,7 +74,10 @@ function page(title: string, staff: (Staff & { csrf: string }) | null, body: str
     ? `<nav><a href="/admin">Dashboard</a><a href="/admin/upload">Upload</a><a href="/admin/uploads">Uploads</a><a href="/admin/products">Products</a><a href="/admin/password">Account</a>
        <form method="post" action="/admin/logout" class="inline"><input type="hidden" name="csrf" value="${h(staff.csrf)}"><button class="link">Sign out (${h(staff.username)})</button></form></nav>`
     : '';
-  const note = message && MESSAGES[message] ? `<p class="ok">${h(MESSAGES[message])}</p>` : '';
+  const note =
+    message && MESSAGES[message]
+      ? `<p class="${message === 'withdrawnNoExport' ? 'bad' : 'ok'}">${h(MESSAGES[message])}</p>`
+      : '';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>${h(title)} · Catalog admin</title>
 <style>
@@ -404,8 +409,16 @@ export function adminRoutes(opts: AdminOptions) {
     }
     // The served export is rewritten at once, so a product withdrawn for text that shouldn't be
     // public doesn't stay downloadable until the night (Codex review of 1690fc6). The public
-    // GitHub copy changes on the next nightly push.
-    writeExport(db(), opts.exportsDir);
+    // GitHub copy changes on the next nightly push. If the rewrite fails (a full disk, say), the
+    // old export is taken down instead of staying up with the product in it, until Export now
+    // works (Codex review of f6b04d5).
+    try {
+      writeExport(db(), opts.exportsDir);
+    } catch (err) {
+      console.error('Export after a withdrawal failed; export downloads are off until Export now', err);
+      rmSync(join(opts.exportsDir, EXPORT_VERSION), { recursive: true, force: true });
+      return c.redirect(`/admin/products/${encodeURIComponent(id)}?msg=withdrawnNoExport`, 303);
+    }
     return c.redirect(`/admin/products/${encodeURIComponent(id)}?msg=withdrawn`, 303);
   });
 
