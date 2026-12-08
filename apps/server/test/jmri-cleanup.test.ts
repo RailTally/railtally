@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { registerAttachment } from '@railtally/core';
 import { importBatches } from '@railtally/db/schema';
-import { zipSync } from 'fflate';
+import { unzipSync, zipSync } from 'fflate';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FileStore } from '../src/files/store.ts';
 import { ROSTER_JSON, removeStoredJmriCvs } from '../src/jmri-cleanup.ts';
@@ -70,7 +70,7 @@ describe('removing CVs older versions kept (rule 9)', () => {
     expect(await removeStoredJmriCvs(t.db, store, silentLogger)).toEqual({ converted: 0, removed: 0 });
   });
 
-  it('handles two rosters that differ only in CVs, and leaves a whole-profile OperationsPro zip', async () => {
+  it('handles two rosters that differ only in CVs, and slims a whole-profile OperationsPro zip', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'railtally-jmri-cleanup-'));
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
     const store = new FileStore(dir);
@@ -105,12 +105,20 @@ describe('removing CVs older versions kept (rule 9)', () => {
     const profile = await keep(
       zipSync({
         'roster.xml': fixture('roster/roster.xml'),
+        'roster/NS_911.xml': loco,
         'operations/OperationsCarRoster.xml': fixture('operations/OperationsCarRoster.xml'),
       }),
       'application/zip',
     );
 
-    expect(await removeStoredJmriCvs(t.db, store, silentLogger)).toEqual({ converted: 2, removed: 0 });
+    expect(await removeStoredJmriCvs(t.db, store, silentLogger)).toEqual({ converted: 3, removed: 0 });
+    const slimSha = (
+      t.db.$client.prepare('select sha256 from attachments where id = ?').get(profile.id) as { sha256: string }
+    ).sha256;
+    const slim = unzipSync(new Uint8Array((await store.read(slimSha)) as Buffer));
+    expect(Object.keys(slim)).toEqual(['operations/OperationsCarRoster.xml']);
+    // Slim already: a second run leaves everything as it is.
+    expect(await removeStoredJmriCvs(t.db, store, silentLogger)).toEqual({ converted: 0, removed: 0 });
     const ids = (t.db.$client.prepare('select id from attachments').all() as { id: string }[]).map((r) => r.id);
     expect(ids).toContain(first.id);
     expect(ids).not.toContain(second.id);

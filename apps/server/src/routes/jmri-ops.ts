@@ -1,6 +1,8 @@
 // OperationsPro import and export over HTTP (roadmap 4.3 + the Ops part of 4.5). Like the roster
 // routes, the upload is kept (content-addressed) so each step re-reads it instead of holding
-// state in memory. Undo and the history use the usual import routes (routes/imports.ts).
+// state in memory. A zip is kept as only the Ops files read from it: a whole JMRI profile also
+// holds DecoderPro roster files with CVs, which are never stored (rule 9). Undo and the history
+// use the usual import routes (routes/imports.ts).
 //
 //   POST /api/collections/:collectionId/jmri/ops/files   multipart: file (zip of the operations
 //                                                         folder, or OperationsCarRoster.xml /
@@ -39,6 +41,7 @@ import {
   readJmriOps,
   readJmriOpsSettings,
   readJmriOpsZip,
+  slimJmriOpsZip,
 } from '@railtally/importers';
 import { strToU8, zipSync } from 'fflate';
 import { type Context, Hono } from 'hono';
@@ -158,7 +161,8 @@ export function jmriOpsRoutes(getDb: () => Db | null, getStore: () => FileStore 
         if (!exportOnly && !read.data.cars.length && !read.data.engines.length) {
           return unsupported(c, 'There are no cars or engines in that file.');
         }
-        const a = await store(c, file, bytes);
+        // Only the Ops files are kept, never the rest of a profile (CVs: rule 9).
+        const a = await store(c, file, read.folder ? slimJmriOpsZip(read.folder) : bytes);
         return c.json(
           {
             fileId: a.id,

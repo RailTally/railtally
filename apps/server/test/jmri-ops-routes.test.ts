@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createItem, createProduct, createReference } from '@railtally/core';
@@ -104,6 +104,42 @@ describe('OperationsPro routes', () => {
       const cars = strFromU8(files['operations/OperationsCarRoster.xml'] as Uint8Array);
       expect(cars.replace('weight="1.8"', 'weight="1.2"')).toBe(fixture('OperationsCarRoster.xml'));
       expect(strFromU8(files['READ-ME-FIRST.txt'] as Uint8Array)).toContain('Changed cars: 1.');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps only the Ops files from a whole-profile zip, never the roster with its CVs (rule 9)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'railtally-ops-profile-'));
+    try {
+      const t = await world(dir);
+      const loco = readFileSync(new URL('../../../test-fixtures/jmri/roster/NS_911.xml', import.meta.url));
+      expect(String(loco)).toContain('CVvalue');
+      const profile = zipSync({
+        'roster.xml': strToU8('<roster-config/>'),
+        'roster/NS_911.xml': new Uint8Array(loco),
+        'operations/OperationsCarRoster.xml': strToU8(fixture('OperationsCarRoster.xml')),
+        'operations/OperationsEngineRoster.xml': strToU8(fixture('OperationsEngineRoster.xml')),
+        'operations/Operations.xml': strToU8(fixture('Operations.xml')),
+      });
+      for (const path of ['/jmri/ops/files', '/jmri/ops/export/files']) {
+        const up = await body(await t.upload(path, 'profile.zip', profile));
+        expect(up.cars).toBe(7);
+      }
+      const stored = readdirSync(dir, { recursive: true, withFileTypes: true })
+        .filter((e) => e.isFile())
+        .map((e) => readFileSync(join(e.parentPath, e.name)));
+      for (const bytes of stored) {
+        const names = Object.keys(unzipSync(new Uint8Array(bytes)));
+        expect(names.sort()).toEqual([
+          'operations/Operations.xml',
+          'operations/OperationsCarRoster.xml',
+          'operations/OperationsEngineRoster.xml',
+        ]);
+      }
+      // The slim copy still exports.
+      const up = await body(await t.upload('/jmri/ops/export/files', 'profile.zip', profile));
+      expect((await t.send('POST', '/jmri/ops/export/plan', { fileId: up.fileId })).status).toBe(200);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

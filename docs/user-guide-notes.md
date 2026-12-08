@@ -746,7 +746,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   itself isn't kept, only what RailTally read from it (so no CVs end up in attachments or
   backup archives); before, the file was kept as an attachment. Roster files kept by older
   versions are slimmed the same way when RailTally starts (or after a restore), and roster
-  zips uploaded for an export are deleted; OperationsPro uploads are left alone.
+  zips uploaded for an export are deleted. OperationsPro uploads keep only their Ops files (car
+  and engine rosters, settings), so a zip of a whole JMRI profile doesn't keep its roster
+  folder either, now or from older versions.
 - **Since:** after 0.4.4
 - **Screenshots:** the preview with Linked, Matched, Needs your choice and New rows; the scale
   picker; Past imports with a JMRI roster line.

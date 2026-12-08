@@ -7,7 +7,7 @@
 // <engine> start tag, plus new <car> lines and new names in the lists JMRI keeps (roads, types,
 // colors, lengths). Every other byte stays as JMRI wrote it. Nothing here writes to disk.
 
-import { strFromU8 } from 'fflate';
+import { strFromU8, strToU8, zipSync } from 'fflate';
 import { JmriFileError } from './jmri-roster.ts';
 import {
   decodeXmlAttr,
@@ -203,6 +203,18 @@ export function readJmriOpsZip(bytes: Uint8Array): JmriOpsFolder {
     throw new JmriFileError('No Operations files in that zip. Zip the whole operations folder from your JMRI profile.');
   }
   return folder;
+}
+
+/**
+ * A zip of just the Ops files RailTally reads (car and engine rosters, settings), at their
+ * paths. What's kept of an upload: a whole JMRI profile also holds the DecoderPro roster, whose
+ * files carry CVs, which RailTally must never store (rule 9).
+ */
+export function slimJmriOpsZip(folder: JmriOpsFolder): Uint8Array {
+  const files: Record<string, Uint8Array> = {};
+  for (const f of [folder.cars, folder.engines, folder.settings]) if (f) files[f.path] = strToU8(f.text);
+  // A fixed date: the same files always give the same bytes (so the same stored file).
+  return zipSync(files, { mtime: new Date('2000-01-01T00:00:00Z') });
 }
 
 // --- Writing ------------------------------------------------------------------------
