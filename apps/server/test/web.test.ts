@@ -54,6 +54,9 @@ describe('serving the web app', () => {
       const direct = await app.request('/index.html');
       expect(direct.status).toBe(200);
       expect(direct.headers.get('content-security-policy')).toBe(csp);
+      const head = await app.request('/index.html', { method: 'HEAD' });
+      expect(head.status).toBe(200);
+      expect(await head.text()).toBe('');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -73,7 +76,8 @@ describe('serving the web app', () => {
       const res = await app.request('/');
       expect(res.status).toBe(302);
       expect(res.headers.get('location')).toBe('/setup');
-      expect((await app.request('/index.html')).headers.get('location')).toBe('/setup');
+      for (const alias of ['/index.html', '//index.html', '/%2e/index.html', '/x/%2e%2e/index.html', '/INDEX.HTML'])
+        expect((await app.request(alias)).headers.get('location')).toBe('/setup');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

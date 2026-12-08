@@ -93,9 +93,10 @@ export function serveWebApp<E extends { Variables: object }>(
       return next();
     }
     // /index.html is the app shell: it goes through the same path as a page (setup redirect, CSP)
-    // rather than being served as a plain file (Codex review #26).
-    const shell = pathname === '/index.html';
+    // rather than being served as a plain file (Codex review #26). Checked on the resolved path, so
+    // //index.html, /./index.html or /INDEX.HTML (case-blind disks) count too (Antigravity review).
     const candidate = path.resolve(root, `.${pathname}`);
+    const shell = path.relative(root, candidate).toLowerCase() === 'index.html';
     const inside = candidate === root || candidate.startsWith(root + path.sep);
     if (!shell && inside && pathname !== '/' && (await isFile(candidate))) {
       const type = TYPES[path.extname(candidate).toLowerCase()] ?? 'application/octet-stream';
@@ -113,7 +114,7 @@ export function serveWebApp<E extends { Variables: object }>(
 
     const early = beforeIndex?.(c);
     if (early) return early;
-    return new Response(await readFile(path.join(root, 'index.html')), {
+    return new Response(c.req.method === 'HEAD' ? null : await readFile(path.join(root, 'index.html')), {
       headers: {
         'content-type': TYPES['.html'] as string,
         'cache-control': 'no-cache',
