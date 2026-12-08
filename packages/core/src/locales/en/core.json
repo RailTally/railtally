@@ -244,6 +244,7 @@
     "suchOrderCollection": "No such order in this collection.",
     "orderTrash": "That order is in the trash.",
     "suchPaymentOrder": "No such payment on this order.",
+    "paymentRequestReused": "A different payment was already recorded with this request. Check the order's payments, then add it again.",
     "suchItemCollection": "No such item in this collection.",
     "itemCamePackSet": "This item came in a pack: set the price on the pack.",
     "ownedItemsSold": "Only owned items can be sold.",

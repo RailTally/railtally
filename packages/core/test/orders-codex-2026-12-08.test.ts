@@ -354,3 +354,37 @@ describe('a payment sent twice (its reply lost)', () => {
     );
   });
 });
+
+describe('a payment repeat after billing moved it, or a reused id', () => {
+  it('recognises the repeat even though its line has moved; refuses another payment under the same id', () => {
+    const { db, ctx } = setup();
+    const car = createItem(db, ctx, { category: 'rolling_stock', status: 'preordered' });
+    const preorder = createOrder(db, ctx, {
+      orderedOn: '2026-06-01',
+      currency: 'USD',
+      status: 'open',
+      totalMinor: 1000,
+      lines: [{ kind: 'item', itemId: car.id, unitPriceMinor: 1000 }],
+    });
+    const deposit = {
+      kind: 'deposit',
+      paidOn: '2026-06-01',
+      amountMinor: 200,
+      orderLineId: preorder.lines[0]?.id,
+      requestId: '0190a0b0-0000-7000-8000-0000000000cc',
+    };
+    addPayment(db, ctx, preorder.id, deposit);
+    // Billed on its own order before the repeat arrives: the line and its deposit move there.
+    const billed = billItems(db, ctx, {
+      items: [{ itemId: car.id }],
+      target: { kind: 'new', orderedOn: '2026-07-01' },
+    });
+    expect(billed.payments).toHaveLength(1);
+    expect(() => addPayment(db, ctx, preorder.id, deposit)).not.toThrow();
+    expect(getOrder(db, ctx.collectionId, billed.id).payments).toHaveLength(1);
+    // Another amount under the same id is refused, not quietly "saved".
+    expect(errorOf(() => addPayment(db, ctx, billed.id, { ...deposit, orderLineId: null, amountMinor: 300 }))).toBe(
+      'orders.paymentRequestReused',
+    );
+  });
+});

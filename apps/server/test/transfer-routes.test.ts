@@ -187,7 +187,7 @@ describe('transfer routes', () => {
     const kept = join(tempDir, 'give-away', t.collectionId, `${requestId}.zip`);
     mkdirSync(join(tempDir, 'give-away', t.collectionId), { recursive: true });
     writeFileSync(kept, zipSync({ 'package.json': strToU8('{}') }));
-    writeFileSync(`${kept}.json`, JSON.stringify({ given: [van.id], toName: 'the club' }));
+    writeFileSync(`${kept}.json`, JSON.stringify({ given: [van.id], toName: 'the club', marked: false }));
     const finished = await t.send('POST', '/items/transfer-export', {
       itemIds: [van.id],
       mode: 'give_away',
@@ -195,6 +195,12 @@ describe('transfer routes', () => {
     });
     expect(finished.status).toBe(200);
     expect((await body(t.send('GET', `/items/${van.id}`))).status).toBe('given_away');
+
+    // Put back to Owned afterwards: a later retry hands the file over without giving it away again.
+    t.db.update(schema.items).set({ status: 'owned' }).where(eq(schema.items.id, van.id)).run();
+    const later = await t.send('POST', '/items/transfer-export', { itemIds: [van.id], mode: 'give_away', requestId });
+    expect(later.status).toBe(200);
+    expect((await body(t.send('GET', `/items/${van.id}`))).status).toBe('owned');
   });
 
   it("doesn't trust what an items file says about itself (L2 review A3)", async () => {

@@ -437,7 +437,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   is saved until **Add order**; the PDF is then attached under Receipts and invoices.
 - **Payments sent twice (after 0.5.6):** a payment or deposit is never recorded twice because
   its reply was lost on a bad connection. The order form sends a deposit with no answer once
-  more by itself; in the payment dialog, saving the same payment again is safe. If a deposit
+  more by itself; in the payment dialog, pressing Add payment again after no answer is safe (the same
+  request: details changed meanwhile aren't applied if the first had gone through; edit the
+  payment afterwards). The request is forgotten when the dialog closes. If a deposit
   still gets no answer, the form names it and says to check the order page.
 - **Rules and limits (invoices):** read in your browser, never sent anywhere. Only PDFs with
   text: a scan or phone photo says so and is still attached. Works best on invoices with a table

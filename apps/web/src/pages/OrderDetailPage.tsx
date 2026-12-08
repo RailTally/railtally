@@ -634,9 +634,12 @@ function PaymentModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
-  // A new payment carries a request id; saving exactly the same one again after no answer reuses
-  // it, so the server records it once even if the first request got through.
-  const pendingPayment = useRef<{ id: string; key: string } | null>(null);
+  // A new payment carries a request id. After a save that got no answer (it may have been
+  // recorded), the next save keeps that id even if details were corrected meanwhile, so the
+  // server records the payment once (Codex review of cb05a98); it's let go once the server
+  // answers, or the dialog closes.
+  // Tied to the order: the dialog stays mounted when the page moves to another order.
+  const unansweredId = useRef<{ id: string; orderId: string } | null>(null);
   if (payment && loadedFor !== payment.id) {
     setLoadedFor(payment.id);
     setMethod(payment.method ?? '');
@@ -660,6 +663,7 @@ function PaymentModal({
     setLineId(null);
     setLoadedFor(null);
     setError(null);
+    unansweredId.current = null;
   };
 
   // Upload a receipt into the order's receipts box and use it for this payment.
@@ -732,13 +736,16 @@ function PaymentModal({
         receiptLinkId,
         orderLineId: lineId,
       };
-      const key = JSON.stringify(payload);
-      if (pendingPayment.current?.key !== key) pendingPayment.current = { id: uuidv7(), key };
+      const requestId = unansweredId.current?.orderId === order.id ? unansweredId.current.id : uuidv7();
+      unansweredId.current = { id: requestId, orderId: order.id };
       const next = await api<OrderView>(inCollection(order.collectionId, `/orders/${order.id}/payments`), {
         method: 'POST',
-        body: { ...payload, requestId: pendingPayment.current.id },
+        body: { ...payload, requestId },
+      }).catch((err: unknown) => {
+        // The server answered (nothing recorded): the next save is a new request.
+        if (err instanceof ApiError && err.status !== 0) unansweredId.current = null;
+        throw err;
       });
-      pendingPayment.current = null;
       reset();
       onSaved(next);
     } catch (err) {
@@ -857,7 +864,13 @@ function PaymentModal({
             </Text>
           )}
           <Group justify="flex-end">
-            <Button variant="default" onClick={onClose}>
+            <Button
+              variant="default"
+              onClick={() => {
+                reset();
+                onClose();
+              }}
+            >
               {t('payment.cancel')}
             </Button>
             <Button loading={busy} onClick={save}>

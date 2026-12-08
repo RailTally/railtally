@@ -1169,21 +1169,30 @@ export function addPayment(db: Db, ctx: Context, orderId: string, input: unknown
   const data = parseInput(PaymentInput, input);
   const order = getOrderRow(db, ctx.collectionId, orderId);
   if (order.deletedAt !== null) throw new CoreError('not_found', msg('orders.orderTrash'), { orderId });
+  // Sent again (its reply was lost): already recorded, so the order is answered as it is. Looked
+  // up first, in the whole collection: billing may have moved the payment and its line to another
+  // order since, and the repeat must not fail on that line (Codex reviews of cb05a98).
+  if (data.requestId) {
+    const recorded = db
+      .select()
+      .from(payments)
+      .where(and(eq(payments.collectionId, ctx.collectionId), eq(payments.requestId, data.requestId)))
+      .get();
+    if (recorded) {
+      // The same id for another payment is a mistake, never a quiet "saved". Kind, date and
+      // amount never change after recording (only the details do).
+      const same =
+        recorded.kind === data.kind &&
+        recorded.paidOn === data.paidOn &&
+        recorded.amountMinor === data.amountMinor &&
+        (data.currency === undefined || recorded.currency === data.currency);
+      if (!same) throw new CoreError('validation_failed', msg('orders.paymentRequestReused'));
+      return getOrder(db, ctx.collectionId, orderId);
+    }
+  }
   checkReceiptLink(db, orderId, data.receiptLinkId);
   checkPaymentLine(db, orderId, data.orderLineId);
   db.transaction((tx) => {
-    // Sent again (its reply was lost): already recorded, so the order is answered as it is.
-    if (
-      data.requestId &&
-      tx
-        .select({ id: payments.id })
-        .from(payments)
-        // The whole collection: billing may have moved it to another order since.
-        .where(and(eq(payments.collectionId, ctx.collectionId), eq(payments.requestId, data.requestId)))
-        .get()
-    ) {
-      return;
-    }
     const row = tx
       .insert(payments)
       .values({
