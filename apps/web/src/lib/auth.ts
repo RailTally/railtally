@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { api } from './api.ts';
+import { ApiError, api } from './api.ts';
 
 export interface User {
   id: string;
@@ -41,7 +41,10 @@ async function withOfflineFallback<T>(key: string, load: () => Promise<T>): Prom
     } catch {}
     return fresh;
   } catch (err) {
-    if (!(err instanceof TypeError)) throw err; // a real answer from the server (401 etc.)
+    // A real answer from the server (401 etc.) is thrown on; no connection, or no answer in
+    // time (a dead link at a show), falls back to the saved copy.
+    const unreachable = err instanceof TypeError || (err instanceof ApiError && err.code === 'timeout');
+    if (!unreachable) throw err;
     let saved: string | null = null;
     try {
       saved = localStorage.getItem(key);

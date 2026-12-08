@@ -22,7 +22,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { ApiError, api, inCollection } from '../lib/api.ts';
+import { ApiError, api, inCollection, LONG_TIMEOUT_MS } from '../lib/api.ts';
 import { useCollections } from '../lib/auth.ts';
 
 type Destination = 'collection' | 'file';
@@ -92,7 +92,11 @@ export function TransferModal({
         if (!targetId) return;
         const r = await api<{ itemIds: string[]; createdReferences: number }>(
           inCollection(collectionId, '/items/transfer'),
-          { method: 'POST', body: { targetCollectionId: targetId, itemIds, mode, include } },
+          {
+            method: 'POST',
+            body: { targetCollectionId: targetId, itemIds, mode, include },
+            timeoutMs: LONG_TIMEOUT_MS,
+          },
         );
         await queryClient.invalidateQueries({ queryKey: [targetId] });
         const target = others.find((c) => c.id === targetId)?.name ?? t('transfer.otherCollection');

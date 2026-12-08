@@ -1,5 +1,9 @@
 // The only place the web app talks to the server. Cookies carry the session; the browser
 // adds Origin, which the server's CSRF check needs on writes.
+//
+// Every request has a time limit (Codex review 2026-12-08): without one, a connection that
+// stalls without failing keeps a form busy forever, even after the server has saved. A request
+// that runs out of time may still have done its work, so the message says to check first.
 
 import { tKey } from '../i18n/index.ts';
 
@@ -21,15 +25,52 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  const res = await fetch(path, {
-    method: init.method ?? 'GET',
-    credentials: 'same-origin',
-    headers: init.body === undefined ? {} : { 'content-type': 'application/json' },
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
-  });
+/** Ordinary requests: generous, since the server may be a small home machine. */
+export const DEFAULT_TIMEOUT_MS = 2 * 60_000;
+/** Imports, transfers and uploads: lots of rows or a big file. */
+export const LONG_TIMEOUT_MS = 10 * 60_000;
+
+/** Status 0, code `timeout`: no answer within the time limit (the server may still have done it). */
+function timedOut(): ApiError {
+  return new ApiError(0, 'timeout', tKey('errors:timeout'), {});
+}
+
+/** fetch with a time limit; `null` = none (backups and restores can take a long time). */
+async function fetchWithin(path: string, init: RequestInit, timeoutMs: number | null): Promise<Response> {
+  try {
+    return await fetch(path, timeoutMs === null ? init : { ...init, signal: AbortSignal.timeout(timeoutMs) });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'TimeoutError') throw timedOut();
+    throw err;
+  }
+}
+
+/** Reads the reply body; a body that stalls past the time limit is a timeout too. */
+async function readJson(res: Response): Promise<Record<string, unknown>> {
+  try {
+    return (await res.json()) as Record<string, unknown>;
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'TimeoutError') throw timedOut();
+    return {};
+  }
+}
+
+export async function api<T>(
+  path: string,
+  init: { method?: string; body?: unknown; timeoutMs?: number | null } = {},
+): Promise<T> {
+  const res = await fetchWithin(
+    path,
+    {
+      method: init.method ?? 'GET',
+      credentials: 'same-origin',
+      headers: init.body === undefined ? {} : { 'content-type': 'application/json' },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    },
+    init.timeoutMs === undefined ? DEFAULT_TIMEOUT_MS : init.timeoutMs,
+  );
   if (res.status === 204) return undefined as T;
-  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  const data = await readJson(res);
   if (!res.ok) {
     const code = typeof data.error === 'string' ? data.error : `http_${res.status}`;
     const message = errorMessage(code, data);
@@ -58,9 +99,13 @@ function friendly(code: string): string {
 }
 
 /** Multipart upload (files). Same error handling as api(). */
-export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
-  const res = await fetch(path, { method: 'POST', credentials: 'same-origin', body: form });
-  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+export async function apiUpload<T>(
+  path: string,
+  form: FormData,
+  timeoutMs: number | null = LONG_TIMEOUT_MS,
+): Promise<T> {
+  const res = await fetchWithin(path, { method: 'POST', credentials: 'same-origin', body: form }, timeoutMs);
+  const data = await readJson(res);
   if (!res.ok) {
     const code = typeof data.error === 'string' ? data.error : `http_${res.status}`;
     const message = errorMessage(code, data);

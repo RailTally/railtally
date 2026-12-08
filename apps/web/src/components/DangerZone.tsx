@@ -32,7 +32,11 @@ export function DangerZone() {
     setBusy(true);
     setError(null);
     try {
-      await api('/api/admin/reset', { method: 'POST', body: { keepBackups: keep === 'keep', confirm: typed } });
+      await api('/api/admin/reset', {
+        method: 'POST',
+        body: { keepBackups: keep === 'keep', confirm: typed },
+        timeoutMs: null,
+      });
       // Everyone is signed out; the server is back at first-run setup.
       window.location.assign('/setup');
     } catch (err) {

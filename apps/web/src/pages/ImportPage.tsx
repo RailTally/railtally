@@ -38,7 +38,7 @@ import { JmriRosterExport } from '../components/JmriRosterExport.tsx';
 import { JmriRosterImport } from '../components/JmriRosterImport.tsx';
 import { RefEntryModal } from '../components/RefEntryModal.tsx';
 import i18n, { labelMap, tKey } from '../i18n/index.ts';
-import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
+import { ApiError, api, apiUpload, inCollection, LONG_TIMEOUT_MS } from '../lib/api.ts';
 import { browserDateOrder } from '../lib/dates.ts';
 import { categoryOptions, STATUS_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
@@ -330,6 +330,7 @@ export function ImportPage() {
         {
           method: 'POST',
           body: { fileId: file?.fileId, sheet: sheetIndex, mapping: { ...mapping, dateOrder } },
+          timeoutMs: LONG_TIMEOUT_MS,
         },
       );
       setDone(res.batch);
@@ -347,7 +348,7 @@ export function ImportPage() {
     try {
       const r = await api<{ removed: number; keptReferences: string[]; kept?: UndoKept[] }>(
         inCollection(collectionId, `/imports/${id}/undo`),
-        { method: 'POST' },
+        { method: 'POST', timeoutMs: LONG_TIMEOUT_MS },
       );
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
       const keptRecords = r.kept?.length ?? 0;

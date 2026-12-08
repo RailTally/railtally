@@ -79,7 +79,7 @@ export function BackupsSection({
   const archiveNow = async () => {
     setBusy('archive');
     try {
-      const a = await api<ArchiveInfo>('/api/admin/archives', { method: 'POST' });
+      const a = await api<ArchiveInfo>('/api/admin/archives', { method: 'POST', timeoutMs: null });
       await queryClient.invalidateQueries({ queryKey: ['admin-archives'] });
       notifications.show({ message: t('backups.written', { name: a.name, size: size(a.sizeBytes) }) });
     } catch (err) {
@@ -102,7 +102,7 @@ export function BackupsSection({
         const data = (await res.json().catch(() => ({}))) as { message?: string };
         if (!res.ok) throw new Error(data.message ?? t('backups.restoreFailed'));
       } else {
-        await api(`/api/admin/archives/${target.name}/restore`, { method: 'POST' });
+        await api(`/api/admin/archives/${target.name}/restore`, { method: 'POST', timeoutMs: null });
       }
       notifications.show({ message: t('backups.restored') });
       // Everything changed, possibly including who is signed in: start fresh.

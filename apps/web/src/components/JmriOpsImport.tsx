@@ -10,7 +10,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n, { labelMap } from '../i18n/index.ts';
-import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
+import { ApiError, api, apiUpload, inCollection, LONG_TIMEOUT_MS } from '../lib/api.ts';
 import { useReferenceList } from '../lib/queries.ts';
 
 type Choice = 'skip' | 'new' | { itemId: string };
@@ -168,6 +168,7 @@ export function JmriOpsImport({ collectionId }: { collectionId: string }) {
       const r = await api<{ plan: Plan }>(inCollection(collectionId, '/jmri/ops'), {
         method: 'POST',
         body: { fileId: file.fileId, choices, scaleId: plan.needsScale ? scaleId : null },
+        timeoutMs: LONG_TIMEOUT_MS,
       });
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
       notifications.show({

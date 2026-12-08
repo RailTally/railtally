@@ -5,5 +5,6 @@
   "starting": "RailTally is still starting. Try again in a moment.",
   "invalid_credentials": "Wrong username or password.",
   "too_many_attempts": "Too many attempts. Wait 15 minutes and try again.",
+  "timeout": "The server didn't answer in time. It may still have done it: check before trying again.",
   "unknown": "Something went wrong. Try again."
 }
