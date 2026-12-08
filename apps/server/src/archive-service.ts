@@ -22,7 +22,7 @@
 // RailTally's own archive files, in case the archive folder is shared).
 
 import { existsSync } from 'node:fs';
-import { mkdir, open, readFile, rename, rm } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { type ArchiveScheduleValue, getInstallSetting, nextArchiveDue, setInstallSetting } from '@railtally/core';
 import type { Db } from '@railtally/db';
@@ -86,6 +86,27 @@ async function syncDir(dir: string): Promise<void> {
   }
 }
 
+/**
+ * Flushes every file under a folder, and the folders, to disk: the unpacked archive must be
+ * there in full before the marker says "swapped" and the old copies go (plain Codex review of
+ * c268889).
+ */
+async function syncTree(dir: string): Promise<void> {
+  for (const e of await readdir(dir, { withFileTypes: true })) {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) await syncTree(full);
+    else if (e.isFile()) {
+      const fh = await open(full, 'r+');
+      try {
+        await fh.sync();
+      } finally {
+        await fh.close();
+      }
+    }
+  }
+  await syncDir(dir);
+}
+
 async function writeMarker(dataDir: string, marker: RestoreMarker): Promise<void> {
   const file = markerPath(dataDir);
   // What came before (moves) is on disk first, then the marker itself, then its name.
@@ -114,10 +135,18 @@ async function clearMarker(dataDir: string): Promise<void> {
 async function putBackAside(
   paths: { dataDir: string; dbPath: string; attachmentsDir: string },
   marker: RestoreMarker,
+  /** The phase the marker on disk says now. */
+  onDisk: RestoreMarker['phase'],
 ): Promise<void> {
-  // If even that can't be written (a full disk), putting back goes ahead anyway: leaving the
-  // restored data in place is worse (Antigravity review of 7fa26bd).
-  await writeMarker(paths.dataDir, { ...marker, phase: 'putting-back' }).catch(() => {});
+  try {
+    await writeMarker(paths.dataDir, { ...marker, phase: 'putting-back' });
+  } catch (err) {
+    // Can't be recorded (a full disk). If the marker already says the swap was under way, the
+    // next start puts back anyway, so go ahead (Antigravity review of 7fa26bd). If it says
+    // "swapped", a put-back stopped halfway would be taken for a finished restore: touch
+    // nothing and fail (plain Codex review of c268889).
+    if (onDisk === 'swapped') throw err;
+  }
   if (existsSync(marker.asideDb)) {
     for (const suffix of ['', '-wal', '-shm']) await rm(`${paths.dbPath}${suffix}`, { force: true });
     await rename(marker.asideDb, paths.dbPath);
@@ -166,7 +195,7 @@ export async function recoverInterruptedRestore(h: {
   // (Antigravity review of 7fa26bd).
   if (marker.phase !== 'swapped' || !existsSync(h.dbPath)) {
     h.log.error('A restore was interrupted while moving files; putting the previous database and files back.');
-    await putBackAside(h, marker);
+    await putBackAside(h, marker, marker.phase);
     await tidy();
     return null;
   }
@@ -180,7 +209,7 @@ export async function recoverInterruptedRestore(h: {
     },
     undo: async () => {
       h.log.error('The restored database would not open; putting the previous one back.');
-      await putBackAside(h, marker);
+      await putBackAside(h, marker, 'swapped');
       await tidy();
     },
   };
@@ -266,6 +295,7 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
             version: h.version,
           });
           h.log.info(`Restoring archive from ${manifest.version}; current state saved as ${before.name}`);
+          await syncTree(work);
           const asideDb = `${h.dbPath}.before-restore-${Date.now()}`;
           const asideFiles = `${h.attachmentsDir}.before-restore-${Date.now()}`;
           const marker: RestoreMarker = {
@@ -275,9 +305,11 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
             hadFiles: existsSync(h.attachmentsDir),
             work,
           };
+          // The swap's own failure leaves the marker at "swapping"; after it, at "swapped".
+          let onDisk: RestoreMarker['phase'] = 'swapping';
           const putBack = async () => {
             try {
-              await putBackAside(h, marker);
+              await putBackAside(h, marker, onDisk);
             } catch (err) {
               throw new PutBackFailed(err);
             }
@@ -296,6 +328,7 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
                 // Inside the protected step: if this can't be written, the swap is undone before
                 // the server serves the restored data (plain Codex review of 7b91991).
                 await writeMarker(h.dataDir, { ...marker, phase: 'swapped' });
+                onDisk = 'swapped';
               } catch (err) {
                 // Put the old database and files back before reopening.
                 await putBack();

@@ -191,8 +191,10 @@ export function transferRoutes(
           if (giveAwayRecorded(db, collectionId, requestId)) return new Uint8Array(again);
           // Published, but the server stopped before marking the items: finish that.
           const note = await readFile(`${kept}.json`, 'utf8')
-            .then((t) => JSON.parse(t) as { given: string[]; toName: string })
+            .then((t) => JSON.parse(t) as { given: string[]; toName: string; marked?: boolean })
             .catch(() => null);
+          // A note from before audit_log recorded it, saying it finished.
+          if (note?.marked === true) return new Uint8Array(again);
           if (note) {
             const owned = note.given.filter((id) => {
               try {
