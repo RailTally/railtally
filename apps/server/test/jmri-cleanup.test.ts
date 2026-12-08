@@ -69,4 +69,54 @@ describe('removing CVs older versions kept (rule 9)', () => {
     // Running again changes nothing.
     expect(await removeStoredJmriCvs(t.db, store, silentLogger)).toEqual({ converted: 0, removed: 0 });
   });
+
+  it('handles two rosters that differ only in CVs, and leaves a whole-profile OperationsPro zip', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'railtally-jmri-cleanup-'));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const store = new FileStore(dir);
+    const t = await ownerApp({ files: store });
+    const ctx = { collectionId: t.collectionId, actor: { kind: 'system' as const } };
+    const keep = async (bytes: Uint8Array, mimeType: string) => {
+      const sha256 = createHash('sha256').update(bytes).digest('hex');
+      await store.put(sha256, bytes, null);
+      return registerAttachment(t.db, ctx, {
+        sha256,
+        sizeBytes: bytes.length,
+        mimeType,
+        originalFilename: 'x',
+        widthPx: null,
+        heightPx: null,
+        hasThumbnail: false,
+        metadataStripped: false,
+      });
+    };
+    const loco = fixture('roster/NS_911.xml');
+    const other = new TextEncoder().encode(
+      new TextDecoder().decode(loco).replace('<CVvalue name="2" value="3" />', '<CVvalue name="2" value="9" />'),
+    );
+    const first = await keep(loco, 'application/xml');
+    const second = await keep(other, 'application/xml');
+    for (const a of [first, second]) {
+      t.db
+        .insert(importBatches)
+        .values({ collectionId: t.collectionId, sourceKind: 'jmri_roster', sourceAttachmentId: a.id })
+        .run();
+    }
+    const profile = await keep(
+      zipSync({
+        'roster.xml': fixture('roster/roster.xml'),
+        'operations/OperationsCarRoster.xml': fixture('operations/OperationsCarRoster.xml'),
+      }),
+      'application/zip',
+    );
+
+    expect(await removeStoredJmriCvs(t.db, store, silentLogger)).toEqual({ converted: 2, removed: 0 });
+    const ids = (t.db.$client.prepare('select id from attachments').all() as { id: string }[]).map((r) => r.id);
+    expect(ids).toContain(first.id);
+    expect(ids).not.toContain(second.id);
+    expect(ids).toContain(profile.id);
+    const sources = t.db.$client.prepare('select source_attachment_id as s from import_batches').all();
+    expect(sources).toEqual([{ s: first.id }, { s: first.id }]);
+    expect(await store.read(second.sha256)).toBeNull();
+  });
 });

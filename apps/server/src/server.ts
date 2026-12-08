@@ -148,9 +148,10 @@ export async function startServer(config: Config, options: StartOptions = {}): P
       try {
         const { opened, applied } = openAndPrepare();
         db = opened;
+        // A restored archive from an older version may still hold roster files with CVs:
+        // removed before anything (a backup) can run again.
+        await cleanStoredCvs(opened);
         health = { status: 'ready', migrationsApplied: applied };
-        // A restored archive from an older version may still hold roster files with CVs.
-        cleanStoredCvs(opened);
       } catch (err) {
         health = { status: 'failed', reason: 'startup_failed' };
         log.error('Reopening the database after a restore failed', err);
@@ -162,9 +163,13 @@ export async function startServer(config: Config, options: StartOptions = {}): P
   });
 
   const files = new FileStore(config.attachmentsDir);
-  /** Rule 9: drops CVs older versions kept (in the background; logged if it fails). */
-  const cleanStoredCvs = (openDb: Db) => {
-    removeStoredJmriCvs(openDb, files, log).catch((err) => log.error('Removing stored JMRI CVs failed', err));
+  /** Rule 9: drops CVs older versions kept, before the server is ready (logged if it fails). */
+  const cleanStoredCvs = async (openDb: Db) => {
+    try {
+      await removeStoredJmriCvs(openDb, files, log);
+    } catch (err) {
+      log.error('Removing stored JMRI CVs failed', err);
+    }
   };
   const demo = config.demo ? createDemo({ config: config.demo, files, seed, log }) : null;
   const app = createApp({
@@ -221,8 +226,8 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     }
 
     if (userCount(db) === 0) openSetupWindow();
+    await cleanStoredCvs(db);
     health = { status: 'ready', migrationsApplied: result.applied };
-    cleanStoredCvs(db);
     // Fill the demo's pool of ready sandboxes once the server answers.
     if (demo && config.demo?.pool) setImmediate(() => void (db && demo.refill(db)));
   } catch (err) {

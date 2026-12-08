@@ -93,7 +93,8 @@ export function jmriRoutes(
       if (!e.isFile()) continue;
       const full = path.join(e.parentPath, e.name);
       const s = await stat(full).catch(() => null);
-      if (s && expired(s.mtimeMs)) await rm(full, { force: true });
+      // A file that can't go now (locked on Windows) is tried again next time.
+      if (s && expired(s.mtimeMs)) await rm(full, { force: true }).catch(() => {});
     }
   };
   /** Keeps the newest few uploads in a collection's folder (Antigravity review). */
@@ -107,8 +108,11 @@ export function jmriRoutes(
     for (const old of dated.slice(EXPORT_UPLOADS_KEPT - 1)) await rm(path.join(folder, old.n), { force: true });
   };
   // At start and every hour, so an abandoned upload doesn't wait for the next one.
-  void sweepExports();
-  setInterval(() => void sweepExports(), 60 * 60 * 1000).unref();
+  const sweepQuietly = () => {
+    sweepExports().catch(() => {});
+  };
+  sweepQuietly();
+  setInterval(sweepQuietly, 60 * 60 * 1000).unref();
   const routes = new Hono<CollectionEnv>();
   const write = requireCollection(getDb, 'write');
   const ctx = (c: Context<CollectionEnv>) => ({ collectionId: c.get('collection').id, actor: actorFor(c.var) });

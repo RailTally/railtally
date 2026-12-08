@@ -766,8 +766,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   roster ID each will get. **Download zip**, then follow READ-ME-FIRST.txt inside: close JMRI,
   back up its roster folder, copy the files in.
 - **Rules and limits:** RailTally never writes into JMRI; you copy the files. The uploaded zip
-  waits only until you download the export (a day at most), outside attachments and backups,
-  then it's deleted; to export again, choose the zip again (since the next release after 0.5.6).
+  waits only until you download the export, outside attachments and backups, then it's deleted.
+  It also goes after a day, or when you choose a fourth zip in the same collection (the three
+  newest wait). If it's gone, the page asks you to choose the zip again (since the next release
+  after 0.5.6).
   Only RailTally's
   own fields are written (road name, number, maker, prototype model), and only where JMRI's
   text doesn't already mean the same thing (an alias or reporting mark counts as the same).

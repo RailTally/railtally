@@ -10,9 +10,9 @@
 import { createHash } from 'node:crypto';
 import { writeAudit } from '@railtally/core';
 import type { Db } from '@railtally/db';
-import { attachments } from '@railtally/db/schema';
-import { readJmriRoster, readJmriRosterZip } from '@railtally/importers';
-import { eq, sql } from 'drizzle-orm';
+import { attachments, importBatches } from '@railtally/db/schema';
+import { readJmriOpsZip, readJmriRoster, readJmriRosterZip } from '@railtally/importers';
+import { and, eq, sql } from 'drizzle-orm';
 import type { FileStore } from './files/store.ts';
 import type { Logger } from './logger.ts';
 
@@ -49,6 +49,15 @@ export async function removeStoredJmriCvs(
     let isRoster = false;
     try {
       if (a.mimeType === 'application/zip') {
+        // An OperationsPro upload of a whole profile has roster.xml too: it's not ours to delete.
+        let isOps = false;
+        try {
+          readJmriOpsZip(new Uint8Array(bytes));
+          isOps = true;
+        } catch {
+          // not an OperationsPro zip
+        }
+        if (isOps) continue;
         readJmriRosterZip(new Uint8Array(bytes));
         isRoster = true;
       } else {
@@ -63,8 +72,31 @@ export async function removeStoredJmriCvs(
     if (a.usedByImport && entriesJson) {
       const sha256 = createHash('sha256').update(entriesJson).digest('hex');
       await store.put(sha256, entriesJson, null);
+      // Two rosters that differ only in CVs slim to the same JSON; a collection holds one
+      // attachment per file, so the import is pointed at the one already there.
+      const same = db
+        .select({ id: attachments.id })
+        .from(attachments)
+        .where(and(eq(attachments.collectionId, a.collectionId), eq(attachments.sha256, sha256)))
+        .get();
       db.transaction((tx) => {
         const t = tx as unknown as Db;
+        if (same) {
+          t.update(importBatches)
+            .set({ sourceAttachmentId: same.id })
+            .where(eq(importBatches.sourceAttachmentId, a.id))
+            .run();
+          t.delete(attachments).where(eq(attachments.id, a.id)).run();
+          writeAudit(t, {
+            collectionId: a.collectionId,
+            actor: system,
+            action: 'delete',
+            targetType: 'attachments',
+            targetId: a.id,
+            changes: { replacedBy: [null, same.id] },
+          });
+          return;
+        }
         t.update(attachments)
           .set({ sha256, sizeBytes: entriesJson.length, mimeType: ROSTER_JSON })
           .where(eq(attachments.id, a.id))
