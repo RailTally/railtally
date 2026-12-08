@@ -38,6 +38,8 @@ const invoice = (over: Partial<ParsedInvoice>): ParsedInvoice => ({
 });
 
 beforeEach(() => {
+  pdf.read.mockReset();
+  pdf.parse.mockReset();
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) => {
@@ -90,6 +92,25 @@ describe('order form: another invoice PDF', () => {
     await choose('second.pdf');
     await waitFor(() => expect(pdf.parse).toHaveBeenCalledTimes(2));
     expect(orderNo.value).toBe('A-100-B');
+  });
+
+  it("keeps a charge you corrected when the next invoice doesn't show one", async () => {
+    renderApp(<OrderFormPage />);
+    const shipping = (await screen.findByLabelText('Shipping')) as HTMLInputElement;
+    pdf.read.mockResolvedValueOnce([{}]);
+    pdf.parse.mockReturnValueOnce(invoice({ shippingMinor: 500 }));
+    await choose('first.pdf');
+    await waitFor(() => expect(shipping.value).toMatch(/^\$?5(\.00)?$/));
+    fireEvent.change(shipping, { target: { value: '7.50' } });
+    fireEvent.blur(shipping);
+    const corrected = shipping.value;
+
+    pdf.read.mockResolvedValueOnce([{}]);
+    pdf.parse.mockReturnValueOnce(invoice({}));
+    await choose('second.pdf');
+    await waitFor(() => expect(pdf.parse).toHaveBeenCalledTimes(2));
+    expect(shipping.value).toBe(corrected);
+    expect(corrected).toMatch(/7\.5/);
   });
 
   it('holds Add order while a PDF is being read', async () => {

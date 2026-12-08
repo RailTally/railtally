@@ -160,10 +160,10 @@ export function OrderFormPage() {
     retailerId?: string;
     currency?: string;
     total?: number;
-    shipping?: number | null;
-    tax?: number | null;
-    fees?: number | null;
-    discount?: number | null;
+    shipping?: number;
+    tax?: number;
+    fees?: number;
+    discount?: number;
   }>({});
   const [orderDeposit, setOrderDeposit] = useState<number | null>(null);
   const [fromInvoice, setFromInvoice] = useState<{
@@ -319,18 +319,33 @@ export function OrderFormPage() {
     if (was.orderedOn !== undefined && orderedOn === was.orderedOn) setOrderedOn(todayLocal());
     if (was.status !== undefined && status === was.status) setStatus('complete');
     if (was.retailerId !== undefined && retailerId === was.retailerId) setRetailerId(null);
-    if (was.currency !== undefined && currency === was.currency && !currencyTouched) setCurrency(null);
-    if (was.total !== undefined && total === was.total) {
+    const same = <V,>(filled: V | undefined, now: V) => filled !== undefined && now === filled;
+    const totalGoes = same(was.total, total);
+    const shippingGoes = same(was.shipping, shipping);
+    const taxGoes = same(was.tax, tax);
+    const feesGoes = same(was.fees, fees);
+    const discountGoes = same(was.discount, discount);
+    if (totalGoes) {
       setTotal(null);
       setTotalTouched(false);
     }
-    if (was.shipping !== undefined && shipping === was.shipping) setShipping(null);
-    if (was.tax !== undefined && tax === was.tax) setTax(null);
-    if (was.fees !== undefined && fees === was.fees) setFees(null);
-    if (was.discount !== undefined && discount === was.discount) setDiscount(null);
+    if (shippingGoes) setShipping(null);
+    if (taxGoes) setTax(null);
+    if (feesGoes) setFees(null);
+    if (discountGoes) setDiscount(null);
+    const kept = linesKeptForNewInvoice(lines, invoiceAdded.current);
+    // The currency goes back only when no amount is left in it: a kept amount stays in its currency.
+    const amountLeft =
+      kept.some((l) => l.totalMinor != null) ||
+      (!totalGoes && total != null) ||
+      (!shippingGoes && shipping != null) ||
+      (!taxGoes && tax != null) ||
+      (!feesGoes && fees != null) ||
+      (!discountGoes && discount != null);
+    if (same(was.currency, currency) && !currencyTouched && !amountLeft) setCurrency(null);
     invoiceFields.current = {};
     setOrderDeposit(null);
-    setLines(linesKeptForNewInvoice(lines, invoiceAdded.current));
+    setLines(kept);
     invoiceAdded.current = new Map();
     setInvoiceLines([]);
   };
@@ -365,20 +380,21 @@ export function OrderFormPage() {
               : base
             : undefined,
         total: parsed.totalMinor ?? undefined,
-        shipping: parsed.shippingMinor || null,
-        tax: parsed.taxMinor || null,
-        fees: parsed.feesMinor || null,
-        discount: parsed.discountMinor || null,
+        // Only charges the invoice shows: one you corrected stays when the new one has none.
+        shipping: parsed.shippingMinor || undefined,
+        tax: parsed.taxMinor || undefined,
+        fees: parsed.feesMinor || undefined,
+        discount: parsed.discountMinor || undefined,
       };
       if (filled.orderNumber !== undefined) setOrderNumber(filled.orderNumber);
       if (filled.orderedOn !== undefined) setOrderedOn(filled.orderedOn);
       if (filled.status !== undefined) setStatus(filled.status);
       if (filled.retailerId !== undefined) setRetailerId(filled.retailerId);
       if (filled.currency !== undefined) setCurrency(filled.currency);
-      setShipping(filled.shipping ?? null);
-      setTax(filled.tax ?? null);
-      setFees(filled.fees ?? null);
-      setDiscount(filled.discount ?? null);
+      if (filled.shipping !== undefined) setShipping(filled.shipping);
+      if (filled.tax !== undefined) setTax(filled.tax);
+      if (filled.fees !== undefined) setFees(filled.fees);
+      if (filled.discount !== undefined) setDiscount(filled.discount);
       if (filled.total !== undefined) {
         setTotal(filled.total);
         setTotalTouched(true);
