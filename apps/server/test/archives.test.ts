@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { strToU8, Zip, ZipDeflate, zipSync } from 'fflate';
 import sharp from 'sharp';
 import { afterEach, describe, expect, it } from 'vitest';
-import { extractArchive } from '../src/archive.ts';
+import { checkFailure, extractArchive } from '../src/archive.ts';
 import { silentLogger } from '../src/logger.ts';
 import { startServer } from '../src/server.ts';
 import { body, cleanups, runCleanups, tempConfig } from './helpers.ts';
@@ -370,4 +370,15 @@ describe('restoring a damaged archive (L2 review E4)', () => {
     writeFileSync(zipPath, Buffer.concat(parts));
     await expect(extractArchive(zipPath, join(dir, 'out'))).rejects.toThrow(/far more than its size/);
   }, 60_000);
+});
+
+describe('why an archive check failed', () => {
+  it('says a full disk or failed write, not a damaged archive', () => {
+    const damaged = 'server.archives.databaseDamaged' as const;
+    expect(checkFailure({ code: 'SQLITE_FULL' }, damaged)).toBe('server.archives.noSpace');
+    expect(checkFailure({ code: 'SQLITE_IOERR_WRITE' }, damaged)).toBe('server.archives.noSpace');
+    expect(checkFailure({ code: 'ENOSPC' }, 'server.archives.unreadable')).toBe('server.archives.noSpace');
+    expect(checkFailure({ code: 'SQLITE_CORRUPT' }, damaged)).toBe(damaged);
+    expect(checkFailure(new Error('x'), damaged)).toBe(damaged);
+  });
 });

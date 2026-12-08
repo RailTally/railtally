@@ -17,6 +17,19 @@ import { type MessageKey, type MessageParams, messageText } from '@railtally/cor
 import { type Db, openDatabase, pendingMigrations, runMigrations } from '@railtally/db';
 import { Unzip, UnzipInflate, Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 
+/**
+ * Why checking an archive failed, as a message key: a full disk or a failed write is said as
+ * such, so a good backup isn't taken for a damaged one (Codex review of 95fcfd6).
+ */
+export function checkFailure(err: unknown, otherwise: MessageKey): MessageKey {
+  const code = (err as { code?: unknown } | null)?.code;
+  if (typeof code !== 'string') return otherwise;
+  if (code === 'ENOSPC' || code === 'EDQUOT' || code === 'SQLITE_FULL' || code.startsWith('SQLITE_IOERR')) {
+    return 'server.archives.noSpace';
+  }
+  return otherwise;
+}
+
 /** A refused archive action, with its words in core's message file (translated on screen). */
 export class ArchiveError extends Error {
   readonly key: MessageKey;
@@ -197,9 +210,9 @@ export async function extractArchive(zipPath: string, dest: string): Promise<Man
     }
     unzip.push(new Uint8Array(0), true);
     await Promise.all(writes);
-  } catch {
+  } catch (err) {
     if (tooBig) throw new ArchiveError('server.archives.unpacksTooBig');
-    throw new ArchiveError('server.archives.unreadable');
+    throw new ArchiveError(checkFailure(err, 'server.archives.unreadable'));
   }
   if (bad) throw new ArchiveError('server.archives.unexpectedFile', { name: String(bad).slice(0, 80) });
 
@@ -248,8 +261,8 @@ async function trialOpen(dbFile: string, dest: string): Promise<void> {
     const source = openDatabase(dbFile);
     try {
       source.$client.prepare('VACUUM INTO ?').run(trialFile);
-    } catch {
-      throw new ArchiveError('server.archives.databaseDamaged');
+    } catch (err) {
+      throw new ArchiveError(checkFailure(err, 'server.archives.databaseDamaged'));
     } finally {
       source.$client.close();
     }
@@ -257,14 +270,14 @@ async function trialOpen(dbFile: string, dest: string): Promise<void> {
     try {
       // Its pre-migration backup lands in the work folder, which the restore deletes.
       runMigrations(trial, { backupDir: path.join(dest, '.trial-backups') });
-    } catch {
-      throw new ArchiveError('server.archives.cannotUpdate');
+    } catch (err) {
+      throw new ArchiveError(checkFailure(err, 'server.archives.cannotUpdate'));
     } finally {
       trial.$client.close();
     }
   } catch (err) {
     if (err instanceof ArchiveError) throw err;
-    throw new ArchiveError('server.archives.databaseDamaged');
+    throw new ArchiveError(checkFailure(err, 'server.archives.databaseDamaged'));
   } finally {
     for (const suffix of ['', '-wal', '-shm']) await rm(`${trialFile}${suffix}`, { force: true });
     await rm(path.join(dest, '.trial-backups'), { recursive: true, force: true });

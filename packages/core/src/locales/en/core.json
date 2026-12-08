@@ -549,6 +549,7 @@
       "databaseDamaged": "That archive's database is damaged.",
       "notRailtallyDatabase": "That archive's database isn't a RailTally database.",
       "cannotUpdate": "That archive's database can't be brought up to date by this version of RailTally.",
+      "noSpace": "RailTally couldn't write while checking that archive. The disk may be full: free some space and try again. The archive itself may be fine.",
       "putBack": "The restored database wouldn't open, so nothing was changed. Your previous data is back in place."
     },
     "attachments": {
