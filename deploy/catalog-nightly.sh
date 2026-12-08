@@ -18,6 +18,7 @@
 #   BACKUP_GROUP   group that may read STAGE_DIR                (optional, e.g. catalog-backup)
 #   PING_URL       URL fetched after a successful run, e.g. a healthchecks.io check (optional)
 #   EXPORT_SRC / BACKUP_SRC   read these folders instead of the container (for testing)
+#   WITHDRAWN_COUNT           with EXPORT_SRC: the count the export must carry (unset = no check)
 
 set -euo pipefail
 
@@ -74,6 +75,18 @@ log "backups staged ($added new, $(find "$STAGE_DIR" -maxdepth 1 -name 'catalog-
 fetch /data/exports/v1 "${EXPORT_SRC:-}" "$work/v1" ||
   fail "no export to publish (switched off after a failed rewrite? use Export now in /admin)"
 [ -f "$work/v1/manifest.json" ] || fail "the export has no manifest.json; is the catalog running?"
+# Never publish an export written before the latest withdrawal: it may hold what was withdrawn.
+# The number in the copied manifest must match the catalog's (Codex review of 9d00418).
+if [ -n "${EXPORT_SRC:-}" ]; then
+  expected="${WITHDRAWN_COUNT:-}"
+else
+  expected="$(docker compose -f "$COMPOSE_FILE" exec -T catalog node apps/catalog/src/main.ts withdrawn-count | tr -d '[:space:]')"
+fi
+if [ -n "$expected" ] || [ -z "${EXPORT_SRC:-}" ]; then
+  got="$(sed -n 's/^  "withdrawn": \([0-9]*\),\{0,1\}$/\1/p' "$work/v1/manifest.json" | head -n 1)"
+  [ -n "$expected" ] && [ "$got" = "$expected" ] ||
+    fail "the export predates a withdrawal (export ${got:-none}, catalog ${expected:-unknown}); use Export now in /admin"
+fi
 [ -d "$DATA_REPO/.git" ] || fail "$DATA_REPO is not a clone of RailTally/catalog-data"
 if [ -n "${DEPLOY_KEY:-}" ]; then
   export GIT_SSH_COMMAND="ssh -i $DEPLOY_KEY -o IdentitiesOnly=yes"

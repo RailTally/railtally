@@ -4,7 +4,7 @@
 // export. Served at /exports/v1/… and meant to be copied to a public repository as well.
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { CatalogDb, Licence } from './db.ts';
@@ -23,6 +23,12 @@ export interface ExportManifest {
   version: string;
   generatedAt: string;
   products: number;
+  /**
+   * How many products were withdrawn when this export was written, counted in the same read as
+   * the products. Withdrawals are never undone, so an export whose number is below the
+   * catalog's may still hold a withdrawn product and is never served or published.
+   */
+  withdrawn: number;
   files: { path: string; licence: Licence; scale: string | null; products: number; bytes: number; sha256: string }[];
   licences: { licence: Licence; url: string; products: number }[];
 }
@@ -32,20 +38,25 @@ export function writeExport(db: CatalogDb, root: string, now = new Date()): Expo
   const groups = new Map<string, { licence: Licence; scale: string | null; lines: string[] }>();
   const credits = { required: new Map<string, number>(), thanks: new Map<string, number>() };
   let total = 0;
+  let withdrawn = 0;
   const add = (licence: Licence, scale: string | null, line: string) => {
     const key = `${licence}|${scale ?? 'all'}`;
     const g = groups.get(key) ?? { licence, scale, lines: [] };
     g.lines.push(line);
     groups.set(key, g);
   };
-  for (const p of allPublished(db)) {
-    const line = JSON.stringify(p satisfies CatalogProduct);
-    add(p.licence, null, line);
-    add(p.licence, (p.scaleKey ?? 'scale:none').replace(/^scale:/, ''), line);
-    const list = p.licence === 'CC0-1.0' ? credits.thanks : credits.required;
-    if (p.credit) list.set(p.credit, (list.get(p.credit) ?? 0) + 1);
-    total++;
-  }
+  // One read transaction: the products and the withdrawal count come from the same moment.
+  db.transaction(() => {
+    withdrawn = withdrawnCount(db);
+    for (const p of allPublished(db)) {
+      const line = JSON.stringify(p satisfies CatalogProduct);
+      add(p.licence, null, line);
+      add(p.licence, (p.scaleKey ?? 'scale:none').replace(/^scale:/, ''), line);
+      const list = p.licence === 'CC0-1.0' ? credits.thanks : credits.required;
+      if (p.credit) list.set(p.credit, (list.get(p.credit) ?? 0) + 1);
+      total++;
+    }
+  })();
 
   const target = join(root, EXPORT_VERSION);
   const staging = join(root, `.${EXPORT_VERSION}-${Date.now()}`);
@@ -73,6 +84,7 @@ export function writeExport(db: CatalogDb, root: string, now = new Date()): Expo
     version: EXPORT_VERSION,
     generatedAt: now.toISOString(),
     products: total,
+    withdrawn,
     files,
     licences: [...perLicence].map(([licence, products]) => ({ licence, url: LICENCE_URL[licence], products })),
   };
@@ -97,6 +109,25 @@ export function writeExport(db: CatalogDb, root: string, now = new Date()): Expo
   renameSync(staging, target);
   return manifest;
 }
+
+/** Products withdrawn so far (it only ever goes up). */
+export function withdrawnCount(db: CatalogDb): number {
+  return (db.prepare("SELECT count(*) AS n FROM products WHERE status = 'withdrawn'").get() as { n: number }).n;
+}
+
+/** The `withdrawn` number in an export folder's manifest; null when missing or unreadable. */
+export function exportWithdrawn(folder: string): number | null {
+  try {
+    const m = JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8')) as { withdrawn?: unknown };
+    return typeof m.withdrawn === 'number' ? m.withdrawn : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The export in `folder` was written after every withdrawal so far (Codex review of 9d00418). */
+export const exportIsCurrent = (db: CatalogDb, folder: string): boolean =>
+  exportWithdrawn(folder) === withdrawnCount(db);
 
 const creditLines = (m: Map<string, number>) =>
   m.size ? [...m].sort().map(([credit, n]) => `- ${credit} (${n} products)`) : ['- (none yet)'];

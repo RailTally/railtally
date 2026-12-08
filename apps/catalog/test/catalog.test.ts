@@ -7,7 +7,7 @@ import { createCatalogApp } from '../src/app.ts';
 import { backupCatalog } from '../src/backup.ts';
 import { BUNDLED_SEED_DIR } from '../src/config.ts';
 import { openCatalog } from '../src/db.ts';
-import { writeExport } from '../src/export.ts';
+import { exportIsCurrent, writeExport } from '../src/export.ts';
 import { changesSince, findMakerInWords, getProduct, searchProducts } from '../src/products.ts';
 import { loadReferences } from '../src/references.ts';
 import { catalogStats } from '../src/stats.ts';
@@ -282,12 +282,14 @@ describe('catalog web service', () => {
     expect(body.error).toBe('withdrawn');
     expect(body.roadNumber).toBeUndefined();
     // The served export was written before that withdrawal (its rewrite and removal both
-    // failed, say): it isn't served until a newer one exists (Codex review of 92ec5a0).
-    db.prepare('UPDATE products SET updated_at = ? WHERE id = ?').run(Date.now() + 60_000, id);
+    // failed, say): it isn't served until a newer one exists, whatever the clock says
+    // (Codex reviews of 92ec5a0 and 9d00418).
+    expect(exportIsCurrent(db, join(exportsDir, 'v1'))).toBe(false);
     const stale = await a.request('/exports/v1/manifest.json');
     expect(stale.status).toBe(503);
     expect((await json(stale)).error).toBe('export_unavailable');
-    writeExport(db, exportsDir, new Date(Date.now() + 120_000));
+    expect(writeExport(db, exportsDir, new Date(0)).withdrawn).toBe(1); // even with an old date
+    expect(exportIsCurrent(db, join(exportsDir, 'v1'))).toBe(true);
     expect((await a.request('/exports/v1/manifest.json')).status).toBe(200);
     // Installs still learn it was withdrawn from the changes feed.
     expect((await json(a.request('/api/v1/changes?since=0'))).changes).toContainEqual(

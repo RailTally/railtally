@@ -5,7 +5,7 @@
 // no analytics, no request log: the only thing remembered about a visitor is a per-minute count
 // for rate limiting.
 
-import { closeSync, createReadStream, fstatSync, openSync, readFileSync } from 'node:fs';
+import { closeSync, createReadStream, fstatSync, openSync, statSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { CATEGORIES } from '@railtally/shared';
@@ -14,7 +14,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 import { type AdminOptions, adminRoutes } from './admin.ts';
 import type { CatalogDb } from './db.ts';
-import { EXPORT_VERSION } from './export.ts';
+import { EXPORT_VERSION, exportIsCurrent } from './export.ts';
 import {
   type CatalogProduct,
   changesSince,
@@ -190,6 +190,14 @@ export function createCatalogApp(opts: AppOptions) {
     const path = normalize(join(root, rel));
     const notFound = () => c.json({ error: 'not_found', message: 'No such export file.' }, 404);
     if (!path.startsWith(root + sep)) return notFound();
+    const folderId = () => {
+      try {
+        return statSync(root).ino;
+      } catch {
+        return null;
+      }
+    };
+    const before = folderId();
     // Opened once, then sized and streamed from that handle: a new export swapping the folder
     // meanwhile can't change the file under us (Antigravity review of 1690fc6).
     let fd: number;
@@ -204,8 +212,10 @@ export function createCatalogApp(opts: AppOptions) {
       return notFound();
     }
     // Never an export written before the latest withdrawal: it may hold what was withdrawn. Tied
-    // to the data, not to removing the files working (Codex review of 92ec5a0).
-    if (!exportIsCurrent(root)) {
+    // to the data, not to removing the files working (Codex review of 92ec5a0). The folder must be
+    // the same one before opening the file and after reading its manifest, or the file and the
+    // manifest could come from different exports (Codex review of 9d00418).
+    if (!exportIsCurrent(opts.db(), root) || before === null || folderId() !== before) {
       closeSync(fd);
       c.header('Retry-After', '3600');
       return c.json({ error: 'export_unavailable', message: 'The export is being rewritten. Try again later.' }, 503);
@@ -226,22 +236,6 @@ export function createCatalogApp(opts: AppOptions) {
     }
     return c.body(Readable.toWeb(createReadStream('', { fd, autoClose: true })) as ReadableStream);
   });
-
-  /** The export in `root` was written after the latest withdrawal (or nothing was withdrawn). */
-  function exportIsCurrent(root: string): boolean {
-    const last = (
-      opts.db().prepare("SELECT max(updated_at) AS at FROM products WHERE status = 'withdrawn'").get() as {
-        at: number | null;
-      }
-    ).at;
-    if (last === null) return true;
-    try {
-      const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8')) as { generatedAt?: string };
-      return Date.parse(manifest.generatedAt ?? '') >= last;
-    } catch {
-      return false;
-    }
-  }
 
   // --- Public pages (site.ts): home, search, one product ---------------------------------
 

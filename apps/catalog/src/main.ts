@@ -16,7 +16,7 @@ import { createStaff, resetStaffPassword } from './auth.ts';
 import { backupCatalog } from './backup.ts';
 import { type CatalogConfig, loadCatalogConfig } from './config.ts';
 import { type CatalogDb, LICENCES, type Licence, openCatalog } from './db.ts';
-import { EXPORT_VERSION, writeExport } from './export.ts';
+import { EXPORT_VERSION, exportIsCurrent, withdrawnCount, writeExport } from './export.ts';
 import { proxyMatcher, visitorAddress } from './proxies.ts';
 import { loadReferences } from './references.ts';
 import { applyUpload, planUpload, templateCsv } from './upload.ts';
@@ -55,7 +55,9 @@ async function runServe(config: CatalogConfig) {
     ratePerMinute: config.ratePerMinute,
     clientAddress: (req, socket) => visitorAddress(socket, req.headers.get('x-forwarded-for'), trusts),
   });
-  if (!existsSync(join(config.exportsDir, EXPORT_VERSION, 'manifest.json'))) writeExport(db, config.exportsDir);
+  // Also when the served export predates a withdrawal (or an older version wrote it without the
+  // withdrawal count): downloads refuse it until a current one exists.
+  if (!exportIsCurrent(db, join(config.exportsDir, EXPORT_VERSION))) writeExport(db, config.exportsDir);
 
   // Nightly export and backup, once a day after the configured hour (UTC).
   let lastRun = '';
@@ -139,6 +141,13 @@ async function main() {
       db.close();
       return console.log(`Exported ${m.products} products to ${join(config.exportsDir, EXPORT_VERSION)}`);
     }
+    case 'withdrawn-count': {
+      // For deploy/catalog-nightly.sh: an export to publish must carry this number.
+      const db = open(config);
+      const n = withdrawnCount(db);
+      db.close();
+      return console.log(String(n));
+    }
     case 'backup': {
       const db = open(config);
       const path = await backupCatalog(db, config.backupsDir);
@@ -176,7 +185,7 @@ async function main() {
     }
     default:
       console.log(
-        'Commands: serve | upload <file> --maker … --licence … --permission … [--apply] | export | backup | template | create-admin <username> | reset-admin-password <username>',
+        'Commands: serve | upload <file> --maker … --licence … --permission … [--apply] | export | withdrawn-count | backup | template | create-admin <username> | reset-admin-password <username>',
       );
       process.exitCode = command ? 1 : 0;
   }
