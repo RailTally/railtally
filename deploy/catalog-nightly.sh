@@ -84,8 +84,11 @@ fetch /data/exports/v1 "${EXPORT_SRC:-}" "$work/v1" ||
 # of 517f6ab). The manifest lists "path" before "sha256" in every file entry.
 mixed="the copied export is mixed (a new one was written during the copy); it runs again tomorrow"
 awk -F'"' '/^      "path": /{p=$4} /^      "sha256": /{print $4 "  " p}' "$work/v1/manifest.json" >"$work/sums"
-[ -s "$work/sums" ] || fail "$mixed"
-(cd "$work/v1" && sha256sum -c --quiet --status "$work/sums") || fail "$mixed"
+# An empty catalog lists no files and has none (Codex review of 08c26cb); the count below still
+# catches files the manifest doesn't list.
+if [ -s "$work/sums" ]; then
+  (cd "$work/v1" && sha256sum -c --quiet --status "$work/sums") || fail "$mixed"
+fi
 [ "$(find "$work/v1" -type f -name '*.jsonl.gz' | wc -l)" -eq "$(wc -l <"$work/sums")" ] || fail "$mixed"
 
 # Never publish an export written before the latest withdrawal: it may hold what was withdrawn.
