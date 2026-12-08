@@ -182,6 +182,9 @@ describe('applySeed', () => {
       country: 'US',
       aliases: ['Patapsco and Back Rivers Railroad'],
     });
+    const log = db.select().from(auditLog).where(eq(auditLog.targetId, mine.id)).all();
+    expect(log.map((l) => l.action)).toEqual(['create', 'update']);
+    expect(log[1]?.changes).toMatchObject({ reportingMark: [null, 'PBR'] });
     // A made-up road is not adopted by a real one with the same name.
     expect(getReference(db, collectionId, 'road_name', made.id)).toMatchObject({
       globalKey: null,

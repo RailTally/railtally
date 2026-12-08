@@ -232,8 +232,9 @@ export function createAuth(deps: AuthDeps) {
    * Only rejects a request that presents a bad API token.
    */
   // On the demo, sandboxes are removed after `idleMinutes` with no visit, read from the
-  // session's lastSeenAt: write it at least four times per idle window (Codex review #41).
-  const slideAfter = deps.demo ? Math.min(60 * 60 * 1000, (deps.demo.config.idleMinutes * 60 * 1000) / 4) : undefined;
+  // session's lastSeenAt: every visit is recorded there, so a sandbox is never swept before a
+  // full idle window has passed (Codex review #41 and its review).
+  const slideAfter = deps.demo ? 0 : undefined;
 
   const identify: MiddlewareHandler<AuthEnv> = async (c, next) => {
     c.set('user', null);
@@ -1001,69 +1002,67 @@ export function createAuth(deps: AuthDeps) {
     if (invite.problem) return peopleError(c, inviteProblem(invite.problem));
     let user = c.get('user');
     let method: 'local' | 'oidc' | null = null;
-    // Checked again right before an account is made: another person may have used the link while
-    // this request waited on its body or the password hash. Nothing is awaited between this check,
-    // the new account and accepting, so a lost race never leaves an account behind (Codex review #39).
-    const stillOpen = () => {
-      const now = findInvite(db, token);
-      if (!now) return c.json({ error: 'not_found', ...say('server.routes.inviteLinkValid') }, 404);
-      return now.problem ? peopleError(c, inviteProblem(now.problem)) : null;
-    };
+    /** The account to make, if the person has none: made only together with accepting. */
+    let newAccount: Parameters<typeof createAccount>[1] | null = null;
+    let fromPending = false;
     if (!user) {
       const ext = pendingInvites.peek(getCookie(c, INVITE_PENDING)) ?? c.get('headerIdentity');
       const body = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
-      try {
-        if (ext) {
-          const closed = stillOpen();
-          if (closed) return closed;
-          user = createAccount(db, {
-            displayName: ext.displayName ?? ext.subject,
-            email: ext.email,
-            identity: { provider: ext.provider, issuer: ext.issuer, subject: ext.subject, passwordHash: null },
-          });
-          method = ext.provider === 'oidc' ? 'oidc' : null;
-          pendingInvites.take(getCookie(c, INVITE_PENDING));
-          deleteCookie(c, INVITE_PENDING, cookieOpts);
-        } else if (config.modes.includes('local') && typeof body.username === 'string') {
-          const username = normalizeUsername(body.username);
-          if (!username)
-            return c.json({ error: 'invalid_username', ...say('server.routes.pickUsernameLettersNumbers') }, 400);
-          const password = typeof body.password === 'string' ? body.password : '';
-          if (password.length < MIN_PASSWORD_LENGTH) {
-            return c.json(
-              { error: 'weak_password', ...say('server.routes.weakPassword', { count: MIN_PASSWORD_LENGTH }) },
-              400,
-            );
-          }
-          const displayName =
-            typeof body.displayName === 'string' && body.displayName.trim()
-              ? body.displayName.trim().slice(0, 80)
-              : username;
-          const passwordHash = await hashPassword(password);
-          const closed = stillOpen();
-          if (closed) return closed;
-          user = createAccount(db, {
-            displayName,
-            email: null,
-            identity: { provider: 'local', issuer: '', subject: username, passwordHash },
-          });
-          method = 'local';
-        } else {
-          return c.json({ error: 'unauthenticated', ...say('server.routes.signCreateAccountFirst') }, 401);
+      if (ext) {
+        newAccount = {
+          displayName: ext.displayName ?? ext.subject,
+          email: ext.email,
+          identity: { provider: ext.provider, issuer: ext.issuer, subject: ext.subject, passwordHash: null },
+        };
+        method = ext.provider === 'oidc' ? 'oidc' : null;
+        fromPending = true;
+      } else if (config.modes.includes('local') && typeof body.username === 'string') {
+        const username = normalizeUsername(body.username);
+        if (!username)
+          return c.json({ error: 'invalid_username', ...say('server.routes.pickUsernameLettersNumbers') }, 400);
+        const password = typeof body.password === 'string' ? body.password : '';
+        if (password.length < MIN_PASSWORD_LENGTH) {
+          return c.json(
+            { error: 'weak_password', ...say('server.routes.weakPassword', { count: MIN_PASSWORD_LENGTH }) },
+            400,
+          );
         }
-      } catch (err) {
-        if (err instanceof AccountExistsError) {
-          return c.json({ error: 'account_exists', ...say('server.routes.usernameTakenSignInstead') }, 409);
-        }
-        throw err;
+        const displayName =
+          typeof body.displayName === 'string' && body.displayName.trim()
+            ? body.displayName.trim().slice(0, 80)
+            : username;
+        newAccount = {
+          displayName,
+          email: null,
+          identity: { provider: 'local', issuer: '', subject: username, passwordHash: await hashPassword(password) },
+        };
+        method = 'local';
+      } else {
+        return c.json({ error: 'unauthenticated', ...say('server.routes.signCreateAccountFirst') }, 401);
       }
     }
-    if (!user) return c.json({ error: 'unauthenticated' }, 401);
+    // The new account and accepting happen in one transaction with one clock reading: another
+    // person may have used the link (or it may have expired) while this request waited on its
+    // body or the password hash, and then no account is left behind (Codex review #39 and its
+    // review).
     let collectionId: string;
     try {
-      collectionId = acceptInvite(db, token, user);
+      const now = Date.now();
+      const joined = db.transaction(() => {
+        const who = user ?? createAccount(db, newAccount as Parameters<typeof createAccount>[1]);
+        return { who, collectionId: acceptInvite(db, token, who, now) };
+      });
+      user = joined.who;
+      collectionId = joined.collectionId;
     } catch (err) {
+      if (err instanceof AccountExistsError) {
+        return c.json({ error: 'account_exists', ...say('server.routes.usernameTakenSignInstead') }, 409);
+      }
       return peopleError(c, err);
+    }
+    if (fromPending) {
+      pendingInvites.take(getCookie(c, INVITE_PENDING));
+      deleteCookie(c, INVITE_PENDING, cookieOpts);
     }
     if (method) startSession(c, db, user, method);
     log.info(`"${user.displayName}" joined collection ${collectionId} with an invite (${invite.role})`);

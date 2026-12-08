@@ -28,7 +28,7 @@ npm start -w @railtally/server        # or: node apps/server/src/main.ts
 | ------------------------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `RAILTALLY_DEMO`               | off     | `true` turns the demo on.                                                                                                     |
 | `RAILTALLY_DEMO_MAX_SANDBOXES` | `200`   | Most sandboxes at once; beyond that visitors see "the demo is busy".                                                          |
-| `RAILTALLY_DEMO_IDLE_MINUTES`  | `120`   | Unused this long, a sandbox is deleted (checked every 5 minutes, to within an hour).                                          |
+| `RAILTALLY_DEMO_IDLE_MINUTES`  | `120`   | Unused this long, a sandbox is deleted (checked every 5 minutes).                                                             |
 | `RAILTALLY_DEMO_MAX_HOURS`     | `24`    | Every sandbox is deleted this long after a visitor was given it.                                                              |
 | `RAILTALLY_DEMO_PER_HOUR`      | `10`    | New sandboxes per visitor address per hour ("Start over" doesn't count).                                                      |
 | `RAILTALLY_DEMO_POOL`          | `3`     | Sandboxes kept filled and ready, so "Try the demo" opens at once (`0` = make each on demand). They count towards the maximum. |

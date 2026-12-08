@@ -287,13 +287,16 @@ describe('0023: top-level location names are unique (Codex review #44)', () => {
     add.run('l2', 2, 'shelf', 'shelf', null);
     add.run('l3', 3, 'SHELF', 'shelf', null);
     add.run('l4', 4, 'Shelf', 'shelf', 'l1'); // under another location: not a duplicate
+    // A name the rename could have picked is already taken (Codex review of eb42526).
+    add.run('l6', 6, 'Shelf (duplicate 2)', 'shelfduplicate2', null);
     runMigrations(db, { backupDir: join(dir, 'backups') });
     const names = sql.prepare('select id, name, name_norm as n from locations order by id').all();
     expect(names).toEqual([
       { id: 'l1', name: 'Shelf', n: 'shelf' },
-      { id: 'l2', name: 'shelf (duplicate 2)', n: 'shelfduplicate2' },
-      { id: 'l3', name: 'SHELF (duplicate 3)', n: 'shelfduplicate3' },
+      { id: 'l2', name: 'shelf (duplicate l2)', n: 'shelfduplicatel2' },
+      { id: 'l3', name: 'SHELF (duplicate l3)', n: 'shelfduplicatel3' },
       { id: 'l4', name: 'Shelf', n: 'shelf' },
+      { id: 'l6', name: 'Shelf (duplicate 2)', n: 'shelfduplicate2' },
     ]);
     expect(() => add.run('l5', 5, 'Shelf', 'shelf', null)).toThrow(/UNIQUE/);
     expect(sql.prepare("select name from sqlite_master where name = 'payments_order_line_idx'").get()).toBeTruthy();

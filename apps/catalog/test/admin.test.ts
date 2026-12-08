@@ -290,7 +290,13 @@ describe('roles (Codex review #42)', () => {
     expect((await app.request('/admin/products', { headers: { cookie } })).status).toBe(200);
     for (const path of ['/admin/upload', '/admin/uploads'])
       expect((await app.request(path, { headers: { cookie } })).status).toBe(403);
-    for (const path of ['/admin/export', '/admin/backup', '/admin/products/x/withdraw', '/admin/upload/x/publish'])
+    for (const path of [
+      '/admin/export',
+      '/admin/backup',
+      '/admin/products/x/withdraw',
+      '/admin/products/a%2Fb/withdraw',
+      '/admin/upload/x/publish',
+    ])
       expect((await post(app, cookie, path, { csrf })).status).toBe(403);
   });
 });

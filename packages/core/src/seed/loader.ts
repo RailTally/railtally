@@ -334,15 +334,26 @@ function upsertOne(
   // A made-up road that happens to share a real one's name is not that road.
   const madeUp = def.kind === 'road_name' && mine?.kind === 'fictional';
   if (mine && !madeUp) {
-    db.update(def.table)
-      .set({
-        ...fillBlanks(mine, cleanReferenceInput(def.kind, input)),
-        globalKey: key,
-        userModified: true,
-        version: mine.version + 1,
-      } as never)
+    const filled = fillBlanks(mine, cleanReferenceInput(def.kind, input));
+    const after = db
+      .update(def.table)
+      .set({ ...filled, globalKey: key, userModified: true, version: mine.version + 1 } as never)
       .where(eq(col(def, 'id'), mine.id))
-      .run();
+      .returning()
+      .get() as RefRow;
+    // Logged and searchable like the update above (Antigravity review of #33).
+    const changes = diffFields(mine, after, [...Object.keys(filled), 'globalKey']);
+    if (Object.keys(changes).length > 0) {
+      writeAudit(db, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'update',
+        targetType: sqlTableName(def.table),
+        targetId: mine.id,
+        changes,
+      });
+    }
+    if (SEARCHED_FIELDS.some((f) => f in changes)) touched.search = true;
     report.adopted++;
     return;
   }

@@ -128,14 +128,15 @@ describe('demo sandboxes', { timeout: 120_000 }, () => {
     const { app, db, demo, start } = demoApp({ idleMinutes: 20 });
     const res = await start();
     const cookie = cookieHeader(cookiesFrom(res));
-    // Last seen 6 minutes ago: more than a quarter of the idle time, so a visit writes it again.
+    // Every visit is recorded, even one a minute after the last (Codex review of eb42526).
     db.update(sessions)
-      .set({ lastSeenAt: Date.now() - 6 * 60 * 1000 })
+      .set({ lastSeenAt: Date.now() - 60 * 1000 })
       .run();
     await app.request('/api/auth/status', { headers: { cookie } });
     const seen = db.select().from(sessions).get()?.lastSeenAt ?? 0;
-    expect(Date.now() - seen).toBeLessThan(60 * 1000);
-    expect(await demo.sweep(db, Date.now() + 15 * 60 * 1000)).toBe(0);
+    expect(Date.now() - seen).toBeLessThan(10 * 1000);
+    expect(await demo.sweep(db, Date.now() + 19 * 60 * 1000)).toBe(0);
+    expect(await demo.sweep(db, Date.now() + 21 * 60 * 1000)).toBe(1);
   });
 
   it('says busy when full, and limits new sandboxes per visitor', async () => {

@@ -43,7 +43,7 @@ const EnvSchema = z.object({
   RAILTALLY_DEMO: flag,
   /** Most sandboxes at once; more visitors see "the demo is busy". */
   RAILTALLY_DEMO_MAX_SANDBOXES: z.coerce.number().int().min(1).max(10_000).default(200),
-  /** A sandbox nobody has used for this long is deleted (checked to within an hour). */
+  /** A sandbox nobody has used for this long is deleted (checked every 5 minutes). */
   RAILTALLY_DEMO_IDLE_MINUTES: z.coerce.number().int().min(10).max(10_080).default(120),
   /** Every sandbox is deleted this long after a visitor was given it. */
   RAILTALLY_DEMO_MAX_HOURS: z.coerce.number().int().min(1).max(720).default(24),

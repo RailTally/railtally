@@ -2,7 +2,7 @@
 // demo" (POST /demo/start) gives each visitor a private sandbox: a temporary user with no
 // sign-in method, one collection filled with the demo data, and a browser session. Nobody else
 // can see what a visitor types or deletes. Sandboxes are deleted after RAILTALLY_DEMO_IDLE_MINUTES
-// without use (judged by the session's last_seen_at, which moves at most hourly) or
+// without use (judged by the session's last_seen_at, which on a demo install moves on every request) or
 // RAILTALLY_DEMO_MAX_HOURS after a visitor was given them, whichever comes first.
 //
 // Pool (Ben's ask 2026-12-03): filling a sandbox takes a few seconds, so the server keeps

@@ -194,7 +194,8 @@ export function adminRoutes(opts: AdminOptions) {
     path === '/admin/uploads' ||
     path === '/admin/export' ||
     path === '/admin/backup' ||
-    /^\/admin\/products\/[^/]+\/withdraw$/.test(path);
+    // Any id, even one holding an encoded "/" (the path here is decoded).
+    (path.startsWith('/admin/products/') && path.endsWith('/withdraw'));
   app.use('/admin/*', async (c, next) => {
     const staff = c.get('staff');
     if (staff.role !== 'maintainer' && maintainerOnly(c.req.path))
