@@ -24,7 +24,7 @@ import {
 import { notifications } from '@mantine/notifications';
 import { IconChevronDown, IconEdit, IconPackageImport, IconPlus, IconTrash, IconX } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { type AttachmentLink, Attachments, fileUrl } from '../components/Attachments.tsx';
@@ -49,6 +49,7 @@ import {
   useOrder,
 } from '../lib/orders.ts';
 import { type ItemSummary, useItemSummaries, useReferenceList } from '../lib/queries.ts';
+import { uuidv7 } from '../lib/uuid.ts';
 import { roadLabel } from './ItemsPage.tsx';
 
 export function itemLabel(i: ItemSummary | undefined): string {
@@ -633,6 +634,9 @@ function PaymentModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  // A new payment carries a request id; saving exactly the same one again after no answer reuses
+  // it, so the server records it once even if the first request got through.
+  const pendingPayment = useRef<{ id: string; key: string } | null>(null);
   if (payment && loadedFor !== payment.id) {
     setLoadedFor(payment.id);
     setMethod(payment.method ?? '');
@@ -718,19 +722,23 @@ function PaymentModal({
     }
     setBusy(true);
     try {
+      const payload = {
+        kind,
+        paidOn,
+        amountMinor: amount.amountMinor,
+        method: method.trim() || null,
+        note: note.trim() || null,
+        reference: reference.trim() || null,
+        receiptLinkId,
+        orderLineId: lineId,
+      };
+      const key = JSON.stringify(payload);
+      if (pendingPayment.current?.key !== key) pendingPayment.current = { id: uuidv7(), key };
       const next = await api<OrderView>(inCollection(order.collectionId, `/orders/${order.id}/payments`), {
         method: 'POST',
-        body: {
-          kind,
-          paidOn,
-          amountMinor: amount.amountMinor,
-          method: method.trim() || null,
-          note: note.trim() || null,
-          reference: reference.trim() || null,
-          receiptLinkId,
-          orderLineId: lineId,
-        },
+        body: { ...payload, requestId: pendingPayment.current.id },
       });
+      pendingPayment.current = null;
       reset();
       onSaved(next);
     } catch (err) {

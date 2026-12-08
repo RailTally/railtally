@@ -325,3 +325,32 @@ it('the order view after these edits still reads back', () => {
   const o = createOrder(db, ctx, { orderedOn: '2026-06-01', currency: 'USD', lines: [] });
   expect(getOrder(db, ctx.collectionId, o.id).id).toBe(o.id);
 });
+
+describe('a payment sent twice (its reply lost)', () => {
+  it('is recorded once when it carries the same request id', () => {
+    const { db, ctx } = setup();
+    const order = createOrder(db, ctx, { orderedOn: '2026-06-01', currency: 'USD', status: 'open', totalMinor: 1000 });
+    const deposit = {
+      kind: 'deposit',
+      paidOn: '2026-06-01',
+      amountMinor: 200,
+      requestId: '0190a0b0-0000-7000-8000-0000000000aa',
+    };
+    addPayment(db, ctx, order.id, deposit);
+    const again = addPayment(db, ctx, order.id, deposit);
+    expect(again.payments).toHaveLength(1);
+    expect(again.balanceDueMinor).toBe(800);
+    // Without an id, or with another, it's another payment.
+    expect(addPayment(db, ctx, order.id, { ...deposit, requestId: undefined }).payments).toHaveLength(2);
+    expect(
+      addPayment(db, ctx, order.id, { ...deposit, requestId: '0190a0b0-0000-7000-8000-0000000000bb' }).payments,
+    ).toHaveLength(3);
+    // An id is unique in the collection: billing can move a payment to another order, and the
+    // repeat must still be recognised there.
+    const other = createOrder(db, ctx, { orderedOn: '2026-06-01', currency: 'USD', status: 'open', totalMinor: 1000 });
+    expect(addPayment(db, ctx, other.id, deposit).payments).toHaveLength(0);
+    expect(errorOf(() => addPayment(db, ctx, order.id, { ...deposit, requestId: 'not-a-uuid' }))).toBe(
+      'validation.someFieldsValid',
+    );
+  });
+});

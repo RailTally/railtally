@@ -48,6 +48,7 @@ import { currencyOptions, formatMoney } from '../lib/money.ts';
 import { ORDER_STATUS_LABELS, type OrderStatus, type OrderView, useOrder } from '../lib/orders.ts';
 import { pdfTextItems } from '../lib/pdf-text.ts';
 import { useItemSummaries, useReferenceList, useSettings } from '../lib/queries.ts';
+import { uuidv7 } from '../lib/uuid.ts';
 import { SetForm, type SetInitial } from './NewSetPage.tsx';
 import { itemLabel } from './OrderDetailPage.tsx';
 
@@ -506,10 +507,9 @@ export function OrderFormPage() {
     // The order is saved from here on. Deposits and the invoice PDF are separate requests: if
     // one fails, say so and go to the order anyway, where it can be added. Staying on the form
     // would make Save create a second order, or send an out-of-date version (Codex review W3).
-    // A failed request may still have been saved (the reply lost on the way back), so the
-    // message says to check the order page before adding a deposit again, and names each one
-    // (what it was for and how much), so it can be checked and added by hand. Until payments
-    // carry a request id the server can recognise on a retry, that's the safe way round.
+    // Each deposit carries a request id, so one whose reply was lost on the way back is sent
+    // once more and the server records it once. If that fails too, the message names each one
+    // (what it was for and how much) and says to check the order page before adding it by hand.
     let latest = saved;
     const unconfirmed: string[] = [];
     const deposits = [
@@ -524,12 +524,18 @@ export function OrderFormPage() {
       ...(orderDeposit ? [{ amountMinor: orderDeposit, orderLineId: null, what: t('form.wholeOrder') }] : []),
     ];
     for (const { what, ...d } of deposits) {
+      // The currency it was typed in, even if the order's changes meanwhile (another tab).
+      const body = { kind: 'deposit', paidOn: saved.orderedOn, currency: saved.currency, ...d, requestId: uuidv7() };
+      const send = () =>
+        api<OrderView>(inCollection(collectionId, `/orders/${saved.id}/payments`), { method: 'POST', body });
       try {
-        latest = await api<OrderView>(inCollection(collectionId, `/orders/${saved.id}/payments`), {
-          method: 'POST',
-          // The currency it was typed in, even if the order's changes meanwhile (another tab).
-          body: { kind: 'deposit', paidOn: saved.orderedOn, currency: saved.currency, ...d },
-        });
+        try {
+          latest = await send();
+        } catch (err) {
+          // No answer (a timeout or a dropped connection): safe to send again with the same id.
+          if (err instanceof ApiError && err.status !== 0) throw err;
+          latest = await send();
+        }
       } catch {
         unconfirmed.push(`${what}: ${formatMoney(d.amountMinor, saved.currency)}`);
       }

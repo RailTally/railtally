@@ -188,6 +188,11 @@ const PaymentInput = z.strictObject({
   receiptLinkId: id.nullable().optional(),
   /** The one line (item) of this order the payment is for, such as one preorder's deposit; null = the whole order. */
   orderLineId: id.nullable().optional(),
+  /**
+   * A UUID the sender picks for this payment and sends again if it repeats the request: a
+   * payment with the same one in this collection is not recorded twice (a reply lost on the way).
+   */
+  requestId: z.uuid().optional(),
 });
 
 const PaymentPatch = PaymentInput.pick({
@@ -1167,6 +1172,18 @@ export function addPayment(db: Db, ctx: Context, orderId: string, input: unknown
   checkReceiptLink(db, orderId, data.receiptLinkId);
   checkPaymentLine(db, orderId, data.orderLineId);
   db.transaction((tx) => {
+    // Sent again (its reply was lost): already recorded, so the order is answered as it is.
+    if (
+      data.requestId &&
+      tx
+        .select({ id: payments.id })
+        .from(payments)
+        // The whole collection: billing may have moved it to another order since.
+        .where(and(eq(payments.collectionId, ctx.collectionId), eq(payments.requestId, data.requestId)))
+        .get()
+    ) {
+      return;
+    }
     const row = tx
       .insert(payments)
       .values({

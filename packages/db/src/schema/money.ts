@@ -132,6 +132,12 @@ export const payments = sqliteTable(
     receiptLinkId: text().references((): AnySQLiteColumn => attachmentLinks.id),
     /** The one line (item) this payment is for, such as one preorder's deposit; null = the whole order. */
     orderLineId: text().references(() => orderLines.id),
+    /**
+     * Chosen by the app that sent the payment (a UUID), so a payment sent again after its reply
+     * was lost is recognised instead of recorded twice, even if billing has since moved it to
+     * another order (unique per collection). Null for payments made any other way.
+     */
+    requestId: text(),
     createdAt: createdAt(),
     createdBy: text().references(() => users.id),
   },
@@ -139,6 +145,7 @@ export const payments = sqliteTable(
     ...autoChecks('payments', t),
     rule('payments', 'amount', sql`${t.amountMinor} >= 0`),
     index('payments_order_idx').on(t.orderId),
+    uniqueIndex('payments_collection_request_uq').on(t.collectionId, t.requestId),
   ],
 );
 

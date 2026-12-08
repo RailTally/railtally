@@ -435,6 +435,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   deposit, as Midwest Model Railroad does) keeps the full prices, puts only the coupon in
   Discount, and records the amount charged as a deposit ("Don't record it" undoes that). Nothing
   is saved until **Add order**; the PDF is then attached under Receipts and invoices.
+- **Payments sent twice (after 0.5.6):** a payment or deposit is never recorded twice because
+  its reply was lost on a bad connection. The order form sends a deposit with no answer once
+  more by itself; in the payment dialog, saving the same payment again is safe. If a deposit
+  still gets no answer, the form names it and says to check the order page.
 - **Rules and limits (invoices):** read in your browser, never sent anywhere. Only PDFs with
   text: a scan or phone photo says so and is still attached. Works best on invoices with a table
   that has price and quantity headings; amounts with two decimals. Each unmatched line must be
