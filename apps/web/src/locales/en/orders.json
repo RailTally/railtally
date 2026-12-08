@@ -261,6 +261,7 @@
       "filled_one": "Read {{count}} line from the invoice; {{matched}} matched an item you already have.",
       "filled_other": "Read {{count}} lines from the invoice; {{matched}} matched items you already have.",
       "check": "Check everything before saving. Lines that didn't match are listed under What you bought.",
+      "currencyClashChanged": "Currency changed. Now choose this PDF again to fill in its amounts and lines.",
       "currencyClash": "This seller bills in {{seller}}, but amounts you kept from the last PDF are in {{kept}}, and an order has one currency. Only the seller, order number, date and status were filled in: clear the kept amounts or change the currency, then choose this PDF again.",
       "linesDontAddUp": "The lines read don't add up to the invoice's subtotal: a line may be missing.",
       "noLines": "No lines were found on it: add them yourself.",
