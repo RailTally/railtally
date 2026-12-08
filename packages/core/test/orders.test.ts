@@ -211,19 +211,24 @@ describe('purchase orders', () => {
 describe('sales', () => {
   it('calculates net proceeds and flags a different amount received', () => {
     const { db, ctx, a, b } = world();
-    const sale = createOrder(db, ctx, {
-      direction: 'sale',
-      orderedOn: '2026-11-22',
-      currency: 'USD',
-      shippingMinor: 1000,
-      feesMinor: 780,
-      shippingCostMinor: 850,
-      totalMinor: 7000,
-      lines: [
-        { kind: 'item', itemId: a.id, unitPriceMinor: 4000 },
-        { kind: 'item', itemId: b.id, unitPriceMinor: 2000 },
-      ],
-    });
+    const sale = createOrder(
+      db,
+      ctx,
+      {
+        direction: 'sale',
+        orderedOn: '2026-11-22',
+        currency: 'USD',
+        shippingMinor: 1000,
+        feesMinor: 780,
+        shippingCostMinor: 850,
+        totalMinor: 7000,
+        lines: [
+          { kind: 'item', itemId: a.id, unitPriceMinor: 4000 },
+          { kind: 'item', itemId: b.id, unitPriceMinor: 2000 },
+        ],
+      },
+      { saleService: true },
+    ); // the sale arithmetic only; recordSale also marks items sold
     expect(sale.warnings).toEqual([]);
     expect(sale.netProceedsMinor).toBe(6000 + 1000 - 780 - 850);
     const received = updateOrder(db, ctx, sale.id, { version: 1, netReceivedMinor: 5300 });

@@ -1,0 +1,211 @@
+// Order and billing fixes from the Codex whole-repo review of 2026-12-08
+// (numbered as in its triage list: #7, #9, #27, #32, #34, #43).
+
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  addPayment,
+  billItems,
+  CoreError,
+  createItem,
+  createOrder,
+  getOrder,
+  itemCost,
+  linkAttachment,
+  registerAttachment,
+  searchItems,
+  updateOrder,
+} from '../src/index.ts';
+import { closeAll, setup } from './helpers.ts';
+
+afterEach(closeAll);
+
+function errorOf(fn: () => unknown): string | null {
+  try {
+    fn();
+    return null;
+  } catch (e) {
+    return e instanceof CoreError ? (e.messageKey ?? e.code) : `not a CoreError: ${String(e)}`;
+  }
+}
+
+const pdf = (c: string) => ({
+  sha256: c.repeat(64).slice(0, 64),
+  sizeBytes: 100,
+  mimeType: 'application/pdf',
+  originalFilename: `${c}.pdf`,
+  widthPx: null,
+  heightPx: null,
+  hasThumbnail: false,
+  metadataStripped: false,
+});
+
+describe('a line edited to a different item (#7)', () => {
+  it("doesn't hand the old item's deposit to the new one", () => {
+    const { db, ctx } = setup();
+    const a = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });
+    const b = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });
+    let order = createOrder(db, ctx, {
+      orderedOn: '2026-06-01',
+      currency: 'USD',
+      status: 'open',
+      totalMinor: 1000,
+      lines: [{ kind: 'item', itemId: a.id, unitPriceMinor: 1000 }],
+    });
+    const line = order.lines[0]?.id as string;
+    order = addPayment(db, ctx, order.id, {
+      kind: 'deposit',
+      paidOn: '2026-06-01',
+      amountMinor: 50,
+      orderLineId: line,
+    });
+    order = updateOrder(db, ctx, order.id, {
+      version: order.version,
+      lines: [{ id: line, kind: 'item', itemId: b.id, unitPriceMinor: 1000 }],
+    });
+    const newLine = order.lines.find((l) => l.itemId === b.id);
+    expect(newLine?.id).not.toBe(line);
+    // The deposit stays on the order, for the whole order (as when a line is removed).
+    expect(order.payments[0]?.orderLineId).toBeNull();
+  });
+
+  it('keeps the line (and its deposit) when only the price changes', () => {
+    const { db, ctx } = setup();
+    const a = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });
+    let order = createOrder(db, ctx, {
+      orderedOn: '2026-06-01',
+      currency: 'USD',
+      status: 'open',
+      lines: [{ kind: 'item', itemId: a.id, unitPriceMinor: 1000 }],
+    });
+    const line = order.lines[0]?.id as string;
+    order = addPayment(db, ctx, order.id, {
+      kind: 'deposit',
+      paidOn: '2026-06-01',
+      amountMinor: 50,
+      orderLineId: line,
+    });
+    order = updateOrder(db, ctx, order.id, {
+      version: order.version,
+      lines: [{ id: line, kind: 'item', itemId: a.id, unitPriceMinor: 1200 }],
+    });
+    expect(order.lines[0]?.id).toBe(line);
+    expect(order.payments[0]?.orderLineId).toBe(line);
+  });
+});
+
+describe('sales go through the sale services (#9)', () => {
+  it('refuses a sale with item lines made as a plain order', () => {
+    const { db, ctx } = setup();
+    const loco = createItem(db, ctx, { category: 'locomotive' });
+    expect(
+      errorOf(() =>
+        createOrder(db, ctx, {
+          direction: 'sale',
+          orderedOn: '2026-06-01',
+          currency: 'USD',
+          status: 'complete',
+          lines: [{ kind: 'item', itemId: loco.id, unitPriceMinor: 1000 }],
+        }),
+      ),
+    ).toBe('orders.saleUseSaleFlow');
+  });
+});
+
+describe('billing a foreign-currency preorder on a new order (#27)', () => {
+  it('keeps the rate the preorder order had, so the cost stays known', () => {
+    const { db, ctx } = setup();
+    const car = createItem(db, ctx, { category: 'rolling_stock', status: 'preordered' });
+    createOrder(db, ctx, {
+      orderedOn: '2026-06-01',
+      currency: 'CAD',
+      fxRateToBase: 0.75,
+      status: 'open',
+      totalMinor: 1000,
+      lines: [{ kind: 'item', itemId: car.id, unitPriceMinor: 1000 }],
+    });
+    const billed = billItems(db, ctx, {
+      items: [{ itemId: car.id }],
+      target: { kind: 'new', orderedOn: '2026-07-01' },
+    });
+    expect(billed.currency).toBe('CAD');
+    expect(billed.fxRateToBase).toBe(0.75);
+    expect(itemCost(db, ctx.collectionId, car.id).totalMinor).toBe(750);
+  });
+});
+
+describe('a billed deposit keeps its receipt (#32)', () => {
+  it('the receipt comes along to the billing order', () => {
+    const { db, ctx } = setup();
+    const car = createItem(db, ctx, { category: 'rolling_stock', status: 'preordered' });
+    const pre = createOrder(db, ctx, {
+      orderedOn: '2026-06-01',
+      currency: 'USD',
+      status: 'open',
+      totalMinor: 1000,
+      lines: [{ kind: 'item', itemId: car.id, unitPriceMinor: 1000 }],
+    });
+    const receipt = linkAttachment(db, ctx, registerAttachment(db, ctx, pdf('f')).id, {
+      target: 'order',
+      targetId: pre.id,
+    });
+    addPayment(db, ctx, pre.id, {
+      kind: 'deposit',
+      paidOn: '2026-06-01',
+      amountMinor: 100,
+      orderLineId: pre.lines[0]?.id,
+      receiptLinkId: receipt.id,
+    });
+    const billed = billItems(db, ctx, {
+      items: [{ itemId: car.id }],
+      target: { kind: 'new', orderedOn: '2026-07-01' },
+    });
+    const deposit = billed.payments.find((p) => p.kind === 'deposit');
+    expect(deposit?.receiptLinkId).toBeTruthy();
+    expect(deposit?.receiptLinkId).not.toBe(receipt.id);
+    // The new link is one of the billing order's files, for the same file.
+    const again = addPayment(db, ctx, billed.id, {
+      kind: 'payment',
+      paidOn: '2026-07-01',
+      amountMinor: 1,
+      receiptLinkId: deposit?.receiptLinkId,
+    });
+    expect(again.payments).toHaveLength(2);
+  });
+});
+
+describe('search after removing an order line (#34)', () => {
+  it("no longer finds the removed item by the order's number", () => {
+    const { db, ctx } = setup();
+    const loco = createItem(db, ctx, { category: 'locomotive', name: 'GP38-2' });
+    let order = createOrder(db, ctx, {
+      orderedOn: '2026-06-01',
+      orderNumber: 'ABC90333',
+      currency: 'USD',
+      lines: [{ kind: 'item', itemId: loco.id, unitPriceMinor: 1000 }],
+    });
+    expect(searchItems(db, ctx.collectionId, 'ABC90333').map((h) => h.itemId)).toEqual([loco.id]);
+    order = updateOrder(db, ctx, order.id, { version: order.version, lines: [] });
+    expect(searchItems(db, ctx.collectionId, 'ABC90333')).toEqual([]);
+  });
+});
+
+describe('very large line totals (#43)', () => {
+  it('refuses quantity × price beyond the largest amount instead of rounding it', () => {
+    const { db, ctx } = setup();
+    expect(
+      errorOf(() =>
+        createOrder(db, ctx, {
+          orderedOn: '2026-06-01',
+          currency: 'USD',
+          lines: [{ kind: 'parts', description: 'Flex track', quantity: 10_001, unitPriceMinor: 999_999_999_999 }],
+        }),
+      ),
+    ).toBe('validation.someFieldsValid');
+  });
+});
+
+it('the order view after these edits still reads back', () => {
+  const { db, ctx } = setup();
+  const o = createOrder(db, ctx, { orderedOn: '2026-06-01', currency: 'USD', lines: [] });
+  expect(getOrder(db, ctx.collectionId, o.id).id).toBe(o.id);
+});

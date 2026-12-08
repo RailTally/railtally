@@ -90,15 +90,20 @@ describe('refunds', () => {
   it('come off the cash in hand on a sale', () => {
     const { db, ctx } = setup();
     const a = createItem(db, ctx, { category: 'rolling_stock', status: 'owned' });
-    const sale = createOrder(db, ctx, {
-      direction: 'sale',
-      orderedOn: '2026-11-22',
-      currency: 'USD',
-      status: 'complete',
-      subtotalMinor: 5000,
-      totalMinor: 5000,
-      lines: [{ kind: 'item', itemId: a.id, unitPriceMinor: 5000 }],
-    });
+    const sale = createOrder(
+      db,
+      ctx,
+      {
+        direction: 'sale',
+        orderedOn: '2026-11-22',
+        currency: 'USD',
+        status: 'complete',
+        subtotalMinor: 5000,
+        totalMinor: 5000,
+        lines: [{ kind: 'item', itemId: a.id, unitPriceMinor: 5000 }],
+      },
+      { saleService: true },
+    );
     const after = addPayment(db, ctx, sale.id, { kind: 'refund', paidOn: '2026-11-25', amountMinor: 1000 });
     expect(after).toMatchObject({ netProceedsMinor: 4000, balanceDueMinor: 0 });
     expect(after.lines[0]?.proceedsMinor).toBe(4000);

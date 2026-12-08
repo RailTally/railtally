@@ -26,12 +26,13 @@
 //    items. An item on no order yet can be billed on a new or existing order with its price.
 
 import type { Db } from '@railtally/db';
-import { items, orderLines, orders, payments } from '@railtally/db/schema';
+import { attachmentLinks, items, orderLines, orders, payments } from '@railtally/db/schema';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import { type Context, id } from '../common.ts';
 import { CoreError } from '../errors.ts';
+import { linkAttachment } from '../files/service.ts';
 import { msg } from '../messages.ts';
 import { isoDate, parseInput, text } from '../validation.ts';
 import { baseCurrencyOf, createOrder, getOrder, type OrderLineRow, type OrderView, updateOrder } from './service.ts';
@@ -215,10 +216,16 @@ export function billItems(db: Db, ctx: Context, input: unknown): OrderView {
       const fees = target.feesMinor ?? 0;
       const discount = target.discountMinor ?? 0;
       const retailers = [...new Set(sources.map((s) => s.retailerId))];
+      const newCurrency = currency ?? baseCurrencyOf(t, ctx.collectionId);
+      // A foreign preorder keeps its rate on the billing order, so its cost stays known
+      // (Codex review #27). Only when the preorder orders agree on one rate.
+      const rates = [...new Set(sources.map((s) => s.fxRateToBase))];
+      const rate = newCurrency !== baseCurrencyOf(t, ctx.collectionId) && rates.length === 1 ? rates[0] : null;
       targetId = createOrder(t, ctx, {
         orderedOn: target.orderedOn,
         // No preorder order to take the currency from: the collection's.
-        currency: currency ?? baseCurrencyOf(t, ctx.collectionId),
+        currency: newCurrency,
+        ...(rate != null ? { fxRateToBase: rate } : {}),
         status: 'open',
         retailerId: target.retailerId !== undefined ? target.retailerId : retailers.length === 1 ? retailers[0] : null,
         orderNumber: target.orderNumber ?? null,
@@ -251,7 +258,11 @@ export function billItems(db: Db, ctx: Context, input: unknown): OrderView {
         .run();
       for (const p of t.select().from(payments).where(eq(payments.orderLineId, line.id)).all()) {
         t.update(payments)
-          .set({ orderId: targetId, reference: p.reference ?? from.orderNumber })
+          .set({
+            orderId: targetId,
+            reference: p.reference ?? from.orderNumber,
+            receiptLinkId: receiptOn(t, ctx, p.receiptLinkId, targetId),
+          })
           .where(eq(payments.id, p.id))
           .run();
       }
@@ -298,7 +309,11 @@ export function billItems(db: Db, ctx: Context, input: unknown): OrderView {
         const number = sourceBefore.get(sourceId)?.orderNumber ?? null;
         for (const p of t.select().from(payments).where(eq(payments.orderId, sourceId)).all()) {
           t.update(payments)
-            .set({ orderId: targetId, reference: p.reference ?? number })
+            .set({
+              orderId: targetId,
+              reference: p.reference ?? number,
+              receiptLinkId: receiptOn(t, ctx, p.receiptLinkId, targetId),
+            })
             .where(eq(payments.id, p.id))
             .run();
         }
@@ -376,6 +391,24 @@ export function billItems(db: Db, ctx: Context, input: unknown): OrderView {
     }
     return getOrder(t, ctx.collectionId, targetId);
   });
+}
+
+/**
+ * A moving payment's receipt, as one of the billing order's files: the same file linked to
+ * that order too (once), so the receipt stays with the payment (Codex review #32). The link
+ * on the preorder order stays: it's that order's receipt as well.
+ */
+function receiptOn(t: Db, ctx: Context, linkId: string | null, orderId: string): string | null {
+  if (!linkId) return null;
+  const link = t.select().from(attachmentLinks).where(eq(attachmentLinks.id, linkId)).get();
+  if (!link) return null;
+  // linkAttachment reuses the order's link to the same file if it has one, and audits a new one.
+  return linkAttachment(t, ctx, link.attachmentId, {
+    target: 'order',
+    targetId: orderId,
+    tag: link.tag,
+    caption: link.caption,
+  }).id;
 }
 
 /** Same order: new prices, plus shipping, tax and fees charged at billing added to the order. */

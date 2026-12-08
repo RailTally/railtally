@@ -123,20 +123,27 @@ export interface OrderView extends OrderRow {
   billedElsewhere: BilledElsewhere[];
 }
 
-const amount = z.number().int().min(0).max(1_000_000_000_000);
+const MAX_AMOUNT = 1_000_000_000_000;
+const amount = z.number().int().min(0).max(MAX_AMOUNT);
 
-const LineInput = z.strictObject({
-  id: id.optional(),
-  kind: z.enum(ORDER_LINE_KINDS),
-  itemId: id.nullable().optional(),
-  productId: id.nullable().optional(),
-  expenseCategoryId: id.nullable().optional(),
-  description: text(500).nullable().optional(),
-  quantity: z.number().int().min(1).max(100_000).default(1),
-  unitPriceMinor: amount.default(0),
-  /** Defaults to quantity × unit price. Give it when the line had its own discount. */
-  lineTotalMinor: amount.optional(),
-});
+const LineInput = z
+  .strictObject({
+    id: id.optional(),
+    kind: z.enum(ORDER_LINE_KINDS),
+    itemId: id.nullable().optional(),
+    productId: id.nullable().optional(),
+    expenseCategoryId: id.nullable().optional(),
+    description: text(500).nullable().optional(),
+    quantity: z.number().int().min(1).max(100_000).default(1),
+    unitPriceMinor: amount.default(0),
+    /** Defaults to quantity × unit price. Give it when the line had its own discount. */
+    lineTotalMinor: amount.optional(),
+  })
+  .refine((l) => l.lineTotalMinor !== undefined || l.quantity * l.unitPriceMinor <= MAX_AMOUNT, {
+    // Past the largest amount, quantity × price also stops being exact in JavaScript (Codex review #43).
+    message: 'quantity × unit price is too large',
+    path: ['lineTotalMinor'],
+  });
 
 const ORDER_FIELDS = {
   direction: z.enum(ORDER_DIRECTIONS),
@@ -829,6 +836,20 @@ function writeLines(tx: Db, ctx: Context, order: OrderRow, input: LineIn[] | und
     for (const lineId of keep) {
       if (!existing.some((e) => e.id === lineId)) throw invalid('lines', msg('orders.lineIdDoesBelong'));
     }
+    // A line sent back with a different item (or kind) is a new line, not the old one edited:
+    // its deposit, track movements and modifications belong to the old item (Codex review #7).
+    const replaced = new Set(
+      input
+        .filter((l) => {
+          const e = l.id ? existing.find((x) => x.id === l.id) : undefined;
+          return e !== undefined && (e.kind !== l.kind || (e.itemId ?? null) !== (l.itemId ?? null));
+        })
+        .map((l) => l.id as string),
+    );
+    if (replaced.size > 0) {
+      input = input.map((l) => (l.id && replaced.has(l.id) ? { ...l, id: undefined } : l));
+      for (const lineId of replaced) keep.delete(lineId);
+    }
     const dropped = existing.filter((e) => !keep.has(e.id)).map((e) => e.id);
     if (dropped.length > 0) {
       const usedByTrack = tx
@@ -893,10 +914,17 @@ function writeLines(tx: Db, ctx: Context, order: OrderRow, input: LineIn[] | und
   });
 }
 
-export function createOrder(db: Db, ctx: Context, input: unknown): OrderView {
+/**
+ * Creates an order. A sale of items is made by recordSale or sellTrackPieces, which also mark the
+ * items sold and move track pieces out (`opts.saleService`); here it's refused (Codex review #9).
+ */
+export function createOrder(db: Db, ctx: Context, input: unknown, opts: { saleService?: boolean } = {}): OrderView {
   const { lines, ...raw } = parseInput(CreateOrder, input);
   const header = withBaseTotal(db, ctx, raw, raw.totalMinor ?? 0, raw.currency);
   const direction = header.direction ?? 'purchase';
+  if (direction === 'sale' && !opts.saleService && (lines ?? []).some((l) => l.itemId)) {
+    throw invalid('lines', msg('orders.saleUseSaleFlow'));
+  }
   checkHeader(db, ctx, { ...header, direction });
   const billing = checkLines(db, ctx, null, direction, lines ?? []);
   const own = (lines ?? []).filter((l) => !billing.includes(l));
@@ -926,6 +954,8 @@ export function createOrder(db: Db, ctx: Context, input: unknown): OrderView {
 export function updateOrder(db: Db, ctx: Context, orderId: string, input: unknown): OrderView {
   const { version, lines, ...raw } = parseInput(UpdateOrder, input);
   const before = getOrderRow(db, ctx.collectionId, orderId);
+  // Items on the order before the edit: one taken off must lose its order number in search.
+  const itemsBefore = orderItemIds(db, orderId);
   const patch = withBaseTotal(db, ctx, raw, raw.totalMinor ?? before.totalMinor, raw.currency ?? before.currency);
   // Switching an order to the base currency drops its rate.
   if (raw.currency !== undefined && raw.currency === baseCurrencyOf(db, ctx.collectionId)) patch.fxRateToBase = null;
@@ -976,7 +1006,7 @@ export function updateOrder(db: Db, ctx: Context, orderId: string, input: unknow
       changes,
     });
   });
-  reindexOrderItems(db, orderId);
+  reindexOrderItems(db, orderId, itemsBefore);
   return getOrder(db, ctx.collectionId, orderId);
 }
 
@@ -1192,15 +1222,20 @@ export function updatePayment(db: Db, ctx: Context, orderId: string, paymentId: 
   return getOrder(db, ctx.collectionId, orderId);
 }
 
-/** The items an order is about (its lines' items), for the search index. */
-function reindexOrderItems(db: Db, orderId: string): void {
-  const ids = db
+/** The items on an order's lines. */
+function orderItemIds(db: Db, orderId: string): string[] {
+  return db
     .select({ itemId: orderLines.itemId })
     .from(orderLines)
     .where(eq(orderLines.orderId, orderId))
     .all()
     .map((l) => l.itemId)
     .filter((x): x is string => !!x);
+}
+
+/** The items an order is about (its lines' items, plus any it just lost), for the search index. */
+function reindexOrderItems(db: Db, orderId: string, also: string[] = []): void {
+  const ids = [...new Set([...orderItemIds(db, orderId), ...also])];
   if (ids.length === 0) return;
   const children = db
     .select({ id: items.id })
@@ -1480,30 +1515,35 @@ export function recordSale(db: Db, ctx: Context, input: unknown): OrderView {
   const linesTotal = data.lines.reduce((a, l) => a + l.priceMinor, 0);
   const orderId = db.transaction((tx) => {
     const t = tx as unknown as Db;
-    const order = createOrder(t, ctx, {
-      direction: 'sale',
-      retailerId: data.retailerId ?? null,
-      orderNumber: data.orderNumber ?? null,
-      orderedOn: data.orderedOn,
-      currency: data.currency ?? baseCurrencyOf(t, ctx.collectionId),
-      status: 'complete',
-      allocationMethod: 'by_price',
-      subtotalMinor: linesTotal,
-      shippingMinor: data.shippingMinor,
-      taxMinor: data.taxMinor,
-      feesMinor: data.feesMinor,
-      shippingCostMinor: data.shippingCostMinor,
-      netReceivedMinor: data.netReceivedMinor ?? null,
-      totalMinor: linesTotal + data.shippingMinor + data.taxMinor,
-      notes: data.notes ?? null,
-      lines: data.lines.map((l) => ({
-        kind: 'item' as const,
-        itemId: l.itemId,
-        quantity: 1,
-        unitPriceMinor: l.priceMinor,
-        lineTotalMinor: l.priceMinor,
-      })),
-    });
+    const order = createOrder(
+      t,
+      ctx,
+      {
+        direction: 'sale',
+        retailerId: data.retailerId ?? null,
+        orderNumber: data.orderNumber ?? null,
+        orderedOn: data.orderedOn,
+        currency: data.currency ?? baseCurrencyOf(t, ctx.collectionId),
+        status: 'complete',
+        allocationMethod: 'by_price',
+        subtotalMinor: linesTotal,
+        shippingMinor: data.shippingMinor,
+        taxMinor: data.taxMinor,
+        feesMinor: data.feesMinor,
+        shippingCostMinor: data.shippingCostMinor,
+        netReceivedMinor: data.netReceivedMinor ?? null,
+        totalMinor: linesTotal + data.shippingMinor + data.taxMinor,
+        notes: data.notes ?? null,
+        lines: data.lines.map((l) => ({
+          kind: 'item' as const,
+          itemId: l.itemId,
+          quantity: 1,
+          unitPriceMinor: l.priceMinor,
+          lineTotalMinor: l.priceMinor,
+        })),
+      },
+      { saleService: true },
+    );
     for (const itemId of ids) {
       const current = t.select({ version: items.version }).from(items).where(eq(items.id, itemId)).get();
       const moved = changeItemStatus(t, ctx, itemId, {
@@ -1585,30 +1625,35 @@ export function sellTrackPieces(db: Db, ctx: Context, lotId: string, input: unkn
   }
   const orderId = db.transaction((tx) => {
     const t = tx as unknown as Db;
-    const order = createOrder(t, ctx, {
-      direction: 'sale',
-      retailerId: data.retailerId ?? null,
-      orderedOn: data.occurredOn,
-      currency: data.currency ?? baseCurrencyOf(t, ctx.collectionId),
-      status: 'complete',
-      allocationMethod: 'by_price',
-      subtotalMinor: data.priceMinor,
-      shippingMinor: data.shippingMinor,
-      feesMinor: data.feesMinor,
-      shippingCostMinor: data.shippingCostMinor,
-      netReceivedMinor: data.netReceivedMinor ?? null,
-      totalMinor: data.priceMinor + data.shippingMinor,
-      notes: data.notes ?? null,
-      lines: [
-        {
-          kind: 'item' as const,
-          itemId: lotId,
-          quantity: data.pieces,
-          unitPriceMinor: Math.round(data.priceMinor / data.pieces),
-          lineTotalMinor: data.priceMinor,
-        },
-      ],
-    });
+    const order = createOrder(
+      t,
+      ctx,
+      {
+        direction: 'sale',
+        retailerId: data.retailerId ?? null,
+        orderedOn: data.occurredOn,
+        currency: data.currency ?? baseCurrencyOf(t, ctx.collectionId),
+        status: 'complete',
+        allocationMethod: 'by_price',
+        subtotalMinor: data.priceMinor,
+        shippingMinor: data.shippingMinor,
+        feesMinor: data.feesMinor,
+        shippingCostMinor: data.shippingCostMinor,
+        netReceivedMinor: data.netReceivedMinor ?? null,
+        totalMinor: data.priceMinor + data.shippingMinor,
+        notes: data.notes ?? null,
+        lines: [
+          {
+            kind: 'item' as const,
+            itemId: lotId,
+            quantity: data.pieces,
+            unitPriceMinor: Math.round(data.priceMinor / data.pieces),
+            lineTotalMinor: data.priceMinor,
+          },
+        ],
+      },
+      { saleService: true },
+    );
     recordTrackMovement(t, ctx, lotId, {
       occurredOn: data.occurredOn,
       from: { bucket: 'loose', flag: data.flag ?? 'none' },
