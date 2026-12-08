@@ -49,11 +49,23 @@ import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { changeItemStatus, deleteItem, getItem } from '../items/service.ts';
 import { msg, messageText as T } from '../messages.ts';
+import { normalizeCatalogNumber } from '../normalize.ts';
 import { itemCost } from '../orders/cost.ts';
-import { createProduct } from '../products/service.ts';
+import { addIdentifier, createProduct } from '../products/service.ts';
 import { isReferenceKind, kindDef, type ReferenceKind, TABLE_KINDS } from '../reference/registry.ts';
 import { createReference, resolveReference } from '../reference/service.ts';
 import { reindexItems } from '../search.ts';
+import {
+  cleanDetails,
+  cleanEvent,
+  cleanItemRow,
+  cleanModification,
+  cleanMovements,
+  cleanSetTrack,
+  cleanValuation,
+  LinkFields,
+  ProductContent,
+} from './clean.ts';
 
 export interface TransferInclude {
   /** Item photos and documents (and those on copied modifications and values). */
@@ -484,17 +496,15 @@ export interface TransferResult {
   createdProducts: number;
 }
 
-// The shape of a package read from a file (L2 review A3). Column values inside rows are
-// checked by the database (CHECK constraints and foreign keys) when they're inserted; ids and
-// bookkeeping columns are dropped on apply, so a file can't choose them.
+// The shape of a package read from a file (L2 review A3). The rows inside are checked on apply
+// with the same rules as a normal create (clean.ts, Codex review 2026-12-08 #13); ids and
+// bookkeeping columns are never taken from them, so a file can't choose them.
 const RowSchema = z.record(z.string(), z.unknown());
 const LinkSchema = z.object({
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
-  tag: z.string(),
-  caption: z.string().nullable(),
+  ...LinkFields,
   isPrimary: z.boolean(),
   isShareable: z.boolean(),
-  sortOrder: z.number().int(),
 });
 const WithPhotos = z.looseObject({ photos: z.array(LinkSchema).optional() });
 const PackageSchema = z.object({
@@ -565,6 +575,20 @@ export function applyTransferPackage(
   localFile: (sha256: string) => TransferFile | null = (sha) => pkg.files.find((f) => f.sha256 === sha) ?? null,
 ): TransferResult {
   const target = ctx.collectionId;
+  // Every row is checked before anything is written (a bad file adds nothing).
+  const clean = pkg.items.map((it, i) => {
+    const n = i + 1;
+    const item = cleanItemRow(it.row, n);
+    return {
+      item,
+      details: cleanDetails(item.columns.category as string, it.details, n),
+      valuations: it.valuations.map((v, j) => ({ values: cleanValuation(v, n, j), photos: v.photos })),
+      modifications: it.modifications.map((m, j) => ({ values: cleanModification(m, n, j), photos: m.photos })),
+      events: it.events.map((e, j) => cleanEvent(e, n, j)),
+      movements: cleanMovements(it.movements, n),
+      setTrack: it.setTrack.map((t, j) => cleanSetTrack(t, n, j)),
+    };
+  });
   let createdReferences = 0;
   let createdProducts = 0;
   const refMap = new Map<string, string>();
@@ -617,6 +641,8 @@ export function applyTransferPackage(
     const p = pkg.products[srcId];
     if (!p) return null;
     const manufacturerId = mapRef(p.manufacturerId);
+    // Worked out here, never taken from the file.
+    const catalogNorm = normalizeCatalogNumber(typeof p.catalogNumberRaw === 'string' ? p.catalogNumberRaw : null);
     // Same maker + catalog number, else same maker + name + category: reuse it.
     const existing = db
       .select({ id: products.id })
@@ -626,8 +652,8 @@ export function applyTransferPackage(
           eq(products.collectionId, target),
           isNull(products.deletedAt),
           manufacturerId ? eq(products.manufacturerId, manufacturerId) : isNull(products.manufacturerId),
-          p.catalogNumberNorm
-            ? eq(products.catalogNumberNorm, p.catalogNumberNorm as string)
+          catalogNorm
+            ? eq(products.catalogNumberNorm, catalogNorm)
             : and(eq(products.name, p.name as string), eq(products.category, p.category as never)),
         ),
       )
@@ -658,20 +684,17 @@ export function applyTransferPackage(
       });
       id = product.id;
       createdProducts++;
+      // Checked and normalized like adding a barcode by hand.
       for (const ident of p.identifiers) {
-        db.insert(productIdentifiers)
-          .values({
-            ...(strip(ident) as typeof productIdentifiers.$inferInsert),
-            collectionId: target,
-            productId: id,
-            retailerId: mapRef(ident.retailerId),
-          })
-          .run();
+        addIdentifier(db, ctx, id, { kind: ident.kind, value: ident.value, retailerId: mapRef(ident.retailerId) });
       }
     }
     productMap.set(srcId, id);
     if (!existing) {
-      for (const c of p.contents) {
+      for (const raw of p.contents) {
+        const parsed = ProductContent.safeParse(raw);
+        if (!parsed.success) throw new CoreError('validation_failed', msg('transfer.isnTRailtallyItems'));
+        const c = parsed.data;
         const child = mapProduct(c.childProductId);
         if (child) {
           db.insert(productContents)
@@ -679,8 +702,8 @@ export function applyTransferPackage(
               collectionId: target,
               parentProductId: id,
               childProductId: child,
-              quantity: c.quantity as number,
-              position: c.position as number,
+              quantity: c.quantity,
+              position: c.position,
             })
             .run();
         }
@@ -756,9 +779,11 @@ export function applyTransferPackage(
   const mountedOn = new Map<string, string>();
   db.transaction((tx) => {
     void tx;
-    for (const it of pkg.items) {
-      // Ids, ownership and bookkeeping never come from the package.
-      const row: Row = strip(it.row);
+    pkg.items.forEach((it, index) => {
+      const c = clean[index] as (typeof clean)[number];
+      // Only checked columns: ids, ownership and bookkeeping never come from the package.
+      const row: Row = { ...c.item.columns };
+      row.statusChangedAt ??= now;
       row.productId = mapProduct(row.productId);
       for (const k of [
         'deliveredRoadNameId',
@@ -769,9 +794,9 @@ export function applyTransferPackage(
       ]) {
         if (k in row) row[k] = mapRef(row[k]);
       }
-      row.partOfItemId = row.partOfItemId ? (itemMap.get(row.partOfItemId as string) ?? null) : null;
+      row.partOfItemId = c.item.partOfItemId ? (itemMap.get(c.item.partOfItemId) ?? null) : null;
       // Set after every item is in (below): the host may come later in the package (L2 review C8).
-      if (row.mountedOnItemId) mountedOn.set(it.sourceId, row.mountedOnItemId as string);
+      if (c.item.mountedOnItemId) mountedOn.set(it.sourceId, c.item.mountedOnItemId);
       row.mountedOnItemId = null;
       if (!pkg.include.paid) {
         row.acquisitionType = pkg.mode === 'give_away' ? 'gift' : 'unknown';
@@ -791,13 +816,11 @@ export function applyTransferPackage(
         .get();
       const id = created.id;
       itemMap.set(it.sourceId, id);
-      for (const [key, d] of Object.entries(it.details)) {
+      for (const [key, d] of Object.entries(c.details)) {
         const table = DETAIL_TABLES[key as keyof typeof DETAIL_TABLES];
         if (!table) continue;
         const values: Row = { itemId: id };
-        for (const [k, v] of Object.entries(d)) {
-          if (k !== 'itemId') values[k] = k.endsWith('Id') ? mapRef(v) : v;
-        }
+        for (const [k, v] of Object.entries(d)) values[k] = k.endsWith('Id') ? mapRef(v) : v;
         db.insert(table)
           .values(values as never)
           .run();
@@ -806,12 +829,11 @@ export function applyTransferPackage(
         const mapped = mapRef(tagId);
         if (mapped) db.insert(itemTags).values({ itemId: id, tagId: mapped }).onConflictDoNothing().run();
       }
-      for (const v of it.valuations) {
-        const { photos, ...rest } = v;
+      for (const { values: v, photos } of c.valuations) {
         const vid = db
           .insert(valuations)
           .values({
-            ...(strip(rest) as typeof valuations.$inferInsert),
+            ...(v as typeof valuations.$inferInsert),
             collectionId: target,
             itemId: id,
             createdBy: ctx.actor.userId ?? null,
@@ -820,17 +842,16 @@ export function applyTransferPackage(
           .get().id;
         linkPhotos(photos, 'valuationId', vid);
       }
-      for (const m of it.modifications) {
-        const { photos, ...rest } = m;
-        const changes = ((rest.changes as { field: string; before: unknown; after: unknown }[]) ?? []).map((c) => ({
-          ...c,
-          before: mapAny(c.before),
-          after: mapAny(c.after),
+      for (const { values: m, photos } of c.modifications) {
+        const changes = (m.changes as { field: string; before: unknown; after: unknown }[]).map((ch) => ({
+          ...ch,
+          before: mapAny(ch.before),
+          after: mapAny(ch.after),
         }));
         const mid = db
           .insert(modifications)
           .values({
-            ...(strip(rest) as typeof modifications.$inferInsert),
+            ...(m as typeof modifications.$inferInsert),
             performedByMemberId: null,
             sourceOrderLineId: null,
             changes,
@@ -842,10 +863,10 @@ export function applyTransferPackage(
           .get().id;
         linkPhotos(photos, 'modificationId', mid);
       }
-      for (const e of it.events) {
+      for (const e of c.events) {
         db.insert(itemEvents)
           .values({
-            ...(strip(e) as typeof itemEvents.$inferInsert),
+            ...(e as typeof itemEvents.$inferInsert),
             actorUserId: null,
             collectionId: target,
             itemId: id,
@@ -864,10 +885,10 @@ export function applyTransferPackage(
           actorUserId: ctx.actor.userId ?? null,
         })
         .run();
-      for (const m of it.movements) {
+      for (const m of c.movements) {
         db.insert(trackMovements)
           .values({
-            ...(strip(m) as typeof trackMovements.$inferInsert),
+            ...(m as typeof trackMovements.$inferInsert),
             orderLineId: null,
             collectionId: target,
             itemId: id,
@@ -876,12 +897,13 @@ export function applyTransferPackage(
           })
           .run();
       }
-      for (const s of it.setTrack) {
+      for (const s of c.setTrack) {
         const productId = mapProduct(s.productId);
         if (productId) {
           db.insert(setTrackLines)
             .values({
-              ...(strip(s) as typeof setTrackLines.$inferInsert),
+              pieces: s.pieces,
+              addedOn: s.addedOn,
               collectionId: target,
               packItemId: id,
               productId,
@@ -898,7 +920,7 @@ export function applyTransferPackage(
         targetId: id,
         changes: { status: [null, row.status], transferred: [null, fromText] },
       });
-    }
+    });
     for (const [mounted, host] of mountedOn) {
       const mountedId = itemMap.get(mounted);
       const hostId = itemMap.get(host);

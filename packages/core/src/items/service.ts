@@ -154,6 +154,9 @@ function toColumns(input: Partial<ItemFields>): Partial<typeof items.$inferInser
   return out as Partial<typeof items.$inferInsert>;
 }
 
+/** Item fields (input shape, already checked) → columns, with `*_norm` worked out. Used by transfers too. */
+export const itemColumns = toColumns;
+
 function splitInput<T extends Record<string, unknown>>(data: T) {
   const details: Partial<Record<DetailKey, Record<string, unknown>>> = {};
   const fields: Record<string, unknown> = {};

@@ -70,7 +70,7 @@ const ITEM_CHANGE_LINKS: Record<string, ReferenceKind> = {
 const DETAILS = ['equipment', 'locomotive', 'structure', 'electronics'] as const;
 type DetailKey = (typeof DETAILS)[number];
 
-const ModificationFields = {
+export const ModificationFields = {
   kind: z.enum(MODIFICATION_KINDS),
   performed: fuzzyDate.nullable(),
   performedBy: z.enum(PERFORMERS),

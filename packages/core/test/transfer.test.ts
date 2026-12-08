@@ -1,5 +1,6 @@
-import { attachmentLinks, collections, memberships } from '@railtally/db/schema';
+import { attachmentLinks, collections, items, memberships, productIdentifiers } from '@railtally/db/schema';
 import { afterEach, describe, expect, it } from 'vitest';
+import { CoreError } from '../src/errors.ts';
 import {
   addModification,
   addValuation,
@@ -20,6 +21,7 @@ import {
   listTrash,
   listValuations,
   parseTransferPackage,
+  recordTrackMovement,
   registerAttachment,
   transferItems,
   transferProblems,
@@ -255,5 +257,125 @@ describe('items files for another install', () => {
     const badLink = JSON.parse(JSON.stringify(pkg));
     badLink.items[0].photos[0].sha256 = '../../etc/passwd';
     expect(() => parseTransferPackage(badLink)).toThrow(/isn't a RailTally items file/);
+  });
+});
+
+describe('rows in a file are checked like a normal create (Codex review 2026-12-08 #13)', () => {
+  /** A copy package of the loco (and a track lot), as JSON from a file. */
+  function fileOf(t: ReturnType<typeof withClub>) {
+    const { loco } = locoWithEverything(t);
+    const straight = createProduct(t.db, t.ctx, { category: 'track', name: 'Straight', piecesPerPack: 4 }).product;
+    const lot = createItem(t.db, t.ctx, { productId: straight.id, trackingMode: 'lot', status: 'owned' });
+    recordTrackMovement(t.db, t.ctx, lot.id, {
+      occurredOn: '2026-01-01',
+      to: { bucket: 'loose' },
+      pieces: 40,
+      reason: 'purchase',
+    });
+    recordTrackMovement(t.db, t.ctx, lot.id, {
+      occurredOn: '2026-02-01',
+      from: { bucket: 'loose' },
+      pieces: 10,
+      reason: 'damage',
+    });
+    const pkg = JSON.parse(
+      JSON.stringify(
+        buildTransferPackage(t.db, t.collectionId, [loco.id, lot.id], { mode: 'copy', include: INCLUDE_ALL }),
+      ),
+    );
+    const at = (id: string) => pkg.items.findIndex((i: { sourceId: string }) => i.sourceId === id);
+    return { pkg, locoAt: at(loco.id), lotAt: at(lot.id) };
+  }
+  function refusal(pkg: unknown): { key: string | undefined; fields: unknown } {
+    const other = setup();
+    try {
+      applyTransferPackage(other.db, other.ctx, parseTransferPackage(pkg), () => null);
+    } catch (e) {
+      // Nothing was written.
+      expect(other.db.select().from(items).all()).toEqual([]);
+      if (e instanceof CoreError) return { key: e.messageKey, fields: e.details?.fields };
+      throw e;
+    }
+    throw new Error('the file was accepted');
+  }
+
+  it('a clean file still goes in, track lot and all', () => {
+    const t = withClub();
+    const { pkg, lotAt } = fileOf(t);
+    const other = setup();
+    const result = applyTransferPackage(other.db, other.ctx, parseTransferPackage(pkg), () => null);
+    expect(result.itemIds).toHaveLength(2);
+    expect(pkg.items[lotAt].movements).toHaveLength(2);
+  });
+
+  it('refuses fractional or negative money and an amount without its currency', () => {
+    const t = withClub();
+    const { pkg, locoAt } = fileOf(t);
+    const fractional = structuredClone(pkg);
+    fractional.items[locoAt].row.pricePaidMinor = 249.99;
+    expect(refusal(fractional)).toEqual({
+      key: 'transfer.badItemInFile',
+      fields: { 'row.pricePaid.amountMinor': [expect.any(String)] },
+    });
+    const noCurrency = structuredClone(pkg);
+    noCurrency.items[locoAt].row.pricePaidCurrency = null;
+    expect(refusal(noCurrency).key).toBe('transfer.badItemInFile');
+    const negativeValue = structuredClone(pkg);
+    negativeValue.items[locoAt].valuations[0].amountMinor = -5;
+    expect(Object.keys(refusal(negativeValue).fields as object)).toEqual(['valuations.0.amountMinor']);
+  });
+
+  it('works out road number and barcode *_norm values itself instead of taking them from the file', () => {
+    const t = withClub();
+    const { pkg, locoAt } = fileOf(t);
+    pkg.items[locoAt].row.currentRoadNumberNorm = 'hacked';
+    pkg.items[locoAt].row.deliveredRoadNumberNorm = '';
+    const productId = pkg.items[locoAt].row.productId;
+    pkg.products[productId].catalogNumberNorm = 'nothing-like-it';
+    pkg.products[productId].identifiers.push({ kind: 'upc', value: '0 12345 67890 5', valueNorm: 'hacked' });
+    const other = setup();
+    const result = applyTransferPackage(other.db, other.ctx, parseTransferPackage(pkg), () => null);
+    const row = other.db
+      .select()
+      .from(items)
+      .all()
+      .find((i) => result.itemIds.includes(i.id) && i.category === 'locomotive');
+    expect(row).toMatchObject({ currentRoadNumberNorm: '01000', deliveredRoadNumberNorm: '01000' });
+    expect(
+      other.db
+        .select()
+        .from(productIdentifiers)
+        .all()
+        .map((i) => i.valueNorm),
+    ).toEqual(['00012345678905']);
+  });
+
+  it('refuses track movements that take more pieces out than came in, or nonsense pieces', () => {
+    const t = withClub();
+    const { pkg, lotAt } = fileOf(t);
+    const below = structuredClone(pkg);
+    below.items[lotAt].movements[1].pieces = 50;
+    expect(refusal(below).key).toBe('transfer.trackGoesBelowZero');
+    const negative = structuredClone(pkg);
+    negative.items[lotAt].movements[0].pieces = -40;
+    expect(Object.keys(refusal(negative).fields as object)).toEqual(['movements.0.pieces']);
+  });
+
+  it('refuses a made-up date, a status without its rules, and details the category has none of', () => {
+    const t = withClub();
+    const { pkg, locoAt } = fileOf(t);
+    const badDate = structuredClone(pkg);
+    badDate.items[locoAt].row.acquiredOn = '2026-02-30';
+    badDate.items[locoAt].row.acquiredPrecision = 'day';
+    expect(refusal(badDate).key).toBe('transfer.badItemInFile');
+    const draft = structuredClone(pkg);
+    draft.items[locoAt].row.status = 'draft';
+    expect(Object.keys(refusal(draft).fields as object)).toEqual(['row.draftSource']);
+    const details = structuredClone(pkg);
+    details.items[locoAt].details.structure = { lighted: true };
+    expect(Object.keys(refusal(details).fields as object)).toEqual(['details.structure']);
+    const badDetail = structuredClone(pkg);
+    badDetail.items[locoAt].details.locomotive.shortAddress = 500;
+    expect(Object.keys(refusal(badDetail).fields as object)).toEqual(['details.locomotive.shortAddress']);
   });
 });

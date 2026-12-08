@@ -282,7 +282,11 @@ so it describes the app as it ships. Screenshots are taken then too.
   API tokens or Claude. The moved item's history starts with "Moved from …" or "Given by …".
   Bringing a file in (since 0.5.1): its photos are processed like a fresh upload (location and
   camera details removed, new thumbnails, anything that isn't a photo or PDF left out), and a
-  file that was damaged or edited by hand is refused as a whole, with nothing added.
+  file that was damaged or edited by hand is refused as a whole, with nothing added. Every item
+  in it is checked like one typed in (after 0.5.6): amounts in whole cents with their currency,
+  real dates, values in range, track counts that never go below zero; road numbers and barcodes
+  are matched the way RailTally works them out, whatever the file says. A refusal names the
+  item (its place in the file) and the field.
   A give-away file has no time limit (the give-away is recorded before the file arrives).
   If it takes more than 20 seconds, a notice offers **Stop waiting** (closing the dialog stops
   waiting too). If no file arrives, the dialog offers **Try again**: if RailTally had finished,

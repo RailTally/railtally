@@ -35,7 +35,10 @@ const FIELDS = {
   note: text(1000).nullable(),
 };
 
-const CreateValuation = z.strictObject(FIELDS).partial().required({ kind: true, amountMinor: true, asOfOn: true });
+export const CreateValuation = z
+  .strictObject(FIELDS)
+  .partial()
+  .required({ kind: true, amountMinor: true, asOfOn: true });
 const UpdateValuation = z
   .strictObject({ version: z.number().int().positive(), ...FIELDS })
   .partial()
