@@ -88,6 +88,10 @@ awk -F'"' '/^      "path": /{p=$4} /^      "sha256": /{print $4 "  " p}' "$work/
 # catches files the manifest doesn't list.
 if [ -s "$work/sums" ]; then
   (cd "$work/v1" && sha256sum -c --quiet --status "$work/sums") || fail "$mixed"
+else
+  # Only a manifest that says so is an empty catalog, not one cut short (Codex review of 2d8ceb7).
+  grep -q '^  "products": 0,$' "$work/v1/manifest.json" && grep -q '^  "files": \[\],$' "$work/v1/manifest.json" ||
+    fail "$mixed"
 fi
 [ "$(find "$work/v1" -type f -name '*.jsonl.gz' | wc -l)" -eq "$(wc -l <"$work/sums")" ] || fail "$mixed"
 
