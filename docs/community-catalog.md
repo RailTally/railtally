@@ -196,6 +196,7 @@ Search and product pages have their own per-address limit (the same number as th
 ## 8. Privacy and safety
 
 - Searching sends only the typed text or scanned code. Downloads send nothing but the file request.
+- The catalog's reference lists (makers, road names, scales…) come only from RailTally's public seed data, never from anyone's collection, so a road name kept private with `share_with_community = 0` can't reach it (2026-12-08). Anything later sent from a collection (community submissions) must leave those out.
 - Contributor emails are never published or exported; reviews show the display name. Accounts can be deleted; their approved facts stay (they're CC0), credited to "a former contributor".
 - Sign-in is by emailed one-time link, so there are no passwords to steal. Tokens and links are stored as hashes. Moderator and maintainer actions are in the audit log.
 - Uploads are parsed with the same safe readers as RailTally's import (no formulas executed, size limits). Free-text fields are length-limited and shown as text, never HTML.
@@ -239,7 +240,7 @@ Policy (maintainer, 2026-11-30, changed 2026-12-02): **manufacturer data is CC B
 1. **Address:** `catalog.railtally.app`.
 2. **Licences:** manufacturer data CC BY 4.0 by default, CC0 if the maker prefers, ODbL considered if needed; every maker credited; community facts CC0 (§10; changed 2026-12-02, was CC0 preferred).
 3. **RailTally setting:** off by default (privacy, local-first); an administrator can turn it on.
-4. **MSRP:** kept, as a published fact (useful for insurance).
+4. **MSRP:** kept, as a published fact (useful for insurance). Confirmed 2026-12-08: the "no prices in community exports" rule is about what someone paid or values from their own collection, not a manufacturer's published list price.
 5. **Reviewers:** the maintainer only for now; moderators may be added after going public if people are interested.
 6. **Scope:** every kind of product from the start (locomotives, rolling stock, track, structures, scenery, electronics, tools, accessories), since many makers span several.
 7. **Admin web interface first, no manufacturer accounts:** uploads and management happen in a web interface for the maintainer (and later moderators), not on the command line; manufacturers send their catalogs and the maintainer uploads them (phase 1.5, §6.6).

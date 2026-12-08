@@ -78,3 +78,14 @@ describe('payments billed as separate shop orders', () => {
     expect(() => updatePayment(t.db, t.ctx, a.id, id, { amountMinor: 5 })).toThrow();
   });
 });
+
+describe('payment amounts', () => {
+  it('refuse $0: no deposit is no payment (decided 2026-12-08)', () => {
+    const t = setup();
+    const o = createOrder(t.db, t.ctx, { orderedOn: '2026-03-01', currency: 'USD', status: 'open', lines: [] });
+    expect(() => addPayment(t.db, t.ctx, o.id, { kind: 'deposit', paidOn: '2026-03-01', amountMinor: 0 })).toThrow();
+    expect(
+      addPayment(t.db, t.ctx, o.id, { kind: 'deposit', paidOn: '2026-03-01', amountMinor: 1 }).payments,
+    ).toHaveLength(1);
+  });
+});

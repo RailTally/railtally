@@ -449,6 +449,8 @@ so it describes the app as it ships. Screenshots are taken then too.
   never converts amounts) and choose the PDF again. The note stays until a PDF is read
   again (once the currency is the seller's, it only says to choose the PDF again).
   Add order waits while a PDF is being read (after 0.5.6).
+- **Payment amounts (after 0.5.6):** a payment must be more than zero; a $0 amount is refused.
+  A preorder with no deposit has no payments and shows its full price as still owed.
 - **Payments sent twice (after 0.5.6):** a payment or deposit is never recorded twice because
   its reply was lost on a bad connection. The order form sends a deposit with no answer once
   more by itself; in the payment dialog, pressing Add payment again after no answer is safe (the same

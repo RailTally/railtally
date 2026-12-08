@@ -178,7 +178,8 @@ const UpdateOrder = z
 const PaymentInput = z.strictObject({
   kind: z.enum(PAYMENT_KINDS),
   paidOn: isoDate,
-  amountMinor: amount,
+  /** At least one cent (decided 2026-12-08): no deposit is no payment, not a $0 one. */
+  amountMinor: amount.min(1),
   currency: currencyCode.optional(),
   method: text(60).nullable().optional(),
   note: text(500).nullable().optional(),
