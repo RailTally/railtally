@@ -327,8 +327,10 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
                 else await mkdir(h.attachmentsDir, { recursive: true });
                 // Inside the protected step: if this can't be written, the swap is undone before
                 // the server serves the restored data (plain Codex review of 7b91991).
-                await writeMarker(h.dataDir, { ...marker, phase: 'swapped' });
+                // Counted as written from the start: the rename can succeed and a later sync fail
+                // (plain Codex review of c382650), so any doubt takes the careful path.
                 onDisk = 'swapped';
+                await writeMarker(h.dataDir, { ...marker, phase: 'swapped' });
               } catch (err) {
                 // Put the old database and files back before reopening.
                 await putBack();
