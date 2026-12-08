@@ -11,10 +11,17 @@ import * as schema from './schema/index.ts';
  */
 export function openDatabase(path: string) {
   const sqlite = new Database(path);
-  sqlite.pragma('journal_mode = WAL');
-  sqlite.pragma('foreign_keys = ON');
-  sqlite.pragma('busy_timeout = 5000');
-  sqlite.pragma('synchronous = NORMAL');
+  try {
+    sqlite.pragma('journal_mode = WAL');
+    sqlite.pragma('foreign_keys = ON');
+    sqlite.pragma('busy_timeout = 5000');
+    sqlite.pragma('synchronous = NORMAL');
+  } catch (err) {
+    // Not a database (damaged, or something else): let go of the file, or Windows keeps it
+    // locked and a restore can't put the previous database back.
+    sqlite.close();
+    throw err;
+  }
   // Must match `casing` in drizzle.config.ts.
   return drizzle({ client: sqlite, schema, casing: 'snake_case' });
 }

@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { strToU8, Zip, ZipDeflate, zipSync } from 'fflate';
@@ -451,5 +451,90 @@ describe('what goes in an archive', () => {
       createArchive(db, { attachmentsDir: config.attachmentsDir, folder, label: 'manual', version: 'test' }),
     ).rejects.toThrow('disk I/O error');
     expect(readdirSync(folder)).toEqual([]);
+  });
+});
+
+describe('a restore cut off halfway (power cut, crash)', () => {
+  const marker = (
+    dataDir: string,
+    phase: 'swapping' | 'swapped' | 'putting-back',
+    extra: Record<string, unknown> = {},
+  ) => {
+    const m = {
+      phase,
+      asideDb: join(dataDir, 'railtally.sqlite.before-restore-1'),
+      asideFiles: join(dataDir, 'attachments.before-restore-1'),
+      hadFiles: true,
+      work: join(dataDir, 'restore-1'),
+      ...extra,
+    };
+    writeFileSync(join(dataDir, 'restore-in-progress.json'), JSON.stringify(m));
+    return m;
+  };
+
+  it('undoes a swap cut short: the old database and files go back', async () => {
+    const { recoverInterruptedRestore } = await import('../src/archive-service.ts');
+    const config = tempConfig();
+    const m = marker(config.dataDir, 'swapping');
+    // Cut off after the restored database went in, before its files did.
+    writeFileSync(m.asideDb, 'old database');
+    writeFileSync(config.dbPath, 'restored database');
+    mkdirSync(m.asideFiles, { recursive: true });
+    writeFileSync(join(m.asideFiles, 'old.txt'), 'old');
+    mkdirSync(m.work, { recursive: true });
+    const pending = await recoverInterruptedRestore({ ...config, log: silentLogger });
+    expect(pending).toBeNull();
+    expect(readFileSync(config.dbPath, 'utf8')).toBe('old database');
+    expect(readdirSync(config.attachmentsDir)).toEqual(['old.txt']);
+    expect(readdirSync(config.dataDir).sort()).toEqual(['attachments', 'railtally.sqlite']);
+
+    // Stopped while putting back: the database was back, its files not yet. Finished, not
+    // mistaken for a completed restore (which would delete the old files).
+    const half = tempConfig();
+    const hm = marker(half.dataDir, 'putting-back');
+    writeFileSync(half.dbPath, 'old database');
+    mkdirSync(half.attachmentsDir, { recursive: true });
+    writeFileSync(join(half.attachmentsDir, 'restored.txt'), 'restored');
+    mkdirSync(hm.asideFiles, { recursive: true });
+    writeFileSync(join(hm.asideFiles, 'old.txt'), 'old');
+    expect(await recoverInterruptedRestore({ ...half, log: silentLogger })).toBeNull();
+    expect(readFileSync(half.dbPath, 'utf8')).toBe('old database');
+    expect(readdirSync(half.attachmentsDir)).toEqual(['old.txt']);
+  });
+
+  it('keeps a finished swap whose database opens, and undoes one that will not, at startup', async () => {
+    const { openDatabase, runMigrations } = await import('@railtally/db');
+    // Finished swap, the restored database is fine: kept, the old one is tidied away.
+    const good = tempConfig();
+    const gm = marker(good.dataDir, 'swapped');
+    const restored = openDatabase(good.dbPath);
+    runMigrations(restored, { backupDir: null });
+    restored.$client.close();
+    writeFileSync(gm.asideDb, 'old database');
+    mkdirSync(good.attachmentsDir, { recursive: true });
+    const first = await startServer(good, { log: silentLogger, seed: null });
+    cleanups.push(() => first.close());
+    expect(first.health().status).toBe('ready');
+    expect(existsSync(gm.asideDb)).toBe(false);
+    expect(existsSync(join(good.dataDir, 'restore-in-progress.json'))).toBe(false);
+
+    // Finished swap, but the restored database won't open: the old one goes back.
+    const bad = tempConfig();
+    const bm = marker(bad.dataDir, 'swapped');
+    const old = openDatabase(bm.asideDb);
+    runMigrations(old, { backupDir: null });
+    old.$client
+      .prepare("insert into users (id, display_name, created_at, updated_at) values ('u1', 'old', 1, 1)")
+      .run();
+    old.$client.close();
+    writeFileSync(bad.dbPath, 'not a database at all');
+    mkdirSync(bad.attachmentsDir, { recursive: true });
+    const second = await startServer(bad, { log: silentLogger, seed: null });
+    cleanups.push(() => second.close());
+    expect(second.health().status).toBe('ready');
+    const check = openDatabase(bad.dbPath);
+    expect(check.$client.prepare('select display_name as name from users').all()).toEqual([{ name: 'old' }]);
+    check.$client.close();
+    expect(existsSync(join(bad.dataDir, 'restore-in-progress.json'))).toBe(false);
   });
 });

@@ -959,6 +959,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   archive may be at most 20 GB, counted as it arrives (since the next release after 0.5.6).
   An archive holds only the files the database refers to; anything else left in the
   attachments folder stays out (since the next release after 0.5.6).
+  A restore cut off halfway (power cut, crash) is sorted out at the next start: if files were
+  still being moved, or the restored database won't open, the previous database and files go
+  back; if the restore had finished, it's kept (since the next release after 0.5.6).
 - **Since:** 0.2.1
 
 ### Reset

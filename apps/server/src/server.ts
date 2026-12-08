@@ -6,7 +6,12 @@ import { serve } from '@hono/node-server';
 import type { SeedSet } from '@railtally/core';
 import { type Db, openDatabase, runMigrations } from '@railtally/db';
 import { createApp, type Health } from './app.ts';
-import { type ArchiveService, createArchiveService, ReopenFailed } from './archive-service.ts';
+import {
+  type ArchiveService,
+  createArchiveService,
+  ReopenFailed,
+  recoverInterruptedRestore,
+} from './archive-service.ts';
 import { purgeExpiredSessions, userCount } from './auth/accounts.ts';
 import { createOidcProvider, type OidcProvider, oidcPaths } from './auth/oidc.ts';
 import type { SetupState } from './auth/routes.ts';
@@ -211,7 +216,24 @@ export async function startServer(config: Config, options: StartOptions = {}): P
   try {
     // Opens, migrates (backing up first) and brings collections up to the bundled seed
     // version (which never touches your edits).
-    const { opened, applied } = openAndPrepare();
+    // A restore the server stopped in the middle of is finished or undone first.
+    const interrupted = await recoverInterruptedRestore({
+      dataDir: config.dataDir,
+      dbPath: config.dbPath,
+      attachmentsDir: config.attachmentsDir,
+      log,
+    });
+    let prepared: ReturnType<typeof openAndPrepare>;
+    try {
+      prepared = openAndPrepare();
+    } catch (err) {
+      if (!interrupted) throw err;
+      log.error('The restored database failed to open', err);
+      await interrupted.undo();
+      prepared = openAndPrepare();
+    }
+    await interrupted?.done();
+    const { opened, applied } = prepared;
     db = opened;
     const result = { applied };
     // Timers read `db` each time, so they follow the database across a restore.

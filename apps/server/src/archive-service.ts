@@ -10,6 +10,10 @@
 //      until the new ones open, then removed; the before-restore archive keeps a copy)
 //   5. reopen, run migrations if the archive came from an older version, serve again; if it
 //      won't open, put the old database and files back and reopen those instead
+// Steps 4–5 leave a marker file (restore-in-progress.json) in the data folder until they're done.
+// If the server stops in the middle (power cut, crash), the next start reads it: a swap cut
+// short is undone (the old database and files go back), and a finished swap whose database
+// won't open is undone too; otherwise the restore is finished (recoverInterruptedRestore).
 //
 // Reset (decided 2026-11-26, Settings → Danger zone): deletes the database and every photo
 // and file, then starts empty at first-run setup. "Keep backups" first writes a
@@ -18,7 +22,7 @@
 // RailTally's own archive files, in case the archive folder is shared).
 
 import { existsSync } from 'node:fs';
-import { mkdir, rename, rm } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { type ArchiveScheduleValue, getInstallSetting, nextArchiveDue, setInstallSetting } from '@railtally/core';
 import type { Db } from '@railtally/db';
@@ -39,6 +43,100 @@ export class ReopenFailed extends Error {
   constructor(cause: unknown) {
     super('The database could not be opened.', { cause });
   }
+}
+
+/** What a restore is in the middle of, kept on disk so a restart can finish or undo it. */
+interface RestoreMarker {
+  /**
+   * `swapping`: files are being moved; `swapped`: the restored ones are all in place;
+   * `putting-back`: the old ones are going back (written first, so a stop midway resumes it).
+   */
+  phase: 'swapping' | 'swapped' | 'putting-back';
+  asideDb: string;
+  asideFiles: string;
+  /** Whether there was an attachments folder to set aside. */
+  hadFiles: boolean;
+  work: string;
+}
+
+const markerPath = (dataDir: string) => path.join(dataDir, 'restore-in-progress.json');
+
+async function writeMarker(dataDir: string, marker: RestoreMarker): Promise<void> {
+  const file = markerPath(dataDir);
+  await writeFile(`${file}.part`, JSON.stringify(marker));
+  await rename(`${file}.part`, file);
+}
+
+async function clearMarker(dataDir: string): Promise<void> {
+  await rm(markerPath(dataDir), { force: true });
+}
+
+/**
+ * Puts the database and files set aside by a restore back in place. Records that first, so a
+ * stop halfway is resumed at the next start rather than taken for a finished restore (plain
+ * Codex review of 7b91991). Safe to run again: whatever is already back is left alone.
+ */
+async function putBackAside(
+  paths: { dataDir: string; dbPath: string; attachmentsDir: string },
+  marker: RestoreMarker,
+): Promise<void> {
+  await writeMarker(paths.dataDir, { ...marker, phase: 'putting-back' });
+  if (existsSync(marker.asideDb)) {
+    for (const suffix of ['', '-wal', '-shm']) await rm(`${paths.dbPath}${suffix}`, { force: true });
+    await rename(marker.asideDb, paths.dbPath);
+  }
+  if (existsSync(marker.asideFiles)) {
+    await rm(paths.attachmentsDir, { recursive: true, force: true });
+    await rename(marker.asideFiles, paths.attachmentsDir);
+  } else if (!marker.hadFiles) {
+    // There were none: whatever is there now came from the archive.
+    await rm(paths.attachmentsDir, { recursive: true, force: true });
+    await mkdir(paths.attachmentsDir, { recursive: true });
+  }
+  // hadFiles but nothing aside: the files were never moved.
+}
+
+/**
+ * At startup, before the database opens: finishes or undoes a restore the server stopped in
+ * the middle of (Codex review of the restore change, parked until 2026-12-08). A swap cut short
+ * is undone here. A finished swap is kept for now: the caller opens the database, then calls
+ * `done()` (it opened) or `undo()` (it wouldn't: the old database and files go back).
+ */
+export async function recoverInterruptedRestore(h: {
+  dataDir: string;
+  dbPath: string;
+  attachmentsDir: string;
+  log: Logger;
+}): Promise<{ done(): Promise<void>; undo(): Promise<void> } | null> {
+  let marker: RestoreMarker;
+  try {
+    marker = JSON.parse(await readFile(markerPath(h.dataDir), 'utf8')) as RestoreMarker;
+  } catch {
+    return null; // none (or unreadable: nothing to go on)
+  }
+  const tidy = async () => {
+    await rm(marker.work, { recursive: true, force: true });
+    await clearMarker(h.dataDir);
+  };
+  if (marker.phase !== 'swapped') {
+    h.log.error('A restore was interrupted while moving files; putting the previous database and files back.');
+    await putBackAside(h, marker);
+    await tidy();
+    return null;
+  }
+  h.log.info('A restore was interrupted after its files were in place; checking the restored database opens.');
+  return {
+    done: async () => {
+      await rm(marker.asideDb, { force: true });
+      await rm(marker.asideFiles, { recursive: true, force: true });
+      await tidy();
+    },
+    undo: async () => {
+      h.log.error('The restored database would not open; putting the previous one back.');
+      await putBackAside(h, marker);
+      await tidy();
+    },
+  };
 }
 
 export interface ArchiveService {
@@ -123,15 +221,17 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
           h.log.info(`Restoring archive from ${manifest.version}; current state saved as ${before.name}`);
           const asideDb = `${h.dbPath}.before-restore-${Date.now()}`;
           const asideFiles = `${h.attachmentsDir}.before-restore-${Date.now()}`;
-          const putBack = async () => {
-            for (const suffix of ['', '-wal', '-shm']) await rm(`${h.dbPath}${suffix}`, { force: true });
-            await rename(asideDb, h.dbPath);
-            await rm(h.attachmentsDir, { recursive: true, force: true });
-            if (existsSync(asideFiles)) await rename(asideFiles, h.attachmentsDir);
-            else await mkdir(h.attachmentsDir, { recursive: true });
+          const marker: RestoreMarker = {
+            phase: 'swapping',
+            asideDb,
+            asideFiles,
+            hadFiles: existsSync(h.attachmentsDir),
+            work,
           };
+          const putBack = () => putBackAside(h, marker);
           try {
             await h.reopen(async () => {
+              await writeMarker(h.dataDir, marker);
               try {
                 await rename(h.dbPath, asideDb);
                 for (const suffix of ['-wal', '-shm']) await rm(`${h.dbPath}${suffix}`, { force: true });
@@ -140,16 +240,13 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
                 const restored = path.join(work, 'attachments');
                 if (existsSync(restored)) await rename(restored, h.attachmentsDir);
                 else await mkdir(h.attachmentsDir, { recursive: true });
+                // Inside the protected step: if this can't be written, the swap is undone before
+                // the server serves the restored data (plain Codex review of 7b91991).
+                await writeMarker(h.dataDir, { ...marker, phase: 'swapped' });
               } catch (err) {
                 // Put the old database and files back before reopening.
-                if (existsSync(asideDb)) {
-                  await rm(h.dbPath, { force: true });
-                  await rename(asideDb, h.dbPath);
-                }
-                if (existsSync(asideFiles)) {
-                  await rm(h.attachmentsDir, { recursive: true, force: true });
-                  await rename(asideFiles, h.attachmentsDir);
-                }
+                await putBack();
+                await clearMarker(h.dataDir);
                 throw err;
               }
             });
@@ -159,10 +256,12 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
             if (!(err instanceof ReopenFailed) || !existsSync(asideDb)) throw err;
             h.log.error('The restored database would not open; putting the previous one back', err.cause);
             await h.reopen(putBack);
+            await clearMarker(h.dataDir);
             throw new ArchiveError('server.archives.putBack');
           }
           await rm(asideDb, { force: true });
           await rm(asideFiles, { recursive: true, force: true });
+          await clearMarker(h.dataDir);
           return manifest;
         } finally {
           await rm(work, { recursive: true, force: true });
