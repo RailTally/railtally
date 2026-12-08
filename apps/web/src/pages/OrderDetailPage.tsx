@@ -620,6 +620,8 @@ function PaymentModal({
   const [kind, setKind] = useState<PaymentKind>(firstKind);
   const [paidOn, setPaidOn] = useState(today);
   const [amount, setAmount] = useState<Money | null>(null);
+  // Bumped by "Use the balance": a fresh amount box, so invalid text typed before is replaced.
+  const [amountBox, setAmountBox] = useState(0);
   const guard = useInputGuard();
   const [method, setMethod] = useState('');
   const [note, setNote] = useState('');
@@ -771,7 +773,13 @@ function PaymentModal({
           {!payment && (
             <Group grow align="flex-start">
               <DayInput label={t('payment.date')} value={paidOn} onChange={setPaidOn} />
-              <MoneyInput label={t('payment.amount')} currency={order.currency} value={amount} onChange={setAmount} />
+              <MoneyInput
+                key={amountBox}
+                label={t('payment.amount')}
+                currency={order.currency}
+                value={amount}
+                onChange={setAmount}
+              />
             </Group>
           )}
           {order.lines.length > 1 && (
@@ -792,7 +800,10 @@ function PaymentModal({
               size="sm"
               component="button"
               type="button"
-              onClick={() => setAmount({ amountMinor: dueHere, currency: order.currency })}
+              onClick={() => {
+                setAmount({ amountMinor: dueHere, currency: order.currency });
+                setAmountBox((n) => n + 1);
+              }}
             >
               {t('payment.useBalance', { amount: formatMoney(dueHere, order.currency) })}
             </Anchor>

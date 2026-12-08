@@ -430,6 +430,10 @@ export function OrderFormPage() {
         errs[`line-${l.key}`] = t('form.pickCategory');
     });
     if (shownTotal == null) errs.total = t('form.needTotal');
+    // Hidden expense lines are sent back as they were, in minor units: under a new currency
+    // they'd quietly become a different amount (12.34 USD → ¥1,234) that nobody can see.
+    if (keptExpenses.length > 0 && loadedFrom && cur !== loadedFrom.currency)
+      errs.currency = t('form.currencyHiddenExpenses');
     setErrors(errs);
     if (Object.keys(errs).length) return;
     const keptExpenseLines = keptExpenses.map((l) => ({
@@ -503,30 +507,49 @@ export function OrderFormPage() {
     // one fails, say so and go to the order anyway, where it can be added. Staying on the form
     // would make Save create a second order, or send an out-of-date version (Codex review W3).
     // A failed request may still have been saved (the reply lost on the way back), so the
-    // message says to check the order page before adding a deposit again.
+    // message says to check the order page before adding a deposit again, and names each one
+    // (what it was for and how much), so it can be checked and added by hand. Until payments
+    // carry a request id the server can recognise on a retry, that's the safe way round.
     let latest = saved;
-    let depositsFailed = 0;
+    const unconfirmed: string[] = [];
+    let verified = true;
     const deposits = [
       ...saved.lines
         .filter((line) => line.itemId && pendingDeposits[line.itemId])
-        .map((line) => ({ amountMinor: pendingDeposits[line.itemId as string] as number, orderLineId: line.id })),
+        .map((line) => ({
+          amountMinor: pendingDeposits[line.itemId as string] as number,
+          orderLineId: line.id as string | null,
+          what: line.itemName ?? t('form.item'),
+        })),
       // A preorder deposit bill: what was charged now, for the whole order.
-      ...(orderDeposit ? [{ amountMinor: orderDeposit, orderLineId: null }] : []),
+      ...(orderDeposit ? [{ amountMinor: orderDeposit, orderLineId: null, what: t('form.wholeOrder') }] : []),
     ];
-    for (const d of deposits) {
+    for (const { what, ...d } of deposits) {
       try {
         latest = await api<OrderView>(inCollection(collectionId, `/orders/${saved.id}/payments`), {
           method: 'POST',
-          body: { kind: 'deposit', paidOn: saved.orderedOn, ...d },
+          // The currency it was typed in, even if the order's changes meanwhile (another tab).
+          body: { kind: 'deposit', paidOn: saved.orderedOn, currency: saved.currency, ...d },
         });
       } catch {
-        depositsFailed++;
+        unconfirmed.push(`${what}: ${formatMoney(d.amountMinor, saved.currency)}`);
       }
     }
     setPendingDeposits({});
     setOrderDeposit(null);
-    if (depositsFailed) {
-      notifications.show({ color: 'red', message: t('form.depositFailed', { count: depositsFailed }) });
+    if (unconfirmed.length) {
+      notifications.show({
+        color: 'red',
+        autoClose: false,
+        message: t('form.depositFailed', { count: unconfirmed.length, list: unconfirmed.join('; ') }),
+      });
+      // Read the order again so the order page shows what was really recorded. If that fails
+      // too, drop the cached copy: the page then loads fresh instead of showing old payments.
+      try {
+        latest = await api<OrderView>(inCollection(collectionId, `/orders/${saved.id}`));
+      } catch {
+        verified = false;
+      }
     }
     if (invoiceFile) {
       try {
@@ -540,7 +563,8 @@ export function OrderFormPage() {
         notifications.show({ color: 'red', message: t('form.invoice.attachFailed') });
       }
     }
-    queryClient.setQueryData([collectionId, 'order', saved.id], latest);
+    if (verified) queryClient.setQueryData([collectionId, 'order', saved.id], latest);
+    else queryClient.removeQueries({ queryKey: [collectionId, 'order', saved.id] });
     await queryClient.invalidateQueries({ queryKey: [collectionId, 'order', saved.id] });
     await queryClient.invalidateQueries({ queryKey: [collectionId, 'orders'] });
     await queryClient.invalidateQueries({ queryKey: [collectionId, 'item'] });
@@ -649,6 +673,7 @@ export function OrderFormPage() {
               description={foreign ? t('form.currencyForeign') : t('form.currencyHint')}
               data={currencyOptions(base)}
               value={cur}
+              error={errors.currency}
               searchable
               allowDeselect={false}
               onChange={(v) => {
