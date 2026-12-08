@@ -93,9 +93,14 @@ function readUpload(bytes: Uint8Array): {
       [whole.cars, 'car'],
       [whole.engines, 'engine'],
     ] as const) {
-      if (f && readJmriOps(f.text).kind !== kind) {
-        throw new JmriFileError(T('server.jmri.opsNotRoster', { file: f.path }));
+      if (!f) continue;
+      let ok = false;
+      try {
+        ok = readJmriOps(f.text).kind === kind;
+      } catch {
+        // unreadable: refused below, naming the file
       }
+      if (!ok) throw new JmriFileError(T('server.jmri.opsNotRoster', { file: f.path }));
     }
     const keep = slimJmriOpsZip(whole);
     const folder = readJmriOpsZip(keep);

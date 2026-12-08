@@ -748,7 +748,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   versions are slimmed the same way when RailTally starts (or after a restore), and roster
   zips uploaded for an export are deleted. OperationsPro uploads keep only their Ops files (car
   and engine rosters, settings), so a zip of a whole JMRI profile doesn't keep its roster
-  folder either, now or from older versions.
+  folder either, now or from older versions. A zip whose car or engine roster doesn't read as
+  one (damaged, or the wrong file under that name) is refused, naming the file, for both
+  **From JMRI** and **Back to JMRI**: fix or remove that file and zip the folder again.
 - **Since:** after 0.4.4
 - **Screenshots:** the preview with Linked, Matched, Needs your choice and New rows; the scale
   picker; Past imports with a JMRI roster line.

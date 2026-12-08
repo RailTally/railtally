@@ -169,7 +169,10 @@ describe('OperationsPro routes', () => {
           'operations/OperationsCarRoster.xml': bad,
         });
         for (const path of ['/jmri/ops/files', '/jmri/ops/export/files']) {
-          expect((await t.upload(path, 'half.zip', halfZip)).status).toBe(415);
+          const refused = await t.upload(path, 'half.zip', halfZip);
+          expect(refused.status).toBe(415);
+          // Named, even when the file isn't readable XML at all.
+          expect((await body(refused)).message).toContain('operations/OperationsCarRoster.xml');
         }
       }
       expect(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())).toHaveLength(before);

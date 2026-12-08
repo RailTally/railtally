@@ -42,7 +42,7 @@ Each row has a menu: update one of your locos, add it as a new loco, or skip. Pi
 
 ## OperationsPro: importing cars and engines
 
-**Import → JMRI tab → OperationsPro cars and engines → From JMRI → Choose file.** The best choice is a zip of the `operations` folder of your JMRI profile (Help → File Locations shows where it is), because it includes your scale and length unit. `OperationsCarRoster.xml` or `OperationsEngineRoster.xml` on its own works too.
+**Import → JMRI tab → OperationsPro cars and engines → From JMRI → Choose file.** The best choice is a zip of the `operations` folder of your JMRI profile (Help → File Locations shows where it is), because it includes your scale and length unit. `OperationsCarRoster.xml` or `OperationsEngineRoster.xml` on its own works too. If the car or engine roster in your zip can't be read (damaged, or a different file saved under that name), RailTally refuses the whole zip and names the file: fix it in JMRI and zip the folder again. The same goes for **Back to JMRI**.
 
 ![The OperationsPro import preview](/screenshots/jmri-ops-import.webp){.shot}
 
