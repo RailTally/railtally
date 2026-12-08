@@ -23,6 +23,7 @@ import path from 'node:path';
 import {
   applyTransferPackage,
   buildTransferPackage,
+  getItem,
   markGivenAway,
   parseTransferPackage,
   type TransferFile,
@@ -94,6 +95,8 @@ export function transferRoutes(
   const sweepQuietly = () => {
     sweep().catch(() => {});
   };
+  /** Give-aways with a request id that are still being made, by kept-file path. */
+  const inFlight = new Map<string, Promise<Uint8Array | string[]>>();
   sweepQuietly();
   setInterval(sweepQuietly, 60 * 60 * 1000).unref();
   const routes = new Hono<CollectionEnv>();
@@ -146,58 +149,88 @@ export function transferRoutes(
         'content-type': 'application/zip',
         'content-disposition': `attachment; filename="railtally-items-${day}.zip"`,
       });
-    const kept = mode === 'give_away' ? keptFile(c.get('collection').id, b.requestId) : null;
-    if (kept) {
-      // Already given away by this same request: the same file again, nothing given twice.
-      const again = await readFile(kept).catch(() => null);
-      if (again) return send(new Uint8Array(again));
-    }
-    if (mode === 'give_away') {
-      const problems = transferProblems(db, c.get('collection').id, itemIds, 'give_away');
+    const collectionId = c.get('collection').id;
+    const toName =
+      typeof b.toName === 'string' && b.toName.trim() ? b.toName.trim().slice(0, 120) : 'another collection';
+    const build = async () => {
+      const pkg = buildTransferPackage(db, collectionId, itemIds, { mode, include: includeOf(b.include) });
+      const entries: Record<string, Uint8Array> = { 'package.json': strToU8(JSON.stringify(pkg)) };
+      for (const f of pkg.files) {
+        const bytes = await store.read(f.sha256);
+        if (bytes) entries[`files/${f.sha256}`] = new Uint8Array(bytes);
+        if (f.hasThumbnail) {
+          const thumb = await store.read(f.sha256, true);
+          if (thumb) entries[`thumbs/${f.sha256}`] = new Uint8Array(thumb);
+        }
+      }
+      // Photos are already compressed: store them, deflate only the package.
+      const zip = zipSync(entries, { level: 0 });
+      return { zip, given: pkg.items.filter((i) => !i.row.partOfItemId).map((i) => i.sourceId) };
+    };
+    if (mode === 'copy') return send((await build()).zip);
+
+    const kept = keptFile(collectionId, b.requestId);
+    if (!kept) {
+      const problems = transferProblems(db, collectionId, itemIds, 'give_away');
       if (problems.length) return c.json({ error: 'validation_failed', message: problems[0], problems }, 400);
+      const { zip, given } = await build();
+      markGivenAway(db, ctx(c), given, toName);
+      return send(zip);
     }
-    const pkg = buildTransferPackage(db, c.get('collection').id, itemIds, { mode, include: includeOf(b.include) });
-    const entries: Record<string, Uint8Array> = { 'package.json': strToU8(JSON.stringify(pkg)) };
-    for (const f of pkg.files) {
-      const bytes = await store.read(f.sha256);
-      if (bytes) entries[`files/${f.sha256}`] = new Uint8Array(bytes);
-      if (f.hasThumbnail) {
-        const thumb = await store.read(f.sha256, true);
-        if (thumb) entries[`thumbs/${f.sha256}`] = new Uint8Array(thumb);
-      }
-    }
-    // Photos are already compressed: store them, deflate only the package.
-    const zip = zipSync(entries, { level: 0 });
-    if (mode === 'give_away') {
-      const toName =
-        typeof b.toName === 'string' && b.toName.trim() ? b.toName.trim().slice(0, 120) : 'another collection';
-      // Written before the items are marked (a full disk refuses the give-away instead of
-      // losing its file), and only named as kept once they are.
-      if (kept) {
+    // With a request id. The same request sent again (no answer came back) waits for the first
+    // if it's still running, then gets the same file; nothing is given away twice.
+    let running = inFlight.get(kept);
+    if (!running) {
+      running = (async (): Promise<Uint8Array | string[]> => {
+        const again = await readFile(kept).catch(() => null);
+        if (again) {
+          // Published, but the server may have stopped before marking the items: finish that.
+          const note = JSON.parse(await readFile(`${kept}.json`, 'utf8')) as { given: string[]; toName: string };
+          const owned = note.given.filter((id) => {
+            try {
+              return getItem(db, collectionId, id).status === 'owned';
+            } catch {
+              return false; // gone since
+            }
+          });
+          if (owned.length) markGivenAway(db, ctx(c), owned, note.toName);
+          return new Uint8Array(again);
+        }
+        const problems = transferProblems(db, collectionId, itemIds, 'give_away');
+        if (problems.length) return problems;
+        const { zip, given } = await build();
+        // Published before the items are marked: a full disk refuses the give-away instead of
+        // losing its file, and a stop in between is finished by the retry (above).
         await mkdir(path.dirname(kept), { recursive: true });
+        await writeFile(`${kept}.json`, JSON.stringify({ given, toName }));
         await writeFile(`${kept}.part`, zip);
-      }
-      try {
-        markGivenAway(
-          db,
-          ctx(c),
-          pkg.items.filter((i) => !i.row.partOfItemId).map((i) => i.sourceId),
-          toName,
-        );
-      } catch (err) {
-        if (kept) await rm(`${kept}.part`, { force: true });
-        throw err;
-      }
-      if (kept) await rename(`${kept}.part`, kept);
+        await rename(`${kept}.part`, kept);
+        try {
+          markGivenAway(db, ctx(c), given, toName);
+        } catch (err) {
+          await rm(kept, { force: true });
+          await rm(`${kept}.json`, { force: true });
+          throw err;
+        }
+        return zip;
+      })().finally(() => inFlight.delete(kept));
+      inFlight.set(kept, running);
     }
-    return send(zip);
+    const result = await running;
+    if (Array.isArray(result)) {
+      return c.json({ error: 'validation_failed', message: result[0], problems: result }, 400);
+    }
+    return send(result);
   });
 
   routes.delete(`${BASE}/transfer-export/:requestId`, write, async (c) => {
     const refused = browserOnly(c);
     if (refused) return refused;
     const kept = keptFile(c.get('collection').id, c.req.param('requestId'));
-    if (kept) await rm(kept, { force: true });
+    if (kept) {
+      await rm(kept, { force: true });
+      await rm(`${kept}.json`, { force: true });
+    }
     return c.body(null, 204);
   });
 

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as schema from '@railtally/db/schema';
@@ -163,6 +163,38 @@ describe('transfer routes', () => {
     // Once the browser has it, the kept copy goes.
     expect((await t.send('DELETE', `/items/transfer-export/${requestId}`)).status).toBe(204);
     expect(existsSync(kept)).toBe(false);
+  });
+
+  it('a retry that overlaps the first give-away shares its result; a stop before marking is finished', async () => {
+    const files = new FileStore(mkdtempSync(join(tmpdir(), 'railtally-files-')));
+    const tempDir = mkdtempSync(join(tmpdir(), 'railtally-scratch-'));
+    const t = await ownerApp({ files, tempDir });
+    const car = await body(t.send('POST', '/items', { category: 'rolling_stock', name: 'Gondola', status: 'owned' }));
+    const request = { itemIds: [car.id], mode: 'give_away', requestId: '0190a0b0-0000-7000-8000-00000000beef' };
+    const [a, b] = await Promise.all([
+      t.send('POST', '/items/transfer-export', request),
+      t.send('POST', '/items/transfer-export', request),
+    ]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect(new Uint8Array(await a.arrayBuffer())).toEqual(new Uint8Array(await b.arrayBuffer()));
+    const given = t.db.select().from(schema.itemEvents).where(eq(schema.itemEvents.itemId, car.id)).all();
+    expect(given.filter((e) => e.toStatus === 'given_away')).toHaveLength(1);
+
+    // The server stopped after publishing the file but before marking the items: the retry
+    // finishes the give-away and hands the file over.
+    const van = await body(t.send('POST', '/items', { category: 'rolling_stock', name: 'Caboose', status: 'owned' }));
+    const requestId = '0190a0b0-0000-7000-8000-00000000cafe';
+    const kept = join(tempDir, 'give-away', t.collectionId, `${requestId}.zip`);
+    mkdirSync(join(tempDir, 'give-away', t.collectionId), { recursive: true });
+    writeFileSync(kept, zipSync({ 'package.json': strToU8('{}') }));
+    writeFileSync(`${kept}.json`, JSON.stringify({ given: [van.id], toName: 'the club' }));
+    const finished = await t.send('POST', '/items/transfer-export', {
+      itemIds: [van.id],
+      mode: 'give_away',
+      requestId,
+    });
+    expect(finished.status).toBe(200);
+    expect((await body(t.send('GET', `/items/${van.id}`))).status).toBe('given_away');
   });
 
   it("doesn't trust what an items file says about itself (L2 review A3)", async () => {

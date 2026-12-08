@@ -510,7 +510,8 @@
     "saveFile": "Save the file",
     "stopWaiting": "Stop waiting",
     "stillWaiting": "Still making the file. A give-away isn't cut off, because it's recorded before the file arrives. If nothing comes, stop waiting.",
-    "stoppedWaiting": "No file yet for {{what}}. Press Save the file again: if RailTally had finished, you get the same file, and nothing is given away twice.",
+    "stoppedWaiting": "No file yet for {{what}}. Try again: if RailTally had finished, you get the same file, and nothing is given away twice.",
+    "tryAgain": "Try again",
     "moveButton": "Move",
     "giveButton": "Give away"
   },

@@ -270,7 +270,7 @@ export function DayInput({
   const bad =
     mine !== null
       ? mine.trim() !== '' && !parseDay(mine, order)
-      : value.trim() !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(value);
+      : value.trim() !== '' && parseDay(value, order) !== value; // a real day (not 02-30) in YYYY-MM-DD
   // The parent's own date check may not cover every form; the guard does.
   const reportInvalid = useReportInvalid();
   useEffect(() => reportInvalid(bad), [bad, reportInvalid]);
