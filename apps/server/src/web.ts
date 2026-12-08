@@ -114,7 +114,9 @@ export function serveWebApp<E extends { Variables: object }>(
 
     const early = beforeIndex?.(c);
     if (early) return early;
-    return new Response(c.req.method === 'HEAD' ? null : await readFile(path.join(root, 'index.html')), {
+    // Read even for HEAD, so a missing shell fails the same way for both (Codex review of 5aaf990).
+    const html = await readFile(path.join(root, 'index.html'));
+    return new Response(c.req.method === 'HEAD' ? null : html, {
       headers: {
         'content-type': TYPES['.html'] as string,
         'cache-control': 'no-cache',
