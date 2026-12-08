@@ -2,12 +2,14 @@
 // database and attachments folder), and the schedule that writes them automatically.
 //
 // Restore (decided 2026-11-24: replace everything):
-//   1. unpack and check the archive in a temp folder next to the data
+//   1. unpack and check the archive in a temp folder next to the data, including a trial
+//      migration of a copy of its database (Codex review #1)
 //   2. archive the current state first ("before-restore"), so a wrong restore can be undone
 //   3. stop serving (health "starting"), close the database
 //   4. move the archive's database and attachments into place (the old ones are kept aside
 //      until the new ones open, then removed; the before-restore archive keeps a copy)
-//   5. reopen, run migrations if the archive came from an older version, serve again
+//   5. reopen, run migrations if the archive came from an older version, serve again; if it
+//      won't open, put the old database and files back and reopen those instead
 //
 // Reset (decided 2026-11-26, Settings → Danger zone): deletes the database and every photo
 // and file, then starts empty at first-run setup. "Keep backups" first writes a
@@ -31,6 +33,13 @@ import {
   pruneArchives,
 } from './archive.ts';
 import type { Logger } from './logger.ts';
+
+/** Thrown by `reopen` when the database it swapped in won't open. */
+export class ReopenFailed extends Error {
+  constructor(cause: unknown) {
+    super('The database could not be opened.', { cause });
+  }
+}
 
 export interface ArchiveService {
   folder(): string;
@@ -57,7 +66,10 @@ export interface ArchiveHooks {
   version: string;
   log: Logger;
   getDb(): Db | null;
-  /** Closes the database, runs `swap`, reopens it (with migrations). Health is "starting" meanwhile. */
+  /**
+   * Closes the database, runs `swap`, reopens it (with migrations). Health is "starting"
+   * meanwhile. Throws ReopenFailed when the database won't open (health is then "failed").
+   */
   reopen(swap: () => Promise<void>): Promise<void>;
   /** After a reset: open the first-run setup window again. */
   afterReset(): void;
@@ -111,28 +123,46 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
           h.log.info(`Restoring archive from ${manifest.version}; current state saved as ${before.name}`);
           const asideDb = `${h.dbPath}.before-restore-${Date.now()}`;
           const asideFiles = `${h.attachmentsDir}.before-restore-${Date.now()}`;
-          await h.reopen(async () => {
-            try {
-              await rename(h.dbPath, asideDb);
-              for (const suffix of ['-wal', '-shm']) await rm(`${h.dbPath}${suffix}`, { force: true });
-              if (existsSync(h.attachmentsDir)) await rename(h.attachmentsDir, asideFiles);
-              await rename(path.join(work, 'railtally.sqlite'), h.dbPath);
-              const restored = path.join(work, 'attachments');
-              if (existsSync(restored)) await rename(restored, h.attachmentsDir);
-              else await mkdir(h.attachmentsDir, { recursive: true });
-            } catch (err) {
-              // Put the old database and files back before reopening.
-              if (existsSync(asideDb)) {
-                await rm(h.dbPath, { force: true });
-                await rename(asideDb, h.dbPath);
+          const putBack = async () => {
+            for (const suffix of ['', '-wal', '-shm']) await rm(`${h.dbPath}${suffix}`, { force: true });
+            await rename(asideDb, h.dbPath);
+            await rm(h.attachmentsDir, { recursive: true, force: true });
+            if (existsSync(asideFiles)) await rename(asideFiles, h.attachmentsDir);
+            else await mkdir(h.attachmentsDir, { recursive: true });
+          };
+          try {
+            await h.reopen(async () => {
+              try {
+                await rename(h.dbPath, asideDb);
+                for (const suffix of ['-wal', '-shm']) await rm(`${h.dbPath}${suffix}`, { force: true });
+                if (existsSync(h.attachmentsDir)) await rename(h.attachmentsDir, asideFiles);
+                await rename(path.join(work, 'railtally.sqlite'), h.dbPath);
+                const restored = path.join(work, 'attachments');
+                if (existsSync(restored)) await rename(restored, h.attachmentsDir);
+                else await mkdir(h.attachmentsDir, { recursive: true });
+              } catch (err) {
+                // Put the old database and files back before reopening.
+                if (existsSync(asideDb)) {
+                  await rm(h.dbPath, { force: true });
+                  await rename(asideDb, h.dbPath);
+                }
+                if (existsSync(asideFiles)) {
+                  await rm(h.attachmentsDir, { recursive: true, force: true });
+                  await rename(asideFiles, h.attachmentsDir);
+                }
+                throw err;
               }
-              if (existsSync(asideFiles)) {
-                await rm(h.attachmentsDir, { recursive: true, force: true });
-                await rename(asideFiles, h.attachmentsDir);
-              }
-              throw err;
-            }
-          });
+            });
+          } catch (err) {
+            // The restored database wouldn't open: the old one goes back, untouched, rather than
+            // being deleted (Codex review #1). The before-restore archive has a copy as well.
+            if (!(err instanceof ReopenFailed) || !existsSync(asideDb)) throw err;
+            h.log.error('The restored database would not open; putting the previous one back', err.cause);
+            await h.reopen(putBack);
+            throw new ArchiveError(
+              "The restored database wouldn't open, so nothing was changed. Your previous data is back in place.",
+            );
+          }
           await rm(asideDb, { force: true });
           await rm(asideFiles, { recursive: true, force: true });
           return manifest;

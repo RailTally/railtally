@@ -914,6 +914,10 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Where:** Settings → Backups (admin only). Details in `apps/server/README.md` → Backups.
 - **Rules and limits:** Before an update changes the database, RailTally also saves a copy in
   the backups folder (`pre-migration-…sqlite`); the newest 5 are kept (since 0.5.1).
+  Before a restore replaces anything, RailTally tries the archive's database on a copy (brings
+  it up to date and checks it) and refuses an archive that wouldn't open; if the restored
+  database still won't open, the previous one is put back and nothing changes. An uploaded
+  archive may be at most 20 GB, counted as it arrives (since the next release after 0.5.6).
 - **Since:** 0.2.1
 
 ### Reset

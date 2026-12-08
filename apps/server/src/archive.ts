@@ -13,7 +13,7 @@ import { once } from 'node:events';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { type FileHandle, mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { type Db, openDatabase, pendingMigrations } from '@railtally/db';
+import { type Db, openDatabase, pendingMigrations, runMigrations } from '@railtally/db';
 import { Unzip, UnzipInflate, Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 
 export class ArchiveError extends Error {}
@@ -215,11 +215,41 @@ export async function extractArchive(zipPath: string, dest: string): Promise<Man
       );
     }
     check.$client.prepare('select count(*) from collections').get();
+    const health = check.$client.pragma('quick_check', { simple: true });
+    if (health !== 'ok') throw new ArchiveError("That archive's database is damaged.");
   } catch (err) {
     if (err instanceof ArchiveError) throw err;
     throw new ArchiveError("That archive's database isn't a RailTally database.");
   } finally {
     check.$client.close();
   }
+  await trialOpen(dbFile, dest);
   return manifest;
+}
+
+/**
+ * Brings a copy of the archive's database up to date and checks its references, as the
+ * server will when it opens it, so a restore that would fail at startup is refused before
+ * anything is swapped (Codex review #1). The copy is thrown away: the server migrates the
+ * real one itself, with its usual pre-migration backup.
+ */
+async function trialOpen(dbFile: string, dest: string): Promise<void> {
+  const trialFile = path.join(dest, '.trial.sqlite');
+  const source = openDatabase(dbFile);
+  try {
+    source.$client.prepare('VACUUM INTO ?').run(trialFile);
+  } finally {
+    source.$client.close();
+  }
+  const trial = openDatabase(trialFile);
+  try {
+    // Its pre-migration backup lands in the work folder, which the restore deletes.
+    runMigrations(trial, { backupDir: path.join(dest, '.trial-backups') });
+  } catch {
+    throw new ArchiveError("That archive's database can't be brought up to date by this version of RailTally.");
+  } finally {
+    trial.$client.close();
+    for (const suffix of ['', '-wal', '-shm']) await rm(`${trialFile}${suffix}`, { force: true });
+    await rm(path.join(dest, '.trial-backups'), { recursive: true, force: true });
+  }
 }

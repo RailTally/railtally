@@ -11,9 +11,9 @@ import { body, cleanups, runCleanups, tempConfig } from './helpers.ts';
 
 afterEach(runCleanups);
 
-async function running() {
+async function running(options: { maxRestoreBytes?: number } = {}) {
   const config = tempConfig();
-  const server = await startServer(config, { log: silentLogger, seed: null });
+  const server = await startServer(config, { log: silentLogger, seed: null, ...options });
   cleanups.push(() => server.close());
   const res = await fetch(`${server.url}/api/setup`, {
     method: 'POST',
@@ -244,6 +244,110 @@ describe('scheduled archives', () => {
     setInstallSetting(db, 'archive.schedule', { mode: 'off', everyDays: 1, time: '00:00', keep: 2, folder: null });
     expect(await svc.tick(start + 10 * day)).toBeNull();
   }, 20_000);
+});
+
+describe('restore safety (Codex review #1, #17)', () => {
+  it('refuses an archive whose database would fail at startup, before replacing anything', async () => {
+    const t = await running();
+    await body(t.call('POST', `/api/collections/${t.collection.id}/items`, { category: 'structure', name: 'Kept' }));
+    const made = await body(t.call('POST', '/api/admin/archives'));
+    const folder = (await body(t.call('GET', '/api/admin/archives'))).folder as string;
+    const { unzipSync } = await import('fflate');
+    const files = unzipSync(new Uint8Array(readFileSync(join(folder, made.name))));
+    const dbPath = join(folder, 'broken.sqlite');
+    writeFileSync(dbPath, files['railtally.sqlite'] as Uint8Array);
+    const { default: Database } = await import('better-sqlite3');
+    const raw = new Database(dbPath);
+    // A reference to a user that isn't there: the startup check would refuse this database.
+    raw.pragma('foreign_keys = OFF');
+    raw.prepare("update collections set created_by = 'no-such-user'").run();
+    raw.close();
+    const broken = zipSync({ ...files, 'railtally.sqlite': new Uint8Array(readFileSync(dbPath)) });
+    const res = await fetch(`${t.server.url}/api/admin/restore`, {
+      method: 'POST',
+      headers: { cookie: t.cookie, origin: t.origin, 'content-type': 'application/zip' },
+      body: broken,
+    });
+    expect(res.status).toBe(400);
+    expect((await body(res)).message).toMatch(/brought up to date/);
+    expect((await t.call('GET', '/healthz')).status).toBe(200);
+    expect((await t.items()).map((i) => i.name)).toEqual(['Kept']);
+    // Refused before the before-restore archive was written.
+    const names = (await body(t.call('GET', '/api/admin/archives'))).archives.map((a: { name: string }) => a.name);
+    expect(names.some((n: string) => n.includes('before-restore'))).toBe(false);
+  });
+
+  it('puts the previous database back when the restored one will not open', async () => {
+    const { createArchiveService, ReopenFailed } = await import('../src/archive-service.ts');
+    const { openDatabase, runMigrations } = await import('@railtally/db');
+    const config = tempConfig();
+    let db: ReturnType<typeof openDatabase> | null = openDatabase(config.dbPath);
+    runMigrations(db, { backupDir: null });
+    db.$client.prepare("insert into users (id, display_name, created_at, updated_at) values ('u1', 'old', 1, 1)").run();
+    cleanups.push(() => {
+      db?.$client.close();
+    });
+    const svc = createArchiveService({
+      dataDir: config.dataDir,
+      dbPath: config.dbPath,
+      attachmentsDir: config.attachmentsDir,
+      backupDir: config.backupDir,
+      version: 'test',
+      log: silentLogger,
+      getDb: () => db,
+      afterReset: () => undefined,
+      reopen: async (swap) => {
+        db?.$client.close();
+        db = null;
+        await swap();
+        const opened = openDatabase(config.dbPath);
+        const users = opened.$client.prepare('select display_name as name from users').all() as { name: string }[];
+        // Pretend the restored database (it has no 'old' user) fails to open.
+        if (!users.some((u) => u.name === 'old')) {
+          opened.$client.close();
+          throw new ReopenFailed(new Error('simulated'));
+        }
+        db = opened;
+      },
+    });
+    // An archive of a different, empty install.
+    const other = tempConfig();
+    const otherDb = openDatabase(other.dbPath);
+    runMigrations(otherDb, { backupDir: null });
+    const { createArchive } = await import('../src/archive.ts');
+    const made = await createArchive(otherDb, {
+      attachmentsDir: other.attachmentsDir,
+      folder: join(other.dataDir, 'archives'),
+      label: 'manual',
+      version: 'test',
+    });
+    otherDb.$client.close();
+    await expect(svc.restore(join(other.dataDir, 'archives', made.name))).rejects.toThrow(/previous data is back/);
+    const after = db as ReturnType<typeof openDatabase> | null;
+    expect(after?.$client.prepare('select display_name as name from users').all()).toEqual([{ name: 'old' }]);
+    expect(readdirSync(config.dataDir).filter((n) => n.includes('before-restore-'))).toEqual([]);
+  });
+
+  it('stops a chunked upload (no Content-Length) at the size limit', async () => {
+    const t = await running({ maxRestoreBytes: 1024 * 1024 });
+    const chunk = new Uint8Array(64 * 1024);
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent >= 4 * 1024 * 1024) return controller.close();
+        sent += chunk.length;
+        controller.enqueue(chunk);
+      },
+    });
+    const res = await fetch(`${t.server.url}/api/admin/restore`, {
+      method: 'POST',
+      headers: { cookie: t.cookie, origin: t.origin, 'content-type': 'application/zip' },
+      body: stream,
+      duplex: 'half',
+    } as RequestInit);
+    expect(res.status).toBe(413);
+    expect(readdirSync(join(t.config.dataDir, 'tmp'))).toEqual([]);
+  });
 });
 
 describe('restoring a damaged archive (L2 review E4)', () => {

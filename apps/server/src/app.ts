@@ -72,6 +72,8 @@ export interface AppDeps {
   archives?: ArchiveService | null;
   /** Where uploaded archives are spooled before a restore. */
   tempDir?: string;
+  /** Tests only: a smaller limit for an uploaded archive than the real 20 GB. */
+  maxRestoreBytes?: number;
   /** Online road name lookup. Defaults to the real Wikidata client; tests pass a fake. */
   wikidata?: WikidataClient;
   /** Demo install only (RAILTALLY_DEMO): visitor sandboxes. */
@@ -194,7 +196,11 @@ export function createApp(deps: AppDeps) {
   );
   app.route(
     '/',
-    archiveRoutes(() => deps.archives ?? null, deps.tempDir ?? join(tmpdir(), 'railtally-restore')),
+    archiveRoutes(
+      () => deps.archives ?? null,
+      deps.tempDir ?? join(tmpdir(), 'railtally-restore'),
+      deps.maxRestoreBytes,
+    ),
   );
   app.route(
     '/',

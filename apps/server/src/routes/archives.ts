@@ -14,7 +14,7 @@
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { Readable } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { ArchiveError } from '../archive.ts';
@@ -23,10 +23,15 @@ import type { AuthEnv } from '../auth/routes.ts';
 import { say } from '../say.ts';
 
 const MAX_RESTORE_BYTES = 20 * 1024 * 1024 * 1024; // 20 GB
+class UploadTooLarge extends Error {}
 /** Typed to confirm a reset; checked here too so a stray request can't wipe the install. */
 export const RESET_PHRASE = 'DELETE EVERYTHING';
 
-export function archiveRoutes(getService: () => ArchiveService | null, tempDir: string) {
+export function archiveRoutes(
+  getService: () => ArchiveService | null,
+  tempDir: string,
+  maxRestoreBytes = MAX_RESTORE_BYTES,
+) {
   const routes = new Hono<AuthEnv>();
   const admin: MiddlewareHandler<AuthEnv> = async (c, next) => {
     const user = c.get('user');
@@ -130,15 +135,34 @@ export function archiveRoutes(getService: () => ArchiveService | null, tempDir: 
 
   routes.post('/api/admin/restore', admin, async (c) => {
     const length = Number(c.req.header('content-length') ?? 0);
-    if (length > MAX_RESTORE_BYTES)
-      return c.json({ error: 'too_large', ...say('server.archives.archiveTooLarge') }, 413);
+    if (length > maxRestoreBytes) return c.json({ error: 'too_large', ...say('server.archives.archiveTooLarge') }, 413);
     const body = c.req.raw.body;
     if (!body) return c.json({ error: 'validation_failed', ...say('server.archives.sendArchiveFileRequest') }, 400);
     await mkdir(tempDir, { recursive: true });
     const upload = path.join(tempDir, `upload-${Date.now()}.zip`);
     try {
-      // Stream to disk: archives with photos can be large.
-      await pipeline(Readable.fromWeb(body as import('node:stream/web').ReadableStream), createWriteStream(upload));
+      // Stream to disk: archives with photos can be large. The limit counts the bytes that
+      // actually arrive, since a chunked upload has no Content-Length (Codex review #17).
+      let received = 0;
+      const limit = new Transform({
+        transform(chunk: Buffer, _enc, done) {
+          received += chunk.length;
+          if (received > maxRestoreBytes) done(new UploadTooLarge());
+          else done(null, chunk);
+        },
+      });
+      try {
+        await pipeline(
+          Readable.fromWeb(body as import('node:stream/web').ReadableStream),
+          limit,
+          createWriteStream(upload),
+        );
+      } catch (err) {
+        if (err instanceof UploadTooLarge) {
+          return c.json({ error: 'too_large', ...say('server.archives.archiveTooLarge') }, 413);
+        }
+        throw err;
+      }
       const manifest = await svc().restore(upload);
       return c.json({ restored: true, from: manifest });
     } catch (err) {

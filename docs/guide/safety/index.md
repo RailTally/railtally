@@ -19,6 +19,8 @@ An **archive** is one .zip with every collection, account and photo on the insta
 - **Automatic archives:** every day at 03:00 by default, keeping the newest 7. Change how often, the time, how many to keep and the folder. Pointing the folder at a NAS or USB drive keeps a copy off the machine.
 - **Archive now**, **Download**, and **Restore**: from the list, or **Restore from a file…**.
 - A restore replaces everything on the install. The current state is archived first ("Before a restore"), so you can go back.
+- RailTally checks the archive before replacing anything. An archive whose database is damaged, or that this version can't bring up to date, is refused and your data stays as it was. If the restored database still won't open, your previous data is put back.
+- An uploaded archive can be up to 20 GB.
 
 ## Reset
 

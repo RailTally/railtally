@@ -6,7 +6,7 @@ import { serve } from '@hono/node-server';
 import type { SeedSet } from '@railtally/core';
 import { type Db, openDatabase, runMigrations } from '@railtally/db';
 import { createApp, type Health } from './app.ts';
-import { type ArchiveService, createArchiveService } from './archive-service.ts';
+import { type ArchiveService, createArchiveService, ReopenFailed } from './archive-service.ts';
 import { purgeExpiredSessions, userCount } from './auth/accounts.ts';
 import { createOidcProvider, type OidcProvider, oidcPaths } from './auth/oidc.ts';
 import type { SetupState } from './auth/routes.ts';
@@ -42,6 +42,8 @@ export interface StartOptions {
   oidc?: OidcProvider[];
   /** Seed data to load; defaults to the bundled seed-data folder. null = no seeding. */
   seed?: SeedSet | null;
+  /** Tests only: a smaller limit for an uploaded archive than the real 20 GB. */
+  maxRestoreBytes?: number;
 }
 
 const SESSION_PURGE_INTERVAL = 6 * 60 * 60 * 1000;
@@ -121,18 +123,23 @@ export async function startServer(config: Config, options: StartOptions = {}): P
       health = { status: 'starting' };
       db?.$client.close();
       db = null;
+      let swapError: unknown = null;
       try {
         await swap();
-      } finally {
-        try {
-          const { opened, applied } = openAndPrepare();
-          db = opened;
-          health = { status: 'ready', migrationsApplied: applied };
-        } catch (err) {
-          health = { status: 'failed', reason: 'startup_failed' };
-          log.error('Reopening the database after a restore failed', err);
-        }
+      } catch (err) {
+        swapError = err;
       }
+      try {
+        const { opened, applied } = openAndPrepare();
+        db = opened;
+        health = { status: 'ready', migrationsApplied: applied };
+      } catch (err) {
+        health = { status: 'failed', reason: 'startup_failed' };
+        log.error('Reopening the database after a restore failed', err);
+        // The caller can put the old database back and reopen again (Codex review #1).
+        throw new ReopenFailed(err);
+      }
+      if (swapError) throw swapError;
     },
   });
 
@@ -152,6 +159,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     catalogUrl: config.catalogUrl,
     archives,
     tempDir: join(config.dataDir, 'tmp'),
+    maxRestoreBytes: options.maxRestoreBytes,
     onCollectionCreated: (openDb, collectionId) => {
       if (seed) seedCollection(openDb, collectionId, seed, log);
     },
