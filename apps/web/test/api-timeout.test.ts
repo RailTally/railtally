@@ -24,6 +24,23 @@ describe('request time limit (Codex review 2026-12-08)', () => {
     expect((err as ApiError).status).toBe(0);
   });
 
+  it('times out a reply that stalls after its first part, instead of calling it a success', async () => {
+    // 200 headers arrive, then the body never finishes; the browser may say AbortError here.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_path: string, init?: RequestInit) => ({
+        ok: true,
+        status: 200,
+        json: () =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+          }),
+      })),
+    );
+    const err = await api('/api/x', { method: 'POST', body: {}, timeoutMs: 20 }).catch((e: unknown) => e);
+    expect((err as ApiError).code).toBe('timeout');
+  });
+
   it('times out uploads too', async () => {
     vi.stubGlobal('fetch', stalledFetch());
     const err = await apiUpload('/api/x', new FormData(), 20).catch((e: unknown) => e);

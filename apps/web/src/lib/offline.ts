@@ -12,7 +12,7 @@
 // sends it.
 
 import i18n from '../i18n/index.ts';
-import { api, inCollection } from './api.ts';
+import { api, DEFAULT_TIMEOUT_MS, inCollection, LONG_TIMEOUT_MS } from './api.ts';
 import type { Category } from './queries.ts';
 
 export interface ShowItem {
@@ -325,6 +325,9 @@ export function syncOutbox(collectionId: string, userId: string | null): Promise
               credentials: 'same-origin',
               headers: { 'content-type': 'application/json' },
               body: JSON.stringify({ clientOpId: entry.clientOpId, kind: entry.kind, data: entry.data }),
+              // A stalled request mustn't hold up the queue for good; the entry stays queued and
+              // its clientOpId makes the retry safe.
+              signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
             });
             const body = (await res.json().catch(() => ({}))) as {
               itemId?: string;
@@ -357,6 +360,7 @@ export function syncOutbox(collectionId: string, userId: string | null): Promise
                 method: 'POST',
                 credentials: 'same-origin',
                 body: form,
+                signal: AbortSignal.timeout(LONG_TIMEOUT_MS),
               });
               if (!res.ok) photoFailed = true;
             }
