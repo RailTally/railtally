@@ -96,6 +96,83 @@ describe('a line edited to a different item (#7)', () => {
     expect(order.payments[0]?.orderLineId).toBeNull();
   });
 
+  it('refuses removing a paid line and adding another in one save, but allows the removal alone', () => {
+    const { db, ctx } = setup();
+    const a = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });
+    const b = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });
+    const c = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });
+    let order = createOrder(db, ctx, {
+      orderedOn: '2026-06-01',
+      currency: 'USD',
+      status: 'open',
+      lines: [
+        { kind: 'item', itemId: c.id, unitPriceMinor: 2000 },
+        { kind: 'item', itemId: a.id, unitPriceMinor: 1000 },
+      ],
+    });
+    const lineC = order.lines.find((l) => l.itemId === c.id)?.id as string;
+    const line = order.lines.find((l) => l.itemId === a.id)?.id as string;
+    order = addPayment(db, ctx, order.id, {
+      kind: 'deposit',
+      paidOn: '2026-06-01',
+      amountMinor: 50,
+      orderLineId: line,
+    });
+    const keepC = { id: lineC, kind: 'item' as const, itemId: c.id, unitPriceMinor: 2000 };
+    expect(
+      errorOf(() =>
+        updateOrder(db, ctx, order.id, {
+          version: order.version,
+          lines: [keepC, { kind: 'item', itemId: b.id, unitPriceMinor: 1000 }],
+        }),
+      ),
+    ).toBe('orders.removedLineHasPayment');
+    // Removing it on its own: the payment counts for the whole order (unchanged behaviour).
+    order = updateOrder(db, ctx, order.id, { version: order.version, lines: [keepC] });
+    expect(order.lines.map((l) => l.itemId)).toEqual([c.id]);
+    expect(order.payments[0]?.orderLineId).toBeNull();
+  });
+
+  it('points at the changed line by its place in what was sent, even with a billed preorder line before it', () => {
+    const { db, ctx } = setup();
+    const a = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });
+    const b = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });
+    const p = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });
+    createOrder(db, ctx, {
+      orderedOn: '2026-05-01',
+      currency: 'USD',
+      status: 'open',
+      lines: [{ kind: 'item', itemId: p.id, unitPriceMinor: 500 }],
+    });
+    let order = createOrder(db, ctx, {
+      orderedOn: '2026-06-01',
+      currency: 'USD',
+      status: 'open',
+      lines: [{ kind: 'item', itemId: a.id, unitPriceMinor: 1000 }],
+    });
+    const line = order.lines[0]?.id as string;
+    order = addPayment(db, ctx, order.id, {
+      kind: 'deposit',
+      paidOn: '2026-06-01',
+      amountMinor: 50,
+      orderLineId: line,
+    });
+    let err: unknown;
+    try {
+      updateOrder(db, ctx, order.id, {
+        version: order.version,
+        lines: [
+          { kind: 'item', itemId: p.id, unitPriceMinor: 500 },
+          { id: line, kind: 'item', itemId: b.id, unitPriceMinor: 1000 },
+        ],
+      });
+    } catch (e) {
+      err = e;
+    }
+    expect((err as CoreError).messageKey).toBe('orders.changedLineHasPayment');
+    expect(Object.keys(((err as CoreError).details?.fields ?? {}) as object)).toEqual(['lines.1.itemId']);
+  });
+
   it('keeps the line (and its deposit) when only the price changes', () => {
     const { db, ctx } = setup();
     const a = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });

@@ -260,6 +260,7 @@
     "productTrash": "That product is in the trash.",
     "lineIdDoesBelong": "A line id does not belong to this order.",
     "changedLineHasPayment": "A payment is recorded for this line's item. Edit that payment to move it to another line or the whole order (or delete it), then change the item.",
+    "removedLineHasPayment": "A payment is recorded for an item you removed. Save the removal on its own first (its payment then counts for the whole order), or edit that payment to move it to another line, then add the new item.",
     "removedLineUsedTrack": "A removed or changed line is used by track movements or modifications (including ones in the trash).",
     "itemOnAnother": "That item is already on another {{direction}}.",
     "saleUseSaleFlow": "Record a sale of items with Sell (it marks them sold), not as a plain order.",

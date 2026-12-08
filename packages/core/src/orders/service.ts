@@ -833,8 +833,18 @@ function billPreorderLines(t: Db, ctx: Context, orderId: string, billing: LineIn
   });
 }
 
-/** Writes lines (keeping ids of lines sent with `id`) and recomputes allocations. */
-function writeLines(tx: Db, ctx: Context, order: OrderRow, input: LineIn[] | undefined): void {
+/**
+ * Writes lines (keeping ids of lines sent with `id`) and recomputes allocations. `sent` is every
+ * line the caller sent, including preorder lines being billed here, which `input` leaves out:
+ * error positions and the "adds a line" check refer to it.
+ */
+function writeLines(
+  tx: Db,
+  ctx: Context,
+  order: OrderRow,
+  input: LineIn[] | undefined,
+  sent: LineIn[] = input ?? [],
+): void {
   const existing = tx.select().from(orderLines).where(eq(orderLines.orderId, order.id)).all();
   if (input !== undefined) {
     const keep = new Set(input.map((l) => l.id).filter((x): x is string => !!x));
@@ -861,7 +871,7 @@ function writeLines(tx: Db, ctx: Context, order: OrderRow, input: LineIn[] | und
         .where(inArray(payments.orderLineId, [...replaced]))
         .get();
       if (paid) {
-        const i = input.findIndex((l) => l.id === paid.lineId);
+        const i = sent.findIndex((l) => l.id === paid.lineId);
         throw invalid(`lines.${i}.itemId`, msg('orders.changedLineHasPayment'));
       }
       input = input.map((l) => (l.id && replaced.has(l.id) ? { ...l, id: undefined } : l));
@@ -884,6 +894,13 @@ function writeLines(tx: Db, ctx: Context, order: OrderRow, input: LineIn[] | und
       if (usedByTrack || usedByMod) {
         throw invalid('lines', msg('orders.removedLineUsedTrack'));
       }
+      // Removing a paid line and adding another in the same save is the same change by another
+      // route (Codex review of 88b3a7b): refused too. Removing it on its own is fine.
+      const adds = replaced.size > 0 || sent.some((l) => !l.id);
+      const paidDropped = adds
+        ? tx.select({ id: payments.id }).from(payments).where(inArray(payments.orderLineId, dropped)).get()
+        : undefined;
+      if (paidDropped) throw invalid('lines', msg('orders.removedLineHasPayment'));
       // A payment for a removed line stays on the order, for the whole order.
       tx.update(payments).set({ orderLineId: null }).where(inArray(payments.orderLineId, dropped)).run();
       tx.delete(orderLines).where(inArray(orderLines.id, dropped)).run();
@@ -954,7 +971,7 @@ export function createOrder(db: Db, ctx: Context, input: unknown, opts: { saleSe
       .values({ ...header, direction, collectionId: ctx.collectionId, createdBy: ctx.actor.userId ?? null })
       .returning()
       .get();
-    writeLines(t, ctx, order, own);
+    writeLines(t, ctx, order, own, lines ?? []);
     billPreorderLines(t, ctx, order.id, billing);
     writeAudit(t, {
       collectionId: ctx.collectionId,
@@ -999,7 +1016,7 @@ export function updateOrder(db: Db, ctx: Context, orderId: string, input: unknow
       .where(eq(orders.id, orderId))
       .returning()
       .get();
-    writeLines(t, ctx, after, own);
+    writeLines(t, ctx, after, own, lines);
     billPreorderLines(t, ctx, orderId, billing);
     // Cancelling a sale gives its items back; reopening it sells them again.
     if (cancelling) {
