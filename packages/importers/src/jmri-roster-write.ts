@@ -128,7 +128,10 @@ function setRailtallyPair(el: string, railtallyId: string, nl: string): string {
     const v = /<value>[^<]*<\/value>/.exec(existing[0]);
     if (v) {
       const at = existing.index + v.index;
-      return `${el.slice(0, at)}<value>${escapeXmlAttr(railtallyId)}</value>${el.slice(at + v[0].length)}`;
+      // Comments inside the old value stay (the file is otherwise kept byte for byte).
+      const inner = el.slice(at + '<value>'.length, at + v[0].length - '</value>'.length);
+      const kept = (inner.match(/<!--[\s\S]*?-->/g) ?? []).join('');
+      return `${el.slice(0, at)}<value>${escapeXmlAttr(railtallyId)}${kept}</value>${el.slice(at + v[0].length)}`;
     }
   }
   // Searched with comments blanked out, so nothing lands inside a comment (Codex review #29).

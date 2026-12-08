@@ -143,6 +143,13 @@ describe('new JMRI locos', () => {
     const { xml } = editJmriRosterXml(file, new Map([['NS-1234', { railtallyId: 'new' }]]));
     expect(xml).toContain('<!-- <value>stale</value> -->');
     expect(readJmriRoster(xml).entries[0]?.attributes).toMatchObject({ RailTally: 'new' });
+    // A comment inside the value itself stays too.
+    const inside = jmriLocomotiveFile({ ...newLoco, railtallyId: 'old' }).replace(
+      '<value>old</value>',
+      '<value>old<!-- note --></value>',
+    );
+    const out = editJmriRosterXml(inside, new Map([['NS-1234', { railtallyId: 'new' }]])).xml;
+    expect(out).toContain('<value>new<!-- note --></value>');
   });
 
   it('keeps a comment beside an empty <attributepairs />, and adds new locos outside comments (Antigravity review of bef390f)', () => {

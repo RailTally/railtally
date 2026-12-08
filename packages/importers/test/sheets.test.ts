@@ -126,6 +126,11 @@ describe('hardened reading (Codex review 2026-12-08)', () => {
     expect(excelDate(mac[2] as number)).toBe('2027-03-16');
     // A plain number isn't a date, so it's left alone.
     expect(mac[3]).toBe(45000);
+    // 16 wide is still followed (a long road number or barcode).
+    const wide = `<styleSheet><numFmts count="1"><numFmt numFmtId="164" formatCode="${'0'.repeat(16)}"/></numFmts><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="164"/></cellXfs></styleSheet>`;
+    expect(readXlsx(book(['<row r="1"><c r="A1" s="1"><v>7</v></c></row>'], { styles: wide }))[0]?.rows).toEqual([
+      ['0000000000000007'],
+    ]);
     // A format of a thousand zeros isn't followed: the cell stays a number (Codex review of e277dc3).
     const huge = `<styleSheet><numFmts count="1"><numFmt numFmtId="164" formatCode="${'0'.repeat(1000)}"/></numFmts><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="164"/></cellXfs></styleSheet>`;
     expect(readXlsx(book(['<row r="1"><c r="A1" s="1"><v>7</v></c></row>'], { styles: huge }))[0]?.rows).toEqual([[7]]);

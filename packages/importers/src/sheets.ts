@@ -85,8 +85,9 @@ function readStyles(xml: string | null): NumberStyle[] {
     const code = codes.get(id);
     if (!code) return null;
     // Leading zeros kept: road number 0007 (Codex review #28).
-    // Up to 15 digits (as many as Excel keeps), so a format can't make cells huge (Codex review of e277dc3).
-    if (/^0{2,15}$/.test(code)) return { kind: 'zeros', width: code.length };
+    // Up to 20 wide (barcodes, long road numbers), so a format can't make every cell huge
+    // (Codex reviews of e277dc3 and 3b4523b).
+    if (/^0{2,20}$/.test(code)) return { kind: 'zeros', width: code.length };
     // A date format: day, month or year letters outside quoted text, [colours] and \escapes.
     const bare = code.replace(/"[^"]*"|\[[^\]]*\]|\\./g, '');
     return /[dmy]/i.test(bare) ? { kind: 'date' } : null;
