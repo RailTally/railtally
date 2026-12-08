@@ -2,12 +2,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   approveDraftOrder,
   createDraftOrder,
+  createProduct,
   createReference,
   dashboard,
   discardDraftOrder,
   getItem,
   getOrder,
   listOrderSummaries,
+  listProducts,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
@@ -79,5 +81,27 @@ describe('draft orders from a receipt', () => {
     discardDraftOrder(w.db, w.ctx, r.order.id);
     expect(getItem(w.db, w.collectionId, r.itemIds[0] as string).deletedAt).not.toBeNull();
     expect(listOrderSummaries(w.db, w.collectionId, {}).some((o) => o.id === r.order.id)).toBe(false);
+  });
+});
+
+describe("Claude's drafts never create catalog products (rule 11, Codex review #11)", () => {
+  it('keeps the maker and catalog number in the notes, and reuses a product you already have', () => {
+    const w = world();
+    const r = createDraftOrder(w.db, w.ctx, receipt);
+    expect(listProducts(w.db, w.collectionId)).toHaveLength(0);
+    const loco = getItem(w.db, w.collectionId, r.itemIds[0] as string);
+    expect(loco.productId).toBeNull();
+    expect(loco.notes).toContain('Maker: Kato');
+    expect(loco.notes).toContain('176-8521');
+
+    const known = createProduct(w.db, w.ctx, {
+      category: 'locomotive',
+      name: 'SD40-2',
+      manufacturerId: w.kato.id,
+      catalogNumber: '176-8521',
+    }).product;
+    const again = createDraftOrder(w.db, w.ctx, { ...receipt, orderNumber: 'MW-1002' });
+    expect(getItem(w.db, w.collectionId, again.itemIds[0] as string).productId).toBe(known.id);
+    expect(listProducts(w.db, w.collectionId)).toHaveLength(1);
   });
 });

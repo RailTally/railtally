@@ -4,6 +4,7 @@
     "addedAtShow": "Added at a show (quick add).",
     "showPurchase": "Show purchase",
     "boughtFrom": "Bought from: {{seller}}",
+    "maker": "Maker: {{maker}}",
     "catalogNumber": "Catalog number: {{catalogNumber}}",
     "makerNotInList": "Maker (not in your list yet): {{maker}}",
     "roadNotInList": "Road name (not in your list yet): {{roadName}}",

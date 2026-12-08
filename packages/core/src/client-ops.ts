@@ -138,7 +138,10 @@ function quickAdd(
   const category = d.category ?? 'rolling_stock';
 
   // A product when the maker matched (so the maker isn't lost); with a catalog number, one
-  // you already have is reused.
+  // you already have is reused. Claude (MCP) only ever reuses one: a new product would be live
+  // catalog data made before the user approves anything (rule 11, Codex review #11), so the
+  // maker and catalog number go in the draft's notes instead.
+  const mayCreateProduct = opts.source !== 'mcp';
   let productId: string | null = null;
   if (makerId) {
     if (d.catalogNumber) {
@@ -151,17 +154,21 @@ function quickAdd(
         if (getProduct(db, ctx.collectionId, pid).category === category) productId = pid;
       }
     }
-    productId ??= createProduct(db, ctx, {
-      category,
-      name: d.name ?? d.catalogNumber ?? messageText('clientOps.showPurchase'),
-      manufacturerId: makerId,
-      catalogNumber: d.catalogNumber ?? null,
-    }).product.id;
+    if (mayCreateProduct) {
+      productId ??= createProduct(db, ctx, {
+        category,
+        name: d.name ?? d.catalogNumber ?? messageText('clientOps.showPurchase'),
+        manufacturerId: makerId,
+        catalogNumber: d.catalogNumber ?? null,
+      }).product.id;
+    }
   }
+  const makerName = makerId && !productId ? (d.maker ?? null) : null;
 
   const notes = appendNote(null, [
     opts.header,
     d.seller ? messageText('clientOps.boughtFrom', { seller: d.seller }) : '',
+    makerName ? messageText('clientOps.maker', { maker: makerName }) : '',
     !productId && d.catalogNumber ? messageText('clientOps.catalogNumber', { catalogNumber: d.catalogNumber }) : '',
     unmatched.maker ? messageText('clientOps.makerNotInList', { maker: unmatched.maker }) : '',
     unmatched.roadName ? messageText('clientOps.roadNotInList', { roadName: unmatched.roadName }) : '',

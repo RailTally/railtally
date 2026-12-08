@@ -875,6 +875,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   Claude makes is a draft or a suggestion**, even with Full write: you approve it in
   RailTally (Home → Drafts to review; approving and discarding works only from a browser
   login). Claude can never approve, change approved items, delete, import, archive or reset.
+  Claude's draft items use a catalog entry you already have (same maker and catalog number)
+  but never add one: otherwise the maker and catalog number go in the draft's notes, and you
+  pick or add the catalog entry when you review it (since the next release after 0.5.6;
+  before, a new catalog entry was made straight away).
 - **How to connect:** `apps/server/README.md` → MCP (HTTP at `/mcp` with a token, or stdio for
   local installs). Per-client setup (Claude Code, Claude Desktop local and via mcp-remote,
   VS Code, Cursor, Gemini CLI) and troubleshooting are on the guide's assistants page. Web
