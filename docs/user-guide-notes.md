@@ -809,7 +809,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   waits only until you download the export, outside attachments and backups, then it's deleted.
   It also goes after a day, or when you choose a fourth zip in the same collection (the three
   newest wait). If it's gone, the page asks you to choose the zip again (since the next release
-  after 0.5.6).
+  after 0.5.6). Any zip RailTally reads (JMRI, spreadsheets, items files) is refused if a file
+  inside is named like a path outside the zip (`../`, `/`, a drive letter or a backslash), so an
+  export never copies such a name (after 0.5.6).
   Only RailTally's
   own fields are written (road name, number, maker, prototype model), and only where JMRI's
   text doesn't already mean the same thing (an alias or reporting mark counts as the same).
