@@ -162,6 +162,13 @@
       "when": 1796750953730,
       "tag": "0022_payment_request",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1796765021319,
+      "tag": "0023_root_location_names",
+      "breakpoints": true
     }
   ]
 }

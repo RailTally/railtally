@@ -145,6 +145,8 @@ export const payments = sqliteTable(
     ...autoChecks('payments', t),
     rule('payments', 'amount', sql`${t.amountMinor} >= 0`),
     index('payments_order_idx').on(t.orderId),
+    // Looked up when a line is changed or removed (Codex review #45).
+    index('payments_order_line_idx').on(t.orderLineId),
     uniqueIndex('payments_collection_request_uq').on(t.collectionId, t.requestId),
   ],
 );

@@ -516,7 +516,8 @@ export function updateReference(db: Db, ctx: RefContext, kind: ReferenceKind, id
   return result.after;
 }
 
-const SEARCHED_FIELDS = ['name', 'aliases', 'reportingMark', 'parentId'];
+/** Reference fields that appear in item search text: changing one needs a reindex. */
+export const SEARCHED_FIELDS = ['name', 'aliases', 'reportingMark', 'parentId'];
 
 /** Moves an entry to the trash. Anything pointing at it keeps pointing at it. */
 export function deleteReference(db: Db, ctx: RefContext, kind: ReferenceKind, id: string): void {

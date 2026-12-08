@@ -148,6 +148,11 @@ export const locations = sqliteTable(
     ...autoChecks('locations', t),
     // Names only need to be unique among siblings ("Box 1" can exist on every shelf).
     ...referenceExtras('locations', t, [t.collectionId, t.parentId]),
+    // The index above treats every NULL parent as different, so top-level names need their own
+    // (Codex review #44).
+    uniqueIndex('locations_root_name_uq')
+      .on(t.collectionId, t.nameNorm)
+      .where(sql`${t.parentId} is null and ${t.deletedAt} is null and ${t.mergedIntoId} is null`),
     index('locations_parent_idx').on(t.parentId),
   ],
 );

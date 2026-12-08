@@ -275,6 +275,26 @@ describe('catalog admin interface', () => {
   });
 });
 
+describe('roles (Codex review #42)', () => {
+  it('lets a moderator edit but not upload, export, back up or withdraw', async () => {
+    const { db, app } = await setup();
+    const modPassword = await createStaff(db, { username: 'mod', displayName: 'Mod', role: 'moderator' });
+    const res = await app.request('/admin/login', {
+      method: 'POST',
+      headers: { 'x-test-peer': 'mod' },
+      body: new URLSearchParams({ username: 'mod', password: modPassword }),
+    });
+    const cookie = (res.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+    const { html, csrf } = await pageWithCsrf(app, cookie);
+    expect(html).not.toContain('href="/admin/upload"');
+    expect((await app.request('/admin/products', { headers: { cookie } })).status).toBe(200);
+    for (const path of ['/admin/upload', '/admin/uploads'])
+      expect((await app.request(path, { headers: { cookie } })).status).toBe(403);
+    for (const path of ['/admin/export', '/admin/backup', '/admin/products/x/withdraw', '/admin/upload/x/publish'])
+      expect((await post(app, cookie, path, { csrf })).status).toBe(403);
+  });
+});
+
 describe('sign-in limits (Codex review #21)', () => {
   it('counts attempts still being checked, and checks only a few at once', () => {
     const l = new SignInLimiter(3, 2);

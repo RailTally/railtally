@@ -269,6 +269,37 @@ describe('0020: a payment can be for one order line', () => {
   });
 });
 
+describe('0023: top-level location names are unique (Codex review #44)', () => {
+  it('renames earlier duplicates instead of failing, and refuses new ones', () => {
+    const dir = tempDir();
+    const db = openTracked(join(dir, 'railtally.sqlite'));
+    migrateAllButNewest(db, '0023_root_location_names');
+    const sql = db.$client;
+    sql
+      .prepare(
+        "insert into collections (id, name, base_currency, created_at, updated_at) values ('c1', 'T', 'USD', 0, 0)",
+      )
+      .run();
+    const add = sql.prepare(
+      "insert into locations (id, collection_id, created_at, updated_at, name, name_norm, aliases, kind, parent_id) values (?, 'c1', ?, 0, ?, ?, '[]', 'room', ?)",
+    );
+    add.run('l1', 1, 'Shelf', 'shelf', null);
+    add.run('l2', 2, 'shelf', 'shelf', null);
+    add.run('l3', 3, 'SHELF', 'shelf', null);
+    add.run('l4', 4, 'Shelf', 'shelf', 'l1'); // under another location: not a duplicate
+    runMigrations(db, { backupDir: join(dir, 'backups') });
+    const names = sql.prepare('select id, name, name_norm as n from locations order by id').all();
+    expect(names).toEqual([
+      { id: 'l1', name: 'Shelf', n: 'shelf' },
+      { id: 'l2', name: 'shelf (duplicate 2)', n: 'shelfduplicate2' },
+      { id: 'l3', name: 'SHELF (duplicate 3)', n: 'shelfduplicate3' },
+      { id: 'l4', name: 'Shelf', n: 'shelf' },
+    ]);
+    expect(() => add.run('l5', 5, 'Shelf', 'shelf', null)).toThrow(/UNIQUE/);
+    expect(sql.prepare("select name from sqlite_master where name = 'payments_order_line_idx'").get()).toBeTruthy();
+  });
+});
+
 describe('pre-migration backups (L2 review E6)', () => {
   it('keeps the newest five', () => {
     const dir = tempDir();

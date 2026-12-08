@@ -125,12 +125,23 @@ export function createDemo(opts: {
       .where(eq(sessions.userId, userId))
       .get()?.at ?? null;
 
-  const openCount = (db: Db) => db.select({ n: count() }).from(demoSandboxes).get()?.n ?? 0;
+  // Sandboxes being filled have no row yet; they count against the cap too, so visitors starting
+  // at the same moment can't go over it (Codex review #40).
+  let making = 0;
+  const openCount = (db: Db) => (db.select({ n: count() }).from(demoSandboxes).get()?.n ?? 0) + making;
   const readyCount = (db: Db) =>
     db.select({ n: count() }).from(demoSandboxes).where(isNull(demoSandboxes.claimedAt)).get()?.n ?? 0;
 
   /** Makes and fills a sandbox: claimed now when `claimed`, otherwise left ready in the pool. */
   const make = async (db: Db, claimed: boolean) => {
+    making++;
+    try {
+      return await fill(db, claimed);
+    } finally {
+      making--;
+    }
+  };
+  const fill = async (db: Db, claimed: boolean) => {
     const now = Date.now();
     const user = db
       .insert(users)

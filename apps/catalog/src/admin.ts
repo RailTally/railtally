@@ -71,7 +71,7 @@ const MESSAGES: Record<string, string> = {
 
 function page(title: string, staff: (Staff & { csrf: string }) | null, body: string, message?: string | null): string {
   const nav = staff
-    ? `<nav><a href="/admin">Dashboard</a><a href="/admin/upload">Upload</a><a href="/admin/uploads">Uploads</a><a href="/admin/products">Products</a><a href="/admin/password">Account</a>
+    ? `<nav><a href="/admin">Dashboard</a>${staff.role === 'maintainer' ? '<a href="/admin/upload">Upload</a><a href="/admin/uploads">Uploads</a>' : ''}<a href="/admin/products">Products</a><a href="/admin/password">Account</a>
        <form method="post" action="/admin/logout" class="inline"><input type="hidden" name="csrf" value="${h(staff.csrf)}"><button class="link">Sign out (${h(staff.username)})</button></form></nav>`
     : '';
   const note =
@@ -185,6 +185,23 @@ export function adminRoutes(opts: AdminOptions) {
     await next();
   });
 
+  // Maintainer only (docs/community-catalog.md §6, roles): uploads and their history (which holds
+  // the permission records), export, backup and withdrawals. Moderators review and edit
+  // (Codex review #42).
+  const maintainerOnly = (path: string) =>
+    path === '/admin/upload' ||
+    path.startsWith('/admin/upload/') ||
+    path === '/admin/uploads' ||
+    path === '/admin/export' ||
+    path === '/admin/backup' ||
+    /^\/admin\/products\/[^/]+\/withdraw$/.test(path);
+  app.use('/admin/*', async (c, next) => {
+    const staff = c.get('staff');
+    if (staff.role !== 'maintainer' && maintainerOnly(c.req.path))
+      return c.html(page('Not allowed', staff, '<p class="bad">Only the maintainer can do that.</p>'), 403);
+    await next();
+  });
+
   app.post('/admin/logout', (c) => {
     endSession(db(), getCookie(c, COOKIE));
     deleteCookie(c, COOKIE, { path: '/admin', secure });
@@ -222,10 +239,14 @@ export function adminRoutes(opts: AdminOptions) {
           <tr><th>Last export</th><td>${h(lastExport)} UTC <span class="muted">(nightly; <a href="/exports/${EXPORT_VERSION}/manifest.json">manifest</a>)</span></td></tr>
           <tr><th>Last backup</th><td>${h(lastBackup)} UTC <span class="muted">(${backups.length} kept)</span></td></tr>
         </tbody></table>
-        <form method="post" action="/admin/export" class="inline">${csrfField(staff)}<button class="secondary">Export now</button></form>
+        ${
+          staff.role === 'maintainer'
+            ? `<form method="post" action="/admin/export" class="inline">${csrfField(staff)}<button class="secondary">Export now</button></form>
         <form method="post" action="/admin/backup" class="inline">${csrfField(staff)}<button class="secondary">Back up now</button></form>
         <h2>Latest uploads</h2>${uploadsTable(uploads, makerName)}
-        <p><a href="/admin/upload">Upload a catalog</a> · <a href="/admin/uploads">All uploads</a></p>`,
+        <p><a href="/admin/upload">Upload a catalog</a> · <a href="/admin/uploads">All uploads</a></p>`
+            : ''
+        }`,
         c.req.query('msg'),
       ),
     );
@@ -602,7 +623,7 @@ function refField(refs: References, kind: RefKind, key: string | null, maker: st
 function productPage(
   db: CatalogDb,
   refs: References,
-  staff: { csrf: string },
+  staff: { csrf: string; role: Staff['role'] },
   id: string,
   problems: string[] | null,
   makerName: (k: string) => string,
@@ -674,12 +695,16 @@ function productPage(
         <label class="hint"><input type="checkbox" name="isKit"${v.isKit ? ' checked' : ''}> Kit</label>
         <label class="hint"><input type="checkbox" name="discontinued"${v.discontinued ? ' checked' : ''}> Discontinued</label>
         <button>Save</button></form>
-        <h2>Withdraw</h2>
+        ${
+          staff.role !== 'maintainer'
+            ? ''
+            : `<h2>Withdraw</h2>
         <p class="muted">For a duplicate (paste the id of the product it duplicates) or a mistake (leave it empty). Never deleted: installs that linked it are pointed to the replacement.</p>
         <form method="post" action="/admin/products/${h(id)}/withdraw">${csrfField(staff)}
           <label>Replaced by <span class="hint">product id, optional</span><input type="text" name="replacedBy" maxlength="60"></label>
           <label>Reason<input type="text" name="reason" maxlength="500"></label>
           <button class="secondary">Withdraw</button></form>`
+        }`
   }
   <h2>History</h2>${
     history.length

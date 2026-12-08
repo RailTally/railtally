@@ -1,3 +1,4 @@
+import { schema } from '@railtally/db';
 import { afterEach, describe, expect, it } from 'vitest';
 import { body, cookieHeader, cookiesFrom, json, runCleanups, SETUP_TOKEN, testApp } from './helpers.ts';
 
@@ -71,6 +72,18 @@ describe('invite links', () => {
     );
     expect(again.status).toBe(409);
     expect((await body(t.call('GET', `/api/invites/${token}`, undefined, ''))).problem).toBe('used');
+  });
+
+  it('leaves no account behind for the one who loses a race for the same link (Codex review #39)', async () => {
+    const t = await withOwner();
+    const made = await body(t.call('POST', `/api/collections/${t.collectionId}/invites`, { role: 'editor' }));
+    const token = String(made.link).split('/invite/')[1] as string;
+    const join = (username: string) =>
+      t.call('POST', `/api/invites/${token}/accept`, { username, password: 'another long password' }, '');
+    const [a, b] = await Promise.all([join('grace'), join('hedy')]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    const names = (t.db.select().from(schema.users).all() as { displayName: string }[]).map((u) => u.displayName);
+    expect(names.sort()).toEqual(['ada', a.status === 200 ? 'grace' : 'hedy']);
   });
 
   it('can be cancelled, and only owners make them', async () => {

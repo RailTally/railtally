@@ -231,6 +231,10 @@ export function createAuth(deps: AuthDeps) {
    * Runs on every request: fills c.var.user (plus apiToken / headerIdentity).
    * Only rejects a request that presents a bad API token.
    */
+  // On the demo, sandboxes are removed after `idleMinutes` with no visit, read from the
+  // session's lastSeenAt: write it at least four times per idle window (Codex review #41).
+  const slideAfter = deps.demo ? Math.min(60 * 60 * 1000, (deps.demo.config.idleMinutes * 60 * 1000) / 4) : undefined;
+
   const identify: MiddlewareHandler<AuthEnv> = async (c, next) => {
     c.set('user', null);
     c.set('headerIdentity', null);
@@ -268,7 +272,7 @@ export function createAuth(deps: AuthDeps) {
       }
     }
     const token = getCookie(c, SESSION);
-    if (db && token) c.set('user', userForSession(db, token, config.sessionDays));
+    if (db && token) c.set('user', userForSession(db, token, config.sessionDays, slideAfter));
     return next();
   };
 
@@ -997,11 +1001,21 @@ export function createAuth(deps: AuthDeps) {
     if (invite.problem) return peopleError(c, inviteProblem(invite.problem));
     let user = c.get('user');
     let method: 'local' | 'oidc' | null = null;
+    // Checked again right before an account is made: another person may have used the link while
+    // this request waited on its body or the password hash. Nothing is awaited between this check,
+    // the new account and accepting, so a lost race never leaves an account behind (Codex review #39).
+    const stillOpen = () => {
+      const now = findInvite(db, token);
+      if (!now) return c.json({ error: 'not_found', ...say('server.routes.inviteLinkValid') }, 404);
+      return now.problem ? peopleError(c, inviteProblem(now.problem)) : null;
+    };
     if (!user) {
       const ext = pendingInvites.peek(getCookie(c, INVITE_PENDING)) ?? c.get('headerIdentity');
       const body = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
       try {
         if (ext) {
+          const closed = stillOpen();
+          if (closed) return closed;
           user = createAccount(db, {
             displayName: ext.displayName ?? ext.subject,
             email: ext.email,
@@ -1025,10 +1039,13 @@ export function createAuth(deps: AuthDeps) {
             typeof body.displayName === 'string' && body.displayName.trim()
               ? body.displayName.trim().slice(0, 80)
               : username;
+          const passwordHash = await hashPassword(password);
+          const closed = stillOpen();
+          if (closed) return closed;
           user = createAccount(db, {
             displayName,
             email: null,
-            identity: { provider: 'local', issuer: '', subject: username, passwordHash: await hashPassword(password) },
+            identity: { provider: 'local', issuer: '', subject: username, passwordHash },
           });
           method = 'local';
         } else {

@@ -1,9 +1,12 @@
-import { manufacturers, roadNameSuccessions } from '@railtally/db/schema';
+import { auditLog, manufacturers, roadNameSuccessions } from '@railtally/db/schema';
+import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   applySeed,
   applySeedIfChanged,
   checkSeed,
+  createItem,
+  createProduct,
   createReference,
   csvRecords,
   deleteReference,
@@ -15,6 +18,7 @@ import {
   parseCsv,
   resolveReference,
   type SeedSet,
+  searchItems,
   updateReference,
   updateSettings,
 } from '../src/index.ts';
@@ -120,6 +124,29 @@ describe('applySeed', () => {
     expect(resolveReference(db, collectionId, 'manufacturer', 'Kato')?.aliases).toEqual(['My Kato']);
     expect(listReference(db, collectionId, 'scale').map((s) => s.name)).toEqual(['N']); // HO stays deleted
     expect(listReference(db, collectionId, 'road_name').map((r) => r.name)).toEqual(['BNSF Railway']); // BN stays merged
+  });
+
+  it('logs a seed rename and makes items findable by the new name (Codex review #33)', () => {
+    const { db, ctx, collectionId } = setup();
+    applySeed(db, collectionId, SEED_V1);
+    const atlas = resolveReference(db, collectionId, 'manufacturer', 'Atlas');
+    if (!atlas) throw new Error('seed missing');
+    const { product } = createProduct(db, ctx, { category: 'rolling_stock', name: 'Boxcar', manufacturerId: atlas.id });
+    const item = createItem(db, ctx, { productId: product.id });
+    expect(searchItems(db, collectionId, 'Bachmannish')).toEqual([]);
+    const v2: SeedSet = {
+      version: 'v2',
+      files: {
+        ...SEED_V1.files,
+        'manufacturers.csv':
+          'global_key,name,aliases,country\nmfr:atlas,Bachmannish,Atlas Model Railroad,US\nmfr:kato,Kato,Kato USA,JP\n',
+      },
+    };
+    expect(applySeedIfChanged(db, collectionId, v2)?.updated).toBe(1);
+    expect(searchItems(db, collectionId, 'Bachmannish').map((h) => h.itemId)).toEqual([item.id]);
+    const log = db.select().from(auditLog).where(eq(auditLog.targetId, atlas.id)).all();
+    expect(log.map((l) => l.action)).toEqual(['create', 'update']);
+    expect(log[1]?.changes).toMatchObject({ name: ['Atlas', 'Bachmannish'] });
   });
 
   it('adopts an entry you created before the seed instead of duplicating it', () => {

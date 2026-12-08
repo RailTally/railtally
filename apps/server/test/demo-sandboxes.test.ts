@@ -124,11 +124,31 @@ describe('demo sandboxes', { timeout: 120_000 }, () => {
     expect(status.user).toBeNull();
   });
 
+  it('keeps a sandbox in use under a short idle time (Codex review #41)', async () => {
+    const { app, db, demo, start } = demoApp({ idleMinutes: 20 });
+    const res = await start();
+    const cookie = cookieHeader(cookiesFrom(res));
+    // Last seen 6 minutes ago: more than a quarter of the idle time, so a visit writes it again.
+    db.update(sessions)
+      .set({ lastSeenAt: Date.now() - 6 * 60 * 1000 })
+      .run();
+    await app.request('/api/auth/status', { headers: { cookie } });
+    const seen = db.select().from(sessions).get()?.lastSeenAt ?? 0;
+    expect(Date.now() - seen).toBeLessThan(60 * 1000);
+    expect(await demo.sweep(db, Date.now() + 15 * 60 * 1000)).toBe(0);
+  });
+
   it('says busy when full, and limits new sandboxes per visitor', async () => {
     const full = demoApp({ maxSandboxes: 1 });
     await full.start(undefined, '198.51.100.40');
     const busy = await full.start(undefined, '198.51.100.41');
     expect(busy.headers.get('location')).toBe('/?demo=busy');
+
+    // Two at the same moment: the one still being filled counts (Codex review #40).
+    const race = demoApp({ maxSandboxes: 1 });
+    const both = await Promise.all([race.start(undefined, '198.51.100.42'), race.start(undefined, '198.51.100.43')]);
+    expect(both.map((r) => r.headers.get('location')?.startsWith('/c/')).sort()).toEqual([false, true]);
+    expect(race.db.select().from(demoSandboxes).all()).toHaveLength(1);
 
     const limited = demoApp({ perHour: 1 });
     expect((await limited.start(undefined, '198.51.100.50')).headers.get('location')).toMatch(/^\/c\//);

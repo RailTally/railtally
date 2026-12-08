@@ -17,9 +17,10 @@ import type { Db } from '@railtally/db';
 import { roadNameSuccessions, settings } from '@railtally/db/schema';
 import { REFERENCE_LIST_KEYS, regionOf, SUCCESSION_KINDS } from '@railtally/shared';
 import { and, eq } from 'drizzle-orm';
-import { type Actor, SYSTEM_ACTOR } from '../audit.ts';
+import { type Actor, diffFields, SYSTEM_ACTOR, writeAudit } from '../audit.ts';
 import { CoreError } from '../errors.ts';
 import { normalizeName } from '../normalize.ts';
+import { sqlTableName } from '../reference/foreign-keys.ts';
 import { type KindDef, kindDef, type ReferenceKind } from '../reference/registry.ts';
 import {
   cleanReferenceInput,
@@ -28,7 +29,9 @@ import {
   followMerges,
   type RefRow,
   resolveReference,
+  SEARCHED_FIELDS,
 } from '../reference/service.ts';
+import { reindexCollection } from '../search.ts';
 import { getSettings, updateSettings } from '../settings.ts';
 import { globalKey as globalKeySchema } from '../validation.ts';
 import { csvRecords } from './csv.ts';
@@ -194,6 +197,7 @@ export function applySeed(
     problems: [],
   };
   const ctx = { collectionId, actor };
+  const touched = { search: false };
 
   db.transaction((txRaw) => {
     const tx = txRaw as unknown as Db;
@@ -239,7 +243,7 @@ export function applySeed(
           return;
         }
         try {
-          upsertOne(tx, ctx, def, key, input, report, known);
+          upsertOne(tx, ctx, def, key, input, report, known, touched);
         } catch (e) {
           report.problems.push(`${where} (${key}): ${e instanceof CoreError ? e.message : String(e)}`);
         }
@@ -248,6 +252,8 @@ export function applySeed(
     applySuccessions(tx, collectionId, seed.files[SUCCESSIONS_FILE], report);
     setSeedVersion(tx, collectionId, regions ? seenVersion(seed, regions) : seed.version);
   });
+  // A renamed entry changes what items are found by, same as an edit by hand (Codex review #33).
+  if (touched.search) reindexCollection(db, collectionId);
   return report;
 }
 
@@ -259,6 +265,7 @@ function upsertOne(
   input: Record<string, unknown>,
   report: SeedReport,
   known: Set<string>,
+  touched: { search: boolean },
 ): void {
   const where = [eq(col(def, 'collectionId'), ctx.collectionId), eq(col(def, 'globalKey'), key)];
   if (def.listKey) where.push(eq(col(def, 'listKey'), def.listKey));
@@ -284,10 +291,29 @@ function upsertOne(
       return;
     }
     if (patch.name !== undefined) patch.nameNorm = normalizeName(patch.name as string);
-    db.update(def.table)
+    const after = db
+      .update(def.table)
       .set({ ...patch, version: existing.version + 1 } as never)
       .where(eq(col(def, 'id'), existing.id))
-      .run();
+      .returning()
+      .get() as RefRow;
+    // Logged like any other change, by the seed's actor (Codex review #33).
+    const changes = diffFields(
+      existing,
+      after,
+      Object.keys(patch).filter((k) => k !== 'nameNorm'),
+    );
+    if (Object.keys(changes).length > 0) {
+      writeAudit(db, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'update',
+        targetType: sqlTableName(def.table),
+        targetId: existing.id,
+        changes,
+      });
+    }
+    if (SEARCHED_FIELDS.some((f) => f in changes)) touched.search = true;
     report.updated++;
     return;
   }

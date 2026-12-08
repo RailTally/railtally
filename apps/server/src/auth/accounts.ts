@@ -422,8 +422,12 @@ export function createSession(
   return token;
 }
 
-/** Returns the session's user, sliding the expiry forward; null if missing/expired/disabled. */
-export function userForSession(db: Db, token: string, days: number): AuthUser | null {
+/**
+ * Returns the session's user, sliding the expiry forward; null if missing/expired/disabled.
+ * `slideAfter`: how stale `lastSeenAt` may get before it's written (shorter on the demo, whose
+ * idle timeout reads it: Codex review #41).
+ */
+export function userForSession(db: Db, token: string, days: number, slideAfter = SLIDE_AFTER): AuthUser | null {
   const now = Date.now();
   const row = db
     .select({ session: sessions, user: users })
@@ -436,7 +440,7 @@ export function userForSession(db: Db, token: string, days: number): AuthUser | 
     db.delete(sessions).where(eq(sessions.id, row.session.id)).run();
     return null;
   }
-  if (now - row.session.lastSeenAt > SLIDE_AFTER) {
+  if (now - row.session.lastSeenAt > slideAfter) {
     db.update(sessions)
       .set({ lastSeenAt: now, expiresAt: now + days * DAY })
       .where(eq(sessions.id, row.session.id))
