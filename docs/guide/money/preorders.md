@@ -31,7 +31,12 @@ Items on order that haven't arrived yet: their expected date, how often it was p
 
 The new order and the preorder link to each other: the line says **Preordered on order …**, and the preorder lists what was **Billed on other orders**. Deposits paid for the item go with it; a deposit for the whole preorder stays there until no items are left on it.
 
-The item also takes its share of the preorder's discount, shipping, tax and fees, so it costs the same as before plus what the new order adds. The share is folded into the item's line on the new order, so its price there can be a little lower (or higher) than the shop's invoice shows. The new order's own **Discount**, **Shipping** and **Tax** stay as the shop billed them, and its other items aren't affected.
+The item also takes its share of the preorder's discount, shipping, tax and fees, so it costs the same as before plus what the new order adds. The share is folded into the item's line on the new order, so its price there can be a little lower (or higher) than the shop's invoice shows. The new order's own **Discount**, **Shipping** and **Tax** stay as the shop billed them.
+
+Two things to know:
+
+- If you later change that item's price on the new order, the share isn't added again. Type the price after the share.
+- If the new order splits its own shipping or tax by price, the share slightly changes how that splits between its items (usually a few cents).
 
 ### Coupons on a deposit
 

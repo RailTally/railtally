@@ -218,6 +218,35 @@ describe('a carried coupon on a new order whose total is the shop’s own figure
     expect(billed.totalMinor).toBe(1000);
     expect(billed.warnings.map((w) => w.code)).toEqual(['total_mismatch']);
   });
+
+  it('and the other way round: a right total follows though the subtotal was off', () => {
+    const { db, ctx } = setup();
+    const car = createItem(db, ctx, { category: 'rolling_stock', status: 'preordered' });
+    const other = createItem(db, ctx, { category: 'locomotive' });
+    createOrder(db, ctx, {
+      orderedOn: '2026-06-01',
+      currency: 'USD',
+      status: 'open',
+      discountMinor: 100,
+      totalMinor: 900,
+      lines: [{ kind: 'item', itemId: car.id, unitPriceMinor: 1000 }],
+    });
+    const target = createOrder(db, ctx, {
+      orderedOn: '2026-07-01',
+      currency: 'USD',
+      status: 'open',
+      // As on the shop's invoice, which already counts the preordered car (keepTotals).
+      subtotalMinor: 3999,
+      totalMinor: 4000,
+      lines: [{ kind: 'item', itemId: other.id, unitPriceMinor: 3000 }],
+    });
+    const billed = billItems(db, ctx, {
+      items: [{ itemId: car.id }],
+      target: { kind: 'existing', orderId: target.id, keepTotals: true },
+    });
+    expect(billed.totalMinor).toBe(4000 - 100);
+    expect(billed.warnings.map((w) => w.code)).toEqual(['subtotal_mismatch']);
+  });
 });
 
 describe('a billed deposit keeps its receipt (#32)', () => {

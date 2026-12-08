@@ -422,7 +422,7 @@ export function billItems(db: Db, ctx: Context, input: unknown): OrderView {
       updateOrder(t, ctx, targetId, {
         version: o.version,
         lines: withShare,
-        ...(totalAdds && subtotalAdds ? { totalMinor: Math.max(0, o.totalMinor + grewBy) } : {}),
+        ...(totalAdds ? { totalMinor: Math.max(0, o.totalMinor + grewBy) } : {}),
         ...(subtotalAdds && o.subtotalMinor !== 0 ? { subtotalMinor: Math.max(0, o.subtotalMinor + grewBy) } : {}),
       });
     }
