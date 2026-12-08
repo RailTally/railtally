@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as schema from '@railtally/db/schema';
@@ -122,6 +122,47 @@ describe('transfer routes', () => {
     expect(copy).toMatchObject({ status: 'owned', acquisitionType: 'gift' });
     const photos = await body(t.sendTo(t.club.id, 'GET', `/attachments?target=item&targetId=${copy.id}`));
     expect(photos.items).toHaveLength(1);
+  });
+
+  it('a give-away sent again with the same request id gets the same file, given away once', async () => {
+    const files = new FileStore(mkdtempSync(join(tmpdir(), 'railtally-files-')));
+    const tempDir = mkdtempSync(join(tmpdir(), 'railtally-scratch-'));
+    const t = await ownerApp({ files, tempDir });
+    const car = await body(t.send('POST', '/items', { category: 'rolling_stock', name: 'Hopper', status: 'owned' }));
+    const requestId = '0190a0b0-0000-7000-8000-00000000abcd';
+    const request = { itemIds: [car.id], mode: 'give_away', toName: 'the club', requestId };
+    const first = await t.send('POST', '/items/transfer-export', request);
+    expect(first.status).toBe(200);
+    const firstZip = new Uint8Array(await first.arrayBuffer());
+    const kept = join(tempDir, 'give-away', t.collectionId, `${requestId}.zip`);
+    expect(existsSync(kept)).toBe(true);
+
+    // The reply was lost; the browser sends the same request again.
+    const again = await t.send('POST', '/items/transfer-export', request);
+    expect(again.status).toBe(200);
+    expect(new Uint8Array(await again.arrayBuffer())).toEqual(firstZip);
+    const history = t.db.select().from(schema.itemEvents).where(eq(schema.itemEvents.itemId, car.id)).all();
+    expect(history.filter((e) => e.toStatus === 'given_away')).toHaveLength(1);
+
+    // Without the id (or with another one) it's a new give-away, refused: already given away.
+    expect((await t.send('POST', '/items/transfer-export', { ...request, requestId: undefined })).status).toBe(400);
+    // Another collection can't fetch it with the same id.
+    const other = t.db
+      .insert(schema.collections)
+      .values({ name: 'Other', baseCurrency: 'USD', createdBy: t.userId })
+      .returning()
+      .get();
+    t.db.insert(schema.memberships).values({ collectionId: other.id, userId: t.userId, role: 'owner' }).run();
+    const fromOther = await t.app.request(`/api/collections/${other.id}/items/transfer-export`, {
+      method: 'POST',
+      headers: { cookie: t.cookie, origin: 'http://localhost:8080', 'content-type': 'application/json' },
+      body: JSON.stringify({ ...request, itemIds: [] }),
+    });
+    expect(new Uint8Array(await fromOther.arrayBuffer())).not.toEqual(firstZip);
+
+    // Once the browser has it, the kept copy goes.
+    expect((await t.send('DELETE', `/items/transfer-export/${requestId}`)).status).toBe(204);
+    expect(existsSync(kept)).toBe(false);
   });
 
   it("doesn't trust what an items file says about itself (L2 review A3)", async () => {

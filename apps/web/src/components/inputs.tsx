@@ -76,6 +76,16 @@ export function MoneyInput({
   const [text, setText] = useState(moneyInputValue(value?.amountMinor, value?.currency ?? currency));
   const [error, setError] = useState<string | null>(null);
   const reportInvalid = useReportInvalid();
+  // A box hidden while it holds invalid text (a mode switch) clears its amount, so it comes back
+  // empty rather than with an older amount nobody chose to keep (Codex review of 336f435).
+  const latest = useRef({ error, onChange });
+  latest.current = { error, onChange };
+  useEffect(
+    () => () => {
+      if (latest.current.error) latest.current.onChange(null);
+    },
+    [],
+  );
   // Resync when the stored value or the currency changes, not while typing. A new currency
   // reformats the same minor units (12.34 USD → 1234 JPY), so the box shows what will be saved
   // (Codex review 2026-12-08, W5). Invalid text stays until it's corrected: a total that follows
@@ -255,7 +265,12 @@ export function DayInput({
   // show the parent's value instead.
   const [typed, setTyped] = useState<{ text: string; sent: string } | null>(null);
   const mine = typed && typed.sent === value ? typed.text : null;
-  const bad = mine !== null && mine.trim() !== '' && !parseDay(mine, order);
+  // What's shown is checked, whether typed here or held by the parent: a box shown again (a
+  // mode switch) gets the parent's raw text back and must still be marked (Codex review of 336f435).
+  const bad =
+    mine !== null
+      ? mine.trim() !== '' && !parseDay(mine, order)
+      : value.trim() !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(value);
   // The parent's own date check may not cover every form; the guard does.
   const reportInvalid = useReportInvalid();
   useEffect(() => reportInvalid(bad), [bad, reportInvalid]);

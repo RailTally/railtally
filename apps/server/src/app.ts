@@ -167,7 +167,12 @@ export function createApp(deps: AppDeps) {
   // Before the item routes, so /items/transfer… isn't read as an item id.
   app.route(
     '/',
-    transferRoutes(deps.getDb ?? (() => null), () => deps.files ?? null, deps.maxUploadBytes ?? 30 * 1024 * 1024),
+    transferRoutes(
+      deps.getDb ?? (() => null),
+      () => deps.files ?? null,
+      deps.maxUploadBytes ?? 30 * 1024 * 1024,
+      deps.tempDir ?? join(tmpdir(), 'railtally-tmp'),
+    ),
   );
   app.route('/', itemRoutes(deps.getDb ?? (() => null)));
   app.route(

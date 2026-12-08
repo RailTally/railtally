@@ -7,12 +7,19 @@
 //   POST /api/collections/:collectionId/items/transfer-check
 //        { itemIds, mode } -> { problems: [...] }  (what would stop it, shown before confirming)
 //   POST /api/collections/:collectionId/items/transfer-export
-//        { itemIds, mode: 'copy' | 'give_away', include, toName? } -> .zip download
+//        { itemIds, mode: 'copy' | 'give_away', include, toName?, requestId? } -> .zip download
 //        A file for another RailTally install: package.json + files/<sha256> (+ thumbs/).
+//        A give-away with a requestId (a UUID the browser picks) keeps its file for a day, so
+//        the same request sent again (its reply was lost) gets the same file back instead of
+//        failing on items already given away.
+//   DELETE /api/collections/:collectionId/items/transfer-export/:requestId
+//        The browser has the file: the kept copy goes.
 //   POST /api/collections/:collectionId/items/transfer-import   multipart `file` (the .zip)
 //        -> { itemIds, createdReferences, createdProducts, photos }
 
 import { createHash } from 'node:crypto';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import {
   applyTransferPackage,
   buildTransferPackage,
@@ -51,6 +58,10 @@ function includeOf(value: unknown): TransferInclude {
 const ids = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string').slice(0, 2000) : [];
 
+/** How long a give-away file is kept for a retry; it holds what was paid, so not longer. */
+const GIVE_AWAY_KEPT_MS = 24 * 60 * 60 * 1000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 /** An items file may be this many times the single-upload limit (it carries photos). */
 const TRANSFER_UPLOAD_FACTOR = 10;
 
@@ -58,7 +69,33 @@ const TRANSFER_UPLOAD_FACTOR = 10;
 const isConstraintError = (err: unknown) =>
   err instanceof Error && String((err as { code?: unknown }).code ?? '').startsWith('SQLITE_CONSTRAINT');
 
-export function transferRoutes(getDb: () => Db | null, getStore: () => FileStore | null, maxUploadBytes: number) {
+export function transferRoutes(
+  getDb: () => Db | null,
+  getStore: () => FileStore | null,
+  maxUploadBytes: number,
+  scratchDir: string,
+) {
+  // One folder per collection, so a file is only ever handed back to its own collection.
+  const giveAwayDir = path.join(scratchDir, 'give-away');
+  const keptFile = (collectionId: string, requestId: unknown) =>
+    typeof requestId === 'string' && UUID.test(requestId) && UUID.test(collectionId)
+      ? path.join(giveAwayDir, collectionId, `${requestId}.zip`)
+      : null;
+  /** Removes kept files older than a day (at start and every hour). */
+  const sweep = async () => {
+    const files = await readdir(giveAwayDir, { recursive: true, withFileTypes: true }).catch(() => []);
+    for (const e of files) {
+      if (!e.isFile()) continue;
+      const full = path.join(e.parentPath, e.name);
+      const s = await stat(full).catch(() => null);
+      if (s && Date.now() - s.mtimeMs > GIVE_AWAY_KEPT_MS) await rm(full, { force: true }).catch(() => {});
+    }
+  };
+  const sweepQuietly = () => {
+    sweep().catch(() => {});
+  };
+  sweepQuietly();
+  setInterval(sweepQuietly, 60 * 60 * 1000).unref();
   const routes = new Hono<CollectionEnv>();
   const write = requireCollection(getDb, 'write');
   const ctx = (c: Context<CollectionEnv>, collectionId = c.get('collection').id) => ({
@@ -103,6 +140,18 @@ export function transferRoutes(getDb: () => Db | null, getStore: () => FileStore
     const db = c.get('db');
     const mode = b.mode === 'give_away' ? 'give_away' : 'copy';
     const itemIds = ids(b.itemIds);
+    const day = new Date().toISOString().slice(0, 10);
+    const send = (zip: Uint8Array) =>
+      c.body(zip as Uint8Array<ArrayBuffer>, 200, {
+        'content-type': 'application/zip',
+        'content-disposition': `attachment; filename="railtally-items-${day}.zip"`,
+      });
+    const kept = mode === 'give_away' ? keptFile(c.get('collection').id, b.requestId) : null;
+    if (kept) {
+      // Already given away by this same request: the same file again, nothing given twice.
+      const again = await readFile(kept).catch(() => null);
+      if (again) return send(new Uint8Array(again));
+    }
     if (mode === 'give_away') {
       const problems = transferProblems(db, c.get('collection').id, itemIds, 'give_away');
       if (problems.length) return c.json({ error: 'validation_failed', message: problems[0], problems }, 400);
@@ -122,18 +171,34 @@ export function transferRoutes(getDb: () => Db | null, getStore: () => FileStore
     if (mode === 'give_away') {
       const toName =
         typeof b.toName === 'string' && b.toName.trim() ? b.toName.trim().slice(0, 120) : 'another collection';
-      markGivenAway(
-        db,
-        ctx(c),
-        pkg.items.filter((i) => !i.row.partOfItemId).map((i) => i.sourceId),
-        toName,
-      );
+      // Written before the items are marked (a full disk refuses the give-away instead of
+      // losing its file), and only named as kept once they are.
+      if (kept) {
+        await mkdir(path.dirname(kept), { recursive: true });
+        await writeFile(`${kept}.part`, zip);
+      }
+      try {
+        markGivenAway(
+          db,
+          ctx(c),
+          pkg.items.filter((i) => !i.row.partOfItemId).map((i) => i.sourceId),
+          toName,
+        );
+      } catch (err) {
+        if (kept) await rm(`${kept}.part`, { force: true });
+        throw err;
+      }
+      if (kept) await rename(`${kept}.part`, kept);
     }
-    const day = new Date().toISOString().slice(0, 10);
-    return c.body(zip, 200, {
-      'content-type': 'application/zip',
-      'content-disposition': `attachment; filename="railtally-items-${day}.zip"`,
-    });
+    return send(zip);
+  });
+
+  routes.delete(`${BASE}/transfer-export/:requestId`, write, async (c) => {
+    const refused = browserOnly(c);
+    if (refused) return refused;
+    const kept = keptFile(c.get('collection').id, c.req.param('requestId'));
+    if (kept) await rm(kept, { force: true });
+    return c.body(null, 204);
   });
 
   routes.post(

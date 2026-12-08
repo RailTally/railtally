@@ -284,9 +284,11 @@ so it describes the app as it ships. Screenshots are taken then too.
   camera details removed, new thumbnails, anything that isn't a photo or PDF left out), and a
   file that was damaged or edited by hand is refused as a whole, with nothing added.
   A give-away file has no time limit (the give-away is recorded before the file arrives).
-  If it takes more than 20 seconds, a notice offers **Stop waiting**; if RailTally had
-  finished, the items show as Given away and can still be saved to a file as a copy
-  ("Keep them here as they are"). Other files give up after 10 minutes.
+  If it takes more than 20 seconds, a notice offers **Stop waiting** (closing the dialog stops
+  waiting too). If no file arrives, press **Save the file** again: if RailTally had finished,
+  you get the same file and nothing is given away twice (it keeps a give-away's file for a day
+  for this, in its tmp folder, and deletes it once your browser has it). Changing what you
+  picked makes it a new give-away. Other files give up after 10 minutes.
 - **Since:** after 0.4.2
 - **Screenshots:** the Move or give away dialog; the "Can't do this yet" notice; the Import
   page card.

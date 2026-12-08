@@ -19,11 +19,12 @@ import {
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { ApiError, api, inCollection, LONG_TIMEOUT_MS, timeoutSignal } from '../lib/api.ts';
 import { useCollections } from '../lib/auth.ts';
+import { uuidv7 } from '../lib/uuid.ts';
 
 type Destination = 'collection' | 'file';
 type Mode = 'move' | 'give_away' | 'copy';
@@ -63,8 +64,24 @@ export function TransferModal({
   // A give-away download has no time limit; this lets the person stop waiting for a stalled one.
   const giveAwayWait = useRef<AbortController | null>(null);
   const [waitingOnGiveAway, setWaitingOnGiveAway] = useState(false);
+  // A give-away sent without an answer (stopped, or the connection dropped) is sent again with
+  // the same request id: the server then hands back the same file if it had finished, instead
+  // of refusing items it already gave away. Only for exactly the same request.
+  const pendingGiveAway = useRef<{ id: string; key: string } | null>(null);
+  const [retryable, setRetryable] = useState(false);
+  // Closing the dialog stops waiting too (it stays mounted while closed); the same give-away
+  // can be sent again when it's reopened (Antigravity review of 336f435).
+  const close = () => {
+    giveAwayWait.current?.abort();
+    onClose();
+  };
+  useEffect(() => () => giveAwayWait.current?.abort(), []);
   const itemIds = items.map((i) => i.id);
   const effectiveMode: Mode = destination === 'file' && mode === 'move' ? 'copy' : mode;
+  const request = { itemIds, mode: effectiveMode, include, toName: toName.trim() || undefined };
+  const requestKey = JSON.stringify(request);
+  // The same give-away again, after no answer: allowed even though the items may now show as given.
+  const sameAsUnanswered = retryable && pendingGiveAway.current?.key === requestKey;
 
   const check = useQuery({
     queryKey: [collectionId, 'transfer-check', itemIds.join(','), effectiveMode],
@@ -114,28 +131,39 @@ export function TransferModal({
       // back and can't be repeated, so cutting a slow download off would leave the items given
       // away with no file: a give-away has no time limit. A copy can simply be made again.
       const stop = effectiveMode === 'give_away' ? new AbortController() : null;
+      if (stop && pendingGiveAway.current?.key !== requestKey) {
+        pendingGiveAway.current = { id: uuidv7(), key: requestKey };
+      }
+      const requestId = stop ? pendingGiveAway.current?.id : undefined;
       giveAwayWait.current = stop;
       // Offered once it's slow, not on every give-away.
       const slow = stop ? setTimeout(() => setWaitingOnGiveAway(true), 20_000) : undefined;
       const signal = stop ? stop.signal : timeoutSignal(LONG_TIMEOUT_MS);
       let res: Response;
       let blob: Blob;
+      let refused = false;
       try {
         res = await fetch(inCollection(collectionId, '/items/transfer-export'), {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ itemIds, mode: effectiveMode, include, toName: toName.trim() || undefined }),
+          body: JSON.stringify({ ...request, requestId }),
           signal,
         });
         if (!res.ok) {
+          refused = true;
           const data = (await res.json().catch(() => ({}))) as { message?: string };
           throw new Error(data.message ?? t('transfer.fileFailed'));
         }
         blob = await res.blob();
       } catch (err) {
+        if (stop && !refused) {
+          // No answer: it may have gone through. Show what's true now, and offer the same request again.
+          setRetryable(true);
+          await queryClient.invalidateQueries({ queryKey: [collectionId] });
+          throw new Error(t('transfer.stoppedWaiting', { what }));
+        }
         if (!signal.aborted) throw err;
-        if (stop) throw new Error(t('transfer.stoppedWaiting', { what }));
         throw new Error(t('errors:timeout'));
       } finally {
         clearTimeout(slow);
@@ -149,6 +177,12 @@ export function TransferModal({
         /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'railtally-items.zip';
       a.click();
       URL.revokeObjectURL(url);
+      if (requestId) {
+        // The browser has the file: the server's kept copy can go (it would anyway, in a day).
+        pendingGiveAway.current = null;
+        setRetryable(false);
+        api(inCollection(collectionId, `/items/transfer-export/${requestId}`), { method: 'DELETE' }).catch(() => {});
+      }
       await done(effectiveMode === 'give_away' ? t('transfer.savedGiven', { what }) : t('transfer.saved'));
     } catch (err) {
       notifications.show({
@@ -161,7 +195,7 @@ export function TransferModal({
   };
 
   return (
-    <Modal opened={opened} onClose={onClose} title={t('transfer.title', { what })} size="lg">
+    <Modal opened={opened} onClose={close} title={t('transfer.title', { what })} size="lg">
       <Stack>
         <SegmentedControl
           value={destination}
@@ -222,7 +256,7 @@ export function TransferModal({
             {t('transfer.staysNote')}
           </Text>
         </Stack>
-        {problems.length > 0 && (
+        {problems.length > 0 && !sameAsUnanswered && (
           <Alert color="red" variant="light" title={t('transfer.cantYet')}>
             {problems.map((p) => (
               <Text size="sm" key={p}>
@@ -242,12 +276,16 @@ export function TransferModal({
           </Alert>
         )}
         <Group justify="flex-end">
-          <Button variant="default" onClick={onClose}>
+          <Button variant="default" onClick={close}>
             {t('common:cancel')}
           </Button>
           <Button
             loading={busy}
-            disabled={problems.length > 0 || check.isPending || (destination === 'collection' && !targetId)}
+            disabled={
+              (problems.length > 0 && !sameAsUnanswered) ||
+              check.isPending ||
+              (destination === 'collection' && !targetId)
+            }
             onClick={go}
           >
             {destination === 'file'

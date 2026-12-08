@@ -9,6 +9,6 @@ Move items to another collection (a club collection you're also in, say), or giv
 
 Makers, road names, car types and locations are matched by name in the other collection and added there if missing. Orders and receipts stay behind; a price from an order travels as the item's own price. A set moves whole.
 
-A give-away file has no time limit, because the give-away is recorded before the file arrives. If it takes more than 20 seconds, a notice offers **Stop waiting**. If RailTally had finished, the items show as Given away; you can still save them to a file with "Keep them here as they are".
+A give-away file has no time limit, because the give-away is recorded before the file arrives. If it takes more than 20 seconds, a notice offers **Stop waiting**. If no file arrives, press **Save the file** again without changing anything: if RailTally had finished, you get the same file, and nothing is given away twice.
 
 To bring a file in: **Import → Another RailTally** tab.

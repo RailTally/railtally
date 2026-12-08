@@ -197,6 +197,8 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
           await mkdir(h.attachmentsDir, { recursive: true });
           // Roster zips waiting for an export (routes/jmri.ts) hold CVs: they go too.
           await rm(path.join(h.dataDir, 'tmp', 'jmri-export'), { recursive: true, force: true });
+          // So do give-away files kept for a retry (routes/transfer.ts).
+          await rm(path.join(h.dataDir, 'tmp', 'give-away'), { recursive: true, force: true });
           if (!keepBackups) {
             for (const file of ours) await rm(file, { force: true });
             await rm(h.backupDir, { recursive: true, force: true });
