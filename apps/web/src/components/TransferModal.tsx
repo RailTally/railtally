@@ -108,8 +108,9 @@ export function TransferModal({
         return;
       }
       // A file: the browser downloads the zip. A give-away is recorded before the file comes
-      // back, so if the download stalls past the time limit, say it may already be recorded.
-      const signal = timeoutSignal(LONG_TIMEOUT_MS);
+      // back and can't be repeated, so cutting a slow download off would leave the items given
+      // away with no file: a give-away has no time limit. A copy can simply be made again.
+      const signal = effectiveMode === 'give_away' ? new AbortController().signal : timeoutSignal(LONG_TIMEOUT_MS);
       let res: Response;
       let blob: Blob;
       try {
@@ -127,8 +128,7 @@ export function TransferModal({
         blob = await res.blob();
       } catch (err) {
         if (!signal.aborted) throw err;
-        await queryClient.invalidateQueries({ queryKey: [collectionId] });
-        throw new Error(effectiveMode === 'give_away' ? t('transfer.fileTimeoutGiven') : t('errors:timeout'));
+        throw new Error(t('errors:timeout'));
       }
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
