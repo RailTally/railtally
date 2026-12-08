@@ -257,7 +257,7 @@
     "itemCamePackPut": "That item came in a pack; put the pack on the order instead.",
     "productTrash": "That product is in the trash.",
     "lineIdDoesBelong": "A line id does not belong to this order.",
-    "removedLineUsedTrack": "A removed line is used by track movements or modifications.",
+    "removedLineUsedTrack": "A removed or changed line is used by track movements or modifications (including ones in the trash).",
     "itemOnAnother": "That item is already on another {{direction}}.",
     "saleUseSaleFlow": "Record a sale of items with Sell (it marks them sold), not as a plain order.",
     "saleItemsFixed": "The items on a sale can't be changed once it's recorded. Delete or cancel the sale and record a new one.",

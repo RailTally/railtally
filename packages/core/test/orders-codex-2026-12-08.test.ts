@@ -3,6 +3,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  addModification,
   addPayment,
   billItems,
   CoreError,
@@ -12,6 +13,7 @@ import {
   itemCost,
   linkAttachment,
   registerAttachment,
+  removeModification,
   searchItems,
   updateOrder,
 } from '../src/index.ts';
@@ -90,6 +92,29 @@ describe('a line edited to a different item (#7)', () => {
     });
     expect(order.lines[0]?.id).toBe(line);
     expect(order.payments[0]?.orderLineId).toBe(line);
+  });
+
+  it('refuses the change, without a database error, when a trashed modification uses the line', () => {
+    const { db, ctx } = setup();
+    const a = createItem(db, ctx, { category: 'locomotive' });
+    const b = createItem(db, ctx, { category: 'locomotive' });
+    const order = createOrder(db, ctx, {
+      orderedOn: '2026-06-01',
+      currency: 'USD',
+      lines: [{ kind: 'item', itemId: a.id, unitPriceMinor: 1000 }],
+    });
+    const line = order.lines[0]?.id as string;
+    const [mod] = addModification(db, ctx, [a.id], { kind: 'truck_swap' });
+    db.$client.prepare('update modifications set source_order_line_id = ?').run(line);
+    removeModification(db, ctx, mod?.id as string);
+    expect(
+      errorOf(() =>
+        updateOrder(db, ctx, order.id, {
+          version: order.version,
+          lines: [{ id: line, kind: 'item', itemId: b.id, unitPriceMinor: 1000 }],
+        }),
+      ),
+    ).toBe('orders.removedLineUsedTrack');
   });
 });
 

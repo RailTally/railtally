@@ -857,10 +857,12 @@ function writeLines(tx: Db, ctx: Context, order: OrderRow, input: LineIn[] | und
         .from(trackMovements)
         .where(inArray(trackMovements.orderLineId, dropped))
         .get();
+      // Trashed modifications count too: they keep their link, so deleting the line would
+      // fail at the foreign key (Codex review of 9b07a6c).
       const usedByMod = tx
         .select({ id: modifications.id })
         .from(modifications)
-        .where(and(inArray(modifications.sourceOrderLineId, dropped), isNull(modifications.deletedAt)))
+        .where(inArray(modifications.sourceOrderLineId, dropped))
         .get();
       if (usedByTrack || usedByMod) {
         throw invalid('lines', msg('orders.removedLineUsedTrack'));
