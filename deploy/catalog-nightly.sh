@@ -43,9 +43,8 @@ fetch() { # <path in container> <test folder> <destination>
     docker compose -f "$COMPOSE_FILE" cp "catalog:$1" "$3" >/dev/null
   fi
 }
-fetch /data/exports/v1 "${EXPORT_SRC:-}" "$work/v1"
+# Backups first: a missing or switched-off export must not stop them reaching the homelab.
 fetch /data/backups "${BACKUP_SRC:-}" "$work/backups"
-[ -f "$work/v1/manifest.json" ] || fail "the export has no manifest.json; is the catalog running?"
 
 # --- 1. Backups for the homelab -----------------------------------------------------------
 # Backup files are named by time and never change, so new ones are added and ones the catalog
@@ -72,6 +71,9 @@ if [ -n "${BACKUP_GROUP:-}" ]; then chgrp -R "$BACKUP_GROUP" "$STAGE_DIR"; fi
 log "backups staged ($added new, $(find "$STAGE_DIR" -maxdepth 1 -name 'catalog-*.sqlite' | wc -l) kept)"
 
 # --- 2. Public export -----------------------------------------------------------------------
+fetch /data/exports/v1 "${EXPORT_SRC:-}" "$work/v1" ||
+  fail "no export to publish (switched off after a failed rewrite? use Export now in /admin)"
+[ -f "$work/v1/manifest.json" ] || fail "the export has no manifest.json; is the catalog running?"
 [ -d "$DATA_REPO/.git" ] || fail "$DATA_REPO is not a clone of RailTally/catalog-data"
 if [ -n "${DEPLOY_KEY:-}" ]; then
   export GIT_SSH_COMMAND="ssh -i $DEPLOY_KEY -o IdentitiesOnly=yes"

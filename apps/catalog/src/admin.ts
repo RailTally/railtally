@@ -416,7 +416,11 @@ export function adminRoutes(opts: AdminOptions) {
       writeExport(db(), opts.exportsDir);
     } catch (err) {
       console.error('Export after a withdrawal failed; export downloads are off until Export now', err);
-      rmSync(join(opts.exportsDir, EXPORT_VERSION), { recursive: true, force: true });
+      // Downloads already refuse an export older than the withdrawal (app.ts); removing it is
+      // tidying up, and may fail too (Codex review of 92ec5a0).
+      try {
+        rmSync(join(opts.exportsDir, EXPORT_VERSION), { recursive: true, force: true });
+      } catch {}
       return c.redirect(`/admin/products/${encodeURIComponent(id)}?msg=withdrawnNoExport`, 303);
     }
     return c.redirect(`/admin/products/${encodeURIComponent(id)}?msg=withdrawn`, 303);

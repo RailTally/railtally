@@ -214,6 +214,7 @@ describe('catalog web service', () => {
     writeExport(db, exportsDir);
     return {
       db,
+      exportsDir,
       app: createCatalogApp({
         db: () => db,
         exportsDir,
@@ -272,7 +273,7 @@ describe('catalog web service', () => {
   });
 
   it('hides a withdrawn product with no replacement from the API (Codex review #24)', async () => {
-    const { db, app: a } = app();
+    const { db, app: a, exportsDir } = app();
     const id = (db.prepare("SELECT id FROM products WHERE catalog_number = '50005840'").get() as { id: string }).id;
     db.prepare("UPDATE products SET status = 'withdrawn', replaced_by = NULL WHERE id = ?").run(id);
     const res = await a.request(`/api/v1/products/${id}`);
@@ -280,6 +281,14 @@ describe('catalog web service', () => {
     const body = await json(res);
     expect(body.error).toBe('withdrawn');
     expect(body.roadNumber).toBeUndefined();
+    // The served export was written before that withdrawal (its rewrite and removal both
+    // failed, say): it isn't served until a newer one exists (Codex review of 92ec5a0).
+    db.prepare('UPDATE products SET updated_at = ? WHERE id = ?').run(Date.now() + 60_000, id);
+    const stale = await a.request('/exports/v1/manifest.json');
+    expect(stale.status).toBe(503);
+    expect((await json(stale)).error).toBe('export_unavailable');
+    writeExport(db, exportsDir, new Date(Date.now() + 120_000));
+    expect((await a.request('/exports/v1/manifest.json')).status).toBe(200);
     // Installs still learn it was withdrawn from the changes feed.
     expect((await json(a.request('/api/v1/changes?since=0'))).changes).toContainEqual(
       expect.objectContaining({ id, status: 'withdrawn', replacedBy: null }),
