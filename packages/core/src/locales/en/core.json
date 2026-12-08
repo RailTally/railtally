@@ -581,6 +581,7 @@
       "uploadYourRosterZip": "Upload your roster zip first.",
       "uploadOpsFirst": "Upload your Operations files first.",
       "uploadOpsZip": "Zip your JMRI operations folder and upload the zip.",
+      "opsNotRoster": "{{file}} in that zip isn't the JMRI Operations roster its name says. Zip the operations folder from your JMRI profile again.",
       "uploadAgain": "That roster upload has expired or was already used. Upload the roster zip again."
     },
     "lookup": {

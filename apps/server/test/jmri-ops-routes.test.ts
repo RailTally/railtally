@@ -156,6 +156,23 @@ describe('OperationsPro routes', () => {
       const empty = await t.upload('/jmri/ops/export/files', 'empty.zip', onlyDisguised);
       expect(empty.status).toBe(415);
       expect(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())).toHaveLength(before);
+      // A car or engine roster that doesn't read as one is refused, not quietly dropped: the
+      // import would miss that stock and the export would start a new roster over it.
+      for (const bad of [
+        new Uint8Array(loco),
+        strToU8('<operations-config><cars>'),
+        strToU8(fixture('OperationsEngineRoster.xml')),
+      ]) {
+        const halfZip = zipSync({
+          'operations/Operations.xml': strToU8(fixture('Operations.xml')),
+          'operations/OperationsEngineRoster.xml': strToU8(fixture('OperationsEngineRoster.xml')),
+          'operations/OperationsCarRoster.xml': bad,
+        });
+        for (const path of ['/jmri/ops/files', '/jmri/ops/export/files']) {
+          expect((await t.upload(path, 'half.zip', halfZip)).status).toBe(415);
+        }
+      }
+      expect(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())).toHaveLength(before);
       // The slim copy still exports.
       const up = await body(await t.upload('/jmri/ops/export/files', 'profile.zip', profile));
       expect((await t.send('POST', '/jmri/ops/export/plan', { fileId: up.fileId })).status).toBe(200);

@@ -85,7 +85,19 @@ function readUpload(bytes: Uint8Array): {
   keep: Uint8Array;
 } {
   if (isZip(bytes)) {
-    const keep = slimJmriOpsZip(readJmriOpsZip(bytes));
+    const whole = readJmriOpsZip(bytes);
+    // A car or engine roster that's there must read as one: dropping it quietly would import
+    // half the stock, or have the export start a new roster over the real one (Codex review
+    // of 7ee7833). Only a settings file that isn't one is left out (it only gives the scale).
+    for (const [f, kind] of [
+      [whole.cars, 'car'],
+      [whole.engines, 'engine'],
+    ] as const) {
+      if (f && readJmriOps(f.text).kind !== kind) {
+        throw new JmriFileError(T('server.jmri.opsNotRoster', { file: f.path }));
+      }
+    }
+    const keep = slimJmriOpsZip(whole);
     const folder = readJmriOpsZip(keep);
     const cars = folder.cars ? readJmriOps(folder.cars.text) : null;
     const engines = folder.engines ? readJmriOps(folder.engines.text) : null;
