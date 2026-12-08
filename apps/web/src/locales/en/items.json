@@ -490,6 +490,7 @@
     "given_other": "{{count}} items given to {{target}}.",
     "listsAdded": " {{count}} list entries added there.",
     "fileFailed": "Could not make the file.",
+    "fileTimeoutGiven": "The file didn't arrive in time, but the items may already be marked as given away. Check them before trying again.",
     "savedGiven": "File saved, and {{what}} marked Given away. Import it on the other RailTally (Import page).",
     "saved": "File saved. Import it on the other RailTally (Import page).",
     "title": "Move or give away {{what}}",

@@ -41,6 +41,16 @@ describe('request time limit (Codex review 2026-12-08)', () => {
     expect((err as ApiError).code).toBe('timeout');
   });
 
+  it('works in browsers without AbortSignal.timeout (iOS Safari 15)', async () => {
+    vi.stubGlobal(
+      'AbortSignal',
+      Object.assign(() => {}, { timeout: undefined }),
+    );
+    vi.stubGlobal('fetch', stalledFetch());
+    const err = await api('/api/x', { timeoutMs: 20 }).catch((e: unknown) => e);
+    expect((err as ApiError).code).toBe('timeout');
+  });
+
   it('times out uploads too', async () => {
     vi.stubGlobal('fetch', stalledFetch());
     const err = await apiUpload('/api/x', new FormData(), 20).catch((e: unknown) => e);

@@ -30,6 +30,17 @@ export const DEFAULT_TIMEOUT_MS = 2 * 60_000;
 /** Imports, transfers and uploads: lots of rows or a big file. */
 export const LONG_TIMEOUT_MS = 10 * 60_000;
 
+/**
+ * A signal that aborts after `ms`. AbortSignal.timeout where the browser has it; older ones
+ * (iOS Safari 15) get the same from a timer, so requests still go out there.
+ */
+export function timeoutSignal(ms: number): AbortSignal {
+  if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), ms);
+  return controller.signal;
+}
+
 /** Status 0, code `timeout`: no answer within the time limit (the server may still have done it). */
 function timedOut(): ApiError {
   return new ApiError(0, 'timeout', tKey('errors:timeout'), {});
@@ -45,7 +56,7 @@ async function fetchJson(
   init: RequestInit,
   timeoutMs: number | null,
 ): Promise<{ res: Response; data: Record<string, unknown> }> {
-  const signal = timeoutMs === null ? undefined : AbortSignal.timeout(timeoutMs);
+  const signal = timeoutMs === null ? undefined : timeoutSignal(timeoutMs);
   let res: Response;
   try {
     res = await fetch(path, signal ? { ...init, signal } : init);

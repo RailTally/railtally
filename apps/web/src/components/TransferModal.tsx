@@ -22,7 +22,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { ApiError, api, inCollection, LONG_TIMEOUT_MS } from '../lib/api.ts';
+import { ApiError, api, inCollection, LONG_TIMEOUT_MS, timeoutSignal } from '../lib/api.ts';
 import { useCollections } from '../lib/auth.ts';
 
 type Destination = 'collection' | 'file';
@@ -44,7 +44,7 @@ export function TransferModal({
   onClose: () => void;
   onDone?: () => void;
 }) {
-  const { t } = useTranslation(['items', 'common']);
+  const { t } = useTranslation(['items', 'common', 'errors']);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const collections = useCollections(true);
@@ -107,18 +107,29 @@ export function TransferModal({
         if (mode === 'move') navigate(`/c/${collectionId}/items`);
         return;
       }
-      // A file: the browser downloads the zip.
-      const res = await fetch(inCollection(collectionId, '/items/transfer-export'), {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ itemIds, mode: effectiveMode, include, toName: toName.trim() || undefined }),
-      });
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { message?: string };
-        throw new Error(data.message ?? t('transfer.fileFailed'));
+      // A file: the browser downloads the zip. A give-away is recorded before the file comes
+      // back, so if the download stalls past the time limit, say it may already be recorded.
+      const signal = timeoutSignal(LONG_TIMEOUT_MS);
+      let res: Response;
+      let blob: Blob;
+      try {
+        res = await fetch(inCollection(collectionId, '/items/transfer-export'), {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ itemIds, mode: effectiveMode, include, toName: toName.trim() || undefined }),
+          signal,
+        });
+        if (!res.ok) {
+          const data = (await res.json().catch(() => ({}))) as { message?: string };
+          throw new Error(data.message ?? t('transfer.fileFailed'));
+        }
+        blob = await res.blob();
+      } catch (err) {
+        if (!signal.aborted) throw err;
+        await queryClient.invalidateQueries({ queryKey: [collectionId] });
+        throw new Error(effectiveMode === 'give_away' ? t('transfer.fileTimeoutGiven') : t('errors:timeout'));
       }
-      const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
