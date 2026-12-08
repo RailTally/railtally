@@ -5,8 +5,9 @@
 // no analytics, no request log: the only thing remembered about a visitor is a per-minute count
 // for rate limiting.
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, statSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
+import { Readable } from 'node:stream';
 import { CATEGORIES } from '@railtally/shared';
 import { type Context, Hono, type Next } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
@@ -74,6 +75,8 @@ export function createCatalogApp(opts: AppOptions) {
   const app = new Hono<Env>();
   const limiter = new MinuteLimiter(opts.ratePerMinute);
   const pageLimiter = new MinuteLimiter(opts.ratePerMinute);
+  // Export downloads and the health check get a budget of their own (Codex review #22).
+  const fileLimiter = new MinuteLimiter(opts.ratePerMinute);
   /** A maker's key from a name people type ("Walthers", "micro trains"); null without the lists. */
   const makerKey = opts.refs ? (name: string) => opts.refs?.resolve('manufacturer', name)?.key ?? null : null;
   app.use('*', secureHeaders());
@@ -113,9 +116,27 @@ export function createCatalogApp(opts: AppOptions) {
     );
   }
 
+  app.use('/healthz', fileLimit);
+  app.use('/exports/*', fileLimit);
+  async function fileLimit(c: Context<Env>, next: Next) {
+    const ip = opts.clientAddress(c.req.raw, c.env?.incoming?.socket?.remoteAddress);
+    if (!fileLimiter.allow(ip)) {
+      c.header('Retry-After', '60');
+      return c.json({ error: 'rate_limited', message: 'Too many requests. Try again in a minute.' }, 429);
+    }
+    await next();
+  }
+
+  // The count is kept for 10 seconds, so a flood of health checks doesn't count the table each time.
+  let health: { at: number; products: number } | null = null;
   app.get('/healthz', (c) => {
-    const n = opts.db().prepare("SELECT count(*) AS n FROM products WHERE status = 'published'").get() as { n: number };
-    return c.json({ status: 'ok', products: n.n });
+    if (!health || Date.now() - health.at > 10_000) {
+      const n = opts.db().prepare("SELECT count(*) AS n FROM products WHERE status = 'published'").get() as {
+        n: number;
+      };
+      health = { at: Date.now(), products: n.n };
+    }
+    return c.json({ status: 'ok', products: health.products });
   });
 
   app.get('/api/v1/products', (c) => {
@@ -134,6 +155,8 @@ export function createCatalogApp(opts: AppOptions) {
 
   app.get('/api/v1/products/:id', (c) => {
     const product = getPublicProduct(opts.db(), c.req.param('id'));
+    if (product === 'withdrawn')
+      return c.json({ error: 'withdrawn', message: 'This product was withdrawn from the catalog.' }, 410);
     return product ? c.json(product) : c.json({ error: 'not_found', message: 'No such product.' }, 404);
   });
 
@@ -175,7 +198,10 @@ export function createCatalogApp(opts: AppOptions) {
         : 'application/gzip';
     c.header('Content-Type', type);
     c.header('Cache-Control', 'public, max-age=3600');
-    return c.body(readFileSync(path));
+    // Streamed from disk, never read whole into memory (Codex review #22).
+    c.header('Content-Length', String(statSync(path).size));
+    if (c.req.method === 'HEAD') return c.body(null);
+    return c.body(Readable.toWeb(createReadStream(path)) as ReadableStream);
   });
 
   // --- Public pages (site.ts): home, search, one product ---------------------------------
@@ -232,6 +258,8 @@ export function createCatalogApp(opts: AppOptions) {
   app.get('/products/:id', (c) => {
     const id = c.req.param('id');
     const product = /^[0-9a-f-]{36}$/i.test(id) ? getPublicProduct(opts.db(), id) : null;
+    if (product === 'withdrawn')
+      return c.html(messagePage('Withdrawn', 'This product was withdrawn from the catalog.'), 410);
     if (!product) return c.html(messagePage('Not in the catalog', 'There is no product at this address.'), 404);
     // A withdrawn duplicate leads to the product that replaced it.
     if (product.id !== id) return c.redirect(`/products/${product.id}`, 301);

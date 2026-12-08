@@ -132,8 +132,19 @@ export function adminRoutes(opts: AdminOptions) {
   app.post('/admin/login', async (c) => {
     const key = ip(c);
     if (limiter.blocked(key)) return c.html(loginPage('Too many failed sign-ins. Wait 15 minutes.'), 429);
-    const form = await c.req.parseBody();
-    const staff = await checkSignIn(db(), String(form.username ?? ''), String(form.password ?? ''));
+    if (limiter.busy) {
+      c.header('Retry-After', '5');
+      return c.html(loginPage('Sign-in is busy. Try again in a few seconds.'), 503);
+    }
+    // Counted before anything is awaited, so attempts sent together see each other (Codex review #21).
+    limiter.start(key);
+    let staff: Awaited<ReturnType<typeof checkSignIn>>;
+    try {
+      const form = await c.req.parseBody();
+      staff = await checkSignIn(db(), String(form.username ?? ''), String(form.password ?? ''));
+    } finally {
+      limiter.finish(key);
+    }
     if (!staff) {
       limiter.fail(key);
       return c.html(loginPage('Wrong username or password.'), 401);

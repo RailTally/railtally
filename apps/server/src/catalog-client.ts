@@ -33,7 +33,8 @@ export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch):
     } catch {
       throw new CatalogError('The community catalog could not be reached.');
     }
-    if (res.status === 404) return null;
+    // 410: withdrawn with no replacement; the catalog no longer shows its facts.
+    if (res.status === 404 || res.status === 410) return null;
     if (res.status === 429) throw new CatalogError('The community catalog is busy. Try again in a minute.');
     if (!res.ok) throw new CatalogError(`The community catalog answered ${res.status}.`);
     return res.json().catch(() => {

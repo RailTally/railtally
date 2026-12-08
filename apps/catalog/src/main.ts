@@ -17,6 +17,7 @@ import { backupCatalog } from './backup.ts';
 import { type CatalogConfig, loadCatalogConfig } from './config.ts';
 import { type CatalogDb, LICENCES, type Licence, openCatalog } from './db.ts';
 import { EXPORT_VERSION, writeExport } from './export.ts';
+import { proxyMatcher, visitorAddress } from './proxies.ts';
 import { loadReferences } from './references.ts';
 import { applyUpload, planUpload, templateCsv } from './upload.ts';
 
@@ -44,6 +45,7 @@ function open(config: CatalogConfig): CatalogDb {
 async function runServe(config: CatalogConfig) {
   const db = open(config);
   const refs = loadReferences(config.seedDir);
+  const trusts = proxyMatcher(config.trustedProxies);
   const app = createCatalogApp({
     db: () => db,
     refs,
@@ -51,13 +53,7 @@ async function runServe(config: CatalogConfig) {
     exportsDir: config.exportsDir,
     publicUrl: config.publicUrl,
     ratePerMinute: config.ratePerMinute,
-    clientAddress: (req, socket) => {
-      if (config.trustProxy) {
-        const forwarded = req.headers.get('x-forwarded-for')?.split(',').pop()?.trim();
-        if (forwarded) return forwarded;
-      }
-      return socket ?? 'unknown';
-    },
+    clientAddress: (req, socket) => visitorAddress(socket, req.headers.get('x-forwarded-for'), trusts),
   });
   if (!existsSync(join(config.exportsDir, EXPORT_VERSION, 'manifest.json'))) writeExport(db, config.exportsDir);
 

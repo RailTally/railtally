@@ -5,7 +5,8 @@
 #   docker compose up -d
 #
 # Only Caddy is reachable from the internet (ports 80 and 443). The demo and the catalog sit
-# on a private network and trust forwarded addresses only from it.
+# on a private network and trust forwarded addresses only from Caddy's fixed address on it
+# (not the whole network: the demo and the catalog can't speak for visitors to each other).
 
 name: railtally-public
 
@@ -23,7 +24,10 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
-    networks: [web]
+    networks:
+      web:
+        # Fixed, so the demo and the catalog can trust forwarded addresses from Caddy alone.
+        ipv4_address: 172.31.250.2
     depends_on: [demo, catalog]
 
   # RailTally in demo mode: every visitor gets a private, temporary sandbox.
@@ -35,8 +39,8 @@ services:
       RAILTALLY_PUBLIC_URL: https://railtally.app
       # Visitors upload photos to try it; keep files small.
       RAILTALLY_MAX_UPLOAD_MB: "3"
-      # Caddy is the only thing in front; its address is in this network.
-      RAILTALLY_TRUSTED_PROXIES: 172.31.250.0/24
+      # Caddy is the only thing in front; only its address may name the visitor.
+      RAILTALLY_TRUSTED_PROXIES: 172.31.250.2
       RAILTALLY_DEMO_MAX_SANDBOXES: ${DEMO_MAX_SANDBOXES:-200}
       RAILTALLY_DEMO_IDLE_MINUTES: ${DEMO_IDLE_MINUTES:-120}
       RAILTALLY_DEMO_MAX_HOURS: ${DEMO_MAX_HOURS:-24}
@@ -52,7 +56,8 @@ services:
     restart: unless-stopped
     environment:
       CATALOG_PUBLIC_URL: https://catalog.railtally.app
-      CATALOG_TRUST_PROXY: "true"
+      # Only Caddy may name the visitor (not the demo container on the same network).
+      CATALOG_TRUSTED_PROXIES: 172.31.250.2
       # Lookups and search/product pages per visitor address per minute (each counted apart).
       CATALOG_RATE_PER_MINUTE: ${CATALOG_RATE_PER_MINUTE:-60}
       CATALOG_NIGHTLY_HOUR_UTC: ${CATALOG_NIGHTLY_HOUR_UTC:-3}

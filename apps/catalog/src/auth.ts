@@ -201,17 +201,41 @@ export async function changePassword(
   return null;
 }
 
-/** Failed sign-ins per address: after `limit` in 15 minutes, sign-in waits. */
+/**
+ * Failed sign-ins per address: after `limit` in 15 minutes, sign-in waits. Attempts still being
+ * checked count as failures until they finish, so many sent at once can't all get past the limit
+ * while the password hashes run (Codex review #21); and only a few are checked at a time overall.
+ */
 export class SignInLimiter {
   private failures = new Map<string, number[]>();
+  private running = new Map<string, number>();
+  private runningTotal = 0;
   private readonly limit: number;
-  constructor(limit = 10) {
+  private readonly maxRunning: number;
+  constructor(limit = 10, maxRunning = 4) {
     this.limit = limit;
+    this.maxRunning = maxRunning;
   }
   blocked(key: string, now = Date.now()): boolean {
     const recent = (this.failures.get(key) ?? []).filter((t) => now - t < 15 * 60 * 1000);
-    this.failures.set(key, recent);
-    return recent.length >= this.limit;
+    if (recent.length) this.failures.set(key, recent);
+    else this.failures.delete(key);
+    return recent.length + (this.running.get(key) ?? 0) >= this.limit;
+  }
+  /** Too many sign-ins being checked right now, from anywhere: try again shortly. */
+  get busy(): boolean {
+    return this.runningTotal >= this.maxRunning;
+  }
+  /** Marks an attempt as being checked; call `finish` when it's done, whatever the outcome. */
+  start(key: string): void {
+    this.running.set(key, (this.running.get(key) ?? 0) + 1);
+    this.runningTotal++;
+  }
+  finish(key: string): void {
+    const n = (this.running.get(key) ?? 1) - 1;
+    if (n > 0) this.running.set(key, n);
+    else this.running.delete(key);
+    this.runningTotal = Math.max(0, this.runningTotal - 1);
   }
   fail(key: string, now = Date.now()): void {
     const times = [...(this.failures.get(key) ?? []), now];

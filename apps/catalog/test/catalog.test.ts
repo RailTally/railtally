@@ -271,6 +271,35 @@ describe('catalog web service', () => {
     expect((await go('b')).status).toBe(200);
   });
 
+  it('hides a withdrawn product with no replacement from the API (Codex review #24)', async () => {
+    const { db, app: a } = app();
+    const id = (db.prepare("SELECT id FROM products WHERE catalog_number = '50005840'").get() as { id: string }).id;
+    db.prepare("UPDATE products SET status = 'withdrawn', replaced_by = NULL WHERE id = ?").run(id);
+    const res = await a.request(`/api/v1/products/${id}`);
+    expect(res.status).toBe(410);
+    const body = await json(res);
+    expect(body.error).toBe('withdrawn');
+    expect(body.roadNumber).toBeUndefined();
+    // Installs still learn it was withdrawn from the changes feed.
+    expect((await json(a.request('/api/v1/changes?since=0'))).changes).toContainEqual(
+      expect.objectContaining({ id, status: 'withdrawn', replacedBy: null }),
+    );
+  });
+
+  it('limits export downloads and health checks per address, and streams export files (Codex review #22)', async () => {
+    const { app: a } = app(2);
+    const go = (path: string, peer = 'a') => a.request(path, { headers: { 'x-test-peer': peer } });
+    const first = await go('/exports/v1/manifest.json');
+    expect(first.status).toBe(200);
+    expect(Number(first.headers.get('content-length'))).toBeGreaterThan(0);
+    expect((await json(first)).products).toBe(3);
+    expect((await go('/healthz')).status).toBe(200);
+    expect((await go('/exports/v1/manifest.json')).status).toBe(429);
+    expect((await go('/healthz')).status).toBe(429);
+    expect((await go('/healthz', 'b')).status).toBe(200);
+    expect((await go('/api/v1/products?q=hopper')).status).toBe(200); // its own budget
+  });
+
   it('backs up the database and keeps a copy that opens', async () => {
     const { db } = app();
     const dir = temp();
@@ -402,6 +431,13 @@ describe('catalog pages', () => {
     const moved = await page(`/products/${other}`);
     expect(moved.status).toBe(301);
     expect(moved.res.headers.get('location')).toBe(`/products/${hopper}`);
+    // Withdrawn with no replacement: none of its facts stay public (Codex review #24).
+    const third = id('20-000');
+    db.prepare("UPDATE products SET status = 'withdrawn', replaced_by = NULL WHERE id = ?").run(third);
+    const gone = await page(`/products/${third}`);
+    expect(gone.status).toBe(410);
+    expect(gone.html).toContain('withdrawn');
+    expect(gone.html).not.toContain('Unitrack');
     db.prepare("UPDATE products SET status = 'needs_reference' WHERE id = ?").run(hopper);
     expect((await page(`/products/${hopper}`)).status).toBe(404);
     expect((await page('/products/not-an-id')).status).toBe(404);

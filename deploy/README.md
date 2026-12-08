@@ -8,7 +8,7 @@ How the public demo at **railtally.app** and the community catalog at **catalog.
 | `demo`    | https://railtally.app         | RailTally with `RAILTALLY_DEMO`: each visitor gets a private sandbox, deleted when left unused |
 | `catalog` | https://catalog.railtally.app | The community product catalog: search API, nightly export, admin at `/admin`                   |
 
-Only Caddy is reachable from the internet. The demo and the catalog sit on a private Docker network and trust forwarded visitor addresses only from it.
+Only Caddy is reachable from the internet. The demo and the catalog sit on a private Docker network and trust forwarded visitor addresses only from Caddy's fixed address on it (172.31.250.2), not from each other.
 
 ## 1. The server (once)
 
@@ -66,6 +66,8 @@ docker compose pull && docker compose up -d
 ```
 
 `RAILTALLY_VERSION` pins `major.minor` (e.g. `0.5`), so this picks up patch releases. For a new minor version, change it in `.env` first. The demo needs no backup (sandboxes are temporary); the catalog keeps its data across updates in the `catalog-data` volume.
+
+Copy the release's `compose.yaml` (and `Caddyfile`) over yours before pulling when they changed. Since the update that made the catalog trust forwarded addresses only from Caddy (Codex review #23), an old `compose.yaml` with `CATALOG_TRUST_PROXY: "true"` stops the catalog from starting, with a message saying to set `CATALOG_TRUSTED_PROXIES`. The new one gives Caddy the fixed address 172.31.250.2; Docker only applies it after `docker compose up -d` recreates the containers.
 
 ## Backups
 

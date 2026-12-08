@@ -136,17 +136,20 @@ export function getProduct(db: CatalogDb, id: string): CatalogProduct | null {
 /**
  * One product as the public API shows it: published, or withdrawn (which leads to its
  * replacement). Products waiting for a reference fix (needs_reference) aren't public yet
- * (L2 review A6).
+ * (L2 review A6). A withdrawn product with no replacement shows none of its facts, only that it
+ * was withdrawn: it may have been withdrawn for text that should never have been public
+ * (Codex review #24). The changes feed still tells installs it was withdrawn.
  */
-export function getPublicProduct(db: CatalogDb, id: string): CatalogProduct | null {
+export function getPublicProduct(db: CatalogDb, id: string): CatalogProduct | 'withdrawn' | null {
   let current = id;
   for (let hops = 0; hops < 5; hops++) {
     const row = db.prepare('SELECT status, replaced_by FROM products WHERE id = ?').get(current) as
       | { status: string; replaced_by: string | null }
       | undefined;
     if (!row || row.status === 'needs_reference') return null;
-    if (row.status !== 'withdrawn' || !row.replaced_by) return getProduct(db, current);
-    current = row.replaced_by;
+    if (row.status === 'withdrawn' && !row.replaced_by) return 'withdrawn';
+    if (row.status !== 'withdrawn') return getProduct(db, current);
+    current = row.replaced_by as string;
   }
   return null;
 }

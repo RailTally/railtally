@@ -3,10 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createCatalogApp } from '../src/app.ts';
-import { createStaff, resetStaffPassword } from '../src/auth.ts';
-import { BUNDLED_SEED_DIR } from '../src/config.ts';
+import { createStaff, resetStaffPassword, SignInLimiter } from '../src/auth.ts';
+import { BUNDLED_SEED_DIR, loadCatalogConfig } from '../src/config.ts';
 import { openCatalog } from '../src/db.ts';
 import { getProduct, searchProducts } from '../src/products.ts';
+import { proxyMatcher, visitorAddress } from '../src/proxies.ts';
 import { loadReferences } from '../src/references.ts';
 
 const refs = loadReferences(BUNDLED_SEED_DIR);
@@ -264,5 +265,61 @@ describe('catalog admin interface', () => {
     expect(html).not.toContain('<script>alert(1)</script>');
     expect(html).toContain('&lt;script&gt;');
     expect(db.prepare('SELECT count(*) AS n FROM products').get()).toEqual({ n: 0 });
+  });
+});
+
+describe('sign-in limits (Codex review #21)', () => {
+  it('counts attempts still being checked, and checks only a few at once', () => {
+    const l = new SignInLimiter(3, 2);
+    l.start('a');
+    l.start('a');
+    expect(l.busy).toBe(true); // two running from anywhere: the rest wait
+    l.fail('a');
+    expect(l.blocked('a')).toBe(true); // one failure + two still running = the limit
+    expect(l.blocked('b')).toBe(false);
+    l.finish('a');
+    l.finish('a');
+    expect(l.busy).toBe(false);
+    expect(l.blocked('a')).toBe(false);
+  });
+
+  it('refuses attempts sent together once they reach the limit', async () => {
+    const { app } = await setup();
+    const tries: number[] = [];
+    for (let round = 0; round < 8; round++)
+      tries.push(
+        ...(await Promise.all(
+          Array.from({ length: 30 }, () => signIn(app, 'wrong password', 'flood').then((r) => r.res.status)),
+        )),
+      );
+    // Never more than 10 wrong-password answers, however many arrive at once.
+    expect(tries.filter((s) => s === 401).length).toBeLessThanOrEqual(10);
+    expect(tries.every((s) => s === 401 || s === 429 || s === 503)).toBe(true);
+    expect((await signIn(app, 'wrong password', 'flood')).res.status).toBe(429);
+  });
+});
+
+describe('trusted proxies (Codex review #23)', () => {
+  it('takes the visitor address only from a listed proxy', () => {
+    const trusts = proxyMatcher(['172.31.250.2']);
+    expect(visitorAddress('172.31.250.2', '203.0.113.9', trusts)).toBe('203.0.113.9');
+    expect(visitorAddress('::ffff:172.31.250.2', '1.1.1.1, 203.0.113.9', trusts)).toBe('203.0.113.9');
+    // The demo container on the same network can't speak for visitors.
+    expect(visitorAddress('172.31.250.3', '203.0.113.9', trusts)).toBe('172.31.250.3');
+    expect(visitorAddress('172.31.250.2', 'not-an-ip', trusts)).toBe('172.31.250.2');
+    expect(visitorAddress(undefined, null, trusts)).toBe('unknown');
+    expect(proxyMatcher(['10.0.0.0/8'])('10.1.2.3')).toBe(true);
+    expect(() => proxyMatcher(['10.0.0.0/33'])).toThrow();
+    expect(() => proxyMatcher(['caddy'])).toThrow();
+  });
+
+  it('refuses the old trust-everyone setting on its own', () => {
+    expect(() => loadCatalogConfig({ CATALOG_TRUST_PROXY: 'true' })).toThrow(/CATALOG_TRUSTED_PROXIES/);
+    expect(loadCatalogConfig({ CATALOG_TRUSTED_PROXIES: '172.31.250.2, 10.0.0.0/8' }).trustedProxies).toEqual([
+      '172.31.250.2',
+      '10.0.0.0/8',
+    ]);
+    expect(() => loadCatalogConfig({ CATALOG_TRUSTED_PROXIES: 'nope' })).toThrow();
+    expect(loadCatalogConfig({}).trustedProxies).toEqual([]);
   });
 });

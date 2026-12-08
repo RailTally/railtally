@@ -3,6 +3,7 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import { proxyMatcher } from './proxies.ts';
 
 const flag = z
   .string()
@@ -15,7 +16,12 @@ const Env = z.object({
   CATALOG_PORT: z.coerce.number().int().min(0).max(65535).default(8091),
   /** The public address, for links on the home page. */
   CATALOG_PUBLIC_URL: z.url().default('https://catalog.railtally.app'),
-  /** Behind exactly one reverse proxy (Caddy): take the visitor's address from X-Forwarded-For. */
+  /**
+   * The reverse proxy's address(es), comma-separated (IPs or address/prefix). Only requests from
+   * these may name the visitor in X-Forwarded-For (Codex review #23).
+   */
+  CATALOG_TRUSTED_PROXIES: z.string().optional(),
+  /** Old setting (trusted any peer). Now refused unless CATALOG_TRUSTED_PROXIES is set. */
   CATALOG_TRUST_PROXY: flag,
   /** Search requests per visitor address per minute. */
   CATALOG_RATE_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(60),
@@ -32,7 +38,8 @@ export interface CatalogConfig {
   host: string;
   port: number;
   publicUrl: string;
-  trustProxy: boolean;
+  /** Addresses allowed to send X-Forwarded-For; empty = nobody. */
+  trustedProxies: string[];
   ratePerMinute: number;
   nightlyHourUtc: number;
   seedDir: string;
@@ -43,6 +50,15 @@ export const BUNDLED_SEED_DIR = fileURLToPath(new URL('../../../seed-data/', imp
 
 export function loadCatalogConfig(env: NodeJS.ProcessEnv = process.env): CatalogConfig {
   const e = Env.parse(env);
+  const trustedProxies = (e.CATALOG_TRUSTED_PROXIES ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (e.CATALOG_TRUST_PROXY && trustedProxies.length === 0)
+    throw new Error(
+      "CATALOG_TRUST_PROXY is no longer enough: set CATALOG_TRUSTED_PROXIES to the reverse proxy's address (see apps/catalog/README.md).",
+    );
+  proxyMatcher(trustedProxies); // refuses a bad entry at startup
   const dataDir = resolve(e.CATALOG_DATA_DIR);
   return {
     dataDir,
@@ -52,7 +68,7 @@ export function loadCatalogConfig(env: NodeJS.ProcessEnv = process.env): Catalog
     host: e.CATALOG_HOST,
     port: e.CATALOG_PORT,
     publicUrl: e.CATALOG_PUBLIC_URL.replace(/\/$/, ''),
-    trustProxy: e.CATALOG_TRUST_PROXY,
+    trustedProxies,
     ratePerMinute: e.CATALOG_RATE_PER_MINUTE,
     nightlyHourUtc: e.CATALOG_NIGHTLY_HOUR_UTC,
     seedDir: e.CATALOG_SEED_DIR ? resolve(e.CATALOG_SEED_DIR) : BUNDLED_SEED_DIR,
