@@ -195,6 +195,8 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
           for (const suffix of ['', '-wal', '-shm']) await rm(`${h.dbPath}${suffix}`, { force: true });
           await rm(h.attachmentsDir, { recursive: true, force: true });
           await mkdir(h.attachmentsDir, { recursive: true });
+          // Roster zips waiting for an export (routes/jmri.ts) hold CVs: they go too.
+          await rm(path.join(h.dataDir, 'tmp', 'jmri-export'), { recursive: true, force: true });
           if (!keepBackups) {
             for (const file of ours) await rm(file, { force: true });
             await rm(h.backupDir, { recursive: true, force: true });

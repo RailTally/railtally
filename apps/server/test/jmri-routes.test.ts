@@ -173,10 +173,28 @@ describe('DecoderPro roster import routes', () => {
         'roster/roster.xml': new Uint8Array(fixture('roster.xml')),
         'roster/NS_911.xml': new Uint8Array(fixture('NS_911.xml')),
       });
+      // Only the newest three uploads wait per collection.
+      for (let i = 0; i < 3; i++) await post('/jmri/roster/export/files', 'old.zip', folder as Uint8Array<ArrayBuffer>);
       const zip = await body(post('/jmri/roster/export/files', 'roster.zip', folder as Uint8Array<ArrayBuffer>));
+      expect(readdirSync(join(tempDir, 'jmri-export', t.collectionId))).toHaveLength(3);
       expect(readdirSync(join(dir, 'files'), { recursive: true }).length).toBeGreaterThan(0);
+      // Another collection can't use it, not even with its id (Codex review of 1548ea3).
+      const created = await t.app.request('/api/collections', {
+        method: 'POST',
+        headers: { cookie: t.cookie, origin: 'http://localhost:8080', 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'Other', baseCurrency: 'USD' }),
+      });
+      const made = await body(created);
+      const other = made.id ?? made.collection?.id;
+      expect(other).toBeTruthy();
+      const stolen = await t.app.request(`/api/collections/${other}/jmri/roster/export/plan`, {
+        method: 'POST',
+        headers: { cookie: t.cookie, origin: 'http://localhost:8080', 'content-type': 'application/json' },
+        body: JSON.stringify({ fileId: zip.fileId }),
+      });
+      expect(stolen.status).toBe(415);
       expect((await t.send('POST', '/jmri/roster/export', { fileId: zip.fileId })).status).toBe(200);
-      expect(readdirSync(join(tempDir, 'jmri-export'))).toEqual([]);
+      expect(readdirSync(join(tempDir, 'jmri-export', t.collectionId))).toHaveLength(2);
       const reused = await t.send('POST', '/jmri/roster/export/plan', { fileId: zip.fileId });
       expect(reused.status).toBe(415);
       expect(stored().some((f) => f.includes('CVvalue'))).toBe(false);

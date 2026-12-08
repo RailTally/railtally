@@ -49,6 +49,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
 import type { FileStore } from '../files/store.ts';
+import { ROSTER_JSON } from '../jmri-cleanup.ts';
 import { say } from '../say.ts';
 
 const BASE = '/api/collections/:collectionId/jmri/roster';
@@ -65,11 +66,11 @@ const Body = z.object({
     .optional(),
 });
 
-/** What's kept of an imported roster: what readJmriRoster read, no XML (so no CVs). */
-const ROSTER_JSON = 'application/vnd.railtally.jmri-roster+json';
 /** How long an uploaded roster zip may wait for its export. */
 const EXPORT_UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
 const EXPORT_ID = /^[0-9a-f-]{36}$/;
+/** Uploads waiting per collection; older ones go (bounds the disk, e.g. on the demo). */
+const EXPORT_UPLOADS_KEPT = 3;
 
 export function jmriRoutes(
   getDb: () => Db | null,
@@ -78,24 +79,36 @@ export function jmriRoutes(
   scratchDir: string,
 ) {
   const exportDir = path.join(scratchDir, 'jmri-export');
-  const exportFile = (id: string) => {
-    if (!EXPORT_ID.test(id)) throw new JmriFileError(T('server.jmri.uploadAgain'));
-    return path.join(exportDir, `${id}.zip`);
+  // One folder per collection: an upload is only ever read back by its own collection
+  // (Codex review of 1548ea3). Collection ids are UUIDs, checked anyway.
+  const exportFile = (collectionId: string, id: string) => {
+    if (!EXPORT_ID.test(id) || !EXPORT_ID.test(collectionId)) throw new JmriFileError(T('server.jmri.uploadAgain'));
+    return path.join(exportDir, collectionId, `${id}.zip`);
   };
+  const expired = (mtimeMs: number) => Date.now() - mtimeMs > EXPORT_UPLOAD_TTL_MS;
   /** Removes uploads older than a day (an export that was never finished). */
   const sweepExports = async () => {
-    let names: string[];
-    try {
-      names = await readdir(exportDir);
-    } catch {
-      return;
-    }
-    for (const n of names) {
-      const full = path.join(exportDir, n);
+    const files = await readdir(exportDir, { recursive: true, withFileTypes: true }).catch(() => []);
+    for (const e of files) {
+      if (!e.isFile()) continue;
+      const full = path.join(e.parentPath, e.name);
       const s = await stat(full).catch(() => null);
-      if (s && Date.now() - s.mtimeMs > EXPORT_UPLOAD_TTL_MS) await rm(full, { force: true });
+      if (s && expired(s.mtimeMs)) await rm(full, { force: true });
     }
   };
+  /** Keeps the newest few uploads in a collection's folder (Antigravity review). */
+  const keepNewest = async (folder: string, justMade: string) => {
+    const names = (await readdir(folder).catch(() => [] as string[])).filter((n) => n !== justMade);
+    const dated = await Promise.all(
+      names.map(async (n) => ({ n, t: (await stat(path.join(folder, n)).catch(() => null))?.mtimeMs ?? 0 })),
+    );
+    dated.sort((a, b) => b.t - a.t);
+    // The one just uploaded always stays, even if the clock gives two the same time.
+    for (const old of dated.slice(EXPORT_UPLOADS_KEPT - 1)) await rm(path.join(folder, old.n), { force: true });
+  };
+  // At start and every hour, so an abandoned upload doesn't wait for the next one.
+  void sweepExports();
+  setInterval(() => void sweepExports(), 60 * 60 * 1000).unref();
   const routes = new Hono<CollectionEnv>();
   const write = requireCollection(getDb, 'write');
   const ctx = (c: Context<CollectionEnv>) => ({ collectionId: c.get('collection').id, actor: actorFor(c.var) });
@@ -212,9 +225,14 @@ export function jmriRoutes(
     include: z.array(z.string().max(100)).max(5000).nullable().optional(),
   });
 
-  const loadFolder = async (fileId: string) => {
-    const bytes = await readFile(exportFile(fileId)).catch(() => null);
-    if (!bytes) throw new JmriFileError(T('server.jmri.uploadAgain'));
+  const loadFolder = async (collectionId: string, fileId: string) => {
+    const file = exportFile(collectionId, fileId);
+    const s = await stat(file).catch(() => null);
+    if (!s || expired(s.mtimeMs)) {
+      await rm(file, { force: true });
+      throw new JmriFileError(T('server.jmri.uploadAgain'));
+    }
+    const bytes = await readFile(file);
     const folder = readJmriRosterZip(new Uint8Array(bytes));
     const roster = readJmriRoster(folder.index);
     if (roster.kind !== 'index') throw new JmriFileError('The roster.xml in that zip is not a roster index.');
@@ -243,9 +261,11 @@ export function jmriRoutes(
       }
       // Kept only until the export is made, outside attachments and archives (CVs: rule 9).
       await sweepExports();
-      await mkdir(exportDir, { recursive: true });
       const id = randomUUID();
-      await writeFile(exportFile(id), bytes);
+      const target = exportFile(c.get('collection').id, id);
+      await mkdir(path.dirname(target), { recursive: true });
+      await writeFile(target, bytes);
+      await keepNewest(path.dirname(target), path.basename(target));
       return c.json({ fileId: id, filename: file.name, count }, 201);
     },
   );
@@ -254,7 +274,7 @@ export function jmriRoutes(
     const parsed = ExportBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'validation_failed', ...say('server.jmri.uploadYourRosterZip') }, 400);
     try {
-      const { entries } = await loadFolder(parsed.data.fileId);
+      const { entries } = await loadFolder(c.get('collection').id, parsed.data.fileId);
       return c.json(
         planJmriRosterExport(c.get('db'), c.get('collection').id, entries, { profile: parsed.data.profile }),
       );
@@ -268,7 +288,7 @@ export function jmriRoutes(
     const parsed = ExportBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'validation_failed', ...say('server.jmri.uploadYourRosterZip') }, 400);
     try {
-      const { folder, entries } = await loadFolder(parsed.data.fileId);
+      const { folder, entries } = await loadFolder(c.get('collection').id, parsed.data.fileId);
       const { plan, newLocos } = prepareJmriRosterExport(c.get('db'), ctx(c), entries, {
         profile: parsed.data.profile,
         include: parsed.data.include ?? null,
@@ -312,7 +332,7 @@ export function jmriRoutes(
         ].join('\r\n'),
       );
       const zip = zipSync(files);
-      await rm(exportFile(parsed.data.fileId), { force: true });
+      await rm(exportFile(c.get('collection').id, parsed.data.fileId), { force: true });
       const day = new Date().toISOString().slice(0, 10);
       return c.body(zip, 200, {
         'content-type': 'application/zip',

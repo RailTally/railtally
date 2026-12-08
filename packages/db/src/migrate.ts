@@ -33,17 +33,15 @@ function appliedCount(db: Db): number {
 
 /**
  * How many migrations are waiting to run against this database; negative when it has
- * migrations this build doesn't know (made by a newer RailTally). Compares the migrations
- * themselves, not just how many there are (Codex review #12): the migrator runs the bundled
- * ones newer than the newest recorded, so a recorded one newer than all of ours means a
- * newer build changed this database.
+ * migrations this build doesn't know (a newer RailTally, or another branch). Compares the
+ * migrations themselves, not just how many there are (Codex review #12): any recorded one
+ * that isn't bundled here means another build changed this database.
  */
 export function pendingMigrations(db: Db): number {
   const ours = journalTimes();
   const applied = appliedTimes(db);
-  const newestOurs = Math.max(...ours);
-  const unknown = applied.filter((t) => t > newestOurs || !ours.includes(t)).length;
-  if (applied.some((t) => t > newestOurs)) return -Math.max(1, unknown);
+  const unknown = applied.filter((t) => !ours.includes(t)).length;
+  if (unknown > 0) return -unknown;
   const newestApplied = applied.length === 0 ? Number.NEGATIVE_INFINITY : Math.max(...applied);
   return ours.filter((t) => t > newestApplied).length;
 }
@@ -52,7 +50,7 @@ export function pendingMigrations(db: Db): number {
 export class NewerDatabaseError extends Error {
   constructor() {
     super(
-      'This database was updated by a newer version of RailTally. Install that version (or newer) again; this one would not understand the data.',
+      'This database was updated by a newer (or different) version of RailTally. Install that version (or newer) again; this one would not understand the data.',
     );
   }
 }

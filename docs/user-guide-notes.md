@@ -744,7 +744,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   since stays). Since 0.5.1 it leaves alone details changed after the import, links of locos it
   keeps, and links a later import changed. Since the next release after 0.5.6 the uploaded file
   itself isn't kept, only what RailTally read from it (so no CVs end up in attachments or
-  backup archives); before, the file was kept as an attachment.
+  backup archives); before, the file was kept as an attachment. Roster files kept by older
+  versions are slimmed the same way when RailTally starts (or after a restore), and roster
+  zips uploaded for an export are deleted; OperationsPro uploads are left alone.
 - **Since:** after 0.4.4
 - **Screenshots:** the preview with Linked, Matched, Needs your choice and New rows; the scale
   picker; Past imports with a JMRI roster line.

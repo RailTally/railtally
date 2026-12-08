@@ -133,6 +133,15 @@ describe('runMigrations', () => {
     expect(existsSync(join(dir, 'backups'))).toBe(false);
   });
 
+  it("also refuses a recorded migration this build doesn't have, even an older one", () => {
+    const dir = tempDir();
+    const db = openTracked(join(dir, 'railtally.sqlite'));
+    runMigrations(db, { backupDir: join(dir, 'backups') });
+    db.$client.prepare('insert into __drizzle_migrations (hash, created_at) values (?, ?)').run('branch', 1);
+    expect(pendingMigrations(db)).toBe(-1);
+    expect(() => runMigrations(db, { backupDir: join(dir, 'backups') })).toThrow(NewerDatabaseError);
+  });
+
   it('runs in WAL mode on a file database', () => {
     const dir = tempDir();
     const db = openTracked(join(dir, 'railtally.sqlite'));
