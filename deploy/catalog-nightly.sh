@@ -83,6 +83,9 @@ fetch /data/exports/v1 "${EXPORT_SRC:-}" "$work/v1" ||
 # Each listed file is checked at its own path, and no unlisted one may come along (Codex review
 # of 517f6ab). The manifest lists "path" before "sha256" in every file entry.
 mixed="the copied export is mixed (a new one was written during the copy); it runs again tomorrow"
+# A manifest cut short never ends with its closing brace on a line of its own (Codex review of
+# 56e9e9a).
+[ "$(tail -n 1 "$work/v1/manifest.json")" = "}" ] || fail "$mixed"
 awk -F'"' '/^      "path": /{p=$4} /^      "sha256": /{print $4 "  " p}' "$work/v1/manifest.json" >"$work/sums"
 # An empty catalog lists no files and has none (Codex review of 08c26cb); the count below still
 # catches files the manifest doesn't list.
