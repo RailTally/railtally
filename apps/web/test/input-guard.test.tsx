@@ -43,13 +43,14 @@ const type = (label: string, text: string) =>
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
 describe('the input guard', () => {
-  it('refuses Save while an amount is invalid, and saves the corrected one', () => {
+  it('refuses Save while an amount is invalid, and saves the corrected one', async () => {
     const onSave = vi.fn();
     renderApp(<Form onSave={onSave} />);
     type('Price', 'abc');
     expect(screen.getByText('Enter an amount like 32.95')).toBeTruthy();
     click('Save');
     expect(onSave).not.toHaveBeenCalled();
+    expect(await screen.findByText('Fix the boxes marked in red first.')).toBeTruthy();
     type('Price', '12.50');
     click('Save');
     expect(onSave).toHaveBeenCalledWith({ price: { amountMinor: 1250, currency: 'USD' }, day: '' });
