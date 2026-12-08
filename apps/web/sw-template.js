@@ -26,12 +26,20 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(keys.filter((k) => k.startsWith('railtally-shell-') && k !== CACHE).map((k) => caches.delete(k))),
-      )
-      .then(() => self.clients.claim()),
+    (async () => {
+      // Only the tab that pressed Reload reloads; other open tabs keep running the version
+      // before, lazily loaded files included (barcode scanner, PDF reader). So older caches
+      // stay while other tabs are open, and go at an update with only one tab open (Codex
+      // review #38).
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      if (windows.length <= 1) {
+        const keys = await caches.keys();
+        await Promise.all(
+          keys.filter((k) => k.startsWith('railtally-shell-') && k !== CACHE).map((k) => caches.delete(k)),
+        );
+      }
+      await self.clients.claim();
+    })(),
   );
 });
 
@@ -52,6 +60,12 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
-  // Static files: the cached copy (hashed names never change), else the network.
-  event.respondWith(caches.match(request, { cacheName: CACHE }).then((hit) => hit ?? fetch(request)));
+  // Static files: the cached copy (hashed names never change; an older version's copy for a
+  // tab still running it), else the network.
+  event.respondWith(
+    caches
+      .match(request, { cacheName: CACHE })
+      .then((hit) => hit ?? caches.match(request))
+      .then((hit) => hit ?? fetch(request)),
+  );
 });

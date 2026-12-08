@@ -439,6 +439,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   deposit, as Midwest Model Railroad does) keeps the full prices, puts only the coupon in
   Discount, and records the amount charged as a deposit ("Don't record it" undoes that). Nothing
   is saved until **Add order**; the PDF is then attached under Receipts and invoices.
+  Choosing another PDF (the wrong one first, say) replaces what the first one filled in: its
+  matched lines and As parts lines go unless you changed them; items you made from it with New
+  item or As set stay (after 0.5.6).
 - **Payments sent twice (after 0.5.6):** a payment or deposit is never recorded twice because
   its reply was lost on a bad connection. The order form sends a deposit with no answer once
   more by itself; in the payment dialog, pressing Add payment again after no answer is safe (the same
@@ -699,6 +702,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   prepared.
 - **Where:** Account menu → Install on this device (shows the steps where the browser has no
   install button, e.g. iPhone Safari: Share → Add to Home Screen).
+- **Updates:** when a new version is ready, "New version available" offers **Reload**. With
+  RailTally open in several tabs, only the tab where you press Reload reloads; the others keep
+  what's on screen (a half-filled form) and show the same notice until you reload them (after
+  0.5.6).
 - **Since:** 0.4.0
 
 ### Prepare for show (offline copy)

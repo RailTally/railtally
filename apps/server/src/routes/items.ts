@@ -160,9 +160,17 @@ export function itemRoutes(getDb: () => Db | null) {
       : null;
   routes.get(`${BASE}/:id/eta`, read, (c) => {
     const id = c.req.param('id');
-    const row = listItemSummaries(c.get('db'), c.get('collection').id, { status: ['preordered'], limit: 1000 }).find(
-      (s) => s.id === id,
-    );
+    // Page through every preorder, not just the first 1000 (Codex review #37).
+    let row: ReturnType<typeof listItemSummaries>[number] | undefined;
+    for (let offset = 0; !row; offset += 1000) {
+      const page = listItemSummaries(c.get('db'), c.get('collection').id, {
+        status: ['preordered'],
+        limit: 1000,
+        offset,
+      });
+      row = page.find((s) => s.id === id);
+      if (page.length < 1000) break;
+    }
     return c.json({ timing: row?.etaTiming ?? null, suggestion: row?.etaSuggestion ?? null });
   });
   routes.post(

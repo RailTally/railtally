@@ -27,6 +27,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
+import { formatBytes } from '../lib/offline.ts';
 
 export interface AttachmentLink {
   id: string;
@@ -234,8 +235,7 @@ export function Attachments({
             />
             <Group justify="space-between">
               <Text size="xs" c="dimmed">
-                {viewing.attachment.widthPx}×{viewing.attachment.heightPx} ·{' '}
-                {Math.round(viewing.attachment.sizeBytes / 1024)} KB
+                {viewing.attachment.widthPx}×{viewing.attachment.heightPx} · {formatBytes(viewing.attachment.sizeBytes)}
               </Text>
               {canEdit && (
                 <Group gap="xs">

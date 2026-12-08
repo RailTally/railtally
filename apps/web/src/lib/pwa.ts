@@ -10,8 +10,15 @@ interface InstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
+/** Swapped in tests (jsdom can't spy on location.reload). */
+export const pageControl = { reload: () => window.location.reload() };
+
 let installPrompt: InstallPromptEvent | null = null;
 let waiting: ServiceWorker | null = null;
+// Another tab switched to the new version: this one keeps what's on screen and offers Reload.
+let replaced = false;
+// This tab pressed Reload, so it reloads when the new version takes over.
+let asked = false;
 const listeners = new Set<() => void>();
 const notify = () => {
   for (const l of listeners) l();
@@ -42,7 +49,7 @@ export function useInstallPrompt(): InstallPromptEvent | null {
 
 /** A new version that is ready and waiting for "Reload". */
 export function useUpdateWaiting(): boolean {
-  return useSyncExternalStore(subscribe, () => waiting !== null);
+  return useSyncExternalStore(subscribe, () => waiting !== null || replaced);
 }
 
 export async function promptInstall(): Promise<boolean> {
@@ -57,7 +64,12 @@ export async function promptInstall(): Promise<boolean> {
 
 /** Switches to the waiting version; the page reloads when it takes over. */
 export function applyUpdate(): void {
-  waiting?.postMessage('SKIP_WAITING');
+  if (!waiting) {
+    pageControl.reload(); // already taken over from another tab
+    return;
+  }
+  asked = true;
+  waiting.postMessage('SKIP_WAITING');
 }
 
 export function startPwa(): void {
@@ -74,10 +86,24 @@ export function startPwa(): void {
   // Only built apps have a service worker (Vite's dev server has no sw.js).
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
   let reloading = false;
+  // The first install also takes over open tabs (clients.claim); that is not a new version.
+  let hadController = navigator.serviceWorker.controller !== null;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) {
+      hadController = true;
+      return;
+    }
+    // Only the tab that pressed Reload reloads: another tab may hold a half-filled form
+    // (Codex review #38). The others show the notice and reload when their user is ready.
+    if (!asked) {
+      waiting = null;
+      replaced = true;
+      notify();
+      return;
+    }
     if (reloading) return;
     reloading = true;
-    window.location.reload();
+    pageControl.reload();
   });
   window.addEventListener('load', async () => {
     try {

@@ -35,7 +35,7 @@ import { expectedOrderTotal } from '@railtally/core/amount';
 import { groupTextLines, type InvoiceLine, parseInvoice } from '@railtally/core/invoice';
 import { IconFileInvoice, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { DayInput, InputGuard, type Money, MoneyInput, useInputGuard } from '../components/inputs.tsx';
@@ -43,7 +43,7 @@ import { type QuickItemInitial, QuickItemModal } from '../components/QuickItemMo
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
 import { browserDateOrder, todayLocal } from '../lib/dates.ts';
-import { matchItem, matchRef, matchRetailer, matchRoadName } from '../lib/invoice-fill.ts';
+import { linesKeptForNewInvoice, matchItem, matchRef, matchRetailer, matchRoadName } from '../lib/invoice-fill.ts';
 import { currencyOptions, formatMoney } from '../lib/money.ts';
 import { ORDER_STATUS_LABELS, type OrderStatus, type OrderView, useOrder } from '../lib/orders.ts';
 import { pdfTextItems } from '../lib/pdf-text.ts';
@@ -143,6 +143,15 @@ export function OrderFormPage() {
     | null
   >(null);
   const [invoiceLines, setInvoiceLines] = useState<{ key: string; line: InvoiceLine }[]>([]);
+  /**
+   * Lines the last invoice added (matched items and "As parts" lines), as it added them: choosing
+   * another PDF takes those out again unless you've changed them, so a second invoice replaces
+   * the first (Codex review #35). Items made from it ("As new item", sets) stay: they exist now.
+   */
+  const invoiceAdded = useRef(new Map<string, LineState>());
+  // The lines as they are now, read after the PDF is parsed (edits can land while it reads).
+  const linesNow = useRef(lines);
+  linesNow.current = lines;
   const [orderDeposit, setOrderDeposit] = useState<number | null>(null);
   const [fromInvoice, setFromInvoice] = useState<{
     key: string;
@@ -319,7 +328,8 @@ export function OrderFormPage() {
         setTotalTouched(true);
       }
       setOrderDeposit(parsed.depositMinor);
-      const taken = new Set(lines.map((l) => l.itemId).filter((x): x is string => !!x));
+      const kept = linesKeptForNewInvoice(linesNow.current, invoiceAdded.current);
+      const taken = new Set(kept.map((l) => l.itemId).filter((x): x is string => !!x));
       const matched: LineState[] = [];
       const left: { key: string; line: InvoiceLine }[] = [];
       for (const line of parsed.lines) {
@@ -331,7 +341,8 @@ export function OrderFormPage() {
           left.push({ key: newKey(), line });
         }
       }
-      setLines((ls) => [...ls.filter((l) => !(l.kind === 'item' && !l.itemId && l.totalMinor == null)), ...matched]);
+      setLines([...kept, ...matched]);
+      invoiceAdded.current = new Map(matched.map((l) => [l.key, l]));
       setInvoiceLines(left);
       setInvoiceNote({
         kind: 'filled',
@@ -385,15 +396,14 @@ export function OrderFormPage() {
   };
   // ...or a parts line, or is left out.
   const partsFromInvoice = (entry: { key: string; line: InvoiceLine }) => {
-    setLines((ls) => [
-      ...ls,
-      {
-        ...blank('parts'),
-        description: entry.line.text.slice(0, 200),
-        quantity: entry.line.quantity,
-        totalMinor: entry.line.lineTotalMinor,
-      },
-    ]);
+    const line: LineState = {
+      ...blank('parts'),
+      description: entry.line.text.slice(0, 200),
+      quantity: entry.line.quantity,
+      totalMinor: entry.line.lineTotalMinor,
+    };
+    invoiceAdded.current.set(line.key, line);
+    setLines((ls) => [...ls, line]);
     setInvoiceLines((xs) => xs.filter((x) => x.key !== entry.key));
   };
 
@@ -569,6 +579,7 @@ export function OrderFormPage() {
     await queryClient.invalidateQueries({ queryKey: [collectionId, 'order', saved.id] });
     await queryClient.invalidateQueries({ queryKey: [collectionId, 'orders'] });
     await queryClient.invalidateQueries({ queryKey: [collectionId, 'item'] });
+    await queryClient.invalidateQueries({ queryKey: [collectionId, 'items'] });
     notifications.show({
       message: isSale ? t('form.saleSaved') : editing ? t('form.orderSaved') : t('form.orderAdded'),
     });

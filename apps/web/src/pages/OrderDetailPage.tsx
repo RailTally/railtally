@@ -86,6 +86,7 @@ export function OrderDetailPage() {
     if (next) queryClient.setQueryData([collectionId, 'order', orderId], next);
     await queryClient.invalidateQueries({ queryKey: [collectionId, 'orders'] });
     await queryClient.invalidateQueries({ queryKey: [collectionId, 'item'] });
+    await queryClient.invalidateQueries({ queryKey: [collectionId, 'items'] });
   };
 
   const removePayment = async (paymentId: string) => {

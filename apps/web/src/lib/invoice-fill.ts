@@ -62,3 +62,35 @@ export function matchItem(items: ItemSummary[] | undefined, line: InvoiceLine, t
     (i.status === 'preordered' ? 0 : i.purchase ? 4 : 2) + (road && normalizeCode(i.roadNumber) === road ? 0 : 1);
   return hits.sort((a, b) => rank(a) - rank(b))[0]?.id ?? null;
 }
+
+/** The parts of an order line a second invoice compares (Codex review #35). */
+export interface FillLine {
+  key: string;
+  kind: string;
+  itemId: string | null;
+  expenseCategoryId: string | null;
+  description: string;
+  quantity: number;
+  totalMinor: number | null;
+}
+
+/**
+ * The lines to keep when another invoice is read: drops the lines the last invoice added
+ * (`added`, as it added them) unless they've been changed since, and empty item lines.
+ * Everything else (typed by hand, changed, or items made from the invoice) stays.
+ */
+export function linesKeptForNewInvoice<L extends FillLine>(lines: L[], added: ReadonlyMap<string, FillLine>): L[] {
+  const unchanged = (l: L) => {
+    const was = added.get(l.key);
+    return (
+      !!was &&
+      was.kind === l.kind &&
+      was.itemId === l.itemId &&
+      was.expenseCategoryId === l.expenseCategoryId &&
+      was.description === l.description &&
+      was.quantity === l.quantity &&
+      was.totalMinor === l.totalMinor
+    );
+  };
+  return lines.filter((l) => !unchanged(l) && !(l.kind === 'item' && !l.itemId && l.totalMinor == null));
+}

@@ -26,7 +26,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
-import { ApiError, api, inCollection } from '../lib/api.ts';
+import { ApiError, api, apiAllPages, inCollection } from '../lib/api.ts';
 import { conditionOptions } from '../lib/condition.ts';
 import { CATEGORY_LABELS, STATUS_VIEWS } from '../lib/labels.ts';
 import { type ItemSummary, useReferenceList, useSettings } from '../lib/queries.ts';
@@ -67,7 +67,7 @@ export function BulkEditPage() {
   const queryClient = useQueryClient();
   const settings = useSettings(collectionId);
   const view = STATUS_VIEWS.find((v) => v.value === params.get('view')) ?? STATUS_VIEWS[0];
-  const query = new URLSearchParams({ view: 'bulk', limit: '1000' });
+  const query = new URLSearchParams({ view: 'bulk' });
   if (view?.statuses.length) query.set('status', view.statuses.join(','));
   for (const [k, p] of [
     ['category', 'category'],
@@ -81,7 +81,7 @@ export function BulkEditPage() {
   const key = [collectionId, 'items', 'bulk', query.toString()];
   const list = useQuery({
     queryKey: key,
-    queryFn: async () => (await api<{ items: BulkRow[] }>(inCollection(collectionId, `/items?${query}`))).items,
+    queryFn: () => apiAllPages<BulkRow>(inCollection(collectionId, '/items'), query, { untilEmpty: true }),
   });
 
   const metric = settings.data?.collection.units === 'metric';

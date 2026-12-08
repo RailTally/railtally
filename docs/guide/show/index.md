@@ -6,6 +6,8 @@ RailTally works on a phone at a train show, even where there's no signal.
 
 **Account menu → Install on this device.** RailTally then opens from a home-screen icon like an app. Where the browser has no install button (iPhone Safari), it shows the steps: Share → Add to Home Screen.
 
+When a new version is ready, **New version available** offers **Reload**. With RailTally open in several tabs, only the one where you press it reloads; the others keep what you were typing and show the same notice.
+
 ## Prepare for the show
 
 On **Home**, the **Ready for a show?** card: **Prepare for show** keeps a copy of your owned, preordered and wishlist items on the phone, optionally with photos. It refreshes daily while you're online; **Update now** refreshes it by hand.

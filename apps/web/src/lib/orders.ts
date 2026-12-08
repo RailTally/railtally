@@ -3,7 +3,7 @@
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { labelMap } from '../i18n/index.ts';
-import { api, inCollection } from './api.ts';
+import { api, apiAllPages, inCollection } from './api.ts';
 
 export type OrderStatus = 'open' | 'partially_received' | 'complete' | 'cancelled' | 'draft';
 export type PaymentKind = 'deposit' | 'payment' | 'balance' | 'refund' | 'adjustment';
@@ -158,8 +158,8 @@ export const LINE_KIND_LABELS: Record<LineKind, string> = labelMap('labels:lineK
 export function useOrderSummaries(collectionId: string) {
   return useQuery({
     queryKey: [collectionId, 'orders', 'summary'],
-    queryFn: async () =>
-      (await api<{ items: OrderSummary[] }>(inCollection(collectionId, '/orders?view=summary&limit=1000'))).items,
+    queryFn: () =>
+      apiAllPages<OrderSummary>(inCollection(collectionId, '/orders'), new URLSearchParams({ view: 'summary' })),
     placeholderData: keepPreviousData,
   });
 }

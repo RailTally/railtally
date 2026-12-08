@@ -11,7 +11,7 @@ const source = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url
 
 type Handler = (event: Record<string, unknown>) => void;
 
-function load(opts: { online: boolean; cachedKeys?: string[] }) {
+function load(opts: { online: boolean; cachedKeys?: string[]; windows?: number }) {
   const handlers = new Map<string, Handler>();
   const stored = new Map<string, Response>([
     ['/index.html', new Response('<shell>')],
@@ -23,7 +23,10 @@ function load(opts: { online: boolean; cachedKeys?: string[] }) {
     location: { origin: 'https://rt.example' },
     addEventListener: (type: string, fn: Handler) => handlers.set(type, fn),
     skipWaiting: vi.fn(),
-    clients: { claim: vi.fn(async () => {}) },
+    clients: {
+      claim: vi.fn(async () => {}),
+      matchAll: vi.fn(async () => Array.from({ length: opts.windows ?? 1 }, () => ({}))),
+    },
   };
   const caches = {
     open: async () => ({ addAll: async (reqs: Request[]) => added.push(...reqs.map((r) => new URL(r.url).pathname)) }),
@@ -66,6 +69,15 @@ describe('service worker', () => {
     sw.handlers.get('activate')?.({ waitUntil: (p: Promise<unknown>) => (pending = p) });
     await pending;
     expect(sw.deleted).toEqual(['railtally-shell-v1']);
+  });
+
+  it('keeps the older version while other tabs still run it (Codex review #38)', async () => {
+    const sw = load({ online: true, cachedKeys: ['railtally-shell-v1', 'railtally-shell-v2'], windows: 2 });
+    let pending: Promise<unknown> = Promise.resolve();
+    sw.handlers.get('activate')?.({ waitUntil: (p: Promise<unknown>) => (pending = p) });
+    await pending;
+    expect(sw.deleted).toEqual([]);
+    expect(sw.self.clients.claim).toHaveBeenCalled();
   });
 
   it('opens pages from the network, and from the cached shell when offline', async () => {
