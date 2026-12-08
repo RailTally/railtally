@@ -95,3 +95,21 @@ export function parseAmountMinor(
   if (!Number.isSafeInteger(minor)) return undefined;
   return d.negative ? -minor : minor;
 }
+
+/**
+ * What an order's total should be: a buyer pays lines + shipping + tax − discount, and on a
+ * purchase you also pay any fees (a sale's fees come out of what you receive). One formula for
+ * core's total check and the order form, so they can't drift apart (Codex review 2026-12-08, W2).
+ */
+export function expectedOrderTotal(o: {
+  linesTotalMinor: number;
+  shippingMinor: number;
+  taxMinor: number;
+  feesMinor: number;
+  discountMinor: number;
+  direction: 'purchase' | 'sale';
+}): number {
+  return (
+    o.linesTotalMinor + o.shippingMinor + o.taxMinor - o.discountMinor + (o.direction === 'purchase' ? o.feesMinor : 0)
+  );
+}

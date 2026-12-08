@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseAmountMinor, parseNumberText } from '../src/amount.ts';
+import { expectedOrderTotal, parseAmountMinor, parseNumberText } from '../src/amount.ts';
 
 describe('reading typed amounts (L2 review C2)', () => {
   it('reads US, European and Swiss ways of writing a price', () => {
@@ -48,5 +48,15 @@ describe('reading typed amounts (L2 review C2)', () => {
     expect(parseNumberText('0.553')).toBe(0.553);
     expect(parseNumberText('')).toBeNull();
     expect(parseNumberText('heavy')).toBeUndefined();
+  });
+});
+
+describe('expected order total (Codex review 2026-12-08, W2)', () => {
+  const base = { linesTotalMinor: 10000, shippingMinor: 500, taxMinor: 800, feesMinor: 300, discountMinor: 1000 };
+  it('adds fees on a purchase', () => {
+    expect(expectedOrderTotal({ ...base, direction: 'purchase' })).toBe(10600);
+  });
+  it('leaves fees out on a sale (they come out of what you receive)', () => {
+    expect(expectedOrderTotal({ ...base, direction: 'sale' })).toBe(10300);
   });
 });

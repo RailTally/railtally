@@ -41,6 +41,7 @@ import {
 } from '@railtally/shared';
 import { and, asc, desc, eq, inArray, isNull, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
+import { expectedOrderTotal } from '../amount.ts';
 import { writeAudit } from '../audit.ts';
 import { type Context, checkReferenceLinks, checkVersion, id, splitByWeights } from '../common.ts';
 import { CoreError } from '../errors.ts';
@@ -367,13 +368,14 @@ function checks(order: OrderRow, lines: OrderLineRow[], pays: PaymentRow[]) {
       actual: order.subtotalMinor,
     });
   }
-  // A buyer pays lines + shipping + tax − discount. On a purchase you also pay any fees.
-  const expectedTotal =
-    linesTotal +
-    order.shippingMinor +
-    order.taxMinor -
-    order.discountMinor +
-    (order.direction === 'purchase' ? order.feesMinor : 0);
+  const expectedTotal = expectedOrderTotal({
+    linesTotalMinor: linesTotal,
+    shippingMinor: order.shippingMinor,
+    taxMinor: order.taxMinor,
+    feesMinor: order.feesMinor,
+    discountMinor: order.discountMinor,
+    direction: order.direction,
+  });
   if (lines.length > 0 && order.totalMinor !== expectedTotal) {
     warnings.push({
       code: 'total_mismatch',

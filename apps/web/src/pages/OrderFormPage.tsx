@@ -31,6 +31,7 @@ import {
   Title,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
+import { expectedOrderTotal } from '@railtally/core/amount';
 import { groupTextLines, type InvoiceLine, parseInvoice } from '@railtally/core/invoice';
 import { IconFileInvoice, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -92,6 +93,12 @@ export function OrderFormPage() {
   const base = settings.data?.collection.baseCurrency ?? 'USD';
 
   const [loaded, setLoaded] = useState(false);
+  // The order as the form was filled from it. Saving sends its version, so an edit made
+  // elsewhere since (a refetch can update `existing` quietly) is a conflict, not overwritten.
+  const [loadedFrom, setLoadedFrom] = useState<OrderView | null>(null);
+  // Whether expense lines were left out of the form when it was filled (spend tracking off
+  // then). Kept as it was at load, so turning the setting on elsewhere mid-edit can't drop them.
+  const [expensesHidden, setExpensesHidden] = useState(false);
   // Items and sets made from this page. They are saved as soon as they're made, so leaving
   // without saving the order asks whether to keep them.
   const [createdHere, setCreatedHere] = useState<string[]>([]);
@@ -161,12 +168,14 @@ export function OrderFormPage() {
     if (editing) {
       const o = existing.data;
       if (!o) return;
+      setLoadedFrom(o);
       setRetailerId(o.retailerId);
       setOrderNumber(o.orderNumber ?? '');
       setOrderedOn(o.orderedOn);
       setStatus(o.status);
       setCurrency(o.currency);
       const spend = settings.data.settings['spend_tracking.enabled'];
+      setExpensesHidden(!spend);
       setLines(
         o.lines
           .filter((l) => spend || l.kind !== 'expense')
@@ -219,9 +228,19 @@ export function OrderFormPage() {
       );
   }, [loaded, fromItemRow?.id]);
 
-  const linesTotal = lines.reduce((a, l) => a + (l.totalMinor ?? 0), 0);
-  // A buyer pays lines + shipping + tax − discount; on a purchase you also pay any fees.
-  const calculated = linesTotal + (shipping ?? 0) + (tax ?? 0) + (isSale ? 0 : (fees ?? 0)) - (discount ?? 0);
+  // With spend tracking off, expense lines aren't shown but stay on the order (sent back
+  // unchanged on save), so they still count towards the subtotal and total.
+  const keptExpenses = (loadedFrom?.lines ?? []).filter((l) => expensesHidden && l.kind === 'expense');
+  const linesTotal =
+    lines.reduce((a, l) => a + (l.totalMinor ?? 0), 0) + keptExpenses.reduce((a, l) => a + l.lineTotalMinor, 0);
+  const calculated = expectedOrderTotal({
+    linesTotalMinor: linesTotal,
+    shippingMinor: shipping ?? 0,
+    taxMinor: tax ?? 0,
+    feesMinor: fees ?? 0,
+    discountMinor: discount ?? 0,
+    direction: isSale ? 'sale' : 'purchase',
+  });
   const shownTotal = totalTouched ? total : calculated;
 
   // An item's own price (typed or imported) starts its line, when the currencies match.
@@ -411,18 +430,15 @@ export function OrderFormPage() {
     if (shownTotal == null) errs.total = t('form.needTotal');
     setErrors(errs);
     if (Object.keys(errs).length) return;
-    // With spend tracking off, expense lines aren't shown, so send them back unchanged.
-    const keptExpenses = (existing.data?.lines ?? [])
-      .filter((l) => !spendOn && l.kind === 'expense')
-      .map((l) => ({
-        id: l.id,
-        kind: l.kind,
-        expenseCategoryId: l.expenseCategoryId,
-        description: l.description,
-        quantity: l.quantity,
-        unitPriceMinor: l.unitPriceMinor,
-        lineTotalMinor: l.lineTotalMinor,
-      }));
+    const keptExpenseLines = keptExpenses.map((l) => ({
+      id: l.id,
+      kind: l.kind,
+      expenseCategoryId: l.expenseCategoryId,
+      description: l.description,
+      quantity: l.quantity,
+      unitPriceMinor: l.unitPriceMinor,
+      lineTotalMinor: l.lineTotalMinor,
+    }));
     const body = {
       retailerId,
       orderNumber: orderNumber.trim() || null,
@@ -434,7 +450,7 @@ export function OrderFormPage() {
       feesMinor: fees ?? 0,
       discountMinor: discount ?? 0,
       allocationMethod: allocation,
-      subtotalMinor: linesTotal + keptExpenses.reduce((a, l) => a + l.lineTotalMinor, 0),
+      subtotalMinor: linesTotal,
       totalMinor: shownTotal ?? 0,
       ...(foreign ? { totalBaseMinor: totalBase } : {}),
       ...(isSale ? { shippingCostMinor: postage ?? 0, netReceivedMinor: netReceived } : {}),
@@ -450,54 +466,18 @@ export function OrderFormPage() {
           unitPriceMinor: Math.round((l.totalMinor ?? 0) / Math.max(1, l.quantity)),
           lineTotalMinor: l.totalMinor ?? 0,
         })),
-        ...keptExpenses,
+        ...keptExpenseLines,
       ],
     };
     setBusy(true);
+    let saved: OrderView;
     try {
-      const saved = editing
+      saved = editing
         ? await api<OrderView>(inCollection(collectionId, `/orders/${orderId}`), {
             method: 'PATCH',
-            body: { ...body, version: existing.data?.version },
+            body: { ...body, version: loadedFrom?.version },
           })
         : await api<OrderView>(inCollection(collectionId, '/orders'), { method: 'POST', body });
-      let latest = saved;
-      for (const line of saved.lines) {
-        const depositMinor = line.itemId ? pendingDeposits[line.itemId] : undefined;
-        if (!depositMinor) continue;
-        latest = await api<OrderView>(inCollection(collectionId, `/orders/${saved.id}/payments`), {
-          method: 'POST',
-          body: { kind: 'deposit', paidOn: saved.orderedOn, amountMinor: depositMinor, orderLineId: line.id },
-        });
-      }
-      setPendingDeposits({});
-      // A preorder deposit bill: what was charged now, for the whole order.
-      if (orderDeposit) {
-        latest = await api<OrderView>(inCollection(collectionId, `/orders/${saved.id}/payments`), {
-          method: 'POST',
-          body: { kind: 'deposit', paidOn: saved.orderedOn, amountMinor: orderDeposit, orderLineId: null },
-        });
-        setOrderDeposit(null);
-      }
-      if (invoiceFile) {
-        try {
-          const form = new FormData();
-          form.set('file', invoiceFile);
-          form.set('target', 'order');
-          form.set('targetId', saved.id);
-          form.set('tag', 'invoice');
-          await apiUpload(inCollection(collectionId, '/attachments'), form);
-        } catch {
-          notifications.show({ color: 'red', message: t('form.invoice.attachFailed') });
-        }
-      }
-      queryClient.setQueryData([collectionId, 'order', saved.id], latest);
-      await queryClient.invalidateQueries({ queryKey: [collectionId, 'orders'] });
-      await queryClient.invalidateQueries({ queryKey: [collectionId, 'item'] });
-      notifications.show({
-        message: isSale ? t('form.saleSaved') : editing ? t('form.orderSaved') : t('form.orderAdded'),
-      });
-      navigate(editing ? '..' : `../${saved.id}`, { relative: 'path' });
     } catch (err) {
       if (err instanceof ApiError) {
         const fieldErrs: Record<string, string> = {};
@@ -514,9 +494,59 @@ export function OrderFormPage() {
       } else {
         notifications.show({ color: 'red', message: t('form.saveFailed') });
       }
-    } finally {
       setBusy(false);
+      return;
     }
+    // The order is saved from here on. Deposits and the invoice PDF are separate requests: if
+    // one fails, say so and go to the order anyway, where it can be added. Staying on the form
+    // would make Save create a second order, or send an out-of-date version (Codex review W3).
+    // A failed request may still have been saved (the reply lost on the way back), so the
+    // message says to check the order page before adding a deposit again.
+    let latest = saved;
+    let depositsFailed = 0;
+    const deposits = [
+      ...saved.lines
+        .filter((line) => line.itemId && pendingDeposits[line.itemId])
+        .map((line) => ({ amountMinor: pendingDeposits[line.itemId as string] as number, orderLineId: line.id })),
+      // A preorder deposit bill: what was charged now, for the whole order.
+      ...(orderDeposit ? [{ amountMinor: orderDeposit, orderLineId: null }] : []),
+    ];
+    for (const d of deposits) {
+      try {
+        latest = await api<OrderView>(inCollection(collectionId, `/orders/${saved.id}/payments`), {
+          method: 'POST',
+          body: { kind: 'deposit', paidOn: saved.orderedOn, ...d },
+        });
+      } catch {
+        depositsFailed++;
+      }
+    }
+    setPendingDeposits({});
+    setOrderDeposit(null);
+    if (depositsFailed) {
+      notifications.show({ color: 'red', message: t('form.depositFailed', { count: depositsFailed }) });
+    }
+    if (invoiceFile) {
+      try {
+        const form = new FormData();
+        form.set('file', invoiceFile);
+        form.set('target', 'order');
+        form.set('targetId', saved.id);
+        form.set('tag', 'invoice');
+        await apiUpload(inCollection(collectionId, '/attachments'), form);
+      } catch {
+        notifications.show({ color: 'red', message: t('form.invoice.attachFailed') });
+      }
+    }
+    queryClient.setQueryData([collectionId, 'order', saved.id], latest);
+    await queryClient.invalidateQueries({ queryKey: [collectionId, 'order', saved.id] });
+    await queryClient.invalidateQueries({ queryKey: [collectionId, 'orders'] });
+    await queryClient.invalidateQueries({ queryKey: [collectionId, 'item'] });
+    notifications.show({
+      message: isSale ? t('form.saleSaved') : editing ? t('form.orderSaved') : t('form.orderAdded'),
+    });
+    setBusy(false);
+    navigate(editing ? '..' : `../${saved.id}`, { relative: 'path' });
   };
 
   return (
@@ -819,7 +849,7 @@ export function OrderFormPage() {
               </Button>
             )}
           </Group>
-          {!spendOn && editing && existing.data?.lines.some((l) => l.kind === 'expense') && (
+          {expensesHidden && loadedFrom?.lines.some((l) => l.kind === 'expense') && (
             <Text size="xs" c="dimmed">
               {t('form.expenseKept')}
             </Text>

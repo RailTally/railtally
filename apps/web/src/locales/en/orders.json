@@ -168,6 +168,8 @@
     "orderSaved": "Order saved",
     "orderAdded": "Order added",
     "conflict": "Someone else changed this order. Reload and try again.",
+    "depositFailed_one": "The order is saved, but its deposit may not have been recorded. Check the order page and add it there if it's missing.",
+    "depositFailed_other": "The order is saved, but {{count}} deposits may not have been recorded. Check the order page and add any that are missing.",
     "saveFailed": "Could not save. Check your connection.",
     "backSale": "← Back to the sale",
     "backOrder": "← Back to the order",
