@@ -2,8 +2,9 @@
 // dates ({ on, precision }) and condition grades (1–10 shown in the chosen scale).
 
 import { Group, Select, TextInput, type TextInputProps } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
 import { type ConditionScale, conditionPickerValue } from '@railtally/shared';
-import { useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import { conditionOptions } from '../lib/condition.ts';
@@ -21,6 +22,44 @@ export interface FuzzyDate {
   precision: 'day' | 'month' | 'quarter' | 'year';
 }
 
+/**
+ * Lets a form know when an amount or date box holds text that isn't valid. Such a box keeps
+ * the last valid value in the form (it can't send "abc"), so without this, Save would quietly
+ * use the old value (Codex review 2026-12-08, W4). Wrap the form in
+ * `<InputGuard value={guard}>` and start Save with `if (guard.blocked()) return;`.
+ */
+type Report = (box: symbol, bad: boolean) => void;
+const InvalidInputs = createContext<Report | null>(null);
+export const InputGuard = InvalidInputs.Provider;
+
+export function useInputGuard(): Report & { blocked: () => boolean } {
+  const { t } = useTranslation();
+  const bad = useRef(new Set<symbol>());
+  const report = useCallback<Report>((box, isBad) => {
+    if (isBad) bad.current.add(box);
+    else bad.current.delete(box);
+  }, []);
+  return useMemo(
+    () =>
+      Object.assign(report, {
+        blocked: () => {
+          if (bad.current.size === 0) return false;
+          notifications.show({ color: 'red', message: t('input.fixMarked') });
+          return true;
+        },
+      }),
+    [report, t],
+  );
+}
+
+/** Tells the surrounding InputGuard (if any) whether this box holds invalid text. */
+function useReportInvalid(): (bad: boolean) => void {
+  const report = useContext(InvalidInputs);
+  const box = useRef(Symbol('input'));
+  useEffect(() => () => report?.(box.current, false), [report]);
+  return useCallback((bad: boolean) => report?.(box.current, bad), [report]);
+}
+
 /** Amount box in the given currency. Calls onChange with null when emptied. */
 export function MoneyInput({
   value,
@@ -36,10 +75,16 @@ export function MoneyInput({
   const { t } = useTranslation();
   const [text, setText] = useState(moneyInputValue(value?.amountMinor, value?.currency ?? currency));
   const [error, setError] = useState<string | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: resync only when the stored value changes, not while typing
+  const reportInvalid = useReportInvalid();
+  // Resync when the stored value or the currency changes, not while typing. A new currency
+  // reformats the same minor units (12.34 USD → 1234 JPY), so the box shows what will be saved
+  // (Codex review 2026-12-08, W5). Invalid text stays until it's corrected: a total that follows
+  // the lines mustn't replace "abc" behind the person's back and let Save through.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: text and error are read, not followed
   useEffect(() => {
+    if (error) return;
     if (value?.amountMinor !== parseMoney(text, currency)) setText(moneyInputValue(value?.amountMinor, currency));
-  }, [value?.amountMinor]);
+  }, [value?.amountMinor, currency]);
   return (
     <TextInput
       inputMode="decimal"
@@ -53,9 +98,11 @@ export function MoneyInput({
         const minor = parseMoney(typed, currency);
         if (minor === undefined) {
           setError(t('input.amountHint'));
+          reportInvalid(true);
           return;
         }
         setError(null);
+        reportInvalid(false);
         onChange(minor === null ? null : { amountMinor: minor, currency });
       }}
       {...rest}
@@ -150,13 +197,16 @@ export function FuzzyDateInput({
   const [typed, setTyped] = useState<string | null>(null);
   const text = typed ?? fuzzyDateText(value, order);
   const [error, setError] = useState<string | null>(null);
+  const reportInvalid = useReportInvalid();
   const apply = (input: string, p: FuzzyDate['precision']) => {
     const parsed = toFuzzyDate(input, p, order);
     if (parsed === undefined) {
       setError(t('input.useFormat', { format: placeholder(p, order) }));
+      reportInvalid(true);
       return;
     }
     setError(null);
+    reportInvalid(false);
     onChange(parsed);
   };
   return (

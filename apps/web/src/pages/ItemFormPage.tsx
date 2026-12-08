@@ -33,7 +33,15 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { CarTypePicker } from '../components/CarTypePicker.tsx';
 import { CatalogSearch } from '../components/CatalogSearch.tsx';
 import { OwnerSelect, useItemOwners } from '../components/ItemOwners.tsx';
-import { ConditionSelect, type FuzzyDate, FuzzyDateInput, type Money, MoneyInput } from '../components/inputs.tsx';
+import {
+  ConditionSelect,
+  type FuzzyDate,
+  FuzzyDateInput,
+  InputGuard,
+  type Money,
+  MoneyInput,
+  useInputGuard,
+} from '../components/inputs.tsx';
 import { ReferenceMultiSelect, ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import {
@@ -230,6 +238,7 @@ function ItemForm(props: {
   defaultCategory: Category | null;
 }) {
   const { collectionId, item, product, currency, conditionScale } = props;
+  const guard = useInputGuard();
   const settings = useSettings(collectionId);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const units = useUnits(collectionId);
@@ -400,6 +409,7 @@ function ItemForm(props: {
   };
 
   const save = async () => {
+    if (guard.blocked()) return;
     setErrors({});
     const hasProductInfo = Boolean(p.manufacturerId || p.catalogNumber.trim());
     if (!item && !hasProductInfo && !p.productName.trim() && !f.name.trim()) {
@@ -514,557 +524,561 @@ function ItemForm(props: {
   );
 
   return (
-    <Stack maw={860} gap="md" pb="xl">
-      <Group justify="space-between">
-        <Title order={2}>{item ? t('form.editTitle') : t('form.addTitle')}</Title>
-        <Anchor component={Link} to={item ? `${itemsPath}/${item.id}` : itemsPath} size="sm">
-          {t('form.cancel')}
-        </Anchor>
-      </Group>
+    <InputGuard value={guard}>
+      <Stack maw={860} gap="md" pb="xl">
+        <Group justify="space-between">
+          <Title order={2}>{item ? t('form.editTitle') : t('form.addTitle')}</Title>
+          <Anchor component={Link} to={item ? `${itemsPath}/${item.id}` : itemsPath} size="sm">
+            {t('form.cancel')}
+          </Anchor>
+        </Group>
 
-      <Section title={t('form.whatIsIt')} hint={item && product ? t('form.catalogHint') : undefined}>
-        {!item && match.data && match.data.length > 0 && (
-          <Alert color="brass" title={t('form.alreadyInCatalog')}>
-            <Stack gap={6}>
-              {match.data.map((m) => (
-                <Group key={m.id} justify="space-between">
-                  <Text size="sm">{m.name}</Text>
-                  <Button size="xs" variant="light" onClick={() => pickProduct(m)}>
-                    {t('form.useThis')}
-                  </Button>
-                </Group>
-              ))}
-            </Stack>
-          </Alert>
-        )}
-        {!item && !linked && settings.data?.install.catalogLookup && (
-          <Group justify="flex-end">
-            <Button
-              size="xs"
-              variant="light"
-              leftSection={<IconWorldSearch size={14} />}
-              onClick={() => setCatalogOpen(true)}
-            >
-              {t('catalog.find')}
-            </Button>
-          </Group>
-        )}
-        {catalogOpen && (
-          <CatalogSearch
-            collectionId={collectionId}
-            initial={p.catalogNumber}
-            onClose={() => setCatalogOpen(false)}
-            onPick={pickProduct}
-          />
-        )}
-        {productLocked && (
-          <Alert color="rtgreen">
-            <Group justify="space-between">
-              <Text size="sm">{t('form.usingEntry', { name: linked?.name ?? '' })}</Text>
-              <Button size="xs" variant="subtle" onClick={() => setLinked(null)}>
-                {t('form.dontUse')}
+        <Section title={t('form.whatIsIt')} hint={item && product ? t('form.catalogHint') : undefined}>
+          {!item && match.data && match.data.length > 0 && (
+            <Alert color="brass" title={t('form.alreadyInCatalog')}>
+              <Stack gap={6}>
+                {match.data.map((m) => (
+                  <Group key={m.id} justify="space-between">
+                    <Text size="sm">{m.name}</Text>
+                    <Button size="xs" variant="light" onClick={() => pickProduct(m)}>
+                      {t('form.useThis')}
+                    </Button>
+                  </Group>
+                ))}
+              </Stack>
+            </Alert>
+          )}
+          {!item && !linked && settings.data?.install.catalogLookup && (
+            <Group justify="flex-end">
+              <Button
+                size="xs"
+                variant="light"
+                leftSection={<IconWorldSearch size={14} />}
+                onClick={() => setCatalogOpen(true)}
+              >
+                {t('catalog.find')}
               </Button>
             </Group>
-          </Alert>
-        )}
-        <fieldset disabled={productLocked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-            <Select
-              label={t('form.category')}
-              data={categoryOptions()}
-              value={category}
-              onChange={(v) => v && setPf('category', v as Category)}
-              allowDeselect={false}
-              disabled={Boolean(item)}
+          )}
+          {catalogOpen && (
+            <CatalogSearch
+              collectionId={collectionId}
+              initial={p.catalogNumber}
+              onClose={() => setCatalogOpen(false)}
+              onPick={pickProduct}
             />
-            <TextInput
-              label={t('form.name')}
-              placeholder={t('form.namePlaceholder')}
-              value={p.productName}
-              onChange={(e) => setPf('productName', e.currentTarget.value)}
-              error={errors.productName ?? errors.name}
-            />
-            {ref(
-              'manufacturer',
-              t('form.manufacturer'),
-              p.manufacturerId,
-              (v) =>
-                setP((s) => ({
-                  ...s,
-                  manufacturerId: v,
-                  productLineId: null,
-                  // A track system from another maker no longer fits.
-                  trackSystemId:
-                    s.trackSystemId && trackSystems.data?.find((t) => t.id === s.trackSystemId)?.manufacturerId !== v
-                      ? null
-                      : s.trackSystemId,
-                })),
-              { mine: true, category },
-            )}
-            <TextInput
-              label={t('form.catalogNumber')}
-              placeholder={t('form.catalogPlaceholder')}
-              value={p.catalogNumber}
-              onChange={(e) => setPf('catalogNumber', e.currentTarget.value)}
-              error={errors.catalogNumber}
-            />
-            {ref('scale', t('form.scale'), p.scaleId, (v) => setPf('scaleId', v))}
-            {category === 'track' &&
-              ref(
-                'track_system',
-                t('form.trackSystem'),
-                p.trackSystemId,
-                (v) => {
-                  // Picking a system fills in its maker (Unitrack → Kato).
-                  const maker = trackSystems.data?.find((t) => t.id === v)?.manufacturerId as string | undefined;
-                  setP((s) => ({ ...s, trackSystemId: v, manufacturerId: maker ?? s.manufacturerId }));
-                },
-                { manufacturerId: p.manufacturerId, placeholder: t('form.trackSystemPlaceholder') },
+          )}
+          {productLocked && (
+            <Alert color="rtgreen">
+              <Group justify="space-between">
+                <Text size="sm">{t('form.usingEntry', { name: linked?.name ?? '' })}</Text>
+                <Button size="xs" variant="subtle" onClick={() => setLinked(null)}>
+                  {t('form.dontUse')}
+                </Button>
+              </Group>
+            </Alert>
+          )}
+          <fieldset disabled={productLocked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+              <Select
+                label={t('form.category')}
+                data={categoryOptions()}
+                value={category}
+                onChange={(v) => v && setPf('category', v as Category)}
+                allowDeselect={false}
+                disabled={Boolean(item)}
+              />
+              <TextInput
+                label={t('form.name')}
+                placeholder={t('form.namePlaceholder')}
+                value={p.productName}
+                onChange={(e) => setPf('productName', e.currentTarget.value)}
+                error={errors.productName ?? errors.name}
+              />
+              {ref(
+                'manufacturer',
+                t('form.manufacturer'),
+                p.manufacturerId,
+                (v) =>
+                  setP((s) => ({
+                    ...s,
+                    manufacturerId: v,
+                    productLineId: null,
+                    // A track system from another maker no longer fits.
+                    trackSystemId:
+                      s.trackSystemId && trackSystems.data?.find((t) => t.id === s.trackSystemId)?.manufacturerId !== v
+                        ? null
+                        : s.trackSystemId,
+                  })),
+                { mine: true, category },
               )}
-            {/* Track uses the track system instead; still shown if a track product already has a line. */}
-            {(category !== 'track' || p.productLineId) &&
-              ref('product_line', t('form.productLine'), p.productLineId, (v) => setPf('productLineId', v), {
-                manufacturerId: p.manufacturerId,
-                disabled: !p.manufacturerId || productLocked,
-                placeholder: p.manufacturerId ? undefined : t('form.pickMakerFirst'),
-              })}
-            {(category === 'locomotive' || category === 'rolling_stock') && (
+              <TextInput
+                label={t('form.catalogNumber')}
+                placeholder={t('form.catalogPlaceholder')}
+                value={p.catalogNumber}
+                onChange={(e) => setPf('catalogNumber', e.currentTarget.value)}
+                error={errors.catalogNumber}
+              />
+              {ref('scale', t('form.scale'), p.scaleId, (v) => setPf('scaleId', v))}
+              {category === 'track' &&
+                ref(
+                  'track_system',
+                  t('form.trackSystem'),
+                  p.trackSystemId,
+                  (v) => {
+                    // Picking a system fills in its maker (Unitrack → Kato).
+                    const maker = trackSystems.data?.find((t) => t.id === v)?.manufacturerId as string | undefined;
+                    setP((s) => ({ ...s, trackSystemId: v, manufacturerId: maker ?? s.manufacturerId }));
+                  },
+                  { manufacturerId: p.manufacturerId, placeholder: t('form.trackSystemPlaceholder') },
+                )}
+              {/* Track uses the track system instead; still shown if a track product already has a line. */}
+              {(category !== 'track' || p.productLineId) &&
+                ref('product_line', t('form.productLine'), p.productLineId, (v) => setPf('productLineId', v), {
+                  manufacturerId: p.manufacturerId,
+                  disabled: !p.manufacturerId || productLocked,
+                  placeholder: p.manufacturerId ? undefined : t('form.pickMakerFirst'),
+                })}
+              {(category === 'locomotive' || category === 'rolling_stock') && (
+                <>
+                  {ref('road_name', t('form.roadAsMade'), p.factoryRoadNameId, (v) => setPf('factoryRoadNameId', v), {
+                    mine: true,
+                  })}
+                  <TextInput
+                    label={t('form.numberAsMade')}
+                    placeholder={t('form.numberPlaceholder')}
+                    value={p.factoryRoadNumber}
+                    onChange={(e) => setPf('factoryRoadNumber', e.currentTarget.value)}
+                  />
+                  <MarkInput
+                    label={t('form.markAsMade')}
+                    roadMark={roadMarkOf(p.factoryRoadNameId)}
+                    value={p.factoryReportingMark}
+                    onChange={(v) => setPf('factoryReportingMark', v)}
+                  />
+                </>
+              )}
+            </SimpleGrid>
+          </fieldset>
+        </Section>
+
+        <Section title={t('form.yourCopy')}>
+          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+            {!item && (
+              <Select
+                label={t('form.status')}
+                data={(['owned', 'preordered', 'wishlist', 'draft'] as Status[]).map((s) => ({
+                  value: s,
+                  label: STATUS_LABELS[s],
+                }))}
+                value={f.status}
+                onChange={(v) => v && setIf('status', v as Status)}
+                allowDeselect={false}
+              />
+            )}
+            {(product || linked || p.manufacturerId || p.catalogNumber) && (
+              <TextInput
+                label={t('form.yourName')}
+                placeholder={t('form.yourNamePlaceholder')}
+                value={f.name}
+                onChange={(e) => setIf('name', e.currentTarget.value)}
+              />
+            )}
+            {item && (category === 'locomotive' || category === 'rolling_stock') && roadEditable && (
               <>
-                {ref('road_name', t('form.roadAsMade'), p.factoryRoadNameId, (v) => setPf('factoryRoadNameId', v), {
+                {ref('road_name', t('form.roadNow'), f.currentRoadNameId, (v) => setIf('currentRoadNameId', v), {
                   mine: true,
                 })}
                 <TextInput
-                  label={t('form.numberAsMade')}
-                  placeholder={t('form.numberPlaceholder')}
-                  value={p.factoryRoadNumber}
-                  onChange={(e) => setPf('factoryRoadNumber', e.currentTarget.value)}
+                  label={t('form.numberNow')}
+                  value={f.currentRoadNumber}
+                  onChange={(e) => setIf('currentRoadNumber', e.currentTarget.value)}
                 />
                 <MarkInput
-                  label={t('form.markAsMade')}
-                  roadMark={roadMarkOf(p.factoryRoadNameId)}
-                  value={p.factoryReportingMark}
-                  onChange={(v) => setPf('factoryReportingMark', v)}
+                  label={t('form.markNow')}
+                  roadMark={roadMarkOf(f.currentRoadNameId)}
+                  value={f.currentReportingMark}
+                  onChange={(v) => setIf('currentReportingMark', v)}
                 />
               </>
             )}
+            {f.status === 'wishlist' && (
+              <>
+                <MoneyInput
+                  label={t('form.maxPrice')}
+                  currency={currency}
+                  value={f.wishlistMaxPrice}
+                  onChange={(v) => setIf('wishlistMaxPrice', v)}
+                />
+                <Select
+                  label={t('form.priority')}
+                  placeholder={t('form.notSet')}
+                  clearable
+                  data={[
+                    { value: '1', label: PRIORITY_LABELS[1] ?? '' },
+                    { value: '2', label: PRIORITY_LABELS[2] ?? '' },
+                    { value: '3', label: PRIORITY_LABELS[3] ?? '' },
+                    // Keep an older finer level visible rather than hiding it.
+                    ...(f.wishlistPriority != null && f.wishlistPriority > 3
+                      ? [{ value: String(f.wishlistPriority), label: t('form.level', { level: f.wishlistPriority }) }]
+                      : []),
+                  ]}
+                  value={f.wishlistPriority == null ? null : String(f.wishlistPriority)}
+                  onChange={(v) => setIf('wishlistPriority', v == null ? null : Number(v))}
+                />
+              </>
+            )}
+            {f.status === 'preordered' && (
+              <FuzzyDateInput label={t('form.expected')} value={f.eta} onChange={(v) => setIf('eta', v)} />
+            )}
+            {preorder && purchase && (
+              <Text size="sm" c="dimmed" mt="lg">
+                {t('form.preorderOnOrder')}{' '}
+                <Anchor component={Link} to={`/c/${collectionId}/orders/${purchase.orderId}`} size="sm">
+                  {purchase.orderNumber
+                    ? t('form.preorderOrderNumber', { number: purchase.orderNumber })
+                    : t('form.preorderOrderDate', { date: purchase.orderedOn })}
+                </Anchor>
+              </Text>
+            )}
+            {preorderOrderFields && (
+              <>
+                <MoneyInput
+                  label={t('form.preorderPrice')}
+                  description={t('form.preorderPriceHint')}
+                  currency={currency}
+                  value={pre.price}
+                  onChange={(v) => setPre((s) => ({ ...s, price: v }))}
+                  error={errors.preorderPrice}
+                />
+                <MoneyInput
+                  label={t('form.preorderDeposit')}
+                  description={t('form.preorderDepositHint')}
+                  currency={currency}
+                  value={pre.deposit}
+                  onChange={(v) => setPre((s) => ({ ...s, deposit: v }))}
+                />
+                {ref('retailer', t('form.preorderSeller'), pre.retailerId, (v) =>
+                  setPre((s) => ({ ...s, retailerId: v })),
+                )}
+                <TextInput
+                  label={t('form.preorderNumber')}
+                  value={pre.orderNumber}
+                  onChange={(e) => {
+                    const v = e.currentTarget.value;
+                    setPre((s) => ({ ...s, orderNumber: v }));
+                  }}
+                />
+              </>
+            )}
+            {!preorder && (
+              <>
+                <ConditionSelect
+                  label={t('form.condition')}
+                  scale={conditionScale}
+                  value={f.conditionGrade}
+                  onChange={(v) => setIf('conditionGrade', v)}
+                />
+                <ConditionSelect
+                  label={t('form.boxCondition')}
+                  scale={conditionScale}
+                  value={f.boxConditionGrade}
+                  onChange={(v) => setIf('boxConditionGrade', v)}
+                />
+                {ref('packaging_type', t('form.packaging'), f.packagingTypeId, (v) => setIf('packagingTypeId', v))}
+                {ref('location', t('form.location'), f.locationId, (v) => setIf('locationId', v))}
+                {(settings.data?.collection.kind === 'club' || (owners.data ?? []).length > 0 || f.ownerMemberId) && (
+                  <OwnerSelect
+                    collectionId={collectionId}
+                    value={f.ownerMemberId}
+                    onChange={(v) => setIf('ownerMemberId', v)}
+                  />
+                )}
+                <FuzzyDateInput label={t('form.acquired')} value={f.acquired} onChange={(v) => setIf('acquired', v)} />
+                <Select
+                  label={t('form.howGot')}
+                  data={options(LABELS.acquisitionType)}
+                  value={f.acquisitionType}
+                  onChange={(v) => v && setIf('acquisitionType', v)}
+                  allowDeselect={false}
+                />
+                <Select
+                  label={t('form.priceIs')}
+                  data={options(LABELS.costStatus)}
+                  value={f.costStatus}
+                  onChange={(v) => v && setIf('costStatus', v)}
+                  allowDeselect={false}
+                />
+                {showPrice && (
+                  <MoneyInput
+                    label={t('form.pricePaid')}
+                    currency={priceCurrency}
+                    value={price}
+                    onChange={setPrice}
+                    disabled={inPack}
+                    description={
+                      inPack
+                        ? t('form.inPack')
+                        : purchase
+                          ? (() => {
+                              const extras = purchase.extrasMinor
+                                ? formatMoney(purchase.extrasMinor, purchase.currency)
+                                : null;
+                              if (purchase.orderNumber)
+                                return extras
+                                  ? t('form.onOrderNumberExtras', { number: purchase.orderNumber, extras })
+                                  : t('form.onOrderNumber', { number: purchase.orderNumber });
+                              return extras
+                                ? t('form.onOrderDateExtras', { date: purchase.orderedOn, extras })
+                                : t('form.onOrderDate', { date: purchase.orderedOn });
+                            })()
+                          : t('form.keptOnItem')
+                    }
+                  />
+                )}
+                {f.costStatus === 'estimated' && (
+                  <MoneyInput
+                    label={t('form.estimatedPrice')}
+                    currency={currency}
+                    value={f.estimatedCost}
+                    onChange={(v) => setIf('estimatedCost', v)}
+                  />
+                )}
+                <TextInput
+                  label={t('form.serial')}
+                  value={f.serialNumber}
+                  onChange={(e) => setIf('serialNumber', e.currentTarget.value)}
+                />
+              </>
+            )}
+            <ReferenceMultiSelect
+              label={t('form.tags')}
+              collectionId={collectionId}
+              kind="tag"
+              value={f.tagIds}
+              onChange={(v) => setIf('tagIds', v)}
+              placeholder={(tags.data ?? []).length ? undefined : t('form.typeTag')}
+            />
+            {!item && category === 'track' && (
+              <Checkbox
+                mt="lg"
+                label={t('form.countPieces')}
+                checked={f.trackingMode === 'lot'}
+                onChange={(e) => setIf('trackingMode', e.currentTarget.checked ? 'lot' : 'unit')}
+              />
+            )}
           </SimpleGrid>
-        </fieldset>
-      </Section>
-
-      <Section title={t('form.yourCopy')}>
-        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-          {!item && (
-            <Select
-              label={t('form.status')}
-              data={(['owned', 'preordered', 'wishlist', 'draft'] as Status[]).map((s) => ({
-                value: s,
-                label: STATUS_LABELS[s],
-              }))}
-              value={f.status}
-              onChange={(v) => v && setIf('status', v as Status)}
-              allowDeselect={false}
+          {!preorder && (
+            <Checkbox
+              label={t('form.forSale')}
+              checked={f.forSale}
+              onChange={(e) => setIf('forSale', e.currentTarget.checked)}
             />
           )}
-          {(product || linked || p.manufacturerId || p.catalogNumber) && (
-            <TextInput
-              label={t('form.yourName')}
-              placeholder={t('form.yourNamePlaceholder')}
-              value={f.name}
-              onChange={(e) => setIf('name', e.currentTarget.value)}
+          {!preorder && f.forSale && (
+            <MoneyInput
+              label={t('form.askingPrice')}
+              currency={currency}
+              value={f.askingPrice}
+              onChange={(v) => setIf('askingPrice', v)}
+              maw={240}
             />
-          )}
-          {item && (category === 'locomotive' || category === 'rolling_stock') && roadEditable && (
-            <>
-              {ref('road_name', t('form.roadNow'), f.currentRoadNameId, (v) => setIf('currentRoadNameId', v), {
-                mine: true,
-              })}
-              <TextInput
-                label={t('form.numberNow')}
-                value={f.currentRoadNumber}
-                onChange={(e) => setIf('currentRoadNumber', e.currentTarget.value)}
-              />
-              <MarkInput
-                label={t('form.markNow')}
-                roadMark={roadMarkOf(f.currentRoadNameId)}
-                value={f.currentReportingMark}
-                onChange={(v) => setIf('currentReportingMark', v)}
-              />
-            </>
-          )}
-          {f.status === 'wishlist' && (
-            <>
-              <MoneyInput
-                label={t('form.maxPrice')}
-                currency={currency}
-                value={f.wishlistMaxPrice}
-                onChange={(v) => setIf('wishlistMaxPrice', v)}
-              />
-              <Select
-                label={t('form.priority')}
-                placeholder={t('form.notSet')}
-                clearable
-                data={[
-                  { value: '1', label: PRIORITY_LABELS[1] ?? '' },
-                  { value: '2', label: PRIORITY_LABELS[2] ?? '' },
-                  { value: '3', label: PRIORITY_LABELS[3] ?? '' },
-                  // Keep an older finer level visible rather than hiding it.
-                  ...(f.wishlistPriority != null && f.wishlistPriority > 3
-                    ? [{ value: String(f.wishlistPriority), label: t('form.level', { level: f.wishlistPriority }) }]
-                    : []),
-                ]}
-                value={f.wishlistPriority == null ? null : String(f.wishlistPriority)}
-                onChange={(v) => setIf('wishlistPriority', v == null ? null : Number(v))}
-              />
-            </>
-          )}
-          {f.status === 'preordered' && (
-            <FuzzyDateInput label={t('form.expected')} value={f.eta} onChange={(v) => setIf('eta', v)} />
-          )}
-          {preorder && purchase && (
-            <Text size="sm" c="dimmed" mt="lg">
-              {t('form.preorderOnOrder')}{' '}
-              <Anchor component={Link} to={`/c/${collectionId}/orders/${purchase.orderId}`} size="sm">
-                {purchase.orderNumber
-                  ? t('form.preorderOrderNumber', { number: purchase.orderNumber })
-                  : t('form.preorderOrderDate', { date: purchase.orderedOn })}
-              </Anchor>
-            </Text>
-          )}
-          {preorderOrderFields && (
-            <>
-              <MoneyInput
-                label={t('form.preorderPrice')}
-                description={t('form.preorderPriceHint')}
-                currency={currency}
-                value={pre.price}
-                onChange={(v) => setPre((s) => ({ ...s, price: v }))}
-                error={errors.preorderPrice}
-              />
-              <MoneyInput
-                label={t('form.preorderDeposit')}
-                description={t('form.preorderDepositHint')}
-                currency={currency}
-                value={pre.deposit}
-                onChange={(v) => setPre((s) => ({ ...s, deposit: v }))}
-              />
-              {ref('retailer', t('form.preorderSeller'), pre.retailerId, (v) =>
-                setPre((s) => ({ ...s, retailerId: v })),
-              )}
-              <TextInput
-                label={t('form.preorderNumber')}
-                value={pre.orderNumber}
-                onChange={(e) => {
-                  const v = e.currentTarget.value;
-                  setPre((s) => ({ ...s, orderNumber: v }));
-                }}
-              />
-            </>
           )}
           {!preorder && (
-            <>
-              <ConditionSelect
-                label={t('form.condition')}
-                scale={conditionScale}
-                value={f.conditionGrade}
-                onChange={(v) => setIf('conditionGrade', v)}
+            <Textarea
+              label={t('form.conditionNotes')}
+              autosize
+              minRows={1}
+              value={f.conditionNote}
+              onChange={(e) => setIf('conditionNote', e.currentTarget.value)}
+            />
+          )}
+          <Textarea
+            label={t('form.notes')}
+            autosize
+            minRows={2}
+            value={f.notes}
+            onChange={(e) => setIf('notes', e.currentTarget.value)}
+          />
+          {item && !roadEditable && (category === 'locomotive' || category === 'rolling_stock') && (
+            <Text size="xs" c="dimmed">
+              {t('form.renumberHint')}
+            </Text>
+          )}
+        </Section>
+
+        {sections.includes('locomotive') && (
+          <Section title={t('form.locoTitle')}>
+            <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
+              <Select
+                label={t('form.dcc')}
+                data={options(LABELS.dccStatus)}
+                value={(d.locomotive.dccStatus as string) ?? null}
+                onChange={(v) => setDf('locomotive', 'dccStatus', v)}
+                clearable
               />
-              <ConditionSelect
-                label={t('form.boxCondition')}
-                scale={conditionScale}
-                value={f.boxConditionGrade}
-                onChange={(v) => setIf('boxConditionGrade', v)}
+              {ref('decoder_model', t('form.decoder'), (d.locomotive.decoderModelId as string) ?? null, (v) =>
+                setDf('locomotive', 'decoderModelId', v),
+              )}
+              <Select
+                label={t('form.decoderInstall')}
+                data={options(LABELS.decoderInstall)}
+                value={(d.locomotive.decoderInstall as string) ?? null}
+                onChange={(v) => setDf('locomotive', 'decoderInstall', v)}
+                clearable
               />
-              {ref('packaging_type', t('form.packaging'), f.packagingTypeId, (v) => setIf('packagingTypeId', v))}
-              {ref('location', t('form.location'), f.locationId, (v) => setIf('locationId', v))}
-              {(settings.data?.collection.kind === 'club' || (owners.data ?? []).length > 0 || f.ownerMemberId) && (
-                <OwnerSelect
+              <NumField
+                label={t('form.shortAddress')}
+                min={1}
+                max={127}
+                value={d.locomotive.shortAddress}
+                onChange={(v) => setDf('locomotive', 'shortAddress', v)}
+              />
+              <NumField
+                label={t('form.longAddress')}
+                min={1}
+                max={10239}
+                value={d.locomotive.longAddress}
+                onChange={(v) => setDf('locomotive', 'longAddress', v)}
+              />
+              <NumField
+                label={t('form.consistAddress')}
+                min={1}
+                max={127}
+                value={d.locomotive.consistAddress}
+                onChange={(v) => setDf('locomotive', 'consistAddress', v)}
+              />
+            </SimpleGrid>
+          </Section>
+        )}
+
+        {sections.includes('equipment') && (
+          <Section title={t('form.equipmentTitle')}>
+            <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
+              {category === 'rolling_stock' && (
+                <CarTypePicker
                   collectionId={collectionId}
-                  value={f.ownerMemberId}
-                  onChange={(v) => setIf('ownerMemberId', v)}
+                  value={(d.equipment.carTypeId as string) ?? null}
+                  onChange={(v) => setDf('equipment', 'carTypeId', v)}
                 />
               )}
-              <FuzzyDateInput label={t('form.acquired')} value={f.acquired} onChange={(v) => setIf('acquired', v)} />
-              <Select
-                label={t('form.howGot')}
-                data={options(LABELS.acquisitionType)}
-                value={f.acquisitionType}
-                onChange={(v) => v && setIf('acquisitionType', v)}
-                allowDeselect={false}
-              />
-              <Select
-                label={t('form.priceIs')}
-                data={options(LABELS.costStatus)}
-                value={f.costStatus}
-                onChange={(v) => v && setIf('costStatus', v)}
-                allowDeselect={false}
-              />
-              {showPrice && (
-                <MoneyInput
-                  label={t('form.pricePaid')}
-                  currency={priceCurrency}
-                  value={price}
-                  onChange={setPrice}
-                  disabled={inPack}
-                  description={
-                    inPack
-                      ? t('form.inPack')
-                      : purchase
-                        ? (() => {
-                            const extras = purchase.extrasMinor
-                              ? formatMoney(purchase.extrasMinor, purchase.currency)
-                              : null;
-                            if (purchase.orderNumber)
-                              return extras
-                                ? t('form.onOrderNumberExtras', { number: purchase.orderNumber, extras })
-                                : t('form.onOrderNumber', { number: purchase.orderNumber });
-                            return extras
-                              ? t('form.onOrderDateExtras', { date: purchase.orderedOn, extras })
-                              : t('form.onOrderDate', { date: purchase.orderedOn });
-                          })()
-                        : t('form.keptOnItem')
-                  }
-                />
+              {ref('coupler_type', t('form.couplers'), (d.equipment.couplerTypeId as string) ?? null, (v) =>
+                setDf('equipment', 'couplerTypeId', v),
               )}
-              {f.costStatus === 'estimated' && (
-                <MoneyInput
-                  label={t('form.estimatedPrice')}
-                  currency={currency}
-                  value={f.estimatedCost}
-                  onChange={(v) => setIf('estimatedCost', v)}
-                />
+              {ref('wheel_type', t('form.wheels'), (d.equipment.wheelTypeId as string) ?? null, (v) =>
+                setDf('equipment', 'wheelTypeId', v),
+              )}
+              <NumField
+                label={t('form.weight', { unit: units.weight.label })}
+                min={0}
+                decimals
+                value={typeof d.equipment.weightG === 'number' ? units.weight.toDisplay(d.equipment.weightG) : null}
+                onChange={(v) => setDf('equipment', 'weightG', v == null ? null : units.weight.fromDisplay(v))}
+              />
+              <NumField
+                label={t('form.length', { unit: units.scaleLength.label })}
+                min={0}
+                decimals
+                value={
+                  typeof d.equipment.lengthScaleFt === 'number'
+                    ? units.scaleLength.toDisplay(d.equipment.lengthScaleFt)
+                    : null
+                }
+                onChange={(v) =>
+                  setDf('equipment', 'lengthScaleFt', v == null ? null : units.scaleLength.fromDisplay(v))
+                }
+              />
+              <TextInput
+                label={t('form.built')}
+                placeholder={t('form.builtPlaceholder')}
+                value={(d.equipment.builtLabel as string) ?? ''}
+                onChange={(e) => setDf('equipment', 'builtLabel', blankToNull(e.currentTarget.value))}
+              />
+            </SimpleGrid>
+            <Group>
+              <Checkbox
+                label={t('form.couplersConverted')}
+                checked={Boolean(d.equipment.couplersConverted)}
+                onChange={(e) => setDf('equipment', 'couplersConverted', e.currentTarget.checked)}
+              />
+              <Checkbox
+                label={t('form.heightChecked')}
+                checked={Boolean(d.equipment.couplerHeightChecked)}
+                onChange={(e) => setDf('equipment', 'couplerHeightChecked', e.currentTarget.checked)}
+              />
+              <Checkbox
+                label={t('form.resistorWheels')}
+                checked={Boolean(d.equipment.resistorWheels)}
+                onChange={(e) => setDf('equipment', 'resistorWheels', e.currentTarget.checked)}
+              />
+            </Group>
+          </Section>
+        )}
+
+        {sections.includes('structure') && (
+          <Section title={t('form.structureTitle')}>
+            <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
+              <Select
+                label={t('form.buildState')}
+                data={options(LABELS.buildState)}
+                value={(d.structure.buildState as string) ?? null}
+                onChange={(v) => setDf('structure', 'buildState', v)}
+                clearable
+              />
+              <Select
+                label={t('form.construction')}
+                data={options(LABELS.construction)}
+                value={(d.structure.construction as string) ?? null}
+                onChange={(v) => setDf('structure', 'construction', v)}
+                clearable
+              />
+              <Select
+                label={t('form.parts')}
+                data={options(LABELS.partsComplete)}
+                value={(d.structure.partsComplete as string) ?? null}
+                onChange={(v) => setDf('structure', 'partsComplete', v)}
+                clearable
+              />
+            </SimpleGrid>
+            <Checkbox
+              label={t('form.lighted')}
+              checked={Boolean(d.structure.lighted)}
+              onChange={(e) => setDf('structure', 'lighted', e.currentTarget.checked)}
+            />
+          </Section>
+        )}
+
+        {sections.includes('electronics') && (
+          <Section title={t('form.electronicsTitle')}>
+            <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
+              {ref('electronics_role', t('form.role'), (d.electronics.roleId as string) ?? null, (v) =>
+                setDf('electronics', 'roleId', v),
               )}
               <TextInput
-                label={t('form.serial')}
-                value={f.serialNumber}
-                onChange={(e) => setIf('serialNumber', e.currentTarget.value)}
+                label={t('form.firmware')}
+                value={(d.electronics.firmwareVersion as string) ?? ''}
+                onChange={(e) => setDf('electronics', 'firmwareVersion', blankToNull(e.currentTarget.value))}
               />
-            </>
-          )}
-          <ReferenceMultiSelect
-            label={t('form.tags')}
-            collectionId={collectionId}
-            kind="tag"
-            value={f.tagIds}
-            onChange={(v) => setIf('tagIds', v)}
-            placeholder={(tags.data ?? []).length ? undefined : t('form.typeTag')}
-          />
-          {!item && category === 'track' && (
-            <Checkbox
-              mt="lg"
-              label={t('form.countPieces')}
-              checked={f.trackingMode === 'lot'}
-              onChange={(e) => setIf('trackingMode', e.currentTarget.checked ? 'lot' : 'unit')}
-            />
-          )}
-        </SimpleGrid>
-        {!preorder && (
-          <Checkbox
-            label={t('form.forSale')}
-            checked={f.forSale}
-            onChange={(e) => setIf('forSale', e.currentTarget.checked)}
-          />
-        )}
-        {!preorder && f.forSale && (
-          <MoneyInput
-            label={t('form.askingPrice')}
-            currency={currency}
-            value={f.askingPrice}
-            onChange={(v) => setIf('askingPrice', v)}
-            maw={240}
-          />
-        )}
-        {!preorder && (
-          <Textarea
-            label={t('form.conditionNotes')}
-            autosize
-            minRows={1}
-            value={f.conditionNote}
-            onChange={(e) => setIf('conditionNote', e.currentTarget.value)}
-          />
-        )}
-        <Textarea
-          label={t('form.notes')}
-          autosize
-          minRows={2}
-          value={f.notes}
-          onChange={(e) => setIf('notes', e.currentTarget.value)}
-        />
-        {item && !roadEditable && (category === 'locomotive' || category === 'rolling_stock') && (
-          <Text size="xs" c="dimmed">
-            {t('form.renumberHint')}
-          </Text>
-        )}
-      </Section>
-
-      {sections.includes('locomotive') && (
-        <Section title={t('form.locoTitle')}>
-          <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
-            <Select
-              label={t('form.dcc')}
-              data={options(LABELS.dccStatus)}
-              value={(d.locomotive.dccStatus as string) ?? null}
-              onChange={(v) => setDf('locomotive', 'dccStatus', v)}
-              clearable
-            />
-            {ref('decoder_model', t('form.decoder'), (d.locomotive.decoderModelId as string) ?? null, (v) =>
-              setDf('locomotive', 'decoderModelId', v),
-            )}
-            <Select
-              label={t('form.decoderInstall')}
-              data={options(LABELS.decoderInstall)}
-              value={(d.locomotive.decoderInstall as string) ?? null}
-              onChange={(v) => setDf('locomotive', 'decoderInstall', v)}
-              clearable
-            />
-            <NumField
-              label={t('form.shortAddress')}
-              min={1}
-              max={127}
-              value={d.locomotive.shortAddress}
-              onChange={(v) => setDf('locomotive', 'shortAddress', v)}
-            />
-            <NumField
-              label={t('form.longAddress')}
-              min={1}
-              max={10239}
-              value={d.locomotive.longAddress}
-              onChange={(v) => setDf('locomotive', 'longAddress', v)}
-            />
-            <NumField
-              label={t('form.consistAddress')}
-              min={1}
-              max={127}
-              value={d.locomotive.consistAddress}
-              onChange={(v) => setDf('locomotive', 'consistAddress', v)}
-            />
-          </SimpleGrid>
-        </Section>
-      )}
-
-      {sections.includes('equipment') && (
-        <Section title={t('form.equipmentTitle')}>
-          <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
-            {category === 'rolling_stock' && (
-              <CarTypePicker
-                collectionId={collectionId}
-                value={(d.equipment.carTypeId as string) ?? null}
-                onChange={(v) => setDf('equipment', 'carTypeId', v)}
+              <TextInput
+                label={t('form.hardware')}
+                value={(d.electronics.hardwareRevision as string) ?? ''}
+                onChange={(e) => setDf('electronics', 'hardwareRevision', blankToNull(e.currentTarget.value))}
               />
-            )}
-            {ref('coupler_type', t('form.couplers'), (d.equipment.couplerTypeId as string) ?? null, (v) =>
-              setDf('equipment', 'couplerTypeId', v),
-            )}
-            {ref('wheel_type', t('form.wheels'), (d.equipment.wheelTypeId as string) ?? null, (v) =>
-              setDf('equipment', 'wheelTypeId', v),
-            )}
-            <NumField
-              label={t('form.weight', { unit: units.weight.label })}
-              min={0}
-              decimals
-              value={typeof d.equipment.weightG === 'number' ? units.weight.toDisplay(d.equipment.weightG) : null}
-              onChange={(v) => setDf('equipment', 'weightG', v == null ? null : units.weight.fromDisplay(v))}
-            />
-            <NumField
-              label={t('form.length', { unit: units.scaleLength.label })}
-              min={0}
-              decimals
-              value={
-                typeof d.equipment.lengthScaleFt === 'number'
-                  ? units.scaleLength.toDisplay(d.equipment.lengthScaleFt)
-                  : null
-              }
-              onChange={(v) => setDf('equipment', 'lengthScaleFt', v == null ? null : units.scaleLength.fromDisplay(v))}
-            />
-            <TextInput
-              label={t('form.built')}
-              placeholder={t('form.builtPlaceholder')}
-              value={(d.equipment.builtLabel as string) ?? ''}
-              onChange={(e) => setDf('equipment', 'builtLabel', blankToNull(e.currentTarget.value))}
-            />
-          </SimpleGrid>
-          <Group>
-            <Checkbox
-              label={t('form.couplersConverted')}
-              checked={Boolean(d.equipment.couplersConverted)}
-              onChange={(e) => setDf('equipment', 'couplersConverted', e.currentTarget.checked)}
-            />
-            <Checkbox
-              label={t('form.heightChecked')}
-              checked={Boolean(d.equipment.couplerHeightChecked)}
-              onChange={(e) => setDf('equipment', 'couplerHeightChecked', e.currentTarget.checked)}
-            />
-            <Checkbox
-              label={t('form.resistorWheels')}
-              checked={Boolean(d.equipment.resistorWheels)}
-              onChange={(e) => setDf('equipment', 'resistorWheels', e.currentTarget.checked)}
-            />
-          </Group>
-        </Section>
-      )}
+            </SimpleGrid>
+          </Section>
+        )}
 
-      {sections.includes('structure') && (
-        <Section title={t('form.structureTitle')}>
-          <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
-            <Select
-              label={t('form.buildState')}
-              data={options(LABELS.buildState)}
-              value={(d.structure.buildState as string) ?? null}
-              onChange={(v) => setDf('structure', 'buildState', v)}
-              clearable
-            />
-            <Select
-              label={t('form.construction')}
-              data={options(LABELS.construction)}
-              value={(d.structure.construction as string) ?? null}
-              onChange={(v) => setDf('structure', 'construction', v)}
-              clearable
-            />
-            <Select
-              label={t('form.parts')}
-              data={options(LABELS.partsComplete)}
-              value={(d.structure.partsComplete as string) ?? null}
-              onChange={(v) => setDf('structure', 'partsComplete', v)}
-              clearable
-            />
-          </SimpleGrid>
-          <Checkbox
-            label={t('form.lighted')}
-            checked={Boolean(d.structure.lighted)}
-            onChange={(e) => setDf('structure', 'lighted', e.currentTarget.checked)}
-          />
-        </Section>
-      )}
-
-      {sections.includes('electronics') && (
-        <Section title={t('form.electronicsTitle')}>
-          <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
-            {ref('electronics_role', t('form.role'), (d.electronics.roleId as string) ?? null, (v) =>
-              setDf('electronics', 'roleId', v),
-            )}
-            <TextInput
-              label={t('form.firmware')}
-              value={(d.electronics.firmwareVersion as string) ?? ''}
-              onChange={(e) => setDf('electronics', 'firmwareVersion', blankToNull(e.currentTarget.value))}
-            />
-            <TextInput
-              label={t('form.hardware')}
-              value={(d.electronics.hardwareRevision as string) ?? ''}
-              onChange={(e) => setDf('electronics', 'hardwareRevision', blankToNull(e.currentTarget.value))}
-            />
-          </SimpleGrid>
-        </Section>
-      )}
-
-      <Divider />
-      <Group justify="flex-end">
-        <Button variant="default" component={Link} to={item ? `${itemsPath}/${item.id}` : itemsPath}>
-          {t('form.cancel')}
-        </Button>
-        <Button onClick={save} loading={busy}>
-          {item ? t('form.saveChanges') : t('form.addItem')}
-        </Button>
-      </Group>
-    </Stack>
+        <Divider />
+        <Group justify="flex-end">
+          <Button variant="default" component={Link} to={item ? `${itemsPath}/${item.id}` : itemsPath}>
+            {t('form.cancel')}
+          </Button>
+          <Button onClick={save} loading={busy}>
+            {item ? t('form.saveChanges') : t('form.addItem')}
+          </Button>
+        </Group>
+      </Stack>
+    </InputGuard>
   );
 }
 

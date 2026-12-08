@@ -30,7 +30,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { type AttachmentLink, Attachments, fileUrl } from '../components/Attachments.tsx';
 import { BillItemsModal } from '../components/BillItemsModal.tsx';
 import { Card, Fact } from '../components/Facts.tsx';
-import { DayInput, type Money, MoneyInput } from '../components/inputs.tsx';
+import { DayInput, InputGuard, type Money, MoneyInput, useInputGuard } from '../components/inputs.tsx';
 import i18n from '../i18n/index.ts';
 import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
 import { useCollections } from '../lib/auth.ts';
@@ -620,6 +620,7 @@ function PaymentModal({
   const [kind, setKind] = useState<PaymentKind>(firstKind);
   const [paidOn, setPaidOn] = useState(today);
   const [amount, setAmount] = useState<Money | null>(null);
+  const guard = useInputGuard();
   const [method, setMethod] = useState('');
   const [note, setNote] = useState('');
   const [reference, setReference] = useState('');
@@ -704,6 +705,7 @@ function PaymentModal({
       }
       return;
     }
+    if (guard.blocked()) return;
     if (!amount) {
       setError(t('payment.needAmount'));
       return;
@@ -745,104 +747,106 @@ function PaymentModal({
       }}
       title={payment ? t('payment.editTitle') : t('payment.addTitle')}
     >
-      <Stack>
-        {payment && (
-          <Text size="sm">
-            {t('payment.editBody', {
-              kind: PAYMENT_KIND_LABELS[payment.kind],
-              amount: formatMoney(payment.amountMinor, payment.currency),
-              date: payment.paidOn,
-            })}
-          </Text>
-        )}
-        {!payment && (
-          <Select
-            label={t('payment.kind')}
-            data={PAYMENT_KINDS.map((k) => ({ value: k, label: PAYMENT_KIND_LABELS[k] }))}
-            value={kind}
-            allowDeselect={false}
-            onChange={(v) => setKind((v ?? 'payment') as PaymentKind)}
-            description={kind === 'refund' ? t('payment.refundHint') : undefined}
+      <InputGuard value={guard}>
+        <Stack>
+          {payment && (
+            <Text size="sm">
+              {t('payment.editBody', {
+                kind: PAYMENT_KIND_LABELS[payment.kind],
+                amount: formatMoney(payment.amountMinor, payment.currency),
+                date: payment.paidOn,
+              })}
+            </Text>
+          )}
+          {!payment && (
+            <Select
+              label={t('payment.kind')}
+              data={PAYMENT_KINDS.map((k) => ({ value: k, label: PAYMENT_KIND_LABELS[k] }))}
+              value={kind}
+              allowDeselect={false}
+              onChange={(v) => setKind((v ?? 'payment') as PaymentKind)}
+              description={kind === 'refund' ? t('payment.refundHint') : undefined}
+            />
+          )}
+          {!payment && (
+            <Group grow align="flex-start">
+              <DayInput label={t('payment.date')} value={paidOn} onChange={setPaidOn} />
+              <MoneyInput label={t('payment.amount')} currency={order.currency} value={amount} onChange={setAmount} />
+            </Group>
+          )}
+          {order.lines.length > 1 && (
+            <Select
+              label={t('payment.for')}
+              description={t('payment.forHint')}
+              data={[
+                { value: '', label: t('payment.wholeOrder') },
+                ...order.lines.map((l) => ({ value: l.id, label: lineName(l) })),
+              ]}
+              value={lineId ?? ''}
+              allowDeselect={false}
+              onChange={(v) => setLineId(v || null)}
+            />
+          )}
+          {!payment && dueHere > 0 && kind !== 'refund' && (
+            <Anchor
+              size="sm"
+              component="button"
+              type="button"
+              onClick={() => setAmount({ amountMinor: dueHere, currency: order.currency })}
+            >
+              {t('payment.useBalance', { amount: formatMoney(dueHere, order.currency) })}
+            </Anchor>
+          )}
+          <TextInput
+            label={t('payment.paidWith')}
+            placeholder={t('payment.paidWithPlaceholder')}
+            value={method}
+            onChange={(e) => setMethod(e.currentTarget.value)}
           />
-        )}
-        {!payment && (
-          <Group grow align="flex-start">
-            <DayInput label={t('payment.date')} value={paidOn} onChange={setPaidOn} />
-            <MoneyInput label={t('payment.amount')} currency={order.currency} value={amount} onChange={setAmount} />
+          <TextInput
+            label={t('payment.shopOrder')}
+            description={t('payment.shopOrderHint')}
+            placeholder={order.orderNumber ?? ''}
+            value={reference}
+            onChange={(e) => setReference(e.currentTarget.value)}
+          />
+          <Group align="flex-end" wrap="nowrap">
+            <Select
+              label={t('payment.receipt')}
+              placeholder={(files.data ?? []).length ? t('payment.pickFile') : t('payment.noFiles')}
+              data={(files.data ?? []).map((l) => ({
+                value: l.id,
+                label: l.caption ?? l.attachment.originalFilename ?? t('payment.file'),
+              }))}
+              value={receiptLinkId}
+              onChange={setReceiptLinkId}
+              clearable
+              style={{ flex: 1 }}
+            />
+            <FileButton onChange={uploadReceipt} accept="application/pdf,image/*">
+              {(props) => (
+                <Button variant="default" loading={uploading} {...props}>
+                  {t('payment.upload')}
+                </Button>
+              )}
+            </FileButton>
           </Group>
-        )}
-        {order.lines.length > 1 && (
-          <Select
-            label={t('payment.for')}
-            description={t('payment.forHint')}
-            data={[
-              { value: '', label: t('payment.wholeOrder') },
-              ...order.lines.map((l) => ({ value: l.id, label: lineName(l) })),
-            ]}
-            value={lineId ?? ''}
-            allowDeselect={false}
-            onChange={(v) => setLineId(v || null)}
-          />
-        )}
-        {!payment && dueHere > 0 && kind !== 'refund' && (
-          <Anchor
-            size="sm"
-            component="button"
-            type="button"
-            onClick={() => setAmount({ amountMinor: dueHere, currency: order.currency })}
-          >
-            {t('payment.useBalance', { amount: formatMoney(dueHere, order.currency) })}
-          </Anchor>
-        )}
-        <TextInput
-          label={t('payment.paidWith')}
-          placeholder={t('payment.paidWithPlaceholder')}
-          value={method}
-          onChange={(e) => setMethod(e.currentTarget.value)}
-        />
-        <TextInput
-          label={t('payment.shopOrder')}
-          description={t('payment.shopOrderHint')}
-          placeholder={order.orderNumber ?? ''}
-          value={reference}
-          onChange={(e) => setReference(e.currentTarget.value)}
-        />
-        <Group align="flex-end" wrap="nowrap">
-          <Select
-            label={t('payment.receipt')}
-            placeholder={(files.data ?? []).length ? t('payment.pickFile') : t('payment.noFiles')}
-            data={(files.data ?? []).map((l) => ({
-              value: l.id,
-              label: l.caption ?? l.attachment.originalFilename ?? t('payment.file'),
-            }))}
-            value={receiptLinkId}
-            onChange={setReceiptLinkId}
-            clearable
-            style={{ flex: 1 }}
-          />
-          <FileButton onChange={uploadReceipt} accept="application/pdf,image/*">
-            {(props) => (
-              <Button variant="default" loading={uploading} {...props}>
-                {t('payment.upload')}
-              </Button>
-            )}
-          </FileButton>
-        </Group>
-        <TextInput label={t('payment.note')} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
-        {error && (
-          <Text c="red" size="sm">
-            {error}
-          </Text>
-        )}
-        <Group justify="flex-end">
-          <Button variant="default" onClick={onClose}>
-            {t('payment.cancel')}
-          </Button>
-          <Button loading={busy} onClick={save}>
-            {payment ? t('payment.save') : t('payment.add')}
-          </Button>
-        </Group>
-      </Stack>
+          <TextInput label={t('payment.note')} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
+          {error && (
+            <Text c="red" size="sm">
+              {error}
+            </Text>
+          )}
+          <Group justify="flex-end">
+            <Button variant="default" onClick={onClose}>
+              {t('payment.cancel')}
+            </Button>
+            <Button loading={busy} onClick={save}>
+              {payment ? t('payment.save') : t('payment.add')}
+            </Button>
+          </Group>
+        </Stack>
+      </InputGuard>
     </Modal>
   );
 }

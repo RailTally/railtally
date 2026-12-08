@@ -38,7 +38,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { DayInput, type Money, MoneyInput } from '../components/inputs.tsx';
+import { DayInput, InputGuard, type Money, MoneyInput, useInputGuard } from '../components/inputs.tsx';
 import { type QuickItemInitial, QuickItemModal } from '../components/QuickItemModal.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
@@ -93,6 +93,7 @@ export function OrderFormPage() {
   const base = settings.data?.collection.baseCurrency ?? 'USD';
 
   const [loaded, setLoaded] = useState(false);
+  const guard = useInputGuard();
   // The order as the form was filled from it. Saving sends its version, so an edit made
   // elsewhere since (a refetch can update `existing` quietly) is a conflict, not overwritten.
   const [loadedFrom, setLoadedFrom] = useState<OrderView | null>(null);
@@ -418,6 +419,7 @@ export function OrderFormPage() {
   };
 
   const save = async () => {
+    if (guard.blocked()) return;
     const errs: Record<string, string> = {};
     if (invoiceLines.length > 0) errs.invoiceLines = t('form.invoice.addLinesFirst');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(orderedOn)) errs.orderedOn = t('form.dateFormat');
@@ -550,542 +552,549 @@ export function OrderFormPage() {
   };
 
   return (
-    <Stack maw={900}>
-      <Anchor component={Link} to=".." relative="path" size="sm">
-        {isSale ? t('form.backSale') : editing ? t('form.backOrder') : t('form.backOrders')}
-      </Anchor>
-      <Title order={2}>{isSale ? t('form.editSale') : editing ? t('form.editOrder') : t('form.newOrder')}</Title>
+    <InputGuard value={guard}>
+      <Stack maw={900}>
+        <Anchor component={Link} to=".." relative="path" size="sm">
+          {isSale ? t('form.backSale') : editing ? t('form.backOrder') : t('form.backOrders')}
+        </Anchor>
+        <Title order={2}>{isSale ? t('form.editSale') : editing ? t('form.editOrder') : t('form.newOrder')}</Title>
 
-      {!editing && (
-        <Paper withBorder p="md" radius="md">
-          <Group justify="space-between" wrap="nowrap" align="center">
-            <div>
-              <Text fw={500} size="sm">
-                {t('form.invoice.title')}
-              </Text>
-              <Text size="xs" c="dimmed">
-                {t('form.invoice.hint')}
-              </Text>
-            </div>
-            <FileButton onChange={readInvoice} accept="application/pdf">
-              {(props) => (
-                <Button
-                  variant="light"
-                  leftSection={<IconFileInvoice size={16} />}
-                  loading={reading}
-                  style={{ flexShrink: 0 }}
-                  {...props}
-                >
-                  {invoiceFile ? t('form.invoice.another') : t('form.invoice.pick')}
-                </Button>
-              )}
-            </FileButton>
-          </Group>
-          {invoiceNote && (
-            <Alert
-              mt="sm"
-              variant="light"
-              color={invoiceNote.kind === 'filled' && invoiceNote.warnings.length === 0 ? 'rtgreen' : 'orange'}
-            >
-              {invoiceNote.kind === 'filled' ? (
-                <Stack gap={4}>
-                  <Text size="sm">
-                    {t('form.invoice.filled', { count: invoiceNote.count, matched: invoiceNote.matched })}
-                  </Text>
-                  {invoiceNote.warnings.map((w) => (
-                    <Text key={w} size="sm">
-                      {t(`form.invoice.${w}`)}
-                    </Text>
-                  ))}
-                  <Text size="sm">{t('form.invoice.check')}</Text>
-                </Stack>
-              ) : (
-                <Text size="sm">{t(`form.invoice.${invoiceNote.kind}`)}</Text>
-              )}
-            </Alert>
-          )}
-        </Paper>
-      )}
-
-      <Paper withBorder p="md" radius="md">
-        <SimpleGrid cols={{ base: 1, sm: 2 }}>
-          <ReferenceSelect
-            collectionId={collectionId}
-            kind="retailer"
-            label={isSale ? t('form.soldTo') : t('form.boughtFrom')}
-            placeholder={isSale ? t('form.soldToPlaceholder') : t('form.boughtFromPlaceholder')}
-            value={retailerId}
-            onChange={(id) => {
-              setRetailerId(id);
-              if (editing || currencyTouched) return;
-              const shop = retailers.data?.find((r) => r.id === id);
-              const usual = typeof shop?.defaultCurrency === 'string' ? shop.defaultCurrency : null;
-              setCurrency(usual ?? base);
-            }}
-          />
-          <TextInput
-            label={t('form.orderNumber')}
-            value={orderNumber}
-            onChange={(e) => setOrderNumber(e.currentTarget.value)}
-          />
-          <DayInput label={t('form.date')} value={orderedOn} error={errors.orderedOn} onChange={setOrderedOn} />
-          {!isSale && (
-            <Select
-              label={t('form.status')}
-              data={(status === 'draft' ? [...STATUSES, 'draft' as const] : STATUSES).map((s) => ({
-                value: s,
-                label: ORDER_STATUS_LABELS[s],
-              }))}
-              value={status}
-              allowDeselect={false}
-              onChange={(v) => setStatus((v ?? 'complete') as OrderStatus)}
-            />
-          )}
-          <Select
-            label={t('form.currency')}
-            description={foreign ? t('form.currencyForeign') : t('form.currencyHint')}
-            data={currencyOptions(base)}
-            value={cur}
-            searchable
-            allowDeselect={false}
-            onChange={(v) => {
-              setCurrency(v ?? base);
-              setCurrencyTouched(true);
-            }}
-          />
-        </SimpleGrid>
-      </Paper>
-
-      <Paper withBorder p="md" radius="md">
-        <Title order={5} mb="sm">
-          {isSale ? t('form.whatSold') : t('form.whatBought')}
-        </Title>
-        <Stack gap="xs">
-          {lines.map((l) => (
-            <Group key={l.key} align="flex-start" wrap="nowrap" gap="xs">
-              {l.kind === 'item' && isSale ? (
-                <Text size="sm" style={{ flex: 1 }} pt={6}>
-                  {itemOptions.find((o) => o.value === l.itemId)?.label ?? t('form.item')}
+        {!editing && (
+          <Paper withBorder p="md" radius="md">
+            <Group justify="space-between" wrap="nowrap" align="center">
+              <div>
+                <Text fw={500} size="sm">
+                  {t('form.invoice.title')}
                 </Text>
-              ) : l.kind === 'expense' ? (
-                <Group gap="xs" style={{ flex: 1 }} wrap="nowrap" align="flex-start">
-                  <ReferenceSelect
-                    collectionId={collectionId}
-                    kind="expense_category"
-                    placeholder={t('form.category')}
-                    value={l.expenseCategoryId}
-                    onChange={(v) => setLine(l.key, { expenseCategoryId: v })}
-                    w={{ base: 120, sm: 180 }}
-                  />
-                  <TextInput
-                    placeholder={t('form.expensePlaceholder')}
-                    value={l.description}
-                    onChange={(e) => setLine(l.key, { description: e.currentTarget.value })}
-                    error={errors[`line-${l.key}`]}
-                    style={{ flex: 1 }}
-                  />
-                </Group>
-              ) : l.kind === 'item' ? (
-                <Select
-                  placeholder={t('form.pickItemPlaceholder')}
-                  searchable
-                  limit={50}
-                  nothingFoundMessage={t('form.noSuchItem')}
-                  data={itemOptions.filter((o) => o.value === l.itemId || !usedItems.has(o.value))}
-                  value={l.itemId}
-                  onChange={(v) =>
-                    setLine(l.key, { itemId: v, ...(l.totalMinor == null ? { totalMinor: priceOf(v) } : {}) })
-                  }
-                  error={errors[`line-${l.key}`]}
-                  description={preorderNote(l.itemId)}
-                  inputWrapperOrder={['input', 'description', 'error']}
-                  style={{ flex: 1 }}
-                />
-              ) : (
-                <Group gap="xs" style={{ flex: 1 }} wrap="nowrap" align="flex-start">
-                  <TextInput
-                    placeholder={t('form.partsPlaceholder')}
-                    value={l.description}
-                    onChange={(e) => setLine(l.key, { description: e.currentTarget.value })}
-                    error={errors[`line-${l.key}`]}
-                    style={{ flex: 1 }}
-                  />
-                  <NumberInput
-                    aria-label={t('form.quantity')}
-                    min={1}
-                    max={100000}
-                    w={80}
-                    value={l.quantity}
-                    onChange={(v) => setLine(l.key, { quantity: typeof v === 'number' && v >= 1 ? v : 1 })}
-                  />
-                </Group>
-              )}
-              <MoneyInput
-                aria-label={t('form.price')}
-                placeholder={t('form.price')}
-                currency={cur}
-                w={{ base: 96, sm: 140 }}
-                value={asMoney(l.totalMinor)}
-                onChange={(m) => setLine(l.key, { totalMinor: money(m) })}
-              />
-              {!(isSale && l.kind === 'item') && (
-                <ActionIcon
-                  variant="subtle"
-                  color="gray"
-                  mt={6}
-                  aria-label={t('form.removeLine')}
-                  onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}
-                >
-                  <IconTrash size={16} />
-                </ActionIcon>
-              )}
-            </Group>
-          ))}
-          {invoiceLines.length > 0 && (
-            <Stack gap={4}>
-              <Text size="sm" fw={500}>
-                {t('form.invoice.toAdd')}
-              </Text>
-              {invoiceLines.map((e) => (
-                <Group key={e.key} wrap="nowrap" gap="xs">
-                  <Text size="sm" style={{ flex: 1 }} lineClamp={2}>
-                    {e.line.quantity > 1 ? `${t('form.invoice.qty', { count: e.line.quantity })} ` : ''}
-                    {e.line.text}
-                  </Text>
-                  <Text size="sm">{formatMoney(e.line.lineTotalMinor, cur)}</Text>
-                  {e.line.set && (
-                    <Button size="compact-xs" variant="light" onClick={() => setFromInvoiceLine(e)}>
-                      {t('form.invoice.asSet')}
-                    </Button>
-                  )}
+                <Text size="xs" c="dimmed">
+                  {t('form.invoice.hint')}
+                </Text>
+              </div>
+              <FileButton onChange={readInvoice} accept="application/pdf">
+                {(props) => (
                   <Button
-                    size="compact-xs"
-                    variant={e.line.set ? 'subtle' : 'light'}
-                    onClick={() => newItemFromInvoice(e)}
+                    variant="light"
+                    leftSection={<IconFileInvoice size={16} />}
+                    loading={reading}
+                    style={{ flexShrink: 0 }}
+                    {...props}
                   >
-                    {t('form.invoice.asNewItem')}
+                    {invoiceFile ? t('form.invoice.another') : t('form.invoice.pick')}
                   </Button>
-                  {!e.line.set && (
-                    <Button size="compact-xs" variant="subtle" onClick={() => setFromInvoiceLine(e)}>
-                      {t('form.invoice.asSet')}
-                    </Button>
-                  )}
-                  <Button size="compact-xs" variant="subtle" onClick={() => partsFromInvoice(e)}>
-                    {t('form.invoice.asParts')}
-                  </Button>
+                )}
+              </FileButton>
+            </Group>
+            {invoiceNote && (
+              <Alert
+                mt="sm"
+                variant="light"
+                color={invoiceNote.kind === 'filled' && invoiceNote.warnings.length === 0 ? 'rtgreen' : 'orange'}
+              >
+                {invoiceNote.kind === 'filled' ? (
+                  <Stack gap={4}>
+                    <Text size="sm">
+                      {t('form.invoice.filled', { count: invoiceNote.count, matched: invoiceNote.matched })}
+                    </Text>
+                    {invoiceNote.warnings.map((w) => (
+                      <Text key={w} size="sm">
+                        {t(`form.invoice.${w}`)}
+                      </Text>
+                    ))}
+                    <Text size="sm">{t('form.invoice.check')}</Text>
+                  </Stack>
+                ) : (
+                  <Text size="sm">{t(`form.invoice.${invoiceNote.kind}`)}</Text>
+                )}
+              </Alert>
+            )}
+          </Paper>
+        )}
+
+        <Paper withBorder p="md" radius="md">
+          <SimpleGrid cols={{ base: 1, sm: 2 }}>
+            <ReferenceSelect
+              collectionId={collectionId}
+              kind="retailer"
+              label={isSale ? t('form.soldTo') : t('form.boughtFrom')}
+              placeholder={isSale ? t('form.soldToPlaceholder') : t('form.boughtFromPlaceholder')}
+              value={retailerId}
+              onChange={(id) => {
+                setRetailerId(id);
+                if (editing || currencyTouched) return;
+                const shop = retailers.data?.find((r) => r.id === id);
+                const usual = typeof shop?.defaultCurrency === 'string' ? shop.defaultCurrency : null;
+                setCurrency(usual ?? base);
+              }}
+            />
+            <TextInput
+              label={t('form.orderNumber')}
+              value={orderNumber}
+              onChange={(e) => setOrderNumber(e.currentTarget.value)}
+            />
+            <DayInput label={t('form.date')} value={orderedOn} error={errors.orderedOn} onChange={setOrderedOn} />
+            {!isSale && (
+              <Select
+                label={t('form.status')}
+                data={(status === 'draft' ? [...STATUSES, 'draft' as const] : STATUSES).map((s) => ({
+                  value: s,
+                  label: ORDER_STATUS_LABELS[s],
+                }))}
+                value={status}
+                allowDeselect={false}
+                onChange={(v) => setStatus((v ?? 'complete') as OrderStatus)}
+              />
+            )}
+            <Select
+              label={t('form.currency')}
+              description={foreign ? t('form.currencyForeign') : t('form.currencyHint')}
+              data={currencyOptions(base)}
+              value={cur}
+              searchable
+              allowDeselect={false}
+              onChange={(v) => {
+                setCurrency(v ?? base);
+                setCurrencyTouched(true);
+              }}
+            />
+          </SimpleGrid>
+        </Paper>
+
+        <Paper withBorder p="md" radius="md">
+          <Title order={5} mb="sm">
+            {isSale ? t('form.whatSold') : t('form.whatBought')}
+          </Title>
+          <Stack gap="xs">
+            {lines.map((l) => (
+              <Group key={l.key} align="flex-start" wrap="nowrap" gap="xs">
+                {l.kind === 'item' && isSale ? (
+                  <Text size="sm" style={{ flex: 1 }} pt={6}>
+                    {itemOptions.find((o) => o.value === l.itemId)?.label ?? t('form.item')}
+                  </Text>
+                ) : l.kind === 'expense' ? (
+                  <Group gap="xs" style={{ flex: 1 }} wrap="nowrap" align="flex-start">
+                    <ReferenceSelect
+                      collectionId={collectionId}
+                      kind="expense_category"
+                      placeholder={t('form.category')}
+                      value={l.expenseCategoryId}
+                      onChange={(v) => setLine(l.key, { expenseCategoryId: v })}
+                      w={{ base: 120, sm: 180 }}
+                    />
+                    <TextInput
+                      placeholder={t('form.expensePlaceholder')}
+                      value={l.description}
+                      onChange={(e) => setLine(l.key, { description: e.currentTarget.value })}
+                      error={errors[`line-${l.key}`]}
+                      style={{ flex: 1 }}
+                    />
+                  </Group>
+                ) : l.kind === 'item' ? (
+                  <Select
+                    placeholder={t('form.pickItemPlaceholder')}
+                    searchable
+                    limit={50}
+                    nothingFoundMessage={t('form.noSuchItem')}
+                    data={itemOptions.filter((o) => o.value === l.itemId || !usedItems.has(o.value))}
+                    value={l.itemId}
+                    onChange={(v) =>
+                      setLine(l.key, { itemId: v, ...(l.totalMinor == null ? { totalMinor: priceOf(v) } : {}) })
+                    }
+                    error={errors[`line-${l.key}`]}
+                    description={preorderNote(l.itemId)}
+                    inputWrapperOrder={['input', 'description', 'error']}
+                    style={{ flex: 1 }}
+                  />
+                ) : (
+                  <Group gap="xs" style={{ flex: 1 }} wrap="nowrap" align="flex-start">
+                    <TextInput
+                      placeholder={t('form.partsPlaceholder')}
+                      value={l.description}
+                      onChange={(e) => setLine(l.key, { description: e.currentTarget.value })}
+                      error={errors[`line-${l.key}`]}
+                      style={{ flex: 1 }}
+                    />
+                    <NumberInput
+                      aria-label={t('form.quantity')}
+                      min={1}
+                      max={100000}
+                      w={80}
+                      value={l.quantity}
+                      onChange={(v) => setLine(l.key, { quantity: typeof v === 'number' && v >= 1 ? v : 1 })}
+                    />
+                  </Group>
+                )}
+                <MoneyInput
+                  aria-label={t('form.price')}
+                  placeholder={t('form.price')}
+                  currency={cur}
+                  w={{ base: 96, sm: 140 }}
+                  value={asMoney(l.totalMinor)}
+                  onChange={(m) => setLine(l.key, { totalMinor: money(m) })}
+                />
+                {!(isSale && l.kind === 'item') && (
                   <ActionIcon
                     variant="subtle"
                     color="gray"
-                    aria-label={t('form.invoice.skip')}
-                    onClick={() => setInvoiceLines((xs) => xs.filter((x) => x.key !== e.key))}
+                    mt={6}
+                    aria-label={t('form.removeLine')}
+                    onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}
                   >
-                    <IconTrash size={14} />
+                    <IconTrash size={16} />
                   </ActionIcon>
-                </Group>
-              ))}
-              {errors.invoiceLines && (
-                <Text c="red" size="xs">
-                  {errors.invoiceLines}
+                )}
+              </Group>
+            ))}
+            {invoiceLines.length > 0 && (
+              <Stack gap={4}>
+                <Text size="sm" fw={500}>
+                  {t('form.invoice.toAdd')}
                 </Text>
-              )}
-            </Stack>
-          )}
-          {orderDeposit != null && orderDeposit > 0 && (
-            <Group gap="xs">
-              <Text size="sm" c="dimmed">
-                {t('form.invoice.deposit', { amount: formatMoney(orderDeposit, cur) })}
+                {invoiceLines.map((e) => (
+                  <Group key={e.key} wrap="nowrap" gap="xs">
+                    <Text size="sm" style={{ flex: 1 }} lineClamp={2}>
+                      {e.line.quantity > 1 ? `${t('form.invoice.qty', { count: e.line.quantity })} ` : ''}
+                      {e.line.text}
+                    </Text>
+                    <Text size="sm">{formatMoney(e.line.lineTotalMinor, cur)}</Text>
+                    {e.line.set && (
+                      <Button size="compact-xs" variant="light" onClick={() => setFromInvoiceLine(e)}>
+                        {t('form.invoice.asSet')}
+                      </Button>
+                    )}
+                    <Button
+                      size="compact-xs"
+                      variant={e.line.set ? 'subtle' : 'light'}
+                      onClick={() => newItemFromInvoice(e)}
+                    >
+                      {t('form.invoice.asNewItem')}
+                    </Button>
+                    {!e.line.set && (
+                      <Button size="compact-xs" variant="subtle" onClick={() => setFromInvoiceLine(e)}>
+                        {t('form.invoice.asSet')}
+                      </Button>
+                    )}
+                    <Button size="compact-xs" variant="subtle" onClick={() => partsFromInvoice(e)}>
+                      {t('form.invoice.asParts')}
+                    </Button>
+                    <ActionIcon
+                      variant="subtle"
+                      color="gray"
+                      aria-label={t('form.invoice.skip')}
+                      onClick={() => setInvoiceLines((xs) => xs.filter((x) => x.key !== e.key))}
+                    >
+                      <IconTrash size={14} />
+                    </ActionIcon>
+                  </Group>
+                ))}
+                {errors.invoiceLines && (
+                  <Text c="red" size="xs">
+                    {errors.invoiceLines}
+                  </Text>
+                )}
+              </Stack>
+            )}
+            {orderDeposit != null && orderDeposit > 0 && (
+              <Group gap="xs">
+                <Text size="sm" c="dimmed">
+                  {t('form.invoice.deposit', { amount: formatMoney(orderDeposit, cur) })}
+                </Text>
+                <Anchor component="button" type="button" size="xs" onClick={() => setOrderDeposit(null)}>
+                  {t('form.invoice.noDeposit')}
+                </Anchor>
+              </Group>
+            )}
+            {isSale && (
+              <Text size="xs" c="dimmed">
+                {t('form.sellMore')}
               </Text>
-              <Anchor component="button" type="button" size="xs" onClick={() => setOrderDeposit(null)}>
-                {t('form.invoice.noDeposit')}
-              </Anchor>
-            </Group>
-          )}
-          {isSale && (
-            <Text size="xs" c="dimmed">
-              {t('form.sellMore')}
-            </Text>
-          )}
-          <Group gap="xs" display={isSale ? 'none' : undefined}>
-            <Button
-              size="xs"
-              variant="light"
-              leftSection={<IconPlus size={14} />}
-              onClick={() => setLines((ls) => [...ls, blank('item')])}
-            >
-              {t('form.existingItem')}
-            </Button>
-            <Button
-              size="xs"
-              variant="light"
-              leftSection={<IconPlus size={14} />}
-              onClick={() => setQuickAddFor(newKey())}
-            >
-              {t('form.newItem')}
-            </Button>
-            <Button
-              size="xs"
-              variant="light"
-              leftSection={<IconPlus size={14} />}
-              onClick={() => setSetAddFor(newKey())}
-            >
-              {t('form.newSet')}
-            </Button>
-            <Button
-              size="xs"
-              variant="light"
-              leftSection={<IconPlus size={14} />}
-              onClick={() => setLines((ls) => [...ls, blank('parts')])}
-            >
-              {t('form.parts')}
-            </Button>
-            {spendOn && (
+            )}
+            <Group gap="xs" display={isSale ? 'none' : undefined}>
               <Button
                 size="xs"
                 variant="light"
                 leftSection={<IconPlus size={14} />}
-                onClick={() => setLines((ls) => [...ls, blank('expense')])}
+                onClick={() => setLines((ls) => [...ls, blank('item')])}
               >
-                {t('form.expense')}
+                {t('form.existingItem')}
               </Button>
-            )}
-          </Group>
-          {expensesHidden && loadedFrom?.lines.some((l) => l.kind === 'expense') && (
-            <Text size="xs" c="dimmed">
-              {t('form.expenseKept')}
-            </Text>
-          )}
-        </Stack>
-      </Paper>
-
-      <Paper withBorder p="md" radius="md">
-        <Title order={5} mb="sm">
-          {t('form.extras')}
-        </Title>
-        <SimpleGrid cols={{ base: 2, sm: 4 }}>
-          <MoneyInput
-            label={isSale ? t('form.shippingCharged') : t('form.shipping')}
-            currency={cur}
-            value={asMoney(shipping)}
-            onChange={(m) => setShipping(money(m))}
-          />
-          <MoneyInput
-            label={isSale ? t('form.taxCollected') : t('form.tax')}
-            currency={cur}
-            value={asMoney(tax)}
-            onChange={(m) => setTax(money(m))}
-          />
-          <MoneyInput label={t('form.fees')} currency={cur} value={asMoney(fees)} onChange={(m) => setFees(money(m))} />
-          <MoneyInput
-            label={t('form.discount')}
-            currency={cur}
-            value={asMoney(discount)}
-            onChange={(m) => setDiscount(money(m))}
-          />
-          {isSale && (
-            <>
-              <MoneyInput
-                label={t('form.postage')}
-                currency={cur}
-                value={asMoney(postage)}
-                onChange={(m) => setPostage(money(m))}
-              />
-              <MoneyInput
-                label={t('form.received')}
-                description={t('form.ifKnown')}
-                currency={cur}
-                value={asMoney(netReceived)}
-                onChange={(m) => setNetReceived(money(m))}
-              />
-            </>
-          )}
-        </SimpleGrid>
-        <SimpleGrid cols={{ base: 1, sm: 2 }} mt="sm">
-          <Select
-            label={t('form.split')}
-            data={[
-              { value: 'by_price', label: t('form.byPrice') },
-              { value: 'even', label: t('form.evenly') },
-            ]}
-            value={allocation}
-            allowDeselect={false}
-            onChange={(v) => setAllocation((v ?? 'by_price') as 'even' | 'by_price')}
-          />
-          <div>
-            <MoneyInput
-              label={isSale ? t('form.buyerPaid') : t('form.total')}
-              description={totalTouched ? t('form.asReceipt') : t('form.followsLines')}
-              currency={cur}
-              value={asMoney(shownTotal)}
-              error={errors.total}
-              onChange={(m) => {
-                setTotalTouched(true);
-                setTotal(money(m));
-              }}
-            />
-            {totalTouched && shownTotal !== calculated && (
-              <Text size="xs" mt={4}>
-                {t('form.linesComeTo', { amount: formatMoney(calculated, cur) })}{' '}
-                <Anchor component="button" type="button" size="xs" onClick={() => setTotalTouched(false)}>
-                  {t('form.useThat')}
-                </Anchor>
+              <Button
+                size="xs"
+                variant="light"
+                leftSection={<IconPlus size={14} />}
+                onClick={() => setQuickAddFor(newKey())}
+              >
+                {t('form.newItem')}
+              </Button>
+              <Button
+                size="xs"
+                variant="light"
+                leftSection={<IconPlus size={14} />}
+                onClick={() => setSetAddFor(newKey())}
+              >
+                {t('form.newSet')}
+              </Button>
+              <Button
+                size="xs"
+                variant="light"
+                leftSection={<IconPlus size={14} />}
+                onClick={() => setLines((ls) => [...ls, blank('parts')])}
+              >
+                {t('form.parts')}
+              </Button>
+              {spendOn && (
+                <Button
+                  size="xs"
+                  variant="light"
+                  leftSection={<IconPlus size={14} />}
+                  onClick={() => setLines((ls) => [...ls, blank('expense')])}
+                >
+                  {t('form.expense')}
+                </Button>
+              )}
+            </Group>
+            {expensesHidden && loadedFrom?.lines.some((l) => l.kind === 'expense') && (
+              <Text size="xs" c="dimmed">
+                {t('form.expenseKept')}
               </Text>
             )}
-          </div>
-        </SimpleGrid>
-        {foreign && (
-          <Alert color="blue" variant="light" mt="md" title={t('form.costIn', { currency: base })}>
-            <Text size="sm" mb="xs">
-              {t('form.costInHint')}
-            </Text>
+          </Stack>
+        </Paper>
+
+        <Paper withBorder p="md" radius="md">
+          <Title order={5} mb="sm">
+            {t('form.extras')}
+          </Title>
+          <SimpleGrid cols={{ base: 2, sm: 4 }}>
             <MoneyInput
-              aria-label={t('form.costInLabel', { currency: base })}
-              currency={base}
-              w={180}
-              value={totalBase == null ? null : { amountMinor: totalBase, currency: base }}
-              onChange={(m) => setTotalBase(m?.amountMinor ?? null)}
-              error={errors.totalBaseMinor}
+              label={isSale ? t('form.shippingCharged') : t('form.shipping')}
+              currency={cur}
+              value={asMoney(shipping)}
+              onChange={(m) => setShipping(money(m))}
             />
-          </Alert>
-        )}
-        <Textarea
-          label={t('form.notes')}
-          mt="md"
-          autosize
-          minRows={2}
-          value={notes}
-          onChange={(e) => setNotes(e.currentTarget.value)}
-        />
-      </Paper>
-
-      <Group justify="flex-end">
-        {createdHere.length === 0 ? (
-          <Button variant="default" component={Link} to=".." relative="path">
-            {t('form.cancel')}
-          </Button>
-        ) : (
-          <Button
-            variant="default"
-            onClick={() => {
-              setToTrash(createdHere);
-              setLeaving(true);
-            }}
-          >
-            {t('form.cancel')}
-          </Button>
-        )}
-        <Button loading={busy} onClick={save}>
-          {isSale ? t('form.saveSale') : editing ? t('form.saveOrder') : t('form.addOrder')}
-        </Button>
-      </Group>
-
-      <QuickItemModal
-        opened={quickAddFor !== null}
-        collectionId={collectionId}
-        acquiredOn={/^\d{4}-\d{2}-\d{2}$/.test(orderedOn) ? orderedOn : todayLocal()}
-        defaultStatus={status === 'open' ? 'preordered' : 'owned'}
-        currency={currency ?? settings.data?.collection.baseCurrency ?? 'USD'}
-        initial={fromInvoice?.initial ?? null}
-        onClose={() => {
-          setQuickAddFor(null);
-          setFromInvoice(null);
-        }}
-        onCreated={(itemId, { depositMinor }) => {
-          setCreatedHere((ids) => [...ids, itemId]);
-          if (depositMinor) setPendingDeposits((d) => ({ ...d, [itemId]: depositMinor }));
-          setLines((ls) => [
-            // A blank item line (the starting one) is filled instead of adding another.
-            ...ls.filter((l) => !(l.kind === 'item' && !l.itemId && l.totalMinor == null)),
-            {
-              ...blank('item'),
-              key: quickAddFor ?? newKey(),
-              itemId,
-              totalMinor: fromInvoice ? fromInvoice.priceMinor : null,
-            },
-          ]);
-          if (fromInvoice) setInvoiceLines((xs) => xs.filter((x) => x.key !== fromInvoice.key));
-          setFromInvoice(null);
-          setQuickAddFor(null);
-        }}
-      />
-      <Modal
-        opened={setAddFor !== null}
-        onClose={() => {
-          setSetAddFor(null);
-          setInvoiceSet(null);
-        }}
-        title={t('form.setTitle')}
-        size="xl"
-      >
-        <Text size="sm" c="dimmed" mb="sm">
-          {t('form.setHint')}
-        </Text>
-        {setAddFor !== null && (
-          <SetForm
-            collectionId={collectionId}
-            order={{
-              acquiredOn: /^\d{4}-\d{2}-\d{2}$/.test(orderedOn) ? orderedOn : todayLocal(),
-              defaultStatus: invoiceSet?.preorder || status === 'open' ? 'preordered' : 'owned',
-              currency: currency ?? base,
-              ...(invoiceSet ? { initial: invoiceSet.initial } : {}),
-            }}
-            onCancel={() => {
-              setSetAddFor(null);
-              setInvoiceSet(null);
-            }}
-            onSaved={(itemId, { depositMinor }) => {
-              setCreatedHere((ids) => [...ids, itemId]);
-              if (depositMinor) setPendingDeposits((d) => ({ ...d, [itemId]: depositMinor }));
-              setLines((ls) => [
-                ...ls.filter((l) => !(l.kind === 'item' && !l.itemId && l.totalMinor == null)),
-                {
-                  ...blank('item'),
-                  key: setAddFor ?? newKey(),
-                  itemId,
-                  // From an invoice line: the set's line takes the invoice's price.
-                  totalMinor: invoiceSet ? invoiceSet.priceMinor : null,
-                },
-              ]);
-              if (invoiceSet) setInvoiceLines((xs) => xs.filter((x) => x.key !== invoiceSet.key));
-              setInvoiceSet(null);
-              setSetAddFor(null);
-            }}
+            <MoneyInput
+              label={isSale ? t('form.taxCollected') : t('form.tax')}
+              currency={cur}
+              value={asMoney(tax)}
+              onChange={(m) => setTax(money(m))}
+            />
+            <MoneyInput
+              label={t('form.fees')}
+              currency={cur}
+              value={asMoney(fees)}
+              onChange={(m) => setFees(money(m))}
+            />
+            <MoneyInput
+              label={t('form.discount')}
+              currency={cur}
+              value={asMoney(discount)}
+              onChange={(m) => setDiscount(money(m))}
+            />
+            {isSale && (
+              <>
+                <MoneyInput
+                  label={t('form.postage')}
+                  currency={cur}
+                  value={asMoney(postage)}
+                  onChange={(m) => setPostage(money(m))}
+                />
+                <MoneyInput
+                  label={t('form.received')}
+                  description={t('form.ifKnown')}
+                  currency={cur}
+                  value={asMoney(netReceived)}
+                  onChange={(m) => setNetReceived(money(m))}
+                />
+              </>
+            )}
+          </SimpleGrid>
+          <SimpleGrid cols={{ base: 1, sm: 2 }} mt="sm">
+            <Select
+              label={t('form.split')}
+              data={[
+                { value: 'by_price', label: t('form.byPrice') },
+                { value: 'even', label: t('form.evenly') },
+              ]}
+              value={allocation}
+              allowDeselect={false}
+              onChange={(v) => setAllocation((v ?? 'by_price') as 'even' | 'by_price')}
+            />
+            <div>
+              <MoneyInput
+                label={isSale ? t('form.buyerPaid') : t('form.total')}
+                description={totalTouched ? t('form.asReceipt') : t('form.followsLines')}
+                currency={cur}
+                value={asMoney(shownTotal)}
+                error={errors.total}
+                onChange={(m) => {
+                  setTotalTouched(true);
+                  setTotal(money(m));
+                }}
+              />
+              {totalTouched && shownTotal !== calculated && (
+                <Text size="xs" mt={4}>
+                  {t('form.linesComeTo', { amount: formatMoney(calculated, cur) })}{' '}
+                  <Anchor component="button" type="button" size="xs" onClick={() => setTotalTouched(false)}>
+                    {t('form.useThat')}
+                  </Anchor>
+                </Text>
+              )}
+            </div>
+          </SimpleGrid>
+          {foreign && (
+            <Alert color="blue" variant="light" mt="md" title={t('form.costIn', { currency: base })}>
+              <Text size="sm" mb="xs">
+                {t('form.costInHint')}
+              </Text>
+              <MoneyInput
+                aria-label={t('form.costInLabel', { currency: base })}
+                currency={base}
+                w={180}
+                value={totalBase == null ? null : { amountMinor: totalBase, currency: base }}
+                onChange={(m) => setTotalBase(m?.amountMinor ?? null)}
+                error={errors.totalBaseMinor}
+              />
+            </Alert>
+          )}
+          <Textarea
+            label={t('form.notes')}
+            mt="md"
+            autosize
+            minRows={2}
+            value={notes}
+            onChange={(e) => setNotes(e.currentTarget.value)}
           />
-        )}
-      </Modal>
-      <Modal opened={leaving} onClose={() => setLeaving(false)} title={t('form.leave.title')} size={500}>
-        <Text size="sm" mb="sm">
-          {t('form.leave.body', { count: createdHere.length })}
-        </Text>
-        <Stack gap="xs" mb="md">
-          {createdHere.map((id) => (
-            <Checkbox
-              key={id}
-              label={itemLabel(items.data?.find((i) => i.id === id))}
-              checked={toTrash.includes(id)}
-              onChange={(e) => {
-                const on = e.currentTarget.checked;
-                setToTrash((ids) => (on ? [...ids, id] : ids.filter((x) => x !== id)));
+        </Paper>
+
+        <Group justify="flex-end">
+          {createdHere.length === 0 ? (
+            <Button variant="default" component={Link} to=".." relative="path">
+              {t('form.cancel')}
+            </Button>
+          ) : (
+            <Button
+              variant="default"
+              onClick={() => {
+                setToTrash(createdHere);
+                setLeaving(true);
+              }}
+            >
+              {t('form.cancel')}
+            </Button>
+          )}
+          <Button loading={busy} onClick={save}>
+            {isSale ? t('form.saveSale') : editing ? t('form.saveOrder') : t('form.addOrder')}
+          </Button>
+        </Group>
+
+        <QuickItemModal
+          opened={quickAddFor !== null}
+          collectionId={collectionId}
+          acquiredOn={/^\d{4}-\d{2}-\d{2}$/.test(orderedOn) ? orderedOn : todayLocal()}
+          defaultStatus={status === 'open' ? 'preordered' : 'owned'}
+          currency={currency ?? settings.data?.collection.baseCurrency ?? 'USD'}
+          initial={fromInvoice?.initial ?? null}
+          onClose={() => {
+            setQuickAddFor(null);
+            setFromInvoice(null);
+          }}
+          onCreated={(itemId, { depositMinor }) => {
+            setCreatedHere((ids) => [...ids, itemId]);
+            if (depositMinor) setPendingDeposits((d) => ({ ...d, [itemId]: depositMinor }));
+            setLines((ls) => [
+              // A blank item line (the starting one) is filled instead of adding another.
+              ...ls.filter((l) => !(l.kind === 'item' && !l.itemId && l.totalMinor == null)),
+              {
+                ...blank('item'),
+                key: quickAddFor ?? newKey(),
+                itemId,
+                totalMinor: fromInvoice ? fromInvoice.priceMinor : null,
+              },
+            ]);
+            if (fromInvoice) setInvoiceLines((xs) => xs.filter((x) => x.key !== fromInvoice.key));
+            setFromInvoice(null);
+            setQuickAddFor(null);
+          }}
+        />
+        <Modal
+          opened={setAddFor !== null}
+          onClose={() => {
+            setSetAddFor(null);
+            setInvoiceSet(null);
+          }}
+          title={t('form.setTitle')}
+          size="xl"
+        >
+          <Text size="sm" c="dimmed" mb="sm">
+            {t('form.setHint')}
+          </Text>
+          {setAddFor !== null && (
+            <SetForm
+              collectionId={collectionId}
+              order={{
+                acquiredOn: /^\d{4}-\d{2}-\d{2}$/.test(orderedOn) ? orderedOn : todayLocal(),
+                defaultStatus: invoiceSet?.preorder || status === 'open' ? 'preordered' : 'owned',
+                currency: currency ?? base,
+                ...(invoiceSet ? { initial: invoiceSet.initial } : {}),
+              }}
+              onCancel={() => {
+                setSetAddFor(null);
+                setInvoiceSet(null);
+              }}
+              onSaved={(itemId, { depositMinor }) => {
+                setCreatedHere((ids) => [...ids, itemId]);
+                if (depositMinor) setPendingDeposits((d) => ({ ...d, [itemId]: depositMinor }));
+                setLines((ls) => [
+                  ...ls.filter((l) => !(l.kind === 'item' && !l.itemId && l.totalMinor == null)),
+                  {
+                    ...blank('item'),
+                    key: setAddFor ?? newKey(),
+                    itemId,
+                    // From an invoice line: the set's line takes the invoice's price.
+                    totalMinor: invoiceSet ? invoiceSet.priceMinor : null,
+                  },
+                ]);
+                if (invoiceSet) setInvoiceLines((xs) => xs.filter((x) => x.key !== invoiceSet.key));
+                setInvoiceSet(null);
+                setSetAddFor(null);
               }}
             />
-          ))}
-        </Stack>
-        <Text size="xs" c="dimmed" mb="md">
-          {t('form.leave.hint')}
-        </Text>
-        <Group justify="space-between">
-          <Button variant="subtle" onClick={() => setLeaving(false)}>
-            {t('form.leave.stay')}
-          </Button>
-          <Group gap="xs">
-            <Button variant="default" disabled={trashing} onClick={() => navigate('..', { relative: 'path' })}>
-              {t('form.leave.keepAll')}
+          )}
+        </Modal>
+        <Modal opened={leaving} onClose={() => setLeaving(false)} title={t('form.leave.title')} size={500}>
+          <Text size="sm" mb="sm">
+            {t('form.leave.body', { count: createdHere.length })}
+          </Text>
+          <Stack gap="xs" mb="md">
+            {createdHere.map((id) => (
+              <Checkbox
+                key={id}
+                label={itemLabel(items.data?.find((i) => i.id === id))}
+                checked={toTrash.includes(id)}
+                onChange={(e) => {
+                  const on = e.currentTarget.checked;
+                  setToTrash((ids) => (on ? [...ids, id] : ids.filter((x) => x !== id)));
+                }}
+              />
+            ))}
+          </Stack>
+          <Text size="xs" c="dimmed" mb="md">
+            {t('form.leave.hint')}
+          </Text>
+          <Group justify="space-between">
+            <Button variant="subtle" onClick={() => setLeaving(false)}>
+              {t('form.leave.stay')}
             </Button>
-            <Button color="red" loading={trashing} disabled={toTrash.length === 0} onClick={leaveAndTrash}>
-              {t('form.leave.trash', { count: toTrash.length })}
-            </Button>
+            <Group gap="xs">
+              <Button variant="default" disabled={trashing} onClick={() => navigate('..', { relative: 'path' })}>
+                {t('form.leave.keepAll')}
+              </Button>
+              <Button color="red" loading={trashing} disabled={toTrash.length === 0} onClick={leaveAndTrash}>
+                {t('form.leave.trash', { count: toTrash.length })}
+              </Button>
+            </Group>
           </Group>
-        </Group>
-      </Modal>
-    </Stack>
+        </Modal>
+      </Stack>
+    </InputGuard>
   );
 }
