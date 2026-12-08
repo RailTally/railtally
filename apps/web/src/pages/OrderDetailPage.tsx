@@ -742,8 +742,16 @@ function PaymentModal({
         method: 'POST',
         body: { ...payload, requestId },
       }).catch((err: unknown) => {
-        // The server answered (nothing recorded): the next save is a new request.
-        if (err instanceof ApiError && err.status !== 0) unansweredId.current = null;
+        // Only a refusal proves nothing was recorded (a 4xx: invalid, not found...); then the
+        // next save is a new request. No answer, a 5xx (a proxy timing out after the save) or
+        // "a different payment was recorded with this request" keep the id, so another click
+        // can't record the payment twice; closing the dialog lets it go (plain Codex review of 7b91991).
+        const refused =
+          err instanceof ApiError &&
+          err.status >= 400 &&
+          err.status < 500 &&
+          err.details.messageKey !== 'orders.paymentRequestReused';
+        if (refused) unansweredId.current = null;
         throw err;
       });
       reset();

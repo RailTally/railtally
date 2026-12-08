@@ -187,7 +187,7 @@ describe('transfer routes', () => {
     const kept = join(tempDir, 'give-away', t.collectionId, `${requestId}.zip`);
     mkdirSync(join(tempDir, 'give-away', t.collectionId), { recursive: true });
     writeFileSync(kept, zipSync({ 'package.json': strToU8('{}') }));
-    writeFileSync(`${kept}.json`, JSON.stringify({ given: [van.id], toName: 'the club', marked: false }));
+    writeFileSync(`${kept}.json`, JSON.stringify({ given: [van.id], toName: 'the club' }));
     const finished = await t.send('POST', '/items/transfer-export', {
       itemIds: [van.id],
       mode: 'give_away',

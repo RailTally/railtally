@@ -22,7 +22,7 @@
 // RailTally's own archive files, in case the archive folder is shared).
 
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { type ArchiveScheduleValue, getInstallSetting, nextArchiveDue, setInstallSetting } from '@railtally/core';
 import type { Db } from '@railtally/db';
@@ -37,6 +37,16 @@ import {
   pruneArchives,
 } from './archive.ts';
 import type { Logger } from './logger.ts';
+
+/**
+ * Putting the old database and files back failed partway: the two may not match, so the server
+ * must not open either until the next start finishes the put-back (Codex review of 7fa26bd).
+ */
+export class PutBackFailed extends Error {
+  constructor(cause: unknown) {
+    super('Putting the previous data back failed.', { cause });
+  }
+}
 
 /** Thrown by `reopen` when the database it swapped in won't open. */
 export class ReopenFailed extends Error {
@@ -61,13 +71,38 @@ interface RestoreMarker {
 
 const markerPath = (dataDir: string) => path.join(dataDir, 'restore-in-progress.json');
 
+/**
+ * Flushes a folder's entries (renames, new files) to disk, so after a power cut the marker and
+ * the moves it describes come back in the order they were made. Windows can't open a folder for
+ * this; NTFS keeps its metadata in a journal there.
+ */
+async function syncDir(dir: string): Promise<void> {
+  if (process.platform === 'win32') return;
+  const fh = await open(dir, 'r');
+  try {
+    await fh.sync();
+  } finally {
+    await fh.close();
+  }
+}
+
 async function writeMarker(dataDir: string, marker: RestoreMarker): Promise<void> {
   const file = markerPath(dataDir);
-  await writeFile(`${file}.part`, JSON.stringify(marker));
+  // What came before (moves) is on disk first, then the marker itself, then its name.
+  await syncDir(dataDir);
+  const fh = await open(`${file}.part`, 'w');
+  try {
+    await fh.writeFile(JSON.stringify(marker));
+    await fh.sync();
+  } finally {
+    await fh.close();
+  }
   await rename(`${file}.part`, file);
+  await syncDir(dataDir);
 }
 
 async function clearMarker(dataDir: string): Promise<void> {
+  await syncDir(dataDir); // the state it leaves behind is on disk before the marker goes
   await rm(markerPath(dataDir), { force: true });
 }
 
@@ -80,7 +115,9 @@ async function putBackAside(
   paths: { dataDir: string; dbPath: string; attachmentsDir: string },
   marker: RestoreMarker,
 ): Promise<void> {
-  await writeMarker(paths.dataDir, { ...marker, phase: 'putting-back' });
+  // If even that can't be written (a full disk), putting back goes ahead anyway: leaving the
+  // restored data in place is worse (Antigravity review of 7fa26bd).
+  await writeMarker(paths.dataDir, { ...marker, phase: 'putting-back' }).catch(() => {});
   if (existsSync(marker.asideDb)) {
     for (const suffix of ['', '-wal', '-shm']) await rm(`${paths.dbPath}${suffix}`, { force: true });
     await rename(marker.asideDb, paths.dbPath);
@@ -108,17 +145,26 @@ export async function recoverInterruptedRestore(h: {
   attachmentsDir: string;
   log: Logger;
 }): Promise<{ done(): Promise<void>; undo(): Promise<void> } | null> {
-  let marker: RestoreMarker;
+  let text: string;
   try {
-    marker = JSON.parse(await readFile(markerPath(h.dataDir), 'utf8')) as RestoreMarker;
-  } catch {
-    return null; // none (or unreadable: nothing to go on)
+    text = await readFile(markerPath(h.dataDir), 'utf8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null; // no restore was running
+    throw err;
+  }
+  // A marker that can't be read stops startup: guessing could open the wrong data.
+  const marker = JSON.parse(text) as RestoreMarker;
+  if (!['swapping', 'swapped', 'putting-back'].includes(marker.phase) || !marker.asideDb || !marker.work) {
+    throw new Error(`${markerPath(h.dataDir)} is damaged; check the data folder before starting RailTally.`);
   }
   const tidy = async () => {
     await rm(marker.work, { recursive: true, force: true });
     await clearMarker(h.dataDir);
   };
-  if (marker.phase !== 'swapped') {
+  // "Swapped" but no database where it should be (a move lost in a power cut): opening would make
+  // an empty one and the old copy would then be deleted; put the old one back instead
+  // (Antigravity review of 7fa26bd).
+  if (marker.phase !== 'swapped' || !existsSync(h.dbPath)) {
     h.log.error('A restore was interrupted while moving files; putting the previous database and files back.');
     await putBackAside(h, marker);
     await tidy();
@@ -127,6 +173,7 @@ export async function recoverInterruptedRestore(h: {
   h.log.info('A restore was interrupted after its files were in place; checking the restored database opens.');
   return {
     done: async () => {
+      await syncDir(h.dataDir); // the restored state is on disk before the old copies go
       await rm(marker.asideDb, { force: true });
       await rm(marker.asideFiles, { recursive: true, force: true });
       await tidy();
@@ -228,7 +275,13 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
             hadFiles: existsSync(h.attachmentsDir),
             work,
           };
-          const putBack = () => putBackAside(h, marker);
+          const putBack = async () => {
+            try {
+              await putBackAside(h, marker);
+            } catch (err) {
+              throw new PutBackFailed(err);
+            }
+          };
           try {
             await h.reopen(async () => {
               await writeMarker(h.dataDir, marker);
@@ -259,6 +312,7 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
             await clearMarker(h.dataDir);
             throw new ArchiveError('server.archives.putBack');
           }
+          await syncDir(h.dataDir); // the restored state is on disk before the old copies go
           await rm(asideDb, { force: true });
           await rm(asideFiles, { recursive: true, force: true });
           await clearMarker(h.dataDir);

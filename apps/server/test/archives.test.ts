@@ -502,6 +502,24 @@ describe('a restore cut off halfway (power cut, crash)', () => {
     expect(readdirSync(half.attachmentsDir)).toEqual(['old.txt']);
   });
 
+  it('undoes a "finished" swap whose database is missing, rather than starting empty', async () => {
+    const { recoverInterruptedRestore } = await import('../src/archive-service.ts');
+    const config = tempConfig();
+    const m = marker(config.dataDir, 'swapped');
+    writeFileSync(m.asideDb, 'old database');
+    expect(await recoverInterruptedRestore({ ...config, log: silentLogger })).toBeNull();
+    expect(readFileSync(config.dbPath, 'utf8')).toBe('old database');
+  });
+
+  it("doesn't start on a damaged marker: guessing could open the wrong data", async () => {
+    const config = tempConfig();
+    writeFileSync(join(config.dataDir, 'restore-in-progress.json'), '{"phase": "swa');
+    const server = await startServer(config, { log: silentLogger, seed: null });
+    cleanups.push(() => server.close());
+    expect(server.health().status).toBe('failed');
+    expect(existsSync(config.dbPath)).toBe(false); // no empty database made meanwhile
+  });
+
   it('keeps a finished swap whose database opens, and undoes one that will not, at startup', async () => {
     const { openDatabase, runMigrations } = await import('@railtally/db');
     // Finished swap, the restored database is fine: kept, the old one is tidied away.

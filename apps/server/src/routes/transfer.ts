@@ -24,6 +24,7 @@ import {
   applyTransferPackage,
   buildTransferPackage,
   getItem,
+  giveAwayRecorded,
   markGivenAway,
   parseTransferPackage,
   type TransferFile,
@@ -182,26 +183,30 @@ export function transferRoutes(
     let running = inFlight.get(kept);
     if (!running) {
       running = (async (): Promise<Uint8Array | string[]> => {
+        const requestId = b.requestId as string; // checked by keptFile
         const again = await readFile(kept).catch(() => null);
         if (again) {
-          // Published, but the server may have stopped before marking the items: finish that.
-          // Only then: once marked, the note says so, so an item put back to Owned since is
-          // never given away again by a retry (plain Codex review of 72e304f). No note (or an
-          // unreadable one) counts as done: nothing is ever given away on a guess.
+          // Marked already (recorded with the status changes, in one transaction): the same file.
+          // An item put back to Owned since is never given away again (plain Codex review of 7b91991).
+          if (giveAwayRecorded(db, collectionId, requestId)) return new Uint8Array(again);
+          // Published, but the server stopped before marking the items: finish that.
           const note = await readFile(`${kept}.json`, 'utf8')
-            .then((t) => JSON.parse(t) as { given: string[]; toName: string; marked?: boolean })
+            .then((t) => JSON.parse(t) as { given: string[]; toName: string })
             .catch(() => null);
-          if (!note || note.marked !== false) return new Uint8Array(again);
-          const owned = note.given.filter((id) => {
-            try {
-              return getItem(db, collectionId, id).status === 'owned';
-            } catch {
-              return false; // gone since
-            }
-          });
-          if (owned.length) markGivenAway(db, ctx(c), owned, note.toName);
-          await writeFile(`${kept}.json`, JSON.stringify({ ...note, marked: true }));
-          return new Uint8Array(again);
+          if (note) {
+            const owned = note.given.filter((id) => {
+              try {
+                return getItem(db, collectionId, id).status === 'owned';
+              } catch {
+                return false; // gone since
+              }
+            });
+            markGivenAway(db, ctx(c), owned, note.toName, requestId);
+            return new Uint8Array(again);
+          }
+          // No note to go on: start this request again from scratch (refused below if the items
+          // are no longer owned).
+          await rm(kept, { force: true });
         }
         const problems = transferProblems(db, collectionId, itemIds, 'give_away');
         if (problems.length) return problems;
@@ -209,17 +214,16 @@ export function transferRoutes(
         // Published before the items are marked: a full disk refuses the give-away instead of
         // losing its file, and a stop in between is finished by the retry (above).
         await mkdir(path.dirname(kept), { recursive: true });
-        await writeFile(`${kept}.json`, JSON.stringify({ given, toName, marked: false }));
+        await writeFile(`${kept}.json`, JSON.stringify({ given, toName }));
         await writeFile(`${kept}.part`, zip);
         await rename(`${kept}.part`, kept);
         try {
-          markGivenAway(db, ctx(c), given, toName);
+          markGivenAway(db, ctx(c), given, toName, requestId);
         } catch (err) {
           await rm(kept, { force: true });
           await rm(`${kept}.json`, { force: true });
           throw err;
         }
-        await writeFile(`${kept}.json`, JSON.stringify({ given, toName, marked: true }));
         return zip;
       })().finally(() => inFlight.delete(kept));
       inFlight.set(kept, running);

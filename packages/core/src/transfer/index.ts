@@ -22,6 +22,7 @@ import type { Db } from '@railtally/db';
 import {
   attachmentLinks,
   attachments,
+  auditLog,
   collections,
   itemElectronics,
   itemEquipment,
@@ -995,10 +996,28 @@ export function transferItems(
 }
 
 /** Marks items (top-level ones; sets take their items) as Given away to `toName`. */
-export function markGivenAway(db: Db, ctx: Context, itemIds: string[], toName: string): void {
+export function markGivenAway(
+  db: Db,
+  ctx: Context,
+  itemIds: string[],
+  toName: string,
+  /** The give-away file request (a UUID): recorded with the status changes, in one transaction. */
+  requestId?: string,
+): void {
   const today = new Date().toISOString().slice(0, 10);
   db.transaction((tx) => {
     const t = tx as unknown as Db;
+    if (requestId) {
+      writeAudit(t, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'update',
+        targetType: 'give_away',
+        targetId: requestId,
+        changes: { givenAway: [null, itemIds] },
+        requestId,
+      });
+    }
     for (const id of itemIds) {
       const item = getItem(t, ctx.collectionId, id);
       if (item.partOfItemId && itemIds.includes(item.partOfItemId)) continue;
@@ -1011,4 +1030,23 @@ export function markGivenAway(db: Db, ctx: Context, itemIds: string[], toName: s
       });
     }
   });
+}
+
+/**
+ * Whether a give-away file request has already marked its items (markGivenAway with that id).
+ * A retry of the request reads this, so it never gives away again an item put back to Owned
+ * since (plain Codex review of 7b91991).
+ */
+export function giveAwayRecorded(db: Db, collectionId: string, requestId: string): boolean {
+  return !!db
+    .select({ id: auditLog.id })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.collectionId, collectionId),
+        eq(auditLog.targetType, 'give_away'),
+        eq(auditLog.targetId, requestId),
+      ),
+    )
+    .get();
 }

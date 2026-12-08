@@ -9,6 +9,7 @@ import { createApp, type Health } from './app.ts';
 import {
   type ArchiveService,
   createArchiveService,
+  PutBackFailed,
   ReopenFailed,
   recoverInterruptedRestore,
 } from './archive-service.ts';
@@ -145,6 +146,13 @@ export async function startServer(config: Config, options: StartOptions = {}): P
       }
       // A swap that failed may have left no database at all: opening would quietly create an
       // empty one and report ready (Antigravity review). Stay failed instead.
+      // Nor after a put-back that failed partway: the database and files may not match. The
+      // next start finishes it (restore marker; Codex review of 7fa26bd).
+      if (swapError instanceof PutBackFailed) {
+        health = { status: 'failed', reason: 'startup_failed' };
+        log.error('Putting the previous data back failed; restart RailTally to finish it', swapError.cause);
+        throw swapError;
+      }
       if (swapError && !existsSync(config.dbPath)) {
         health = { status: 'failed', reason: 'startup_failed' };
         log.error('The database file is missing after a failed restore step', swapError);
