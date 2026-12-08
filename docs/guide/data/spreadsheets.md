@@ -11,6 +11,8 @@ Already keep your trains in a spreadsheet? Bring it in from **.xlsx** or **.csv*
 3. Check the preview: new list entries are listed, and car-type guesses are shown for checking.
 4. **Apply.**
 
+Dates Excel stores as dates come in right, including workbooks made on a Mac that count dates from 1904. Numbers Excel shows with leading zeros (road number 0007) keep them. A workbook can hold up to 10,000 rows × 200 columns in all.
+
 **Undo** (under Past imports) moves what that import created to the trash, except what you've used since: an item you've put on your own order or sold, say. The undo dialog lists what will stay, and why, before you confirm.
 
 ## Changing many items from a spreadsheet

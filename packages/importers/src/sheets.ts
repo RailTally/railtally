@@ -22,6 +22,10 @@ export class SpreadsheetError extends Error {}
 
 const MAX_ROWS = 10_000;
 const MAX_COLS = 200;
+/** Cells (after padding) across a whole workbook: one full-size sheet's worth (Codex review #14). */
+const MAX_CELLS = MAX_ROWS * MAX_COLS;
+/** Days between Excel's 1900 and 1904 date systems. */
+const DATE_1904_OFFSET = 1462;
 
 /** "A" → 0, "AF" → 31 */
 export function columnIndex(letters: string): number {
@@ -49,9 +53,44 @@ const decodeXml = (s: string) =>
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, d: string) => String.fromCodePoint(Number(d)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(Number.parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d: string) => codePoint(Number(d)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => codePoint(Number.parseInt(h, 16)))
     .replace(/&amp;/g, '&');
+
+/** A character reference that isn't a real character (past U+10FFFF, a lone surrogate) reads as � (Codex review #16). */
+function codePoint(n: number): string {
+  return Number.isInteger(n) && n >= 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff)
+    ? String.fromCodePoint(n)
+    : '�';
+}
+
+/** Built-in number formats that show a date or time (ECMA-376 §18.8.30). */
+const BUILTIN_DATE_FORMATS = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47]);
+
+/** How a cell style shows numbers: as a date, as digits padded with zeros ("0000"), or plainly. */
+type NumberStyle = { kind: 'date' } | { kind: 'zeros'; width: number } | null;
+
+function readStyles(xml: string | null): NumberStyle[] {
+  if (!xml) return [];
+  const codes = new Map<number, string>();
+  for (const m of xml.matchAll(/<numFmt\b[^>]*>/g)) {
+    const id = /\bnumFmtId="(\d+)"/.exec(m[0])?.[1];
+    const code = /\bformatCode="([^"]*)"/.exec(m[0])?.[1];
+    if (id && code !== undefined) codes.set(Number(id), decodeXml(code));
+  }
+  const xfs = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(xml)?.[1] ?? '';
+  return [...xfs.matchAll(/<xf\b[^>]*>/g)].map((m): NumberStyle => {
+    const id = Number(/\bnumFmtId="(\d+)"/.exec(m[0])?.[1] ?? 0);
+    if (BUILTIN_DATE_FORMATS.has(id)) return { kind: 'date' };
+    const code = codes.get(id);
+    if (!code) return null;
+    // Leading zeros kept: road number 0007 (Codex review #28).
+    if (/^0{2,}$/.test(code)) return { kind: 'zeros', width: code.length };
+    // A date format: day, month or year letters outside quoted text, [colours] and \escapes.
+    const bare = code.replace(/"[^"]*"|\[[^\]]*\]|\\./g, '');
+    return /[dmy]/i.test(bare) ? { kind: 'date' } : null;
+  });
+}
 
 /**
  * All <t> text inside a fragment (handles rich text runs). Phonetic guides (<rPh>, the
@@ -94,16 +133,24 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     const target = /\bTarget="([^"]+)"/.exec(m[0])?.[1];
     if (id && target) targets.set(id, target.startsWith('/') ? target.slice(1) : `xl/${target}`);
   }
+  // Workbooks made on a Mac may count dates from 1904 (Codex review #28).
+  const date1904 = /<workbookPr\b[^>]*\bdate1904="(1|true)"/.test(workbook);
+  const styles = readStyles(read('xl/styles.xml'));
   const shared = [...(read('xl/sharedStrings.xml') ?? '').matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) =>
     textOf(m[1] ?? ''),
   );
 
   const sheets: Sheet[] = [];
+  const seen = new Set<string>();
+  let cells = 0;
   for (const m of workbook.matchAll(/<sheet\b[^>]*>/g)) {
     const name = decodeXml(/\bname="([^"]*)"/.exec(m[0])?.[1] ?? '');
     const rid = /\br:id="([^"]+)"/.exec(m[0])?.[1];
     const path = rid ? targets.get(rid) : undefined;
-    const xml = path ? read(path) : null;
+    // A sheet listed twice is read once (Codex review #14).
+    if (!path || seen.has(path)) continue;
+    seen.add(path);
+    const xml = read(path);
     if (!xml) continue;
     const rows: CellValue[][] = [];
     for (const c of xml.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
@@ -123,7 +170,15 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
       else if (type === 'str') value = decodeXml(v);
       else if (type === 'b') value = v === '1';
       else if (type === 'e') value = null;
-      else value = Number.isFinite(Number(v)) ? excelNumber(Number(v)) : decodeXml(v);
+      else if (Number.isFinite(Number(v))) {
+        const style = styles[Number(/\bs="(\d+)"/.exec(attrs)?.[1] ?? 0)] ?? null;
+        const n = excelNumber(Number(v));
+        // Dates always leave as 1900-system serials, which is what the importers convert.
+        if (style?.kind === 'date' && date1904) value = n + DATE_1904_OFFSET;
+        else if (style?.kind === 'zeros' && Number.isInteger(n) && n >= 0) {
+          value = String(n).padStart(style.width, '0');
+        } else value = n;
+      } else value = decodeXml(v);
       if (typeof value === 'string' && value.trim() === '') value = null;
       const r = rows[row] ?? [];
       r[col] = value;
@@ -132,6 +187,9 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     // Blank rows leave holes in `rows`; a plain loop treats them as empty (spread would give NaN).
     let width = 0;
     for (let i = 0; i < rows.length; i++) width = Math.max(width, rows[i]?.length ?? 0);
+    // Padded grids for the whole workbook stay within one full-size sheet (Codex review #14).
+    cells += rows.length * width;
+    if (cells > MAX_CELLS) throw new SpreadsheetError('That workbook is too large to read.');
     sheets.push({ name, rows: Array.from({ length: rows.length }, (_, i) => pad(rows[i] ?? [], width)) });
   }
   if (sheets.length === 0) throw new SpreadsheetError('That workbook has no sheets.');

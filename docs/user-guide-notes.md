@@ -646,7 +646,12 @@ so it describes the app as it ships. Screenshots are taken then too.
   Date order** (since 0.5.1; called "Dates in spreadsheets" before 0.5.4, when it started
   covering form dates too): Automatic (the browser's language and region: en-GB
   reads day first, en-US month first), Month first, or Day first. Dates Excel stores as dates
-  are always right. Without a browser (API, Claude) Automatic means month first.
+  are always right, including workbooks that count dates from 1904 (some made on a Mac; after
+  0.5.6 they're no longer four years early). Without a browser (API, Claude) Automatic means
+  month first. A number Excel shows with leading zeros (a "0000" format: road number 0007) keeps
+  them (after 0.5.6). A workbook is read up to 10,000 rows × 200 columns in all (a sheet listed
+  twice counts once); larger ones are refused. A "Date Paid" column is guessed as the date bought,
+  not the price (after 0.5.6).
 - **Preorder rows:** map the expected price to **Cost paid (incl. shipping), or a preorder's
   expected price** and what you've paid so far to **Deposit paid (preorders)**. Each seller +
   order number becomes one open order; each row's deposit is recorded for its own item (since

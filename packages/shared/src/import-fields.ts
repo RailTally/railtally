@@ -73,6 +73,8 @@ const HINTS: [RegExp, ImportField][] = [
   [/coupler/, 'couplerType'],
   [/^location$|^where$|shelf|storage|stored/, 'location'],
   [/serial/, 'serialNumber'],
+  // When it was paid is a date, not the price (Codex review #31): "Date Paid", "Paid On".
+  [/(date|when)\s*paid|paid\s*(on|date)/, 'acquiredOn'],
   [/extended cost|total cost|landed|^cost$|^price$|price paid|paid/, 'cost'],
   [/deposit/, 'deposit'],
   [

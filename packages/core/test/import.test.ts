@@ -121,6 +121,9 @@ describe('parsing helpers', () => {
     expect(suggestField('Unit Cost')).toBe('ignore');
     expect(suggestField('Model Number')).toBe('catalogNumber');
     expect(suggestField('Preorder Vendor')).toBe('vendor');
+    // When it was paid is a date, and the real price column still gets the price (Codex review #31).
+    expect(suggestField('Date Paid')).toBe('acquiredOn');
+    expect(suggestFields(['Date Paid', 'Price'])).toEqual(['acquiredOn', 'cost']);
   });
 });
 

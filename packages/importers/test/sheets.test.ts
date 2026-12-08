@@ -77,6 +77,60 @@ describe('reading the sanitized workbook', () => {
   });
 });
 
+/** A small workbook: sheets as raw XML, with optional styles and workbook properties. */
+function book(sheetXml: string[], opts: { styles?: string; workbookPr?: string; sameSheet?: number } = {}) {
+  const list = Array.from(
+    { length: opts.sameSheet ?? sheetXml.length },
+    (_, i) => `<sheet name="S${i}" sheetId="${i + 1}" r:id="rId${opts.sameSheet ? 1 : i + 1}"/>`,
+  ).join('');
+  const files: Record<string, Uint8Array> = {
+    'xl/workbook.xml': strToU8(`<workbook xmlns:r="r">${opts.workbookPr ?? ''}<sheets>${list}</sheets></workbook>`),
+    'xl/_rels/workbook.xml.rels': strToU8(
+      `<Relationships>${sheetXml
+        .map((_, i) => `<Relationship Id="rId${i + 1}" Target="worksheets/sheet${i + 1}.xml"/>`)
+        .join('')}</Relationships>`,
+    ),
+  };
+  sheetXml.forEach((x, i) => {
+    files[`xl/worksheets/sheet${i + 1}.xml`] = strToU8(`<worksheet><sheetData>${x}</sheetData></worksheet>`);
+  });
+  if (opts.styles) files['xl/styles.xml'] = strToU8(opts.styles);
+  return zipSync(files);
+}
+
+describe('hardened reading (Codex review 2026-12-08)', () => {
+  it('refuses a workbook whose padded sheets add up past one full-size sheet, and reads a repeated sheet once (#14)', () => {
+    const corner = '<row r="10000"><c r="GR10000"><v>1</v></c></row>';
+    // One sheet the full size is fine; the same file listed 50 times is read once.
+    expect(readXlsx(book([corner], { sameSheet: 50 }))).toHaveLength(1);
+    // Two different full-size sheets are too much.
+    expect(() => readXlsx(book([corner, corner]))).toThrow(/too large/);
+  });
+
+  it('reads a character reference past U+10FFFF as a replacement character, not a crash (#16)', () => {
+    const rows = readXlsx(
+      book(['<row r="1"><c r="A1" t="inlineStr"><is><t>a&#1114112;b&#xD800;c</t></is></c></row>']),
+    )[0]?.rows;
+    expect(rows).toEqual([['a�b�c']]);
+  });
+
+  it('moves 1904-system dates onto the 1900 system, and keeps "0000" road numbers as text (#28)', () => {
+    const styles =
+      '<styleSheet><numFmts count="2"><numFmt numFmtId="164" formatCode="0000"/><numFmt numFmtId="165" formatCode="yyyy\\-mm\\-dd"/></numFmts>' +
+      '<cellXfs count="4"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="165"/></cellXfs></styleSheet>';
+    const row =
+      '<row r="1"><c r="A1" s="1"><v>45000</v></c><c r="B1" s="2"><v>7</v></c><c r="C1" s="3"><v>45000</v></c><c r="D1"><v>45000</v></c></row>';
+    const mac = readXlsx(book([row], { styles, workbookPr: '<workbookPr date1904="1"/>' }))[0]?.rows[0] ?? [];
+    expect(excelDate(mac[0] as number)).toBe('2027-03-16');
+    expect(mac[1]).toBe('0007');
+    expect(excelDate(mac[2] as number)).toBe('2027-03-16');
+    // A plain number isn't a date, so it's left alone.
+    expect(mac[3]).toBe(45000);
+    const pc = readXlsx(book([row], { styles }))[0]?.rows[0] ?? [];
+    expect(excelDate(pc[0] as number)).toBe('2023-03-15');
+  });
+});
+
 describe('helpers', () => {
   it('converts column letters both ways', () => {
     expect([columnIndex('A'), columnIndex('Z'), columnIndex('AA'), columnIndex('AF')]).toEqual([0, 25, 26, 31]);
