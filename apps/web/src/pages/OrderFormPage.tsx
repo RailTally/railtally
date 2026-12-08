@@ -710,8 +710,8 @@ export function OrderFormPage() {
                 )}
               </FileButton>
             </Group>
-            {/* A currency clash note goes once the currency is changed (the user sorted it out). */}
-            {invoiceNote && !(invoiceNote.kind === 'currencyClash' && cur !== invoiceNote.kept) && (
+            {/* A currency clash note stays until a PDF is read again: its amounts are still missing. */}
+            {invoiceNote && (
               <Alert
                 mt="sm"
                 variant="light"
