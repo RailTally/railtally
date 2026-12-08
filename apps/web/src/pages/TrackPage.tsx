@@ -25,7 +25,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
-import { MoneyInput } from '../components/inputs.tsx';
+import { InputGuard, MoneyInput, useInputGuard } from '../components/inputs.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import i18n, { labelMap } from '../i18n/index.ts';
 import { ApiError, api, inCollection } from '../lib/api.ts';
@@ -186,6 +186,7 @@ type Action = 'buy' | 'open' | 'install' | 'remove' | 'sell';
 
 function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary }) {
   const { t } = useTranslation('track');
+  const guard = useInputGuard();
   const queryClient = useQueryClient();
   const view = useQuery({
     queryKey: [collectionId, 'track', lot.itemId],
@@ -233,6 +234,7 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
   const inPacks = action === 'buy' || action === 'open';
 
   const submit = async () => {
+    if (guard.blocked()) return;
     const n = Number(count);
     if (!Number.isInteger(n) || n < 1) {
       notifications.show({ color: 'red', message: t('wholeNumber') });
@@ -294,153 +296,155 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
 
   if (!view.data) return <Loader />;
   return (
-    <Stack>
-      <SimpleGrid cols={2} spacing="xs">
-        {BUCKETS.map((b) => {
-          const pieces = view.data.balance.filter((x) => x.bucket === b).reduce((a, x) => a + x.pieces, 0);
-          return (
-            <Paper key={b} withBorder p="xs">
-              <Text size="xs" c="dimmed">
-                {BUCKET_LABELS[b]}
-              </Text>
-              <Text fw={600}>{piecesText(pieces, ppp, b === 'sealed' || b === 'used_pack')}</Text>
-            </Paper>
-          );
-        })}
-      </SimpleGrid>
+    <InputGuard value={guard}>
+      <Stack>
+        <SimpleGrid cols={2} spacing="xs">
+          {BUCKETS.map((b) => {
+            const pieces = view.data.balance.filter((x) => x.bucket === b).reduce((a, x) => a + x.pieces, 0);
+            return (
+              <Paper key={b} withBorder p="xs">
+                <Text size="xs" c="dimmed">
+                  {BUCKET_LABELS[b]}
+                </Text>
+                <Text fw={600}>{piecesText(pieces, ppp, b === 'sealed' || b === 'used_pack')}</Text>
+              </Paper>
+            );
+          })}
+        </SimpleGrid>
 
-      <Paper withBorder p="sm">
-        <Stack gap="xs">
-          <Text fw={500} size="sm">
-            {t('record')}
-          </Text>
-          <SegmentedControl
-            size="xs"
-            fullWidth
-            value={action}
-            onChange={(v) => setAction(v as Action)}
-            data={[
-              { value: 'buy', label: t('action.buy') },
-              { value: 'open', label: t('action.open') },
-              { value: 'install', label: t('action.install') },
-              { value: 'remove', label: t('action.remove') },
-              { value: 'sell', label: t('action.sell') },
-            ]}
-          />
-          <Group grow align="flex-end">
-            <NumberInput
-              label={inPacks ? t('packsLabel') : t('piecesLabel')}
-              min={1}
-              value={count}
-              onChange={setCount}
-              allowDecimal={false}
+        <Paper withBorder p="sm">
+          <Stack gap="xs">
+            <Text fw={500} size="sm">
+              {t('record')}
+            </Text>
+            <SegmentedControl
+              size="xs"
+              fullWidth
+              value={action}
+              onChange={(v) => setAction(v as Action)}
+              data={[
+                { value: 'buy', label: t('action.buy') },
+                { value: 'open', label: t('action.open') },
+                { value: 'install', label: t('action.install') },
+                { value: 'remove', label: t('action.remove') },
+                { value: 'sell', label: t('action.sell') },
+              ]}
             />
-            <TextInput label={t('date')} type="date" value={day} onChange={(e) => setDay(e.currentTarget.value)} />
-          </Group>
-          {action === 'sell' && (
-            <>
-              <ReferenceSelect
-                collectionId={collectionId}
-                kind="retailer"
-                label={t('soldTo')}
-                placeholder={t('optional')}
-                value={buyer}
-                onChange={setBuyer}
+            <Group grow align="flex-end">
+              <NumberInput
+                label={inPacks ? t('packsLabel') : t('piecesLabel')}
+                min={1}
+                value={count}
+                onChange={setCount}
+                allowDecimal={false}
               />
-              <Group grow align="flex-end">
-                <MoneyInput
-                  label={t('price')}
+              <TextInput label={t('date')} type="date" value={day} onChange={(e) => setDay(e.currentTarget.value)} />
+            </Group>
+            {action === 'sell' && (
+              <>
+                <ReferenceSelect
+                  collectionId={collectionId}
+                  kind="retailer"
+                  label={t('soldTo')}
                   placeholder={t('optional')}
-                  currency={currency}
-                  value={price === null ? null : { amountMinor: price, currency }}
-                  onChange={(v) => setPrice(v?.amountMinor ?? null)}
+                  value={buyer}
+                  onChange={setBuyer}
                 />
-                <MoneyInput
-                  label={t('fees')}
-                  placeholder={t('optional')}
-                  currency={currency}
-                  value={fees === null ? null : { amountMinor: fees, currency }}
-                  onChange={(v) => setFees(v?.amountMinor ?? null)}
-                />
-              </Group>
-            </>
-          )}
-          <TextInput
-            label={t('note')}
-            placeholder={t('notePlaceholder')}
-            value={note}
-            onChange={(e) => setNote(e.currentTarget.value)}
-            disabled={action === 'open'}
-          />
-          <Text size="xs" c="dimmed">
-            {action === 'buy' && t('hint.buy', { count: Number(count) * ppp || 0 })}
-            {action === 'open' && t('hint.open')}
-            {action === 'install' && t('hint.install')}
-            {action === 'remove' && t('hint.remove')}
-            {action === 'sell' && (price === null ? t('hint.sellCount') : t('hint.sellSale'))}
-          </Text>
-          <Button onClick={submit} loading={busy}>
-            {t('record')}
-          </Button>
-        </Stack>
-      </Paper>
-
-      <Group justify="space-between">
-        <Text fw={500} size="sm">
-          {t('history')}
-        </Text>
-        {lastRecorded && (
-          <Button size="compact-xs" variant="subtle" color="gray" onClick={() => setUndoOpen(true)}>
-            {t('undoLast')}
-          </Button>
-        )}
-      </Group>
-      {undoOpen && lastRecorded && (
-        // Inline, not a pop-up: this panel is already a drawer, and a modal on top of it misbehaves.
-        <Paper withBorder p="sm" bg="var(--mantine-color-default-hover)">
-          <Text size="sm">
-            {t('undoBody', {
-              what: lastRecorded.note
-                ? t('undoNote', { what: describe(lastRecorded), note: lastRecorded.note })
-                : describe(lastRecorded),
-            })}
-          </Text>
-          <Group justify="flex-end" gap="xs" mt="xs">
-            <Button size="xs" variant="default" onClick={() => setUndoOpen(false)}>
-              {t('cancel')}
-            </Button>
-            <Button size="xs" loading={busy} onClick={undo}>
-              {t('undo')}
-            </Button>
-          </Group>
-        </Paper>
-      )}
-      {view.data.movements.length === 0 && (
-        <Text size="sm" c="dimmed">
-          {t('noMovements')}
-        </Text>
-      )}
-      <Stack gap={4}>
-        {[...view.data.movements].reverse().map((m) => (
-          <Group key={m.id} justify="space-between" wrap="nowrap">
-            <Text size="sm">
-              {REASON_LABELS[m.reason] ?? m.reason} {t('pieces', { count: m.pieces })}
-              <Text span c="dimmed" size="xs">
-                {' '}
-                {t('move', {
-                  from: m.fromBucket ? BUCKET_LOWER[m.fromBucket] : t('in'),
-                  to: m.toBucket ? BUCKET_LOWER[m.toBucket] : t('out'),
-                })}
-                {m.note ? ` · ${m.note}` : ''}
-              </Text>
-            </Text>
+                <Group grow align="flex-end">
+                  <MoneyInput
+                    label={t('price')}
+                    placeholder={t('optional')}
+                    currency={currency}
+                    value={price === null ? null : { amountMinor: price, currency }}
+                    onChange={(v) => setPrice(v?.amountMinor ?? null)}
+                  />
+                  <MoneyInput
+                    label={t('fees')}
+                    placeholder={t('optional')}
+                    currency={currency}
+                    value={fees === null ? null : { amountMinor: fees, currency }}
+                    onChange={(v) => setFees(v?.amountMinor ?? null)}
+                  />
+                </Group>
+              </>
+            )}
+            <TextInput
+              label={t('note')}
+              placeholder={t('notePlaceholder')}
+              value={note}
+              onChange={(e) => setNote(e.currentTarget.value)}
+              disabled={action === 'open'}
+            />
             <Text size="xs" c="dimmed">
-              {m.occurredOn}
+              {action === 'buy' && t('hint.buy', { count: Number(count) * ppp || 0 })}
+              {action === 'open' && t('hint.open')}
+              {action === 'install' && t('hint.install')}
+              {action === 'remove' && t('hint.remove')}
+              {action === 'sell' && (price === null ? t('hint.sellCount') : t('hint.sellSale'))}
             </Text>
-          </Group>
-        ))}
+            <Button onClick={submit} loading={busy}>
+              {t('record')}
+            </Button>
+          </Stack>
+        </Paper>
+
+        <Group justify="space-between">
+          <Text fw={500} size="sm">
+            {t('history')}
+          </Text>
+          {lastRecorded && (
+            <Button size="compact-xs" variant="subtle" color="gray" onClick={() => setUndoOpen(true)}>
+              {t('undoLast')}
+            </Button>
+          )}
+        </Group>
+        {undoOpen && lastRecorded && (
+          // Inline, not a pop-up: this panel is already a drawer, and a modal on top of it misbehaves.
+          <Paper withBorder p="sm" bg="var(--mantine-color-default-hover)">
+            <Text size="sm">
+              {t('undoBody', {
+                what: lastRecorded.note
+                  ? t('undoNote', { what: describe(lastRecorded), note: lastRecorded.note })
+                  : describe(lastRecorded),
+              })}
+            </Text>
+            <Group justify="flex-end" gap="xs" mt="xs">
+              <Button size="xs" variant="default" onClick={() => setUndoOpen(false)}>
+                {t('cancel')}
+              </Button>
+              <Button size="xs" loading={busy} onClick={undo}>
+                {t('undo')}
+              </Button>
+            </Group>
+          </Paper>
+        )}
+        {view.data.movements.length === 0 && (
+          <Text size="sm" c="dimmed">
+            {t('noMovements')}
+          </Text>
+        )}
+        <Stack gap={4}>
+          {[...view.data.movements].reverse().map((m) => (
+            <Group key={m.id} justify="space-between" wrap="nowrap">
+              <Text size="sm">
+                {REASON_LABELS[m.reason] ?? m.reason} {t('pieces', { count: m.pieces })}
+                <Text span c="dimmed" size="xs">
+                  {' '}
+                  {t('move', {
+                    from: m.fromBucket ? BUCKET_LOWER[m.fromBucket] : t('in'),
+                    to: m.toBucket ? BUCKET_LOWER[m.toBucket] : t('out'),
+                  })}
+                  {m.note ? ` · ${m.note}` : ''}
+                </Text>
+              </Text>
+              <Text size="xs" c="dimmed">
+                {m.occurredOn}
+              </Text>
+            </Group>
+          ))}
+        </Stack>
       </Stack>
-    </Stack>
+    </InputGuard>
   );
 }
 

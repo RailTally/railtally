@@ -44,7 +44,14 @@ import { Attachments } from '../components/Attachments.tsx';
 import { BoxBarcode } from '../components/BoxBarcode.tsx';
 import { Card, Fact } from '../components/Facts.tsx';
 import { useItemOwners } from '../components/ItemOwners.tsx';
-import { type FuzzyDate, FuzzyDateInput, type Money, MoneyInput } from '../components/inputs.tsx';
+import {
+  type FuzzyDate,
+  FuzzyDateInput,
+  InputGuard,
+  type Money,
+  MoneyInput,
+  useInputGuard,
+} from '../components/inputs.tsx';
 import { ReceiveModal } from '../components/ReceiveModal.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { SellModal } from '../components/SellModal.tsx';
@@ -1042,6 +1049,7 @@ function ModificationDialog({
   onDone: () => Promise<unknown>;
 }) {
   const { t } = useTranslation(['items', 'common']);
+  const guard = useInputGuard();
   const [kind, setKind] = useState<string | null>(null);
   const [kindError, setKindError] = useState<string | null>(null);
   const [performed, setPerformed] = useState<FuzzyDate | null>(null);
@@ -1054,106 +1062,110 @@ function ModificationDialog({
   const [busy, setBusy] = useState(false);
   const rolling = item.category === 'locomotive' || item.category === 'rolling_stock';
   return (
-    <Modal opened onClose={onClose} title={t('detail.mod.title')} size="lg">
-      <Stack>
-        <Select
-          label={t('detail.mod.what')}
-          data={MODIFICATION_KINDS.map((k) => ({ value: k, label: MOD_LABELS[k] }))}
-          placeholder={t('detail.mod.pick')}
-          value={kind}
-          error={kindError}
-          onChange={(v) => {
-            setKind(v);
-            setKindError(null);
-            if (v === 'weathering') setWeathered(true);
-          }}
-          allowDeselect={false}
-        />
-        <FuzzyDateInput label={t('detail.mod.when')} value={performed} onChange={setPerformed} />
-        <Textarea
-          label={t('detail.mod.description')}
-          autosize
-          minRows={2}
-          value={description}
-          onChange={(e) => setDescription(e.currentTarget.value)}
-        />
-        {rolling && (
-          <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <ReferenceSelect
-              collectionId={collectionId}
-              kind="road_name"
-              label={t('detail.mod.roadNow')}
-              value={roadNameId}
-              onChange={setRoadNameId}
-            />
-            <TextInput
-              label={t('detail.mod.numberNow')}
-              value={roadNumber}
-              onChange={(e) => setRoadNumber(e.currentTarget.value)}
-            />
-            <TextInput
-              label={t('detail.mod.markNow')}
-              description={t('detail.mod.markHint')}
-              value={mark}
-              maxLength={6}
-              onChange={(e) => setMark(e.currentTarget.value.toUpperCase().replace(/[^A-Z&]/g, ''))}
-            />
-          </SimpleGrid>
-        )}
-        {rolling && (
-          <Checkbox
-            label={t('detail.mod.weathered')}
-            checked={weathered}
-            onChange={(e) => setWeathered(e.currentTarget.checked)}
-          />
-        )}
-        <MoneyInput label={t('detail.mod.cost')} currency={currency} value={cost} onChange={setCost} maw={240} />
-        <Group justify="flex-end">
-          <Button variant="default" onClick={onClose}>
-            {t('common:cancel')}
-          </Button>
-          <Button
-            loading={busy}
-            onClick={async () => {
-              if (!kind) {
-                setKindError(t('detail.mod.pickError'));
-                return;
-              }
-              const changes: Record<string, unknown> = {};
-              if (rolling && roadNameId !== item.currentRoadNameId) changes.currentRoadNameId = roadNameId;
-              if (rolling && (roadNumber.trim() || null) !== item.currentRoadNumber)
-                changes.currentRoadNumber = roadNumber.trim() || null;
-              if (rolling && (mark || null) !== item.currentReportingMark) changes.currentReportingMark = mark || null;
-              if (rolling && weathered !== item.isWeathered) changes.isWeathered = weathered;
-              setBusy(true);
-              try {
-                await api(inCollection(collectionId, `/items/${item.id}/modifications`), {
-                  method: 'POST',
-                  body: {
-                    kind,
-                    ...(performed ? { performed } : {}),
-                    ...(description.trim() ? { description: description.trim() } : {}),
-                    ...(cost ? { cost } : {}),
-                    changes,
-                  },
-                });
-                await onDone();
-                onClose();
-              } catch (err) {
-                notifications.show({
-                  color: 'red',
-                  message: err instanceof ApiError ? err.message : t('detail.failed'),
-                });
-              } finally {
-                setBusy(false);
-              }
+    <InputGuard value={guard}>
+      <Modal opened onClose={onClose} title={t('detail.mod.title')} size="lg">
+        <Stack>
+          <Select
+            label={t('detail.mod.what')}
+            data={MODIFICATION_KINDS.map((k) => ({ value: k, label: MOD_LABELS[k] }))}
+            placeholder={t('detail.mod.pick')}
+            value={kind}
+            error={kindError}
+            onChange={(v) => {
+              setKind(v);
+              setKindError(null);
+              if (v === 'weathering') setWeathered(true);
             }}
-          >
-            {t('detail.mod.save')}
-          </Button>
-        </Group>
-      </Stack>
-    </Modal>
+            allowDeselect={false}
+          />
+          <FuzzyDateInput label={t('detail.mod.when')} value={performed} onChange={setPerformed} />
+          <Textarea
+            label={t('detail.mod.description')}
+            autosize
+            minRows={2}
+            value={description}
+            onChange={(e) => setDescription(e.currentTarget.value)}
+          />
+          {rolling && (
+            <SimpleGrid cols={{ base: 1, sm: 2 }}>
+              <ReferenceSelect
+                collectionId={collectionId}
+                kind="road_name"
+                label={t('detail.mod.roadNow')}
+                value={roadNameId}
+                onChange={setRoadNameId}
+              />
+              <TextInput
+                label={t('detail.mod.numberNow')}
+                value={roadNumber}
+                onChange={(e) => setRoadNumber(e.currentTarget.value)}
+              />
+              <TextInput
+                label={t('detail.mod.markNow')}
+                description={t('detail.mod.markHint')}
+                value={mark}
+                maxLength={6}
+                onChange={(e) => setMark(e.currentTarget.value.toUpperCase().replace(/[^A-Z&]/g, ''))}
+              />
+            </SimpleGrid>
+          )}
+          {rolling && (
+            <Checkbox
+              label={t('detail.mod.weathered')}
+              checked={weathered}
+              onChange={(e) => setWeathered(e.currentTarget.checked)}
+            />
+          )}
+          <MoneyInput label={t('detail.mod.cost')} currency={currency} value={cost} onChange={setCost} maw={240} />
+          <Group justify="flex-end">
+            <Button variant="default" onClick={onClose}>
+              {t('common:cancel')}
+            </Button>
+            <Button
+              loading={busy}
+              onClick={async () => {
+                if (guard.blocked()) return;
+                if (!kind) {
+                  setKindError(t('detail.mod.pickError'));
+                  return;
+                }
+                const changes: Record<string, unknown> = {};
+                if (rolling && roadNameId !== item.currentRoadNameId) changes.currentRoadNameId = roadNameId;
+                if (rolling && (roadNumber.trim() || null) !== item.currentRoadNumber)
+                  changes.currentRoadNumber = roadNumber.trim() || null;
+                if (rolling && (mark || null) !== item.currentReportingMark)
+                  changes.currentReportingMark = mark || null;
+                if (rolling && weathered !== item.isWeathered) changes.isWeathered = weathered;
+                setBusy(true);
+                try {
+                  await api(inCollection(collectionId, `/items/${item.id}/modifications`), {
+                    method: 'POST',
+                    body: {
+                      kind,
+                      ...(performed ? { performed } : {}),
+                      ...(description.trim() ? { description: description.trim() } : {}),
+                      ...(cost ? { cost } : {}),
+                      changes,
+                    },
+                  });
+                  await onDone();
+                  onClose();
+                } catch (err) {
+                  notifications.show({
+                    color: 'red',
+                    message: err instanceof ApiError ? err.message : t('detail.failed'),
+                  });
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {t('detail.mod.save')}
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+    </InputGuard>
   );
 }
 

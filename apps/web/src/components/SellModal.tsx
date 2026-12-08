@@ -14,7 +14,7 @@ import { todayLocal } from '../lib/dates.ts';
 import { formatMoney } from '../lib/money.ts';
 import type { OrderView } from '../lib/orders.ts';
 import { useReferenceList } from '../lib/queries.ts';
-import { DayInput, type Money, MoneyInput } from './inputs.tsx';
+import { DayInput, InputGuard, type Money, MoneyInput, useInputGuard } from './inputs.tsx';
 import { ReferenceSelect } from './ReferenceSelect.tsx';
 
 export function SellModal({
@@ -32,6 +32,7 @@ export function SellModal({
   onClose: () => void;
 }) {
   const { t } = useTranslation(['items', 'common']);
+  const guard = useInputGuard();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const retailers = useReferenceList(collectionId, 'retailer');
@@ -62,6 +63,7 @@ export function SellModal({
   const m = (minor: number | null): Money | null => (minor == null ? null : { amountMinor: minor, currency });
 
   const save = async () => {
+    if (guard.blocked()) return;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(orderedOn)) {
       setError(t('sell.dateFormat'));
       return;
@@ -96,97 +98,99 @@ export function SellModal({
   };
 
   return (
-    <Modal
-      opened={opened}
-      onClose={onClose}
-      title={items.length === 1 ? t('sell.titleOne') : t('sell.titleMany', { count: items.length })}
-      size="lg"
-    >
-      <Stack>
-        <SimpleGrid cols={{ base: 1, sm: 2 }}>
-          <ReferenceSelect
-            collectionId={collectionId}
-            kind="retailer"
-            label={t('sell.soldTo')}
-            placeholder={t('sell.soldToPlaceholder')}
-            value={retailerId}
-            onChange={setRetailerId}
-          />
-          <DayInput label={t('sell.date')} value={orderedOn} onChange={setOrderedOn} />
-        </SimpleGrid>
-        <Stack gap={6}>
-          {items.map((i) => (
-            <Group key={i.id} justify="space-between" wrap="nowrap">
-              <Text size="sm" style={{ flex: 1, minWidth: 0 }} truncate>
-                {i.displayName ?? t('sell.unnamed')}
-              </Text>
-              <MoneyInput
-                aria-label={t('sell.salePrice')}
-                placeholder={t('sell.price')}
-                currency={currency}
-                w={130}
-                value={m(prices[i.id] ?? null)}
-                onChange={(v) => setPrices((p) => ({ ...p, [i.id]: v?.amountMinor ?? null }))}
-              />
-            </Group>
-          ))}
+    <InputGuard value={guard}>
+      <Modal
+        opened={opened}
+        onClose={onClose}
+        title={items.length === 1 ? t('sell.titleOne') : t('sell.titleMany', { count: items.length })}
+        size="lg"
+      >
+        <Stack>
+          <SimpleGrid cols={{ base: 1, sm: 2 }}>
+            <ReferenceSelect
+              collectionId={collectionId}
+              kind="retailer"
+              label={t('sell.soldTo')}
+              placeholder={t('sell.soldToPlaceholder')}
+              value={retailerId}
+              onChange={setRetailerId}
+            />
+            <DayInput label={t('sell.date')} value={orderedOn} onChange={setOrderedOn} />
+          </SimpleGrid>
+          <Stack gap={6}>
+            {items.map((i) => (
+              <Group key={i.id} justify="space-between" wrap="nowrap">
+                <Text size="sm" style={{ flex: 1, minWidth: 0 }} truncate>
+                  {i.displayName ?? t('sell.unnamed')}
+                </Text>
+                <MoneyInput
+                  aria-label={t('sell.salePrice')}
+                  placeholder={t('sell.price')}
+                  currency={currency}
+                  w={130}
+                  value={m(prices[i.id] ?? null)}
+                  onChange={(v) => setPrices((p) => ({ ...p, [i.id]: v?.amountMinor ?? null }))}
+                />
+              </Group>
+            ))}
+          </Stack>
+          <SimpleGrid cols={{ base: 2, sm: 4 }}>
+            <MoneyInput
+              label={t('sell.shipping')}
+              currency={currency}
+              value={m(shipping)}
+              onChange={(v) => setShipping(v?.amountMinor ?? null)}
+            />
+            <MoneyInput
+              label={t('sell.fees')}
+              description={!feesTouched && feeBp != null ? t('sell.usualFee', { percent: feeBp / 100 }) : undefined}
+              currency={currency}
+              value={m(shownFees)}
+              onChange={(v) => {
+                setFeesTouched(true);
+                setFees(v?.amountMinor ?? null);
+              }}
+            />
+            <MoneyInput
+              label={t('sell.postage')}
+              currency={currency}
+              value={m(postage)}
+              onChange={(v) => setPostage(v?.amountMinor ?? null)}
+            />
+            <MoneyInput
+              label={t('sell.received')}
+              description={t('sell.ifKnown')}
+              currency={currency}
+              value={m(net)}
+              onChange={(v) => setNet(v?.amountMinor ?? null)}
+            />
+          </SimpleGrid>
+          <Text size="sm">
+            <Trans
+              t={t}
+              i18nKey="sell.cash"
+              values={{ amount: formatMoney(cashInHand, currency) }}
+              components={{ b: <b /> }}
+            />
+            <Text span c="dimmed" size="xs">
+              {t('sell.gainNote')}
+            </Text>
+          </Text>
+          {error && (
+            <Text c="red" size="sm">
+              {error}
+            </Text>
+          )}
+          <Group justify="flex-end">
+            <Button variant="default" onClick={onClose}>
+              {t('common:cancel')}
+            </Button>
+            <Button loading={busy} onClick={save}>
+              {t('sell.record')}
+            </Button>
+          </Group>
         </Stack>
-        <SimpleGrid cols={{ base: 2, sm: 4 }}>
-          <MoneyInput
-            label={t('sell.shipping')}
-            currency={currency}
-            value={m(shipping)}
-            onChange={(v) => setShipping(v?.amountMinor ?? null)}
-          />
-          <MoneyInput
-            label={t('sell.fees')}
-            description={!feesTouched && feeBp != null ? t('sell.usualFee', { percent: feeBp / 100 }) : undefined}
-            currency={currency}
-            value={m(shownFees)}
-            onChange={(v) => {
-              setFeesTouched(true);
-              setFees(v?.amountMinor ?? null);
-            }}
-          />
-          <MoneyInput
-            label={t('sell.postage')}
-            currency={currency}
-            value={m(postage)}
-            onChange={(v) => setPostage(v?.amountMinor ?? null)}
-          />
-          <MoneyInput
-            label={t('sell.received')}
-            description={t('sell.ifKnown')}
-            currency={currency}
-            value={m(net)}
-            onChange={(v) => setNet(v?.amountMinor ?? null)}
-          />
-        </SimpleGrid>
-        <Text size="sm">
-          <Trans
-            t={t}
-            i18nKey="sell.cash"
-            values={{ amount: formatMoney(cashInHand, currency) }}
-            components={{ b: <b /> }}
-          />
-          <Text span c="dimmed" size="xs">
-            {t('sell.gainNote')}
-          </Text>
-        </Text>
-        {error && (
-          <Text c="red" size="sm">
-            {error}
-          </Text>
-        )}
-        <Group justify="flex-end">
-          <Button variant="default" onClick={onClose}>
-            {t('common:cancel')}
-          </Button>
-          <Button loading={busy} onClick={save}>
-            {t('sell.record')}
-          </Button>
-        </Group>
-      </Stack>
-    </Modal>
+      </Modal>
+    </InputGuard>
   );
 }

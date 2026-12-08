@@ -18,7 +18,7 @@ import { ApiError, api, inCollection } from '../lib/api.ts';
 import type { ItemView, ProductView } from '../lib/items.ts';
 import { categoryOptions, STATUS_LABELS } from '../lib/labels.ts';
 import { type Category, useReferenceList, useSettings } from '../lib/queries.ts';
-import { type FuzzyDate, FuzzyDateInput, type Money, MoneyInput } from './inputs.tsx';
+import { type FuzzyDate, FuzzyDateInput, InputGuard, type Money, MoneyInput, useInputGuard } from './inputs.tsx';
 import { ReferenceSelect } from './ReferenceSelect.tsx';
 
 const ROAD_CATEGORIES: Category[] = ['locomotive', 'rolling_stock'];
@@ -58,6 +58,7 @@ export function QuickItemModal({
   onCreated: (itemId: string, extra: { depositMinor: number | null }) => void;
 }) {
   const { t } = useTranslation(['items', 'common']);
+  const guard = useInputGuard();
   const queryClient = useQueryClient();
   const settings = useSettings(collectionId);
   const defaultScale = settings.data?.settings['items.default_scale_id'] ?? null;
@@ -109,6 +110,7 @@ export function QuickItemModal({
   };
 
   const save = async () => {
+    if (guard.blocked()) return;
     const catalog = catalogNumber.trim();
     if (!manufacturerId && !catalog && !name.trim()) {
       setError(t('quick.needName'));
@@ -170,151 +172,153 @@ export function QuickItemModal({
   };
 
   return (
-    <Modal
-      opened={opened}
-      onClose={() => {
-        reset();
-        onClose();
-      }}
-      title={t('quick.title')}
-    >
-      <Stack>
-        <Group grow align="flex-start">
-          <Select
-            label={t('form.category')}
-            data={categoryOptions()}
-            value={category}
-            allowDeselect={false}
-            onChange={(v) => setCategory((v ?? 'rolling_stock') as Category)}
-          />
-          <TextInput
-            label={t('form.name')}
-            placeholder={t('form.namePlaceholder')}
-            value={name}
-            onChange={(e) => setName(e.currentTarget.value)}
-          />
-        </Group>
-        <Group grow align="flex-start">
-          <ReferenceSelect
-            collectionId={collectionId}
-            kind="manufacturer"
-            label={t('form.manufacturer')}
-            mine
-            category={category}
-            value={manufacturerId}
-            onChange={(v) => {
-              setManufacturerId(v);
-              setProductLineId(null);
-              // A track system from another maker no longer fits.
-              if (trackSystems.data?.find((ts) => ts.id === trackSystemId)?.manufacturerId !== v)
-                setTrackSystemId(null);
-            }}
-          />
-          <TextInput
-            label={t('form.catalogNumber')}
-            placeholder={t('form.catalogPlaceholder')}
-            value={catalogNumber}
-            onChange={(e) => setCatalogNumber(e.currentTarget.value)}
-          />
-        </Group>
-        <Group grow align="flex-start">
-          <ReferenceSelect
-            collectionId={collectionId}
-            kind="scale"
-            label={t('form.scale')}
-            creatable={false}
-            value={scaleId}
-            onChange={setScaleId}
-          />
-          {category === 'track' ? (
-            <ReferenceSelect
-              collectionId={collectionId}
-              kind="track_system"
-              label={t('form.trackSystem')}
-              placeholder={t('form.trackSystemPlaceholder')}
-              manufacturerId={manufacturerId}
-              value={trackSystemId}
-              onChange={(v) => {
-                // Picking a system fills in its maker (Unitrack → Kato).
-                setTrackSystemId(v);
-                const maker = trackSystems.data?.find((ts) => ts.id === v)?.manufacturerId as string | undefined;
-                if (maker) setManufacturerId(maker);
-              }}
+    <InputGuard value={guard}>
+      <Modal
+        opened={opened}
+        onClose={() => {
+          reset();
+          onClose();
+        }}
+        title={t('quick.title')}
+      >
+        <Stack>
+          <Group grow align="flex-start">
+            <Select
+              label={t('form.category')}
+              data={categoryOptions()}
+              value={category}
+              allowDeselect={false}
+              onChange={(v) => setCategory((v ?? 'rolling_stock') as Category)}
             />
-          ) : (
-            <ReferenceSelect
-              collectionId={collectionId}
-              kind="product_line"
-              label={t('form.productLine')}
-              manufacturerId={manufacturerId}
-              disabled={!manufacturerId}
-              placeholder={manufacturerId ? undefined : t('form.pickMakerFirst')}
-              value={productLineId}
-              onChange={setProductLineId}
+            <TextInput
+              label={t('form.name')}
+              placeholder={t('form.namePlaceholder')}
+              value={name}
+              onChange={(e) => setName(e.currentTarget.value)}
             />
-          )}
-        </Group>
-        {ROAD_CATEGORIES.includes(category) && (
+          </Group>
           <Group grow align="flex-start">
             <ReferenceSelect
               collectionId={collectionId}
-              kind="road_name"
-              label={t('form.roadAsMade')}
+              kind="manufacturer"
+              label={t('form.manufacturer')}
               mine
-              value={roadNameId}
-              onChange={setRoadNameId}
+              category={category}
+              value={manufacturerId}
+              onChange={(v) => {
+                setManufacturerId(v);
+                setProductLineId(null);
+                // A track system from another maker no longer fits.
+                if (trackSystems.data?.find((ts) => ts.id === trackSystemId)?.manufacturerId !== v)
+                  setTrackSystemId(null);
+              }}
             />
             <TextInput
-              label={t('quick.roadNumber')}
-              value={roadNumber}
-              onChange={(e) => setRoadNumber(e.currentTarget.value)}
+              label={t('form.catalogNumber')}
+              placeholder={t('form.catalogPlaceholder')}
+              value={catalogNumber}
+              onChange={(e) => setCatalogNumber(e.currentTarget.value)}
             />
           </Group>
-        )}
-        <SegmentedControl
-          data={[
-            { value: 'owned', label: STATUS_LABELS.owned },
-            { value: 'preordered', label: STATUS_LABELS.preordered },
-          ]}
-          value={status}
-          onChange={(v) => setStatus(v as 'owned' | 'preordered')}
-        />
-        {status === 'preordered' && (
-          <>
-            <FuzzyDateInput label={t('quick.expectedBy')} value={eta} onChange={setEta} />
-            <MoneyInput
-              label={t('quick.deposit')}
-              placeholder={t('quick.noDeposit')}
-              currency={currency}
-              value={deposit}
-              onChange={setDeposit}
-              maw={240}
+          <Group grow align="flex-start">
+            <ReferenceSelect
+              collectionId={collectionId}
+              kind="scale"
+              label={t('form.scale')}
+              creatable={false}
+              value={scaleId}
+              onChange={setScaleId}
             />
-          </>
-        )}
-        <Text size="xs" c="dimmed">
-          {t('quick.later')}
-        </Text>
-        {error && (
-          <Text c="red" size="sm">
-            {error}
+            {category === 'track' ? (
+              <ReferenceSelect
+                collectionId={collectionId}
+                kind="track_system"
+                label={t('form.trackSystem')}
+                placeholder={t('form.trackSystemPlaceholder')}
+                manufacturerId={manufacturerId}
+                value={trackSystemId}
+                onChange={(v) => {
+                  // Picking a system fills in its maker (Unitrack → Kato).
+                  setTrackSystemId(v);
+                  const maker = trackSystems.data?.find((ts) => ts.id === v)?.manufacturerId as string | undefined;
+                  if (maker) setManufacturerId(maker);
+                }}
+              />
+            ) : (
+              <ReferenceSelect
+                collectionId={collectionId}
+                kind="product_line"
+                label={t('form.productLine')}
+                manufacturerId={manufacturerId}
+                disabled={!manufacturerId}
+                placeholder={manufacturerId ? undefined : t('form.pickMakerFirst')}
+                value={productLineId}
+                onChange={setProductLineId}
+              />
+            )}
+          </Group>
+          {ROAD_CATEGORIES.includes(category) && (
+            <Group grow align="flex-start">
+              <ReferenceSelect
+                collectionId={collectionId}
+                kind="road_name"
+                label={t('form.roadAsMade')}
+                mine
+                value={roadNameId}
+                onChange={setRoadNameId}
+              />
+              <TextInput
+                label={t('quick.roadNumber')}
+                value={roadNumber}
+                onChange={(e) => setRoadNumber(e.currentTarget.value)}
+              />
+            </Group>
+          )}
+          <SegmentedControl
+            data={[
+              { value: 'owned', label: STATUS_LABELS.owned },
+              { value: 'preordered', label: STATUS_LABELS.preordered },
+            ]}
+            value={status}
+            onChange={(v) => setStatus(v as 'owned' | 'preordered')}
+          />
+          {status === 'preordered' && (
+            <>
+              <FuzzyDateInput label={t('quick.expectedBy')} value={eta} onChange={setEta} />
+              <MoneyInput
+                label={t('quick.deposit')}
+                placeholder={t('quick.noDeposit')}
+                currency={currency}
+                value={deposit}
+                onChange={setDeposit}
+                maw={240}
+              />
+            </>
+          )}
+          <Text size="xs" c="dimmed">
+            {t('quick.later')}
           </Text>
-        )}
-        <Group justify="flex-end">
-          <Button
-            variant="default"
-            onClick={() => {
-              reset();
-              onClose();
-            }}
-          >
-            {t('common:cancel')}
-          </Button>
-          <Button loading={busy} onClick={save}>
-            {t('quick.add')}
-          </Button>
-        </Group>
-      </Stack>
-    </Modal>
+          {error && (
+            <Text c="red" size="sm">
+              {error}
+            </Text>
+          )}
+          <Group justify="flex-end">
+            <Button
+              variant="default"
+              onClick={() => {
+                reset();
+                onClose();
+              }}
+            >
+              {t('common:cancel')}
+            </Button>
+            <Button loading={busy} onClick={save}>
+              {t('quick.add')}
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+    </InputGuard>
   );
 }

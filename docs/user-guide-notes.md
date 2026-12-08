@@ -171,6 +171,16 @@ so it describes the app as it ships. Screenshots are taken then too.
   Sign out.
 - **Settings:** hide categories you don't collect (Settings → General); their items still
   show under All items.
+- **Amounts and dates in forms (after 0.5.6):** a money or date box holding something that
+  isn't an amount or a date is marked in red, and Save says "Fix the boxes marked in red
+  first" instead of quietly saving the box's last good value. Every form with amount or date
+  boxes does this.
+- **Time limits (after 0.5.6):** if the server doesn't answer, a request gives up after 2
+  minutes, or 10 minutes for imports, moving items, transfers and uploads, with "The server
+  didn't answer in time. It may still have done it: check before trying again." Backups,
+  restores, Reset and give-away files have no limit (they can take long, and a give-away is
+  recorded before its file arrives). A quick purchase at a show that times out stays queued
+  on the phone and is sent again later.
 - **Since:** 0.2.0 (phone tab bar and More sheet 0.4.2)
 - **Screenshots:** desktop Home with sidebar; phone tab bar; phone More sheet.
 
@@ -273,6 +283,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   Bringing a file in (since 0.5.1): its photos are processed like a fresh upload (location and
   camera details removed, new thumbnails, anything that isn't a photo or PDF left out), and a
   file that was damaged or edited by hand is refused as a whole, with nothing added.
+  A give-away file has no time limit (the give-away is recorded before the file arrives).
+  If it takes more than 20 seconds, a notice offers **Stop waiting**; if RailTally had
+  finished, the items show as Given away and can still be saved to a file as a copy
+  ("Keep them here as they are"). Other files give up after 10 minutes.
 - **Since:** after 0.4.2
 - **Screenshots:** the Move or give away dialog; the "Can't do this yet" notice; the Import
   page card.

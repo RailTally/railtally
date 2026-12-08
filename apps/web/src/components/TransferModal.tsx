@@ -19,7 +19,7 @@ import {
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { ApiError, api, inCollection, LONG_TIMEOUT_MS, timeoutSignal } from '../lib/api.ts';
@@ -60,6 +60,9 @@ export function TransferModal({
     paid: true,
   });
   const [busy, setBusy] = useState(false);
+  // A give-away download has no time limit; this lets the person stop waiting for a stalled one.
+  const giveAwayWait = useRef<AbortController | null>(null);
+  const [waitingOnGiveAway, setWaitingOnGiveAway] = useState(false);
   const itemIds = items.map((i) => i.id);
   const effectiveMode: Mode = destination === 'file' && mode === 'move' ? 'copy' : mode;
 
@@ -110,7 +113,11 @@ export function TransferModal({
       // A file: the browser downloads the zip. A give-away is recorded before the file comes
       // back and can't be repeated, so cutting a slow download off would leave the items given
       // away with no file: a give-away has no time limit. A copy can simply be made again.
-      const signal = effectiveMode === 'give_away' ? new AbortController().signal : timeoutSignal(LONG_TIMEOUT_MS);
+      const stop = effectiveMode === 'give_away' ? new AbortController() : null;
+      giveAwayWait.current = stop;
+      // Offered once it's slow, not on every give-away.
+      const slow = stop ? setTimeout(() => setWaitingOnGiveAway(true), 20_000) : undefined;
+      const signal = stop ? stop.signal : timeoutSignal(LONG_TIMEOUT_MS);
       let res: Response;
       let blob: Blob;
       try {
@@ -128,7 +135,12 @@ export function TransferModal({
         blob = await res.blob();
       } catch (err) {
         if (!signal.aborted) throw err;
+        if (stop) throw new Error(t('transfer.stoppedWaiting', { what }));
         throw new Error(t('errors:timeout'));
+      } finally {
+        clearTimeout(slow);
+        giveAwayWait.current = null;
+        setWaitingOnGiveAway(false);
       }
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -217,6 +229,16 @@ export function TransferModal({
                 {p}
               </Text>
             ))}
+          </Alert>
+        )}
+        {waitingOnGiveAway && (
+          <Alert variant="light" color="yellow">
+            <Group justify="space-between" wrap="nowrap">
+              <Text size="sm">{t('transfer.stillWaiting')}</Text>
+              <Button variant="default" size="xs" onClick={() => giveAwayWait.current?.abort()}>
+                {t('transfer.stopWaiting')}
+              </Button>
+            </Group>
           </Alert>
         )}
         <Group justify="flex-end">

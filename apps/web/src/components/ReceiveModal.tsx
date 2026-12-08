@@ -16,7 +16,7 @@ import { ApiError, api, inCollection } from '../lib/api.ts';
 import { todayLocal } from '../lib/dates.ts';
 import { formatMoney } from '../lib/money.ts';
 import { type ItemSummary, useSettings } from '../lib/queries.ts';
-import { DayInput, type Money, MoneyInput } from './inputs.tsx';
+import { DayInput, InputGuard, type Money, MoneyInput, useInputGuard } from './inputs.tsx';
 import { ReferenceSelect } from './ReferenceSelect.tsx';
 
 interface ReceiveResult {
@@ -40,6 +40,7 @@ export function ReceiveModal({
   onDone: () => void;
 }) {
   const { t } = useTranslation(['items', 'common']);
+  const guard = useInputGuard();
   const queryClient = useQueryClient();
   const settings = useSettings(collectionId);
   const [receivedOn, setReceivedOn] = useState(todayLocal());
@@ -100,6 +101,7 @@ export function ReceiveModal({
   };
 
   const save = async () => {
+    if (guard.blocked()) return;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(receivedOn)) {
       setError(t('receive.dateFormat'));
       return;
@@ -139,121 +141,123 @@ export function ReceiveModal({
   };
 
   return (
-    <Modal opened={opened} onClose={onClose} title={t('receive.title', { count: items.length })} size="lg">
-      <Stack>
-        <List size="sm" spacing={2}>
-          {items.slice(0, 8).map((i) => (
-            <List.Item key={i.id}>{i.displayName ?? t('receive.unnamed')}</List.Item>
-          ))}
-          {items.length > 8 && <List.Item>{t('receive.more', { count: items.length - 8 })}</List.Item>}
-        </List>
-        <DayInput label={t('receive.arrivedOn')} value={receivedOn} onChange={setReceivedOn} />
-        <ReferenceSelect
-          collectionId={collectionId}
-          kind="location"
-          label={t('receive.storedAt')}
-          placeholder={t('receive.leave')}
-          clearable
-          value={locationId}
-          onChange={setLocationId}
-        />
-        {owing.size > 0 && (
-          <Alert variant="light" color="blue">
-            <Stack gap="sm">
-              <Text size="sm">
-                {t('receive.owed', {
-                  list: [...owing.values()].map((o) => `${o.name} ${formatMoney(o.minor, o.currency)}`).join(', '),
-                })}
-              </Text>
-              <div>
-                <Text size="sm" fw={500} mb={4}>
-                  {t('receive.billedHow')}
+    <InputGuard value={guard}>
+      <Modal opened={opened} onClose={onClose} title={t('receive.title', { count: items.length })} size="lg">
+        <Stack>
+          <List size="sm" spacing={2}>
+            {items.slice(0, 8).map((i) => (
+              <List.Item key={i.id}>{i.displayName ?? t('receive.unnamed')}</List.Item>
+            ))}
+            {items.length > 8 && <List.Item>{t('receive.more', { count: items.length - 8 })}</List.Item>}
+          </List>
+          <DayInput label={t('receive.arrivedOn')} value={receivedOn} onChange={setReceivedOn} />
+          <ReferenceSelect
+            collectionId={collectionId}
+            kind="location"
+            label={t('receive.storedAt')}
+            placeholder={t('receive.leave')}
+            clearable
+            value={locationId}
+            onChange={setLocationId}
+          />
+          {owing.size > 0 && (
+            <Alert variant="light" color="blue">
+              <Stack gap="sm">
+                <Text size="sm">
+                  {t('receive.owed', {
+                    list: [...owing.values()].map((o) => `${o.name} ${formatMoney(o.minor, o.currency)}`).join(', '),
+                  })}
                 </Text>
-                <SegmentedControl
-                  value={billing}
-                  onChange={(v) => setBilling(v as Billing)}
-                  data={[
-                    { value: 'same', label: t('receive.billedSame') },
-                    { value: 'new', label: t('receive.billedNew') },
-                  ]}
-                />
-                <Text size="xs" c="dimmed" mt={4}>
-                  {billing === 'new'
-                    ? t('receive.billedNewHint')
-                    : oneOrder
-                      ? t('receive.billedSameHint')
-                      : t('receive.billedSameSeveral')}
-                </Text>
-              </div>
-              {billing === 'new' && (
-                <Group grow align="flex-start">
-                  <TextInput
-                    label={t('receive.newOrderNumber')}
-                    value={orderNumber}
-                    onChange={(e) => setOrderNumber(e.currentTarget.value)}
+                <div>
+                  <Text size="sm" fw={500} mb={4}>
+                    {t('receive.billedHow')}
+                  </Text>
+                  <SegmentedControl
+                    value={billing}
+                    onChange={(v) => setBilling(v as Billing)}
+                    data={[
+                      { value: 'same', label: t('receive.billedSame') },
+                      { value: 'new', label: t('receive.billedNew') },
+                    ]}
                   />
-                  <DayInput label={t('receive.billedOn')} value={billedOn ?? receivedOn} onChange={setBilledOn} />
-                </Group>
-              )}
-              {(billing === 'new' || oneOrder) && (
-                <>
-                  {priced.map((i) => (
-                    <MoneyInput
-                      key={i.id}
-                      label={t('receive.priceFor', { name: i.displayName ?? t('receive.unnamed') })}
-                      placeholder={i.purchase ? t('receive.keepPrice') : t('receive.needPrice')}
-                      currency={currency}
-                      value={prices[i.id] ?? null}
-                      onChange={(m) => setPrices((p) => ({ ...p, [i.id]: m }))}
-                    />
-                  ))}
+                  <Text size="xs" c="dimmed" mt={4}>
+                    {billing === 'new'
+                      ? t('receive.billedNewHint')
+                      : oneOrder
+                        ? t('receive.billedSameHint')
+                        : t('receive.billedSameSeveral')}
+                  </Text>
+                </div>
+                {billing === 'new' && (
                   <Group grow align="flex-start">
-                    <MoneyInput
-                      label={billing === 'new' ? t('receive.shipping') : t('receive.shippingNow')}
-                      currency={currency}
-                      value={shipping}
-                      onChange={setShipping}
+                    <TextInput
+                      label={t('receive.newOrderNumber')}
+                      value={orderNumber}
+                      onChange={(e) => setOrderNumber(e.currentTarget.value)}
                     />
-                    <MoneyInput
-                      label={billing === 'new' ? t('receive.tax') : t('receive.taxNow')}
-                      currency={currency}
-                      value={tax}
-                      onChange={setTax}
-                    />
-                    {billing === 'new' && (
-                      <MoneyInput
-                        label={t('receive.totalCharged')}
-                        placeholder={t('receive.totalWorkedOut')}
-                        currency={currency}
-                        value={total}
-                        onChange={setTotal}
-                      />
-                    )}
+                    <DayInput label={t('receive.billedOn')} value={billedOn ?? receivedOn} onChange={setBilledOn} />
                   </Group>
-                </>
-              )}
-              <Checkbox
-                label={billing === 'new' ? t('receive.payNew') : t('receive.payBalance')}
-                checked={payBalance}
-                onChange={(e) => setPayBalance(e.currentTarget.checked)}
-              />
-            </Stack>
-          </Alert>
-        )}
-        {error && (
-          <Text c="red" size="sm">
-            {error}
-          </Text>
-        )}
-        <Group justify="flex-end">
-          <Button variant="default" onClick={onClose}>
-            {t('common:cancel')}
-          </Button>
-          <Button loading={busy} onClick={save}>
-            {t('receive.button')}
-          </Button>
-        </Group>
-      </Stack>
-    </Modal>
+                )}
+                {(billing === 'new' || oneOrder) && (
+                  <>
+                    {priced.map((i) => (
+                      <MoneyInput
+                        key={i.id}
+                        label={t('receive.priceFor', { name: i.displayName ?? t('receive.unnamed') })}
+                        placeholder={i.purchase ? t('receive.keepPrice') : t('receive.needPrice')}
+                        currency={currency}
+                        value={prices[i.id] ?? null}
+                        onChange={(m) => setPrices((p) => ({ ...p, [i.id]: m }))}
+                      />
+                    ))}
+                    <Group grow align="flex-start">
+                      <MoneyInput
+                        label={billing === 'new' ? t('receive.shipping') : t('receive.shippingNow')}
+                        currency={currency}
+                        value={shipping}
+                        onChange={setShipping}
+                      />
+                      <MoneyInput
+                        label={billing === 'new' ? t('receive.tax') : t('receive.taxNow')}
+                        currency={currency}
+                        value={tax}
+                        onChange={setTax}
+                      />
+                      {billing === 'new' && (
+                        <MoneyInput
+                          label={t('receive.totalCharged')}
+                          placeholder={t('receive.totalWorkedOut')}
+                          currency={currency}
+                          value={total}
+                          onChange={setTotal}
+                        />
+                      )}
+                    </Group>
+                  </>
+                )}
+                <Checkbox
+                  label={billing === 'new' ? t('receive.payNew') : t('receive.payBalance')}
+                  checked={payBalance}
+                  onChange={(e) => setPayBalance(e.currentTarget.checked)}
+                />
+              </Stack>
+            </Alert>
+          )}
+          {error && (
+            <Text c="red" size="sm">
+              {error}
+            </Text>
+          )}
+          <Group justify="flex-end">
+            <Button variant="default" onClick={onClose}>
+              {t('common:cancel')}
+            </Button>
+            <Button loading={busy} onClick={save}>
+              {t('receive.button')}
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+    </InputGuard>
   );
 }

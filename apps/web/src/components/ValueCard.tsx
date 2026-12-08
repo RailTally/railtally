@@ -13,7 +13,7 @@ import { todayLocal } from '../lib/dates.ts';
 import { fuzzyDateLabel } from '../lib/items.ts';
 import { formatMoney } from '../lib/money.ts';
 import { Card } from './Facts.tsx';
-import { DayInput, type Money, MoneyInput } from './inputs.tsx';
+import { DayInput, InputGuard, type Money, MoneyInput, useInputGuard } from './inputs.tsx';
 
 export type ValuationKind = 'replacement' | 'actual_cash' | 'market' | 'appraisal';
 export type ValuationSource = 'manual' | 'msrp' | 'retailer_price' | 'sold_listing' | 'appraisal';
@@ -171,6 +171,7 @@ function AddValueModal({
   onSaved: () => void;
 }) {
   const { t } = useTranslation(['items', 'common']);
+  const guard = useInputGuard();
   const today = todayLocal();
   const [kind, setKind] = useState<ValuationKind>('replacement');
   const [amount, setAmount] = useState<Money | null>(null);
@@ -190,6 +191,7 @@ function AddValueModal({
   };
 
   const save = async () => {
+    if (guard.blocked()) return;
     if (!amount) {
       setError(t('value.needAmount'));
       return;
@@ -227,61 +229,63 @@ function AddValueModal({
   };
 
   return (
-    <Modal
-      opened={opened}
-      onClose={() => {
-        reset();
-        onClose();
-      }}
-      title={t('value.addTitle')}
-    >
-      <Stack>
-        <Select
-          label={t('value.kind')}
-          description={KIND_HELP[kind]}
-          data={KINDS.map((k) => ({ value: k, label: VALUATION_KIND_LABELS[k] }))}
-          value={kind}
-          allowDeselect={false}
-          onChange={(v) => setKind((v ?? 'replacement') as ValuationKind)}
-        />
-        <Group grow align="flex-start">
-          <MoneyInput label={t('value.amount')} currency={baseCurrency} value={amount} onChange={setAmount} />
-          <DayInput label={t('value.asOf')} value={asOfOn} onChange={setAsOfOn} />
-        </Group>
-        <Select
-          label={t('value.source')}
-          data={(Object.keys(SOURCE_LABELS) as ValuationSource[]).map((s) => ({ value: s, label: SOURCE_LABELS[s] }))}
-          value={source}
-          allowDeselect={false}
-          onChange={(v) => setSource((v ?? 'manual') as ValuationSource)}
-        />
-        <TextInput
-          label={t('value.linkLabel')}
-          placeholder={t('value.linkPlaceholder')}
-          value={url}
-          onChange={(e) => setUrl(e.currentTarget.value)}
-        />
-        <Textarea
-          label={t('value.note')}
-          autosize
-          minRows={1}
-          value={note}
-          onChange={(e) => setNote(e.currentTarget.value)}
-        />
-        {error && (
-          <Text c="red" size="sm">
-            {error}
-          </Text>
-        )}
-        <Group justify="flex-end">
-          <Button variant="default" onClick={onClose}>
-            {t('common:cancel')}
-          </Button>
-          <Button loading={busy} onClick={save}>
-            {t('value.add')}
-          </Button>
-        </Group>
-      </Stack>
-    </Modal>
+    <InputGuard value={guard}>
+      <Modal
+        opened={opened}
+        onClose={() => {
+          reset();
+          onClose();
+        }}
+        title={t('value.addTitle')}
+      >
+        <Stack>
+          <Select
+            label={t('value.kind')}
+            description={KIND_HELP[kind]}
+            data={KINDS.map((k) => ({ value: k, label: VALUATION_KIND_LABELS[k] }))}
+            value={kind}
+            allowDeselect={false}
+            onChange={(v) => setKind((v ?? 'replacement') as ValuationKind)}
+          />
+          <Group grow align="flex-start">
+            <MoneyInput label={t('value.amount')} currency={baseCurrency} value={amount} onChange={setAmount} />
+            <DayInput label={t('value.asOf')} value={asOfOn} onChange={setAsOfOn} />
+          </Group>
+          <Select
+            label={t('value.source')}
+            data={(Object.keys(SOURCE_LABELS) as ValuationSource[]).map((s) => ({ value: s, label: SOURCE_LABELS[s] }))}
+            value={source}
+            allowDeselect={false}
+            onChange={(v) => setSource((v ?? 'manual') as ValuationSource)}
+          />
+          <TextInput
+            label={t('value.linkLabel')}
+            placeholder={t('value.linkPlaceholder')}
+            value={url}
+            onChange={(e) => setUrl(e.currentTarget.value)}
+          />
+          <Textarea
+            label={t('value.note')}
+            autosize
+            minRows={1}
+            value={note}
+            onChange={(e) => setNote(e.currentTarget.value)}
+          />
+          {error && (
+            <Text c="red" size="sm">
+              {error}
+            </Text>
+          )}
+          <Group justify="flex-end">
+            <Button variant="default" onClick={onClose}>
+              {t('common:cancel')}
+            </Button>
+            <Button loading={busy} onClick={save}>
+              {t('value.add')}
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+    </InputGuard>
   );
 }

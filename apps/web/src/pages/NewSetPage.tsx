@@ -28,7 +28,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
-import { type FuzzyDate, FuzzyDateInput, type Money, MoneyInput } from '../components/inputs.tsx';
+import {
+  type FuzzyDate,
+  FuzzyDateInput,
+  InputGuard,
+  type Money,
+  MoneyInput,
+  useInputGuard,
+} from '../components/inputs.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import {
   newSetRow as newRow,
@@ -140,6 +147,7 @@ function SetFormFields({
   onCancel: () => void;
 }) {
   const { t } = useTranslation('items');
+  const guard = useInputGuard();
   const queryClient = useQueryClient();
   const initial = order?.initial;
   const [manufacturerId, setManufacturerId] = useState<string | null>(initial?.manufacturerId ?? null);
@@ -206,6 +214,7 @@ function SetFormFields({
   }, [collectionId, manufacturerId, catalogNumber]);
 
   const save = async () => {
+    if (guard.blocked()) return;
     setError(null);
     if (!saved && !name.trim()) {
       setError(t('newSet.needName'));
@@ -265,179 +274,181 @@ function SetFormFields({
   const nonTrack = saved?.contents.filter((c) => c.childCategory !== 'track') ?? [];
 
   return (
-    <Stack gap="md">
-      <Paper withBorder p="md" radius="md">
-        <Stack gap="sm">
-          <Title order={4}>{t('newSet.theSet')}</Title>
-          <Group grow align="flex-start">
-            <ReferenceSelect
-              collectionId={collectionId}
-              kind="manufacturer"
-              label={t('newSet.manufacturer')}
-              mine
-              value={manufacturerId}
-              onChange={setManufacturerId}
-            />
-            <TextInput
-              label={t('newSet.catalog')}
-              placeholder={t('newSet.catalogPlaceholder')}
-              value={catalogNumber}
-              onChange={(e) => setCatalogNumber(e.currentTarget.value)}
-            />
-          </Group>
-          {saved ? (
-            <Alert color="rtgreen" icon={<IconInfoCircle size={18} />}>
-              <Trans t={t} i18nKey="newSet.found" values={{ name: saved.name }} components={{ b: <b /> }} />
-            </Alert>
-          ) : (
+    <InputGuard value={guard}>
+      <Stack gap="md">
+        <Paper withBorder p="md" radius="md">
+          <Stack gap="sm">
+            <Title order={4}>{t('newSet.theSet')}</Title>
             <Group grow align="flex-start">
-              <TextInput
-                label={t('newSet.name')}
-                placeholder={t('newSet.namePlaceholder')}
-                value={name}
-                onChange={(e) => setName(e.currentTarget.value)}
-              />
               <ReferenceSelect
                 collectionId={collectionId}
-                kind="scale"
-                label={t('newSet.scale')}
-                creatable={false}
-                value={scaleId}
-                onChange={setScaleId}
+                kind="manufacturer"
+                label={t('newSet.manufacturer')}
+                mine
+                value={manufacturerId}
+                onChange={setManufacturerId}
+              />
+              <TextInput
+                label={t('newSet.catalog')}
+                placeholder={t('newSet.catalogPlaceholder')}
+                value={catalogNumber}
+                onChange={(e) => setCatalogNumber(e.currentTarget.value)}
               />
             </Group>
-          )}
-        </Stack>
-      </Paper>
-
-      <Paper withBorder p="md" radius="md">
-        <Stack gap="sm">
-          <Title order={4}>{order ? t('newSet.status') : t('newSet.statusPrice')}</Title>
-          <SegmentedControl
-            data={[
-              { value: 'owned', label: STATUS_LABELS.owned },
-              { value: 'preordered', label: STATUS_LABELS.preordered },
-              ...(order ? [] : [{ value: 'wishlist', label: STATUS_LABELS.wishlist }]),
-            ]}
-            value={status}
-            onChange={(v) => setStatus(v as typeof status)}
-            style={{ alignSelf: 'flex-start' }}
-          />
-          {status === 'owned' && !order && (
-            <Group grow align="flex-start">
-              <FuzzyDateInput label={t('newSet.acquired')} value={acquired} onChange={setAcquired} />
-              <MoneyInput
-                label={t('newSet.price')}
-                description={t('newSet.priceHint')}
-                currency={currency}
-                value={price}
-                onChange={setPrice}
-              />
-            </Group>
-          )}
-          {status === 'preordered' && (
-            <SimpleGrid cols={{ base: 1, sm: 2 }}>
-              <FuzzyDateInput label={t('quick.expectedBy')} value={eta} onChange={setEta} />
-              {order ? (
-                <MoneyInput
-                  label={t('quick.deposit')}
-                  placeholder={t('quick.noDeposit')}
-                  currency={order.currency}
-                  value={deposit}
-                  onChange={setDeposit}
+            {saved ? (
+              <Alert color="rtgreen" icon={<IconInfoCircle size={18} />}>
+                <Trans t={t} i18nKey="newSet.found" values={{ name: saved.name }} components={{ b: <b /> }} />
+              </Alert>
+            ) : (
+              <Group grow align="flex-start">
+                <TextInput
+                  label={t('newSet.name')}
+                  placeholder={t('newSet.namePlaceholder')}
+                  value={name}
+                  onChange={(e) => setName(e.currentTarget.value)}
                 />
-              ) : (
-                <>
+                <ReferenceSelect
+                  collectionId={collectionId}
+                  kind="scale"
+                  label={t('newSet.scale')}
+                  creatable={false}
+                  value={scaleId}
+                  onChange={setScaleId}
+                />
+              </Group>
+            )}
+          </Stack>
+        </Paper>
+
+        <Paper withBorder p="md" radius="md">
+          <Stack gap="sm">
+            <Title order={4}>{order ? t('newSet.status') : t('newSet.statusPrice')}</Title>
+            <SegmentedControl
+              data={[
+                { value: 'owned', label: STATUS_LABELS.owned },
+                { value: 'preordered', label: STATUS_LABELS.preordered },
+                ...(order ? [] : [{ value: 'wishlist', label: STATUS_LABELS.wishlist }]),
+              ]}
+              value={status}
+              onChange={(v) => setStatus(v as typeof status)}
+              style={{ alignSelf: 'flex-start' }}
+            />
+            {status === 'owned' && !order && (
+              <Group grow align="flex-start">
+                <FuzzyDateInput label={t('newSet.acquired')} value={acquired} onChange={setAcquired} />
+                <MoneyInput
+                  label={t('newSet.price')}
+                  description={t('newSet.priceHint')}
+                  currency={currency}
+                  value={price}
+                  onChange={setPrice}
+                />
+              </Group>
+            )}
+            {status === 'preordered' && (
+              <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                <FuzzyDateInput label={t('quick.expectedBy')} value={eta} onChange={setEta} />
+                {order ? (
                   <MoneyInput
-                    label={t('form.preorderPrice')}
-                    description={t('form.preorderPriceHint')}
-                    currency={currency}
-                    value={price}
-                    onChange={setPrice}
-                  />
-                  <MoneyInput
-                    label={t('form.preorderDeposit')}
-                    description={t('form.preorderDepositHint')}
-                    currency={currency}
+                    label={t('quick.deposit')}
+                    placeholder={t('quick.noDeposit')}
+                    currency={order.currency}
                     value={deposit}
                     onChange={setDeposit}
                   />
-                  <ReferenceSelect
-                    collectionId={collectionId}
-                    kind="retailer"
-                    label={t('form.preorderSeller')}
-                    value={retailerId}
-                    onChange={setRetailerId}
-                  />
-                  <TextInput
-                    label={t('form.preorderNumber')}
-                    value={orderNumber}
-                    onChange={(e) => setOrderNumber(e.currentTarget.value)}
-                  />
-                </>
-              )}
-            </SimpleGrid>
-          )}
-        </Stack>
-      </Paper>
+                ) : (
+                  <>
+                    <MoneyInput
+                      label={t('form.preorderPrice')}
+                      description={t('form.preorderPriceHint')}
+                      currency={currency}
+                      value={price}
+                      onChange={setPrice}
+                    />
+                    <MoneyInput
+                      label={t('form.preorderDeposit')}
+                      description={t('form.preorderDepositHint')}
+                      currency={currency}
+                      value={deposit}
+                      onChange={setDeposit}
+                    />
+                    <ReferenceSelect
+                      collectionId={collectionId}
+                      kind="retailer"
+                      label={t('form.preorderSeller')}
+                      value={retailerId}
+                      onChange={setRetailerId}
+                    />
+                    <TextInput
+                      label={t('form.preorderNumber')}
+                      value={orderNumber}
+                      onChange={(e) => setOrderNumber(e.currentTarget.value)}
+                    />
+                  </>
+                )}
+              </SimpleGrid>
+            )}
+          </Stack>
+        </Paper>
 
-      <Paper withBorder p="md" radius="md">
-        <Stack gap="sm">
-          <div>
-            <Title order={4}>{t('newSet.whatsIn')}</Title>
-            <Text size="sm" c="dimmed">
-              {status === 'owned' ? t('newSet.splitNow') : t('newSet.splitLater')}
-            </Text>
-          </div>
-          {saved ? (
-            <Stack gap={6}>
-              {saved.contents.map((c) => {
-                const k = nonTrack.indexOf(c);
-                return (
-                  <Group key={c.childProductId} justify="space-between" wrap="nowrap">
-                    <Text size="sm">
-                      {t('newSet.line', { count: c.quantity, name: c.childName })}{' '}
-                      <Text span size="xs" c="dimmed">
-                        {CATEGORY_LABELS[c.childCategory]}
+        <Paper withBorder p="md" radius="md">
+          <Stack gap="sm">
+            <div>
+              <Title order={4}>{t('newSet.whatsIn')}</Title>
+              <Text size="sm" c="dimmed">
+                {status === 'owned' ? t('newSet.splitNow') : t('newSet.splitLater')}
+              </Text>
+            </div>
+            {saved ? (
+              <Stack gap={6}>
+                {saved.contents.map((c) => {
+                  const k = nonTrack.indexOf(c);
+                  return (
+                    <Group key={c.childProductId} justify="space-between" wrap="nowrap">
+                      <Text size="sm">
+                        {t('newSet.line', { count: c.quantity, name: c.childName })}{' '}
+                        <Text span size="xs" c="dimmed">
+                          {CATEGORY_LABELS[c.childCategory]}
+                        </Text>
                       </Text>
-                    </Text>
-                    {c.childCategory === 'track' ? (
-                      <Text size="xs" c="dimmed">
-                        {t('newSet.toTrack')}
-                      </Text>
-                    ) : (
-                      <NumberInput
-                        aria-label={t('newSet.costShare')}
-                        w={90}
-                        size="xs"
-                        min={0}
-                        value={savedWeights[k] ?? 1}
-                        onChange={(v) => setSavedWeights((ws) => ws.map((w, i) => (i === k ? Number(v) || 0 : w)))}
-                      />
-                    )}
-                  </Group>
-                );
-              })}
-            </Stack>
-          ) : (
-            <SetRowsEditor collectionId={collectionId} rows={rows} setRows={setRows} />
-          )}
-        </Stack>
-      </Paper>
+                      {c.childCategory === 'track' ? (
+                        <Text size="xs" c="dimmed">
+                          {t('newSet.toTrack')}
+                        </Text>
+                      ) : (
+                        <NumberInput
+                          aria-label={t('newSet.costShare')}
+                          w={90}
+                          size="xs"
+                          min={0}
+                          value={savedWeights[k] ?? 1}
+                          onChange={(v) => setSavedWeights((ws) => ws.map((w, i) => (i === k ? Number(v) || 0 : w)))}
+                        />
+                      )}
+                    </Group>
+                  );
+                })}
+              </Stack>
+            ) : (
+              <SetRowsEditor collectionId={collectionId} rows={rows} setRows={setRows} />
+            )}
+          </Stack>
+        </Paper>
 
-      {error && (
-        <Text c="red" size="sm">
-          {error}
-        </Text>
-      )}
-      <Group justify="flex-end">
-        <Button variant="default" onClick={onCancel}>
-          {t('newSet.cancel')}
-        </Button>
-        <Button loading={busy} onClick={save}>
-          {order ? t('newSet.addToOrder') : t('newSet.save')}
-        </Button>
-      </Group>
-    </Stack>
+        {error && (
+          <Text c="red" size="sm">
+            {error}
+          </Text>
+        )}
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onCancel}>
+            {t('newSet.cancel')}
+          </Button>
+          <Button loading={busy} onClick={save}>
+            {order ? t('newSet.addToOrder') : t('newSet.save')}
+          </Button>
+        </Group>
+      </Stack>
+    </InputGuard>
   );
 }

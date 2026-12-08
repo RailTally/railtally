@@ -256,6 +256,9 @@ export function DayInput({
   const [typed, setTyped] = useState<{ text: string; sent: string } | null>(null);
   const mine = typed && typed.sent === value ? typed.text : null;
   const bad = mine !== null && mine.trim() !== '' && !parseDay(mine, order);
+  // The parent's own date check may not cover every form; the guard does.
+  const reportInvalid = useReportInvalid();
+  useEffect(() => reportInvalid(bad), [bad, reportInvalid]);
   return (
     <TextInput
       {...rest}

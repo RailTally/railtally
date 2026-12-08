@@ -53,7 +53,7 @@ import type { Category } from '../lib/queries.ts';
 import { scanShow } from '../lib/show-search.ts';
 import { uuidv7 } from '../lib/uuid.ts';
 import { BarcodeScanner } from './BarcodeScanner.tsx';
-import { type Money, MoneyInput } from './inputs.tsx';
+import { InputGuard, type Money, MoneyInput, useInputGuard } from './inputs.tsx';
 
 export const outboxKey = (collectionId: string) => ['outbox', collectionId];
 
@@ -151,6 +151,7 @@ export function QuickAddModal({
   initialBarcode?: string | null;
 }) {
   const { t } = useTranslation('show');
+  const guard = useInputGuard();
   const userId = useAuthStatus().data?.user?.id ?? null;
   const queryClient = useQueryClient();
   const [rows, setRows] = useState<PurchaseRow[]>(() => [blankRow()]);
@@ -205,6 +206,7 @@ export function QuickAddModal({
   const trimmed = (v: string) => v.trim() || null;
 
   const save = async () => {
+    if (guard.blocked()) return;
     setBusy(true);
     try {
       const items = rows.map((r) => ({
@@ -257,214 +259,220 @@ export function QuickAddModal({
   };
 
   return (
-    <Modal opened={opened} onClose={onClose} title={t('purchase.title')} size="lg">
-      <Stack gap="sm">
-        <Alert color="gray" variant="light" icon={<IconInfoCircle size={18} />} py={6}>
-          <Text size="xs">
-            {t('purchase.offlineNote')}
-            {t('purchase.optional')}
-          </Text>
-        </Alert>
-        <Group grow align="flex-start">
-          <TextInput
-            label={t('purchase.seller')}
-            placeholder={t('purchase.sellerPlaceholder')}
-            value={seller}
-            onChange={(e) => setSeller(e.currentTarget.value)}
+    <InputGuard value={guard}>
+      <Modal opened={opened} onClose={onClose} title={t('purchase.title')} size="lg">
+        <Stack gap="sm">
+          <Alert color="gray" variant="light" icon={<IconInfoCircle size={18} />} py={6}>
+            <Text size="xs">
+              {t('purchase.offlineNote')}
+              {t('purchase.optional')}
+            </Text>
+          </Alert>
+          <Group grow align="flex-start">
+            <TextInput
+              label={t('purchase.seller')}
+              placeholder={t('purchase.sellerPlaceholder')}
+              value={seller}
+              onChange={(e) => setSeller(e.currentTarget.value)}
+            />
+            <TextInput
+              label={t('purchase.boughtOn')}
+              type="date"
+              value={boughtOn}
+              onChange={(e) => setBoughtOn(e.currentTarget.value)}
+            />
+          </Group>
+          <SegmentedControl
+            fullWidth
+            value={priceMode}
+            onChange={(v) => setPriceMode(v as 'each' | 'total')}
+            data={[
+              { value: 'each', label: t('purchase.priceEach') },
+              { value: 'total', label: t('purchase.priceTotal') },
+            ]}
           />
-          <TextInput
-            label={t('purchase.boughtOn')}
-            type="date"
-            value={boughtOn}
-            onChange={(e) => setBoughtOn(e.currentTarget.value)}
-          />
-        </Group>
-        <SegmentedControl
-          fullWidth
-          value={priceMode}
-          onChange={(v) => setPriceMode(v as 'each' | 'total')}
-          data={[
-            { value: 'each', label: t('purchase.priceEach') },
-            { value: 'total', label: t('purchase.priceTotal') },
-          ]}
-        />
-        {priceMode === 'total' && (
-          <MoneyInput
-            label={rows.length > 1 ? t('purchase.totalPaidFor', { count: rows.length }) : t('purchase.totalPaid')}
-            description={rows.length > 1 ? t('purchase.splitHint') : undefined}
-            currency={currency}
-            value={total}
-            onChange={setTotal}
-            inputMode="decimal"
-          />
-        )}
+          {priceMode === 'total' && (
+            <MoneyInput
+              label={rows.length > 1 ? t('purchase.totalPaidFor', { count: rows.length }) : t('purchase.totalPaid')}
+              description={rows.length > 1 ? t('purchase.splitHint') : undefined}
+              currency={currency}
+              value={total}
+              onChange={setTotal}
+              inputMode="decimal"
+            />
+          )}
 
-        {rows.map((r, i) => (
-          <Paper key={r.key} withBorder p="xs" radius="md">
-            <Group justify="space-between" mb={4}>
-              <Text size="sm" fw={600}>
-                {t('purchase.item', { n: i + 1 })}
-              </Text>
-              <Group gap={4}>
-                <Button
-                  size="compact-sm"
-                  variant="light"
-                  leftSection={<IconCopy size={14} />}
-                  onClick={() => sameAgain(r)}
-                >
-                  {t('purchase.sameAgain')}
-                </Button>
-                {rows.length > 1 && (
-                  <ActionIcon
-                    variant="subtle"
-                    color="red"
-                    aria-label={t('purchase.removeItem', { n: i + 1 })}
-                    onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
-                  >
-                    <IconTrash size={16} />
-                  </ActionIcon>
-                )}
-              </Group>
-            </Group>
-            <Stack gap={6}>
-              <Group grow align="flex-start" gap="xs">
-                <Select
-                  aria-label={t('purchase.type')}
-                  data={categoryOptions()}
-                  value={r.category}
-                  allowDeselect={false}
-                  onChange={(v) => {
-                    const category = (v ?? 'rolling_stock') as Category;
-                    update(r.key, { category, share: shareFor(category) });
-                  }}
-                />
-                <TextInput
-                  aria-label={t('purchase.name')}
-                  placeholder={t('purchase.namePlaceholder')}
-                  value={r.name}
-                  onChange={(e) => update(r.key, { name: e.currentTarget.value })}
-                />
-              </Group>
-              <Group grow align="flex-start" gap="xs">
-                <TextInput
-                  aria-label={t('purchase.maker')}
-                  placeholder={t('purchase.maker')}
-                  value={r.maker}
-                  onChange={(e) => update(r.key, { maker: e.currentTarget.value })}
-                />
-                <TextInput
-                  aria-label={t('purchase.catalogLabel')}
-                  placeholder={t('purchase.catalogPlaceholder')}
-                  value={r.catalogNumber}
-                  onChange={(e) => update(r.key, { catalogNumber: e.currentTarget.value })}
-                />
-              </Group>
-              <Group grow align="flex-start" gap="xs">
-                <TextInput
-                  aria-label={t('purchase.road')}
-                  placeholder={t('purchase.roadPlaceholder')}
-                  value={r.roadName}
-                  onChange={(e) => update(r.key, { roadName: e.currentTarget.value })}
-                />
-                <TextInput
-                  aria-label={t('purchase.roadNumber')}
-                  placeholder={t('purchase.roadNumberPlaceholder')}
-                  inputMode="numeric"
-                  autoFocus={focusRoad === r.key}
-                  value={r.roadNumber}
-                  onChange={(e) => update(r.key, { roadNumber: e.currentTarget.value })}
-                />
-              </Group>
-              <TextInput
-                aria-label={t('purchase.barcode')}
-                placeholder={t('purchase.barcode')}
-                inputMode="numeric"
-                value={r.barcode}
-                onChange={(e) => update(r.key, { barcode: e.currentTarget.value, fromBox: false })}
-                onBlur={(e) => e.currentTarget.value.trim() && setBarcode(r.key, e.currentTarget.value.trim())}
-                rightSection={
-                  <ActionIcon variant="subtle" aria-label={t('purchase.scanBarcode')} onClick={() => setScanFor(r.key)}>
-                    <IconBarcode size={18} />
-                  </ActionIcon>
-                }
-              />
-              {r.fromBox && (
-                <Text size="xs" c="brass.8">
-                  {t('purchase.fromBox')}
+          {rows.map((r, i) => (
+            <Paper key={r.key} withBorder p="xs" radius="md">
+              <Group justify="space-between" mb={4}>
+                <Text size="sm" fw={600}>
+                  {t('purchase.item', { n: i + 1 })}
                 </Text>
-              )}
-              {priceMode === 'each' && (
-                <MoneyInput
-                  aria-label={t('purchase.price')}
-                  placeholder={t('purchase.price')}
-                  currency={currency}
-                  value={r.price}
-                  onChange={(m) => update(r.key, { price: m })}
-                  inputMode="decimal"
-                />
-              )}
-              {priceMode === 'total' && rows.length > 1 && (
-                <Group gap="xs" wrap="nowrap">
-                  <NumberInput
-                    aria-label={t('purchase.shareFor', { n: i + 1 })}
-                    w={90}
-                    min={0}
-                    max={1000}
-                    value={r.share}
-                    onChange={(v) => update(r.key, { share: Math.max(0, Number(v) || 0) })}
-                    leftSection={<Text size="xs">×</Text>}
-                  />
-                  <Text size="sm" c="dimmed">
-                    {previewShare(total, rows, r.key)}
-                  </Text>
+                <Group gap={4}>
+                  <Button
+                    size="compact-sm"
+                    variant="light"
+                    leftSection={<IconCopy size={14} />}
+                    onClick={() => sameAgain(r)}
+                  >
+                    {t('purchase.sameAgain')}
+                  </Button>
+                  {rows.length > 1 && (
+                    <ActionIcon
+                      variant="subtle"
+                      color="red"
+                      aria-label={t('purchase.removeItem', { n: i + 1 })}
+                      onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
+                    >
+                      <IconTrash size={16} />
+                    </ActionIcon>
+                  )}
                 </Group>
-              )}
-            </Stack>
-          </Paper>
-        ))}
-        <Button
-          variant="light"
-          leftSection={<IconPlus size={16} />}
-          onClick={() => setRows((rs) => [...rs, blankRow(rs[rs.length - 1]?.category)])}
-        >
-          {t('purchase.addAnother')}
-        </Button>
+              </Group>
+              <Stack gap={6}>
+                <Group grow align="flex-start" gap="xs">
+                  <Select
+                    aria-label={t('purchase.type')}
+                    data={categoryOptions()}
+                    value={r.category}
+                    allowDeselect={false}
+                    onChange={(v) => {
+                      const category = (v ?? 'rolling_stock') as Category;
+                      update(r.key, { category, share: shareFor(category) });
+                    }}
+                  />
+                  <TextInput
+                    aria-label={t('purchase.name')}
+                    placeholder={t('purchase.namePlaceholder')}
+                    value={r.name}
+                    onChange={(e) => update(r.key, { name: e.currentTarget.value })}
+                  />
+                </Group>
+                <Group grow align="flex-start" gap="xs">
+                  <TextInput
+                    aria-label={t('purchase.maker')}
+                    placeholder={t('purchase.maker')}
+                    value={r.maker}
+                    onChange={(e) => update(r.key, { maker: e.currentTarget.value })}
+                  />
+                  <TextInput
+                    aria-label={t('purchase.catalogLabel')}
+                    placeholder={t('purchase.catalogPlaceholder')}
+                    value={r.catalogNumber}
+                    onChange={(e) => update(r.key, { catalogNumber: e.currentTarget.value })}
+                  />
+                </Group>
+                <Group grow align="flex-start" gap="xs">
+                  <TextInput
+                    aria-label={t('purchase.road')}
+                    placeholder={t('purchase.roadPlaceholder')}
+                    value={r.roadName}
+                    onChange={(e) => update(r.key, { roadName: e.currentTarget.value })}
+                  />
+                  <TextInput
+                    aria-label={t('purchase.roadNumber')}
+                    placeholder={t('purchase.roadNumberPlaceholder')}
+                    inputMode="numeric"
+                    autoFocus={focusRoad === r.key}
+                    value={r.roadNumber}
+                    onChange={(e) => update(r.key, { roadNumber: e.currentTarget.value })}
+                  />
+                </Group>
+                <TextInput
+                  aria-label={t('purchase.barcode')}
+                  placeholder={t('purchase.barcode')}
+                  inputMode="numeric"
+                  value={r.barcode}
+                  onChange={(e) => update(r.key, { barcode: e.currentTarget.value, fromBox: false })}
+                  onBlur={(e) => e.currentTarget.value.trim() && setBarcode(r.key, e.currentTarget.value.trim())}
+                  rightSection={
+                    <ActionIcon
+                      variant="subtle"
+                      aria-label={t('purchase.scanBarcode')}
+                      onClick={() => setScanFor(r.key)}
+                    >
+                      <IconBarcode size={18} />
+                    </ActionIcon>
+                  }
+                />
+                {r.fromBox && (
+                  <Text size="xs" c="brass.8">
+                    {t('purchase.fromBox')}
+                  </Text>
+                )}
+                {priceMode === 'each' && (
+                  <MoneyInput
+                    aria-label={t('purchase.price')}
+                    placeholder={t('purchase.price')}
+                    currency={currency}
+                    value={r.price}
+                    onChange={(m) => update(r.key, { price: m })}
+                    inputMode="decimal"
+                  />
+                )}
+                {priceMode === 'total' && rows.length > 1 && (
+                  <Group gap="xs" wrap="nowrap">
+                    <NumberInput
+                      aria-label={t('purchase.shareFor', { n: i + 1 })}
+                      w={90}
+                      min={0}
+                      max={1000}
+                      value={r.share}
+                      onChange={(v) => update(r.key, { share: Math.max(0, Number(v) || 0) })}
+                      leftSection={<Text size="xs">×</Text>}
+                    />
+                    <Text size="sm" c="dimmed">
+                      {previewShare(total, rows, r.key)}
+                    </Text>
+                  </Group>
+                )}
+              </Stack>
+            </Paper>
+          ))}
+          <Button
+            variant="light"
+            leftSection={<IconPlus size={16} />}
+            onClick={() => setRows((rs) => [...rs, blankRow(rs[rs.length - 1]?.category)])}
+          >
+            {t('purchase.addAnother')}
+          </Button>
 
-        <Group gap="xs">
-          <FileButton onChange={setPhoto} accept="image/*" capture="environment">
-            {(props) => (
-              <Button {...props} variant="default" leftSection={<IconCamera size={16} />}>
-                {photo ? t('purchase.retake') : t('purchase.addPhoto')}
-              </Button>
-            )}
-          </FileButton>
-          <Text size="xs" c="dimmed">
-            {photo
-              ? t(rows.length > 1 ? 'purchase.photoReadyMany' : 'purchase.photoReadyOne', {
-                  size: formatBytes(photo.size),
-                })
-              : t('purchase.photoHint')}
-          </Text>
-        </Group>
-        <BarcodeScanner
-          opened={scanFor !== null}
-          title={t('purchase.scanTitle')}
-          onClose={() => setScanFor(null)}
-          onDetected={(code) => {
-            if (scanFor !== null) setBarcode(scanFor, code);
-            setScanFor(null);
-          }}
-        />
-        <Group justify="flex-end">
-          <Button variant="default" onClick={onClose}>
-            {t('purchase.cancel')}
-          </Button>
-          <Button loading={busy} onClick={save} size="md">
-            {rows.length > 1 ? t('purchase.saveMany', { count: rows.length }) : t('purchase.saveOne')}
-          </Button>
-        </Group>
-      </Stack>
-    </Modal>
+          <Group gap="xs">
+            <FileButton onChange={setPhoto} accept="image/*" capture="environment">
+              {(props) => (
+                <Button {...props} variant="default" leftSection={<IconCamera size={16} />}>
+                  {photo ? t('purchase.retake') : t('purchase.addPhoto')}
+                </Button>
+              )}
+            </FileButton>
+            <Text size="xs" c="dimmed">
+              {photo
+                ? t(rows.length > 1 ? 'purchase.photoReadyMany' : 'purchase.photoReadyOne', {
+                    size: formatBytes(photo.size),
+                  })
+                : t('purchase.photoHint')}
+            </Text>
+          </Group>
+          <BarcodeScanner
+            opened={scanFor !== null}
+            title={t('purchase.scanTitle')}
+            onClose={() => setScanFor(null)}
+            onDetected={(code) => {
+              if (scanFor !== null) setBarcode(scanFor, code);
+              setScanFor(null);
+            }}
+          />
+          <Group justify="flex-end">
+            <Button variant="default" onClick={onClose}>
+              {t('purchase.cancel')}
+            </Button>
+            <Button loading={busy} onClick={save} size="md">
+              {rows.length > 1 ? t('purchase.saveMany', { count: rows.length }) : t('purchase.saveOne')}
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+    </InputGuard>
   );
 }
 
@@ -480,6 +488,7 @@ export function BoughtItModal({
   onClose: () => void;
 }) {
   const { t } = useTranslation('show');
+  const guard = useInputGuard();
   const userId = useAuthStatus().data?.user?.id ?? null;
   const queryClient = useQueryClient();
   const [price, setPrice] = useState<Money | null>(null);
@@ -493,6 +502,7 @@ export function BoughtItModal({
   }, [item]);
   if (!item) return null;
   const save = async () => {
+    if (guard.blocked()) return;
     setBusy(true);
     try {
       await addToOutbox({
@@ -513,39 +523,41 @@ export function BoughtItModal({
     }
   };
   return (
-    <Modal opened onClose={onClose} title={t('boughtIt.title', { name: item.name })}>
-      <Stack gap="sm">
-        {item.wishlistMaxPriceMinor != null && (
-          <Text size="sm">
-            <Trans
-              t={t}
-              i18nKey="boughtIt.max"
-              values={{ amount: formatMoney(item.wishlistMaxPriceMinor, item.wishlistCurrency ?? currency) }}
-              components={{ b: <b /> }}
-            />
+    <InputGuard value={guard}>
+      <Modal opened onClose={onClose} title={t('boughtIt.title', { name: item.name })}>
+        <Stack gap="sm">
+          {item.wishlistMaxPriceMinor != null && (
+            <Text size="sm">
+              <Trans
+                t={t}
+                i18nKey="boughtIt.max"
+                values={{ amount: formatMoney(item.wishlistMaxPriceMinor, item.wishlistCurrency ?? currency) }}
+                components={{ b: <b /> }}
+              />
+            </Text>
+          )}
+          <MoneyInput
+            label={t('boughtIt.price')}
+            currency={currency}
+            value={price}
+            onChange={setPrice}
+            inputMode="decimal"
+          />
+          <TextInput label={t('boughtIt.seller')} value={seller} onChange={(e) => setSeller(e.currentTarget.value)} />
+          <Text size="xs" c="dimmed">
+            {t('boughtIt.note')}
           </Text>
-        )}
-        <MoneyInput
-          label={t('boughtIt.price')}
-          currency={currency}
-          value={price}
-          onChange={setPrice}
-          inputMode="decimal"
-        />
-        <TextInput label={t('boughtIt.seller')} value={seller} onChange={(e) => setSeller(e.currentTarget.value)} />
-        <Text size="xs" c="dimmed">
-          {t('boughtIt.note')}
-        </Text>
-        <Group justify="flex-end">
-          <Button variant="default" onClick={onClose}>
-            {t('boughtIt.cancel')}
-          </Button>
-          <Button loading={busy} onClick={save} size="md">
-            {t('boughtIt.button')}
-          </Button>
-        </Group>
-      </Stack>
-    </Modal>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={onClose}>
+              {t('boughtIt.cancel')}
+            </Button>
+            <Button loading={busy} onClick={save} size="md">
+              {t('boughtIt.button')}
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+    </InputGuard>
   );
 }
 
