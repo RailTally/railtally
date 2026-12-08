@@ -13,6 +13,7 @@ import {
   decodeXmlAttr,
   escapeXmlAttr,
   insertBeforeClose,
+  maskXmlComments,
   setXmlAttrs,
   xmlIndentAt,
   xmlTagEnd,
@@ -192,10 +193,19 @@ export function readJmriOpsZip(bytes: Uint8Array): JmriOpsFolder {
     if (err instanceof ZipTooLargeError) throw new JmriFileError('That zip is too large or has too many files.');
     throw new JmriFileError("That isn't a zip file. Zip your JMRI operations folder and upload the zip.");
   }
+  // All three files from one operations folder, the shallowest one: never one profile's settings
+  // (metres) with another profile's cars (feet) (Codex review #30). Backups sit deeper.
+  const dirOf = (n: string) => n.slice(0, n.lastIndexOf('/') + 1);
+  const depth = (n: string) => n.split('/').length;
+  const names = Object.keys(files);
+  const top = Math.min(...names.map(depth));
+  const folders = new Set(names.filter((n) => depth(n) === top).map(dirOf));
+  if (folders.size > 1) {
+    throw new JmriFileError('That zip holds more than one JMRI operations folder. Zip just one profile.');
+  }
+  const dir = [...folders][0] ?? '';
   const pick = (re: RegExp) => {
-    const path = Object.keys(files)
-      .filter((n) => re.test(n.replace(/\\/g, '/')))
-      .sort((a, b) => a.split('/').length - b.split('/').length)[0];
+    const path = names.find((n) => dirOf(n) === dir && re.test(n));
     return path ? { path, text: strFromU8(files[path] as Uint8Array) } : null;
   };
   const folder = { cars: pick(OPS_FILES.cars), engines: pick(OPS_FILES.engines), settings: pick(OPS_FILES.settings) };
@@ -256,7 +266,9 @@ export interface JmriOpsEdit {
 }
 
 /** Each <car …> or <engine …> element's start tag, by ID. */
-function elements(xml: string, kind: JmriOpsKind): Map<string, { start: number; tagEnd: number }> {
+function elements(text: string, kind: JmriOpsKind): Map<string, { start: number; tagEnd: number }> {
+  // A commented-out car is not a car (Codex review #29).
+  const xml = maskXmlComments(text);
   const out = new Map<string, { start: number; tagEnd: number }>();
   // Not <cars> or <engines>: the name must end at whitespace, "/" or ">".
   const re = new RegExp(`<${kind}(?=[\\s/>])`, 'g');
@@ -272,13 +284,14 @@ function elements(xml: string, kind: JmriOpsKind): Map<string, { start: number; 
 
 /** Adds names missing from one of JMRI's lists (<roads><road name=…/>…), keeping the rest. */
 function addToList(xml: string, list: string, item: string, attr: string, values: string[], nl: string): string {
+  const masked = maskXmlComments(xml);
   // Lazy attributes, so the "/" of an empty <roads /> lands in the second group.
-  const open = new RegExp(`<${list}(\\s[^>]*?)?\\s*(/?)>`).exec(xml);
+  const open = new RegExp(`<${list}(\\s[^>]*?)?\\s*(/?)>`).exec(masked);
   if (!open || !values.length) return xml;
   const have = new Set<string>();
-  const close = open[2] === '/' ? -1 : xml.indexOf(`</${list}>`, open.index);
+  const close = open[2] === '/' ? -1 : masked.indexOf(`</${list}>`, open.index);
   if (close !== -1) {
-    const body = xml.slice(open.index, close);
+    const body = masked.slice(open.index, close);
     // Either quote style: name="BNSF" or name='BNSF' (L2 review D3).
     for (const m of body.matchAll(new RegExp(`<${item}\\s[^>]*${attr}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'g')))
       have.add(decodeXmlAttr((m[1] ?? m[2]) as string).toLowerCase());
@@ -339,12 +352,13 @@ export function emptyJmriOpsFile(kind: JmriOpsKind): string {
 
 /** Inserts element lines before </cars> or </engines> (opening an empty <cars /> first). */
 function insertElements(xml: string, list: 'cars' | 'engines', lines: (indent: string) => string, nl: string): string {
-  const empty = new RegExp(`<${list}\\s*/>`).exec(xml);
+  const masked = maskXmlComments(xml);
+  const empty = new RegExp(`<${list}\\s*/>`).exec(masked);
   if (empty) {
     const indent = xmlIndentAt(xml, empty.index);
     return `${xml.slice(0, empty.index)}<${list}>${nl}${lines(`${indent}  `)}${indent}</${list}>${xml.slice(empty.index + empty[0].length)}`;
   }
-  const close = xml.lastIndexOf(`</${list}>`);
+  const close = masked.lastIndexOf(`</${list}>`);
   if (close === -1) throw new JmriFileError(`The Operations file has no <${list}> section.`);
   const outer = xmlIndentAt(xml, close);
   return insertBeforeClose(xml, close, lines(`${outer}  `), nl, outer);
@@ -400,7 +414,7 @@ export function editJmriOpsXml(
   }
   if (kind === 'car' && fresh.length) {
     const cars = fresh as NewJmriOpsCar[];
-    const emptyLoad = /<defaults\s[^>]*empty\s*=\s*"([^"]*)"/.exec(out)?.[1];
+    const emptyLoad = /<defaults\s[^>]*empty\s*=\s*"([^"]*)"/.exec(maskXmlComments(out))?.[1];
     const load = emptyLoad === undefined ? 'E' : decodeXmlAttr(emptyLoad);
     out = insertElements(
       out,

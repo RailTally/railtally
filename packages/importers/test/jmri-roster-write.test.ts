@@ -121,6 +121,20 @@ describe('new JMRI locos', () => {
     }
   });
 
+  it('puts the RailTally pair inside the locomotive on a one-line file, never in a comment (Codex review #29)', () => {
+    const oneLine =
+      '<?xml version="1.0"?><roster-config><roster><locomotive id="NS-1234" fileName="NS_1234.xml"><values><CVvalue name="1" value="3"/></values></locomotive></roster></roster-config>';
+    const { xml } = editJmriRosterXml(oneLine, new Map([['NS-1234', { railtallyId: 'item-9' }]]));
+    expect(xml.indexOf('<locomotive')).toBeLessThan(xml.indexOf('<key>RailTally</key>'));
+    expect(xml.indexOf('<key>RailTally</key>')).toBeLessThan(xml.indexOf('<values>'));
+    expect(xml).toContain('<CVvalue name="1" value="3"/>');
+    // A commented-out attribute block doesn't take the pair.
+    const commented = oneLine.replace('<values>', '<!-- <attributepairs></attributepairs> --><values>');
+    const after = editJmriRosterXml(commented, new Map([['NS-1234', { railtallyId: 'item-9' }]])).xml;
+    expect(after).toContain('<!-- <attributepairs></attributepairs> -->');
+    expect(readJmriRoster(after).entries[0]?.attributes).toMatchObject({ RailTally: 'item-9' });
+  });
+
   it('adds the RailTally pair inside one-line attribute pairs, not before them (L2 review D3)', () => {
     const one = jmriLocomotiveFile({ ...newLoco, railtallyId: '' }).replace(
       /<attributepairs>[\s\S]*?<\/attributepairs>/,

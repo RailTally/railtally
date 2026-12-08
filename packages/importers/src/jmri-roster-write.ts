@@ -38,6 +38,15 @@ export interface NewJmriLoco {
 export const escapeXmlAttr = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+/**
+ * The same text with comments and CDATA blanked out (spaces, line breaks kept), so every offset
+ * still points at the same place. Searches run on this, edits on the real text: a commented-out
+ * <car> or <locomotive> is never edited, and nothing is inserted inside a comment (Codex review #29).
+ */
+export function maskXmlComments(xml: string): string {
+  return xml.replace(/<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)/g, (m) => m.replace(/[^\r\n]/g, ' '));
+}
+
 /** End of the tag starting at `lt` (the index of its `>`), skipping `>` inside quotes. */
 export function xmlTagEnd(xml: string, lt: number): number {
   let quote: string | null = null;
@@ -63,7 +72,8 @@ export function setXmlAttrs(tag: string, attrs: Record<string, string>): string 
 }
 
 /** The [start, end) range of each <locomotive ...> ... </locomotive> element, by roster ID. */
-function locomotives(xml: string): Map<string, { start: number; tagEnd: number; end: number }> {
+function locomotives(text: string): Map<string, { start: number; tagEnd: number; end: number }> {
+  const xml = maskXmlComments(text);
   const out = new Map<string, { start: number; tagEnd: number; end: number }>();
   // Not <locomotive-config>: the name must end at whitespace, "/" or ">".
   const re = /<locomotive(?=[\s/>])/g;
@@ -111,24 +121,34 @@ export function insertBeforeClose(text: string, close: number, block: string, nl
 /** Adds or replaces the RailTally key/value pair inside one locomotive element's text. */
 function setRailtallyPair(el: string, railtallyId: string, nl: string): string {
   const pairRe = /<keyvaluepair>\s*<key>RailTally<\/key>\s*<value>[^<]*<\/value>\s*<\/keyvaluepair>/;
-  if (pairRe.test(el)) {
-    return el.replace(pairRe, (m) =>
-      m.replace(/<value>[^<]*<\/value>/, `<value>${escapeXmlAttr(railtallyId)}</value>`),
-    );
+  const existing = pairRe.exec(maskXmlComments(el));
+  if (existing) {
+    const m = el.slice(existing.index, existing.index + existing[0].length);
+    const next = m.replace(/<value>[^<]*<\/value>/, `<value>${escapeXmlAttr(railtallyId)}</value>`);
+    return el.slice(0, existing.index) + next + el.slice(existing.index + existing[0].length);
   }
-  const childIndent = `${xmlIndentAt(el, el.indexOf('<locomotive'))}  `;
+  // Searched with comments blanked out, so nothing lands inside a comment (Codex review #29).
+  const masked = maskXmlComments(el);
+  const childIndent = `${xmlIndentAt(el, masked.indexOf('<locomotive'))}  `;
   const pair = (indent: string) =>
     `${indent}<keyvaluepair>${nl}${indent}  <key>${RAILTALLY_ATTRIBUTE}</key>${nl}${indent}  <value>${escapeXmlAttr(railtallyId)}</value>${nl}${indent}</keyvaluepair>${nl}`;
-  const open = el.indexOf('<attributepairs>');
-  const close = el.indexOf('</attributepairs>');
-  if (open !== -1 && close !== -1) return insertBeforeClose(el, close, pair(`${childIndent}  `), nl, childIndent);
+  const tagEnd = xmlTagEnd(masked, masked.indexOf('<locomotive'));
+  const open = masked.indexOf('<attributepairs>', tagEnd);
+  const close = masked.indexOf('</attributepairs>', tagEnd);
+  if (open !== -1 && close > open) return insertBeforeClose(el, close, pair(`${childIndent}  `), nl, childIndent);
   const block = `${childIndent}<attributepairs>${nl}${pair(`${childIndent}  `)}${childIndent}</attributepairs>${nl}`;
-  const empty = /[ \t]*<attributepairs\s*\/>[ \t]*\r?\n?/.exec(el);
-  if (empty) return el.replace(empty[0], block);
+  const empty = /[ \t]*<attributepairs\s*\/>[ \t]*\r?\n?/.exec(masked.slice(tagEnd));
+  if (empty) {
+    const at = tagEnd + empty.index;
+    return `${el.slice(0, at)}${block}${el.slice(at + empty[0].length)}`;
+  }
   // JMRI writes attribute pairs after the labels and before the CVs (<values>).
-  const values = el.indexOf('<values');
-  const at = values !== -1 ? values : el.lastIndexOf('</locomotive>');
+  const values = masked.indexOf('<values', tagEnd);
+  const at = values !== -1 ? values : masked.lastIndexOf('</locomotive>');
   const lineStart = el.lastIndexOf('\n', at - 1) + 1;
+  // Always inside the element: when <values> (or the closing tag) shares a line with the
+  // <locomotive> tag, break the line there instead of going back to its start (Codex review #29).
+  if (lineStart <= tagEnd) return `${el.slice(0, at)}${nl}${block}${el.slice(at)}`;
   return `${el.slice(0, lineStart)}${block}${el.slice(lineStart)}`;
 }
 

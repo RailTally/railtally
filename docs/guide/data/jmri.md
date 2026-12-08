@@ -67,4 +67,5 @@ Cars are matched to your rolling stock and engines to your locomotives, with the
 - JMRI needs a road name, number and length, plus a car type (cars) or model (locos). Items missing one are listed with the reason.
 - JMRI allows one car per road name and number.
 - New locos are Steam when their model has a wheel arrangement like 4-8-4, otherwise Diesel. Change it in JMRI if needed.
+- Zip one profile's operations folder: a zip holding two side by side is refused, so one layout's settings never mix with another's cars.
 - No cars in JMRI yet? Zip the operations folder anyway (it may hold only Operations.xml): RailTally starts the car and engine files.

@@ -80,6 +80,45 @@ describe('reading Operations files', () => {
   });
 });
 
+describe('Operations files: Codex review 2026-12-08', () => {
+  it('never edits a commented-out car (#29)', () => {
+    const line = /<car id="NS76430"[^>]*\/>/.exec(cars)?.[0] as string;
+    // The same car commented out above the real one.
+    const withComment = cars.replace(line, `<!-- ${line} -->\n    ${line}`);
+    const { xml, changed } = editJmriOpsXml(
+      withComment,
+      'car',
+      new Map<string, JmriOpsEdit>([['NS76430', { attrs: { roadNumber: '76431' } }]]),
+    );
+    expect(changed).toEqual(['NS76430']);
+    // The comment is untouched; the real car changed.
+    expect(xml).toContain(`<!-- ${line} -->`);
+    expect(xml).toContain('<car id="NS76430" roadName="NS" roadNumber="76431"');
+    // A car only in a comment isn't there at all.
+    const onlyComment = cars.replace(line, `<!-- ${line} -->`);
+    expect(editJmriOpsXml(onlyComment, 'car', new Map([['NS76430', { attrs: { roadNumber: '1' } }]])).changed).toEqual(
+      [],
+    );
+  });
+
+  it('takes all files from one operations folder, and refuses a zip with two (#30)', () => {
+    const two = zipSync({
+      'layoutA/operations/OperationsCarRoster.xml': strToU8(cars),
+      'layoutB/operations/Operations.xml': strToU8(settings),
+    });
+    expect(() => readJmriOpsZip(two)).toThrow(/more than one JMRI operations folder/);
+    // A settings file deeper down (a backup) isn't mixed in with the cars.
+    const deeper = readJmriOpsZip(
+      zipSync({
+        'operations/OperationsCarRoster.xml': strToU8(cars),
+        'operations/backups/old/Operations.xml': strToU8(settings),
+      }),
+    );
+    expect(deeper.cars?.path).toBe('operations/OperationsCarRoster.xml');
+    expect(deeper.settings).toBeNull();
+  });
+});
+
 describe('editing Operations files', () => {
   it('changes only the attributes asked for, leaving every other byte', () => {
     const { xml, changed } = editJmriOpsXml(

@@ -855,7 +855,8 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **What:** Hands back updated copies of your Operations files so JMRI matches RailTally, and
   adds your cars and locos that JMRI doesn't have yet (no more typing them into OperationsPro).
 - **Where:** Import page → **JMRI** tab → OperationsPro cars and engines → **Back to JMRI** → Choose zip.
-- **How:** Zip the `operations` folder of your JMRI profile and choose it. The preview lists the
+- **How:** Zip the `operations` folder of your JMRI profile and choose it (one profile per zip:
+  a zip with two operations folders side by side is refused, after 0.5.6). The preview lists the
   cars and engines that will change (road name, number, car type, model, length, weight, colour,
   built) and your cars and locos JMRI doesn't have, with tick boxes and Tick all (none ticked to
   start with). **Download zip**, then follow READ-ME-FIRST.txt: close JMRI, back up the
