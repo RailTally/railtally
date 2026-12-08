@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   type Db,
   MIGRATIONS_DIR,
+  NewerDatabaseError,
   openDatabase,
   pendingMigrations,
   prunePreMigrationBackups,
@@ -116,6 +117,20 @@ describe('runMigrations', () => {
       .run();
     sql.pragma('foreign_keys = ON');
     expect(() => runMigrations(db, { backupDir: join(dir, 'backups') })).toThrow(/broken reference/);
+  });
+
+  it('refuses a database a newer build has migrated, even with the same number of migrations (Codex #12)', () => {
+    const dir = tempDir();
+    const db = openTracked(join(dir, 'railtally.sqlite'));
+    runMigrations(db, { backupDir: join(dir, 'backups') });
+    const sql = db.$client;
+    // A newer build's migration replaces nothing here but is newer than all of ours; drop
+    // one old record too, so a count alone would call it up to date.
+    sql.prepare('delete from __drizzle_migrations where id = (select min(id) from __drizzle_migrations)').run();
+    sql.prepare('insert into __drizzle_migrations (hash, created_at) values (?, ?)').run('future', Date.now() + 1e10);
+    expect(pendingMigrations(db)).toBeLessThan(0);
+    expect(() => runMigrations(db, { backupDir: join(dir, 'backups') })).toThrow(NewerDatabaseError);
+    expect(existsSync(join(dir, 'backups'))).toBe(false);
   });
 
   it('runs in WAL mode on a file database', () => {

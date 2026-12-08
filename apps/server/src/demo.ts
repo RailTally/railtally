@@ -11,7 +11,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type Context, DEMO_PHOTOS, linkAttachment, loadDemoData, registerAttachment } from '@railtally/core';
-import { type Db, openDatabase, pendingMigrations } from '@railtally/db';
+import { type Db, NewerDatabaseError, openDatabase, pendingMigrations } from '@railtally/db';
 import { collections, memberships } from '@railtally/db/schema';
 import { and, eq } from 'drizzle-orm';
 import { ConfigError, loadConfig } from './config.ts';
@@ -76,7 +76,9 @@ export async function runLoadDemo(args: string[]): Promise<void> {
     if (!existsSync(config.dbPath)) throw new ConfigError(`No database at ${config.dbPath}. Check RAILTALLY_DATA_DIR.`);
     const db = openDatabase(config.dbPath);
     try {
-      if (pendingMigrations(db) > 0) {
+      const pending = pendingMigrations(db);
+      if (pending < 0) throw new ConfigError(new NewerDatabaseError().message);
+      if (pending > 0) {
         throw new ConfigError('The database needs upgrading. Start the RailTally server once, then try again.');
       }
       const target = db.select().from(collections).where(eq(collections.name, name)).get();

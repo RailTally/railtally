@@ -3,6 +3,7 @@ export {
   backupDatabase,
   MIGRATIONS_DIR,
   type MigrationResult,
+  NewerDatabaseError,
   pendingMigrations,
   prunePreMigrationBackups,
   runMigrations,

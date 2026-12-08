@@ -7,27 +7,54 @@ import type { Db } from './client.ts';
 export const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations', import.meta.url));
 
 interface Journal {
-  entries: { idx: number; tag: string }[];
+  entries: { idx: number; tag: string; when: number }[];
 }
 
-function journalLength(): number {
+/** When each bundled migration was made (drizzle records this as `created_at` once applied). */
+function journalTimes(): number[] {
   const journal = JSON.parse(readFileSync(join(MIGRATIONS_DIR, 'meta', '_journal.json'), 'utf8')) as Journal;
-  return journal.entries.length;
+  return journal.entries.map((e) => e.when);
 }
 
-function appliedCount(db: Db): number {
+/** The `created_at` of every migration recorded in the database. */
+function appliedTimes(db: Db): number[] {
   const sqlite = db.$client;
   const table = sqlite
     .prepare("select 1 from sqlite_master where type = 'table' and name = '__drizzle_migrations'")
     .get();
-  if (!table) return 0;
-  const row = sqlite.prepare('select count(*) as n from __drizzle_migrations').get() as { n: number };
-  return row.n;
+  if (!table) return [];
+  const rows = sqlite.prepare('select created_at as t from __drizzle_migrations').all() as { t: number | string }[];
+  return rows.map((r) => Number(r.t));
 }
 
-/** How many migrations are waiting to run against this database. */
+function appliedCount(db: Db): number {
+  return appliedTimes(db).length;
+}
+
+/**
+ * How many migrations are waiting to run against this database; negative when it has
+ * migrations this build doesn't know (made by a newer RailTally). Compares the migrations
+ * themselves, not just how many there are (Codex review #12): the migrator runs the bundled
+ * ones newer than the newest recorded, so a recorded one newer than all of ours means a
+ * newer build changed this database.
+ */
 export function pendingMigrations(db: Db): number {
-  return journalLength() - appliedCount(db);
+  const ours = journalTimes();
+  const applied = appliedTimes(db);
+  const newestOurs = Math.max(...ours);
+  const unknown = applied.filter((t) => t > newestOurs || !ours.includes(t)).length;
+  if (applied.some((t) => t > newestOurs)) return -Math.max(1, unknown);
+  const newestApplied = applied.length === 0 ? Number.NEGATIVE_INFINITY : Math.max(...applied);
+  return ours.filter((t) => t > newestApplied).length;
+}
+
+/** Thrown when the database was changed by a newer RailTally than this one. */
+export class NewerDatabaseError extends Error {
+  constructor() {
+    super(
+      'This database was updated by a newer version of RailTally. Install that version (or newer) again; this one would not understand the data.',
+    );
+  }
 }
 
 /**
@@ -87,7 +114,10 @@ export interface MigrationResult {
  */
 export function runMigrations(db: Db, options: { backupDir: string | null }): MigrationResult {
   const pending = pendingMigrations(db);
-  if (pending <= 0) {
+  // Never run on a database from a newer build: no backup would be taken and this code
+  // would edit data it doesn't understand (Codex review #12).
+  if (pending < 0) throw new NewerDatabaseError();
+  if (pending === 0) {
     // Checked on every start, not just right after migrating (L2 review E1): a failed check
     // can't undo a migration the migrator already recorded, so without this the next start
     // would run "healthy" on damaged data. Foreign keys are enforced while the server runs, so

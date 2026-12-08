@@ -9,7 +9,7 @@
 
 import { existsSync } from 'node:fs';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { type Db, openDatabase, pendingMigrations, schema } from '@railtally/db';
+import { type Db, NewerDatabaseError, openDatabase, pendingMigrations, schema } from '@railtally/db';
 import { isNull } from 'drizzle-orm';
 import { ConfigError, loadConfig } from '../config.ts';
 import { createMcpServer } from './tools.ts';
@@ -51,9 +51,14 @@ export function openForMcp(dbPath: string): Db {
     throw new ConfigError(`No database at ${dbPath}. Start the RailTally server once (or check RAILTALLY_DATA_DIR).`);
   }
   const db = openDatabase(dbPath);
-  if (pendingMigrations(db) > 0) {
+  const pending = pendingMigrations(db);
+  if (pending !== 0) {
     db.$client.close();
-    throw new ConfigError('The database needs upgrading. Start the RailTally server once, then try again.');
+    throw new ConfigError(
+      pending < 0
+        ? new NewerDatabaseError().message
+        : 'The database needs upgrading. Start the RailTally server once, then try again.',
+    );
   }
   db.$client.pragma('query_only = ON');
   return db;

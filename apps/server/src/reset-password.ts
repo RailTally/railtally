@@ -10,7 +10,7 @@
 
 import { randomInt } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { type Db, openDatabase, pendingMigrations } from '@railtally/db';
+import { type Db, NewerDatabaseError, openDatabase, pendingMigrations } from '@railtally/db';
 import { listAllAccounts, normalizeUsername, setPassword } from './auth/accounts.ts';
 import { hashPassword } from './auth/passwords.ts';
 import { ConfigError, loadConfig } from './config.ts';
@@ -55,7 +55,9 @@ export async function runResetPassword(args: string[]): Promise<void> {
     }
     const db = openDatabase(config.dbPath);
     try {
-      if (pendingMigrations(db) > 0) {
+      const pending = pendingMigrations(db);
+      if (pending < 0) throw new ConfigError(new NewerDatabaseError().message);
+      if (pending > 0) {
         throw new ConfigError('The database needs upgrading. Start the RailTally server once, then try again.');
       }
       console.log(await resetPasswordCommand(db, args[0]));
