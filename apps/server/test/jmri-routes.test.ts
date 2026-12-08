@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createReference } from '@railtally/core';
@@ -130,6 +130,56 @@ describe('DecoderPro roster import routes', () => {
       );
       const again = await body(t.send('POST', '/jmri/roster/plan', { fileId: back.fileId }));
       expect(again.counts).toMatchObject({ update: 9, create: 0, changes: 0 });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('never keeps CVs: not as an attachment, not after an export (rule 9, Codex review #10)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'railtally-jmri-cv-'));
+    try {
+      const tempDir = join(dir, 'tmp');
+      const t = await ownerApp({ files: new FileStore(join(dir, 'files')), tempDir });
+      const post = (path: string, name: string, bytes: Uint8Array<ArrayBuffer>) => {
+        const form = new FormData();
+        form.set('file', new File([bytes], name));
+        return t.app.request(`/api/collections/${t.collectionId}${path}`, {
+          method: 'POST',
+          headers: { cookie: t.cookie, origin: 'http://localhost:8080' },
+          body: form,
+        });
+      };
+      const stored = () =>
+        readdirSync(dir, { recursive: true, withFileTypes: true })
+          .filter((e) => e.isFile())
+          .map((e) => readFileSync(join(e.parentPath, e.name), 'utf8'));
+      expect(String(fixture('NS_911.xml'))).toContain('CVvalue');
+
+      // A locomotive file (CVs inside) imported: only what was read is kept.
+      const up = await body(post('/jmri/roster/files', 'NS_911.xml', new Uint8Array(fixture('NS_911.xml'))));
+      expect(up.count).toBe(1);
+      expect(stored().some((f) => f.includes('CVvalue'))).toBe(false);
+      const plan = await body(t.send('POST', '/jmri/roster/plan', { fileId: up.fileId }));
+      expect(plan.counts).toMatchObject({ entries: 1 });
+      const scale = createReference(t.db, { collectionId: t.collectionId, actor: { kind: 'system' } }, 'scale', {
+        name: 'N (test)',
+        ratio: 160,
+        gaugeMm: 9,
+      });
+      expect((await t.send('POST', '/jmri/roster', { fileId: up.fileId, scaleId: scale.id })).status).toBe(201);
+
+      // An export upload waits in scratch, and is gone once the export is made.
+      const folder = zipSync({
+        'roster/roster.xml': new Uint8Array(fixture('roster.xml')),
+        'roster/NS_911.xml': new Uint8Array(fixture('NS_911.xml')),
+      });
+      const zip = await body(post('/jmri/roster/export/files', 'roster.zip', folder as Uint8Array<ArrayBuffer>));
+      expect(readdirSync(join(dir, 'files'), { recursive: true }).length).toBeGreaterThan(0);
+      expect((await t.send('POST', '/jmri/roster/export', { fileId: zip.fileId })).status).toBe(200);
+      expect(readdirSync(join(tempDir, 'jmri-export'))).toEqual([]);
+      const reused = await t.send('POST', '/jmri/roster/export/plan', { fileId: zip.fileId });
+      expect(reused.status).toBe(415);
+      expect(stored().some((f) => f.includes('CVvalue'))).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

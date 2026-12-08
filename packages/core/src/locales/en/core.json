@@ -580,7 +580,8 @@
       "uploadRosterFirst": "Upload a roster first.",
       "uploadYourRosterZip": "Upload your roster zip first.",
       "uploadOpsFirst": "Upload your Operations files first.",
-      "uploadOpsZip": "Zip your JMRI operations folder and upload the zip."
+      "uploadOpsZip": "Zip your JMRI operations folder and upload the zip.",
+      "uploadAgain": "That roster upload has expired or was already used. Upload the roster zip again."
     },
     "lookup": {
       "onlineLookupsTurnedOff": "Online lookups are turned off. The administrator can turn them on in Settings.",

@@ -742,7 +742,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   left out (a warning says so; JMRI's text is kept). Undo puts back the old DCC details and
   trashes the locos, makers, road names and catalog entries the import added (anything used
   since stays). Since 0.5.1 it leaves alone details changed after the import, links of locos it
-  keeps, and links a later import changed.
+  keeps, and links a later import changed. Since the next release after 0.5.6 the uploaded file
+  itself isn't kept, only what RailTally read from it (so no CVs end up in attachments or
+  backup archives); before, the file was kept as an attachment.
 - **Since:** after 0.4.4
 - **Screenshots:** the preview with Linked, Matched, Needs your choice and New rows; the scale
   picker; Past imports with a JMRI roster line.
@@ -761,7 +763,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   and your locos JMRI doesn't have, with tick boxes (locos with DCC ticked to start with) and the
   roster ID each will get. **Download zip**, then follow READ-ME-FIRST.txt inside: close JMRI,
   back up its roster folder, copy the files in.
-- **Rules and limits:** RailTally never writes into JMRI; you copy the files. Only RailTally's
+- **Rules and limits:** RailTally never writes into JMRI; you copy the files. The uploaded zip
+  waits only until you download the export (a day at most), outside attachments and backups,
+  then it's deleted; to export again, choose the zip again (since the next release after 0.5.6).
+  Only RailTally's
   own fields are written (road name, number, maker, prototype model), and only where JMRI's
   text doesn't already mean the same thing (an alias or reporting mark counts as the same).
   DCC address, decoder, function labels and CVs stay exactly as JMRI has them; every other byte

@@ -212,7 +212,12 @@ export function createApp(deps: AppDeps) {
   );
   app.route(
     '/',
-    jmriRoutes(deps.getDb ?? (() => null), () => deps.files ?? null, deps.maxUploadBytes ?? 30 * 1024 * 1024),
+    jmriRoutes(
+      deps.getDb ?? (() => null),
+      () => deps.files ?? null,
+      deps.maxUploadBytes ?? 30 * 1024 * 1024,
+      deps.tempDir ?? join(tmpdir(), 'railtally-tmp'),
+    ),
   );
   app.route(
     '/',

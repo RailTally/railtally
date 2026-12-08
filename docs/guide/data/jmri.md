@@ -1,6 +1,6 @@
 # JMRI DecoderPro and OperationsPro
 
-RailTally and [JMRI](https://www.jmri.org/) can share your equipment: DecoderPro's locomotive roster, and OperationsPro's cars and engines. Bring them into RailTally, and send RailTally's details back. RailTally never reads or stores CVs, and never writes into JMRI itself: you always copy the files.
+RailTally and [JMRI](https://www.jmri.org/) can share your equipment: DecoderPro's locomotive roster, and OperationsPro's cars and engines. Bring them into RailTally, and send RailTally's details back. RailTally never reads or stores CVs, and never writes into JMRI itself: you always copy the files. Files you upload aren't kept: an imported roster keeps only what RailTally read from it, and a zip for **Back to JMRI** is deleted once you've downloaded the export (choose it again to export again).
 
 ## Importing a roster
 

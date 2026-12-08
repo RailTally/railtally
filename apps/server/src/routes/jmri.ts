@@ -1,6 +1,8 @@
-// DecoderPro roster import over HTTP (roadmap 4.2). Like the spreadsheet import, the uploaded
-// file is kept (content-addressed) so each step re-reads it instead of holding state in memory.
-// Undo and the history use the usual import routes (routes/imports.ts).
+// DecoderPro roster import over HTTP (roadmap 4.2). Like the spreadsheet import, the upload is
+// kept (content-addressed) so each step re-reads it instead of holding state in memory, but
+// only as the roster entries RailTally reads (JSON), never the XML: roster files hold CVs,
+// which RailTally must never store, not even as an attachment or in an archive (rule 9,
+// Codex review #10). Undo and the history use the usual import routes (routes/imports.ts).
 //
 //   POST /api/collections/:collectionId/jmri/roster/files   multipart: file (roster.xml or a loco file)
 //                                                            -> { fileId, filename, kind, jmriVersion, count } (201)
@@ -14,8 +16,12 @@
 //   POST /api/collections/:collectionId/jmri/roster/export/files  multipart: file (zip) -> { fileId, filename, count } (201)
 //   POST /api/collections/:collectionId/jmri/roster/export/plan   { fileId, profile? } -> plan
 //   POST /api/collections/:collectionId/jmri/roster/export        { fileId, profile?, include?: itemIds } -> zip
+// The uploaded zip (CVs and all) waits in a scratch folder outside attachments and archives,
+// is deleted once the export is made, and anything left there over a day is swept away.
 
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import {
   applyJmriRosterImport,
   getAttachment,
@@ -32,6 +38,7 @@ import {
   editJmriRosterXml,
   JmriFileError,
   type JmriLetteringEdit,
+  type JmriRoster,
   jmriLocomotiveFile,
   readJmriRoster,
   readJmriRosterZip,
@@ -58,7 +65,37 @@ const Body = z.object({
     .optional(),
 });
 
-export function jmriRoutes(getDb: () => Db | null, getStore: () => FileStore | null, maxUploadBytes: number) {
+/** What's kept of an imported roster: what readJmriRoster read, no XML (so no CVs). */
+const ROSTER_JSON = 'application/vnd.railtally.jmri-roster+json';
+/** How long an uploaded roster zip may wait for its export. */
+const EXPORT_UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
+const EXPORT_ID = /^[0-9a-f-]{36}$/;
+
+export function jmriRoutes(
+  getDb: () => Db | null,
+  getStore: () => FileStore | null,
+  maxUploadBytes: number,
+  scratchDir: string,
+) {
+  const exportDir = path.join(scratchDir, 'jmri-export');
+  const exportFile = (id: string) => {
+    if (!EXPORT_ID.test(id)) throw new JmriFileError(T('server.jmri.uploadAgain'));
+    return path.join(exportDir, `${id}.zip`);
+  };
+  /** Removes uploads older than a day (an export that was never finished). */
+  const sweepExports = async () => {
+    let names: string[];
+    try {
+      names = await readdir(exportDir);
+    } catch {
+      return;
+    }
+    for (const n of names) {
+      const full = path.join(exportDir, n);
+      const s = await stat(full).catch(() => null);
+      if (s && Date.now() - s.mtimeMs > EXPORT_UPLOAD_TTL_MS) await rm(full, { force: true });
+    }
+  };
   const routes = new Hono<CollectionEnv>();
   const write = requireCollection(getDb, 'write');
   const ctx = (c: Context<CollectionEnv>) => ({ collectionId: c.get('collection').id, actor: actorFor(c.var) });
@@ -72,7 +109,10 @@ export function jmriRoutes(getDb: () => Db | null, getStore: () => FileStore | n
     const a = getAttachment(c.get('db'), c.get('collection').id, fileId);
     const bytes = await store.read(a.sha256);
     if (!bytes) throw new JmriFileError('The uploaded file is missing from storage. Upload it again.');
-    return { attachment: a, roster: readJmriRoster(new TextDecoder().decode(bytes)) };
+    const text = new TextDecoder().decode(bytes);
+    // Uploads from before 0.5.7 were kept as the XML itself.
+    const roster: JmriRoster = a.mimeType === ROSTER_JSON ? (JSON.parse(text) as JmriRoster) : readJmriRoster(text);
+    return { attachment: a, roster };
   };
 
   const body = async (c: Context<CollectionEnv>) => {
@@ -102,12 +142,14 @@ export function jmriRoutes(getDb: () => Db | null, getStore: () => FileStore | n
         throw err;
       }
       if (!roster.entries.length) return unsupported(c, 'That roster has no locomotives in it.');
-      const sha256 = createHash('sha256').update(bytes).digest('hex');
-      await store.put(sha256, bytes, null);
+      // Only what was read is kept, never the file (CVs: rule 9).
+      const kept = strToU8(JSON.stringify(roster));
+      const sha256 = createHash('sha256').update(kept).digest('hex');
+      await store.put(sha256, kept, null);
       const a = registerAttachment(c.get('db'), ctx(c), {
         sha256,
-        sizeBytes: bytes.length,
-        mimeType: 'application/xml',
+        sizeBytes: kept.length,
+        mimeType: ROSTER_JSON,
         originalFilename: file.name.slice(0, 255) || null,
         hasThumbnail: false,
         metadataStripped: false,
@@ -170,12 +212,9 @@ export function jmriRoutes(getDb: () => Db | null, getStore: () => FileStore | n
     include: z.array(z.string().max(100)).max(5000).nullable().optional(),
   });
 
-  const loadFolder = async (c: Context<CollectionEnv>, fileId: string) => {
-    const store = getStore();
-    if (!store) throw new JmriFileError('Storage is not ready.');
-    const a = getAttachment(c.get('db'), c.get('collection').id, fileId);
-    const bytes = await store.read(a.sha256);
-    if (!bytes) throw new JmriFileError('The uploaded file is missing from storage. Upload it again.');
+  const loadFolder = async (fileId: string) => {
+    const bytes = await readFile(exportFile(fileId)).catch(() => null);
+    if (!bytes) throw new JmriFileError(T('server.jmri.uploadAgain'));
     const folder = readJmriRosterZip(new Uint8Array(bytes));
     const roster = readJmriRoster(folder.index);
     if (roster.kind !== 'index') throw new JmriFileError('The roster.xml in that zip is not a roster index.');
@@ -190,8 +229,6 @@ export function jmriRoutes(getDb: () => Db | null, getStore: () => FileStore | n
       onError: (c) => c.json({ error: 'too_large', ...say('server.jmri.fileTooLarge') }, 413),
     }),
     async (c) => {
-      const store = getStore();
-      if (!store) return c.json({ error: 'starting' }, 503);
       const form = await c.req.parseBody().catch(() => null);
       const file = form?.file;
       if (!(file instanceof File)) return c.json({ error: 'validation_failed', ...say('server.jmri.chooseFile') }, 400);
@@ -204,17 +241,12 @@ export function jmriRoutes(getDb: () => Db | null, getStore: () => FileStore | n
         if (err instanceof JmriFileError) return unsupported(c, err.message);
         throw err;
       }
-      const sha256 = createHash('sha256').update(bytes).digest('hex');
-      await store.put(sha256, bytes, null);
-      const a = registerAttachment(c.get('db'), ctx(c), {
-        sha256,
-        sizeBytes: bytes.length,
-        mimeType: 'application/zip',
-        originalFilename: file.name.slice(0, 255) || null,
-        hasThumbnail: false,
-        metadataStripped: false,
-      });
-      return c.json({ fileId: a.id, filename: file.name, count }, 201);
+      // Kept only until the export is made, outside attachments and archives (CVs: rule 9).
+      await sweepExports();
+      await mkdir(exportDir, { recursive: true });
+      const id = randomUUID();
+      await writeFile(exportFile(id), bytes);
+      return c.json({ fileId: id, filename: file.name, count }, 201);
     },
   );
 
@@ -222,7 +254,7 @@ export function jmriRoutes(getDb: () => Db | null, getStore: () => FileStore | n
     const parsed = ExportBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'validation_failed', ...say('server.jmri.uploadYourRosterZip') }, 400);
     try {
-      const { entries } = await loadFolder(c, parsed.data.fileId);
+      const { entries } = await loadFolder(parsed.data.fileId);
       return c.json(
         planJmriRosterExport(c.get('db'), c.get('collection').id, entries, { profile: parsed.data.profile }),
       );
@@ -236,7 +268,7 @@ export function jmriRoutes(getDb: () => Db | null, getStore: () => FileStore | n
     const parsed = ExportBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'validation_failed', ...say('server.jmri.uploadYourRosterZip') }, 400);
     try {
-      const { folder, entries } = await loadFolder(c, parsed.data.fileId);
+      const { folder, entries } = await loadFolder(parsed.data.fileId);
       const { plan, newLocos } = prepareJmriRosterExport(c.get('db'), ctx(c), entries, {
         profile: parsed.data.profile,
         include: parsed.data.include ?? null,
@@ -280,6 +312,7 @@ export function jmriRoutes(getDb: () => Db | null, getStore: () => FileStore | n
         ].join('\r\n'),
       );
       const zip = zipSync(files);
+      await rm(exportFile(parsed.data.fileId), { force: true });
       const day = new Date().toISOString().slice(0, 10);
       return c.body(zip, 200, {
         'content-type': 'application/zip',
