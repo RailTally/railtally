@@ -289,14 +289,21 @@ describe('0023: top-level location names are unique (Codex review #44)', () => {
     add.run('l4', 4, 'Shelf', 'shelf', 'l1'); // under another location: not a duplicate
     // A name the rename could have picked is already taken (Codex review of eb42526).
     add.run('l6', 6, 'Shelf (duplicate 2)', 'shelfduplicate2', null);
+    // Even the id-based name: the renamed row gets random letters, the typed one is kept (Codex review of 7c65c2e).
+    add.run('l7', 0, 'Shelf (duplicate l3)', 'shelfduplicatel3', null);
     runMigrations(db, { backupDir: join(dir, 'backups') });
     const names = sql.prepare('select id, name, name_norm as n from locations order by id').all();
     expect(names).toEqual([
       { id: 'l1', name: 'Shelf', n: 'shelf' },
       { id: 'l2', name: 'shelf (duplicate l2)', n: 'shelfduplicatel2' },
-      { id: 'l3', name: 'SHELF (duplicate l3)', n: 'shelfduplicatel3' },
+      {
+        id: 'l3',
+        name: expect.stringMatching(/^SHELF \(duplicate l3\) [0-9a-f]{12}$/),
+        n: expect.stringMatching(/^shelfduplicatel3[0-9a-f]{12}$/),
+      },
       { id: 'l4', name: 'Shelf', n: 'shelf' },
       { id: 'l6', name: 'Shelf (duplicate 2)', n: 'shelfduplicate2' },
+      { id: 'l7', name: 'Shelf (duplicate l3)', n: 'shelfduplicatel3' },
     ]);
     expect(() => add.run('l5', 5, 'Shelf', 'shelf', null)).toThrow(/UNIQUE/);
     expect(sql.prepare("select name from sqlite_master where name = 'payments_order_line_idx'").get()).toBeTruthy();
