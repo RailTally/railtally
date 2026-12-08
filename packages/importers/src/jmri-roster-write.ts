@@ -130,7 +130,12 @@ function setRailtallyPair(el: string, railtallyId: string, nl: string): string {
       const at = existing.index + v.index;
       // Comments inside the old value stay (the file is otherwise kept byte for byte).
       const inner = el.slice(at + '<value>'.length, at + v[0].length - '</value>'.length);
-      const kept = (inner.match(/<!--[\s\S]*?-->/g) ?? []).join('');
+      // CDATA is matched too (and dropped), so comment-like text inside it is never taken for a
+      // comment (Codex review of 9dc0fd8).
+      const kept = [...inner.matchAll(/<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->/g)]
+        .map((m) => m[0])
+        .filter((m) => m.startsWith('<!--'))
+        .join('');
       return `${el.slice(0, at)}<value>${escapeXmlAttr(railtallyId)}${kept}</value>${el.slice(at + v[0].length)}`;
     }
   }

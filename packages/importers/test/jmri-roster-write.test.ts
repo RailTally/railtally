@@ -150,6 +150,13 @@ describe('new JMRI locos', () => {
     );
     const out = editJmriRosterXml(inside, new Map([['NS-1234', { railtallyId: 'new' }]])).xml;
     expect(out).toContain('<value>new<!-- note --></value>');
+    // Comment-like text inside CDATA is not a comment (Codex review of 9dc0fd8).
+    const cdata = jmriLocomotiveFile({ ...newLoco, railtallyId: 'old' }).replace(
+      '<value>old</value>',
+      '<value><![CDATA[a <!-- b]]><!-- real --></value>',
+    );
+    const out2 = editJmriRosterXml(cdata, new Map([['NS-1234', { railtallyId: 'new' }]])).xml;
+    expect(out2).toContain('<value>new<!-- real --></value>');
   });
 
   it('keeps a comment beside an empty <attributepairs />, and adds new locos outside comments (Antigravity review of bef390f)', () => {
