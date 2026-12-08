@@ -102,7 +102,7 @@ const FRIENDLY = ['unauthenticated', 'forbidden', 'not_found', 'starting', 'inva
  * The error's words in the reader's language: core errors come with a message key (core.json),
  * shown translated when the language has it; otherwise the server's English, or a plain fallback.
  */
-function errorMessage(code: string, data: Record<string, unknown>): string {
+export function errorMessage(code: string, data: Record<string, unknown>): string {
   const english = typeof data.message === 'string' ? data.message : friendly(code);
   if (typeof data.messageKey !== 'string') return english;
   const params = typeof data.params === 'object' && data.params ? (data.params as Record<string, unknown>) : {};

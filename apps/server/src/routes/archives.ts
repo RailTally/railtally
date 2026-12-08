@@ -43,7 +43,7 @@ export function archiveRoutes(
   };
   const svc = () => getService() as ArchiveService;
   const fail = (c: Parameters<MiddlewareHandler<AuthEnv>>[0], err: unknown) => {
-    if (err instanceof ArchiveError) return c.json({ error: 'archive_failed', message: err.message }, 400);
+    if (err instanceof ArchiveError) return c.json({ error: 'archive_failed', ...say(err.key, err.params) }, 400);
     throw err;
   };
 

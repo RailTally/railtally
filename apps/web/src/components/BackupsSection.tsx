@@ -23,7 +23,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '../i18n/index.ts';
-import { ApiError, api } from '../lib/api.ts';
+import { ApiError, api, errorMessage } from '../lib/api.ts';
 
 export interface Schedule {
   mode: 'off' | 'daily' | 'weekly' | 'monthly' | 'custom';
@@ -99,8 +99,10 @@ export function BackupsSection({
           headers: { 'content-type': 'application/zip' },
           body: target.file,
         });
-        const data = (await res.json().catch(() => ({}))) as { message?: string };
-        if (!res.ok) throw new Error(data.message ?? t('backups.restoreFailed'));
+        const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+        if (!res.ok) {
+          throw new Error(typeof data.error === 'string' ? errorMessage(data.error, data) : t('backups.restoreFailed'));
+        }
       } else {
         await api(`/api/admin/archives/${target.name}/restore`, { method: 'POST', timeoutMs: null });
       }

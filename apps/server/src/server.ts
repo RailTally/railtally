@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
@@ -81,10 +81,18 @@ export async function startServer(config: Config, options: StartOptions = {}): P
   /** Opens the database, migrates, seeds. Used at startup and after a restore. */
   const openAndPrepare = () => {
     const opened = openDatabase(config.dbPath);
-    const result = runMigrations(opened, { backupDir: config.backupDir });
-    if (result.backupPath) log.info(`Backed up database before migrating: ${result.backupPath}`);
-    if (result.applied > 0) log.info(`Applied ${result.applied} migration(s)`);
-    purgeExpiredSessions(opened);
+    let result: ReturnType<typeof runMigrations>;
+    try {
+      result = runMigrations(opened, { backupDir: config.backupDir });
+      if (result.backupPath) log.info(`Backed up database before migrating: ${result.backupPath}`);
+      if (result.applied > 0) log.info(`Applied ${result.applied} migration(s)`);
+      purgeExpiredSessions(opened);
+    } catch (err) {
+      // Let go of the file, or a restore can't put the previous database back (Windows locks
+      // open files; Codex and Antigravity reviews of the restore change).
+      opened.$client.close();
+      throw err;
+    }
     if (seed) {
       try {
         seedAllCollections(opened, seed, log);
@@ -128,6 +136,13 @@ export async function startServer(config: Config, options: StartOptions = {}): P
         await swap();
       } catch (err) {
         swapError = err;
+      }
+      // A swap that failed may have left no database at all: opening would quietly create an
+      // empty one and report ready (Antigravity review). Stay failed instead.
+      if (swapError && !existsSync(config.dbPath)) {
+        health = { status: 'failed', reason: 'startup_failed' };
+        log.error('The database file is missing after a failed restore step', swapError);
+        throw swapError;
       }
       try {
         const { opened, applied } = openAndPrepare();

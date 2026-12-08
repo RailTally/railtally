@@ -269,7 +269,9 @@ describe('restore safety (Codex review #1, #17)', () => {
       body: broken,
     });
     expect(res.status).toBe(400);
-    expect((await body(res)).message).toMatch(/brought up to date/);
+    const refused = await body(res);
+    expect(refused.message).toMatch(/brought up to date/);
+    expect(refused.messageKey).toBe('server.archives.cannotUpdate');
     expect((await t.call('GET', '/healthz')).status).toBe(200);
     expect((await t.items()).map((i) => i.name)).toEqual(['Kept']);
     // Refused before the before-restore archive was written.

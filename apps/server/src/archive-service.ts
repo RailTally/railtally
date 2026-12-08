@@ -79,7 +79,7 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
   let busy = false;
   const db = () => {
     const d = h.getDb();
-    if (!d) throw new ArchiveError('RailTally is still starting.');
+    if (!d) throw new ArchiveError('server.archives.stillStarting');
     return d;
   };
   const folder = () => {
@@ -87,7 +87,7 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
     return configured ? path.resolve(configured) : path.join(h.dataDir, 'archives');
   };
   const exclusive = async <T>(fn: () => Promise<T>): Promise<T> => {
-    if (busy) throw new ArchiveError('An archive or restore is already running. Try again in a minute.');
+    if (busy) throw new ArchiveError('server.archives.busy');
     busy = true;
     try {
       return await fn();
@@ -159,9 +159,7 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
             if (!(err instanceof ReopenFailed) || !existsSync(asideDb)) throw err;
             h.log.error('The restored database would not open; putting the previous one back', err.cause);
             await h.reopen(putBack);
-            throw new ArchiveError(
-              "The restored database wouldn't open, so nothing was changed. Your previous data is back in place.",
-            );
+            throw new ArchiveError('server.archives.putBack');
           }
           await rm(asideDb, { force: true });
           await rm(asideFiles, { recursive: true, force: true });

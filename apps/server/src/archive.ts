@@ -13,10 +13,20 @@ import { once } from 'node:events';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { type FileHandle, mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { type MessageKey, type MessageParams, messageText } from '@railtally/core';
 import { type Db, openDatabase, pendingMigrations, runMigrations } from '@railtally/db';
 import { Unzip, UnzipInflate, Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 
-export class ArchiveError extends Error {}
+/** A refused archive action, with its words in core's message file (translated on screen). */
+export class ArchiveError extends Error {
+  readonly key: MessageKey;
+  readonly params: MessageParams;
+  constructor(key: MessageKey, params: MessageParams = {}) {
+    super(messageText(key, params));
+    this.key = key;
+    this.params = params;
+  }
+}
 
 export interface ArchiveInfo {
   name: string;
@@ -120,7 +130,7 @@ export async function listArchives(folder: string): Promise<ArchiveInfo[]> {
 
 /** The full path of an archive by name, refusing anything that isn't one of ours. */
 export function archivePath(folder: string, name: string): string {
-  if (!NAME.test(name)) throw new ArchiveError('Not an archive name.');
+  if (!NAME.test(name)) throw new ArchiveError('server.archives.notArchiveName');
   return path.join(folder, name);
 }
 
@@ -188,38 +198,36 @@ export async function extractArchive(zipPath: string, dest: string): Promise<Man
     unzip.push(new Uint8Array(0), true);
     await Promise.all(writes);
   } catch {
-    if (tooBig) throw new ArchiveError('That archive unpacks to far more than its size: it looks damaged.');
-    throw new ArchiveError("That file isn't a readable RailTally archive.");
+    if (tooBig) throw new ArchiveError('server.archives.unpacksTooBig');
+    throw new ArchiveError('server.archives.unreadable');
   }
-  if (bad) throw new ArchiveError(`That archive contains an unexpected file (${String(bad).slice(0, 80)}).`);
+  if (bad) throw new ArchiveError('server.archives.unexpectedFile', { name: String(bad).slice(0, 80) });
 
   let manifest: Manifest;
   try {
     manifest = JSON.parse(await readFile(path.join(dest, 'manifest.json'), 'utf8')) as Manifest;
   } catch {
-    throw new ArchiveError("That file isn't a RailTally archive (no manifest).");
+    throw new ArchiveError('server.archives.noManifest');
   }
-  if (manifest.app !== 'RailTally') throw new ArchiveError("That file isn't a RailTally archive.");
+  if (manifest.app !== 'RailTally') throw new ArchiveError('server.archives.notRailtally');
   const dbFile = path.join(dest, 'railtally.sqlite');
   try {
     await stat(dbFile);
   } catch {
-    throw new ArchiveError('That archive has no database in it.');
+    throw new ArchiveError('server.archives.noDatabase');
   }
   const check = openDatabase(dbFile);
   try {
     const pending = pendingMigrations(check);
     if (pending < 0) {
-      throw new ArchiveError(
-        `That archive was made by a newer RailTally (${manifest.version}). Update this install first, then restore.`,
-      );
+      throw new ArchiveError('server.archives.newerVersion', { version: String(manifest.version).slice(0, 40) });
     }
     check.$client.prepare('select count(*) from collections').get();
     const health = check.$client.pragma('quick_check', { simple: true });
-    if (health !== 'ok') throw new ArchiveError("That archive's database is damaged.");
+    if (health !== 'ok') throw new ArchiveError('server.archives.databaseDamaged');
   } catch (err) {
     if (err instanceof ArchiveError) throw err;
-    throw new ArchiveError("That archive's database isn't a RailTally database.");
+    throw new ArchiveError('server.archives.notRailtallyDatabase');
   } finally {
     check.$client.close();
   }
@@ -235,20 +243,29 @@ export async function extractArchive(zipPath: string, dest: string): Promise<Man
  */
 async function trialOpen(dbFile: string, dest: string): Promise<void> {
   const trialFile = path.join(dest, '.trial.sqlite');
-  const source = openDatabase(dbFile);
   try {
-    source.$client.prepare('VACUUM INTO ?').run(trialFile);
+    // Copying reads every page, so it can find damage quick_check missed (Antigravity review).
+    const source = openDatabase(dbFile);
+    try {
+      source.$client.prepare('VACUUM INTO ?').run(trialFile);
+    } catch {
+      throw new ArchiveError('server.archives.databaseDamaged');
+    } finally {
+      source.$client.close();
+    }
+    const trial = openDatabase(trialFile);
+    try {
+      // Its pre-migration backup lands in the work folder, which the restore deletes.
+      runMigrations(trial, { backupDir: path.join(dest, '.trial-backups') });
+    } catch {
+      throw new ArchiveError('server.archives.cannotUpdate');
+    } finally {
+      trial.$client.close();
+    }
+  } catch (err) {
+    if (err instanceof ArchiveError) throw err;
+    throw new ArchiveError('server.archives.databaseDamaged');
   } finally {
-    source.$client.close();
-  }
-  const trial = openDatabase(trialFile);
-  try {
-    // Its pre-migration backup lands in the work folder, which the restore deletes.
-    runMigrations(trial, { backupDir: path.join(dest, '.trial-backups') });
-  } catch {
-    throw new ArchiveError("That archive's database can't be brought up to date by this version of RailTally.");
-  } finally {
-    trial.$client.close();
     for (const suffix of ['', '-wal', '-shm']) await rm(`${trialFile}${suffix}`, { force: true });
     await rm(path.join(dest, '.trial-backups'), { recursive: true, force: true });
   }
