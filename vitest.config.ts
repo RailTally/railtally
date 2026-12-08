@@ -6,7 +6,7 @@ const ci = Boolean(process.env.CI);
 
 export default defineConfig({
   test: {
-    include: ['packages/*/test/**/*.test.ts', 'apps/*/test/**/*.test.ts'],
+    include: ['packages/*/test/**/*.test.ts', 'apps/*/test/**/*.test.{ts,tsx}'],
     testTimeout: ci ? 60_000 : 5_000,
     hookTimeout: ci ? 60_000 : 10_000,
   },
