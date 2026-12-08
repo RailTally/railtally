@@ -329,7 +329,12 @@ export function syncOutbox(collectionId: string, userId: string | null): Promise
               // its clientOpId makes the retry safe.
               signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
             });
-            const body = (await res.json().catch(() => ({}))) as {
+            // A saved purchase whose reply was cut off (or timed out) stays waiting: replaying its
+            // clientOpId returns the same item ids, so its photo still gets uploaded.
+            const body = (await res.json().catch((err: unknown) => {
+              if (res.ok) throw err;
+              return {};
+            })) as {
               itemId?: string;
               itemIds?: string[];
               message?: string;
