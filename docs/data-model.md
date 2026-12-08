@@ -83,14 +83,14 @@ Every reference list row also has:
 
 How a user logs in. One user can have several (a password, OIDC sign-ins from one or more providers, the proxy header); they link more themselves (see 2026-11-29).
 
-| Column          | Type      | Notes                                                 |
-| --------------- | --------- | ----------------------------------------------------- |
-| `id`, `user_id` |           |                                                       |
-| `provider`      | TEXT      | `local`, `oidc`, `trusted_header`                     |
-| `issuer`        | TEXT null | OIDC issuer URL (e.g. an Authelia or Keycloak server) |
-| `subject`       | TEXT      | OIDC `sub`, header username, or local login name      |
-| `password_hash` | TEXT null | argon2id, `local` only                                |
-|                 |           | Unique (`provider`, `issuer`, `subject`)              |
+| Column          | Type      | Notes                                               |
+| --------------- | --------- | --------------------------------------------------- |
+| `id`, `user_id` |           |                                                     |
+| `provider`      | TEXT      | `local`, `oidc`, `trusted_header`                   |
+| `issuer`        | TEXT      | OIDC issuer URL (Authelia, Keycloak…); `''` if none |
+| `subject`       | TEXT      | OIDC `sub`, header username, or local login name    |
+| `password_hash` | TEXT null | argon2id, `local` only                              |
+|                 |           | Unique (`provider`, `issuer`, `subject`)            |
 
 ### `sessions` (no `collection_id`)
 
@@ -726,7 +726,7 @@ The current value of each kind is the latest `as_of_on`. A gift (cost 0) can sti
 | -------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`, `collection_id`      |              |                                                                                                                                         |
 | `system`                   | TEXT         | `jmri_roster`, `jmri_ops_car`, `jmri_ops_engine`, `community`                                                                           |
-| `profile`                  | TEXT null    | Which JMRI profile/layout (you may have more than one)                                                                                  |
+| `profile`                  | TEXT         | Which JMRI profile/layout (you may have more than one); `''` when not applicable (not null: it's in the unique index, §1)               |
 | `target_type`, `target_id` | TEXT         | `item`, `product`, or a reference table. Polymorphic on purpose: community IDs attach to many tables. `/core` checks the target exists. |
 | `external_id`              | TEXT         | JMRI roster ID, Ops car ID (road + number), community ID                                                                                |
 | `export_suffix`            | TEXT null    | `-1`, `-2` for identical cars sharing one road number (a bulk lot of hoppers) until they're renumbered                                  |
