@@ -842,7 +842,7 @@ function writeLines(tx: Db, ctx: Context, order: OrderRow, input: LineIn[] | und
       if (!existing.some((e) => e.id === lineId)) throw invalid('lines', msg('orders.lineIdDoesBelong'));
     }
     // A line sent back with a different item (or kind) is a new line, not the old one edited:
-    // its deposit, track movements and modifications belong to the old item (Codex review #7).
+    // its track movements and modifications belong to the old item (Codex review #7).
     const replaced = new Set(
       input
         .filter((l) => {
@@ -852,6 +852,18 @@ function writeLines(tx: Db, ctx: Context, order: OrderRow, input: LineIn[] | und
         .map((l) => l.id as string),
     );
     if (replaced.size > 0) {
+      // A deposit tied to a line belongs to that item: changing the line's item is refused until
+      // the payment is moved (to another line or the whole order) or deleted, rather than quietly
+      // turning it into a whole-order payment spread over other items (Ben, 2026-12-08).
+      const paid = tx
+        .select({ lineId: payments.orderLineId })
+        .from(payments)
+        .where(inArray(payments.orderLineId, [...replaced]))
+        .get();
+      if (paid) {
+        const i = input.findIndex((l) => l.id === paid.lineId);
+        throw invalid(`lines.${i}.itemId`, msg('orders.changedLineHasPayment'));
+      }
       input = input.map((l) => (l.id && replaced.has(l.id) ? { ...l, id: undefined } : l));
       for (const lineId of replaced) keep.delete(lineId);
     }

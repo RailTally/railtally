@@ -16,6 +16,7 @@ import {
   removeModification,
   searchItems,
   updateOrder,
+  updatePayment,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
@@ -42,31 +43,56 @@ const pdf = (c: string) => ({
 });
 
 describe('a line edited to a different item (#7)', () => {
-  it("doesn't hand the old item's deposit to the new one", () => {
+  it('refuses to change the item while the line has a payment (Ben, 2026-12-08)', () => {
     const { db, ctx } = setup();
     const a = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });
     const b = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });
+    const c = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });
     let order = createOrder(db, ctx, {
       orderedOn: '2026-06-01',
       currency: 'USD',
       status: 'open',
-      totalMinor: 1000,
-      lines: [{ kind: 'item', itemId: a.id, unitPriceMinor: 1000 }],
+      totalMinor: 3000,
+      lines: [
+        { kind: 'item', itemId: c.id, unitPriceMinor: 2000 },
+        { kind: 'item', itemId: a.id, unitPriceMinor: 1000 },
+      ],
     });
-    const line = order.lines[0]?.id as string;
+    const lineC = order.lines.find((l) => l.itemId === c.id)?.id as string;
+    const line = order.lines.find((l) => l.itemId === a.id)?.id as string;
     order = addPayment(db, ctx, order.id, {
       kind: 'deposit',
       paidOn: '2026-06-01',
       amountMinor: 50,
       orderLineId: line,
     });
-    order = updateOrder(db, ctx, order.id, {
-      version: order.version,
-      lines: [{ id: line, kind: 'item', itemId: b.id, unitPriceMinor: 1000 }],
-    });
+    const change = (version: number) =>
+      updateOrder(db, ctx, order.id, {
+        version,
+        lines: [
+          { id: lineC, kind: 'item', itemId: c.id, unitPriceMinor: 2000 },
+          { id: line, kind: 'item', itemId: b.id, unitPriceMinor: 1000 },
+        ],
+      });
+    let err: unknown;
+    try {
+      change(order.version);
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(CoreError);
+    expect((err as CoreError).messageKey).toBe('orders.changedLineHasPayment');
+    // Points at the changed line's item box (the second line).
+    expect(Object.keys(((err as CoreError).details?.fields ?? {}) as object)).toEqual(['lines.1.itemId']);
+    // Nothing changed.
+    expect(getOrder(db, ctx.collectionId, order.id).lines.map((l) => l.itemId)).toEqual([c.id, a.id]);
+
+    // After moving the deposit to the whole order, the change goes through as a new line.
+    const payment = order.payments[0]?.id as string;
+    order = updatePayment(db, ctx, order.id, payment, { orderLineId: null });
+    order = change(order.version);
     const newLine = order.lines.find((l) => l.itemId === b.id);
     expect(newLine?.id).not.toBe(line);
-    // The deposit stays on the order, for the whole order (as when a line is removed).
     expect(order.payments[0]?.orderLineId).toBeNull();
   });
 

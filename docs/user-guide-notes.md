@@ -482,7 +482,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   still owed). The order page shows a Still owed column per line while something is owed, and
   "for <item>" on each such payment. Spreadsheet imports and the item form's deposit are
   recorded against their item automatically. A payment for a line removed from the order goes
-  back to the whole order. When the order is paid, no item owes anything.
+  back to the whole order. Changing a line to a different item is refused while a payment is for
+  that line (after 0.5.6): edit the payment's **For** first (another item or the whole order), or
+  delete it. When the order is paid, no item owes anything.
 - **Rules and limits:** Shipping and tax are split across lines evenly or by price. The
   receipt's own total is kept as entered; a mismatch gives a warning. An item is on at most
   one live purchase.
