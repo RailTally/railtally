@@ -446,7 +446,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   in their currency: if the new seller's currency (set on the seller) is another, only the
   seller, order number, date and status are filled in, and the note asks you to clear the kept
   amounts or change the currency and choose the PDF again. The note stays until a PDF is read
-  again (after a currency change it only says to choose the PDF again).
+  again (once the currency is the seller's, it only says to choose the PDF again).
   Add order waits while a PDF is being read (after 0.5.6).
 - **Payments sent twice (after 0.5.6):** a payment or deposit is never recorded twice because
   its reply was lost on a bad connection. The order form sends a deposit with no answer once

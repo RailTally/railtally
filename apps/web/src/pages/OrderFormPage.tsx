@@ -731,9 +731,9 @@ export function OrderFormPage() {
                   </Stack>
                 ) : invoiceNote.kind === 'currencyClash' ? (
                   <Text size="sm">
-                    {cur === invoiceNote.kept
-                      ? t('form.invoice.currencyClash', { seller: invoiceNote.seller, kept: invoiceNote.kept })
-                      : t('form.invoice.currencyClashChanged')}
+                    {cur === invoiceNote.seller
+                      ? t('form.invoice.currencyClashChanged')
+                      : t('form.invoice.currencyClash', { seller: invoiceNote.seller, kept: cur })}
                   </Text>
                 ) : (
                   <Text size="sm">{t(`form.invoice.${invoiceNote.kind}`)}</Text>
