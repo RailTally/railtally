@@ -92,20 +92,24 @@ export function serveWebApp<E extends { Variables: object }>(
     } catch {
       return next();
     }
+    // /index.html is the app shell: it goes through the same path as a page (setup redirect, CSP)
+    // rather than being served as a plain file (Codex review #26).
+    const shell = pathname === '/index.html';
     const candidate = path.resolve(root, `.${pathname}`);
     const inside = candidate === root || candidate.startsWith(root + path.sep);
-    if (inside && pathname !== '/' && (await isFile(candidate))) {
+    if (!shell && inside && pathname !== '/' && (await isFile(candidate))) {
       const type = TYPES[path.extname(candidate).toLowerCase()] ?? 'application/octet-stream';
       const immutable = pathname.startsWith('/assets/');
-      return new Response(c.req.method === 'HEAD' ? null : await readFile(candidate), {
-        headers: {
-          'content-type': type,
-          'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
-        },
-      });
+      const headers: Record<string, string> = {
+        'content-type': type,
+        'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+      };
+      // Any other HTML page in the build gets the app's CSP too.
+      if (type === TYPES['.html']) headers['content-security-policy'] = APP_CSP;
+      return new Response(c.req.method === 'HEAD' ? null : await readFile(candidate), { headers });
     }
     // A missing asset is a real 404, not the app shell.
-    if (pathname.startsWith('/assets/') || path.extname(pathname) !== '') return next();
+    if (!shell && (pathname.startsWith('/assets/') || path.extname(pathname) !== '')) return next();
 
     const early = beforeIndex?.(c);
     if (early) return early;

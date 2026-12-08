@@ -105,6 +105,9 @@ export interface SetupState {
   windowMinutes?: number;
 }
 
+/** An API token in the Authorization header. Such a request is signed in by the token only. */
+export const BEARER = /^Bearer\s+(\S+)\s*$/i;
+
 export const setupWindowOpen = (setup: SetupState, now = Date.now()): boolean =>
   setup.windowEndsAt !== null && now < setup.windowEndsAt;
 
@@ -234,7 +237,7 @@ export function createAuth(deps: AuthDeps) {
     c.set('apiToken', null);
     const db = deps.getDb();
 
-    const bearer = /^Bearer\s+(\S+)\s*$/i.exec(c.req.header('authorization') ?? '');
+    const bearer = BEARER.exec(c.req.header('authorization') ?? '');
     if (bearer) {
       const found = db ? authenticateApiToken(db, bearer[1] ?? '') : null;
       if (!found) {
@@ -982,7 +985,10 @@ export function createAuth(deps: AuthDeps) {
 
   // Joins with the invite: as the signed-in person, as the single sign-on identity that just
   // came back with no account (an account is made for it), or with a new local account.
+  // Never with an API token: a token is tied to one collection and may not join another
+  // (Codex review #19).
   routes.post('/api/invites/:token/accept', async (c) => {
+    if (c.get('apiToken')) return c.json({ error: 'session_required' }, 403);
     const db = deps.getDb();
     if (!db) return c.json({ error: 'starting' }, 503);
     const token = c.req.param('token');

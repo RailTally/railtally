@@ -335,4 +335,37 @@ describe('creating collections', () => {
     });
     expect(viaToken.status).toBe(403);
   });
+
+  it('cannot accept an invite to another collection (Codex review #19)', async () => {
+    const { app, cookie, collectionId } = await withAdmin();
+    const invite = await body(
+      app.request(
+        `/api/collections/${collectionId}/invites`,
+        json({ role: 'editor' }, { cookie, origin: BROWSER_ORIGIN }),
+      ),
+    );
+    const inviteToken = String(invite.link).split('/invite/')[1];
+    const { data } = await makeToken(app, cookie, { scope: 'write' });
+    const res = await app.request(`/api/invites/${inviteToken}/accept`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${data.token}`, 'content-type': 'application/json' },
+      body: '{}',
+    });
+    expect(res.status).toBe(403);
+    expect((await body(res)).error).toBe('session_required');
+  });
+
+  it('still checks the origin when the Authorization header is not a token (Codex review #20)', async () => {
+    const { app, cookie } = await withAdmin();
+    // A proxy in front may add Basic auth; the cookie still signs the person in.
+    const send = (headers: Record<string, string>) =>
+      app.request('/api/tokens', {
+        method: 'POST',
+        headers: { cookie, authorization: 'Basic dXNlcjpwYXNz', 'content-type': 'text/plain', ...headers },
+        body: 'x',
+      });
+    expect((await send({})).status).toBe(403);
+    expect((await send({ origin: 'https://evil.example' })).status).toBe(403);
+    expect((await send({ origin: BROWSER_ORIGIN })).status).not.toBe(403);
+  });
 });

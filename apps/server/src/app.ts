@@ -14,7 +14,7 @@ import type { ArchiveService } from './archive-service.ts';
 import { userCount } from './auth/accounts.ts';
 import type { FailureLimiter } from './auth/limiter.ts';
 import type { OidcProvider } from './auth/oidc.ts';
-import { type AuthEnv, createAuth, type SetupState } from './auth/routes.ts';
+import { type AuthEnv, BEARER, createAuth, type SetupState } from './auth/routes.ts';
 import { type CatalogClient, catalogClient } from './catalog-client.ts';
 import type { AuthConfig } from './config.ts';
 import type { Demo } from './demo-sandboxes.ts';
@@ -124,10 +124,13 @@ export function createApp(deps: AppDeps) {
   app.use('*', secureHeaders());
   // Blocks cross-site form-like requests riding on the session cookie. Hono treats a missing
   // content type as form-like and wants Origin/Sec-Fetch-Site, which browsers always send.
-  // Requests with an Authorization header are exempt: a cross-site page can't attach one
-  // without a CORS preflight, and token clients (MCP, curl) don't send Origin.
+  // Requests with a Bearer token are exempt: a cross-site page can't attach one without a CORS
+  // preflight, token clients (MCP, curl) don't send Origin, and such a request is signed in by
+  // the token alone (a bad token is refused), never by the cookie. Any other Authorization
+  // header (Basic added by a proxy, say) leaves the cookie or proxy login in charge, so it is
+  // checked (Codex review #20).
   const csrfCheck = csrf({ origin: new URL(authConfig.publicUrl).origin });
-  app.use('*', (c, next) => (c.req.header('authorization') ? next() : csrfCheck(c, next)));
+  app.use('*', (c, next) => (BEARER.test(c.req.header('authorization') ?? '') ? next() : csrfCheck(c, next)));
 
   app.get('/healthz', (c) => {
     const h = health();

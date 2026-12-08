@@ -49,6 +49,11 @@ describe('serving the web app', () => {
       expect((await app.request('/setup')).headers.get('content-type')).toContain('text/html');
       expect(await (await app.request('/setup')).text()).not.toContain('id="root"');
       expect((await app.request('/..%2f..%2fpackage.json')).status).not.toBe(200);
+
+      // /index.html opened directly is the app shell with its CSP, not a plain file (Codex review #26).
+      const direct = await app.request('/index.html');
+      expect(direct.status).toBe(200);
+      expect(direct.headers.get('content-security-policy')).toBe(csp);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -68,6 +73,7 @@ describe('serving the web app', () => {
       const res = await app.request('/');
       expect(res.status).toBe(302);
       expect(res.headers.get('location')).toBe('/setup');
+      expect((await app.request('/index.html')).headers.get('location')).toBe('/setup');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
