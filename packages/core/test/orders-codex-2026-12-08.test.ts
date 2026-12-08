@@ -158,6 +158,46 @@ describe('billing a foreign-currency preorder on a new order (#27)', () => {
   });
 });
 
+describe("a preorder's coupon billed onto an order with other items (#8)", () => {
+  it("stays with the billed item and doesn't change the other items' cost", () => {
+    const { db, ctx } = setup();
+    const car = createItem(db, ctx, { category: 'rolling_stock', status: 'preordered' });
+    const kept = createItem(db, ctx, { category: 'rolling_stock', status: 'preordered' });
+    const other = createItem(db, ctx, { category: 'locomotive' });
+    createOrder(db, ctx, {
+      orderedOn: '2026-06-01',
+      currency: 'USD',
+      status: 'open',
+      allocationMethod: 'by_price',
+      discountMinor: 200,
+      shippingMinor: 100,
+      totalMinor: 1900,
+      lines: [
+        { kind: 'item', itemId: car.id, unitPriceMinor: 1000 },
+        { kind: 'item', itemId: kept.id, unitPriceMinor: 1000 },
+      ],
+    });
+    const target = createOrder(db, ctx, {
+      orderedOn: '2026-07-01',
+      currency: 'USD',
+      status: 'open',
+      totalMinor: 3000,
+      lines: [{ kind: 'item', itemId: other.id, unitPriceMinor: 3000 }],
+    });
+    const carBefore = itemCost(db, ctx.collectionId, car.id).totalMinor;
+    expect(carBefore).toBe(1000 - 100 + 50);
+    const billed = billItems(db, ctx, {
+      items: [{ itemId: car.id }],
+      target: { kind: 'existing', orderId: target.id },
+    });
+    expect(billed).toMatchObject({ discountMinor: 0, shippingMinor: 0, totalMinor: 3000 + 950 });
+    expect(billed.warnings).toEqual([]);
+    expect(itemCost(db, ctx.collectionId, other.id).totalMinor).toBe(3000);
+    expect(itemCost(db, ctx.collectionId, car.id).totalMinor).toBe(carBefore);
+    expect(itemCost(db, ctx.collectionId, kept.id).totalMinor).toBe(1000 - 100 + 50);
+  });
+});
+
 describe('a billed deposit keeps its receipt (#32)', () => {
   it('the receipt comes along to the billing order', () => {
     const { db, ctx } = setup();

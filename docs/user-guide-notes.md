@@ -516,9 +516,13 @@ so it describes the app as it ships. Screenshots are taken then too.
   the preorder order's **Discount** (not the shop's "discount" that only brings the bill down to
   the deposit; leave that out and let the total follow the lines). When an item is billed on
   another order, its share of the preorder's discount, shipping, tax and fees goes with it: the
-  preorder order's amounts go down and the billing order's go up (its Discount shows the share),
-  so each item keeps the cost it had. The last item to leave takes whatever is left. Before
-  0.5.6 the discount stayed behind, and items billed elsewhere lost their part of it.
+  preorder order's amounts go down, and on the billing order the share is folded into the item's
+  line (its line total and unit price show the price after the share; the order's own Discount,
+  Shipping and Tax stay as that order's), so each item keeps the cost it had. The last item to
+  leave takes whatever is left. Before 0.5.6 the discount stayed behind, and items billed
+  elsewhere lost their part of it. Until the next release after 0.5.6 the share went into the
+  billing order's Discount (or Shipping), where it was spread over that order's other items too.
+  Limit: a share bigger than the line's price stops the line at zero.
   - Entering the final order yourself: in a new (or existing) order's form, **Existing item**
     can pick an item that's preordered on another order. A note under it says it will move:
     "Preordered on Trainworld #001313548: saving moves it to this order with its deposit, and
