@@ -342,6 +342,15 @@ export function listItems(db: Db, collectionId: string, opts: ItemListOptions = 
     .all();
 }
 
+/**
+ * Whether another page follows the one `opts` asks for. Bulk edit leaves packs out of a page,
+ * so its pages can be short, even empty, before the end (Codex review #37).
+ */
+export function hasMoreItems(db: Db, collectionId: string, opts: ItemListOptions = {}): boolean {
+  const limit = Math.min(opts.limit ?? 200, 1000);
+  return listItems(db, collectionId, { ...opts, limit: 1, offset: (opts.offset ?? 0) + limit }).length > 0;
+}
+
 export function listItemEvents(db: Db, collectionId: string, itemId: string): ItemEventRow[] {
   getItemRow(db, collectionId, itemId);
   return db

@@ -1,0 +1,107 @@
+// @vitest-environment jsdom
+// Choosing another invoice PDF (Codex review #35 and its reviews): what the first one filled in
+// goes, even when the second can't be read, and Add order waits while a PDF is being read.
+
+import type { ParsedInvoice } from '@railtally/core/invoice';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderApp } from './render.tsx';
+
+const pdf = vi.hoisted(() => ({
+  read: vi.fn<(f: File) => Promise<unknown[]>>(),
+  parse: vi.fn<() => ParsedInvoice>(),
+}));
+vi.mock('../src/lib/pdf-text.ts', () => ({ pdfTextItems: pdf.read }));
+vi.mock('@railtally/core/invoice', async (actual) => ({
+  ...(await actual<typeof import('@railtally/core/invoice')>()),
+  groupTextLines: () => [],
+  parseInvoice: pdf.parse,
+}));
+
+const { OrderFormPage } = await import('../src/pages/OrderFormPage.tsx');
+
+const invoice = (over: Partial<ParsedInvoice>): ParsedInvoice => ({
+  orderNumber: null,
+  orderedOn: null,
+  status: null,
+  lines: [],
+  subtotalMinor: null,
+  shippingMinor: null,
+  taxMinor: null,
+  feesMinor: null,
+  discountMinor: null,
+  totalMinor: null,
+  depositMinor: null,
+  text: '',
+  warnings: [],
+  ...over,
+});
+
+beforeEach(() => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      const json = (body: unknown) =>
+        new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+      if (url.endsWith('/settings'))
+        return json({
+          collection: { id: 'c1', name: 'T', baseCurrency: 'USD', units: 'imperial', kind: 'personal' },
+          settings: {},
+        });
+      if (url.includes('/items?')) return json({ items: [], more: false });
+      return new Promise<Response>(() => undefined); // everything else: never answers
+    }),
+  );
+});
+
+const choose = async (name: string) => {
+  const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+  await act(async () => {
+    fireEvent.change(input, { target: { files: [new File(['%PDF'], name, { type: 'application/pdf' })] } });
+  });
+};
+
+describe('order form: another invoice PDF', () => {
+  it("takes the first invoice's details out when the second can't be read", async () => {
+    renderApp(<OrderFormPage />);
+    const orderNo = (await screen.findByLabelText('Order #')) as HTMLInputElement;
+    pdf.read.mockResolvedValueOnce([{}]);
+    pdf.parse.mockReturnValueOnce(invoice({ orderNumber: 'A-100' }));
+    await choose('first.pdf');
+    await waitFor(() => expect(orderNo.value).toBe('A-100'));
+
+    pdf.read.mockResolvedValueOnce([]); // a scan: no text
+    await choose('scan.pdf');
+    await waitFor(() => expect(orderNo.value).toBe(''));
+    expect(await screen.findByText(/no text to read/)).toBeTruthy();
+  });
+
+  it('keeps a detail you changed after the first invoice filled it', async () => {
+    renderApp(<OrderFormPage />);
+    const orderNo = (await screen.findByLabelText('Order #')) as HTMLInputElement;
+    pdf.read.mockResolvedValueOnce([{}]);
+    pdf.parse.mockReturnValueOnce(invoice({ orderNumber: 'A-100' }));
+    await choose('first.pdf');
+    await waitFor(() => expect(orderNo.value).toBe('A-100'));
+    fireEvent.change(orderNo, { target: { value: 'A-100-B' } });
+
+    pdf.read.mockResolvedValueOnce([{}]);
+    pdf.parse.mockReturnValueOnce(invoice({}));
+    await choose('second.pdf');
+    await waitFor(() => expect(pdf.parse).toHaveBeenCalledTimes(2));
+    expect(orderNo.value).toBe('A-100-B');
+  });
+
+  it('holds Add order while a PDF is being read', async () => {
+    renderApp(<OrderFormPage />);
+    await screen.findByLabelText('Order #');
+    let finish: (v: unknown[]) => void = () => undefined;
+    pdf.read.mockReturnValueOnce(new Promise((r) => (finish = r)));
+    await choose('slow.pdf');
+    expect((screen.getByRole('button', { name: 'Add order' }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => finish([]));
+    await waitFor(() =>
+      expect((screen.getByRole('button', { name: 'Add order' }) as HTMLButtonElement).disabled).toBe(false),
+    );
+  });
+});

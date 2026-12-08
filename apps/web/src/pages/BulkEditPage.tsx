@@ -81,7 +81,7 @@ export function BulkEditPage() {
   const key = [collectionId, 'items', 'bulk', query.toString()];
   const list = useQuery({
     queryKey: key,
-    queryFn: () => apiAllPages<BulkRow>(inCollection(collectionId, '/items'), query, { untilEmpty: true }),
+    queryFn: () => apiAllPages<BulkRow>(inCollection(collectionId, '/items'), query),
   });
 
   const metric = settings.data?.collection.units === 'metric';

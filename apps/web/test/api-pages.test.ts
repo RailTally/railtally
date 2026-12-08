@@ -2,8 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiAllPages, PAGE_SIZE } from '../src/lib/api.ts';
 
-/** A server holding `total` rows that sends `perPage(rows)` of each page. */
-function serve(total: number, perPage: (rows: { id: string }[]) => { id: string }[] = (r) => r) {
+/** A server holding `total` rows that sends `perPage(rows)` of each page, and `more` if asked. */
+function serve(total: number, perPage: (rows: { id: string }[]) => { id: string }[] = (r) => r, sendMore = false) {
   const all = Array.from({ length: total }, (_, i) => ({ id: `r${i}` }));
   const calls: string[] = [];
   vi.stubGlobal(
@@ -12,8 +12,10 @@ function serve(total: number, perPage: (rows: { id: string }[]) => { id: string 
       calls.push(url);
       const q = new URL(url, 'http://x').searchParams;
       const offset = Number(q.get('offset'));
-      const items = perPage(all.slice(offset, offset + Number(q.get('limit'))));
-      return new Response(JSON.stringify({ items }), { headers: { 'content-type': 'application/json' } });
+      const end = offset + Number(q.get('limit'));
+      const items = perPage(all.slice(offset, end));
+      const body = sendMore ? { items, more: end < total } : { items };
+      return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
     }),
   );
   return calls;
@@ -31,11 +33,11 @@ describe('apiAllPages', () => {
     expect(calls[1]).toContain(`offset=${PAGE_SIZE}`);
   });
 
-  it('with untilEmpty, keeps going past a short page', async () => {
-    // Every page loses a row (bulk edit leaves packs out after paging).
-    const calls = serve(PAGE_SIZE + 10, (r) => r.slice(1));
-    const rows = await apiAllPages('/api/items', new URLSearchParams(), { untilEmpty: true });
-    expect(rows).toHaveLength(PAGE_SIZE + 8);
-    expect(calls).toHaveLength(3);
+  it("follows the server's `more`, past short and empty pages", async () => {
+    // Bulk edit leaves packs out after paging: here the whole second page is packs.
+    const calls = serve(3 * PAGE_SIZE + 10, (r) => (r[0]?.id === `r${PAGE_SIZE}` ? [] : r.slice(1)), true);
+    const rows = await apiAllPages('/api/items', new URLSearchParams());
+    expect(rows).toHaveLength(2 * PAGE_SIZE + 7);
+    expect(calls).toHaveLength(4);
   });
 });

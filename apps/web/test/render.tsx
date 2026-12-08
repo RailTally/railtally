@@ -25,6 +25,10 @@ if (!window.matchMedia) {
       dispatchEvent: () => false,
     }) as MediaQueryList;
 }
+if (!('fonts' in document)) {
+  // Mantine's autosize textarea listens for web fonts loading.
+  Object.defineProperty(document, 'fonts', { value: new EventTarget(), configurable: true });
+}
 if (!window.ResizeObserver) {
   window.ResizeObserver = class {
     observe() {}

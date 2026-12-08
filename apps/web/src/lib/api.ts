@@ -101,23 +101,19 @@ export const PAGE_SIZE = 1000;
 
 /**
  * Every row of an item or order list, a page at a time (Codex review #37: one request stopped
- * at 1000). Stops at a short page, or with `untilEmpty` only at an empty one (bulk edit leaves
- * packs out of each page, so its pages can be short before the end). A row added between
+ * at 1000). Stops when the server says no page follows (`more: false`, item lists: bulk edit's
+ * pages can be short or empty before the end), else at a short page. A row added between
  * requests can shift into the next page: duplicates are dropped by id.
  */
-export async function apiAllPages<T extends { id: string }>(
-  path: string,
-  params: URLSearchParams,
-  opts: { untilEmpty?: boolean } = {},
-): Promise<T[]> {
+export async function apiAllPages<T extends { id: string }>(path: string, params: URLSearchParams): Promise<T[]> {
   const rows = new Map<string, T>();
   for (let offset = 0; offset < 200 * PAGE_SIZE; offset += PAGE_SIZE) {
     const q = new URLSearchParams(params);
     q.set('limit', String(PAGE_SIZE));
     q.set('offset', String(offset));
-    const page = (await api<{ items: T[] }>(`${path}?${q}`)).items;
+    const { items: page, more } = await api<{ items: T[]; more?: boolean }>(`${path}?${q}`);
     for (const r of page) if (!rows.has(r.id)) rows.set(r.id, r);
-    if (page.length === 0 || (!opts.untilEmpty && page.length < PAGE_SIZE)) break;
+    if (more === false || (more === undefined && page.length < PAGE_SIZE)) break;
   }
   return [...rows.values()];
 }

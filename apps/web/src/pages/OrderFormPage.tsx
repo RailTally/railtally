@@ -152,6 +152,19 @@ export function OrderFormPage() {
   // The lines as they are now, read after the PDF is parsed (edits can land while it reads).
   const linesNow = useRef(lines);
   linesNow.current = lines;
+  /** What the last invoice put in the order's own fields, to take back out the same way. */
+  const invoiceFields = useRef<{
+    orderNumber?: string;
+    orderedOn?: string;
+    status?: OrderStatus;
+    retailerId?: string;
+    currency?: string;
+    total?: number;
+    shipping?: number | null;
+    tax?: number | null;
+    fees?: number | null;
+    discount?: number | null;
+  }>({});
   const [orderDeposit, setOrderDeposit] = useState<number | null>(null);
   const [fromInvoice, setFromInvoice] = useState<{
     key: string;
@@ -295,8 +308,36 @@ export function OrderFormPage() {
   const asMoney = (minor: number | null): Money | null =>
     minor == null ? null : { amountMinor: minor, currency: cur };
 
+  /**
+   * Another PDF replaces the last one (Codex review #35 and its review): what the last one filled
+   * in and nobody changed since goes, even if the new one can't be read, so an order never mixes
+   * two invoices. Runs as the file is picked, against the form as it is then.
+   */
+  const undoLastInvoice = () => {
+    const was = invoiceFields.current;
+    if (was.orderNumber !== undefined && orderNumber === was.orderNumber) setOrderNumber('');
+    if (was.orderedOn !== undefined && orderedOn === was.orderedOn) setOrderedOn(todayLocal());
+    if (was.status !== undefined && status === was.status) setStatus('complete');
+    if (was.retailerId !== undefined && retailerId === was.retailerId) setRetailerId(null);
+    if (was.currency !== undefined && currency === was.currency && !currencyTouched) setCurrency(null);
+    if (was.total !== undefined && total === was.total) {
+      setTotal(null);
+      setTotalTouched(false);
+    }
+    if (was.shipping !== undefined && shipping === was.shipping) setShipping(null);
+    if (was.tax !== undefined && tax === was.tax) setTax(null);
+    if (was.fees !== undefined && fees === was.fees) setFees(null);
+    if (was.discount !== undefined && discount === was.discount) setDiscount(null);
+    invoiceFields.current = {};
+    setOrderDeposit(null);
+    setLines(linesKeptForNewInvoice(lines, invoiceAdded.current));
+    invoiceAdded.current = new Map();
+    setInvoiceLines([]);
+  };
+
   const readInvoice = async (file: File | null) => {
     if (!file) return;
+    undoLastInvoice();
     setInvoiceFile(file);
     setReading(true);
     setInvoiceNote(null);
@@ -310,26 +351,42 @@ export function OrderFormPage() {
       const parsed = parseInvoice(groupTextLines(textItems), {
         dateOrder: pref === 'auto' ? browserDateOrder() : pref,
       });
-      if (parsed.orderNumber) setOrderNumber(parsed.orderNumber);
-      if (parsed.orderedOn) setOrderedOn(parsed.orderedOn);
-      if (parsed.status) setStatus(parsed.status);
       const shopId = matchRetailer(retailers.data, parsed.text);
-      if (shopId) {
-        setRetailerId(shopId);
-        const shop = retailers.data?.find((r) => r.id === shopId);
-        if (!currencyTouched) setCurrency(typeof shop?.defaultCurrency === 'string' ? shop.defaultCurrency : base);
-      }
-      setShipping(parsed.shippingMinor || null);
-      setTax(parsed.taxMinor || null);
-      setFees(parsed.feesMinor || null);
-      setDiscount(parsed.discountMinor || null);
-      if (parsed.totalMinor != null) {
-        setTotal(parsed.totalMinor);
+      const shop = shopId ? retailers.data?.find((r) => r.id === shopId) : undefined;
+      const filled: typeof invoiceFields.current = {
+        orderNumber: parsed.orderNumber || undefined,
+        orderedOn: parsed.orderedOn || undefined,
+        status: parsed.status || undefined,
+        retailerId: shopId || undefined,
+        currency:
+          shopId && !currencyTouched
+            ? typeof shop?.defaultCurrency === 'string'
+              ? shop.defaultCurrency
+              : base
+            : undefined,
+        total: parsed.totalMinor ?? undefined,
+        shipping: parsed.shippingMinor || null,
+        tax: parsed.taxMinor || null,
+        fees: parsed.feesMinor || null,
+        discount: parsed.discountMinor || null,
+      };
+      if (filled.orderNumber !== undefined) setOrderNumber(filled.orderNumber);
+      if (filled.orderedOn !== undefined) setOrderedOn(filled.orderedOn);
+      if (filled.status !== undefined) setStatus(filled.status);
+      if (filled.retailerId !== undefined) setRetailerId(filled.retailerId);
+      if (filled.currency !== undefined) setCurrency(filled.currency);
+      setShipping(filled.shipping ?? null);
+      setTax(filled.tax ?? null);
+      setFees(filled.fees ?? null);
+      setDiscount(filled.discount ?? null);
+      if (filled.total !== undefined) {
+        setTotal(filled.total);
         setTotalTouched(true);
       }
+      invoiceFields.current = filled;
       setOrderDeposit(parsed.depositMinor);
-      const kept = linesKeptForNewInvoice(linesNow.current, invoiceAdded.current);
-      const taken = new Set(kept.map((l) => l.itemId).filter((x): x is string => !!x));
+      // The lines as they are now: the last invoice's are already out, edits made meanwhile are in.
+      const taken = new Set(linesNow.current.map((l) => l.itemId).filter((x): x is string => !!x));
       const matched: LineState[] = [];
       const left: { key: string; line: InvoiceLine }[] = [];
       for (const line of parsed.lines) {
@@ -341,7 +398,7 @@ export function OrderFormPage() {
           left.push({ key: newKey(), line });
         }
       }
-      setLines([...kept, ...matched]);
+      setLines((ls) => [...ls, ...matched.filter((m) => !ls.some((l) => l.itemId === m.itemId))]);
       invoiceAdded.current = new Map(matched.map((l) => [l.key, l]));
       setInvoiceLines(left);
       setInvoiceNote({
@@ -430,6 +487,7 @@ export function OrderFormPage() {
   };
 
   const save = async () => {
+    if (reading) return; // the invoice being read would change the form after saving
     if (guard.blocked()) return;
     const errs: Record<string, string> = {};
     if (invoiceLines.length > 0) errs.invoiceLines = t('form.invoice.addLinesFirst');
@@ -1018,7 +1076,7 @@ export function OrderFormPage() {
               {t('form.cancel')}
             </Button>
           )}
-          <Button loading={busy} onClick={save}>
+          <Button loading={busy} disabled={reading} onClick={save}>
             {isSale ? t('form.saveSale') : editing ? t('form.saveOrder') : t('form.addOrder')}
           </Button>
         </Group>

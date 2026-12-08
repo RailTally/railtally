@@ -52,6 +52,7 @@ import {
   getItemSale,
   getPack,
   getSet,
+  hasMoreItems,
   itemCost,
   itemHistory,
   listItemEvents,
@@ -103,7 +104,7 @@ export function itemRoutes(getDb: () => Db | null) {
     // ?view=bulk adds what the bulk edit table edits (car details, location, version).
     const view = c.req.query('view');
     const list = view === 'bulk' ? listItemsForBulk : view === 'summary' ? listItemSummaries : listItems;
-    const items = list(c.get('db'), c.get('collection').id, {
+    const opts = {
       status,
       category: (CATEGORIES as readonly string[]).includes(category ?? '')
         ? (category as (typeof CATEGORIES)[number])
@@ -115,8 +116,9 @@ export function itemRoutes(getDb: () => Db | null) {
       q: c.req.query('q'),
       limit: num(c.req.query('limit')),
       offset: num(c.req.query('offset')),
-    });
-    return c.json({ items });
+    };
+    const items = list(c.get('db'), c.get('collection').id, opts);
+    return c.json({ items, more: hasMoreItems(c.get('db'), c.get('collection').id, opts) });
   });
 
   // Item owners (club members who own items, decided 2026-11-28).
