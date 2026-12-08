@@ -258,13 +258,8 @@ const Movement = z.strictObject({
 });
 type CleanMovement = z.output<typeof Movement>;
 
-/**
- * The track service's own rules for each movement (where pieces come from and go to, which
- * reasons may bring them in or take them out, whole packs in pack buckets for `ppp` pieces a
- * pack). Called once with 1 while checking the file, and again with the product's real pack size
- * once it's known on apply.
- */
-export function checkFileMovements(movements: CleanMovement[], n: number, ppp: number): void {
+/** The track service's own rules for each movement, those that don't depend on the pack size. */
+function checkFileMovements(movements: CleanMovement[], n: number): void {
   movements.forEach((m, i) => {
     try {
       checkMovementRules(
@@ -274,13 +269,37 @@ export function checkFileMovements(movements: CleanMovement[], n: number, ppp: n
           pieces: m.pieces,
           reason: m.reason,
         },
-        ppp,
+        1,
       );
     } catch (e) {
       if (e instanceof CoreError) bad(n, `movements.${i}`);
       throw e;
     }
   });
+}
+
+/** Pieces in each place at the end. */
+function endCounts(movements: CleanMovement[]): Map<string, number> {
+  const balance = new Map<string, number>();
+  for (const m of movements) {
+    if (m.toBucket)
+      balance.set(`${m.toBucket}|${m.toFlag}`, (balance.get(`${m.toBucket}|${m.toFlag}`) ?? 0) + m.pieces);
+    if (m.fromBucket) {
+      balance.set(`${m.fromBucket}|${m.fromFlag}`, (balance.get(`${m.fromBucket}|${m.fromFlag}`) ?? 0) - m.pieces);
+    }
+  }
+  return balance;
+}
+
+/**
+ * Sealed and used packs must end as whole packs of this collection's product (`ppp` pieces).
+ * Only the end counts: a product's pack size can be corrected after pieces were recorded.
+ */
+export function checkWholePacks(movements: CleanMovement[], n: number, ppp: number): void {
+  for (const [place, pieces] of endCounts(movements)) {
+    const bucket = place.split('|')[0];
+    if ((bucket === 'sealed' || bucket === 'used_pack') && pieces % ppp !== 0) bad(n, 'movements');
+  }
 }
 
 /**
@@ -307,15 +326,8 @@ export function cleanMovements(rows: Row[], n: number): CleanMovement[] {
       `movements.${i}`,
     ),
   );
-  checkFileMovements(out, n, 1);
-  const balance = new Map<string, number>();
-  for (const m of out) {
-    if (m.toBucket)
-      balance.set(`${m.toBucket}|${m.toFlag}`, (balance.get(`${m.toBucket}|${m.toFlag}`) ?? 0) + m.pieces);
-    if (m.fromBucket)
-      balance.set(`${m.fromBucket}|${m.fromFlag}`, (balance.get(`${m.fromBucket}|${m.fromFlag}`) ?? 0) - m.pieces);
-  }
-  if ([...balance.values()].some((v) => v < 0)) {
+  checkFileMovements(out, n);
+  if ([...endCounts(out).values()].some((v) => v < 0)) {
     throw new CoreError('validation_failed', msg('transfer.trackGoesBelowZero', { n }));
   }
   return out;
@@ -404,7 +416,11 @@ export function cleanProduct(srcId: string, p: Row): CleanProduct {
   );
   const contents = checkProduct(
     ContentsInput,
-    ((p.contents as Row[]) ?? []).map((c) => ({ childProductId: c.childProductId, quantity: c.quantity })),
+    // In their saved order (the setter numbers them by array order).
+    ((p.contents as Row[]) ?? [])
+      .map((c, i) => ({ c, at: typeof c.position === 'number' ? c.position : i }))
+      .sort((a, b) => a.at - b.at)
+      .map(({ c }) => ({ childProductId: c.childProductId, quantity: c.quantity })),
     `products.${srcId}.contents`,
   );
   return {

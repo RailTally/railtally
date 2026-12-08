@@ -56,7 +56,7 @@ import { createReference, resolveReference } from '../reference/service.ts';
 import { reindexItems } from '../search.ts';
 import {
   bad,
-  checkFileMovements,
+  checkWholePacks,
   cleanDetails,
   cleanEvent,
   cleanItemRow,
@@ -873,9 +873,9 @@ export function applyTransferPackage(
         })
         .run();
       if (c.movements.length > 0) {
-        // Whole packs in pack buckets, for this collection's product (its pack size may differ).
+        // Whole packs at the end, for this collection's product (its pack size may differ).
         const ppp = row.productId ? getProduct(db, target, row.productId as string).piecesPerPack : 1;
-        checkFileMovements(c.movements, index + 1, ppp);
+        checkWholePacks(c.movements, index + 1, ppp);
       }
       for (const m of c.movements) {
         db.insert(trackMovements)

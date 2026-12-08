@@ -1,4 +1,11 @@
-import { attachmentLinks, collections, items, memberships, productIdentifiers } from '@railtally/db/schema';
+import {
+  attachmentLinks,
+  collections,
+  items,
+  memberships,
+  productContents,
+  productIdentifiers,
+} from '@railtally/db/schema';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CoreError } from '../src/errors.ts';
 import {
@@ -387,6 +394,52 @@ describe('rows in a file are checked like a normal create (Codex review 2026-12-
     expect(applyTransferPackage(other.db, other.ctx, parseTransferPackage(pkg), () => null).itemIds).toHaveLength(1);
   });
 
+  it("takes a lot whose product's pack size was corrected after its packs were recorded (Codex review of 3c21e77)", () => {
+    const t = withClub();
+    const box = createProduct(t.db, t.ctx, { category: 'track', name: 'Box', piecesPerPack: 3 }).product;
+    const lot = createItem(t.db, t.ctx, { productId: box.id, trackingMode: 'lot', status: 'owned' });
+    for (const on of ['2026-01-01', '2026-01-02']) {
+      recordTrackMovement(t.db, t.ctx, lot.id, {
+        occurredOn: on,
+        to: { bucket: 'sealed' },
+        packs: 1,
+        reason: 'purchase',
+      });
+    }
+    const pkg = JSON.parse(
+      JSON.stringify(buildTransferPackage(t.db, t.collectionId, [lot.id], { mode: 'copy', include: INCLUDE_ALL })),
+    );
+    // Corrected to 2 a pack: each receipt of 3 no longer is whole packs, but the 6 at the end are.
+    pkg.products[box.id].piecesPerPack = 2;
+    const other = setup();
+    expect(applyTransferPackage(other.db, other.ctx, parseTransferPackage(pkg), () => null).itemIds).toHaveLength(1);
+  });
+
+  it('keeps a catalog set in its saved order', () => {
+    const t = withClub();
+    const { pkg, locoAt } = fileOf(t);
+    const productId = pkg.items[locoAt].row.productId as string;
+    const lotProduct = pkg.items.find((i: { row: { trackingMode: string } }) => i.row.trackingMode === 'lot').row
+      .productId as string;
+    const kit = createProduct(t.db, t.ctx, { category: 'track', name: 'Extra', piecesPerPack: 1 }).product;
+    pkg.products[kit.id] = {
+      ...pkg.products[lotProduct],
+      name: 'Extra',
+      catalogNumberRaw: null,
+      identifiers: [],
+      contents: [],
+    };
+    // Listed backwards, positions say lot product first.
+    pkg.products[productId].contents = [
+      { childProductId: kit.id, quantity: 1, position: 1 },
+      { childProductId: lotProduct, quantity: 2, position: 0 },
+    ];
+    const other = setup();
+    applyTransferPackage(other.db, other.ctx, parseTransferPackage(pkg), () => null);
+    const rows = other.db.select().from(productContents).orderBy(productContents.position).all();
+    expect(rows.map((r) => r.quantity)).toEqual([2, 1]);
+  });
+
   it('refuses part of a pack in the sealed bucket, and a movement the track page would refuse', () => {
     const t = withClub();
     const { pkg, lotAt } = fileOf(t);
@@ -398,7 +451,7 @@ describe('rows in a file are checked like a normal create (Codex review 2026-12-
       pieces: 1,
       reason: 'purchase',
     });
-    expect(Object.keys(refusal(partPack).fields as object)).toEqual(['movements.2']);
+    expect(Object.keys(refusal(partPack).fields as object)).toEqual(['movements']);
     const fromNowhere = structuredClone(pkg);
     fromNowhere.items[lotAt].movements.push({
       occurredOn: '2026-03-01',
