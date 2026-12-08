@@ -138,7 +138,14 @@ export function OrderFormPage() {
   const [invoiceFile, setInvoiceFile] = useState<File | null>(null);
   const [reading, setReading] = useState(false);
   const [invoiceNote, setInvoiceNote] = useState<
-    | { kind: 'filled'; count: number; matched: number; warnings: ('linesDontAddUp' | 'noLines')[] }
+    | {
+        kind: 'filled';
+        count: number;
+        matched: number;
+        warnings: ('linesDontAddUp' | 'noLines')[];
+        /** The seller usually bills in this currency, but amounts kept from before are in another. */
+        sellerCurrency?: string;
+      }
     | { kind: 'noText' | 'failed' }
     | null
   >(null);
@@ -152,6 +159,8 @@ export function OrderFormPage() {
   // The lines as they are now, read after the PDF is parsed (edits can land while it reads).
   const linesNow = useRef(lines);
   linesNow.current = lines;
+  /** The currency of amounts kept when another PDF was chosen (null: none kept). */
+  const keptCurrency = useRef<string | null>(null);
   /** What the last invoice put in the order's own fields, to take back out the same way. */
   const invoiceFields = useRef<{
     orderNumber?: string;
@@ -343,6 +352,7 @@ export function OrderFormPage() {
       (!feesGoes && fees != null) ||
       (!discountGoes && discount != null);
     if (same(was.currency, currency) && !currencyTouched && !amountLeft) setCurrency(null);
+    keptCurrency.current = amountLeft ? (currency ?? base) : null;
     invoiceFields.current = {};
     setOrderDeposit(null);
     setLines(kept);
@@ -373,8 +383,9 @@ export function OrderFormPage() {
         orderedOn: parsed.orderedOn || undefined,
         status: parsed.status || undefined,
         retailerId: shopId || undefined,
+        // Amounts kept from before stay in their currency: the seller's is only pointed out below.
         currency:
-          shopId && !currencyTouched
+          shopId && !currencyTouched && keptCurrency.current === null
             ? typeof shop?.defaultCurrency === 'string'
               ? shop.defaultCurrency
               : base
@@ -417,11 +428,18 @@ export function OrderFormPage() {
       setLines((ls) => [...ls, ...matched.filter((m) => !ls.some((l) => l.itemId === m.itemId))]);
       invoiceAdded.current = new Map(matched.map((l) => [l.key, l]));
       setInvoiceLines(left);
+      const sellerCurrency =
+        shopId && keptCurrency.current !== null
+          ? typeof shop?.defaultCurrency === 'string'
+            ? shop.defaultCurrency
+            : base
+          : undefined;
       setInvoiceNote({
         kind: 'filled',
         count: parsed.lines.length,
         matched: matched.length,
         warnings: parsed.warnings,
+        sellerCurrency: sellerCurrency && sellerCurrency !== keptCurrency.current ? sellerCurrency : undefined,
       });
     } catch {
       setInvoiceNote({ kind: 'failed' });
@@ -698,13 +716,25 @@ export function OrderFormPage() {
               <Alert
                 mt="sm"
                 variant="light"
-                color={invoiceNote.kind === 'filled' && invoiceNote.warnings.length === 0 ? 'rtgreen' : 'orange'}
+                color={
+                  invoiceNote.kind === 'filled' && invoiceNote.warnings.length === 0 && !invoiceNote.sellerCurrency
+                    ? 'rtgreen'
+                    : 'orange'
+                }
               >
                 {invoiceNote.kind === 'filled' ? (
                   <Stack gap={4}>
                     <Text size="sm">
                       {t('form.invoice.filled', { count: invoiceNote.count, matched: invoiceNote.matched })}
                     </Text>
+                    {invoiceNote.sellerCurrency && (
+                      <Text size="sm">
+                        {t('form.invoice.sellerCurrency', {
+                          seller: invoiceNote.sellerCurrency,
+                          kept: currency ?? base,
+                        })}
+                      </Text>
+                    )}
                     {invoiceNote.warnings.map((w) => (
                       <Text key={w} size="sm">
                         {t(`form.invoice.${w}`)}

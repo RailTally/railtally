@@ -261,6 +261,7 @@
       "filled_one": "Read {{count}} line from the invoice; {{matched}} matched an item you already have.",
       "filled_other": "Read {{count}} lines from the invoice; {{matched}} matched items you already have.",
       "check": "Check everything before saving. Lines that didn't match are listed under What you bought.",
+      "sellerCurrency": "This seller usually bills in {{seller}}, but amounts you kept from the last PDF are in {{kept}}, so the order stays in {{kept}}. Check the currency and amounts.",
       "linesDontAddUp": "The lines read don't add up to the invoice's subtotal: a line may be missing.",
       "noLines": "No lines were found on it: add them yourself.",
       "noText": "This PDF has no text to read (a scan or a photo). Fill the order in yourself; the PDF is still attached when you save.",

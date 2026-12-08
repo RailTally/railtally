@@ -51,6 +51,29 @@ beforeEach(() => {
           settings: {},
         });
       if (url.includes('/items?')) return json({ items: [], more: false });
+      if (url.includes('/reference/retailer'))
+        return json({
+          items: [
+            {
+              id: 's1',
+              name: 'Maple Hobbies',
+              aliases: [],
+              hidden: false,
+              version: 1,
+              scaleIds: null,
+              defaultCurrency: 'CAD',
+            },
+            {
+              id: 's2',
+              name: 'Eagle Trains',
+              aliases: [],
+              hidden: false,
+              version: 1,
+              scaleIds: null,
+              defaultCurrency: 'USD',
+            },
+          ],
+        });
       return new Promise<Response>(() => undefined); // everything else: never answers
     }),
   );
@@ -111,6 +134,28 @@ describe('order form: another invoice PDF', () => {
     await waitFor(() => expect(pdf.parse).toHaveBeenCalledTimes(2));
     expect(shipping.value).toBe(corrected);
     expect(corrected).toMatch(/7\.5/);
+  });
+
+  it('keeps kept amounts in their currency and says when the new seller bills in another', async () => {
+    renderApp(<OrderFormPage />);
+    const shipping = (await screen.findByLabelText('Shipping')) as HTMLInputElement;
+    const currency = screen.getByRole('combobox', { name: 'Currency' }) as HTMLInputElement;
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/reference/retailer'), expect.anything()),
+    );
+    pdf.read.mockResolvedValueOnce([{}]);
+    pdf.parse.mockReturnValueOnce(invoice({ text: 'Thanks for shopping at Maple Hobbies', shippingMinor: 500 }));
+    await choose('first.pdf');
+    await waitFor(() => expect(currency.value).toContain('CAD'));
+    fireEvent.change(shipping, { target: { value: '7.50' } });
+    fireEvent.blur(shipping);
+
+    pdf.read.mockResolvedValueOnce([{}]);
+    pdf.parse.mockReturnValueOnce(invoice({ text: 'Eagle Trains order' }));
+    await choose('second.pdf');
+    expect(await screen.findByText(/usually bills in USD/)).toBeTruthy();
+    expect(currency.value).toContain('CAD');
+    expect(shipping.value).toMatch(/7\.5/);
   });
 
   it('holds Add order while a PDF is being read', async () => {

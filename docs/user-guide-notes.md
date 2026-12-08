@@ -441,7 +441,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   is saved until **Add order**; the PDF is then attached under Receipts and invoices.
   Choosing another PDF (the wrong one first, say) replaces what the first one filled in, even if
   the new one can't be read: its seller, order number, date, status, amounts, matched lines and
-  As parts lines go unless you changed them; items you made from it with New item or As set stay.
+  As parts lines go unless you changed them (a charge you corrected stays unless the new invoice
+  shows that charge); items you made from it with New item or As set stay. Amounts you kept stay
+  in their currency: if the new seller usually bills in another, the note says so.
   Add order waits while a PDF is being read (after 0.5.6).
 - **Payments sent twice (after 0.5.6):** a payment or deposit is never recorded twice because
   its reply was lost on a bad connection. The order form sends a deposit with no answer once
