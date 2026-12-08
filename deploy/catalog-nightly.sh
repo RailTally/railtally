@@ -75,18 +75,31 @@ log "backups staged ($added new, $(find "$STAGE_DIR" -maxdepth 1 -name 'catalog-
 fetch /data/exports/v1 "${EXPORT_SRC:-}" "$work/v1" ||
   fail "no export to publish (switched off after a failed rewrite? use Export now in /admin)"
 [ -f "$work/v1/manifest.json" ] || fail "the export has no manifest.json; is the catalog running?"
+# Every copied file must be the one the copied manifest describes: a new export swapped in
+# during the copy could otherwise leave an old file beside the new manifest (Codex review of
+# 92d3eb1).
+while IFS= read -r -d '' f; do
+  sum="$(sha256sum "$f" | cut -d' ' -f1)"
+  grep -q "\"sha256\": \"$sum\"" "$work/v1/manifest.json" ||
+    fail "the copied export is mixed (a new one was written during the copy); it runs again tomorrow"
+done < <(find "$work/v1" -type f -name '*.jsonl.gz' -print0)
+
 # Never publish an export written before the latest withdrawal: it may hold what was withdrawn.
-# The number in the copied manifest must match the catalog's (Codex review of 9d00418).
-if [ -n "${EXPORT_SRC:-}" ]; then
-  expected="${WITHDRAWN_COUNT:-}"
-else
-  expected="$(docker compose -f "$COMPOSE_FILE" exec -T catalog node apps/catalog/src/main.ts withdrawn-count | tr -d '[:space:]')"
-fi
-if [ -n "$expected" ] || [ -z "${EXPORT_SRC:-}" ]; then
+# The number in the copied manifest must match the catalog's (Codex review of 9d00418). Checked
+# here and again just before the push (Codex review of 92d3eb1).
+check_withdrawn() {
+  local expected got
+  if [ -n "${EXPORT_SRC:-}" ]; then
+    expected="${WITHDRAWN_COUNT:-}"
+    [ -n "$expected" ] || return 0
+  else
+    expected="$(docker compose -f "$COMPOSE_FILE" exec -T catalog node apps/catalog/src/main.ts withdrawn-count | tr -d '[:space:]')"
+  fi
   got="$(sed -n 's/^  "withdrawn": \([0-9]*\),\{0,1\}$/\1/p' "$work/v1/manifest.json" | head -n 1)"
   [ -n "$expected" ] && [ "$got" = "$expected" ] ||
     fail "the export predates a withdrawal (export ${got:-none}, catalog ${expected:-unknown}); use Export now in /admin"
-fi
+}
+check_withdrawn
 [ -d "$DATA_REPO/.git" ] || fail "$DATA_REPO is not a clone of RailTally/catalog-data"
 if [ -n "${DEPLOY_KEY:-}" ]; then
   export GIT_SSH_COMMAND="ssh -i $DEPLOY_KEY -o IdentitiesOnly=yes"
@@ -105,6 +118,10 @@ else
   noun=products
   [ "$products" = 1 ] && noun=product
   git commit -q -m "Export $(date -u +%Y-%m-%d): ${products:-?} $noun"
+  # A withdrawal during the fetch above would make this export stale: check once more. (One
+  # landing in the second of the push itself can't be ruled out from here; that product was
+  # public until then anyway, and the next night's export drops it.)
+  check_withdrawn
   git push -q origin HEAD:main
   log "export published ($products $noun)"
 fi
