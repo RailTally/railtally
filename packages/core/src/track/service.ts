@@ -196,8 +196,12 @@ function invalid(message: Message, field = 'pieces'): CoreError {
   return new CoreError('validation_failed', message, { fields: { [field]: [message.text] } });
 }
 
-/** Checks one movement against the lot's current balance (plus earlier movements in the same group). */
-function checkMovement(m: PlannedMovement, ppp: number, balance: Map<string, number>): void {
+/**
+ * The rules one movement must follow on its own, whatever the balance: somewhere to come from or
+ * go to (not the same place), a reason that lets pieces appear or vanish, whole packs in pack
+ * buckets. Transfers check a file's movements with this too.
+ */
+export function checkMovementRules(m: Pick<PlannedMovement, 'from' | 'to' | 'pieces' | 'reason'>, ppp: number): void {
   if (!m.from && !m.to) throw invalid(msg('track.movementNeedsFromBucket'), 'from');
   if (m.from && m.to && m.from.bucket === m.to.bucket && m.from.flag === m.to.flag) {
     throw invalid(msg('track.fromSamePlace'), 'to');
@@ -213,6 +217,11 @@ function checkMovement(m: PlannedMovement, ppp: number, balance: Map<string, num
       throw invalid(msg('track.wholePacks', { bucket: place.bucket.replace('_', ' '), count: ppp }));
     }
   }
+}
+
+/** Checks one movement against the lot's current balance (plus earlier movements in the same group). */
+function checkMovement(m: PlannedMovement, ppp: number, balance: Map<string, number>): void {
+  checkMovementRules(m, ppp);
   if (m.from) {
     const have = balance.get(key(m.from.bucket, m.from.flag)) ?? 0;
     if (have < m.pieces) {

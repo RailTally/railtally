@@ -42,29 +42,30 @@ import {
   trackMovements,
   valuations,
 } from '@railtally/db/schema';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { changeItemStatus, deleteItem, getItem } from '../items/service.ts';
 import { msg, messageText as T } from '../messages.ts';
-import { normalizeCatalogNumber } from '../normalize.ts';
 import { itemCost } from '../orders/cost.ts';
-import { addIdentifier, createProduct } from '../products/service.ts';
+import { addIdentifier, createProduct, getProduct, setProductContents } from '../products/service.ts';
 import { isReferenceKind, kindDef, type ReferenceKind, TABLE_KINDS } from '../reference/registry.ts';
 import { createReference, resolveReference } from '../reference/service.ts';
 import { reindexItems } from '../search.ts';
 import {
+  bad,
+  checkFileMovements,
   cleanDetails,
   cleanEvent,
   cleanItemRow,
   cleanModification,
   cleanMovements,
+  cleanProduct,
   cleanSetTrack,
   cleanValuation,
   LinkFields,
-  ProductContent,
 } from './clean.ts';
 
 export interface TransferInclude {
@@ -396,6 +397,8 @@ class PackageBuilder {
       .select()
       .from(trackMovements)
       .where(eq(trackMovements.itemId, id))
+      // In the order they were recorded (ids are UUIDv7), as the track service checked them.
+      .orderBy(asc(trackMovements.createdAt), asc(trackMovements.id))
       .all()
       .map((m) => ({ ...strip(m as unknown as Row), orderLineId: null }));
     const setTrack = db
@@ -579,9 +582,12 @@ export function applyTransferPackage(
   const clean = pkg.items.map((it, i) => {
     const n = i + 1;
     const item = cleanItemRow(it.row, n);
+    if (item.mountedOnItemId === it.sourceId) bad(n, 'row.mountedOnItemId');
+    // Pieces are counted only for track lots (the Track page refuses others).
+    if (it.movements.length > 0 && item.columns.trackingMode !== 'lot') bad(n, 'movements');
     return {
       item,
-      details: cleanDetails(item.columns.category as string, it.details, n),
+      details: cleanDetails(item.columns.category as string, item.columns.role, it.details, n),
       valuations: it.valuations.map((v, j) => ({ values: cleanValuation(v, n, j), photos: v.photos })),
       modifications: it.modifications.map((m, j) => ({ values: cleanModification(m, n, j), photos: m.photos })),
       events: it.events.map((e, j) => cleanEvent(e, n, j)),
@@ -589,6 +595,7 @@ export function applyTransferPackage(
       setTrack: it.setTrack.map((t, j) => cleanSetTrack(t, n, j)),
     };
   });
+  const cleanProducts = new Map(Object.entries(pkg.products).map(([srcId, p]) => [srcId, cleanProduct(srcId, p)]));
   let createdReferences = 0;
   let createdProducts = 0;
   const refMap = new Map<string, string>();
@@ -638,11 +645,10 @@ export function applyTransferPackage(
     if (typeof srcId !== 'string' || !srcId) return null;
     const hit = productMap.get(srcId);
     if (hit) return hit;
-    const p = pkg.products[srcId];
+    const p = cleanProducts.get(srcId);
     if (!p) return null;
-    const manufacturerId = mapRef(p.manufacturerId);
-    // Worked out here, never taken from the file.
-    const catalogNorm = normalizeCatalogNumber(typeof p.catalogNumberRaw === 'string' ? p.catalogNumberRaw : null);
+    const { input } = p;
+    const manufacturerId = mapRef(input.manufacturerId);
     // Same maker + catalog number, else same maker + name + category: reuse it.
     const existing = db
       .select({ id: products.id })
@@ -652,62 +658,39 @@ export function applyTransferPackage(
           eq(products.collectionId, target),
           isNull(products.deletedAt),
           manufacturerId ? eq(products.manufacturerId, manufacturerId) : isNull(products.manufacturerId),
-          catalogNorm
-            ? eq(products.catalogNumberNorm, catalogNorm)
-            : and(eq(products.name, p.name as string), eq(products.category, p.category as never)),
+          p.catalogNorm
+            ? eq(products.catalogNumberNorm, p.catalogNorm)
+            : and(eq(products.name, input.name), eq(products.category, input.category)),
         ),
       )
       .get();
     let id = existing?.id;
     if (!id) {
       const { product } = createProduct(db, ctx, {
-        category: p.category,
-        name: p.name,
+        ...input,
         manufacturerId,
-        productLineId: mapRef(p.productLineId),
-        catalogNumber: p.catalogNumberRaw ?? null,
-        scaleId: mapRef(p.scaleId),
-        description: p.description ?? null,
-        prototypeModelId: mapRef(p.prototypeModelId),
-        carTypeId: mapRef(p.carTypeId),
-        trackSystemId: mapRef(p.trackSystemId),
-        factoryRoadNameId: mapRef(p.factoryRoadNameId),
-        factoryRoadNumber: p.factoryRoadNumber ?? null,
-        factoryReportingMark: p.factoryReportingMark ?? null,
-        factoryPaintSchemeId: mapRef(p.factoryPaintSchemeId),
-        releaseLabel: p.releaseLabel ?? null,
-        release: p.releaseOn ? { on: p.releaseOn, precision: p.releasePrecision ?? 'day' } : null,
-        msrp: p.msrpMinor != null && p.msrpCurrency ? { amountMinor: p.msrpMinor, currency: p.msrpCurrency } : null,
-        piecesPerPack: p.piecesPerPack,
-        isKit: p.isKit,
-        attributes: p.attributes ?? {},
+        productLineId: mapRef(input.productLineId),
+        scaleId: mapRef(input.scaleId),
+        prototypeModelId: mapRef(input.prototypeModelId),
+        carTypeId: mapRef(input.carTypeId),
+        trackSystemId: mapRef(input.trackSystemId),
+        factoryRoadNameId: mapRef(input.factoryRoadNameId),
+        factoryPaintSchemeId: mapRef(input.factoryPaintSchemeId),
       });
       id = product.id;
       createdProducts++;
       // Checked and normalized like adding a barcode by hand.
       for (const ident of p.identifiers) {
-        addIdentifier(db, ctx, id, { kind: ident.kind, value: ident.value, retailerId: mapRef(ident.retailerId) });
+        addIdentifier(db, ctx, id, { ...ident, retailerId: mapRef(ident.retailerId) });
       }
     }
     productMap.set(srcId, id);
-    if (!existing) {
-      for (const raw of p.contents) {
-        const parsed = ProductContent.safeParse(raw);
-        if (!parsed.success) throw new CoreError('validation_failed', msg('transfer.isnTRailtallyItems'));
-        const c = parsed.data;
-        const child = mapProduct(c.childProductId);
-        if (child) {
-          db.insert(productContents)
-            .values({
-              collectionId: target,
-              parentProductId: id,
-              childProductId: child,
-              quantity: c.quantity,
-              position: c.position,
-            })
-            .run();
-        }
-      }
+    if (!existing && p.contents.length > 0) {
+      // Through the catalog's own rule: no product in itself, none twice, no loops.
+      const contents = p.contents
+        .map((c) => ({ childProductId: mapProduct(c.childProductId), quantity: c.quantity }))
+        .filter((c): c is { childProductId: string; quantity: number } => c.childProductId !== null);
+      setProductContents(db, ctx, id, contents);
     }
     return id;
   };
@@ -785,6 +768,10 @@ export function applyTransferPackage(
       const row: Row = { ...c.item.columns };
       row.statusChangedAt ??= now;
       row.productId = mapProduct(row.productId);
+      // An item is of its product's category (as in createItem).
+      if (row.productId && getProduct(db, target, row.productId as string).category !== row.category) {
+        bad(index + 1, 'row.productId');
+      }
       for (const k of [
         'deliveredRoadNameId',
         'currentRoadNameId',
@@ -885,6 +872,11 @@ export function applyTransferPackage(
           actorUserId: ctx.actor.userId ?? null,
         })
         .run();
+      if (c.movements.length > 0) {
+        // Whole packs in pack buckets, for this collection's product (its pack size may differ).
+        const ppp = row.productId ? getProduct(db, target, row.productId as string).piecesPerPack : 1;
+        checkFileMovements(c.movements, index + 1, ppp);
+      }
       for (const m of c.movements) {
         db.insert(trackMovements)
           .values({

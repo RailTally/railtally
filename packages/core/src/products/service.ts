@@ -76,7 +76,7 @@ const FIELDS = {
   attributes: z.record(z.string(), z.unknown()),
 };
 
-const CreateProduct = z.strictObject(FIELDS).partial().required({ category: true, name: true });
+export const CreateProduct = z.strictObject(FIELDS).partial().required({ category: true, name: true });
 const UpdateProduct = z
   .strictObject({ version: z.number().int().positive(), ...FIELDS })
   .partial()
@@ -381,7 +381,7 @@ export function restoreProduct(db: Db, ctx: Context, productId: string): Product
 
 // --- Identifiers ---------------------------------------------------------------------
 
-const IdentifierInput = z.strictObject({
+export const IdentifierInput = z.strictObject({
   kind: z.enum(IDENTIFIER_KINDS),
   value: requiredText(80),
   retailerId: id.nullable().optional(),
@@ -484,7 +484,7 @@ export function removeIdentifier(db: Db, ctx: Context, productId: string, identi
 
 // --- Pack contents ------------------------------------------------------------------
 
-const ContentsInput = z
+export const ContentsInput = z
   .array(z.strictObject({ childProductId: id, quantity: z.number().int().min(1).max(10_000).default(1) }))
   .max(200);
 

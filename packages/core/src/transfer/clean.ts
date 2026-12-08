@@ -29,6 +29,9 @@ import {
 import { itemColumns } from '../items/service.ts';
 import { CreateValuation } from '../items/valuations.ts';
 import { msg } from '../messages.ts';
+import { normalizeCatalogNumber } from '../normalize.ts';
+import { ContentsInput, CreateProduct, IdentifierInput } from '../products/service.ts';
+import { checkMovementRules } from '../track/service.ts';
 import { isoDate, text } from '../validation.ts';
 
 type Row = Record<string, unknown>;
@@ -45,7 +48,7 @@ function check<S extends z.ZodType>(schema: S, value: unknown, n: number, path: 
 }
 
 /** Refuses the file: item `n`, field `part`. */
-function bad(n: number, part: string): never {
+export function bad(n: number, part: string): never {
   throw new CoreError('validation_failed', msg('transfer.badItemInFile', { n, part }), {
     fields: { [part]: ['invalid'] },
   });
@@ -145,8 +148,14 @@ const DETAIL_SCHEMAS = {
 } as const;
 
 /** The item's detail records, only those its category has, each checked like the item form's. */
-export function cleanDetails(category: string, details: Record<string, Row>, n: number): Record<string, Row> {
-  const allowed = DETAILS_FOR_CATEGORY[category as keyof typeof DETAILS_FOR_CATEGORY] ?? [];
+export function cleanDetails(
+  category: string,
+  role: unknown,
+  details: Record<string, Row>,
+  n: number,
+): Record<string, Row> {
+  // A set (pack) holds other items and has no details of its own (as in createItem).
+  const allowed = role === 'pack' ? [] : (DETAILS_FOR_CATEGORY[category as keyof typeof DETAILS_FOR_CATEGORY] ?? []);
   const out: Record<string, Row> = {};
   for (const [key, d] of Object.entries(details)) {
     if (!(allowed as string[]).includes(key)) bad(n, `details.${key}`);
@@ -220,32 +229,66 @@ const Event = z.strictObject({
   reason: text(500).nullable().optional(),
 });
 const EVENT_KEYS = Object.keys(Event.shape);
+// Same rule as the table: a status change says what it changed to.
+const CheckedEvent = Event.refine((e) => e.kind !== 'status' || e.toStatus != null, {
+  path: ['toStatus'],
+  message: 'a status change needs the new status',
+});
 
 /** A status / expected-date history row → columns. */
 export function cleanEvent(row: Row, n: number, i: number): Row {
   const picked = Object.fromEntries(EVENT_KEYS.filter((k) => row[k] !== undefined).map((k) => [k, row[k]]));
-  return check(Event, picked, n, `events.${i}`);
+  return check(CheckedEvent, picked, n, `events.${i}`);
 }
 
-const Movement = z
-  .strictObject({
-    occurredOn: isoDate,
-    fromBucket: z.enum(TRACK_BUCKETS).nullable(),
-    toBucket: z.enum(TRACK_BUCKETS).nullable(),
-    fromFlag: z.enum(TRACK_FLAGS).default('none'),
-    toFlag: z.enum(TRACK_FLAGS).default('none'),
-    pieces: z.number().int().positive().max(1_000_000),
-    reason: z.enum(MOVEMENT_REASONS),
-    fromSet: z.boolean().default(false),
-    note: text(1000).nullable().default(null),
-  })
-  .refine((m) => m.fromBucket !== null || m.toBucket !== null, { path: ['toBucket'], message: 'from or to' });
+// Pieces as stored: typed directly (up to 1,000,000) or as packs (up to 100,000 packs of up to
+// 10,000 pieces each).
+const MAX_STORED_PIECES = 1_000_000_000;
+
+const Movement = z.strictObject({
+  occurredOn: isoDate,
+  fromBucket: z.enum(TRACK_BUCKETS).nullable(),
+  toBucket: z.enum(TRACK_BUCKETS).nullable(),
+  fromFlag: z.enum(TRACK_FLAGS).default('none'),
+  toFlag: z.enum(TRACK_FLAGS).default('none'),
+  pieces: z.number().int().positive().max(MAX_STORED_PIECES),
+  reason: z.enum(MOVEMENT_REASONS),
+  fromSet: z.boolean().default(false),
+  note: text(1000).nullable().default(null),
+});
+type CleanMovement = z.output<typeof Movement>;
 
 /**
- * A track lot's movements → columns, checked like `recordTrackMovement`; taken in order, no
- * place may ever hold fewer than zero pieces.
+ * The track service's own rules for each movement (where pieces come from and go to, which
+ * reasons may bring them in or take them out, whole packs in pack buckets for `ppp` pieces a
+ * pack). Called once with 1 while checking the file, and again with the product's real pack size
+ * once it's known on apply.
  */
-export function cleanMovements(rows: Row[], n: number): Row[] {
+export function checkFileMovements(movements: CleanMovement[], n: number, ppp: number): void {
+  movements.forEach((m, i) => {
+    try {
+      checkMovementRules(
+        {
+          from: m.fromBucket ? { bucket: m.fromBucket, flag: m.fromFlag } : null,
+          to: m.toBucket ? { bucket: m.toBucket, flag: m.toFlag } : null,
+          pieces: m.pieces,
+          reason: m.reason,
+        },
+        ppp,
+      );
+    } catch (e) {
+      if (e instanceof CoreError) bad(n, `movements.${i}`);
+      throw e;
+    }
+  });
+}
+
+/**
+ * A track lot's movements → columns, checked like `recordTrackMovement`. Every place must end up
+ * holding zero or more pieces. Only the end counts: the service allows a backdated removal against
+ * stock already there, and files from before 2026-12-08 don't list movements in recording order.
+ */
+export function cleanMovements(rows: Row[], n: number): CleanMovement[] {
   const out = rows.map((r, i) =>
     check(
       Movement,
@@ -264,16 +307,16 @@ export function cleanMovements(rows: Row[], n: number): Row[] {
       `movements.${i}`,
     ),
   );
+  checkFileMovements(out, n, 1);
   const balance = new Map<string, number>();
   for (const m of out) {
     if (m.toBucket)
       balance.set(`${m.toBucket}|${m.toFlag}`, (balance.get(`${m.toBucket}|${m.toFlag}`) ?? 0) + m.pieces);
-    if (m.fromBucket) {
-      const k = `${m.fromBucket}|${m.fromFlag}`;
-      const left = (balance.get(k) ?? 0) - m.pieces;
-      if (left < 0) throw new CoreError('validation_failed', msg('transfer.trackGoesBelowZero', { n }));
-      balance.set(k, left);
-    }
+    if (m.fromBucket)
+      balance.set(`${m.fromBucket}|${m.fromFlag}`, (balance.get(`${m.fromBucket}|${m.fromFlag}`) ?? 0) - m.pieces);
+  }
+  if ([...balance.values()].some((v) => v < 0)) {
+    throw new CoreError('validation_failed', msg('transfer.trackGoesBelowZero', { n }));
   }
   return out;
 }
@@ -294,16 +337,80 @@ export function cleanSetTrack(row: Row, n: number, i: number): z.output<typeof S
   );
 }
 
-/** A product's contents row (a set product's parts). */
-export const ProductContent = z.object({
-  childProductId: id,
-  quantity: z.number().int().positive().max(100_000),
-  position: z.number().int().min(0).max(100_000),
-});
-
 /** A photo or document link's own fields. */
 export const LinkFields = {
   tag: z.enum(ATTACHMENT_TAGS),
   caption: text(500).nullable(),
   sortOrder: z.number().int().min(-1_000_000).max(1_000_000),
 };
+
+/** Refuses the file: catalog entry `part` (its key in the file, and the field). */
+function badProduct(part: string, message = 'invalid'): never {
+  throw new CoreError('validation_failed', msg('transfer.badProductInFile', { part }), {
+    fields: { [part]: [message] },
+  });
+}
+
+function checkProduct<S extends z.ZodType>(schema: S, value: unknown, path: string): z.output<S> {
+  const result = schema.safeParse(value);
+  if (result.success) return result.data;
+  const issue = result.error.issues[0];
+  return badProduct([path, ...(issue?.path ?? []).map(String)].join('.'), issue?.message);
+}
+
+export interface CleanProduct {
+  /** `createProduct` input; links still hold the file's ids. */
+  input: z.output<typeof CreateProduct>;
+  /** Worked out from the catalog number, never taken from the file. */
+  catalogNorm: string | null;
+  identifiers: z.output<typeof IdentifierInput>[];
+  contents: z.output<typeof ContentsInput>;
+}
+
+/** A catalog entry from a file, checked like `createProduct` (and its barcodes and contents). */
+export function cleanProduct(srcId: string, p: Row): CleanProduct {
+  const input = checkProduct(
+    CreateProduct,
+    {
+      category: p.category,
+      name: p.name,
+      manufacturerId: opt(p.manufacturerId),
+      productLineId: opt(p.productLineId),
+      catalogNumber: opt(p.catalogNumberRaw),
+      scaleId: opt(p.scaleId),
+      description: opt(p.description),
+      prototypeModelId: opt(p.prototypeModelId),
+      carTypeId: opt(p.carTypeId),
+      trackSystemId: opt(p.trackSystemId),
+      factoryRoadNameId: opt(p.factoryRoadNameId),
+      factoryRoadNumber: opt(p.factoryRoadNumber),
+      factoryReportingMark: opt(p.factoryReportingMark),
+      factoryPaintSchemeId: opt(p.factoryPaintSchemeId),
+      releaseLabel: opt(p.releaseLabel),
+      release: date(p.releaseOn, p.releasePrecision),
+      msrp: amount(p.msrpMinor, p.msrpCurrency),
+      piecesPerPack: opt(p.piecesPerPack),
+      isKit: opt(p.isKit),
+      attributes: opt(p.attributes),
+    },
+    `products.${srcId}`,
+  );
+  const identifiers = ((p.identifiers as Row[]) ?? []).map((ident, i) =>
+    checkProduct(
+      IdentifierInput,
+      { kind: ident.kind, value: ident.value, retailerId: opt(ident.retailerId) },
+      `products.${srcId}.identifiers.${i}`,
+    ),
+  );
+  const contents = checkProduct(
+    ContentsInput,
+    ((p.contents as Row[]) ?? []).map((c) => ({ childProductId: c.childProductId, quantity: c.quantity })),
+    `products.${srcId}.contents`,
+  );
+  return {
+    input,
+    catalogNorm: normalizeCatalogNumber(typeof input.catalogNumber === 'string' ? input.catalogNumber : null),
+    identifiers,
+    contents,
+  };
+}

@@ -361,6 +361,102 @@ describe('rows in a file are checked like a normal create (Codex review 2026-12-
     expect(Object.keys(refusal(negative).fields as object)).toEqual(['movements.0.pieces']);
   });
 
+  it('takes a backdated removal and pack-sized counts the track page allowed (Codex review of 5bc2c2a)', () => {
+    const t = withClub();
+    const crate = createProduct(t.db, t.ctx, { category: 'track', name: 'Crate', piecesPerPack: 60 }).product;
+    const lot = createItem(t.db, t.ctx, { productId: crate.id, trackingMode: 'lot', status: 'owned' });
+    recordTrackMovement(t.db, t.ctx, lot.id, {
+      occurredOn: '2026-02-01',
+      to: { bucket: 'sealed' },
+      packs: 20_000,
+      reason: 'purchase',
+    });
+    recordTrackMovement(t.db, t.ctx, lot.id, {
+      occurredOn: '2026-01-15',
+      from: { bucket: 'sealed' },
+      packs: 1,
+      reason: 'damage',
+    });
+    const pkg = JSON.parse(
+      JSON.stringify(buildTransferPackage(t.db, t.collectionId, [lot.id], { mode: 'copy', include: INCLUDE_ALL })),
+    );
+    // Recording order in new files; an older file may list them by date, removal first.
+    expect(pkg.items[0].movements.map((m: { reason: string }) => m.reason)).toEqual(['purchase', 'damage']);
+    pkg.items[0].movements.reverse();
+    const other = setup();
+    expect(applyTransferPackage(other.db, other.ctx, parseTransferPackage(pkg), () => null).itemIds).toHaveLength(1);
+  });
+
+  it('refuses part of a pack in the sealed bucket, and a movement the track page would refuse', () => {
+    const t = withClub();
+    const { pkg, lotAt } = fileOf(t);
+    const partPack = structuredClone(pkg);
+    partPack.items[lotAt].movements.push({
+      occurredOn: '2026-03-01',
+      fromBucket: null,
+      toBucket: 'sealed',
+      pieces: 1,
+      reason: 'purchase',
+    });
+    expect(Object.keys(refusal(partPack).fields as object)).toEqual(['movements.2']);
+    const fromNowhere = structuredClone(pkg);
+    fromNowhere.items[lotAt].movements.push({
+      occurredOn: '2026-03-01',
+      fromBucket: null,
+      toBucket: 'loose',
+      pieces: 1,
+      reason: 'sell',
+    });
+    expect(Object.keys(refusal(fromNowhere).fields as object)).toEqual(['movements.2']);
+  });
+
+  it('checks catalog entries like createProduct, and their contents for loops (Antigravity review of 5bc2c2a)', () => {
+    const t = withClub();
+    const { pkg, locoAt } = fileOf(t);
+    const productId = pkg.items[locoAt].row.productId as string;
+    const badName = structuredClone(pkg);
+    badName.products[productId].name = { bad: 1 };
+    badName.products[productId].catalogNumberRaw = null;
+    expect(refusal(badName)).toMatchObject({ key: 'transfer.badProductInFile' });
+    const halfMsrp = structuredClone(pkg);
+    halfMsrp.products[productId].msrpMinor = 24999;
+    halfMsrp.products[productId].msrpCurrency = null;
+    expect(refusal(halfMsrp).key).toBe('transfer.badProductInFile');
+    const self = structuredClone(pkg);
+    self.products[productId].contents = [{ childProductId: productId, quantity: 1, position: 0 }];
+    expect(refusal(self).key).toBe('products.productCannotContainItself');
+    // A loop through two entries: P contains Q, Q contains P.
+    const loop = structuredClone(pkg);
+    const lotProduct = loop.items.find((i: { row: { trackingMode: string } }) => i.row.trackingMode === 'lot').row
+      .productId as string;
+    loop.products[productId].contents = [{ childProductId: lotProduct, quantity: 1, position: 0 }];
+    loop.products[lotProduct].contents = [{ childProductId: productId, quantity: 1, position: 0 }];
+    expect(refusal(loop).key).toBe('products.wouldMakePackContain');
+  });
+
+  it("refuses a status change without its new status, pieces on an item that isn't a lot, and other createItem rules", () => {
+    const t = withClub();
+    const { pkg, locoAt } = fileOf(t);
+    const event = structuredClone(pkg);
+    event.items[locoAt].events.push({ kind: 'status', toStatus: null, occurredAt: 1000 });
+    expect(Object.keys(refusal(event).fields as object)[0]).toMatch(/^events\.\d+\.toStatus$/);
+    const unitPieces = structuredClone(pkg);
+    unitPieces.items[locoAt].movements = [
+      { occurredOn: '2026-01-01', toBucket: 'loose', pieces: 1, reason: 'purchase' },
+    ];
+    expect(Object.keys(refusal(unitPieces).fields as object)).toEqual(['movements']);
+    const packDetails = structuredClone(pkg);
+    packDetails.items[locoAt].row.role = 'pack';
+    expect(Object.keys(refusal(packDetails).fields as object)[0]).toMatch(/^details\./);
+    const wrongCategory = structuredClone(pkg);
+    wrongCategory.items[locoAt].row.category = 'structure';
+    wrongCategory.items[locoAt].details = {};
+    expect(Object.keys(refusal(wrongCategory).fields as object)).toEqual(['row.productId']);
+    const selfMount = structuredClone(pkg);
+    selfMount.items[locoAt].row.mountedOnItemId = selfMount.items[locoAt].sourceId;
+    expect(Object.keys(refusal(selfMount).fields as object)).toEqual(['row.mountedOnItemId']);
+  });
+
   it('refuses a made-up date, a status without its rules, and details the category has none of', () => {
     const t = withClub();
     const { pkg, locoAt } = fileOf(t);

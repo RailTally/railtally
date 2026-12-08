@@ -345,6 +345,7 @@
     "pickLeastOneItem": "Pick at least one item.",
     "isnTRailtallyItems": "That isn't a RailTally items file (or it's from a newer version).",
     "badItemInFile": "Item {{n}} in the file has values RailTally doesn't accept ({{part}}), so nothing was added.",
+    "badProductInFile": "A catalog entry in the file has values RailTally doesn't accept ({{part}}), so nothing was added.",
     "trackGoesBelowZero": "Item {{n}} in the file has track movements that take more pieces out than came in, so nothing was added.",
     "fileHasItems": "That file has no items in it.",
     "pickDifferentCollectionMove": "Pick a different collection to move them to.",
