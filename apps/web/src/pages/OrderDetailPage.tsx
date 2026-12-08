@@ -717,7 +717,7 @@ function PaymentModal({
       return;
     }
     if (guard.blocked()) return;
-    if (!amount) {
+    if (!amount || amount.amountMinor <= 0) {
       setError(t('payment.needAmount'));
       return;
     }
