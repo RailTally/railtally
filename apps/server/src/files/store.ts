@@ -160,10 +160,17 @@ export class FileStore {
         return false;
       }
       if (inUse()) return false;
-      await rm(this.filePath(sha256), { force: true });
+      // The thumbnail first: if RailTally stops in between, the photo is still there for the
+      // start-up sweep to find and finish.
       await rm(this.thumbPath(sha256), { force: true });
+      await rm(this.filePath(sha256), { force: true });
       return true;
     });
+  }
+
+  /** Resolves once nothing is running or queued on this file (tests wait on a deletion with it). */
+  async idle(sha256: string): Promise<void> {
+    for (let q = queues.get(this.key(sha256)); q; q = queues.get(this.key(sha256))) await q;
   }
 
   /**
@@ -176,12 +183,19 @@ export class FileStore {
       (await readdir(dir, { withFileTypes: true }).catch(() => [])).filter(
         (d) => d.isDirectory() && /^[0-9a-f]{2}$/.test(d.name),
       );
-    for (const a of await dirs(this.root)) {
-      for (const b of await dirs(path.join(this.root, a.name))) {
-        const names = await readdir(path.join(this.root, a.name, b.name)).catch(() => [] as string[]);
-        for (const name of names) {
-          if (!SHA.test(name) || !name.startsWith(a.name + b.name)) continue;
-          if (await this.removeUnused(name, () => inUse(name))) removed++;
+    // Photos, and thumbnails whose photo is gone (an older version deleted the photo first).
+    for (const [base, suffix] of [
+      [this.root, ''],
+      [path.join(this.root, 'thumbs'), '.webp'],
+    ] as const) {
+      for (const a of await dirs(base)) {
+        for (const b of await dirs(path.join(base, a.name))) {
+          const names = await readdir(path.join(base, a.name, b.name)).catch(() => [] as string[]);
+          for (const name of names) {
+            const sha = suffix ? name.slice(0, -suffix.length) : name;
+            if (!name.endsWith(suffix) || !SHA.test(sha) || !sha.startsWith(a.name + b.name)) continue;
+            if (await this.removeUnused(sha, () => inUse(sha))) removed++;
+          }
         }
       }
     }

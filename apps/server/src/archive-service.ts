@@ -447,8 +447,10 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
     checkAtStart: async () => {
       // Files nothing uses any more (a deletion a restart interrupted, or one that waited on an
       // upload) go now, checked one by one under each file's lock.
+      // Under the archive lock: a restore waits for it (and it for a restore), so a deletion
+      // checked against one database never lands in another's attachments folder.
       try {
-        const removed = await store.removeOrphans((sha) => fileInUse(db(), sha));
+        const removed = await exclusive(() => store.removeOrphans((sha) => fileInUse(db(), sha)));
         if (removed) h.log.info(`Removed ${removed} stored files nothing uses any more`);
       } catch (err) {
         h.log.error("Couldn't clear unused files from the attachments folder", err);

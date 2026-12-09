@@ -2,7 +2,7 @@
 // when nothing uses it and nobody has just stored it, and every write is read back.
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -37,7 +37,7 @@ describe('the file store', () => {
     expect(existsSync(s.filePath(h))).toBe(true);
     // The upload gave up: the waiting deletion happens then (checked again).
     release();
-    await new Promise((r) => setTimeout(r, 50));
+    await s.idle(h);
     expect(existsSync(s.filePath(h))).toBe(false);
   });
 
@@ -75,10 +75,20 @@ describe('the file store', () => {
     // The import records it, then lets go: the waiting deletion asks again and keeps it.
     inUse = true;
     for (const r of releases) r();
-    await new Promise((r) => setTimeout(r, 50));
+    await s.idle(h);
     expect(existsSync(s.filePath(h))).toBe(true);
     inUse = false;
     expect(await s.removeUnused(h, () => inUse)).toBe(true);
+  });
+
+  it('the start-up sweep also clears a thumbnail whose photo is already gone (Codex review of d98d3c6)', async () => {
+    const s = store();
+    const b = bytes('half deleted');
+    const h = sha(b);
+    (await s.put(h, b, bytes('thumb')))();
+    rmSync(s.filePath(h));
+    expect(await s.removeOrphans(() => false)).toBe(1);
+    expect(existsSync(s.thumbPath(h))).toBe(false);
   });
 
   it('the start-up sweep removes stored files nothing uses, and nothing else', async () => {
@@ -106,7 +116,7 @@ describe('the file store', () => {
     const storing = s.putAndRecord(h, b, null, () => undefined);
     const removing = s.removeUnused(h, () => false);
     await Promise.all([removing, storing]);
-    await new Promise((r) => setTimeout(r, 50));
+    await s.idle(h);
     // Nothing recorded it, so once the store let go the waiting delete removed it: never a
     // half state where the store thought it was there and it wasn't.
     expect(existsSync(s.filePath(h))).toBe(false);
