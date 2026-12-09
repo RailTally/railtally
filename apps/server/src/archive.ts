@@ -60,7 +60,12 @@ export interface Manifest {
    * scheduled archive, or the safety copy before a restore or reset, goes ahead without them).
    */
   missingFiles?: string[];
+  /** How many were left out (missing or damaged); `missingFiles` lists the first 10,000. */
+  missingCount?: number;
 }
+
+/** A manifest lists at most this many left-out files, so it stays well under the 1 MB a restore reads. */
+export const MANIFEST_LISTS_AT_MOST = 10_000;
 
 // A second archive in the same second gets "-2", "-3"... rather than replacing the first.
 const NAME = /^railtally-([a-z-]+)-(\d{8}-\d{6})(?:-\d{1,4})?\.zip$/;
@@ -98,6 +103,8 @@ export async function createArchive(
      * the administrator chose to make anyway (2026-12-09, missing files).
      */
     allowMissing?: boolean;
+    /** How many left-out files the manifest lists (default MANIFEST_LISTS_AT_MOST; lowered in tests). */
+    listAtMost?: number;
   },
 ): Promise<ArchiveInfo> {
   await mkdir(opts.folder, { recursive: true });
@@ -160,19 +167,26 @@ export async function createArchive(
       f.push(bytes, true);
       if (out.writableNeedDrain) await once(out, 'drain');
     };
-    const manifest: Manifest = {
-      app: 'RailTally',
-      version: opts.version,
-      createdAt: Date.now(),
-      label: opts.label,
-      ...(missing.length ? { missingFiles: missing } : {}),
-    };
-    await add('manifest.json', new TextEncoder().encode(JSON.stringify(manifest, null, 2)), false);
     await add('railtally.sqlite', await readFile(snapshot), false);
     // A file that vanishes between the check and here fails the archive (the read throws).
+    // Each one's bytes must match its name, as a restore will check, so no backup is written
+    // that the restore would refuse (Codex adversarial review of 8689d25). A damaged file is
+    // set aside (renamed, never deleted), so it shows as missing on Settings → Backups, where it
+    // can be put back from an older archive, replaced or let go. It stops a manual archive and
+    // is left out of the others like a missing one (listed, and older scheduled archives kept).
     for (const sha of originals) {
       const rel = original(sha);
-      await add(`attachments/${rel}`, await readFile(path.join(opts.attachmentsDir, ...rel.split('/'))), true);
+      const file = path.join(opts.attachmentsDir, ...rel.split('/'));
+      const bytes = await readFile(file);
+      if (createHash('sha256').update(bytes).digest('hex') !== sha) {
+        await rename(file, `${file}.damaged-${Date.now()}`);
+        if (!opts.allowMissing) {
+          throw new ArchiveError('server.archives.fileDamagedOnDisk', { first: sha.slice(0, 12) });
+        }
+        missing.push(sha);
+        continue;
+      }
+      await add(`attachments/${rel}`, bytes, true);
     }
     // Thumbnails can be made again, so one missing is fine.
     for await (const rel of walk(path.join(opts.attachmentsDir, 'thumbs'))) {
@@ -183,6 +197,18 @@ export async function createArchive(
       const thumb = await readFile(path.join(opts.attachmentsDir, 'thumbs', rel)).catch(() => null);
       if (thumb) await add(entry, thumb, ALREADY_COMPRESSED.test(entry));
     }
+    // Last, so it can list what was left out. The list is cut to fit the manifest limit a restore
+    // allows; the count is always whole.
+    const manifest: Manifest = {
+      app: 'RailTally',
+      version: opts.version,
+      createdAt: Date.now(),
+      label: opts.label,
+      ...(missing.length
+        ? { missingFiles: missing.slice(0, opts.listAtMost ?? MANIFEST_LISTS_AT_MOST), missingCount: missing.length }
+        : {}),
+    };
+    await add('manifest.json', new TextEncoder().encode(JSON.stringify(manifest, null, 2)), false);
     zip.end();
     await done;
     if (zipError) throw zipError;
@@ -255,7 +281,7 @@ export async function pruneArchives(folder: string, label: string, keep: number)
 
 /** At most this many files in an archive, and this large a manifest. */
 const MAX_ENTRIES = 1_000_000;
-const MAX_MANIFEST_BYTES = 1024 * 1024;
+export const MAX_MANIFEST_BYTES = 1024 * 1024;
 /** Reading the archive pauses while this much unpacked data waits to be written. */
 const HIGH_WATER = 16 * 1024 * 1024;
 /** Left free on the disk after unpacking (the database and the log still need room). */

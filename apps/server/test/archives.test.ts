@@ -424,10 +424,10 @@ describe('what goes in an archive', () => {
       )
       .run();
     const store = new FileStore(config.attachmentsDir);
-    const kept = 'a'.repeat(64);
-    const stray = 'b'.repeat(64);
-    await store.put(kept, strToU8('kept'), null);
-    await store.put(stray, strToU8('stray with CVs'), null);
+    const kept = createHash('sha256').update('kept').digest('hex');
+    const stray = createHash('sha256').update('stray with CVs').digest('hex');
+    (await store.put(kept, strToU8('kept'), null))();
+    (await store.put(stray, strToU8('stray with CVs'), null))();
     registerAttachment(
       db,
       { collectionId: '0190a0b0-0000-7000-8000-000000000001', actor: { kind: 'system' } },
@@ -742,6 +742,106 @@ describe('backup and restore hardening (Codex adversarial review 2026-12-09, bat
     expect(readdirSync(folder).filter((n) => n.endsWith('.part'))).toEqual([]);
   });
 
+  it('never writes an archive the restore would refuse: a file damaged on disk is set aside (Codex adversarial review of 8689d25)', async () => {
+    const { openDatabase, runMigrations } = await import('@railtally/db');
+    const { createArchive } = await import('../src/archive.ts');
+    const { FileStore } = await import('../src/files/store.ts');
+    const { registerAttachment } = await import('@railtally/core');
+    const config = tempConfig();
+    const db = openDatabase(config.dbPath);
+    cleanups.push(() => {
+      db.$client.close();
+    });
+    runMigrations(db, { backupDir: null });
+    const collectionId = '0190a0b0-0000-7000-8000-000000000002';
+    db.$client
+      .prepare(
+        `insert into collections (id, name, base_currency, created_at, updated_at) values ('${collectionId}', 'C', 'USD', 1, 1)`,
+      )
+      .run();
+    const store = new FileStore(config.attachmentsDir);
+    const good = sha('good');
+    const bad = sha('bad');
+    (await store.put(good, strToU8('good'), null))();
+    (await store.put(bad, strToU8('bad'), null))();
+    for (const s of [good, bad]) {
+      registerAttachment(
+        db,
+        { collectionId, actor: { kind: 'system' } },
+        {
+          sha256: s,
+          sizeBytes: 4,
+          mimeType: 'application/pdf',
+          originalFilename: 'f.pdf',
+          widthPx: null,
+          heightPx: null,
+          hasThumbnail: false,
+          metadataStripped: false,
+        },
+      );
+    }
+    writeFileSync(store.filePath(bad), 'rot'); // damaged on disk
+    const folder = join(config.dataDir, 'archives');
+    const opts = { attachmentsDir: config.attachmentsDir, folder, label: 'manual', version: 'test' };
+    await expect(createArchive(db, opts)).rejects.toMatchObject({ key: 'server.archives.fileDamagedOnDisk' });
+    expect(readdirSync(folder).filter((n) => n.endsWith('.zip'))).toEqual([]);
+    // Set aside, not deleted: it now counts as missing.
+    expect(existsSync(store.filePath(bad))).toBe(false);
+    const dir = join(config.attachmentsDir, bad.slice(0, 2), bad.slice(2, 4));
+    expect(readdirSync(dir).some((n) => n.startsWith(`${bad}.damaged-`))).toBe(true);
+
+    // Put back damaged again: a safety copy leaves it out, lists it, and restores fine.
+    writeFileSync(store.filePath(bad), 'rot');
+    const safety = await createArchive(db, { ...opts, label: 'before-restore', allowMissing: true });
+    expect(safety.missingFiles).toBe(1);
+    await expect(extractArchive(join(folder, safety.name), join(config.dataDir, 'out'))).resolves.toMatchObject({
+      missingFiles: [bad],
+      missingCount: 1,
+    });
+  });
+
+  it('keeps the manifest small enough to restore however many files are missing', async () => {
+    const { openDatabase, runMigrations } = await import('@railtally/db');
+    const { createArchive, MANIFEST_LISTS_AT_MOST, MAX_MANIFEST_BYTES } = await import('../src/archive.ts');
+    // A listed file takes about 70 bytes of manifest (64 hex digits, quotes, comma, indent).
+    expect(MANIFEST_LISTS_AT_MOST * 80).toBeLessThan(MAX_MANIFEST_BYTES);
+    const config = tempConfig();
+    const db = openDatabase(config.dbPath);
+    cleanups.push(() => {
+      db.$client.close();
+    });
+    runMigrations(db, { backupDir: null });
+    const collectionId = '0190a0b0-0000-7000-8000-000000000003';
+    db.$client
+      .prepare(
+        `insert into collections (id, name, base_currency, created_at, updated_at) values ('${collectionId}', 'C', 'USD', 1, 1)`,
+      )
+      .run();
+    const insert = db.$client.prepare(
+      `insert into attachments (id, collection_id, sha256, size_bytes, mime_type, has_thumbnail, metadata_stripped, created_at, updated_at)
+       values (?, '${collectionId}', ?, 1, 'application/pdf', 0, 0, 1, 1)`,
+    );
+    const many = 30;
+    db.$client.transaction(() => {
+      for (let i = 0; i < many; i++) {
+        insert.run(`0190a0b0-0000-7000-8000-${String(i).padStart(12, '0')}`, sha(`n${i}`));
+      }
+    })();
+    const folder = join(config.dataDir, 'archives');
+    const info = await createArchive(db, {
+      attachmentsDir: config.attachmentsDir,
+      folder,
+      label: 'scheduled',
+      version: 'test',
+      allowMissing: true,
+      listAtMost: 10,
+    });
+    expect(info.missingFiles).toBe(many);
+    const manifest = await extractArchive(join(folder, info.name), join(config.dataDir, 'out'));
+    expect(manifest.missingCount).toBe(many);
+    expect(manifest.missingFiles).toHaveLength(10);
+  });
+
   it('refuses a backup folder inside the attachments folder, which a restore or reset deletes', async () => {
     const { insideAttachments } = await import('../src/archive-service.ts');
     const dir = work();
@@ -763,5 +863,6 @@ describe('backup and restore hardening (Codex adversarial review 2026-12-09, bat
     });
     expect(res.status).toBe(400);
     expect((await body(res)).message).toMatch(/inside RailTally's attachments folder/);
+    expect(existsSync(join(t.config.attachmentsDir, 'backups'))).toBe(false);
   });
 });

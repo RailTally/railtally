@@ -1068,7 +1068,11 @@ so it describes the app as it ships. Screenshots are taken then too.
   archive never fills the memory. The backup folder can't be inside the attachments folder
   (a restore or reset deletes that folder, and the archives with it): choosing one is
   refused, and if one was set before, archives, restores and resets that keep backups are
-  refused until it's moved. Two archives in the same second get "-2", "-3"... instead of
+  refused until it's moved. An archive checks every photo and file against its name as it
+  goes in: a damaged one is set aside (renamed `….damaged-…`, never deleted) and then shows as
+  missing; a manual archive stops with a message, the others leave it out and list it. An
+  archive's manifest lists at most 10,000 left-out files (`missingCount` gives the total).
+  Two archives in the same second get "-2", "-3"... instead of
   one replacing the other. If RailTally couldn't remove the decoder settings (CVs) that
   older versions kept with JMRI roster files, it writes no archive (manual, scheduled, or
   the copy before a restore or a reset that keeps backups) until that works; it tries again

@@ -73,6 +73,17 @@ export function archiveRoutes(
 
   routes.put('/api/admin/archives/schedule', admin, async (c) => {
     const input = (await c.req.json().catch(() => null)) as { folder?: string | null } | null;
+    // Refused before anything is written: the probe below would create it (Antigravity review).
+    if (input?.folder && (await insideAttachments(input.folder, svc().attachmentsDir))) {
+      return c.json(
+        {
+          error: 'validation_failed',
+          ...say('server.archives.folderInsideAttachments'),
+          fields: { folder: ['inside attachments'] },
+        },
+        400,
+      );
+    }
     // Check the folder can be written before accepting it.
     if (input?.folder) {
       const probe = path.join(path.resolve(input.folder), `.railtally-write-test-${Date.now()}`);
@@ -90,16 +101,6 @@ export function archiveRoutes(
           400,
         );
       }
-    }
-    if (input?.folder && (await insideAttachments(input.folder, svc().attachmentsDir))) {
-      return c.json(
-        {
-          error: 'validation_failed',
-          ...say('server.archives.folderInsideAttachments'),
-          fields: { folder: ['inside attachments'] },
-        },
-        400,
-      );
     }
     return c.json({ schedule: svc().setSchedule(input), nextRun: svc().nextRun() });
   });
