@@ -232,6 +232,9 @@ describe('OperationsPro import', () => {
     const first = applyJmriOpsImport(db, ctx, ops, { ...opts, request });
     const again = applyJmriOpsImport(db, ctx, ops, { ...opts, request });
     expect(again.batch.id).toBe(first.batch.id);
+    // It reports what the first one did (Codex adversarial review of 3d6ade1).
+    expect(again.plan.counts).toMatchObject({ create: 1 });
+    expect(again.plan.counts).toEqual(first.plan.counts);
     const owned = () =>
       db.$client
         .prepare("select count(*) as n from items where deleted_at is null and current_road_number = '04533'")

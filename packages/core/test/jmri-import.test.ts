@@ -182,6 +182,8 @@ describe('DecoderPro roster import', () => {
     const first = applyJmriRosterImport(db, ctx, entries, { ...opts, request });
     const again = applyJmriRosterImport(db, ctx, entries, { ...opts, request });
     expect(again.batch.id).toBe(first.batch.id);
+    expect(again.plan.counts).toMatchObject({ create: 1 });
+    expect(again.plan.counts).toEqual(first.plan.counts);
     expect(links()).toHaveLength(1);
     expect(() =>
       applyJmriRosterImport(db, ctx, entries, { ...opts, request: { ...request, id: crypto.randomUUID() } }),

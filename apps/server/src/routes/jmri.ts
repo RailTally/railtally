@@ -306,10 +306,12 @@ export function jmriRoutes(
     if (!parsed.success) return c.json({ error: 'validation_failed', ...say('server.jmri.uploadYourRosterZip') }, 400);
     try {
       const { folder, entries } = await loadFolder(c.get('collection').id, parsed.data.fileId);
-      const { plan, newLocos } = prepareJmriRosterExport(c.get('db'), ctx(c), entries, {
+      const { plan, newLocos, saveLinks } = prepareJmriRosterExport(c.get('db'), ctx(c), entries, {
         profile: parsed.data.profile,
         include: parsed.data.include ?? null,
         folderFiles: [...folder.locoFiles.keys()],
+        // Saved once the zip is built (below), so a failed export leaves no links.
+        deferLinks: true,
       });
       const edits = new Map<string, JmriLetteringEdit>(
         plan.updates.map((u) => [
@@ -334,7 +336,8 @@ export function jmriRoutes(
       for (const n of newLocos) {
         const at = `${folder.locoDir}${n.fileName}`;
         // Never over a file that's in the upload (the planner leaves those names alone).
-        if (files[at] || [...folder.locoFiles.keys()].some((f) => f.toLowerCase() === n.fileName.toLowerCase())) {
+        const taken = [...Object.keys(files), ...[...folder.locoFiles.values()].map((f) => f.path)];
+        if (taken.some((f) => f.toLowerCase() === at.toLowerCase())) {
           throw new Error(`New roster file ${n.fileName} would replace an existing one`);
         }
         files[at] = strToU8(jmriLocomotiveFile(n));
@@ -357,6 +360,7 @@ export function jmriRoutes(
         ].join('\r\n'),
       );
       const zip = zipSync(files);
+      saveLinks();
       await rm(exportFile(c.get('collection').id, parsed.data.fileId), { force: true });
       const day = new Date().toISOString().slice(0, 10);
       return c.body(zip, 200, {

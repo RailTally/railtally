@@ -124,6 +124,38 @@ describe('Operations files: Codex review 2026-12-08', () => {
     expect(out).toContain('<extension><cars><car id="X1" roadNumber="9" /></cars></extension>');
     expect(out).toContain(`comment='old roadNumber="1" id="X2"' roadName="NS" roadNumber="2" />`);
     expect(readJmriOps(out).entries[0]?.roadNumber).toBe('2');
+
+    // Adding goes into the same list (and the roads list beside it), never into a nested
+    // look-alike <cars /> or <roads /> (Codex adversarial review of 3d6ade1).
+    const nested = [
+      '<operations-config>',
+      '  <extension><roads /><cars /></extension>',
+      '  <roads>',
+      '    <road name="NS" />',
+      '  </roads>',
+      '  <cars>',
+      '    <car id="X1" roadName="NS" roadNumber="1" />',
+      '  </cars>',
+      '</operations-config>',
+    ].join('\n');
+    const added: NewJmriOpsCar = {
+      id: 'BN1',
+      roadName: 'BN',
+      roadNumber: '1',
+      type: 'Boxcar',
+      length: '40',
+      color: null,
+      weightOz: null,
+      built: null,
+    };
+    const both = editJmriOpsXml(nested, 'car', new Map([['X1', { attrs: { roadNumber: '2' } }]]), [added]);
+    expect(both.changed).toEqual(['X1', 'BN1']);
+    expect(both.xml).toContain('<extension><roads /><cars /></extension>');
+    expect(readJmriOps(both.xml).entries.map((e) => [e.id, e.roadNumber])).toEqual([
+      ['X1', '2'],
+      ['BN1', '1'],
+    ]);
+    expect(both.xml).toMatch(/<road name="NS" \/>\s*<road name="BN" \/>\s*<\/roads>/);
   });
 
   it('takes all files from one operations folder, and refuses a zip with two (#30)', () => {

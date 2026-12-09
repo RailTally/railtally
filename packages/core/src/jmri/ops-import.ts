@@ -460,9 +460,16 @@ export function applyJmriOpsImport(
 ): { batch: typeof importBatches.$inferSelect; plan: JmriOpsPlan } {
   const again = replayedImport(db, ctx.collectionId, opts.request);
   if (again) {
-    // Answered from the first import; the plan is worked out again, so it shows what's there now
-    // (without the choices, which that import already used: its new items are linked now).
-    return { batch: again, plan: planJmriOpsImport(db, ctx.collectionId, data, { ...opts, choices: {} }) };
+    // Answered from the first import: its counts come from its record (what it did), the rows
+    // are worked out again without the choices it already used (its new items are linked now)
+    // (Codex adversarial reviews 2026-12-09, batch 5).
+    const now = planJmriOpsImport(db, ctx.collectionId, data, { ...opts, choices: {} });
+    const done = (again.summary ?? {}) as Record<string, unknown>;
+    const counts = { ...now.counts };
+    for (const k of Object.keys(counts) as (keyof typeof counts)[]) {
+      if (typeof done[k] === 'number') counts[k] = done[k] as number;
+    }
+    return { batch: again, plan: { ...now, counts } };
   }
   const result = planJmriOpsImport(db, ctx.collectionId, data, opts);
   const { profile, work } = plan(db, ctx.collectionId, data, opts);

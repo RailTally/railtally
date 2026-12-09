@@ -266,19 +266,27 @@ export interface JmriOpsEdit {
   attrs: Record<string, string>;
 }
 
+interface TopList {
+  /** Where its start tag begins and ends (the index of its `>`). */
+  start: number;
+  tagEnd: number;
+  selfClosing: boolean;
+  /** Where its closing tag begins (-1 when self-closing). */
+  close: number;
+  /** Its direct children named `child`, by ID (the first of a repeated ID wins). */
+  children: Map<string, { start: number; tagEnd: number }>;
+}
+
 /**
- * Each <car …> or <engine …> element's start tag, by ID: only the direct children of the first
- * <cars> / <engines> list under the root, the same entries readJmriOps reads, so the export edits
- * exactly what the preview showed and never a look-alike nested somewhere else (Codex
- * adversarial review 2026-12-09, batch 5). The first of a repeated ID wins, as when reading.
+ * The first <`list`> directly under the root, and its direct <`child`> elements: what
+ * readJmriOps reads. Reading, editing and adding all use it, so the export changes exactly
+ * what the preview showed and never a look-alike nested somewhere else (Codex adversarial
+ * reviews 2026-12-09, batch 5). Comments and CDATA are masked first (Codex review #29).
  */
-function elements(text: string, kind: JmriOpsKind): Map<string, { start: number; tagEnd: number }> {
-  // A commented-out car is not a car (Codex review #29); CDATA is masked too.
+function topList(text: string, list: string, child: string): TopList | null {
   const xml = maskXmlComments(text);
-  const list = kind === 'car' ? 'cars' : 'engines';
-  const out = new Map<string, { start: number; tagEnd: number }>();
   const stack: string[] = [];
-  let listDone = false;
+  let found: TopList | null = null;
   const re = /<(\/?)([A-Za-z_][\w.:-]*)/g;
   for (let m = re.exec(xml); m; m = re.exec(xml)) {
     const te = xmlTagEnd(xml, m.index);
@@ -287,47 +295,62 @@ function elements(text: string, kind: JmriOpsKind): Map<string, { start: number;
     if (m[1]) {
       // A closing tag: back out to its opening one.
       const at = stack.lastIndexOf(name);
-      if (at !== -1) {
-        if (stack.length === 2 && at === 1 && stack[1] === list) listDone = true;
-        stack.length = at;
+      if (at === -1) continue;
+      if (found && at === 1 && stack.length >= 2 && stack[1] === list) {
+        found.close = m.index;
+        return found;
       }
+      stack.length = at;
       continue;
     }
     const selfClosing = xml[te - 1] === '/';
-    if (name === kind && !listDone && stack.length === 2 && stack[1] === list) {
+    if (!found && stack.length === 1 && name === list) {
+      found = { start: m.index, tagEnd: te, selfClosing, close: -1, children: new Map() };
+      if (selfClosing) return found;
+    } else if (found && stack.length === 2 && name === child) {
       const id = xmlAttr(xml.slice(m.index, te + 1), 'id');
-      if (id !== undefined && !out.has(id)) out.set(id, { start: m.index, tagEnd: te });
+      if (id !== undefined && !found.children.has(id)) found.children.set(id, { start: m.index, tagEnd: te });
     }
     if (!selfClosing) stack.push(name);
-    else if (stack.length === 1 && name === list) listDone = true; // an empty <cars/>
   }
-  return out;
+  return found;
+}
+
+const listOf = (kind: JmriOpsKind) => (kind === 'car' ? 'cars' : 'engines');
+
+/** Each <car …> or <engine …> element's start tag in the roster list, by ID. */
+function elements(text: string, kind: JmriOpsKind): Map<string, { start: number; tagEnd: number }> {
+  return topList(text, listOf(kind), kind)?.children ?? new Map();
 }
 
 /** Adds names missing from one of JMRI's lists (<roads><road name=…/>…), keeping the rest. */
 function addToList(xml: string, list: string, item: string, attr: string, values: string[], nl: string): string {
+  // The list directly under the root, as JMRI keeps it (never one nested in an extension).
+  const at = topList(xml, list, item);
+  if (!at || !values.length || (!at.selfClosing && at.close === -1)) return xml;
   const masked = maskXmlComments(xml);
-  // Lazy attributes, so the "/" of an empty <roads /> lands in the second group.
-  const open = new RegExp(`<${list}(\\s[^>]*?)?\\s*(/?)>`).exec(masked);
-  if (!open || !values.length) return xml;
   const have = new Set<string>();
-  const close = open[2] === '/' ? -1 : masked.indexOf(`</${list}>`, open.index);
-  if (close !== -1) {
-    const body = masked.slice(open.index, close);
-    // Either quote style: name="BNSF" or name='BNSF' (L2 review D3).
-    for (const m of body.matchAll(new RegExp(`<${item}\\s[^>]*${attr}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'g')))
-      have.add(decodeXmlAttr((m[1] ?? m[2]) as string).toLowerCase());
+  if (!at.selfClosing) {
+    // Only the list's own entries; either quote style (L2 review D3), read token by token.
+    const body = masked.slice(at.tagEnd + 1, at.close);
+    const re = new RegExp(`<${item}(?=[\\s/>])`, 'g');
+    for (let m = re.exec(body); m; m = re.exec(body)) {
+      const te = xmlTagEnd(body, m.index);
+      re.lastIndex = te + 1;
+      const v = xmlAttr(body.slice(m.index, te + 1), attr);
+      if (v !== undefined) have.add(v.toLowerCase());
+    }
   }
   const missing = [...new Set(values.filter((v) => v.trim() && !have.has(v.trim().toLowerCase())))];
   if (!missing.length) return xml;
-  const indent = xmlIndentAt(xml, open.index);
+  const indent = xmlIndentAt(xml, at.start);
   const lines = missing.map((v) => `${indent}  <${item} ${attr}="${escapeXmlAttr(v.trim())}" />${nl}`).join('');
-  if (close === -1) {
+  if (at.selfClosing) {
     // <roads /> can't hold children: open it up.
-    const end = open.index + open[0].length;
-    return `${xml.slice(0, open.index)}<${list}${(open[1] ?? '').trimEnd()}>${nl}${lines}${indent}</${list}>${xml.slice(end)}`;
+    const tag = xml.slice(at.start, at.tagEnd + 1).replace(/\s*\/>$/, '>');
+    return `${xml.slice(0, at.start)}${tag}${nl}${lines}${indent}</${list}>${xml.slice(at.tagEnd + 1)}`;
   }
-  return insertBeforeClose(xml, close, lines, nl, indent);
+  return insertBeforeClose(xml, at.close, lines, nl, indent);
 }
 
 /** A new engine for OperationsEngineRoster.xml. */
@@ -372,18 +395,22 @@ export function emptyJmriOpsFile(kind: JmriOpsKind): string {
   ].join('\n');
 }
 
-/** Inserts element lines before </cars> or </engines> (opening an empty <cars /> first). */
+/**
+ * Inserts element lines before the roster list's </cars> or </engines> (opening an empty
+ * <cars /> first): the same list the reader reads.
+ */
 function insertElements(xml: string, list: 'cars' | 'engines', lines: (indent: string) => string, nl: string): string {
-  const masked = maskXmlComments(xml);
-  const empty = new RegExp(`<${list}\\s*/>`).exec(masked);
-  if (empty) {
-    const indent = xmlIndentAt(xml, empty.index);
-    return `${xml.slice(0, empty.index)}<${list}>${nl}${lines(`${indent}  `)}${indent}</${list}>${xml.slice(empty.index + empty[0].length)}`;
+  const at = topList(xml, list, list === 'cars' ? 'car' : 'engine');
+  if (!at || (!at.selfClosing && at.close === -1)) {
+    throw new JmriFileError(`The Operations file has no <${list}> section.`);
   }
-  const close = masked.lastIndexOf(`</${list}>`);
-  if (close === -1) throw new JmriFileError(`The Operations file has no <${list}> section.`);
-  const outer = xmlIndentAt(xml, close);
-  return insertBeforeClose(xml, close, lines(`${outer}  `), nl, outer);
+  if (at.selfClosing) {
+    const indent = xmlIndentAt(xml, at.start);
+    const tag = xml.slice(at.start, at.tagEnd + 1).replace(/\s*\/>$/, '>');
+    return `${xml.slice(0, at.start)}${tag}${nl}${lines(`${indent}  `)}${indent}</${list}>${xml.slice(at.tagEnd + 1)}`;
+  }
+  const outer = xmlIndentAt(xml, at.close);
+  return insertBeforeClose(xml, at.close, lines(`${outer}  `), nl, outer);
 }
 
 const element = (name: string, attrs: [string, string | null][], indent: string, nl: string) =>

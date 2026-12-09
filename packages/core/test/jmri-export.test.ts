@@ -146,6 +146,22 @@ describe('export to JMRI', () => {
     // B alone: A's link stays where it is.
     prepareJmriRosterExport(db, ctx, entries, { include: [b.id], folderFiles: ['ns-100-2.XML'] });
     expect(links().find((l) => l.externalId === 'NS-100')?.targetId).toBe(a.id);
+
+    // Never roster.xml itself (Antigravity review of 3d6ade1).
+    const { product: roster } = createProduct(db, ctx, { category: 'locomotive', name: 'Roster' });
+    const odd = createItem(db, ctx, { productId: roster.id, status: 'owned' });
+    const oddPlan = planJmriRosterExport(db, collectionId, entries);
+    expect(oddPlan.newLocos.find((x) => x.itemId === odd.id)?.fileName.toLowerCase()).not.toBe('roster.xml');
+
+    // Deferred: nothing is saved until the download is built (Codex adversarial review of
+    // 3d6ade1); an ID taken in the meantime is caught when saving.
+    const c = loco('300', { locomotive: { longAddress: 300 } });
+    const before = links().length;
+    const later = prepareJmriRosterExport(db, ctx, entries, { include: [c.id], deferLinks: true });
+    expect(links()).toHaveLength(before);
+    link('NS-300', b.id);
+    expect(() => later.saveLinks()).toThrow(/already belongs/);
+    expect(links().find((l) => l.externalId === 'NS-300')?.targetId).toBe(b.id);
   });
 
   it('offers the locos inside a set, never the set itself', () => {

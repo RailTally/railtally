@@ -265,7 +265,8 @@ function plan(
     ...[...oldLink.values()].map((id) => id.toLowerCase()),
   ]);
   const takenFiles = new Set(
-    [...entries.map((e) => e.fileName ?? ''), ...folderFiles].map((f) => f.toLowerCase()).filter(Boolean),
+    // roster.xml itself may sit beside the loco files (Antigravity review of 3d6ade1).
+    [...entries.map((e) => e.fileName ?? ''), ...folderFiles, 'roster.xml'].map((f) => f.toLowerCase()).filter(Boolean),
   );
   const newLocos: (JmriExportNew & { suffix: string | null })[] = [];
   for (const l of [...locos].sort((a, b) => label(a).localeCompare(label(b)))) {
@@ -321,8 +322,8 @@ export function prepareJmriRosterExport(
   db: Db,
   ctx: Context,
   entries: readonly JmriExportEntry[],
-  opts: { profile?: string; include?: string[] | null; folderFiles?: readonly string[] } = {},
-): { plan: JmriExportPlan; newLocos: JmriNewLocoOut[] } {
+  opts: { profile?: string; include?: string[] | null; folderFiles?: readonly string[]; deferLinks?: boolean } = {},
+): { plan: JmriExportPlan; newLocos: JmriNewLocoOut[]; saveLinks: () => void } {
   const profile = (opts.profile ?? '').trim();
   const p = plan(db, ctx.collectionId, entries, profile, opts.folderFiles);
   const chosen = opts.include
@@ -358,51 +359,70 @@ export function prepareJmriRosterExport(
     };
   });
 
-  const now = Date.now();
-  db.transaction((tx) => {
-    const t = tx as unknown as Db;
-    for (const n of chosen) {
-      const existing = p.refs.find((r) => r.externalId === n.rosterId && r.profile === profile);
-      // A saved link is never moved to another loco here (Codex adversarial review, batch 5).
-      if (existing && existing.targetId !== n.itemId) {
-        throw new CoreError('version_conflict', msg('jmri.rosterIdTaken', { id: n.rosterId }));
-      }
-      if (existing) {
-        t.update(externalRefs)
-          .set({ targetId: n.itemId, lastSyncedAt: now, updatedAt: now })
-          .where(eq(externalRefs.id, existing.id))
-          .run();
-        continue;
-      }
-      // One link per item per roster: an old one with another ID is replaced.
-      const stale = p.refs.filter((r) => r.targetId === n.itemId).map((r) => r.id);
-      if (stale.length) t.delete(externalRefs).where(inArray(externalRefs.id, stale)).run();
-      const ref = t
-        .insert(externalRefs)
-        .values({
+  // The links are saved by saveLinks: at once, or (deferLinks) by the caller once the download
+  // is built, so a failed export leaves none behind (Codex adversarial review of 3d6ade1). The
+  // links are read again inside the transaction, so one taken in the meantime is caught.
+  const saveLinks = () => {
+    const now = Date.now();
+    db.transaction((tx) => {
+      const t = tx as unknown as Db;
+      const current = t
+        .select()
+        .from(externalRefs)
+        .where(
+          and(
+            eq(externalRefs.collectionId, ctx.collectionId),
+            eq(externalRefs.system, 'jmri_roster'),
+            eq(externalRefs.profile, profile),
+            eq(externalRefs.targetType, 'item'),
+          ),
+        )
+        .all();
+      for (const n of chosen) {
+        const existing = current.find((r) => r.externalId === n.rosterId);
+        // A saved link is never moved to another loco here (Codex adversarial review, batch 5).
+        if (existing && existing.targetId !== n.itemId) {
+          throw new CoreError('version_conflict', msg('jmri.rosterIdTaken', { id: n.rosterId }));
+        }
+        if (existing) {
+          t.update(externalRefs)
+            .set({ targetId: n.itemId, lastSyncedAt: now, updatedAt: now })
+            .where(eq(externalRefs.id, existing.id))
+            .run();
+          continue;
+        }
+        // One link per item per roster: an old one with another ID is replaced.
+        const stale = current.filter((r) => r.targetId === n.itemId).map((r) => r.id);
+        if (stale.length) t.delete(externalRefs).where(inArray(externalRefs.id, stale)).run();
+        const ref = t
+          .insert(externalRefs)
+          .values({
+            collectionId: ctx.collectionId,
+            system: 'jmri_roster',
+            profile,
+            targetType: 'item',
+            targetId: n.itemId,
+            externalId: n.rosterId,
+            exportSuffix: n.suffix,
+            extra: { fileName: n.fileName, exportedFromRailTally: true },
+            lastSyncedAt: now,
+          })
+          .returning()
+          .get();
+        writeAudit(t, {
           collectionId: ctx.collectionId,
-          system: 'jmri_roster',
-          profile,
-          targetType: 'item',
-          targetId: n.itemId,
-          externalId: n.rosterId,
-          exportSuffix: n.suffix,
-          extra: { fileName: n.fileName, exportedFromRailTally: true },
-          lastSyncedAt: now,
-        })
-        .returning()
-        .get();
-      writeAudit(t, {
-        collectionId: ctx.collectionId,
-        actor: ctx.actor,
-        action: 'create',
-        targetType: 'external_ref',
-        targetId: ref.id,
-        changes: { system: [null, 'jmri_roster'], externalId: [null, n.rosterId] },
-      });
-    }
-  });
+          actor: ctx.actor,
+          action: 'create',
+          targetType: 'external_ref',
+          targetId: ref.id,
+          changes: { system: [null, 'jmri_roster'], externalId: [null, n.rosterId] },
+        });
+      }
+    });
+  };
+  if (!opts.deferLinks) saveLinks();
   return {
+    saveLinks,
     plan: {
       profile,
       updates: p.updates,
