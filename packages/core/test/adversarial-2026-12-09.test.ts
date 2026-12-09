@@ -1,0 +1,197 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  addModification,
+  billItems,
+  CoreError,
+  changeItemStatus,
+  createItem,
+  createOrder,
+  createPack,
+  createProduct,
+  deleteItem,
+  getItem,
+  getOrder,
+  recordSale,
+  removeModification,
+  undoableStatusChange,
+  undoStatusChange,
+  updateOrder,
+} from '../src/index.ts';
+import { closeAll, setup } from './helpers.ts';
+
+// Regression tests for the Codex adversarial review of key components (2026-12-09).
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  closeAll();
+});
+
+function errorCode(fn: () => unknown): string | null {
+  try {
+    fn();
+    return null;
+  } catch (e) {
+    return e instanceof CoreError ? e.code : `not a CoreError: ${String(e)}`;
+  }
+}
+
+/** Each change gets its own timestamp, so "latest" is unambiguous. */
+function ticking() {
+  let now = 1_800_000_000_000;
+  vi.spyOn(Date, 'now').mockImplementation(() => {
+    now += 60_000;
+    return now;
+  });
+}
+
+describe('#1 undo never puts back an item a live sale still lists', () => {
+  it('offers no undo for the sale’s owned → sold step, and refuses one', () => {
+    ticking();
+    const { db, ctx } = setup();
+    const item = createItem(db, ctx, { category: 'accessory' });
+    recordSale(db, ctx, { orderedOn: '2026-11-20', lines: [{ itemId: item.id, priceMinor: 1000 }] });
+    expect(undoableStatusChange(db, ctx.collectionId, item.id)).toBeNull();
+    const sold = getItem(db, ctx.collectionId, item.id);
+    expect(sold.status).toBe('sold');
+    // Even asked directly with the latest event id.
+    const events = db.$client
+      .prepare("select id from item_events where item_id = ? and kind = 'status' order by occurred_at desc")
+      .all(item.id) as { id: string }[];
+    expect(errorCode(() => undoStatusChange(db, ctx, item.id, { version: sold.version, eventId: events[0]?.id }))).toBe(
+      'validation_failed',
+    );
+    expect(getItem(db, ctx.collectionId, item.id).status).toBe('sold');
+  });
+
+  it('still undoes a hand-made owned → sold change with no sale', () => {
+    ticking();
+    const { db, ctx } = setup();
+    const item = createItem(db, ctx, { category: 'accessory' });
+    changeItemStatus(db, ctx, item.id, { to: 'sold', version: 1 });
+    const ev = undoableStatusChange(db, ctx.collectionId, item.id);
+    expect(ev).toMatchObject({ fromStatus: 'owned', toStatus: 'sold' });
+    expect(undoStatusChange(db, ctx, item.id, { version: 2, eventId: ev?.id }).status).toBe('owned');
+  });
+});
+
+describe('#2 a pack back to owned leaves a child sold on its own sale', () => {
+  it('refuses the cascade while a child is on a live sale', () => {
+    ticking();
+    const { db, ctx } = setup();
+    const { pack, children } = createPack(db, ctx, {
+      name: 'Lot',
+      children: [{ category: 'rolling_stock' }, { category: 'rolling_stock' }],
+    });
+    const child = children[0]?.id ?? '';
+    recordSale(db, ctx, { orderedOn: '2026-11-20', lines: [{ itemId: child, priceMinor: 1000 }] });
+    const p = getItem(db, ctx.collectionId, pack.id);
+    changeItemStatus(db, ctx, pack.id, { to: 'sold', version: p.version, cascade: true });
+    const p2 = getItem(db, ctx.collectionId, pack.id);
+    expect(
+      errorCode(() => changeItemStatus(db, ctx, pack.id, { to: 'owned', version: p2.version, cascade: true })),
+    ).toBe('validation_failed');
+    expect(getItem(db, ctx.collectionId, child).status).toBe('sold');
+    expect(getItem(db, ctx.collectionId, pack.id).status).toBe('sold');
+  });
+});
+
+describe('#3 a draft-only delete never trashes a child that left draft', () => {
+  it('refuses, and trashes nothing', () => {
+    const { db, ctx } = setup();
+    const { pack, children } = createPack(db, ctx, {
+      name: 'Lot',
+      status: 'draft',
+      draftSource: 'mcp',
+      children: [{ category: 'rolling_stock' }],
+    });
+    const child = children[0]?.id ?? '';
+    changeItemStatus(db, ctx, child, { to: 'owned', version: getItem(db, ctx.collectionId, child).version });
+    expect(errorCode(() => deleteItem(db, ctx, pack.id, { draftOnly: true }))).toBe('forbidden');
+    expect(getItem(db, ctx.collectionId, child).deletedAt).toBeNull();
+    expect(getItem(db, ctx.collectionId, pack.id).deletedAt).toBeNull();
+    // A pack whose children are all drafts still goes.
+    const other = createPack(db, ctx, {
+      name: 'Lot 2',
+      status: 'draft',
+      draftSource: 'mcp',
+      children: [{ category: 'rolling_stock' }],
+    });
+    deleteItem(db, ctx, other.pack.id, { draftOnly: true });
+    expect(getItem(db, ctx.collectionId, other.children[0]?.id ?? '').deletedAt).not.toBeNull();
+  });
+});
+
+describe('#4 an order leaves draft only by approval', () => {
+  it('refuses a plain status change out of draft or into it', () => {
+    const { db, ctx } = setup();
+    const item = createItem(db, ctx, { category: 'accessory', status: 'draft', draftSource: 'mcp' });
+    const draft = createOrder(db, ctx, {
+      status: 'draft',
+      currency: 'USD',
+      orderedOn: '2026-11-20',
+      lines: [{ kind: 'item', itemId: item.id, unitPriceMinor: 1000 }],
+    });
+    expect(errorCode(() => updateOrder(db, ctx, draft.id, { version: draft.version, status: 'open' }))).toBe(
+      'validation_failed',
+    );
+    expect(getOrder(db, ctx.collectionId, draft.id).status).toBe('draft');
+    // Other edits to a draft still work, status sent unchanged included.
+    const edited = updateOrder(db, ctx, draft.id, { version: draft.version, status: 'draft', notes: 'checked' });
+    expect(edited.notes).toBe('checked');
+
+    const open = createOrder(db, ctx, { status: 'open', currency: 'USD', orderedOn: '2026-11-20' });
+    expect(errorCode(() => updateOrder(db, ctx, open.id, { version: open.version, status: 'draft' }))).toBe(
+      'validation_failed',
+    );
+  });
+});
+
+describe('#5 removing an older modification never overwrites a newer one', () => {
+  it('refuses when a later modification changed the same field, even back to the same value', () => {
+    ticking();
+    const { db, ctx } = setup();
+    const loco = createItem(db, ctx, { category: 'locomotive', currentRoadNumber: '100' });
+    const [first] = addModification(db, ctx, [loco.id], { kind: 'renumber', changes: { currentRoadNumber: '200' } });
+    addModification(db, ctx, [loco.id], { kind: 'renumber', changes: { currentRoadNumber: '300' } });
+    const [last] = addModification(db, ctx, [loco.id], { kind: 'renumber', changes: { currentRoadNumber: '200' } });
+    expect(errorCode(() => removeModification(db, ctx, first?.id ?? ''))).toBe('validation_failed');
+    expect(getItem(db, ctx.collectionId, loco.id).currentRoadNumber).toBe('200');
+    // The latest one can still be removed: it puts back 300.
+    removeModification(db, ctx, last?.id ?? '');
+    expect(getItem(db, ctx.collectionId, loco.id).currentRoadNumber).toBe('300');
+  });
+});
+
+describe('#6 track is never sold whole through an ordinary sale', () => {
+  it('refuses a lot item', () => {
+    const { db, ctx } = setup();
+    const straight = createProduct(db, ctx, { category: 'track', name: 'Straight', piecesPerPack: 4 }).product;
+    const lot = createItem(db, ctx, { productId: straight.id, trackingMode: 'lot' });
+    expect(
+      errorCode(() => recordSale(db, ctx, { orderedOn: '2026-11-20', lines: [{ itemId: lot.id, priceMinor: 500 }] })),
+    ).toBe('validation_failed');
+    expect(getItem(db, ctx.collectionId, lot.id).status).toBe('owned');
+  });
+});
+
+describe('#7 billing moves the total and the subtotal each on its own check', () => {
+  it('takes a matching total down even when the subtotal was off', () => {
+    const { db, ctx } = setup();
+    const car = createItem(db, ctx, { category: 'rolling_stock', status: 'preordered' });
+    const source = createOrder(db, ctx, {
+      orderedOn: '2026-06-01',
+      currency: 'USD',
+      status: 'open',
+      subtotalMinor: 900,
+      totalMinor: 1000,
+      lines: [{ kind: 'item', itemId: car.id, unitPriceMinor: 1000 }],
+    });
+    expect(source.warnings.map((w) => w.code)).toEqual(['subtotal_mismatch']);
+    billItems(db, ctx, { items: [{ itemId: car.id }], target: { kind: 'new', orderedOn: '2026-07-01' } });
+    const after = getOrder(db, ctx.collectionId, source.id);
+    // The total added up, so it follows the line off: nothing left counted twice.
+    expect(after.totalMinor).toBe(0);
+    // The subtotal didn't, so it stays as typed.
+    expect(after.subtotalMinor).toBe(900);
+  });
+});

@@ -976,6 +976,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   but never add one: otherwise the maker and catalog number go in the draft's notes, and you
   pick or add the catalog entry when you review it (since the next release after 0.5.6;
   before, a new catalog entry was made straight away).
+  A draft order leaves draft only through Approve or Discard on its page: its Edit form shows
+  the status locked as Draft, and no token can approve or discard one by editing or deleting
+  it (since the next release after 0.6.0; before, changing the status in Edit made the order
+  live while its items stayed drafts).
 - **How to connect:** `apps/server/README.md` → MCP (HTTP at `/mcp` with a token, or stdio for
   local installs). Per-client setup (Claude Code, Claude Desktop local and via mcp-remote,
   VS Code, Cursor, Gemini CLI) and troubleshooting are on the guide's assistants page. Web

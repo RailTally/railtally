@@ -186,6 +186,7 @@
     "orderNumber": "Order #",
     "date": "Date",
     "status": "Status",
+    "statusDraftHint": "Approve or discard this draft from its page.",
     "currency": "Currency",
     "currencyForeign": "The currency on the receipt. You give the card amount below.",
     "currencyHint": "Change only if you paid in another currency (e.g. cash abroad).",

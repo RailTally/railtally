@@ -65,14 +65,19 @@ export function orderRoutes(getDb: () => Db | null) {
   routes.patch(`${BASE}/:id`, write, async (c) =>
     c.json(updateOrder(c.get('db'), ctx(c), c.req.param('id'), await body(c))),
   );
-  routes.delete(`${BASE}/:id`, write, (c) => {
-    deleteOrder(c.get('db'), ctx(c), c.req.param('id'));
-    return c.body(null, 204);
-  });
   // Approving or discarding a draft order (made by Claude) is for a person in the app, never
   // a token: Claude makes drafts, people approve them (decided 2026-11-27).
   const person = (c: Context<CollectionEnv>) =>
     c.get('apiToken') ? c.json({ error: 'forbidden', ...say('server.orders.approveDraftsRailtallyApp') }, 403) : null;
+  routes.delete(`${BASE}/:id`, write, (c) => {
+    // Deleting a draft order is discarding it (adversarial review 2026-12-09 #4).
+    if (getOrder(c.get('db'), c.get('collection').id, c.req.param('id')).status === 'draft') {
+      const no = person(c);
+      if (no) return no;
+    }
+    deleteOrder(c.get('db'), ctx(c), c.req.param('id'));
+    return c.body(null, 204);
+  });
   routes.post(
     `${BASE}/:id/approve`,
     write,

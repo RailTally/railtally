@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { createApiToken } from '../src/auth/api-tokens.ts';
 import { body, ownerApp, runCleanups } from './helpers.ts';
 
 afterEach(runCleanups);
@@ -31,6 +32,26 @@ describe('order routes', () => {
     expect((await body(send('GET', '/trash'))).items.map((t: { type: string }) => t.type)).toEqual(['order']);
     expect((await send('POST', `/orders/${order.id}/restore`)).status).toBe(200);
     expect((await body(send('GET', '/orders?direction=purchase'))).items).toHaveLength(1);
+  });
+
+  it('a full-write token can neither approve a draft order by editing it nor discard it by deleting it', async () => {
+    const t = await ownerApp();
+    const token = createApiToken(t.db, {
+      userId: t.userId,
+      collectionId: t.collectionId,
+      name: 'Claude',
+      level: 'write',
+      expiresInDays: null,
+    }).token;
+    const bearer = { authorization: `Bearer ${token}` };
+    const draft = await body(t.send('POST', '/orders', { orderedOn: '2026-11-20', currency: 'USD', status: 'draft' }));
+    const patched = await t.send('PATCH', `/orders/${draft.id}`, { version: draft.version, status: 'open' }, bearer);
+    expect(patched.status).toBe(400);
+    expect((await t.send('DELETE', `/orders/${draft.id}`, undefined, bearer)).status).toBe(403);
+    expect((await body(t.send('GET', `/orders/${draft.id}`))).status).toBe('draft');
+    // An ordinary order can still be deleted with the token.
+    const open = await body(t.send('POST', '/orders', { orderedOn: '2026-11-20', currency: 'USD', status: 'open' }));
+    expect((await t.send('DELETE', `/orders/${open.id}`, undefined, bearer)).status).toBe(204);
   });
 
   it("reads and sets an item's price paid", async () => {

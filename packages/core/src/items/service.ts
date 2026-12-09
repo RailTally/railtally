@@ -595,31 +595,7 @@ export function changeItemStatus(db: Db, ctx: Context, itemId: string, input: un
       allowed: TRANSITIONS[before.status],
     });
   }
-  // Sold → owned only once no live sale lists it (or its set): delete or cancel the sale
-  // instead, which puts it back itself (L2 review B4).
-  if (before.status === 'sold' && data.to === 'owned') {
-    const onSale = db
-      .select({ orderNumber: orders.orderNumber })
-      .from(orderLines)
-      .innerJoin(orders, eq(orders.id, orderLines.orderId))
-      .where(
-        and(
-          eq(orderLines.collectionId, ctx.collectionId),
-          before.partOfItemId
-            ? or(eq(orderLines.itemId, itemId), eq(orderLines.itemId, before.partOfItemId))
-            : eq(orderLines.itemId, itemId),
-          eq(orders.direction, 'sale'),
-          isNull(orders.deletedAt),
-          ne(orders.status, 'cancelled'),
-        ),
-      )
-      .get();
-    if (onSale) {
-      throw new CoreError('validation_failed', msg('items.stillOnSale', { order: onSale.orderNumber ?? '' }), {
-        fields: { to: ['on a sale'] },
-      });
-    }
-  }
+  if (before.status === 'sold' && data.to === 'owned') refuseIfOnLiveSale(db, ctx.collectionId, before);
   if (data.to === 'draft' && !before.draftSource && !data.draftSource) {
     throw new CoreError('validation_failed', msg('items.sayWhereDraftCame'), {
       fields: { draftSource: ['required'] },
@@ -633,6 +609,11 @@ export function changeItemStatus(db: Db, ctx: Context, itemId: string, input: un
         .where(and(eq(items.partOfItemId, itemId), eq(items.status, before.status), isNull(items.deletedAt)))
         .all()
     : [];
+  // Each child going back to owned gets the same check: one sold on its own sale stays sold
+  // (adversarial review 2026-12-09 #2).
+  if (before.status === 'sold' && data.to === 'owned') {
+    for (const child of children) refuseIfOnLiveSale(db, ctx.collectionId, child);
+  }
 
   db.transaction((tx) => {
     const t = tx as unknown as Db;
@@ -691,6 +672,45 @@ function latestStatusEvent(db: Db, collectionId: string, itemId: string): ItemEv
 }
 
 /**
+ * Sold → owned only once no live sale lists the item (or its set): delete or cancel the sale
+ * instead, which puts it back itself (L2 review B4). Every path that moves an item from sold
+ * to owned calls this: a status change, each child of a cascade, and undo (adversarial review
+ * 2026-12-09 #1, #2).
+ */
+function refuseIfOnLiveSale(db: Db, collectionId: string, row: Pick<ItemRow, 'id' | 'partOfItemId'>): void {
+  const onSale = liveSaleFor(db, collectionId, row);
+  if (onSale) {
+    throw new CoreError('validation_failed', msg('items.stillOnSale', { order: onSale.orderNumber ?? '' }), {
+      fields: { to: ['on a sale'] },
+    });
+  }
+}
+
+/** The live (not trashed, not cancelled) sale listing the item or its set, if any. */
+function liveSaleFor(
+  db: Db,
+  collectionId: string,
+  row: Pick<ItemRow, 'id' | 'partOfItemId'>,
+): { orderNumber: string | null } | undefined {
+  return db
+    .select({ orderNumber: orders.orderNumber })
+    .from(orderLines)
+    .innerJoin(orders, eq(orders.id, orderLines.orderId))
+    .where(
+      and(
+        eq(orderLines.collectionId, collectionId),
+        row.partOfItemId
+          ? or(eq(orderLines.itemId, row.id), eq(orderLines.itemId, row.partOfItemId))
+          : eq(orderLines.itemId, row.id),
+        eq(orders.direction, 'sale'),
+        isNull(orders.deletedAt),
+        ne(orders.status, 'cancelled'),
+      ),
+    )
+    .get();
+}
+
+/**
  * Can the status change `ev` be undone? Yes when the item is still where that change left it
  * and the change did not come from `sold` (a sale is undone by cancelling or deleting the
  * sale) or `draft` (the draft source is cleared on leaving draft and can't be recovered).
@@ -698,7 +718,9 @@ function latestStatusEvent(db: Db, collectionId: string, itemId: string): ItemEv
 function undoableEvent(db: Db, collectionId: string, itemId: string, ev: ItemEventRow): boolean {
   if (!ev.fromStatus || ev.fromStatus === 'sold' || ev.fromStatus === 'draft') return false;
   const row = getItemRow(db, collectionId, itemId);
-  return row.deletedAt === null && row.status === ev.toStatus;
+  if (row.deletedAt !== null || row.status !== ev.toStatus) return false;
+  // A sale's own owned → sold step is undone by deleting or cancelling the sale.
+  return !(ev.toStatus === 'sold' && ev.fromStatus === 'owned' && liveSaleFor(db, collectionId, row));
 }
 
 /**
@@ -772,6 +794,11 @@ export function undoStatusChange(db: Db, ctx: Context, itemId: string, input: un
     }
   }
 
+  // Undoing a sale's owned → sold step would put the item back while the sale still counts it.
+  for (const { row, to } of steps) {
+    if (row.status === 'sold' && to === 'owned') refuseIfOnLiveSale(db, ctx.collectionId, row);
+  }
+
   const now = Date.now();
   const reason = messageText('items.undoneReason');
   db.transaction((tx) => {
@@ -829,6 +856,11 @@ export function deleteItem(db: Db, ctx: Context, itemId: string, opts: ItemWrite
     .from(items)
     .where(and(eq(items.partOfItemId, itemId), isNull(items.deletedAt)))
     .all();
+  // A child can leave draft while its pack stays one: a draft-only token must not trash it
+  // along with the pack (adversarial review 2026-12-09 #3).
+  if (opts.draftOnly && children.some((c) => c.status !== 'draft')) {
+    throw new CoreError('forbidden', msg('items.tokenDeleteDraftItems'));
+  }
   db.transaction((tx) => {
     // A set's counted track comes back off the Track page (restore puts it back).
     if (before.role === 'pack') {

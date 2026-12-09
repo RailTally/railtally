@@ -140,6 +140,6 @@ Ask the assistant something only your collection knows, such as "how many items 
 
 - **Read:** search, "do I own this?", stats, preorders (with late and due), lists and reports.
 - **Draft:** turn a receipt or order email into a draft order, add draft items, fix its own drafts, and [suggest new preorder dates](../money/preorders#suggested-dates-from-claude).
-- **Everything Claude makes is a draft or a suggestion**, even with a Full write token. You approve or discard drafts in RailTally: **Home → Drafts to review**, from a browser login only.
+- **Everything Claude makes is a draft or a suggestion**, even with a Full write token. You approve or discard drafts in RailTally: **Home → Drafts to review**, from a browser login only. A draft order's status can't be changed in its Edit form: use Approve or Discard on the order's page.
 - Claude never adds to your catalog. A draft item uses a catalog entry you already have with the same maker and catalog number; otherwise the maker and catalog number are in the draft's notes, and you pick or add the catalog entry when you review it.
 - Claude can never approve, change approved items, delete, import, archive or reset.

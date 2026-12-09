@@ -768,10 +768,13 @@ export function OrderFormPage() {
             {!isSale && (
               <Select
                 label={t('form.status')}
-                data={(status === 'draft' ? [...STATUSES, 'draft' as const] : STATUSES).map((s) => ({
+                data={(status === 'draft' ? (['draft'] as const) : STATUSES).map((s) => ({
                   value: s,
                   label: ORDER_STATUS_LABELS[s],
                 }))}
+                // A draft leaves draft only through Approve or Discard (core refuses it here).
+                disabled={status === 'draft'}
+                description={status === 'draft' ? t('form.statusDraftHint') : undefined}
                 value={status}
                 allowDeselect={false}
                 onChange={(v) => setStatus((v ?? 'complete') as OrderStatus)}

@@ -341,7 +341,19 @@ export function removeModification(db: Db, ctx: Context, modificationId: string)
     }
     return item[toCamel(field) as keyof ItemView] ?? null;
   };
-  const drifted = mod.changes.filter((c) => JSON.stringify(current(c.field)) !== JSON.stringify(c.after));
+  // A newer live modification that touched one of these fields wins, even when the field now
+  // reads what this one wrote (100 → 200 → 300 → 200): putting back this one's "before" would
+  // overwrite it (adversarial review 2026-12-09 #5).
+  const isNewer = (m: ModificationRow) =>
+    m.createdAt > mod.createdAt || (m.createdAt === mod.createdAt && m.id > mod.id);
+  const newerFields = new Set(
+    listModifications(db, ctx.collectionId, mod.itemId)
+      .filter((m) => m.id !== mod.id && isNewer(m))
+      .flatMap((m) => m.changes.map((c) => c.field)),
+  );
+  const drifted = mod.changes.filter(
+    (c) => newerFields.has(c.field) || JSON.stringify(current(c.field)) !== JSON.stringify(c.after),
+  );
   if (drifted.length > 0) {
     throw new CoreError('validation_failed', msg('items.thoseFieldsHaveChanged'), {
       fields: Object.fromEntries(drifted.map((c) => [c.field, ['changed since']])),

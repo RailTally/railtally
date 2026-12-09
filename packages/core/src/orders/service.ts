@@ -988,7 +988,17 @@ export function createOrder(db: Db, ctx: Context, input: unknown, opts: { saleSe
   return getOrder(db, ctx.collectionId, orderId);
 }
 
-export function updateOrder(db: Db, ctx: Context, orderId: string, input: unknown): OrderView {
+/**
+ * `approving` is for approveDraftOrder only: it is the one way an order leaves draft, since
+ * it also moves the draft items (adversarial review 2026-12-09 #4).
+ */
+export function updateOrder(
+  db: Db,
+  ctx: Context,
+  orderId: string,
+  input: unknown,
+  opts: { approving?: boolean } = {},
+): OrderView {
   const { version, lines, ...raw } = parseInput(UpdateOrder, input);
   const before = getOrderRow(db, ctx.collectionId, orderId);
   // Items on the order before the edit: one taken off must lose its order number in search.
@@ -999,6 +1009,11 @@ export function updateOrder(db: Db, ctx: Context, orderId: string, input: unknow
   if (before.deletedAt !== null) throw new CoreError('not_found', msg('orders.orderTrash'), { orderId });
   checkVersion(before.version, version);
   const merged = { ...before, ...patch };
+  if ((before.status === 'draft') !== (merged.status === 'draft') && !opts.approving) {
+    throw new CoreError('validation_failed', msg('orders.draftStatusOnlyByApproving'), {
+      fields: { status: ['draft'] },
+    });
+  }
   checkHeader(db, ctx, merged);
   const billing = lines ? checkLines(db, ctx, orderId, before.direction, lines) : [];
   const own = lines?.filter((l) => !billing.includes(l));
@@ -1657,13 +1672,22 @@ export function recordSale(db: Db, ctx: Context, input: unknown): OrderView {
   const data = parseInput(SaleInput, input);
   const ids = data.lines.map((l) => l.itemId);
   const rows = db
-    .select({ id: items.id, status: items.status, deletedAt: items.deletedAt })
+    .select({ id: items.id, status: items.status, deletedAt: items.deletedAt, trackingMode: items.trackingMode })
     .from(items)
     .where(and(eq(items.collectionId, ctx.collectionId), inArray(items.id, ids)))
     .all();
   for (const itemId of ids) {
     const row = rows.find((r) => r.id === itemId);
     if (!row || row.deletedAt !== null) throw new CoreError('not_found', msg('orders.suchItemCollection'), { itemId });
+    // A track lot is sold by the piece (sellTrackPieces), which takes the pieces off its
+    // ledger; sold whole here, deleting the sale would credit pieces never taken off
+    // (adversarial review 2026-12-09 #6).
+    if (row.trackingMode === 'lot') {
+      throw new CoreError('validation_failed', msg('orders.saleTrackPieces'), {
+        fields: { lines: [`${itemId} is track`] },
+        itemId,
+      });
+    }
     if (row.status !== 'owned') {
       throw new CoreError('validation_failed', msg('orders.ownedItemsSold'), {
         fields: { lines: [`${itemId} is ${row.status}`] },

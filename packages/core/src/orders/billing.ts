@@ -126,7 +126,12 @@ function asInput(l: OrderLineRow, priceMinor?: number) {
   };
 }
 
-const adds = (o: OrderView) => !o.warnings.some((w) => w.code === 'total_mismatch' || w.code === 'subtotal_mismatch');
+// Subtotal and total each follow a change only when that one added up before, judged on its
+// own (§13 2026-12-08 (7); adversarial review 2026-12-09 #7).
+// An order with no lines is never checked for a total mismatch, so its total (typed from a
+// receipt whose items aren't entered yet) is left as it is.
+const totalAdds = (o: OrderView) => o.lines.length > 0 && !o.warnings.some((w) => w.code === 'total_mismatch');
+const subtotalAdds = (o: OrderView) => !o.warnings.some((w) => w.code === 'subtotal_mismatch');
 
 /** Each item's live purchase line and its order (null when it has none). */
 function findLines(db: Db, ctx: Context, wanted: { itemId: string; priceMinor?: number }[]): Found[] {
@@ -354,11 +359,9 @@ export function billItems(db: Db, ctx: Context, input: unknown): OrderView {
         taxMinor: before.taxMinor - share.taxMinor,
         feesMinor: before.feesMinor - share.feesMinor,
         discountMinor: before.discountMinor - share.discountMinor,
-        ...(adds(before)
-          ? {
-              totalMinor: Math.max(0, before.totalMinor - gone - net(share)),
-              ...(before.subtotalMinor !== 0 ? { subtotalMinor: Math.max(0, before.subtotalMinor - gone) } : {}),
-            }
+        ...(totalAdds(before) ? { totalMinor: Math.max(0, before.totalMinor - gone - net(share)) } : {}),
+        ...(subtotalAdds(before) && before.subtotalMinor !== 0
+          ? { subtotalMinor: Math.max(0, before.subtotalMinor - gone) }
           : {}),
       });
     }
@@ -387,13 +390,14 @@ export function billItems(db: Db, ctx: Context, input: unknown): OrderView {
       version: fresh.version,
       lines,
       // A new order was given its totals already; an existing one follows only if it added up.
-      ...(target.kind === 'existing' && !target.keepTotals && adds(targetBefore)
-        ? {
-            totalMinor: Math.max(0, targetBefore.totalMinor + grew),
-            ...(targetBefore.subtotalMinor !== 0
-              ? { subtotalMinor: Math.max(0, targetBefore.subtotalMinor + grew) }
-              : {}),
-          }
+      ...(target.kind === 'existing' && !target.keepTotals && totalAdds(targetBefore)
+        ? { totalMinor: Math.max(0, targetBefore.totalMinor + grew) }
+        : {}),
+      ...(target.kind === 'existing' &&
+      !target.keepTotals &&
+      subtotalAdds(targetBefore) &&
+      targetBefore.subtotalMinor !== 0
+        ? { subtotalMinor: Math.max(0, targetBefore.subtotalMinor + grew) }
         : {}),
     });
     // The extras the moved lines carried from their preorder orders, folded into their own
@@ -402,8 +406,6 @@ export function billItems(db: Db, ctx: Context, input: unknown): OrderView {
       const o = getOrder(t, ctx.collectionId, targetId);
       // Subtotal and total each follow on their own: a total that didn't add up (the shop's
       // own figure) mustn't leave a subtotal that matched its lines behind (Antigravity review).
-      const subtotalAdds = !o.warnings.some((w) => w.code === 'subtotal_mismatch');
-      const totalAdds = !o.warnings.some((w) => w.code === 'total_mismatch');
       let grewBy = 0;
       const withShare = t
         .select()
@@ -422,8 +424,8 @@ export function billItems(db: Db, ctx: Context, input: unknown): OrderView {
       updateOrder(t, ctx, targetId, {
         version: o.version,
         lines: withShare,
-        ...(totalAdds ? { totalMinor: Math.max(0, o.totalMinor + grewBy) } : {}),
-        ...(subtotalAdds && o.subtotalMinor !== 0 ? { subtotalMinor: Math.max(0, o.subtotalMinor + grewBy) } : {}),
+        ...(totalAdds(o) ? { totalMinor: Math.max(0, o.totalMinor + grewBy) } : {}),
+        ...(subtotalAdds(o) && o.subtotalMinor !== 0 ? { subtotalMinor: Math.max(0, o.subtotalMinor + grewBy) } : {}),
       });
     }
 
@@ -464,18 +466,15 @@ function billOnSameOrder(
     return p === undefined ? sum : sum + p - l.lineTotalMinor;
   }, 0);
   const more = (target.shippingMinor ?? 0) + (target.taxMinor ?? 0) + (target.feesMinor ?? 0);
-  const consistent = adds(order);
   return updateOrder(db, ctx, orderId, {
     version: order.version,
     lines: order.lines.map((l) => asInput(l, priceOf.get(l.id))),
     shippingMinor: order.shippingMinor + (target.shippingMinor ?? 0),
     taxMinor: order.taxMinor + (target.taxMinor ?? 0),
     feesMinor: order.feesMinor + (target.feesMinor ?? 0),
-    ...(consistent
-      ? {
-          totalMinor: Math.max(0, order.totalMinor + delta + more),
-          ...(order.subtotalMinor !== 0 ? { subtotalMinor: Math.max(0, order.subtotalMinor + delta) } : {}),
-        }
+    ...(totalAdds(order) ? { totalMinor: Math.max(0, order.totalMinor + delta + more) } : {}),
+    ...(subtotalAdds(order) && order.subtotalMinor !== 0
+      ? { subtotalMinor: Math.max(0, order.subtotalMinor + delta) }
       : {}),
   });
 }

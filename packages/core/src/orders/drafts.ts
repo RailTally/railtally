@@ -155,7 +155,13 @@ export function approveDraftOrder(db: Db, ctx: Context, orderId: string, input: 
   const order = draftOrder(db, ctx.collectionId, orderId);
   db.transaction((tx) => {
     const t = tx as unknown as Db;
-    updateOrder(t, ctx, orderId, { version: order.version, status: arrived ? 'complete' : 'open' });
+    updateOrder(
+      t,
+      ctx,
+      orderId,
+      { version: order.version, status: arrived ? 'complete' : 'open' },
+      { approving: true },
+    );
     for (const line of order.lines) {
       if (!line.itemId) continue;
       const item = getItem(t, ctx.collectionId, line.itemId);
