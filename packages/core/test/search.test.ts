@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   addIdentifier,
   addModification,
@@ -7,6 +7,7 @@ import {
   createProduct,
   createReference,
   deleteItem,
+  listItems,
   mergeReference,
   reindexCollection,
   restoreItem,
@@ -106,5 +107,35 @@ describe('search', () => {
     expect(searchItems(db, collectionId, 'kato')).toEqual([]);
     reindexCollection(db, collectionId);
     expect(ids(searchItems(db, collectionId, 'kato'))).toEqual([loco.id]);
+  });
+});
+
+describe('search with list filters (Codex adversarial review 2026-12-09, batch 7)', () => {
+  it('finds a match the filters ask for even when more than 500 other items match first', () => {
+    let now = 1_800_000_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => {
+      now += 1000;
+      return now;
+    });
+    const { db, ctx, collectionId } = setup();
+    // The oldest match: ranked last among 521.
+    const loco = createItem(db, ctx, { category: 'locomotive', name: 'Zephyrine boxcar mover' });
+    for (let i = 0; i < 520; i++) createItem(db, ctx, { category: 'rolling_stock', name: `Zephyrine boxcar ${i}` });
+    const found = listItems(db, collectionId, { q: 'zephyrine', category: 'locomotive' });
+    expect(found.map((i) => i.id)).toEqual([loco.id]);
+    vi.restoreAllMocks();
+  });
+});
+
+describe('a search index update that fails (Codex adversarial review 2026-12-09, batch 7)', () => {
+  it('keeps the item findable by its old text, and catches up at the next search', () => {
+    const { db, ctx, collectionId } = setup();
+    const car = createItem(db, ctx, { category: 'rolling_stock', name: 'Quillfeather hopper' });
+    db.run(sql`alter table search_codes rename to search_codes_away`);
+    expect(() => updateItem(db, ctx, car.id, { version: car.version, name: 'Marrowbrook tanker' })).toThrow();
+    db.run(sql`alter table search_codes_away rename to search_codes`);
+    // The edit was saved; the item still has its old search rows, not none.
+    expect(searchItems(db, collectionId, 'marrowbrook').map((h) => h.itemId)).toEqual([car.id]);
+    expect(searchItems(db, collectionId, 'quillfeather')).toEqual([]);
   });
 });

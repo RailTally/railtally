@@ -528,7 +528,8 @@
     "valueChanged": "Value changed",
     "suggested": "New expected date suggested",
     "suggestionAccepted": "Suggested date accepted",
-    "suggestionDismissed": "Suggested date dismissed"
+    "suggestionDismissed": "Suggested date dismissed",
+    "suggestionReplaced": "Suggested date replaced by a newer suggestion"
   },
   "server": {
     "routes": {

@@ -21,6 +21,7 @@ import {
   setItemPrice,
   undoableStatusChange,
   undoStatusChange,
+  updateItem,
   updateOrder,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
@@ -283,5 +284,30 @@ describe('#7 billing moves the total and the subtotal each on its own check', ()
     expect(after.totalMinor).toBe(0);
     // The subtotal didn't, so it stays as typed.
     expect(after.subtotalMinor).toBe(900);
+  });
+});
+
+describe('road fields stay with modifications after an acquisition is undone (Codex adversarial review 2026-12-09, batch 7)', () => {
+  it('refuses typing a new road number on a preorder whose number a modification changed', () => {
+    ticking();
+    const { db, ctx, collectionId } = setup();
+    const loco = createItem(db, ctx, { category: 'locomotive', status: 'preordered', currentRoadNumber: '100' });
+    const owned = changeItemStatus(db, ctx, loco.id, { to: 'owned', version: loco.version });
+    addModification(db, ctx, [loco.id], { kind: 'renumber', changes: { currentRoadNumber: '200' } });
+    const event = undoableStatusChange(db, collectionId, loco.id);
+    const back = undoStatusChange(db, ctx, loco.id, {
+      eventId: event?.id,
+      version: getItem(db, collectionId, loco.id).version,
+    });
+    expect(back.status).toBe('preordered');
+    expect(owned.status).toBe('owned');
+    expect(errorCode(() => updateItem(db, ctx, loco.id, { version: back.version, currentRoadNumber: '300' }))).toBe(
+      'validation_failed',
+    );
+    // A preorder with no such modification can still be typed in.
+    const other = createItem(db, ctx, { category: 'locomotive', status: 'preordered', currentRoadNumber: '1' });
+    expect(updateItem(db, ctx, other.id, { version: other.version, currentRoadNumber: '2' }).currentRoadNumber).toBe(
+      '2',
+    );
   });
 });

@@ -20,6 +20,7 @@ import {
   items,
   itemTags,
   members,
+  modifications,
   orderLines,
   orders,
 } from '@railtally/db/schema';
@@ -87,6 +88,23 @@ const ROAD_EDITABLE: readonly ItemStatus[] = ['draft', 'wishlist', 'preordered']
 const ROAD_FIELDS = ['currentRoadNameId', 'currentRoadNumber', 'currentReportingMark', 'currentPaintSchemeId'] as const;
 
 const GONE: readonly ItemStatus[] = ['sold', 'traded', 'given_away', 'lost', 'disposed'];
+
+const ROAD_COLUMNS = new Set([
+  'current_road_name_id',
+  'current_road_number',
+  'current_reporting_mark',
+  'current_paint_scheme_id',
+]);
+
+/** Whether a live modification has changed this item's current road name, number, mark or paint. */
+function roadChangedByModification(db: Db, itemId: string): boolean {
+  return db
+    .select({ changes: modifications.changes })
+    .from(modifications)
+    .where(and(eq(modifications.itemId, itemId), isNull(modifications.deletedAt)))
+    .all()
+    .some((m) => m.changes.some((c) => ROAD_COLUMNS.has(c.field)));
+}
 
 /** Allowed status moves (docs/data-model.md §10.1). Draft can go anywhere except back to draft. */
 const TRANSITIONS: Record<ItemStatus, readonly ItemStatus[]> = {
@@ -320,17 +338,22 @@ export function listItems(db: Db, collectionId: string, opts: ItemListOptions = 
   const limit = Math.min(opts.limit ?? 200, 1000);
   const offset = opts.offset ?? 0;
   if (opts.q?.trim()) {
-    const order = searchItems(db, collectionId, opts.q, { status: opts.status, limit: 500 }).map((h) => h.itemId);
+    // Every match, then the other filters: cutting the matches first could leave out the very
+    // item the filters were looking for (Codex adversarial review 2026-12-09, batch 7).
+    const order = searchItems(db, collectionId, opts.q, { status: opts.status, limit: null }).map((h) => h.itemId);
     if (order.length === 0) return [];
-    where.push(inArray(items.id, order));
     const rank = new Map(order.map((id, i) => [id, i]));
-    return db
-      .select()
-      .from(items)
-      .where(and(...where))
-      .all()
-      .sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0))
-      .slice(offset, offset + limit);
+    const rows: ItemRow[] = [];
+    for (let i = 0; i < order.length; i += 500) {
+      rows.push(
+        ...db
+          .select()
+          .from(items)
+          .where(and(...where, inArray(items.id, order.slice(i, i + 500))))
+          .all(),
+      );
+    }
+    return rows.sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0)).slice(offset, offset + limit);
   }
   return db
     .select()
@@ -505,7 +528,10 @@ export function updateItem(
     throw invalid('role', msg('items.packHoldsOtherItems'));
   }
 
-  if (!ROAD_EDITABLE.includes(before.status)) {
+  // Locked once owned, and also once a modification has changed them: undoing an acquisition
+  // puts the item back to preordered, but its road history stays the modifications' (Codex
+  // adversarial review 2026-12-09, batch 7).
+  if (!ROAD_EDITABLE.includes(before.status) || roadChangedByModification(db, itemId)) {
     const touched = ROAD_FIELDS.filter((f) => fields[f] !== undefined);
     if (touched.length > 0) {
       throw new CoreError('validation_failed', msg('items.currentRoadNameNumber'), {

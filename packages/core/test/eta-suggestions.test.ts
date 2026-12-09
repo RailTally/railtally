@@ -4,6 +4,7 @@ import {
   createItem,
   dismissEtaSuggestion,
   getItem,
+  itemHistory,
   listItemSummaries,
   slipCounts,
   suggestEta,
@@ -50,6 +51,21 @@ describe('suggested preorder dates', () => {
     dismissEtaSuggestion(t.db, t.ctx, second?.id as string);
     expect(listItemSummaries(t.db, t.collectionId, {})[0]?.etaSuggestion).toBeNull();
     expect(getItem(t.db, t.collectionId, item.id).etaOn).toBe('2027-04-01');
+  });
+
+  it('a newer suggestion replaces a waiting one, which stays in the history marked replaced (Codex adversarial review 2026-12-09, batch 7)', () => {
+    const t = setup();
+    const item = preorder(t);
+    const first = suggestEta(t.db, t.ctx, item.id, { expected: 'September 2027' });
+    expect(first.replaced).toBe(0);
+    const second = suggestEta(t.db, t.ctx, item.id, { expected: 'December 2027' });
+    expect(second.replaced).toBe(1);
+    expect(() => dismissEtaSuggestion(t.db, t.ctx, first.suggestion?.id as string)).toThrow(/already handled/);
+    const titles = itemHistory(t.db, t.collectionId, item.id)
+      .filter((h) => h.kind === 'suggestion')
+      .map((h) => h.title);
+    expect(titles).toContain('Suggested date replaced by a newer suggestion');
+    expect(titles).not.toContain('Suggested date dismissed');
   });
 
   it('only takes readable dates for preordered items', () => {

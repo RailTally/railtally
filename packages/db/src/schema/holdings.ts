@@ -329,7 +329,7 @@ export const trackMovements = sqliteTable(
  * A new expected date suggested for a preorder (decided 2026-11-27): Claude checks a maker's
  * schedule through MCP and suggests; the user accepts (the item's date changes, recorded
  * like any edit, so a later date counts as a push-back) or dismisses. One open suggestion
- * per item; a newer one replaces it.
+ * per item; a newer one replaces it (kept, marked replaced).
  */
 export const etaSuggestions = sqliteTable(
   'eta_suggestions',
@@ -348,7 +348,8 @@ export const etaSuggestions = sqliteTable(
     createdAt: createdAt(),
     createdBy: text().references(() => users.id),
     resolvedAt: integer(),
-    resolution: text({ enum: ['accepted', 'dismissed'] }),
+    /** replaced = a newer suggestion took its place before anyone looked (2026-12-09, batch 7). */
+    resolution: text({ enum: ['accepted', 'dismissed', 'replaced'] }),
   },
   (t) => [...autoChecks('eta_suggestions', t), index('eta_suggestions_item_idx').on(t.itemId)],
 );

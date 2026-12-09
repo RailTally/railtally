@@ -137,19 +137,52 @@ export function buildSearchDocument(db: Db, itemId: string): { body: string; cod
 }
 
 /** Rewrites the search rows for these items (removes them for trashed or missing items). */
+/** Items whose search rows couldn't be rewritten, per database: retried at the next search. */
+const pendingReindex = new WeakMap<Db, Set<string>>();
+
+/**
+ * Rewrites these items' search rows. Each item's rows are swapped all at once, so a failure
+ * leaves its old rows (still findable by what it said before) instead of none, and the item
+ * is tried again at the next search (Codex adversarial review 2026-12-09, batch 7). The first
+ * failure is still thrown once every item has been tried.
+ */
 export function reindexItems(db: Db, itemIds: string[]): void {
+  let failure: unknown = null;
   for (const itemId of new Set(itemIds)) {
-    db.run(sql`delete from search_index where item_id = ${itemId}`);
-    db.run(sql`delete from search_codes where item_id = ${itemId}`);
-    const doc = buildSearchDocument(db, itemId);
-    if (!doc) continue;
-    const collectionId = db.select({ c: items.collectionId }).from(items).where(eq(items.id, itemId)).get()?.c;
-    db.run(
-      sql`insert into search_index (item_id, collection_id, body) values (${itemId}, ${collectionId}, ${doc.body})`,
-    );
-    db.run(
-      sql`insert into search_codes (item_id, collection_id, codes) values (${itemId}, ${collectionId}, ${doc.codes})`,
-    );
+    try {
+      db.transaction((tx) => {
+        const t = tx as unknown as Db;
+        t.run(sql`delete from search_index where item_id = ${itemId}`);
+        t.run(sql`delete from search_codes where item_id = ${itemId}`);
+        const doc = buildSearchDocument(t, itemId);
+        if (!doc) return;
+        const collectionId = t.select({ c: items.collectionId }).from(items).where(eq(items.id, itemId)).get()?.c;
+        t.run(
+          sql`insert into search_index (item_id, collection_id, body) values (${itemId}, ${collectionId}, ${doc.body})`,
+        );
+        t.run(
+          sql`insert into search_codes (item_id, collection_id, codes) values (${itemId}, ${collectionId}, ${doc.codes})`,
+        );
+      });
+      pendingReindex.get(db)?.delete(itemId);
+    } catch (e) {
+      const set = pendingReindex.get(db) ?? new Set<string>();
+      set.add(itemId);
+      pendingReindex.set(db, set);
+      failure ??= e;
+    }
+  }
+  if (failure !== null) throw failure;
+}
+
+/** Retries items whose search rows failed to update earlier; a repeat failure waits for the next search. */
+function retryPendingReindex(db: Db): void {
+  const pending = pendingReindex.get(db);
+  if (!pending || pending.size === 0) return;
+  try {
+    reindexItems(db, [...pending]);
+  } catch {
+    // Still failing: those items keep their old rows and are tried again next time.
   }
 }
 
@@ -204,7 +237,8 @@ function idsFor(db: Db, query: ReturnType<typeof sql>): Set<string> {
 
 export interface SearchOptions {
   status?: ItemStatus[];
-  limit?: number;
+  /** At most 500 (default 100); null = every match, for callers that filter further. */
+  limit?: number | null;
 }
 
 export interface SearchHit {
@@ -215,6 +249,7 @@ export interface SearchHit {
 
 /** Item ids matching every term, best first. */
 export function searchItems(db: Db, collectionId: string, query: string, opts: SearchOptions = {}): SearchHit[] {
+  retryPendingReindex(db);
   const list = terms(query);
   if (list.length === 0) return [];
   let matched = null as Set<string> | null;
@@ -247,14 +282,22 @@ export function searchItems(db: Db, collectionId: string, query: string, opts: S
   }
 
   let ids = [...(matched ?? [])];
-  const where = [eq(items.collectionId, collectionId), isNull(items.deletedAt), inArray(items.id, ids)];
-  if (opts.status && opts.status.length > 0) where.push(inArray(items.status, opts.status));
-  const live = db
-    .select({ id: items.id, createdAt: items.createdAt })
-    .from(items)
-    .where(and(...where))
-    .all();
-  const created = new Map(live.map((r) => [r.id, r.createdAt]));
+  const created = new Map<string, number>();
+  // In chunks: a broad search can match more items than one query may name.
+  for (let i = 0; i < ids.length; i += 500) {
+    const where = [
+      eq(items.collectionId, collectionId),
+      isNull(items.deletedAt),
+      inArray(items.id, ids.slice(i, i + 500)),
+    ];
+    if (opts.status && opts.status.length > 0) where.push(inArray(items.status, opts.status));
+    for (const r of db
+      .select({ id: items.id, createdAt: items.createdAt })
+      .from(items)
+      .where(and(...where))
+      .all())
+      created.set(r.id, r.createdAt);
+  }
   ids = ids.filter((id) => created.has(id));
   ids.sort(
     (a, b) =>
@@ -262,7 +305,8 @@ export function searchItems(db: Db, collectionId: string, query: string, opts: S
       (created.get(b) ?? 0) - (created.get(a) ?? 0) ||
       a.localeCompare(b),
   );
-  return ids
-    .slice(0, Math.min(opts.limit ?? 100, 500))
-    .map((itemId) => ({ itemId, codeHits: codeHits.get(itemId) ?? 0 }));
+  return (opts.limit === null ? ids : ids.slice(0, Math.min(opts.limit ?? 100, 500))).map((itemId) => ({
+    itemId,
+    codeHits: codeHits.get(itemId) ?? 0,
+  }));
 }

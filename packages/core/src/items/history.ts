@@ -567,7 +567,9 @@ export function itemHistory(db: Db, collectionId: string, itemId: string): Histo
             ? T('history.suggested')
             : resolution === 'accepted'
               ? T('history.suggestionAccepted')
-              : T('history.suggestionDismissed'),
+              : resolution === 'replaced'
+                ? T('history.suggestionReplaced')
+                : T('history.suggestionDismissed'),
         lines:
           a.action === 'create' && eta?.[1]
             ? [etaLabel(String(eta[1]), typeof precision?.[1] === 'string' ? precision[1] : 'day')]

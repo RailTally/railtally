@@ -54,7 +54,7 @@ Marked the wrong item arrived? **Undo** it from the item's history (see [Items](
 
 ### Suggested dates from Claude
 
-If you use [Claude](../assistants/), it can check makers' and shops' schedules and suggest a new expected date. It shows as a purple bar on the item page and a "Claude: Q1 2027" badge in lists. **Accept** changes the date (a later one counts as a push-back); **Dismiss** drops it.
+If you use [Claude](../assistants/), it can check makers' and shops' schedules and suggest a new expected date. It shows as a purple bar on the item page and a "Claude: Q1 2027" badge in lists. **Accept** changes the date (a later one counts as a push-back); **Dismiss** drops it. If Claude suggests again before you've looked, the newer suggestion takes over and the older one stays in the item's history, marked as replaced.
 
 ## Wishlist
 

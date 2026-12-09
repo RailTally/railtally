@@ -240,7 +240,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   trackpad (phone browsers mostly don't support dragging table headers).
 - **Rules and limits:** Once an item is owned, its current road name, number and paint change
   only through a modification (repaint, renumber...), so "as delivered" and "as it is now"
-  both stay accurate. Status changes go through Change status (with a date and note).
+  both stay accurate. That stays true if a modification changed them and the item is later put
+  back to preordered with Undo (after 0.6.0). Status changes go through Change status (with a
+  date and note). Search with filters (category, location, tag...) looks through every match,
+  not just the first 500 (after 0.6.0).
 - **Since:** 0.2.0 (car type column after 0.4.2)
 - **Screenshots:** items list; item form; search results.
 
@@ -626,7 +629,8 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Suggested dates:** Claude can check makers' and shops' schedules and suggest a new expected
   date. It shows as a purple bar on the item page and a "Claude: Q1 2027" badge in lists;
   Accept changes the date (a later date counts as a push-back), Dismiss drops it. Only from a
-  browser login.
+  browser login. A newer suggestion replaces one you haven't looked at yet; the older one stays
+  in the item's history as "replaced by a newer suggestion", and Claude says so (after 0.6.0).
 - **Since:** 0.3.0 (late/due and suggestions 0.4.2)
 - **Screenshots:** Preordered list with colours and a badge; Coming up card; suggestion bar;
   order page of a preorder (badge, Paid / Still to pay); Mark arrived with "On a new order";

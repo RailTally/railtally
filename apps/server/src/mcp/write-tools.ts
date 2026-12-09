@@ -234,7 +234,9 @@ export function registerWriteTools(server: McpServer, db: Db, ctx: Context): voi
         "maker's or shop's announcement or production schedule (you read the page; RailTally does not), and " +
         'when the published date differs from the expected date, suggest the new one here with the page as ' +
         'sourceUrl. The user accepts or dismisses it in RailTally; nothing changes until then. Rough dates are ' +
-        'fine: "Q3 2027", "September 2027", "2027". Do not guess: only suggest a date you found published.',
+        'fine: "Q3 2027", "September 2027", "2027". Do not guess: only suggest a date you found published. ' +
+        "A new suggestion replaces one the user hasn't looked at yet (it stays in the item's history); " +
+        'tell the user when that happens.',
       inputSchema: {
         itemId: z.string().min(1).describe('From get_preorders'),
         expected: z.string().min(4).max(40).describe('"Q3 2027", "September 2027", "2027-09", "2027" or "2027-09-15"'),
@@ -252,6 +254,12 @@ export function registerWriteTools(server: McpServer, db: Db, ctx: Context): voi
             : {
                 suggested: r.suggestion?.label,
                 status: 'waiting for the user to accept or dismiss it in RailTally',
+                ...(r.replaced > 0
+                  ? {
+                      replacedEarlierSuggestion: true,
+                      message: 'This replaced an earlier suggestion the user had not looked at yet.',
+                    }
+                  : {}),
               },
         );
       } catch (err) {

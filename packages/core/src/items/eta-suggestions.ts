@@ -4,7 +4,9 @@
 //
 //  - Accept changes the item's expected date through updateItem, so the change is recorded
 //    in its history like any edit and a later date counts as a push-back.
-//  - One open suggestion per item: a newer one replaces (dismisses) the older.
+//  - One open suggestion per item: a newer one replaces the older, which is kept and marked
+//    `replaced` in its history, never quietly dismissed (Codex adversarial review 2026-12-09,
+//    batch 7; Ben chose replace-with-history over refusing the newer one).
 //  - Only preordered items take suggestions.
 
 import type { Db } from '@railtally/db';
@@ -44,7 +46,7 @@ export function suggestEta(
   ctx: Context,
   itemId: string,
   input: unknown,
-): { suggestion: OpenEtaSuggestion | null; unchanged: boolean } {
+): { suggestion: OpenEtaSuggestion | null; unchanged: boolean; replaced: number } {
   const data = parseInput(SuggestInput, input);
   const date = parseRoughDate(data.expected);
   if (!date) {
@@ -56,13 +58,26 @@ export function suggestEta(
   if (item.deletedAt !== null || item.status !== 'preordered') {
     throw new CoreError('validation_failed', msg('items.preorderedItemsTakeSuggested'), { itemId });
   }
-  if (item.etaOn === date.on && item.etaPrecision === date.precision) return { suggestion: null, unchanged: true };
+  if (item.etaOn === date.on && item.etaPrecision === date.precision)
+    return { suggestion: null, unchanged: true, replaced: 0 };
   const now = Date.now();
   const row = db.transaction((tx) => {
-    tx.update(etaSuggestions)
-      .set({ resolvedAt: now, resolution: 'dismissed' })
+    const replaced = tx
+      .update(etaSuggestions)
+      .set({ resolvedAt: now, resolution: 'replaced' })
       .where(and(eq(etaSuggestions.itemId, itemId), isNull(etaSuggestions.resolvedAt)))
-      .run();
+      .returning({ id: etaSuggestions.id })
+      .all();
+    for (const old of replaced) {
+      writeAudit(tx as unknown as Db, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'update',
+        targetType: 'eta_suggestions',
+        targetId: old.id,
+        changes: { item: [itemId, itemId], resolution: [null, 'replaced'] },
+      });
+    }
     const inserted = tx
       .insert(etaSuggestions)
       .values({
@@ -84,9 +99,9 @@ export function suggestEta(
       targetId: inserted.id,
       changes: { item: [null, itemId], eta: [item.etaOn, date.on], precision: [item.etaPrecision, date.precision] },
     });
-    return inserted;
+    return { inserted, replaced: replaced.length };
   });
-  return { suggestion: toOpen(row), unchanged: false };
+  return { suggestion: toOpen(row.inserted), unchanged: false, replaced: row.replaced };
 }
 
 function toOpen(r: EtaSuggestionRow): OpenEtaSuggestion {

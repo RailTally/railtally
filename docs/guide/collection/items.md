@@ -63,5 +63,5 @@ Moved the wrong item? Above the item's **History**, **Undo: put back to Preorder
 ![Undo in the history](/screenshots/item-undo.webp){.shot}
 
 ::: tip As delivered stays as delivered
-Once an item is owned, its current road name, number and paint change only through a [modification](./modifications) (a repaint, a renumbering…), so both "as delivered" and "as it is now" stay accurate.
+Once an item is owned, its current road name, number and paint change only through a [modification](./modifications) (a repaint, a renumbering…), so both "as delivered" and "as it is now" stay accurate. If a modification changed them, that stays so even after Undo puts the item back to preordered.
 :::
