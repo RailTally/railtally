@@ -27,16 +27,18 @@ import { baseCurrencyOf, listOrderSummaries } from './orders/service.ts';
 
 /**
  * Rounds exact (signed, fractional) amounts to whole minor units that add up to `total`, their
- * sum rounded: each is rounded down, and the units left over go to the largest fractions.
+ * sum rounded: each is rounded down, the units left over go to the largest fractions, and units
+ * over (floating-point error on very large amounts) come off the smallest (Codex review of 580d90e).
  */
 export function roundToTotal(total: number, exact: readonly number[]): number[] {
   const out = exact.map((x) => Math.floor(x));
   let left = total - out.reduce((a, b) => a + b, 0);
   const order = exact.map((x, i) => ({ i, frac: x - Math.floor(x) })).sort((a, b) => b.frac - a.frac || a.i - b.i);
-  for (const { i } of order) {
-    if (left <= 0) break;
-    out[i] = (out[i] ?? 0) + 1;
-    left--;
+  for (let k = 0; left !== 0 && k < order.length * 2; k++) {
+    const pick = left > 0 ? order[k % order.length] : order[order.length - 1 - (k % order.length)];
+    if (!pick) break;
+    out[pick.i] = (out[pick.i] ?? 0) + Math.sign(left);
+    left -= Math.sign(left);
   }
   return out;
 }

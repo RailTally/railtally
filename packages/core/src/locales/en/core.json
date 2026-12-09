@@ -340,6 +340,7 @@
     "movementNeedsFromBucket": "A movement needs a from or a to bucket.",
     "fromSamePlace": "From and to are the same place.",
     "suchOrderLineCollection": "No such order line in this collection.",
+    "saleLineOwnMovements": "Pieces on a sale change with the sale: edit, cancel or delete the sale instead.",
     "thereNothingUndo": "There is nothing to undo.",
     "thesePiecesWereSold": "This entry belongs to a sale. Delete, cancel or restore the sale instead, and the pieces follow it.",
     "thesePiecesCameFrom": "These pieces came from a set. Change the set instead.",

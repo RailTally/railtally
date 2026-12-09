@@ -104,6 +104,21 @@ describe('selling part of a track lot', () => {
     expect(getTrackLot(db, collectionId, lot.id).totalPieces).toBe(36);
   });
 
+  it('only the sale writes movements linked to its line (Codex review of 580d90e)', () => {
+    const { db, ctx, lot } = lotWorld();
+    const sale = sellTrackPieces(db, ctx, lot.id, { occurredOn: day, pieces: 4, priceMinor: 800 });
+    const lineId = sale.lines[0]?.id as string;
+    expect(() =>
+      recordTrackMovement(db, ctx, lot.id, {
+        occurredOn: day,
+        to: { bucket: 'loose', flag: 'set_aside' },
+        pieces: 1,
+        reason: 'count_correction',
+        orderLineId: lineId,
+      }),
+    ).toThrow(/change with the sale/);
+  });
+
   it('a sale of pieces flagged for sale goes back to them, and comes out of them again (Codex adversarial review 2026-12-09, batch 6)', () => {
     const { db, ctx, collectionId, lot } = lotWorld();
     recordTrackMovement(db, ctx, lot.id, {

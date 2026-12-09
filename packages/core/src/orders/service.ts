@@ -1140,14 +1140,20 @@ function moveSoldPieces(tx: Db, ctx: Context, orderId: string, way: 'back' | 'ou
     const takenOut = linked.reduce((n, m) => n + (m.from && !m.to ? m.pieces : !m.from && m.to ? -m.pieces : 0), 0);
     const pieces = way === 'back' ? takenOut : l.quantity;
     if (pieces <= 0 || (way === 'out' && takenOut > 0)) continue;
-    recordTrackMovement(tx, ctx, l.itemId as string, {
-      occurredOn: on,
-      ...(way === 'back' ? { to: place } : { from: place }),
-      pieces,
-      reason: way === 'back' ? 'count_correction' : 'sell',
-      orderLineId: l.id,
-      note: T(way === 'back' ? 'orders.saleDeleted' : 'orders.saleRestored'),
-    });
+    recordTrackMovement(
+      tx,
+      ctx,
+      l.itemId as string,
+      {
+        occurredOn: on,
+        ...(way === 'back' ? { to: place } : { from: place }),
+        pieces,
+        reason: way === 'back' ? 'count_correction' : 'sell',
+        orderLineId: l.id,
+        note: T(way === 'back' ? 'orders.saleDeleted' : 'orders.saleRestored'),
+      },
+      { fromSale: true },
+    );
   }
 }
 
@@ -1894,13 +1900,19 @@ export function sellTrackPieces(db: Db, ctx: Context, lotId: string, input: unkn
       },
       { saleService: true },
     );
-    recordTrackMovement(t, ctx, lotId, {
-      occurredOn: data.occurredOn,
-      from: { bucket: 'loose', flag: data.flag ?? 'none' },
-      pieces: data.pieces,
-      reason: 'sell',
-      orderLineId: order.lines[0]?.id,
-    });
+    recordTrackMovement(
+      t,
+      ctx,
+      lotId,
+      {
+        occurredOn: data.occurredOn,
+        from: { bucket: 'loose', flag: data.flag ?? 'none' },
+        pieces: data.pieces,
+        reason: 'sell',
+        orderLineId: order.lines[0]?.id,
+      },
+      { fromSale: true },
+    );
     return order.id;
   });
   return getOrder(db, ctx.collectionId, orderId);

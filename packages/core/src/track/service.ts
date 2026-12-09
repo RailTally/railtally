@@ -11,7 +11,7 @@
 //    contents into the loose bucket of each contained product's own lot, in one group.
 
 import type { Db } from '@railtally/db';
-import { items, newId, orderLines, trackMovements } from '@railtally/db/schema';
+import { items, newId, orderLines, orders, trackMovements } from '@railtally/db/schema';
 import { MOVEMENT_REASONS, TRACK_BUCKETS, TRACK_FLAGS, type TrackBucket, type TrackFlag } from '@railtally/shared';
 import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
@@ -282,7 +282,17 @@ function insertMovements(db: Db, ctx: Context, planned: PlannedMovement[]): Move
 }
 
 /** Records one movement (a purchase, moving pieces onto the layout, a sale…). */
-export function recordTrackMovement(db: Db, ctx: Context, itemId: string, input: unknown): TrackView {
+/**
+ * `fromSale`: only the sale code (orders) writes movements linked to a sale's line: they're how a
+ * cancelled or deleted sale finds its pieces again (Codex review of 580d90e).
+ */
+export function recordTrackMovement(
+  db: Db,
+  ctx: Context,
+  itemId: string,
+  input: unknown,
+  opts: { fromSale?: boolean } = {},
+): TrackView {
   const data = parseInput(MovementInput, input);
   const item = getLot(db, ctx.collectionId, itemId);
   const ppp = piecesPerPack(db, item);
@@ -300,11 +310,13 @@ export function recordTrackMovement(db: Db, ctx: Context, itemId: string, input:
   };
   if (data.orderLineId) {
     const line = db
-      .select({ id: orderLines.id })
+      .select({ id: orderLines.id, direction: orders.direction })
       .from(orderLines)
+      .innerJoin(orders, eq(orders.id, orderLines.orderId))
       .where(and(eq(orderLines.id, data.orderLineId), eq(orderLines.collectionId, ctx.collectionId)))
       .get();
     if (!line) throw invalid(msg('track.suchOrderLineCollection'), 'orderLineId');
+    if (line.direction === 'sale' && !opts.fromSale) throw invalid(msg('track.saleLineOwnMovements'), 'orderLineId');
   }
   checkMovement(planned, ppp, balanceMap(movementsOf(db, itemId)));
   insertMovements(db, ctx, [planned]);

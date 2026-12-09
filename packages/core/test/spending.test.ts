@@ -53,6 +53,10 @@ describe('roundToTotal', () => {
     expect(roundToTotal(1, [0.5, 0.5])).toEqual([1, 0]);
     // Lines that cancel out exactly still add up to 0 (Antigravity review 2026-12-09).
     expect(roundToTotal(0, [1, -0.5, -0.5])).toEqual([1, 0, -1]);
+    // Floors that add up to more than the total (floating-point error on huge amounts) come back
+    // down: the result always adds up (Codex review of 580d90e).
+    const down = roundToTotal(9, [5, 5]);
+    expect(down.reduce((a, b) => a + b, 0)).toBe(9);
     expect(roundToTotal(148, [49.5, 49.5, 49.5])).toEqual([50, 49, 49]);
   });
 });

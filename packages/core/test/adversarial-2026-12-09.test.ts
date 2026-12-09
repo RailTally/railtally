@@ -229,13 +229,20 @@ describe('reversing a track sale counts only its own lot’s sale movements (Cod
       });
     }
     const sale = sellTrackPieces(db, ctx, a?.id ?? '', { occurredOn: '2026-11-20', pieces: 10, priceMinor: 3000 });
-    recordTrackMovement(db, ctx, b?.id ?? '', {
-      occurredOn: '2026-11-21',
-      from: { bucket: 'loose' },
-      pieces: 5,
-      reason: 'sell',
-      orderLineId: sale.lines[0]?.id,
-    });
+    // Such a link can only come from older versions now (manual links to a sale line are refused).
+    recordTrackMovement(
+      db,
+      ctx,
+      b?.id ?? '',
+      {
+        occurredOn: '2026-11-21',
+        from: { bucket: 'loose' },
+        pieces: 5,
+        reason: 'sell',
+        orderLineId: sale.lines[0]?.id,
+      },
+      { fromSale: true },
+    );
     deleteOrder(db, ctx, sale.id);
     expect(getTrackLot(db, collectionId, a?.id ?? '').totalPieces).toBe(40);
     expect(getTrackLot(db, collectionId, b?.id ?? '').totalPieces).toBe(35);
