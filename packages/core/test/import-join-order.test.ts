@@ -157,6 +157,30 @@ describe('preorder rows and an order that already exists', () => {
     expect(back.payments.map((p) => [p.amountMinor, p.orderLineId])).toEqual([[500, loco?.id]]);
   });
 
+  it('two imports on one order undo in any order, and a deposit moved between imported items keeps its new item', () => {
+    const t = setup();
+    importSheet(t, 'locomotive', [['Atlas', 'GP38-2', 100, 'Trainworld', 'T-5', 0]]);
+    const a = importSheet(t, 'rolling_stock', [['Atlas', 'Boxcar', 20, 'Trainworld', 'T-5', 0]]);
+    const b = importSheet(t, 'rolling_stock', [
+      ['Atlas', 'Hopper', 30, 'Trainworld', 'T-5', 5],
+      ['Atlas', 'Flatcar', 40, 'Trainworld', 'T-5', 0],
+    ]);
+    const id = live(t)[0]?.id ?? '';
+    expect(getOrder(t.db, t.collectionId, id).totalMinor).toBe(19000);
+    undoImport(t.db, t.ctx, a.id);
+    expect(getOrder(t.db, t.collectionId, id).totalMinor).toBe(17000);
+
+    // The hopper's deposit moved onto the flatcar: undoing b keeps the flatcar and its deposit.
+    const order = getOrder(t.db, t.collectionId, id);
+    const flat = order.lines.find((l) => l.unitPriceMinor === 4000);
+    t.db.$client.prepare('update payments set order_line_id = ? where order_id = ?').run(flat?.id, id);
+    undoImport(t.db, t.ctx, b.id);
+    const back = getOrder(t.db, t.collectionId, id);
+    expect(back.lines.map((l) => l.unitPriceMinor).sort()).toEqual([10000, 4000]);
+    expect(back.totalMinor).toBe(14000);
+    expect(back.payments.map((p) => [p.amountMinor, p.orderLineId])).toEqual([[500, flat?.id]]);
+  });
+
   it('another seller, a closed order or no order number makes its own order', () => {
     const t = setup();
     importSheet(t, 'locomotive', [

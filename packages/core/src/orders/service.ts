@@ -1485,8 +1485,15 @@ export interface TotalsMoved {
 }
 
 function totalsPatch(order: OrderView, delta: number, moved: TotalsMoved) {
-  const total = moved.total && (moved.totalAfter === undefined || moved.totalAfter === order.totalMinor);
-  const subtotal = moved.subtotal && (moved.subtotalAfter === undefined || moved.subtotalAfter === order.subtotalMinor);
+  // Still what the change left, or still agreeing with the lines (another import moved it since,
+  // Codex review): moved back. A figure typed since that disagrees with the lines stays.
+  const agrees = (code: string) => !order.warnings.some((w) => w.code === code);
+  const total =
+    moved.total &&
+    (moved.totalAfter === undefined || moved.totalAfter === order.totalMinor || agrees('total_mismatch'));
+  const subtotal =
+    moved.subtotal &&
+    (moved.subtotalAfter === undefined || moved.subtotalAfter === order.subtotalMinor || agrees('subtotal_mismatch'));
   return {
     ...(total ? { totalMinor: Math.max(0, order.totalMinor + delta) } : {}),
     ...(subtotal ? { subtotalMinor: Math.max(0, order.subtotalMinor + delta) } : {}),

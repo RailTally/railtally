@@ -502,7 +502,14 @@ function planUndo(db: Db, rows: (typeof importBatchRows.$inferSelect)[], summary
   // movement tied to them. Otherwise the item stays with its line (Codex and Antigravity reviews
   // of 1455d33): taking it off would turn a payment for it into one for the whole order, or fail.
   if (L.size) {
-    const ours = new Set(of('payment'));
+    // A deposit the import made counts as its own only on the line it was made with: one moved
+    // to another imported item since keeps that item (Codex review of the third commit).
+    const lineOfRow = new Map(
+      rows.filter((r) => r.targetType === 'order_line').map((r) => [r.sourceRow, r.targetId] as const),
+    );
+    const madeFor = new Map(
+      rows.filter((r) => r.targetType === 'payment').map((r) => [r.targetId, lineOfRow.get(r.sourceRow)] as const),
+    );
     const joined = Object.keys(joinedOrdersOf(summary));
     for (const l of db
       .select({
@@ -522,7 +529,7 @@ function planUndo(db: Db, rows: (typeof importBatchRows.$inferSelect)[], summary
         .from(payments)
         .where(eq(payments.orderLineId, l.id))
         .all()
-        .some((p) => !ours.has(p.id));
+        .some((p) => madeFor.get(p.id) !== l.id);
       const tied =
         db
           .select({ id: modifications.id })
