@@ -400,6 +400,9 @@ export function allowed(method: string, path: string, collectionId: string): boo
   if (denied.some((p) => path === p || path.startsWith(`${p}/`))) return false;
   if (method === 'GET' || method === 'HEAD') return true;
   if (path === '/api/auth/logout' || path === '/api/me/preferences') return true;
+  // First-run setup checks its own token; an operator who tried the demo first may still have a
+  // visitor's cookie (Codex adversarial review of 1fff24c).
+  if (path === '/api/setup') return true;
   const own = `/api/collections/${collectionId}/`;
   if (!path.startsWith(own)) return false;
   const rest = path.slice(own.length);

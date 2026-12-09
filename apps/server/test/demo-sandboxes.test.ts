@@ -12,7 +12,17 @@ import { FileStore } from '../src/files/store.ts';
 import { silentLogger } from '../src/logger.ts';
 import { loadSeedSet } from '../src/seed.ts';
 import { startServer } from '../src/server.ts';
-import { body, cleanups, cookieHeader, cookiesFrom, json, runCleanups, tempConfig, testApp } from './helpers.ts';
+import {
+  body,
+  cleanups,
+  cookieHeader,
+  cookiesFrom,
+  json,
+  runCleanups,
+  SETUP_TOKEN,
+  tempConfig,
+  testApp,
+} from './helpers.ts';
 
 afterEach(runCleanups);
 
@@ -257,6 +267,30 @@ describe('demo sandboxes', { timeout: 120_000 }, () => {
     const answers = await Promise.all(Array.from({ length: room + 5 }, (_, i) => send(i)));
     expect(answers.filter((r) => r.status === 403)).toHaveLength(5);
     expect(files()).toBe(DEMO_MAX_FILES);
+  });
+
+  it('first-run setup works with a visitor cookie, and only with the token (Codex adversarial review of 1fff24c)', async () => {
+    const { app, start } = demoApp();
+    const cookie = cookieHeader(cookiesFrom(await start()));
+    const setup = (setupToken?: string) =>
+      app.request(
+        '/api/setup',
+        json(
+          {
+            ...(setupToken ? { setupToken } : {}),
+            method: 'local',
+            username: 'operator',
+            password: 'a long enough password',
+            collectionName: 'Trains',
+            baseCurrency: 'USD',
+          },
+          { ...ORIGIN, cookie },
+        ),
+      );
+    expect((await setup()).status).toBe(403);
+    expect((await setup('wrong-token')).status).toBe(403);
+    expect((await setup(SETUP_TOKEN)).status).toBe(201);
+    expect((await setup(SETUP_TOKEN)).status).toBe(409);
   });
 
   it('a fresh demo server never opens first-run setup without the token', async () => {
