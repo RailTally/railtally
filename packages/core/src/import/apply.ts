@@ -609,6 +609,7 @@ function planUndo(
     const recorded = (summary as { paymentsRecorded?: boolean } | null)?.paymentsRecorded === true;
     const appliedAt = batch.appliedAt ?? 0;
     const legacyLines = new Set<string>();
+    const legacyStyle = new Map<string, 'line' | 'order'>();
     for (const p of db
       .select({
         id: payments.id,
@@ -625,15 +626,19 @@ function planUndo(
       .all()) {
       if (ours.has(p.id) || keptOrders.has(p.orderId)) continue;
       // Before 0.5.4 an import's deposit was one whole-order payment (no line): one per order.
+      // An order has one kind or the other, never both (Codex review of ebd5494).
       const slot = p.lineId ?? `order:${p.orderId}`;
+      const style = p.lineId ? 'line' : 'order';
       if (
         !recorded &&
         p.kind === 'deposit' &&
         !legacyLines.has(slot) &&
+        (legacyStyle.get(p.orderId) ?? style) === style &&
         p.createdAt >= appliedAt &&
         p.createdAt <= appliedAt + 60_000
       ) {
         legacyLines.add(slot);
+        legacyStyle.set(p.orderId, style);
         continue;
       }
       keptOrders.set(p.orderId, T('import.kept.orderPaidSince'));

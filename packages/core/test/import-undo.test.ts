@@ -207,6 +207,15 @@ describe('undoing an import keeps what was used since', () => {
     // (Codex review of 26d41f2).
     t.db.$client.prepare("update payments set order_line_id = null where kind = 'deposit'").run();
     expect(previewUndoImport(t.db, t.collectionId, batch.id).kept).toEqual([]);
+    // One of each kind can't both be the import's: a whole-order deposit added seconds after a
+    // line deposit keeps the order (Codex review of ebd5494).
+    const line = (t.db.$client.prepare('select id from order_lines limit 1').get() as { id: string }).id;
+    t.db.$client.prepare("update payments set order_line_id = ? where kind = 'deposit'").run(line);
+    addPayment(t.db, t.ctx, order, { kind: 'deposit', paidOn: '2027-01-02', amountMinor: 500 });
+    expect(previewUndoImport(t.db, t.collectionId, batch.id).kept.find((k) => k.type === 'order')?.reason).toMatch(
+      /payment on it/,
+    );
+    t.db.$client.prepare('delete from payments where amount_minor = 500').run();
     // A balance recorded seconds later still keeps it: only a deposit like the import's counts
     // as the import's own (Codex adversarial review of 592bffc).
     addPayment(t.db, t.ctx, order, { kind: 'balance', paidOn: '2027-01-15', amountMinor: 9000 });
