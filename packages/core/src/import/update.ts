@@ -1,3 +1,4 @@
+import { type ApplyRequest, replayedImport } from './request.ts';
 // "Update existing items" from a spreadsheet (decided 2026-11-27). The usual round trip:
 // export items from RailTally (it has a RailTally ID column), fill in or fix columns in Excel
 // (weights, say), import with mode "update".
@@ -413,9 +414,13 @@ export function applyUpdate(
     sourceKind: 'xlsx' | 'csv';
     sourceFilename?: string | null;
     sourceAttachmentId?: string | null;
+    request?: ApplyRequest;
   },
 ): { batch: typeof importBatches.$inferSelect; plan: UpdatePlan } {
   const mapping = parseInput(ImportMapping, input.mapping);
+  // Sent again after its reply was lost: the first update is the answer (see applyImport).
+  const again = replayedImport(db, ctx.collectionId, input.request);
+  if (again) return { batch: again, plan: planUpdate(db, ctx.collectionId, input.sheet, input.mapping) };
   const plan = planUpdate(db, ctx.collectionId, input.sheet, input.mapping);
   const { rows } = planRows(db, ctx.collectionId, input.sheet, mapping);
   const changed = rows.filter((r) => r.itemId && r.changes.length > 0);
@@ -450,7 +455,9 @@ export function applyUpdate(
         status: 'applied',
         appliedAt: Date.now(),
         createdBy: ctx.actor.userId ?? null,
+        requestId: input.request?.id ?? null,
         summary: {
+          ...(input.request ? { requestFingerprint: input.request.fingerprint } : {}),
           mode: 'update',
           sheet: plan.sheet,
           ...plan.counts,

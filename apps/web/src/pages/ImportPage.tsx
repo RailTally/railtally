@@ -178,6 +178,8 @@ export function ImportPage() {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [updatePlan, setUpdatePlan] = useState<UpdatePlan | null>(null);
   const [busy, setBusy] = useState(false);
+  /** One per preview: an import sent again (a lost reply, a double click) isn't imported twice. */
+  const [requestId, setRequestId] = useState<string>(() => crypto.randomUUID());
   const [done, setDone] = useState<Batch | null>(null);
   const [created, setCreated] = useState<CreatedRef[]>([]);
   const settings = useSettings(collectionId);
@@ -295,6 +297,7 @@ export function ImportPage() {
         method: 'POST',
         body: { fileId: file?.fileId, sheet: sheetIndex, mapping: { ...m, dateOrder } },
       });
+      setRequestId(crypto.randomUUID());
       if ('mode' in result && result.mode === 'update') {
         setUpdatePlan(result);
         setPlan(null);
@@ -333,7 +336,7 @@ export function ImportPage() {
         inCollection(collectionId, '/imports'),
         {
           method: 'POST',
-          body: { fileId: file?.fileId, sheet: sheetIndex, mapping: { ...mapping, dateOrder } },
+          body: { fileId: file?.fileId, sheet: sheetIndex, mapping: { ...mapping, dateOrder }, requestId },
           timeoutMs: LONG_TIMEOUT_MS,
         },
       );

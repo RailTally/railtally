@@ -93,6 +93,7 @@
     "kept": {
       "soldSince": "You sold it on a sale made since.",
       "paidSince": "A payment for it was recorded since.",
+      "orderPaidSince": "A payment on it was recorded since.",
       "changedSince": "Changed since this import: {{count}} of the fields it set stay as they are now.",
       "onOrderNumber": "It's on your order #{{number}}.",
       "onOrder": "It's on your order.",
@@ -110,6 +111,9 @@
     "measuredAxle": "Measured axle length: {{value}} in",
     "preorderImported": "Preorder imported from {{file}} ({{sheet}}).",
     "aSpreadsheet": "a spreadsheet",
+    "catalogAmbiguous": "{{count}} catalog entries have catalog number {{catalog}} from this maker, so none was picked and a new one will be made. Map a Scale column (or set the scale) to choose the right one.",
+    "requestIdInvalid": "The import's request id must be a UUID.",
+    "requestReused": "That request id was already used for a different import. Preview again and import from there.",
     "updateNoId": "No RailTally ID in this row.",
     "updateIdOnOtherRow": "The same RailTally ID is also on row {{row}}; only that one is used.",
     "updateNoSuchItem": "No item in this collection has that RailTally ID.",
@@ -589,7 +593,8 @@
     },
     "imports": {
       "fileTooLarge": "That file is too large.",
-      "chooseFile": "Choose a file."
+      "chooseFile": "Choose a file.",
+      "sheetCutOff": "That sheet has data past row {{rows}} or column {{column}}, more than RailTally imports at once. Nothing was left out quietly: split it into smaller sheets and import each one."
     },
     "items": {
       "handleSuggestionsRailtallyApp": "Handle suggestions in the RailTally app."

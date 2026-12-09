@@ -16,12 +16,22 @@ export interface Sheet {
   name: string;
   /** rows[0] is spreadsheet row 1; rows[r][0] is column A. Ragged rows are padded with null. */
   rows: CellValue[][];
+  /**
+   * The sheet has values past MAX_ROWS rows or MAX_COLS columns, which `rows` leaves out: it can
+   * be looked at but not imported, so nothing is dropped without a word (Codex adversarial
+   * review 2026-12-09, batch 4). Empty formatted cells out there don't count.
+   */
+  cutOff?: boolean;
 }
 
 export class SpreadsheetError extends Error {}
 
-const MAX_ROWS = 10_000;
-const MAX_COLS = 200;
+export const MAX_ROWS = 10_000;
+export const MAX_COLS = 200;
+/** Excel's own limit for one cell's text; anything longer wasn't made by a spreadsheet. */
+const MAX_TEXT = 32_767;
+/** All the text in a workbook's shared-string table (Codex adversarial review 2026-12-09, batch 4). */
+const MAX_SHARED_TEXT = 50_000_000;
 /** Cells (after padding) across a whole workbook: one full-size sheet's worth (Codex review #14). */
 const MAX_CELLS = MAX_ROWS * MAX_COLS;
 /** Days between Excel's 1900 and 1904 date systems. */
@@ -282,10 +292,20 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
   const date1904 = /\bdate1904="(1|true)"/.test(xmlElements(workbook, 'workbookPr').next().value?.attrs ?? '');
   const styles = readStyles(read('xl/styles.xml'));
   const shared: string[] = [];
+  let sharedText = 0;
   for (const si of xmlElements(read('xl/sharedStrings.xml') ?? '', 'si')) {
-    // No workbook within the cell limit needs more distinct strings than it has cells.
-    if (shared.length >= MAX_CELLS) throw new SpreadsheetError('That workbook is too large to read.');
-    shared.push(textOf(si.body));
+    // No workbook within the cell limit needs more distinct strings than it has cells, any one
+    // longer than a cell can hold, or more text than this all told: checked as each is read,
+    // so a hostile table stops early.
+    if (shared.length >= MAX_CELLS) {
+      throw new SpreadsheetError('That workbook is too large to read.');
+    }
+    const text = textOf(si.body);
+    sharedText += text.length;
+    if (text.length > MAX_TEXT || sharedText > MAX_SHARED_TEXT) {
+      throw new SpreadsheetError('That workbook is too large to read.');
+    }
+    shared.push(text);
   }
 
   const sheets: Sheet[] = [];
@@ -301,13 +321,23 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     const xml = read(path);
     if (!xml) continue;
     const rows: CellValue[][] = [];
+    let cutOff = false;
     for (const { attrs, body } of xmlElements(xml, 'c')) {
       const ref = /\br="([A-Z]+)(\d+)"/.exec(attrs);
       if (!ref) continue;
       const row = Number(ref[2]) - 1;
       const col = columnIndex(ref[1] ?? 'A');
-      if (row >= MAX_ROWS || col >= MAX_COLS) continue;
       const type = /\bt="([^"]+)"/.exec(attrs)?.[1] ?? 'n';
+      if (row >= MAX_ROWS || col >= MAX_COLS) {
+        // Left out, but said: a value out there marks the sheet (formatting alone doesn't).
+        const held =
+          type === 'inlineStr'
+            ? textOf(body).trim() !== ''
+            : (xmlElements(body, 'v').next().value?.body ?? '') !== '' &&
+              !(type === 's' && (shared[Number(xmlElements(body, 'v').next().value?.body)] ?? '').trim() === '');
+        if (held) cutOff = true;
+        continue;
+      }
       // Linear too: a lazy <v>…</v> regex rescans a cell body for every unclosed <v>.
       const v = xmlElements(body, 'v').next().value?.body || undefined;
       let value: CellValue = null;
@@ -327,6 +357,8 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
           value = String(n).padStart(zeroWidth(sec), '0');
         } else value = n;
       } else value = decodeXml(v);
+      if (typeof value === 'string' && value.length > MAX_TEXT)
+        throw new SpreadsheetError('That workbook is too large to read.');
       if (typeof value === 'string' && value.trim() === '') value = null;
       const r = rows[row] ?? [];
       r[col] = value;
@@ -338,7 +370,11 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     // Padded grids for the whole workbook stay within one full-size sheet (Codex review #14).
     cells += rows.length * width;
     if (cells > MAX_CELLS) throw new SpreadsheetError('That workbook is too large to read.');
-    sheets.push({ name, rows: Array.from({ length: rows.length }, (_, i) => pad(rows[i] ?? [], width)) });
+    sheets.push({
+      name,
+      rows: Array.from({ length: rows.length }, (_, i) => pad(rows[i] ?? [], width)),
+      ...(cutOff ? { cutOff } : {}),
+    });
   }
   if (sheets.length === 0) throw new SpreadsheetError('That workbook has no sheets.');
   return sheets;
@@ -349,11 +385,17 @@ function pad(row: CellValue[], width: number): CellValue[] {
 }
 
 export function readCsv(text: string, name = 'CSV'): Sheet[] {
-  const grid = parseCsv(text).slice(0, MAX_ROWS);
-  const width = Math.min(MAX_COLS, Math.max(0, ...grid.map((r) => r.length)));
+  const all = parseCsv(text);
+  const grid = all.slice(0, MAX_ROWS);
+  const filled = (cells: string[]) => cells.some((v) => v.trim() !== '');
+  // Same rule as a workbook: values past the limits mark the sheet rather than vanish.
+  const cutOff = all.slice(MAX_ROWS).some(filled) || grid.some((r) => filled(r.slice(MAX_COLS)));
+  let width = 0;
+  for (const r of grid) width = Math.max(width, Math.min(MAX_COLS, r.length));
   return [
     {
       name,
+      ...(cutOff ? { cutOff } : {}),
       rows: grid.map((r) =>
         Array.from({ length: width }, (_, i) => {
           const v = (r[i] ?? '').trim();

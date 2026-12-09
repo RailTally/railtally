@@ -169,9 +169,10 @@ describe('hardened reading (adversarial review 2026-12-09)', () => {
       ),
     });
     const started = performance.now();
-    const rows = readXlsx(xlsx)[0]?.rows;
+    // The unclosed guides leave 100,001 characters in one string: more than a cell holds, so
+    // the workbook is refused (batch 4 of the 2026-12-09 review), still quickly.
+    expect(() => readXlsx(xlsx)).toThrow(/too large/);
     expect(performance.now() - started).toBeLessThan(2000);
-    expect(rows?.[0]?.[0]).toBe('ok');
   });
 
   it('reads a cell with many unclosed <v> in linear time (follow-up review of #8)', () => {
@@ -250,5 +251,45 @@ describe('helpers', () => {
   it('refuses things that are not spreadsheets', () => {
     expect(() => readSpreadsheet(new Uint8Array([0x50, 0x4b, 3, 4, 0, 0]))).toThrow();
     expect(() => readSpreadsheet(new Uint8Array([0, 1, 2, 0]))).toThrow();
+  });
+});
+
+describe('nothing dropped quietly, and no huge text tables (Codex adversarial review 2026-12-09, batch 4)', () => {
+  it('marks a sheet with values past the row or column limit, but not for empty formatted cells', () => {
+    const first = '<row r="1"><c r="A1"><v>1</v></c></row>';
+    const [farRow, farCol, styled, blankText] = readXlsx(
+      book([
+        `${first}<row r="10001"><c r="A10001"><v>7</v></c></row>`,
+        '<row r="1"><c r="A1"><v>1</v></c><c r="GS1" t="inlineStr"><is><t>x</t></is></c></row>',
+        `${first}<row r="1048576"><c r="XFD1048576" s="3"/></row>`,
+        `${first}<row r="20000"><c r="A20000" t="inlineStr"><is><t> </t></is></c></row>`,
+      ]),
+    );
+    expect(farRow?.cutOff).toBe(true);
+    expect(farCol?.cutOff).toBe(true);
+    expect(styled?.cutOff).toBeUndefined();
+    expect(blankText?.cutOff).toBeUndefined();
+    // CSV, the same way.
+    const many = Array.from({ length: 10_001 }, (_, i) => String(i)).join('\n');
+    expect(readCsv(many)[0]?.cutOff).toBe(true);
+    expect(readCsv(`a,b\n${'x,'.repeat(205)}y`)[0]?.cutOff).toBe(true);
+    expect(readCsv(`a,b\n1,2${','.repeat(300)}`)[0]?.cutOff).toBeUndefined();
+    expect(readCsv('a,b\n1,2')[0]?.cutOff).toBeUndefined();
+  });
+
+  it('refuses a shared string longer than any cell can hold', () => {
+    const xlsx = zipSync({
+      'xl/workbook.xml': strToU8(
+        '<workbook xmlns:r="r"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>',
+      ),
+      'xl/_rels/workbook.xml.rels': strToU8(
+        '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+      ),
+      'xl/sharedStrings.xml': strToU8(`<sst><si><t>${'a'.repeat(40_000)}</t></si></sst>`),
+      'xl/worksheets/sheet1.xml': strToU8(
+        '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row></sheetData></worksheet>',
+      ),
+    });
+    expect(() => readXlsx(xlsx)).toThrow(/too large/);
   });
 });

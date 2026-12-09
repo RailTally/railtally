@@ -578,11 +578,21 @@ export function applyTransferPackage(
   localFile: (sha256: string) => TransferFile | null = (sha) => pkg.files.find((f) => f.sha256 === sha) ?? null,
 ): TransferResult {
   const target = ctx.collectionId;
-  // Every row is checked before anything is written (a bad file adds nothing).
+  // Every row is checked before anything is written (a bad file adds nothing). Each item's id
+  // appears once, and a set's pieces come after the set, which is in the file: otherwise links
+  // would quietly go to the wrong item or nowhere (Codex adversarial review 2026-12-09, batch 4).
+  // RailTally writes files this way; one that isn't was edited or damaged. (A mounted item's host
+  // may be left out of a file on purpose: that link is simply dropped.)
+  const seenIds = new Set<string>();
   const clean = pkg.items.map((it, i) => {
     const n = i + 1;
     const item = cleanItemRow(it.row, n);
+    if (seenIds.has(it.sourceId)) bad(n, 'sourceId');
+    seenIds.add(it.sourceId);
     if (item.mountedOnItemId === it.sourceId) bad(n, 'row.mountedOnItemId');
+    if (item.partOfItemId && (item.partOfItemId === it.sourceId || !seenIds.has(item.partOfItemId as string))) {
+      bad(n, 'row.partOfItemId');
+    }
     // Pieces are counted only for track lots (the Track page refuses others).
     if (it.movements.length > 0 && item.columns.trackingMode !== 'lot') bad(n, 'movements');
     return {

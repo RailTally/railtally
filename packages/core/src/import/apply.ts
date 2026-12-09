@@ -61,6 +61,7 @@ import { createReference, deleteReference } from '../reference/service.ts';
 import { reindexItems } from '../search.ts';
 import { type CellValue, headerFingerprint, type ImportMappingConfig } from './mapping.ts';
 import { type ImportPlan, openOrderFor, orderGroupKey, planImport, type RefPick } from './plan.ts';
+import { type ApplyRequest, replayedImport } from './request.ts';
 import { changedSinceKept, jmriChangedSince } from './undo-guard.ts';
 import { previewUndoUpdate, undoUpdate } from './update.ts';
 
@@ -79,6 +80,12 @@ export interface ApplyInput {
   sourceKind: 'xlsx' | 'csv';
   sourceFilename?: string | null;
   sourceAttachmentId?: string | null;
+  /**
+   * The request's id (a UUID the browser picks for one preview) and a fingerprint of what it
+   * asked for: sent again after its reply was lost, the first import is returned instead of
+   * importing everything twice (Codex adversarial review 2026-12-09, batch 4).
+   */
+  request?: ApplyRequest;
 }
 
 /** A list entry the import added, so the screen can offer to finish filling it in. */
@@ -94,6 +101,9 @@ export function applyImport(
   input: ApplyInput,
 ): { batch: BatchRow; plan: ImportPlan; createdReferences: CreatedReference[] } {
   const createdReferences: CreatedReference[] = [];
+  const again = replayedImport(db, ctx.collectionId, input.request);
+  if (again)
+    return { batch: again, plan: planImport(db, ctx.collectionId, input.sheet, input.mapping), createdReferences };
   const plan = planImport(db, ctx.collectionId, input.sheet, input.mapping);
   const mapping = input.mapping as ImportMappingConfig;
   const live = plan.rows.filter((r) => !r.skip);
@@ -129,12 +139,17 @@ export function applyImport(
         status: 'applied',
         appliedAt: Date.now(),
         createdBy: ctx.actor.userId ?? null,
+        requestId: input.request?.id ?? null,
         summary: {
+          ...(input.request ? { requestFingerprint: input.request.fingerprint } : {}),
           sheet: plan.sheet,
           ...plan.counts,
           totalCostMinor: plan.totalCostMinor,
           currency: plan.currency,
           newReferences: plan.newReferences.length,
+          // Every payment this import makes is in its row record (batches before 2026-12-09
+          // recorded only those on orders they joined; undo falls back to the time for those).
+          paymentsRecorded: true,
         },
       })
       .returning()
@@ -306,12 +321,24 @@ export function applyImport(
       const lineOf = new Map(order.lines.map((l) => [l.itemId, l.id]));
       for (const r of rows) {
         if (!r.depositMinor) continue;
-        addPayment(t, ctx, order.id, {
+        const before = new Set(
+          t
+            .select({ id: payments.id })
+            .from(payments)
+            .where(eq(payments.orderId, order.id))
+            .all()
+            .map((p) => p.id),
+        );
+        const view = addPayment(t, ctx, order.id, {
           kind: 'deposit',
           paidOn: today,
           amountMinor: r.depositMinor,
           orderLineId: lineOf.get(itemByRow.get(r.row) ?? null) ?? null,
         });
+        // Recorded, so undo can tell it from a payment you add later (Codex adversarial review
+        // 2026-12-09, batch 4).
+        const added = view.payments.find((p) => !before.has(p.id));
+        if (added) record('payment', added.id, r.row);
       }
     }
     if (Object.keys(joinedOrders).length) {
@@ -453,7 +480,12 @@ interface UndoPlan {
 }
 
 /** Splits what an import made into what undo trashes and what stays because it was used since. */
-function planUndo(db: Db, rows: (typeof importBatchRows.$inferSelect)[], summary: unknown): UndoPlan {
+function planUndo(
+  db: Db,
+  rows: (typeof importBatchRows.$inferSelect)[],
+  batch: Pick<BatchRow, 'summary' | 'appliedAt'>,
+): UndoPlan {
+  const summary = batch.summary;
   const of = (type: string) => rows.filter((r) => r.targetType === type).map((r) => r.targetId);
   const liveItems = (ids: string[]) =>
     ids.length
@@ -543,6 +575,33 @@ function planUndo(db: Db, rows: (typeof importBatchRows.$inferSelect)[], summary
           l.itemId,
           l.number ? T('import.kept.onOrderNumber', { number: l.number }) : T('import.kept.onOrder'),
         );
+      }
+    }
+  }
+  // An order this import made keeps everything on it once it has a payment the import didn't
+  // make (a deposit or balance paid since): trashing it would hide that payment from your
+  // accounts (Codex adversarial review 2026-12-09, batch 4). Older batches didn't record their
+  // payments on new orders: for those, one made within a minute of the import counts as its own.
+  if (O.size) {
+    const ours = new Set(of('payment'));
+    const recorded = (summary as { paymentsRecorded?: boolean } | null)?.paymentsRecorded === true;
+    const appliedAt = batch.appliedAt ?? 0;
+    for (const p of db
+      .select({ id: payments.id, orderId: payments.orderId, createdAt: payments.createdAt })
+      .from(payments)
+      .where(inArray(payments.orderId, [...O]))
+      .all()) {
+      if (ours.has(p.id) || keptOrders.has(p.orderId)) continue;
+      if (!recorded && p.createdAt <= appliedAt + 60_000) continue;
+      keptOrders.set(p.orderId, T('import.kept.orderPaidSince'));
+      for (const l of db
+        .select({ itemId: orderLines.itemId })
+        .from(orderLines)
+        .where(eq(orderLines.orderId, p.orderId))
+        .all()) {
+        if (l.itemId && itemIds.has(l.itemId) && !keptItems.has(l.itemId)) {
+          keptItems.set(l.itemId, T('import.kept.orderKept'));
+        }
       }
     }
   }
@@ -683,7 +742,7 @@ export function previewUndoImport(db: Db, collectionId: string, batchId: string)
   if ((batch.summary as { mode?: string }).mode === 'update')
     return { kept: previewUndoUpdate(db, collectionId, batch) };
   return {
-    kept: [...planUndo(db, createdRows(db, batch), batch.summary).kept, ...jmriChangedKept(db, collectionId, batch)],
+    kept: [...planUndo(db, createdRows(db, batch), batch).kept, ...jmriChangedKept(db, collectionId, batch)],
   };
 }
 
@@ -712,7 +771,7 @@ export function undoImport(
   // and only what it created is trashed (roster-import.ts, ops-import.ts).
   const mode = (batch.summary as { mode?: string }).mode;
   const rows = createdRows(db, batch);
-  const plan = planUndo(db, rows, batch.summary);
+  const plan = planUndo(db, rows, batch);
   // Records that stay count as "outside the import" when deciding which list entries can go.
   const keptIds = new Set(plan.kept.map((k) => k.id));
   const keptItemIds = new Set(plan.kept.filter((k) => k.type === 'item').map((k) => k.id));

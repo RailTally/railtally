@@ -27,7 +27,7 @@ import {
   undoImport,
 } from '@railtally/core';
 import type { Db } from '@railtally/db';
-import { readSpreadsheet, type Sheet, SpreadsheetError } from '@railtally/importers';
+import { columnLetters, MAX_COLS, MAX_ROWS, readSpreadsheet, type Sheet, SpreadsheetError } from '@railtally/importers';
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
@@ -57,7 +57,23 @@ export function importRoutes(getDb: () => Db | null, getStore: () => FileStore |
     if (!s) throw new SpreadsheetError('No such sheet in that file.');
     return s;
   };
+  /** A sheet to plan or import from: one with data past the limits is refused, never cut short. */
+  class SheetCutOff extends Error {}
+  const importableSheet = (sheets: Sheet[], index: unknown): Sheet => {
+    const s = pickSheet(sheets, index);
+    if (s.cutOff) throw new SheetCutOff();
+    return s;
+  };
   const fail = (c: Context<CollectionEnv>, err: unknown) => {
+    if (err instanceof SheetCutOff) {
+      return c.json(
+        {
+          error: 'unsupported_file',
+          ...say('server.imports.sheetCutOff', { rows: MAX_ROWS, column: columnLetters(MAX_COLS - 1) }),
+        },
+        415,
+      );
+    }
     if (err instanceof SpreadsheetError) return c.json({ error: 'unsupported_file', message: err.message }, 415);
     throw err;
   };
@@ -105,6 +121,8 @@ export function importRoutes(getDb: () => Db | null, getStore: () => FileStore |
             name: s.name,
             rowCount: s.rows.length,
             columnCount: s.rows[0]?.length ?? 0,
+            // Has data past the limits: can be looked at, not imported (it's refused at preview).
+            ...(s.cutOff ? { cutOff: true } : {}),
           })),
         },
         201,
@@ -125,13 +143,18 @@ export function importRoutes(getDb: () => Db | null, getStore: () => FileStore |
 
   const isUpdate = (mapping: unknown) => (mapping as { mode?: string } | null)?.mode === 'update';
   const body = async (c: Context<CollectionEnv>) =>
-    ((await c.req.json().catch(() => null)) ?? {}) as { fileId?: string; sheet?: number; mapping?: unknown };
+    ((await c.req.json().catch(() => null)) ?? {}) as {
+      fileId?: string;
+      sheet?: number;
+      mapping?: unknown;
+      requestId?: unknown;
+    };
 
   routes.post(`${BASE}/imports/plan`, write, async (c) => {
     const b = await body(c);
     try {
       const { sheets } = await load(c, String(b.fileId ?? ''));
-      const sheet = pickSheet(sheets, b.sheet);
+      const sheet = importableSheet(sheets, b.sheet);
       // "Update existing items" (mode update) matches rows by RailTally ID instead of creating.
       const plan = isUpdate(b.mapping)
         ? planUpdate(c.get('db'), c.get('collection').id, sheet, b.mapping)
@@ -147,11 +170,22 @@ export function importRoutes(getDb: () => Db | null, getStore: () => FileStore |
     try {
       const { sheets, attachment } = await load(c, String(b.fileId ?? ''));
       const input = {
-        sheet: pickSheet(sheets, b.sheet),
+        sheet: importableSheet(sheets, b.sheet),
         mapping: b.mapping,
         sourceKind: attachment.mimeType === XLSX ? ('xlsx' as const) : ('csv' as const),
         sourceFilename: attachment.originalFilename,
         sourceAttachmentId: attachment.id,
+        // Sent again with the same id (its reply was lost): the first import is the answer.
+        ...(typeof b.requestId === 'string'
+          ? {
+              request: {
+                id: b.requestId,
+                fingerprint: createHash('sha256')
+                  .update(JSON.stringify([b.fileId ?? null, b.sheet ?? null, b.mapping ?? null]))
+                  .digest('hex'),
+              },
+            }
+          : {}),
       };
       const result = isUpdate(b.mapping)
         ? applyUpdate(c.get('db'), ctx(c), input)

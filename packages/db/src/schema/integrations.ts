@@ -74,8 +74,17 @@ export const importBatches = sqliteTable(
       .$defaultFn(() => ({})),
     appliedAt: integer(),
     undoneAt: integer(),
+    /**
+     * Chosen by the browser for one preview (a UUID), so an import sent again after its reply was
+     * lost returns the first one instead of importing twice (unique per collection; 2026-12-09).
+     */
+    requestId: text(),
   },
-  (t) => [...autoChecks('import_batches', t), index('import_batches_collection_idx').on(t.collectionId)],
+  (t) => [
+    ...autoChecks('import_batches', t),
+    index('import_batches_collection_idx').on(t.collectionId),
+    uniqueIndex('import_batches_collection_request_uq').on(t.collectionId, t.requestId),
+  ],
 );
 
 /** One row per record an import touched. Powers undo and "which spreadsheet row made this". */

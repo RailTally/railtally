@@ -117,10 +117,87 @@ describe('undoing an import keeps what was used since', () => {
     addPayment(t.db, t.ctx, order.id, { kind: 'balance', paidOn: '2027-01-15', amountMinor: 1000, reference: 'MW-2' });
 
     const result = undoImport(t.db, t.ctx, batch.id);
-    expect(result.kept.find((k) => k.type === 'order')?.reason).toMatch(/your own items/);
+    // Kept for two reasons here (your own item, and a payment since); either is said.
+    expect(result.kept.find((k) => k.type === 'order')?.reason).toMatch(/your own items|payment on it/);
     expect(getOrder(t.db, t.collectionId, order.id).deletedAt).toBeNull();
     // The order's imported items stay with it, so nothing on it points at the trash.
     expect(listItems(t.db, t.collectionId, { status: ['preordered'] })).toHaveLength(3);
+  });
+
+  it('keeps an imported preorder order paid on since, with its items; one only the import paid goes (Codex adversarial review 2026-12-09, batch 4)', () => {
+    const preorders = {
+      headerRow: 1,
+      firstColumn: 'A',
+      lastColumn: 'E',
+      defaults: { category: 'locomotive', status: 'preordered' },
+      columns: {
+        A: { field: 'manufacturer' },
+        B: { field: 'productName' },
+        C: { field: 'cost' },
+        D: { field: 'orderNumber' },
+        E: { field: 'deposit' },
+      },
+    };
+    const rows = [
+      ['Maker', 'Model', 'Cost', 'Order', 'Deposit'],
+      ['Kato', 'SD70ACe', 250, 'MW-1', 25],
+      ['Kato', 'ES44AC', 240, 'MW-1', 25],
+    ];
+    const orderOf = (t: ReturnType<typeof setup>) =>
+      (t.db.$client.prepare('select order_id as o from order_lines limit 1').get() as { o: string }).o;
+
+    // Only the import's own deposits: undo removes the order and its items.
+    const a = setup();
+    const first = applyImport(a.db, a.ctx, { sheet: { name: 'Pre', rows }, mapping: preorders, sourceKind: 'csv' });
+    const orderA = orderOf(a);
+    expect(previewUndoImport(a.db, a.collectionId, first.batch.id).kept).toEqual([]);
+    undoImport(a.db, a.ctx, first.batch.id);
+    expect(listOrders(a.db, a.collectionId).map((o) => o.id)).not.toContain(orderA);
+
+    // A balance paid since: the order and both items stay, and the preview says why.
+    const b = setup();
+    const second = applyImport(b.db, b.ctx, { sheet: { name: 'Pre', rows }, mapping: preorders, sourceKind: 'csv' });
+    const orderB = orderOf(b);
+    addPayment(b.db, b.ctx, orderB, { kind: 'balance', paidOn: '2027-01-15', amountMinor: 20000 });
+    const kept = previewUndoImport(b.db, b.collectionId, second.batch.id).kept;
+    expect(kept.find((k) => k.type === 'order')?.reason).toMatch(/payment on it/);
+    undoImport(b.db, b.ctx, second.batch.id);
+    expect(getOrder(b.db, b.collectionId, orderB).deletedAt).toBeNull();
+    expect(listItems(b.db, b.collectionId, { status: ['preordered'] })).toHaveLength(2);
+    expect(getOrder(b.db, b.collectionId, orderB).payments).toHaveLength(3);
+  });
+
+  it('an import from before payments were recorded: its own deposits count by time, a later payment keeps the order', () => {
+    const t = setup();
+    const mapping = {
+      headerRow: 1,
+      firstColumn: 'A',
+      lastColumn: 'D',
+      defaults: { category: 'locomotive', status: 'preordered' },
+      columns: {
+        A: { field: 'productName' },
+        B: { field: 'cost' },
+        C: { field: 'orderNumber' },
+        D: { field: 'deposit' },
+      },
+    };
+    const rows = [
+      ['Model', 'Cost', 'Order', 'Deposit'],
+      ['GP9', 100, 'X-1', 10],
+    ];
+    const { batch } = applyImport(t.db, t.ctx, { sheet: { name: 'Pre', rows }, mapping, sourceKind: 'csv' });
+    // Made as an older version would have: no payment rows, no marker.
+    t.db.$client.prepare("delete from import_batch_rows where batch_id = ? and target_type = 'payment'").run(batch.id);
+    t.db.$client
+      .prepare("update import_batches set summary = json_remove(summary, '$.paymentsRecorded') where id = ?")
+      .run(batch.id);
+    const order = (t.db.$client.prepare('select order_id as o from order_lines limit 1').get() as { o: string }).o;
+    expect(previewUndoImport(t.db, t.collectionId, batch.id).kept).toEqual([]);
+    addPayment(t.db, t.ctx, order, { kind: 'balance', paidOn: '2027-01-15', amountMinor: 9000 });
+    t.db.$client.prepare("update payments set created_at = created_at + 120000 where kind = 'balance'").run();
+    expect(previewUndoImport(t.db, t.collectionId, batch.id).kept.find((k) => k.type === 'order')?.reason).toMatch(
+      /payment on it/,
+    );
   });
 
   it('still removes everything when nothing was used since', () => {

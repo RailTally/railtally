@@ -688,7 +688,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   month first. A number Excel shows with leading zeros (a "0000" format: road number 0007) keeps
   them (after 0.5.6), also when the format has more sections, such as "0000;[Red]-0000" (after
   0.6.0). A workbook is read up to 10,000 rows × 200 columns in all (a sheet listed
-  twice counts once); larger ones are refused. A "Date Paid" column is guessed as the date bought,
+  twice counts once); larger ones are refused. A sheet (or CSV) with values past row 10,000 or
+  column GR can still be looked at, but previewing or importing it is refused with a message
+  to split it, so no rows are left out without a word (empty formatted cells out there don't
+  count). A cell holds at most 32,767 characters, as in Excel (after 0.6.0). A "Date Paid" column is guessed as the date bought,
   not the price (after 0.5.6).
 - **Preorder rows:** map the expected price to **Cost paid (incl. shipping), or a preorder's
   expected price** and what you've paid so far to **Deposit paid (preorders)**. Each seller +
@@ -705,6 +708,18 @@ so it describes the app as it ships. Screenshots are taken then too.
   with no cost keeps no deposit. If the price changes when the order is billed, edit the order.
   A column headed "Price" is now guessed as the cost (since 0.5.3; the field names and the tip
   under the column table say this since 0.5.3 too).
+- **Catalog matches (after 0.6.0):** a row uses an existing catalog entry with its maker and
+  catalog number only when exactly one fits its category and scale. If several do (the same
+  number in HO and N, say) and the row has no scale, none is picked: a new entry is made and the
+  row's warning says so; map a Scale column or set the scale to choose. Within one sheet, the
+  same number in two scales makes two entries.
+- **Safe retries (after 0.6.0):** pressing Import again after a lost reply (or a double click)
+  doesn't import twice: each preview has its own id and the second press gets the first
+  import back. Previewing again starts a new one.
+- **Undo and payments (after 0.6.0):** an imported preorder order you've recorded a payment on
+  since stays, with its items, and the undo dialog says why; only the import's own deposits
+  don't count. For imports made before this change, a payment recorded within a minute of the
+  import counts as the import's own.
 - **Since:** 0.2.1
 
 ### Update existing items by RailTally ID
@@ -712,7 +727,8 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **What:** Change many items at once from a spreadsheet: export, edit columns, import back.
 - **How:** The items CSV export has a RailTally ID column; the Import page switches to "Update
   existing items" when it sees it. Preview shows before → after per item; Undo restores.
-- **Rules and limits:** Rows match only by RailTally ID, never by name. Blank cells change
+- **Rules and limits:** Pressing Import again after a lost reply updates once (after 0.6.0).
+  Rows match only by RailTally ID, never by name. Blank cells change
   nothing. Road names and numbers and cost can't be changed this way (by design). Undo puts a
   field back only if it still holds what the import wrote (since 0.5.1): anything you or a later
   import changed since stays, and the undo dialog lists those items before you confirm.

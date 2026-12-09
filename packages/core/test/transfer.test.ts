@@ -188,6 +188,25 @@ describe('items files for another install', () => {
     expect(() => parseTransferPackage({ format: 'something-else' })).toThrow(/isn't a RailTally items file/);
   });
 
+  it('refuses a file with one item id twice, or a set piece before its set (Codex adversarial review 2026-12-09, batch 4)', () => {
+    const t = withClub();
+    const loco = createItem(t.db, t.ctx, { category: 'locomotive', name: 'GP38-2', status: 'owned' });
+    const fresh = () =>
+      parseTransferPackage(
+        JSON.parse(
+          JSON.stringify(buildTransferPackage(t.db, t.collectionId, [loco.id], { mode: 'copy', include: INCLUDE_ALL })),
+        ),
+      );
+    const twice = fresh();
+    twice.items.push(structuredClone(twice.items[0] as (typeof twice.items)[number]));
+    const other = setup();
+    expect(() => applyTransferPackage(other.db, other.ctx, twice, () => null)).toThrow(/item 2/i);
+    const orphan = fresh();
+    (orphan.items[0] as { row: Record<string, unknown> }).row.partOfItemId = '0190a0b0-0000-7000-8000-00000000dead';
+    expect(() => applyTransferPackage(other.db, other.ctx, orphan, () => null)).toThrow(CoreError);
+    expect(listItems(other.db, other.collectionId)).toEqual([]);
+  });
+
   it('keeps a decoder mounted in its loco whatever order the package lists them (L2 review C8)', () => {
     const t = withClub();
     const loco = createItem(t.db, t.ctx, { category: 'locomotive', name: 'GP38-2', status: 'owned' });

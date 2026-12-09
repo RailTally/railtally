@@ -3,7 +3,7 @@
 // applyImport (apply.ts) carries out exactly this plan.
 
 import type { Db } from '@railtally/db';
-import { collections, orders } from '@railtally/db/schema';
+import { collections, orders, products } from '@railtally/db/schema';
 import type { CATEGORIES } from '@railtally/shared';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { parseAmountMinor, parseNumberText } from '../amount.ts';
@@ -301,6 +301,33 @@ export function planImport(
   };
 
   const productKeys = new Set<string>();
+  /**
+   * The catalog entry a row is, by maker and catalog number, only when exactly one fits its
+   * category and scale (one without a scale fits any; a row without one takes the only entry).
+   * Several that fit: none is guessed, a new entry is made and the row says why, so setting the
+   * Scale column settles it (Codex adversarial review 2026-12-09, batch 4).
+   */
+  const matchProduct = (
+    manufacturerId: string,
+    catalogNorm: string,
+    category: string,
+    scaleId: string | null,
+  ): string | null => {
+    const ids = findPossibleDuplicates(db, collectionId, manufacturerId, catalogNorm);
+    if (ids.length === 0) return null;
+    const found = db
+      .select({ id: products.id, category: products.category, scaleId: products.scaleId })
+      .from(products)
+      .where(inArray(products.id, ids))
+      .all()
+      .filter((p) => p.category === category && (!scaleId || !p.scaleId || p.scaleId === scaleId));
+    if (found.length === 1) return found[0]?.id ?? null;
+    const exact = found.filter((p) => scaleId && p.scaleId === scaleId);
+    if (exact.length === 1) return exact[0]?.id ?? null;
+    if (found.length > 1) ambiguous = found.length;
+    return null;
+  };
+  let ambiguous = 0;
   const rows: PlannedRow[] = [];
   const lastRow = Math.min(mapping.lastRow ?? sheet.rows.length, sheet.rows.length);
   for (let r = mapping.headerRow; r < lastRow; r++) {
@@ -477,11 +504,15 @@ export function planImport(
         : `new:${normalizeName(manufacturer.new)}`
       : '-';
     const catalogNorm = normalizeCatalogNumber(catalog);
-    const productKey = catalogNorm ? `${makerKey}|${catalogNorm}` : `row:${r + 1}`;
+    // One catalog entry per maker, catalog number and scale: the same number in two scales is
+    // two products (Codex adversarial review 2026-12-09, batch 4).
+    const productKey = catalogNorm ? `${makerKey}|${catalogNorm}|${scaleId ?? '-'}` : `row:${r + 1}`;
+    ambiguous = 0;
     const existingProductId =
       manufacturer && 'id' in manufacturer && catalogNorm
-        ? (findPossibleDuplicates(db, collectionId, manufacturer.id, catalogNorm)[0] ?? null)
+        ? matchProduct(manufacturer.id, catalogNorm, category, scaleId)
         : null;
+    if (ambiguous) warnings.push(T('import.catalogAmbiguous', { count: ambiguous, catalog: catalog ?? '' }));
 
     const skip = !makerText && !catalog && !productName ? T('import.nothingToIdentify') : null;
     if (!skip && costMinor === null && status === 'owned') warnings.push(T('import.noCost'));
