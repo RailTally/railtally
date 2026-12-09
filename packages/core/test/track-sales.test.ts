@@ -1,3 +1,5 @@
+import { trackMovements } from '@railtally/db/schema';
+import { and, eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   createItem,
@@ -77,6 +79,29 @@ describe('selling part of a track lot', () => {
     // Read back afterwards: each sale's cost is 33, 34, 33 cents (cumulative rounding), $1 in all.
     const gains = sales.map((s) => getOrder(db, ctx.collectionId, s.id).lines[0]?.gainMinor as number);
     expect(gains.reduce((a, g) => a + g, 0)).toBe(300 - 100);
+  });
+
+  it('a sale cancelled before that rule (put back unflagged) is restored from where it went back (Codex adversarial review 2026-12-09, batch 6)', () => {
+    const { db, ctx, collectionId, lot } = lotWorld();
+    recordTrackMovement(db, ctx, lot.id, {
+      occurredOn: day,
+      from: { bucket: 'loose' },
+      to: { bucket: 'loose', flag: 'for_sale' },
+      pieces: 4,
+      reason: 'flag',
+    });
+    const forSale = () => listTrackLots(db, collectionId).find((l) => l.itemId === lot.id)?.forSalePieces;
+    const sale = sellTrackPieces(db, ctx, lot.id, { occurredOn: day, pieces: 4, flag: 'for_sale', priceMinor: 800 });
+    deleteOrder(db, ctx, sale.id);
+    // As the old code did: the pieces went back loose and unflagged.
+    db.update(trackMovements)
+      .set({ toFlag: 'none' })
+      .where(and(eq(trackMovements.itemId, lot.id), eq(trackMovements.reason, 'count_correction')))
+      .run();
+    expect(forSale()).toBe(0);
+    restoreOrder(db, ctx, sale.id);
+    expect(forSale()).toBe(0);
+    expect(getTrackLot(db, collectionId, lot.id).totalPieces).toBe(36);
   });
 
   it('a sale of pieces flagged for sale goes back to them, and comes out of them again (Codex adversarial review 2026-12-09, batch 6)', () => {

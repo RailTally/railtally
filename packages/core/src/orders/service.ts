@@ -1111,6 +1111,7 @@ function moveSoldPieces(tx: Db, ctx: Context, orderId: string, way: 'back' | 'ou
         from: trackMovements.fromBucket,
         to: trackMovements.toBucket,
         fromFlag: trackMovements.fromFlag,
+        toFlag: trackMovements.toFlag,
         pieces: trackMovements.pieces,
         reason: trackMovements.reason,
       })
@@ -1127,10 +1128,15 @@ function moveSoldPieces(tx: Db, ctx: Context, orderId: string, way: 'back' | 'ou
       .orderBy(asc(trackMovements.createdAt), asc(trackMovements.id))
       .all();
     if (linked.length === 0) continue;
-    // Back to where the sale took them from, and out of there again: a sale from the pieces
-    // flagged for sale keeps that flag (Codex adversarial review 2026-12-09, batch 6).
+    // Back to where the sale took them from (a sale from the pieces flagged for sale keeps that
+    // flag), and out again from where the last put-back left them: a sale cancelled before this
+    // rule put them back unflagged (Codex adversarial reviews 2026-12-09, batch 6).
     const sold = linked.find((m) => m.reason === 'sell' && m.from && !m.to);
-    const place = { bucket: sold?.from ?? 'loose', flag: sold?.fromFlag ?? 'none' } as const;
+    const putBack = linked.filter((m) => m.reason === 'count_correction' && !m.from && m.to).at(-1);
+    const place =
+      way === 'back'
+        ? { bucket: sold?.from ?? 'loose', flag: sold?.fromFlag ?? 'none' }
+        : { bucket: putBack?.to ?? sold?.from ?? 'loose', flag: putBack?.toFlag ?? sold?.fromFlag ?? 'none' };
     const takenOut = linked.reduce((n, m) => n + (m.from && !m.to ? m.pieces : !m.from && m.to ? -m.pieces : 0), 0);
     const pieces = way === 'back' ? takenOut : l.quantity;
     if (pieces <= 0 || (way === 'out' && takenOut > 0)) continue;

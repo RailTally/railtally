@@ -6,6 +6,7 @@ import {
   createOrder,
   createReference,
   recordSale,
+  roundToTotal,
   spendingReport,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
@@ -42,6 +43,17 @@ describe('spending report: foreign-currency orders add up (Codex adversarial rev
     const report = spendingReport(db, collectionId);
     expect(report.years.find((x) => x.year === 2026)).toMatchObject({ itemsMinor: 1 });
     expect(report.years.find((x) => x.year === 2027)).toMatchObject({ itemsMinor: 148 });
+  });
+});
+
+describe('roundToTotal', () => {
+  it('keeps lines that nearly cancel out at their own size (Codex adversarial review 2026-12-09, batch 6)', () => {
+    // +100,000 and -99,999 at 0.4: 40,000 and -39,999.6, which round to a total of 0.
+    expect(roundToTotal(0, [40_000, -39_999.6])).toEqual([40_000, -40_000]);
+    expect(roundToTotal(1, [0.5, 0.5])).toEqual([1, 0]);
+    // Lines that cancel out exactly still add up to 0 (Antigravity review 2026-12-09).
+    expect(roundToTotal(0, [1, -0.5, -0.5])).toEqual([1, 0, -1]);
+    expect(roundToTotal(148, [49.5, 49.5, 49.5])).toEqual([50, 49, 49]);
   });
 });
 

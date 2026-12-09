@@ -21,17 +21,15 @@
 import type { Db } from '@railtally/db';
 import { items, modifications, orderLines, orders, payments, referenceValues } from '@railtally/db/schema';
 import { and, eq, inArray, isNotNull, isNull, notInArray } from 'drizzle-orm';
-import { convertMinor, findRate } from './orders/cost.ts';
+import { convertMinor, findRate, minorDigits } from './orders/cost.ts';
 import { lineRefunds } from './orders/refunds.ts';
 import { baseCurrencyOf, listOrderSummaries } from './orders/service.ts';
 
 /**
- * Splits `total` (whole minor units) across signed `parts` in proportion to them; the shares
- * add up to `total` exactly, remainders going to the largest fractions. `parts` must not sum to 0.
+ * Rounds exact (signed, fractional) amounts to whole minor units that add up to `total`, their
+ * sum rounded: each is rounded down, and the units left over go to the largest fractions.
  */
-export function apportion(total: number, parts: readonly number[]): number[] {
-  const sum = parts.reduce((a, b) => a + b, 0);
-  const exact = parts.map((p) => (total * p) / sum);
+export function roundToTotal(total: number, exact: readonly number[]): number[] {
   const out = exact.map((x) => Math.floor(x));
   let left = total - out.reduce((a, b) => a + b, 0);
   const order = exact.map((x, i) => ({ i, frac: x - Math.floor(x) })).sort((a, b) => b.frac - a.frac || a.i - b.i);
@@ -119,6 +117,12 @@ export function spendingReport(db: Db, collectionId: string): SpendingReport {
     const rate = ownRate ?? findRate(db, currency, base, onDate ?? today);
     return rate === null ? null : convertMinor(minor, currency, base, rate);
   };
+  /** Base minor units per minor unit of `currency` (unrounded), or null when there's no rate. */
+  const ratioToBase = (currency: string, onDate: string | null, ownRate?: number | null) => {
+    if (currency === base) return 1;
+    const rate = ownRate ?? findRate(db, currency, base, onDate ?? today);
+    return rate === null ? null : rate * 10 ** (minorDigits(base) - minorDigits(currency));
+  };
 
   // 1. Purchase and sale orders.
   const orderIds = db
@@ -171,20 +175,19 @@ export function spendingReport(db: Db, collectionId: string): SpendingReport {
             categoryId: l.expenseCategoryId,
             minor: (costs[i]?.costMinor ?? 0) - (refunds.get(l.id) ?? 0),
           }));
-    // Converted once for the whole order, then shared across its lines in proportion, so the
-    // lines add up to the order's converted cost (rounding each line on its own drifted:
-    // Codex adversarial review 2026-12-09, batch 6).
-    const sum = parts.reduce((a, x) => a + x.minor, 0);
-    const total = sum === 0 ? 0 : convert(sum);
+    // Converted once for the whole order: each line's exact base amount, rounded so the lines add
+    // up to the order's converted cost (rounding each line on its own drifted; sharing the rounded
+    // total by proportion broke down when lines nearly cancel out: Codex adversarial reviews
+    // 2026-12-09, batch 6).
+    const ratio = ratioToBase(o.currency, o.orderedOn, o.fxRateToBase);
+    const total = convert(parts.reduce((a, x) => a + x.minor, 0));
     const shares =
-      total === null
+      ratio === null || total === null
         ? null
-        : sum === 0
-          ? parts.map((x) => convert(x.minor))
-          : apportion(
-              total,
-              parts.map((x) => x.minor),
-            );
+        : roundToTotal(
+            total,
+            parts.map((x) => x.minor * ratio),
+          );
     const converted = parts.map((x, i) => ({ ...x, base: shares ? (shares[i] ?? null) : null }));
     const owed = convert(Math.max(0, o.balanceDueMinor));
     if (converted.some((x) => x.base === null) || owed === null) {
