@@ -487,9 +487,15 @@ export function createAuth(deps: AuthDeps) {
     }
 
     const found = findUserByIdentity(db, 'local', '', username);
-    const ok = found?.passwordHash
-      ? await verifyPassword(parsed.data.password, found.passwordHash)
-      : await burnPasswordCheck(parsed.data.password);
+    limiter.start(...keys);
+    let ok: boolean;
+    try {
+      ok = found?.passwordHash
+        ? await verifyPassword(parsed.data.password, found.passwordHash)
+        : await burnPasswordCheck(parsed.data.password);
+    } finally {
+      limiter.finish(...keys);
+    }
     if (!ok || !found) {
       limiter.fail(...keys);
       return c.json({ error: 'invalid_credentials' }, 401);
@@ -564,7 +570,14 @@ export function createAuth(deps: AuthDeps) {
     if (!hash) return c.json({ error: 'no_password', ...say('server.routes.youDonTSign') }, 400);
     const key = `password-user:${user.id}`;
     if (limiter.isBlocked(key)) return c.json({ error: 'too_many_attempts' }, 429);
-    if (!(await verifyPassword(parsed.data.currentPassword, hash))) {
+    limiter.start(key);
+    let right: boolean;
+    try {
+      right = await verifyPassword(parsed.data.currentPassword, hash);
+    } finally {
+      limiter.finish(key);
+    }
+    if (!right) {
       limiter.fail(key);
       return c.json({ error: 'wrong_password', ...say('server.routes.isnTYourCurrent') }, 400);
     }

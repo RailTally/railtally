@@ -164,6 +164,19 @@ describe('local login', () => {
     expect(await wrong.json()).toEqual(await unknown.json());
   });
 
+  it('counts guesses sent together, so they cannot all slip past the limit (adversarial review 2026-12-09 #13)', async () => {
+    const limiter = new FailureLimiter(3);
+    const { app } = await appWithAdmin(limiter);
+    const answers = await Promise.all(
+      Array.from({ length: 12 }, (_, i) =>
+        app.request('/api/auth/login', json({ username: 'ada', password: `wrong ${i} password` })),
+      ),
+    );
+    const statuses = answers.map((r) => r.status);
+    expect(statuses.filter((s) => s === 401)).toHaveLength(3);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(9);
+  });
+
   it('locks out after repeated failures, even with the right password', async () => {
     const { app } = await appWithAdmin(new FailureLimiter(3));
     for (let i = 0; i < 3; i++) {

@@ -8,6 +8,8 @@ const MAX_KEYS = 10_000;
 
 export class FailureLimiter {
   private readonly failures = new Map<string, number[]>();
+  /** Password checks still running per key: they count until they finish (see start). */
+  private readonly running = new Map<string, number>();
   private readonly maxFailures: number;
   private readonly windowMs: number;
   private readonly now: () => number;
@@ -27,7 +29,25 @@ export class FailureLimiter {
   }
 
   isBlocked(...keys: string[]): boolean {
-    return keys.some((k) => this.recent(k).length >= this.maxFailures);
+    return keys.some((k) => this.recent(k).length + (this.running.get(k) ?? 0) >= this.maxFailures);
+  }
+
+  /**
+   * Counts an attempt as under way. Call it straight after isBlocked, with nothing awaited in
+   * between, and finish() once the password check is done: guesses sent together then see each
+   * other instead of all passing the check while the slow hash runs (adversarial review
+   * 2026-12-09 #13; the catalog's limiter does the same).
+   */
+  start(...keys: string[]): void {
+    for (const k of keys) this.running.set(k, (this.running.get(k) ?? 0) + 1);
+  }
+
+  finish(...keys: string[]): void {
+    for (const k of keys) {
+      const n = (this.running.get(k) ?? 1) - 1;
+      if (n > 0) this.running.set(k, n);
+      else this.running.delete(k);
+    }
   }
 
   fail(...keys: string[]): void {
