@@ -208,6 +208,7 @@ export function createApp(deps: AppDeps) {
       () => deps.archives ?? null,
       deps.tempDir ?? join(tmpdir(), 'railtally-restore'),
       deps.maxRestoreBytes,
+      deps.maxUploadBytes ?? 30 * 1024 * 1024,
     ),
   );
   app.route(

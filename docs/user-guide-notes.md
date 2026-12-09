@@ -1026,9 +1026,22 @@ so it describes the app as it ships. Screenshots are taken then too.
   archive may be at most 20 GB, counted as it arrives (since the next release after 0.5.6).
   An archive holds only the files the database refers to; anything else left in the
   attachments folder stays out (since the next release after 0.5.6). If a file the database
-  lists is missing from the attachments folder, an archive (by hand or scheduled) is refused
-  with a message saying how many, rather than written without it; the copy made before a
-  restore or reset still goes ahead and the log says what it lacks (after 0.6.0).
+  lists is missing from the attachments folder, an archive made by hand is refused with a
+  message saying how many, rather than written without it; scheduled archives, the copy made
+  before a restore or reset, and "Archive now without them" go ahead and list the missing files
+  in the archive's manifest.json (`missingFiles`) and the log (after 0.6.0).
+- **Missing files (after 0.6.0):** Settings → Backups shows a yellow warning when files are
+  missing, listing each (file name, collection, what it's attached to, date added, in the trash).
+  Actions: Look in stored archives (newest first), Look in an archive file… (upload a .zip, same
+  20 GB limit), Replace… (one file; an identical file goes back as it was, another takes its
+  place on everything that used it, sharing turned off if its metadata wasn't removed), Let go…
+  (one or all: the record and its links go, the next photo becomes primary, a payment's receipt
+  reference is cleared, each target's history says "file missing"), Archive now without them.
+  Recovered files must hash to their name, so a damaged or altered archive can't put the wrong
+  file in place. Let go is refused for a file that's there after all. Administrators with a
+  browser login only. The server log says how many are missing at every start.
+  Screenshots to take: the warning with two missing files (needs a test install with files
+  deleted from its attachments folder; the demo data has none).
   A restore cut off halfway (power cut, crash) is sorted out at the next start: if files were
   still being moved, or the restored database won't open, the previous database and files go
   back; if the restore had finished, it's kept (since the next release after 0.5.6).

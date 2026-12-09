@@ -21,10 +21,23 @@
 // reset can be undone from Settings → Backups; otherwise those are deleted too (only
 // RailTally's own archive files, in case the archive folder is shared).
 
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, open, readdir, readFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { type ArchiveScheduleValue, getInstallSetting, nextArchiveDue, setInstallSetting } from '@railtally/core';
+import {
+  type Actor,
+  type ArchiveScheduleValue,
+  CoreError,
+  describeMissingFiles,
+  forgetMissingFile,
+  getInstallSetting,
+  type MissingFile,
+  msg,
+  nextArchiveDue,
+  replaceMissingFile,
+  setInstallSetting,
+} from '@railtally/core';
 import type { Db } from '@railtally/db';
 import {
   ArchiveError,
@@ -37,7 +50,10 @@ import {
   missingOriginals,
   pruneArchives,
 } from './archive.ts';
+import { processUpload } from './files/images.ts';
+import { FileStore } from './files/store.ts';
 import type { Logger } from './logger.ts';
+import { findMissingFiles, recoverFromArchive } from './missing-files.ts';
 
 /**
  * Putting the old database and files back failed partway: the two may not match, so the server
@@ -219,7 +235,21 @@ export async function recoverInterruptedRestore(h: {
 export interface ArchiveService {
   folder(): string;
   list(): Promise<ArchiveInfo[]>;
-  create(label?: string): Promise<ArchiveInfo>;
+  /** `withoutMissing`: write it even if some files are missing (they're listed in its manifest). */
+  create(label?: string, opts?: { withoutMissing?: boolean }): Promise<ArchiveInfo>;
+  /** Files the database lists that aren't in the attachments folder, with what uses them. */
+  missing(): Promise<MissingFile[]>;
+  /**
+   * Looks for missing files in an archive (an uploaded zip), or in every stored archive, newest
+   * first, and puts back those whose bytes check out.
+   */
+  recover(zipPath?: string): Promise<{ recovered: number; stillMissing: number }>;
+  /** Removes the records of missing files (refused for one whose file is there after all). */
+  forget(attachmentIds: string[], actor: Actor): Promise<number>;
+  /** Puts an uploaded file in place of a missing one. */
+  replace(attachmentId: string, bytes: Uint8Array, actor: Actor): Promise<{ exact: boolean }>;
+  /** Logs how many files are missing (at start). */
+  checkAtStart(): Promise<void>;
   /** Full path of a stored archive (for download). */
   pathOf(name: string): string;
   restore(zipPath: string): Promise<Manifest>;
@@ -252,6 +282,7 @@ export interface ArchiveHooks {
 
 export function createArchiveService(h: ArchiveHooks): ArchiveService {
   let busy = false;
+  const store = new FileStore(h.attachmentsDir);
   const db = () => {
     const d = h.getDb();
     if (!d) throw new ArchiveError('server.archives.stillStarting');
@@ -274,10 +305,104 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
   const service: ArchiveService = {
     folder,
     list: () => listArchives(folder()),
-    create: (label = 'manual') =>
-      exclusive(() =>
-        createArchive(db(), { attachmentsDir: h.attachmentsDir, folder: folder(), label, version: h.version }),
-      ),
+    create: (label = 'manual', opts = {}) =>
+      exclusive(async () => {
+        const info = await createArchive(db(), {
+          attachmentsDir: h.attachmentsDir,
+          folder: folder(),
+          label,
+          version: h.version,
+          // A scheduled archive goes ahead without missing files: a backup lacking a few
+          // photos beats none, and the Backups page warns until they're dealt with.
+          allowMissing: label === 'scheduled' || opts.withoutMissing === true,
+        });
+        if (info.missingFiles) {
+          h.log.info(`${info.name} was written without ${info.missingFiles} missing files (listed in its manifest)`);
+        }
+        return info;
+      }),
+
+    missing: async () => describeMissingFiles(db(), await findMissingFiles(db(), store)),
+
+    recover: (zipPath) =>
+      exclusive(async () => {
+        const wanted = new Set(await findMissingFiles(db(), store));
+        const sources = zipPath ? [zipPath] : (await listArchives(folder())).map((a) => archivePath(folder(), a.name));
+        let recovered = 0;
+        for (const source of sources) {
+          if (wanted.size === 0) break;
+          let got: string[];
+          try {
+            got = await recoverFromArchive(source, wanted, store);
+          } catch (err) {
+            // A stored archive that can't be read is skipped; an uploaded one is refused.
+            if (zipPath) throw new ArchiveError('server.archives.unreadable');
+            h.log.error(`Couldn't look for missing files in ${path.basename(source)}`, err);
+            continue;
+          }
+          for (const sha of got) wanted.delete(sha);
+          recovered += got.length;
+        }
+        if (recovered) h.log.info(`Put back ${recovered} missing files from archives; ${wanted.size} still missing`);
+        return { recovered, stillMissing: wanted.size };
+      }),
+
+    forget: (attachmentIds, actor) =>
+      exclusive(async () => {
+        const missing = new Set(await findMissingFiles(db(), store));
+        const rows = describeMissingFiles(db(), [...missing]);
+        const byId = new Map(rows.map((r) => [r.attachmentId, r]));
+        // Every id must be a missing file: a file that's there is never forgotten this way.
+        for (const id of attachmentIds) {
+          if (!byId.has(id)) throw new CoreError('validation_failed', msg('files.notMissing'));
+        }
+        for (const id of attachmentIds) {
+          const row = byId.get(id) as MissingFile;
+          forgetMissingFile(db(), { collectionId: row.collectionId, actor }, id);
+        }
+        if (attachmentIds.length) h.log.info(`Forgot ${attachmentIds.length} missing files`);
+        return attachmentIds.length;
+      }),
+
+    replace: (attachmentId, bytes, actor) =>
+      exclusive(async () => {
+        const missing = await findMissingFiles(db(), store);
+        const row = describeMissingFiles(db(), missing).find((r) => r.attachmentId === attachmentId);
+        if (!row) throw new CoreError('validation_failed', msg('files.notMissing'));
+        const ctx = { collectionId: row.collectionId, actor };
+        const raw = createHash('sha256').update(bytes).digest('hex');
+        const processed = await processUpload(bytes);
+        // The very file that went missing (a PDF, or a photo downloaded from RailTally before):
+        // it goes back as it was, and nothing else changes.
+        if (raw === row.sha256 || processed.sha256 === row.sha256) {
+          await store.put(row.sha256, raw === row.sha256 ? bytes : processed.bytes, processed.thumbnail ?? null);
+          return { exact: true };
+        }
+        await store.put(processed.sha256, processed.bytes, processed.thumbnail);
+        replaceMissingFile(db(), ctx, attachmentId, {
+          sha256: processed.sha256,
+          sizeBytes: processed.bytes.length,
+          mimeType: processed.mimeType,
+          widthPx: processed.widthPx,
+          heightPx: processed.heightPx,
+          hasThumbnail: processed.thumbnail !== null,
+          metadataStripped: processed.metadataStripped,
+        });
+        return { exact: false };
+      }),
+
+    checkAtStart: async () => {
+      try {
+        const missing = await findMissingFiles(db(), store);
+        if (missing.length) {
+          h.log.info(
+            `${missing.length} files the database lists are missing from the attachments folder; see Settings → Backups`,
+          );
+        }
+      } catch (err) {
+        h.log.error("Couldn't check the attachments folder for missing files", err);
+      }
+    },
     pathOf: (name) => archivePath(folder(), name),
     schedule: () => getInstallSetting(db(), 'archive.schedule'),
     setSchedule: (value) => setInstallSetting(db(), 'archive.schedule', value),

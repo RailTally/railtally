@@ -24,6 +24,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '../i18n/index.ts';
 import { ApiError, api, errorMessage } from '../lib/api.ts';
+import { MissingFilesPanel } from './MissingFilesPanel.tsx';
 
 export interface Schedule {
   mode: 'off' | 'daily' | 'weekly' | 'monthly' | 'custom';
@@ -124,6 +125,8 @@ export function BackupsSection({
             {t('backups.intro')}
           </Text>
         </div>
+
+        <MissingFilesPanel />
 
         <Group grow align="flex-start">
           <Select

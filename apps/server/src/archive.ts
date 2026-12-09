@@ -54,6 +54,11 @@ export interface Manifest {
   version: string;
   createdAt: number;
   label: string;
+  /**
+   * Originals the database lists that weren't on disk when the archive was written (a
+   * scheduled archive, or the safety copy before a restore or reset, goes ahead without them).
+   */
+  missingFiles?: string[];
 }
 
 const NAME = /^railtally-([a-z-]+)-(\d{8}-\d{6})\.zip$/;
@@ -85,8 +90,10 @@ export async function createArchive(
     label: string;
     version: string;
     /**
-     * For the safety copy made before a restore or reset: go ahead without missing originals
-     * (and say how many), so a broken install can still be restored or reset.
+     * Go ahead without missing originals, listing them in the manifest and saying how many:
+     * the safety copy before a restore or reset (so a broken install can still be restored or
+     * reset), a scheduled archive (a backup lacking a few photos beats none), or a manual one
+     * the administrator chose to make anyway (2026-12-09, missing files).
      */
     allowMissing?: boolean;
   },
@@ -151,7 +158,13 @@ export async function createArchive(
       f.push(bytes, true);
       if (out.writableNeedDrain) await once(out, 'drain');
     };
-    const manifest: Manifest = { app: 'RailTally', version: opts.version, createdAt: Date.now(), label: opts.label };
+    const manifest: Manifest = {
+      app: 'RailTally',
+      version: opts.version,
+      createdAt: Date.now(),
+      label: opts.label,
+      ...(missing.length ? { missingFiles: missing } : {}),
+    };
     await add('manifest.json', new TextEncoder().encode(JSON.stringify(manifest, null, 2)), false);
     await add('railtally.sqlite', await readFile(snapshot), false);
     // A file that vanishes between the check and here fails the archive (the read throws).

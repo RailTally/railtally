@@ -10,7 +10,7 @@ Moving an item that's on an order to the trash also offers to move the order. Th
 
 ## Backups
 
-An **archive** is one .zip with every collection and account on the install, plus every photo, receipt and other file they use (a stray file left in the attachments folder that nothing refers to stays out). If a file RailTally lists is missing from the attachments folder, the archive is refused with a message saying how many, so a backup never quietly leaves out a photo or receipt. Use it to move RailTally to another machine or to go back after a mistake.
+An **archive** is one .zip with every collection and account on the install, plus every photo, receipt and other file they use (a stray file left in the attachments folder that nothing refers to stays out). Use it to move RailTally to another machine or to go back after a mistake.
 
 ![Backups](/screenshots/backups.webp){.shot}
 
@@ -21,6 +21,17 @@ An **archive** is one .zip with every collection and account on the install, plu
 - A restore replaces everything on the install. The current state is archived first ("Before a restore"), so you can go back.
 - RailTally checks the archive before replacing anything. An archive whose database is damaged, or that this version can't bring up to date, is refused and your data stays as it was. If the restored database still won't open, your previous data is put back. If the computer loses power or RailTally stops in the middle of a restore, it sorts it out the next time it starts: a restore that hadn't finished, or whose database won't open, is undone; a finished one is kept.
 - An uploaded archive can be up to 20 GB.
+
+### Missing photos and files
+
+If RailTally has a record of a photo or file that isn't in the attachments folder (a disk problem, a file deleted by hand, or an older archive that left it out), **Settings → Admin → Backups** shows a yellow warning listing each one, with the collection and what it was attached to. The server log also says how many when RailTally starts.
+
+While files are missing, **Archive now** is refused with a message saying how many, so a backup never quietly leaves one out. Automatic archives still go ahead without them (a backup lacking a few photos is better than none) and list the missing ones inside the archive. From the warning you can:
+
+- **Look in stored archives**, or **Look in an archive file…** you upload: RailTally takes back only the missing files, checking each one is exactly the file that went missing. Nothing else in the archive is touched.
+- **Replace…** one file with a copy you still have. If it's the same file it goes back as it was; otherwise the new one takes its place on every item and order that used it.
+- **Let go…** of a file (or all of them): RailTally forgets it and removes it from what it was attached to, and each item's and order's history says so.
+- **Archive now without them**, if you want a backup before dealing with them.
 
 ## Reset
 

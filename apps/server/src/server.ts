@@ -261,6 +261,9 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     if (userCount(db) === 0) openSetupWindow();
     await cleanStoredCvs(db);
     health = { status: 'ready', migrationsApplied: result.applied };
+    // Says in the log if files are missing from the attachments folder (Settings → Backups
+    // lists them); in the background, so a large folder never holds up the start.
+    setImmediate(() => void archives.checkAtStart());
     // Fill the demo's pool of ready sandboxes once the server answers.
     if (demo && config.demo?.pool) setImmediate(() => void (db && demo.refill(db)));
   } catch (err) {

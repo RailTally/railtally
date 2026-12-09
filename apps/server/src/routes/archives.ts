@@ -4,12 +4,19 @@
 //
 //   GET  /api/admin/archives                    -> { folder, schedule, nextRun, archives }
 //   PUT  /api/admin/archives/schedule           { mode, everyDays, time, keep, folder }
-//   POST /api/admin/archives                    -> archive info (201); a "manual" archive now
+//   POST /api/admin/archives                    { withoutMissing? } -> archive info (201); a "manual"
+//                                               archive now (refused while files are missing, unless
+//                                               withoutMissing)
 //   GET  /api/admin/archives/:name              download
 //   POST /api/admin/archives/:name/restore      restore a stored archive
 //   POST /api/admin/restore                     body: the .zip itself (application/zip); restore it
 //   POST /api/admin/reset                       { keepBackups, confirm: "DELETE EVERYTHING" }; wipe and
 //                                               go back to first-run setup
+//   GET  /api/admin/missing-files               -> { files }: what the attachments folder lacks
+//   POST /api/admin/missing-files/recover       look for them in the stored archives
+//   POST /api/admin/missing-files/recover-upload body: an archive .zip; look for them in it
+//   POST /api/admin/missing-files/forget        { ids }: remove those records and their links
+//   POST /api/admin/missing-files/:id/replace   form with `file`: put it in the missing one's place
 
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
@@ -17,9 +24,11 @@ import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { Hono, type MiddlewareHandler } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { ArchiveError } from '../archive.ts';
 import type { ArchiveService } from '../archive-service.ts';
 import type { AuthEnv } from '../auth/routes.ts';
+import { UnsupportedFileError } from '../files/images.ts';
 import { say } from '../say.ts';
 
 const MAX_RESTORE_BYTES = 20 * 1024 * 1024 * 1024; // 20 GB
@@ -31,6 +40,7 @@ export function archiveRoutes(
   getService: () => ArchiveService | null,
   tempDir: string,
   maxRestoreBytes = MAX_RESTORE_BYTES,
+  maxUploadBytes = 30 * 1024 * 1024,
 ) {
   const routes = new Hono<AuthEnv>();
   const admin: MiddlewareHandler<AuthEnv> = async (c, next) => {
@@ -84,8 +94,9 @@ export function archiveRoutes(
   });
 
   routes.post('/api/admin/archives', admin, async (c) => {
+    const input = (await c.req.json().catch(() => null)) as { withoutMissing?: unknown } | null;
     try {
-      return c.json(await svc().create('manual'), 201);
+      return c.json(await svc().create('manual', { withoutMissing: input?.withoutMissing === true }), 201);
     } catch (err) {
       return fail(c, err);
     }
@@ -133,7 +144,15 @@ export function archiveRoutes(
     }
   });
 
-  routes.post('/api/admin/restore', admin, async (c) => {
+  /**
+   * Streams an uploaded archive to a temporary file and runs `use` on it (the file is deleted
+   * afterwards). Archives with photos can be large; the limit counts the bytes that actually
+   * arrive, since a chunked upload has no Content-Length (Codex review #17).
+   */
+  const withUploadedZip = async (
+    c: Parameters<MiddlewareHandler<AuthEnv>>[0],
+    use: (file: string) => Promise<Response>,
+  ) => {
     const length = Number(c.req.header('content-length') ?? 0);
     if (length > maxRestoreBytes) return c.json({ error: 'too_large', ...say('server.archives.archiveTooLarge') }, 413);
     const body = c.req.raw.body;
@@ -141,8 +160,6 @@ export function archiveRoutes(
     await mkdir(tempDir, { recursive: true });
     const upload = path.join(tempDir, `upload-${Date.now()}.zip`);
     try {
-      // Stream to disk: archives with photos can be large. The limit counts the bytes that
-      // actually arrive, since a chunked upload has no Content-Length (Codex review #17).
       let received = 0;
       const limit = new Transform({
         transform(chunk: Buffer, _enc, done) {
@@ -163,14 +180,86 @@ export function archiveRoutes(
         }
         throw err;
       }
-      const manifest = await svc().restore(upload);
-      return c.json({ restored: true, from: manifest });
+      return await use(upload);
     } catch (err) {
       return fail(c, err);
     } finally {
       await rm(upload, { force: true });
     }
+  };
+
+  routes.post('/api/admin/restore', admin, (c) =>
+    withUploadedZip(c, async (upload) => {
+      const manifest = await svc().restore(upload);
+      return c.json({ restored: true, from: manifest });
+    }),
+  );
+
+  // --- Missing files (2026-12-09) ---------------------------------------------------------
+
+  routes.get('/api/admin/missing-files', admin, async (c) => c.json({ files: await svc().missing() }));
+
+  routes.post('/api/admin/missing-files/recover', admin, async (c) => {
+    try {
+      return c.json(await svc().recover());
+    } catch (err) {
+      return fail(c, err);
+    }
   });
+
+  routes.post('/api/admin/missing-files/recover-upload', admin, (c) =>
+    withUploadedZip(c, async (upload) => c.json(await svc().recover(upload))),
+  );
+
+  routes.post('/api/admin/missing-files/forget', admin, async (c) => {
+    const input = (await c.req.json().catch(() => null)) as { ids?: unknown } | null;
+    const raw: unknown = input?.ids;
+    if (!Array.isArray(raw) || raw.length === 0 || raw.length > 10_000 || !raw.every((x) => typeof x === 'string')) {
+      return c.json(
+        { error: 'validation_failed', ...say('server.archives.chooseMissingFiles'), fields: { ids: ['required'] } },
+        400,
+      );
+    }
+    const ids = raw as string[];
+    try {
+      return c.json({
+        forgotten: await svc().forget(ids, { kind: 'user' as const, userId: c.get('user')?.id ?? null }),
+      });
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  const mb = Math.round(maxUploadBytes / 1024 / 1024);
+  routes.post(
+    '/api/admin/missing-files/:id/replace',
+    admin,
+    bodyLimit({
+      maxSize: maxUploadBytes,
+      onError: (c) => c.json({ error: 'too_large', ...say('server.attachments.tooLarge', { size: mb }) }, 413),
+    }),
+    async (c) => {
+      const form = await c.req.parseBody().catch(() => null);
+      const file = form?.file;
+      if (!form || !(file instanceof File)) {
+        return c.json(
+          { error: 'validation_failed', ...say('server.attachments.chooseFileUpload'), fields: { file: ['required'] } },
+          400,
+        );
+      }
+      try {
+        const result = await svc().replace(c.req.param('id'), new Uint8Array(await file.arrayBuffer()), {
+          kind: 'user' as const,
+          userId: c.get('user')?.id ?? null,
+        });
+        return c.json(result);
+      } catch (err) {
+        if (err instanceof UnsupportedFileError)
+          return c.json({ error: 'unsupported_file', message: err.message }, 415);
+        return fail(c, err);
+      }
+    },
+  );
 
   return routes;
 }
