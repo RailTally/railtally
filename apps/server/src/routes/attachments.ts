@@ -76,17 +76,18 @@ export function attachmentRoutes(getDb: () => Db | null, getStore: () => FileSto
       }
       if (target && targetId) listAttachments(db, c.get('collection').id, target as LinkTarget, targetId);
 
-      await store.put(processed.sha256, processed.bytes, processed.thumbnail);
-      const attachment = registerAttachment(db, ctx(c), {
-        sha256: processed.sha256,
-        sizeBytes: processed.bytes.length,
-        mimeType: processed.mimeType,
-        originalFilename: file.name ? file.name.slice(0, 255) : null,
-        widthPx: processed.widthPx,
-        heightPx: processed.heightPx,
-        hasThumbnail: processed.thumbnail !== null,
-        metadataStripped: processed.metadataStripped,
-      });
+      const attachment = await store.putAndRecord(processed.sha256, processed.bytes, processed.thumbnail, () =>
+        registerAttachment(db, ctx(c), {
+          sha256: processed.sha256,
+          sizeBytes: processed.bytes.length,
+          mimeType: processed.mimeType,
+          originalFilename: file.name ? file.name.slice(0, 255) : null,
+          widthPx: processed.widthPx,
+          heightPx: processed.heightPx,
+          hasThumbnail: processed.thumbnail !== null,
+          metadataStripped: processed.metadataStripped,
+        }),
+      );
       const link =
         target && targetId
           ? linkAttachment(db, ctx(c), attachment.id, {

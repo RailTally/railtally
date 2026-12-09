@@ -84,16 +84,17 @@ export function importRoutes(getDb: () => Db | null, getStore: () => FileStore |
         return fail(c, err);
       }
       const sha256 = createHash('sha256').update(bytes).digest('hex');
-      await store.put(sha256, bytes, null);
       const isXlsx = bytes[0] === 0x50 && bytes[1] === 0x4b;
-      const a = registerAttachment(c.get('db'), ctx(c), {
-        sha256,
-        sizeBytes: bytes.length,
-        mimeType: isXlsx ? XLSX : 'text/csv',
-        originalFilename: file.name.slice(0, 255) || null,
-        hasThumbnail: false,
-        metadataStripped: false,
-      });
+      const a = await store.putAndRecord(sha256, bytes, null, () =>
+        registerAttachment(c.get('db'), ctx(c), {
+          sha256,
+          sizeBytes: bytes.length,
+          mimeType: isXlsx ? XLSX : 'text/csv',
+          originalFilename: file.name.slice(0, 255) || null,
+          hasThumbnail: false,
+          metadataStripped: false,
+        }),
+      );
       return c.json(
         {
           fileId: a.id,

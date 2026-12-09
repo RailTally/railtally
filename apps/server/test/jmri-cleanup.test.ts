@@ -25,7 +25,7 @@ describe('removing CVs older versions kept (rule 9)', () => {
     const ctx = { collectionId: t.collectionId, actor: { kind: 'system' as const } };
     const keep = async (bytes: Uint8Array, mimeType: string) => {
       const sha256 = createHash('sha256').update(bytes).digest('hex');
-      await store.put(sha256, bytes, null);
+      (await store.put(sha256, bytes, null))();
       return registerAttachment(t.db, ctx, {
         sha256,
         sizeBytes: bytes.length,
@@ -78,7 +78,7 @@ describe('removing CVs older versions kept (rule 9)', () => {
     const ctx = { collectionId: t.collectionId, actor: { kind: 'system' as const } };
     const keep = async (bytes: Uint8Array, mimeType: string) => {
       const sha256 = createHash('sha256').update(bytes).digest('hex');
-      await store.put(sha256, bytes, null);
+      (await store.put(sha256, bytes, null))();
       return registerAttachment(t.db, ctx, {
         sha256,
         sizeBytes: bytes.length,

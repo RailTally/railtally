@@ -7,20 +7,20 @@
 // so a crash or a bad disk never leaves a half-written or wrong file under a real name. Same
 // bytes → same path → stored once.
 //
-// One file can be shared by several collections, so a file is only deleted after checking,
-// under a lock for that file, that nothing uses it and nobody has just stored it (an upload
-// stores the bytes a moment before it records them in the database; Codex adversarial review
-// 2026-12-09, batch 2).
+// One file can be shared by several collections, and an upload stores its bytes a moment before
+// it records them in the database. So `put` holds the file until the caller says it's recorded
+// (or gave up), and a file is deleted only when, checked under a lock for that file, nobody
+// holds it and nothing in the database uses it. A deletion that meets a hold is done when the
+// hold ends; one that never got its chance (a restart) is done by the sweep at start-up (Codex
+// adversarial review 2026-12-09, batch 2).
 
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-/** How long a just-stored file is never deleted: far longer than an upload takes to record it. */
-const JUST_STORED_MS = 10 * 60 * 1000;
-
-/** Per file (across every FileStore on the same folder): the work queued on it, and when it was last stored. */
+/** Per file (across every FileStore on the same folder): queued work, holds, and a deletion waiting for them. */
 const queues = new Map<string, Promise<unknown>>();
-const storedAt = new Map<string, number>();
+const holds = new Map<string, number>();
+const waiting = new Map<string, { store: FileStore; sha256: string; inUse: () => boolean }>();
 
 /** Runs `work` once nothing else is running on the same file. */
 async function exclusive<T>(key: string, work: () => Promise<T>): Promise<T> {
@@ -34,6 +34,8 @@ async function exclusive<T>(key: string, work: () => Promise<T>): Promise<T> {
     if (queues.get(key) === tail) queues.delete(key);
   }
 }
+
+const SHA = /^[0-9a-f]{64}$/;
 
 export class FileStore {
   readonly root: string;
@@ -74,18 +76,69 @@ export class FileStore {
       if (!back.equals(bytes)) throw new Error(`The file written to ${temp} didn't read back the same`);
       await rename(temp, target);
     } finally {
-      await rm(temp, { force: true });
+      // Never hides the error that got us here; a leftover temporary file is harmless.
+      await rm(temp, { force: true }).catch(() => undefined);
     }
   }
 
-  async put(sha256: string, bytes: Uint8Array, thumbnail: Uint8Array | null): Promise<void> {
-    await exclusive(this.key(sha256), async () => {
-      const now = Date.now();
-      storedAt.set(this.key(sha256), now);
-      if (storedAt.size > 1000) for (const [k, at] of storedAt) if (now - at >= JUST_STORED_MS) storedAt.delete(k);
-      await this.writeOnce(this.filePath(sha256), bytes);
-      if (thumbnail) await this.writeOnce(this.thumbPath(sha256), thumbnail);
-    });
+  /**
+   * Holds these files: none of them is deleted until the returned function is called (call it
+   * once the database records them, or the work gave up; calling it again does nothing).
+   */
+  hold(sha256s: Iterable<string>): () => void {
+    const keys = [...new Set([...sha256s].map((sha) => this.key(sha)))];
+    for (const k of keys) holds.set(k, (holds.get(k) ?? 0) + 1);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      for (const k of keys) {
+        const left = (holds.get(k) ?? 1) - 1;
+        if (left > 0) {
+          holds.set(k, left);
+          continue;
+        }
+        holds.delete(k);
+        const w = waiting.get(k);
+        if (w) {
+          waiting.delete(k);
+          void w.store.removeUnused(w.sha256, w.inUse).catch(() => false);
+        }
+      }
+    };
+  }
+
+  /**
+   * Stores a file (and its thumbnail), holding it until the returned function is called: call it
+   * once the database records the file, or the work gave up (`try { ... } finally { release() }`).
+   */
+  async put(sha256: string, bytes: Uint8Array, thumbnail: Uint8Array | null): Promise<() => void> {
+    const release = this.hold([sha256]);
+    try {
+      await exclusive(this.key(sha256), async () => {
+        await this.writeOnce(this.filePath(sha256), bytes);
+        if (thumbnail) await this.writeOnce(this.thumbPath(sha256), thumbnail);
+      });
+    } catch (err) {
+      release();
+      throw err;
+    }
+    return release;
+  }
+
+  /** Stores a file, then runs `record` (which writes its database row) while still holding it. */
+  async putAndRecord<T>(
+    sha256: string,
+    bytes: Uint8Array,
+    thumbnail: Uint8Array | null,
+    record: () => T | Promise<T>,
+  ): Promise<T> {
+    const release = await this.put(sha256, bytes, thumbnail);
+    try {
+      return await record();
+    } finally {
+      release();
+    }
   }
 
   /** Stores a thumbnail for a file already in place (made again after a recovery). */
@@ -94,26 +147,45 @@ export class FileStore {
   }
 
   /**
-   * Deletes a file and its thumbnail if, checked under the file's lock, `inUse()` says nothing
-   * refers to it and it wasn't just stored (an upload about to record it). Returns whether it
-   * was deleted. Missing files are fine. `evenIfJustStored`: for files that must go (old JMRI
-   * files holding CVs, rule 9); nothing stores those bytes any more, and "in use" still counts.
+   * Deletes a file and its thumbnail if, checked under the file's lock, nobody holds it and
+   * `inUse()` says nothing refers to it. A held file is deleted when its last hold ends (checked
+   * again then). Returns whether it was deleted now. Missing files are fine.
    */
-  async removeUnused(
-    sha256: string,
-    inUse: () => boolean,
-    opts: { evenIfJustStored?: boolean } = {},
-  ): Promise<boolean> {
+  async removeUnused(sha256: string, inUse: () => boolean): Promise<boolean> {
     this.check(sha256);
-    return exclusive(this.key(sha256), async () => {
-      const at = storedAt.get(this.key(sha256));
-      if (!opts.evenIfJustStored && at !== undefined && Date.now() - at < JUST_STORED_MS) return false;
+    const key = this.key(sha256);
+    return exclusive(key, async () => {
+      if ((holds.get(key) ?? 0) > 0) {
+        waiting.set(key, { store: this, sha256, inUse });
+        return false;
+      }
       if (inUse()) return false;
-      storedAt.delete(this.key(sha256));
       await rm(this.filePath(sha256), { force: true });
       await rm(this.thumbPath(sha256), { force: true });
       return true;
     });
+  }
+
+  /**
+   * Deletes every stored file nothing uses (and nobody holds): run at start-up, so a deletion a
+   * restart interrupted, or one that waited on a hold, is never left behind. Returns how many.
+   */
+  async removeOrphans(inUse: (sha256: string) => boolean): Promise<number> {
+    let removed = 0;
+    const dirs = async (dir: string) =>
+      (await readdir(dir, { withFileTypes: true }).catch(() => [])).filter(
+        (d) => d.isDirectory() && /^[0-9a-f]{2}$/.test(d.name),
+      );
+    for (const a of await dirs(this.root)) {
+      for (const b of await dirs(path.join(this.root, a.name))) {
+        const names = await readdir(path.join(this.root, a.name, b.name)).catch(() => [] as string[]);
+        for (const name of names) {
+          if (!SHA.test(name) || !name.startsWith(a.name + b.name)) continue;
+          if (await this.removeUnused(name, () => inUse(name))) removed++;
+        }
+      }
+    }
+    return removed;
   }
 
   async read(sha256: string, thumb = false): Promise<Buffer | null> {

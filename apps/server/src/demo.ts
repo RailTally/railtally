@@ -51,17 +51,18 @@ export async function loadDemoCollection(
     const path = join(dir, `${key}.webp`);
     if (!itemId || !existsSync(path)) continue;
     const processed = await processedPhoto(path);
-    await files.put(processed.sha256, processed.bytes, processed.thumbnail);
-    const attachment = registerAttachment(db, ctx, {
-      sha256: processed.sha256,
-      sizeBytes: processed.bytes.length,
-      mimeType: processed.mimeType,
-      originalFilename: `${key}.webp`,
-      widthPx: processed.widthPx,
-      heightPx: processed.heightPx,
-      hasThumbnail: processed.thumbnail !== null,
-      metadataStripped: processed.metadataStripped,
-    });
+    const attachment = await files.putAndRecord(processed.sha256, processed.bytes, processed.thumbnail, () =>
+      registerAttachment(db, ctx, {
+        sha256: processed.sha256,
+        sizeBytes: processed.bytes.length,
+        mimeType: processed.mimeType,
+        originalFilename: `${key}.webp`,
+        widthPx: processed.widthPx,
+        heightPx: processed.heightPx,
+        hasThumbnail: processed.thumbnail !== null,
+        metadataStripped: processed.metadataStripped,
+      }),
+    );
     linkAttachment(db, ctx, attachment.id, { target: 'item', targetId: itemId });
     photos++;
   }

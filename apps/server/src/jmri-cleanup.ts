@@ -80,45 +80,49 @@ export async function removeStoredJmriCvs(
     if (action.kind === 'replace') {
       const sha256 = createHash('sha256').update(action.bytes).digest('hex');
       if (sha256 === a.sha256) continue; // already slim
-      await store.put(sha256, action.bytes, null);
-      // Two uploads can slim to the same file; a collection holds one attachment per file,
-      // so imports are pointed at the one already there.
-      const same = db
-        .select({ id: attachments.id })
-        .from(attachments)
-        .where(and(eq(attachments.collectionId, a.collectionId), eq(attachments.sha256, sha256)))
-        .get();
-      db.transaction((tx) => {
-        const t = tx as unknown as Db;
-        if (same) {
-          t.update(importBatches)
-            .set({ sourceAttachmentId: same.id })
-            .where(eq(importBatches.sourceAttachmentId, a.id))
+      const release = await store.put(sha256, action.bytes, null);
+      try {
+        // Two uploads can slim to the same file; a collection holds one attachment per file,
+        // so imports are pointed at the one already there.
+        const same = db
+          .select({ id: attachments.id })
+          .from(attachments)
+          .where(and(eq(attachments.collectionId, a.collectionId), eq(attachments.sha256, sha256)))
+          .get();
+        db.transaction((tx) => {
+          const t = tx as unknown as Db;
+          if (same) {
+            t.update(importBatches)
+              .set({ sourceAttachmentId: same.id })
+              .where(eq(importBatches.sourceAttachmentId, a.id))
+              .run();
+            t.delete(attachments).where(eq(attachments.id, a.id)).run();
+            writeAudit(t, {
+              collectionId: a.collectionId,
+              actor: system,
+              action: 'delete',
+              targetType: 'attachments',
+              targetId: a.id,
+              changes: { replacedBy: [null, same.id] },
+            });
+            return;
+          }
+          t.update(attachments)
+            .set({ sha256, sizeBytes: action.bytes.length, mimeType: action.mimeType })
+            .where(eq(attachments.id, a.id))
             .run();
-          t.delete(attachments).where(eq(attachments.id, a.id)).run();
           writeAudit(t, {
             collectionId: a.collectionId,
             actor: system,
-            action: 'delete',
+            action: 'update',
             targetType: 'attachments',
             targetId: a.id,
-            changes: { replacedBy: [null, same.id] },
+            changes: { sha256: [a.sha256, sha256], mimeType: [a.mimeType, action.mimeType] },
           });
-          return;
-        }
-        t.update(attachments)
-          .set({ sha256, sizeBytes: action.bytes.length, mimeType: action.mimeType })
-          .where(eq(attachments.id, a.id))
-          .run();
-        writeAudit(t, {
-          collectionId: a.collectionId,
-          actor: system,
-          action: 'update',
-          targetType: 'attachments',
-          targetId: a.id,
-          changes: { sha256: [a.sha256, sha256], mimeType: [a.mimeType, action.mimeType] },
         });
-      });
+      } finally {
+        release();
+      }
       converted++;
     } else {
       db.transaction((tx) => {
@@ -136,7 +140,7 @@ export async function removeStoredJmriCvs(
       removed++;
     }
     // The old bytes go once no attachment (in any collection) points at them.
-    await store.removeUnused(a.sha256, () => fileInUse(db, a.sha256), { evenIfJustStored: true });
+    await store.removeUnused(a.sha256, () => fileInUse(db, a.sha256));
   }
   if (converted || removed) {
     log.info(`Removed CVs kept by older versions: ${converted} JMRI upload(s) slimmed, ${removed} removed`);

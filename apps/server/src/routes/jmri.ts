@@ -162,15 +162,16 @@ export function jmriRoutes(
       // Only what was read is kept, never the file (CVs: rule 9).
       const kept = strToU8(JSON.stringify(roster));
       const sha256 = createHash('sha256').update(kept).digest('hex');
-      await store.put(sha256, kept, null);
-      const a = registerAttachment(c.get('db'), ctx(c), {
-        sha256,
-        sizeBytes: kept.length,
-        mimeType: ROSTER_JSON,
-        originalFilename: file.name.slice(0, 255) || null,
-        hasThumbnail: false,
-        metadataStripped: false,
-      });
+      const a = await store.putAndRecord(sha256, kept, null, () =>
+        registerAttachment(c.get('db'), ctx(c), {
+          sha256,
+          sizeBytes: kept.length,
+          mimeType: ROSTER_JSON,
+          originalFilename: file.name.slice(0, 255) || null,
+          hasThumbnail: false,
+          metadataStripped: false,
+        }),
+      );
       return c.json(
         {
           fileId: a.id,

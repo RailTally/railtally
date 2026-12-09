@@ -30,6 +30,7 @@ import {
   type ArchiveScheduleValue,
   CoreError,
   describeMissingFiles,
+  fileInUse,
   forgetMissingFile,
   getInstallSetting,
   type MissingFile,
@@ -413,32 +414,45 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
         // The very file that went missing (a PDF, or a photo downloaded from RailTally before):
         // it goes back as it was, and nothing else changes.
         if (raw === row.sha256 || processed.sha256 === row.sha256) {
-          await store.put(row.sha256, raw === row.sha256 ? bytes : processed.bytes, processed.thumbnail ?? null);
+          // Its records already exist, so it needs no hold beyond the write.
+          (await store.put(row.sha256, raw === row.sha256 ? bytes : processed.bytes, processed.thumbnail ?? null))();
           // Every record of that file (one per collection that has it) says it came back.
           for (const r of describeMissingFiles(db(), [row.sha256])) {
             recordFileRestored(db(), { collectionId: r.collectionId, actor }, r.attachmentId, 'upload');
           }
           return { exact: true };
         }
-        await store.put(processed.sha256, processed.bytes, processed.thumbnail);
-        // Checked again just before the change: if the original came back meanwhile (an
-        // ordinary upload of the same file), its links stay with it.
-        if (!isMissingNow(store.filePath(row.sha256))) {
-          throw new CoreError('validation_failed', msg('files.notMissing'));
+        const release = await store.put(processed.sha256, processed.bytes, processed.thumbnail);
+        try {
+          // Checked again just before the change: if the original came back meanwhile (an
+          // ordinary upload of the same file), its links stay with it.
+          if (!isMissingNow(store.filePath(row.sha256))) {
+            throw new CoreError('validation_failed', msg('files.notMissing'));
+          }
+          replaceMissingFile(db(), ctx, attachmentId, {
+            sha256: processed.sha256,
+            sizeBytes: processed.bytes.length,
+            mimeType: processed.mimeType,
+            widthPx: processed.widthPx,
+            heightPx: processed.heightPx,
+            hasThumbnail: processed.thumbnail !== null,
+            metadataStripped: processed.metadataStripped,
+          });
+        } finally {
+          release();
         }
-        replaceMissingFile(db(), ctx, attachmentId, {
-          sha256: processed.sha256,
-          sizeBytes: processed.bytes.length,
-          mimeType: processed.mimeType,
-          widthPx: processed.widthPx,
-          heightPx: processed.heightPx,
-          hasThumbnail: processed.thumbnail !== null,
-          metadataStripped: processed.metadataStripped,
-        });
         return { exact: false };
       }),
 
     checkAtStart: async () => {
+      // Files nothing uses any more (a deletion a restart interrupted, or one that waited on an
+      // upload) go now, checked one by one under each file's lock.
+      try {
+        const removed = await store.removeOrphans((sha) => fileInUse(db(), sha));
+        if (removed) h.log.info(`Removed ${removed} stored files nothing uses any more`);
+      } catch (err) {
+        h.log.error("Couldn't clear unused files from the attachments folder", err);
+      }
       try {
         const missing = await findMissingFiles(db(), store);
         if (missing.length) {

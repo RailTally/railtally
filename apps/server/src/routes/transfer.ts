@@ -297,37 +297,44 @@ export function transferRoutes(
       // (type, size, "metadata stripped") is never used. Only files whose bytes match their
       // name are considered.
       const stored = new Map<string, TransferFile>();
-      for (const f of pkg.files) {
-        const bytes = entries[`files/${f.sha256}`];
-        if (!SHA.test(f.sha256) || !bytes || stored.has(f.sha256)) continue;
-        if (createHash('sha256').update(bytes).digest('hex') !== f.sha256) continue;
-        let processed: Awaited<ReturnType<typeof processUpload>>;
+      // Every file stored is held until the import has written its rows (or failed), so
+      // emptying the trash elsewhere meanwhile can't delete one of them.
+      const releases: (() => void)[] = [];
+      try {
+        for (const f of pkg.files) {
+          const bytes = entries[`files/${f.sha256}`];
+          if (!SHA.test(f.sha256) || !bytes || stored.has(f.sha256)) continue;
+          if (createHash('sha256').update(bytes).digest('hex') !== f.sha256) continue;
+          let processed: Awaited<ReturnType<typeof processUpload>>;
+          try {
+            processed = await processUpload(bytes);
+          } catch (err) {
+            if (err instanceof UnsupportedFileError) continue;
+            throw err;
+          }
+          releases.push(await store.put(processed.sha256, processed.bytes, processed.thumbnail));
+          stored.set(f.sha256, {
+            sha256: processed.sha256,
+            sizeBytes: processed.bytes.length,
+            mimeType: processed.mimeType,
+            originalFilename: f.originalFilename,
+            widthPx: processed.widthPx,
+            heightPx: processed.heightPx,
+            hasThumbnail: processed.thumbnail !== null,
+            metadataStripped: processed.metadataStripped,
+          });
+        }
         try {
-          processed = await processUpload(bytes);
+          const result = applyTransferPackage(c.get('db'), ctx(c), pkg, (sha) => stored.get(sha) ?? null);
+          return c.json({ ...result, photos: stored.size }, 201);
         } catch (err) {
-          if (err instanceof UnsupportedFileError) continue;
+          // A value the database refuses (unknown status, broken link...) means the file was
+          // damaged or edited by hand. Nothing was saved: it all runs in one transaction.
+          if (isConstraintError(err)) return notItemsFile();
           throw err;
         }
-        await store.put(processed.sha256, processed.bytes, processed.thumbnail);
-        stored.set(f.sha256, {
-          sha256: processed.sha256,
-          sizeBytes: processed.bytes.length,
-          mimeType: processed.mimeType,
-          originalFilename: f.originalFilename,
-          widthPx: processed.widthPx,
-          heightPx: processed.heightPx,
-          hasThumbnail: processed.thumbnail !== null,
-          metadataStripped: processed.metadataStripped,
-        });
-      }
-      try {
-        const result = applyTransferPackage(c.get('db'), ctx(c), pkg, (sha) => stored.get(sha) ?? null);
-        return c.json({ ...result, photos: stored.size }, 201);
-      } catch (err) {
-        // A value the database refuses (unknown status, broken link...) means the file was
-        // damaged or edited by hand. Nothing was saved: it all runs in one transaction.
-        if (isConstraintError(err)) return notItemsFile();
-        throw err;
+      } finally {
+        for (const release of releases) release();
       }
     },
   );

@@ -122,18 +122,25 @@ export async function recoverFromArchive(
           await close(h);
           // Only the right bytes go in, and never over a file that came back meanwhile.
           if (digest !== sha || !(await isMissing(target))) return null;
-          await rename(temp, target);
-          temps.delete(temp);
-          recovered.push(sha);
-          // Reported at once, so a later fault in the same archive can't hide a file put back.
-          onRecovered(sha);
+          // Held while it goes in and gets its thumbnail, so emptying the trash meanwhile waits
+          // (and then deletes both together if nothing uses the file any more).
+          const release = store.hold([sha]);
           try {
-            if (await isMissing(store.thumbPath(sha))) {
-              const thumb = await makeThumbnail(target);
-              if (thumb) await store.putThumbnail(sha, thumb);
+            await rename(temp, target);
+            temps.delete(temp);
+            recovered.push(sha);
+            // Reported at once, so a later fault in the same archive can't hide a file put back.
+            onRecovered(sha);
+            try {
+              if (await isMissing(store.thumbPath(sha))) {
+                const thumb = await makeThumbnail(target);
+                if (thumb) await store.putThumbnail(sha, thumb);
+              }
+            } catch {
+              // The file is back; a thumbnail that couldn't be made only means a plainer preview.
             }
-          } catch {
-            // The file is back; a thumbnail that couldn't be made only means a plainer preview.
+          } finally {
+            release();
           }
           return null;
         });

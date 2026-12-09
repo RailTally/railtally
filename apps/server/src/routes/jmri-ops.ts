@@ -143,15 +143,16 @@ export function jmriOpsRoutes(getDb: () => Db | null, getStore: () => FileStore 
   const store = async (c: Context<CollectionEnv>, file: File, bytes: Uint8Array) => {
     const s = getStore() as FileStore;
     const sha256 = createHash('sha256').update(bytes).digest('hex');
-    await s.put(sha256, bytes, null);
-    return registerAttachment(c.get('db'), ctx(c), {
-      sha256,
-      sizeBytes: bytes.length,
-      mimeType: isZip(bytes) ? 'application/zip' : 'application/xml',
-      originalFilename: file.name.slice(0, 255) || null,
-      hasThumbnail: false,
-      metadataStripped: false,
-    });
+    return s.putAndRecord(sha256, bytes, null, () =>
+      registerAttachment(c.get('db'), ctx(c), {
+        sha256,
+        sizeBytes: bytes.length,
+        mimeType: isZip(bytes) ? 'application/zip' : 'application/xml',
+        originalFilename: file.name.slice(0, 255) || null,
+        hasThumbnail: false,
+        metadataStripped: false,
+      }),
+    );
   };
 
   const load = async (c: Context<CollectionEnv>, fileId: string) => {

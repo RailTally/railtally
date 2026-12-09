@@ -143,7 +143,7 @@ export async function prepareForShow(
   const worker = async () => {
     for (let id = queue.shift(); id; id = queue.shift()) {
       try {
-        const res = await fetch(inCollection(collectionId, `/attachments/${id}/file?thumb=1`), {
+        const res = await fetch(inCollection(collectionId, `/attachments/${id}/file?c=2&thumb=1`), {
           credentials: 'include',
         });
         if (res.ok) {

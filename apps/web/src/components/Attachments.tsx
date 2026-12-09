@@ -45,8 +45,12 @@ export interface AttachmentLink {
   };
 }
 
+/**
+ * `c=2`: the address changed when files stopped being cached for a year (2026-12-09), so a copy a
+ * browser kept under the old rule is never used again; every viewing now asks the server.
+ */
 export const fileUrl = (collectionId: string, attachmentId: string, thumb = false) =>
-  inCollection(collectionId, `/attachments/${attachmentId}/file${thumb ? '?thumb=1' : ''}`);
+  inCollection(collectionId, `/attachments/${attachmentId}/file?c=2${thumb ? '&thumb=1' : ''}`);
 
 const ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,application/pdf';
 

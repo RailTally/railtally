@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   CoreError,
+  createCollection,
   createItem,
   createOrder,
+  emptyTrash,
+  fileInUse,
   getAttachment,
   linkAttachment,
   listAttachments,
@@ -35,6 +38,30 @@ const photo = (c: string, extra = {}) => ({
   hasThumbnail: true,
   metadataStripped: true,
   ...extra,
+});
+
+describe('fileInUse (Codex adversarial review 2026-12-09, batch 2)', () => {
+  it('counts a record in the trash, and lets the file go once the record is gone', () => {
+    const { db, ctx } = setup();
+    expect(fileInUse(db, sha('e'))).toBe(false);
+    const a = registerAttachment(db, ctx, photo('e'));
+    expect(fileInUse(db, sha('e'))).toBe(true);
+    const item = createItem(db, ctx, { category: 'rolling_stock' });
+    unlinkAttachment(db, ctx, linkAttachment(db, ctx, a.id, { target: 'item', targetId: item.id }).id);
+    // Unlinked, so in the trash: still in use until the trash is emptied.
+    expect(fileInUse(db, sha('e'))).toBe(true);
+    expect(emptyTrash(db, ctx).filesToRemove).toEqual([sha('e')]);
+    expect(fileInUse(db, sha('e'))).toBe(false);
+  });
+
+  it("counts another collection's record of the same file", () => {
+    const one = setup();
+    const second = createCollection(one.db, one.userId, { name: 'Other', baseCurrency: 'USD' });
+    const ctx2 = { ...one.ctx, collectionId: second.id };
+    registerAttachment(one.db, ctx2, photo('d'));
+    // The first collection has no record of it, yet the file is in use.
+    expect(fileInUse(one.db, sha('d'))).toBe(true);
+  });
 });
 
 describe('attachments', () => {
