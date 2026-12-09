@@ -87,6 +87,9 @@ export function BackupsSection({
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('backups.archiveFailed') });
     } finally {
       setBusy(null);
+      // An archive sets aside a file damaged on disk, which then shows as missing: the panel
+      // with the ways to repair it appears without reloading.
+      void queryClient.invalidateQueries({ queryKey: ['admin-missing-files'] });
     }
   };
 

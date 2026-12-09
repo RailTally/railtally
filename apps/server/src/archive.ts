@@ -113,6 +113,7 @@ export async function createArchive(
   const temp = path.join(opts.folder, `${base}-${randomBytes(4).toString('hex')}.zip.part`);
   const snapshot = path.join(opts.folder, `.snapshot-${process.pid}-${Date.now()}.sqlite`);
   const missing: string[] = [];
+  let out: import('node:fs').WriteStream | null = null;
   // Everything from the snapshot on sits in the try, so a failure (a full disk, say) never
   // leaves a snapshot behind in the archives folder (Codex review of d1ad021).
   try {
@@ -148,16 +149,17 @@ export async function createArchive(
       });
     }
 
-    const out = createWriteStream(temp);
+    const stream = createWriteStream(temp);
+    out = stream;
     const done = new Promise<void>((resolve, reject) => {
-      out.on('finish', resolve);
-      out.on('error', reject);
+      stream.on('finish', resolve);
+      stream.on('error', reject);
     });
     let zipError: Error | null = null;
     const zip = new Zip((err, chunk, last) => {
       if (err) zipError = err;
-      else out.write(chunk);
-      if (last) out.end();
+      else stream.write(chunk);
+      if (last) stream.end();
     });
     // One file at a time, waiting for the disk to catch up: otherwise a slow disk lets the
     // whole archive pile up in memory (L2 review E4).
@@ -165,7 +167,7 @@ export async function createArchive(
       const f = store ? new ZipPassThrough(entry) : new ZipDeflate(entry, { level: 6 });
       zip.add(f);
       f.push(bytes, true);
-      if (out.writableNeedDrain) await once(out, 'drain');
+      if (stream.writableNeedDrain) await once(stream, 'drain');
     };
     await add('railtally.sqlite', await readFile(snapshot), false);
     // A file that vanishes between the check and here fails the archive (the read throws).
@@ -214,6 +216,13 @@ export async function createArchive(
     if (zipError) throw zipError;
     name = await publish(temp, opts.folder, base);
   } finally {
+    // A failure partway (a damaged or vanished file) leaves the zip stream open: closed first,
+    // so the file handle goes and the part file can be deleted (plain Codex review of 9d61f91).
+    if (out && !out.closed) {
+      const closed = once(out, 'close').catch(() => undefined);
+      out.destroy();
+      await closed;
+    }
     await rm(snapshot, { force: true });
     await rm(temp, { force: true });
   }

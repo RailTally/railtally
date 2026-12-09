@@ -784,7 +784,8 @@ describe('backup and restore hardening (Codex adversarial review 2026-12-09, bat
     const folder = join(config.dataDir, 'archives');
     const opts = { attachmentsDir: config.attachmentsDir, folder, label: 'manual', version: 'test' };
     await expect(createArchive(db, opts)).rejects.toMatchObject({ key: 'server.archives.fileDamagedOnDisk' });
-    expect(readdirSync(folder).filter((n) => n.endsWith('.zip'))).toEqual([]);
+    // Nothing half-written stays behind: the zip stream was closed and its part file deleted.
+    expect(readdirSync(folder)).toEqual([]);
     // Set aside, not deleted: it now counts as missing.
     expect(existsSync(store.filePath(bad))).toBe(false);
     const dir = join(config.attachmentsDir, bad.slice(0, 2), bad.slice(2, 4));
