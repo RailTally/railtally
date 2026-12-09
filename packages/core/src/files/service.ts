@@ -73,6 +73,14 @@ const LinkPatch = z
  * Records a stored file. Returns the existing row when the same bytes were stored before
  * (restoring it if it had been deleted).
  */
+/**
+ * Whether any attachment record, in any collection (trash included), uses this stored file.
+ * Checked again right before a file is deleted from disk.
+ */
+export function fileInUse(db: Db, sha256: string): boolean {
+  return db.select({ id: attachments.id }).from(attachments).where(eq(attachments.sha256, sha256)).get() !== undefined;
+}
+
 export function registerAttachment(db: Db, ctx: Context, input: unknown): AttachmentRow {
   const meta = parseInput(Meta, input);
   const existing = db

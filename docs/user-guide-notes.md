@@ -1004,7 +1004,15 @@ so it describes the app as it ships. Screenshots are taken then too.
   token; always confirmed; never automatic. Deletes the record and what belongs to it (photos,
   history, values, details); a set takes its items. Anything still in use (a catalog entry a
   live item uses, an item on an active order) stays in the trash with the reason. Photos and
-  receipts nothing uses any more are removed from disk at the same time.
+  receipts nothing uses any more are removed from disk at the same time, unless the same file was
+  uploaded in the last 10 minutes (another collection may be saving it); such a file goes the
+  next time the trash is emptied once nothing uses it. Files are checked again just before they
+  are deleted, so one another collection still uses is never removed (after 0.6.0).
+- **Uploads read back (after 0.6.0):** every photo, receipt and imported file is read back from
+  disk and compared before it's kept; if the disk wrote it wrong, the upload fails with an
+  error instead of keeping a damaged file. Photos and files are no longer kept in the browser's
+  cache without asking: each viewing checks with RailTally (quick when unchanged), so after
+  signing out or losing access a file can't be opened from the cache.
 - **An item on an order (since 0.5.7):** Move to trash on the item page offers **Also move its
   order (shop #number) to the trash**, ticked when the item is all the order lists; with other
   lines it warns that their items lose this purchase price until the order is restored. Left

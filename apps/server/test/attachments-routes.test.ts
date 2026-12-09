@@ -72,6 +72,13 @@ describe('attachment routes', () => {
           })
         ).status,
       ).toBe(304);
+      // Never cached without asking: after signing out or losing access the browser must ask
+      // again (Codex adversarial review 2026-12-09, batch 2), and is refused.
+      expect(file.headers.get('cache-control')).toBe('private, no-cache');
+      const signedOut = await t.app.request(`/api/collections/${t.collectionId}/attachments/${attachment.id}/file`, {
+        headers: { 'if-none-match': file.headers.get('etag') ?? '' },
+      });
+      expect(signedOut.status).toBe(401);
 
       const summary = await body(t.send('GET', '/items?view=summary'));
       expect(summary.items[0].primaryPhotoId).toBe(attachment.id);

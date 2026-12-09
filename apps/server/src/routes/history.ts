@@ -6,7 +6,15 @@
 //   POST /api/collections/:collectionId/trash/empty       -> { deleted, kept }  (owner, browser only)
 //   GET  /api/collections/:collectionId/audit             ?targetType=&targetId=&before=&limit=
 
-import { emptyTrash, listAudit, listTrash, type PurgeResult, purgeFromTrash, restoreFromTrash } from '@railtally/core';
+import {
+  emptyTrash,
+  fileInUse,
+  listAudit,
+  listTrash,
+  type PurgeResult,
+  purgeFromTrash,
+  restoreFromTrash,
+} from '@railtally/core';
 import type { Db } from '@railtally/db';
 import { type Context, Hono } from 'hono';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
@@ -35,22 +43,27 @@ export function historyRoutes(getDb: () => Db | null, getStore: () => FileStore 
       : c.get('collection').role !== 'owner'
         ? c.json({ error: 'forbidden', ...say('server.history.collectionOwnerDeleteThings') }, 403)
         : null;
-  const removeFiles = async (result: PurgeResult) => {
+  const removeFiles = async (c: Context<CollectionEnv>, result: PurgeResult) => {
     const store = getStore();
-    for (const sha of result.filesToRemove) await store?.remove(sha).catch(() => undefined);
-    return { deleted: result.deleted, kept: result.kept, filesRemoved: result.filesToRemove.length };
+    const db = c.get('db');
+    let filesRemoved = 0;
+    for (const sha of result.filesToRemove) {
+      // Checked again under the file's lock: another collection may have just stored the same file.
+      if (await store?.removeUnused(sha, () => fileInUse(db, sha)).catch(() => false)) filesRemoved++;
+    }
+    return { deleted: result.deleted, kept: result.kept, filesRemoved };
   };
   routes.post(`${BASE}/trash/purge`, write, async (c) => {
     const refused = ownerInBrowser(c);
     if (refused) return refused;
     const input = ((await c.req.json().catch(() => null)) ?? {}) as { type?: unknown; id?: unknown };
     const result = purgeFromTrash(c.get('db'), ctx(c), String(input.type ?? ''), String(input.id ?? ''));
-    return c.json(await removeFiles(result));
+    return c.json(await removeFiles(c, result));
   });
   routes.post(`${BASE}/trash/empty`, write, async (c) => {
     const refused = ownerInBrowser(c);
     if (refused) return refused;
-    return c.json(await removeFiles(emptyTrash(c.get('db'), ctx(c))));
+    return c.json(await removeFiles(c, emptyTrash(c.get('db'), ctx(c))));
   });
 
   routes.get(`${BASE}/audit`, read, (c) =>

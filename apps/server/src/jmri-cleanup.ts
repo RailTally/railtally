@@ -10,7 +10,7 @@
 // import's history and undo keep working. Each file is opened to tell what it is.
 
 import { createHash } from 'node:crypto';
-import { writeAudit } from '@railtally/core';
+import { fileInUse, writeAudit } from '@railtally/core';
 import type { Db } from '@railtally/db';
 import { attachments, importBatches } from '@railtally/db/schema';
 import { readJmriOpsZip, readJmriRoster, readJmriRosterZip, slimJmriOpsZip } from '@railtally/importers';
@@ -136,8 +136,7 @@ export async function removeStoredJmriCvs(
       removed++;
     }
     // The old bytes go once no attachment (in any collection) points at them.
-    const still = db.select({ id: attachments.id }).from(attachments).where(eq(attachments.sha256, a.sha256)).get();
-    if (!still) await store.remove(a.sha256);
+    await store.removeUnused(a.sha256, () => fileInUse(db, a.sha256), { evenIfJustStored: true });
   }
   if (converted || removed) {
     log.info(`Removed CVs kept by older versions: ${converted} JMRI upload(s) slimmed, ${removed} removed`);

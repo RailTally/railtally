@@ -117,7 +117,10 @@ export function attachmentRoutes(getDb: () => Db | null, getStore: () => FileSto
     const thumb = c.req.query('thumb') === '1' && a.hasThumbnail;
     const etag = `"${a.sha256}${thumb ? '-t' : ''}"`;
     const headers: Record<string, string> = {
-      'cache-control': 'private, max-age=31536000, immutable',
+      // Asked again every time (answered 304 when unchanged), so a file opened before signing out
+      // or losing access can't be shown from the browser's cache afterwards (Codex adversarial
+      // review 2026-12-09, batch 2).
+      'cache-control': 'private, no-cache',
       etag,
       'content-type': thumb ? 'image/webp' : a.mimeType,
       'content-disposition': `inline; filename="${(a.originalFilename ?? 'file').replace(/[^\w.\- ]/g, '_')}"`,

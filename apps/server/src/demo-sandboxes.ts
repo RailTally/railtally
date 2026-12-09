@@ -16,7 +16,7 @@
 // API tokens, MCP, invites, people, moving items out, new collections, account settings or any
 // admin screen.
 
-import { createCollection, deleteCollectionData, type SeedSet } from '@railtally/core';
+import { createCollection, deleteCollectionData, fileInUse, type SeedSet } from '@railtally/core';
 import type { Db } from '@railtally/db';
 import { attachments, demoSandboxes, sessions, userIdentities, userPreferences, users } from '@railtally/db/schema';
 import { and, asc, count, eq, isNull, max } from 'drizzle-orm';
@@ -125,7 +125,9 @@ export function createDemo(opts: {
       tx.delete(userPreferences).where(eq(userPreferences.userId, sandbox.userId)).run();
       tx.delete(users).where(eq(users.id, sandbox.userId)).run();
     });
-    for (const sha of filesToRemove) await opts.files?.remove(sha).catch(() => undefined);
+    for (const sha of filesToRemove) {
+      await opts.files?.removeUnused(sha, () => fileInUse(db, sha)).catch(() => false);
+    }
   };
 
   const lastSeen = (db: Db, userId: string): number | null =>
