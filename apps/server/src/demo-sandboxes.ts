@@ -24,6 +24,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import type { AuthUser } from './auth/accounts.ts';
 import type { DemoConfig } from './config.ts';
 import { loadDemoCollection } from './demo.ts';
+import { countDemoVisit, type PlaceLookup } from './demo-visits.ts';
 import type { FileStore } from './files/store.ts';
 import type { Logger } from './logger.ts';
 import { say } from './say.ts';
@@ -93,6 +94,8 @@ export function createDemo(opts: {
   photoDir?: string;
   /** How long after a claim the replacement is made (default 15 s; tests use 0). */
   refillDelayMs?: number;
+  /** Where a visitor is, for the visit counts (docs §2 demo_visits); none = counted as unknown. */
+  place?: PlaceLookup;
 }): Demo {
   const { config, log } = opts;
   const counter = new HourlyCounter(config.perHour);
@@ -253,6 +256,19 @@ export function createDemo(opts: {
         sandbox = await make(db, true);
       }
       scheduleRefill(db);
+      // Counted once per visit ("Start over" isn't a new one), after the answer: the lookup may
+      // read a large file. The address goes no further than the lookup.
+      if (!previous) {
+        void (opts.place ?? (async () => null))(clientKey)
+          .catch(() => null)
+          .then((place) => {
+            try {
+              countDemoVisit(db, place);
+            } catch (err) {
+              log.error('Demo visits: count not saved', err);
+            }
+          });
+      }
       return {
         user: {
           id: sandbox.userId,

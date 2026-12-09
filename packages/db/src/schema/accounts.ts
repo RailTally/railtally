@@ -234,6 +234,22 @@ export const demoSandboxes = sqliteTable(
   ],
 );
 
+/**
+ * Demo installs only: demo starts per day and place (docs §2 demo_visits). No address is ever
+ * stored; '' means unknown, so the unique index holds.
+ */
+export const demoVisits = sqliteTable(
+  'demo_visits',
+  {
+    id: id(),
+    day: text().notNull(),
+    country: text().notNull().default(''),
+    region: text().notNull().default(''),
+    count: integer().notNull().default(0),
+  },
+  (t) => [...autoChecks('demo_visits', t), uniqueIndex('demo_visits_place_uq').on(t.day, t.country, t.region)],
+);
+
 export const settings = sqliteTable(
   'settings',
   {

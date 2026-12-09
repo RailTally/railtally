@@ -20,6 +20,7 @@ import { randomToken } from './auth/tokens.ts';
 import type { Config } from './config.ts';
 import { assertSafeDatabaseLocation } from './db-location.ts';
 import { createDemo, DEMO_SWEEP_INTERVAL } from './demo-sandboxes.ts';
+import { placeFromFile } from './demo-visits.ts';
 import { FileStore } from './files/store.ts';
 import { removeStoredJmriCvs } from './jmri-cleanup.ts';
 import { consoleLogger, type Logger } from './logger.ts';
@@ -184,7 +185,9 @@ export async function startServer(config: Config, options: StartOptions = {}): P
       log.error('Removing stored JMRI CVs failed', err);
     }
   };
-  const demo = config.demo ? createDemo({ config: config.demo, files, seed, log }) : null;
+  const demo = config.demo
+    ? createDemo({ config: config.demo, files, seed, log, place: placeFromFile(config.demo.geoFile, log) })
+    : null;
   const app = createApp({
     version: VERSION,
     health: () => health,

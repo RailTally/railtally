@@ -2,11 +2,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { countCollectionRows } from '@railtally/core';
-import { demoSandboxes, sessions, users } from '@railtally/db/schema';
+import { demoSandboxes, demoVisits, sessions, users } from '@railtally/db/schema';
 import { eq, isNull } from 'drizzle-orm';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DemoConfig } from '../src/config.ts';
 import { allowed, createDemo } from '../src/demo-sandboxes.ts';
+import type { PlaceLookup } from '../src/demo-visits.ts';
 import { FileStore } from '../src/files/store.ts';
 import { silentLogger } from '../src/logger.ts';
 import { loadSeedSet } from '../src/seed.ts';
@@ -17,16 +18,17 @@ afterEach(runCleanups);
 
 const ORIGIN = { origin: 'http://localhost:8080' };
 
-function demoApp(config: Partial<DemoConfig> = {}) {
+function demoApp(config: Partial<DemoConfig> = {}, place?: PlaceLookup) {
   const dir = mkdtempSync(join(tmpdir(), 'rt-demo-files-'));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   const files = new FileStore(dir);
   const demo = createDemo({
-    config: { maxSandboxes: 50, idleMinutes: 120, maxHours: 24, perHour: 10, pool: 0, ...config },
+    config: { maxSandboxes: 50, idleMinutes: 120, maxHours: 24, perHour: 10, pool: 0, geoFile: '', ...config },
     refillDelayMs: 0,
     files,
     seed: loadSeedSet(),
     log: silentLogger,
+    place,
   });
   cleanups.push(() => demo.stop());
   const t = testApp({}, { demo, files });
@@ -202,9 +204,41 @@ describe('demo sandboxes', { timeout: 120_000 }, () => {
     expect((await start(undefined, '198.51.100.62')).headers.get('location')).toBe('/?demo=busy');
   });
 
+  it('counts a visit by place, never keeping the address; Start over is not a new visit', async () => {
+    const asked: string[] = [];
+    const { db, start } = demoApp({}, async (address) => {
+      asked.push(address);
+      return address === '198.51.100.70' ? { country: 'CA', region: 'Ontario' } : null;
+    });
+    const first = await start(undefined, '198.51.100.70');
+    await start(cookieHeader(cookiesFrom(first)), '198.51.100.70'); // Start over
+    await start(undefined, '198.51.100.71');
+    await vi.waitFor(() => expect(db.select().from(demoVisits).all()).toHaveLength(2));
+    expect(asked).toEqual(['198.51.100.70', '198.51.100.71']);
+    const rows = db.select().from(demoVisits).all();
+    expect(
+      rows
+        .map(({ country, region, count }) => ({ country, region, count }))
+        .sort((a, b) => a.country.localeCompare(b.country)),
+    ).toEqual([
+      { country: '', region: '', count: 1 },
+      { country: 'CA', region: 'Ontario', count: 1 },
+    ]);
+    expect(JSON.stringify(db.$client.prepare('select * from demo_visits').all())).not.toMatch(/198\.51/);
+  });
+
   it('a fresh demo server never opens first-run setup without the token', async () => {
     const server = await startServer(
-      tempConfig({ demo: { maxSandboxes: 5, idleMinutes: 120, maxHours: 24, perHour: 10, pool: 0 } }),
+      tempConfig({
+        demo: {
+          maxSandboxes: 5,
+          idleMinutes: 120,
+          maxHours: 24,
+          perHour: 10,
+          pool: 0,
+          geoFile: join(tmpdir(), 'no-geo.mmdb'),
+        },
+      }),
       { log: silentLogger, seed: null },
     );
     cleanups.push(() => server.close());

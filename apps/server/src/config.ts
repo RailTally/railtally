@@ -51,6 +51,8 @@ const EnvSchema = z.object({
   RAILTALLY_DEMO_PER_HOUR: z.coerce.number().int().min(1).max(1000).default(10),
   /** Sandboxes kept filled and ready, so "Try the demo" opens at once (0 = make each on demand). */
   RAILTALLY_DEMO_POOL: z.coerce.number().int().min(0).max(50).default(3),
+  /** Location file for counting demo visits by state/province; default <data>/geo/dbip-city-lite.mmdb. */
+  RAILTALLY_DEMO_GEO_FILE: z.string().min(1).optional(),
 
   // --- Login -------------------------------------------------------------
   /** The address people use in their browser, e.g. https://railtally.example.com. */
@@ -148,6 +150,8 @@ export interface DemoConfig {
   perHour: number;
   /** Ready sandboxes kept waiting for visitors. */
   pool: number;
+  /** DB-IP city file for the visit counts by state/province (deploy/geo-update.sh puts it there). */
+  geoFile: string;
 }
 
 /** True for a bare IP or an IP/prefix CIDR range. */
@@ -188,6 +192,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
           maxHours: e.RAILTALLY_DEMO_MAX_HOURS,
           perHour: e.RAILTALLY_DEMO_PER_HOUR,
           pool: e.RAILTALLY_DEMO_POOL,
+          geoFile: e.RAILTALLY_DEMO_GEO_FILE
+            ? resolve(e.RAILTALLY_DEMO_GEO_FILE)
+            : join(dataDir, 'geo', 'dbip-city-lite.mmdb'),
         }
       : null,
   };

@@ -148,6 +148,24 @@ On the machine that keeps the copies (Linux with `rsync`, `restic` and `git`):
 
    The old `-wal`/`-shm` files must go, or SQLite would replay stale changes onto the restored copy; `1000` is the `node` user the catalog runs as. Check `/admin`, then delete the backup file from `deploy/`.
 
+## Demo visit counts
+
+The demo counts how many visitors start it per day, by country and state/province. It keeps no addresses and no cities: just a count per place (`demo_visits`, docs/data-model.md). Places come from DB-IP's free city file (CC BY 4.0; the demo page credits it). The file lives only on this server, never in the image. Without it the counts still go up, as "(unknown)".
+
+Once, then monthly by timer:
+
+```sh
+sudo cp /opt/railtally/deploy/systemd/geo-update.* /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now geo-update.timer
+sudo systemctl start geo-update.service && journalctl -u geo-update -n 5   # fetch it now (about 130 MB)
+```
+
+To see the counts (default the last 30 days; `demo-stats 365` for a year):
+
+```sh
+docker compose exec demo node apps/server/src/main.ts demo-stats
+```
+
 ## Monitoring
 
 Point an uptime monitor (Uptime Kuma, healthchecks.io or similar, running somewhere other than this server) at:

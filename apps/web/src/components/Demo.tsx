@@ -68,6 +68,9 @@ export function DemoStartCard({ status }: { status: AuthStatus | null }) {
             </Button>
           )}
         </StartForm>
+        <Text size="xs" c="dimmed">
+          {t('demo.counted')}
+        </Text>
       </Stack>
     </Paper>
   );

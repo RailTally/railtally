@@ -1,0 +1,11 @@
+# Server: refreshes the demo's location file for the visit counts (deploy/geo-update.sh).
+# Install: copy this and geo-update.timer to /etc/systemd/system/, then
+#   systemctl daemon-reload && systemctl enable --now geo-update.timer
+[Unit]
+Description=RailTally demo: refresh the DB-IP location file
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/railtally/deploy/geo-update.sh

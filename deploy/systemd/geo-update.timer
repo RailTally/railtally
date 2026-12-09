@@ -1,0 +1,11 @@
+# Server: monthly, a few days after DB-IP publishes the month's file.
+[Unit]
+Description=RailTally demo location file, monthly
+
+[Timer]
+OnCalendar=*-*-05 05:00:00 UTC
+Persistent=true
+RandomizedDelaySec=1h
+
+[Install]
+WantedBy=timers.target

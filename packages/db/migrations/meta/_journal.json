@@ -169,6 +169,13 @@
       "when": 1796765021319,
       "tag": "0023_root_location_names",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1796775332697,
+      "tag": "0024_demo_visits",
+      "breakpoints": true
     }
   ]
 }
