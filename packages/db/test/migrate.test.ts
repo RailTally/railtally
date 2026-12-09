@@ -50,10 +50,12 @@ function migrateAllButNewest(db: Db, upTo?: string) {
 }
 
 describe('runMigrations', () => {
-  it('keeps rows that point at a table the newest migration rebuilds (foreign keys stay intact)', () => {
+  it('keeps rows that point at a table a migration rebuilds (foreign keys stay intact)', () => {
     const dir = tempDir();
     const db = openTracked(join(dir, 'railtally.sqlite'));
-    migrateAllButNewest(db);
+    // Pinned to the state before 0025, which rebuilds items and products: a later migration
+    // that only adds an index must not quietly take that rebuild out of this test.
+    migrateAllButNewest(db, '0025_layout_categories');
     const sql = db.$client;
     const now = Date.now();
     sql
@@ -82,7 +84,7 @@ describe('runMigrations', () => {
       )
       .run(now, now, now);
     const result = runMigrations(db, { backupDir: join(dir, 'backups') });
-    expect(result.applied).toBe(1);
+    expect(result.applied).toBeGreaterThanOrEqual(1);
     expect(sql.prepare("select current_road_name_id as r from items where id = 'i1'").get()).toEqual({ r: 'r1' });
     expect(sql.prepare("select manufacturer_id as m from products where id = 'p1'").get()).toEqual({ m: 'm1' });
     expect(sql.pragma('foreign_key_check')).toEqual([]);
@@ -91,6 +93,22 @@ describe('runMigrations', () => {
     expect(() => sql.prepare("update items set current_road_name_id = 'missing' where id = 'i1'").run()).toThrow(
       /FOREIGN KEY/,
     );
+  });
+
+  it('indexes attachments by file on an existing database (0026, data-model §13 2026-12-09)', () => {
+    const dir = tempDir();
+    const db = openTracked(join(dir, 'railtally.sqlite'));
+    migrateAllButNewest(db, '0026_attachments_sha256_index');
+    db.$client
+      .prepare(
+        "insert into collections (id, name, base_currency, created_at, updated_at) values ('c1', 'Trains', 'USD', 0, 0)",
+      )
+      .run();
+    runMigrations(db, { backupDir: join(dir, 'backups') });
+    const plan = db.$client.prepare("explain query plan select id from attachments where sha256 = 'x'").all() as {
+      detail: string;
+    }[];
+    expect(plan.map((p) => p.detail).join(' ')).toMatch(/attachments_sha256_idx/);
   });
 
   it('adds scenery, vehicle and figure, and offers accessory makers for them (0025, data-model §13 2026-12-09)', () => {
