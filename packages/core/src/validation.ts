@@ -161,6 +161,7 @@ export const PRODUCT_ATTRIBUTES = {
   electronics: z.strictObject({
     model_number: text(80).optional(),
   }),
+  scenery: z.strictObject({}),
   accessory: z.strictObject({}),
 } satisfies Record<(typeof CATEGORIES)[number], z.ZodType>;
 

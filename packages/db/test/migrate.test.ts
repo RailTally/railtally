@@ -93,6 +93,63 @@ describe('runMigrations', () => {
     );
   });
 
+  it('adds the Scenery category and offers accessory makers for it (0025, data-model §13 2026-12-09)', () => {
+    const dir = tempDir();
+    const db = openTracked(join(dir, 'railtally.sqlite'));
+    migrateAllButNewest(db, '0025_scenery_category');
+    const sql = db.$client;
+    sql
+      .prepare(
+        "insert into collections (id, name, base_currency, created_at, updated_at) values ('c1', 'Trains', 'USD', 0, 0)",
+      )
+      .run();
+    const maker = sql.prepare(
+      "insert into manufacturers (id, collection_id, created_at, updated_at, name, name_norm, aliases, categories, origin, user_modified) values (?, 'c1', 0, 0, ?, ?, '[]', ?, ?, ?)",
+    );
+    maker.run('m-user', 'Noch', 'noch', '["structure","accessory"]', 'user', 0);
+    maker.run('m-edited', 'Kadee', 'kadee', '["accessory"]', 'seed', 1);
+    maker.run('m-seed', 'Busch', 'busch', '["accessory"]', 'seed', 0);
+    maker.run('m-none', 'Atlas', 'atlas', '["locomotive"]', 'user', 0);
+    maker.run('m-all', 'Anyone', 'anyone', null, 'user', 0);
+    sql
+      .prepare(
+        "insert into items (id, collection_id, created_at, updated_at, category, status, status_changed_at, custom_fields) values ('i1', 'c1', 0, 0, 'accessory', 'owned', 0, '{}')",
+      )
+      .run();
+    expect(() =>
+      sql
+        .prepare(
+          "insert into items (id, collection_id, created_at, updated_at, category, status, status_changed_at, custom_fields) values ('i0', 'c1', 0, 0, 'scenery', 'owned', 0, '{}')",
+        )
+        .run(),
+    ).toThrow(/CHECK/);
+
+    runMigrations(db, { backupDir: join(dir, 'backups') });
+    const tags = (id: string) =>
+      sql.prepare('select categories, version from manufacturers where id = ?').get(id) as {
+        categories: string | null;
+        version: number;
+      };
+    expect(tags('m-user')).toEqual({ categories: '["structure","accessory","scenery"]', version: 2 });
+    expect(tags('m-edited')).toEqual({ categories: '["accessory","scenery"]', version: 2 });
+    expect(tags('m-seed')).toEqual({ categories: '["accessory"]', version: 1 }); // the seed decides
+    expect(tags('m-none')).toEqual({ categories: '["locomotive"]', version: 1 });
+    expect(tags('m-all')).toEqual({ categories: null, version: 1 });
+    // Existing items keep their category; new ones (and products) can be scenery.
+    expect(sql.prepare("select category from items where id = 'i1'").get()).toEqual({ category: 'accessory' });
+    sql
+      .prepare(
+        "insert into items (id, collection_id, created_at, updated_at, category, status, status_changed_at, custom_fields) values ('i2', 'c1', 0, 0, 'scenery', 'owned', 0, '{}')",
+      )
+      .run();
+    sql
+      .prepare(
+        "insert into products (id, collection_id, created_at, updated_at, category, name, attributes, local_overrides) values ('p1', 'c1', 0, 0, 'scenery', 'Trees', '{}', '[]')",
+      )
+      .run();
+    expect(() => sql.prepare("update items set category = 'meadow' where id = 'i2'").run()).toThrow(/CHECK/);
+  });
+
   it('migrates a new database without a backup, then has nothing pending', () => {
     const dir = tempDir();
     const db = openTracked(join(dir, 'railtally.sqlite'));

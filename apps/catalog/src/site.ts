@@ -5,7 +5,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { CATEGORIES } from '@railtally/shared';
+import { CATEGORIES, type Category } from '@railtally/shared';
 import { h } from './admin.ts';
 import type { CatalogProduct, Release } from './products.ts';
 import type { References, RefKind } from './references.ts';
@@ -32,8 +32,9 @@ const CATEGORY_LABELS: Record<string, string> = {
   structure: 'Structures',
   track: 'Track',
   electronics: 'Electronics',
+  scenery: 'Scenery',
   accessory: 'Accessories',
-};
+} satisfies Record<Category, string>;
 /** What goes in each category (data-model §4, decided 2026-12-02). */
 const CATEGORY_HINTS: Record<string, string> = {
   locomotive: 'Diesel, steam and electric engines, powered or dummy',
@@ -41,16 +42,18 @@ const CATEGORY_HINTS: Record<string, string> = {
   structure: 'Buildings, bridges and other structures, built or as kits',
   track: 'Track, turnouts and crossings',
   electronics: 'Runs or controls the railroad: DCC systems, power, decoders, detection, signal controllers',
-  accessory: 'Dresses the layout or helps you work on it: scenery, figures, vehicles, lighting, tools',
-};
+  scenery: 'The landscape: trees, ground cover, grass, rock, water and terrain',
+  accessory: 'Dresses the layout or helps you work on it: figures, vehicles, details, lighting, tools',
+} satisfies Record<Category, string>;
 const CATEGORY_ONE: Record<string, string> = {
   locomotive: 'Locomotive',
   rolling_stock: 'Rolling stock',
   structure: 'Structure',
   track: 'Track',
   electronics: 'Electronics',
+  scenery: 'Scenery',
   accessory: 'Accessory',
-};
+} satisfies Record<Category, string>;
 const IDENTIFIER_LABELS: Record<string, string> = { upc: 'UPC', ean: 'EAN', jan: 'JAN', mfr_sku: "Maker's SKU" };
 
 /** Display names for the seed keys products point at; falls back to the key without its prefix. */

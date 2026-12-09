@@ -11,7 +11,7 @@
 import type { InsuranceFile, InsuranceReport, InsuranceRow, InsuranceValue, InsuranceValueKind } from '@railtally/core';
 import { messageMap, messageTextAny, messageText as T } from '@railtally/core';
 import { toCsv } from '@railtally/importers';
-import { type ConditionScale, conditionPickerValue } from '@railtally/shared';
+import { CATEGORIES, type ConditionScale, conditionPickerValue } from '@railtally/shared';
 import { Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 import PDFDocument from 'pdfkit';
 import sharp from 'sharp';
@@ -19,7 +19,7 @@ import type { FileStore } from './files/store.ts';
 
 // The words come from core's message file (server.insurance.*, server.condition.*).
 const KINDS = ['replacement', 'actual_cash'] as const;
-const CATS = ['locomotive', 'rolling_stock', 'structure', 'track', 'electronics', 'accessory'] as const;
+const CATS = CATEGORIES;
 export const KIND_LABELS: Record<InsuranceValueKind, string> = messageMap('server.insurance.kind', KINDS);
 const SHORT_KIND: Record<InsuranceValueKind, string> = messageMap('server.insurance.shortKind', KINDS);
 const CATEGORY_LABELS: Record<string, string> = messageMap('server.insurance.categories', CATS);

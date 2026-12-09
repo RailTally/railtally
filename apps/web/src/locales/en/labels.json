@@ -5,6 +5,7 @@
     "structure": "Structure",
     "track": "Track",
     "electronics": "Electronics",
+    "scenery": "Scenery",
     "accessory": "Accessory"
   },
   "categoryPlural": {
@@ -13,6 +14,7 @@
     "structure": "Structures",
     "track": "Track",
     "electronics": "Electronics",
+    "scenery": "Scenery",
     "accessory": "Accessories"
   },
   "roadKind": {

@@ -27,6 +27,7 @@
       "structure": "Add structure",
       "track": "Add track",
       "electronics": "Add electronics",
+      "scenery": "Add scenery",
       "accessory": "Add accessory"
     },
     "addItem": "Add item",
@@ -60,6 +61,7 @@
       "structure": "Unnamed structure",
       "track": "Unnamed track",
       "electronics": "Unnamed electronics",
+      "scenery": "Unnamed scenery",
       "accessory": "Unnamed accessory"
     },
     "set": "Set",
@@ -127,6 +129,7 @@
       "structure": "Unnamed structure",
       "track": "Unnamed track",
       "electronics": "Unnamed electronics",
+      "scenery": "Unnamed scenery",
       "accessory": "Unnamed accessory"
     },
     "approveFailed": "Could not approve it.",

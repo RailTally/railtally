@@ -692,6 +692,7 @@
         "structure": "Structures",
         "track": "Track",
         "electronics": "Electronics",
+        "scenery": "Scenery",
         "accessory": "Accessories"
       },
       "category": {
@@ -700,6 +701,7 @@
         "structure": "Structure",
         "track": "Track",
         "electronics": "Electronics",
+        "scenery": "Scenery",
         "accessory": "Accessory"
       },
       "source": {

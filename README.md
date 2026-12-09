@@ -1,6 +1,6 @@
 # RailTally
 
-**A self-hosted collection manager for model railroaders.** Catalog your locomotives, rolling stock, structures, track, electronics and accessories, track what you paid and what it's worth, and hand your insurer a complete record, all on your own server.
+**A self-hosted collection manager for model railroaders.** Catalog your locomotives, rolling stock, structures, track, electronics, scenery and accessories, track what you paid and what it's worth, and hand your insurer a complete record, all on your own server.
 
 > **Status: public beta.** RailTally is used on real collections, but expect rough edges, and keep backups (it makes them for you).
 

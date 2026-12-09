@@ -1,9 +1,11 @@
 # Items
 
-Everything you own, have on order or want is an **item**. Each belongs to a category (locomotives, rolling stock, structures, track, electronics, accessories) and has a status: owned, preordered, wishlist, draft, or sold, traded, given away, lost or disposed.
+Everything you own, have on order or want is an **item**. Each belongs to a category (locomotives, rolling stock, structures, track, electronics, scenery, accessories) and has a status: owned, preordered, wishlist, draft, or sold, traded, given away, lost or disposed.
 
-::: tip Electronics or accessory?
-**Electronics** runs or controls the railroad: DCC systems and throttles, power packs, boosters, decoders bought loose (for a locomotive or a turnout), detectors and signal controllers. **Accessories** dress the layout or help you work on it: scenery, figures, vehicles, lighting, animated scene pieces, tools and supplies. Not sure? If its main job is to sit on your control system, it's electronics; a scene item that just needs power (a motorized crossing gate, a lighting kit) is an accessory. A decoder you install in a locomotive is a modification of that locomotive, not a separate item.
+::: tip Electronics, scenery or accessory?
+**Electronics** runs or controls the railroad: DCC systems and throttles, power packs, boosters, decoders bought loose (for a locomotive or a turnout), detectors and signal controllers. **Scenery** is the landscape itself: trees, ground cover, grass, rock and rock molds, water, terrain and the materials to make them. **Accessories** dress the layout or help you work on it: figures, vehicles, signs, detail parts, lighting, animated scene pieces, tools and supplies. Not sure? If its main job is to sit on your control system, it's electronics; a scene item that just needs power (a motorized crossing gate, a lighting kit) is an accessory; something you place on the landscape, or a tool (even a scenery tool), is an accessory. A decoder you install in a locomotive is a modification of that locomotive, not a separate item.
+
+An item's category is set when you add it. Items you filed under Accessories before Scenery had its own category stay there.
 :::
 
 ## The items list

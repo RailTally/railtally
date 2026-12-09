@@ -7,7 +7,7 @@ mfr:arnold,Arnold,,DE,locomotive|rolling_stock|track
 mfr:athearn,Athearn,,US,locomotive|rolling_stock
 mfr:atlas,Atlas,Atlas Model Railroad|Atlas Model Railroad Co,US,locomotive|rolling_stock|structure|track|electronics
 mfr:azl,American Z Line,AZL,US,locomotive|rolling_stock|track
-mfr:bachmann,Bachmann,Bachmann Industries,US,locomotive|rolling_stock|structure|track|electronics|accessory
+mfr:bachmann,Bachmann,Bachmann Industries,US,locomotive|rolling_stock|structure|track|electronics|scenery|accessory
 mfr:bev-bel,Bev-Bel,BevBel|Bev Bel,US,rolling_stock
 mfr:blma,BLMA Models,BLMA,US,rolling_stock|structure|accessory
 mfr:bowser,Bowser,,US,locomotive|rolling_stock
@@ -33,7 +33,7 @@ mfr:kadee,Kadee,,US,rolling_stock|accessory
 mfr:kato,Kato,Kato USA,JP,locomotive|rolling_stock|structure|track|electronics
 mfr:lenz,Lenz,,DE,electronics
 mfr:lgb,LGB,Lehmann Gross Bahn,DE,locomotive|rolling_stock|track|electronics
-mfr:life-like,Life-Like,Lifelike,US,locomotive|rolling_stock|structure|track|accessory
+mfr:life-like,Life-Like,Lifelike,US,locomotive|rolling_stock|structure|track|scenery|accessory
 mfr:lima,Lima,,IT,locomotive|rolling_stock
 mfr:lionel,Lionel,,US,locomotive|rolling_stock|structure|track|electronics
 mfr:mantua,Mantua,,US,locomotive|rolling_stock
@@ -64,8 +64,8 @@ mfr:trix,Trix,,DE,locomotive|rolling_stock|track
 mfr:tyco,Tyco,,US,locomotive|rolling_stock|track
 mfr:usa-trains,USA Trains,,US,locomotive|rolling_stock
 mfr:varney,Varney,,US,locomotive|rolling_stock
-mfr:walthers,Walthers,Wm. K. Walthers,US,locomotive|rolling_stock|structure|track|accessory
+mfr:walthers,Walthers,Wm. K. Walthers,US,locomotive|rolling_stock|structure|track|scenery|accessory
 mfr:weaver,Weaver,,US,locomotive|rolling_stock
 mfr:wheels-of-time,Wheels of Time,,US,rolling_stock
-mfr:woodland-scenics,Woodland Scenics,,US,structure|electronics|accessory
+mfr:woodland-scenics,Woodland Scenics,,US,structure|electronics|scenery|accessory
 mfr:zimo,Zimo,,AT,electronics

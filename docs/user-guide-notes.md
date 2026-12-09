@@ -191,13 +191,23 @@ so it describes the app as it ships. Screenshots are taken then too.
 ### Items and categories
 
 - **What:** Everything you own, have on order or want. Categories: locomotives, rolling stock,
-  structures, track, electronics, accessories. Statuses: draft, wishlist, preordered, owned,
-  sold, traded, given away, lost, disposed.
-- **Which category (decided 2026-12-02, data-model §4):** electronics runs or controls the
-  railroad (DCC, power, decoders bought loose, detection, signal controllers); accessories dress
-  the layout or help you work on it (scenery, figures, vehicles, lighting, animated scene items,
-  tools). Tie-breaker: on the control system → electronics; a scene item that just needs power
-  (crossing gate, lighting kit) → accessory. An installed loco decoder is a modification.
+  structures, track, electronics, scenery, accessories. Statuses: draft, wishlist, preordered,
+  owned, sold, traded, given away, lost, disposed.
+- **Which category (decided 2026-12-02, data-model §4; Scenery split out 2026-12-09):**
+  electronics runs or controls the railroad (DCC, power, decoders bought loose, detection,
+  signal controllers); scenery is the landscape itself (trees, ground cover, grass, rock and
+  rock molds, water, terrain and the materials to make them); accessories dress the layout or
+  help you work on it (figures, vehicles, signs, details, lighting, animated scene items,
+  tools). Tie-breakers: on the control system → electronics; a scene item that just needs power
+  (crossing gate, lighting kit) → accessory; placed on the landscape, or a tool (even a scenery
+  tool) → accessory. An installed loco decoder is a modification.
+- **Scenery (since the release after 0.6.0):** its own sidebar entry (trees icon; Accessories
+  now has a tool icon), Add scenery, a Scenery page, insurance report group, import guesses
+  ("Trees", "Ground cover", "Scenery" in a Category column or sheet name), MCP drafts and the
+  community catalog. **Limits:** an item's category is set when it's made, so items already
+  filed under Accessories stay there (nothing can tell a tree kit from a figure set); Woodland
+  Scenics, Walthers, Bachmann and Life-Like in the built-in maker list are tagged for scenery,
+  and makers you tagged for accessories yourself are offered for scenery too.
 - **Where:** All items (tabs Owned / Preordered / Wishlist / Drafts / Sold or gone / All) and
   each category page. New item in the header, or Add on the phone.
 - **How:** An item can point at a catalog entry (maker, catalog number, scale, product line)

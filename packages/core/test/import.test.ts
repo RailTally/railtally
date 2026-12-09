@@ -389,6 +389,37 @@ describe('importing the sample workbook', () => {
     expect(dates.sort()).toEqual([null, '2023-03-15', '2024-03-14'].sort());
   });
 
+  it('reads a Category column, scenery and accessories included (data-model §13 2026-12-09)', () => {
+    const { db, collectionId } = setup();
+    const rows = [
+      ['Model', 'Category'],
+      ['Deciduous trees', 'Trees'],
+      ['Field grass', 'Ground cover'],
+      ['Rock molds', 'Scenery'],
+      ['Track workers', 'Figures'],
+      ['Street lights', 'Accessories'],
+      ['Boxcar', 'Freight car'],
+      ['Mystery box', ''],
+    ];
+    const mapping = {
+      headerRow: 1,
+      firstColumn: 'A',
+      lastColumn: 'B',
+      defaults: { category: 'locomotive', status: 'owned' },
+      columns: { A: { field: 'productName' }, B: { field: 'category' } },
+    };
+    const plan = planImport(db, collectionId, { name: 'S', rows }, mapping);
+    expect(plan.rows.map((r) => r.category)).toEqual([
+      'scenery',
+      'scenery',
+      'scenery',
+      'accessory',
+      'accessory',
+      'rolling_stock',
+      'locomotive',
+    ]);
+  });
+
   it('reads prices typed with a decimal comma or a currency sign (L2 review C2)', () => {
     const { db, collectionId } = setup();
     const rows = [

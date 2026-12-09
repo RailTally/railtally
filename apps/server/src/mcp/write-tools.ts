@@ -39,7 +39,9 @@ const itemFields = {
   category: z
     .enum(CATEGORIES)
     .optional()
-    .describe('locomotive, rolling_stock, structure, track, electronics or accessory'),
+    .describe(
+      'locomotive, rolling_stock, structure, track, electronics, scenery (trees, ground cover, rock, water) or accessory (figures, vehicles, lighting, tools)',
+    ),
   name: z.string().max(200).optional().describe('Model name as on the receipt, e.g. "SD40-2" or "50\' boxcar"'),
   maker: z.string().max(200).optional().describe('Manufacturer, e.g. "Kato", "Atlas"'),
   catalogNumber: z.string().max(80).optional().describe("The maker's catalog / part number"),

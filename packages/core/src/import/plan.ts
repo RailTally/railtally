@@ -162,6 +162,8 @@ function guessEnum(field: 'category' | 'status' | 'dccStatus', raw: string): str
     if (/loco|engine/.test(v)) return 'locomotive';
     if (/car|rolling|freight|passenger/.test(v)) return 'rolling_stock';
     if (/build|structure/.test(v)) return 'structure';
+    if (/scener|^tree|landscap|groundcover|grass|^rock|terrain/.test(v)) return 'scenery';
+    if (/accessor|figure|vehicle|detail/.test(v)) return 'accessory';
   }
   if (field === 'status') {
     if (/pre.?order|ordered/.test(v)) return 'preordered';

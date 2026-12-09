@@ -7,7 +7,7 @@ Status: **phases 1 and 1.5 built** (designed 2026-11-30; public pages added 2026
 A shared, openly licensed list of **products**: what manufacturers made, by catalog number. "Atlas 50005840, N scale cylindrical covered hopper, CN 378211, released 2024." RailTally installs look products up in it, copy the ones they pick into their own collection, and can suggest missing ones back.
 
 - **Products only.** The built-in reference lists (manufacturers, road names, car types, scales, decoders, shops) stay in `seed-data/` with pull requests: they change rarely and shape how the app works, so reviewing them in git is right. Products are the opposite: tens of thousands of rows that change often. One pull request per product would bury the maintainers, so products get their own service with a review queue (the approach FilaMan's FilamentDB takes, see §13).
-- **Every kind of product a model railroader buys** (maintainer, 2026-11-30): locomotives, rolling stock, track, structures, scenery, DCC and other electronics, tools and accessories. Many makers span several (Kato makes locomotives, cars, track and structures), so the catalog doesn't split them.
+- **Every kind of product a model railroader buys** (maintainer, 2026-11-30): locomotives, rolling stock, track, structures, scenery (its own category since 2026-12-09), DCC and other electronics, tools and accessories. Many makers span several (Kato makes locomotives, cars, track and structures), so the catalog doesn't split them.
 - **Facts only.** Catalog number, road name and number, scale, type, release, MSRP, barcodes. No manufacturer images, no copied descriptions, no street prices or values.
 - **As sold, never as modified** (maintainer, 2026-12-02). A product is what came in the box from the manufacturer: its factory road name, number, paint and features. Weathering, repaints, renumbering, kitbashes, DCC or sound installs and other changes belong in the owner's own RailTally as modifications (data-model §5, `modifications`), never in the catalog. A custom-painted car is not a new catalog product. This matters most once contributions open (§6.3, §6.4): reviewers reject a submission that describes a modified model.
 - **Never required.** RailTally works fully without it. Lookups are an install-wide switch, **off until an administrator turns it on** (privacy and local-first), like the Wikidata road name lookup.
@@ -39,6 +39,8 @@ A shared, openly licensed list of **products**: what manufacturers made, by cata
 ## 5. Catalog service data
 
 Separate database (`catalog.sqlite`). Same conventions as RailTally (UUIDv7, epoch-ms instants, `YYYY-MM-DD` dates with a precision, money as integer minor units + currency).
+
+Schema changes are forward-only migrations in `apps/catalog/src/db.ts`, counted by `PRAGMA user_version`: 1 products, barcodes, set contents, uploads, audit log; 2 staff accounts and sessions; 3 the Scenery category (rebuilds `products` and `product_contents` with the wider category CHECK; data-model §13 2026-12-09). Foreign keys are off while migrating and checked before each migration is recorded.
 
 ### `products`
 

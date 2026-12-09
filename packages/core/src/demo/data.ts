@@ -6,12 +6,14 @@
 // Amounts are US cents. Dates are days before "today" (the day the demo is loaded), so the
 // demo always looks current: recent orders, preorders due in the coming months.
 
+import type { Category } from '@railtally/shared';
+
 export type DemoScale = 'HO' | 'N';
 
 export interface DemoItem {
   /** Local name, for orders, modifications and sales below. */
   key: string;
-  category: 'locomotive' | 'rolling_stock' | 'structure' | 'track' | 'electronics' | 'accessory';
+  category: Category;
   scale?: DemoScale;
   maker: string;
   line?: string;
@@ -707,9 +709,10 @@ export const DEMO_ITEMS: DemoItem[] = [
     paid: 600,
     location: 'Layout room',
   },
+  // --- Scenery --------------------------------------------------------------------------
   {
     key: 'acc-trees',
-    category: 'accessory',
+    category: 'scenery',
     maker: 'Woodland Scenics',
     catalog: 'WS-TR1112',
     name: 'Deciduous tree kit (36 trees)',

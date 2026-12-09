@@ -16,7 +16,44 @@ export const IDENTIFIER_KINDS = ['upc', 'ean', 'jan', 'mfr_sku'] as const;
 
 const list = (values: readonly string[]) => values.map((v) => `'${v}'`).join(', ');
 
-const MIGRATIONS: string[] = [
+// Column lists for table rebuilds (migration 3), named so a copy never depends on column order.
+const PRODUCT_COLUMNS = [
+  'id',
+  'revision',
+  'status',
+  'replaced_by',
+  'category',
+  'manufacturer_key',
+  'product_line_key',
+  'catalog_number',
+  'catalog_number_norm',
+  'scale_key',
+  'name',
+  'road_name_key',
+  'road_number',
+  'road_number_norm',
+  'reporting_mark',
+  'paint_scheme',
+  'car_type_key',
+  'prototype_model_key',
+  'track_system_key',
+  'pieces_per_pack',
+  'is_kit',
+  'discontinued',
+  'attributes',
+  'releases',
+  'source',
+  'licence',
+  'credit',
+  'upload_id',
+  'search_norm',
+  'created_at',
+  'updated_at',
+].join(', ');
+const CONTENT_COLUMNS = 'id, parent_id, child_id, category, name, road_name_key, road_number, quantity';
+
+/** Exported for the migration test only. */
+export const MIGRATIONS: string[] = [
   // 1: products, barcodes, set contents, uploads, audit log (phase 1).
   `
   CREATE TABLE uploads (
@@ -129,6 +166,67 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX sessions_account_idx ON sessions (account_id);
   `,
+  // 3: the Scenery category (data-model §13 2026-12-09). SQLite can't change a CHECK, so the two
+  // tables with a category column are rebuilt: create the new table, copy, drop, rename, and
+  // put the indexes back. migrate() turns foreign keys off around it and checks them after.
+  `
+  CREATE TABLE products_new (
+    id TEXT PRIMARY KEY,
+    revision INTEGER NOT NULL DEFAULT 1,
+    status TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('published', 'needs_reference', 'withdrawn')),
+    replaced_by TEXT REFERENCES products(id),
+    category TEXT NOT NULL CHECK (category IN (${list(CATEGORIES)})),
+    manufacturer_key TEXT NOT NULL,
+    product_line_key TEXT,
+    catalog_number TEXT NOT NULL,
+    catalog_number_norm TEXT NOT NULL,
+    scale_key TEXT,
+    name TEXT NOT NULL,
+    road_name_key TEXT,
+    road_number TEXT,
+    road_number_norm TEXT NOT NULL DEFAULT '',
+    reporting_mark TEXT,
+    paint_scheme TEXT,
+    car_type_key TEXT,
+    prototype_model_key TEXT,
+    track_system_key TEXT,
+    pieces_per_pack INTEGER NOT NULL DEFAULT 1 CHECK (pieces_per_pack >= 1),
+    is_kit INTEGER NOT NULL DEFAULT 0 CHECK (is_kit IN (0, 1)),
+    discontinued INTEGER NOT NULL DEFAULT 0 CHECK (discontinued IN (0, 1)),
+    attributes TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(attributes)),
+    releases TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(releases)),
+    source TEXT NOT NULL CHECK (source IN ('manufacturer', 'community')),
+    licence TEXT NOT NULL DEFAULT 'CC0-1.0' CHECK (licence IN (${list(LICENCES)})),
+    credit TEXT,
+    upload_id TEXT REFERENCES uploads(id),
+    search_norm TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  INSERT INTO products_new (${PRODUCT_COLUMNS}) SELECT ${PRODUCT_COLUMNS} FROM products;
+  DROP TABLE products;
+  ALTER TABLE products_new RENAME TO products;
+  CREATE UNIQUE INDEX products_natural_uq
+    ON products (manufacturer_key, catalog_number_norm, road_number_norm) WHERE status <> 'withdrawn';
+  CREATE INDEX products_catalog_idx ON products (catalog_number_norm);
+  CREATE INDEX products_scale_idx ON products (scale_key);
+  CREATE INDEX products_updated_idx ON products (updated_at);
+
+  CREATE TABLE product_contents_new (
+    id TEXT PRIMARY KEY,
+    parent_id TEXT NOT NULL REFERENCES products(id),
+    child_id TEXT REFERENCES products(id),
+    category TEXT CHECK (category IS NULL OR category IN (${list(CATEGORIES)})),
+    name TEXT,
+    road_name_key TEXT,
+    road_number TEXT,
+    quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity >= 1)
+  );
+  INSERT INTO product_contents_new (${CONTENT_COLUMNS}) SELECT ${CONTENT_COLUMNS} FROM product_contents;
+  DROP TABLE product_contents;
+  ALTER TABLE product_contents_new RENAME TO product_contents;
+  CREATE INDEX product_contents_parent_idx ON product_contents (parent_id);
+  `,
 ];
 
 /** Opens (creating if needed) and migrates the catalog database. `:memory:` for tests. */
@@ -143,11 +241,21 @@ export function openCatalog(path: string): CatalogDb {
 
 function migrate(db: CatalogDb): void {
   const current = db.pragma('user_version', { simple: true }) as number;
-  for (let v = current; v < MIGRATIONS.length; v++) {
-    db.transaction(() => {
-      db.exec(MIGRATIONS[v] as string);
-      db.pragma(`user_version = ${v + 1}`);
-    })();
+  if (current >= MIGRATIONS.length) return;
+  // Table rebuilds drop a table other tables point at, so foreign keys are off while migrating
+  // (SQLite ignores this pragma inside a transaction) and checked before they go back on.
+  db.pragma('foreign_keys = OFF');
+  try {
+    for (let v = current; v < MIGRATIONS.length; v++) {
+      db.transaction(() => {
+        db.exec(MIGRATIONS[v] as string);
+        const broken = db.pragma('foreign_key_check') as unknown[];
+        if (broken.length > 0) throw new Error(`Catalog migration ${v + 1} left ${broken.length} broken references.`);
+        db.pragma(`user_version = ${v + 1}`);
+      })();
+    }
+  } finally {
+    db.pragma('foreign_keys = ON');
   }
 }
 

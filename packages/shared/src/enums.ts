@@ -15,7 +15,15 @@ export const TOKEN_SCOPES = ['read', 'write:draft', 'write'] as const;
 
 // --- Shared -------------------------------------------------------------
 export const DATE_PRECISIONS = ['day', 'month', 'quarter', 'year'] as const;
-export const CATEGORIES = ['locomotive', 'rolling_stock', 'structure', 'track', 'electronics', 'accessory'] as const;
+export const CATEGORIES = [
+  'locomotive',
+  'rolling_stock',
+  'structure',
+  'track',
+  'electronics',
+  'scenery',
+  'accessory',
+] as const;
 
 // --- Reference lists ----------------------------------------------------
 export const REFERENCE_ORIGINS = ['seed', 'user', 'community'] as const;

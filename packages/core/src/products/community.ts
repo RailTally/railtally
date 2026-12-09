@@ -10,6 +10,7 @@
 
 import type { Db } from '@railtally/db';
 import { products } from '@railtally/db/schema';
+import { CATEGORIES } from '@railtally/shared';
 import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
@@ -25,7 +26,7 @@ const key = z.string().max(120).nullable();
 export const CatalogProductInput = z.object({
   id: z.string().min(1).max(60),
   revision: z.number().int().positive(),
-  category: z.enum(['locomotive', 'rolling_stock', 'structure', 'track', 'electronics', 'accessory']),
+  category: z.enum(CATEGORIES),
   manufacturerKey: z.string().max(120),
   productLineKey: key,
   catalogNumber: z.string().max(80),

@@ -144,6 +144,8 @@ function guessCategory(sheetName: string): Category {
   if (/track/.test(n)) return 'track';
   if (/struct|build/.test(n)) return 'structure';
   if (/electr|dcc/.test(n)) return 'electronics';
+  if (/scener|\btree|landscap/.test(n)) return 'scenery';
+  if (/accessor|figure/.test(n)) return 'accessory';
   if (/rolling|car|freight/.test(n)) return 'rolling_stock';
   return 'rolling_stock';
 }

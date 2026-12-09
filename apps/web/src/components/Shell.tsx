@@ -44,6 +44,7 @@ import {
   IconReceipt,
   IconSettings,
   IconShieldCheck,
+  IconTool,
   IconTrack,
   IconTrain,
   IconTrees,
@@ -75,7 +76,8 @@ export const CATEGORY_ICONS: Record<Category, TablerIcon> = {
   structure: IconHome,
   track: IconTrack,
   electronics: IconBolt,
-  accessory: IconTrees,
+  scenery: IconTrees,
+  accessory: IconTool,
 };
 
 const TOOLS = [

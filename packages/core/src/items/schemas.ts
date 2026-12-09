@@ -90,6 +90,7 @@ export const DETAILS_FOR_CATEGORY: Record<
   structure: ['structure'],
   electronics: ['electronics'],
   track: [],
+  scenery: [],
   accessory: [],
 };
 
