@@ -151,7 +151,9 @@ function sections(code: string): string[] {
 type FormatSection = { cond: { op: string; num: number } | null; body: string; date: boolean };
 
 function parseSection(text: string): FormatSection {
-  const c = /\[(<=|>=|<>|<|>|=)\s*(-?\d+(?:\.\d+)?)\]/.exec(text);
+  // Only outside quoted text and \escapes: "[>=100]" in quotes is shown as it is (Codex review
+  // of 93c47e0).
+  const c = /\[(<=|>=|<>|<|>|=)\s*(-?\d+(?:\.\d+)?)\]/.exec(text.replace(/"[^"]*"|\\./g, ''));
   return {
     cond: c ? { op: c[1] as string, num: Number(c[2]) } : null,
     body: text.replace(/\[[^\]]*\]/g, ''),
