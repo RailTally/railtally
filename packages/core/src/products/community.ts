@@ -59,9 +59,13 @@ export const CatalogProductInput = z.object({
     .max(50),
   identifiers: z.array(z.object({ kind: z.string().max(20), value: z.string().max(40) })).max(50),
   licence: z.enum(['CC0-1.0', 'CC-BY-4.0', 'ODbL-1.0']),
-  // Every credit the data needs, joined with "; " (a product can hold releases under several
-  // uploads' credits: catalog batch 8, 2026-12-09).
-  credit: z.string().max(2000).nullable(),
+  // Every credit the data needs, joined with "; ": a product can hold releases under several
+  // uploads' credits (catalog batch 8, 2026-12-09). Room for the worst case: the product's own
+  // and 50 releases', each at most 300 characters (Codex adversarial review of 97f46d0).
+  credit: z
+    .string()
+    .max(51 * 302)
+    .nullable(),
 });
 export type CatalogProduct = z.infer<typeof CatalogProductInput>;
 

@@ -24,7 +24,7 @@ import { backupCatalog } from './backup.ts';
 import { type CatalogDb, LICENCES, type Licence, newId } from './db.ts';
 import { type ProductEdit, updateProduct, withdrawProduct } from './edit.ts';
 import { EXPORT_VERSION, writeExport } from './export.ts';
-import { getProduct } from './products.ts';
+import { getProduct, licenceOf, type Release } from './products.ts';
 import type { References, RefKind } from './references.ts';
 import { applyUpload, planUpload, type UploadOptions, type UploadPlan } from './upload.ts';
 
@@ -633,6 +633,12 @@ function productPage(
   const row = db.prepare('SELECT * FROM products WHERE id = ?').get(id) as Record<string, unknown> | undefined;
   if (!row) return null;
   const p = getProduct(db, id);
+  // As published: the strictest licence of its parts and every credit (Antigravity review of 97f46d0).
+  const terms = licenceOf(
+    row.licence as Licence,
+    (row.credit as string | null) ?? null,
+    JSON.parse(String(row.releases)) as Release[],
+  );
   const maker = row.manufacturer_key as string;
   const v: ProductEdit = typed ?? {
     category: row.category as string,
@@ -678,7 +684,7 @@ function productPage(
   <table><tbody>
     <tr><th>Id</th><td><code>${h(id)}</code></td></tr>
     <tr><th>Status</th><td>${h(row.status)}${row.replaced_by ? ` → <a href="/admin/products/${h(row.replaced_by)}">${h(row.replaced_by)}</a>` : ''} · revision ${h(row.revision)}</td></tr>
-    <tr><th>Source and licence</th><td>${h(row.source)} · ${h(row.licence)}${row.credit ? ` · ${h(row.credit)}` : ''}</td></tr>
+    <tr><th>Source and licence</th><td>${h(row.source)} · ${h(terms.licence)}${terms.credits.length ? ` · ${h(terms.credits.join('; '))}` : ''}</td></tr>
     <tr><th>Barcodes</th><td>${p?.identifiers.length ? p.identifiers.map((i) => `${h(i.kind.toUpperCase())} ${h(i.value)}`).join(', ') : '—'}</td></tr>
     <tr><th>Releases</th><td>${releases ? `<ul>${releases}</ul>` : '—'}</td></tr>
     <tr><th>Updated</th><td>${h(date(row.updated_at as number))} UTC</td></tr>

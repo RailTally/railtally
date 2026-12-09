@@ -104,3 +104,12 @@ describe('using a community catalog product', { timeout: 60_000 }, () => {
     expect(() => useCatalogProduct(db, ctx, { ...hopper, revision: 0 })).toThrow();
   });
 });
+
+describe('a catalog product whose data needs many credits (Codex adversarial review of 97f46d0)', () => {
+  it('is accepted and keeps every credit on the copy', () => {
+    const { db, ctx } = setup();
+    const credits = Array.from({ length: 7 }, (_, i) => `${i}`.repeat(300));
+    const p = useCatalogProduct(db, ctx, { ...hopper, credit: credits.join('; ') });
+    expect(p.communityCredit).toBe(credits.join('; '));
+  });
+});

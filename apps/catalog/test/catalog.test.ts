@@ -192,6 +192,14 @@ describe('manufacturer upload', () => {
     db.prepare(
       `UPDATE products SET releases = '[{"label":"Release 1","on":"2024-03-01","precision":"month","msrpMinor":2795,"msrpCurrency":"USD"}]'`,
     ).run();
+    // The same sheet under the same terms changes nothing (Antigravity review of 97f46d0).
+    const same = planUpload(
+      db,
+      refs,
+      csv([HEAD, ...ROWS.slice(0, 1)]),
+      options({ licence: 'CC-BY-4.0', credit: byCredit }),
+    );
+    expect([same.changed.length, same.unchanged.length]).toEqual([0, 1]);
     const rerun = [...(ROWS[0] as string[])];
     rerun[7] = 'Release 2';
     rerun[8] = '2026-10';

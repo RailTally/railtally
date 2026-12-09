@@ -369,8 +369,10 @@ function diff(
   for (const [key, value] of Object.entries(fields)) {
     if (existing[key] !== value) changes[key] = [existing[key], value];
   }
-  const releases = JSON.parse(existing.releases) as Release[];
-  const after = mergedReleases(storedReleases(existing), release);
+  // Compared with the stored releases' terms filled in, so an unchanged sheet leaves products
+  // stored before releases kept their terms unchanged (Antigravity review of 97f46d0).
+  const releases = storedReleases(existing);
+  const after = mergedReleases(releases, release);
   if (JSON.stringify(after) !== JSON.stringify(releases)) changes.releases = [releases, after];
   if (existing.licence !== options.licence) changes.licence = [existing.licence, options.licence];
   const credit = options.credit ?? null;
