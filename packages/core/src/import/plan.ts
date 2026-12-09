@@ -556,7 +556,10 @@ export function planImport(
 
 /** Preorder rows with the same seller and order number (punctuation, spaces and capitals aside) share an order. */
 export function orderGroupKey(r: Pick<PlannedRow, 'vendor' | 'orderNumber'>): string {
-  return `${JSON.stringify(r.vendor)}|${normalizeCode(r.orderNumber) ?? ''}`;
+  // A new seller is one entry however it's spelled, as apply's pick() makes it (Codex review).
+  const v = r.vendor;
+  const seller = !v ? '' : 'id' in v ? `id:${v.id}` : `new:${normalizeName(v.new) ?? ''}`;
+  return `${seller}|${normalizeCode(r.orderNumber) ?? ''}`;
 }
 
 /**

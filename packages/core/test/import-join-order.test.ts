@@ -139,6 +139,24 @@ describe('preorder rows and an order that already exists', () => {
     expect(back.payments.map((p) => p.amountMinor)).toEqual([1000]);
   });
 
+  it('undo leaves a total typed since, and a deposit moved to another item (Codex review of 9c1fa50)', () => {
+    const t = setup();
+    importSheet(t, 'locomotive', [['Rapido', 'F59PH', 100, 'Midwest', 'M-3', 0]]);
+    const second = importSheet(t, 'rolling_stock', [['Rapido', 'Bilevel set', 20, 'Midwest', 'M-3', 5]]);
+    const order = getOrder(t.db, t.collectionId, live(t)[0]?.id ?? '');
+    expect(order.totalMinor).toBe(12000);
+    const loco = order.lines.find((l) => l.unitPriceMinor === 10000);
+    const deposit = order.payments[0];
+    // Since: the invoice total typed in, and the deposit moved onto the loco.
+    t.db.$client.prepare('update orders set total_minor = 11500 where id = ?').run(order.id);
+    t.db.$client.prepare('update payments set order_line_id = ? where id = ?').run(loco?.id, deposit?.id);
+    undoImport(t.db, t.ctx, second.id);
+    const back = getOrder(t.db, t.collectionId, order.id);
+    expect(back.lines).toHaveLength(1);
+    expect(back.totalMinor).toBe(11500);
+    expect(back.payments.map((p) => [p.amountMinor, p.orderLineId])).toEqual([[500, loco?.id]]);
+  });
+
   it('another seller, a closed order or no order number makes its own order', () => {
     const t = setup();
     importSheet(t, 'locomotive', [

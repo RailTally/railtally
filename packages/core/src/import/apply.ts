@@ -748,7 +748,7 @@ export function undoImport(
     if (paid.length) {
       const where = new Map(
         t
-          .select({ id: payments.id, orderId: payments.orderId })
+          .select({ id: payments.id, orderId: payments.orderId, lineId: payments.orderLineId })
           .from(payments)
           .where(
             inArray(
@@ -757,12 +757,15 @@ export function undoImport(
             ),
           )
           .all()
-          .map((p) => [p.id, p.orderId]),
+          .map((p) => [p.id, p] as const),
       );
       for (const r of paid) {
         const lineId = lineOfRow.get(r.sourceRow);
-        const orderId = where.get(r.targetId);
-        if (lineId && orderId && removing.get(lineId) === orderId) {
+        const p = where.get(r.targetId);
+        const orderId = p?.orderId;
+        // Moved to another item since: it's that item's now, and stays (Codex review of 9c1fa50).
+        const reassigned = p?.lineId != null && p.lineId !== lineId;
+        if (lineId && orderId && !reassigned && removing.get(lineId) === orderId) {
           ignoreGone(() => removePayment(t, ctx, orderId, r.targetId));
         }
       }

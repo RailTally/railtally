@@ -1479,12 +1479,17 @@ function linesAsInput(order: OrderView) {
 export interface TotalsMoved {
   total: boolean;
   subtotal: boolean;
+  /** What the change left them at: undo moves one back only if nobody has typed another since. */
+  totalAfter?: number;
+  subtotalAfter?: number;
 }
 
 function totalsPatch(order: OrderView, delta: number, moved: TotalsMoved) {
+  const total = moved.total && (moved.totalAfter === undefined || moved.totalAfter === order.totalMinor);
+  const subtotal = moved.subtotal && (moved.subtotalAfter === undefined || moved.subtotalAfter === order.subtotalMinor);
   return {
-    ...(moved.total ? { totalMinor: Math.max(0, order.totalMinor + delta) } : {}),
-    ...(moved.subtotal ? { subtotalMinor: Math.max(0, order.subtotalMinor + delta) } : {}),
+    ...(total ? { totalMinor: Math.max(0, order.totalMinor + delta) } : {}),
+    ...(subtotal ? { subtotalMinor: Math.max(0, order.subtotalMinor + delta) } : {}),
   };
 }
 
@@ -1524,7 +1529,7 @@ export function appendOrderLines(
     ],
     ...totalsPatch(order, delta, moved),
   });
-  return { order: after, moved };
+  return { order: after, moved: { ...moved, totalAfter: after.totalMinor, subtotalAfter: after.subtotalMinor } };
 }
 
 /**
