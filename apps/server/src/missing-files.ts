@@ -3,7 +3,7 @@
 // describing, forgetting and replacing them; this file only does the disk work.
 
 import { createHash, type Hash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { createReadStream, statSync } from 'node:fs';
 import { type FileHandle, mkdir, open, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { Db } from '@railtally/db';
@@ -19,6 +19,17 @@ import type { FileStore } from './files/store.ts';
 export async function isMissing(file: string): Promise<boolean> {
   try {
     return !(await stat(file)).isFile();
+  } catch (err) {
+    const code = (err as { code?: unknown }).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return true;
+    throw err;
+  }
+}
+
+/** The same check without pausing, for use right before a change in a transaction. */
+export function isMissingNow(file: string): boolean {
+  try {
+    return !statSync(file).isFile();
   } catch (err) {
     const code = (err as { code?: unknown }).code;
     if (code === 'ENOENT' || code === 'ENOTDIR') return true;
@@ -52,79 +63,84 @@ export async function recoverFromArchive(
   zipPath: string,
   wanted: Set<string>,
   store: FileStore,
+  onRecovered: (sha256: string) => void = () => undefined,
 ): Promise<{ recovered: string[]; entries: number }> {
   const recovered: string[] = [];
   let entries = 0;
   const temps = new Set<string>();
-  /** The last write of each file still being read: awaited after every chunk (backpressure). */
-  const tails = new Map<string, Promise<unknown>>();
-  const done: Promise<void>[] = [];
+  const handles = new Set<FileHandle>();
+  /** The pending disk work of each file being read: awaited after every chunk (backpressure). */
+  const tails = new Map<string, Promise<FileHandle | null>>();
+  const track = (sha: string, chain: Promise<FileHandle | null>) => {
+    tails.set(sha, chain);
+    void chain.then(
+      () => tails.get(sha) === chain && tails.delete(sha),
+      () => tails.get(sha) === chain && tails.delete(sha),
+    );
+  };
+  const close = async (h: FileHandle | null) => {
+    if (!h) return;
+    handles.delete(h);
+    await h.close();
+  };
   const unzip = new Unzip((file) => {
     entries++;
     const sha = ORIGINAL.exec(file.name)?.[1];
-    if (!sha || !wanted.has(sha) || tails.has(sha)) return;
+    if (!sha || !wanted.has(sha) || tails.has(sha) || recovered.includes(sha)) return;
     const target = store.filePath(sha);
     const temp = `${target}.tmp-recover-${process.pid}-${Date.now()}`;
     temps.add(temp);
     const hash: Hash = createHash('sha256');
     let size = 0;
-    let chain: Promise<FileHandle | null> = mkdir(path.dirname(target), { recursive: true }).then(() =>
-      open(temp, 'w'),
-    );
-    const finished = new Promise<void>((resolve) => {
-      const giveUp = () => {
+    let chain: Promise<FileHandle | null> = mkdir(path.dirname(target), { recursive: true })
+      .then(() => open(temp, 'w'))
+      .then((h) => {
+        handles.add(h);
+        return h;
+      });
+    track(sha, chain);
+    file.ondata = (err, data, last) => {
+      if (err || size + data.length > MAX_FILE_BYTES) {
+        if (!err) file.terminate();
         chain = chain.then(async (h) => {
-          await h?.close();
+          await close(h);
           return null;
         });
-        tails.set(sha, chain);
-        void chain.finally(() => {
-          tails.delete(sha);
-          resolve();
-        });
-      };
-      file.ondata = (err, data, last) => {
-        if (err) return giveUp();
-        size += data.length;
-        if (size > MAX_FILE_BYTES) {
-          file.terminate();
-          return giveUp();
-        }
-        hash.update(data);
-        chain = chain.then(async (h) => {
-          if (h) await h.write(data);
-          return h;
-        });
-        tails.set(sha, chain);
-        if (!last) return;
+        return track(sha, chain);
+      }
+      size += data.length;
+      hash.update(data);
+      chain = chain.then(async (h) => {
+        if (h) await h.write(data);
+        return h;
+      });
+      if (last) {
         const digest = hash.digest('hex');
         chain = chain.then(async (h) => {
           if (!h) return null;
           await h.sync();
-          await h.close();
+          await close(h);
           // Only the right bytes go in, and never over a file that came back meanwhile.
-          if (digest === sha && (await isMissing(target))) {
-            await rename(temp, target);
-            temps.delete(temp);
-            recovered.push(sha);
+          if (digest !== sha || !(await isMissing(target))) return null;
+          await rename(temp, target);
+          temps.delete(temp);
+          recovered.push(sha);
+          // Reported at once, so a later fault in the same archive can't hide a file put back.
+          onRecovered(sha);
+          try {
+            if (await isMissing(store.thumbPath(sha))) {
+              const thumb = await makeThumbnail(target);
+              if (thumb) await store.putThumbnail(sha, thumb);
+            }
+          } catch {
+            // The file is back; a thumbnail that couldn't be made only means a plainer preview.
           }
           return null;
         });
-        tails.set(sha, chain);
-        void chain.then(
-          () => {
-            tails.delete(sha);
-            resolve();
-          },
-          () => {
-            tails.delete(sha);
-            resolve();
-          },
-        );
-      };
-      file.start();
-    });
-    done.push(finished);
+      }
+      track(sha, chain);
+    };
+    file.start();
   });
   unzip.register(UnzipInflate);
   try {
@@ -133,15 +149,12 @@ export async function recoverFromArchive(
       if (tails.size) await Promise.allSettled([...tails.values()]);
     }
     unzip.push(new Uint8Array(0), true);
-    await Promise.all(done);
+    while (tails.size) await Promise.allSettled([...tails.values()]);
   } finally {
+    // Whatever went wrong, every file opened here is closed and every temporary file removed.
+    while (tails.size) await Promise.allSettled([...tails.values()]);
+    for (const h of handles) await h.close().catch(() => undefined);
     for (const temp of temps) await rm(temp, { force: true });
-  }
-
-  for (const sha of recovered) {
-    if (!(await isMissing(store.thumbPath(sha)))) continue;
-    const thumb = await makeThumbnail(store.filePath(sha));
-    if (thumb) await store.putThumbnail(sha, thumb);
   }
   return { recovered: recovered.sort(), entries };
 }

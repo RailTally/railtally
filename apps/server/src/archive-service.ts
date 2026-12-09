@@ -54,7 +54,7 @@ import {
 import { processUpload } from './files/images.ts';
 import { FileStore } from './files/store.ts';
 import type { Logger } from './logger.ts';
-import { findMissingFiles, isMissing, recoverFromArchive } from './missing-files.ts';
+import { findMissingFiles, isMissing, isMissingNow, recoverFromArchive } from './missing-files.ts';
 
 /**
  * Putting the old database and files back failed partway: the two may not match, so the server
@@ -333,26 +333,23 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
         let recovered = 0;
         for (const source of sources) {
           if (wanted.size === 0) break;
-          let got: string[];
           try {
-            const result = await recoverFromArchive(source, wanted, store);
+            const result = await recoverFromArchive(source, wanted, store, (sha) => {
+              // Each record of the file says in its collection's history that it came back.
+              wanted.delete(sha);
+              recovered++;
+              for (const r of rows.filter((x) => x.sha256 === sha)) {
+                recordFileRestored(db(), { collectionId: r.collectionId, actor }, r.attachmentId, 'archive');
+              }
+            });
             // A file with no zip entries at all isn't an archive.
             if (result.entries === 0) throw new Error('not a zip');
-            got = result.recovered;
           } catch (err) {
-            // A stored archive that can't be read is skipped; an uploaded one is refused.
-            if (zipPath) throw new ArchiveError('server.archives.unreadable');
+            // A stored archive that can't be read is skipped; an uploaded one is refused, unless
+            // some files already came back from it (those are recorded; the rest stay listed).
+            if (zipPath && recovered === 0) throw new ArchiveError('server.archives.unreadable');
             h.log.error(`Couldn't look for missing files in ${path.basename(source)}`, err);
-            continue;
           }
-          for (const sha of got) {
-            wanted.delete(sha);
-            // Each record of the file says in its collection's history that it came back.
-            for (const r of rows.filter((x) => x.sha256 === sha)) {
-              recordFileRestored(db(), { collectionId: r.collectionId, actor }, r.attachmentId, 'archive');
-            }
-          }
-          recovered += got.length;
         }
         if (recovered) h.log.info(`Put back ${recovered} missing files from archives; ${wanted.size} still missing`);
         return { recovered, stillMissing: wanted.size };
@@ -373,9 +370,14 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
           }
         }
         // All or nothing: one transaction for the whole list.
+        // The last check is made without pausing, inside the transaction: nothing (an upload
+        // putting a file back) can run between it and the change.
         db().transaction((tx) => {
           for (const id of ids) {
             const row = byId.get(id) as MissingFile;
+            if (!isMissingNow(store.filePath(row.sha256))) {
+              throw new CoreError('validation_failed', msg('files.notMissing'));
+            }
             forgetMissingFile(tx as unknown as Db, { collectionId: row.collectionId, actor }, id);
           }
         });
@@ -395,13 +397,16 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
         // it goes back as it was, and nothing else changes.
         if (raw === row.sha256 || processed.sha256 === row.sha256) {
           await store.put(row.sha256, raw === row.sha256 ? bytes : processed.bytes, processed.thumbnail ?? null);
-          recordFileRestored(db(), ctx, attachmentId, 'upload');
+          // Every record of that file (one per collection that has it) says it came back.
+          for (const r of describeMissingFiles(db(), [row.sha256])) {
+            recordFileRestored(db(), { collectionId: r.collectionId, actor }, r.attachmentId, 'upload');
+          }
           return { exact: true };
         }
         await store.put(processed.sha256, processed.bytes, processed.thumbnail);
         // Checked again just before the change: if the original came back meanwhile (an
         // ordinary upload of the same file), its links stay with it.
-        if (!(await isMissing(store.filePath(row.sha256)))) {
+        if (!isMissingNow(store.filePath(row.sha256))) {
           throw new CoreError('validation_failed', msg('files.notMissing'));
         }
         replaceMissingFile(db(), ctx, attachmentId, {

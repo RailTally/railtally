@@ -249,6 +249,25 @@ describe('missing files', () => {
     expect(audit[0]?.actor_kind).toBe('user');
   });
 
+  it('keeps and records a file put back before the archive turned out damaged (Codex review of 266d9ed)', async () => {
+    const t = await world();
+    const bytes = readFileSync(t.file);
+    rmSync(t.file);
+    const sha: string = t.up.attachment.sha256;
+    const good = zipSync({ [`attachments/${sha.slice(0, 2)}/${sha.slice(2, 4)}/${sha}`]: new Uint8Array(bytes) });
+    const other = zipSync({ 'database.sqlite': new Uint8Array(4096).fill(7) }, { level: 0 });
+    // The good entry, then a second zip cut off halfway: the parser fails after the first file.
+    const damaged = new Uint8Array([...good.subarray(0, good.length - 22), ...other.subarray(0, 200)]);
+    const res = await t.send('/api/admin/missing-files/recover-upload', damaged, 'application/zip');
+    expect(existsSync(t.file)).toBe(true);
+    expect(res.status).toBe(200);
+    const audit = t.server
+      .db()
+      ?.$client.prepare("select count(*) as n from audit_log where target_id = ? and changes like '%restored%'")
+      .get(t.up.attachment.id);
+    expect(audit).toEqual({ n: 1 });
+  });
+
   it('forgets a list with the same id twice as one change', async () => {
     const t = await world();
     rmSync(t.file);
