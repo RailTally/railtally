@@ -162,6 +162,12 @@ describe('Operations files: Codex review 2026-12-08', () => {
     const pi = editJmriOpsXml(withPi, 'car', new Map(), [added]);
     expect(pi.xml).toContain('<?note <cars></cars>?>');
     expect(readJmriOps(pi.xml).entries.map((e) => e.id)).toEqual(['X1', 'BN1']);
+    // A comment opener inside an instruction, a real comment after it (Codex review of 8d11f63).
+    const tricky = nested.replace('<operations-config>', '<operations-config>\n  <?note <!-- ?>\n  <!-- real -->');
+    expect(readJmriOps(editJmriOpsXml(tricky, 'car', new Map(), [added]).xml).entries.map((e) => e.id)).toEqual([
+      'X1',
+      'BN1',
+    ]);
   });
 
   it('takes all files from one operations folder, and refuses a zip with two (#30)', () => {

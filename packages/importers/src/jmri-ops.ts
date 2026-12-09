@@ -284,8 +284,12 @@ interface TopList {
  * reviews 2026-12-09, batch 5). Comments and CDATA are masked first (Codex review #29).
  */
 function topList(text: string, list: string, child: string): TopList | null {
-  // Processing instructions (<?…?>) hold no elements either (Codex review of ab81aa1).
-  const xml = maskXmlComments(text).replace(/<\?[\s\S]*?(?:\?>|$)/g, (m) => m.replace(/[^\r\n]/g, ' '));
+  // Comments, CDATA and processing instructions hold no elements: masked in one left-to-right
+  // pass, so a delimiter inside one (<?note <!-- ?>) isn't read as the start of another (Codex
+  // reviews of ab81aa1 and 8d11f63).
+  const xml = text.replace(/<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<\?[\s\S]*?(?:\?>|$)/g, (m) =>
+    m.replace(/[^\r\n]/g, ' '),
+  );
   const stack: string[] = [];
   let found: TopList | null = null;
   const re = /<(\/?)([A-Za-z_][\w.:-]*)/g;
