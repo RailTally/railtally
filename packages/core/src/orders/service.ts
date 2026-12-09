@@ -1460,6 +1460,77 @@ export function setItemPrice(db: Db, ctx: Context, itemId: string, input: unknow
   return getItemPurchase(db, ctx.collectionId, itemId);
 }
 
+/** An order's lines as getOrder shows them, in the shape updateOrder takes back. */
+function linesAsInput(order: OrderView) {
+  return order.lines.map((l) => ({
+    id: l.id,
+    kind: l.kind,
+    itemId: l.itemId,
+    productId: l.productId,
+    expenseCategoryId: l.expenseCategoryId,
+    description: l.description,
+    quantity: l.quantity,
+    unitPriceMinor: l.unitPriceMinor,
+    lineTotalMinor: l.lineTotalMinor,
+  }));
+}
+
+/** Whether an order's total and subtotal agree with its lines (then a line change moves them too). */
+const totalsAddUp = (order: OrderView) =>
+  !order.warnings.some((w) => w.code === 'total_mismatch' || w.code === 'subtotal_mismatch');
+
+/** The total and subtotal after lines worth `delta` were added (or taken off, negative). */
+function totalsMovedBy(order: OrderView, delta: number) {
+  if (!totalsAddUp(order)) return {};
+  return {
+    totalMinor: Math.max(0, order.totalMinor + delta),
+    ...(order.subtotalMinor !== 0 ? { subtotalMinor: Math.max(0, order.subtotalMinor + delta) } : {}),
+  };
+}
+
+/**
+ * Adds item lines to an order that already exists: a spreadsheet import puts a preorder on the
+ * open order with the same seller and number instead of a second one (2026-12-08). The total
+ * grows by the new lines when it added up before; otherwise it's left, as its warning says.
+ */
+export function appendOrderLines(
+  db: Db,
+  ctx: Context,
+  orderId: string,
+  add: { itemId: string; priceMinor: number }[],
+): OrderView {
+  const order = getOrder(db, ctx.collectionId, orderId);
+  if (add.length === 0) return order;
+  const delta = add.reduce((a, l) => a + l.priceMinor, 0);
+  return updateOrder(db, ctx, orderId, {
+    version: order.version,
+    lines: [
+      ...linesAsInput(order),
+      ...add.map((l) => ({
+        kind: 'item' as const,
+        itemId: l.itemId,
+        quantity: 1,
+        unitPriceMinor: l.priceMinor,
+        lineTotalMinor: l.priceMinor,
+      })),
+    ],
+    ...totalsMovedBy(order, delta),
+  });
+}
+
+/** Takes lines off an order (undoing an import that added them), moving the total the same way. */
+export function removeOrderLines(db: Db, ctx: Context, orderId: string, lineIds: string[]): OrderView {
+  const order = getOrder(db, ctx.collectionId, orderId);
+  const gone = new Set(lineIds);
+  const removed = order.lines.filter((l) => gone.has(l.id));
+  if (removed.length === 0) return order;
+  return updateOrder(db, ctx, orderId, {
+    version: order.version,
+    lines: linesAsInput(order).filter((l) => !gone.has(l.id)),
+    ...totalsMovedBy(order, -removed.reduce((a, l) => a + l.lineTotalMinor, 0)),
+  });
+}
+
 const PreorderOrderInput = z.strictObject({
   retailerId: id.nullable().optional(),
   orderNumber: text(80).nullable().optional(),

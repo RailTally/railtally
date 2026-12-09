@@ -667,7 +667,11 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Preorder rows:** map the expected price to **Cost paid (incl. shipping), or a preorder's
   expected price** and what you've paid so far to **Deposit paid (preorders)**. Each seller +
   order number becomes one open order; each row's deposit is recorded for its own item (since
-  0.5.4), so each item owes its price minus its own deposit. A row
+  0.5.4), so each item owes its price minus its own deposit. Rows whose seller and order number
+  match an open (or partly received) order already there, in the same currency, are added to it
+  instead of starting a second order with that number, its total going up by their prices (since
+  0.6.0; e.g. a workbook with locomotives and rolling stock on separate sheets). Rows without an
+  order number never join one. Undo takes those lines and their deposits off again. A row
   with no cost keeps no deposit. If the price changes when the order is billed, edit the order.
   A column headed "Price" is now guessed as the cost (since 0.5.3; the field names and the tip
   under the column table say this since 0.5.3 too).

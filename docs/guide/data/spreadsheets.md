@@ -13,7 +13,7 @@ Already keep your trains in a spreadsheet? Bring it in from **.xlsx** or **.csv*
 
 Dates Excel stores as dates come in right, including workbooks made on a Mac that count dates from 1904. Numbers Excel shows with leading zeros (road number 0007) keep them. A workbook can hold up to 10,000 rows × 200 columns in all.
 
-**Undo** (under Past imports) moves what that import created to the trash, except what you've used since: an item you've put on your own order or sold, say. The undo dialog lists what will stay, and why, before you confirm.
+**Undo** (under Past imports) moves what that import created to the trash, except what you've used since: an item you've put on your own order or sold, say. The undo dialog lists what will stay, and why, before you confirm. Preorders an import added to an order that was already there come off that order again, with their deposits; the order itself stays.
 
 ## Changing many items from a spreadsheet
 

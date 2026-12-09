@@ -7,6 +7,9 @@
 //    bought when the sheet has one; no order is made, so the Orders screen only lists real
 //    purchases. Preorder rows go on one order per seller + order number, with each row's
 //    deposit as a payment for its own item (2026-12-03), so each item shows its own balance.
+//    When an open order with that seller and number is already there (another sheet of the same
+//    workbook imported earlier, or one typed in), the rows join it instead (2026-12-08); the
+//    lines and deposits added to it are recorded, and undo takes exactly those off again.
 //  - Every created record is listed in import_batch_rows with its sheet and row, which is
 //    what undo uses and what answers "which spreadsheet row made this?".
 //  - Undo trashes what the import created (newest first), except what has been used since
@@ -26,6 +29,7 @@ import {
   items,
   orderLines,
   orders,
+  payments,
   productContents,
   products,
   setTrackLines,
@@ -39,7 +43,14 @@ import { restoreJmriOpsImport } from '../jmri/ops-import.ts';
 import { restoreJmriRosterImport } from '../jmri/roster-import.ts';
 import { msg, messageText as T } from '../messages.ts';
 import { normalizeName } from '../normalize.ts';
-import { addPayment, createOrder, deleteOrder } from '../orders/service.ts';
+import {
+  addPayment,
+  appendOrderLines,
+  createOrder,
+  deleteOrder,
+  removeOrderLines,
+  removePayment,
+} from '../orders/service.ts';
 import { createProduct, deleteProduct } from '../products/service.ts';
 import { referencingColumns } from '../reference/foreign-keys.ts';
 import { isReferenceKind, kindDef, type ReferenceKind } from '../reference/registry.ts';
@@ -230,6 +241,37 @@ export function applyImport(
     }
     for (const rows of groups.values()) {
       const first = rows[0];
+      const retailerId = first ? pick('retailer', first.vendor, first.row) : null;
+      const joined = retailerId
+        ? openOrderFor(t, ctx.collectionId, retailerId, first?.orderNumber, plan.currency)
+        : null;
+      if (joined) {
+        const itemOf = (r: (typeof rows)[number]) => itemByRow.get(r.row) as string;
+        let view = appendOrderLines(
+          t,
+          ctx,
+          joined,
+          rows.map((r) => ({ itemId: itemOf(r), priceMinor: r.costMinor ?? 0 })),
+        );
+        const lineOf = new Map(view.lines.map((l) => [l.itemId, l.id]));
+        for (const r of rows) {
+          const lineId = lineOf.get(itemOf(r));
+          if (lineId) record('order_line', lineId, r.row);
+        }
+        for (const r of rows) {
+          if (!r.depositMinor) continue;
+          const before = new Set(view.payments.map((p) => p.id));
+          view = addPayment(t, ctx, joined, {
+            kind: 'deposit',
+            paidOn: today,
+            amountMinor: r.depositMinor,
+            orderLineId: lineOf.get(itemOf(r)) ?? null,
+          });
+          const added = view.payments.find((p) => !before.has(p.id));
+          if (added) record('payment', added.id, r.row);
+        }
+        continue;
+      }
       const lines = rows.map((r) => ({
         kind: 'item' as const,
         itemId: itemByRow.get(r.row),
@@ -242,7 +284,7 @@ export function applyImport(
         orderedOn: today,
         currency: plan.currency,
         status: 'open',
-        retailerId: first ? pick('retailer', first.vendor, first.row) : null,
+        retailerId,
         orderNumber: first?.orderNumber ?? null,
         subtotalMinor: total,
         totalMinor: total,
@@ -287,6 +329,40 @@ export function getImportBatch(db: Db, collectionId: string, batchId: string): B
     .get();
   if (!row) throw new CoreError('not_found', msg('import.suchImport'));
   return row;
+}
+
+/**
+ * The open order a preorder row joins: same seller and order number (spaces and capitals
+ * aside), same currency, a purchase still open or partly received. The oldest if several.
+ * Rows without an order number never join one: nothing says they belong together.
+ */
+function openOrderFor(
+  db: Db,
+  collectionId: string,
+  retailerId: string,
+  orderNumber: string | null | undefined,
+  currency: string,
+): string | null {
+  const number = orderNumber?.trim().toLowerCase();
+  if (!number) return null;
+  return (
+    db
+      .select({ id: orders.id })
+      .from(orders)
+      .where(
+        and(
+          eq(orders.collectionId, collectionId),
+          eq(orders.direction, 'purchase'),
+          eq(orders.retailerId, retailerId),
+          eq(orders.currency, currency),
+          isNull(orders.deletedAt),
+          inArray(orders.status, ['open', 'partially_received']),
+          sql`lower(trim(${orders.orderNumber})) = ${number}`,
+        ),
+      )
+      .orderBy(orders.createdAt, orders.id)
+      .get()?.id ?? null
+  );
 }
 
 export function listImportBatches(db: Db, collectionId: string): BatchRow[] {
@@ -406,6 +482,8 @@ function planUndo(db: Db, rows: (typeof importBatchRows.$inferSelect)[]): UndoPl
   const I = liveItems(of('item'));
   const itemIds = new Set(I.map((i) => i.id));
   const O = new Set(of('order'));
+  /** Lines this import added to orders it didn't make (joined an existing order). */
+  const L = new Set(of('order_line'));
   const P = of('product');
   const keptItems = new Map<string, string>();
   const keptOrders = new Map<string, string>();
@@ -414,6 +492,7 @@ function planUndo(db: Db, rows: (typeof importBatchRows.$inferSelect)[]): UndoPl
   if (itemIds.size) {
     for (const l of db
       .select({
+        lineId: orderLines.id,
         itemId: orderLines.itemId,
         orderId: orders.id,
         direction: orders.direction,
@@ -423,7 +502,7 @@ function planUndo(db: Db, rows: (typeof importBatchRows.$inferSelect)[]): UndoPl
       .innerJoin(orders, eq(orders.id, orderLines.orderId))
       .where(and(inArray(orderLines.itemId, [...itemIds]), isNull(orders.deletedAt)))
       .all()) {
-      if (!l.itemId || O.has(l.orderId) || keptItems.has(l.itemId)) continue;
+      if (!l.itemId || O.has(l.orderId) || L.has(l.lineId) || keptItems.has(l.itemId)) continue;
       keptItems.set(
         l.itemId,
         l.direction === 'sale'
@@ -620,6 +699,31 @@ export function undoImport(
     // Links on items Undo keeps stay with them (L2 review C4).
     if (mode === 'jmri_roster') restoreJmriRosterImport(t, ctx, batch, keptItemIds);
     if (mode === 'jmri_ops') restoreJmriOpsImport(t, ctx, batch, keptItemIds);
+    // Lines (and their deposits) this import added to orders it didn't make come off first.
+    const added = rows.filter((r) => r.targetType === 'order_line').map((r) => r.targetId);
+    const trashing = new Set(plan.trashItems);
+    const lines = added.length
+      ? t
+          .select({ id: orderLines.id, orderId: orderLines.orderId, itemId: orderLines.itemId })
+          .from(orderLines)
+          .where(inArray(orderLines.id, added))
+          .all()
+          .filter((l) => l.itemId && trashing.has(l.itemId))
+      : [];
+    const lineIds = new Set(lines.map((l) => l.id));
+    const paid = rows.filter((r) => r.targetType === 'payment').map((r) => r.targetId);
+    if (paid.length) {
+      for (const p of t
+        .select({ id: payments.id, orderId: payments.orderId, lineId: payments.orderLineId })
+        .from(payments)
+        .where(inArray(payments.id, paid))
+        .all()) {
+        if (p.lineId && lineIds.has(p.lineId)) ignoreGone(() => removePayment(t, ctx, p.orderId, p.id));
+      }
+    }
+    const byOrder = new Map<string, string[]>();
+    for (const l of lines) byOrder.set(l.orderId, [...(byOrder.get(l.orderId) ?? []), l.id]);
+    for (const [orderId, lineList] of byOrder) ignoreGone(() => removeOrderLines(t, ctx, orderId, lineList));
     for (const id of plan.trashOrders) ignoreGone(() => deleteOrder(t, ctx, id));
     for (const id of plan.trashItems) ignoreGone(() => deleteItem(t, ctx, id));
     for (const id of plan.trashProducts) ignoreGone(() => deleteProduct(t, ctx, id));
