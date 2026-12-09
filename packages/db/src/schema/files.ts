@@ -24,7 +24,12 @@ export const attachments = sqliteTable(
     /** EXIF/GPS removed. Core requires this before a link can be shareable. */
     metadataStripped: bool(),
   },
-  (t) => [...autoChecks('attachments', t), uniqueIndex('attachments_sha256_uq').on(t.collectionId, t.sha256)],
+  (t) => [
+    ...autoChecks('attachments', t),
+    uniqueIndex('attachments_sha256_uq').on(t.collectionId, t.sha256),
+    // Install-wide lookups by file (missing files: check, recover, history), 2026-12-09.
+    index('attachments_sha256_idx').on(t.sha256),
+  ],
 );
 
 const TARGETS = ['itemId', 'orderId', 'modificationId', 'productId', 'valuationId'] as const;

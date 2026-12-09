@@ -333,11 +333,17 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
         /**
          * Each record of a file put back says so in its collection's history, written the moment
          * the file is in place (so stopping midway can't lose it), against the records there at
-         * that moment (one quick lookup per file; this is a rare admin action, so no index for
-         * it). A failure only loses its own history line.
+         * that moment (one indexed lookup per file). A failure only loses its own history line.
          */
         const record = (sha: string) => {
-          for (const r of describeMissingFiles(db(), [sha])) {
+          let rows: MissingFile[];
+          try {
+            rows = describeMissingFiles(db(), [sha]);
+          } catch (err) {
+            h.log.error(`Couldn't look up the records of a file put back (${sha})`, err);
+            return;
+          }
+          for (const r of rows) {
             try {
               recordFileRestored(db(), { collectionId: r.collectionId, actor }, r.attachmentId, 'archive');
             } catch (err) {
