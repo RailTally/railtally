@@ -136,15 +136,16 @@ export function checkCollection(db: Db, collectionId: string): DataFinding[] {
     if (o.status === 'cancelled' || o.status === 'draft') continue;
     const view = getOrder(db, collectionId, o.id);
     const name = orderName(o);
+    // The subtotal is the lines alone; the total adds shipping, tax and fees less discounts. Both
+    // on one line, so an order counts once (Codex review).
+    const parts: string[] = [];
     for (const w of view.warnings) {
-      // The subtotal is the lines alone; the total adds shipping, tax and fees less discounts.
       const says = w.code === 'subtotal_mismatch' ? 'subtotal' : w.code === 'total_mismatch' ? 'total' : null;
       if (!says) continue;
       const from = says === 'subtotal' ? 'lines say' : 'lines and charges say';
-      mismatched.push(
-        `${name}: ${says} ${money(w.actual ?? 0, o.currency)}, ${from} ${money(w.expected ?? 0, o.currency)}`,
-      );
+      parts.push(`${says} ${money(w.actual ?? 0, o.currency)}, ${from} ${money(w.expected ?? 0, o.currency)}`);
     }
+    if (parts.length) mismatched.push(`${name}: ${parts.join('; ')}`);
     if (view.balanceDueMinor < 0)
       overpaid.push(`${name}: paid ${money(-view.balanceDueMinor, o.currency)} more than its total`);
   }

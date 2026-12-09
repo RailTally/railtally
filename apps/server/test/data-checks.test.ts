@@ -190,4 +190,25 @@ describe('preview data checks', () => {
     order(t, shop.id, '9', loose.id);
     expect(titles(t)).toEqual(['Same model and road number with different statuses']);
   });
+
+  it('an order with both a subtotal and a total off counts once (Codex review)', () => {
+    const t = setup();
+    const shop = createReference(t.db, t.ctx, 'retailer', { name: 'Midwest', kind: 'online' });
+    const a = createItem(t.db, t.ctx, { category: 'locomotive', status: 'preordered' });
+    createOrder(t.db, t.ctx, {
+      orderedOn: '2026-06-01',
+      currency: 'USD',
+      status: 'open',
+      retailerId: shop.id,
+      orderNumber: 'B',
+      subtotalMinor: 900,
+      totalMinor: 1600,
+      lines: [{ kind: 'item', itemId: a.id, unitPriceMinor: 1000 }],
+    });
+    const [f] = checkCollection(t.db, t.collectionId);
+    expect(f?.count).toBe(1);
+    expect(f?.examples[0]).toBe(
+      'Midwest #B: subtotal 9.00 USD, lines say 10.00 USD; total 16.00 USD, lines and charges say 10.00 USD',
+    );
+  });
 });
