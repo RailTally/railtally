@@ -112,8 +112,14 @@ export function applyImport(
       .orderBy(importBatchRows.id)
       .all()) {
       if (!isReferenceKind(r.type)) continue;
-      const ref = getReference(db, ctx.collectionId, r.type, r.id);
-      if (ref.deletedAt === null) createdReferences.push({ kind: r.type, id: r.id, name: ref.name });
+      // Gone for good since (emptied from the trash), or in the trash: left out.
+      let ref: ReturnType<typeof getReference> | null = null;
+      try {
+        ref = getReference(db, ctx.collectionId, r.type, r.id);
+      } catch {
+        ref = null;
+      }
+      if (ref && ref.deletedAt === null) createdReferences.push({ kind: r.type, id: r.id, name: ref.name });
     }
     return { batch: again, plan: planImport(db, ctx.collectionId, input.sheet, input.mapping), createdReferences };
   }
@@ -595,9 +601,9 @@ function planUndo(
   // make (a deposit or balance paid since): trashing it would hide that payment from your
   // accounts (Codex adversarial review 2026-12-09, batch 4). Older batches didn't record their
   // payments on new orders: for those, only what the import itself would have made counts as its
-  // own: a deposit for one item's line, made within a minute of the import, at most one per line
-  // (Codex adversarial review of 592bffc). A balance, a whole-order payment, or a second deposit
-  // on a line keeps the order.
+  // own: a deposit made within a minute of the import, at most one per line (or one per order for
+  // the whole-order deposits imports made before 0.5.4) (Codex reviews of 592bffc and 26d41f2).
+  // A balance, or a second deposit, keeps the order.
   if (O.size) {
     const ours = new Set(of('payment'));
     const recorded = (summary as { paymentsRecorded?: boolean } | null)?.paymentsRecorded === true;
@@ -618,15 +624,16 @@ function planUndo(
       .orderBy(payments.createdAt, payments.id)
       .all()) {
       if (ours.has(p.id) || keptOrders.has(p.orderId)) continue;
+      // Before 0.5.4 an import's deposit was one whole-order payment (no line): one per order.
+      const slot = p.lineId ?? `order:${p.orderId}`;
       if (
         !recorded &&
         p.kind === 'deposit' &&
-        p.lineId &&
-        !legacyLines.has(p.lineId) &&
+        !legacyLines.has(slot) &&
         p.createdAt >= appliedAt &&
         p.createdAt <= appliedAt + 60_000
       ) {
-        legacyLines.add(p.lineId);
+        legacyLines.add(slot);
         continue;
       }
       keptOrders.set(p.orderId, T('import.kept.orderPaidSince'));

@@ -203,6 +203,10 @@ describe('undoing an import keeps what was used since', () => {
       .run(batch.id);
     const order = (t.db.$client.prepare('select order_id as o from order_lines limit 1').get() as { o: string }).o;
     expect(previewUndoImport(t.db, t.collectionId, batch.id).kept).toEqual([]);
+    // Before 0.5.4 the deposit was a whole-order payment (no line): still the import's own
+    // (Codex review of 26d41f2).
+    t.db.$client.prepare("update payments set order_line_id = null where kind = 'deposit'").run();
+    expect(previewUndoImport(t.db, t.collectionId, batch.id).kept).toEqual([]);
     // A balance recorded seconds later still keeps it: only a deposit like the import's counts
     // as the import's own (Codex adversarial review of 592bffc).
     addPayment(t.db, t.ctx, order, { kind: 'balance', paidOn: '2027-01-15', amountMinor: 9000 });

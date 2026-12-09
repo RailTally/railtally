@@ -81,7 +81,10 @@ describe('reading the sanitized workbook', () => {
 });
 
 /** A small workbook: sheets as raw XML, with optional styles and workbook properties. */
-function book(sheetXml: string[], opts: { styles?: string; workbookPr?: string; sameSheet?: number } = {}) {
+function book(
+  sheetXml: string[],
+  opts: { styles?: string; workbookPr?: string; sameSheet?: number; shared?: string[] } = {},
+) {
   const list = Array.from(
     { length: opts.sameSheet ?? sheetXml.length },
     (_, i) => `<sheet name="S${i}" sheetId="${i + 1}" r:id="rId${opts.sameSheet ? 1 : i + 1}"/>`,
@@ -98,6 +101,9 @@ function book(sheetXml: string[], opts: { styles?: string; workbookPr?: string; 
     files[`xl/worksheets/sheet${i + 1}.xml`] = strToU8(`<worksheet><sheetData>${x}</sheetData></worksheet>`);
   });
   if (opts.styles) files['xl/styles.xml'] = strToU8(opts.styles);
+  if (opts.shared) {
+    files['xl/sharedStrings.xml'] = strToU8(`<sst>${opts.shared.map((s) => `<si><t>${s}</t></si>`).join('')}</sst>`);
+  }
   return zipSync(files);
 }
 
@@ -257,15 +263,19 @@ describe('helpers', () => {
 describe('nothing dropped quietly, and no huge text tables (Codex adversarial review 2026-12-09, batch 4)', () => {
   it('marks a sheet with values past the row or column limit, but not for empty formatted cells', () => {
     const first = '<row r="1"><c r="A1"><v>1</v></c></row>';
-    const [farRow, farCol, styled, blankText, errorCell, blankFormula] = readXlsx(
-      book([
-        `${first}<row r="10001"><c r="A10001"><v>7</v></c></row>`,
-        '<row r="1"><c r="A1"><v>1</v></c><c r="GS1" t="inlineStr"><is><t>x</t></is></c></row>',
-        `${first}<row r="1048576"><c r="XFD1048576" s="3"/></row>`,
-        `${first}<row r="20000"><c r="A20000" t="inlineStr"><is><t> </t></is></c></row>`,
-        `${first}<row r="10001"><c r="A10001" t="e"><v>#N/A</v></c></row>`,
-        `${first}<row r="10001"><c r="A10001" t="str"><v>   </v></c></row>`,
-      ]),
+    const [farRow, farCol, styled, blankText, errorCell, blankFormula, noValue] = readXlsx(
+      book(
+        [
+          `${first}<row r="10001"><c r="A10001"><v>7</v></c></row>`,
+          '<row r="1"><c r="A1"><v>1</v></c><c r="GS1" t="inlineStr"><is><t>x</t></is></c></row>',
+          `${first}<row r="1048576"><c r="XFD1048576" s="3"/></row>`,
+          `${first}<row r="20000"><c r="A20000" t="inlineStr"><is><t> </t></is></c></row>`,
+          `${first}<row r="10001"><c r="A10001" t="e"><v>#N/A</v></c></row>`,
+          `${first}<row r="10001"><c r="A10001" t="str"><v>   </v></c></row>`,
+          `${first}<row r="10001"><c r="A10001" t="s"/></row>`,
+        ],
+        { shared: ['Model'] },
+      ),
     );
     expect(farRow?.cutOff).toBe(true);
     expect(farCol?.cutOff).toBe(true);
@@ -273,6 +283,7 @@ describe('nothing dropped quietly, and no huge text tables (Codex adversarial re
     expect(blankText?.cutOff).toBeUndefined();
     expect(errorCell?.cutOff).toBeUndefined();
     expect(blankFormula?.cutOff).toBeUndefined();
+    expect(noValue?.cutOff).toBeUndefined();
     // CSV, the same way.
     const many = Array.from({ length: 10_001 }, (_, i) => String(i)).join('\n');
     expect(readCsv(many)[0]?.cutOff).toBe(true);

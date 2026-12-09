@@ -339,7 +339,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
             : type === 'e'
               ? false
               : type === 's'
-                ? (shared[Number(raw)] ?? '').trim() !== ''
+                ? raw !== '' && (shared[Number(raw)] ?? '').trim() !== ''
                 : type === 'str'
                   ? decodeXml(raw).trim() !== ''
                   : raw !== '';
