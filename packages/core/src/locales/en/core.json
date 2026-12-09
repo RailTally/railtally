@@ -492,6 +492,7 @@
     "fileAdded": "Photo or file added",
     "filesAdded": "Photos or files added",
     "fileRemoved": "Photo or file removed",
+    "fileWasMissing": "It was missing from the attachments folder, so it was let go (Settings → Backups).",
     "filesChanged": "Photos and files changed",
     "transferredAs": "{{what}} (as {{status}})",
     "importedAs": "Imported as {{status}}",

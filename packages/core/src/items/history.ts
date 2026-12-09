@@ -393,7 +393,10 @@ export function itemHistory(db: Db, collectionId: string, itemId: string): Histo
           lines.push(names.get(String(after)) ?? String(after));
         } else if (after === null && before !== null) {
           removed++;
-          lines.push(names.get(String(before)) ?? T('history.aFile'));
+          // A missing file let go keeps its name in the change itself: its record is gone.
+          const gone = changes.reason?.[1] === 'file_missing';
+          lines.push(names.get(String(before)) ?? (gone ? String(before) : T('history.aFile')));
+          if (gone) lines.push(T('history.fileWasMissing'));
         }
       } else if (what === 'isPrimary' && after === true) lines.push(T('history.madeMain'));
       else if (what === 'caption')

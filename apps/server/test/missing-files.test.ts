@@ -1,9 +1,10 @@
 // Missing files (2026-12-09): finding photos and receipts the attachments folder lacks, getting
 // them back from an archive, replacing them, or forgetting them; and archives with some missing.
 
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { strToU8, unzipSync, zipSync } from 'fflate';
+import sharp from 'sharp';
 import { afterEach, describe, expect, it } from 'vitest';
 import { silentLogger } from '../src/logger.ts';
 import { startServer } from '../src/server.ts';
@@ -109,6 +110,9 @@ describe('missing files', () => {
     const res = await t.send('/api/admin/missing-files/recover-upload', zip, 'application/zip');
     expect(await body(res)).toEqual({ recovered: 0, stillMissing: 1 });
     expect(existsSync(t.file)).toBe(false);
+    // A file that isn't a zip at all is refused, not taken for an empty archive.
+    const junk = await t.send('/api/admin/missing-files/recover-upload', strToU8('not a zip'), 'application/zip');
+    expect(junk.status).toBe(400);
     // The real file in an uploaded zip goes back.
     const good = zipSync({ [entry]: pdf('receipt') });
     expect(await body(t.send('/api/admin/missing-files/recover-upload', good, 'application/zip'))).toEqual({
@@ -176,6 +180,83 @@ describe('missing files', () => {
     const info = await svc.tick(new Date('2026-12-01T12:00:00').getTime());
     expect(info).toMatchObject({ missingFiles: 1 });
     expect(info?.name).toMatch(/^railtally-scheduled-/);
+  });
+
+  it('an incomplete scheduled archive never prunes the older ones (Codex adversarial review of 0287f2e)', async () => {
+    const t = await world();
+    const { createArchiveService } = await import('../src/archive-service.ts');
+    const { setInstallSetting } = await import('@railtally/core');
+    const db = t.server.db();
+    if (!db) throw new Error('no database');
+    const svc = createArchiveService({
+      dataDir: t.config.dataDir,
+      dbPath: t.config.dbPath,
+      attachmentsDir: t.config.attachmentsDir,
+      backupDir: t.config.backupDir,
+      version: 'test',
+      log: silentLogger,
+      getDb: () => db,
+      reopen: async (swap) => swap(),
+      afterReset: () => undefined,
+    });
+    setInstallSetting(db, 'archive.schedule', { mode: 'daily', everyDays: 1, time: '00:00', keep: 1, folder: null });
+    const day = 24 * 60 * 60 * 1000;
+    const start = new Date('2026-12-01T12:00:00').getTime();
+    const first = await svc.tick(start);
+    expect(first?.missingFiles).toBeUndefined();
+    await new Promise((r) => setTimeout(r, 1100)); // archive names have one-second resolution
+    rmSync(t.file);
+    await svc.tick(start + day);
+    const names = readdirSync(join(t.config.dataDir, 'archives')).filter((n) => n.startsWith('railtally-scheduled-'));
+    expect(names).toHaveLength(2);
+    // And the kept one still gives the file back.
+    expect((await svc.recover(undefined, { kind: 'system' })).recovered).toBe(1);
+  });
+
+  it('makes thumbnails afresh from the recovered photo, never from the archive', async () => {
+    const t = await world();
+    const c = t.c;
+    const photo = await sharp({ create: { width: 64, height: 48, channels: 3, background: '#2e5e47' } })
+      .jpeg()
+      .toBuffer();
+    const form = new FormData();
+    form.set('file', new File([new Uint8Array(photo)], 'p.jpg'));
+    form.set('target', 'item');
+    form.set('targetId', t.item.id);
+    const up = await body(t.send(`${c}/attachments`, form));
+    const sha: string = up.attachment.sha256;
+    const original = join(t.config.attachmentsDir, sha.slice(0, 2), sha.slice(2, 4), sha);
+    const thumb = join(t.config.attachmentsDir, 'thumbs', sha.slice(0, 2), sha.slice(2, 4), `${sha}.webp`);
+    const bytes = readFileSync(original);
+    rmSync(original);
+    rmSync(thumb);
+    const entry = `${sha.slice(0, 2)}/${sha.slice(2, 4)}/${sha}`;
+    const zip = zipSync({
+      [`attachments/${entry}`]: new Uint8Array(bytes),
+      [`attachments/thumbs/${entry}.webp`]: strToU8('not a thumbnail'),
+    });
+    expect(await body(t.send('/api/admin/missing-files/recover-upload', zip, 'application/zip'))).toEqual({
+      recovered: 1,
+      stillMissing: 0,
+    });
+    expect((await sharp(readFileSync(thumb)).metadata()).format).toBe('webp');
+    // Its history says who put it back.
+    const db = t.server.db();
+    const audit = db?.$client
+      .prepare("select actor_kind, changes from audit_log where target_id = ? and changes like '%restored%'")
+      .all(up.attachment.id) as { actor_kind: string; changes: string }[];
+    expect(audit).toHaveLength(1);
+    expect(audit[0]?.actor_kind).toBe('user');
+  });
+
+  it('forgets a list with the same id twice as one change', async () => {
+    const t = await world();
+    rmSync(t.file);
+    const res = await t.call('POST', '/api/admin/missing-files/forget', {
+      ids: [t.up.attachment.id, t.up.attachment.id],
+    });
+    expect(await body(res)).toEqual({ forgotten: 1 });
+    expect(await t.attached()).toEqual([]);
   });
 
   it('is for administrators with a browser login only', async () => {

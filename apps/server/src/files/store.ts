@@ -45,6 +45,11 @@ export class FileStore {
     if (thumbnail) await this.writeOnce(this.thumbPath(sha256), thumbnail);
   }
 
+  /** Stores a thumbnail for a file already in place (made again after a recovery). */
+  async putThumbnail(sha256: string, thumbnail: Uint8Array): Promise<void> {
+    await this.writeOnce(this.thumbPath(sha256), thumbnail);
+  }
+
   /** Deletes a file and its thumbnail (Empty trash). Missing files are fine. */
   async remove(sha256: string): Promise<void> {
     this.check(sha256);

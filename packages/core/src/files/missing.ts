@@ -19,6 +19,7 @@ import {
   orders,
   payments,
   products,
+  valuations,
 } from '@railtally/db/schema';
 import { and, asc, eq, inArray, ne } from 'drizzle-orm';
 import { z } from 'zod';
@@ -104,13 +105,21 @@ function usesOf(db: Db, attachmentId: string): MissingFileUse[] {
   });
 }
 
-/** Where a link points, as the audit log names it. */
-function auditTarget(l: typeof attachmentLinks.$inferSelect): { type: string; id: string } {
+/**
+ * Where a link's change is recorded: its target, except a valuation's file, which goes in the
+ * history of the valuation's item (a valuation's own entries read as value changes).
+ */
+function auditTarget(db: Db, l: typeof attachmentLinks.$inferSelect): { type: string; id: string } {
   if (l.itemId) return { type: 'items', id: l.itemId };
   if (l.orderId) return { type: 'orders', id: l.orderId };
   if (l.productId) return { type: 'products', id: l.productId };
   if (l.modificationId) return { type: 'modifications', id: l.modificationId };
-  return { type: 'valuations', id: l.valuationId ?? '' };
+  const v = db
+    .select({ itemId: valuations.itemId })
+    .from(valuations)
+    .where(eq(valuations.id, l.valuationId ?? ''))
+    .get();
+  return { type: 'items', id: v?.itemId ?? l.valuationId ?? '' };
 }
 
 const TARGET_KEYS = ['itemId', 'orderId', 'productId', 'modificationId', 'valuationId'] as const;
@@ -155,7 +164,7 @@ export function forgetMissingFile(db: Db, ctx: Context, attachmentId: string): v
     t.delete(attachments).where(eq(attachments.id, row.id)).run();
     const name = row.originalFilename ?? row.sha256.slice(0, 12);
     for (const l of links) {
-      const target = auditTarget(l);
+      const target = auditTarget(t, l);
       writeAudit(t, {
         collectionId: ctx.collectionId,
         actor: ctx.actor,
@@ -214,7 +223,23 @@ export function replaceMissingFile(db: Db, ctx: Context, attachmentId: string, i
       // The collection already has this file: its record takes the links (out of the trash
       // if it was there), and this one goes.
       keep = other.id;
-      t.update(attachmentLinks).set({ attachmentId: other.id }).where(eq(attachmentLinks.attachmentId, row.id)).run();
+      // Each link moves to that record, unless that record is already on the same target: then
+      // the target keeps its existing link (a payment's receipt reference follows it, and so
+      // does being the main photo) and this one goes, so nothing shows twice.
+      const theirs = t.select().from(attachmentLinks).where(eq(attachmentLinks.attachmentId, other.id)).all();
+      for (const l of t.select().from(attachmentLinks).where(eq(attachmentLinks.attachmentId, row.id)).all()) {
+        const key = TARGET_KEYS.find((k) => l[k] !== null);
+        const twin = key ? theirs.find((x) => x[key] === l[key]) : undefined;
+        if (!twin) {
+          t.update(attachmentLinks).set({ attachmentId: other.id }).where(eq(attachmentLinks.id, l.id)).run();
+          continue;
+        }
+        t.update(payments).set({ receiptLinkId: twin.id }).where(eq(payments.receiptLinkId, l.id)).run();
+        t.delete(attachmentLinks).where(eq(attachmentLinks.id, l.id)).run();
+        if (l.isPrimary && !twin.isPrimary) {
+          t.update(attachmentLinks).set({ isPrimary: true }).where(eq(attachmentLinks.id, twin.id)).run();
+        }
+      }
       t.update(importBatches)
         .set({ sourceAttachmentId: other.id })
         .where(eq(importBatches.sourceAttachmentId, row.id))
@@ -254,5 +279,21 @@ export function replaceMissingFile(db: Db, ctx: Context, attachmentId: string, i
       changes: { sha256: [row.sha256, meta.sha256], reason: [null, 'file_missing'] },
     });
     return keep;
+  });
+}
+
+/**
+ * Records that a missing file's bytes were put back (from an archive or an identical upload),
+ * against every record of that file in the collection's history.
+ */
+export function recordFileRestored(db: Db, ctx: Context, attachmentId: string, source: 'archive' | 'upload'): void {
+  const row = rowOf(db, ctx, attachmentId);
+  writeAudit(db, {
+    collectionId: ctx.collectionId,
+    actor: ctx.actor,
+    action: 'update',
+    targetType: 'attachments',
+    targetId: row.id,
+    changes: { file: ['file_missing', 'restored'], source: [null, source] },
   });
 }

@@ -1039,7 +1039,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   reference is cleared, each target's history says "file missing"), Archive now without them.
   Recovered files must hash to their name, so a damaged or altered archive can't put the wrong
   file in place. Let go is refused for a file that's there after all. Administrators with a
-  browser login only. The server log says how many are missing at every start.
+  browser login only. The server log says how many are missing at every start. While files are
+  missing, older scheduled archives are kept (not pruned), since one may still hold them.
+  Thumbnails of recovered photos are made again; each file put back shows in its history.
   Screenshots to take: the warning with two missing files (needs a test install with files
   deleted from its attachments folder; the demo data has none).
   A restore cut off halfway (power cut, crash) is sorted out at the next start: if files were

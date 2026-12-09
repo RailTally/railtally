@@ -6,6 +6,7 @@ import {
   describeMissingFiles,
   forgetMissingFile,
   getOrder,
+  itemHistory,
   linkAttachment,
   listAttachments,
   registerAttachment,
@@ -62,6 +63,9 @@ describe('forgetting a missing file', () => {
       .prepare("select target_type from audit_log where changes like '%file_missing%' order by target_type")
       .all();
     expect(audit).toEqual([{ target_type: 'attachments' }, { target_type: 'items' }, { target_type: 'orders' }]);
+    // The item's history names the file and says why it went (Antigravity review of 0287f2e).
+    const entry = itemHistory(db, collectionId, item.id).find((e) => e.title === 'Photo or file removed');
+    expect(entry?.lines).toEqual(['a.jpg', expect.stringMatching(/missing from the attachments folder/)]);
   });
 });
 
@@ -91,5 +95,17 @@ describe('replacing a missing file', () => {
     expect(now?.attachmentId).toBe(existing.id);
     expect(now?.isShareable).toBe(false);
     expect(db.$client.prepare('select count(*) as n from attachments').get()).toEqual({ n: 1 });
+  });
+
+  it('never shows a file twice on a target that already had the replacement (Antigravity review of 0287f2e)', () => {
+    const { db, ctx, collectionId } = setup();
+    const item = createItem(db, ctx, { category: 'structure' });
+    const gone = registerAttachment(db, ctx, file('a'));
+    const there = registerAttachment(db, ctx, file('b'));
+    linkAttachment(db, ctx, gone.id, { target: 'item', targetId: item.id });
+    linkAttachment(db, ctx, there.id, { target: 'item', targetId: item.id });
+    replaceMissingFile(db, ctx, gone.id, file('b'));
+    const left = listAttachments(db, collectionId, 'item', item.id);
+    expect(left.map((l) => [l.attachmentId, l.isPrimary])).toEqual([[there.id, true]]);
   });
 });

@@ -26,7 +26,7 @@ An **archive** is one .zip with every collection and account on the install, plu
 
 If RailTally has a record of a photo or file that isn't in the attachments folder (a disk problem, a file deleted by hand, or an older archive that left it out), **Settings → Admin → Backups** shows a yellow warning listing each one, with the collection and what it was attached to. The server log also says how many when RailTally starts.
 
-While files are missing, **Archive now** is refused with a message saying how many, so a backup never quietly leaves one out. Automatic archives still go ahead without them (a backup lacking a few photos is better than none) and list the missing ones inside the archive. From the warning you can:
+While files are missing, **Archive now** is refused with a message saying how many, so a backup never quietly leaves one out. Automatic archives still go ahead without them (a backup lacking a few photos is better than none) and list the missing ones inside the archive; older automatic archives are kept rather than cleared out, since one of them may still hold the missing files. From the warning you can:
 
 - **Look in stored archives**, or **Look in an archive file…** you upload: RailTally takes back only the missing files, checking each one is exactly the file that went missing. Nothing else in the archive is touched.
 - **Replace…** one file with a copy you still have. If it's the same file it goes back as it was; otherwise the new one takes its place on every item and order that used it.

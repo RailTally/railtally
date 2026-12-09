@@ -9,6 +9,7 @@
 // Runs in the server only (sharp is a native library); core never sees the bytes.
 
 import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import sharp from 'sharp';
 
@@ -133,4 +134,22 @@ export async function processUpload(input: Uint8Array): Promise<Processed> {
     heightPx: out.info.height,
     metadataStripped: true,
   };
+}
+
+/**
+ * A thumbnail for a stored photo, made the same way as on upload; null for a PDF or anything
+ * that isn't a picture (used after recovering a file, instead of trusting an archive's copy).
+ */
+export async function makeThumbnail(file: string): Promise<Buffer | null> {
+  const bytes = await readFile(file);
+  const kind = sniff(bytes);
+  if (!kind || kind === 'pdf' || kind === 'heic') return null;
+  try {
+    return await sharp(bytes, { limitInputPixels: MAX_INPUT_PIXELS })
+      .resize({ width: THUMB_EDGE_PX, height: THUMB_EDGE_PX, fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 75 })
+      .toBuffer();
+  } catch {
+    return null;
+  }
 }

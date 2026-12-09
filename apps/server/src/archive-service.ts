@@ -35,6 +35,7 @@ import {
   type MissingFile,
   msg,
   nextArchiveDue,
+  recordFileRestored,
   replaceMissingFile,
   setInstallSetting,
 } from '@railtally/core';
@@ -53,7 +54,7 @@ import {
 import { processUpload } from './files/images.ts';
 import { FileStore } from './files/store.ts';
 import type { Logger } from './logger.ts';
-import { findMissingFiles, recoverFromArchive } from './missing-files.ts';
+import { findMissingFiles, isMissing, recoverFromArchive } from './missing-files.ts';
 
 /**
  * Putting the old database and files back failed partway: the two may not match, so the server
@@ -243,7 +244,7 @@ export interface ArchiveService {
    * Looks for missing files in an archive (an uploaded zip), or in every stored archive, newest
    * first, and puts back those whose bytes check out.
    */
-  recover(zipPath?: string): Promise<{ recovered: number; stillMissing: number }>;
+  recover(zipPath: string | undefined, actor: Actor): Promise<{ recovered: number; stillMissing: number }>;
   /** Removes the records of missing files (refused for one whose file is there after all). */
   forget(attachmentIds: string[], actor: Actor): Promise<number>;
   /** Puts an uploaded file in place of a missing one. */
@@ -324,23 +325,33 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
 
     missing: async () => describeMissingFiles(db(), await findMissingFiles(db(), store)),
 
-    recover: (zipPath) =>
+    recover: (zipPath, actor) =>
       exclusive(async () => {
         const wanted = new Set(await findMissingFiles(db(), store));
+        const rows = describeMissingFiles(db(), [...wanted]);
         const sources = zipPath ? [zipPath] : (await listArchives(folder())).map((a) => archivePath(folder(), a.name));
         let recovered = 0;
         for (const source of sources) {
           if (wanted.size === 0) break;
           let got: string[];
           try {
-            got = await recoverFromArchive(source, wanted, store);
+            const result = await recoverFromArchive(source, wanted, store);
+            // A file with no zip entries at all isn't an archive.
+            if (result.entries === 0) throw new Error('not a zip');
+            got = result.recovered;
           } catch (err) {
             // A stored archive that can't be read is skipped; an uploaded one is refused.
             if (zipPath) throw new ArchiveError('server.archives.unreadable');
             h.log.error(`Couldn't look for missing files in ${path.basename(source)}`, err);
             continue;
           }
-          for (const sha of got) wanted.delete(sha);
+          for (const sha of got) {
+            wanted.delete(sha);
+            // Each record of the file says in its collection's history that it came back.
+            for (const r of rows.filter((x) => x.sha256 === sha)) {
+              recordFileRestored(db(), { collectionId: r.collectionId, actor }, r.attachmentId, 'archive');
+            }
+          }
           recovered += got.length;
         }
         if (recovered) h.log.info(`Put back ${recovered} missing files from archives; ${wanted.size} still missing`);
@@ -349,19 +360,27 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
 
     forget: (attachmentIds, actor) =>
       exclusive(async () => {
+        const ids = [...new Set(attachmentIds)];
         const missing = new Set(await findMissingFiles(db(), store));
         const rows = describeMissingFiles(db(), [...missing]);
         const byId = new Map(rows.map((r) => [r.attachmentId, r]));
-        // Every id must be a missing file: a file that's there is never forgotten this way.
-        for (const id of attachmentIds) {
-          if (!byId.has(id)) throw new CoreError('validation_failed', msg('files.notMissing'));
+        // Every id must be a missing file: a file that's there is never forgotten this way. Each
+        // is checked again just before the change, in case it came back meanwhile.
+        for (const id of ids) {
+          const row = byId.get(id);
+          if (!row || !(await isMissing(store.filePath(row.sha256)))) {
+            throw new CoreError('validation_failed', msg('files.notMissing'));
+          }
         }
-        for (const id of attachmentIds) {
-          const row = byId.get(id) as MissingFile;
-          forgetMissingFile(db(), { collectionId: row.collectionId, actor }, id);
-        }
-        if (attachmentIds.length) h.log.info(`Forgot ${attachmentIds.length} missing files`);
-        return attachmentIds.length;
+        // All or nothing: one transaction for the whole list.
+        db().transaction((tx) => {
+          for (const id of ids) {
+            const row = byId.get(id) as MissingFile;
+            forgetMissingFile(tx as unknown as Db, { collectionId: row.collectionId, actor }, id);
+          }
+        });
+        h.log.info(`Forgot ${ids.length} missing files`);
+        return ids.length;
       }),
 
     replace: (attachmentId, bytes, actor) =>
@@ -376,9 +395,15 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
         // it goes back as it was, and nothing else changes.
         if (raw === row.sha256 || processed.sha256 === row.sha256) {
           await store.put(row.sha256, raw === row.sha256 ? bytes : processed.bytes, processed.thumbnail ?? null);
+          recordFileRestored(db(), ctx, attachmentId, 'upload');
           return { exact: true };
         }
         await store.put(processed.sha256, processed.bytes, processed.thumbnail);
+        // Checked again just before the change: if the original came back meanwhile (an
+        // ordinary upload of the same file), its links stay with it.
+        if (!(await isMissing(store.filePath(row.sha256)))) {
+          throw new CoreError('validation_failed', msg('files.notMissing'));
+        }
         replaceMissingFile(db(), ctx, attachmentId, {
           sha256: processed.sha256,
           sizeBytes: processed.bytes.length,
@@ -542,7 +567,10 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
       try {
         const info = await service.create('scheduled');
         setInstallSetting(db(), 'archive.last_run', now);
-        const removed = await pruneArchives(folder(), 'scheduled', schedule.keep);
+        // An archive missing some files never pushes out older ones: one of those may hold the
+        // last copy of a missing file (Codex adversarial review of 0287f2e).
+        const removed = info.missingFiles ? [] : await pruneArchives(folder(), 'scheduled', schedule.keep);
+        if (info.missingFiles) h.log.info('Older scheduled archives kept while files are missing');
         h.log.info(
           `Scheduled archive written: ${info.name}${removed.length ? ` (removed ${removed.length} old)` : ''}`,
         );

@@ -18,6 +18,7 @@
 //   POST /api/admin/missing-files/forget        { ids }: remove those records and their links
 //   POST /api/admin/missing-files/:id/replace   form with `file`: put it in the missing one's place
 
+import { randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -158,7 +159,7 @@ export function archiveRoutes(
     const body = c.req.raw.body;
     if (!body) return c.json({ error: 'validation_failed', ...say('server.archives.sendArchiveFileRequest') }, 400);
     await mkdir(tempDir, { recursive: true });
-    const upload = path.join(tempDir, `upload-${Date.now()}.zip`);
+    const upload = path.join(tempDir, `upload-${Date.now()}-${randomUUID()}.zip`);
     try {
       let received = 0;
       const limit = new Transform({
@@ -197,18 +198,26 @@ export function archiveRoutes(
 
   // --- Missing files (2026-12-09) ---------------------------------------------------------
 
-  routes.get('/api/admin/missing-files', admin, async (c) => c.json({ files: await svc().missing() }));
+  routes.get('/api/admin/missing-files', admin, async (c) => {
+    try {
+      return c.json({ files: await svc().missing() });
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
 
   routes.post('/api/admin/missing-files/recover', admin, async (c) => {
     try {
-      return c.json(await svc().recover());
+      return c.json(await svc().recover(undefined, { kind: 'user' as const, userId: c.get('user')?.id ?? null }));
     } catch (err) {
       return fail(c, err);
     }
   });
 
   routes.post('/api/admin/missing-files/recover-upload', admin, (c) =>
-    withUploadedZip(c, async (upload) => c.json(await svc().recover(upload))),
+    withUploadedZip(c, async (upload) =>
+      c.json(await svc().recover(upload, { kind: 'user' as const, userId: c.get('user')?.id ?? null })),
+    ),
   );
 
   routes.post('/api/admin/missing-files/forget', admin, async (c) => {
