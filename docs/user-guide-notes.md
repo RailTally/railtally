@@ -133,11 +133,15 @@ so it describes the app as it ships. Screenshots are taken then too.
   someone who forgot theirs.
 - **First sign-in:** someone with a temporary password sees only "Pick your own password" until
   they choose one (current/temporary password, new one twice). They can sign out from there.
+  Until then they can't link another way to sign in (single sign-on): linking from the sign-in
+  page or Settings → Account says to choose their own password first (after 0.6.0).
 - **Rules and limits:** Always at least one administrator (the last one can't be switched off).
   Only password accounts can be created this way (when password sign-in is on); with single
   sign-on only, use invite links. A new account is never an administrator until switched on.
   Setting a temporary password signs the person out everywhere; changing your own password
   signs you out on your other devices. You can't set a temporary password on your own account.
+  A temporary password set while someone is signing in or changing their password wins: the
+  old password no longer signs in, and their change is refused (after 0.6.0).
   Passwords: at least 10 characters. Browser login only, never API tokens or Claude.
 - **Forgot password:** the sign-in page's **Forgot your password?** says to ask an administrator
   (RailTally never sends email). A locked-out administrator runs `reset-password <username>` on

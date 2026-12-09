@@ -32,7 +32,7 @@ Administrators look after the whole install: backups, online lookups, accounts a
 In **Settings → Admin → Accounts** an administrator can:
 
 - **Create an account** with a temporary password (and optionally add it to a collection). The person picks their own password at first sign-in.
-- **Set a temporary password** for someone who forgot theirs (it signs them out everywhere).
+- **Set a temporary password** for someone who forgot theirs (it signs them out everywhere). Until they pick their own, they can't link another way to sign in.
 - Make someone an **administrator**, or not.
 
 Everyone can change their name and password in **Settings → Account**. Passwords need at least 10 characters.

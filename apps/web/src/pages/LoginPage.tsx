@@ -51,7 +51,7 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
     setBusy(true);
     setMessage(null);
     try {
-      const r = await api<{ linked: 'ok' | 'already' | 'in_use' | null }>('/api/auth/login', {
+      const r = await api<{ linked: 'ok' | 'already' | 'in_use' | 'change_password_first' | null }>('/api/auth/login', {
         method: 'POST',
         body: { username, password, ...(pendingLink ? { link: true } : {}) },
       });
@@ -59,6 +59,12 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
         notifications.show({
           color: 'green',
           message: t('login.linked', { provider: pendingLink.providerName }),
+        });
+      } else if (r.linked === 'change_password_first') {
+        notifications.show({
+          color: 'yellow',
+          autoClose: 10000,
+          message: t('login.linkAfterPassword', { provider: pendingLink?.providerName ?? t('login.aSignIn') }),
         });
       } else if (r.linked === 'in_use') {
         notifications.show({

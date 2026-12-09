@@ -206,6 +206,7 @@ const LINKED = {
   ok: { color: 'green', key: 'account.linkedOk' },
   already: { color: 'blue', key: 'account.linkedAlready' },
   in_use: { color: 'red', key: 'account.linkedInUse' },
+  change_password_first: { color: 'yellow', key: 'account.linkedChangePasswordFirst' },
   failed: { color: 'red', key: 'account.linkedFailed' },
 } as const;
 

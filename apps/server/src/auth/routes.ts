@@ -500,10 +500,17 @@ export function createAuth(deps: AuthDeps) {
       limiter.fail(...keys);
       return c.json({ error: 'invalid_credentials' }, 401);
     }
+    // Checked again without pausing, right before the session is made: a reset or a turned-off
+    // account while the (slow) password check ran means this password no longer opens it
+    // (Codex adversarial review 2026-12-09).
+    const now = findUserByIdentity(db, 'local', '', username);
+    if (!now || now.user.id !== found.user.id || now.passwordHash !== found.passwordHash) {
+      return c.json({ error: 'invalid_credentials' }, 401);
+    }
     limiter.reset(...keys);
-    startSession(c, db, found.user, 'local');
+    startSession(c, db, now.user, 'local');
     // They signed in with their password and said yes to linking the waiting sign-in.
-    let linked: 'ok' | 'already' | 'in_use' | null = null;
+    let linked: 'ok' | 'already' | 'in_use' | 'change_password_first' | null = null;
     const waiting = parsed.data.link ? pendingLinks.take(getCookie(c, LINK_PENDING)) : null;
     if (waiting) {
       deleteCookie(c, LINK_PENDING, cookieOpts);
@@ -517,11 +524,13 @@ export function createAuth(deps: AuthDeps) {
         linked = done === 'added' ? 'ok' : 'already';
         if (done === 'added') log.info(`"${found.user.displayName}" linked ${waiting.providerName} at sign-in`);
       } catch (err) {
-        if (!(err instanceof AccountRuleError && err.code === 'in_use')) throw err;
-        linked = 'in_use';
+        if (!(err instanceof AccountRuleError)) throw err;
+        if (err.code === 'in_use') linked = 'in_use';
+        else if (err.code === 'must_change_password') linked = 'change_password_first';
+        else throw err;
       }
     }
-    return c.json({ user: found.user, linked });
+    return c.json({ user: now.user, linked });
   });
 
   routes.post('/api/auth/logout', (c) => {
@@ -592,10 +601,17 @@ export function createAuth(deps: AuthDeps) {
     if (newPassword === parsed.data.currentPassword) {
       return c.json({ error: 'same_password', ...say('server.routes.pickPasswordDifferentFrom') }, 400);
     }
-    setPassword(db, user.id, await hashPassword(newPassword), {
-      temporary: false,
-      keepSessionToken: getCookie(c, SESSION) ?? null,
-    });
+    const newHash = await hashPassword(newPassword);
+    try {
+      // Only if the password is still the one just checked: a reset meanwhile wins.
+      setPassword(db, user.id, newHash, {
+        temporary: false,
+        keepSessionToken: getCookie(c, SESSION) ?? null,
+        ifCurrentHash: hash,
+      });
+    } catch (err) {
+      return accountError(c, err);
+    }
     log.info(`Password changed for "${user.displayName}"`);
     return c.json({ user: { ...user, mustChangePassword: false } });
   });
@@ -1218,6 +1234,9 @@ export function createAuth(deps: AuthDeps) {
           return linkResult(c, flow.returnTo, done === 'added' ? 'ok' : 'already');
         } catch (err) {
           if (err instanceof AccountRuleError && err.code === 'in_use') return linkResult(c, flow.returnTo, 'in_use');
+          if (err instanceof AccountRuleError && err.code === 'must_change_password') {
+            return linkResult(c, flow.returnTo, 'change_password_first');
+          }
           throw err;
         }
       }

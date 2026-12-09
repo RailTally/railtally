@@ -276,9 +276,14 @@ export function setPassword(
   db: Db,
   userId: string,
   passwordHash: string,
-  opts: { temporary: boolean; keepSessionToken: string | null },
+  opts: { temporary: boolean; keepSessionToken: string | null; ifCurrentHash?: string },
 ): void {
   db.transaction((tx) => {
+    // `ifCurrentHash`: only if the password is still the one that was checked (a reset by an
+    // administrator while the check ran wins; Codex adversarial review 2026-12-09).
+    if (opts.ifCurrentHash !== undefined && passwordHashOf(tx as unknown as Db, userId) !== opts.ifCurrentHash) {
+      throw new AccountRuleError('password_changed', msg('server.accounts.passwordChangedMeanwhile'));
+    }
     const changed = tx
       .update(userIdentities)
       .set({ passwordHash, updatedAt: Date.now() })
@@ -345,6 +350,21 @@ export function addSignInMethod(
       )
       .get();
     if (existing?.userId === userId) return 'already';
+    // A temporary password (an administrator set it) can't add a way in: otherwise whoever has it
+    // could link their own sign-in and keep access after the real person takes over (Codex
+    // adversarial review 2026-12-09). Checked here, at the write, so a link that started before a
+    // reset is refused too.
+    const owner = tx
+      .select({ mustChange: users.mustChangePassword, disabledAt: users.disabledAt })
+      .from(users)
+      .where(eq(users.id, userId))
+      .get();
+    if (!owner || owner.disabledAt !== null) {
+      throw new AccountRuleError('disabled', msg('server.accounts.turnedOff'));
+    }
+    if (owner.mustChange) {
+      throw new AccountRuleError('must_change_password', msg('server.accounts.changePasswordFirst'));
+    }
     if (existing) {
       throw new AccountRuleError(
         'in_use',

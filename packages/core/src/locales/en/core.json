@@ -623,6 +623,8 @@
       "usernameTaken": "That username is taken. Pick another.",
       "signInInUse": "That sign-in already belongs to another RailTally account.",
       "hasPassword": "You already have a password here.",
+      "changePasswordFirst": "Choose your own password first (Settings → Account), then add other ways to sign in.",
+      "passwordChangedMeanwhile": "Your password was changed while this was being checked. Sign in again with the new one.",
       "noSuchMethod": "No such sign-in method on your account.",
       "lastMethod": "Add another way to sign in first, so you can still get into your account.",
       "methodPassword": "Password",
