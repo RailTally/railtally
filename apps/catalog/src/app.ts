@@ -128,6 +128,9 @@ export function createCatalogApp(opts: AppOptions) {
     // RailTally installs call this from their own servers, never from a browser, so there is no
     // Access-Control-Allow-Origin: other websites' pages can't use it (decided 2026-12-02).
     c.header('Cache-Control', 'public, max-age=300');
+    // Product answers depend on the categories the install says it knows (forClient), so a
+    // shared cache must keep one copy per header value (Codex review).
+    c.header('Vary', 'X-RailTally-Categories');
   });
 
   if (opts.admin) {

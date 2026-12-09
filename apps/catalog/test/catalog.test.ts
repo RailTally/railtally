@@ -252,6 +252,9 @@ describe('catalog web service', () => {
     const id = (await json(a.request('/api/v1/products?catalog=ZQ-V1', { headers: all }))).products[0].id;
     expect(await categories(`/api/v1/products/${id}`)).toEqual(['accessory']);
     expect(await categories(`/api/v1/products/${id}`, all)).toEqual(['vehicle']);
+    // Shared caches keep one answer per header value.
+    expect((await a.request('/api/v1/products?catalog=ZQ')).headers.get('vary')).toContain('X-RailTally-Categories');
+    expect((await a.request(`/api/v1/products/${id}`)).headers.get('vary')).toContain('X-RailTally-Categories');
     // Old categories pass through untouched either way.
     expect(await categories('/api/v1/products?catalog=5840')).toEqual(['rolling_stock']);
   });

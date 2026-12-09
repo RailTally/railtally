@@ -404,6 +404,8 @@ describe('importing the sample workbook', () => {
       ['Cows', 'Animals'],
       ['53ft container', 'Intermodal containers'],
       ['Piggyback trailer', 'Trailers'],
+      ['Office car', 'Business car'],
+      ['School bus', 'Buses'],
       ['Mystery box', ''],
     ];
     const mapping = {
@@ -426,6 +428,8 @@ describe('importing the sample workbook', () => {
       'figure',
       'rolling_stock',
       'rolling_stock',
+      'rolling_stock',
+      'vehicle',
       'locomotive',
     ]);
   });

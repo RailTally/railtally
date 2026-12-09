@@ -162,7 +162,7 @@ function guessEnum(field: 'category' | 'status' | 'dccStatus', raw: string): str
     if (/loco|engine/.test(v)) return 'locomotive';
     // Before "car": "Road vehicles", "Automobiles". Containers and highway trailers carry
     // reporting marks, so they're rolling stock (data-model §4).
-    if (/vehicle|automobile|^truck|^bus/.test(v)) return 'vehicle';
+    if (/vehicle|automobile|^trucks?\b|^bus(es)?\b/.test(v)) return 'vehicle';
     if (/car|rolling|freight|passenger|container|trailer|intermodal/.test(v)) return 'rolling_stock';
     if (/build|structure/.test(v)) return 'structure';
     if (/scener|^tree|landscap|groundcover|grass|^rock|terrain/.test(v)) return 'scenery';
