@@ -64,6 +64,68 @@ function codePoint(n: number): string {
     : '�';
 }
 
+/**
+ * Each <tag ...>body</tag> (or <tag .../>) in `xml`, in order, in one pass. A lazy regex
+ * (`<c\b...>([\s\S]*?)</c>`) rescans the rest of the file for every opening tag that is never
+ * closed, which took minutes on a few MB of hostile XML (adversarial review 2026-12-09 #8).
+ * An element with no closing tag means none after it has one either, so reading stops there.
+ */
+export function* xmlElements(xml: string, tag: string): Generator<{ attrs: string; body: string }> {
+  const open = `<${tag}`;
+  const close = `</${tag}>`;
+  let pos = 0;
+  for (;;) {
+    const lt = xml.indexOf(open, pos);
+    if (lt < 0) return;
+    const next = xml[lt + open.length];
+    // <c ...>, <c> or <c/>; not <col> or <cfRule>.
+    if (next !== undefined && !/[\s/>]/.test(next)) {
+      pos = lt + 1;
+      continue;
+    }
+    const gt = xml.indexOf('>', lt);
+    if (gt < 0) return;
+    if (xml[gt - 1] === '/') {
+      yield { attrs: xml.slice(lt + open.length, gt - 1), body: '' };
+      pos = gt + 1;
+      continue;
+    }
+    const end = xml.indexOf(close, gt);
+    if (end < 0) return;
+    yield { attrs: xml.slice(lt + open.length, gt), body: xml.slice(gt + 1, end) };
+    pos = end + close.length;
+  }
+}
+
+/** `xml` without its <tag>…</tag> elements, in one pass (an unclosed one is left as it is). */
+function withoutElements(xml: string, tag: string): string {
+  const open = `<${tag}`;
+  const close = `</${tag}>`;
+  let out = '';
+  let pos = 0;
+  for (;;) {
+    const lt = xml.indexOf(open, pos);
+    if (lt < 0) break;
+    const end = xml.indexOf(close, lt);
+    if (end < 0) break;
+    out += xml.slice(pos, lt);
+    pos = end + close.length;
+  }
+  return out + xml.slice(pos);
+}
+
+/** A number format's first section: up to the first `;` outside quotes and \escapes. */
+function firstSection(code: string): string {
+  let quoted = false;
+  for (let i = 0; i < code.length; i++) {
+    const ch = code[i];
+    if (ch === '\\' && !quoted) i++;
+    else if (ch === '"') quoted = !quoted;
+    else if (ch === ';' && !quoted) return code.slice(0, i);
+  }
+  return code;
+}
+
 /** Built-in number formats that show a date or time (ECMA-376 §18.8.30). */
 const BUILTIN_DATE_FORMATS = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47]);
 
@@ -87,7 +149,10 @@ function readStyles(xml: string | null): NumberStyle[] {
     // Leading zeros kept: road number 0007 (Codex review #28).
     // Up to 20 wide (barcodes, long road numbers), so a format can't make every cell huge
     // (Codex reviews of e277dc3 and 3b4523b).
-    if (/^0{2,20}$/.test(code)) return { kind: 'zeros', width: code.length };
+    // Only the first section counts (positive numbers: "0000;[Red]-0000" pads too), without
+    // its [colour] or [condition] (adversarial review 2026-12-09 #9).
+    const positive = firstSection(code).replace(/\[[^\]]*\]/g, '');
+    if (/^0{2,20}$/.test(positive)) return { kind: 'zeros', width: positive.length };
     // A date format: day, month or year letters outside quoted text, [colours] and \escapes.
     const bare = code.replace(/"[^"]*"|\[[^\]]*\]|\\./g, '');
     return /[dmy]/i.test(bare) ? { kind: 'date' } : null;
@@ -99,9 +164,7 @@ function readStyles(xml: string | null): NumberStyle[] {
  * furigana Excel keeps for Japanese text) aren't part of what the cell shows (L2 review C10).
  */
 const textOf = (xml: string) =>
-  decodeXml(
-    [...xml.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').matchAll(/<t(?:\s[^>]*)?>([^<]*)<\/t>/g)].map((m) => m[1]).join(''),
-  );
+  decodeXml([...withoutElements(xml, 'rPh').matchAll(/<t(?:\s[^>]*)?>([^<]*)<\/t>/g)].map((m) => m[1]).join(''));
 
 /**
  * A number as Excel shows it: rounded to 15 significant digits. Formula results are cached with
@@ -138,9 +201,12 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
   // Workbooks made on a Mac may count dates from 1904 (Codex review #28).
   const date1904 = /<workbookPr\b[^>]*\bdate1904="(1|true)"/.test(workbook);
   const styles = readStyles(read('xl/styles.xml'));
-  const shared = [...(read('xl/sharedStrings.xml') ?? '').matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) =>
-    textOf(m[1] ?? ''),
-  );
+  const shared: string[] = [];
+  for (const si of xmlElements(read('xl/sharedStrings.xml') ?? '', 'si')) {
+    // No workbook within the cell limit needs more distinct strings than it has cells.
+    if (shared.length >= MAX_CELLS) throw new SpreadsheetError('That workbook is too large to read.');
+    shared.push(textOf(si.body));
+  }
 
   const sheets: Sheet[] = [];
   const seen = new Set<string>();
@@ -155,9 +221,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     const xml = read(path);
     if (!xml) continue;
     const rows: CellValue[][] = [];
-    for (const c of xml.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-      const attrs = c[1] ?? '';
-      const body = c[2] ?? '';
+    for (const { attrs, body } of xmlElements(xml, 'c')) {
       const ref = /\br="([A-Z]+)(\d+)"/.exec(attrs);
       if (!ref) continue;
       const row = Number(ref[2]) - 1;
