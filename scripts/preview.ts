@@ -7,6 +7,9 @@
 // sign-in only, and the first administrator gets a password for this copy, printed below, so an
 // account that normally signs in through single sign-on can still get in. Ctrl+C stops it; the
 // copy is deleted then.
+//
+// Before the password it prints things that look odd in the data (apps/server/src/data-checks.ts):
+// a release that leaves data in a strange state shows up here before it ships.
 
 import { spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
@@ -15,6 +18,7 @@ import { join, resolve } from 'node:path';
 import { openDatabase } from '@railtally/db';
 import { addSignInMethod, listAllAccounts, setPassword } from '../apps/server/src/auth/accounts.ts';
 import { hashPassword } from '../apps/server/src/auth/passwords.ts';
+import { dataCheckReport } from '../apps/server/src/data-checks.ts';
 import { temporaryPassword } from '../apps/server/src/reset-password.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -111,8 +115,16 @@ if (username) {
   username = 'preview';
   addSignInMethod(db, admin.id, { provider: 'local', issuer: '', subject: username, passwordHash: hash });
 }
+// Read-only hints, on the migrated copy. A check that breaks mustn't stop the preview.
+let report: string;
+try {
+  report = dataCheckReport(db);
+} catch (err) {
+  report = `The data checks failed: ${err instanceof Error ? err.message : String(err)}\n`;
+}
 db.$client.close();
 
+process.stdout.write(`\n${report}\n`);
 console.log(`Preview running at ${base} on a copy of ${resolve(source)}`);
 console.log(`Sign in as ${username} (${admin.displayName}) with password ${password}`);
 console.log('Ctrl+C stops it and deletes the copy.');
