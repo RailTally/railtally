@@ -1061,6 +1061,18 @@ so it describes the app as it ships. Screenshots are taken then too.
   A restore cut off halfway (power cut, crash) is sorted out at the next start: if files were
   still being moved, or the restored database won't open, the previous database and files go
   back; if the restore had finished, it's kept (since the next release after 0.5.6).
+- **Safety checks (after 0.6.0):** a restore refuses an archive in which any photo or file isn't
+  exactly the bytes its name says ("the archive is damaged"), one that names a file twice or
+  is cut off, and one that would leave the disk with less than 100 MB free once unpacked
+  ("not enough free disk space"). Unpacking pauses while the disk catches up, so a large
+  archive never fills the memory. The backup folder can't be inside the attachments folder
+  (a restore or reset deletes that folder, and the archives with it): choosing one is
+  refused, and if one was set before, archives, restores and resets that keep backups are
+  refused until it's moved. Two archives in the same second get "-2", "-3"... instead of
+  one replacing the other. If RailTally couldn't remove the decoder settings (CVs) that
+  older versions kept with JMRI roster files, it writes no archive (manual, scheduled, or
+  the copy before a restore or a reset that keeps backups) until that works; it tries again
+  each time, and the log says why it failed.
 - **Since:** 0.2.1
 
 ### Reset

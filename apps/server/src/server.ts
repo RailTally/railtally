@@ -6,6 +6,7 @@ import { serve } from '@hono/node-server';
 import type { SeedSet } from '@railtally/core';
 import { type Db, openDatabase, runMigrations } from '@railtally/db';
 import { createApp, type Health } from './app.ts';
+import { ArchiveError } from './archive.ts';
 import {
   type ArchiveService,
   createArchiveService,
@@ -74,6 +75,8 @@ export async function startServer(config: Config, options: StartOptions = {}): P
 
   let health: Health = { status: 'starting' };
   let db: Db | null = null;
+  /** The JMRI CV clean-up failed and hasn't worked since: no archives meanwhile (rule 9). */
+  let cvsPending = false;
   const setup: SetupState = {
     token: null,
     windowEndsAt: null,
@@ -132,6 +135,12 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     attachmentsDir: config.attachmentsDir,
     backupDir: config.backupDir,
     afterReset: openSetupWindow,
+    // Rule 9: no archive while a roster file with CVs may still be stored; tried again each time.
+    beforeArchive: async () => {
+      if (!cvsPending) return;
+      if (db) await cleanStoredCvs(db);
+      if (cvsPending) throw new ArchiveError('server.archives.cvsNotRemoved');
+    },
     version: VERSION,
     log,
     getDb: () => (health.status === 'ready' ? db : null),
@@ -177,12 +186,18 @@ export async function startServer(config: Config, options: StartOptions = {}): P
   });
 
   const files = new FileStore(config.attachmentsDir);
-  /** Rule 9: drops CVs older versions kept, before the server is ready (logged if it fails). */
+  /**
+   * Rule 9: drops CVs older versions kept, before the server is ready. If it fails, that's
+   * logged and no archive is written until it works (tried again before each one), so CVs never
+   * reach a backup (Codex adversarial review 2026-12-09, batch 3).
+   */
   const cleanStoredCvs = async (openDb: Db) => {
     try {
       await removeStoredJmriCvs(openDb, files, log);
+      cvsPending = false;
     } catch (err) {
-      log.error('Removing stored JMRI CVs failed', err);
+      cvsPending = true;
+      log.error('Removing stored JMRI CVs failed; archives are refused until it works', err);
     }
   };
   const demo = config.demo

@@ -20,6 +20,8 @@ An **archive** is one .zip with every collection and account on the install, plu
 - **Archive now**, **Download**, and **Restore**: from the list, or **Restore from a file…**.
 - A restore replaces everything on the install. The current state is archived first ("Before a restore"), so you can go back.
 - RailTally checks the archive before replacing anything. An archive whose database is damaged, or that this version can't bring up to date, is refused and your data stays as it was. If the restored database still won't open, your previous data is put back. If the computer loses power or RailTally stops in the middle of a restore, it sorts it out the next time it starts: a restore that hadn't finished, or whose database won't open, is undone; a finished one is kept.
+- An archive in which a photo or file isn't what its name says (damaged or altered) is refused, and so is one that wouldn't fit on the disk with 100 MB to spare.
+- The archive folder can't be inside RailTally's attachments folder: a restore or reset replaces that folder, and the archives would go with it.
 - An uploaded archive can be up to 20 GB.
 
 ### Missing photos and files

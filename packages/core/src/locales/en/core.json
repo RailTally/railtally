@@ -566,7 +566,11 @@
       "notRailtallyDatabase": "That archive's database isn't a RailTally database.",
       "cannotUpdate": "That archive's database can't be brought up to date by this version of RailTally.",
       "noSpace": "RailTally couldn't write while checking that archive. The disk may be full: free some space and try again. The archive itself may be fine.",
-      "putBack": "The restored database wouldn't open, so nothing was changed. Your previous data is back in place."
+      "putBack": "The restored database wouldn't open, so nothing was changed. Your previous data is back in place.",
+      "notEnoughSpace": "There isn't enough free disk space to unpack that archive. Free some space and try again.",
+      "fileDamaged": "A photo or file in that archive isn't what its name says (it starts {{name}}): the archive is damaged. Nothing was changed.",
+      "folderInsideAttachments": "The backup folder is inside RailTally's attachments folder, where a restore or reset would delete it. Nothing was written. Choose another folder under Settings → Backups and move any archives there.",
+      "cvsNotRemoved": "RailTally couldn't remove the decoder settings (CVs) that older versions kept with JMRI roster files, and won't write an archive that holds them. The log says why (often disk space or permissions); fix that and try again."
     },
     "attachments": {
       "chooseFileUpload": "Choose a file to upload.",

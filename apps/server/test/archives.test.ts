@@ -1,9 +1,10 @@
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { strToU8, Zip, ZipDeflate, zipSync } from 'fflate';
 import sharp from 'sharp';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkFailure, extractArchive } from '../src/archive.ts';
 import { silentLogger } from '../src/logger.ts';
 import { startServer } from '../src/server.ts';
@@ -494,9 +495,10 @@ describe('what goes in an archive', () => {
       )
       .run();
     const store = new FileStore(config.attachmentsDir);
-    const here = 'c'.repeat(64);
+    // A real fingerprint: restore checks every file is the bytes its name says.
+    const here = createHash('sha256').update('here').digest('hex');
     const gone = 'd'.repeat(64);
-    await store.put(here, strToU8('here'), null);
+    (await store.put(here, strToU8('here'), null))();
     for (const sha of [here, gone]) {
       registerAttachment(
         db,
@@ -634,5 +636,132 @@ describe('a restore cut off halfway (power cut, crash)', () => {
     expect(check.$client.prepare('select display_name as name from users').all()).toEqual([{ name: 'old' }]);
     check.$client.close();
     expect(existsSync(join(bad.dataDir, 'restore-in-progress.json'))).toBe(false);
+  });
+});
+
+describe('backup and restore hardening (Codex adversarial review 2026-12-09, batch 3)', () => {
+  const work = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'railtally-b3-'));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    return dir;
+  };
+  const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+  const at = (s: string) => `attachments/${s.slice(0, 2)}/${s.slice(2, 4)}/${s}`;
+
+  it('refuses a restore whose photo or file is not the bytes its name says, and changes nothing', async () => {
+    const t = await running();
+    const made = await body(t.call('POST', '/api/admin/archives'));
+    const folder = (await body(t.call('GET', '/api/admin/archives'))).folder as string;
+    const { unzipSync } = await import('fflate');
+    const files = unzipSync(new Uint8Array(readFileSync(join(folder, made.name))));
+    const name = sha('the real receipt');
+    const swapped = zipSync({ ...files, [at(name)]: strToU8('something else') });
+    const res = await fetch(`${t.server.url}/api/admin/restore`, {
+      method: 'POST',
+      headers: { cookie: t.cookie, origin: t.origin, 'content-type': 'application/zip' },
+      body: swapped,
+    });
+    expect(res.status).toBe(400);
+    expect((await body(res)).message).toMatch(/isn't what its name says/);
+    expect((await t.call('GET', '/healthz')).status).toBe(200);
+    // A file that is what it says goes through.
+    const fine = zipSync({ ...files, [at(name)]: strToU8('the real receipt') });
+    const dir = work();
+    writeFileSync(join(dir, 'fine.zip'), fine);
+    await expect(extractArchive(join(dir, 'fine.zip'), join(dir, 'out'))).resolves.toMatchObject({ app: 'RailTally' });
+  });
+
+  it('refuses an archive naming the same file twice, one cut off, or a huge manifest', async () => {
+    const dir = work();
+    const base = { 'manifest.json': strToU8('{"app":"RailTally"}'), 'railtally.sqlite': strToU8('x') };
+    // Two entries with one name (fflate's zipSync can't, so the second is written by hand).
+    const parts: Uint8Array[] = [];
+    const zip = new Zip((err, chunk) => {
+      if (!err) parts.push(chunk);
+    });
+    for (const n of ['manifest.json', 'manifest.json']) {
+      const f = new ZipDeflate(n);
+      zip.add(f);
+      f.push(strToU8('{"app":"RailTally"}'), true);
+    }
+    zip.end();
+    writeFileSync(join(dir, 'twice.zip'), Buffer.concat(parts));
+    await expect(extractArchive(join(dir, 'twice.zip'), join(dir, 'a'))).rejects.toMatchObject({
+      key: 'server.archives.unreadable',
+    });
+    const whole = zipSync(base);
+    writeFileSync(join(dir, 'cut.zip'), whole.subarray(0, 40));
+    await expect(extractArchive(join(dir, 'cut.zip'), join(dir, 'b'))).rejects.toBeInstanceOf(Error);
+    writeFileSync(
+      join(dir, 'manifest.zip'),
+      zipSync({ ...base, 'manifest.json': new Uint8Array(2 * 1024 * 1024).fill(32) }),
+    );
+    await expect(extractArchive(join(dir, 'manifest.zip'), join(dir, 'c'))).rejects.toMatchObject({
+      key: 'server.archives.unpacksTooBig',
+    });
+    // Every file was closed, so the half-unpacked folders can be deleted.
+    for (const sub of ['a', 'b', 'c']) rmSync(join(dir, sub), { recursive: true, force: true });
+  });
+
+  it('stops when the disk has too little room for what the archive unpacks to', async () => {
+    const dir = work();
+    writeFileSync(
+      join(dir, 'big.zip'),
+      zipSync({ 'manifest.json': strToU8('{"app":"RailTally"}'), 'railtally.sqlite': new Uint8Array(4 * 1024 * 1024) }),
+    );
+    await expect(
+      extractArchive(join(dir, 'big.zip'), join(dir, 'out'), { freeBytes: 101 * 1024 * 1024 }),
+    ).rejects.toMatchObject({ key: 'server.archives.notEnoughSpace' });
+  });
+
+  it('never replaces an archive written in the same second', async () => {
+    const { openDatabase, runMigrations } = await import('@railtally/db');
+    const { createArchive, listArchives } = await import('../src/archive.ts');
+    const config = tempConfig();
+    const db = openDatabase(config.dbPath);
+    cleanups.push(() => {
+      db.$client.close();
+    });
+    runMigrations(db, { backupDir: null });
+    const folder = join(config.dataDir, 'archives');
+    const opts = { attachmentsDir: config.attachmentsDir, folder, label: 'before-restore', version: 'test' };
+    vi.useFakeTimers({ now: new Date('2026-12-09T10:00:00Z'), toFake: ['Date'] });
+    try {
+      const a = await createArchive(db, opts);
+      const b = await createArchive(db, opts);
+      const c = await createArchive(db, opts);
+      expect([a.name, b.name, c.name]).toEqual([
+        'railtally-before-restore-20261209-100000.zip',
+        'railtally-before-restore-20261209-100000-2.zip',
+        'railtally-before-restore-20261209-100000-3.zip',
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect((await listArchives(folder)).map((x) => x.name).sort()).toHaveLength(3);
+    expect(readdirSync(folder).filter((n) => n.endsWith('.part'))).toEqual([]);
+  });
+
+  it('refuses a backup folder inside the attachments folder, which a restore or reset deletes', async () => {
+    const { insideAttachments } = await import('../src/archive-service.ts');
+    const dir = work();
+    const att = join(dir, 'attachments');
+    mkdirSync(att);
+    expect(await insideAttachments(att, att)).toBe(true);
+    expect(await insideAttachments(join(att, 'backups', 'new'), att)).toBe(true);
+    expect(await insideAttachments(join(dir, 'attachments-backups'), att)).toBe(false);
+    expect(await insideAttachments(join(dir, 'archives'), att)).toBe(false);
+    if (process.platform === 'win32') expect(await insideAttachments(join(att.toUpperCase(), 'x'), att)).toBe(true);
+
+    const t = await running();
+    const res = await t.call('PUT', '/api/admin/archives/schedule', {
+      mode: 'off',
+      everyDays: 1,
+      time: '03:00',
+      keep: 5,
+      folder: join(t.config.attachmentsDir, 'backups'),
+    });
+    expect(res.status).toBe(400);
+    expect((await body(res)).message).toMatch(/inside RailTally's attachments folder/);
   });
 });

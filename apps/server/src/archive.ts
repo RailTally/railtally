@@ -9,9 +9,10 @@
 // file that looks like a finished archive. Extraction only accepts the paths above (no
 // "../" tricks), and refuses archives made by a newer RailTally than this one.
 
+import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { createReadStream, createWriteStream } from 'node:fs';
-import { type FileHandle, mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
+import { createReadStream, createWriteStream, existsSync } from 'node:fs';
+import { type FileHandle, link, mkdir, open, readdir, readFile, rename, rm, stat, statfs } from 'node:fs/promises';
 import path from 'node:path';
 import { type MessageKey, type MessageParams, messageText } from '@railtally/core';
 import { type Db, openDatabase, pendingMigrations, runMigrations } from '@railtally/db';
@@ -61,7 +62,8 @@ export interface Manifest {
   missingFiles?: string[];
 }
 
-const NAME = /^railtally-([a-z-]+)-(\d{8}-\d{6})\.zip$/;
+// A second archive in the same second gets "-2", "-3"... rather than replacing the first.
+const NAME = /^railtally-([a-z-]+)-(\d{8}-\d{6})(?:-\d{1,4})?\.zip$/;
 const ATTACHMENT_PATH = /^attachments\/(?:thumbs\/)?[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]{64}(?:\.webp)?$/;
 const ALREADY_COMPRESSED = /\.(webp)$|^attachments\/[0-9a-f]{2}\//; // photos are JPEG/PNG/WebP already
 
@@ -99,9 +101,9 @@ export async function createArchive(
   },
 ): Promise<ArchiveInfo> {
   await mkdir(opts.folder, { recursive: true });
-  const name = `railtally-${opts.label}-${stamp()}.zip`;
-  const final = path.join(opts.folder, name);
-  const temp = `${final}.part`;
+  const base = `railtally-${opts.label}-${stamp()}`;
+  let name = `${base}.zip`;
+  const temp = path.join(opts.folder, `${base}-${randomBytes(4).toString('hex')}.zip.part`);
   const snapshot = path.join(opts.folder, `.snapshot-${process.pid}-${Date.now()}.sqlite`);
   const missing: string[] = [];
   // Everything from the snapshot on sits in the try, so a failure (a full disk, say) never
@@ -184,18 +186,42 @@ export async function createArchive(
     zip.end();
     await done;
     if (zipError) throw zipError;
-    await rename(temp, final);
+    name = await publish(temp, opts.folder, base);
   } finally {
     await rm(snapshot, { force: true });
     await rm(temp, { force: true });
   }
-  const info = await stat(final);
+  const info = await stat(path.join(opts.folder, name));
   return {
     name,
     sizeBytes: info.size,
     createdAt: info.mtimeMs,
     ...(missing.length ? { missingFiles: missing.length } : {}),
   };
+}
+
+/**
+ * Gives a finished archive its name without ever replacing one already there: two archives in
+ * the same second (two quick restores) get "-2", "-3"... (Codex adversarial review 2026-12-09,
+ * batch 3). A hard link fails if the name is taken; where links aren't possible (some network
+ * shares) the name is checked first, which is enough as archives are written one at a time.
+ */
+async function publish(temp: string, folder: string, base: string): Promise<string> {
+  for (let n = 1; n < 1000; n++) {
+    const name = n === 1 ? `${base}.zip` : `${base}-${n}.zip`;
+    const final = path.join(folder, name);
+    try {
+      await link(temp, final);
+      return name;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === 'EEXIST') continue;
+      if (existsSync(final)) continue;
+      await rename(temp, final);
+      return name;
+    }
+  }
+  throw new Error('No free archive name');
 }
 
 export async function listArchives(folder: string): Promise<ArchiveInfo[]> {
@@ -227,66 +253,165 @@ export async function pruneArchives(folder: string, label: string, keep: number)
   return gone.map((a) => a.name);
 }
 
+/** At most this many files in an archive, and this large a manifest. */
+const MAX_ENTRIES = 1_000_000;
+const MAX_MANIFEST_BYTES = 1024 * 1024;
+/** Reading the archive pauses while this much unpacked data waits to be written. */
+const HIGH_WATER = 16 * 1024 * 1024;
+/** Left free on the disk after unpacking (the database and the log still need room). */
+const KEEP_FREE = 100 * 1024 * 1024;
+
+async function freeSpace(dir: string): Promise<number> {
+  try {
+    const s = await statfs(dir);
+    return Number(s.bavail) * Number(s.bsize);
+  } catch {
+    return Number.POSITIVE_INFINITY;
+  }
+}
+
 /**
  * Unpacks an archive into `dest` (which must not exist) and checks it: our manifest, a
- * RailTally database, not from a newer version. Returns the manifest.
+ * RailTally database, not from a newer version, and every photo or file exactly the bytes its
+ * name says. Returns the manifest.
  */
-export async function extractArchive(zipPath: string, dest: string): Promise<Manifest> {
+export async function extractArchive(
+  zipPath: string,
+  dest: string,
+  opts: { freeBytes?: number } = {},
+): Promise<Manifest> {
   await mkdir(dest, { recursive: false });
-  const writes: Promise<void>[] = [];
-  let bad: string | null = null;
-  // Each file goes straight to disk as it unpacks, and the whole archive may unpack to at most
-  // 20 times its size plus 100 MB (photos are stored as they are; the database shrinks a few
-  // times), so a damaged or hostile zip can't fill the memory or the disk (L2 review E4).
-  const maxTotal = (await stat(zipPath)).size * 20 + 100 * 1024 * 1024;
+  // Each file goes straight to disk as it unpacks, and reading pauses while the disk catches up,
+  // so memory stays small. The whole archive may unpack to at most 20 times its size plus
+  // 100 MB (photos are stored as they are; the database shrinks a few times), and never to more
+  // than the disk has free, so a damaged or hostile zip can't fill the memory or the disk
+  // (L2 review E4; Codex adversarial review 2026-12-09, batch 3).
+  const free = opts.freeBytes ?? (await freeSpace(path.dirname(dest)));
+  const byRatio = (await stat(zipPath)).size * 20 + 100 * 1024 * 1024;
+  const bySpace = Math.max(0, free - KEEP_FREE);
+  const maxTotal = Math.min(byRatio, bySpace);
   let total = 0;
-  let tooBig = false;
+  let entries = 0;
+  let queued = 0;
+  let failure: ArchiveError | null = null;
+  let wake: (() => void) | null = null;
+  const resume = () => {
+    const w = wake;
+    wake = null;
+    w?.();
+  };
+  const writes: Promise<void>[] = [];
+  /** Stops the files still unpacking, closing what they opened. */
+  const unfinished = new Set<() => void>();
+  const fail = (err: ArchiveError) => {
+    failure ??= err;
+    for (const stop of [...unfinished]) stop();
+    resume();
+  };
   const unzip = new Unzip((file) => {
+    if (failure) return;
     const entry = file.name;
     if (entry.endsWith('/')) return;
     if (entry !== 'manifest.json' && entry !== 'railtally.sqlite' && !ATTACHMENT_PATH.test(entry)) {
-      bad = entry;
+      fail(new ArchiveError('server.archives.unexpectedFile', { name: entry.slice(0, 80) }));
       return;
     }
+    if (++entries > MAX_ENTRIES) {
+      fail(new ArchiveError('server.archives.unpacksTooBig'));
+      return;
+    }
+    const limit = entry === 'manifest.json' ? MAX_MANIFEST_BYTES : Number.POSITIVE_INFINITY;
     const target = path.join(dest, ...entry.split('/'));
-    const written = new Promise<void>((resolve, reject) => {
-      let chain: Promise<FileHandle> = mkdir(path.dirname(target), { recursive: true }).then(() => open(target, 'w'));
-      chain.catch(() => {});
-      file.ondata = (err, data, last) => {
-        if (err) return reject(err);
-        total += data.length;
-        if (total > maxTotal) {
-          tooBig = true;
+    writes.push(
+      new Promise<void>((resolve, reject) => {
+        let fh: FileHandle | null = null;
+        let writeError: unknown = null;
+        let size = 0;
+        let settled = false;
+        // "wx": an archive naming the same file twice is refused, never one copy over another.
+        let chain: Promise<void> = mkdir(path.dirname(target), { recursive: true })
+          .then(async () => {
+            fh = await open(target, 'wx');
+          })
+          .catch((err) => {
+            writeError = err;
+          });
+        const settle = (err?: unknown) => {
+          if (settled) return;
+          settled = true;
+          unfinished.delete(stop);
+          void chain
+            .then(async () => {
+              await (fh as FileHandle | null)?.close().catch((e) => {
+                writeError ??= e;
+              });
+            })
+            .then(() => {
+              const why = err ?? writeError;
+              if (why) reject(why);
+              else resolve();
+            });
+        };
+        const stop = () => {
           file.terminate();
-          chain.then((h) => h.close()).catch(() => {});
-          return reject(new Error('too large'));
-        }
-        chain = chain.then(async (h) => {
-          await h.write(data);
-          return h;
-        });
-        chain.catch(() => {});
-        if (last) chain.then((h) => h.close()).then(resolve, reject);
-      };
-      file.start();
-    });
-    // Awaited below with Promise.all; marked handled here, since it can fail while reading goes on.
-    written.catch(() => {});
-    writes.push(written);
+          settle(new Error('stopped'));
+        };
+        unfinished.add(stop);
+        file.ondata = (err, data, last) => {
+          if (settled) return;
+          if (err) return fail(new ArchiveError('server.archives.unreadable'));
+          size += data.length;
+          total += data.length;
+          if (size > limit) return fail(new ArchiveError('server.archives.unpacksTooBig'));
+          if (total > maxTotal) {
+            return fail(
+              new ArchiveError(
+                maxTotal === bySpace ? 'server.archives.notEnoughSpace' : 'server.archives.unpacksTooBig',
+              ),
+            );
+          }
+          queued += data.length;
+          chain = chain.then(async () => {
+            try {
+              if (!writeError) await (fh as FileHandle | null)?.write(data);
+            } catch (e) {
+              writeError = e;
+              fail(new ArchiveError(checkFailure(e, 'server.archives.unreadable')));
+            } finally {
+              queued -= data.length;
+              if (queued <= HIGH_WATER / 2) resume();
+            }
+          });
+          if (last) settle();
+        };
+        file.start();
+      }),
+    );
   });
   unzip.register(UnzipInflate);
+  const input = createReadStream(zipPath);
   try {
-    for await (const chunk of createReadStream(zipPath)) {
-      if (tooBig) break;
+    for await (const chunk of input) {
+      if (failure) break;
       unzip.push(chunk as Uint8Array);
+      while (queued > HIGH_WATER && !failure) await new Promise<void>((r) => (wake = r));
     }
-    unzip.push(new Uint8Array(0), true);
-    await Promise.all(writes);
+    if (!failure) {
+      unzip.push(new Uint8Array(0), true);
+      // Unpacking runs as it's fed, so every file has ended by now; one that hasn't was cut off.
+      if (unfinished.size) fail(new ArchiveError('server.archives.unreadable'));
+    }
   } catch (err) {
-    if (tooBig) throw new ArchiveError('server.archives.unpacksTooBig');
-    throw new ArchiveError(checkFailure(err, 'server.archives.unreadable'));
+    fail(new ArchiveError(checkFailure(err, 'server.archives.unreadable')));
+  } finally {
+    input.destroy();
   }
-  if (bad) throw new ArchiveError('server.archives.unexpectedFile', { name: String(bad).slice(0, 80) });
+  // Every file is closed before anything is thrown, so the caller can delete the folder.
+  const results = await Promise.allSettled(writes);
+  if (failure) throw failure;
+  const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+  if (failed) throw new ArchiveError(checkFailure(failed.reason, 'server.archives.unreadable'));
+  await checkOriginals(dest);
 
   let manifest: Manifest;
   try {
@@ -318,6 +443,26 @@ export async function extractArchive(zipPath: string, dest: string): Promise<Man
   }
   await trialOpen(dbFile, dest);
   return manifest;
+}
+
+/**
+ * Every original in an unpacked archive must be exactly the bytes its name (its SHA-256) says:
+ * RailTally finds files by that name, so a wrong one would show the wrong photo or receipt, or
+ * be taken for a file another collection shares (Codex adversarial review 2026-12-09, batch 3).
+ */
+async function checkOriginals(dest: string): Promise<void> {
+  const root = path.join(dest, 'attachments');
+  for await (const rel of walk(root)) {
+    if (rel.startsWith('thumbs/')) continue; // made again if wrong; never shared by name
+    const sha = rel.split('/').at(-1) ?? '';
+    const hash = createHash('sha256');
+    try {
+      for await (const chunk of createReadStream(path.join(root, ...rel.split('/')))) hash.update(chunk as Buffer);
+    } catch (err) {
+      throw new ArchiveError(checkFailure(err, 'server.archives.unreadable'));
+    }
+    if (hash.digest('hex') !== sha) throw new ArchiveError('server.archives.fileDamaged', { name: sha.slice(0, 12) });
+  }
 }
 
 /**

@@ -23,7 +23,7 @@
 
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, open, readdir, readFile, rename, rm } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, realpath, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import {
   type Actor,
@@ -65,6 +65,35 @@ export class PutBackFailed extends Error {
   constructor(cause: unknown) {
     super('Putting the previous data back failed.', { cause });
   }
+}
+
+/** A path with links resolved as far as it exists (the rest is appended as written). */
+async function resolved(p: string): Promise<string> {
+  const abs = path.resolve(p);
+  let head = abs;
+  const tail: string[] = [];
+  for (;;) {
+    try {
+      return path.join(await realpath(head), ...tail.reverse());
+    } catch {
+      const up = path.dirname(head);
+      if (up === head) return abs;
+      tail.push(path.basename(head));
+      head = up;
+    }
+  }
+}
+
+/**
+ * Whether a backup folder lies in (or is) the attachments folder, which a restore moves aside
+ * and deletes and a reset deletes: archives kept there would go with it, the safety copy
+ * included (Codex adversarial review 2026-12-09, batch 3). Links are followed.
+ */
+export async function insideAttachments(folder: string, attachmentsDir: string): Promise<boolean> {
+  const norm = (p: string) => (process.platform === 'win32' ? p.toLowerCase() : p);
+  const f = norm(await resolved(folder));
+  const a = norm(await resolved(attachmentsDir));
+  return f === a || f.startsWith(a.endsWith(path.sep) ? a : a + path.sep);
 }
 
 /** Thrown by `reopen` when the database it swapped in won't open. */
@@ -236,6 +265,8 @@ export async function recoverInterruptedRestore(h: {
 
 export interface ArchiveService {
   folder(): string;
+  /** Where photos and files are kept (a backup folder may not be inside it). */
+  attachmentsDir: string;
   list(): Promise<ArchiveInfo[]>;
   /** `withoutMissing`: write it even if some files are missing (they're listed in its manifest). */
   create(label?: string, opts?: { withoutMissing?: boolean }): Promise<ArchiveInfo>;
@@ -280,6 +311,11 @@ export interface ArchiveHooks {
   reopen(swap: () => Promise<void>): Promise<void>;
   /** After a reset: open the first-run setup window again. */
   afterReset(): void;
+  /**
+   * Before any archive is written: makes sure no JMRI roster file with CVs is stored (rule 9),
+   * trying the clean-up again if it failed before. Throws an ArchiveError if it still can't.
+   */
+  beforeArchive?(): Promise<void>;
 }
 
 export function createArchiveService(h: ArchiveHooks): ArchiveService {
@@ -294,6 +330,13 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
     const configured = h.getDb() ? getInstallSetting(db(), 'archive.schedule').folder : null;
     return configured ? path.resolve(configured) : path.join(h.dataDir, 'archives');
   };
+  /** The backup folder, refused if a restore or reset would delete it; CVs gone first. */
+  const archiveFolder = async () => {
+    const f = folder();
+    if (await insideAttachments(f, h.attachmentsDir)) throw new ArchiveError('server.archives.folderInsideAttachments');
+    await h.beforeArchive?.();
+    return f;
+  };
   const exclusive = async <T>(fn: () => Promise<T>): Promise<T> => {
     if (busy) throw new ArchiveError('server.archives.busy');
     busy = true;
@@ -306,12 +349,13 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
 
   const service: ArchiveService = {
     folder,
+    attachmentsDir: h.attachmentsDir,
     list: () => listArchives(folder()),
     create: (label = 'manual', opts = {}) =>
       exclusive(async () => {
         const info = await createArchive(db(), {
           attachmentsDir: h.attachmentsDir,
-          folder: folder(),
+          folder: await archiveFolder(),
           label,
           version: h.version,
           // A scheduled archive goes ahead without missing files: a backup lacking a few
@@ -488,7 +532,7 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
           const manifest = await extractArchive(zipPath, work);
           const before = await createArchive(db(), {
             attachmentsDir: h.attachmentsDir,
-            folder: folder(),
+            folder: await archiveFolder(),
             label: 'before-restore',
             version: h.version,
             allowMissing: true,
@@ -565,13 +609,14 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
 
     reset: ({ keepBackups }) =>
       exclusive(async () => {
-        const archiveFolder = folder();
+        // Keeping backups: refused if the reset would delete them (and the safety copy with them).
+        const backups = keepBackups ? await archiveFolder() : folder();
         let archive: string | null = null;
         let missingFiles = 0;
         if (keepBackups) {
           const info = await createArchive(db(), {
             attachmentsDir: h.attachmentsDir,
-            folder: archiveFolder,
+            folder: backups,
             label: 'before-reset',
             version: h.version,
             allowMissing: true,
@@ -579,9 +624,7 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
           archive = info.name;
           missingFiles = info.missingFiles ?? 0;
         }
-        const ours = keepBackups
-          ? []
-          : (await listArchives(archiveFolder)).map((a) => archivePath(archiveFolder, a.name));
+        const ours = keepBackups ? [] : (await listArchives(backups)).map((a) => archivePath(backups, a.name));
         h.log.info(
           !keepBackups
             ? 'Resetting RailTally, backups included'

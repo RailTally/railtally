@@ -27,7 +27,7 @@ import { pipeline } from 'node:stream/promises';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { ArchiveError } from '../archive.ts';
-import type { ArchiveService } from '../archive-service.ts';
+import { type ArchiveService, insideAttachments } from '../archive-service.ts';
 import type { AuthEnv } from '../auth/routes.ts';
 import { UnsupportedFileError } from '../files/images.ts';
 import { say } from '../say.ts';
@@ -90,6 +90,16 @@ export function archiveRoutes(
           400,
         );
       }
+    }
+    if (input?.folder && (await insideAttachments(input.folder, svc().attachmentsDir))) {
+      return c.json(
+        {
+          error: 'validation_failed',
+          ...say('server.archives.folderInsideAttachments'),
+          fields: { folder: ['inside attachments'] },
+        },
+        400,
+      );
     }
     return c.json({ schedule: svc().setSchedule(input), nextRun: svc().nextRun() });
   });
