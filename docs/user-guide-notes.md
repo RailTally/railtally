@@ -836,7 +836,12 @@ so it describes the app as it ships. Screenshots are taken then too.
   get, marking names that will be added to your lists. Pick the scale for new locos (JMRI
   doesn't record it; defaults to your default scale). **Import**, then Undo from Past imports.
 - **Rules and limits:** Only the DCC address, decoder, DCC status and function labels are taken
-  from JMRI for locos you have; road name, number, maker and model are never changed. CVs are
+  from JMRI for locos you have, and JMRI wins for those: a value you've filled in is replaced
+  by JMRI's (the whole function-label list too). After 0.6.0 the preview says how many filled-in
+  values will be replaced, above the list; choose Skip for a loco to leave it as it is. Road
+  name, number, maker and model are never changed. Pressing Import again (a double click, a
+  lost reply) imports once, and an entry linked by an earlier import can't be added as new
+  again (after 0.6.0). CVs are
   never read or stored. Matching never guesses: same road name + number (leading zeros count),
   the DCC address breaks a tie, and anything less certain is "Needs your choice" (skipped unless
   you pick): a different road name, several of your locos, two JMRI entries for one loco, or a
@@ -885,7 +890,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   DCC address, decoder, function labels and CVs stay exactly as JMRI has them; every other byte
   of each file is unchanged. Only changed loco files are in the zip. New locos get a fresh file
   with no CVs (read them from the decoder in DecoderPro); their roster ID is the road's
-  reporting mark + number, with -2, -3 when that ID is taken. Sets and packs aren't offered
+  reporting mark + number, with -2, -3 when that ID is taken (after 0.6.0 also when another of
+  your locos already has that ID from an earlier export, and the file name never matches a file
+  already in your zip, even one roster.xml doesn't list). Sets and packs aren't offered
   (the locos inside them are). A new loco you exported but didn't copy into JMRI is offered
   again under the same ID next time. If the zip only has roster.xml, loco files can't be
   updated; READ-ME-FIRST.txt lists them. A loco you sold (or traded, gave away…) stays in sync while
@@ -906,6 +913,8 @@ so it describes the app as it ships. Screenshots are taken then too.
   or **Not in RailTally**, with the fields that will be filled in. Pick an item for the unclear
   ones, or **Add as a new car / loco** for ones you own that RailTally doesn't have yet (pick
   the scale; it's suggested from JMRI's settings). **Import**, then Undo from Past imports.
+- **Retries (after 0.6.0):** pressing Import again after a lost reply (or a double click)
+  imports once; an entry linked by an earlier import isn't offered as "add as new" any more.
 - **Rules and limits:** Only empty fields fill in: car type (OperationsPro names like HopGrain
   are understood), locomotive model, length, weight (cars, ounces), built date and colour.
   Anything already in RailTally stays, so JMRI's calculated weights never replace measured ones.

@@ -174,6 +174,22 @@ describe('DecoderPro roster import', () => {
     expect(links()[0]).toMatchObject({ externalId: 'NS-8705', targetId: b.id });
   });
 
+  it('a roster import sent again adds the loco once (Codex adversarial review 2026-12-09, batch 5)', () => {
+    const { db, ctx, collectionId, n, links } = world();
+    const entries = [entry({ id: 'NS-6327', roadNumber: '6327', dccAddress: 6327, longAddress: true })];
+    const opts = { scaleId: n.id, choices: { 'NS-6327': 'new' as const } };
+    const request = { id: '0190a0b0-0000-7000-8000-0000000000c2', fingerprint: 'f' };
+    const first = applyJmriRosterImport(db, ctx, entries, { ...opts, request });
+    const again = applyJmriRosterImport(db, ctx, entries, { ...opts, request });
+    expect(again.batch.id).toBe(first.batch.id);
+    expect(links()).toHaveLength(1);
+    expect(() =>
+      applyJmriRosterImport(db, ctx, entries, { ...opts, request: { ...request, id: crypto.randomUUID() } }),
+    ).toThrow(/already linked/);
+    expect(links()).toHaveLength(1);
+    expect(planJmriRosterImport(db, collectionId, entries).rows[0]?.match.kind).toBe('linked');
+  });
+
   it('moves the link when a renamed JMRI entry is picked for its loco, and Undo moves it back', () => {
     const { db, ctx, collectionId, loco, n, links } = world();
     const a = loco('3052');

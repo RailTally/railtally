@@ -18,6 +18,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
+import { type ApplyRequest, replayedImport } from '../import/request.ts';
 import { currentSection, linksToRemove, linksTouchedLater, snapshot, stillAsImported } from '../import/undo-guard.ts';
 import { createItem, getItem, updateItem } from '../items/service.ts';
 import { messageMap, msg, messageText as T } from '../messages.ts';
@@ -217,7 +218,11 @@ function plan(db: Db, collectionId: string, entries: readonly JmriRosterImportEn
     let targetId: string | null = null;
     let action: Work['action'];
     if (choice === 'skip') action = 'skip';
-    else if (choice === 'new') action = 'create';
+    else if (choice === 'new' && m.match.kind === 'linked') {
+      // Linked already (by an earlier import, perhaps this very one sent again): adding it as
+      // new would make a second item and move the link (Codex adversarial review, batch 5).
+      throw new CoreError('validation_failed', msg('jmri.alreadyLinked', { entry: entry.id }));
+    } else if (choice === 'new') action = 'create';
     else if (choice && typeof choice === 'object') {
       const allowed =
         candidates.includes(choice.itemId) ||
@@ -398,8 +403,19 @@ export function applyJmriRosterImport(
   db: Db,
   ctx: Context,
   entries: readonly JmriRosterImportEntry[],
-  opts: JmriRosterOptions & { sourceFilename?: string | null; sourceAttachmentId?: string | null } = {},
+  opts: JmriRosterOptions & {
+    sourceFilename?: string | null;
+    sourceAttachmentId?: string | null;
+    /** One per preview: the same import sent again returns the first (Codex adversarial review, batch 5). */
+    request?: ApplyRequest;
+  } = {},
 ): { batch: typeof importBatches.$inferSelect; plan: JmriRosterPlan } {
+  const again = replayedImport(db, ctx.collectionId, opts.request);
+  if (again) {
+    // Answered from the first import; the plan is worked out again, so it shows what's there now
+    // (without the choices, which that import already used: its new locos are linked now).
+    return { batch: again, plan: planJmriRosterImport(db, ctx.collectionId, entries, { ...opts, choices: {} }) };
+  }
   const result = planJmriRosterImport(db, ctx.collectionId, entries, opts);
   const { profile, work } = plan(db, ctx.collectionId, entries, opts);
   const live = work.filter((w) => w.action !== 'skip');
@@ -419,6 +435,7 @@ export function applyJmriRosterImport(
       .values({
         collectionId: ctx.collectionId,
         sourceKind: 'jmri_roster',
+        requestId: opts.request?.id ?? null,
         sourceFilename: opts.sourceFilename ?? null,
         sourceAttachmentId: opts.sourceAttachmentId ?? null,
         status: 'applied',
@@ -618,6 +635,7 @@ export function applyJmriRosterImport(
         summary: {
           mode: 'jmri_roster',
           profile,
+          ...(opts.request ? { requestFingerprint: opts.request.fingerprint } : {}),
           ...result.counts,
           // For Undo: what updated items and existing links had before, and the links made.
           before: updates,

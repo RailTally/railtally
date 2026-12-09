@@ -21,10 +21,10 @@ Each row has a menu: update one of your locos, add it as a new loco, or skip. Pi
 
 ### What changes
 
-- For locos you already have, only the **DCC address, decoder, DCC/sound status and function labels** come from JMRI. Road name, number, maker and model are never changed.
+- For locos you already have, only the **DCC address, decoder, DCC/sound status and function labels** come from JMRI. JMRI wins for those: a value you've typed into RailTally is replaced by JMRI's. The preview says how many filled-in values will be replaced; choose **Skip** for a loco to leave it alone. Road name, number, maker and model are never changed.
 - Matching never guesses: same road name and number (leading zeros count), with the DCC address breaking a tie. Anything less certain is "Needs your choice".
 - A decoder that isn't in your decoder list is left out, with a warning.
-- Each loco stays linked to its JMRI entry, so importing again updates instead of duplicating.
+- Each loco stays linked to its JMRI entry, so importing again updates instead of duplicating. Pressing **Import** twice (or again after a lost connection) imports once. The same goes for OperationsPro imports.
 
 ## Sending changes to JMRI
 

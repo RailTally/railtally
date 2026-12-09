@@ -64,7 +64,15 @@ const Body = z.object({
       z.union([z.literal('skip'), z.literal('new'), z.object({ itemId: z.string().max(100) })]),
     )
     .optional(),
+  /** One per preview, so an import sent again isn't applied twice (Codex adversarial review, batch 5). */
+  requestId: z.string().max(100).optional(),
 });
+
+/** What an import request asks for, so a reused request id with other content is refused. */
+const fingerprint = (b: { fileId: string; profile?: string; scaleId?: string | null; choices?: unknown }) =>
+  createHash('sha256')
+    .update(JSON.stringify([b.fileId, b.profile ?? '', b.scaleId ?? null, b.choices ?? {}]))
+    .digest('hex');
 
 /** How long an uploaded roster zip may wait for its export. */
 const EXPORT_UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
@@ -214,6 +222,7 @@ export function jmriRoutes(
         choices: b.choices as Record<string, JmriRosterChoice> | undefined,
         sourceFilename: attachment.originalFilename,
         sourceAttachmentId: attachment.id,
+        ...(b.requestId ? { request: { id: b.requestId, fingerprint: fingerprint(b) } } : {}),
       });
       return c.json(result, 201);
     } catch (err) {
@@ -279,9 +288,12 @@ export function jmriRoutes(
     const parsed = ExportBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'validation_failed', ...say('server.jmri.uploadYourRosterZip') }, 400);
     try {
-      const { entries } = await loadFolder(c.get('collection').id, parsed.data.fileId);
+      const { folder, entries } = await loadFolder(c.get('collection').id, parsed.data.fileId);
       return c.json(
-        planJmriRosterExport(c.get('db'), c.get('collection').id, entries, { profile: parsed.data.profile }),
+        planJmriRosterExport(c.get('db'), c.get('collection').id, entries, {
+          profile: parsed.data.profile,
+          folderFiles: [...folder.locoFiles.keys()],
+        }),
       );
     } catch (err) {
       if (err instanceof JmriFileError) return unsupported(c, err.message);
@@ -297,6 +309,7 @@ export function jmriRoutes(
       const { plan, newLocos } = prepareJmriRosterExport(c.get('db'), ctx(c), entries, {
         profile: parsed.data.profile,
         include: parsed.data.include ?? null,
+        folderFiles: [...folder.locoFiles.keys()],
       });
       const edits = new Map<string, JmriLetteringEdit>(
         plan.updates.map((u) => [
@@ -318,7 +331,14 @@ export function jmriRoutes(
         const one = edits.get(u.rosterId);
         files[f.path] = strToU8(editJmriRosterXml(f.text, new Map(one ? [[u.rosterId, one]] : [])).xml);
       }
-      for (const n of newLocos) files[`${folder.locoDir}${n.fileName}`] = strToU8(jmriLocomotiveFile(n));
+      for (const n of newLocos) {
+        const at = `${folder.locoDir}${n.fileName}`;
+        // Never over a file that's in the upload (the planner leaves those names alone).
+        if (files[at] || [...folder.locoFiles.keys()].some((f) => f.toLowerCase() === n.fileName.toLowerCase())) {
+          throw new Error(`New roster file ${n.fileName} would replace an existing one`);
+        }
+        files[at] = strToU8(jmriLocomotiveFile(n));
+      }
       files['READ-ME-FIRST.txt'] = strToU8(
         [
           T('server.jmriReadme.title'),

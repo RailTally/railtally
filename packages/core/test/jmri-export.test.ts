@@ -130,6 +130,24 @@ describe('export to JMRI', () => {
     expect(again.newLocos.find((n) => n.itemId === dcc.id)).toMatchObject({ rosterId: 'NS-3052-2', wasLinked: true });
   });
 
+  it("never offers a new loco another loco's saved ID, or a file already in the folder (Codex adversarial review 2026-12-09, batch 5)", () => {
+    const { db, ctx, collectionId, loco, link, links } = world();
+    // A's saved ID is NS-100; A isn't in this upload. B would propose NS-100 and sorts first.
+    const a = loco('200', { locomotive: { longAddress: 200 } });
+    const b = loco('100', { locomotive: { longAddress: 100 } });
+    link('NS-100', a.id);
+    const entries = [entry({ id: 'NS-1', roadNumber: '1' })];
+    const plan = planJmriRosterExport(db, collectionId, entries, { folderFiles: ['ns-100-2.XML'] });
+    const byItem = new Map(plan.newLocos.map((n) => [n.itemId, n]));
+    expect(byItem.get(a.id)).toMatchObject({ rosterId: 'NS-100', wasLinked: true });
+    expect(byItem.get(b.id)?.rosterId).toBe('NS-100-2');
+    // A file of that name is in the upload but not in roster.xml: the new one goes beside it.
+    expect(byItem.get(b.id)?.fileName).toBe('NS-100-2_2.xml');
+    // B alone: A's link stays where it is.
+    prepareJmriRosterExport(db, ctx, entries, { include: [b.id], folderFiles: ['ns-100-2.XML'] });
+    expect(links().find((l) => l.externalId === 'NS-100')?.targetId).toBe(a.id);
+  });
+
   it('offers the locos inside a set, never the set itself', () => {
     const { db, ctx, collectionId } = world();
     const { product: gp } = createProduct(db, ctx, { category: 'locomotive', name: 'GP7' });

@@ -60,12 +60,46 @@ export function xmlTagEnd(xml: string, lt: number): number {
   throw new JmriFileError('A tag in the file is never closed.');
 }
 
+/**
+ * The attributes of one start tag, with where each quoted value sits. Read token by token, so
+ * text inside another attribute's value (comment='roadNumber="1"') is never taken for an
+ * attribute (Codex adversarial review 2026-12-09, batch 5).
+ */
+function xmlAttrs(tag: string): { name: string; start: number; end: number; raw: string }[] {
+  const out: { name: string; start: number; end: number; raw: string }[] = [];
+  const space = (ch: string | undefined) => ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n';
+  let i = /^<[^\s/>]*/.exec(tag)?.[0].length ?? 0;
+  while (i < tag.length) {
+    while (space(tag[i])) i++;
+    const name = /^[^\s=/>]+/.exec(tag.slice(i))?.[0];
+    if (!name) break;
+    i += name.length;
+    while (space(tag[i])) i++;
+    if (tag[i] !== '=') continue; // an attribute without a value (not XML, but harmless)
+    i++;
+    while (space(tag[i])) i++;
+    const q = tag[i];
+    if (q !== '"' && q !== "'") break;
+    const close = tag.indexOf(q, i + 1);
+    if (close === -1) break;
+    out.push({ name, start: i, end: close + 1, raw: tag.slice(i + 1, close) });
+    i = close + 1;
+  }
+  return out;
+}
+
+/** One attribute's value on a start tag (decoded), or undefined. */
+export function xmlAttr(tag: string, name: string): string | undefined {
+  const a = xmlAttrs(tag).find((x) => x.name === name);
+  return a ? decodeXmlAttr(a.raw) : undefined;
+}
+
 /** Sets (or adds) attributes on one start tag, keeping the others exactly as they were. */
 export function setXmlAttrs(tag: string, attrs: Record<string, string>): string {
   let out = tag;
   for (const [name, value] of Object.entries(attrs)) {
-    const re = new RegExp(`(\\s${name}\\s*=\\s*)("[^"]*"|'[^']*')`);
-    if (re.test(out)) out = out.replace(re, (_m, pre: string) => `${pre}"${escapeXmlAttr(value)}"`);
+    const a = xmlAttrs(out).find((x) => x.name === name);
+    if (a) out = `${out.slice(0, a.start)}"${escapeXmlAttr(value)}"${out.slice(a.end)}`;
     else out = out.replace(/\s*(\/?)>$/, (_m, slash: string) => ` ${name}="${escapeXmlAttr(value)}"${slash}>`);
   }
   return out;
@@ -81,12 +115,12 @@ function locomotives(text: string): Map<string, { start: number; tagEnd: number;
     const start = m.index;
     const te = xmlTagEnd(xml, start);
     const tag = xml.slice(start, te + 1);
-    const id = /\sid\s*=\s*"([^"]*)"/.exec(tag)?.[1] ?? /\sid\s*=\s*'([^']*)'/.exec(tag)?.[1];
+    const id = xmlAttr(tag, 'id');
     const selfClosing = xml[te - 1] === '/';
     const close = selfClosing ? te + 1 : xml.indexOf('</locomotive>', te);
     if (close === -1) throw new JmriFileError('A <locomotive> in the roster file is never closed.');
     const end = selfClosing ? close : close + '</locomotive>'.length;
-    if (id !== undefined) out.set(decodeXmlAttr(id), { start, tagEnd: te, end });
+    if (id !== undefined) out.set(id, { start, tagEnd: te, end });
     re.lastIndex = end;
   }
   return out;

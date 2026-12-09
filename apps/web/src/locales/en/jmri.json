@@ -27,6 +27,8 @@
     "nothingYet": ". Nothing changes until you import, and the import can be undone.",
     "ambiguous_one": "{{count}} loco needs your choice. They're skipped unless you pick one of your locos or add them as new.",
     "ambiguous_other": "{{count}} locos need your choice. They're skipped unless you pick one of your locos or add them as new.",
+    "replaces_one": "{{count}} value you've filled in will be replaced by JMRI's (DCC address, decoder and function labels follow JMRI). Check it below; to leave a loco as it is, choose \"Skip\" for it.",
+    "replaces_other": "{{count}} values you've filled in will be replaced by JMRI's (DCC address, decoder and function labels follow JMRI). Check them below; to leave a loco as it is, choose \"Skip\" for it.",
     "scale": "Scale for the new locos",
     "scaleHint": "JMRI doesn't record the scale.",
     "moreThanOne": "More than one loco could be this one.",

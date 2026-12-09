@@ -15,6 +15,7 @@ import {
   insertBeforeClose,
   maskXmlComments,
   setXmlAttrs,
+  xmlAttr,
   xmlIndentAt,
   xmlTagEnd,
 } from './jmri-roster-write.ts';
@@ -265,19 +266,40 @@ export interface JmriOpsEdit {
   attrs: Record<string, string>;
 }
 
-/** Each <car …> or <engine …> element's start tag, by ID. */
+/**
+ * Each <car …> or <engine …> element's start tag, by ID: only the direct children of the first
+ * <cars> / <engines> list under the root, the same entries readJmriOps reads, so the export edits
+ * exactly what the preview showed and never a look-alike nested somewhere else (Codex
+ * adversarial review 2026-12-09, batch 5). The first of a repeated ID wins, as when reading.
+ */
 function elements(text: string, kind: JmriOpsKind): Map<string, { start: number; tagEnd: number }> {
-  // A commented-out car is not a car (Codex review #29).
+  // A commented-out car is not a car (Codex review #29); CDATA is masked too.
   const xml = maskXmlComments(text);
+  const list = kind === 'car' ? 'cars' : 'engines';
   const out = new Map<string, { start: number; tagEnd: number }>();
-  // Not <cars> or <engines>: the name must end at whitespace, "/" or ">".
-  const re = new RegExp(`<${kind}(?=[\\s/>])`, 'g');
+  const stack: string[] = [];
+  let listDone = false;
+  const re = /<(\/?)([A-Za-z_][\w.:-]*)/g;
   for (let m = re.exec(xml); m; m = re.exec(xml)) {
     const te = xmlTagEnd(xml, m.index);
-    const tag = xml.slice(m.index, te + 1);
-    const id = /\sid\s*=\s*"([^"]*)"/.exec(tag)?.[1] ?? /\sid\s*=\s*'([^']*)'/.exec(tag)?.[1];
-    if (id !== undefined && !out.has(decodeXmlAttr(id))) out.set(decodeXmlAttr(id), { start: m.index, tagEnd: te });
     re.lastIndex = te + 1;
+    const name = m[2] as string;
+    if (m[1]) {
+      // A closing tag: back out to its opening one.
+      const at = stack.lastIndexOf(name);
+      if (at !== -1) {
+        if (stack.length === 2 && at === 1 && stack[1] === list) listDone = true;
+        stack.length = at;
+      }
+      continue;
+    }
+    const selfClosing = xml[te - 1] === '/';
+    if (name === kind && !listDone && stack.length === 2 && stack[1] === list) {
+      const id = xmlAttr(xml.slice(m.index, te + 1), 'id');
+      if (id !== undefined && !out.has(id)) out.set(id, { start: m.index, tagEnd: te });
+    }
+    if (!selfClosing) stack.push(name);
+    else if (stack.length === 1 && name === list) listDone = true; // an empty <cars/>
   }
   return out;
 }

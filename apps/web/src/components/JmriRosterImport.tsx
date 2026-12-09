@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import i18n, { labelMap } from '../i18n/index.ts';
 import { ApiError, api, apiUpload, inCollection, LONG_TIMEOUT_MS } from '../lib/api.ts';
 import { useReferenceList, useSettings } from '../lib/queries.ts';
+import { uuidv7 } from '../lib/uuid.ts';
 
 type Choice = 'skip' | 'new' | { itemId: string };
 
@@ -69,7 +70,8 @@ function optionsFor(r: Row) {
   }
   for (const c of r.candidates)
     opts.push({ value: `item:${c.id}`, label: i18n.t('jmri:import.update', { name: c.label }) });
-  opts.push({ value: 'new', label: i18n.t('jmri:import.addNew') });
+  // A linked entry is that loco: adding it again as new isn't offered (core refuses it).
+  if (r.match.kind !== 'linked') opts.push({ value: 'new', label: i18n.t('jmri:import.addNew') });
   opts.push({ value: 'skip', label: i18n.t('jmri:import.skip') });
   return opts;
 }
@@ -102,6 +104,8 @@ export function JmriRosterImport({ collectionId }: { collectionId: string }) {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [scaleId, setScaleId] = useState<string | null>(null);
+  /** One per preview: an import sent again (a lost reply, a double click) isn't applied twice. */
+  const [requestId, setRequestId] = useState<string>(() => uuidv7());
 
   const fail = (err: unknown) =>
     notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('common:unreachable') });
@@ -112,6 +116,7 @@ export function JmriRosterImport({ collectionId }: { collectionId: string }) {
       body: { fileId, choices: next },
     });
     setPlan(p);
+    setRequestId(uuidv7());
   };
 
   const upload = async (f: File | null) => {
@@ -155,7 +160,7 @@ export function JmriRosterImport({ collectionId }: { collectionId: string }) {
     try {
       const r = await api<{ plan: Plan }>(inCollection(collectionId, '/jmri/roster'), {
         method: 'POST',
-        body: { fileId: file.fileId, choices, scaleId: plan.needsScale ? scaleId : null },
+        body: { fileId: file.fileId, choices, scaleId: plan.needsScale ? scaleId : null, requestId },
         timeoutMs: LONG_TIMEOUT_MS,
       });
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
@@ -173,6 +178,9 @@ export function JmriRosterImport({ collectionId }: { collectionId: string }) {
   };
 
   const counts = plan?.counts;
+  const replaced = (plan?.rows ?? [])
+    .filter((r) => r.action === 'update')
+    .reduce((n, r) => n + r.changes.filter((c) => c.before !== null && c.before !== '').length, 0);
   return (
     <Paper withBorder p="md" radius="md" h="100%">
       <Stack gap="xs" h="100%">
@@ -200,6 +208,13 @@ export function JmriRosterImport({ collectionId }: { collectionId: string }) {
             {counts.ambiguous > 0 && (
               <Alert color="orange" variant="light">
                 {t('import.ambiguous', { count: counts.ambiguous })}
+              </Alert>
+            )}
+            {replaced > 0 && (
+              // JMRI is in charge of DCC fields (data-model §13), so a value already filled in is
+              // replaced: said plainly before you import (Codex adversarial review 2026-12-09).
+              <Alert color="yellow" variant="light">
+                {t('import.replaces', { count: replaced })}
               </Alert>
             )}
             {plan.needsScale && (

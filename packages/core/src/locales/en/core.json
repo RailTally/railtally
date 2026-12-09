@@ -180,6 +180,8 @@
     "takenOutOfSet": "Taken out of set: {{name}}"
   },
   "jmri": {
+    "alreadyLinked": "{{entry}} is already linked to one of your items, so it can't be added as new. Preview the import again.",
+    "rosterIdTaken": "Roster ID {{id}} already belongs to another locomotive in RailTally. Preview the export again.",
     "oneChosenLocosT": "One of the chosen locos can't be added to this roster.",
     "nothingExportJmriAlready": "Nothing to export: JMRI already matches RailTally.",
     "nothingImportEveryLoco": "Nothing to import: every loco is skipped.",

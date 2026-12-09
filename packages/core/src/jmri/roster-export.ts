@@ -171,7 +171,13 @@ function proposedId(l: LocoRow): string {
 
 const fileNameFor = (id: string) => `${id.replace(/[^A-Za-z0-9_-]/g, '_')}.xml`;
 
-function plan(db: Db, collectionId: string, entries: readonly JmriExportEntry[], profile: string) {
+function plan(
+  db: Db,
+  collectionId: string,
+  entries: readonly JmriExportEntry[],
+  profile: string,
+  folderFiles: readonly string[] = [],
+) {
   const locos = syncedLocos(db, collectionId);
   const byId = new Map(locos.map((l) => [l.id, l]));
   const refs = db
@@ -249,9 +255,18 @@ function plan(db: Db, collectionId: string, entries: readonly JmriExportEntry[],
 
   // Owned locos JMRI doesn't have yet.
   const represented = new Set(itemFor.values());
-  const takenIds = new Set(entries.map((e) => e.id.toLowerCase()));
-  const takenFiles = new Set(entries.map((e) => (e.fileName ?? '').toLowerCase()).filter(Boolean));
+  // Every ID a saved link holds is its item's, even when that loco comes later in the list, and
+  // every file already in the uploaded folder (listed in roster.xml or not) is left alone: a new
+  // loco never takes another's ID or overwrites a file (Codex adversarial review 2026-12-09,
+  // batch 5).
   const oldLink = new Map(refs.filter((r) => !inRoster.has(r.externalId)).map((r) => [r.targetId, r.externalId]));
+  const takenIds = new Set([
+    ...entries.map((e) => e.id.toLowerCase()),
+    ...[...oldLink.values()].map((id) => id.toLowerCase()),
+  ]);
+  const takenFiles = new Set(
+    [...entries.map((e) => e.fileName ?? ''), ...folderFiles].map((f) => f.toLowerCase()).filter(Boolean),
+  );
   const newLocos: (JmriExportNew & { suffix: string | null })[] = [];
   for (const l of [...locos].sort((a, b) => label(a).localeCompare(label(b)))) {
     if (represented.has(l.id) || l.status !== 'owned') continue;
@@ -264,6 +279,7 @@ function plan(db: Db, collectionId: string, entries: readonly JmriExportEntry[],
         rosterId = `${proposedId(l)}${suffix}`;
       }
     }
+
     takenIds.add(rosterId.toLowerCase());
     let fileName = fileNameFor(rosterId);
     for (let n = 2; takenFiles.has(fileName.toLowerCase()); n++) fileName = fileNameFor(`${rosterId}_${n}`);
@@ -289,10 +305,10 @@ export function planJmriRosterExport(
   db: Db,
   collectionId: string,
   entries: readonly JmriExportEntry[],
-  opts: { profile?: string } = {},
+  opts: { profile?: string; folderFiles?: readonly string[] } = {},
 ): JmriExportPlan {
   const profile = (opts.profile ?? '').trim();
-  const p = plan(db, collectionId, entries, profile);
+  const p = plan(db, collectionId, entries, profile, opts.folderFiles);
   return { profile, updates: p.updates, unchanged: p.unchanged, newLocos: p.newLocos.map(({ suffix: _s, ...n }) => n) };
 }
 
@@ -305,10 +321,10 @@ export function prepareJmriRosterExport(
   db: Db,
   ctx: Context,
   entries: readonly JmriExportEntry[],
-  opts: { profile?: string; include?: string[] | null } = {},
+  opts: { profile?: string; include?: string[] | null; folderFiles?: readonly string[] } = {},
 ): { plan: JmriExportPlan; newLocos: JmriNewLocoOut[] } {
   const profile = (opts.profile ?? '').trim();
-  const p = plan(db, ctx.collectionId, entries, profile);
+  const p = plan(db, ctx.collectionId, entries, profile, opts.folderFiles);
   const chosen = opts.include
     ? p.newLocos.filter((n) => (opts.include as string[]).includes(n.itemId))
     : p.newLocos.filter((n) => n.suggested);
@@ -347,6 +363,10 @@ export function prepareJmriRosterExport(
     const t = tx as unknown as Db;
     for (const n of chosen) {
       const existing = p.refs.find((r) => r.externalId === n.rosterId && r.profile === profile);
+      // A saved link is never moved to another loco here (Codex adversarial review, batch 5).
+      if (existing && existing.targetId !== n.itemId) {
+        throw new CoreError('version_conflict', msg('jmri.rosterIdTaken', { id: n.rosterId }));
+      }
       if (existing) {
         t.update(externalRefs)
           .set({ targetId: n.itemId, lastSyncedAt: now, updatedAt: now })

@@ -63,7 +63,15 @@ const Body = z.object({
       z.union([z.literal('skip'), z.literal('new'), z.object({ itemId: z.string().max(100) })]),
     )
     .optional(),
+  /** One per preview, so an import sent again isn't applied twice (Codex adversarial review, batch 5). */
+  requestId: z.string().max(100).optional(),
 });
+
+/** What an import request asks for, so a reused request id with other content is refused. */
+const fingerprint = (b: { fileId: string; profile?: string; scaleId?: string | null; choices?: unknown }) =>
+  createHash('sha256')
+    .update(JSON.stringify([b.fileId, b.profile ?? '', b.scaleId ?? null, b.choices ?? {}]))
+    .digest('hex');
 
 const ExportBody = z.object({
   fileId: z.string().max(100),
@@ -238,6 +246,9 @@ export function jmriOpsRoutes(getDb: () => Db | null, getStore: () => FileStore 
         choices: parsed.data.choices as Record<string, JmriOpsChoice> | undefined,
         sourceFilename: attachment.originalFilename,
         sourceAttachmentId: attachment.id,
+        ...(parsed.data.requestId
+          ? { request: { id: parsed.data.requestId, fingerprint: fingerprint(parsed.data) } }
+          : {}),
       });
       return c.json(result, 201);
     } catch (err) {
@@ -283,14 +294,19 @@ export function jmriOpsRoutes(getDb: () => Db | null, getStore: () => FileStore 
         folder.engines ??
         (newEngines.length ? { path: `${dir}OperationsEngineRoster.xml`, text: emptyJmriOpsFile('engine') } : null);
       const files: Record<string, Uint8Array> = {};
-      const updated = { car: plan.updates.filter((u) => u.kind === 'car').length, engine: 0 };
-      updated.engine = plan.updates.length - updated.car;
+      // Counted from the edits made, not the plan: what the read-me says is what the files hold
+      // (Codex adversarial review 2026-12-09, batch 5).
+      const updated = { car: 0, engine: 0 };
       if (carsFile) {
         const r = editJmriOpsXml(carsFile.text, 'car', editsFor('car'), newCars);
+        const added = new Set(newCars.map((n) => n.id));
+        updated.car = r.changed.filter((id) => !added.has(id)).length;
         if (r.changed.length) files[carsFile.path] = strToU8(r.xml);
       }
       if (enginesFile) {
         const r = editJmriOpsXml(enginesFile.text, 'engine', editsFor('engine'), newEngines);
+        const added = new Set(newEngines.map((n) => n.id));
+        updated.engine = r.changed.filter((id) => !added.has(id)).length;
         if (r.changed.length) files[enginesFile.path] = strToU8(r.xml);
       }
       files['READ-ME-FIRST.txt'] = strToU8(

@@ -18,6 +18,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
+import { type ApplyRequest, replayedImport } from '../import/request.ts';
 import { currentSection, linksToRemove, linksTouchedLater, snapshot, stillAsImported } from '../import/undo-guard.ts';
 import { createItem, getItem, updateItem } from '../items/service.ts';
 import { msg, messageText as T } from '../messages.ts';
@@ -245,7 +246,11 @@ function plan(db: Db, collectionId: string, data: JmriOpsData, opts: JmriOpsOpti
     let targetId: string | null = null;
     let action: Work['action'];
     if (choice === 'skip') action = 'skip';
-    else if (choice === 'new') action = 'create';
+    else if (choice === 'new' && m.match.kind === 'linked') {
+      // Linked already (by an earlier import, perhaps this very one sent again): adding it as
+      // new would make a second item and move the link (Codex adversarial review, batch 5).
+      throw new CoreError('validation_failed', msg('jmri.alreadyLinked', { entry: entry.id }));
+    } else if (choice === 'new') action = 'create';
     else if (choice && typeof choice === 'object') {
       const allowed =
         candidates.includes(choice.itemId) ||
@@ -446,8 +451,19 @@ export function applyJmriOpsImport(
   db: Db,
   ctx: Context,
   data: JmriOpsData,
-  opts: JmriOpsOptions & { sourceFilename?: string | null; sourceAttachmentId?: string | null } = {},
+  opts: JmriOpsOptions & {
+    sourceFilename?: string | null;
+    sourceAttachmentId?: string | null;
+    /** One per preview: the same import sent again returns the first (Codex adversarial review, batch 5). */
+    request?: ApplyRequest;
+  } = {},
 ): { batch: typeof importBatches.$inferSelect; plan: JmriOpsPlan } {
+  const again = replayedImport(db, ctx.collectionId, opts.request);
+  if (again) {
+    // Answered from the first import; the plan is worked out again, so it shows what's there now
+    // (without the choices, which that import already used: its new items are linked now).
+    return { batch: again, plan: planJmriOpsImport(db, ctx.collectionId, data, { ...opts, choices: {} }) };
+  }
   const result = planJmriOpsImport(db, ctx.collectionId, data, opts);
   const { profile, work } = plan(db, ctx.collectionId, data, opts);
   const live = work.filter((w) => w.action !== 'skip');
@@ -466,6 +482,7 @@ export function applyJmriOpsImport(
       .values({
         collectionId: ctx.collectionId,
         sourceKind: 'jmri_ops',
+        requestId: opts.request?.id ?? null,
         sourceFilename: opts.sourceFilename ?? null,
         sourceAttachmentId: opts.sourceAttachmentId ?? null,
         status: 'applied',
@@ -675,6 +692,7 @@ export function applyJmriOpsImport(
         summary: {
           mode: 'jmri_ops',
           profile,
+          ...(opts.request ? { requestFingerprint: opts.request.fingerprint } : {}),
           ...result.counts,
           before: updates,
           linksBefore,

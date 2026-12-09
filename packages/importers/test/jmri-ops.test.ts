@@ -101,6 +101,31 @@ describe('Operations files: Codex review 2026-12-08', () => {
     );
   });
 
+  it('edits the roster entry the reader reads, never a nested look-alike or text inside a value (Codex adversarial review 2026-12-09, batch 5)', () => {
+    const xml = [
+      '<?xml version="1.0"?>',
+      '<operations-config>',
+      '  <extension><cars><car id="X1" roadNumber="9" /></cars></extension>',
+      '  <cars>',
+      `    <car id="X1" comment='old roadNumber="1" id="X2"' roadName="NS" roadNumber="1" />`,
+      '  </cars>',
+      '</operations-config>',
+    ].join('\n');
+    expect(readJmriOps(xml).entries.map((e) => [e.id, e.roadNumber])).toEqual([['X1', '1']]);
+    const { xml: out, changed } = editJmriOpsXml(
+      xml,
+      'car',
+      new Map<string, JmriOpsEdit>([
+        ['X1', { attrs: { roadNumber: '2' } }],
+        ['X2', { attrs: { roadNumber: '3' } }],
+      ]),
+    );
+    expect(changed).toEqual(['X1']);
+    expect(out).toContain('<extension><cars><car id="X1" roadNumber="9" /></cars></extension>');
+    expect(out).toContain(`comment='old roadNumber="1" id="X2"' roadName="NS" roadNumber="2" />`);
+    expect(readJmriOps(out).entries[0]?.roadNumber).toBe('2');
+  });
+
   it('takes all files from one operations folder, and refuses a zip with two (#30)', () => {
     const two = zipSync({
       'layoutA/operations/OperationsCarRoster.xml': strToU8(cars),

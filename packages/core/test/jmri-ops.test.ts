@@ -224,6 +224,29 @@ describe('OperationsPro import', () => {
     expect(listReference(db, collectionId, 'car_type').some((r) => r.name === 'FlatBHPaper')).toBe(false);
   });
 
+  it('an import sent again adds the car once (Codex adversarial review 2026-12-09, batch 5)', () => {
+    const { db, collectionId, ctx, n } = world();
+    const ops = data([car({ id: 'AESX04533', roadName: 'AESX', roadNumber: '04533', type: 'FlatBHPaper' })]);
+    const opts = { choices: { 'car:AESX04533': 'new' as const }, scaleId: n.id };
+    const request = { id: '0190a0b0-0000-7000-8000-0000000000c1', fingerprint: 'f' };
+    const first = applyJmriOpsImport(db, ctx, ops, { ...opts, request });
+    const again = applyJmriOpsImport(db, ctx, ops, { ...opts, request });
+    expect(again.batch.id).toBe(first.batch.id);
+    const owned = () =>
+      db.$client
+        .prepare("select count(*) as n from items where deleted_at is null and current_road_number = '04533'")
+        .get() as {
+        n: number;
+      };
+    expect(owned().n).toBe(1);
+    // A new request still holding the old "add as new" choice: refused, the car is linked now.
+    expect(() =>
+      applyJmriOpsImport(db, ctx, ops, { ...opts, request: { ...request, id: crypto.randomUUID() } }),
+    ).toThrow(/already linked/);
+    expect(owned().n).toBe(1);
+    expect(planJmriOpsImport(db, collectionId, ops).rows[0]?.match.kind).toBe('linked');
+  });
+
   it('matches engines to locomotives and fills the model and length', () => {
     const { db, collectionId, ctx, gp40, loco, natx, rolling } = world();
     const a = loco('3052');

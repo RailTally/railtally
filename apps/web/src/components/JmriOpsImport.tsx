@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import i18n, { labelMap } from '../i18n/index.ts';
 import { ApiError, api, apiUpload, inCollection, LONG_TIMEOUT_MS } from '../lib/api.ts';
 import { useReferenceList } from '../lib/queries.ts';
+import { uuidv7 } from '../lib/uuid.ts';
 
 type Choice = 'skip' | 'new' | { itemId: string };
 
@@ -81,7 +82,10 @@ function optionsFor(r: Row) {
   }
   for (const c of r.candidates)
     opts.push({ value: `item:${c.id}`, label: i18n.t('jmri:ops.update', { name: c.label }) });
-  opts.push({ value: 'new', label: r.kind === 'car' ? i18n.t('jmri:ops.addCar') : i18n.t('jmri:ops.addEngine') });
+  // A linked entry is that item: adding it again as new isn't offered (core refuses it).
+  if (r.match.kind !== 'linked') {
+    opts.push({ value: 'new', label: r.kind === 'car' ? i18n.t('jmri:ops.addCar') : i18n.t('jmri:ops.addEngine') });
+  }
   opts.push({ value: 'skip', label: i18n.t('jmri:ops.skip') });
   return opts;
 }
@@ -113,6 +117,8 @@ export function JmriOpsImport({ collectionId }: { collectionId: string }) {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [scaleId, setScaleId] = useState<string | null>(null);
+  /** One per preview: an import sent again (a lost reply, a double click) isn't applied twice. */
+  const [requestId, setRequestId] = useState<string>(() => uuidv7());
 
   const fail = (err: unknown) =>
     notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('common:unreachable') });
@@ -123,6 +129,7 @@ export function JmriOpsImport({ collectionId }: { collectionId: string }) {
       body: { fileId, choices: next },
     });
     setPlan(p);
+    setRequestId(uuidv7());
     return p;
   };
 
@@ -167,7 +174,7 @@ export function JmriOpsImport({ collectionId }: { collectionId: string }) {
     try {
       const r = await api<{ plan: Plan }>(inCollection(collectionId, '/jmri/ops'), {
         method: 'POST',
-        body: { fileId: file.fileId, choices, scaleId: plan.needsScale ? scaleId : null },
+        body: { fileId: file.fileId, choices, scaleId: plan.needsScale ? scaleId : null, requestId },
         timeoutMs: LONG_TIMEOUT_MS,
       });
       await queryClient.invalidateQueries({ queryKey: [collectionId] });

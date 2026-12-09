@@ -92,6 +92,21 @@ describe('editing JMRI roster files', () => {
 });
 
 describe('new JMRI locos', () => {
+  it('edits the real attribute, never text inside another quoted value (Codex adversarial review 2026-12-09, batch 5)', () => {
+    const xml = `<roster><locomotive id="A1" comment='was roadNumber="001" id="B2"' roadNumber="001" /></roster>`;
+    const r = editJmriRosterXml(
+      xml,
+      new Map([
+        ['A1', { attrs: { roadNumber: '002' } }],
+        ['B2', { attrs: { roadNumber: '003' } }],
+      ]),
+    );
+    expect(r.changed).toEqual(['A1']);
+    expect(r.xml).toBe(
+      `<roster><locomotive id="A1" comment='was roadNumber="001" id="B2"' roadNumber="002" /></roster>`,
+    );
+  });
+
   it('writes a loco file JMRI can read back, with no CVs', () => {
     const file = jmriLocomotiveFile(newLoco);
     expect(file).not.toMatch(/CVvalue/);
