@@ -7,10 +7,10 @@
 // Read-only, and only hints: each finding is "worth a look", not an error. Maintainer-facing
 // text in English, like the other command-line output.
 
-import { getOrder, listOrders, normalizeCode, normalizeRoadNumber } from '@railtally/core';
+import { getOrder, minorDigits, normalizeCode, normalizeRoadNumber } from '@railtally/core';
 import type { Db } from '@railtally/db';
 import { collections, items, orderLines, orders, products, retailers } from '@railtally/db/schema';
-import { and, asc, eq, isNotNull, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull, notInArray } from 'drizzle-orm';
 
 export interface DataFinding {
   /** What looks odd, as a heading. */
@@ -27,7 +27,11 @@ function finding(title: string, cases: string[]): DataFinding[] {
   return cases.length ? [{ title, examples: cases.slice(0, SHOWN), count: cases.length }] : [];
 }
 
-const money = (minor: number, currency: string) => `${(minor / 100).toFixed(2)} ${currency}`;
+// Each currency's own decimals: yen are stored whole (Codex review).
+const money = (minor: number, currency: string) => {
+  const d = minorDigits(currency);
+  return `${(minor / 10 ** d).toFixed(d)} ${currency}`;
+};
 
 /** The checks for one collection. */
 export function checkCollection(db: Db, collectionId: string): DataFinding[] {
@@ -40,28 +44,46 @@ export function checkCollection(db: Db, collectionId: string): DataFinding[] {
       .map((r) => [r.id, r.name]),
   );
   const seller = (id: string | null) => (id ? (sellerName.get(id) ?? '?') : 'no seller');
-  const purchases = listOrders(db, collectionId, { direction: 'purchase' });
-  const open = purchases.filter((o) => o.status === 'open' || o.status === 'partially_received');
+  // Every live order, not a page of them (Antigravity review: listOrders stops at 200).
+  const all = db
+    .select()
+    .from(orders)
+    .where(and(eq(orders.collectionId, collectionId), isNull(orders.deletedAt)))
+    .all();
+  const orderName = (o: { retailerId: string | null; orderNumber: string | null; orderedOn: string }) =>
+    `${seller(o.retailerId)} ${o.orderNumber ? `#${o.orderNumber}` : `of ${o.orderedOn}`}`;
+  const open = all.filter(
+    (o) => o.direction === 'purchase' && (o.status === 'open' || o.status === 'partially_received'),
+  );
 
   // 1. One seller's order number on more than one open order.
   const byNumber = new Map<string, typeof open>();
   for (const o of open) {
     const n = normalizeCode(o.orderNumber);
-    if (!n) continue;
-    const key = `${o.retailerId ?? ''}|${n}`;
+    // Orders with no seller may be from different shops that happen to share a number.
+    if (!n || !o.retailerId) continue;
+    const key = `${o.retailerId}|${n}`;
     byNumber.set(key, [...(byNumber.get(key) ?? []), o]);
   }
   const sameNumber = [...byNumber.values()]
     .filter((g) => g.length > 1)
     .map((g) => `${seller(g[0]?.retailerId ?? null)} #${g[0]?.orderNumber}: ${g.length} open orders`);
 
-  // 2. Preorders on no order (no seller, no price owed).
+  // 2. Preorders on no order (no seller, no price owed). A cancelled or draft order, or a sale,
+  //    doesn't count (Antigravity review).
   const onOrder = new Set(
     db
       .select({ itemId: orderLines.itemId })
       .from(orderLines)
       .innerJoin(orders, eq(orders.id, orderLines.orderId))
-      .where(and(eq(orders.collectionId, collectionId), isNull(orders.deletedAt)))
+      .where(
+        and(
+          eq(orders.collectionId, collectionId),
+          isNull(orders.deletedAt),
+          eq(orders.direction, 'purchase'),
+          notInArray(orders.status, ['cancelled', 'draft']),
+        ),
+      )
       .all()
       .map((l) => l.itemId),
   );
@@ -92,11 +114,12 @@ export function checkCollection(db: Db, collectionId: string): DataFinding[] {
   const preorderedOff = live.filter((i) => i.status === 'preordered' && !i.partOf && !onOrder.has(i.id)).map(label);
 
   // 3. The same model and road number both owned and preordered (or wished for): often one row
-  //    entered twice. Identical items with one status (a pack of hoppers) are left alone.
+  //    entered twice. Identical items with one status (a pack of hoppers) are left alone. A set's
+  //    pieces count too: a car owned in a set and preordered on its own (Antigravity review).
   const twins = new Map<string, typeof live>();
   for (const i of live) {
     const road = normalizeRoadNumber(i.roadNumber);
-    if (!i.productId || !road || i.partOf) continue;
+    if (!i.productId || !road) continue;
     if (!['owned', 'preordered', 'wishlist'].includes(i.status)) continue;
     const key = `${i.productId}|${road}`;
     twins.set(key, [...(twins.get(key) ?? []), i]);
@@ -106,17 +129,20 @@ export function checkCollection(db: Db, collectionId: string): DataFinding[] {
     .map((g) => `${label(g[0] as (typeof live)[number])}: ${[...new Set(g.map((i) => i.status))].join(' and ')}`);
 
   // 4. Orders whose total or subtotal doesn't add up, and 5. orders paid more than they cost.
+  //    Purchases and sales alike (Antigravity review).
   const mismatched: string[] = [];
   const overpaid: string[] = [];
-  for (const o of purchases) {
+  for (const o of all) {
     if (o.status === 'cancelled' || o.status === 'draft') continue;
     const view = getOrder(db, collectionId, o.id);
-    const name = `${seller(o.retailerId)} ${o.orderNumber ? `#${o.orderNumber}` : `of ${o.orderedOn}`}`;
-    const w = view.warnings.find((x) => x.code === 'total_mismatch' || x.code === 'subtotal_mismatch');
-    if (w) {
-      const what = w.code === 'total_mismatch' ? 'total' : 'subtotal';
+    const name = orderName(o);
+    for (const w of view.warnings) {
+      // The subtotal is the lines alone; the total adds shipping, tax and fees less discounts.
+      const says = w.code === 'subtotal_mismatch' ? 'subtotal' : w.code === 'total_mismatch' ? 'total' : null;
+      if (!says) continue;
+      const from = says === 'subtotal' ? 'lines say' : 'lines and charges say';
       mismatched.push(
-        `${name}: ${what} ${money(w.actual ?? 0, o.currency)}, lines say ${money(w.expected ?? 0, o.currency)}`,
+        `${name}: ${says} ${money(w.actual ?? 0, o.currency)}, ${from} ${money(w.expected ?? 0, o.currency)}`,
       );
     }
     if (view.balanceDueMinor < 0)
@@ -125,19 +151,24 @@ export function checkCollection(db: Db, collectionId: string): DataFinding[] {
 
   // 6. A live order listing an item that's in the trash.
   const trashedOnOrder = db
-    .select({ number: orders.orderNumber, on: orders.orderedOn, retailerId: orders.retailerId })
+    .selectDistinct({
+      id: orders.id,
+      orderNumber: orders.orderNumber,
+      orderedOn: orders.orderedOn,
+      retailerId: orders.retailerId,
+    })
     .from(orderLines)
     .innerJoin(orders, eq(orders.id, orderLines.orderId))
     .innerJoin(items, eq(items.id, orderLines.itemId))
     .where(and(eq(orders.collectionId, collectionId), isNull(orders.deletedAt), isNotNull(items.deletedAt)))
     .all()
-    .map((o) => `${seller(o.retailerId)} ${o.number ? `#${o.number}` : `of ${o.on}`}`);
+    .map(orderName);
 
   return [
     ...finding('Same seller and order number on more than one open order', sameNumber),
     ...finding('Preorders that are on no order (no seller, nothing owed)', preorderedOff),
     ...finding('Same model and road number with different statuses', mixed),
-    ...finding("Orders whose total doesn't match their lines", mismatched),
+    ...finding("Orders whose total or subtotal doesn't add up", mismatched),
     ...finding('Orders paid more than their total', overpaid),
     ...finding('Orders listing an item that is in the trash', trashedOnOrder),
   ];

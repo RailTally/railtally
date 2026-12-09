@@ -87,10 +87,107 @@ describe('preview data checks', () => {
     addPayment(t.db, t.ctx, paid.id, { kind: 'payment', paidOn: '2026-06-02', amountMinor: 1200 });
     t.db.update(items).set({ deletedAt: 1 }).where(eq(items.id, b.id)).run();
     expect(titles(t)).toEqual([
-      "Orders whose total doesn't match their lines",
+      "Orders whose total or subtotal doesn't add up",
       'Orders paid more than their total',
       'Orders listing an item that is in the trash',
     ]);
-    expect(dataCheckReport(t.db)).toContain('Midwest #1: total 15.00 USD, lines say 10.00 USD');
+    expect(dataCheckReport(t.db)).toContain('Midwest #1: total 15.00 USD, lines and charges say 10.00 USD');
+  });
+
+  it('shows amounts in each currency own decimals (Codex review)', () => {
+    const t = setup();
+    const shop = createReference(t.db, t.ctx, 'retailer', { name: 'Tokyo', kind: 'online' });
+    const a = createItem(t.db, t.ctx, { category: 'locomotive', status: 'preordered' });
+    createOrder(t.db, t.ctx, {
+      orderedOn: '2026-06-01',
+      currency: 'JPY',
+      status: 'open',
+      retailerId: shop.id,
+      orderNumber: 'J1',
+      totalMinor: 12000,
+      lines: [{ kind: 'item', itemId: a.id, unitPriceMinor: 10000 }],
+    });
+    expect(dataCheckReport(t.db)).toContain('Tokyo #J1: total 12000 JPY, lines and charges say 10000 JPY');
+  });
+
+  it('looks past the newest 200 orders, and lists an order once (Antigravity review)', () => {
+    const t = setup();
+    const shop = createReference(t.db, t.ctx, 'retailer', { name: 'Midwest', kind: 'online' });
+    const a = createItem(t.db, t.ctx, { category: 'locomotive', status: 'preordered' });
+    order(t, shop.id, 'OLD', a.id);
+    order(t, shop.id, 'old', createItem(t.db, t.ctx, { category: 'locomotive', status: 'preordered' }).id);
+    for (let i = 0; i < 205; i++) {
+      createOrder(t.db, t.ctx, { orderedOn: '2026-07-01', currency: 'USD', status: 'complete', totalMinor: 0 });
+    }
+    const b = createItem(t.db, t.ctx, { category: 'locomotive', status: 'owned' });
+    const c = createItem(t.db, t.ctx, { category: 'locomotive', status: 'owned' });
+    createOrder(t.db, t.ctx, {
+      orderedOn: '2026-08-01',
+      currency: 'USD',
+      status: 'complete',
+      retailerId: shop.id,
+      orderNumber: 'TWO',
+      totalMinor: 2000,
+      lines: [
+        { kind: 'item', itemId: b.id, unitPriceMinor: 1000 },
+        { kind: 'item', itemId: c.id, unitPriceMinor: 1000 },
+      ],
+    });
+    t.db.update(items).set({ deletedAt: 1 }).where(eq(items.id, b.id)).run();
+    t.db.update(items).set({ deletedAt: 1 }).where(eq(items.id, c.id)).run();
+    const found = checkCollection(t.db, t.collectionId);
+    expect(found.find((f) => f.title.startsWith('Same seller'))?.count).toBe(1);
+    expect(found.find((f) => f.title.startsWith('Orders listing'))?.examples).toEqual(['Midwest #TWO']);
+  });
+
+  it('a preorder only on a cancelled order is on no order; orders with no seller never match', () => {
+    const t = setup();
+    const a = createItem(t.db, t.ctx, { category: 'locomotive', status: 'preordered' });
+    const b = createItem(t.db, t.ctx, { category: 'locomotive', status: 'preordered' });
+    for (const [itemId, status] of [
+      [a.id, 'cancelled'],
+      [b.id, 'open'],
+    ] as const) {
+      createOrder(t.db, t.ctx, {
+        orderedOn: '2026-06-01',
+        currency: 'USD',
+        status,
+        orderNumber: '1001',
+        totalMinor: 1000,
+        lines: [{ kind: 'item', itemId, unitPriceMinor: 1000 }],
+      });
+    }
+    createOrder(t.db, t.ctx, { orderedOn: '2026-06-02', currency: 'USD', status: 'open', orderNumber: '1001' });
+    const found = checkCollection(t.db, t.collectionId);
+    expect(found.map((f) => [f.title, f.count])).toEqual([
+      ['Preorders that are on no order (no seller, nothing owed)', 1],
+    ]);
+  });
+
+  it('a car owned in a set and preordered on its own is flagged (Antigravity review)', () => {
+    const t = setup();
+    const p = product(t, 'Pulpwood Flatcar');
+    const set = createItem(t.db, t.ctx, { category: 'rolling_stock', status: 'owned' });
+    t.db
+      .insert(items)
+      .values({
+        collectionId: t.collectionId,
+        category: 'rolling_stock',
+        status: 'owned',
+        statusChangedAt: 0,
+        productId: p.id,
+        currentRoadNumber: '8052',
+        partOfItemId: set.id,
+      })
+      .run();
+    const shop = createReference(t.db, t.ctx, 'retailer', { name: 'Trainworld', kind: 'online' });
+    const loose = createItem(t.db, t.ctx, {
+      category: 'rolling_stock',
+      status: 'preordered',
+      productId: p.id,
+      currentRoadNumber: '8052',
+    });
+    order(t, shop.id, '9', loose.id);
+    expect(titles(t)).toEqual(['Same model and road number with different statuses']);
   });
 });
