@@ -328,7 +328,6 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
     recover: (zipPath, actor) =>
       exclusive(async () => {
         const wanted = new Set(await findMissingFiles(db(), store));
-        const rows = describeMissingFiles(db(), [...wanted]);
         const sources = zipPath ? [zipPath] : (await listArchives(folder())).map((a) => archivePath(folder(), a.name));
         let recovered = 0;
         for (const source of sources) {
@@ -338,8 +337,13 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
               // Each record of the file says in its collection's history that it came back.
               wanted.delete(sha);
               recovered++;
-              for (const r of rows.filter((x) => x.sha256 === sha)) {
-                recordFileRestored(db(), { collectionId: r.collectionId, actor }, r.attachmentId, 'archive');
+              // Looked up afresh: a record deleted while the zip was read is simply not there.
+              for (const r of describeMissingFiles(db(), [sha])) {
+                try {
+                  recordFileRestored(db(), { collectionId: r.collectionId, actor }, r.attachmentId, 'archive');
+                } catch (err) {
+                  h.log.error(`Couldn't record that ${r.attachmentId} was put back`, err);
+                }
               }
             });
             // A file with no zip entries at all isn't an archive.
