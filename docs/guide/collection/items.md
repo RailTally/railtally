@@ -1,11 +1,22 @@
 # Items
 
-Everything you own, have on order or want is an **item**. Each belongs to a category (locomotives, rolling stock, structures, track, electronics, scenery, accessories) and has a status: owned, preordered, wishlist, draft, or sold, traded, given away, lost or disposed.
+Everything you own, have on order or want is an **item**. Each belongs to a category (locomotives, rolling stock, structures, track, electronics, scenery, vehicles, figures, accessories) and has a status: owned, preordered, wishlist, draft, or sold, traded, given away, lost or disposed.
 
-::: tip Electronics, scenery or accessory?
-**Electronics** runs or controls the railroad: DCC systems and throttles, power packs, boosters, decoders bought loose (for a locomotive or a turnout), detectors and signal controllers. **Scenery** is the landscape itself: trees, ground cover, grass, rock and rock molds, water, terrain and the materials to make them. **Accessories** dress the layout or help you work on it: figures, vehicles, signs, detail parts, lighting, animated scene pieces, tools and supplies. Not sure? If its main job is to sit on your control system, it's electronics; a scene item that just needs power (a motorized crossing gate, a lighting kit) is an accessory; something you place on the landscape, or a tool (even a scenery tool), is an accessory. A decoder you install in a locomotive is a modification of that locomotive, not a separate item.
+::: tip Which category?
 
-An item's category is set when you add it. Items you filed under Accessories before Scenery had its own category stay there.
+- **Electronics** runs or controls the railroad: DCC systems and throttles, power packs, boosters, decoders bought loose (for a locomotive or a turnout), detectors and signal controllers.
+- **Scenery** is the landscape itself: trees, ground cover, grass, rock and rock molds, water, terrain and the materials to make them.
+- **Vehicles** are road and other non-rail vehicles: cars, trucks, buses, tractors, construction equipment, boats.
+- **Figures** are people and animals.
+- **Accessories** dress the layout or help you work on it: signs, detail parts, fences and walls, lighting, animated scene pieces, tools and supplies.
+
+Not sure? If its main job is to sit on your control system, it's electronics; a scene item that just needs power (a motorized crossing gate, a lighting kit) is an accessory; something you place on the landscape that isn't a vehicle or a figure, or a tool (even a scenery tool), is an accessory. A decoder you install in a locomotive is a modification of that locomotive, not a separate item.
+
+An item's category is set when you add it. Items you filed under Accessories before scenery, vehicles and figures had their own categories stay there.
+:::
+
+::: warning Containers and trailers are rolling stock
+It may seem odd, but add **intermodal containers** and **piggyback highway trailers** as **Rolling stock**, not as vehicles or accessories. Like freight cars, they carry a railroad or leasing company's name, a reporting mark and a number, and you'll want to find "the TTX trailer 234567" or spot two with the same number. Only locomotives and rolling stock have those fields. Pick the car type **Intermodal container** or **Highway trailer**. A box bought as scenery, with no markings, can stay an accessory.
 :::
 
 ## The items list

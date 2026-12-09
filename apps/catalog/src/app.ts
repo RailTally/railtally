@@ -60,6 +60,33 @@ export class MinuteLimiter {
   }
 }
 
+/**
+ * Categories every RailTally that can use the catalog understands (0.5-0.6). Scenery,
+ * vehicle and figure came later (data-model §13 2026-12-09); an install that doesn't send
+ * `X-RailTally-Categories` gets those as `accessory`, which is where they lived before, so
+ * one new-category product can't make its whole search unreadable.
+ */
+export const LEGACY_CATEGORIES: readonly string[] = [
+  'locomotive',
+  'rolling_stock',
+  'structure',
+  'track',
+  'electronics',
+  'accessory',
+];
+export const CATEGORIES_HEADER = 'x-railtally-categories';
+
+/** A product as this client can read it: an unknown category is shown as `accessory`. */
+export function forClient(product: CatalogProduct, header: string | undefined): CatalogProduct {
+  const known = header
+    ? header
+        .split(',')
+        .map((v) => v.trim())
+        .filter(Boolean)
+    : LEGACY_CATEGORIES;
+  return known.includes(product.category) ? product : { ...product, category: 'accessory' };
+}
+
 const Search = z.object({
   catalog: z.string().max(80).optional(),
   maker: z.string().max(80).optional(),
@@ -150,14 +177,17 @@ export function createCatalogApp(opts: AppOptions) {
     const products = input.q?.trim()
       ? searchWithMakerWords(opts.db(), input, makerKey)
       : searchProducts(opts.db(), input);
-    return c.json({ products });
+    const header = c.req.header(CATEGORIES_HEADER);
+    return c.json({ products: products.map((p) => forClient(p, header)) });
   });
 
   app.get('/api/v1/products/:id', (c) => {
     const product = getPublicProduct(opts.db(), c.req.param('id'));
     if (product === 'withdrawn')
       return c.json({ error: 'withdrawn', message: 'This product was withdrawn from the catalog.' }, 410);
-    return product ? c.json(product) : c.json({ error: 'not_found', message: 'No such product.' }, 404);
+    return product
+      ? c.json(forClient(product, c.req.header(CATEGORIES_HEADER)))
+      : c.json({ error: 'not_found', message: 'No such product.' }, 404);
   });
 
   app.get('/api/v1/changes', (c) => {

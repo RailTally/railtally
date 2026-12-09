@@ -693,6 +693,8 @@
         "track": "Track",
         "electronics": "Electronics",
         "scenery": "Scenery",
+        "vehicle": "Vehicles",
+        "figure": "Figures",
         "accessory": "Accessories"
       },
       "category": {
@@ -702,6 +704,8 @@
         "track": "Track",
         "electronics": "Electronics",
         "scenery": "Scenery",
+        "vehicle": "Vehicle",
+        "figure": "Figure",
         "accessory": "Accessory"
       },
       "source": {

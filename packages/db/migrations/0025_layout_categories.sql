@@ -47,7 +47,7 @@ CREATE TABLE `__new_products` (
 	FOREIGN KEY (`track_system_id`) REFERENCES `reference_values`(`id`) ON UPDATE no action ON DELETE no action,
 	FOREIGN KEY (`factory_road_name_id`) REFERENCES `road_names`(`id`) ON UPDATE no action ON DELETE no action,
 	FOREIGN KEY (`factory_paint_scheme_id`) REFERENCES `reference_values`(`id`) ON UPDATE no action ON DELETE no action,
-	CONSTRAINT "products_category_check" CHECK("__new_products"."category" in ('locomotive', 'rolling_stock', 'structure', 'track', 'electronics', 'scenery', 'accessory')),
+	CONSTRAINT "products_category_check" CHECK("__new_products"."category" in ('locomotive', 'rolling_stock', 'structure', 'track', 'electronics', 'scenery', 'vehicle', 'figure', 'accessory')),
 	CONSTRAINT "products_release_precision_check" CHECK("__new_products"."release_precision" in ('day', 'month', 'quarter', 'year')),
 	CONSTRAINT "products_is_kit_check" CHECK("__new_products"."is_kit" in (0, 1)),
 	CONSTRAINT "products_attributes_check" CHECK(json_valid("__new_products"."attributes")),
@@ -60,7 +60,6 @@ CREATE TABLE `__new_products` (
 INSERT INTO `__new_products`("id", "collection_id", "created_at", "updated_at", "created_by", "version", "deleted_at", "category", "manufacturer_id", "product_line_id", "catalog_number_raw", "catalog_number_norm", "scale_id", "name", "description", "prototype_model_id", "car_type_id", "track_system_id", "factory_road_name_id", "factory_road_number", "factory_reporting_mark", "factory_road_number_norm", "factory_paint_scheme_id", "release_label", "release_on", "release_precision", "msrp_minor", "msrp_currency", "pieces_per_pack", "is_kit", "attributes", "source", "community_id", "community_revision", "community_licence", "community_credit", "local_overrides") SELECT "id", "collection_id", "created_at", "updated_at", "created_by", "version", "deleted_at", "category", "manufacturer_id", "product_line_id", "catalog_number_raw", "catalog_number_norm", "scale_id", "name", "description", "prototype_model_id", "car_type_id", "track_system_id", "factory_road_name_id", "factory_road_number", "factory_reporting_mark", "factory_road_number_norm", "factory_paint_scheme_id", "release_label", "release_on", "release_precision", "msrp_minor", "msrp_currency", "pieces_per_pack", "is_kit", "attributes", "source", "community_id", "community_revision", "community_licence", "community_credit", "local_overrides" FROM `products`;--> statement-breakpoint
 DROP TABLE `products`;--> statement-breakpoint
 ALTER TABLE `__new_products` RENAME TO `products`;--> statement-breakpoint
-PRAGMA foreign_keys=ON;--> statement-breakpoint
 CREATE INDEX `products_catalog_idx` ON `products` (`collection_id`,`manufacturer_id`,`catalog_number_norm`);--> statement-breakpoint
 CREATE INDEX `products_road_number_idx` ON `products` (`collection_id`,`factory_road_number_norm`);--> statement-breakpoint
 CREATE INDEX `products_community_idx` ON `products` (`collection_id`,`community_id`);--> statement-breakpoint
@@ -130,7 +129,7 @@ CREATE TABLE `__new_items` (
 	FOREIGN KEY (`packaging_type_id`) REFERENCES `reference_values`(`id`) ON UPDATE no action ON DELETE no action,
 	FOREIGN KEY (`location_id`) REFERENCES `locations`(`id`) ON UPDATE no action ON DELETE no action,
 	FOREIGN KEY (`owner_member_id`) REFERENCES `members`(`id`) ON UPDATE no action ON DELETE no action,
-	CONSTRAINT "items_category_check" CHECK("__new_items"."category" in ('locomotive', 'rolling_stock', 'structure', 'track', 'electronics', 'scenery', 'accessory')),
+	CONSTRAINT "items_category_check" CHECK("__new_items"."category" in ('locomotive', 'rolling_stock', 'structure', 'track', 'electronics', 'scenery', 'vehicle', 'figure', 'accessory')),
 	CONSTRAINT "items_tracking_mode_check" CHECK("__new_items"."tracking_mode" in ('unit', 'lot')),
 	CONSTRAINT "items_role_check" CHECK("__new_items"."role" in ('normal', 'pack')),
 	CONSTRAINT "items_status_check" CHECK("__new_items"."status" in ('draft', 'wishlist', 'preordered', 'owned', 'sold', 'traded', 'given_away', 'lost', 'disposed')),
@@ -165,9 +164,11 @@ CREATE INDEX `items_product_idx` ON `items` (`product_id`);--> statement-breakpo
 CREATE INDEX `items_part_of_idx` ON `items` (`part_of_item_id`);--> statement-breakpoint
 CREATE INDEX `items_mounted_on_idx` ON `items` (`mounted_on_item_id`);--> statement-breakpoint
 CREATE INDEX `items_location_idx` ON `items` (`location_id`);--> statement-breakpoint
--- Scenery used to be part of accessory, so a maker you tagged for accessories is offered for
--- scenery too (the item form's maker list follows these tags). Untouched seed entries are left
--- to the seed, which sets their tags from seed-data/manufacturers.csv on the next start.
+PRAGMA foreign_keys=ON;--> statement-breakpoint
+-- Scenery, vehicles and figures used to be part of accessory, so a maker you tagged for
+-- accessories is offered for them too (the item form's maker list follows these tags).
+-- Untouched seed entries are left to the seed, which sets their tags from
+-- seed-data/manufacturers.csv on the next start. One statement per new category.
 UPDATE `manufacturers`
 SET `categories` = json_insert(`categories`, '$[#]', 'scenery'),
 	`version` = `version` + 1,
@@ -176,3 +177,21 @@ WHERE `categories` IS NOT NULL
 	AND (`origin` <> 'seed' OR `user_modified` = 1)
 	AND EXISTS (SELECT 1 FROM json_each(`manufacturers`.`categories`) WHERE `value` = 'accessory')
 	AND NOT EXISTS (SELECT 1 FROM json_each(`manufacturers`.`categories`) WHERE `value` = 'scenery');
+--> statement-breakpoint
+UPDATE `manufacturers`
+SET `categories` = json_insert(`categories`, '$[#]', 'vehicle'),
+	`version` = `version` + 1,
+	`updated_at` = CAST(strftime('%s', 'now') AS INTEGER) * 1000
+WHERE `categories` IS NOT NULL
+	AND (`origin` <> 'seed' OR `user_modified` = 1)
+	AND EXISTS (SELECT 1 FROM json_each(`manufacturers`.`categories`) WHERE `value` = 'accessory')
+	AND NOT EXISTS (SELECT 1 FROM json_each(`manufacturers`.`categories`) WHERE `value` = 'vehicle');
+--> statement-breakpoint
+UPDATE `manufacturers`
+SET `categories` = json_insert(`categories`, '$[#]', 'figure'),
+	`version` = `version` + 1,
+	`updated_at` = CAST(strftime('%s', 'now') AS INTEGER) * 1000
+WHERE `categories` IS NOT NULL
+	AND (`origin` <> 'seed' OR `user_modified` = 1)
+	AND EXISTS (SELECT 1 FROM json_each(`manufacturers`.`categories`) WHERE `value` = 'accessory')
+	AND NOT EXISTS (SELECT 1 FROM json_each(`manufacturers`.`categories`) WHERE `value` = 'figure');

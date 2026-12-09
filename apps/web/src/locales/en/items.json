@@ -28,6 +28,8 @@
       "track": "Add track",
       "electronics": "Add electronics",
       "scenery": "Add scenery",
+      "vehicle": "Add vehicle",
+      "figure": "Add figure",
       "accessory": "Add accessory"
     },
     "addItem": "Add item",
@@ -62,6 +64,8 @@
       "track": "Unnamed track",
       "electronics": "Unnamed electronics",
       "scenery": "Unnamed scenery",
+      "vehicle": "Unnamed vehicle",
+      "figure": "Unnamed figure",
       "accessory": "Unnamed accessory"
     },
     "set": "Set",
@@ -130,6 +134,8 @@
       "track": "Unnamed track",
       "electronics": "Unnamed electronics",
       "scenery": "Unnamed scenery",
+      "vehicle": "Unnamed vehicle",
+      "figure": "Unnamed figure",
       "accessory": "Unnamed accessory"
     },
     "approveFailed": "Could not approve it.",

@@ -6,6 +6,8 @@
     "track": "Track",
     "electronics": "Electronics",
     "scenery": "Scenery",
+    "vehicle": "Vehicle",
+    "figure": "Figure",
     "accessory": "Accessory"
   },
   "categoryPlural": {
@@ -15,6 +17,8 @@
     "track": "Track",
     "electronics": "Electronics",
     "scenery": "Scenery",
+    "vehicle": "Vehicles",
+    "figure": "Figures",
     "accessory": "Accessories"
   },
   "roadKind": {

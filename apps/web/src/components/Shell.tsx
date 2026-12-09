@@ -29,6 +29,7 @@ import {
   IconBolt,
   IconBuildingStore,
   IconBuildingWarehouse,
+  IconCar,
   IconChartBar,
   IconDeviceMobile,
   IconDots,
@@ -48,6 +49,7 @@ import {
   IconTrack,
   IconTrain,
   IconTrees,
+  IconUsers,
   type TablerIcon,
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
@@ -77,6 +79,8 @@ export const CATEGORY_ICONS: Record<Category, TablerIcon> = {
   track: IconTrack,
   electronics: IconBolt,
   scenery: IconTrees,
+  vehicle: IconCar,
+  figure: IconUsers,
   accessory: IconTool,
 };
 

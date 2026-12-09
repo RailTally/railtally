@@ -40,7 +40,7 @@ const itemFields = {
     .enum(CATEGORIES)
     .optional()
     .describe(
-      'locomotive, rolling_stock, structure, track, electronics, scenery (trees, ground cover, rock, water) or accessory (figures, vehicles, lighting, tools)',
+      'locomotive, rolling_stock (also intermodal containers and highway trailers with reporting marks), structure, track, electronics, scenery (trees, ground cover, rock, water), vehicle (road and other non-rail vehicles), figure (people, animals) or accessory (signs, details, lighting, tools)',
     ),
   name: z.string().max(200).optional().describe('Model name as on the receipt, e.g. "SD40-2" or "50\' boxcar"'),
   maker: z.string().max(200).optional().describe('Manufacturer, e.g. "Kato", "Atlas"'),

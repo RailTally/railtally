@@ -22,6 +22,8 @@ export const CATEGORIES = [
   'track',
   'electronics',
   'scenery',
+  'vehicle',
+  'figure',
   'accessory',
 ] as const;
 

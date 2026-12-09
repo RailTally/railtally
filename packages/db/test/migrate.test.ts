@@ -93,10 +93,10 @@ describe('runMigrations', () => {
     );
   });
 
-  it('adds the Scenery category and offers accessory makers for it (0025, data-model §13 2026-12-09)', () => {
+  it('adds scenery, vehicle and figure, and offers accessory makers for them (0025, data-model §13 2026-12-09)', () => {
     const dir = tempDir();
     const db = openTracked(join(dir, 'railtally.sqlite'));
-    migrateAllButNewest(db, '0025_scenery_category');
+    migrateAllButNewest(db, '0025_layout_categories');
     const sql = db.$client;
     sql
       .prepare(
@@ -111,6 +111,7 @@ describe('runMigrations', () => {
     maker.run('m-seed', 'Busch', 'busch', '["accessory"]', 'seed', 0);
     maker.run('m-none', 'Atlas', 'atlas', '["locomotive"]', 'user', 0);
     maker.run('m-all', 'Anyone', 'anyone', null, 'user', 0);
+    maker.run('m-partial', 'Preiser', 'preiser', '["figure","accessory"]', 'user', 0);
     sql
       .prepare(
         "insert into items (id, collection_id, created_at, updated_at, category, status, status_changed_at, custom_fields) values ('i1', 'c1', 0, 0, 'accessory', 'owned', 0, '{}')",
@@ -130,21 +131,26 @@ describe('runMigrations', () => {
         categories: string | null;
         version: number;
       };
-    expect(tags('m-user')).toEqual({ categories: '["structure","accessory","scenery"]', version: 2 });
-    expect(tags('m-edited')).toEqual({ categories: '["accessory","scenery"]', version: 2 });
+    // One statement per new category, so the version moves once for each tag added.
+    expect(tags('m-user')).toEqual({
+      categories: '["structure","accessory","scenery","vehicle","figure"]',
+      version: 4,
+    });
+    expect(tags('m-edited')).toEqual({ categories: '["accessory","scenery","vehicle","figure"]', version: 4 });
     expect(tags('m-seed')).toEqual({ categories: '["accessory"]', version: 1 }); // the seed decides
     expect(tags('m-none')).toEqual({ categories: '["locomotive"]', version: 1 });
     expect(tags('m-all')).toEqual({ categories: null, version: 1 });
+    expect(tags('m-partial')).toEqual({ categories: '["figure","accessory","scenery","vehicle"]', version: 3 });
     // Existing items keep their category; new ones (and products) can be scenery.
     expect(sql.prepare("select category from items where id = 'i1'").get()).toEqual({ category: 'accessory' });
     sql
       .prepare(
-        "insert into items (id, collection_id, created_at, updated_at, category, status, status_changed_at, custom_fields) values ('i2', 'c1', 0, 0, 'scenery', 'owned', 0, '{}')",
+        "insert into items (id, collection_id, created_at, updated_at, category, status, status_changed_at, custom_fields) values ('i2', 'c1', 0, 0, 'figure', 'owned', 0, '{}')",
       )
       .run();
     sql
       .prepare(
-        "insert into products (id, collection_id, created_at, updated_at, category, name, attributes, local_overrides) values ('p1', 'c1', 0, 0, 'scenery', 'Trees', '{}', '[]')",
+        "insert into products (id, collection_id, created_at, updated_at, category, name, attributes, local_overrides) values ('p1', 'c1', 0, 0, 'vehicle', 'Pickup', '{}', '[]')",
       )
       .run();
     expect(() => sql.prepare("update items set category = 'meadow' where id = 'i2'").run()).toThrow(/CHECK/);

@@ -13,7 +13,7 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-describe('catalog migration 3: the Scenery category (data-model §13 2026-12-09)', () => {
+describe('catalog migration 3: scenery, vehicle and figure categories (data-model §13 2026-12-09)', () => {
   it('rebuilds products and set contents with the wider category list, keeping rows and references', () => {
     const dir = mkdtempSync(join(tmpdir(), 'rt-catalog-migrate-'));
     dirs.push(dir);
@@ -21,7 +21,12 @@ describe('catalog migration 3: the Scenery category (data-model §13 2026-12-09)
 
     // A database as 0.6 left it: migrations 1-2, with no scenery in the category CHECKs.
     const old = new Database(path);
-    old.exec((MIGRATIONS[0] as string).replaceAll("'scenery', ", ''));
+    const oldSql = (MIGRATIONS[0] as string)
+      .replaceAll("'scenery', ", '')
+      .replaceAll("'vehicle', ", '')
+      .replaceAll("'figure', ", '');
+    expect(oldSql).not.toMatch(/scenery|vehicle|figure/);
+    old.exec(oldSql);
     old.exec(MIGRATIONS[1] as string);
     old.pragma('user_version = 2');
     old.pragma('foreign_keys = ON');
@@ -84,7 +89,8 @@ describe('catalog migration 3: the Scenery category (data-model §13 2026-12-09)
 
     // Scenery is allowed now; references and the other checks still hold.
     db.prepare("UPDATE products SET category = 'scenery' WHERE id = 'p1'").run();
-    db.prepare("UPDATE product_contents SET category = 'scenery' WHERE id = 'c1'").run();
+    db.prepare("UPDATE product_contents SET category = 'figure' WHERE id = 'c1'").run();
+    db.prepare("UPDATE products SET category = 'vehicle' WHERE id = 'p0'").run();
     expect(() => db.prepare("UPDATE products SET category = 'meadow' WHERE id = 'p1'").run()).toThrow(/CHECK/);
     expect(() => db.prepare("UPDATE product_contents SET parent_id = 'missing' WHERE id = 'c1'").run()).toThrow(
       /FOREIGN KEY/,

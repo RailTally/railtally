@@ -721,6 +721,31 @@ export const DEMO_ITEMS: DemoItem[] = [
     paid: 2399,
     location: 'On the layout',
   },
+  // --- Vehicles and figures -------------------------------------------------------------
+  {
+    key: 'veh-pickup',
+    category: 'vehicle',
+    scale: 'HO',
+    maker: 'Walthers',
+    catalog: 'WAL-949-DEMO1',
+    name: '1950s pickup truck',
+    msrp: 1498,
+    paid: 1298,
+    acquiredDaysAgo: 120,
+    location: 'On the layout',
+  },
+  {
+    key: 'fig-workers',
+    category: 'figure',
+    scale: 'HO',
+    maker: 'Woodland Scenics',
+    catalog: 'WS-DEMO-A1',
+    name: 'Track workers (6 figures)',
+    msrp: 1199,
+    paid: 1199,
+    acquiredDaysAgo: 60,
+    location: 'On the layout',
+  },
   // --- Wishlist -------------------------------------------------------------------------
   {
     key: 'wish-sd70ace-ns',

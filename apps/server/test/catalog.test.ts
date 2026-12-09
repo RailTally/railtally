@@ -1,4 +1,5 @@
 import type { CatalogProduct } from '@railtally/core';
+import { CATEGORIES } from '@railtally/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type CatalogClient, CatalogError, catalogClient } from '../src/catalog-client.ts';
 import { body, ownerApp, runCleanups } from './helpers.ts';
@@ -111,9 +112,21 @@ describe('catalog client', () => {
     expect(await ok.search({ catalog: '50005840' })).toHaveLength(1);
     expect(calls[0]?.url).toBe('https://catalog.example/api/v1/products?catalog=50005840&limit=25');
     expect(calls[0]?.headers['user-agent']).toBe('RailTally');
+    // It says which categories it knows, so the catalog maps newer ones to accessory.
+    expect(calls[0]?.headers['x-railtally-categories']).toBe(CATEGORIES.join(','));
 
     const bad = catalogClient('https://catalog.example', fake({ products: [{ id: 1 }] }));
     await expect(bad.search({ q: 'x' })).rejects.toThrow(/cannot read/);
+    // One product it can't read (a category from a newer catalog) is left out, not the search.
+    const mixed = catalogClient(
+      'https://catalog.example',
+      fake({ products: [product, { ...product, id: 'p-future', category: 'meadow' }] }),
+    );
+    expect((await mixed.search({ q: 'x' })).map((p) => p.id)).toEqual([product.id]);
+    await expect(
+      catalogClient('https://catalog.example', fake({ products: 'nope' })).search({ q: 'x' }),
+    ).rejects.toThrow(/cannot read/);
+    expect(await catalogClient('https://catalog.example', fake({ products: [] })).search({ q: 'x' })).toEqual([]);
     const missing = catalogClient('https://catalog.example', fake({ error: 'not_found' }, 404));
     expect(await missing.get('nope')).toBeNull();
     const busy = catalogClient('https://catalog.example', fake({}, 429));

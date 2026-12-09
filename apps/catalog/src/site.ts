@@ -33,6 +33,8 @@ const CATEGORY_LABELS: Record<string, string> = {
   track: 'Track',
   electronics: 'Electronics',
   scenery: 'Scenery',
+  vehicle: 'Vehicles',
+  figure: 'Figures',
   accessory: 'Accessories',
 } satisfies Record<Category, string>;
 /** What goes in each category (data-model §4, decided 2026-12-02). */
@@ -43,7 +45,9 @@ const CATEGORY_HINTS: Record<string, string> = {
   track: 'Track, turnouts and crossings',
   electronics: 'Runs or controls the railroad: DCC systems, power, decoders, detection, signal controllers',
   scenery: 'The landscape: trees, ground cover, grass, rock, water and terrain',
-  accessory: 'Dresses the layout or helps you work on it: figures, vehicles, details, lighting, tools',
+  vehicle: 'Road and other non-rail vehicles: cars, trucks, buses, tractors, boats',
+  figure: 'People and animals',
+  accessory: 'Dresses the layout or helps you work on it: signs, details, fences, lighting, tools',
 } satisfies Record<Category, string>;
 const CATEGORY_ONE: Record<string, string> = {
   locomotive: 'Locomotive',
@@ -52,6 +56,8 @@ const CATEGORY_ONE: Record<string, string> = {
   track: 'Track',
   electronics: 'Electronics',
   scenery: 'Scenery',
+  vehicle: 'Vehicle',
+  figure: 'Figure',
   accessory: 'Accessory',
 } satisfies Record<Category, string>;
 const IDENTIFIER_LABELS: Record<string, string> = { upc: 'UPC', ean: 'EAN', jan: 'JAN', mfr_sku: "Maker's SKU" };

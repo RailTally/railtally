@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "f8fd4672-ad37-447b-8ef5-3c4b5f8b8f90",
+  "id": "25e91b8a-007e-43a7-af1f-fb76b5b5161f",
   "prevId": "2be102aa-bf8e-4d29-afc4-d04b61eec14c",
   "tables": {
     "api_tokens": {
@@ -1899,7 +1899,7 @@
       "checkConstraints": {
         "products_category_check": {
           "name": "products_category_check",
-          "value": "\"products\".\"category\" in ('locomotive', 'rolling_stock', 'structure', 'track', 'electronics', 'scenery', 'accessory')"
+          "value": "\"products\".\"category\" in ('locomotive', 'rolling_stock', 'structure', 'track', 'electronics', 'scenery', 'vehicle', 'figure', 'accessory')"
         },
         "products_release_precision_check": {
           "name": "products_release_precision_check",
@@ -4278,7 +4278,7 @@
       "checkConstraints": {
         "items_category_check": {
           "name": "items_category_check",
-          "value": "\"items\".\"category\" in ('locomotive', 'rolling_stock', 'structure', 'track', 'electronics', 'scenery', 'accessory')"
+          "value": "\"items\".\"category\" in ('locomotive', 'rolling_stock', 'structure', 'track', 'electronics', 'scenery', 'vehicle', 'figure', 'accessory')"
         },
         "items_tracking_mode_check": {
           "name": "items_tracking_mode_check",

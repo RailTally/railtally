@@ -91,6 +91,8 @@ export const DETAILS_FOR_CATEGORY: Record<
   electronics: ['electronics'],
   track: [],
   scenery: [],
+  vehicle: [],
+  figure: [],
   accessory: [],
 };
 

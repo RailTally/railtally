@@ -22,6 +22,8 @@ export const CATEGORY_SLUGS: Record<Category, string> = {
   track: 'track',
   electronics: 'electronics',
   scenery: 'scenery',
+  vehicle: 'vehicles',
+  figure: 'figures',
   accessory: 'accessories',
 };
 

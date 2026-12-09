@@ -1,9 +1,11 @@
 // Talks to the community catalog (catalog.railtally.app, docs/community-catalog.md §7). Used
 // only when an administrator has turned on Community catalog (install setting
-// `catalog.lookup`). Sends only what the person typed or scanned: no installation id, no
-// version, no account. Answers are checked before anything uses them.
+// `catalog.lookup`). Sends only what the person typed or scanned, plus the list of categories
+// this build knows: no installation id, no version, no account. Answers are checked before
+// anything uses them.
 
 import { CatalogProductInput } from '@railtally/core';
+import { CATEGORIES } from '@railtally/shared';
 import { z } from 'zod';
 
 export class CatalogError extends Error {}
@@ -19,7 +21,7 @@ export interface CatalogClient {
   get(id: string): Promise<z.infer<typeof CatalogProductInput> | null>;
 }
 
-const SearchAnswer = z.object({ products: z.array(CatalogProductInput.passthrough()).max(100) });
+const SearchAnswer = z.object({ products: z.array(z.unknown()).max(100) });
 
 export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch): CatalogClient {
   const base = baseUrl.replace(/\/$/, '');
@@ -27,7 +29,12 @@ export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch):
     let res: Response;
     try {
       res = await fetchImpl(`${base}${path}`, {
-        headers: { accept: 'application/json', 'user-agent': 'RailTally' },
+        // Says which categories this build knows, so the catalog doesn't send ones it can't read.
+        headers: {
+          accept: 'application/json',
+          'user-agent': 'RailTally',
+          'x-railtally-categories': CATEGORIES.join(','),
+        },
         signal: AbortSignal.timeout(8000),
       });
     } catch {
@@ -50,7 +57,15 @@ export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch):
       params.set('limit', '25');
       const parsed = SearchAnswer.safeParse(await call(`/api/v1/products?${params}`));
       if (!parsed.success) throw new CatalogError('The community catalog sent an answer RailTally cannot read.');
-      return parsed.data.products;
+      // One product this build can't read (a newer catalog field or value) is left out rather
+      // than failing the whole search; only an answer with nothing readable is an error.
+      const products = parsed.data.products.flatMap((p) => {
+        const one = CatalogProductInput.passthrough().safeParse(p);
+        return one.success ? [one.data] : [];
+      });
+      if (products.length === 0 && parsed.data.products.length > 0)
+        throw new CatalogError('The community catalog sent an answer RailTally cannot read.');
+      return products;
     },
     async get(id) {
       const body = await call(`/api/v1/products/${encodeURIComponent(id)}`);

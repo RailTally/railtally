@@ -64,8 +64,8 @@ mfr:trix,Trix,,DE,locomotive|rolling_stock|track
 mfr:tyco,Tyco,,US,locomotive|rolling_stock|track
 mfr:usa-trains,USA Trains,,US,locomotive|rolling_stock
 mfr:varney,Varney,,US,locomotive|rolling_stock
-mfr:walthers,Walthers,Wm. K. Walthers,US,locomotive|rolling_stock|structure|track|scenery|accessory
+mfr:walthers,Walthers,Wm. K. Walthers,US,locomotive|rolling_stock|structure|track|scenery|vehicle|figure|accessory
 mfr:weaver,Weaver,,US,locomotive|rolling_stock
 mfr:wheels-of-time,Wheels of Time,,US,rolling_stock
-mfr:woodland-scenics,Woodland Scenics,,US,structure|electronics|scenery|accessory
+mfr:woodland-scenics,Woodland Scenics,,US,structure|electronics|scenery|figure|accessory
 mfr:zimo,Zimo,,AT,electronics

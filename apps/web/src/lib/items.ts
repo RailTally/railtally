@@ -158,6 +158,8 @@ export const DETAILS_FOR_CATEGORY: Record<Category, ('equipment' | 'locomotive' 
   electronics: ['electronics'],
   track: [],
   scenery: [],
+  vehicle: [],
+  figure: [],
   accessory: [],
 };
 

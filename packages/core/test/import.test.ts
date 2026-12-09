@@ -389,7 +389,7 @@ describe('importing the sample workbook', () => {
     expect(dates.sort()).toEqual([null, '2023-03-15', '2024-03-14'].sort());
   });
 
-  it('reads a Category column, scenery and accessories included (data-model §13 2026-12-09)', () => {
+  it('reads a Category column: scenery, vehicles, figures, accessories, containers as rolling stock (data-model §13 2026-12-09)', () => {
     const { db, collectionId } = setup();
     const rows = [
       ['Model', 'Category'],
@@ -399,6 +399,11 @@ describe('importing the sample workbook', () => {
       ['Track workers', 'Figures'],
       ['Street lights', 'Accessories'],
       ['Boxcar', 'Freight car'],
+      ['Pickup truck', 'Road vehicles'],
+      ['Delivery van', 'Automobiles'],
+      ['Cows', 'Animals'],
+      ['53ft container', 'Intermodal containers'],
+      ['Piggyback trailer', 'Trailers'],
       ['Mystery box', ''],
     ];
     const mapping = {
@@ -413,8 +418,13 @@ describe('importing the sample workbook', () => {
       'scenery',
       'scenery',
       'scenery',
+      'figure',
       'accessory',
-      'accessory',
+      'rolling_stock',
+      'vehicle',
+      'vehicle',
+      'figure',
+      'rolling_stock',
       'rolling_stock',
       'locomotive',
     ]);

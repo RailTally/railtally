@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
+import { CATEGORIES } from '@railtally/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createCatalogApp } from '../src/app.ts';
 import { backupCatalog } from '../src/backup.ts';
@@ -224,6 +225,36 @@ describe('catalog web service', () => {
       }),
     };
   };
+
+  it('shows scenery, vehicles and figures as accessories to installs that only know the old six', async () => {
+    const { db, app: a } = app();
+    const rows = [
+      ['scenery', 'ZQ-T1', 'Deciduous trees', 'HO', '', '', '', '', '', '', '', ''],
+      ['vehicle', 'ZQ-V1', 'Pickup truck', 'HO', '', '', '', '', '', '', '', ''],
+      ['figure', 'ZQ-F1', 'Track workers', 'HO', '', '', '', '', '', '', '', ''],
+    ];
+    const plan = planUpload(db, refs, csv([HEAD, ...rows]), options({ manufacturerKey: 'mfr:woodland-scenics' }));
+    expect(plan.problems).toEqual([]);
+    applyUpload(db, refs, plan);
+
+    const categories = async (path: string, headers: Record<string, string> = {}) => {
+      const body = await json(a.request(path, { headers }));
+      return (body.products ?? [body]).map((p: { category: string }) => p.category).sort();
+    };
+    // RailTally 0.6 sends no header: every product still fits its six categories.
+    expect(await categories('/api/v1/products?catalog=ZQ')).toEqual(['accessory', 'accessory', 'accessory']);
+    // A newer install says what it knows and gets the real categories.
+    const all = { 'x-railtally-categories': CATEGORIES.join(',') };
+    expect(await categories('/api/v1/products?catalog=ZQ', all)).toEqual(['figure', 'scenery', 'vehicle']);
+    // Knowing only some of them: the rest still read as accessories.
+    const some = { 'x-railtally-categories': 'locomotive, scenery ,accessory' };
+    expect(await categories('/api/v1/products?catalog=ZQ', some)).toEqual(['accessory', 'accessory', 'scenery']);
+    const id = (await json(a.request('/api/v1/products?catalog=ZQ-V1', { headers: all }))).products[0].id;
+    expect(await categories(`/api/v1/products/${id}`)).toEqual(['accessory']);
+    expect(await categories(`/api/v1/products/${id}`, all)).toEqual(['vehicle']);
+    // Old categories pass through untouched either way.
+    expect(await categories('/api/v1/products?catalog=5840')).toEqual(['rolling_stock']);
+  });
 
   it('searches, returns one product, lists changes, and serves the export', async () => {
     const { app: a } = app();
