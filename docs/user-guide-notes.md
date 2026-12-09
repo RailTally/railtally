@@ -656,6 +656,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   while a sale still lists it. Fees can be suggested from the marketplace's usual rate. When a
   set is sold after some of its items left on their own, its cost is the set's price minus those
   items' shares, plus anything spent on the items still in it (since 0.5.1).
+  Track pieces (after 0.6.0): selling a lot a few pieces at a time adds up to exactly the lot's
+  cost (each sale's share is worked out from all the pieces sold up to it, so no cent is lost
+  to rounding). Cancelling or deleting a sale of pieces flagged for sale puts them back as for
+  sale, and reopening or restoring it takes them from there again.
 - **Since:** 0.3.0 (track pieces and pack fix 0.4.2)
 
 ---
@@ -967,6 +971,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   an order. Cancelled and draft orders are left out. Refunds that lowered an order's cost come
   off. **Expenses by category** with a year picker. Foreign amounts without a
   rate are left out with a count. Not on Home (maintainer, 2026-12-04).
+- **Foreign-currency orders (after 0.6.0):** each order is converted once and shared across
+  its lines, so the Items, Parts and Expenses figures add up to what the order cost (converting
+  each line on its own could lose or add a cent per line).
 - **Since:** 0.3.3 (HO and N); S, O, TT and narrow gauge after 0.4.3
 
 ### Insurance export

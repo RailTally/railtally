@@ -7,6 +7,7 @@ import {
   getItem,
   getOrder,
   getTrackLot,
+  listTrackLots,
   lotCostOfPieces,
   recordTrackMovement,
   restoreOrder,
@@ -52,6 +53,50 @@ describe('selling part of a track lot', () => {
     const again = sellTrackPieces(db, ctx, lot.id, { occurredOn: day, pieces: 5, priceMinor: 500 });
     expect(again.lines[0]?.gainMinor).toBe(500 - 1000);
     expect(getTrackLot(db, collectionId, lot.id).totalPieces).toBe(25);
+  });
+
+  it('selling a lot a piece at a time counts its whole cost, not a cent less (Codex adversarial review 2026-12-09, batch 6)', () => {
+    const { db, ctx } = setup();
+    const straight = createProduct(db, ctx, { category: 'track', name: 'Straight', piecesPerPack: 3 }).product;
+    const lot = createItem(db, ctx, { productId: straight.id, trackingMode: 'lot', status: 'owned' });
+    // 3 pieces for $1.00: 33.3 cents each.
+    createOrder(db, ctx, {
+      orderedOn: '2026-01-01',
+      currency: 'USD',
+      lines: [{ kind: 'item', itemId: lot.id, unitPriceMinor: 100 }],
+    });
+    recordTrackMovement(db, ctx, lot.id, {
+      occurredOn: '2026-01-01',
+      to: { bucket: 'loose' },
+      pieces: 3,
+      reason: 'purchase',
+    });
+    const sales = ['2026-02-01', '2026-03-01', '2026-04-01'].map((occurredOn) =>
+      sellTrackPieces(db, ctx, lot.id, { occurredOn, pieces: 1, priceMinor: 100 }),
+    );
+    // Read back afterwards: each sale's cost is 33, 34, 33 cents (cumulative rounding), $1 in all.
+    const gains = sales.map((s) => getOrder(db, ctx.collectionId, s.id).lines[0]?.gainMinor as number);
+    expect(gains.reduce((a, g) => a + g, 0)).toBe(300 - 100);
+  });
+
+  it('a sale of pieces flagged for sale goes back to them, and comes out of them again (Codex adversarial review 2026-12-09, batch 6)', () => {
+    const { db, ctx, collectionId, lot } = lotWorld();
+    recordTrackMovement(db, ctx, lot.id, {
+      occurredOn: day,
+      from: { bucket: 'loose' },
+      to: { bucket: 'loose', flag: 'for_sale' },
+      pieces: 10,
+      reason: 'flag',
+    });
+    const forSale = () => listTrackLots(db, collectionId).find((l) => l.itemId === lot.id)?.forSalePieces;
+    const sale = sellTrackPieces(db, ctx, lot.id, { occurredOn: day, pieces: 4, flag: 'for_sale', priceMinor: 800 });
+    expect(forSale()).toBe(6);
+    deleteOrder(db, ctx, sale.id);
+    expect(forSale()).toBe(10);
+    expect(getTrackLot(db, collectionId, lot.id).totalPieces).toBe(40);
+    restoreOrder(db, ctx, sale.id);
+    expect(forSale()).toBe(6);
+    expect(getTrackLot(db, collectionId, lot.id).totalPieces).toBe(36);
   });
 
   it('deleting the sale puts the pieces back; restoring takes them out again', () => {

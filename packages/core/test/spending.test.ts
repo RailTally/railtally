@@ -12,6 +12,39 @@ import { closeAll, setup } from './helpers.ts';
 
 afterEach(closeAll);
 
+describe('spending report: foreign-currency orders add up (Codex adversarial review 2026-12-09, batch 6)', () => {
+  it('converts each order once, so its lines never round away from its total', () => {
+    const { db, ctx, collectionId } = setup();
+    const a = createItem(db, ctx, { category: 'rolling_stock', status: 'owned' });
+    const b = createItem(db, ctx, { category: 'rolling_stock', status: 'owned' });
+    // Two CAD 0.01 lines at 0.5: one cent in all, where rounding each line gave none.
+    createOrder(db, ctx, {
+      orderedOn: '2026-06-01',
+      currency: 'CAD',
+      fxRateToBase: 0.5,
+      status: 'complete',
+      lines: [
+        { kind: 'item', itemId: a.id, unitPriceMinor: 1 },
+        { kind: 'item', itemId: b.id, unitPriceMinor: 1 },
+      ],
+    });
+    // Three CAD 0.33 lines at 1.5: 99 × 1.5 = 148.5 → 148 (half to even); each line alone rounded to 50, 150 in all.
+    const c = createItem(db, ctx, { category: 'rolling_stock', status: 'owned' });
+    const d = createItem(db, ctx, { category: 'rolling_stock', status: 'owned' });
+    const e = createItem(db, ctx, { category: 'rolling_stock', status: 'owned' });
+    createOrder(db, ctx, {
+      orderedOn: '2027-06-01',
+      currency: 'CAD',
+      fxRateToBase: 1.5,
+      status: 'complete',
+      lines: [c, d, e].map((i) => ({ kind: 'item' as const, itemId: i.id, unitPriceMinor: 33 })),
+    });
+    const report = spendingReport(db, collectionId);
+    expect(report.years.find((x) => x.year === 2026)).toMatchObject({ itemsMinor: 1 });
+    expect(report.years.find((x) => x.year === 2027)).toMatchObject({ itemsMinor: 148 });
+  });
+});
+
 describe('spending report', () => {
   it('adds up orders, item prices and paid work per year, without counting anything twice', () => {
     const { db, ctx, collectionId } = setup();

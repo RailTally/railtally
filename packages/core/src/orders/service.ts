@@ -511,7 +511,7 @@ export function getOrder(db: Db, collectionId: string, orderId: string): OrderVi
           // earlier); part of a track lot counts its pieces at the lot's average cost.
           const itemCostBase =
             kind?.trackingMode === 'lot' && order.direction === 'sale'
-              ? lotCostOfPieces(db, collectionId, l.itemId, l.quantity)
+              ? lotCostOfPieces(db, collectionId, l.itemId, l.quantity, l.id)
               : kind?.role === 'pack' && order.direction === 'sale'
                 ? packCostAtSale(db, collectionId, l.itemId, order.id)
                 : itemCost(db, collectionId, l.itemId).totalMinor;
@@ -1107,7 +1107,13 @@ function moveSoldPieces(tx: Db, ctx: Context, orderId: string, way: 'back' | 'ou
     // 2026-12-09 that sold a lot whole has none: it took nothing out, so nothing goes back
     // and nothing is taken out again (adversarial review 2026-12-09, follow-up to #6).
     const linked = tx
-      .select({ from: trackMovements.fromBucket, to: trackMovements.toBucket, pieces: trackMovements.pieces })
+      .select({
+        from: trackMovements.fromBucket,
+        to: trackMovements.toBucket,
+        fromFlag: trackMovements.fromFlag,
+        pieces: trackMovements.pieces,
+        reason: trackMovements.reason,
+      })
       .from(trackMovements)
       // Only this lot's sale and put-back movements: a movement on another lot (or any other
       // kind) linked to the same line isn't part of this sale (Codex review of 62bc27c).
@@ -1118,14 +1124,19 @@ function moveSoldPieces(tx: Db, ctx: Context, orderId: string, way: 'back' | 'ou
           inArray(trackMovements.reason, ['sell', 'count_correction']),
         ),
       )
+      .orderBy(asc(trackMovements.createdAt), asc(trackMovements.id))
       .all();
     if (linked.length === 0) continue;
+    // Back to where the sale took them from, and out of there again: a sale from the pieces
+    // flagged for sale keeps that flag (Codex adversarial review 2026-12-09, batch 6).
+    const sold = linked.find((m) => m.reason === 'sell' && m.from && !m.to);
+    const place = { bucket: sold?.from ?? 'loose', flag: sold?.fromFlag ?? 'none' } as const;
     const takenOut = linked.reduce((n, m) => n + (m.from && !m.to ? m.pieces : !m.from && m.to ? -m.pieces : 0), 0);
     const pieces = way === 'back' ? takenOut : l.quantity;
     if (pieces <= 0 || (way === 'out' && takenOut > 0)) continue;
     recordTrackMovement(tx, ctx, l.itemId as string, {
       occurredOn: on,
-      ...(way === 'back' ? { to: { bucket: 'loose' } } : { from: { bucket: 'loose' } }),
+      ...(way === 'back' ? { to: place } : { from: place }),
       pieces,
       reason: way === 'back' ? 'count_correction' : 'sell',
       orderLineId: l.id,
@@ -1237,6 +1248,18 @@ export function addPayment(db: Db, ctx: Context, orderId: string, input: unknown
   // Sent again (its reply was lost): already recorded, so the order is answered as it is. Looked
   // up first, in the whole collection: billing may have moved the payment and its line to another
   // order since, and the repeat must not fail on that line (Codex reviews of cb05a98).
+  // What this request asks for, as sent: compared on a repeat, so the same id for another order
+  // or line is refused (Codex adversarial review 2026-12-09, batch 6).
+  const requestKey = data.requestId
+    ? JSON.stringify([
+        orderId,
+        data.orderLineId ?? null,
+        data.kind,
+        data.paidOn,
+        data.amountMinor,
+        data.currency ?? null,
+      ])
+    : null;
   if (data.requestId) {
     const recorded = db
       .select()
@@ -1244,13 +1267,15 @@ export function addPayment(db: Db, ctx: Context, orderId: string, input: unknown
       .where(and(eq(payments.collectionId, ctx.collectionId), eq(payments.requestId, data.requestId)))
       .get();
     if (recorded) {
-      // The same id for another payment is a mistake, never a quiet "saved". Kind, date and
-      // amount never change after recording (only the details do).
+      // The same id for another payment is a mistake, never a quiet "saved". Payments recorded
+      // before request keys were kept are compared on what never changes: kind, date, amount.
       const same =
-        recorded.kind === data.kind &&
-        recorded.paidOn === data.paidOn &&
-        recorded.amountMinor === data.amountMinor &&
-        (data.currency === undefined || recorded.currency === data.currency);
+        recorded.requestKey !== null
+          ? recorded.requestKey === requestKey
+          : recorded.kind === data.kind &&
+            recorded.paidOn === data.paidOn &&
+            recorded.amountMinor === data.amountMinor &&
+            (data.currency === undefined || recorded.currency === data.currency);
       if (!same) throw new CoreError('validation_failed', msg('orders.paymentRequestReused'));
       return getOrder(db, ctx.collectionId, orderId);
     }
@@ -1263,6 +1288,7 @@ export function addPayment(db: Db, ctx: Context, orderId: string, input: unknown
       .values({
         ...data,
         currency: data.currency ?? order.currency,
+        requestKey,
         collectionId: ctx.collectionId,
         orderId,
         createdBy: ctx.actor.userId ?? null,

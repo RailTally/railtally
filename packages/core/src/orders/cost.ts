@@ -25,7 +25,7 @@ import {
   payments,
   trackMovements,
 } from '@railtally/db/schema';
-import { and, desc, eq, inArray, isNull, lte, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lte, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import { CoreError } from '../errors.ts';
 import { packCostShares } from '../items/packs.ts';
@@ -335,8 +335,19 @@ export function packCostAtSale(db: Db, collectionId: string, packId: string, sal
  * what the lot cost / the pieces bought or imported into it, times the pieces sold. Pieces
  * that came from a set or out of an opened mixed pack are left out of both sides (their
  * cost sits on the set or pack). Null when the lot's cost is unknown or nothing was bought.
+ *
+ * Given the sale line, the share is cumulative: the lot's live sales are taken in order (date,
+ * then line), and this one gets round(cost × pieces sold up to and including it / bought)
+ * minus the same for the sales before it. So selling a lot a few pieces at a time adds up to
+ * exactly what selling it all at once would (Codex adversarial review 2026-12-09, batch 6).
  */
-export function lotCostOfPieces(db: Db, collectionId: string, lotId: string, pieces: number): number | null {
+export function lotCostOfPieces(
+  db: Db,
+  collectionId: string,
+  lotId: string,
+  pieces: number,
+  saleLineId?: string,
+): number | null {
   const total = itemCost(db, collectionId, lotId).totalMinor;
   if (total === null) return null;
   const bought = db
@@ -353,6 +364,27 @@ export function lotCostOfPieces(db: Db, collectionId: string, lotId: string, pie
     .filter((m) => !m.fromSet)
     .reduce((a, m) => a + m.pieces, 0);
   if (bought <= 0) return null;
+  let before = 0;
+  if (saleLineId) {
+    const sales = db
+      .select({ id: orderLines.id, quantity: orderLines.quantity })
+      .from(orderLines)
+      .innerJoin(orders, eq(orders.id, orderLines.orderId))
+      .where(
+        and(
+          eq(orderLines.collectionId, collectionId),
+          eq(orderLines.itemId, lotId),
+          eq(orders.direction, 'sale'),
+          isNull(orders.deletedAt),
+          ne(orders.status, 'cancelled'),
+        ),
+      )
+      .orderBy(asc(orders.orderedOn), asc(orderLines.id))
+      .all();
+    const at = sales.findIndex((s) => s.id === saleLineId);
+    if (at > 0) before = sales.slice(0, at).reduce((a, s) => a + s.quantity, 0);
+  }
   // Half to even, like every other split in this file (L2 review B7).
-  return roundHalfEven((total * pieces) / bought);
+  const upTo = (n: number) => roundHalfEven((total * n) / bought);
+  return upTo(before + pieces) - upTo(before);
 }

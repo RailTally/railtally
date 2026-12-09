@@ -448,10 +448,12 @@ describe('a payment sent twice (its reply lost)', () => {
     expect(
       addPayment(db, ctx, order.id, { ...deposit, requestId: '0190a0b0-0000-7000-8000-0000000000bb' }).payments,
     ).toHaveLength(3);
-    // An id is unique in the collection: billing can move a payment to another order, and the
-    // repeat must still be recognised there.
+    // An id is unique in the collection, and sent for another order it's a mistake: refused,
+    // never answered as if that order's deposit were saved (Codex adversarial review
+    // 2026-12-09, batch 6). (A repeat after billing moved the payment names the first order.)
     const other = createOrder(db, ctx, { orderedOn: '2026-06-01', currency: 'USD', status: 'open', totalMinor: 1000 });
-    expect(addPayment(db, ctx, other.id, deposit).payments).toHaveLength(0);
+    expect(errorOf(() => addPayment(db, ctx, other.id, deposit))).toBe('orders.paymentRequestReused');
+    expect(getOrder(db, ctx.collectionId, other.id).payments).toHaveLength(0);
     expect(errorOf(() => addPayment(db, ctx, order.id, { ...deposit, requestId: 'not-a-uuid' }))).toBe(
       'validation.someFieldsValid',
     );

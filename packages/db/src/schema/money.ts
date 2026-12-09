@@ -138,6 +138,12 @@ export const payments = sqliteTable(
      * another order (unique per collection). Null for payments made any other way.
      */
     requestId: text(),
+    /**
+     * What that request asked for, as sent (order, line, kind, date, amount, currency), so the
+     * same id sent for another order or line is refused rather than answered "saved" (Codex
+     * adversarial review 2026-12-09, batch 6). Kept as sent: billing may move the payment later.
+     */
+    requestKey: text(),
     createdAt: createdAt(),
     createdBy: text().references(() => users.id),
   },
