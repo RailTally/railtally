@@ -22,7 +22,7 @@ Only what you type is sent, through your RailTally server. The catalog never lea
 
 ## Credits
 
-Products from a manufacturer's own data carry a credit line under the item's title: "From the community catalog · Product data from …".
+Products from a manufacturer's own data carry a credit line under the item's title: "From the community catalog · Product data from …". When a product's data came from more than one upload with different credit lines, all of them are shown.
 
 ## Sending your catalog (manufacturers)
 

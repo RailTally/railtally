@@ -53,7 +53,7 @@ export function writeExport(db: CatalogDb, root: string, now = new Date()): Expo
       add(p.licence, null, line);
       add(p.licence, (p.scaleKey ?? 'scale:none').replace(/^scale:/, ''), line);
       const list = p.licence === 'CC0-1.0' ? credits.thanks : credits.required;
-      if (p.credit) list.set(p.credit, (list.get(p.credit) ?? 0) + 1);
+      for (const c of p.credits) list.set(c, (list.get(c) ?? 0) + 1);
       total++;
     }
   })();

@@ -224,6 +224,10 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
             precision: date && date !== 'bad' ? date.precision : null,
             msrpMinor,
             msrpCurrency: msrpMinor === null ? null : currency,
+            // Each release keeps the terms it was given under (Codex adversarial review
+            // 2026-12-09, batch 8).
+            licence: options.licence,
+            credit: options.credit ?? null,
           }
         : null;
 
@@ -331,6 +335,19 @@ const withdrawnProblem = (id: string) =>
 const sameRelease = (a: Release, b: Release) =>
   a.label === b.label && a.on === b.on && a.msrpMinor === b.msrpMinor && a.msrpCurrency === b.msrpCurrency;
 
+/**
+ * A product's stored releases, each with its own terms: one stored before releases kept them
+ * takes the product's current licence and credit, before an upload under other terms changes
+ * the product's (Codex adversarial review 2026-12-09, batch 8).
+ */
+function storedReleases(existing: ExistingRow): Release[] {
+  return (JSON.parse(existing.releases) as Release[]).map((r) => ({
+    ...r,
+    licence: r.licence ?? (existing.licence as Licence),
+    credit: r.credit === undefined ? existing.credit : r.credit,
+  }));
+}
+
 /** The releases after this upload: a new release is added, an identical one isn't repeated. */
 function mergedReleases(existing: Release[], release: Release | null): Release[] {
   if (!release || existing.some((r) => sameRelease(r, release))) return existing;
@@ -353,7 +370,7 @@ function diff(
     if (existing[key] !== value) changes[key] = [existing[key], value];
   }
   const releases = JSON.parse(existing.releases) as Release[];
-  const after = mergedReleases(releases, release);
+  const after = mergedReleases(storedReleases(existing), release);
   if (JSON.stringify(after) !== JSON.stringify(releases)) changes.releases = [releases, after];
   if (existing.licence !== options.licence) changes.licence = [existing.licence, options.licence];
   const credit = options.credit ?? null;
@@ -471,7 +488,7 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
         unchanged++;
         continue;
       }
-      const releases = mergedReleases(JSON.parse(existing.releases) as Release[], row.release);
+      const releases = mergedReleases(storedReleases(existing), row.release);
       const cols = {
         ...f,
         releases: JSON.stringify(releases),

@@ -114,7 +114,15 @@ describe('manufacturer upload', () => {
       identifiers: [{ kind: 'upc', value: '036000291452' }],
     });
     expect(hopper?.releases).toEqual([
-      { label: 'Release 1', on: '2024-03-01', precision: 'month', msrpMinor: 2795, msrpCurrency: 'USD' },
+      {
+        label: 'Release 1',
+        on: '2024-03-01',
+        precision: 'month',
+        msrpMinor: 2795,
+        msrpCurrency: 'USD',
+        licence: 'CC0-1.0',
+        credit: 'Product data from Atlas',
+      },
     ]);
     expect(searchProducts(db, { barcode: '036000291452' }).map((p) => p.id)).toEqual([hopper?.id]);
     expect(searchProducts(db, { q: 'cn hopper 378219' }).map((p) => p.roadNumber)).toEqual(['378219']);
@@ -139,6 +147,58 @@ describe('manufacturer upload', () => {
     expect(hopper?.revision).toBe(2);
     expect(hopper?.releases.map((r) => r.label)).toEqual(['Release 1', 'Release 2']);
     expect(getProduct(db, hopper?.id ?? '')?.releases).toHaveLength(2);
+  });
+
+  it('keeps each release under its own licence and credit when a later upload changes them (Codex adversarial review 2026-12-09, batch 8)', () => {
+    const db = openCatalog(':memory:');
+    const byCredit = 'Atlas Model Railroad Co., CC BY 4.0';
+    applyUpload(
+      db,
+      refs,
+      planUpload(db, refs, csv([HEAD, ...ROWS.slice(0, 1)]), options({ licence: 'CC-BY-4.0', credit: byCredit })),
+    );
+    const rerun = [...(ROWS[0] as string[])];
+    rerun[7] = 'Release 2';
+    rerun[8] = '2026-10';
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        csv([HEAD, rerun]),
+        options({ licence: 'CC0-1.0', fileName: 'b.csv', credit: 'Thanks to Atlas' }),
+      ),
+    );
+    const [hopper] = searchProducts(db, { catalog: '50005840' });
+    // Release 1 is still CC BY data: the product as a whole keeps CC BY and its credit.
+    expect(hopper).toMatchObject({ licence: 'CC-BY-4.0', credits: ['Thanks to Atlas', byCredit] });
+    expect(hopper?.credit).toBe(`Thanks to Atlas; ${byCredit}`);
+    expect(hopper?.releases.map((r) => [r.label, r.licence])).toEqual([
+      ['Release 1', 'CC-BY-4.0'],
+      ['Release 2', 'CC0-1.0'],
+    ]);
+  });
+
+  it('a release stored before releases kept their terms keeps the earlier terms of the product (batch 8)', () => {
+    const db = openCatalog(':memory:');
+    const byCredit = 'Atlas Model Railroad Co., CC BY 4.0';
+    applyUpload(
+      db,
+      refs,
+      planUpload(db, refs, csv([HEAD, ...ROWS.slice(0, 1)]), options({ licence: 'CC-BY-4.0', credit: byCredit })),
+    );
+    // As an older version stored it: no terms on the release.
+    db.prepare(
+      `UPDATE products SET releases = '[{"label":"Release 1","on":"2024-03-01","precision":"month","msrpMinor":2795,"msrpCurrency":"USD"}]'`,
+    ).run();
+    const rerun = [...(ROWS[0] as string[])];
+    rerun[7] = 'Release 2';
+    rerun[8] = '2026-10';
+    applyUpload(db, refs, planUpload(db, refs, csv([HEAD, rerun]), options({ licence: 'CC0-1.0', fileName: 'b.csv' })));
+    const [hopper] = searchProducts(db, { catalog: '50005840' });
+    expect(hopper?.licence).toBe('CC-BY-4.0');
+    expect(hopper?.credits).toContain(byCredit);
   });
 
   it('never republishes a withdrawn product from a re-upload (adversarial review 2026-12-09 #11)', () => {

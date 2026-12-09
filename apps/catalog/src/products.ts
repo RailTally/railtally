@@ -11,6 +11,37 @@ export interface Release {
   precision: 'day' | 'month' | 'year' | null;
   msrpMinor: number | null;
   msrpCurrency: string | null;
+  /**
+   * The licence and credit of the upload this release came from (Codex adversarial review
+   * 2026-12-09, batch 8: each release keeps its own). Missing on releases stored before then:
+   * they take the product's.
+   */
+  licence?: Licence;
+  credit?: string | null;
+}
+
+/** Most to least restrictive: a product is published under the strictest licence of its parts. */
+const LICENCE_RANK: Record<Licence, number> = { 'CC0-1.0': 0, 'CC-BY-4.0': 1, 'ODbL-1.0': 2 };
+
+/**
+ * The licence a product's data as a whole is under, and every credit it needs: the product's
+ * own (from its latest upload) and each release's, so a newer upload under another licence
+ * never drops the credit older release data still requires.
+ */
+export function licenceOf(
+  licence: Licence,
+  credit: string | null,
+  releases: readonly Release[],
+): { licence: Licence; credits: string[] } {
+  let strictest = licence;
+  const credits: string[] = credit ? [credit] : [];
+  for (const r of releases) {
+    const l = r.licence ?? licence;
+    if (LICENCE_RANK[l] > LICENCE_RANK[strictest]) strictest = l;
+    const c = r.credit === undefined ? credit : r.credit;
+    if (c && !credits.includes(c)) credits.push(c);
+  }
+  return { licence: strictest, credits };
 }
 
 /** A product as published (API answers and export lines). */
@@ -39,8 +70,12 @@ export interface CatalogProduct {
   releases: Release[];
   identifiers: { kind: string; value: string }[];
   source: 'manufacturer' | 'community';
+  /** The strictest licence of the product's data (its fields and every release). */
   licence: Licence;
+  /** Every credit the data needs, joined with "; " (null = none). */
   credit: string | null;
+  /** The same credits one by one. */
+  credits: string[];
   updatedAt: number;
 }
 
@@ -90,35 +125,40 @@ export function toProducts(db: CatalogDb, rows: ProductRow[]): CatalogProduct[] 
     db,
     rows.map((r) => r.id),
   );
-  return rows.map((r) => ({
-    id: r.id,
-    revision: r.revision,
-    status: r.status,
-    replacedBy: r.replaced_by,
-    category: r.category,
-    manufacturerKey: r.manufacturer_key,
-    productLineKey: r.product_line_key,
-    catalogNumber: r.catalog_number,
-    scaleKey: r.scale_key,
-    name: r.name,
-    roadNameKey: r.road_name_key,
-    roadNumber: r.road_number,
-    reportingMark: r.reporting_mark,
-    paintScheme: r.paint_scheme,
-    carTypeKey: r.car_type_key,
-    prototypeModelKey: r.prototype_model_key,
-    trackSystemKey: r.track_system_key,
-    piecesPerPack: r.pieces_per_pack,
-    isKit: r.is_kit === 1,
-    discontinued: r.discontinued === 1,
-    attributes: JSON.parse(r.attributes) as Record<string, unknown>,
-    releases: JSON.parse(r.releases) as Release[],
-    identifiers: idents.get(r.id) ?? [],
-    source: r.source,
-    licence: r.licence,
-    credit: r.credit,
-    updatedAt: r.updated_at,
-  }));
+  return rows.map((r) => {
+    const releases = JSON.parse(r.releases) as Release[];
+    const terms = licenceOf(r.licence, r.credit, releases);
+    return {
+      id: r.id,
+      revision: r.revision,
+      status: r.status,
+      replacedBy: r.replaced_by,
+      category: r.category,
+      manufacturerKey: r.manufacturer_key,
+      productLineKey: r.product_line_key,
+      catalogNumber: r.catalog_number,
+      scaleKey: r.scale_key,
+      name: r.name,
+      roadNameKey: r.road_name_key,
+      roadNumber: r.road_number,
+      reportingMark: r.reporting_mark,
+      paintScheme: r.paint_scheme,
+      carTypeKey: r.car_type_key,
+      prototypeModelKey: r.prototype_model_key,
+      trackSystemKey: r.track_system_key,
+      piecesPerPack: r.pieces_per_pack,
+      isKit: r.is_kit === 1,
+      discontinued: r.discontinued === 1,
+      attributes: JSON.parse(r.attributes) as Record<string, unknown>,
+      releases,
+      identifiers: idents.get(r.id) ?? [],
+      source: r.source,
+      licence: terms.licence,
+      credit: terms.credits.length ? terms.credits.join('; ') : null,
+      credits: terms.credits,
+      updatedAt: r.updated_at,
+    };
+  });
 }
 
 /** One product; a withdrawn duplicate leads to the product that replaced it. */
