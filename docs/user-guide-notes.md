@@ -675,7 +675,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   open orders the preorders go on. Rows without an order number never join one. Undo takes those
   lines and their deposits off again, unless you've paid for that item since (moving an imported
   deposit onto it counts) or the order changed (then the item stays, and the undo dialog says
-  why). A total typed in since stays as typed. A row
+  why). A total typed in since that differs from what the lines add up to stays as typed. A row
   with no cost keeps no deposit. If the price changes when the order is billed, edit the order.
   A column headed "Price" is now guessed as the cost (since 0.5.3; the field names and the tip
   under the column table say this since 0.5.3 too).
