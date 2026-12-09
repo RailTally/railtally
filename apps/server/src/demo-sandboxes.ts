@@ -137,6 +137,8 @@ export function createDemo(opts: {
       .where(eq(sessions.userId, userId))
       .get()?.at ?? null;
 
+  /** Uploads being saved right now, per sandbox collection (checked with the files already saved). */
+  const uploading = new Map<string, number>();
   // Sandboxes being filled have no row yet; they count against the cap too, so visitors starting
   // at the same moment can't go over it (Codex review #40).
   let making = 0;
@@ -345,11 +347,23 @@ export function createDemo(opts: {
       const sandbox = sandboxOf(db, user.id);
       if (!sandbox) return next();
       const verdict = allowed(c.req.method, c.req.path, sandbox.collectionId);
-      if (verdict === 'files' && countFiles(db, sandbox.collectionId) >= DEMO_MAX_FILES) {
+      if (verdict === false) return c.json({ error: 'demo_limit', ...say('server.demo.notInDemo') }, 403);
+      if (verdict !== 'files') return next();
+      // Uploads still being saved count too: several sent at once would otherwise all pass
+      // before any of them was saved (Codex adversarial review 2026-12-09, batch 9).
+      const id = sandbox.collectionId;
+      const busy = uploading.get(id) ?? 0;
+      if (countFiles(db, id) + busy >= DEMO_MAX_FILES) {
         return c.json({ error: 'demo_limit', ...say('server.demo.tooManyFiles', { count: DEMO_MAX_FILES }) }, 403);
       }
-      if (verdict === false) return c.json({ error: 'demo_limit', ...say('server.demo.notInDemo') }, 403);
-      return next();
+      uploading.set(id, busy + 1);
+      try {
+        return await next();
+      } finally {
+        const left = (uploading.get(id) ?? 1) - 1;
+        if (left > 0) uploading.set(id, left);
+        else uploading.delete(id);
+      }
     },
   };
 }

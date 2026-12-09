@@ -49,7 +49,7 @@ import {
   type SignInMethodRow,
   setInstanceAdmin,
   setPassword,
-  userCount,
+  setupNeeded,
   userForSession,
 } from './accounts.ts';
 import {
@@ -336,7 +336,7 @@ export function createAuth(deps: AuthDeps) {
   routes.get('/api/auth/status', (c) => {
     const db = deps.getDb();
     if (!db) return c.json({ error: 'starting' }, 503);
-    const setupRequired = userCount(db) === 0;
+    const setupRequired = setupNeeded(db, !!deps.demo);
     const pending = setupRequired ? (pendingSetups.peek(getCookie(c, PENDING)) ?? c.get('headerIdentity')) : null;
     return c.json({
       setupRequired,
@@ -389,7 +389,7 @@ export function createAuth(deps: AuthDeps) {
   routes.post('/api/setup', async (c) => {
     const db = deps.getDb();
     if (!db) return c.json({ error: 'starting' }, 503);
-    if (userCount(db) > 0) return c.json({ error: 'setup_already_done' }, 409);
+    if (!setupNeeded(db, !!deps.demo)) return c.json({ error: 'setup_already_done' }, 409);
 
     const parsed = SetupBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'invalid_request', details: z.flattenError(parsed.error) }, 400);
@@ -442,6 +442,7 @@ export function createAuth(deps: AuthDeps) {
         baseCurrency: body.baseCurrency,
         units: body.units,
         identity,
+        demo: !!deps.demo,
       });
     } catch (err) {
       if (err instanceof SetupAlreadyDoneError) return c.json({ error: 'setup_already_done' }, 409);
@@ -1299,7 +1300,7 @@ export function createAuth(deps: AuthDeps) {
         startSession(c, db, found.user, 'oidc');
         return c.redirect(flow.returnTo, 302);
       }
-      if (userCount(db) === 0) {
+      if (setupNeeded(db, !!deps.demo)) {
         const id = pendingSetups.put({
           provider: 'oidc',
           issuer: claims.issuer,

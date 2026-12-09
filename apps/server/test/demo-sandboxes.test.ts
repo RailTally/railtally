@@ -6,7 +6,7 @@ import { demoSandboxes, demoVisits, sessions, users } from '@railtally/db/schema
 import { eq, isNull } from 'drizzle-orm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DemoConfig } from '../src/config.ts';
-import { allowed, createDemo } from '../src/demo-sandboxes.ts';
+import { allowed, createDemo, DEMO_MAX_FILES } from '../src/demo-sandboxes.ts';
 import type { PlaceLookup } from '../src/demo-visits.ts';
 import { FileStore } from '../src/files/store.ts';
 import { silentLogger } from '../src/logger.ts';
@@ -235,6 +235,28 @@ describe('demo sandboxes', { timeout: 120_000 }, () => {
     expect(db.select({ country: demoVisits.country, count: demoVisits.count }).from(demoVisits).all()).toEqual([
       { country: '', count: 1 },
     ]);
+  });
+
+  it('uploads sent at once never take a visitor past the file limit (Codex adversarial review 2026-12-09, batch 9)', async () => {
+    const { app, db, start } = demoApp();
+    const res = await start();
+    const cookie = cookieHeader(cookiesFrom(res));
+    const id = collectionOf(res);
+    const files = () =>
+      (db.$client.prepare('select count(*) as n from attachments where collection_id = ?').get(id) as { n: number }).n;
+    const room = DEMO_MAX_FILES - files();
+    const send = (i: number) => {
+      const form = new FormData();
+      form.set('file', new File([new TextEncoder().encode(`name\nCar ${i}\n`)], `cars-${i}.csv`));
+      return app.request(`/api/collections/${id}/imports/files`, {
+        method: 'POST',
+        headers: { ...ORIGIN, cookie },
+        body: form,
+      });
+    };
+    const answers = await Promise.all(Array.from({ length: room + 5 }, (_, i) => send(i)));
+    expect(answers.filter((r) => r.status === 403)).toHaveLength(5);
+    expect(files()).toBe(DEMO_MAX_FILES);
   });
 
   it('a fresh demo server never opens first-run setup without the token', async () => {

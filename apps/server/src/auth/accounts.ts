@@ -39,6 +39,19 @@ export function userCount(db: Db): number {
   return db.select({ n: count() }).from(users).get()?.n ?? 0;
 }
 
+/**
+ * Whether first-run setup is still to do: no accounts yet. On a demo install the visitors'
+ * sandbox accounts don't count (the pool makes them from the first minute, before anyone has
+ * set the install up); they never have a way to sign in, so an account there is one with a
+ * sign-in or instance admin rights (Codex adversarial review 2026-12-09, batch 9).
+ */
+export function setupNeeded(db: Db, demo: boolean): boolean {
+  if (!demo) return userCount(db) === 0;
+  const withSignIn = db.select({ id: userIdentities.userId }).from(userIdentities).limit(1).get();
+  const admin = db.select({ id: users.id }).from(users).where(eq(users.isInstanceAdmin, true)).limit(1).get();
+  return !withSignIn && !admin;
+}
+
 /** Local usernames are case-insensitive: stored trimmed + lowercased. */
 export function normalizeUsername(raw: string): string | null {
   const u = raw.trim().toLowerCase();
@@ -80,15 +93,17 @@ export interface InitialSetup {
   /** Metric or imperial display; imperial when not given (the column default). */
   units?: UnitSystem;
   identity: { provider: AuthMode; issuer: string; subject: string; passwordHash: string | null };
+  /** A demo install: its visitors' sandbox accounts don't count as set up (setupNeeded). */
+  demo?: boolean;
 }
 
 /**
  * First run: creates the admin user, their login identity, the first collection and
- * the owner membership, all or nothing. Refuses if any user already exists.
+ * the owner membership, all or nothing. Refuses once setup is done (setupNeeded).
  */
 export function createInitialSetup(db: Db, input: InitialSetup) {
   return db.transaction((tx) => {
-    if ((tx.select({ n: count() }).from(users).get()?.n ?? 0) > 0) throw new SetupAlreadyDoneError();
+    if (!setupNeeded(tx as unknown as Db, input.demo ?? false)) throw new SetupAlreadyDoneError();
     const user = tx
       .insert(users)
       .values({ displayName: input.displayName, email: input.email, isInstanceAdmin: true })

@@ -14,7 +14,7 @@ import {
   ReopenFailed,
   recoverInterruptedRestore,
 } from './archive-service.ts';
-import { purgeExpiredSessions, userCount } from './auth/accounts.ts';
+import { purgeExpiredSessions, setupNeeded } from './auth/accounts.ts';
 import { createOidcProvider, type OidcProvider, oidcPaths } from './auth/oidc.ts';
 import type { SetupState } from './auth/routes.ts';
 import { randomToken } from './auth/tokens.ts';
@@ -273,7 +273,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
       demoTimer.unref();
     }
 
-    if (userCount(db) === 0) openSetupWindow();
+    if (setupNeeded(db, !!demo)) openSetupWindow();
     await cleanStoredCvs(db);
     health = { status: 'ready', migrationsApplied: result.applied };
     // Says in the log if files are missing from the attachments folder (Settings → Backups
