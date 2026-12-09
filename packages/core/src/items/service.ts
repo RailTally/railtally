@@ -60,6 +60,8 @@ export interface ItemView extends ItemRow {
   tagIds: string[];
   /** How many times the expected date was pushed back (see isSlip). */
   slipCount: number;
+  /** Current road name, number, mark and paint change only through a modification (owned, or one changed them). */
+  roadLocked: boolean;
 }
 
 export interface ItemWriteOptions {
@@ -297,6 +299,7 @@ export function getItem(db: Db, collectionId: string, itemId: string): ItemView 
     electronics: detail('electronics'),
     tagIds,
     slipCount: slipCounts(db, collectionId, [itemId]).get(itemId) ?? 0,
+    roadLocked: !ROAD_EDITABLE.includes(row.status) || roadChangedByModification(db, itemId),
   };
 }
 
@@ -531,7 +534,7 @@ export function updateItem(
   // Locked once owned, and also once a modification has changed them: undoing an acquisition
   // puts the item back to preordered, but its road history stays the modifications' (Codex
   // adversarial review 2026-12-09, batch 7).
-  if (!ROAD_EDITABLE.includes(before.status) || roadChangedByModification(db, itemId)) {
+  if (before.roadLocked) {
     const touched = ROAD_FIELDS.filter((f) => fields[f] !== undefined);
     if (touched.length > 0) {
       throw new CoreError('validation_failed', msg('items.currentRoadNameNumber'), {

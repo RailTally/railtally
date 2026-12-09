@@ -127,15 +127,34 @@ describe('search with list filters (Codex adversarial review 2026-12-09, batch 7
   });
 });
 
-describe('a search index update that fails (Codex adversarial review 2026-12-09, batch 7)', () => {
-  it('keeps the item findable by its old text, and catches up at the next search', () => {
+describe('a search index update that fails (Codex adversarial reviews 2026-12-09, batch 7)', () => {
+  it('saves the edit, keeps the old rows, and the next search catches up from what the database remembers', () => {
     const { db, ctx, collectionId } = setup();
     const car = createItem(db, ctx, { category: 'rolling_stock', name: 'Quillfeather hopper' });
     db.run(sql`alter table search_codes rename to search_codes_away`);
-    expect(() => updateItem(db, ctx, car.id, { version: car.version, name: 'Marrowbrook tanker' })).toThrow();
+    // Saved and reported as saved: a repeat of a create must not make a second item.
+    const edited = updateItem(db, ctx, car.id, { version: car.version, name: 'Marrowbrook tanker' });
+    expect(edited.name).toBe('Marrowbrook tanker');
+    const made = createItem(db, ctx, { category: 'rolling_stock', name: 'Thistledown gondola' });
     db.run(sql`alter table search_codes_away rename to search_codes`);
-    // The edit was saved; the item still has its old search rows, not none.
+    // Remembered in the database, so a restart in between wouldn't lose it.
+    expect(
+      db.all<{ item_id: string }>(sql`select item_id from search_pending order by item_id`).map((r) => r.item_id),
+    ).toEqual([car.id, made.id].sort());
     expect(searchItems(db, collectionId, 'marrowbrook').map((h) => h.itemId)).toEqual([car.id]);
     expect(searchItems(db, collectionId, 'quillfeather')).toEqual([]);
+    expect(searchItems(db, collectionId, 'thistledown').map((h) => h.itemId)).toEqual([made.id]);
+    expect(db.all(sql`select * from search_pending`)).toEqual([]);
+  });
+
+  it('a whole-collection rebuild that fails keeps the old rows and is redone at the next search', () => {
+    const { db, ctx, collectionId } = setup();
+    const car = createItem(db, ctx, { category: 'rolling_stock', name: 'Quillfeather hopper' });
+    db.run(sql`alter table search_codes rename to search_codes_away`);
+    reindexCollection(db, collectionId);
+    db.run(sql`alter table search_codes_away rename to search_codes`);
+    expect(db.all<{ item_id: string }>(sql`select item_id from search_pending`)).toEqual([{ item_id: '' }]);
+    expect(searchItems(db, collectionId, 'quillfeather').map((h) => h.itemId)).toEqual([car.id]);
+    expect(db.all(sql`select * from search_pending`)).toEqual([]);
   });
 });

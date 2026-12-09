@@ -30,6 +30,8 @@ type Detail = Record<string, unknown> | null;
 
 export interface ItemView {
   slipCount: number;
+  /** Road name, number, mark and paint change only through a modification. */
+  roadLocked: boolean;
   id: string;
   version: number;
   category: Category;
@@ -165,6 +167,15 @@ export const DETAILS_FOR_CATEGORY: Record<Category, ('equipment' | 'locomotive' 
 
 /** Statuses in which the current road name/number may be typed directly (core rule). */
 export const ROAD_EDITABLE: Status[] = ['draft', 'wishlist', 'preordered'];
+
+/**
+ * Whether the item form may offer the current road name, number, mark and paint (a new item
+ * always). The server's `roadLocked` also covers a preorder whose road a modification changed,
+ * as after an undone acquisition (Codex adversarial review 2026-12-09, batch 7).
+ */
+export function roadFieldsEditable(item: Pick<ItemView, 'status' | 'roadLocked'> | null | undefined): boolean {
+  return !item || (ROAD_EDITABLE.includes(item.status) && !item.roadLocked);
+}
 
 /** Allowed status moves (mirrors core's TRANSITIONS, for offering only valid choices). */
 export const NEXT_STATUSES: Record<Status, Status[]> = {

@@ -300,6 +300,7 @@ describe('road fields stay with modifications after an acquisition is undone (Co
       version: getItem(db, collectionId, loco.id).version,
     });
     expect(back.status).toBe('preordered');
+    expect(getItem(db, collectionId, loco.id).roadLocked).toBe(true);
     expect(owned.status).toBe('owned');
     expect(errorCode(() => updateItem(db, ctx, loco.id, { version: back.version, currentRoadNumber: '300' }))).toBe(
       'validation_failed',

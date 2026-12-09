@@ -52,7 +52,7 @@ import {
   options,
   PRIORITY_LABELS,
   type ProductView,
-  ROAD_EDITABLE,
+  roadFieldsEditable,
 } from '../lib/items.ts';
 import { categoryOptions, STATUS_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
@@ -319,7 +319,7 @@ function ItemForm(props: {
   const category = p.category;
   const sections = DETAILS_FOR_CATEGORY[category];
   const productLocked = !item && linked !== null;
-  const roadEditable = !item || ROAD_EDITABLE.includes(item.status);
+  const roadEditable = roadFieldsEditable(item);
 
   // Track defaults to being counted in pieces.
   useEffect(() => {

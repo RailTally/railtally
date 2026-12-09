@@ -400,3 +400,36 @@ describe('pre-migration backups (L2 review E6)', () => {
     expect(readdirSync(dir).sort()).toEqual([...names.slice(2), 'scheduled-2026-11-30.zip'].sort());
   });
 });
+
+describe('0029: a suggested date can be marked replaced', () => {
+  it('keeps existing suggestions and their resolutions, and takes the new one (data-model §13 2026-12-09)', () => {
+    const dir = tempDir();
+    const db = openTracked(join(dir, 'railtally.sqlite'));
+    migrateAllButNewest(db, '0029_natural_quasar');
+    const sql = db.$client;
+    sql
+      .prepare(
+        "insert into collections (id, name, base_currency, created_at, updated_at) values ('c1', 'T', 'USD', 0, 0)",
+      )
+      .run();
+    sql
+      .prepare(
+        "insert into items (id, collection_id, created_at, updated_at, category, status, status_changed_at, custom_fields) values ('i1', 'c1', 0, 0, 'locomotive', 'preordered', 0, '{}')",
+      )
+      .run();
+    sql
+      .prepare(
+        "insert into eta_suggestions (id, collection_id, item_id, eta_on, eta_precision, created_at, resolved_at, resolution) values ('s1', 'c1', 'i1', '2027-07-01', 'quarter', 0, 1, 'dismissed'), ('s2', 'c1', 'i1', '2027-10-01', 'quarter', 2, null, null)",
+      )
+      .run();
+    expect(() => sql.prepare("update eta_suggestions set resolution = 'replaced' where id = 's2'").run()).toThrow();
+    runMigrations(db, { backupDir: join(dir, 'backups') });
+    expect(sql.prepare('select id, resolution from eta_suggestions order by id').all()).toEqual([
+      { id: 's1', resolution: 'dismissed' },
+      { id: 's2', resolution: null },
+    ]);
+    sql.prepare("update eta_suggestions set resolution = 'replaced', resolved_at = 3 where id = 's2'").run();
+    expect(() => sql.prepare("update eta_suggestions set resolution = 'lost' where id = 's2'").run()).toThrow();
+    expect(sql.pragma('foreign_key_check')).toEqual([]);
+  });
+});

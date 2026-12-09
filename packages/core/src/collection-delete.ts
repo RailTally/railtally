@@ -23,7 +23,7 @@ const quote = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
 /** Tables that hold people, not collection data, plus the collections table itself. */
 const SKIP = new Set(['users', 'sessions', 'user_identities', 'user_preferences', 'collections', 'exchange_rates']);
-const SEARCH_TABLES = ['search_index', 'search_codes'];
+const SEARCH_TABLES = ['search_index', 'search_codes', 'search_pending'];
 
 interface TableInfo {
   name: string;

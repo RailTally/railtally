@@ -137,52 +137,50 @@ export function buildSearchDocument(db: Db, itemId: string): { body: string; cod
 }
 
 /** Rewrites the search rows for these items (removes them for trashed or missing items). */
-/** Items whose search rows couldn't be rewritten, per database: retried at the next search. */
-const pendingReindex = new WeakMap<Db, Set<string>>();
+/** Remembers search rows that failed to update, in the database: the next search rebuilds them. */
+function markPending(db: Db, collectionId: string, itemId: string): void {
+  db.run(
+    sql`insert into search_pending (collection_id, item_id, created_at) values (${collectionId}, ${itemId}, ${Date.now()}) on conflict do nothing`,
+  );
+}
+
+/** Rewrites one item's search rows all at once (a failure leaves the old rows). */
+function reindexOne(db: Db, itemId: string): void {
+  db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    t.run(sql`delete from search_index where item_id = ${itemId}`);
+    t.run(sql`delete from search_codes where item_id = ${itemId}`);
+    const doc = buildSearchDocument(t, itemId);
+    if (doc) {
+      const collectionId = t.select({ c: items.collectionId }).from(items).where(eq(items.id, itemId)).get()?.c;
+      t.run(
+        sql`insert into search_index (item_id, collection_id, body) values (${itemId}, ${collectionId}, ${doc.body})`,
+      );
+      t.run(
+        sql`insert into search_codes (item_id, collection_id, codes) values (${itemId}, ${collectionId}, ${doc.codes})`,
+      );
+    }
+    t.run(sql`delete from search_pending where item_id = ${itemId}`);
+  });
+}
 
 /**
  * Rewrites these items' search rows. Each item's rows are swapped all at once, so a failure
- * leaves its old rows (still findable by what it said before) instead of none, and the item
- * is tried again at the next search (Codex adversarial review 2026-12-09, batch 7). The first
- * failure is still thrown once every item has been tried.
+ * leaves its old rows (still findable by what it said before) instead of none. A failed item is
+ * written to `search_pending` and rebuilt at the next search, even after a restart, and the
+ * write that called this still succeeds: it's saved, and reporting it as failed would invite a
+ * repeat that creates a second item (Codex adversarial reviews 2026-12-09, batch 7). Only when
+ * even that can't be recorded is the error thrown.
  */
 export function reindexItems(db: Db, itemIds: string[]): void {
-  let failure: unknown = null;
   for (const itemId of new Set(itemIds)) {
     try {
-      db.transaction((tx) => {
-        const t = tx as unknown as Db;
-        t.run(sql`delete from search_index where item_id = ${itemId}`);
-        t.run(sql`delete from search_codes where item_id = ${itemId}`);
-        const doc = buildSearchDocument(t, itemId);
-        if (!doc) return;
-        const collectionId = t.select({ c: items.collectionId }).from(items).where(eq(items.id, itemId)).get()?.c;
-        t.run(
-          sql`insert into search_index (item_id, collection_id, body) values (${itemId}, ${collectionId}, ${doc.body})`,
-        );
-        t.run(
-          sql`insert into search_codes (item_id, collection_id, codes) values (${itemId}, ${collectionId}, ${doc.codes})`,
-        );
-      });
-      pendingReindex.get(db)?.delete(itemId);
+      reindexOne(db, itemId);
     } catch (e) {
-      const set = pendingReindex.get(db) ?? new Set<string>();
-      set.add(itemId);
-      pendingReindex.set(db, set);
-      failure ??= e;
+      const collectionId = db.select({ c: items.collectionId }).from(items).where(eq(items.id, itemId)).get()?.c;
+      if (!collectionId) throw e;
+      markPending(db, collectionId, itemId);
     }
-  }
-  if (failure !== null) throw failure;
-}
-
-/** Retries items whose search rows failed to update earlier; a repeat failure waits for the next search. */
-function retryPendingReindex(db: Db): void {
-  const pending = pendingReindex.get(db);
-  if (!pending || pending.size === 0) return;
-  try {
-    reindexItems(db, [...pending]);
-  } catch {
-    // Still failing: those items keep their old rows and are tried again next time.
   }
 }
 
@@ -190,20 +188,39 @@ export function reindexItem(db: Db, itemId: string): void {
   reindexItems(db, [itemId]);
 }
 
-/** Rebuilds the search rows for every item in the collection. */
+/** Rebuilds the search rows for every item in the collection (a failure keeps the old rows and is retried). */
 export function reindexCollection(db: Db, collectionId: string): void {
-  db.transaction((tx) => {
-    const t = tx as unknown as Db;
-    t.run(sql`delete from search_index where collection_id = ${collectionId}`);
-    t.run(sql`delete from search_codes where collection_id = ${collectionId}`);
-    const ids = t
-      .select({ id: items.id })
-      .from(items)
-      .where(and(eq(items.collectionId, collectionId), isNull(items.deletedAt)))
-      .all()
-      .map((r) => r.id);
-    reindexItems(t, ids);
-  });
+  try {
+    db.transaction((tx) => {
+      const t = tx as unknown as Db;
+      t.run(sql`delete from search_index where collection_id = ${collectionId}`);
+      t.run(sql`delete from search_codes where collection_id = ${collectionId}`);
+      const ids = t
+        .select({ id: items.id })
+        .from(items)
+        .where(and(eq(items.collectionId, collectionId), isNull(items.deletedAt)))
+        .all()
+        .map((r) => r.id);
+      for (const id of ids) reindexOne(t, id);
+      t.run(sql`delete from search_pending where collection_id = ${collectionId}`);
+    });
+  } catch {
+    markPending(db, collectionId, '');
+  }
+}
+
+/** Rebuilds what failed to update earlier; a repeat failure stays listed for the next search. */
+function retryPending(db: Db, collectionId: string): void {
+  const rows = db.all<{ item_id: string }>(
+    sql`select item_id from search_pending where collection_id = ${collectionId} limit 1000`,
+  );
+  if (rows.length === 0) return;
+  if (rows.some((r) => r.item_id === '')) reindexCollection(db, collectionId);
+  else
+    reindexItems(
+      db,
+      rows.map((r) => r.item_id),
+    );
 }
 
 /** Reindexes the items that use this product. */
@@ -249,7 +266,7 @@ export interface SearchHit {
 
 /** Item ids matching every term, best first. */
 export function searchItems(db: Db, collectionId: string, query: string, opts: SearchOptions = {}): SearchHit[] {
-  retryPendingReindex(db);
+  retryPending(db, collectionId);
   const list = terms(query);
   if (list.length === 0) return [];
   let matched = null as Set<string> | null;
