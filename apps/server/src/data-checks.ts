@@ -7,9 +7,20 @@
 // Read-only, and only hints: each finding is "worth a look", not an error. Maintainer-facing
 // text in English, like the other command-line output.
 
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { getOrder, minorDigits, normalizeCode, normalizeRoadNumber } from '@railtally/core';
 import type { Db } from '@railtally/db';
-import { collections, items, orderLines, orders, products, retailers } from '@railtally/db/schema';
+import {
+  attachments,
+  collections,
+  items,
+  orderLines,
+  orders,
+  products,
+  retailers,
+  trackMovements,
+} from '@railtally/db/schema';
 import { and, asc, eq, isNotNull, isNull, notInArray } from 'drizzle-orm';
 
 export interface DataFinding {
@@ -33,8 +44,11 @@ const money = (minor: number, currency: string) => {
   return `${(minor / 10 ** d).toFixed(d)} ${currency}`;
 };
 
-/** The checks for one collection. */
-export function checkCollection(db: Db, collectionId: string): DataFinding[] {
+/**
+ * The checks for one collection. With `attachmentsDir`, also files the database lists that
+ * aren't there: archives refuse to run without them (2026-12-09).
+ */
+export function checkCollection(db: Db, collectionId: string, attachmentsDir?: string): DataFinding[] {
   const sellerName = new Map(
     db
       .select({ id: retailers.id, name: retailers.name })
@@ -165,6 +179,49 @@ export function checkCollection(db: Db, collectionId: string): DataFinding[] {
     .all()
     .map(orderName);
 
+  // 7. Track sold whole on an ordinary sale, with no pieces taken off its ledger: deleting or
+  // cancelling that sale would add pieces back (adversarial review 2026-12-09 #6).
+  const linked = new Set(
+    db
+      .select({ lineId: trackMovements.orderLineId })
+      .from(trackMovements)
+      .where(and(eq(trackMovements.collectionId, collectionId), isNotNull(trackMovements.orderLineId)))
+      .all()
+      .map((m) => m.lineId),
+  );
+  const lotSales = db
+    .select({
+      lineId: orderLines.id,
+      orderNumber: orders.orderNumber,
+      orderedOn: orders.orderedOn,
+      retailerId: orders.retailerId,
+    })
+    .from(orderLines)
+    .innerJoin(orders, eq(orders.id, orderLines.orderId))
+    .innerJoin(items, eq(items.id, orderLines.itemId))
+    .where(
+      and(
+        eq(orders.collectionId, collectionId),
+        isNull(orders.deletedAt),
+        eq(orders.direction, 'sale'),
+        eq(items.trackingMode, 'lot'),
+      ),
+    )
+    .all()
+    .filter((l) => !linked.has(l.lineId))
+    .map(orderName);
+
+  // 8. Photos and files the database lists that aren't in the attachments folder.
+  const missingFiles = attachmentsDir
+    ? db
+        .selectDistinct({ sha256: attachments.sha256 })
+        .from(attachments)
+        .where(eq(attachments.collectionId, collectionId))
+        .all()
+        .filter(({ sha256 }) => !existsSync(path.join(attachmentsDir, sha256.slice(0, 2), sha256.slice(2, 4), sha256)))
+        .map(({ sha256 }) => sha256)
+    : [];
+
   return [
     ...finding('Same seller and order number on more than one open order', sameNumber),
     ...finding('Preorders that are on no order (no seller, nothing owed)', preorderedOff),
@@ -172,11 +229,13 @@ export function checkCollection(db: Db, collectionId: string): DataFinding[] {
     ...finding("Orders whose total or subtotal doesn't add up", mismatched),
     ...finding('Orders paid more than their total', overpaid),
     ...finding('Orders listing an item that is in the trash', trashedOnOrder),
+    ...finding('Track sold whole on a sale, with no pieces taken off', lotSales),
+    ...finding('Photos and files missing from the attachments folder (archives will refuse)', missingFiles),
   ];
 }
 
 /** Every collection's findings, as the text the preview prints. */
-export function dataCheckReport(db: Db): string {
+export function dataCheckReport(db: Db, attachmentsDir?: string): string {
   const all = db
     .select({ id: collections.id, name: collections.name })
     .from(collections)
@@ -185,7 +244,7 @@ export function dataCheckReport(db: Db): string {
     .all();
   const out: string[] = [];
   for (const c of all) {
-    const found = checkCollection(db, c.id);
+    const found = checkCollection(db, c.id, attachmentsDir);
     if (!found.length) continue;
     if (all.length > 1) out.push(`${c.name}:`);
     for (const f of found) {

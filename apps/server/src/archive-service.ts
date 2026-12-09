@@ -34,6 +34,7 @@ import {
   extractArchive,
   listArchives,
   type Manifest,
+  missingOriginals,
   pruneArchives,
 } from './archive.ts';
 import type { Logger } from './logger.ts';
@@ -293,8 +294,16 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
             folder: folder(),
             label: 'before-restore',
             version: h.version,
+            allowMissing: true,
           });
           h.log.info(`Restoring archive from ${manifest.version}; current state saved as ${before.name}`);
+          if (before.missingFiles) {
+            h.log.info(
+              `${before.missingFiles} files the database lists were already missing; ${before.name} lacks them`,
+            );
+          }
+          const absent = await missingOriginals(work);
+          if (absent > 0) h.log.info(`The archive being restored lacks ${absent} files its database lists`);
           await syncTree(work);
           const asideDb = `${h.dbPath}.before-restore-${Date.now()}`;
           const asideFiles = `${h.attachmentsDir}.before-restore-${Date.now()}`;
@@ -368,6 +377,7 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
               folder: archiveFolder,
               label: 'before-reset',
               version: h.version,
+              allowMissing: true,
             })
           ).name;
         }

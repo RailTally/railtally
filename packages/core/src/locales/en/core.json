@@ -550,6 +550,7 @@
       "busy": "An archive or restore is already running. Try again in a minute.",
       "notArchiveName": "Not an archive name.",
       "unpacksTooBig": "That archive unpacks to far more than its size: it looks damaged.",
+      "filesMissing": "{{count}} photos or files the database lists are missing from the attachments folder (the first starts {{first}}), so the archive would be incomplete. Nothing was written.",
       "unreadable": "That file isn't a readable RailTally archive.",
       "unexpectedFile": "That archive contains an unexpected file ({{name}}).",
       "noManifest": "That file isn't a RailTally archive (no manifest).",

@@ -1,5 +1,8 @@
-import { addPayment, createItem, createOrder, createReference } from '@railtally/core';
-import { items, products } from '@railtally/db/schema';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { addPayment, createItem, createOrder, createReference, registerAttachment } from '@railtally/core';
+import { items, orderLines, orders, products } from '@railtally/db/schema';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import { closeAll, setup } from '../../../packages/core/test/helpers.ts';
@@ -210,5 +213,61 @@ describe('preview data checks', () => {
     expect(f?.examples[0]).toBe(
       'Midwest #B: subtotal 9.00 USD, lines say 10.00 USD; total 16.00 USD, lines and charges say 10.00 USD',
     );
+  });
+
+  it('finds track sold whole on a sale, and files missing from the attachments folder (2026-12-09)', () => {
+    const t = setup();
+    const lot = createItem(t.db, t.ctx, { category: 'track', trackingMode: 'lot' });
+    // Made the way older releases allowed: a sale line on the lot, no pieces taken off.
+    const sale = t.db
+      .insert(orders)
+      .values({
+        collectionId: t.collectionId,
+        direction: 'sale',
+        orderedOn: '2026-06-01',
+        currency: 'USD',
+        status: 'complete',
+        subtotalMinor: 500,
+        totalMinor: 500,
+      })
+      .returning()
+      .get();
+    t.db
+      .insert(orderLines)
+      .values({
+        collectionId: t.collectionId,
+        orderId: sale.id,
+        lineNo: 1,
+        kind: 'item',
+        itemId: lot.id,
+        quantity: 1,
+        unitPriceMinor: 500,
+        lineTotalMinor: 500,
+      })
+      .run();
+    const here = 'e'.repeat(64);
+    const gone = 'f'.repeat(64);
+    const dir = mkdtempSync(join(tmpdir(), 'rt-files-'));
+    mkdirSync(join(dir, 'ee', 'ee'), { recursive: true });
+    writeFileSync(join(dir, 'ee', 'ee', here), 'x');
+    for (const sha of [here, gone]) {
+      registerAttachment(t.db, t.ctx, {
+        sha256: sha,
+        sizeBytes: 1,
+        mimeType: 'application/pdf',
+        originalFilename: 'r.pdf',
+        widthPx: null,
+        heightPx: null,
+        hasThumbnail: false,
+        metadataStripped: false,
+      });
+    }
+    expect(titles(t)).toEqual(['Track sold whole on a sale, with no pieces taken off']);
+    const withFiles = checkCollection(t.db, t.collectionId, dir);
+    expect(withFiles.map((f) => f.title)).toContain(
+      'Photos and files missing from the attachments folder (archives will refuse)',
+    );
+    expect(withFiles.at(-1)?.examples).toEqual([gone]);
+    rmSync(dir, { recursive: true, force: true });
   });
 });

@@ -452,6 +452,64 @@ describe('what goes in an archive', () => {
     ).rejects.toThrow('disk I/O error');
     expect(readdirSync(folder)).toEqual([]);
   });
+
+  it('refuses to write an archive missing a file the database lists, except a safety copy (adversarial review 2026-12-09 #10)', async () => {
+    const { openDatabase, runMigrations } = await import('@railtally/db');
+    const { createArchive, missingOriginals } = await import('../src/archive.ts');
+    const { FileStore } = await import('../src/files/store.ts');
+    const { registerAttachment } = await import('@railtally/core');
+    const { unzipSync } = await import('fflate');
+    const config = tempConfig();
+    const db = openDatabase(config.dbPath);
+    cleanups.push(() => {
+      db.$client.close();
+    });
+    runMigrations(db, { backupDir: null });
+    const collectionId = '0190a0b0-0000-7000-8000-000000000001';
+    db.$client
+      .prepare(
+        `insert into collections (id, name, base_currency, created_at, updated_at) values ('${collectionId}', 'C', 'USD', 1, 1)`,
+      )
+      .run();
+    const store = new FileStore(config.attachmentsDir);
+    const here = 'c'.repeat(64);
+    const gone = 'd'.repeat(64);
+    await store.put(here, strToU8('here'), null);
+    for (const sha of [here, gone]) {
+      registerAttachment(
+        db,
+        { collectionId, actor: { kind: 'system' } },
+        {
+          sha256: sha,
+          sizeBytes: 4,
+          mimeType: 'application/pdf',
+          originalFilename: `${sha.slice(0, 1)}.pdf`,
+          widthPx: null,
+          heightPx: null,
+          hasThumbnail: false,
+          metadataStripped: false,
+        },
+      );
+    }
+    const folder = join(config.dataDir, 'archives');
+    const opts = { attachmentsDir: config.attachmentsDir, folder, label: 'manual', version: 'test' };
+    await expect(createArchive(db, opts)).rejects.toMatchObject({
+      key: 'server.archives.filesMissing',
+      params: { count: 1, first: 'dddddddddddd' },
+    });
+    expect(readdirSync(folder)).toEqual([]);
+
+    // The copy made before a restore or reset goes ahead and says what it lacks.
+    const safety = await createArchive(db, { ...opts, label: 'before-restore', allowMissing: true });
+    expect(safety.missingFiles).toBe(1);
+    const zip = unzipSync(new Uint8Array(readFileSync(join(folder, safety.name))));
+    expect(Object.keys(zip).some((n) => n.includes(here))).toBe(true);
+
+    // And an unpacked archive can be checked for what it lacks.
+    const dest = join(config.dataDir, 'unpacked');
+    await extractArchive(join(folder, safety.name), dest);
+    expect(await missingOriginals(dest)).toBe(1);
+  });
 });
 
 describe('a restore cut off halfway (power cut, crash)', () => {

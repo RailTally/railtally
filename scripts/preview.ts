@@ -118,7 +118,9 @@ if (username) {
 // Read-only hints, on the migrated copy. A check that breaks mustn't stop the preview.
 let report: string;
 try {
-  report = dataCheckReport(db);
+  // Only when the copy has the files: without them, every photo would look missing.
+  const files = join(dataDir, 'attachments');
+  report = dataCheckReport(db, existsSync(files) ? files : undefined);
 } catch (err) {
   report = `The data checks failed: ${err instanceof Error ? err.message : String(err)}\n`;
 }

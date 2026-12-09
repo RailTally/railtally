@@ -45,6 +45,8 @@ export interface ArchiveInfo {
   name: string;
   sizeBytes: number;
   createdAt: number;
+  /** Originals the database lists that weren't on disk (only with `allowMissing`). */
+  missingFiles?: number;
 }
 
 export interface Manifest {
@@ -77,13 +79,24 @@ async function* walk(dir: string, base = dir): AsyncGenerator<string> {
 /** Writes an archive of the open database and the attachments folder into `folder`. */
 export async function createArchive(
   db: Db,
-  opts: { attachmentsDir: string; folder: string; label: string; version: string },
+  opts: {
+    attachmentsDir: string;
+    folder: string;
+    label: string;
+    version: string;
+    /**
+     * For the safety copy made before a restore or reset: go ahead without missing originals
+     * (and say how many), so a broken install can still be restored or reset.
+     */
+    allowMissing?: boolean;
+  },
 ): Promise<ArchiveInfo> {
   await mkdir(opts.folder, { recursive: true });
   const name = `railtally-${opts.label}-${stamp()}.zip`;
   const final = path.join(opts.folder, name);
   const temp = `${final}.part`;
   const snapshot = path.join(opts.folder, `.snapshot-${process.pid}-${Date.now()}.sqlite`);
+  const missing: string[] = [];
   // Everything from the snapshot on sits in the try, so a failure (a full disk, say) never
   // leaves a snapshot behind in the archives folder (Codex review of d1ad021).
   try {
@@ -98,6 +111,25 @@ export async function createArchive(
       for (const r of rows) wanted.add(r.sha256);
     } finally {
       db.$client.prepare('DETACH DATABASE archived').run();
+    }
+    // Every original the snapshot lists goes in, read from where the store keeps it. One that
+    // is missing stops the archive before it is started, so a backup never claims photos and
+    // receipts it doesn't hold (adversarial review 2026-12-09 #10).
+    const original = (sha: string) => `${sha.slice(0, 2)}/${sha.slice(2, 4)}/${sha}`;
+    const originals: string[] = [];
+    for (const sha of [...wanted].sort()) {
+      try {
+        if (!(await stat(path.join(opts.attachmentsDir, ...original(sha).split('/')))).isFile()) throw new Error();
+        originals.push(sha);
+      } catch {
+        missing.push(sha);
+      }
+    }
+    if (missing.length > 0 && !opts.allowMissing) {
+      throw new ArchiveError('server.archives.filesMissing', {
+        count: missing.length,
+        first: (missing[0] ?? '').slice(0, 12),
+      });
     }
 
     const out = createWriteStream(temp);
@@ -122,12 +154,19 @@ export async function createArchive(
     const manifest: Manifest = { app: 'RailTally', version: opts.version, createdAt: Date.now(), label: opts.label };
     await add('manifest.json', new TextEncoder().encode(JSON.stringify(manifest, null, 2)), false);
     await add('railtally.sqlite', await readFile(snapshot), false);
-    for await (const rel of walk(opts.attachmentsDir)) {
-      const entry = `attachments/${rel}`;
+    // A file that vanishes between the check and here fails the archive (the read throws).
+    for (const sha of originals) {
+      const rel = original(sha);
+      await add(`attachments/${rel}`, await readFile(path.join(opts.attachmentsDir, ...rel.split('/'))), true);
+    }
+    // Thumbnails can be made again, so one missing is fine.
+    for await (const rel of walk(path.join(opts.attachmentsDir, 'thumbs'))) {
+      const entry = `attachments/thumbs/${rel}`;
       if (!ATTACHMENT_PATH.test(entry)) continue;
-      const sha = /([0-9a-f]{64})(?:\.webp)?$/.exec(entry)?.[1];
+      const sha = /([0-9a-f]{64})\.webp$/.exec(entry)?.[1];
       if (!sha || !wanted.has(sha)) continue;
-      await add(entry, await readFile(path.join(opts.attachmentsDir, rel)), ALREADY_COMPRESSED.test(entry));
+      const thumb = await readFile(path.join(opts.attachmentsDir, 'thumbs', rel)).catch(() => null);
+      if (thumb) await add(entry, thumb, ALREADY_COMPRESSED.test(entry));
     }
     zip.end();
     await done;
@@ -138,7 +177,12 @@ export async function createArchive(
     await rm(temp, { force: true });
   }
   const info = await stat(final);
-  return { name, sizeBytes: info.size, createdAt: info.mtimeMs };
+  return {
+    name,
+    sizeBytes: info.size,
+    createdAt: info.mtimeMs,
+    ...(missing.length ? { missingFiles: missing.length } : {}),
+  };
 }
 
 export async function listArchives(folder: string): Promise<ArchiveInfo[]> {
@@ -261,6 +305,32 @@ export async function extractArchive(zipPath: string, dest: string): Promise<Man
   }
   await trialOpen(dbFile, dest);
   return manifest;
+}
+
+/**
+ * How many originals the unpacked archive's database lists that its attachments folder lacks
+ * (an archive made before 2026-12-09 could miss some without saying so).
+ */
+export async function missingOriginals(dest: string): Promise<number> {
+  const check = openDatabase(path.join(dest, 'railtally.sqlite'));
+  let shas: { sha256: string }[];
+  try {
+    shas = check.$client.prepare('select distinct sha256 from attachments').all() as { sha256: string }[];
+  } finally {
+    check.$client.close();
+  }
+  let absent = 0;
+  for (const { sha256 } of shas) {
+    const file = path.join(dest, 'attachments', sha256.slice(0, 2), sha256.slice(2, 4), sha256);
+    if (
+      !(await stat(file).then(
+        (s) => s.isFile(),
+        () => false,
+      ))
+    )
+      absent++;
+  }
+  return absent;
 }
 
 /**

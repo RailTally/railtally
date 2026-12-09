@@ -1025,7 +1025,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   database still won't open, the previous one is put back and nothing changes. An uploaded
   archive may be at most 20 GB, counted as it arrives (since the next release after 0.5.6).
   An archive holds only the files the database refers to; anything else left in the
-  attachments folder stays out (since the next release after 0.5.6).
+  attachments folder stays out (since the next release after 0.5.6). If a file the database
+  lists is missing from the attachments folder, an archive (by hand or scheduled) is refused
+  with a message saying how many, rather than written without it; the copy made before a
+  restore or reset still goes ahead and the log says what it lacks (after 0.6.0).
   A restore cut off halfway (power cut, crash) is sorted out at the next start: if files were
   still being moved, or the restored database won't open, the previous database and files go
   back; if the restore had finished, it's kept (since the next release after 0.5.6).
