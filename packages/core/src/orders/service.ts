@@ -1103,10 +1103,22 @@ function moveSoldPieces(tx: Db, ctx: Context, orderId: string, way: 'back' | 'ou
     .where(and(eq(orderLines.orderId, orderId), eq(items.trackingMode, 'lot')))
     .all();
   for (const l of lines) {
+    // What this line's own movements took out so far (out minus back). A line from before
+    // 2026-12-09 that sold a lot whole has none: it took nothing out, so nothing goes back
+    // and nothing is taken out again (adversarial review 2026-12-09, follow-up to #6).
+    const linked = tx
+      .select({ from: trackMovements.fromBucket, to: trackMovements.toBucket, pieces: trackMovements.pieces })
+      .from(trackMovements)
+      .where(eq(trackMovements.orderLineId, l.id))
+      .all();
+    if (linked.length === 0) continue;
+    const takenOut = linked.reduce((n, m) => n + (m.from && !m.to ? m.pieces : !m.from && m.to ? -m.pieces : 0), 0);
+    const pieces = way === 'back' ? takenOut : l.quantity;
+    if (pieces <= 0 || (way === 'out' && takenOut > 0)) continue;
     recordTrackMovement(tx, ctx, l.itemId as string, {
       occurredOn: on,
       ...(way === 'back' ? { to: { bucket: 'loose' } } : { from: { bucket: 'loose' } }),
-      pieces: l.quantity,
+      pieces,
       reason: way === 'back' ? 'count_correction' : 'sell',
       orderLineId: l.id,
       note: T(way === 'back' ? 'orders.saleDeleted' : 'orders.saleRestored'),
@@ -1459,6 +1471,11 @@ export function setItemPrice(db: Db, ctx: Context, itemId: string, input: unknow
       lineTotalMinor: l.id === current.lineId ? after : l.lineTotalMinor,
     }));
   if (lines.length === 0) {
+    // Emptying a draft order would delete it without Discard, which also trashes its draft
+    // items and is browser-only (adversarial review 2026-12-09, follow-up to #4).
+    if (order.status === 'draft') {
+      throw new CoreError('validation_failed', msg('orders.lastItemOnDraft'), { fields: { amountMinor: ['draft'] } });
+    }
     deleteOrder(db, ctx, order.id);
     return null;
   }

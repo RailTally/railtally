@@ -602,18 +602,24 @@ export function changeItemStatus(db: Db, ctx: Context, itemId: string, input: un
     });
   }
   const now = Date.now();
-  const children = data.cascade
-    ? db
-        .select()
-        .from(items)
-        .where(and(eq(items.partOfItemId, itemId), eq(items.status, before.status), isNull(items.deletedAt)))
-        .all()
-    : [];
-  // Each child going back to owned gets the same check: one sold on its own sale stays sold
-  // (adversarial review 2026-12-09 #2).
-  if (before.status === 'sold' && data.to === 'owned') {
-    for (const child of children) refuseIfOnLiveSale(db, ctx.collectionId, child);
-  }
+  // A child sold on its own sale stays sold when its pack goes back to owned: that's how it
+  // was before the pack was sold (adversarial review 2026-12-09 #2 and its follow-up).
+  const children = (
+    data.cascade
+      ? db
+          .select()
+          .from(items)
+          .where(and(eq(items.partOfItemId, itemId), eq(items.status, before.status), isNull(items.deletedAt)))
+          .all()
+      : []
+  ).filter(
+    (child) =>
+      !(
+        before.status === 'sold' &&
+        data.to === 'owned' &&
+        liveSaleFor(db, ctx.collectionId, { id: child.id, partOfItemId: null })
+      ),
+  );
 
   db.transaction((tx) => {
     const t = tx as unknown as Db;

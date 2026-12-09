@@ -9,10 +9,15 @@ import {
   createPack,
   createProduct,
   deleteItem,
+  deleteOrder,
   getItem,
   getOrder,
+  getTrackLot,
   recordSale,
+  recordTrackMovement,
   removeModification,
+  restoreOrder,
+  setItemPrice,
   undoableStatusChange,
   undoStatusChange,
   updateOrder,
@@ -75,7 +80,7 @@ describe('#1 undo never puts back an item a live sale still lists', () => {
 });
 
 describe('#2 a pack back to owned leaves a child sold on its own sale', () => {
-  it('refuses the cascade while a child is on a live sale', () => {
+  it('the pack goes back to owned; the child on its own live sale stays sold (follow-up review)', () => {
     ticking();
     const { db, ctx } = setup();
     const { pack, children } = createPack(db, ctx, {
@@ -87,11 +92,25 @@ describe('#2 a pack back to owned leaves a child sold on its own sale', () => {
     const p = getItem(db, ctx.collectionId, pack.id);
     changeItemStatus(db, ctx, pack.id, { to: 'sold', version: p.version, cascade: true });
     const p2 = getItem(db, ctx.collectionId, pack.id);
-    expect(
-      errorCode(() => changeItemStatus(db, ctx, pack.id, { to: 'owned', version: p2.version, cascade: true })),
-    ).toBe('validation_failed');
+    changeItemStatus(db, ctx, pack.id, { to: 'owned', version: p2.version, cascade: true });
     expect(getItem(db, ctx.collectionId, child).status).toBe('sold');
-    expect(getItem(db, ctx.collectionId, pack.id).status).toBe('sold');
+    expect(getItem(db, ctx.collectionId, children[1]?.id ?? '').status).toBe('owned');
+    expect(getItem(db, ctx.collectionId, pack.id).status).toBe('owned');
+  });
+
+  it('deleting the sale of the rest of a pack leaves the child sold on its own sale', () => {
+    ticking();
+    const { db, ctx } = setup();
+    const { pack, children } = createPack(db, ctx, {
+      name: 'Lot',
+      children: [{ category: 'rolling_stock' }, { category: 'rolling_stock' }],
+    });
+    const [a, b] = [children[0]?.id ?? '', children[1]?.id ?? ''];
+    recordSale(db, ctx, { orderedOn: '2026-11-20', lines: [{ itemId: a, priceMinor: 1000 }] });
+    const rest = recordSale(db, ctx, { orderedOn: '2026-11-21', lines: [{ itemId: pack.id, priceMinor: 1500 }] });
+    expect(getItem(db, ctx.collectionId, b).status).toBe('sold');
+    deleteOrder(db, ctx, rest.id);
+    expect([pack.id, a, b].map((id) => getItem(db, ctx.collectionId, id).status)).toEqual(['owned', 'sold', 'owned']);
   });
 });
 
@@ -171,6 +190,41 @@ describe('#6 track is never sold whole through an ordinary sale', () => {
       errorCode(() => recordSale(db, ctx, { orderedOn: '2026-11-20', lines: [{ itemId: lot.id, priceMinor: 500 }] })),
     ).toBe('validation_failed');
     expect(getItem(db, ctx.collectionId, lot.id).status).toBe('owned');
+  });
+
+  it('deleting or restoring an older whole-lot sale leaves the pieces alone (follow-up review)', () => {
+    const { db, ctx, collectionId } = setup();
+    const straight = createProduct(db, ctx, { category: 'track', name: 'Straight', piecesPerPack: 4 }).product;
+    const lot = createItem(db, ctx, { productId: straight.id, trackingMode: 'lot' });
+    recordTrackMovement(db, ctx, lot.id, {
+      occurredOn: '2026-01-01',
+      to: { bucket: 'loose' },
+      pieces: 40,
+      reason: 'purchase',
+    });
+    // A sale line on the lot made before the guard: it took no pieces out.
+    const other = createItem(db, ctx, { category: 'accessory' });
+    const sale = recordSale(db, ctx, { orderedOn: '2026-11-20', lines: [{ itemId: other.id, priceMinor: 500 }] });
+    db.$client.prepare('update order_lines set item_id = ? where order_id = ?').run(lot.id, sale.id);
+    deleteOrder(db, ctx, sale.id);
+    expect(getTrackLot(db, collectionId, lot.id).totalPieces).toBe(40);
+    restoreOrder(db, ctx, sale.id);
+    expect(getTrackLot(db, collectionId, lot.id).totalPieces).toBe(40);
+  });
+});
+
+describe('a draft order is never emptied by clearing an item price (follow-up review of #4)', () => {
+  it('refuses, and the draft order stays', () => {
+    const { db, ctx } = setup();
+    const item = createItem(db, ctx, { category: 'accessory', status: 'draft', draftSource: 'mcp' });
+    const draft = createOrder(db, ctx, {
+      status: 'draft',
+      currency: 'USD',
+      orderedOn: '2026-11-20',
+      lines: [{ kind: 'item', itemId: item.id, unitPriceMinor: 1000 }],
+    });
+    expect(errorCode(() => setItemPrice(db, ctx, item.id, null))).toBe('validation_failed');
+    expect(getOrder(db, ctx.collectionId, draft.id).deletedAt).toBeNull();
   });
 });
 

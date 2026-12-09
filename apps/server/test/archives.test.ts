@@ -173,8 +173,30 @@ describe('reset', () => {
     expect((await t.call('POST', '/api/admin/reset', { keepBackups: true, confirm: 'yes' })).status).toBe(400);
     expect((await t.call('POST', '/api/admin/reset', { confirm: 'DELETE EVERYTHING' })).status).toBe(400);
 
+    // A file the database lists but the folder lacks: the safety copy goes ahead and says so
+    // (follow-up review of 2026-12-09 #10).
+    const { openDatabase } = await import('@railtally/db');
+    const { registerAttachment } = await import('@railtally/core');
+    const side = openDatabase(t.config.dbPath);
+    registerAttachment(
+      side,
+      { collectionId: t.collection.id, actor: { kind: 'system' } },
+      {
+        sha256: 'e'.repeat(64),
+        sizeBytes: 4,
+        mimeType: 'application/pdf',
+        originalFilename: 'gone.pdf',
+        widthPx: null,
+        heightPx: null,
+        hasThumbnail: false,
+        metadataStripped: false,
+      },
+    );
+    side.$client.close();
+
     const done = await body(t.call('POST', '/api/admin/reset', { keepBackups: true, confirm: 'DELETE EVERYTHING' }));
     expect(done.archive).toMatch(/^railtally-before-reset-/);
+    expect(done.missingFiles).toBe(1);
     // Everyone is signed out and the install is empty again, with setup open.
     expect((await t.call('GET', '/api/me')).status).toBe(401);
     const status = await body(fetch(`${t.server.url}/api/auth/status`));

@@ -224,7 +224,7 @@ export interface ArchiveService {
   pathOf(name: string): string;
   restore(zipPath: string): Promise<Manifest>;
   /** Deletes everything and starts at first-run setup. */
-  reset(options: { keepBackups: boolean }): Promise<{ archive: string | null }>;
+  reset(options: { keepBackups: boolean }): Promise<{ archive: string | null; missingFiles?: number }>;
   schedule(): ArchiveScheduleValue;
   setSchedule(value: unknown): ArchiveScheduleValue;
   nextRun(): number | null;
@@ -370,24 +370,27 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
       exclusive(async () => {
         const archiveFolder = folder();
         let archive: string | null = null;
+        let missingFiles = 0;
         if (keepBackups) {
-          archive = (
-            await createArchive(db(), {
-              attachmentsDir: h.attachmentsDir,
-              folder: archiveFolder,
-              label: 'before-reset',
-              version: h.version,
-              allowMissing: true,
-            })
-          ).name;
+          const info = await createArchive(db(), {
+            attachmentsDir: h.attachmentsDir,
+            folder: archiveFolder,
+            label: 'before-reset',
+            version: h.version,
+            allowMissing: true,
+          });
+          archive = info.name;
+          missingFiles = info.missingFiles ?? 0;
         }
         const ours = keepBackups
           ? []
           : (await listArchives(archiveFolder)).map((a) => archivePath(archiveFolder, a.name));
         h.log.info(
-          keepBackups
-            ? `Resetting RailTally; everything was archived first as ${archive}`
-            : 'Resetting RailTally, backups included',
+          !keepBackups
+            ? 'Resetting RailTally, backups included'
+            : missingFiles
+              ? `Resetting RailTally; archived first as ${archive}, without ${missingFiles} files the database lists that were already missing`
+              : `Resetting RailTally; everything was archived first as ${archive}`,
         );
         await h.reopen(async () => {
           for (const suffix of ['', '-wal', '-shm']) await rm(`${h.dbPath}${suffix}`, { force: true });
@@ -403,7 +406,7 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
           }
         });
         h.afterReset();
-        return { archive };
+        return { archive, ...(missingFiles ? { missingFiles } : {}) };
       }),
 
     tick: async (now = Date.now()) => {

@@ -241,6 +241,7 @@
     "suchCollection": "No such collection.",
     "orderDraft": "That order is not a draft.",
     "draftStatusOnlyByApproving": "A draft order leaves draft only by being approved or discarded in RailTally, and an order can't be turned back into a draft.",
+    "lastItemOnDraft": "This is the only item on a draft order: discard the draft instead of clearing its price.",
     "saleTrackPieces": "Track is sold by the piece from its Track page, not as a whole item.",
     "receiptIsnTOne": "That receipt isn't one of this order's files.",
     "paymentLineNotOnOrder": "That item isn't on this order.",

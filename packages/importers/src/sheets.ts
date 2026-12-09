@@ -103,56 +103,128 @@ function withoutElements(xml: string, tag: string): string {
   const close = `</${tag}>`;
   let out = '';
   let pos = 0;
+  let from = 0;
   for (;;) {
-    const lt = xml.indexOf(open, pos);
+    const lt = xml.indexOf(open, from);
     if (lt < 0) break;
-    const end = xml.indexOf(close, lt);
-    if (end < 0) break;
+    // Same tag rules as xmlElements: not <rPhX>, and <rPh .../> has no closing tag
+    // (Antigravity review of the 2026-12-09 fixes).
+    const next = xml[lt + open.length];
+    if (next !== undefined && !/[\s/>]/.test(next)) {
+      from = lt + 1;
+      continue;
+    }
+    const gt = xml.indexOf('>', lt);
+    if (gt < 0) break;
+    let end = gt + 1;
+    if (xml[gt - 1] !== '/') {
+      const c = xml.indexOf(close, gt);
+      if (c < 0) break;
+      end = c + close.length;
+    }
     out += xml.slice(pos, lt);
-    pos = end + close.length;
+    pos = end;
+    from = end;
   }
   return out + xml.slice(pos);
 }
 
-/** A number format's first section: up to the first `;` outside quotes and \escapes. */
-function firstSection(code: string): string {
+/** A number format's sections: split at each `;` outside quotes and \escapes. */
+function sections(code: string): string[] {
+  const out: string[] = [];
   let quoted = false;
+  let start = 0;
   for (let i = 0; i < code.length; i++) {
     const ch = code[i];
     if (ch === '\\' && !quoted) i++;
     else if (ch === '"') quoted = !quoted;
-    else if (ch === ';' && !quoted) return code.slice(0, i);
+    else if (ch === ';' && !quoted) {
+      out.push(code.slice(start, i));
+      start = i + 1;
+    }
   }
-  return code;
+  out.push(code.slice(start));
+  return out;
+}
+
+/** One section of a number format: its [condition], if any, and the rest without [colour]s. */
+type FormatSection = { cond: { op: string; num: number } | null; body: string };
+
+function parseSection(text: string): FormatSection {
+  const c = /\[(<=|>=|<>|<|>|=)\s*(-?\d+(?:\.\d+)?)\]/.exec(text);
+  return { cond: c ? { op: c[1] as string, num: Number(c[2]) } : null, body: text.replace(/\[[^\]]*\]/g, '') };
+}
+
+function meets(cond: { op: string; num: number }, n: number): boolean {
+  switch (cond.op) {
+    case '<':
+      return n < cond.num;
+    case '<=':
+      return n <= cond.num;
+    case '>':
+      return n > cond.num;
+    case '>=':
+      return n >= cond.num;
+    case '=':
+      return n === cond.num;
+    default:
+      return n !== cond.num;
+  }
+}
+
+/**
+ * The section Excel uses to show `n`, or null when none does (Excel shows ####). Without
+ * conditions: one section for all; two: non-negative, negative; three or more: positive,
+ * negative, zero. With a condition on the first section: the first two are tried in turn (a
+ * second without a condition takes the rest), then the third.
+ */
+function sectionFor(list: FormatSection[], n: number): FormatSection | null {
+  const [first, second, third] = list;
+  if (!first) return null;
+  if (first.cond) {
+    if (meets(first.cond, n)) return first;
+    if (second && (!second.cond || meets(second.cond, n))) return second;
+    return third ?? null;
+  }
+  if (list.length === 1) return first;
+  if (n < 0) return second ?? null;
+  if (n === 0 && third) return third;
+  return first;
 }
 
 /** Built-in number formats that show a date or time (ECMA-376 §18.8.30). */
 const BUILTIN_DATE_FORMATS = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47]);
 
 /** How a cell style shows numbers: as a date, as digits padded with zeros ("0000"), or plainly. */
-type NumberStyle = { kind: 'date' } | { kind: 'zeros'; width: number } | null;
+type NumberStyle = { kind: 'date' } | { kind: 'zeros'; sections: FormatSection[] } | null;
+
+/** The zero padding `style` shows `n` with, or 0 for none ("0000" pads to 4, up to 20). */
+function zeroWidth(style: { sections: FormatSection[] }, n: number): number {
+  const body = sectionFor(style.sections, n)?.body;
+  return body && /^0{2,20}$/.test(body) ? body.length : 0;
+}
 
 function readStyles(xml: string | null): NumberStyle[] {
   if (!xml) return [];
   const codes = new Map<number, string>();
-  for (const m of xml.matchAll(/<numFmt\b[^>]*>/g)) {
-    const id = /\bnumFmtId="(\d+)"/.exec(m[0])?.[1];
-    const code = /\bformatCode="([^"]*)"/.exec(m[0])?.[1];
+  for (const { attrs } of xmlElements(xml, 'numFmt')) {
+    const id = /\bnumFmtId="(\d+)"/.exec(attrs)?.[1];
+    const code = /\bformatCode="([^"]*)"/.exec(attrs)?.[1];
     if (id && code !== undefined) codes.set(Number(id), decodeXml(code));
   }
-  const xfs = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(xml)?.[1] ?? '';
-  return [...xfs.matchAll(/<xf\b[^>]*>/g)].map((m): NumberStyle => {
-    const id = Number(/\bnumFmtId="(\d+)"/.exec(m[0])?.[1] ?? 0);
+  const xfs = xmlElements(xml, 'cellXfs').next().value?.body ?? '';
+  return [...xmlElements(xfs, 'xf')].map(({ attrs }): NumberStyle => {
+    const id = Number(/\bnumFmtId="(\d+)"/.exec(attrs)?.[1] ?? 0);
     if (BUILTIN_DATE_FORMATS.has(id)) return { kind: 'date' };
     const code = codes.get(id);
     if (!code) return null;
     // Leading zeros kept: road number 0007 (Codex review #28).
     // Up to 20 wide (barcodes, long road numbers), so a format can't make every cell huge
     // (Codex reviews of e277dc3 and 3b4523b).
-    // Only the first section counts (positive numbers: "0000;[Red]-0000" pads too), without
-    // its [colour] or [condition] (adversarial review 2026-12-09 #9).
-    const positive = firstSection(code).replace(/\[[^\]]*\]/g, '');
-    if (/^0{2,20}$/.test(positive)) return { kind: 'zeros', width: positive.length };
+    // Each number is padded as the section Excel picks for it shows it ("0000;[Red]-0000",
+    // "[>=100]0000;0"), without [colour]s (adversarial review 2026-12-09 #9 and its follow-up).
+    const parsed = sections(code).map(parseSection);
+    if (parsed.some((p) => /^0{2,20}$/.test(p.body))) return { kind: 'zeros', sections: parsed };
     // A date format: day, month or year letters outside quoted text, [colours] and \escapes.
     const bare = code.replace(/"[^"]*"|\[[^\]]*\]|\\./g, '');
     return /[dmy]/i.test(bare) ? { kind: 'date' } : null;
@@ -193,13 +265,13 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
   if (!workbook || !rels) throw new SpreadsheetError("That file isn't a readable .xlsx workbook.");
 
   const targets = new Map<string, string>();
-  for (const m of rels.matchAll(/<Relationship\b[^>]*>/g)) {
-    const id = /\bId="([^"]+)"/.exec(m[0])?.[1];
-    const target = /\bTarget="([^"]+)"/.exec(m[0])?.[1];
+  for (const { attrs } of xmlElements(rels, 'Relationship')) {
+    const id = /\bId="([^"]+)"/.exec(attrs)?.[1];
+    const target = /\bTarget="([^"]+)"/.exec(attrs)?.[1];
     if (id && target) targets.set(id, target.startsWith('/') ? target.slice(1) : `xl/${target}`);
   }
   // Workbooks made on a Mac may count dates from 1904 (Codex review #28).
-  const date1904 = /<workbookPr\b[^>]*\bdate1904="(1|true)"/.test(workbook);
+  const date1904 = /\bdate1904="(1|true)"/.test(xmlElements(workbook, 'workbookPr').next().value?.attrs ?? '');
   const styles = readStyles(read('xl/styles.xml'));
   const shared: string[] = [];
   for (const si of xmlElements(read('xl/sharedStrings.xml') ?? '', 'si')) {
@@ -211,9 +283,9 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
   const sheets: Sheet[] = [];
   const seen = new Set<string>();
   let cells = 0;
-  for (const m of workbook.matchAll(/<sheet\b[^>]*>/g)) {
-    const name = decodeXml(/\bname="([^"]*)"/.exec(m[0])?.[1] ?? '');
-    const rid = /\br:id="([^"]+)"/.exec(m[0])?.[1];
+  for (const { attrs } of xmlElements(workbook, 'sheet')) {
+    const name = decodeXml(/\bname="([^"]*)"/.exec(attrs)?.[1] ?? '');
+    const rid = /\br:id="([^"]+)"/.exec(attrs)?.[1];
     const path = rid ? targets.get(rid) : undefined;
     // A sheet listed twice is read once (Codex review #14).
     if (!path || seen.has(path)) continue;
@@ -228,7 +300,8 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
       const col = columnIndex(ref[1] ?? 'A');
       if (row >= MAX_ROWS || col >= MAX_COLS) continue;
       const type = /\bt="([^"]+)"/.exec(attrs)?.[1] ?? 'n';
-      const v = /<v>([\s\S]*?)<\/v>/.exec(body)?.[1];
+      // Linear too: a lazy <v>…</v> regex rescans a cell body for every unclosed <v>.
+      const v = xmlElements(body, 'v').next().value?.body || undefined;
       let value: CellValue = null;
       if (type === 'inlineStr') value = textOf(body);
       else if (v === undefined) value = null;
@@ -241,8 +314,8 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
         const n = excelNumber(Number(v));
         // Dates always leave as 1900-system serials, which is what the importers convert.
         if (style?.kind === 'date' && date1904) value = n + DATE_1904_OFFSET;
-        else if (style?.kind === 'zeros' && Number.isInteger(n) && n >= 0) {
-          value = String(n).padStart(style.width, '0');
+        else if (style?.kind === 'zeros' && Number.isInteger(n) && n >= 0 && zeroWidth(style, n) > 0) {
+          value = String(n).padStart(zeroWidth(style, n), '0');
         } else value = n;
       } else value = decodeXml(v);
       if (typeof value === 'string' && value.trim() === '') value = null;

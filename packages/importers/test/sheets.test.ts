@@ -25,12 +25,15 @@ describe('reading the sanitized workbook', () => {
       'xl/_rels/workbook.xml.rels': strToU8(
         '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
       ),
-      'xl/sharedStrings.xml': strToU8('<sst><si><t>東海道</t><rPh sb="0" eb="3"><t>トウカイドウ</t></rPh></si></sst>'),
+      // An empty <rPh/> has no closing tag: the text after it stays (Antigravity review, 2026-12-09).
+      'xl/sharedStrings.xml': strToU8(
+        '<sst><si><t>東海道</t><rPh sb="0" eb="3"><t>トウカイドウ</t></rPh></si><si><rPh sb="0" eb="1"/><t>keep</t><rPh sb="1" eb="2"><t>y</t></rPh></si></sst>',
+      ),
       'xl/worksheets/sheet1.xml': strToU8(
-        '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row></sheetData></worksheet>',
+        '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row></sheetData></worksheet>',
       ),
     });
-    expect(readXlsx(xlsx)[0]?.rows).toEqual([['東海道']]);
+    expect(readXlsx(xlsx)[0]?.rows).toEqual([['東海道', 'keep']]);
   });
 
   it('lists every sheet with its cells', () => {
@@ -171,6 +174,14 @@ describe('hardened reading (adversarial review 2026-12-09)', () => {
     expect(rows?.[0]?.[0]).toBe('ok');
   });
 
+  it('reads a cell with many unclosed <v> in linear time (follow-up review of #8)', () => {
+    const cell = [`<row r="1"><c r="A1">${'<v>1'.repeat(200_000)}</c><c r="B1"><v>2</v></c></row>`];
+    const started = performance.now();
+    const rows = readXlsx(book(cell))[0]?.rows;
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(rows?.[0]?.[1]).toBe(2);
+  });
+
   it('keeps leading zeros under a format with more than one section (#9)', () => {
     const fmt = (code: string) =>
       `<styleSheet><numFmts count="1"><numFmt numFmtId="164" formatCode="${code}"/></numFmts><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="164"/></cellXfs></styleSheet>`;
@@ -178,6 +189,18 @@ describe('hardened reading (adversarial review 2026-12-09)', () => {
     for (const code of ['0000;[Red]-0000', '0000;-0000;0000', '[Blue]0000;[Red]\\-0000', '[&gt;0]0000;0']) {
       expect(readXlsx(book(cell, { styles: fmt(code) }))[0]?.rows, code).toEqual([['0007']]);
     }
+    // The section Excel picks for the value decides (follow-up review of #9).
+    for (const [code, expected] of [
+      ['[&gt;=100]0000;0', 7],
+      ['0000;-0000;0', '0007'],
+      ['0;-0;0000', 7],
+      ['[&lt;10]000;0', '007'],
+    ] as const) {
+      expect(readXlsx(book(cell, { styles: fmt(code) }))[0]?.rows, code).toEqual([[expected]]);
+    }
+    const zero = ['<row r="1"><c r="A1" s="1"><v>0</v></c></row>'];
+    expect(readXlsx(book(zero, { styles: fmt('0000;-0000;0') }))[0]?.rows).toEqual([[0]]);
+    expect(readXlsx(book(zero, { styles: fmt('0;-0;0000') }))[0]?.rows).toEqual([['0000']]);
     // A ";" inside quoted text doesn't end the section; that format isn't all zeros, so 7 stays a number.
     expect(readXlsx(book(cell, { styles: fmt('&quot;a;b&quot;0000') }))[0]?.rows).toEqual([[7]]);
   });
