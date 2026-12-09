@@ -278,27 +278,32 @@ export function setPassword(
   passwordHash: string,
   opts: { temporary: boolean; keepSessionToken: string | null; ifCurrentHash?: string },
 ): void {
-  db.transaction((tx) => {
-    // `ifCurrentHash`: only if the password is still the one that was checked (a reset by an
-    // administrator while the check ran wins; Codex adversarial review 2026-12-09).
-    if (opts.ifCurrentHash !== undefined && passwordHashOf(tx as unknown as Db, userId) !== opts.ifCurrentHash) {
-      throw new AccountRuleError('password_changed', msg('server.accounts.passwordChangedMeanwhile'));
-    }
-    const changed = tx
-      .update(userIdentities)
-      .set({ passwordHash, updatedAt: Date.now() })
-      .where(and(eq(userIdentities.userId, userId), eq(userIdentities.provider, 'local')))
-      .run().changes;
-    if (!changed) throw new AccountRuleError('no_password', msg('server.accounts.noPassword'));
-    tx.update(users)
-      .set({ mustChangePassword: opts.temporary, updatedAt: Date.now() })
-      .where(eq(users.id, userId))
-      .run();
-    const keep = opts.keepSessionToken ? sha256(opts.keepSessionToken) : null;
-    tx.delete(sessions)
-      .where(keep ? and(eq(sessions.userId, userId), ne(sessions.tokenHash, keep)) : eq(sessions.userId, userId))
-      .run();
-  });
+  db.transaction(
+    (tx) => {
+      // `ifCurrentHash`: only if the password is still the one that was checked (a reset by an
+      // administrator while the check ran wins; Codex adversarial review 2026-12-09).
+      if (opts.ifCurrentHash !== undefined && passwordHashOf(tx as unknown as Db, userId) !== opts.ifCurrentHash) {
+        throw new AccountRuleError('password_changed', msg('server.accounts.passwordChangedMeanwhile'));
+      }
+      const changed = tx
+        .update(userIdentities)
+        .set({ passwordHash, updatedAt: Date.now() })
+        .where(and(eq(userIdentities.userId, userId), eq(userIdentities.provider, 'local')))
+        .run().changes;
+      if (!changed) throw new AccountRuleError('no_password', msg('server.accounts.noPassword'));
+      tx.update(users)
+        .set({ mustChangePassword: opts.temporary, updatedAt: Date.now() })
+        .where(eq(users.id, userId))
+        .run();
+      const keep = opts.keepSessionToken ? sha256(opts.keepSessionToken) : null;
+      tx.delete(sessions)
+        .where(keep ? and(eq(sessions.userId, userId), ne(sessions.tokenHash, keep)) : eq(sessions.userId, userId))
+        .run();
+      // Immediate: holds the write lock from the hash check to the write, so a reset from another
+      // process (the command line) can't land in between.
+    },
+    { behavior: 'immediate' },
+  );
 }
 
 // --- Sign-in methods: several per account, linked by the person (decided 2026-11-29) ------
