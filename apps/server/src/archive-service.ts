@@ -331,13 +331,13 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
         const sources = zipPath ? [zipPath] : (await listArchives(folder())).map((a) => archivePath(folder(), a.name));
         let recovered = 0;
         /**
-         * Each record of the files put back says so in its collection's history. Looked up in one
-         * query when an archive is done (or fails partway), so records added or deleted while it
-         * was read are counted as they are then; a failure only loses its own history line.
+         * Each record of a file put back says so in its collection's history, written the moment
+         * the file is in place (so stopping midway can't lose it), against the records there at
+         * that moment (one quick lookup per file; this is a rare admin action, so no index for
+         * it). A failure only loses its own history line.
          */
-        const record = (shas: string[]) => {
-          if (shas.length === 0) return;
-          for (const r of describeMissingFiles(db(), shas)) {
+        const record = (sha: string) => {
+          for (const r of describeMissingFiles(db(), [sha])) {
             try {
               recordFileRestored(db(), { collectionId: r.collectionId, actor }, r.attachmentId, 'archive');
             } catch (err) {
@@ -347,24 +347,20 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
         };
         for (const source of sources) {
           if (wanted.size === 0) break;
-          const got: string[] = [];
           try {
             const result = await recoverFromArchive(source, wanted, store, (sha) => {
               wanted.delete(sha);
               recovered++;
-              got.push(sha);
+              record(sha);
             });
             // A file with no zip entries at all isn't an archive.
             if (result.entries === 0) throw new Error('not a zip');
           } catch (err) {
-            record(got);
             // A stored archive that can't be read is skipped; an uploaded one is refused, unless
             // some files already came back from it (those are recorded; the rest stay listed).
             if (zipPath && recovered === 0) throw new ArchiveError('server.archives.unreadable');
             h.log.error(`Couldn't look for missing files in ${path.basename(source)}`, err);
-            continue;
           }
-          record(got);
         }
         if (recovered) h.log.info(`Put back ${recovered} missing files from archives; ${wanted.size} still missing`);
         return { recovered, stillMissing: wanted.size };
