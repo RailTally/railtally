@@ -1475,16 +1475,16 @@ function linesAsInput(order: OrderView) {
   }));
 }
 
-/** Whether an order's total and subtotal agree with its lines (then a line change moves them too). */
-const totalsAddUp = (order: OrderView) =>
-  !order.warnings.some((w) => w.code === 'total_mismatch' || w.code === 'subtotal_mismatch');
+/** Which of an order's total and subtotal a line change moves (only ones that added up). */
+export interface TotalsMoved {
+  total: boolean;
+  subtotal: boolean;
+}
 
-/** The total and subtotal after lines worth `delta` were added (or taken off, negative). */
-function totalsMovedBy(order: OrderView, delta: number) {
-  if (!totalsAddUp(order)) return {};
+function totalsPatch(order: OrderView, delta: number, moved: TotalsMoved) {
   return {
-    totalMinor: Math.max(0, order.totalMinor + delta),
-    ...(order.subtotalMinor !== 0 ? { subtotalMinor: Math.max(0, order.subtotalMinor + delta) } : {}),
+    ...(moved.total ? { totalMinor: Math.max(0, order.totalMinor + delta) } : {}),
+    ...(moved.subtotal ? { subtotalMinor: Math.max(0, order.subtotalMinor + delta) } : {}),
   };
 }
 
@@ -1498,11 +1498,19 @@ export function appendOrderLines(
   ctx: Context,
   orderId: string,
   add: { itemId: string; priceMinor: number }[],
-): OrderView {
+): { order: OrderView; moved: TotalsMoved } {
   const order = getOrder(db, ctx.collectionId, orderId);
-  if (add.length === 0) return order;
+  // Undo takes back exactly what this moved, never more (Codex review of 1455d33).
+  // Total and subtotal each follow on their own, as billing.ts does (Antigravity review); an
+  // order with no lines has nothing for its total to agree with, so it's left.
+  const has = order.lines.length > 0;
+  const moved = {
+    total: has && !order.warnings.some((w) => w.code === 'total_mismatch'),
+    subtotal: has && order.subtotalMinor !== 0 && !order.warnings.some((w) => w.code === 'subtotal_mismatch'),
+  };
+  if (add.length === 0) return { order, moved };
   const delta = add.reduce((a, l) => a + l.priceMinor, 0);
-  return updateOrder(db, ctx, orderId, {
+  const after = updateOrder(db, ctx, orderId, {
     version: order.version,
     lines: [
       ...linesAsInput(order),
@@ -1514,12 +1522,22 @@ export function appendOrderLines(
         lineTotalMinor: l.priceMinor,
       })),
     ],
-    ...totalsMovedBy(order, delta),
+    ...totalsPatch(order, delta, moved),
   });
+  return { order: after, moved };
 }
 
-/** Takes lines off an order (undoing an import that added them), moving the total the same way. */
-export function removeOrderLines(db: Db, ctx: Context, orderId: string, lineIds: string[]): OrderView {
+/**
+ * Takes lines off an order (undoing an import that added them). `moved` says which of the
+ * total and subtotal adding them moved (appendOrderLines' answer): only those move back.
+ */
+export function removeOrderLines(
+  db: Db,
+  ctx: Context,
+  orderId: string,
+  lineIds: string[],
+  moved: TotalsMoved,
+): OrderView {
   const order = getOrder(db, ctx.collectionId, orderId);
   const gone = new Set(lineIds);
   const removed = order.lines.filter((l) => gone.has(l.id));
@@ -1527,7 +1545,7 @@ export function removeOrderLines(db: Db, ctx: Context, orderId: string, lineIds:
   return updateOrder(db, ctx, orderId, {
     version: order.version,
     lines: linesAsInput(order).filter((l) => !gone.has(l.id)),
-    ...totalsMovedBy(order, -removed.reduce((a, l) => a + l.lineTotalMinor, 0)),
+    ...totalsPatch(order, -removed.reduce((a, l) => a + l.lineTotalMinor, 0), moved),
   });
 }
 

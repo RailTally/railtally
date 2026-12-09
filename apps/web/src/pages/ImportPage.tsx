@@ -68,7 +68,7 @@ type RefPick = { id: string } | { new: string } | null;
 
 interface Plan {
   currency: string;
-  counts: { rows: number; skipped: number; items: number; newProducts: number; orders: number };
+  counts: { rows: number; skipped: number; items: number; newProducts: number; orders: number; joinedOrders?: number };
   totalCostMinor: number;
   newReferences: { kind: string; name: string; raw: string; field: ImportField }[];
   guessedReferences: { kind: string; raw: string; field: ImportField; id: string; name: string }[];
@@ -696,6 +696,11 @@ export function ImportPage() {
                     <Stat label={t('page.skipped')} value={plan.counts.skipped} />
                     <Stat label={t('page.totalCost')} value={formatMoney(plan.totalCostMinor, plan.currency)} />
                   </SimpleGrid>
+                  {(plan.counts.joinedOrders ?? 0) > 0 && (
+                    <Text size="sm" c="dimmed">
+                      {t('page.joinedOrders', { count: plan.counts.joinedOrders })}
+                    </Text>
+                  )}
                   {plan.guessedReferences.length > 0 && (
                     <Paper withBorder p="sm" radius="md">
                       <Text fw={500} size="sm" mb={4}>

@@ -27,12 +27,14 @@ import {
   importBatchRows,
   importMappings,
   items,
+  modifications,
   orderLines,
   orders,
   payments,
   productContents,
   products,
   setTrackLines,
+  trackMovements,
 } from '@railtally/db/schema';
 import { and, desc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import { writeAudit } from '../audit.ts';
@@ -50,6 +52,7 @@ import {
   deleteOrder,
   removeOrderLines,
   removePayment,
+  type TotalsMoved,
 } from '../orders/service.ts';
 import { createProduct, deleteProduct } from '../products/service.ts';
 import { referencingColumns } from '../reference/foreign-keys.ts';
@@ -57,7 +60,7 @@ import { isReferenceKind, kindDef, type ReferenceKind } from '../reference/regis
 import { createReference, deleteReference } from '../reference/service.ts';
 import { reindexItems } from '../search.ts';
 import { type CellValue, headerFingerprint, type ImportMappingConfig } from './mapping.ts';
-import { type ImportPlan, planImport, type RefPick } from './plan.ts';
+import { type ImportPlan, openOrderFor, orderGroupKey, planImport, type RefPick } from './plan.ts';
 import { changedSinceKept, jmriChangedSince } from './undo-guard.ts';
 import { previewUndoUpdate, undoUpdate } from './update.ts';
 
@@ -233,10 +236,12 @@ export function applyImport(
     }
 
     // 3. Orders: one per seller + order number for preorders.
+    /** Orders this import joined, and which of their totals it moved (undo moves those back). */
+    const joinedOrders: Record<string, TotalsMoved> = {};
     const groups = new Map<string, typeof live>();
     for (const r of live) {
       if (r.costMinor === null || r.costMinor === 0 || r.status !== 'preordered') continue;
-      const key = `${JSON.stringify(r.vendor)}|${r.orderNumber ?? ''}`;
+      const key = orderGroupKey(r);
       groups.set(key, [...(groups.get(key) ?? []), r]);
     }
     for (const rows of groups.values()) {
@@ -247,12 +252,14 @@ export function applyImport(
         : null;
       if (joined) {
         const itemOf = (r: (typeof rows)[number]) => itemByRow.get(r.row) as string;
-        let view = appendOrderLines(
+        const appended = appendOrderLines(
           t,
           ctx,
           joined,
           rows.map((r) => ({ itemId: itemOf(r), priceMinor: r.costMinor ?? 0 })),
         );
+        let view = appended.order;
+        joinedOrders[joined] = appended.moved;
         const lineOf = new Map(view.lines.map((l) => [l.itemId, l.id]));
         for (const r of rows) {
           const lineId = lineOf.get(itemOf(r));
@@ -307,6 +314,12 @@ export function applyImport(
         });
       }
     }
+    if (Object.keys(joinedOrders).length) {
+      t.update(importBatches)
+        .set({ summary: { ...batch.summary, joinedOrders } })
+        .where(eq(importBatches.id, batch.id))
+        .run();
+    }
     return batch.id;
   });
   reindexItems(
@@ -331,38 +344,9 @@ export function getImportBatch(db: Db, collectionId: string, batchId: string): B
   return row;
 }
 
-/**
- * The open order a preorder row joins: same seller and order number (spaces and capitals
- * aside), same currency, a purchase still open or partly received. The oldest if several.
- * Rows without an order number never join one: nothing says they belong together.
- */
-function openOrderFor(
-  db: Db,
-  collectionId: string,
-  retailerId: string,
-  orderNumber: string | null | undefined,
-  currency: string,
-): string | null {
-  const number = orderNumber?.trim().toLowerCase();
-  if (!number) return null;
-  return (
-    db
-      .select({ id: orders.id })
-      .from(orders)
-      .where(
-        and(
-          eq(orders.collectionId, collectionId),
-          eq(orders.direction, 'purchase'),
-          eq(orders.retailerId, retailerId),
-          eq(orders.currency, currency),
-          isNull(orders.deletedAt),
-          inArray(orders.status, ['open', 'partially_received']),
-          sql`lower(trim(${orders.orderNumber})) = ${number}`,
-        ),
-      )
-      .orderBy(orders.createdAt, orders.id)
-      .get()?.id ?? null
-  );
+/** The orders an import joined, and which of their totals it moved. */
+function joinedOrdersOf(summary: unknown): Record<string, TotalsMoved> {
+  return (summary as { joinedOrders?: Record<string, TotalsMoved> } | null)?.joinedOrders ?? {};
 }
 
 export function listImportBatches(db: Db, collectionId: string): BatchRow[] {
@@ -469,7 +453,7 @@ interface UndoPlan {
 }
 
 /** Splits what an import made into what undo trashes and what stays because it was used since. */
-function planUndo(db: Db, rows: (typeof importBatchRows.$inferSelect)[]): UndoPlan {
+function planUndo(db: Db, rows: (typeof importBatchRows.$inferSelect)[], summary: unknown): UndoPlan {
   const of = (type: string) => rows.filter((r) => r.targetType === type).map((r) => r.targetId);
   const liveItems = (ids: string[]) =>
     ids.length
@@ -511,6 +495,48 @@ function planUndo(db: Db, rows: (typeof importBatchRows.$inferSelect)[]): UndoPl
             ? T('import.kept.onOrderNumber', { number: l.number })
             : T('import.kept.onOrder'),
       );
+    }
+  }
+  // Lines this import added to an order it didn't make come off only while untouched: still on
+  // that order, the order not in the trash, no payment of your own and no modification or track
+  // movement tied to them. Otherwise the item stays with its line (Codex and Antigravity reviews
+  // of 1455d33): taking it off would turn a payment for it into one for the whole order, or fail.
+  if (L.size) {
+    const ours = new Set(of('payment'));
+    const joined = Object.keys(joinedOrdersOf(summary));
+    for (const l of db
+      .select({
+        id: orderLines.id,
+        itemId: orderLines.itemId,
+        orderId: orderLines.orderId,
+        number: orders.orderNumber,
+        deletedAt: orders.deletedAt,
+      })
+      .from(orderLines)
+      .innerJoin(orders, eq(orders.id, orderLines.orderId))
+      .where(inArray(orderLines.id, [...L]))
+      .all()) {
+      if (!l.itemId || !itemIds.has(l.itemId) || keptItems.has(l.itemId)) continue;
+      const paidSince = db
+        .select({ id: payments.id })
+        .from(payments)
+        .where(eq(payments.orderLineId, l.id))
+        .all()
+        .some((p) => !ours.has(p.id));
+      const tied =
+        db
+          .select({ id: modifications.id })
+          .from(modifications)
+          .where(eq(modifications.sourceOrderLineId, l.id))
+          .get() ||
+        db.select({ id: trackMovements.id }).from(trackMovements).where(eq(trackMovements.orderLineId, l.id)).get();
+      if (paidSince) keptItems.set(l.itemId, T('import.kept.paidSince'));
+      else if (l.deletedAt !== null || !joined.includes(l.orderId) || tied) {
+        keptItems.set(
+          l.itemId,
+          l.number ? T('import.kept.onOrderNumber', { number: l.number }) : T('import.kept.onOrder'),
+        );
+      }
     }
   }
   // Keep things whole: a kept item keeps its set, a kept order keeps its items, and an import
@@ -649,7 +675,9 @@ export function previewUndoImport(db: Db, collectionId: string, batchId: string)
   const batch = getImportBatch(db, collectionId, batchId);
   if ((batch.summary as { mode?: string }).mode === 'update')
     return { kept: previewUndoUpdate(db, collectionId, batch) };
-  return { kept: [...planUndo(db, createdRows(db, batch)).kept, ...jmriChangedKept(db, collectionId, batch)] };
+  return {
+    kept: [...planUndo(db, createdRows(db, batch), batch.summary).kept, ...jmriChangedKept(db, collectionId, batch)],
+  };
 }
 
 /** JMRI imports: items whose fields were changed since (Undo leaves those fields alone). */
@@ -677,7 +705,7 @@ export function undoImport(
   // and only what it created is trashed (roster-import.ts, ops-import.ts).
   const mode = (batch.summary as { mode?: string }).mode;
   const rows = createdRows(db, batch);
-  const plan = planUndo(db, rows);
+  const plan = planUndo(db, rows, batch.summary);
   // Records that stay count as "outside the import" when deciding which list entries can go.
   const keptIds = new Set(plan.kept.map((k) => k.id));
   const keptItemIds = new Set(plan.kept.filter((k) => k.type === 'item').map((k) => k.id));
@@ -710,20 +738,42 @@ export function undoImport(
           .all()
           .filter((l) => l.itemId && trashing.has(l.itemId))
       : [];
-    const lineIds = new Set(lines.map((l) => l.id));
-    const paid = rows.filter((r) => r.targetType === 'payment').map((r) => r.targetId);
+    // A deposit the import made goes with its row's line, even if it was moved to the whole
+    // order since (Antigravity review of 1455d33), as long as it's still on that order.
+    const lineOfRow = new Map(
+      rows.filter((r) => r.targetType === 'order_line').map((r) => [r.sourceRow, r.targetId] as const),
+    );
+    const removing = new Map(lines.map((l) => [l.id, l.orderId]));
+    const paid = rows.filter((r) => r.targetType === 'payment');
     if (paid.length) {
-      for (const p of t
-        .select({ id: payments.id, orderId: payments.orderId, lineId: payments.orderLineId })
-        .from(payments)
-        .where(inArray(payments.id, paid))
-        .all()) {
-        if (p.lineId && lineIds.has(p.lineId)) ignoreGone(() => removePayment(t, ctx, p.orderId, p.id));
+      const where = new Map(
+        t
+          .select({ id: payments.id, orderId: payments.orderId })
+          .from(payments)
+          .where(
+            inArray(
+              payments.id,
+              paid.map((r) => r.targetId),
+            ),
+          )
+          .all()
+          .map((p) => [p.id, p.orderId]),
+      );
+      for (const r of paid) {
+        const lineId = lineOfRow.get(r.sourceRow);
+        const orderId = where.get(r.targetId);
+        if (lineId && orderId && removing.get(lineId) === orderId) {
+          ignoreGone(() => removePayment(t, ctx, orderId, r.targetId));
+        }
       }
     }
     const byOrder = new Map<string, string[]>();
     for (const l of lines) byOrder.set(l.orderId, [...(byOrder.get(l.orderId) ?? []), l.id]);
-    for (const [orderId, lineList] of byOrder) ignoreGone(() => removeOrderLines(t, ctx, orderId, lineList));
+    const joinedOrders = joinedOrdersOf(batch.summary);
+    for (const [orderId, lineList] of byOrder) {
+      const moved = joinedOrders[orderId] ?? { total: false, subtotal: false };
+      ignoreGone(() => removeOrderLines(t, ctx, orderId, lineList, moved));
+    }
     for (const id of plan.trashOrders) ignoreGone(() => deleteOrder(t, ctx, id));
     for (const id of plan.trashItems) ignoreGone(() => deleteItem(t, ctx, id));
     for (const id of plan.trashProducts) ignoreGone(() => deleteProduct(t, ctx, id));

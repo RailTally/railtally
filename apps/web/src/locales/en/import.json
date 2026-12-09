@@ -72,6 +72,8 @@
     "items": "Items",
     "newProducts": "New catalog entries",
     "orders": "Orders",
+    "joinedOrders_one": "Preorders also go on {{count}} open order you already have with the same seller and order number.",
+    "joinedOrders_other": "Preorders also go on {{count}} open orders you already have with the same seller and order number.",
     "skipped": "Skipped rows",
     "totalCost": "Total cost",
     "guesses": "Best guesses to check ({{count}})",

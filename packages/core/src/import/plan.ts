@@ -3,12 +3,12 @@
 // applyImport (apply.ts) carries out exactly this plan.
 
 import type { Db } from '@railtally/db';
-import { collections } from '@railtally/db/schema';
+import { collections, orders } from '@railtally/db/schema';
 import type { CATEGORIES } from '@railtally/shared';
-import { eq } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { parseAmountMinor, parseNumberText } from '../amount.ts';
 import { messageText as T } from '../messages.ts';
-import { normalizeCatalogNumber, normalizeName } from '../normalize.ts';
+import { normalizeCatalogNumber, normalizeCode, normalizeName } from '../normalize.ts';
 import { minorDigits, roundHalfEven } from '../orders/cost.ts';
 import { findPossibleDuplicates } from '../products/service.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
@@ -89,7 +89,15 @@ export interface ImportPlan {
    * for the user to check. Choosing anything for `raw` in the column's values settles it.
    */
   guessedReferences: { kind: ReferenceKind; raw: string; field: ImportField; id: string; name: string }[];
-  counts: { rows: number; skipped: number; items: number; newProducts: number; orders: number };
+  /** orders: new ones the import makes; joinedOrders: open orders already there its preorders go on. */
+  counts: {
+    rows: number;
+    skipped: number;
+    items: number;
+    newProducts: number;
+    orders: number;
+    joinedOrders: number;
+  };
   /** Sum of the cost column over imported rows, for comparing with the sheet's own total. */
   totalCostMinor: number;
 }
@@ -518,11 +526,15 @@ export function planImport(
 
   const live = rows.filter((r) => !r.skip);
   // Only preorders become orders; other rows keep their cost on the item (decided 2026-11-26).
-  const groups = new Set(
-    live
-      .filter((r) => r.costMinor !== null && r.costMinor !== 0 && r.status === 'preordered')
-      .map((r) => `${JSON.stringify(r.vendor)}|${r.orderNumber ?? ''}`),
-  );
+  const groups = new Map<string, PlannedRow>();
+  for (const r of live) {
+    if (r.costMinor === null || r.costMinor === 0 || r.status !== 'preordered') continue;
+    const key = orderGroupKey(r);
+    if (!groups.has(key)) groups.set(key, r);
+  }
+  const joining = [...groups.values()].filter(
+    (r) => r.vendor && 'id' in r.vendor && openOrderFor(db, collectionId, r.vendor.id, r.orderNumber, currency),
+  ).length;
   return {
     sheet: sheet.name,
     currency,
@@ -535,8 +547,49 @@ export function planImport(
       skipped: rows.length - live.length,
       items: live.length,
       newProducts: productKeys.size,
-      orders: groups.size,
+      orders: groups.size - joining,
+      joinedOrders: joining,
     },
     totalCostMinor: live.reduce((a, r) => a + (r.costMinor ?? 0), 0),
   };
+}
+
+/** Preorder rows with the same seller and order number (punctuation, spaces and capitals aside) share an order. */
+export function orderGroupKey(r: Pick<PlannedRow, 'vendor' | 'orderNumber'>): string {
+  return `${JSON.stringify(r.vendor)}|${normalizeCode(r.orderNumber) ?? ''}`;
+}
+
+/**
+ * The open order a preorder row joins (2026-12-08): same seller and order number (normalizeCode:
+ * punctuation, spaces and capitals aside), same currency, a purchase still open or partly
+ * received. The oldest if several. Rows without an order number never join one: nothing says
+ * they belong together.
+ */
+export function openOrderFor(
+  db: Db,
+  collectionId: string,
+  retailerId: string,
+  orderNumber: string | null | undefined,
+  currency: string,
+): string | null {
+  const number = normalizeCode(orderNumber);
+  if (!number) return null;
+  return (
+    db
+      .select({ id: orders.id, n: orders.orderNumber })
+      .from(orders)
+      .where(
+        and(
+          eq(orders.collectionId, collectionId),
+          eq(orders.direction, 'purchase'),
+          eq(orders.retailerId, retailerId),
+          eq(orders.currency, currency),
+          isNull(orders.deletedAt),
+          inArray(orders.status, ['open', 'partially_received']),
+        ),
+      )
+      .orderBy(asc(orders.createdAt), asc(orders.id))
+      .all()
+      .find((o) => normalizeCode(o.n) === number)?.id ?? null
+  );
 }

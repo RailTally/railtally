@@ -2,7 +2,17 @@
 // workbook with locos and rolling stock on separate sheets, imported one sheet at a time, made
 // two orders with one number. Undo takes off exactly what the import added.
 import { afterEach, describe, expect, it } from 'vitest';
-import { applyImport, getOrder, listItems, listOrders, undoImport } from '../src/index.ts';
+import {
+  addPayment,
+  applyImport,
+  deleteOrder,
+  getOrder,
+  listItems,
+  listOrders,
+  planImport,
+  previewUndoImport,
+  undoImport,
+} from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
 afterEach(closeAll);
@@ -59,6 +69,74 @@ describe('preorder rows and an order that already exists', () => {
     expect(back.payments.map((p) => p.amountMinor)).toEqual([1156]);
     expect(live(t)).toHaveLength(1);
     expect(listItems(t.db, t.collectionId)).toHaveLength(1);
+  });
+
+  it('undo moves the total back only if the import moved it (Codex review of 1455d33)', () => {
+    const t = setup();
+    importSheet(t, 'locomotive', [['Atlas', 'GP38-2', 80, 'Trainworld', 'T-9', 0]]);
+    const id = live(t)[0]?.id ?? '';
+    // The total says $100 for $80 of lines (no subtotal): it doesn't add up.
+    t.db.$client.prepare('update orders set total_minor = 10000, subtotal_minor = 0 where id = ?').run(id);
+    const second = importSheet(t, 'rolling_stock', [['Atlas', 'Boxcar', 20, 'Trainworld', 'T-9', 0]]);
+    expect(getOrder(t.db, t.collectionId, id).totalMinor).toBe(10000); // left alone, now adds up
+    undoImport(t.db, t.ctx, second.id);
+    const back = getOrder(t.db, t.collectionId, id);
+    expect(back.lines).toHaveLength(1);
+    expect(back.totalMinor).toBe(10000);
+  });
+
+  it('keeps an imported item that got a payment of its own since, with that payment', () => {
+    const t = setup();
+    importSheet(t, 'locomotive', [['Rapido', 'F59PH', 200, 'Midwest', 'M-1', 0]]);
+    const second = importSheet(t, 'rolling_stock', [['Rapido', 'Bilevel set', 240, 'Midwest', 'M-1', 10]]);
+    const order = getOrder(t.db, t.collectionId, live(t)[0]?.id ?? '');
+    const bilevel = order.lines.find((l) => l.unitPriceMinor === 24000);
+    addPayment(t.db, t.ctx, order.id, {
+      kind: 'balance',
+      paidOn: '2026-12-08',
+      amountMinor: 5000,
+      orderLineId: bilevel?.id,
+    });
+    expect(previewUndoImport(t.db, t.collectionId, second.id).kept.map((k) => k.reason)).toContain(
+      'A payment for it was recorded since.',
+    );
+    undoImport(t.db, t.ctx, second.id);
+    const back = getOrder(t.db, t.collectionId, order.id);
+    expect(back.lines).toHaveLength(2);
+    expect(back.payments.filter((p) => p.orderLineId === bilevel?.id).map((p) => p.amountMinor)).toEqual(
+      expect.arrayContaining([5000]),
+    );
+    expect(back.totalMinor).toBe(44000);
+  });
+
+  it('order numbers match with punctuation, spaces and capitals aside, and the preview counts the join', () => {
+    const t = setup();
+    importSheet(t, 'locomotive', [['Atlas', 'GP38-2', 120, 'Trainworld', 'TW-001', 0]]);
+    const rows = [
+      header,
+      ['Atlas', 'Boxcar', 30, 'Trainworld', 'tw 001', 0],
+      ['Atlas', 'Hopper', 25, 'Trainworld', 'TW001', 0],
+    ];
+    const plan = planImport(t.db, t.collectionId, { name: 'rolling_stock', rows } as never, mapping('rolling_stock'));
+    expect(plan.counts).toMatchObject({ orders: 0, joinedOrders: 1 });
+    importSheet(t, 'rolling_stock', rows.slice(1));
+    expect(live(t)).toHaveLength(1);
+    expect(getOrder(t.db, t.collectionId, live(t)[0]?.id ?? '').lines).toHaveLength(3);
+  });
+
+  it('keeps the item, line and deposit when the joined order went to the trash since (Antigravity review)', () => {
+    const t = setup();
+    importSheet(t, 'locomotive', [['Rapido', 'F59PH', 200, 'Midwest', 'M-2', 0]]);
+    const second = importSheet(t, 'rolling_stock', [['Rapido', 'Bilevel set', 240, 'Midwest', 'M-2', 10]]);
+    const id = live(t)[0]?.id ?? '';
+    deleteOrder(t.db, t.ctx, id);
+    expect(previewUndoImport(t.db, t.collectionId, second.id).kept.map((k) => k.reason)).toContain(
+      "It's on your order #M-2.",
+    );
+    undoImport(t.db, t.ctx, second.id);
+    const back = getOrder(t.db, t.collectionId, id);
+    expect(back.lines).toHaveLength(2);
+    expect(back.payments.map((p) => p.amountMinor)).toEqual([1000]);
   });
 
   it('another seller, a closed order or no order number makes its own order', () => {
