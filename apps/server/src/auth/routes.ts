@@ -533,12 +533,19 @@ export function createAuth(deps: AuthDeps) {
     // Checked again without pausing, right before the session is made: a reset or a turned-off
     // account while the (slow) password check ran means this password no longer opens it
     // (Codex adversarial review 2026-12-09).
-    const now = findUserByIdentity(db, 'local', '', username);
-    if (!now || now.user.id !== found.user.id || now.passwordHash !== found.passwordHash) {
-      return c.json({ error: 'invalid_credentials' }, 401);
-    }
+    // In one transaction holding the write lock, so a reset from another process (the command
+    // line) can't land between the check and the new session either.
+    const now = db.transaction(
+      () => {
+        const current = findUserByIdentity(db, 'local', '', username);
+        if (!current || current.user.id !== found.user.id || current.passwordHash !== found.passwordHash) return null;
+        startSession(c, db, current.user, 'local');
+        return current;
+      },
+      { behavior: 'immediate' },
+    );
+    if (!now) return c.json({ error: 'invalid_credentials' }, 401);
     limiter.reset(...keys);
-    startSession(c, db, now.user, 'local');
     // They signed in with their password and said yes to linking the waiting sign-in.
     let linked: 'ok' | 'already' | 'in_use' | 'change_password_first' | null = null;
     const waiting = parsed.data.link ? pendingLinks.take(getCookie(c, LINK_PENDING)) : null;
