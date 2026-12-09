@@ -470,6 +470,21 @@ export function createAuth(deps: AuthDeps) {
     return c.json(result, 201);
   });
 
+  /**
+   * Whether the browser session this request came in on still stands, for the same person, with
+   * no password to change: checked without pausing, right before a write that grants access (an
+   * API token, an invite, a linked sign-in). A password reset while the request waited deletes
+   * the session, so a request already in progress can't hand out access afterwards (Codex
+   * adversarial review 2026-12-09, batch 1).
+   */
+  const stillSignedIn = (c: Context, db: Db, userId: string): boolean => {
+    const token = getCookie(c, SESSION);
+    const now = token ? userForSession(db, token, config.sessionDays) : null;
+    return now !== null && now.id === userId && !now.mustChangePassword;
+  };
+  const signedOut = (c: Context) =>
+    c.json({ error: 'unauthenticated', ...say('server.routes.signedOutMeanwhile') }, 401);
+
   routes.post('/api/auth/login', async (c) => {
     if (!config.modes.includes('local')) return c.json({ error: 'not_found' }, 404);
     const db = deps.getDb();
@@ -721,13 +736,10 @@ export function createAuth(deps: AuthDeps) {
         400,
       );
     }
+    const passwordHash = await hashPassword(parsed.data.password);
+    if (!stillSignedIn(c, db, user.id)) return signedOut(c);
     try {
-      addSignInMethod(db, user.id, {
-        provider: 'local',
-        issuer: '',
-        subject: username,
-        passwordHash: await hashPassword(parsed.data.password),
-      });
+      addSignInMethod(db, user.id, { provider: 'local', issuer: '', subject: username, passwordHash });
     } catch (err) {
       return accountError(c, err);
     }
@@ -971,6 +983,11 @@ export function createAuth(deps: AuthDeps) {
     if (p.role !== 'owner') return ownersOnly(c);
     const parsed = z.object({ role: z.enum(INVITE_ROLES) }).safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
+    // Still signed in, and still the owner, at the moment the invite is made.
+    if (!stillSignedIn(c, p.db, p.user.id)) return signedOut(c);
+    if (membershipsFor(p.db, p.user.id).find((m) => m.collectionId === p.collectionId)?.role !== 'owner') {
+      return ownersOnly(c);
+    }
     const invite = createInvite(p.db, p.collectionId, p.user.id, parsed.data.role);
     // The link is shown once; only its hash is kept.
     return c.json(
@@ -1114,6 +1131,7 @@ export function createAuth(deps: AuthDeps) {
     const parsed = CreateTokenBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'invalid_request', details: z.flattenError(parsed.error) }, 400);
     const body = parsed.data;
+    if (!stillSignedIn(c, db, user.id)) return signedOut(c);
 
     const mine = membershipsFor(db, user.id);
     const membership = body.collectionId
@@ -1220,7 +1238,7 @@ export function createAuth(deps: AuthDeps) {
       // Linking: only for the same person, still signed in, who started it.
       if (flow.linkUserId) {
         const user = c.get('user');
-        if (!user || user.id !== flow.linkUserId || c.get('apiToken')) {
+        if (!user || user.id !== flow.linkUserId || c.get('apiToken') || !stillSignedIn(c, db, user.id)) {
           return linkResult(c, flow.returnTo, 'failed');
         }
         try {
@@ -1237,6 +1255,8 @@ export function createAuth(deps: AuthDeps) {
           if (err instanceof AccountRuleError && err.code === 'must_change_password') {
             return linkResult(c, flow.returnTo, 'change_password_first');
           }
+          // Any other account rule (turned off meanwhile...): nothing was linked.
+          if (err instanceof AccountRuleError) return linkResult(c, flow.returnTo, 'failed');
           throw err;
         }
       }

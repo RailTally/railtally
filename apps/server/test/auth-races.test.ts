@@ -141,3 +141,45 @@ describe('a temporary password', () => {
     ).toBe('added');
   });
 });
+
+describe('a request already in progress when the password is reset', () => {
+  /** Sends `payload` as the body, but only after `gate` resolves (so the reset lands meanwhile). */
+  const slowBody = (payload: unknown, gate: Promise<unknown>) =>
+    new ReadableStream<Uint8Array>({
+      async start(controller) {
+        await gate;
+        controller.enqueue(new TextEncoder().encode(JSON.stringify(payload)));
+        controller.close();
+      },
+    });
+
+  it("can't create an API token or an invite afterwards (Codex adversarial review of a4044cb)", async () => {
+    const t = await world();
+    const collectionId = (await body(t.call('GET', '/api/collections', t.admin))).collections[0].id;
+    // The administrator is Ada; an administrator resets Ada's own password from the command line.
+    const { resetPasswordCommand } = await import('../src/reset-password.ts');
+    const send = (path: string, payload: unknown) => {
+      let open!: () => void;
+      const gate = new Promise<void>((r) => {
+        open = r;
+      });
+      const res = t.app.request(path, {
+        method: 'POST',
+        headers: { cookie: t.admin, origin: ORIGIN, 'content-type': 'application/json' },
+        body: slowBody(payload, gate),
+        duplex: 'half',
+      } as RequestInit);
+      return { res, open };
+    };
+    const token = send('/api/tokens', { name: 'late', scope: 'read', collectionId });
+    const invite = send(`/api/collections/${collectionId}/invites`, { role: 'viewer' });
+    await new Promise((r) => setTimeout(r, 20));
+    await resetPasswordCommand(t.db, 'ada');
+    token.open();
+    invite.open();
+    expect((await token.res).status).toBe(401);
+    expect((await invite.res).status).toBe(401);
+    expect(t.db.$client.prepare('select count(*) as n from api_tokens').get()).toEqual({ n: 0 });
+    expect(t.db.$client.prepare('select count(*) as n from invites').get()).toEqual({ n: 0 });
+  });
+});

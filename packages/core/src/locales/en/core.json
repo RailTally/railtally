@@ -527,6 +527,7 @@
     "routes": {
       "pickYourOwnPassword": "Pick your own password first.",
       "youDonTSign": "You don't sign in with a password here.",
+      "signedOutMeanwhile": "You were signed out while this was being done (perhaps your password was reset), so nothing was changed. Sign in again.",
       "isnTYourCurrent": "That isn't your current password.",
       "pickPasswordDifferentFrom": "Pick a password different from the current one.",
       "signProviderSetUp": "That sign-in provider is not set up.",
