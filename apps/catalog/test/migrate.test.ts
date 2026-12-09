@@ -1,7 +1,7 @@
 // Catalog database migrations (docs/community-catalog.md §5): an older file moves forward
 // without losing rows or breaking references.
 
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
@@ -59,7 +59,16 @@ describe('catalog migration 3: scenery, vehicle and figure categories (data-mode
     ).toThrow(/CHECK/);
     old.close();
 
-    const db = openCatalog(path);
+    // Never migrated without a backup (CLAUDE.md rule 10; adversarial review 2026-12-09 #12).
+    expect(() => openCatalog(path)).toThrow(/backup folder/);
+    const backups = join(dir, 'backups');
+    const db = openCatalog(path, { backupDir: backups });
+    const copies = readdirSync(backups);
+    expect(copies).toEqual([expect.stringMatching(/^pre-migration-v2-.*\.sqlite$/)]);
+    const copy = new Database(join(backups, copies[0] as string), { readonly: true });
+    expect(copy.pragma('user_version', { simple: true })).toBe(2);
+    expect(copy.prepare('SELECT count(*) AS n FROM products').get()).toEqual({ n: 2 });
+    copy.close();
     expect(db.pragma('user_version', { simple: true })).toBe(MIGRATIONS.length);
     expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
     expect(db.pragma('foreign_key_check')).toEqual([]);
@@ -105,7 +114,9 @@ describe('catalog migration 3: scenery, vehicle and figure categories (data-mode
     db.close();
 
     // Opening again changes nothing.
+    // Nothing to migrate: no backup folder needed, no second copy.
     const again = openCatalog(path);
+    expect(readdirSync(backups)).toHaveLength(1);
     expect(again.prepare('SELECT count(*) AS n FROM products').get()).toEqual({ n: 2 });
     again.close();
   });

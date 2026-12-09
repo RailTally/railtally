@@ -8,6 +8,7 @@ import { createCatalogApp } from '../src/app.ts';
 import { backupCatalog } from '../src/backup.ts';
 import { BUNDLED_SEED_DIR } from '../src/config.ts';
 import { openCatalog } from '../src/db.ts';
+import { withdrawProduct } from '../src/edit.ts';
 import { exportIsCurrent, writeExport } from '../src/export.ts';
 import { changesSince, findMakerInWords, getProduct, searchProducts } from '../src/products.ts';
 import { loadReferences } from '../src/references.ts';
@@ -138,6 +139,29 @@ describe('manufacturer upload', () => {
     expect(hopper?.revision).toBe(2);
     expect(hopper?.releases.map((r) => r.label)).toEqual(['Release 1', 'Release 2']);
     expect(getProduct(db, hopper?.id ?? '')?.releases).toHaveLength(2);
+  });
+
+  it('never republishes a withdrawn product from a re-upload (adversarial review 2026-12-09 #11)', () => {
+    const db = openCatalog(':memory:');
+    applyUpload(db, refs, planUpload(db, refs, csv([HEAD, ...ROWS.slice(0, 2)]), options()));
+    const [hopper] = searchProducts(db, { catalog: '50005840' });
+    expect(withdrawProduct(db, hopper?.id ?? '', null, 'Private text', 'tester')).toEqual({ ok: true });
+
+    // The same sheet again: the withdrawn row is a problem, the other is unchanged.
+    const again = planUpload(db, refs, csv([HEAD, ...ROWS.slice(0, 2)]), options());
+    expect(again.new).toHaveLength(0);
+    expect(again.problems.map((p) => p.line)).toEqual([2]);
+    expect(again.problems[0]?.message).toMatch(/withdrawn product/);
+    expect(applyUpload(db, refs, again)).toMatchObject({ created: 0, skipped: 1 });
+    expect(searchProducts(db, { catalog: '50005840' })).toHaveLength(0);
+
+    // Withdrawn after the dry run: still left out when it's applied.
+    const planned = planUpload(db, refs, csv([HEAD, ...ROWS.slice(1, 2)]), options({ fileName: 'b.csv' }));
+    const [other] = searchProducts(db, { catalog: '50005841' });
+    withdrawProduct(db, other?.id ?? '', null, 'Private text', 'tester');
+    // The plan matched a live product, which is now withdrawn: nothing is created.
+    expect(applyUpload(db, refs, planned)).toMatchObject({ created: 0 });
+    expect(searchProducts(db, { catalog: '50005841' })).toHaveLength(0);
   });
 
   it('credits every manufacturer upload, CC0 too; the export keeps CC BY in its own folder and CREDITS.md', () => {

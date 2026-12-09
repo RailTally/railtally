@@ -268,6 +268,14 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
     if (earlier) problems.push(`same catalog and road number as line ${earlier}`);
     else seen.set(naturalKey, line);
 
+    // A row matching a withdrawn product (no live one) is left out: the withdrawal may have been
+    // for text that must not be public, and a routine re-upload of the same sheet would
+    // otherwise publish it again under a new id (adversarial review 2026-12-09 #11).
+    if (!problems.length && !findExisting(db, maker, fields.catalog_number_norm, fields.road_number_norm)) {
+      const gone = findWithdrawn(db, maker, fields.catalog_number_norm, fields.road_number_norm);
+      if (gone) problems.push(withdrawnProblem(gone));
+    }
+
     if (problems.length) {
       plan.problems.push({ line, message: problems.join('; ') });
       return;
@@ -306,6 +314,19 @@ function findExisting(db: CatalogDb, maker: string, catalogNorm: string, roadNor
       .get(maker, catalogNorm, roadNorm) as ExistingRow | undefined) ?? null
   );
 }
+
+/** A withdrawn product with this natural key, if any (the newest). */
+function findWithdrawn(db: CatalogDb, maker: string, catalogNorm: string, roadNorm: string): string | null {
+  const row = db
+    .prepare(
+      "SELECT id FROM products WHERE manufacturer_key = ? AND catalog_number_norm = ? AND road_number_norm = ? AND status = 'withdrawn' ORDER BY updated_at DESC LIMIT 1",
+    )
+    .get(maker, catalogNorm, roadNorm) as { id: string } | undefined;
+  return row?.id ?? null;
+}
+
+const withdrawnProblem = (id: string) =>
+  `matches withdrawn product ${id}, so it is left out (add it by hand if it should come back)`;
 
 const sameRelease = (a: Release, b: Release) =>
   a.label === b.label && a.on === b.on && a.msrpMinor === b.msrpMinor && a.msrpCurrency === b.msrpCurrency;
@@ -413,9 +434,15 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
       );
       for (const r of identifiers) insert.run(newId(), productId, r.kind, r.value, r.value_norm);
     };
+    let withdrawnSince = 0;
     for (const row of plan.rows) {
       const f = row.fields;
       const existing = findExisting(db, options.manufacturerKey, f.catalog_number_norm, f.road_number_norm);
+      // Withdrawn between the dry run and now: still left out.
+      if (!existing && findWithdrawn(db, options.manufacturerKey, f.catalog_number_norm, f.road_number_norm)) {
+        withdrawnSince++;
+        continue;
+      }
       if (!existing) {
         const id = newId();
         const cols = {
@@ -464,7 +491,12 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
       setIdentifiers(existing.id, row.identifiers);
       updated++;
     }
-    const counts = { created, updated, unchanged, problems: plan.problems.filter((p) => p.line > 1).length };
+    const counts = {
+      created,
+      updated,
+      unchanged,
+      problems: plan.problems.filter((p) => p.line > 1).length + withdrawnSince,
+    };
     db.prepare('UPDATE uploads SET counts = ?, applied_at = ? WHERE id = ?').run(JSON.stringify(counts), now, uploadId);
     audit(db, {
       actor: options.uploadedBy,

@@ -40,7 +40,7 @@ A shared, openly licensed list of **products**: what manufacturers made, by cata
 
 Separate database (`catalog.sqlite`). Same conventions as RailTally (UUIDv7, epoch-ms instants, `YYYY-MM-DD` dates with a precision, money as integer minor units + currency).
 
-Schema changes are forward-only migrations in `apps/catalog/src/db.ts`, counted by `PRAGMA user_version`: 1 products, barcodes, set contents, uploads, audit log; 2 staff accounts and sessions; 3 the scenery, vehicle and figure categories (rebuilds `products` and `product_contents` with the wider category CHECK; data-model §13 2026-12-09). Foreign keys are off while migrating and checked before each migration is recorded.
+Schema changes are forward-only migrations in `apps/catalog/src/db.ts`, counted by `PRAGMA user_version`: 1 products, barcodes, set contents, uploads, audit log; 2 staff accounts and sessions; 3 the scenery, vehicle and figure categories (rebuilds `products` and `product_contents` with the wider category CHECK; data-model §13 2026-12-09). Foreign keys are off while migrating and checked before each migration is recorded. Before migrating a catalog that already has a schema, the server copies it to `backups/pre-migration-v<from>-<time>.sqlite` (not pruned by the nightly backups) and refuses to start if that copy fails (2026-12-09, adversarial review #12).
 
 ### `products`
 
@@ -117,7 +117,7 @@ Roles: **maintainer** (everything: uploads, edits, withdrawals, accounts), **mod
 
 1. The maintainer asks the manufacturer for **whatever spreadsheet they already have** (Excel or CSV), listing the facts the catalog uses: catalog number, product name, scale, type (locomotive, rolling stock, track, structure…), railroad and road number where there is one, car type or locomotive model, release date or run, MSRP and currency, and box barcodes (UPC/EAN/JAN). No template is sent (decided 2026-11-30): making it easy for them matters more than the layout. The maintainer reshapes their file into the catalog's columns (the template, §5) before uploading.
 2. In the **admin web interface** (§6.6) the maintainer uploads the file, picks the manufacturer, licence, credit line and permission note, and sees a **dry run**: new, changed (with the changes), unchanged, and problems (unknown road name, a catalog number twice, a bad barcode). Nothing is written yet. (The same upload also works from the command line.)
-3. On **Apply**, everything without problems is published at once as `source = manufacturer`, one `uploads` row records it, and changed products get a new revision. Rows with problems stay in a list to fix and re-upload.
+3. On **Apply**, everything without problems is published at once as `source = manufacturer`, one `uploads` row records it, and changed products get a new revision. Rows with problems stay in a list to fix and re-upload. A row matching a withdrawn product (and no live one) is a problem too, so a routine re-upload of the same sheet never publishes withdrawn data again under a new id; it is also left out if the product was withdrawn between the dry run and Publish. If it should come back, the maintainer adds it by hand (2026-12-09, adversarial review #11).
 4. Products missing from a later upload are **not deleted**: old products stay in the catalog (people still own them). A manufacturer can mark a product discontinued, which is just a field.
 
 RailTally's own spreadsheet import (`packages/importers`, `packages/core/src/import`) already reads XLSX and maps columns; the catalog reuses it.

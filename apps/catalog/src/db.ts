@@ -2,6 +2,8 @@
 // any RailTally install. Plain SQL with a forward-only migration list (PRAGMA user_version), so
 // the schema reads top to bottom here. Never edit a migration that has shipped; add a new one.
 
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { CATEGORIES } from '@railtally/shared';
 import Database from 'better-sqlite3';
 import { uuidv7 } from 'uuidv7';
@@ -229,13 +231,36 @@ export const MIGRATIONS: string[] = [
   `,
 ];
 
-/** Opens (creating if needed) and migrates the catalog database. `:memory:` for tests. */
-export function openCatalog(path: string): CatalogDb {
+/**
+ * Opens (creating if needed) and migrates the catalog database. `:memory:` for tests.
+ * Before migrating a catalog that already has a schema, a copy goes into `backupDir`
+ * (`pre-migration-v<from>-<time>.sqlite`, not pruned by the nightly backups); with no
+ * `backupDir` such a migration is refused, as the server's is (CLAUDE.md rule 10;
+ * adversarial review 2026-12-09 #12). `backupDir: null` is for tests only.
+ */
+export function openCatalog(path: string, opts: { backupDir?: string | null } = {}): CatalogDb {
   const db = new Database(path);
-  db.pragma('journal_mode = WAL');
-  db.pragma('foreign_keys = ON');
-  db.pragma('busy_timeout = 5000');
-  migrate(db);
+  try {
+    db.pragma('journal_mode = WAL');
+    db.pragma('foreign_keys = ON');
+    db.pragma('busy_timeout = 5000');
+    const current = db.pragma('user_version', { simple: true }) as number;
+    if (current > 0 && current < MIGRATIONS.length && path !== ':memory:') {
+      if (opts.backupDir === undefined) {
+        throw new Error('The catalog needs a backup folder before its database can be updated.');
+      }
+      if (opts.backupDir !== null) {
+        mkdirSync(opts.backupDir, { recursive: true });
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+        // VACUUM INTO writes a complete, consistent copy, or fails and stops the start.
+        db.prepare('VACUUM INTO ?').run(join(opts.backupDir, `pre-migration-v${current}-${stamp}.sqlite`));
+      }
+    }
+    migrate(db);
+  } catch (err) {
+    db.close();
+    throw err;
+  }
   return db;
 }
 

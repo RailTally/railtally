@@ -39,7 +39,7 @@ function args(argv: string[]) {
 
 function open(config: CatalogConfig): CatalogDb {
   mkdirSync(config.dataDir, { recursive: true });
-  return openCatalog(config.dbPath);
+  return openCatalog(config.dbPath, { backupDir: config.backupsDir });
 }
 
 async function runServe(config: CatalogConfig) {
