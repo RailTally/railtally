@@ -157,7 +157,9 @@ export function createApp(deps: AppDeps) {
     maxSize: ANONYMOUS_BODY_BYTES,
     onError: (c) => c.json({ error: 'too_large' }, 413),
   });
-  app.use('*', (c, next) => (c.get('user') ? next() : anonymousLimit(c, next)));
+  // Setup too, whoever sends it: on a demo install a visitor's cookie reaches it before the
+  // token is checked (Codex review of 282c193).
+  app.use('*', (c, next) => (c.get('user') && c.req.path !== '/api/setup' ? next() : anonymousLimit(c, next)));
   // Before every data route: a temporary password reaches only the password change.
   app.use('/api/*', auth.passwordChangeGate);
   if (deps.demo) app.use('*', deps.demo.guard(deps.getDb ?? (() => null)));

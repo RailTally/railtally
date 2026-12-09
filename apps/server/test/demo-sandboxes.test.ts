@@ -5,6 +5,7 @@ import { countCollectionRows } from '@railtally/core';
 import { demoSandboxes, demoVisits, sessions, users } from '@railtally/db/schema';
 import { eq, isNull } from 'drizzle-orm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ANONYMOUS_BODY_BYTES } from '../src/app.ts';
 import type { DemoConfig } from '../src/config.ts';
 import { allowed, createDemo, DEMO_MAX_FILES } from '../src/demo-sandboxes.ts';
 import type { PlaceLookup } from '../src/demo-visits.ts';
@@ -289,6 +290,12 @@ describe('demo sandboxes', { timeout: 120_000 }, () => {
       );
     expect((await setup()).status).toBe(403);
     expect((await setup('wrong-token')).status).toBe(403);
+    // The small body limit holds with a visitor's cookie too (Codex review of 282c193).
+    const big = await app.request(
+      '/api/setup',
+      json({ setupToken: 'x', padding: 'x'.repeat(ANONYMOUS_BODY_BYTES) }, { ...ORIGIN, cookie }),
+    );
+    expect(big.status).toBe(413);
     expect((await setup(SETUP_TOKEN)).status).toBe(201);
     expect((await setup(SETUP_TOKEN)).status).toBe(409);
   });
