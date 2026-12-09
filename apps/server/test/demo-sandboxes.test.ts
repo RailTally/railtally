@@ -18,7 +18,7 @@ afterEach(runCleanups);
 
 const ORIGIN = { origin: 'http://localhost:8080' };
 
-function demoApp(config: Partial<DemoConfig> = {}, place?: PlaceLookup) {
+function demoApp(config: Partial<DemoConfig> = {}, place?: PlaceLookup, placeTimeoutMs?: number) {
   const dir = mkdtempSync(join(tmpdir(), 'rt-demo-files-'));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   const files = new FileStore(dir);
@@ -29,6 +29,7 @@ function demoApp(config: Partial<DemoConfig> = {}, place?: PlaceLookup) {
     seed: loadSeedSet(),
     log: silentLogger,
     place,
+    placeTimeoutMs,
   });
   cleanups.push(() => demo.stop());
   const t = testApp({}, { demo, files });
@@ -225,6 +226,15 @@ describe('demo sandboxes', { timeout: 120_000 }, () => {
       { country: 'CA', region: 'Ontario', count: 1 },
     ]);
     expect(JSON.stringify(db.$client.prepare('select * from demo_visits').all())).not.toMatch(/198\.51/);
+  });
+
+  it('a lookup that never answers still counts the visit, and drain waits for it', async () => {
+    const { db, demo, start } = demoApp({}, () => new Promise(() => {}), 30);
+    await start(undefined, '198.51.100.72');
+    await demo.drain();
+    expect(db.select({ country: demoVisits.country, count: demoVisits.count }).from(demoVisits).all()).toEqual([
+      { country: '', count: 1 },
+    ]);
   });
 
   it('a fresh demo server never opens first-run setup without the token', async () => {

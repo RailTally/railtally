@@ -27,7 +27,7 @@ For Docker Compose, HTTPS (needed for the phone camera, installing the app and t
 
 ## How RailTally is built
 
-I'm not a software engineer. I'm a model railroader who wanted a better way to track my collection and look things up quickly at train shows. RailTally was coded with help from AI (Anthropic's Claude). I made every decision along the way, and the work was done in small batches so I could review each step before moving on. I tested each feature as it was built, and I use RailTally for my own collection.
+I'm not a software engineer. I'm a model railroader who wanted a better way to track my collection and look things up quickly at train shows. RailTally was coded with help from AI: Anthropic's Claude writes the code, and every change is then reviewed by two other AI tools, OpenAI's Codex and Google's Antigravity, before it's pushed. I made every decision along the way, and the work was done in small batches so I could review each step before moving on. I tested each feature as it was built, and I use RailTally for my own collection.
 
 ## What it does
 

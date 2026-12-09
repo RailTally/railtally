@@ -82,6 +82,8 @@ export interface Demo {
   refill(db: Db): Promise<void>;
   /** Stops a waiting refill (server shutdown). */
   stop(): void;
+  /** Waits for visit counts still being looked up (before the database closes). */
+  drain(): Promise<void>;
   /** Limits what a demo visitor can do. Runs after auth.identify. */
   guard: (getDb: () => Db | null) => MiddlewareHandler;
 }
@@ -96,6 +98,8 @@ export function createDemo(opts: {
   refillDelayMs?: number;
   /** Where a visitor is, for the visit counts (docs §2 demo_visits); none = counted as unknown. */
   place?: PlaceLookup;
+  /** Longest wait for a place before counting the visit as unknown (default 10 s). */
+  placeTimeoutMs?: number;
 }): Demo {
   const { config, log } = opts;
   const counter = new HourlyCounter(config.perHour);
@@ -105,6 +109,9 @@ export function createDemo(opts: {
   let filling: Promise<void> | null = null;
   let refillTimer: NodeJS.Timeout | null = null;
   let stopped = false;
+  const placeTimeout = opts.placeTimeoutMs ?? 10_000;
+  /** Visit counts waiting for their place; shutdown waits for them (Codex review of ef38940). */
+  const counting = new Set<Promise<void>>();
 
   const sandboxOf = (db: Db, userId: string) =>
     db.select().from(demoSandboxes).where(eq(demoSandboxes.userId, userId)).get() ?? null;
@@ -259,15 +266,23 @@ export function createDemo(opts: {
       // Counted once per visit ("Start over" isn't a new one), after the answer: the lookup may
       // read a large file. The address goes no further than the lookup.
       if (!previous) {
-        void (opts.place ?? (async () => null))(clientKey)
-          .catch(() => null)
-          .then((place) => {
-            try {
-              countDemoVisit(db, place);
-            } catch (err) {
-              log.error('Demo visits: count not saved', err);
-            }
-          });
+        let timer: NodeJS.Timeout | undefined;
+        const lookup = Promise.race([
+          (opts.place ?? (async () => null))(clientKey).catch(() => null),
+          new Promise<null>((resolve) => {
+            timer = setTimeout(resolve, placeTimeout, null);
+          }),
+        ]);
+        const saved = lookup.then((place) => {
+          clearTimeout(timer);
+          try {
+            countDemoVisit(db, place);
+          } catch (err) {
+            log.error('Demo visits: count not saved', err);
+          }
+        });
+        counting.add(saved);
+        void saved.then(() => counting.delete(saved));
       }
       return {
         user: {
@@ -287,6 +302,10 @@ export function createDemo(opts: {
       stopped = true;
       if (refillTimer) clearTimeout(refillTimer);
       refillTimer = null;
+    },
+
+    async drain() {
+      await Promise.all(counting);
     },
 
     info(db, userId) {

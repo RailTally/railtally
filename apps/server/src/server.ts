@@ -280,8 +280,11 @@ export async function startServer(config: Config, options: StartOptions = {}): P
         if (demoTimer) clearInterval(demoTimer);
         demo?.stop();
         server.close(() => {
-          db?.$client.close();
-          resolveClosed();
+          // Visit counts still being looked up are saved first (at most the lookup timeout).
+          void (demo?.drain() ?? Promise.resolve()).finally(() => {
+            db?.$client.close();
+            resolveClosed();
+          });
         });
         server.closeAllConnections();
       }),

@@ -11,6 +11,7 @@
 
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { isIP } from 'node:net';
 import { type Db, NewerDatabaseError, openDatabase, pendingMigrations } from '@railtally/db';
 import { demoVisits } from '@railtally/db/schema';
 import { gte, sql } from 'drizzle-orm';
@@ -68,18 +69,18 @@ export function placeFromFile(file: string, log: Logger, idleMs = 10 * MINUTE): 
       reader = null;
     }, idleMs);
     release.unref();
-    if (!r) return null;
+    // mmdb-lib reads anything that isn't an address as 0.0.0.0 (Antigravity review of ef38940).
+    if (!r || isIP(address) === 0) return null;
     let hit: CityResponse | null;
     try {
       hit = r.get(address);
     } catch {
-      return null; // not an address ('unknown' when there was no client address)
+      return null;
     }
-    if (!hit) return null;
-    return {
-      country: clean(hit.country?.iso_code, 2).toUpperCase(),
-      region: clean(hit.subdivisions?.[0]?.names?.en, 100),
-    };
+    const country = clean(hit?.country?.iso_code, 2).toUpperCase();
+    // A region without a country would be its own row but show as "(unknown)".
+    if (!country) return null;
+    return { country, region: clean(hit?.subdivisions?.[0]?.names?.en, 100) };
   };
 }
 

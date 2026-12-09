@@ -43,7 +43,9 @@ file="$work/city.mmdb"
 # A real one is over 100 MB and ends with the MaxMind DB metadata marker.
 size="$(stat -c %s "$file")"
 [ "$size" -gt 50000000 ] || fail "the file is only $size bytes: not a city file"
-tail -c 131072 "$file" | grep -aq 'MaxMind.com' || fail "the file has no MaxMind DB metadata"
+# Through a file, not a pipe: grep -q stopping early would fail the pipe under pipefail.
+tail -c 131072 "$file" >"$work/end"
+grep -aq 'MaxMind.com' "$work/end" || fail "the file has no MaxMind DB metadata"
 chmod 644 "$file"
 
 compose() { docker compose -f "$COMPOSE_FILE" "$@"; }
