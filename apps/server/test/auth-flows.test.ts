@@ -287,6 +287,23 @@ describe('trusted-header login (Authelia forward-auth)', () => {
     expect(spoofed.status).toBe(401);
   });
 
+  it('lets someone signed in by the proxy create an API token and an invite (Codex review of 0f859a7)', async () => {
+    const { app } = headerApp();
+    const setup = await body(
+      app.request(
+        '/api/setup',
+        json(
+          { setupToken: SETUP_TOKEN, method: 'trusted_header', collectionName: 'Trains', baseCurrency: 'USD' },
+          fromProxy('ada'),
+        ),
+      ),
+    );
+    const post = (path: string, payload: unknown) =>
+      app.request(path, json(payload, { ...fromProxy('ada'), origin: 'http://localhost:8080' }));
+    expect((await post('/api/tokens', { name: 'mcp', scope: 'read' })).status).toBe(201);
+    expect((await post(`/api/collections/${setup.collection.id}/invites`, { role: 'viewer' })).status).toBe(201);
+  });
+
   it('refuses people the proxy knows but RailTally does not', async () => {
     const { app } = headerApp();
     await app.request(

@@ -478,10 +478,25 @@ export function createAuth(deps: AuthDeps) {
    * adversarial review 2026-12-09, batch 1).
    */
   const stillSignedIn = (c: Context, db: Db, userId: string): boolean => {
-    const token = getCookie(c, SESSION);
-    const now = token ? userForSession(db, token, config.sessionDays) : null;
+    // The same source that signed the request in: the trusted proxy's header, or the session.
+    const th = config.trustedHeader;
+    const subject = th && trustsPeer(deps.remoteAddress(c)) ? c.req.header(th.userHeader)?.trim() : undefined;
+    let now: AuthUser | null = null;
+    if (subject) now = findUserByIdentity(db, 'trusted_header', '', subject)?.user ?? null;
+    else {
+      const token = getCookie(c, SESSION);
+      now = token ? userForSession(db, token, config.sessionDays) : null;
+    }
     return now !== null && now.id === userId && !now.mustChangePassword;
   };
+  const SIGNED_OUT = Symbol('signed out');
+  /**
+   * Runs `write` only if still signed in, in one database transaction that holds the write lock
+   * from the check to the write, so not even a reset from another process (the command line) can
+   * land in between.
+   */
+  const whileSignedIn = <T>(c: Context, db: Db, userId: string, write: () => T): T | typeof SIGNED_OUT =>
+    db.transaction(() => (stillSignedIn(c, db, userId) ? write() : SIGNED_OUT), { behavior: 'immediate' });
   const signedOut = (c: Context) =>
     c.json({ error: 'unauthenticated', ...say('server.routes.signedOutMeanwhile') }, 401);
 
@@ -737,9 +752,11 @@ export function createAuth(deps: AuthDeps) {
       );
     }
     const passwordHash = await hashPassword(parsed.data.password);
-    if (!stillSignedIn(c, db, user.id)) return signedOut(c);
     try {
-      addSignInMethod(db, user.id, { provider: 'local', issuer: '', subject: username, passwordHash });
+      const done = whileSignedIn(c, db, user.id, () =>
+        addSignInMethod(db, user.id, { provider: 'local', issuer: '', subject: username, passwordHash }),
+      );
+      if (done === SIGNED_OUT) return signedOut(c);
     } catch (err) {
       return accountError(c, err);
     }
@@ -984,11 +1001,13 @@ export function createAuth(deps: AuthDeps) {
     const parsed = z.object({ role: z.enum(INVITE_ROLES) }).safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
     // Still signed in, and still the owner, at the moment the invite is made.
-    if (!stillSignedIn(c, p.db, p.user.id)) return signedOut(c);
-    if (membershipsFor(p.db, p.user.id).find((m) => m.collectionId === p.collectionId)?.role !== 'owner') {
-      return ownersOnly(c);
-    }
-    const invite = createInvite(p.db, p.collectionId, p.user.id, parsed.data.role);
+    const invite = whileSignedIn(c, p.db, p.user.id, () =>
+      membershipsFor(p.db, p.user.id).find((m) => m.collectionId === p.collectionId)?.role === 'owner'
+        ? createInvite(p.db, p.collectionId, p.user.id, parsed.data.role)
+        : null,
+    );
+    if (invite === SIGNED_OUT) return signedOut(c);
+    if (invite === null) return ownersOnly(c);
     // The link is shown once; only its hash is kept.
     return c.json(
       { id: invite.id, link: `${config.publicUrl}/invite/${invite.token}`, expiresAt: invite.expiresAt },
@@ -1131,7 +1150,6 @@ export function createAuth(deps: AuthDeps) {
     const parsed = CreateTokenBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'invalid_request', details: z.flattenError(parsed.error) }, 400);
     const body = parsed.data;
-    if (!stillSignedIn(c, db, user.id)) return signedOut(c);
 
     const mine = membershipsFor(db, user.id);
     const membership = body.collectionId
@@ -1149,21 +1167,26 @@ export function createAuth(deps: AuthDeps) {
       return c.json({ error: 'too_many_tokens', max: MAX_ACTIVE_TOKENS_PER_USER }, 409);
     }
 
-    const { token, summary } = createApiToken(db, {
-      userId: user.id,
-      collectionId: membership.collectionId,
-      name: body.name,
-      level: body.scope,
-      expiresInDays: body.expiresInDays ?? null,
+    const made = whileSignedIn(c, db, user.id, () => {
+      const created = createApiToken(db, {
+        userId: user.id,
+        collectionId: membership.collectionId,
+        name: body.name,
+        level: body.scope,
+        expiresInDays: body.expiresInDays ?? null,
+      });
+      writeAudit(db, {
+        collectionId: membership.collectionId,
+        actor: { kind: 'user', userId: user.id },
+        action: 'create',
+        targetType: 'api_token',
+        targetId: created.summary.id,
+        changes: { name: [null, created.summary.name], scopes: [null, created.summary.scopes] },
+      });
+      return created;
     });
-    writeAudit(db, {
-      collectionId: membership.collectionId,
-      actor: { kind: 'user', userId: user.id },
-      action: 'create',
-      targetType: 'api_token',
-      targetId: summary.id,
-      changes: { name: [null, summary.name], scopes: [null, summary.scopes] },
-    });
+    if (made === SIGNED_OUT) return signedOut(c);
+    const { token, summary } = made;
     // The only time the full token is ever returned.
     return c.json({ token, ...summary }, 201);
   });
@@ -1238,16 +1261,19 @@ export function createAuth(deps: AuthDeps) {
       // Linking: only for the same person, still signed in, who started it.
       if (flow.linkUserId) {
         const user = c.get('user');
-        if (!user || user.id !== flow.linkUserId || c.get('apiToken') || !stillSignedIn(c, db, user.id)) {
+        if (!user || user.id !== flow.linkUserId || c.get('apiToken')) {
           return linkResult(c, flow.returnTo, 'failed');
         }
         try {
-          const done = addSignInMethod(db, user.id, {
-            provider: 'oidc',
-            issuer: claims.issuer,
-            subject: claims.subject,
-            passwordHash: null,
-          });
+          const done = whileSignedIn(c, db, user.id, () =>
+            addSignInMethod(db, user.id, {
+              provider: 'oidc',
+              issuer: claims.issuer,
+              subject: claims.subject,
+              passwordHash: null,
+            }),
+          );
+          if (done === SIGNED_OUT) return linkResult(c, flow.returnTo, 'failed');
           if (done === 'added') log.info(`"${user.displayName}" linked ${provider.displayName}`);
           return linkResult(c, flow.returnTo, done === 'added' ? 'ok' : 'already');
         } catch (err) {
