@@ -137,10 +137,14 @@ export function buildSearchDocument(db: Db, itemId: string): { body: string; cod
 }
 
 /** Rewrites the search rows for these items (removes them for trashed or missing items). */
-/** Remembers search rows that failed to update, in the database: the next search rebuilds them. */
+/**
+ * Remembers search rows that failed to update, in the database: later searches rebuild them.
+ * Failing again moves an item to the back of the queue, so the rest get their turn.
+ */
 function markPending(db: Db, collectionId: string, itemId: string): void {
   db.run(
-    sql`insert into search_pending (collection_id, item_id, created_at) values (${collectionId}, ${itemId}, ${Date.now()}) on conflict do nothing`,
+    sql`insert into search_pending (collection_id, item_id, created_at) values (${collectionId}, ${itemId}, ${Date.now()})
+        on conflict do update set created_at = excluded.created_at`,
   );
 }
 
@@ -205,18 +209,26 @@ export function reindexCollection(db: Db, collectionId: string): void {
       t.run(sql`delete from search_pending where collection_id = ${collectionId}`);
     });
   } catch {
-    markPending(db, collectionId, '');
+    // The old rows stay. Each item is queued on its own, so one that keeps failing doesn't hold
+    // back the rest (Codex review of a5b7da3).
+    db.transaction((tx) => {
+      const t = tx as unknown as Db;
+      for (const r of t
+        .select({ id: items.id })
+        .from(items)
+        .where(and(eq(items.collectionId, collectionId), isNull(items.deletedAt)))
+        .all())
+        markPending(t, collectionId, r.id);
+    });
   }
 }
 
-/** Rebuilds what failed to update earlier; a repeat failure stays listed for the next search. */
+/** Rebuilds up to 100 of what failed to update earlier, oldest first; a repeat failure goes to the back. */
 function retryPending(db: Db, collectionId: string): void {
   const rows = db.all<{ item_id: string }>(
-    sql`select item_id from search_pending where collection_id = ${collectionId} limit 1000`,
+    sql`select item_id from search_pending where collection_id = ${collectionId} order by created_at, item_id limit 100`,
   );
-  if (rows.length === 0) return;
-  if (rows.some((r) => r.item_id === '')) reindexCollection(db, collectionId);
-  else
+  if (rows.length > 0)
     reindexItems(
       db,
       rows.map((r) => r.item_id),

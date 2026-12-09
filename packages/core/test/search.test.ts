@@ -153,7 +153,8 @@ describe('a search index update that fails (Codex adversarial reviews 2026-12-09
     db.run(sql`alter table search_codes rename to search_codes_away`);
     reindexCollection(db, collectionId);
     db.run(sql`alter table search_codes_away rename to search_codes`);
-    expect(db.all<{ item_id: string }>(sql`select item_id from search_pending`)).toEqual([{ item_id: '' }]);
+    // Each item queued on its own, so one that keeps failing can't hold back the rest.
+    expect(db.all<{ item_id: string }>(sql`select item_id from search_pending`)).toEqual([{ item_id: car.id }]);
     expect(searchItems(db, collectionId, 'quillfeather').map((h) => h.itemId)).toEqual([car.id]);
     expect(db.all(sql`select * from search_pending`)).toEqual([]);
   });
