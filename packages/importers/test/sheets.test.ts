@@ -206,6 +206,9 @@ describe('hardened reading (adversarial review 2026-12-09)', () => {
     // A bracket in quoted text is shown as it is, not a condition (Codex review of 93c47e0).
     const quoted = { ...mac, styles: fmt('&quot;[&gt;=100]&quot;yyyy-mm-dd') };
     expect(readXlsx(book(['<row r="1"><c r="A1" s="1"><v>50</v></c></row>'], quoted))[0]?.rows).toEqual([[1512]]);
+    // Nor does quoted text join the pieces around it into one (Codex review of a2bb138).
+    const joined = { ...mac, styles: fmt('[&gt;=1&quot;0&quot;0]yyyy-mm-dd;0') };
+    expect(readXlsx(book(['<row r="1"><c r="A1" s="1"><v>5</v></c></row>'], joined))[0]?.rows).toEqual([[1467]]);
     const zero = ['<row r="1"><c r="A1" s="1"><v>0</v></c></row>'];
     expect(readXlsx(book(zero, { styles: fmt('0000;-0000;0') }))[0]?.rows).toEqual([[0]]);
     expect(readXlsx(book(zero, { styles: fmt('0;-0;0000') }))[0]?.rows).toEqual([['0000']]);
