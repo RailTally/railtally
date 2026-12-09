@@ -33,7 +33,11 @@ import { baseCurrencyOf, listOrderSummaries } from './orders/service.ts';
 export function roundToTotal(total: number, exact: readonly number[]): number[] {
   const out = exact.map((x) => Math.floor(x));
   let left = total - out.reduce((a, b) => a + b, 0);
-  const order = exact.map((x, i) => ({ i, frac: x - Math.floor(x) })).sort((a, b) => b.frac - a.frac || a.i - b.i);
+  // A line that cost nothing stays at nothing (Codex review of fe34451).
+  const order = exact
+    .map((x, i) => ({ i, x, frac: x - Math.floor(x) }))
+    .filter((e) => e.x !== 0)
+    .sort((a, b) => b.frac - a.frac || a.i - b.i);
   for (let k = 0; left !== 0 && k < order.length * 2; k++) {
     const pick = left > 0 ? order[k % order.length] : order[order.length - 1 - (k % order.length)];
     if (!pick) break;

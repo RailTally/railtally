@@ -57,6 +57,8 @@ describe('roundToTotal', () => {
     // down: the result always adds up (Codex review of 580d90e).
     const down = roundToTotal(9, [5, 5]);
     expect(down.reduce((a, b) => a + b, 0)).toBe(9);
+    // ...never from a line that cost nothing (Codex review of fe34451).
+    expect(roundToTotal(9, [10, 0])).toEqual([9, 0]);
     expect(roundToTotal(148, [49.5, 49.5, 49.5])).toEqual([50, 49, 49]);
   });
 });
