@@ -328,6 +328,8 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
     recover: (zipPath, actor) =>
       exclusive(async () => {
         const wanted = new Set(await findMissingFiles(db(), store));
+        // One batched lookup up front (no per-file scan of the attachments table).
+        const bySha = Map.groupBy(describeMissingFiles(db(), [...wanted]), (r) => r.sha256);
         const sources = zipPath ? [zipPath] : (await listArchives(folder())).map((a) => archivePath(folder(), a.name));
         let recovered = 0;
         for (const source of sources) {
@@ -337,8 +339,8 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
               // Each record of the file says in its collection's history that it came back.
               wanted.delete(sha);
               recovered++;
-              // Looked up afresh: a record deleted while the zip was read is simply not there.
-              for (const r of describeMissingFiles(db(), [sha])) {
+              // A record deleted while the zip was read only fails its own history line.
+              for (const r of bySha.get(sha) ?? []) {
                 try {
                   recordFileRestored(db(), { collectionId: r.collectionId, actor }, r.attachmentId, 'archive');
                 } catch (err) {
