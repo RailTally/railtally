@@ -718,8 +718,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   import back. Previewing again starts a new one.
 - **Undo and payments (after 0.6.0):** an imported preorder order you've recorded a payment on
   since stays, with its items, and the undo dialog says why; only the import's own deposits
-  don't count. For imports made before this change, a payment recorded within a minute of the
-  import counts as the import's own.
+  don't count. For imports made before this change, only a deposit for one item recorded within
+  a minute of the import (one per item) counts as the import's own; any other payment keeps
+  the order.
 - **Since:** 0.2.1
 
 ### Update existing items by RailTally ID

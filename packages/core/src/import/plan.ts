@@ -504,9 +504,9 @@ export function planImport(
         : `new:${normalizeName(manufacturer.new)}`
       : '-';
     const catalogNorm = normalizeCatalogNumber(catalog);
-    // One catalog entry per maker, catalog number and scale: the same number in two scales is
-    // two products (Codex adversarial review 2026-12-09, batch 4).
-    const productKey = catalogNorm ? `${makerKey}|${catalogNorm}|${scaleId ?? '-'}` : `row:${r + 1}`;
+    // One catalog entry per maker, catalog number, scale and category: the same number in two
+    // scales, or for a loco and a car, is two products (Codex adversarial reviews 2026-12-09).
+    const productKey = catalogNorm ? `${makerKey}|${catalogNorm}|${scaleId ?? '-'}|${category}` : `row:${r + 1}`;
     ambiguous = 0;
     const existingProductId =
       manufacturer && 'id' in manufacturer && catalogNorm

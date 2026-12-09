@@ -4,6 +4,7 @@ import {
   applyImport,
   createItem,
   createOrder,
+  deleteOrder,
   getOrder,
   listItemSummaries,
   listItems,
@@ -165,6 +166,15 @@ describe('undoing an import keeps what was used since', () => {
     expect(getOrder(b.db, b.collectionId, orderB).deletedAt).toBeNull();
     expect(listItems(b.db, b.collectionId, { status: ['preordered'] })).toHaveLength(2);
     expect(getOrder(b.db, b.collectionId, orderB).payments).toHaveLength(3);
+
+    // Paid since, but the order is in the trash already: it holds nothing back (Antigravity
+    // review of 592bffc).
+    const c = setup();
+    const third = applyImport(c.db, c.ctx, { sheet: { name: 'Pre', rows }, mapping: preorders, sourceKind: 'csv' });
+    const orderC = orderOf(c);
+    addPayment(c.db, c.ctx, orderC, { kind: 'balance', paidOn: '2027-01-15', amountMinor: 20000 });
+    deleteOrder(c.db, c.ctx, orderC);
+    expect(previewUndoImport(c.db, c.collectionId, third.batch.id).kept.filter((k) => k.type === 'order')).toEqual([]);
   });
 
   it('an import from before payments were recorded: its own deposits count by time, a later payment keeps the order', () => {
@@ -193,8 +203,9 @@ describe('undoing an import keeps what was used since', () => {
       .run(batch.id);
     const order = (t.db.$client.prepare('select order_id as o from order_lines limit 1').get() as { o: string }).o;
     expect(previewUndoImport(t.db, t.collectionId, batch.id).kept).toEqual([]);
+    // A balance recorded seconds later still keeps it: only a deposit like the import's counts
+    // as the import's own (Codex adversarial review of 592bffc).
     addPayment(t.db, t.ctx, order, { kind: 'balance', paidOn: '2027-01-15', amountMinor: 9000 });
-    t.db.$client.prepare("update payments set created_at = created_at + 120000 where kind = 'balance'").run();
     expect(previewUndoImport(t.db, t.collectionId, batch.id).kept.find((k) => k.type === 'order')?.reason).toMatch(
       /payment on it/,
     );

@@ -49,5 +49,21 @@ describe('matching rows to catalog entries (Codex adversarial review 2026-12-09,
     expect(cars.rows[0]?.existingProductId).toBeNull();
     const plan = planImport(t.db, t.collectionId, sheet, mapping({ scaleId: ho.id }));
     expect(plan.rows[0]?.productKey).toContain(ho.id);
+    // A loco and a car with one maker, number and scale are two new entries, not one.
+    const mixed = planImport(
+      t.db,
+      t.collectionId,
+      {
+        name: 'S',
+        rows: [
+          ['Maker', 'Cat', 'Name', 'Kind'],
+          ['Kato', '99-1', 'A', 'locomotive'],
+          ['Kato', '99-1', 'B', 'rolling stock'],
+        ],
+      },
+      { ...mapping({ scaleId: ho.id }), lastColumn: 'D', columns: { ...mapping().columns, D: { field: 'category' } } },
+    );
+    expect(mixed.rows.map((r) => r.category)).toEqual(['locomotive', 'rolling_stock']);
+    expect(mixed.rows[0]?.productKey).not.toBe(mixed.rows[1]?.productKey);
   });
 });

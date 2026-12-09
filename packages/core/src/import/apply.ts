@@ -57,7 +57,7 @@ import {
 import { createProduct, deleteProduct } from '../products/service.ts';
 import { referencingColumns } from '../reference/foreign-keys.ts';
 import { isReferenceKind, kindDef, type ReferenceKind } from '../reference/registry.ts';
-import { createReference, deleteReference } from '../reference/service.ts';
+import { createReference, deleteReference, getReference } from '../reference/service.ts';
 import { reindexItems } from '../search.ts';
 import { type CellValue, headerFingerprint, type ImportMappingConfig } from './mapping.ts';
 import { type ImportPlan, openOrderFor, orderGroupKey, planImport, type RefPick } from './plan.ts';
@@ -102,8 +102,21 @@ export function applyImport(
 ): { batch: BatchRow; plan: ImportPlan; createdReferences: CreatedReference[] } {
   const createdReferences: CreatedReference[] = [];
   const again = replayedImport(db, ctx.collectionId, input.request);
-  if (again)
+  if (again) {
+    // The same answer as the first time: the list entries it made, from its own record (the plan
+    // is worked out again, so it shows what's there now; Antigravity review of 592bffc).
+    for (const r of db
+      .select({ type: importBatchRows.targetType, id: importBatchRows.targetId })
+      .from(importBatchRows)
+      .where(and(eq(importBatchRows.batchId, again.id), eq(importBatchRows.action, 'created')))
+      .orderBy(importBatchRows.id)
+      .all()) {
+      if (!isReferenceKind(r.type)) continue;
+      const ref = getReference(db, ctx.collectionId, r.type, r.id);
+      if (ref.deletedAt === null) createdReferences.push({ kind: r.type, id: r.id, name: ref.name });
+    }
     return { batch: again, plan: planImport(db, ctx.collectionId, input.sheet, input.mapping), createdReferences };
+  }
   const plan = planImport(db, ctx.collectionId, input.sheet, input.mapping);
   const mapping = input.mapping as ImportMappingConfig;
   const live = plan.rows.filter((r) => !r.skip);
@@ -581,18 +594,41 @@ function planUndo(
   // An order this import made keeps everything on it once it has a payment the import didn't
   // make (a deposit or balance paid since): trashing it would hide that payment from your
   // accounts (Codex adversarial review 2026-12-09, batch 4). Older batches didn't record their
-  // payments on new orders: for those, one made within a minute of the import counts as its own.
+  // payments on new orders: for those, only what the import itself would have made counts as its
+  // own: a deposit for one item's line, made within a minute of the import, at most one per line
+  // (Codex adversarial review of 592bffc). A balance, a whole-order payment, or a second deposit
+  // on a line keeps the order.
   if (O.size) {
     const ours = new Set(of('payment'));
     const recorded = (summary as { paymentsRecorded?: boolean } | null)?.paymentsRecorded === true;
     const appliedAt = batch.appliedAt ?? 0;
+    const legacyLines = new Set<string>();
     for (const p of db
-      .select({ id: payments.id, orderId: payments.orderId, createdAt: payments.createdAt })
+      .select({
+        id: payments.id,
+        orderId: payments.orderId,
+        createdAt: payments.createdAt,
+        kind: payments.kind,
+        lineId: payments.orderLineId,
+      })
       .from(payments)
-      .where(inArray(payments.orderId, [...O]))
+      .innerJoin(orders, eq(orders.id, payments.orderId))
+      // An order already in the trash holds nothing back (Antigravity review of 592bffc).
+      .where(and(inArray(payments.orderId, [...O]), isNull(orders.deletedAt)))
+      .orderBy(payments.createdAt, payments.id)
       .all()) {
       if (ours.has(p.id) || keptOrders.has(p.orderId)) continue;
-      if (!recorded && p.createdAt <= appliedAt + 60_000) continue;
+      if (
+        !recorded &&
+        p.kind === 'deposit' &&
+        p.lineId &&
+        !legacyLines.has(p.lineId) &&
+        p.createdAt >= appliedAt &&
+        p.createdAt <= appliedAt + 60_000
+      ) {
+        legacyLines.add(p.lineId);
+        continue;
+      }
       keptOrders.set(p.orderId, T('import.kept.orderPaidSince'));
       for (const l of db
         .select({ itemId: orderLines.itemId })

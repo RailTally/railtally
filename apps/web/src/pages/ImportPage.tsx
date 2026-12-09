@@ -43,6 +43,7 @@ import { browserDateOrder } from '../lib/dates.ts';
 import { categoryOptions, STATUS_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
 import { type Category, useReferenceList, useSettings } from '../lib/queries.ts';
+import { uuidv7 } from '../lib/uuid.ts';
 import { LIST_GROUPS } from './ListsPage.tsx';
 
 interface UploadedFile {
@@ -178,8 +179,11 @@ export function ImportPage() {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [updatePlan, setUpdatePlan] = useState<UpdatePlan | null>(null);
   const [busy, setBusy] = useState(false);
-  /** One per preview: an import sent again (a lost reply, a double click) isn't imported twice. */
-  const [requestId, setRequestId] = useState<string>(() => crypto.randomUUID());
+  /**
+   * One per preview: an import sent again (a lost reply, a double click) isn't imported twice.
+   * uuidv7 rather than crypto.randomUUID, which browsers only offer over HTTPS (Codex review).
+   */
+  const [requestId, setRequestId] = useState<string>(() => uuidv7());
   const [done, setDone] = useState<Batch | null>(null);
   const [created, setCreated] = useState<CreatedRef[]>([]);
   const settings = useSettings(collectionId);
@@ -297,7 +301,7 @@ export function ImportPage() {
         method: 'POST',
         body: { fileId: file?.fileId, sheet: sheetIndex, mapping: { ...m, dateOrder } },
       });
-      setRequestId(crypto.randomUUID());
+      setRequestId(uuidv7());
       if ('mode' in result && result.mode === 'update') {
         setUpdatePlan(result);
         setPlan(null);

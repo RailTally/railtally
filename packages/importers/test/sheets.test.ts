@@ -257,18 +257,22 @@ describe('helpers', () => {
 describe('nothing dropped quietly, and no huge text tables (Codex adversarial review 2026-12-09, batch 4)', () => {
   it('marks a sheet with values past the row or column limit, but not for empty formatted cells', () => {
     const first = '<row r="1"><c r="A1"><v>1</v></c></row>';
-    const [farRow, farCol, styled, blankText] = readXlsx(
+    const [farRow, farCol, styled, blankText, errorCell, blankFormula] = readXlsx(
       book([
         `${first}<row r="10001"><c r="A10001"><v>7</v></c></row>`,
         '<row r="1"><c r="A1"><v>1</v></c><c r="GS1" t="inlineStr"><is><t>x</t></is></c></row>',
         `${first}<row r="1048576"><c r="XFD1048576" s="3"/></row>`,
         `${first}<row r="20000"><c r="A20000" t="inlineStr"><is><t> </t></is></c></row>`,
+        `${first}<row r="10001"><c r="A10001" t="e"><v>#N/A</v></c></row>`,
+        `${first}<row r="10001"><c r="A10001" t="str"><v>   </v></c></row>`,
       ]),
     );
     expect(farRow?.cutOff).toBe(true);
     expect(farCol?.cutOff).toBe(true);
     expect(styled?.cutOff).toBeUndefined();
     expect(blankText?.cutOff).toBeUndefined();
+    expect(errorCell?.cutOff).toBeUndefined();
+    expect(blankFormula?.cutOff).toBeUndefined();
     // CSV, the same way.
     const many = Array.from({ length: 10_001 }, (_, i) => String(i)).join('\n');
     expect(readCsv(many)[0]?.cutOff).toBe(true);

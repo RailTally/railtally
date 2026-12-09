@@ -330,11 +330,19 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
       const type = /\bt="([^"]+)"/.exec(attrs)?.[1] ?? 'n';
       if (row >= MAX_ROWS || col >= MAX_COLS) {
         // Left out, but said: a value out there marks the sheet (formatting alone doesn't).
+        // Error results (#N/A) and blank text count as empty, as they do inside the grid
+        // (Antigravity review of 592bffc).
+        const raw = xmlElements(body, 'v').next().value?.body ?? '';
         const held =
           type === 'inlineStr'
             ? textOf(body).trim() !== ''
-            : (xmlElements(body, 'v').next().value?.body ?? '') !== '' &&
-              !(type === 's' && (shared[Number(xmlElements(body, 'v').next().value?.body)] ?? '').trim() === '');
+            : type === 'e'
+              ? false
+              : type === 's'
+                ? (shared[Number(raw)] ?? '').trim() !== ''
+                : type === 'str'
+                  ? decodeXml(raw).trim() !== ''
+                  : raw !== '';
         if (held) cutOff = true;
         continue;
       }
