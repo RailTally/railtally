@@ -156,6 +156,12 @@ describe('Operations files: Codex review 2026-12-08', () => {
       ['BN1', '1'],
     ]);
     expect(both.xml).toMatch(/<road name="NS" \/>\s*<road name="BN" \/>\s*<\/roads>/);
+
+    // Nor inside a processing instruction (Codex review of ab81aa1).
+    const withPi = nested.replace('<operations-config>', '<operations-config>\n  <?note <cars></cars>?>');
+    const pi = editJmriOpsXml(withPi, 'car', new Map(), [added]);
+    expect(pi.xml).toContain('<?note <cars></cars>?>');
+    expect(readJmriOps(pi.xml).entries.map((e) => e.id)).toEqual(['X1', 'BN1']);
   });
 
   it('takes all files from one operations folder, and refuses a zip with two (#30)', () => {

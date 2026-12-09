@@ -333,13 +333,14 @@ export function jmriRoutes(
         const one = edits.get(u.rosterId);
         files[f.path] = strToU8(editJmriRosterXml(f.text, new Map(one ? [[u.rosterId, one]] : [])).xml);
       }
+      // Never over a file that's in the upload (the planner leaves those names alone).
+      const taken = new Set(
+        [...Object.keys(files), ...[...folder.locoFiles.values()].map((f) => f.path)].map((f) => f.toLowerCase()),
+      );
       for (const n of newLocos) {
         const at = `${folder.locoDir}${n.fileName}`;
-        // Never over a file that's in the upload (the planner leaves those names alone).
-        const taken = [...Object.keys(files), ...[...folder.locoFiles.values()].map((f) => f.path)];
-        if (taken.some((f) => f.toLowerCase() === at.toLowerCase())) {
-          throw new Error(`New roster file ${n.fileName} would replace an existing one`);
-        }
+        if (taken.has(at.toLowerCase())) throw new Error(`New roster file ${n.fileName} would replace an existing one`);
+        taken.add(at.toLowerCase());
         files[at] = strToU8(jmriLocomotiveFile(n));
       }
       files['READ-ME-FIRST.txt'] = strToU8(
@@ -361,7 +362,9 @@ export function jmriRoutes(
       );
       const zip = zipSync(files);
       saveLinks();
-      await rm(exportFile(c.get('collection').id, parsed.data.fileId), { force: true });
+      // Tidying up after the links are saved never turns a finished export into an error (the
+      // day-old sweep gets a file left behind; Codex review of ab81aa1).
+      await rm(exportFile(c.get('collection').id, parsed.data.fileId), { force: true }).catch(() => undefined);
       const day = new Date().toISOString().slice(0, 10);
       return c.body(zip, 200, {
         'content-type': 'application/zip',
