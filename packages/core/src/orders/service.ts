@@ -1109,7 +1109,15 @@ function moveSoldPieces(tx: Db, ctx: Context, orderId: string, way: 'back' | 'ou
     const linked = tx
       .select({ from: trackMovements.fromBucket, to: trackMovements.toBucket, pieces: trackMovements.pieces })
       .from(trackMovements)
-      .where(eq(trackMovements.orderLineId, l.id))
+      // Only this lot's sale and put-back movements: a movement on another lot (or any other
+      // kind) linked to the same line isn't part of this sale (Codex review of 62bc27c).
+      .where(
+        and(
+          eq(trackMovements.orderLineId, l.id),
+          eq(trackMovements.itemId, l.itemId as string),
+          inArray(trackMovements.reason, ['sell', 'count_correction']),
+        ),
+      )
       .all();
     if (linked.length === 0) continue;
     const takenOut = linked.reduce((n, m) => n + (m.from && !m.to ? m.pieces : !m.from && m.to ? -m.pieces : 0), 0);

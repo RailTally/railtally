@@ -17,6 +17,7 @@ import {
   recordTrackMovement,
   removeModification,
   restoreOrder,
+  sellTrackPieces,
   setItemPrice,
   undoableStatusChange,
   undoStatusChange,
@@ -210,6 +211,34 @@ describe('#6 track is never sold whole through an ordinary sale', () => {
     expect(getTrackLot(db, collectionId, lot.id).totalPieces).toBe(40);
     restoreOrder(db, ctx, sale.id);
     expect(getTrackLot(db, collectionId, lot.id).totalPieces).toBe(40);
+  });
+});
+
+describe('reversing a track sale counts only its own lot’s sale movements (Codex review of 62bc27c)', () => {
+  it('ignores a movement on another lot linked to the same line', () => {
+    const { db, ctx, collectionId } = setup();
+    const straight = createProduct(db, ctx, { category: 'track', name: 'Straight', piecesPerPack: 4 }).product;
+    const curve = createProduct(db, ctx, { category: 'track', name: 'Curve', piecesPerPack: 4 }).product;
+    const [a, b] = [straight, curve].map((p) => createItem(db, ctx, { productId: p.id, trackingMode: 'lot' }));
+    for (const lot of [a, b]) {
+      recordTrackMovement(db, ctx, lot?.id ?? '', {
+        occurredOn: '2026-01-01',
+        to: { bucket: 'loose' },
+        pieces: 40,
+        reason: 'purchase',
+      });
+    }
+    const sale = sellTrackPieces(db, ctx, a?.id ?? '', { occurredOn: '2026-11-20', pieces: 10, priceMinor: 3000 });
+    recordTrackMovement(db, ctx, b?.id ?? '', {
+      occurredOn: '2026-11-21',
+      from: { bucket: 'loose' },
+      pieces: 5,
+      reason: 'sell',
+      orderLineId: sale.lines[0]?.id,
+    });
+    deleteOrder(db, ctx, sale.id);
+    expect(getTrackLot(db, collectionId, a?.id ?? '').totalPieces).toBe(40);
+    expect(getTrackLot(db, collectionId, b?.id ?? '').totalPieces).toBe(35);
   });
 });
 

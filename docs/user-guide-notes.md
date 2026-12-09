@@ -1038,6 +1038,9 @@ so it describes the app as it ships. Screenshots are taken then too.
 
 - **What:** Start over from scratch (Settings → Danger zone, instance admin, browser login
   only, never via API or Claude).
+- **Rules and limits:** with backups kept, files the database lists but the attachments folder
+  already lacks can't go into the safety archive; the reset goes ahead and the server log (and
+  the reset's API answer, `missingFiles`) says how many (after 0.6.0).
 - **Other currencies:** amounts print with their symbol when the PDF's font has it ($, €, £,
   ¥) and with the code otherwise ("INR 12.00"), so a report never shows "?" for money.
 - **Since:** 0.3.1

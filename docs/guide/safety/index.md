@@ -24,6 +24,6 @@ An **archive** is one .zip with every collection and account on the install, plu
 
 ## Reset
 
-**Settings → Admin → Danger zone → Reset RailTally** deletes every collection, item, photo, receipt, list and account on the install and starts again at first-run setup. Choose whether to **keep backups** (an archive is saved first, so it can be undone) or delete them too. You type a phrase to confirm.
+**Settings → Admin → Danger zone → Reset RailTally** deletes every collection, item, photo, receipt, list and account on the install and starts again at first-run setup. Choose whether to **keep backups** (an archive is saved first, so it can be undone) or delete them too. You type a phrase to confirm. A photo or file that was already missing from the attachments folder can't go into that archive: the reset still goes ahead, and the server log says how many were left out.
 
 Only administrators, signed in with a browser, can reset. It's never available to API tokens or Claude.

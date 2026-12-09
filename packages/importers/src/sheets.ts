@@ -148,11 +148,16 @@ function sections(code: string): string[] {
 }
 
 /** One section of a number format: its [condition], if any, and the rest without [colour]s. */
-type FormatSection = { cond: { op: string; num: number } | null; body: string };
+type FormatSection = { cond: { op: string; num: number } | null; body: string; date: boolean };
 
 function parseSection(text: string): FormatSection {
   const c = /\[(<=|>=|<>|<|>|=)\s*(-?\d+(?:\.\d+)?)\]/.exec(text);
-  return { cond: c ? { op: c[1] as string, num: Number(c[2]) } : null, body: text.replace(/\[[^\]]*\]/g, '') };
+  return {
+    cond: c ? { op: c[1] as string, num: Number(c[2]) } : null,
+    body: text.replace(/\[[^\]]*\]/g, ''),
+    // A date section: day, month or year letters outside quoted text, [colours] and \escapes.
+    date: /[dmy]/i.test(text.replace(/"[^"]*"|\[[^\]]*\]|\\./g, '')),
+  };
 }
 
 function meets(cond: { op: string; num: number }, n: number): boolean {
@@ -195,14 +200,16 @@ function sectionFor(list: FormatSection[], n: number): FormatSection | null {
 /** Built-in number formats that show a date or time (ECMA-376 §18.8.30). */
 const BUILTIN_DATE_FORMATS = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47]);
 
-/** How a cell style shows numbers: as a date, as digits padded with zeros ("0000"), or plainly. */
-type NumberStyle = { kind: 'date' } | { kind: 'zeros'; sections: FormatSection[] } | null;
+/**
+ * How a cell style shows numbers: its format's sections, each a date, digits padded with
+ * zeros ("0000") or plain. Null when no section is a date or padded.
+ */
+type NumberStyle = { sections: FormatSection[] } | null;
 
-/** The zero padding `style` shows `n` with, or 0 for none ("0000" pads to 4, up to 20). */
-function zeroWidth(style: { sections: FormatSection[] }, n: number): number {
-  const body = sectionFor(style.sections, n)?.body;
-  return body && /^0{2,20}$/.test(body) ? body.length : 0;
-}
+const DATE_SECTION: FormatSection = { cond: null, body: '', date: true };
+
+/** The zero padding a section shows a number with, or 0 for none ("0000" pads to 4, up to 20). */
+const zeroWidth = (sec: FormatSection) => (!sec.date && /^0{2,20}$/.test(sec.body) ? sec.body.length : 0);
 
 function readStyles(xml: string | null): NumberStyle[] {
   if (!xml) return [];
@@ -215,19 +222,17 @@ function readStyles(xml: string | null): NumberStyle[] {
   const xfs = xmlElements(xml, 'cellXfs').next().value?.body ?? '';
   return [...xmlElements(xfs, 'xf')].map(({ attrs }): NumberStyle => {
     const id = Number(/\bnumFmtId="(\d+)"/.exec(attrs)?.[1] ?? 0);
-    if (BUILTIN_DATE_FORMATS.has(id)) return { kind: 'date' };
+    if (BUILTIN_DATE_FORMATS.has(id)) return { sections: [DATE_SECTION] };
     const code = codes.get(id);
     if (!code) return null;
     // Leading zeros kept: road number 0007 (Codex review #28).
     // Up to 20 wide (barcodes, long road numbers), so a format can't make every cell huge
     // (Codex reviews of e277dc3 and 3b4523b).
-    // Each number is padded as the section Excel picks for it shows it ("0000;[Red]-0000",
-    // "[>=100]0000;0"), without [colour]s (adversarial review 2026-12-09 #9 and its follow-up).
+    // Each number is read as the section Excel picks for it shows it ("0000;[Red]-0000",
+    // "[>=100]0000;0", "yyyy-mm-dd;-0;0000"), without [colour]s (adversarial review
+    // 2026-12-09 #9 and its follow-ups).
     const parsed = sections(code).map(parseSection);
-    if (parsed.some((p) => /^0{2,20}$/.test(p.body))) return { kind: 'zeros', sections: parsed };
-    // A date format: day, month or year letters outside quoted text, [colours] and \escapes.
-    const bare = code.replace(/"[^"]*"|\[[^\]]*\]|\\./g, '');
-    return /[dmy]/i.test(bare) ? { kind: 'date' } : null;
+    return parsed.some((p) => p.date || zeroWidth(p) > 0) ? { sections: parsed } : null;
   });
 }
 
@@ -313,9 +318,10 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
         const style = styles[Number(/\bs="(\d+)"/.exec(attrs)?.[1] ?? 0)] ?? null;
         const n = excelNumber(Number(v));
         // Dates always leave as 1900-system serials, which is what the importers convert.
-        if (style?.kind === 'date' && date1904) value = n + DATE_1904_OFFSET;
-        else if (style?.kind === 'zeros' && Number.isInteger(n) && n >= 0 && zeroWidth(style, n) > 0) {
-          value = String(n).padStart(zeroWidth(style, n), '0');
+        const sec = style ? sectionFor(style.sections, n) : null;
+        if (sec?.date && date1904) value = n + DATE_1904_OFFSET;
+        else if (sec && Number.isInteger(n) && n >= 0 && zeroWidth(sec) > 0) {
+          value = String(n).padStart(zeroWidth(sec), '0');
         } else value = n;
       } else value = decodeXml(v);
       if (typeof value === 'string' && value.trim() === '') value = null;

@@ -198,6 +198,11 @@ describe('hardened reading (adversarial review 2026-12-09)', () => {
     ] as const) {
       expect(readXlsx(book(cell, { styles: fmt(code) }))[0]?.rows, code).toEqual([[expected]]);
     }
+    // A date section and a zeros section in one format: each value is read by its own section
+    // (Codex review of 62bc27c). 1904 workbook: the date moves 1462 days, the zero pads.
+    const mac = { workbookPr: '<workbookPr date1904="1"/>', styles: fmt('yyyy-mm-dd;-0;0000') };
+    expect(readXlsx(book(['<row r="1"><c r="A1" s="1"><v>100</v></c></row>'], mac))[0]?.rows).toEqual([[1562]]);
+    expect(readXlsx(book(['<row r="1"><c r="A1" s="1"><v>0</v></c></row>'], mac))[0]?.rows).toEqual([['0000']]);
     const zero = ['<row r="1"><c r="A1" s="1"><v>0</v></c></row>'];
     expect(readXlsx(book(zero, { styles: fmt('0000;-0000;0') }))[0]?.rows).toEqual([[0]]);
     expect(readXlsx(book(zero, { styles: fmt('0;-0;0000') }))[0]?.rows).toEqual([['0000']]);
