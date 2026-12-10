@@ -532,6 +532,16 @@
     "suggestionReplaced": "Suggested date replaced by a newer suggestion"
   },
   "server": {
+    "signIn": {
+      "adminsOnly": "Only an administrator can change how people sign in.",
+      "nothingToTest": "Save the single sign-on details first, then test them.",
+      "setByEnvironment": "This is set by the server's environment variables. Change it there.",
+      "noMethod": "Keep at least one way to sign in turned on.",
+      "lockedOut": "You'd have no way to sign in after this. Keep passwords on, or link your single sign-on account first (Test sign-in does that).",
+      "testFirst": "Use Test sign-in with these details before offering single sign-on.",
+      "noProvider": "Set up single sign-on before turning it on.",
+      "secretNeeded": "Enter the client secret, or tick Public client if the provider gave you none."
+    },
     "routes": {
       "pickYourOwnPassword": "Pick your own password first.",
       "youDonTSign": "You don't sign in with a password here.",

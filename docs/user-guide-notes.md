@@ -87,6 +87,34 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Screenshots:** login page with two provider buttons and the password form; Settings →
   Account → Ways to sign in with a password and Google; the "Linked" notice.
 
+### Sign-in settings (administrators)
+
+- **What:** Choose how people sign in without editing server settings: password sign-in on or
+  off, how long a sign-in lasts, and one single sign-on provider (Authelia, Authentik, Keycloak,
+  Pocket ID, Google…). Made for the desktop app and anyone not using Docker.
+- **Where:** Settings → **Admin** → **Sign-in** (administrators only).
+- **How:** **Password sign-in** switch and **Stay signed in for** (days), then **Save**.
+  **Set up single sign-on**: button name, issuer URL, client ID, client secret (or tick
+  **Public client** when the provider gave none). Give your provider the **redirect address**
+  shown under the form (copy button). **Save details**, then **Test sign-in**: you sign in at the
+  provider once and come back with "Single sign-on works"; your account there is linked to you.
+  Then turn on **Offer single sign-on on the sign-in page**. Changes apply straight away.
+- **Rules and limits:** Single sign-on can only be offered after a test with exactly the saved
+  details; changing the issuer, client ID, secret or public-client box turns it off until you
+  test again (the button name doesn't). RailTally refuses a change that turns every method off,
+  or that would leave you (the administrator saving it) with no way to sign in: link your single
+  sign-on account (Test sign-in does it) before turning passwords off. Other people who only had
+  passwords can't sign in once passwords are off. The client secret is never shown again (leave
+  the box empty to keep it). One provider here; several, or proxy (trusted header) sign-in, need
+  environment variables. **Environment variables win:** if `RAILTALLY_AUTH_MODES` or any
+  `RAILTALLY_OIDC_…` variable is set, the methods are shown locked ("set by this server's
+  environment variables"); `RAILTALLY_SESSION_DAYS` locks the days the same way. Locked out
+  anyway: start the server with `RAILTALLY_AUTH_MODES=local` and use `reset-password`. Browser
+  login only, never API tokens or Claude.
+- **Since:** the release after 0.6.1
+- **Screenshots:** Settings → Admin → Sign-in with single sign-on details saved, not tested yet
+  (`sign-in-settings`).
+
 ### More than one collection
 
 - **What:** Separate collections, e.g. one per scale, or your own collection next to a club's.

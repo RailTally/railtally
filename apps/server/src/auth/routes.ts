@@ -12,8 +12,10 @@
 
 import {
   createCollection,
+  getInstallSetting,
   getPreferences,
   messageText,
+  setInstallSetting,
   updatePreferences,
   updateSettings,
   writeAudit,
@@ -91,6 +93,7 @@ import {
   setRole,
 } from './people.ts';
 import { clientAddress, proxyMatcher } from './proxies.ts';
+import { type SignInNow, type SignInSettings, STORED_PROVIDER_ID, ssoFingerprint } from './sign-in-settings.ts';
 import { safeEqual } from './tokens.ts';
 
 /**
@@ -116,8 +119,10 @@ export interface AuthDeps {
   getDb: () => Db | null;
   remoteAddress: (c: Context) => string | undefined;
   setup: SetupState;
-  /** Single sign-on providers, in login-page order. */
+  /** Single sign-on providers from environment variables, in login-page order. */
   oidc: OidcProvider[];
+  /** Sign-in settings that can change while running (Settings → Admin → Sign-in). */
+  signIn?: SignInSettings;
   log: Logger;
   limiter?: FailureLimiter;
   /** Called right after first-run setup creates the first collection (loads seed data). */
@@ -180,21 +185,30 @@ const SetupBody = z.object({
 });
 
 /** A single sign-on round trip in progress: which provider, and whether it links to an account. */
-type LoginFlow = OidcFlow & { providerId: string; linkUserId: string | null };
+type LoginFlow = OidcFlow & {
+  providerId: string;
+  linkUserId: string | null;
+  /** Test sign-in from the Sign-in screen: the hash of the details being tested. */
+  test?: string;
+};
 
 export function createAuth(deps: AuthDeps) {
   const { config, log } = deps;
+  // What sign-in looks like at this moment: environment variables, or the Sign-in screen's
+  // stored choices where the environment leaves them open (data-model §13 2026-12-10).
+  const live = (): SignInNow =>
+    deps.signIn?.now() ?? { modes: config.modes, sessionDays: config.sessionDays, oidc: deps.oidc };
   const limiter = deps.limiter ?? new FailureLimiter();
   const flows = new PendingStore<LoginFlow>();
-  const oidcList = deps.oidc.map((p) => ({ id: p.id, name: p.displayName, loginUrl: oidcPaths(p.id).login }));
-  const providerFor = (issuer: string) => deps.oidc.find((p) => sameIssuer(p.issuer, issuer)) ?? null;
+  const oidcList = () => live().oidc.map((p) => ({ id: p.id, name: p.displayName, loginUrl: oidcPaths(p.id).login }));
+  const providerFor = (issuer: string) => live().oidc.find((p) => sameIssuer(p.issuer, issuer)) ?? null;
   /** Whether a sign-in method can be used to sign in with the current settings. */
   const usable = (m: { provider: string; issuer: string }) =>
     m.provider === 'local'
-      ? config.modes.includes('local')
+      ? live().modes.includes('local')
       : m.provider === 'oidc'
-        ? config.modes.includes('oidc') && providerFor(m.issuer) !== null
-        : config.modes.includes('trusted_header');
+        ? live().modes.includes('oidc') && providerFor(m.issuer) !== null
+        : live().modes.includes('trusted_header');
   const pendingSetups = new PendingStore<ExternalIdentity>();
   // A single sign-on identity with no account, arriving to use an invite link.
   const pendingInvites = new PendingStore<ExternalIdentity>();
@@ -221,10 +235,10 @@ export function createAuth(deps: AuthDeps) {
       userId: user.id,
       method,
       userAgent: c.req.header('user-agent') ?? null,
-      days: config.sessionDays,
+      days: live().sessionDays,
     });
     recordLogin(db, user.id);
-    setCookie(c, SESSION, token, { ...cookieOpts, maxAge: config.sessionDays * 24 * 60 * 60 });
+    setCookie(c, SESSION, token, { ...cookieOpts, maxAge: live().sessionDays * 24 * 60 * 60 });
   };
 
   /**
@@ -273,7 +287,7 @@ export function createAuth(deps: AuthDeps) {
       }
     }
     const token = getCookie(c, SESSION);
-    if (db && token) c.set('user', userForSession(db, token, config.sessionDays, slideAfter));
+    if (db && token) c.set('user', userForSession(db, token, live().sessionDays, slideAfter));
     return next();
   };
 
@@ -347,8 +361,8 @@ export function createAuth(deps: AuthDeps) {
             windowMinutes: deps.setup.windowMinutes ?? 0,
           }
         : null,
-      modes: config.modes,
-      oidc: oidcList,
+      modes: live().modes,
+      oidc: oidcList(),
       user: c.get('user'),
       pendingIdentity: pending
         ? { provider: pending.provider, displayName: pending.displayName, email: pending.email }
@@ -404,7 +418,7 @@ export function createAuth(deps: AuthDeps) {
         return c.json({ error: 'invalid_setup_token' }, 403);
       }
     }
-    if (!config.modes.includes(body.method)) return c.json({ error: 'method_not_enabled' }, 400);
+    if (!live().modes.includes(body.method)) return c.json({ error: 'method_not_enabled' }, 400);
 
     let identity: { provider: typeof body.method; issuer: string; subject: string; passwordHash: string | null };
     let displayName = body.displayName;
@@ -486,7 +500,7 @@ export function createAuth(deps: AuthDeps) {
     if (subject) now = findUserByIdentity(db, 'trusted_header', '', subject)?.user ?? null;
     else {
       const token = getCookie(c, SESSION);
-      now = token ? userForSession(db, token, config.sessionDays) : null;
+      now = token ? userForSession(db, token, live().sessionDays) : null;
     }
     return now !== null && now.id === userId && !now.mustChangePassword;
   };
@@ -502,7 +516,7 @@ export function createAuth(deps: AuthDeps) {
     c.json({ error: 'unauthenticated', ...say('server.routes.signedOutMeanwhile') }, 401);
 
   routes.post('/api/auth/login', async (c) => {
-    if (!config.modes.includes('local')) return c.json({ error: 'not_found' }, 404);
+    if (!live().modes.includes('local')) return c.json({ error: 'not_found' }, 404);
     const db = deps.getDb();
     if (!db) return c.json({ error: 'starting' }, 503);
     const parsed = LoginBody.safeParse(await c.req.json().catch(() => null));
@@ -703,11 +717,11 @@ export function createAuth(deps: AuthDeps) {
         // Keep at least one that works now.
         canRemove: usableCount > 1 || !usable(m),
       })),
-      canAddPassword: config.modes.includes('local') && !mine.some((m) => m.provider === 'local'),
-      providers: config.modes.includes('oidc')
-        ? oidcList
+      canAddPassword: live().modes.includes('local') && !mine.some((m) => m.provider === 'local'),
+      providers: live().modes.includes('oidc')
+        ? oidcList()
             .filter((p) => {
-              const provider = deps.oidc.find((x) => x.id === p.id);
+              const provider = live().oidc.find((x) => x.id === p.id);
               return !mine.some((m) => m.provider === 'oidc' && provider && sameIssuer(m.issuer, provider.issuer));
             })
             .map((p) => ({ id: p.id, name: p.name }))
@@ -721,7 +735,7 @@ export function createAuth(deps: AuthDeps) {
   routes.post('/api/me/sign-in-methods/oidc/:providerId', requireInteractive, async (c) => {
     const user = c.get('user');
     if (!user) return c.json({ error: 'unauthenticated' }, 401);
-    const provider = config.modes.includes('oidc') ? deps.oidc.find((p) => p.id === c.req.param('providerId')) : null;
+    const provider = live().modes.includes('oidc') ? live().oidc.find((p) => p.id === c.req.param('providerId')) : null;
     if (!provider) return c.json({ error: 'not_found', ...say('server.routes.signProviderSetUp') }, 404);
     const body = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
     const returnTo = safeReturnTo(typeof body.returnTo === 'string' ? body.returnTo : undefined);
@@ -744,7 +758,7 @@ export function createAuth(deps: AuthDeps) {
     const db = deps.getDb();
     const user = c.get('user');
     if (!db || !user) return c.json({ error: 'starting' }, 503);
-    if (!config.modes.includes('local')) {
+    if (!live().modes.includes('local')) {
       return c.json({ error: 'local_disabled', ...say('server.routes.passwordSignTurnedOff') }, 400);
     }
     const parsed = AddPasswordBody.safeParse(await c.req.json().catch(() => null));
@@ -800,7 +814,7 @@ export function createAuth(deps: AuthDeps) {
     if (!db) return c.json({ error: 'starting' }, 503);
     return c.json({
       accounts: listAllAccounts(db),
-      canCreate: config.modes.includes('local'),
+      canCreate: live().modes.includes('local'),
       minPasswordLength: MIN_PASSWORD_LENGTH,
     });
   });
@@ -817,7 +831,7 @@ export function createAuth(deps: AuthDeps) {
     const db = deps.getDb();
     const admin = c.get('user');
     if (!db || !admin) return c.json({ error: 'starting' }, 503);
-    if (!config.modes.includes('local')) {
+    if (!live().modes.includes('local')) {
       return c.json({ error: 'method_not_enabled', ...say('server.routes.passwordSignTurnedOff2') }, 400);
     }
     const parsed = NewAccountBody.safeParse(await c.req.json().catch(() => null));
@@ -1056,8 +1070,8 @@ export function createAuth(deps: AuthDeps) {
       pendingIdentity: pending
         ? { provider: pending.provider, displayName: pending.displayName, email: pending.email }
         : null,
-      modes: config.modes,
-      oidc: oidcList,
+      modes: live().modes,
+      oidc: oidcList(),
     });
   });
 
@@ -1089,7 +1103,7 @@ export function createAuth(deps: AuthDeps) {
         };
         method = ext.provider === 'oidc' ? 'oidc' : null;
         fromPending = true;
-      } else if (config.modes.includes('local') && typeof body.username === 'string') {
+      } else if (live().modes.includes('local') && typeof body.username === 'string') {
         const username = normalizeUsername(body.username);
         if (!username)
           return c.json({ error: 'invalid_username', ...say('server.routes.pickUsernameLettersNumbers') }, 400);
@@ -1223,9 +1237,10 @@ export function createAuth(deps: AuthDeps) {
     provider: OidcProvider,
     returnTo: string,
     linkUserId: string | null,
+    test?: string,
   ): Promise<string> => {
     const { redirectTo, flow } = await provider.begin(returnTo);
-    setCookie(c, FLOW, flows.put({ ...flow, providerId: provider.id, linkUserId }), {
+    setCookie(c, FLOW, flows.put({ ...flow, providerId: provider.id, linkUserId, ...(test ? { test } : {}) }), {
       ...cookieOpts,
       maxAge: 10 * 60,
     });
@@ -1236,109 +1251,201 @@ export function createAuth(deps: AuthDeps) {
   const linkResult = (c: Context, returnTo: string, result: string) =>
     c.redirect(`${returnTo}${returnTo.includes('?') ? '&' : '?'}linked=${result}`, 302);
 
-  for (const provider of deps.oidc) {
-    const paths = oidcPaths(provider.id);
+  // Providers can change while running (Sign-in screen), so the addresses look one up each time.
+  const providerById = (id: string) =>
+    live().modes.includes('oidc') ? (live().oidc.find((p) => p.id === id) ?? null) : null;
 
-    routes.get(paths.login, async (c) => {
+  const oidcLogin = async (c: Context, id: string) => {
+    const provider = providerById(id);
+    if (!provider) return c.json({ error: 'not_found' }, 404);
+    try {
+      return c.redirect(await beginOidc(c, provider, safeReturnTo(c.req.query('returnTo')), null), 302);
+    } catch (err) {
+      log.error(`OIDC login could not start for ${provider.displayName} (is the identity provider reachable?)`, err);
+      return c.json({ error: 'oidc_unavailable' }, 502);
+    }
+  };
+
+  const oidcCallback = async (c: Context, id: string) => {
+    const paths = oidcPaths(id);
+    const flow = flows.take(getCookie(c, FLOW));
+    deleteCookie(c, FLOW, cookieOpts);
+    if (!flow || flow.providerId !== id) return c.json({ error: 'login_expired' }, 400);
+    if (flow.test) return finishTest(c, flow, paths.callback);
+    const provider = providerById(id);
+    if (!provider) return c.json({ error: 'login_expired' }, 400);
+
+    // Rebuild the URL as the browser saw it (we may be behind a proxy).
+    const callbackUrl = new URL(`${config.publicUrl}${paths.callback}${new URL(c.req.url).search}`);
+    let claims: Awaited<ReturnType<OidcProvider['complete']>>;
+    try {
+      claims = await provider.complete(callbackUrl, flow);
+    } catch (err) {
+      log.error(`OIDC login failed (${provider.displayName})`, err);
+      return flow.linkUserId ? linkResult(c, flow.returnTo, 'failed') : c.json({ error: 'oidc_failed' }, 401);
+    }
+
+    const db = deps.getDb();
+    if (!db) return c.json({ error: 'starting' }, 503);
+
+    // Linking: only for the same person, still signed in, who started it.
+    if (flow.linkUserId) {
+      const user = c.get('user');
+      if (!user || user.id !== flow.linkUserId || c.get('apiToken')) {
+        return linkResult(c, flow.returnTo, 'failed');
+      }
       try {
-        return c.redirect(await beginOidc(c, provider, safeReturnTo(c.req.query('returnTo')), null), 302);
+        const done = whileSignedIn(c, db, user.id, () =>
+          addSignInMethod(db, user.id, {
+            provider: 'oidc',
+            issuer: claims.issuer,
+            subject: claims.subject,
+            passwordHash: null,
+          }),
+        );
+        if (done === SIGNED_OUT) return linkResult(c, flow.returnTo, 'failed');
+        if (done === 'added') log.info(`"${user.displayName}" linked ${provider.displayName}`);
+        return linkResult(c, flow.returnTo, done === 'added' ? 'ok' : 'already');
       } catch (err) {
-        log.error(`OIDC login could not start for ${provider.displayName} (is the identity provider reachable?)`, err);
-        return c.json({ error: 'oidc_unavailable' }, 502);
-      }
-    });
-
-    routes.get(paths.callback, async (c) => {
-      const flow = flows.take(getCookie(c, FLOW));
-      deleteCookie(c, FLOW, cookieOpts);
-      if (!flow || flow.providerId !== provider.id) return c.json({ error: 'login_expired' }, 400);
-
-      // Rebuild the URL as the browser saw it (we may be behind a proxy).
-      const callbackUrl = new URL(`${config.publicUrl}${paths.callback}${new URL(c.req.url).search}`);
-      let claims: Awaited<ReturnType<OidcProvider['complete']>>;
-      try {
-        claims = await provider.complete(callbackUrl, flow);
-      } catch (err) {
-        log.error(`OIDC login failed (${provider.displayName})`, err);
-        return flow.linkUserId ? linkResult(c, flow.returnTo, 'failed') : c.json({ error: 'oidc_failed' }, 401);
-      }
-
-      const db = deps.getDb();
-      if (!db) return c.json({ error: 'starting' }, 503);
-
-      // Linking: only for the same person, still signed in, who started it.
-      if (flow.linkUserId) {
-        const user = c.get('user');
-        if (!user || user.id !== flow.linkUserId || c.get('apiToken')) {
-          return linkResult(c, flow.returnTo, 'failed');
+        if (err instanceof AccountRuleError && err.code === 'in_use') return linkResult(c, flow.returnTo, 'in_use');
+        if (err instanceof AccountRuleError && err.code === 'must_change_password') {
+          return linkResult(c, flow.returnTo, 'change_password_first');
         }
-        try {
-          const done = whileSignedIn(c, db, user.id, () =>
-            addSignInMethod(db, user.id, {
-              provider: 'oidc',
-              issuer: claims.issuer,
-              subject: claims.subject,
-              passwordHash: null,
-            }),
-          );
-          if (done === SIGNED_OUT) return linkResult(c, flow.returnTo, 'failed');
-          if (done === 'added') log.info(`"${user.displayName}" linked ${provider.displayName}`);
-          return linkResult(c, flow.returnTo, done === 'added' ? 'ok' : 'already');
-        } catch (err) {
-          if (err instanceof AccountRuleError && err.code === 'in_use') return linkResult(c, flow.returnTo, 'in_use');
-          if (err instanceof AccountRuleError && err.code === 'must_change_password') {
-            return linkResult(c, flow.returnTo, 'change_password_first');
-          }
-          // Any other account rule (turned off meanwhile...): nothing was linked.
-          if (err instanceof AccountRuleError) return linkResult(c, flow.returnTo, 'failed');
-          throw err;
-        }
+        // Any other account rule (turned off meanwhile...): nothing was linked.
+        if (err instanceof AccountRuleError) return linkResult(c, flow.returnTo, 'failed');
+        throw err;
       }
+    }
 
-      const found = findUserByIdentity(db, 'oidc', claims.issuer, claims.subject);
-      if (found) {
-        startSession(c, db, found.user, 'oidc');
-        return c.redirect(flow.returnTo, 302);
-      }
-      if (setupNeeded(db, !!deps.demo)) {
-        const id = pendingSetups.put({
+    const found = findUserByIdentity(db, 'oidc', claims.issuer, claims.subject);
+    if (found) {
+      startSession(c, db, found.user, 'oidc');
+      return c.redirect(flow.returnTo, 302);
+    }
+    if (setupNeeded(db, !!deps.demo)) {
+      const id = pendingSetups.put({
+        provider: 'oidc',
+        issuer: claims.issuer,
+        subject: claims.subject,
+        displayName: claims.name,
+        email: claims.email,
+      });
+      setCookie(c, PENDING, id, { ...cookieOpts, maxAge: 10 * 60 });
+      return c.redirect('/setup', 302);
+    }
+    if (flow.returnTo.startsWith('/invite/')) {
+      const id = pendingInvites.put({
+        provider: 'oidc',
+        issuer: claims.issuer,
+        subject: claims.subject,
+        displayName: claims.name,
+        email: claims.email,
+      });
+      setCookie(c, INVITE_PENDING, id, { ...cookieOpts, maxAge: 10 * 60 });
+      return c.redirect(flow.returnTo, 302);
+    }
+    // No account: if passwords are on, offer to link it to theirs on the login page.
+    if (live().modes.includes('local')) {
+      const id = pendingLinks.put({
+        provider: 'oidc',
+        issuer: claims.issuer,
+        subject: claims.subject,
+        displayName: claims.name,
+        email: claims.email,
+        providerName: provider.displayName,
+      });
+      setCookie(c, LINK_PENDING, id, { ...cookieOpts, maxAge: 10 * 60 });
+      return c.redirect(flow.returnTo, 302);
+    }
+    log.info(`OIDC login refused: ${claims.subject} at ${claims.issuer} has no RailTally account`);
+    return c.json({ error: 'not_invited' }, 403);
+  };
+
+  routes.get(oidcPaths(STORED_PROVIDER_ID).login, (c) => oidcLogin(c, STORED_PROVIDER_ID));
+  routes.get(oidcPaths(STORED_PROVIDER_ID).callback, (c) => oidcCallback(c, STORED_PROVIDER_ID));
+  routes.get('/auth/oidc/:id/login', (c) => oidcLogin(c, c.req.param('id')));
+  routes.get('/auth/oidc/:id/callback', (c) => oidcCallback(c, c.req.param('id')));
+
+  // --- Sign-in screen: Test sign-in (data-model §13 2026-12-10) ---------------------------
+  // Runs a full single sign-on round trip with the saved details before they can be offered.
+  // Success records which details passed and links that account to the administrator, so they
+  // can turn passwords off without locking themselves out.
+
+  /** Back to the Sign-in screen it started from, with the outcome for the page to show. */
+  const testBack = (c: Context, returnTo: string, result: string) =>
+    c.redirect(`${returnTo}${returnTo.includes('?') ? '&' : '?'}ssotest=${result}`, 302);
+
+  routes.post('/api/admin/sign-in/test', requireInteractive, async (c) => {
+    const user = c.get('user');
+    if (!user?.isInstanceAdmin) return c.json({ error: 'forbidden', ...say('server.signIn.adminsOnly') }, 403);
+    const sso = deps.signIn && !deps.signIn.fromEnv.methods ? deps.signIn.stored()?.sso : null;
+    const provider = sso ? deps.signIn?.storedProvider() : null;
+    if (!sso || !provider) return c.json({ error: 'not_found', ...say('server.signIn.nothingToTest') }, 404);
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+    const returnTo = safeReturnTo(typeof body.returnTo === 'string' ? body.returnTo : undefined);
+    try {
+      return c.json({ redirectTo: await beginOidc(c, provider, returnTo, user.id, ssoFingerprint(sso)) });
+    } catch (err) {
+      log.error(`Single sign-on test could not start for ${provider.displayName}`, err);
+      return c.json(
+        { error: 'oidc_unavailable', ...say('server.routes.providerDown', { provider: provider.displayName }) },
+        502,
+      );
+    }
+  });
+
+  const finishTest = async (c: Context, flow: LoginFlow, callbackPath: string) => {
+    const user = c.get('user');
+    const db = deps.getDb();
+    const sso = deps.signIn && !deps.signIn.fromEnv.methods ? deps.signIn.stored()?.sso : null;
+    const provider = sso ? deps.signIn?.storedProvider() : null;
+    // Only the administrator who started it, still signed in, with the same details as then.
+    if (
+      !db ||
+      !user?.isInstanceAdmin ||
+      user.id !== flow.linkUserId ||
+      c.get('apiToken') ||
+      !sso ||
+      !provider ||
+      ssoFingerprint(sso) !== flow.test
+    ) {
+      return testBack(c, flow.returnTo, 'failed');
+    }
+    let claims: Awaited<ReturnType<OidcProvider['complete']>>;
+    try {
+      claims = await provider.complete(new URL(`${config.publicUrl}${callbackPath}${new URL(c.req.url).search}`), flow);
+    } catch (err) {
+      log.error(`Single sign-on test failed (${provider.displayName})`, err);
+      return testBack(c, flow.returnTo, 'failed');
+    }
+    const tested = flow.test as string;
+    let result = 'ok';
+    try {
+      const done = whileSignedIn(c, db, user.id, () => {
+        // Re-read inside the write: only mark these details, if they're still the saved ones.
+        const current = getInstallSetting(db, 'signin');
+        if (!current.sso || ssoFingerprint(current.sso) !== tested) return 'changed' as const;
+        setInstallSetting(db, 'signin', { ...current, sso: { ...current.sso, tested } });
+        return addSignInMethod(db, user.id, {
           provider: 'oidc',
           issuer: claims.issuer,
           subject: claims.subject,
-          displayName: claims.name,
-          email: claims.email,
+          passwordHash: null,
         });
-        setCookie(c, PENDING, id, { ...cookieOpts, maxAge: 10 * 60 });
-        return c.redirect('/setup', 302);
+      });
+      if (done === SIGNED_OUT || done === 'changed') return testBack(c, flow.returnTo, 'failed');
+    } catch (err) {
+      // The test passed; only linking didn't (someone else has that account, or a rule).
+      if (!(err instanceof AccountRuleError)) throw err;
+      result = err.code === 'in_use' ? 'in_use' : 'not_linked';
+      const current = getInstallSetting(db, 'signin');
+      if (current.sso && ssoFingerprint(current.sso) === tested) {
+        setInstallSetting(db, 'signin', { ...current, sso: { ...current.sso, tested } });
       }
-      if (flow.returnTo.startsWith('/invite/')) {
-        const id = pendingInvites.put({
-          provider: 'oidc',
-          issuer: claims.issuer,
-          subject: claims.subject,
-          displayName: claims.name,
-          email: claims.email,
-        });
-        setCookie(c, INVITE_PENDING, id, { ...cookieOpts, maxAge: 10 * 60 });
-        return c.redirect(flow.returnTo, 302);
-      }
-      // No account: if passwords are on, offer to link it to theirs on the login page.
-      if (config.modes.includes('local')) {
-        const id = pendingLinks.put({
-          provider: 'oidc',
-          issuer: claims.issuer,
-          subject: claims.subject,
-          displayName: claims.name,
-          email: claims.email,
-          providerName: provider.displayName,
-        });
-        setCookie(c, LINK_PENDING, id, { ...cookieOpts, maxAge: 10 * 60 });
-        return c.redirect(flow.returnTo, 302);
-      }
-      log.info(`OIDC login refused: ${claims.subject} at ${claims.issuer} has no RailTally account`);
-      return c.json({ error: 'not_invited' }, 403);
-    });
-  }
+    }
+    log.info(`Administrator "${user.displayName}" tested single sign-on with ${provider.displayName}: ${result}`);
+    return testBack(c, flow.returnTo, result);
+  };
 
   return { identify, passwordChangeGate, requireUser, requireInteractive, requireScope, routes };
 }

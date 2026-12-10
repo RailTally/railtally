@@ -144,7 +144,41 @@ export const ArchiveSchedule = z.strictObject({
 });
 export type ArchiveScheduleValue = z.infer<typeof ArchiveSchedule>;
 
+/** One single sign-on provider set up from Settings → Admin → Sign-in (data-model §13 2026-12-10). */
+export const StoredSso = z.strictObject({
+  /** Shown on the sign-in button. */
+  name: z.string().trim().min(1).max(60),
+  issuer: z.url().max(500),
+  clientId: z.string().trim().min(1).max(300),
+  /** "" for a public client (tokenAuth "none"). Never sent back to the browser. */
+  clientSecret: z.string().max(2000),
+  scopes: z.string().trim().min(1).max(300),
+  tokenAuth: z.enum(['client_secret_basic', 'client_secret_post', 'none']),
+  /** Offered on the sign-in page. Only allowed once `tested` matches these exact details. */
+  enabled: z.boolean(),
+  /** Hash of the details that last passed Test sign-in; null = not tested since they changed. */
+  tested: z.string().max(100).nullable(),
+});
+export type StoredSsoValue = z.infer<typeof StoredSso>;
+
+export const SignInSettings = z.strictObject({
+  /** Password sign-in on. */
+  password: z.boolean(),
+  /** Days a sign-in lasts. */
+  sessionDays: z.number().int().min(1).max(365),
+  sso: StoredSso.nullable(),
+});
+export type SignInSettingsValue = z.infer<typeof SignInSettings>;
+
 const INSTALL_DEFS = {
+  /**
+   * Sign-in methods chosen on the Sign-in screen. Ignored where environment variables set them
+   * (RAILTALLY_AUTH_MODES / RAILTALLY_OIDC_* / RAILTALLY_SESSION_DAYS win; §13 2026-12-10).
+   */
+  signin: {
+    schema: SignInSettings,
+    default: { password: true, sessionDays: 30, sso: null } as SignInSettingsValue,
+  },
   'archive.schedule': {
     schema: ArchiveSchedule,
     default: { mode: 'daily', everyDays: 1, time: '03:00', keep: 7, folder: null } as ArchiveScheduleValue,

@@ -122,6 +122,11 @@ export interface AuthConfig {
   trustedHeader: TrustedHeaderConfig | null;
   /** Single sign-on providers, in login-page order; empty without oidc login. */
   oidc: OidcConfig[];
+  /**
+   * Which parts environment variables decide (they always win over the Sign-in screen,
+   * data-model §13 2026-12-10). Missing = all of them (tests and hand-built configs).
+   */
+  fromEnv?: { methods: boolean; sessionDays: boolean };
 }
 
 export interface Config {
@@ -260,6 +265,12 @@ function loadAuthConfig(e: z.infer<typeof EnvSchema>, env: NodeJS.ProcessEnv): A
     trustedProxies: proxies,
     trustedHeader,
     oidc,
+    fromEnv: {
+      methods:
+        Boolean(env.RAILTALLY_AUTH_MODES?.trim()) ||
+        Object.entries(env).some(([k, v]) => k.startsWith('RAILTALLY_OIDC_') && Boolean(v?.trim())),
+      sessionDays: Boolean(env.RAILTALLY_SESSION_DAYS?.trim()),
+    },
   };
 }
 

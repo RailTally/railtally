@@ -13,10 +13,11 @@ import { secureHeaders } from 'hono/secure-headers';
 import type { ArchiveService } from './archive-service.ts';
 import { userCount } from './auth/accounts.ts';
 import type { FailureLimiter } from './auth/limiter.ts';
-import type { OidcProvider } from './auth/oidc.ts';
+import { createOidcProvider, type OidcProvider, oidcPaths } from './auth/oidc.ts';
 import { type AuthEnv, BEARER, createAuth, type SetupState } from './auth/routes.ts';
+import { createSignInSettings } from './auth/sign-in-settings.ts';
 import { type CatalogClient, catalogClient } from './catalog-client.ts';
-import type { AuthConfig } from './config.ts';
+import type { AuthConfig, OidcConfig } from './config.ts';
 import type { Demo } from './demo-sandboxes.ts';
 import type { FileStore } from './files/store.ts';
 import { consoleLogger, type Logger } from './logger.ts';
@@ -37,6 +38,7 @@ import { productRoutes } from './routes/products.ts';
 import { referenceRoutes } from './routes/reference.ts';
 import { reportRoutes } from './routes/reports.ts';
 import { settingsRoutes } from './routes/settings.ts';
+import { signInSettingsRoutes } from './routes/sign-in-settings.ts';
 import { trackRoutes } from './routes/track.ts';
 import { transferRoutes } from './routes/transfer.ts';
 import { SETUP_PAGE } from './setup-page.ts';
@@ -55,6 +57,8 @@ export interface AppDeps {
   auth?: AuthConfig;
   setup?: SetupState;
   oidc?: OidcProvider[];
+  /** Builds the provider set up on the Sign-in screen (tests pass a fake). */
+  makeOidcProvider?: (cfg: OidcConfig, redirectUri: string) => OidcProvider;
   log?: Logger;
   /** Peer IP of the request. Defaults to the socket address (Node server). */
   remoteAddress?: (c: Context) => string | undefined;
@@ -138,7 +142,16 @@ export function createApp(deps: AppDeps) {
   });
   app.get('/api/version', (c) => c.json({ name: 'RailTally', version }));
 
+  // Sign-in methods the Sign-in screen can change while running (data-model §13 2026-12-10).
+  const makeProvider = deps.makeOidcProvider ?? ((cfg: OidcConfig, uri: string) => createOidcProvider(cfg, uri));
+  const signIn = createSignInSettings({
+    config: authConfig,
+    envOidc: deps.oidc ?? [],
+    getDb: deps.getDb ?? (() => null),
+    makeProvider: (cfg) => makeProvider(cfg, `${authConfig.publicUrl}${oidcPaths(cfg.id).callback}`),
+  });
   const auth = createAuth({
+    signIn,
     config: authConfig,
     getDb: deps.getDb ?? (() => null),
     remoteAddress: deps.remoteAddress ?? socketAddress,
@@ -200,6 +213,15 @@ export function createApp(deps: AppDeps) {
     catalogRoutes(deps.getDb ?? (() => null), () => catalog),
   );
   app.route('/', adminSettingsRoutes(deps.getDb ?? (() => null)));
+  app.route(
+    '/',
+    signInSettingsRoutes({
+      getDb: deps.getDb ?? (() => null),
+      signIn,
+      publicUrl: authConfig.publicUrl,
+      log: deps.log ?? consoleLogger,
+    }),
+  );
   app.route(
     '/',
     exportRoutes(deps.getDb ?? (() => null), () => deps.files ?? null),

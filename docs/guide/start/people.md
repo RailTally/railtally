@@ -36,3 +36,19 @@ In **Settings → Admin → Accounts** an administrator can:
 - Make someone an **administrator**, or not.
 
 Everyone can change their name and password in **Settings → Account**. Passwords need at least 10 characters.
+
+## Sign-in settings
+
+![Settings → Admin → Sign-in](/screenshots/sign-in-settings.webp){.shot}
+
+In **Settings → Admin → Sign-in** an administrator chooses how people sign in, with no server settings to edit:
+
+- **Password sign-in** on or off, and how many days people **stay signed in**.
+- **Single sign-on** with an account you already have elsewhere (Authelia, Authentik, Keycloak, Pocket ID, Google…). First add RailTally at your provider as an OpenID Connect app and give it the **redirect address** shown under the form. Then fill in the button name, issuer URL, client ID and client secret (or tick **Public client** if the provider gave you no secret), and **Save details**.
+- **Test sign-in** signs you in at the provider once. When it works, your account there is linked to you and you can turn on **Offer single sign-on on the sign-in page**.
+
+::: tip You can't lock yourself out
+Single sign-on is only offered after a test with exactly the saved details; changing them turns it off until you test again. RailTally also refuses to turn every sign-in method off, or to turn passwords off before your own single sign-on account is linked. Anyone else who only has a password can't sign in once passwords are off, so check **Accounts** first.
+:::
+
+If your server's environment variables set the sign-in methods (`RAILTALLY_AUTH_MODES`, `RAILTALLY_OIDC_…`) or the session length (`RAILTALLY_SESSION_DAYS`), those parts show as locked here and only change there. Several single sign-on providers, or signing in through a reverse proxy, also need environment variables.

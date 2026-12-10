@@ -335,6 +335,27 @@ async function main() {
     `);
     await shoot(page, 'backups');
 
+    // Settings → Admin → Sign-in with made-up single sign-on details, saved but not tested.
+    await api('/admin/sign-in', {
+      method: 'PUT',
+      body: {
+        sso: {
+          name: 'Home login',
+          issuer: 'https://auth.example.com',
+          clientId: 'railtally',
+          clientSecret: 'example-secret',
+          publicClient: false,
+        },
+      },
+    });
+    await page.goto(c('/settings?tab=admin'));
+    await page.getByText('Password sign-in').first().waitFor();
+    await page.evaluate(`
+      [...document.querySelectorAll('h4')].find((h) => h.textContent === 'Sign-in').scrollIntoView({ block: 'start' });
+      window.scrollBy(0, -90);
+    `);
+    await shoot(page, 'sign-in-settings');
+
     // Spreadsheet import: the sanitized test workbook, up to the table step.
     await page.goto(c('/import'));
     const xlsx = page.waitForEvent('filechooser');

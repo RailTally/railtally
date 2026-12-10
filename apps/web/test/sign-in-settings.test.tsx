@@ -1,0 +1,77 @@
+// @vitest-environment jsdom
+// Settings → Admin → Sign-in (data-model §13 2026-12-10): environment-set parts show locked,
+// single sign-on can't be offered before a test, and new details turn it off until retested.
+
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { SignInSettings } from '../src/components/SignInSettings.tsx';
+import { renderApp } from './render.tsx';
+
+const json = (data: unknown) =>
+  Promise.resolve(new Response(JSON.stringify(data), { headers: { 'content-type': 'application/json' } }));
+
+const BASE = {
+  fromEnv: { methods: false, sessionDays: false },
+  password: true,
+  sessionDays: 30,
+  envProviders: [],
+  proxySignIn: false,
+  sso: null,
+  callbackUrl: 'http://localhost:8080/auth/oidc/callback',
+};
+const SSO = {
+  name: 'Home login',
+  issuer: 'https://auth.example',
+  clientId: 'railtally',
+  hasSecret: true,
+  publicClient: false,
+  scopes: 'openid profile email',
+  enabled: true,
+  tested: true,
+};
+
+describe('the Sign-in settings panel', () => {
+  it('shows environment-set methods locked, with what is on', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        json({ ...BASE, fromEnv: { methods: true, sessionDays: true }, envProviders: ['Authelia'], proxySignIn: true }),
+      ),
+    );
+    renderApp(<SignInSettings />);
+    expect(await screen.findByText(/set by this server's environment variables/)).toBeTruthy();
+    expect(screen.getByText('On now: Passwords, Authelia, Sign-in through the reverse proxy')).toBeTruthy();
+    expect(screen.queryByLabelText('Password sign-in')).toBeNull();
+    expect(screen.getByLabelText('Stay signed in for')).toHaveProperty('disabled', true);
+    expect(screen.queryByText('Set up single sign-on')).toBeNull();
+  });
+
+  it("won't offer single sign-on before a test", async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => json({ ...BASE, sso: { ...SSO, enabled: false, tested: false } })),
+    );
+    renderApp(<SignInSettings />);
+    expect(await screen.findByText('Not tested yet')).toBeTruthy();
+    expect(screen.getByRole('switch', { name: /Offer single sign-on/ })).toHaveProperty('disabled', true);
+    expect(screen.getByText('Test sign-in first.')).toBeTruthy();
+  });
+
+  it('turns single sign-on off when its details change, and never sends the secret back blank', async () => {
+    const fetch = vi.fn((_url: string, init?: RequestInit) => json({ ...BASE, sso: SSO, sent: init?.body }));
+    vi.stubGlobal('fetch', fetch);
+    renderApp(<SignInSettings />);
+    const issuer = await screen.findByLabelText('Issuer URL');
+    fireEvent.change(issuer, { target: { value: 'https://new.example' } });
+    expect(screen.getByText(/turns single sign-on off until you test them again/)).toBeTruthy();
+    // Unsaved details can't be tested.
+    expect(screen.getByRole('button', { name: 'Test sign-in' })).toHaveProperty('disabled', true);
+    fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
+    await waitFor(() => expect(fetch.mock.calls.some(([, i]) => i?.method === 'PUT')).toBe(true));
+    const sent = JSON.parse(String(fetch.mock.calls.find(([, i]) => i?.method === 'PUT')?.[1]?.body));
+    expect(sent).toEqual({
+      sso: { name: 'Home login', issuer: 'https://new.example', clientId: 'railtally', publicClient: false },
+      ssoEnabled: false,
+    });
+  });
+});

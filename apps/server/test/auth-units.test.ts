@@ -157,7 +157,17 @@ describe('login configuration', () => {
       trustedProxies: [],
       trustedHeader: null,
       oidc: [],
+      // Nothing set: the Sign-in screen decides (data-model §13 2026-12-10).
+      fromEnv: { methods: false, sessionDays: false },
     });
+  });
+
+  it('marks what environment variables decide, so the Sign-in screen shows it locked', () => {
+    expect(loadConfig({ RAILTALLY_AUTH_MODES: 'local' }).auth.fromEnv).toEqual({ methods: true, sessionDays: false });
+    expect(loadConfig({ RAILTALLY_SESSION_DAYS: '7' }).auth.fromEnv).toEqual({ methods: false, sessionDays: true });
+    // Any single sign-on variable with a value hands sign-in methods to the environment; an empty one doesn't.
+    expect(loadConfig({ RAILTALLY_OIDC_NAME: 'Home' }).auth.fromEnv?.methods).toBe(true);
+    expect(loadConfig({ RAILTALLY_OIDC_NAME: ' ' }).auth.fromEnv?.methods).toBe(false);
   });
 
   it('reads trusted proxies without header login (for rate limits behind a proxy)', () => {

@@ -38,6 +38,7 @@ import { DangerZone } from '../components/DangerZone.tsx';
 import { useDemoSandbox } from '../components/Demo.tsx';
 import { ItemOwnersSection } from '../components/ItemOwners.tsx';
 import { People } from '../components/People.tsx';
+import { SignInSettings } from '../components/SignInSettings.tsx';
 import { labelMap } from '../i18n/index.ts';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { useAuthStatus, useCollections } from '../lib/auth.ts';
@@ -141,6 +142,7 @@ export function SettingsPage() {
       {tab === 'account' && <SignInMethodsSection />}
       {tab === 'account' && <LanguageSection />}
       {tab === 'admin' && isAdmin && <AccountsAdmin collectionId={collectionId} />}
+      {tab === 'admin' && isAdmin && <SignInSettings />}
       {tab === 'admin' && isAdmin && <DangerZone />}
       {tab === 'about' && <AboutSection />}
     </Stack>
