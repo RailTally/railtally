@@ -49,12 +49,10 @@ interface SignInData {
 
 const KEY = ['admin-sign-in'];
 
-/** Compares issuers the way the server does: no trailing slash, no pasted discovery suffix. */
-const issuerOf = (url: string) =>
-  url
-    .trim()
-    .replace(/\/\.well-known\/openid-configuration\/?$/, '')
-    .replace(/\/+$/, '');
+/** The issuer as the server stores it: a pasted discovery address is trimmed. */
+const storedIssuer = (url: string) => url.trim().replace(/\/\.well-known\/openid-configuration\/?$/, '');
+/** Compares issuers the way the server does, also ignoring a trailing slash. */
+const issuerOf = (url: string) => storedIssuer(url).replace(/\/+$/, '');
 
 const TESTED = {
   ok: { color: 'green', key: 'signIn.testOk' },
@@ -202,7 +200,7 @@ function SsoForm({
   // Changes that need a new test (the button name doesn't).
   const detailsChanged =
     !sso ||
-    issuer.trim() !== sso.issuer ||
+    storedIssuer(issuer) !== sso.issuer ||
     clientId.trim() !== sso.clientId ||
     secret !== '' ||
     publicClient !== sso.publicClient;

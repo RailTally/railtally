@@ -68,9 +68,13 @@ describe('the Sign-in settings panel', () => {
     expect(screen.getByRole('button', { name: 'Test sign-in' })).toHaveProperty('disabled', true);
     // The saved secret belongs to the old provider: it isn't offered for the new one.
     expect(screen.getByRole('button', { name: 'Save details' })).toHaveProperty('disabled', true);
-    // The same provider's discovery address keeps the saved secret, as the server does.
+    // The same provider's discovery address is the same issuer to the server: no change, no new test.
     fireEvent.change(issuer, { target: { value: 'https://auth.example/.well-known/openid-configuration' } });
+    expect(screen.queryByText(/turns single sign-on off/)).toBeNull();
+    // With a new button name it saves, keeping the secret and single sign-on on.
+    fireEvent.change(screen.getByLabelText('Button name'), { target: { value: 'Home' } });
     expect(screen.getByRole('button', { name: 'Save details' })).toHaveProperty('disabled', false);
+    fireEvent.change(screen.getByLabelText('Button name'), { target: { value: 'Home login' } });
     fireEvent.change(issuer, { target: { value: 'https://new.example' } });
     fireEvent.change(screen.getByLabelText('Client secret'), { target: { value: 'new-secret' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
