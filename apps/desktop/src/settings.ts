@@ -6,7 +6,8 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
-import { unsafeLocationReason } from '@railtally/server';
+// Only the folder check: the window process must not load the whole server (native modules).
+import { unsafeLocationReason } from '@railtally/server/db-location';
 import en from './locales/en.json' with { type: 'json' };
 
 export interface DesktopSettings {

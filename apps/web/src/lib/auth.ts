@@ -18,6 +18,8 @@ export interface AuthStatus {
   user: User | null;
   /** Opened without signing in (Settings → Sign-in): "Sign out" becomes "Sign in as someone else". */
   openedAs?: boolean;
+  /** Running in the desktop app's own window: it's already an installed app. */
+  desktopApp?: boolean;
   /** A single sign-on sign-in with no account, which they can link by signing in with their password. */
   pendingLink?: { providerName: string; displayName: string | null; email: string | null } | null;
   /** Demo install (railtally.app): `sandbox` is set when the signed-in person is a demo visitor. */

@@ -33,8 +33,10 @@ describe('desktop app', () => {
     const mine = await d.status(d.inWindow);
     expect(mine.user.displayName).toBe('ada');
     expect(mine.openedAs).toBe(true);
+    expect(mine.desktopApp).toBe(true);
     // Another browser or program on the computer: no key, nobody.
     expect((await d.status()).user).toBeNull();
+    expect((await d.status()).desktopApp).toBe(false);
     expect((await d.status({ 'x-railtally-desktop-key': 'wrong' })).user).toBeNull();
     // Its data routes work in the window.
     const me = await d.app.request('/api/me', { headers: d.inWindow });

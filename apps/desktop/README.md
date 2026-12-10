@@ -23,6 +23,21 @@ To try it without touching your real folder, start it with its own settings fold
 node_modules/electron/dist/electron.exe apps/desktop --user-data-dir=<some temp folder>
 ```
 
+## Building the installer
+
+```sh
+npm run desktop:build    # builds the web app, then apps/desktop/build/dist/RailTally-Setup-<version>.exe
+```
+
+`scripts/build.ts` explains each step. In short:
+
+- The server is bundled into one file with esbuild (`resources/server/app/server/src/main.mjs`), keeping the files it reads next to its code in the same relative places (migrations, web app, seed data, `package.json` for the version). Only the native modules stay outside, in `resources/server/node_modules`: better-sqlite3, sharp (with `@img/sharp-win32-x64`) and heic-decode, with their dependencies. electron-builder never copies `node_modules` from extra files, so its `afterPack` step does.
+- The official Node.js for Windows (`NODE_VERSION` in the script) is downloaded once into `build/cache`, checked against nodejs.org's SHA-256 list, and only `node.exe` + its licence go in `resources/node`. Update `NODE_VERSION` when a Node 24 security release comes out.
+- The window's code (`main.ts`, `settings.ts`) is bundled to `main.mjs` in the app's asar; it imports only `@railtally/server/db-location` from the server, so it never loads the native modules.
+- electron-builder makes an NSIS installer: per user, folder can be changed, never deletes the collection folder. The icon is made from `apps/web/public/favicon.svg`.
+
+Nothing is signed yet, so Windows shows "unrecognized app" (More info → Run anyway). To try an install without touching your own: `RailTally-Setup-<version>.exe /S /D=<some folder>`, start `RailTally.exe --user-data-dir=<another folder>`, then `"Uninstall RailTally.exe" /S`.
+
 ## Not done yet
 
-Packaging (installer, the Node.js runtime inside it, Microsoft Store), app icon, auto-update, "Serve to my network" (5.2).
+CI build, signing and the Microsoft Store, auto-update, "Serve to my network" (5.2).

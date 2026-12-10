@@ -4,7 +4,7 @@
 
 - **Header:** the logo (back to Home), **New item**, the collection switcher (once you're in more than one) and your account menu.
 - **Sidebar:** Home, All items, one entry per category (locomotives, rolling stock, structures, track, electronics, scenery, vehicles, figures, accessories), then the tools: Show mode, Orders, Insurance, Reports, Lists, Locations, Import and Settings.
-- **Account menu:** Light, Dark or System appearance (per device), Install on this device, Sign out.
+- **Account menu:** Light, Dark or System appearance (per device), Install on this device (not in the desktop app, which is already installed), Sign out.
 
 ## On a phone
 

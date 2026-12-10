@@ -439,6 +439,8 @@ export function createAuth(deps: AuthDeps) {
       oidc: oidcList(),
       user: c.get('user'),
       openedAs: c.get('openedAs'),
+      // The desktop app's own window (it sends the per-start key): no "Install on this device".
+      desktopApp: desktopWindow(c),
       pendingIdentity: pending
         ? { provider: pending.provider, displayName: pending.displayName, email: pending.email }
         : null,

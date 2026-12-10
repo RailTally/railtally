@@ -22,6 +22,7 @@
     "packages/*/*.ts",
     "apps/*/src",
     "apps/*/test",
+    "apps/*/scripts",
     "scripts/*.ts",
     "vitest.config.ts"
   ],

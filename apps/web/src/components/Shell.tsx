@@ -57,7 +57,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router';
 import { api } from '../lib/api.ts';
-import { rememberCollection, type User, useCollections } from '../lib/auth.ts';
+import { rememberCollection, type User, useAuthStatus, useCollections } from '../lib/auth.ts';
 import { CATEGORY_PLURALS, CATEGORY_SLUGS, ROLE_LABELS } from '../lib/labels.ts';
 import { isInstalled, promptInstall, useInstallPrompt } from '../lib/pwa.ts';
 import { type Category, useSettings } from '../lib/queries.ts';
@@ -100,6 +100,7 @@ export function Shell({ user }: { user: User }) {
   const { collectionId = '' } = useParams();
   const { t } = useTranslation('shell');
   const installPrompt = useInstallPrompt();
+  const desktopApp = useAuthStatus().data?.desktopApp === true;
   useOfflineRefresh(collectionId);
   // Purchases made in show mode send themselves as soon as there's a connection.
   useOutbox(collectionId);
@@ -204,7 +205,7 @@ export function Shell({ user }: { user: User }) {
                 >
                   {t('newCollection')}
                 </Menu.Item>
-                {!isInstalled() && (
+                {!isInstalled() && !desktopApp && (
                   <Menu.Item
                     leftSection={<IconDeviceMobile size={14} />}
                     onClick={async () => {

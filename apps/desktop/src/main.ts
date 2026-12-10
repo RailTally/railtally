@@ -14,7 +14,13 @@ import { folderProblem, freePort, readSettings, suggestedFolder, text, writeSett
 const SETTINGS_FILE = join(app.getPath('userData'), 'desktop.json');
 const LOG_DIR = join(app.getPath('userData'), 'logs');
 const LOG_FILE = join(LOG_DIR, 'server.log');
-const SERVER_ENTRY = fileURLToPath(new URL('./server-process.ts', import.meta.url));
+/**
+ * The server's entry: in the installed app, the bundle scripts/build.ts made (resources/server,
+ * run by the Node.js in resources/node); while developing, the TypeScript file itself.
+ */
+const SERVER_ENTRY = app.isPackaged
+  ? join(process.resourcesPath, 'server', 'app', 'server', 'src', 'main.mjs')
+  : fileURLToPath(new URL('./server-process.ts', import.meta.url));
 
 let server: ChildProcess | null = null;
 let serverReady = false;

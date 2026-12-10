@@ -22,7 +22,8 @@
     "guide:build": "vitepress build docs/guide",
     "screenshots": "node scripts/screenshots.ts",
     "preview": "node scripts/preview.ts",
-    "desktop": "npm start -w @railtally/desktop"
+    "desktop": "npm start -w @railtally/desktop",
+    "desktop:build": "npm run build && node apps/desktop/scripts/build.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
@@ -41,6 +42,7 @@
     "esbuild@0.25.12": true,
     "esbuild@0.18.20": true,
     "better-sqlite3@13.2.0": false,
-    "electron@45.7.0": true
+    "electron@45.7.0": true,
+    "electron-winstaller@5.4.0": false
   }
 }
