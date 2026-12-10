@@ -9,6 +9,7 @@ export interface UpdateStatus {
   current: string | null;
   latest: { version: string; url: string; kind: 'patch' | 'minor' } | null;
   checkedAt: number | null;
+  checking: boolean;
 }
 
 /** What the server's update check last found (5.8b). Administrators only. */
@@ -18,12 +19,12 @@ export function useUpdateStatus(isAdmin: boolean) {
     queryFn: () => api<UpdateStatus>('/api/admin/update'),
     enabled: isAdmin,
     staleTime: 60 * 60 * 1000,
-    // The server checks in the background: look again soon while its first answer is pending,
-    // then hourly, so an open tab hears about a release without a reload (Codex review 2026-12-10).
+    // The server checks in the background: look again soon while a check is under way, then
+    // hourly, so an open tab hears about a release without a reload (Codex reviews 2026-12-10).
     refetchInterval: (query) => {
       const data = query.state.data;
       if (!data?.enabled) return false;
-      return data.checkedAt === null ? 15_000 : 60 * 60 * 1000;
+      return data.checking ? 5_000 : 60 * 60 * 1000;
     },
     retry: false,
   });

@@ -21,6 +21,7 @@ describe('the update notice', () => {
       current: '0.6.1',
       latest: { version: '0.7.0', url: URL, kind: 'minor' },
       checkedAt: 1,
+      checking: false,
     });
     renderApp(<UpdateNotice isAdmin />);
     const link = await screen.findByRole('link', { name: '0.7.0 is available' });
@@ -31,7 +32,7 @@ describe('the update notice', () => {
   it('shows nothing when no newer release is known', async () => {
     const fetchMock = vi.fn(
       async () =>
-        new Response(JSON.stringify({ enabled: true, current: '0.6.1', latest: null, checkedAt: 1 }), {
+        new Response(JSON.stringify({ enabled: true, current: '0.6.1', latest: null, checkedAt: 1, checking: false }), {
           headers: { 'content-type': 'application/json' },
         }),
     );

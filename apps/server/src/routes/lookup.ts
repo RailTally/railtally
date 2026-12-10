@@ -99,7 +99,7 @@ export function adminSettingsRoutes(getDb: () => Db | null, getUpdates: () => Up
   // What the update check last found (5.8b): administrators only, since it says what to upgrade.
   routes.get('/api/admin/update', admin, (c) => {
     const updates = getUpdates();
-    if (!updates) return c.json({ enabled: false, current: null, latest: null, checkedAt: null });
+    if (!updates) return c.json({ enabled: false, current: null, latest: null, checkedAt: null, checking: false });
     return c.json(updates.status(db()));
   });
   routes.put('/api/admin/settings', admin, async (c) => {

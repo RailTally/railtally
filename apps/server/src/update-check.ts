@@ -54,7 +54,12 @@ export function releaseClient(fetchImpl: typeof fetch = fetch, url = RELEASES_UR
 }
 
 /** Only RailTally's own release pages are ever linked (checked again when read back). */
-const isOurReleasePage = (url: string) => url.startsWith('https://github.com/RailTally/railtally/releases/');
+const isOurReleasePage = (url: string): boolean => {
+  if (!URL.canParse(url)) return false;
+  // Read as a browser would (dot segments resolved), so ".." can't step outside (Codex review).
+  const u = new URL(url);
+  return u.origin === 'https://github.com' && u.pathname.startsWith('/RailTally/railtally/releases/');
+};
 
 /** `0.6.1` or `v0.6.1` → [0, 6, 1]; anything else (pre-releases included) → null. */
 export function parseVersion(v: string): [number, number, number] | null {
@@ -84,6 +89,8 @@ export interface UpdateStatus {
   /** Set only when a newer release than the running one is known. */
   latest: { version: string; url: string; kind: 'patch' | 'minor' } | null;
   checkedAt: number | null;
+  /** A question to GitHub is under way right now. */
+  checking: boolean;
 }
 
 export interface UpdateCheck {
@@ -150,6 +157,7 @@ export function createUpdateCheck(deps: {
             ? { version: last.version, url: last.url, kind }
             : null,
         checkedAt: enabled && last.checkedAt ? last.checkedAt : null,
+        checking: running !== null,
       };
     },
   };

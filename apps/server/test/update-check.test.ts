@@ -107,7 +107,13 @@ describe('createUpdateCheck', () => {
     await updates.tick();
     await updates.tick({ force: true });
     expect(gh.asked()).toBe(0);
-    expect(updates.status(db)).toEqual({ enabled: false, current: '0.6.1', latest: null, checkedAt: null });
+    expect(updates.status(db)).toEqual({
+      enabled: false,
+      current: '0.6.1',
+      latest: null,
+      checkedAt: null,
+      checking: false,
+    });
   });
 
   it('asks once a day when on, and reports a newer release with its kind', async () => {
@@ -149,8 +155,14 @@ describe('createUpdateCheck', () => {
   it('never links anywhere but our release pages, even from a doctored database', async () => {
     const { db, updates } = setUp(null);
     setInstallSetting(db, 'update.check', true);
-    setInstallSetting(db, 'update.latest', { version: '9.9.9', url: 'https://evil.example/update', checkedAt: 1 });
-    expect(updates.status(db).latest).toBeNull();
+    for (const url of [
+      'https://evil.example/update',
+      'https://github.com/RailTally/railtally/releases/../../other/repo',
+      'https://github.com.evil.example/RailTally/railtally/releases/tag/v9.9.9',
+    ]) {
+      setInstallSetting(db, 'update.latest', { version: '9.9.9', url, checkedAt: 1 });
+      expect(updates.status(db).latest).toBeNull();
+    }
   });
 
   it('hides what it found once the switch is turned off', async () => {
