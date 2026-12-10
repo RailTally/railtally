@@ -25,7 +25,6 @@ const desktop = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const version = (JSON.parse(readFileSync(join(desktop, 'package.json'), 'utf8')) as { version: string }).version;
 const installer = resolve(process.argv[2] ?? join(desktop, `build/dist/RailTally-Setup-${version}.exe`));
 const PORT = 47950;
-const DEBUG_PORT = 47951;
 const PASSWORD = 'smoke test password';
 
 const work = mkdtempSync(join(tmpdir(), 'railtally-smoke-'));
@@ -59,7 +58,13 @@ function refuseIfInstalled() {
     'HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
     'HKLM\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
   ]) {
-    const out = spawnSync('reg', ['query', key, '/s', '/f', 'RailTally', '/d'], { encoding: 'utf8' }).stdout ?? '';
+    const r = spawnSync('reg', ['query', key, '/s', '/f', 'RailTally', '/d'], { encoding: 'utf8' });
+    const out = r.stdout ?? '';
+    // Fail closed: only "searched, here's what matched" or "no such key" count as an answer.
+    const missingKey = r.status === 1 && /unable to find/i.test(r.stderr ?? '');
+    if (r.error || !(missingKey || /End of search/i.test(out))) {
+      throw new Error(`FAIL: couldn't check whether RailTally is installed (reg query ${key}): ${r.error ?? r.stderr}`);
+    }
     if (/DisplayName\s+REG_SZ\s+RailTally\b/i.test(out)) {
       throw new Error(
         'FAIL: RailTally is installed on this computer, and the smoke test would replace it. Run it on a CI runner or a computer without RailTally.',
@@ -103,28 +108,38 @@ async function main() {
   // Its own settings folder, already pointing at a data folder: no folder question.
   mkdirSync(profile, { recursive: true });
   writeFileSync(join(profile, 'desktop.json'), JSON.stringify({ dataDir, port: PORT }));
-  appProcess = spawn(exe, [`--user-data-dir=${profile}`, `--remote-debugging-port=${DEBUG_PORT}`], {
-    stdio: 'ignore',
-  });
+  // Port 0: the app picks a free debugging port and writes it to DevToolsActivePort in its own
+  // settings folder, so the test can only attach to the copy it started (Codex review).
+  appProcess = spawn(exe, [`--user-data-dir=${profile}`, '--remote-debugging-port=0'], { stdio: 'ignore' });
+  const portFile = join(profile, 'DevToolsActivePort');
 
   let found: Page | null = null;
+  let lastError: unknown = null;
   await waitFor(
     'the app window to open RailTally',
     async () => {
       try {
-        browser ??= await chromium.connectOverCDP(`http://127.0.0.1:${DEBUG_PORT}`);
+        if (!browser) {
+          if (!existsSync(portFile)) return false;
+          const debugPort = Number(readFileSync(portFile, 'utf8').split(/\s/)[0]);
+          // noDefaults: Electron's debugging endpoint doesn't take Playwright's browser overrides.
+          browser = await chromium.connectOverCDP(`http://127.0.0.1:${debugPort}`, { noDefaults: true });
+        }
         found =
           browser
             .contexts()[0]
             ?.pages()
             .find((p) => p.url().startsWith(`http://127.0.0.1:${PORT}/`)) ?? null;
         return found !== null;
-      } catch {
+      } catch (err) {
+        lastError = err;
         return false;
       }
     },
     120,
-  );
+  ).catch((err: unknown) => {
+    throw new Error(`${err instanceof Error ? err.message : err}${lastError ? `; last error: ${lastError}` : ''}`);
+  });
   if (!found) throw new Error('FAIL: no window');
   const win: Page = found;
   await win.waitForLoadState('load');
@@ -142,12 +157,6 @@ async function main() {
   );
   check(status.body.user?.displayName === 'smoke' && status.body.desktopApp === true, 'opens without signing in');
 
-  // The web app (while setup is open, every page is the setup page).
-  const home = await inWindow<{ status: number; body: string }>(win, '/');
-  const script = /<script[^>]+src="(\/assets\/[^"]+\.js)"/.exec(String(home.body))?.[1];
-  check(home.status === 200 && script, 'the web app is served');
-  check((await inWindow<{ status: number }>(win, script)).status === 200, `its script loads (${script})`);
-
   const login = await inWindow<{ status: number }>(win, '/api/auth/login', {
     method: 'POST',
     json: { username: 'smoke', password: PASSWORD },
@@ -157,6 +166,11 @@ async function main() {
   const { body: list } = await inWindow<{ body: { collections: { id: string }[] } }>(win, '/api/collections');
   const cid = list.collections[0]?.id;
   check(cid, 'the collection exists');
+
+  // The web app itself, drawn in the window (while setup was open every page was the setup page).
+  await win.goto(`http://127.0.0.1:${PORT}/`);
+  await win.getByRole('heading', { name: 'Home' }).waitFor({ timeout: 30_000 });
+  check(new URL(win.url()).pathname === `/c/${cid}`, `the window shows the collection's Home page (${win.url()})`);
 
   const makers = await inWindow<{ body: { items: unknown[] } }>(win, `/api/collections/${cid}/reference/manufacturer`);
   check(makers.body.items.length > 50, `the bundled reference lists loaded (${makers.body.items.length} makers)`);
