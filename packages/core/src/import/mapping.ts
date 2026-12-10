@@ -67,6 +67,16 @@ export const ImportMapping = z
     }
   });
 
+/**
+ * A column's value map as an object with only its own keys, so a cell reading "toString" or
+ * "constructor" never finds something inherited (Antigravity review 2026-12-10).
+ */
+export function ownValues(
+  values: Record<string, string | null> | undefined,
+): Record<string, string | null> | undefined {
+  return values ? Object.assign(Object.create(null) as Record<string, string | null>, values) : undefined;
+}
+
 export type ImportMappingInput = z.input<typeof ImportMapping>;
 export type ImportMappingConfig = z.output<typeof ImportMapping>;
 

@@ -28,7 +28,7 @@ import { notifications } from '@mantine/notifications';
 import { type CellValue, headerFingerprint, IMPORT_FIELDS, type ImportField, suggestFields } from '@railtally/shared';
 import { IconFileSpreadsheet, IconFileZip, IconTrain, IconUpload } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { type ListValue, ListValues } from '../components/ImportListValues.tsx';
@@ -182,6 +182,11 @@ export function ImportPage() {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [updatePlan, setUpdatePlan] = useState<UpdatePlan | null>(null);
   const [busy, setBusy] = useState(false);
+  // The mapping the preview on screen was made from, and the newest preview asked for: Import
+  // sends exactly what was previewed, and an older answer arriving late is ignored (Codex
+  // adversarial review 2026-12-10).
+  const [previewed, setPreviewed] = useState<Mapping | null>(null);
+  const planSeq = useRef(0);
   /**
    * One per preview: an import sent again (a lost reply, a double click) isn't imported twice.
    * uuidv7 rather than crypto.randomUUID, which browsers only offer over HTTPS (Codex review).
@@ -298,12 +303,15 @@ export function ImportPage() {
   };
 
   const runPlan = async (m: Mapping) => {
+    const seq = ++planSeq.current;
     setBusy(true);
     try {
       const result = await api<Plan | UpdatePlan>(inCollection(collectionId, '/imports/plan'), {
         method: 'POST',
         body: { fileId: file?.fileId, sheet: sheetIndex, mapping: { ...m, dateOrder } },
       });
+      if (seq !== planSeq.current) return;
+      setPreviewed(m);
       setRequestId(uuidv7());
       if ('mode' in result && result.mode === 'update') {
         setUpdatePlan(result);
@@ -314,11 +322,17 @@ export function ImportPage() {
       }
       setStep(3);
     } catch (err) {
+      if (seq !== planSeq.current) return;
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('page.previewFailed') });
     } finally {
-      setBusy(false);
+      if (seq === planSeq.current) setBusy(false);
     }
   };
+  /** The preview on screen is of the mapping as it is now (the name to save it under aside). */
+  const upToDate =
+    previewed !== null &&
+    mapping !== null &&
+    JSON.stringify({ ...previewed, saveAs: null }) === JSON.stringify({ ...mapping, saveAs: null });
 
   /** Settles what one cell text means (an entry id, "new", a list value or null) and re-runs the preview. */
   const pickValue = (field: ImportField, raw: string, id: string | null) => {
@@ -336,7 +350,7 @@ export function ImportPage() {
   const hasCarTypes = plan?.rows.some((r) => r.carType) ?? false;
 
   const apply = async () => {
-    if (!mapping) return;
+    if (!mapping || !upToDate) return;
     setBusy(true);
     try {
       const res = await api<{ batch: Batch; createdReferences?: CreatedRef[] }>(
@@ -695,7 +709,7 @@ export function ImportPage() {
                     <Button variant="default" onClick={() => setStep(2)}>
                       {t('page.back')}
                     </Button>
-                    <Button onClick={apply} loading={busy} disabled={updatePlan.counts.changed === 0}>
+                    <Button onClick={apply} loading={busy} disabled={!upToDate || updatePlan.counts.changed === 0}>
                       {t('page.updateItems', { count: updatePlan.counts.changed })}
                     </Button>
                   </Group>
@@ -824,7 +838,7 @@ export function ImportPage() {
                     <Button variant="default" onClick={() => setStep(2)}>
                       {t('page.back')}
                     </Button>
-                    <Button onClick={apply} loading={busy} disabled={plan.counts.items === 0}>
+                    <Button onClick={apply} loading={busy} disabled={!upToDate || plan.counts.items === 0}>
                       {t('page.importItems', { count: plan.counts.items })}
                     </Button>
                   </Group>

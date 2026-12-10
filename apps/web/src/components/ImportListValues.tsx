@@ -77,7 +77,10 @@ export function ListValues({
                 w={200}
                 aria-label={t('page.listMeans', { text: v.raw })}
                 data={[{ value: NONE, label: noneLabel(v.field) }, ...listChoices(v.field)]}
-                value={v.value ?? NONE}
+                // Not understood: nothing shown as chosen, so choosing the default is a choice too
+                // (Antigravity review 2026-12-10).
+                value={v.how === 'unknown' ? null : (v.value ?? NONE)}
+                placeholder={t('page.listChoose')}
                 error={v.how === 'unknown' ? true : undefined}
                 onChange={(next) => {
                   if (!next) return;

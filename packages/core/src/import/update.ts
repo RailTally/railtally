@@ -39,6 +39,7 @@ import {
   type ImportField,
   ImportMapping,
   type ImportMappingConfig,
+  ownValues,
 } from './mapping.ts';
 import {
   asText,
@@ -183,7 +184,7 @@ function planRows(
     };
     const valuesOf = (f: ImportField) => {
       const col = fieldColumn.get(f);
-      return col ? mapping.columns[col]?.values : undefined;
+      return col ? ownValues(mapping.columns[col]?.values) : undefined;
     };
     const out: Planned = {
       row: r + 1,
@@ -329,8 +330,12 @@ function planRows(
     }
     const dcc = asText(cell('dccStatus'));
     if (dcc) {
-      const v = valuesOf('dccStatus')?.[dcc] ?? guessDcc(dcc);
-      if (v) set('dccStatus', v, dcc, (locomotive.dccStatus as string | null) ?? null);
+      const chosen = valuesOf('dccStatus');
+      // Chosen as "Leave empty": the cell changes nothing (Antigravity review 2026-12-10).
+      const v = chosen && dcc in chosen ? chosen[dcc] : guessDcc(dcc);
+      if (chosen && dcc in chosen && v === null) {
+        // nothing to change
+      } else if (v) set('dccStatus', v, dcc, (locomotive.dccStatus as string | null) ?? null);
       else out.warnings.push(T('import.update.dccNotUnderstood', { text: dcc }));
     }
     const serial = asText(cell('serialNumber'));

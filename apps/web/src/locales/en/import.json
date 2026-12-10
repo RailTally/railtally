@@ -86,6 +86,7 @@
     "listMeans": "What \"{{text}}\" means",
     "listDefault": "Default ({{value}})",
     "listEmpty": "Leave empty",
+    "listChoose": "Choose…",
     "listShowAll": "Show all {{count}} values",
     "listHideKnown": "Show only the ones not understood",
     "guesses": "Best guesses to check ({{count}})",

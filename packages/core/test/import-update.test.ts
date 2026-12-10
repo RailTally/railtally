@@ -73,6 +73,24 @@ describe('update existing items from a spreadsheet', () => {
     expect(getItem(w.db, w.collectionId, w.a.id).equipment).toMatchObject({ lengthScaleFt: 50 });
   });
 
+  it('leaves DCC alone for a text chosen as "Leave empty", and reads it otherwise', () => {
+    const w = world();
+    const sheet = {
+      name: 'Items',
+      rows: [
+        ['DCC', 'RailTally ID'],
+        ['Sound', w.loco.id],
+      ],
+    };
+    const columns = { A: { field: 'dccStatus' }, B: { field: 'railtallyId' } };
+    const read = planUpdate(w.db, w.collectionId, sheet, { ...mapping, columns });
+    expect(read.rows[0]?.changes.map((c) => c.field)).toEqual(['dccStatus']);
+    const empty = { ...mapping, columns: { ...columns, A: { field: 'dccStatus', values: { Sound: null } } } };
+    const left = planUpdate(w.db, w.collectionId, sheet, empty);
+    expect(left.rows[0]?.changes).toEqual([]);
+    expect(left.rows[0]?.warnings).toEqual([]);
+  });
+
   it('matches by RailTally ID, so identical cars each get their own values', () => {
     const w = world();
     const sheet = {

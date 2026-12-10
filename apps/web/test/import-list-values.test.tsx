@@ -20,10 +20,8 @@ describe('the list values panel', () => {
     expect(screen.getByText('Got it')).toBeTruthy();
     expect(screen.getByText('Shed')).toBeTruthy();
     expect(screen.queryByText('Loco')).toBeNull();
-    // Left on the default, it says which default.
-    expect((screen.getByRole('combobox', { name: 'What "Shed" means' }) as HTMLInputElement).value).toBe(
-      'Default (Rolling stock)',
-    );
+    // Not understood: nothing chosen yet.
+    expect((screen.getByRole('combobox', { name: 'What "Shed" means' }) as HTMLInputElement).value).toBe('');
     fireEvent.click(screen.getByRole('button', { name: 'Show all 3 values' }));
     expect(screen.getByText('Loco')).toBeTruthy();
     expect((screen.getByRole('combobox', { name: 'What "Loco" means' }) as HTMLInputElement).value).toBe('Locomotive');
@@ -35,5 +33,9 @@ describe('the list values panel', () => {
     fireEvent.click(screen.getByRole('combobox', { name: 'What "Shed" means' }));
     fireEvent.click(screen.getByRole('option', { name: 'Structure' }));
     expect(onPick).toHaveBeenCalledWith('category', 'Shed', 'structure');
+    // Choosing the default is a choice too.
+    fireEvent.click(screen.getByRole('combobox', { name: 'What "Got it" means' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Default (Owned)' }));
+    expect(onPick).toHaveBeenCalledWith('status', 'Got it', null);
   });
 });

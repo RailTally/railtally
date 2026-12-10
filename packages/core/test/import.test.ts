@@ -484,6 +484,28 @@ describe('importing the sample workbook', () => {
     expect(plan.rows.flatMap((r) => r.warnings).filter((w) => /not understood/.test(w))).toHaveLength(5);
   });
 
+  it('never reads an inherited property for a cell like "toString", and skips texts too long to choose for', () => {
+    const { db, collectionId } = setup();
+    const long = 'x'.repeat(201);
+    const rows = [
+      ['Model', 'Kind'],
+      ['A', 'toString'],
+      ['B', 'Shed'],
+      ['C', long],
+    ];
+    const mapping = {
+      headerRow: 1,
+      firstColumn: 'A',
+      lastColumn: 'B',
+      defaults: { category: 'rolling_stock', status: 'owned' },
+      columns: { A: { field: 'productName' }, B: { field: 'category', values: { Shed: 'structure' } } },
+    };
+    const plan = planImport(db, collectionId, { name: 'S', rows }, mapping);
+    expect(plan.rows.map((r) => r.category)).toEqual(['rolling_stock', 'structure', 'rolling_stock']);
+    expect(plan.listValues.find((v) => v.raw === 'toString')).toMatchObject({ how: 'unknown' });
+    expect(plan.listValues.some((v) => v.raw === long)).toBe(false);
+  });
+
   it('refuses a list value that is not one of the choices', () => {
     const { db, collectionId } = setup();
     const rows = [

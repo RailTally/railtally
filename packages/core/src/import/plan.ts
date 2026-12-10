@@ -23,6 +23,7 @@ import {
   type ImportField,
   ImportMapping,
   type ImportMappingConfig,
+  ownValues,
 } from './mapping.ts';
 
 type Category = (typeof CATEGORIES)[number];
@@ -282,6 +283,8 @@ export function planImport(
   const newRefs = new Map<string, { kind: ReferenceKind; name: string; raw: string; field: ImportField }>();
   const listValues = new Map<string, ListValue>();
   const seenValue = (field: ListField, raw: string, value: string | null, how: ListValue['how']) => {
+    // A value map's keys are at most 200 characters, so a longer text can't be given a meaning.
+    if (raw.length > 200) return;
     const key = JSON.stringify([field, raw]);
     const known = listValues.get(key);
     if (known) known.count++;
@@ -362,7 +365,7 @@ export function planImport(
     };
     const valuesOf = (f: ImportField) => {
       const col = fieldColumn.get(f);
-      return col ? mapping.columns[col]?.values : undefined;
+      return col ? ownValues(mapping.columns[col]?.values) : undefined;
     };
     const warnings: string[] = [];
     const enumOf = (f: ListField): string | null => {
