@@ -26,7 +26,8 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build as bundle } from 'esbuild';
@@ -226,22 +227,36 @@ const otherPlatformPrebuild = (src: string) =>
   /[\\/]prebuilds[\\/][^\\/]+\.node$/.test(src) && !src.endsWith(`${process.platform}-${process.arch}.node`);
 
 /**
- * Loads each native module from the staged server with the staged node.exe, so a missing or
- * wrong binary fails the build instead of the installed app's first start.
+ * Loads each package kept outside the bundle with the staged node.exe, the way the server
+ * does (ES imports, heic-decode through require), so a missing or wrong one fails the build
+ * instead of the installed app's first start. It runs from a copy of the staged server outside
+ * the checkout, so Node can't fall back on the repo's own node_modules (Codex review
+ * 2026-12-10).
  */
 function checkNativeModules() {
   const probe = [
-    "const r = require('node:module').createRequire(process.argv[1] + '/x.js');",
-    "const D = r('better-sqlite3'); new D(':memory:').prepare('select 1').get();",
-    "r('sharp').versions.vips;",
-    "if (typeof r('heic-decode') !== 'function') throw new Error('heic-decode');",
-    "const P = r('pdfkit'); const doc = new P(); doc.font('Helvetica-Bold').text('RailTally'); doc.end();",
+    "import { createRequire } from 'node:module';",
+    "import Database from 'better-sqlite3';",
+    "import sharp from 'sharp';",
+    "import PDFDocument from 'pdfkit';",
+    'new Database(":memory:").prepare("select 1").get();',
+    'sharp.versions.vips;',
+    "if (typeof createRequire(import.meta.url)('heic-decode') !== 'function') throw new Error('heic-decode');",
+    "const doc = new PDFDocument(); doc.font('Helvetica-Bold').text('RailTally'); doc.end();",
     "console.log('  better-sqlite3, sharp, heic-decode and pdfkit (with its fonts) load');",
   ].join('\n');
-  execFileSync(join(stage, 'node/node.exe'), ['-e', probe, join(stage, 'server/app/server/src')], { stdio: 'inherit' });
+  const copy = mkdtempSync(join(tmpdir(), 'railtally-probe-'));
+  try {
+    cpSync(join(stage, 'server'), join(copy, 'server'), { recursive: true });
+    const file = join(copy, 'server/app/server/src/probe.mjs');
+    writeFileSync(file, probe);
+    execFileSync(join(stage, 'node/node.exe'), [file], { stdio: 'inherit' });
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+  }
 }
 
-/** node.exe from the official zip, checked against nodejs.org's SHA-256 list. */
+/** node.exe from the official zip, checked against the pinned SHA-256. */
 async function nodeRuntime() {
   const file = `node-v${NODE_VERSION}-win-x64.zip`;
   const base = `https://nodejs.org/dist/v${NODE_VERSION}`;
