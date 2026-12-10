@@ -46,6 +46,8 @@ const EnvSchema = z.object({
    * listen on this computer only (RAILTALLY_HOST 127.0.0.1 or ::1) until "Serve to my network".
    */
   RAILTALLY_DESKTOP: flag,
+  /** Made by the desktop app at each start and set as a cookie in its own window only. */
+  RAILTALLY_DESKTOP_SETUP_KEY: z.string().min(32).max(200).optional(),
   /** Most sandboxes at once; more visitors see "the demo is busy". */
   RAILTALLY_DEMO_MAX_SANDBOXES: z.coerce.number().int().min(1).max(10_000).default(200),
   /** A sandbox nobody has used for this long is deleted (checked every 5 minutes). */
@@ -143,8 +145,11 @@ export interface Config {
   port: number;
   allowUnsafeDbLocation: boolean;
   setupWindowMinutes: number;
-  /** Started by the desktop app: setup without a token, loopback only. */
-  desktop: boolean;
+  /**
+   * Started by the desktop app: loopback only, requests must name this computer, and setup needs
+   * no token in the app's own window (`setupKey`, its cookie). Null on every other install.
+   */
+  desktop: { setupKey: string } | null;
   /** Folder with the built web app; null = use the default location. */
   webDir: string | null;
   maxUploadBytes: number;
@@ -193,7 +198,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: e.RAILTALLY_PORT,
     allowUnsafeDbLocation: e.RAILTALLY_ALLOW_UNSAFE_DB_LOCATION,
     setupWindowMinutes: e.RAILTALLY_SETUP_WINDOW_MINUTES,
-    desktop: desktopHost(e.RAILTALLY_DESKTOP, e.RAILTALLY_HOST, e.RAILTALLY_DEMO),
+    desktop: desktopConfig(e),
     webDir: e.RAILTALLY_WEB_DIR ? resolve(e.RAILTALLY_WEB_DIR) : null,
     maxUploadBytes: e.RAILTALLY_MAX_UPLOAD_MB * 1024 * 1024,
     catalogUrl: e.RAILTALLY_CATALOG_URL,
@@ -214,13 +219,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 }
 
 /** The desktop app's server listens on this computer only, and is never a demo. */
-function desktopHost(desktop: boolean, host: string, demo: boolean): boolean {
-  if (!desktop) return false;
-  if (!['127.0.0.1', '::1', 'localhost'].includes(host)) {
+function desktopConfig(e: z.infer<typeof EnvSchema>): Config['desktop'] {
+  if (!e.RAILTALLY_DESKTOP) return null;
+  if (!['127.0.0.1', '::1', 'localhost'].includes(e.RAILTALLY_HOST)) {
     throw new ConfigError('RAILTALLY_DESKTOP: RAILTALLY_HOST must be 127.0.0.1, ::1 or localhost');
   }
-  if (demo) throw new ConfigError('RAILTALLY_DESKTOP and RAILTALLY_DEMO cannot be used together');
-  return true;
+  if (e.RAILTALLY_DEMO) throw new ConfigError('RAILTALLY_DESKTOP and RAILTALLY_DEMO cannot be used together');
+  if (!e.RAILTALLY_DESKTOP_SETUP_KEY) {
+    throw new ConfigError('RAILTALLY_DESKTOP needs RAILTALLY_DESKTOP_SETUP_KEY (the desktop app sets it)');
+  }
+  return { setupKey: e.RAILTALLY_DESKTOP_SETUP_KEY };
 }
 
 function loadAuthConfig(e: z.infer<typeof EnvSchema>, env: NodeJS.ProcessEnv): AuthConfig {

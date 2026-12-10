@@ -84,7 +84,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     token: null,
     windowEndsAt: null,
     windowMinutes: config.demo ? 0 : config.setupWindowMinutes,
-    always: config.desktop,
+    desktopKey: config.desktop?.setupKey ?? null,
   };
   const oidc =
     options.oidc !== undefined
@@ -218,6 +218,9 @@ export async function startServer(config: Config, options: StartOptions = {}): P
   const app = createApp({
     version: VERSION,
     updates,
+    // Desktop app: only requests addressed to this computer, so a web page can't reach the
+    // server through a DNS name it points at 127.0.0.1 (DNS rebinding).
+    allowedHosts: config.desktop ? ['127.0.0.1', 'localhost', '[::1]'] : null,
     health: () => health,
     getDb: () => (health.status === 'ready' ? db : null),
     auth: config.auth,

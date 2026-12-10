@@ -4,6 +4,7 @@
 // is ready, and shows it. Sign-in works as on any install (data-model §13 2026-12-10).
 
 import { type ChildProcess, fork } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,15 +17,21 @@ const LOG_FILE = join(LOG_DIR, 'server.log');
 const SERVER_ENTRY = fileURLToPath(new URL('./server-process.ts', import.meta.url));
 
 let server: ChildProcess | null = null;
+let serverReady = false;
 let window: BrowserWindow | null = null;
 let quitting = false;
+/**
+ * Made fresh at every start and set as a cookie in this app's window only: with it, first-run
+ * setup needs no token. Other programs and browsers on the computer don't have it.
+ */
+const setupKey = randomBytes(32).toString('base64url');
 
 if (!app.requestSingleInstanceLock()) {
   // Already running: that copy brings its window forward (second-instance below).
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (!window) return;
+    if (!window || window.isDestroyed()) return;
     if (window.isMinimized()) window.restore();
     window.focus();
   });
@@ -38,23 +45,22 @@ app.on('before-quit', (event) => {
   event.preventDefault();
   quitting = true;
   const running = server;
-  const timer = setTimeout(() => running.kill(), 10_000);
+  // A start still opening or migrating the database gets longer before it's ended.
+  const timer = setTimeout(() => running.kill(), serverReady ? 10_000 : 120_000);
   running.once('exit', () => {
     clearTimeout(timer);
     server = null;
     app.quit();
   });
-  running.send({ type: 'stop' });
+  if (running.connected) running.send({ type: 'stop' });
+  else running.kill();
 });
 
 async function start(): Promise<void> {
   const settings = readSettings(SETTINGS_FILE);
   const dataDir = settings.dataDir ?? (await chooseFolder());
   if (!dataDir) return app.quit();
-  const port = await freePort(settings.port);
-  writeSettings(SETTINGS_FILE, { dataDir, port });
-
-  const url = `http://127.0.0.1:${port}`;
+  let port = await freePort(settings.port);
   window = new BrowserWindow({
     width: 1280,
     height: 860,
@@ -67,12 +73,32 @@ async function start(): Promise<void> {
   });
   keepLinksSafe(window);
   window.once('ready-to-show', () => window?.show());
+  window.once('closed', () => {
+    window = null;
+  });
   await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(loadingPage())}`);
 
   try {
-    await startServer(dataDir, port, url);
+    try {
+      await startServer(dataDir, port);
+    } catch (err) {
+      // Something took the port between the check and the server's start: once more on another.
+      if (!(err instanceof PortTaken)) throw err;
+      port = await freePort(0);
+      await startServer(dataDir, port);
+    }
+    writeSettings(SETTINGS_FILE, { dataDir, port });
+    const url = `http://127.0.0.1:${port}`;
+    await window.webContents.session.cookies.set({
+      url,
+      name: 'rt_desktop_setup',
+      value: setupKey,
+      httpOnly: true,
+      sameSite: 'strict',
+    });
     await window.loadURL(url);
   } catch (err) {
+    if (!window || window.isDestroyed()) return;
     const message = err instanceof Error ? err.message : String(err);
     const { response } = await dialog.showMessageBox(window, {
       type: 'error',
@@ -132,8 +158,15 @@ function nodePath(): string {
   return process.env.RAILTALLY_NODE ?? 'node';
 }
 
-/** Starts the server process and waits until it answers /healthz as ready. */
-async function startServer(dataDir: string, port: number, url: string): Promise<void> {
+class PortTaken extends Error {}
+
+/**
+ * Starts the server process and waits until it says it is listening (so the port is really
+ * ours, not some other program's: Codex adversarial review 2026-12-10), then until /healthz
+ * says ready.
+ */
+async function startServer(dataDir: string, port: number): Promise<void> {
+  const url = `http://127.0.0.1:${port}`;
   mkdirSync(LOG_DIR, { recursive: true });
   const log = (chunk: Buffer | string) => appendFileSync(LOG_FILE, chunk);
   log(`\n--- ${new Date().toISOString()} starting RailTally (data: ${dataDir}) ---\n`);
@@ -145,8 +178,9 @@ async function startServer(dataDir: string, port: number, url: string): Promise<
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     windowsHide: true,
     env: {
-      ...process.env,
+      ...serverEnv(),
       RAILTALLY_DESKTOP: '1',
+      RAILTALLY_DESKTOP_SETUP_KEY: setupKey,
       RAILTALLY_HOST: '127.0.0.1',
       RAILTALLY_PORT: String(port),
       RAILTALLY_PUBLIC_URL: url,
@@ -154,59 +188,116 @@ async function startServer(dataDir: string, port: number, url: string): Promise<
     },
   });
   server = child;
+  serverReady = false;
   child.stdout?.on('data', log);
   child.stderr?.on('data', log);
 
+  let listening: () => void = () => {};
+  const ours = new Promise<void>((resolve) => {
+    listening = resolve;
+  });
   const failed = new Promise<never>((_, reject) => {
     child.on('message', (m: { type?: string; message?: string }) => {
-      if (m?.type === 'failed') reject(new Error(m.message ?? 'unknown error'));
+      if (m?.type === 'listening') listening();
+      if (m?.type === 'failed') {
+        const message = m.message ?? text('start.unknown');
+        reject(message.includes('EADDRINUSE') ? new PortTaken(message) : new Error(message));
+      }
+    });
+    // The Node.js program itself couldn't be started (missing or not runnable).
+    child.once('error', (err) => {
+      if (server === child) server = null;
+      reject(new Error(`${err.message} (${nodePath()})`));
     });
     child.once('exit', (code) => {
-      server = null;
-      if (!quitting) reject(new Error(`The server stopped (exit code ${code}).`));
+      if (server === child) server = null;
+      if (!quitting) reject(new Error(text('start.stopped', { code: String(code) })));
       if (!quitting && window && !window.isDestroyed() && window.webContents.getURL().startsWith(url)) {
         // Stopped after it was running: say so instead of leaving a dead window.
         dialog.showErrorBox(
           text('start.failedTitle'),
-          text('start.failedDetail', { message: `exit code ${code}`, log: LOG_FILE }),
+          text('start.failedDetail', { message: text('start.stopped', { code: String(code) }), log: LOG_FILE }),
         );
         app.quit();
       }
     });
   });
   // Migrations (with a backup first) can take a while on a big collection: no time limit.
-  await Promise.race([failed, waitUntilReady(url)]);
+  const done = { value: false };
+  try {
+    await Promise.race([failed, ours.then(() => waitUntilReady(url, done))]);
+    serverReady = true;
+  } finally {
+    done.value = true;
+  }
 }
 
-async function waitUntilReady(url: string): Promise<void> {
-  for (;;) {
+class DatabaseFailed extends Error {}
+
+/** Polls /healthz until ready, a failure, or `stop.value` (the start failed some other way). */
+async function waitUntilReady(url: string, stop: { value: boolean }): Promise<void> {
+  while (!stop.value) {
     try {
       const res = await fetch(`${url}/healthz`);
       if (res.status === 200) return;
       const body = (await res.json().catch(() => null)) as { status?: string } | null;
-      if (body?.status === 'failed') throw new Error('Opening the database failed.');
+      if (body?.status === 'failed') throw new DatabaseFailed(text('start.database'));
     } catch (err) {
-      if (err instanceof Error && err.message === 'Opening the database failed.') throw err;
-      // Not listening yet.
+      if (err instanceof DatabaseFailed) throw err;
+      // Not answering yet.
     }
     await new Promise((r) => setTimeout(r, 250));
   }
 }
 
 /**
- * The window shows only RailTally. Links that open a new tab (release notes, the guide, a
- * maker's page) open in the person's own browser instead; a single sign-on provider's pages
- * still load in the window, since signing in has to come back to it.
+ * The environment for the server: this computer's, minus any RAILTALLY_ settings and Node.js
+ * options left over from a developer's shell or a server install (the desktop app sets its own).
+ */
+function serverEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (key.startsWith('RAILTALLY_') || key === 'NODE_OPTIONS' || key.startsWith('ELECTRON_')) continue;
+    env[key] = value;
+  }
+  return env;
+}
+
+/**
+ * The window shows only RailTally. A new-tab link to RailTally itself (a photo, a PDF, a receipt)
+ * opens in another app window, signed in; any other new-tab link (release notes, the guide, a
+ * maker's page) opens in the person's own browser. A single sign-on provider's pages still load
+ * in the window, since signing in has to come back to it.
  */
 function keepLinksSafe(win: BrowserWindow): void {
   win.webContents.setWindowOpenHandler(({ url: target }) => {
+    const appOrigin = originOf(win.webContents.getURL());
+    if (appOrigin && originOf(target) === appOrigin) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          autoHideMenuBar: true,
+          webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+        },
+      };
+    }
     if (/^https?:\/\//i.test(target)) void shell.openExternal(target);
     return { action: 'deny' };
   });
+  win.webContents.on('did-create-window', (child) => keepLinksSafe(child));
   win.webContents.on('will-navigate', (event, target) => {
     if (!/^https?:\/\//i.test(target)) event.preventDefault();
   });
   win.webContents.on('will-attach-webview', (event) => event.preventDefault());
+}
+
+function originOf(url: string): string | null {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.origin : null;
+  } catch {
+    return null;
+  }
 }
 
 function loadingPage(): string {

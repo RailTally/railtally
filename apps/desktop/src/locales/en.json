@@ -15,7 +15,10 @@
     "failed": "RailTally couldn't start.",
     "failedDetail": "{{message}}\n\nThe details are in {{log}}.",
     "quit": "Quit",
-    "chooseFolder": "Choose another folder…"
+    "chooseFolder": "Choose another folder…",
+    "stopped": "The server stopped (exit code {{code}}).",
+    "database": "Opening the database failed.",
+    "unknown": "Unknown error."
   },
   "loading": "Starting RailTally…"
 }

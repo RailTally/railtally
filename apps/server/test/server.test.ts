@@ -114,22 +114,47 @@ describe('setup window at startup', () => {
     expect(closed.setupToken()).toMatch(/^[A-Za-z0-9_-]{43}$/);
   });
 
-  it('desktop app: setup needs no token, however long it takes', async () => {
-    const desk = await start(tempConfig({ desktop: true, setupWindowMinutes: 0 }), { seed: null });
-    const status = await body(fetch(`${desk.url}/api/auth/status`));
-    expect(status.setup).toMatchObject({ windowOpen: true, always: true });
-    const res = await fetch(`${desk.url}/api/setup`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', origin: desk.url.replace('127.0.0.1', 'localhost') },
-      body: JSON.stringify({
-        method: 'local',
-        username: 'ada',
-        password: 'a long enough password',
-        collectionName: 'Trains',
-        baseCurrency: 'USD',
-      }),
+  it('desktop app: no token in the app window (its cookie), the token anywhere else', async () => {
+    const key = 'k'.repeat(43);
+    const desk = await start(tempConfig({ desktop: { setupKey: key }, setupWindowMinutes: 0 }), { seed: null });
+    const port = new URL(desk.url).port;
+    const app = `http://127.0.0.1:${port}`;
+    const setup = (cookie?: string) =>
+      fetch(`${desk.url}/api/setup`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'http://localhost:8080', ...(cookie ? { cookie } : {}) },
+        body: JSON.stringify({
+          method: 'local',
+          username: 'ada',
+          password: 'a long enough password',
+          collectionName: 'Trains',
+          baseCurrency: 'USD',
+        }),
+      });
+
+    const other = await body(fetch(`${app}/api/auth/status`));
+    expect(other.setup).toMatchObject({ windowOpen: false, always: false });
+    expect((await setup()).status).toBe(403);
+    expect((await setup('rt_desktop_setup=wrong')).status).toBe(403);
+    const mine = await body(fetch(`${app}/api/auth/status`, { headers: { cookie: `rt_desktop_setup=${key}` } }));
+    expect(mine.setup).toMatchObject({ windowOpen: true, always: true });
+    expect((await setup(`rt_desktop_setup=${key}`)).status).toBe(201);
+  });
+
+  it('desktop app: answers only requests addressed to this computer (no DNS rebinding)', async () => {
+    const desk = await start(tempConfig({ desktop: { setupKey: 'k'.repeat(43) } }), { seed: null });
+    const port = new URL(desk.url).port;
+    expect((await fetch(`${desk.url}/healthz`)).status).toBe(200);
+    const { request } = await import('node:http');
+    const status = await new Promise<number>((resolve, reject) => {
+      const req = request(
+        { host: '127.0.0.1', port, path: '/healthz', headers: { host: `evil.example:${port}` } },
+        (res) => resolve(res.statusCode ?? 0),
+      );
+      req.on('error', reject);
+      req.end();
     });
-    expect(res.status).toBe(201);
+    expect(status).toBe(421);
   });
 });
 

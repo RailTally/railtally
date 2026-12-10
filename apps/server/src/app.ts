@@ -83,6 +83,8 @@ export interface AppDeps {
   wikidata?: WikidataClient;
   /** Demo install only (RAILTALLY_DEMO): visitor sandboxes. */
   demo?: Demo | null;
+  /** Desktop app: the only host names answered, port aside (anything else gets 421). Omitted = any. */
+  allowedHosts?: string[] | null;
   /** Daily check for a newer release (5.8b). Omitted = off (most tests). */
   updates?: UpdateCheck | null;
   /** Community catalog client. Defaults to the real one at catalogUrl; tests pass a fake. */
@@ -138,6 +140,15 @@ export function createApp(deps: AppDeps) {
   // checked (Codex review #20).
   const csrfCheck = csrf({ origin: new URL(authConfig.publicUrl).origin });
   app.use('*', (c, next) => (BEARER.test(c.req.header('authorization') ?? '') ? next() : csrfCheck(c, next)));
+
+  if (deps.allowedHosts) {
+    const allowed = new Set(deps.allowedHosts.map((h) => h.toLowerCase()));
+    app.use('*', async (c, next) => {
+      const host = (c.req.header('host') ?? '').toLowerCase().replace(/:\d+$/, '');
+      if (!allowed.has(host)) return c.text('Misdirected request', 421);
+      return next();
+    });
+  }
 
   app.get('/healthz', (c) => {
     const h = health();

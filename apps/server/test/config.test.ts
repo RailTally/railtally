@@ -36,10 +36,16 @@ describe('loadConfig', () => {
   });
 
   it('desktop app: this computer only, never a demo', () => {
-    expect(loadConfig({ RAILTALLY_DESKTOP: '1' }).desktop).toBe(true);
-    expect(loadConfig({}).desktop).toBe(false);
-    expect(() => loadConfig({ RAILTALLY_DESKTOP: '1', RAILTALLY_HOST: '0.0.0.0' })).toThrow(/RAILTALLY_HOST/);
-    expect(() => loadConfig({ RAILTALLY_DESKTOP: '1', RAILTALLY_DEMO: '1' })).toThrow(/RAILTALLY_DEMO/);
+    const key = 'k'.repeat(43);
+    expect(loadConfig({ RAILTALLY_DESKTOP: '1', RAILTALLY_DESKTOP_SETUP_KEY: key }).desktop).toEqual({ setupKey: key });
+    expect(loadConfig({}).desktop).toBeNull();
+    expect(() => loadConfig({ RAILTALLY_DESKTOP: '1' })).toThrow(/RAILTALLY_DESKTOP_SETUP_KEY/);
+    expect(() =>
+      loadConfig({ RAILTALLY_DESKTOP: '1', RAILTALLY_DESKTOP_SETUP_KEY: key, RAILTALLY_HOST: '0.0.0.0' }),
+    ).toThrow(/RAILTALLY_HOST/);
+    expect(() => loadConfig({ RAILTALLY_DESKTOP: '1', RAILTALLY_DESKTOP_SETUP_KEY: key, RAILTALLY_DEMO: '1' })).toThrow(
+      /RAILTALLY_DEMO/,
+    );
   });
 });
 

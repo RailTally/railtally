@@ -40,8 +40,8 @@ so it describes the app as it ships. Screenshots are taken then too.
 
 - **What:** RailTally as a program on your computer, without Docker: the same app as the server version, in its own window. Collections, sign-in, backups and everything else work the same.
 - **Where:** not downloadable yet (packaging and the Microsoft Store listing come next).
-- **How:** the first start asks where to keep your collection: **Documents\RailTally** is suggested (or RailTally in your user folder when Documents is synced by OneDrive), or **Choose another folder…**. Then the usual first-run setup (account with a password, first collection) appears in the window, without the setup token. After that, opening the app signs you straight back in for the session length. Setup ends with an **Open RailTally** button (also on server installs).
-- **Rules and limits:** the folder must be on this computer: Dropbox, OneDrive, Google Drive, iCloud and network folders are refused, because a synced database can get damaged (copy archives there instead). Only this computer can reach it for now ("Serve to my network" comes later). One copy runs at a time; starting it again brings the window forward. Links that open a new tab (release notes, the guide) open in your web browser. If the server can't start, the app says why, names its log file, and offers to choose another folder.
+- **How:** the first start asks where to keep your collection: **Documents\RailTally** is suggested (or RailTally in your user folder when Documents is synced by OneDrive), or **Choose another folder…**. Then the usual first-run setup (account with a password, first collection) appears in the window, without the setup token, however long it takes. After that, opening the app signs you straight back in for the session length.
+- **Rules and limits:** the folder must be on this computer: Dropbox, OneDrive, Google Drive, iCloud and network folders are refused, because a synced database can get damaged (copy archives there instead). Only this computer can reach it for now ("Serve to my network" comes later). Setup without the token works only in the app's own window: another browser or program on the computer that finds RailTally's port still needs the token from the log, and web pages can't reach it through a made-up address. One copy runs at a time; starting it again brings the window forward. Photos, PDFs and receipts open in another app window; other links that open a new tab (release notes, the guide) open in your web browser. If the server can't start, the app says why, names its log file, and offers to choose another folder.
 - **Since:** not released yet.
 - **Screenshots:** the folder question on first start; the setup page in the app window; the app window on Home.
 
@@ -52,7 +52,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Where:** `/setup`, shown automatically while no administrator exists.
 - **How:** Sign in with the configured method (local password, OIDC single sign-on, or a
   trusted header from a reverse proxy), then name the collection and pick its currency and
-  units. The page guesses the currency from your time zone (pounds in the UK, euros in the
+  units. When it says Setup is complete, **Open RailTally** goes to the collection. The page guesses the currency from your time zone (pounds in the UK, euros in the
   euro countries, yen in Japan...) and the units from your browser language (imperial in the
   US, metric elsewhere); both are easy to change, then and later in Settings.
 - **Rules and limits:** Setup needs no token for 30 minutes after a start with no users;

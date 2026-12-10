@@ -7,6 +7,7 @@ The first visit opens the setup page. It creates the **administrator account** a
 1. Sign in the way your server is set up: a username and password, single sign-on (for example Authelia, Authentik, Pocket ID or Google), or your reverse proxy's login.
 2. Name the collection and pick its **currency** and **units** (metric or imperial). The page guesses both from your time zone and browser language; you can change them now or later in Settings.
 3. Pick the **regions you model**. RailTally loads the built-in railroads and locomotive models for those regions. You can add more later.
+4. When the page says **Setup is complete**, press **Open RailTally** to go to your new collection.
 
 ::: info Setup window
 So nobody else on your network can claim a fresh install, setup needs no token only for 30 minutes after RailTally starts with no users. Missed it? Restart RailTally, or use the one-time token printed in its log.
