@@ -43,6 +43,30 @@ beforeAll(async () => {
       token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post', 'none'],
     }),
   );
+  // A provider under a path that names itself without a trailing slash, as Keycloak does.
+  idp.get('/realms/home/.well-known/openid-configuration', (c) =>
+    c.json({
+      issuer: `${issuer}/realms/home`,
+      authorization_endpoint: `${issuer}/authorize`,
+      token_endpoint: `${issuer}/token`,
+      jwks_uri: `${issuer}/jwks`,
+      response_types_supported: ['code'],
+      subject_types_supported: ['public'],
+      id_token_signing_alg_values_supported: ['RS256'],
+    }),
+  );
+  // Metadata naming an unrelated issuer: never retried, whatever the slash.
+  idp.get('/elsewhere/.well-known/openid-configuration', (c) =>
+    c.json({
+      issuer: `${issuer}/application/o/railtally/`,
+      authorization_endpoint: `${issuer}/authorize`,
+      token_endpoint: `${issuer}/token`,
+      jwks_uri: `${issuer}/jwks`,
+      response_types_supported: ['code'],
+      subject_types_supported: ['public'],
+      id_token_signing_alg_values_supported: ['RS256'],
+    }),
+  );
   // A provider under a path that names itself with a trailing slash, as Authentik does.
   idp.get('/application/o/railtally/.well-known/openid-configuration', (c) =>
     c.json({
@@ -163,11 +187,19 @@ describe('createOidcProvider against a real-shaped provider', () => {
     expect(new URL(redirectTo).origin + new URL(redirectTo).pathname).toBe(`${issuer}/authorize`);
   });
 
-  it('still refuses a provider that names itself differently in any other way', async () => {
-    const provider = createOidcProvider({ ...config(), issuer: `${issuer}/application/o/railtally/x` }, REDIRECT, {
+  it('forgives a trailing slash added to an issuer that has none (Keycloak)', async () => {
+    const provider = createOidcProvider({ ...config(), issuer: `${issuer}/realms/home/` }, REDIRECT, {
       allowInsecureForTests: true,
     });
-    await expect(provider.begin('/')).rejects.toThrow();
+    const { redirectTo } = await provider.begin('/');
+    expect(new URL(redirectTo).origin + new URL(redirectTo).pathname).toBe(`${issuer}/authorize`);
+  });
+
+  it('still refuses a provider that names itself differently in any other way', async () => {
+    for (const typed of [`${issuer}/elsewhere`, `${issuer}/elsewhere/`, `${issuer}/application/o/railtally//`]) {
+      const provider = createOidcProvider({ ...config(), issuer: typed }, REDIRECT, { allowInsecureForTests: true });
+      await expect(provider.begin('/')).rejects.toThrow();
+    }
   });
 
   it('rejects a callback whose state was tampered with', async () => {

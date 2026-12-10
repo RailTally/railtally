@@ -44,11 +44,14 @@ export interface OidcProvider {
   complete(callbackUrl: URL, flow: OidcFlow): Promise<OidcClaims>;
 }
 
-/** openid-client's error when the provider's metadata names a different issuer. */
-const isIssuerMismatch = (err: unknown): boolean =>
-  err instanceof Error &&
-  (err as { code?: string }).code === 'OAUTH_JSON_ATTRIBUTE_COMPARISON_FAILED' &&
-  (err.cause as { attribute?: string } | undefined)?.attribute === 'issuer';
+/** The issuer a provider's metadata named, when openid-client refused it as not the expected one. */
+const advertisedIssuer = (err: unknown): string | null => {
+  if (!(err instanceof Error) || (err as { code?: string }).code !== 'OAUTH_JSON_ATTRIBUTE_COMPARISON_FAILED') {
+    return null;
+  }
+  const cause = err.cause as { attribute?: string; body?: { issuer?: unknown } } | undefined;
+  return cause?.attribute === 'issuer' && typeof cause.body?.issuer === 'string' ? cause.body.issuer : null;
+};
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
 
@@ -78,8 +81,11 @@ export function createOidcProvider(
         // Some providers name themselves with a trailing slash (Authentik:
         // ".../application/o/railtally/"), others without; people copy it either way. Only
         // that difference is forgiven: the provider's own name must still match.
-        if (!isIssuerMismatch(err)) throw err;
-        return discover(cfg.issuer.endsWith('/') ? cfg.issuer.replace(/\/+$/, '') : `${cfg.issuer}/`);
+        // Retried only when the provider's own answer names exactly that address (Codex
+        // adversarial review 2026-12-10): the retry must find the same provider, not another path.
+        const other = cfg.issuer.endsWith('/') ? cfg.issuer.slice(0, -1) : `${cfg.issuer}/`;
+        if (advertisedIssuer(err) !== other) throw err;
+        return discover(other);
       })
       .catch((err: unknown) => {
         discovered = null;
