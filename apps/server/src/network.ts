@@ -14,6 +14,8 @@ import type { Logger } from './logger.ts';
 
 /** A port next to the desktop app's own (47817); another is picked if it's taken. */
 export const PREFERRED_NETWORK_PORT = 47818;
+/** How long requests already running may take to finish when the port closes for a reset. */
+const DRAIN_LIMIT_MS = 30_000;
 
 export interface NetworkAddress {
   /** IPv4 address of this computer on one of its networks. */
@@ -132,9 +134,22 @@ export function nodeListen(fetch: Parameters<typeof serve>[0]['fetch']): Listen 
           close: (drain) =>
             new Promise<void>((done) => {
               if (drain) {
-                // No new connections; idle ones close now, busy ones after their answer.
+                // No new connections; idle ones close now, busy ones as soon as their answer is
+                // sent (checked every quarter second, kept-alive sockets included), and anything
+                // still open after 30 seconds is cut (Codex review 2026-12-10).
                 server.close();
                 server.closeIdleConnections();
+                const started = Date.now();
+                const sweep = setInterval(() => {
+                  server.closeIdleConnections();
+                  server.getConnections((_, count) => {
+                    if (count === 0 || Date.now() - started > DRAIN_LIMIT_MS) {
+                      clearInterval(sweep);
+                      server.closeAllConnections();
+                    }
+                  });
+                }, 250);
+                sweep.unref();
                 done();
                 return;
               }

@@ -2,13 +2,15 @@
 // phones and other computers at home. Devices on the network always sign in, reach it only by IP
 // address, and only the app's own window can turn it on or off.
 
+import { Agent, request as httpRequest } from 'node:http';
 import { getInstallSetting } from '@railtally/core';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { silentLogger } from '../src/logger.ts';
 import {
   createNetworkServe,
   type Listen,
   lanAddresses,
+  nodeListen,
   onHomeNetwork,
   PREFERRED_NETWORK_PORT,
 } from '../src/network.ts';
@@ -366,5 +368,43 @@ describe('the real server', () => {
     expect(reset.status).toBe(200);
     // Fresh install: off, and the port is closed.
     await expect(fetch(`${phone}/healthz`)).rejects.toThrow();
+  });
+});
+
+describe('nodeListen', () => {
+  it('draining lets a running request answer, then closes its kept-alive connection', async () => {
+    let release: () => void = () => {};
+    const slow = new Promise<void>((r) => {
+      release = r;
+    });
+    const listener = await nodeListen(async () => {
+      await slow;
+      return new Response('done');
+    })(0);
+    const agent = new Agent({ keepAlive: true });
+    cleanups.push(() => agent.destroy());
+    let socketClosed = false;
+    const answer = new Promise<string>((resolve, reject) => {
+      const req = httpRequest({ host: '127.0.0.1', port: listener.port, path: '/', agent }, (res) => {
+        let text = '';
+        res.on('data', (d) => {
+          text += d;
+        });
+        res.on('end', () => resolve(text));
+      });
+      req.on('socket', (sock) =>
+        sock.on('close', () => {
+          socketClosed = true;
+        }),
+      );
+      req.on('error', reject);
+      req.end();
+    });
+    // Let the request reach the server, then drain while it's still running.
+    await new Promise((r) => setTimeout(r, 100));
+    await listener.close(true);
+    release();
+    expect(await answer).toBe('done');
+    await vi.waitFor(() => expect(socketClosed).toBe(true), { timeout: 3000 });
   });
 });
