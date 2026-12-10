@@ -452,6 +452,10 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Where:** Orders page (Purchases / Sales tabs; "Only orders with a balance due"). The Items
   column counts items in the collection, then lines that aren't items (parts, expenses) as
   "+ 1 other"; an order with only those shows "1 other" (since 0.5.4; it read "0 +1" before).
+- **Sorting (after 0.6.0):** click a column header to sort by it, again to reverse, a third time
+  for the usual order (newest first), as in the item tables. Amounts sort by number whatever
+  their currency; a cancelled order's balance sorts below every amount. The sort resets when you
+  leave the page. Screenshots: none (the Orders list has no shot).
 - **Fill from an invoice (since 0.5.6):** at the top of a new order, **Choose PDF** reads the
   shop's invoice or order confirmation (a PDF saved from the shop's site or email). It fills the
   seller (when its name is in your sellers list), order number, date, status (Open for

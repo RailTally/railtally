@@ -2,6 +2,7 @@
   "list": {
     "title": "Orders",
     "new": "New order",
+    "sortBy": "Sort by {{column}}",
     "purchases": "Purchases",
     "sales": "Sales",
     "search": "Search retailer, order number, notes",

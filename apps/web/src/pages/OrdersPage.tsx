@@ -1,6 +1,7 @@
 // Orders list (roadmap 2.1): every purchase, newest first (decided 2026-11-25), with the
 // balance still owed highlighted. A switch narrows it to orders that still owe money.
 // The Sales tab (2.7) lists sales with their cash in hand; sales start from "Sell".
+// Click a header to sort, like the item tables (Ben, 2026-12-09): up, down, then back to newest first.
 
 import {
   Anchor,
@@ -17,17 +18,56 @@ import {
   Text,
   TextInput,
   Title,
+  UnstyledButton,
 } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
-import { IconPlus, IconSearch } from '@tabler/icons-react';
+import { IconChevronDown, IconChevronUp, IconPlus, IconSearch, IconSelector } from '@tabler/icons-react';
 import { useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useCollections } from '../lib/auth.ts';
 import { formatMoney } from '../lib/money.ts';
-import { ORDER_STATUS_COLORS, ORDER_STATUS_LABELS, orderDate, useOrderSummaries } from '../lib/orders.ts';
+import {
+  ORDER_STATUS_COLORS,
+  ORDER_STATUS_LABELS,
+  type OrderSummary,
+  orderDate,
+  useOrderSummaries,
+} from '../lib/orders.ts';
 
 const PAGE_SIZE = 50;
+
+type SortKey = 'date' | 'party' | 'number' | 'items' | 'total' | 'money' | 'status';
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+/**
+ * What a column sorts by. Amounts sort by number, whatever their currency; an order with no amount
+ * (a cancelled order's balance, a sale with no cash figure) sorts below every amount.
+ */
+function sortValue(o: OrderSummary, key: SortKey, sales: boolean): string | number {
+  switch (key) {
+    case 'date':
+      return o.orderedOn;
+    case 'party':
+      return o.retailerName ?? '';
+    case 'number':
+      return o.orderNumber ?? '';
+    case 'items':
+      return o.itemCount * 100_000 + o.otherLineCount;
+    case 'total':
+      return o.totalMinor;
+    case 'money':
+      if (sales) return o.netProceedsMinor ?? Number.NEGATIVE_INFINITY;
+      return o.status === 'cancelled' ? Number.NEGATIVE_INFINITY : o.balanceDueMinor;
+    case 'status':
+      return ORDER_STATUS_LABELS[o.status];
+  }
+}
+
+function compare(a: string | number, b: string | number): number {
+  if (typeof a === 'number' && typeof b === 'number') return a === b ? 0 : a < b ? -1 : 1;
+  return collator.compare(String(a), String(b));
+}
 
 export function OrdersPage() {
   const { collectionId = '' } = useParams();
@@ -40,6 +80,7 @@ export function OrdersPage() {
   const [search, setSearch] = useState('');
   const [q] = useDebouncedValue(search.trim().toLowerCase(), 200);
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<{ key: SortKey; desc: boolean } | null>(null);
   const orders = useOrderSummaries(collectionId);
   const role = useCollections(true).data?.find((c) => c.id === collectionId)?.role;
 
@@ -51,8 +92,33 @@ export function OrdersPage() {
         [o.retailerName, o.orderNumber, o.notes, o.orderedOn].some((v) => v?.toLowerCase().includes(q)),
       );
     }
-    return list;
-  }, [orders.data, owing, q, direction, sales]);
+    // Ties keep the server's order (newest first).
+    if (!sort) return list;
+    const sorted = [...list].sort((a, b) => compare(sortValue(a, sort.key, sales), sortValue(b, sort.key, sales)));
+    return sort.desc ? sorted.reverse() : sorted;
+  }, [orders.data, owing, q, direction, sales, sort]);
+  const toggleSort = (key: SortKey) => {
+    setSort((s) => (s?.key !== key ? { key, desc: false } : s.desc ? null : { key, desc: true }));
+    setPage(1);
+  };
+  const header = (key: SortKey, label: string, align?: 'right') => (
+    <Table.Th ta={align}>
+      <UnstyledButton onClick={() => toggleSort(key)} aria-label={t('list.sortBy', { column: label })}>
+        <Group gap={4} wrap="nowrap" justify={align === 'right' ? 'flex-end' : undefined}>
+          <Text fw={600} size="sm">
+            {label}
+          </Text>
+          {sort?.key !== key ? (
+            <IconSelector size={14} opacity={0.4} />
+          ) : sort.desc ? (
+            <IconChevronDown size={14} />
+          ) : (
+            <IconChevronUp size={14} />
+          )}
+        </Group>
+      </UnstyledButton>
+    </Table.Th>
+  );
   const saleTotals = useMemo(() => {
     const byCurrency = new Map<string, number>();
     for (const o of orders.data ?? []) {
@@ -140,13 +206,13 @@ export function OrdersPage() {
             <Table striped highlightOnHover verticalSpacing={6} miw={720}>
               <Table.Thead>
                 <Table.Tr>
-                  <Table.Th>{t('list.date')}</Table.Th>
-                  <Table.Th>{sales ? t('list.soldTo') : t('list.retailer')}</Table.Th>
-                  <Table.Th>{t('list.orderNumber')}</Table.Th>
-                  <Table.Th ta="right">{t('list.items')}</Table.Th>
-                  <Table.Th ta="right">{sales ? t('list.buyerPaid') : t('list.total')}</Table.Th>
-                  <Table.Th ta="right">{sales ? t('list.cash') : t('list.balance')}</Table.Th>
-                  <Table.Th>{t('list.status')}</Table.Th>
+                  {header('date', t('list.date'))}
+                  {header('party', sales ? t('list.soldTo') : t('list.retailer'))}
+                  {header('number', t('list.orderNumber'))}
+                  {header('items', t('list.items'), 'right')}
+                  {header('total', sales ? t('list.buyerPaid') : t('list.total'), 'right')}
+                  {header('money', sales ? t('list.cash') : t('list.balance'), 'right')}
+                  {header('status', t('list.status'))}
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
