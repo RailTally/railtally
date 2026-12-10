@@ -9,8 +9,8 @@ import { body, cleanups, runCleanups, tempConfig } from './helpers.ts';
 
 afterEach(runCleanups);
 
-async function start(config: Config): Promise<RunningServer> {
-  const server = await startServer(config, { log: silentLogger });
+async function start(config: Config, options: { seed?: null } = {}): Promise<RunningServer> {
+  const server = await startServer(config, { log: silentLogger, ...options });
   cleanups.push(() => server.close());
   return server;
 }
@@ -110,8 +110,26 @@ describe('setup window at startup', () => {
 
     const closed = await start(tempConfig({ setupWindowMinutes: 0 }));
     const closedStatus = await body(fetch(`${closed.url}/api/auth/status`));
-    expect(closedStatus.setup).toEqual({ windowOpen: false, windowEndsAt: null, windowMinutes: 0 });
+    expect(closedStatus.setup).toEqual({ windowOpen: false, windowEndsAt: null, windowMinutes: 0, always: false });
     expect(closed.setupToken()).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+
+  it('desktop app: setup needs no token, however long it takes', async () => {
+    const desk = await start(tempConfig({ desktop: true, setupWindowMinutes: 0 }), { seed: null });
+    const status = await body(fetch(`${desk.url}/api/auth/status`));
+    expect(status.setup).toMatchObject({ windowOpen: true, always: true });
+    const res = await fetch(`${desk.url}/api/setup`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: desk.url.replace('127.0.0.1', 'localhost') },
+      body: JSON.stringify({
+        method: 'local',
+        username: 'ada',
+        password: 'a long enough password',
+        collectionName: 'Trains',
+        baseCurrency: 'USD',
+      }),
+    });
+    expect(res.status).toBe(201);
   });
 });
 

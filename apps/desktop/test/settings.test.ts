@@ -1,0 +1,83 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  folderProblem,
+  freePort,
+  PREFERRED_PORT,
+  readSettings,
+  suggestedFolder,
+  text,
+  writeSettings,
+} from '../src/settings.ts';
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+const temp = () => {
+  const d = mkdtempSync(join(tmpdir(), 'railtally-desktop-'));
+  dirs.push(d);
+  return d;
+};
+
+describe('the data folder', () => {
+  it('suggests Documents\\RailTally, or the home folder when Documents is synced by OneDrive', () => {
+    expect(suggestedFolder('C:\\Users\\ada\\Documents', 'C:\\Users\\ada', 'win32')).toBe(
+      join('C:\\Users\\ada\\Documents', 'RailTally'),
+    );
+    expect(suggestedFolder('C:\\Users\\ada\\OneDrive\\Documents', 'C:\\Users\\ada', 'win32')).toBe(
+      join('C:\\Users\\ada', 'RailTally'),
+    );
+  });
+
+  it('refuses synced and network folders, in words for the person', () => {
+    expect(folderProblem('C:\\Users\\ada\\Dropbox\\Trains', 'win32')).toContain('cloud-sync folder');
+    expect(folderProblem('\\\\nas\\share\\RailTally', 'win32')).toContain('network share');
+    expect(folderProblem('D:\\RailTally', 'win32')).toBeNull();
+  });
+});
+
+describe('the settings file', () => {
+  it('starts with no folder and the usual port, and keeps what was written', () => {
+    const file = join(temp(), 'desktop.json');
+    expect(readSettings(file)).toEqual({ dataDir: null, port: PREFERRED_PORT });
+    writeSettings(file, { dataDir: 'D:\\RailTally', port: 50123 });
+    expect(readSettings(file)).toEqual({ dataDir: 'D:\\RailTally', port: 50123 });
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ dataDir: 'D:\\RailTally', port: 50123 });
+  });
+
+  it('shrugs off a damaged file or odd values (asks for the folder again)', () => {
+    const file = join(temp(), 'desktop.json');
+    writeFileSync(file, '{ not json');
+    expect(readSettings(file)).toEqual({ dataDir: null, port: PREFERRED_PORT });
+    writeFileSync(file, JSON.stringify({ dataDir: 7, port: 80 }));
+    expect(readSettings(file)).toEqual({ dataDir: null, port: PREFERRED_PORT });
+  });
+});
+
+describe('the port', () => {
+  it('keeps the saved port when it is free, and picks another when something else has it', async () => {
+    const busy = createServer();
+    await new Promise<void>((r) => busy.listen({ port: 0, host: '127.0.0.1' }, r));
+    const taken = (busy.address() as { port: number }).port;
+    try {
+      const other = await freePort(taken);
+      expect(other).not.toBe(taken);
+      expect(other).toBeGreaterThan(0);
+    } finally {
+      await new Promise((r) => busy.close(r));
+    }
+    expect(await freePort(taken)).toBe(taken);
+  });
+});
+
+describe('screen text', () => {
+  it('fills in values', () => {
+    expect(text('folder.unsafe', { path: 'X:\\', reason: 'why' })).toBe(
+      "RailTally can't keep its database in X:\\: why.",
+    );
+  });
+});

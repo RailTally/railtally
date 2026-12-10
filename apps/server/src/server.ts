@@ -84,6 +84,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     token: null,
     windowEndsAt: null,
     windowMinutes: config.demo ? 0 : config.setupWindowMinutes,
+    always: config.desktop,
   };
   const oidc =
     options.oidc !== undefined
@@ -122,6 +123,10 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     setup.token = randomToken();
     // A demo install is public from the first minute: setup always needs the token from the log.
     const minutes = config.demo ? 0 : config.setupWindowMinutes;
+    if (config.desktop) {
+      log.info('No users yet: the desktop app shows the first-run setup.');
+      return;
+    }
     if (minutes > 0) {
       setup.windowEndsAt = Date.now() + minutes * 60 * 1000;
       log.info(

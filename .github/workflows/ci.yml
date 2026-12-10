@@ -26,6 +26,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # The desktop app's Electron (apps/desktop) isn't run in CI: skip its ~100 MB download.
+  ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+
 jobs:
   check:
     name: ${{ matrix.os }} / Node ${{ matrix.node }}

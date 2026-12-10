@@ -1,0 +1,21 @@
+{
+  "folder": {
+    "title": "Where should RailTally keep your collection?",
+    "message": "RailTally keeps your collection's database, photos and backups in one folder on this computer.",
+    "detail": "Suggested: {{path}}\n\nUse a folder on this computer, not a network drive or a Dropbox, OneDrive or Google Drive folder: a synced database can get damaged. You can copy archives to those places instead.",
+    "useSuggested": "Use this folder",
+    "choose": "Choose another folder…",
+    "quit": "Quit",
+    "pickerTitle": "Choose a folder for your RailTally collection",
+    "unsafeTitle": "Choose another folder",
+    "unsafe": "RailTally can't keep its database in {{path}}: {{reason}}."
+  },
+  "start": {
+    "failedTitle": "RailTally couldn't start",
+    "failed": "RailTally couldn't start.",
+    "failedDetail": "{{message}}\n\nThe details are in {{log}}.",
+    "quit": "Quit",
+    "chooseFolder": "Choose another folder…"
+  },
+  "loading": "Starting RailTally…"
+}

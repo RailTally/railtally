@@ -1,0 +1,86 @@
+// The desktop app's own small settings file (in Electron's userData folder): which folder holds
+// the collection and which port the local server uses. Only these two. The collection itself is
+// never in userData: the Microsoft Store version deletes that folder when the app is uninstalled.
+// No Electron imports here, so the rules can be tested with plain Node.
+
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { dirname, join } from 'node:path';
+import { unsafeLocationReason } from '@railtally/server';
+import en from './locales/en.json' with { type: 'json' };
+
+export interface DesktopSettings {
+  /** Folder with railtally.sqlite, attachments and backups. Null until chosen on first run. */
+  dataDir: string | null;
+  /** Port the local server listens on. Kept, so the address (and what the browser stored for it) stays the same. */
+  port: number;
+}
+
+/** A port few other programs use; another is picked if it's taken. */
+export const PREFERRED_PORT = 47817;
+
+export function readSettings(file: string): DesktopSettings {
+  const fallback: DesktopSettings = { dataDir: null, port: PREFERRED_PORT };
+  if (!existsSync(file)) return fallback;
+  try {
+    const raw = JSON.parse(readFileSync(file, 'utf8')) as Partial<DesktopSettings>;
+    return {
+      dataDir: typeof raw.dataDir === 'string' && raw.dataDir ? raw.dataDir : null,
+      port:
+        Number.isInteger(raw.port) && (raw.port as number) > 1024 && (raw.port as number) < 65536
+          ? (raw.port as number)
+          : PREFERRED_PORT,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+/** Written whole to a temporary file, then renamed, so a crash never leaves half a file. */
+export function writeSettings(file: string, settings: DesktopSettings): void {
+  mkdirSync(dirname(file), { recursive: true });
+  const temp = `${file}.tmp`;
+  writeFileSync(temp, `${JSON.stringify(settings, null, 2)}\n`);
+  renameSync(temp, file);
+}
+
+/**
+ * The folder to suggest on first run: Documents\RailTally, unless Documents is itself synced
+ * (Windows often moves it into OneDrive), then RailTally in the home folder.
+ */
+export function suggestedFolder(documents: string, home: string, platform: NodeJS.Platform): string {
+  const inDocuments = join(documents, 'RailTally');
+  return unsafeLocationReason({ path: inDocuments, platform }) ? join(home, 'RailTally') : inDocuments;
+}
+
+/** Why a chosen folder can't hold the database, in words for the person, or null if it's fine. */
+export function folderProblem(path: string, platform: NodeJS.Platform): string | null {
+  const reason = unsafeLocationReason({ path, platform });
+  return reason ? text('folder.unsafe', { path, reason }) : null;
+}
+
+/** The kept port if it's free, else any free one (the caller saves it for next time). */
+export async function freePort(preferred: number): Promise<number> {
+  const tryPort = (port: number) =>
+    new Promise<number | null>((resolve) => {
+      const s = createServer();
+      s.once('error', () => resolve(null));
+      s.listen({ port, host: '127.0.0.1', exclusive: true }, () => {
+        const got = (s.address() as { port: number }).port;
+        s.close(() => resolve(got));
+      });
+    });
+  return (await tryPort(preferred)) ?? (await tryPort(0)) ?? preferred;
+}
+
+type Strings = typeof en;
+type Leaf<T, P extends string = ''> = {
+  [K in keyof T & string]: T[K] extends string ? `${P}${K}` : Leaf<T[K], `${P}${K}.`>;
+}[keyof T & string];
+
+/** The desktop shell's own few screen texts (apps/desktop/src/locales/en.json). */
+export function text(key: Leaf<Strings>, values: Record<string, string> = {}): string {
+  let node: unknown = en;
+  for (const part of key.split('.')) node = (node as Record<string, unknown>)[part];
+  return String(node).replace(/\{\{(\w+)\}\}/g, (_, name: string) => values[name] ?? '');
+}

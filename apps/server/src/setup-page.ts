@@ -50,7 +50,8 @@ export const SETUP_PAGE = `<!doctype html>
 <p class="muted">${h('intro')}</p>
 
 <p id="loading">${h('loading')}</p>
-<div id="done" hidden class="box"><strong>${h('complete')}</strong> <span id="done-who"></span></div>
+<div id="done" hidden class="box"><strong>${h('complete')}</strong> <span id="done-who"></span>
+  <div><a class="button" id="open-app" href="/" hidden>${h('openApp')}</a></div></div>
 
 <form id="form" hidden>
   <div id="identity" class="box" hidden>${h('youllBe')} <strong id="identity-name"></strong>
@@ -124,11 +125,14 @@ export const SETUP_PAGE = `<!doctype html>
   if (!status.setupRequired) {
     $('done').hidden = false;
     $('done-who').textContent = status.user ? say('signedInAs', { name: status.user.displayName }) : say('signInToContinue');
+    $('open-app').hidden = false;
     return;
   }
   form.hidden = false;
   const windowOpen = Boolean(status.setup && status.setup.windowOpen);
-  if (windowOpen) {
+  if (status.setup && status.setup.always) {
+    // Desktop app: no window, no token to mention.
+  } else if (windowOpen) {
     const minutes = Math.max(1, Math.round((status.setup.windowEndsAt - Date.now()) / 60000));
     $('window-open').textContent = say('openFor', { count: minutes });
     $('window-open').hidden = false;
@@ -224,6 +228,7 @@ export const SETUP_PAGE = `<!doctype html>
     if (r.ok) {
       form.hidden = true; $('done').hidden = false;
       $('done-who').textContent = say('ready', { name: out.user.displayName, collection: out.collection.name });
+      $('open-app').hidden = false;
       return;
     }
     const known = ['invalid_setup_token', 'setup_window_closed', 'weak_password', 'invalid_username', 'no_oidc_identity', 'setup_already_done', 'too_many_attempts'];

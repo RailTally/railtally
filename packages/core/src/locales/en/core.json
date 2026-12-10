@@ -810,6 +810,7 @@
       "intro": "Create the administrator account and your first collection. You only do this once: after setup, this page closes.",
       "loading": "Loading…",
       "complete": "Setup is complete.",
+      "openApp": "Open RailTally",
       "youllBe": "You'll be the administrator as",
       "ssoFirst": "To use single sign-on, sign in first; you'll come back here.",
       "signInWith": "Sign in with",

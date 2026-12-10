@@ -106,13 +106,18 @@ export interface SetupState {
   windowEndsAt: number | null;
   /** Configured window length; 0 = token only. Shown so the page can say what a restart does. */
   windowMinutes?: number;
+  /**
+   * Desktop app (RAILTALLY_DESKTOP): setup never needs the token. The server listens on this
+   * computer only, and the app's own window is the one that opens the setup page.
+   */
+  always?: boolean;
 }
 
 /** An API token in the Authorization header. Such a request is signed in by the token only. */
 export const BEARER = /^Bearer\s+(\S+)\s*$/i;
 
 export const setupWindowOpen = (setup: SetupState, now = Date.now()): boolean =>
-  setup.windowEndsAt !== null && now < setup.windowEndsAt;
+  setup.always === true || (setup.windowEndsAt !== null && now < setup.windowEndsAt);
 
 export interface AuthDeps {
   config: AuthConfig;
@@ -359,6 +364,7 @@ export function createAuth(deps: AuthDeps) {
             windowOpen: setupWindowOpen(deps.setup),
             windowEndsAt: deps.setup.windowEndsAt,
             windowMinutes: deps.setup.windowMinutes ?? 0,
+            always: deps.setup.always === true,
           }
         : null,
       modes: live().modes,

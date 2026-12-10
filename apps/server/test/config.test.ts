@@ -34,6 +34,13 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ RAILTALLY_PORT: '70000' })).toThrow(/RAILTALLY_PORT/);
     expect(() => loadConfig({ RAILTALLY_ALLOW_UNSAFE_DB_LOCATION: 'yes please' })).toThrow(ConfigError);
   });
+
+  it('desktop app: this computer only, never a demo', () => {
+    expect(loadConfig({ RAILTALLY_DESKTOP: '1' }).desktop).toBe(true);
+    expect(loadConfig({}).desktop).toBe(false);
+    expect(() => loadConfig({ RAILTALLY_DESKTOP: '1', RAILTALLY_HOST: '0.0.0.0' })).toThrow(/RAILTALLY_HOST/);
+    expect(() => loadConfig({ RAILTALLY_DESKTOP: '1', RAILTALLY_DEMO: '1' })).toThrow(/RAILTALLY_DEMO/);
+  });
 });
 
 describe('unsafeLocationReason', () => {

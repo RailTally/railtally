@@ -1,0 +1,28 @@
+# RailTally desktop app (in progress, roadmap 5.1)
+
+The same RailTally server Docker runs, started on this computer, with a window onto it.
+
+- `src/main.ts`: Electron main process. On first run it asks where to keep the collection (Documents\RailTally suggested; synced and network folders refused), picks a port (47817, or a free one, kept in `desktop.json`), starts the server and shows it.
+- `src/server-process.ts`: the server, started with a **real Node.js**, not Electron's built-in one: Electron's crypto library (BoringSSL) has no argon2, which RailTally uses for passwords. Environment: `RAILTALLY_DESKTOP=1` (setup without a token, this computer only), `RAILTALLY_HOST=127.0.0.1`, `RAILTALLY_PORT`, `RAILTALLY_PUBLIC_URL`, `RAILTALLY_DATA_DIR`.
+- `src/settings.ts`: the app's own settings file (`desktop.json` in Electron's userData folder: data folder + port only), folder and port rules, and the shell's few screen texts (`src/locales/en.json`). No Electron imports, so it's tested with plain Node.
+
+The collection never lives in Electron's userData folder: the Microsoft Store (MSIX) version deletes that folder on uninstall. The server's log goes to `logs/server.log` in userData.
+
+## Running it while developing
+
+```sh
+npm run build        # the web app the server serves
+npm run desktop      # starts Electron; the server runs with the `node` on your PATH (or RAILTALLY_NODE)
+```
+
+`npm install` may not download Electron's binary (npm's `allowScripts`); if `node_modules/electron/dist` is missing, run `node node_modules/electron/install.js` once. CI skips the download (`ELECTRON_SKIP_BINARY_DOWNLOAD`).
+
+To try it without touching your real folder, start it with its own settings folder:
+
+```sh
+node_modules/electron/dist/electron.exe apps/desktop --user-data-dir=<some temp folder>
+```
+
+## Not done yet
+
+Packaging (installer, the Node.js runtime inside it, Microsoft Store), app icon, auto-update, "Serve to my network" (5.2).

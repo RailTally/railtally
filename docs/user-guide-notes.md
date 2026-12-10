@@ -36,6 +36,15 @@ so it describes the app as it ships. Screenshots are taken then too.
 
 ## 1. Getting started
 
+### Desktop app (Windows; not released yet)
+
+- **What:** RailTally as a program on your computer, without Docker: the same app as the server version, in its own window. Collections, sign-in, backups and everything else work the same.
+- **Where:** not downloadable yet (packaging and the Microsoft Store listing come next).
+- **How:** the first start asks where to keep your collection: **Documents\RailTally** is suggested (or RailTally in your user folder when Documents is synced by OneDrive), or **Choose another folder…**. Then the usual first-run setup (account with a password, first collection) appears in the window, without the setup token. After that, opening the app signs you straight back in for the session length. Setup ends with an **Open RailTally** button (also on server installs).
+- **Rules and limits:** the folder must be on this computer: Dropbox, OneDrive, Google Drive, iCloud and network folders are refused, because a synced database can get damaged (copy archives there instead). Only this computer can reach it for now ("Serve to my network" comes later). One copy runs at a time; starting it again brings the window forward. Links that open a new tab (release notes, the guide) open in your web browser. If the server can't start, the app says why, names its log file, and offers to choose another folder.
+- **Since:** not released yet.
+- **Screenshots:** the folder question on first start; the setup page in the app window; the app window on Home.
+
 ### First-run setup and signing in
 
 - **What:** The first visit creates the administrator account and the first collection
