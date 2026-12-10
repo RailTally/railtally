@@ -1287,7 +1287,8 @@ export function createAuth(deps: AuthDeps) {
     }
     // Turned off or changed on the Sign-in screen while the provider was answering: the
     // answer no longer counts (Codex adversarial review 2026-12-10).
-    if (providerById(id) !== provider) {
+    const still = providerById(id);
+    if (!still || !(deps.signIn ? deps.signIn.sameProvider(still, provider) : still === provider)) {
       return flow.linkUserId ? linkResult(c, flow.returnTo, 'failed') : c.json({ error: 'login_expired' }, 400);
     }
 

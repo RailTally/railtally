@@ -203,6 +203,16 @@ describe('Sign-in settings screen', () => {
     });
     expect(back.status).toBe(400);
     expect(cookiesFrom(back).railtally_session).toBeUndefined();
+
+    // Only the button renamed meanwhile: the same provider, so the sign-in still counts.
+    await w.save({ ssoEnabled: true });
+    const again = await w.app.request('/auth/oidc/login');
+    duringExchange = () => w.save({ sso: w.sso({ name: 'Renamed', clientSecret: undefined }) });
+    const renamed = await w.app.request('/auth/oidc/callback?code=ada-at-home&state=st', {
+      headers: { cookie: cookieHeader(cookiesFrom(again)) },
+    });
+    expect(renamed.status).toBe(302);
+    expect(cookiesFrom(renamed).railtally_session).toBeTruthy();
   });
 
   it('takes the issuer from a pasted discovery address, and a provider must answer under that issuer', async () => {

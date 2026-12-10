@@ -49,6 +49,13 @@ interface SignInData {
 
 const KEY = ['admin-sign-in'];
 
+/** Compares issuers the way the server does: no trailing slash, no pasted discovery suffix. */
+const issuerOf = (url: string) =>
+  url
+    .trim()
+    .replace(/\/\.well-known\/openid-configuration\/?$/, '')
+    .replace(/\/+$/, '');
+
 const TESTED = {
   ok: { color: 'green', key: 'signIn.testOk' },
   in_use: { color: 'yellow', key: 'signIn.testInUse' },
@@ -202,10 +209,7 @@ function SsoForm({
   const dirty = detailsChanged || (sso !== null && name.trim() !== sso.name);
   // The saved secret only carries over for the same client at the same provider.
   const secretKept =
-    sso !== null &&
-    sso.hasSecret &&
-    issuer.trim().replace(/\/+$/, '') === sso.issuer.replace(/\/+$/, '') &&
-    clientId.trim() === sso.clientId;
+    sso !== null && sso.hasSecret && issuerOf(issuer) === issuerOf(sso.issuer) && clientId.trim() === sso.clientId;
   const complete =
     name.trim() !== '' &&
     issuer.trim() !== '' &&

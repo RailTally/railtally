@@ -64,10 +64,16 @@ export function createSignInSettings(opts: {
   const fromEnv = config.fromEnv ?? { methods: true, sessionDays: true };
   // One provider object per set of details, so its discovery result is kept between requests.
   let cached: { key: string; provider: OidcProvider } | null = null;
+  // Which sign-in details each stored provider was built from (a new button name makes a new
+  // object with the same details).
+  const detailsOf = new WeakMap<OidcProvider, string>();
 
   const providerFor = (sso: StoredSsoValue): OidcProvider => {
     const key = `${ssoFingerprint(sso)}|${sso.name}`;
-    if (cached?.key !== key) cached = { key, provider: opts.makeProvider(storedOidcConfig(sso)) };
+    if (cached?.key !== key) {
+      cached = { key, provider: opts.makeProvider(storedOidcConfig(sso)) };
+      detailsOf.set(cached.provider, ssoFingerprint(sso));
+    }
     return cached.provider;
   };
 
@@ -101,6 +107,9 @@ export function createSignInSettings(opts: {
     now: (): SignInNow => resolve(stored()),
     resolve,
     stored,
+    /** Same provider for a sign-in in progress: the same object, or built from the same details. */
+    sameProvider: (a: OidcProvider, b: OidcProvider): boolean =>
+      a === b || (detailsOf.has(a) && detailsOf.get(a) === detailsOf.get(b)),
     /** The stored provider, offered or not (Test sign-in uses it before it's turned on). */
     storedProvider: (): OidcProvider | null => {
       const sso = stored()?.sso;

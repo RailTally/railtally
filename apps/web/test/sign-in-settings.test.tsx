@@ -68,6 +68,10 @@ describe('the Sign-in settings panel', () => {
     expect(screen.getByRole('button', { name: 'Test sign-in' })).toHaveProperty('disabled', true);
     // The saved secret belongs to the old provider: it isn't offered for the new one.
     expect(screen.getByRole('button', { name: 'Save details' })).toHaveProperty('disabled', true);
+    // The same provider's discovery address keeps the saved secret, as the server does.
+    fireEvent.change(issuer, { target: { value: 'https://auth.example/.well-known/openid-configuration' } });
+    expect(screen.getByRole('button', { name: 'Save details' })).toHaveProperty('disabled', false);
+    fireEvent.change(issuer, { target: { value: 'https://new.example' } });
     fireEvent.change(screen.getByLabelText('Client secret'), { target: { value: 'new-secret' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
     await waitFor(() => expect(fetch.mock.calls.some(([, i]) => i?.method === 'PUT')).toBe(true));
