@@ -12,7 +12,7 @@ Each item's cost is its share of an order (its price plus its share of shipping 
 
 ![An order](/screenshots/order.webp){.shot}
 
-The **Orders** page has Purchases and Sales tabs, and a switch for **Only orders with a balance due**. Click a column header to sort by it, again to reverse it, and a third time to go back to newest first. An order has a retailer, order number, date, lines (items, parts and, if you track them, expenses), shipping, tax, discount, payments and the balance due. Attach receipts to it.
+The **Orders** page has Purchases and Sales tabs, and a switch for **Only orders with a balance due**. Click a column header to sort by it, again to reverse it, and a third time to go back to newest first. Orders that tie stay newest first. Amounts sort by the number shown, without converting currencies. Switching between Purchases and Sales starts unsorted again. An order has a retailer, order number, date, lines (items, parts and, if you track them, expenses), shipping, tax, discount, payments and the balance due. Attach receipts to it.
 
 A new order starts with no lines: add them with **+ Existing item**, **+ New item**, **+ New set** or **+ Parts**. In the item picker, type part of the name, move with the arrow keys, then press Enter or Tab to take the highlighted item.
 
