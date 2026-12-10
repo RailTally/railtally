@@ -107,15 +107,16 @@ export interface SetupState {
   /** Configured window length; 0 = token only. Shown so the page can say what a restart does. */
   windowMinutes?: number;
   /**
-   * Desktop app (RAILTALLY_DESKTOP): a key the app made and put in a cookie of its own window
-   * only. With that cookie setup needs no token, however long it takes; any other browser or
-   * program on the computer still needs the token (Antigravity review 2026-12-10).
+   * Desktop app (RAILTALLY_DESKTOP): a key the app made and adds as a request header in its own
+   * window only, for RailTally's exact address. With it setup needs no token, however long it
+   * takes; any other browser or program on the computer still needs the token (Antigravity and
+   * Codex reviews 2026-12-10; a header, since a cookie would also reach other ports).
    */
   desktopKey?: string | null;
 }
 
-/** The cookie the desktop app sets in its own window (see SetupState.desktopKey). */
-export const DESKTOP_SETUP_COOKIE = 'rt_desktop_setup';
+/** The header the desktop app adds in its own window (see SetupState.desktopKey). */
+export const DESKTOP_SETUP_HEADER = 'x-railtally-desktop-key';
 
 /** An API token in the Authorization header. Such a request is signed in by the token only. */
 export const BEARER = /^Bearer\s+(\S+)\s*$/i;
@@ -124,8 +125,8 @@ export const setupWindowOpen = (setup: SetupState, now = Date.now()): boolean =>
   setup.windowEndsAt !== null && now < setup.windowEndsAt;
 
 /** Setup needs no token: the window is open, or this is the desktop app's own window. */
-const setupOpenFor = (setup: SetupState, cookie: string | undefined): boolean =>
-  setupWindowOpen(setup) || Boolean(setup.desktopKey && cookie && safeEqual(cookie, setup.desktopKey));
+const setupOpenFor = (setup: SetupState, key: string | undefined): boolean =>
+  setupWindowOpen(setup) || Boolean(setup.desktopKey && key && safeEqual(key, setup.desktopKey));
 
 export interface AuthDeps {
   config: AuthConfig;
@@ -369,12 +370,12 @@ export function createAuth(deps: AuthDeps) {
       setupRequired,
       setup: setupRequired
         ? {
-            windowOpen: setupOpenFor(deps.setup, getCookie(c, DESKTOP_SETUP_COOKIE)),
+            windowOpen: setupOpenFor(deps.setup, c.req.header(DESKTOP_SETUP_HEADER)),
             windowEndsAt: deps.setup.windowEndsAt,
             windowMinutes: deps.setup.windowMinutes ?? 0,
             always:
               Boolean(deps.setup.desktopKey) &&
-              setupOpenFor({ ...deps.setup, windowEndsAt: null }, getCookie(c, DESKTOP_SETUP_COOKIE)),
+              setupOpenFor({ ...deps.setup, windowEndsAt: null }, c.req.header(DESKTOP_SETUP_HEADER)),
           }
         : null,
       modes: live().modes,
@@ -427,7 +428,7 @@ export function createAuth(deps: AuthDeps) {
 
     const ipKey = `setup-ip:${clientIp(c)}`;
     if (limiter.isBlocked(ipKey)) return c.json({ error: 'too_many_attempts' }, 429);
-    if (!setupOpenFor(deps.setup, getCookie(c, DESKTOP_SETUP_COOKIE))) {
+    if (!setupOpenFor(deps.setup, c.req.header(DESKTOP_SETUP_HEADER))) {
       if (!body.setupToken) return c.json({ error: 'setup_window_closed' }, 403);
       if (!deps.setup.token || !safeEqual(body.setupToken, deps.setup.token)) {
         limiter.fail(ipKey);

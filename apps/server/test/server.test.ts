@@ -114,15 +114,19 @@ describe('setup window at startup', () => {
     expect(closed.setupToken()).toMatch(/^[A-Za-z0-9_-]{43}$/);
   });
 
-  it('desktop app: no token in the app window (its cookie), the token anywhere else', async () => {
+  it('desktop app: no token in the app window (its header), the token anywhere else', async () => {
     const key = 'k'.repeat(43);
     const desk = await start(tempConfig({ desktop: { setupKey: key }, setupWindowMinutes: 0 }), { seed: null });
     const port = new URL(desk.url).port;
     const app = `http://127.0.0.1:${port}`;
-    const setup = (cookie?: string) =>
+    const setup = (key?: string) =>
       fetch(`${desk.url}/api/setup`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', origin: 'http://localhost:8080', ...(cookie ? { cookie } : {}) },
+        headers: {
+          'content-type': 'application/json',
+          origin: 'http://localhost:8080',
+          ...(key ? { 'x-railtally-desktop-key': key } : {}),
+        },
         body: JSON.stringify({
           method: 'local',
           username: 'ada',
@@ -135,10 +139,10 @@ describe('setup window at startup', () => {
     const other = await body(fetch(`${app}/api/auth/status`));
     expect(other.setup).toMatchObject({ windowOpen: false, always: false });
     expect((await setup()).status).toBe(403);
-    expect((await setup('rt_desktop_setup=wrong')).status).toBe(403);
-    const mine = await body(fetch(`${app}/api/auth/status`, { headers: { cookie: `rt_desktop_setup=${key}` } }));
+    expect((await setup('wrong')).status).toBe(403);
+    const mine = await body(fetch(`${app}/api/auth/status`, { headers: { 'x-railtally-desktop-key': key } }));
     expect(mine.setup).toMatchObject({ windowOpen: true, always: true });
-    expect((await setup(`rt_desktop_setup=${key}`)).status).toBe(201);
+    expect((await setup(key)).status).toBe(201);
   });
 
   it('desktop app: answers only requests addressed to this computer (no DNS rebinding)', async () => {

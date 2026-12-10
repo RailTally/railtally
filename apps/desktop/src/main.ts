@@ -21,7 +21,7 @@ let serverReady = false;
 let window: BrowserWindow | null = null;
 let quitting = false;
 /**
- * Made fresh at every start and set as a cookie in this app's window only: with it, first-run
+ * Made fresh at every start and sent as a header from this app's window only: with it, first-run
  * setup needs no token. Other programs and browsers on the computer don't have it.
  */
 const setupKey = randomBytes(32).toString('base64url');
@@ -89,12 +89,11 @@ async function start(): Promise<void> {
     }
     writeSettings(SETTINGS_FILE, { dataDir, port });
     const url = `http://127.0.0.1:${port}`;
-    await window.webContents.session.cookies.set({
-      url,
-      name: 'rt_desktop_setup',
-      value: setupKey,
-      httpOnly: true,
-      sameSite: 'strict',
+    // The setup key goes only to RailTally's exact address (port included), never anywhere else.
+    window.webContents.session.webRequest.onBeforeSendHeaders((details, callback) => {
+      const headers = { ...details.requestHeaders };
+      if (originOf(details.url) === url) headers['X-RailTally-Desktop-Key'] = setupKey;
+      callback({ requestHeaders: headers });
     });
     await window.loadURL(url);
   } catch (err) {
@@ -257,7 +256,9 @@ async function waitUntilReady(url: string, stop: { value: boolean }): Promise<vo
 function serverEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (key.startsWith('RAILTALLY_') || key === 'NODE_OPTIONS' || key.startsWith('ELECTRON_')) continue;
+    // Windows environment names ignore case (RailTally_Demo is RAILTALLY_DEMO there).
+    const name = key.toUpperCase();
+    if (name.startsWith('RAILTALLY_') || name === 'NODE_OPTIONS' || name.startsWith('ELECTRON_')) continue;
     env[key] = value;
   }
   return env;

@@ -124,10 +124,9 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     // A demo install is public from the first minute: setup always needs the token from the log.
     const minutes = config.demo ? 0 : config.setupWindowMinutes;
     if (config.desktop) {
+      // No timed window: the app's own window needs no token; anywhere else uses this one.
       log.info('No users yet: the desktop app shows the first-run setup.');
-      return;
-    }
-    if (minutes > 0) {
+    } else if (minutes > 0) {
       setup.windowEndsAt = Date.now() + minutes * 60 * 1000;
       log.info(
         `No users yet. Open ${config.auth.publicUrl}/setup within ${minutes} minutes to create the administrator ` +
