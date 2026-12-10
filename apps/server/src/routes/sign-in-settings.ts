@@ -7,7 +7,7 @@ import { getInstallSetting, type SignInSettingsValue, setInstallSetting } from '
 import type { Db } from '@railtally/db';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
-import { oidcPaths } from '../auth/oidc.ts';
+import { oidcPaths, sameIssuer } from '../auth/oidc.ts';
 import type { AuthEnv } from '../auth/routes.ts';
 import {
   canStillSignIn,
@@ -20,6 +20,9 @@ import type { Logger } from '../logger.ts';
 import { say } from '../say.ts';
 
 const DEFAULT_SCOPES = 'openid profile email';
+
+/** The issuer from a pasted discovery address (…/.well-known/openid-configuration). */
+const wellKnown = (url: string) => url.replace(/\/\.well-known\/openid-configuration\/?$/, '');
 
 const Body = z.strictObject({
   password: z.boolean().optional(),
@@ -91,7 +94,14 @@ export function signInSettingsRoutes(opts: {
   routes.put('/api/admin/sign-in', admin, async (c) => {
     const parsed = Body.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) {
-      return c.json({ error: 'validation_failed', fields: z.flattenError(parsed.error).fieldErrors }, 400);
+      return c.json(
+        {
+          error: 'validation_failed',
+          fields: z.flattenError(parsed.error).fieldErrors,
+          ...say('server.signIn.checkFields'),
+        },
+        400,
+      );
     }
     const body = parsed.data;
     const user = c.get('user');
@@ -107,7 +117,13 @@ export function signInSettingsRoutes(opts: {
     if (body.sessionDays !== undefined) next.sessionDays = body.sessionDays;
     if (body.sso === null) next.sso = null;
     else if (body.sso) {
-      const kept = before.sso?.tokenAuth !== 'none' ? (before.sso?.clientSecret ?? '') : '';
+      // The saved secret is kept only for the same client at the same provider: never sent to
+      // a different issuer (Codex adversarial review 2026-12-10).
+      const sameClient =
+        before.sso !== null &&
+        sameIssuer(before.sso.issuer, wellKnown(body.sso.issuer)) &&
+        before.sso.clientId === body.sso.clientId;
+      const kept = sameClient && before.sso?.tokenAuth !== 'none' ? (before.sso?.clientSecret ?? '') : '';
       const secret = body.sso.publicClient ? '' : body.sso.clientSecret || kept;
       if (!body.sso.publicClient && !secret) {
         return c.json(
@@ -121,7 +137,8 @@ export function signInSettingsRoutes(opts: {
       }
       const details = {
         name: body.sso.name,
-        issuer: body.sso.issuer,
+        // People often paste the discovery address; the issuer is the part before it.
+        issuer: wellKnown(body.sso.issuer),
         clientId: body.sso.clientId,
         clientSecret: secret,
         scopes: body.sso.scopes ?? before.sso?.scopes ?? DEFAULT_SCOPES,

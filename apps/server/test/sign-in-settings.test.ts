@@ -1,6 +1,7 @@
 // Settings → Admin → Sign-in (data-model §13 2026-12-10): stored sign-in choices, environment
 // variables winning, Test sign-in, and never locking the administrator out.
 
+import { getInstallSetting, type StoredSsoValue, setInstallSetting } from '@railtally/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { OidcClaims, OidcFlow, OidcProvider } from '../src/auth/oidc.ts';
 import type { OidcConfig } from '../src/config.ts';
@@ -10,6 +11,12 @@ afterEach(runCleanups);
 
 const ORIGIN = 'http://localhost:8080';
 const HOME = 'https://auth.home.example';
+
+/** Runs while a provider is answering (to change settings in the middle of a sign-in). */
+let duringExchange: (() => unknown) | null = null;
+afterEach(() => {
+  duringExchange = null;
+});
 
 /** A provider whose login code is the subject it vouches for; "broken" fails. */
 function fakeProvider(cfg: OidcConfig): OidcProvider {
@@ -25,6 +32,9 @@ function fakeProvider(cfg: OidcConfig): OidcProvider {
       if (callbackUrl.searchParams.get('state') !== flow.state) throw new Error('state mismatch');
       const subject = callbackUrl.searchParams.get('code') ?? '';
       if (subject === 'broken') throw new Error('invalid_grant');
+      if (duringExchange) await duringExchange();
+      // A provider that names itself differently from the configured issuer.
+      if (subject === 'other-name') return { issuer: 'https://elsewhere.example', subject, email: null, name: subject };
       return { issuer: cfg.issuer, subject, email: null, name: subject };
     },
   };
@@ -157,6 +167,13 @@ describe('Sign-in settings screen', () => {
     });
     const noSecret = await w.save({ sso: w.sso({ clientSecret: '', publicClient: false }) });
     expect(noSecret.status).toBe(400);
+    // A saved secret never follows the details to another provider or client.
+    await w.save({ sso: w.sso() });
+    const elsewhere = await w.save({ sso: w.sso({ issuer: 'https://other.example', clientSecret: undefined }) });
+    expect(elsewhere.status).toBe(400);
+    const otherClient = await w.save({ sso: w.sso({ clientId: 'someone-else', clientSecret: undefined }) });
+    expect(otherClient.status).toBe(400);
+    expect((await w.save({ sso: w.sso({ issuer: `${HOME}/`, clientSecret: undefined }) })).status).toBe(200);
   });
 
   it('refuses turning passwords off when your single sign-on account belongs to nobody yet', async () => {
@@ -171,6 +188,42 @@ describe('Sign-in settings screen', () => {
     const off = await w.save({ password: false });
     expect(off.status).toBe(400);
     expect((await body(off)).error).toBe('locked_out');
+  });
+
+  it("doesn't let a sign-in finish with a provider that was turned off meanwhile", async () => {
+    const w = await world();
+    await w.save({ sso: w.sso() });
+    await w.test('ada-at-home');
+    await w.save({ ssoEnabled: true });
+    const login = await w.app.request('/auth/oidc/login');
+    // Turned off while the provider is answering: its answer no longer signs anyone in.
+    duringExchange = () => w.save({ ssoEnabled: false });
+    const back = await w.app.request('/auth/oidc/callback?code=ada-at-home&state=st', {
+      headers: { cookie: cookieHeader(cookiesFrom(login)) },
+    });
+    expect(back.status).toBe(400);
+    expect(cookiesFrom(back).railtally_session).toBeUndefined();
+  });
+
+  it('takes the issuer from a pasted discovery address, and a provider must answer under that issuer', async () => {
+    const w = await world();
+    const saved = await body(w.save({ sso: w.sso({ issuer: `${HOME}/.well-known/openid-configuration` }) }));
+    expect(saved.sso.issuer).toBe(HOME);
+    expect(await w.test('other-name')).toBe('/c/abc/settings?tab=admin&ssotest=issuer');
+    expect((await body(w.call('GET', '/api/admin/sign-in'))).sso.tested).toBe(false);
+  });
+
+  it('never offers a stored provider that is on but untested (a hand-edited database)', async () => {
+    const w = await world();
+    await w.save({ sso: w.sso() });
+    setInstallSetting(w.db, 'signin', {
+      ...getInstallSetting(w.db, 'signin'),
+      sso: { ...(getInstallSetting(w.db, 'signin').sso as StoredSsoValue), enabled: true },
+    });
+    const status = await body(w.app.request('/api/auth/status'));
+    expect(status.modes).toEqual(['local']);
+    expect(status.oidc).toEqual([]);
+    expect((await w.app.request('/auth/oidc/login')).status).toBe(404);
   });
 
   it('applies the session length at the next sign-in', async () => {

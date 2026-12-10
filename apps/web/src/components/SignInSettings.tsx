@@ -53,6 +53,7 @@ const TESTED = {
   ok: { color: 'green', key: 'signIn.testOk' },
   in_use: { color: 'yellow', key: 'signIn.testInUse' },
   not_linked: { color: 'yellow', key: 'signIn.testNotLinked' },
+  issuer: { color: 'red', key: 'signIn.testIssuer' },
   failed: { color: 'red', key: 'signIn.testFailed' },
 } as const;
 
@@ -71,8 +72,7 @@ export function SignInSettings() {
   }, [tested, setParams, t]);
 
   if (!q.data) return null;
-  // Remount the forms when the saved values change, so they start from what the server has.
-  return <SignInForm key={JSON.stringify(q.data)} data={q.data} />;
+  return <SignInForm data={q.data} />;
 }
 
 function SignInForm({ data }: { data: SignInData }) {
@@ -81,6 +81,12 @@ function SignInForm({ data }: { data: SignInData }) {
   const [password, setPassword] = useState(data.password);
   const [days, setDays] = useState<number | string>(data.sessionDays);
   const [busy, setBusy] = useState(false);
+  // Start again from what the server has after a save, without touching unsaved single sign-on
+  // details below (Antigravity review 2026-12-10).
+  useEffect(() => {
+    setPassword(data.password);
+    setDays(data.sessionDays);
+  }, [data.password, data.sessionDays]);
 
   const save = async (payload: Record<string, unknown>, done?: 'signIn.removed') => {
     setBusy(true);
@@ -90,6 +96,8 @@ function SignInForm({ data }: { data: SignInData }) {
       // The sign-in page and Account tab read these too.
       await queryClient.invalidateQueries({ queryKey: ['auth-status'] });
       await queryClient.invalidateQueries({ queryKey: ['me-sign-in'] });
+      // Accounts above offers Create an account only while passwords are on.
+      await queryClient.invalidateQueries({ queryKey: ['admin-accounts'] });
       notifications.show({ message: t(done ?? 'signIn.saved') });
       return true;
     } catch (err) {
@@ -159,7 +167,7 @@ function SignInForm({ data }: { data: SignInData }) {
           </Group>
         )}
 
-        {!data.fromEnv.methods && <SsoForm data={data} busy={busy} save={save} />}
+        {!data.fromEnv.methods && <SsoForm key={JSON.stringify(data.sso)} data={data} busy={busy} save={save} />}
       </Stack>
     </Paper>
   );
@@ -192,7 +200,17 @@ function SsoForm({
     secret !== '' ||
     publicClient !== sso.publicClient;
   const dirty = detailsChanged || (sso !== null && name.trim() !== sso.name);
-  const complete = name.trim() !== '' && issuer.trim() !== '' && clientId.trim() !== '';
+  // The saved secret only carries over for the same client at the same provider.
+  const secretKept =
+    sso !== null &&
+    sso.hasSecret &&
+    issuer.trim().replace(/\/+$/, '') === sso.issuer.replace(/\/+$/, '') &&
+    clientId.trim() === sso.clientId;
+  const complete =
+    name.trim() !== '' &&
+    issuer.trim() !== '' &&
+    clientId.trim() !== '' &&
+    (publicClient || secret !== '' || secretKept);
 
   const saveDetails = () =>
     save({
@@ -275,7 +293,7 @@ function SsoForm({
           {!publicClient && (
             <PasswordInput
               label={t('signIn.clientSecret')}
-              placeholder={sso?.hasSecret ? t('signIn.secretKept') : undefined}
+              placeholder={secretKept ? t('signIn.secretKept') : undefined}
               value={secret}
               onChange={(e) => setSecret(e.currentTarget.value)}
               autoComplete="off"

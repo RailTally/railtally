@@ -85,7 +85,12 @@ export function createSignInSettings(opts: {
       const chosen = storedModes(value);
       // Never no way in: a broken or empty value means passwords, as on a fresh install.
       modes = chosen.length ? chosen : ['local'];
-      oidc = value.sso?.enabled ? [providerFor(value.sso)] : [];
+      // Offered only when on and tested with exactly these details (checked again here, in case
+      // the stored value came from somewhere else, e.g. a hand-edited database).
+      const sso = value.sso?.enabled && value.sso.tested === ssoFingerprint(value.sso) ? value.sso : null;
+      oidc = sso ? [providerFor(sso)] : [];
+      if (!sso) modes = modes.filter((m) => m !== 'oidc');
+      if (!modes.length) modes = ['local'];
     }
     const sessionDays = !fromEnv.sessionDays && value ? value.sessionDays : config.sessionDays;
     return { modes, sessionDays, oidc };

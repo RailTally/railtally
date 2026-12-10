@@ -41,6 +41,7 @@
     "testOk": "Single sign-on works. Your account there is now linked to you.",
     "testInUse": "Single sign-on works, but that account is already linked to someone else on this RailTally, so it wasn't linked to you.",
     "testNotLinked": "Single sign-on works, but the account couldn't be linked to you. Check Settings → Account.",
+    "testIssuer": "The provider answered, but it calls itself by a different address than the issuer URL you saved. Enter the provider's own issuer address (often the part before /.well-known/…) and test again.",
     "testFailed": "The test didn't work. Check the details and the redirect address at your provider, then try again."
   },
   "units": {

@@ -492,16 +492,17 @@ export function createAuth(deps: AuthDeps) {
    * the session, so a request already in progress can't hand out access afterwards (Codex
    * adversarial review 2026-12-09, batch 1).
    */
-  const stillSignedIn = (c: Context, db: Db, userId: string): boolean => {
+  /** Who this request is signed in as right now, read again from the database. */
+  const signedInAs = (c: Context, db: Db): AuthUser | null => {
     // The same source that signed the request in: the trusted proxy's header, or the session.
     const th = config.trustedHeader;
     const subject = th && trustsPeer(deps.remoteAddress(c)) ? c.req.header(th.userHeader)?.trim() : undefined;
-    let now: AuthUser | null = null;
-    if (subject) now = findUserByIdentity(db, 'trusted_header', '', subject)?.user ?? null;
-    else {
-      const token = getCookie(c, SESSION);
-      now = token ? userForSession(db, token, live().sessionDays) : null;
-    }
+    if (subject) return findUserByIdentity(db, 'trusted_header', '', subject)?.user ?? null;
+    const token = getCookie(c, SESSION);
+    return token ? userForSession(db, token, live().sessionDays) : null;
+  };
+  const stillSignedIn = (c: Context, db: Db, userId: string): boolean => {
+    const now = signedInAs(c, db);
     return now !== null && now.id === userId && !now.mustChangePassword;
   };
   const SIGNED_OUT = Symbol('signed out');
@@ -1284,6 +1285,11 @@ export function createAuth(deps: AuthDeps) {
       log.error(`OIDC login failed (${provider.displayName})`, err);
       return flow.linkUserId ? linkResult(c, flow.returnTo, 'failed') : c.json({ error: 'oidc_failed' }, 401);
     }
+    // Turned off or changed on the Sign-in screen while the provider was answering: the
+    // answer no longer counts (Codex adversarial review 2026-12-10).
+    if (providerById(id) !== provider) {
+      return flow.linkUserId ? linkResult(c, flow.returnTo, 'failed') : c.json({ error: 'login_expired' }, 400);
+    }
 
     const db = deps.getDb();
     if (!db) return c.json({ error: 'starting' }, 503);
@@ -1418,31 +1424,39 @@ export function createAuth(deps: AuthDeps) {
       log.error(`Single sign-on test failed (${provider.displayName})`, err);
       return testBack(c, flow.returnTo, 'failed');
     }
-    const tested = flow.test as string;
-    let result = 'ok';
-    try {
-      const done = whileSignedIn(c, db, user.id, () => {
-        // Re-read inside the write: only mark these details, if they're still the saved ones.
-        const current = getInstallSetting(db, 'signin');
-        if (!current.sso || ssoFingerprint(current.sso) !== tested) return 'changed' as const;
-        setInstallSetting(db, 'signin', { ...current, sso: { ...current.sso, tested } });
-        return addSignInMethod(db, user.id, {
-          provider: 'oidc',
-          issuer: claims.issuer,
-          subject: claims.subject,
-          passwordHash: null,
-        });
-      });
-      if (done === SIGNED_OUT || done === 'changed') return testBack(c, flow.returnTo, 'failed');
-    } catch (err) {
-      // The test passed; only linking didn't (someone else has that account, or a rule).
-      if (!(err instanceof AccountRuleError)) throw err;
-      result = err.code === 'in_use' ? 'in_use' : 'not_linked';
-      const current = getInstallSetting(db, 'signin');
-      if (current.sso && ssoFingerprint(current.sso) === tested) {
-        setInstallSetting(db, 'signin', { ...current, sso: { ...current.sso, tested } });
-      }
+    // The provider must be the one configured: an issuer URL pasted with
+    // /.well-known/openid-configuration discovers fine but names itself differently, and a link
+    // under that other name would never count as a way in (Antigravity review 2026-12-10).
+    if (!sameIssuer(claims.issuer, sso.issuer)) {
+      log.info(`Single sign-on test: the provider calls itself ${claims.issuer}, not ${sso.issuer}`);
+      return testBack(c, flow.returnTo, 'issuer');
     }
+    const tested = flow.test as string;
+    // One write, checked again inside it: still this administrator, still these details
+    // (Antigravity review 2026-12-10: an administrator demoted meanwhile must not mark a test).
+    const result = db.transaction(
+      () => {
+        const me = signedInAs(c, db);
+        if (!me || me.id !== user.id || me.mustChangePassword || !me.isInstanceAdmin) return 'failed';
+        const current = getInstallSetting(db, 'signin');
+        if (!current.sso || ssoFingerprint(current.sso) !== tested) return 'failed';
+        setInstallSetting(db, 'signin', { ...current, sso: { ...current.sso, tested } });
+        try {
+          addSignInMethod(db, user.id, {
+            provider: 'oidc',
+            issuer: claims.issuer,
+            subject: claims.subject,
+            passwordHash: null,
+          });
+          return 'ok';
+        } catch (err) {
+          // The test passed; only linking didn't (someone else has that account, or a rule).
+          if (!(err instanceof AccountRuleError)) throw err;
+          return err.code === 'in_use' ? 'in_use' : 'not_linked';
+        }
+      },
+      { behavior: 'immediate' },
+    );
     log.info(`Administrator "${user.displayName}" tested single sign-on with ${provider.displayName}: ${result}`);
     return testBack(c, flow.returnTo, result);
   };

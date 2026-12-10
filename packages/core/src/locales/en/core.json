@@ -540,6 +540,7 @@
       "lockedOut": "You'd have no way to sign in after this. Keep passwords on, or link your single sign-on account first (Test sign-in does that).",
       "testFirst": "Use Test sign-in with these details before offering single sign-on.",
       "noProvider": "Set up single sign-on before turning it on.",
+      "checkFields": "Check the details: the issuer URL must be a full address (https://…), and the name and client ID can't be empty.",
       "secretNeeded": "Enter the client secret, or tick Public client if the provider gave you none."
     },
     "routes": {

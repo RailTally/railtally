@@ -101,7 +101,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   Then turn on **Offer single sign-on on the sign-in page**. Changes apply straight away.
 - **Rules and limits:** Single sign-on can only be offered after a test with exactly the saved
   details; changing the issuer, client ID, secret or public-client box turns it off until you
-  test again (the button name doesn't). RailTally refuses a change that turns every method off,
+  test again (the button name doesn't). A pasted discovery address (…/.well-known/openid-configuration)
+  is trimmed to the issuer; a provider that answers under a different issuer fails the test. A
+  saved secret is kept only while the issuer and client ID stay the same. RailTally refuses a change that turns every method off,
   or that would leave you (the administrator saving it) with no way to sign in: link your single
   sign-on account (Test sign-in does it) before turning passwords off. Other people who only had
   passwords can't sign in once passwords are off. The client secret is never shown again (leave

@@ -57,7 +57,7 @@ describe('the Sign-in settings panel', () => {
     expect(screen.getByText('Test sign-in first.')).toBeTruthy();
   });
 
-  it('turns single sign-on off when its details change, and never sends the secret back blank', async () => {
+  it('turns single sign-on off when its details change, and wants the secret again for a new provider', async () => {
     const fetch = vi.fn((_url: string, init?: RequestInit) => json({ ...BASE, sso: SSO, sent: init?.body }));
     vi.stubGlobal('fetch', fetch);
     renderApp(<SignInSettings />);
@@ -66,11 +66,20 @@ describe('the Sign-in settings panel', () => {
     expect(screen.getByText(/turns single sign-on off until you test them again/)).toBeTruthy();
     // Unsaved details can't be tested.
     expect(screen.getByRole('button', { name: 'Test sign-in' })).toHaveProperty('disabled', true);
+    // The saved secret belongs to the old provider: it isn't offered for the new one.
+    expect(screen.getByRole('button', { name: 'Save details' })).toHaveProperty('disabled', true);
+    fireEvent.change(screen.getByLabelText('Client secret'), { target: { value: 'new-secret' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
     await waitFor(() => expect(fetch.mock.calls.some(([, i]) => i?.method === 'PUT')).toBe(true));
     const sent = JSON.parse(String(fetch.mock.calls.find(([, i]) => i?.method === 'PUT')?.[1]?.body));
     expect(sent).toEqual({
-      sso: { name: 'Home login', issuer: 'https://new.example', clientId: 'railtally', publicClient: false },
+      sso: {
+        name: 'Home login',
+        issuer: 'https://new.example',
+        clientId: 'railtally',
+        clientSecret: 'new-secret',
+        publicClient: false,
+      },
       ssoEnabled: false,
     });
   });
