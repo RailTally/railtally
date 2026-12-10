@@ -31,6 +31,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
+import { type ListValue, ListValues } from '../components/ImportListValues.tsx';
 import { ImportUpdatePreview, type UpdatePlan } from '../components/ImportUpdatePreview.tsx';
 import { JmriOpsExport } from '../components/JmriOpsExport.tsx';
 import { JmriOpsImport } from '../components/JmriOpsImport.tsx';
@@ -73,6 +74,8 @@ interface Plan {
   totalCostMinor: number;
   newReferences: { kind: string; name: string; raw: string; field: ImportField }[];
   guessedReferences: { kind: string; raw: string; field: ImportField; id: string; name: string }[];
+  /** Each different text in the Category, Status and DCC columns and what it's read as. */
+  listValues?: ListValue[];
   rows: {
     row: number;
     skip: string | null;
@@ -317,8 +320,8 @@ export function ImportPage() {
     }
   };
 
-  /** Settles what one cell text means (an entry id or "new") and re-runs the preview. */
-  const pickValue = (field: ImportField, raw: string, id: string) => {
+  /** Settles what one cell text means (an entry id, "new", a list value or null) and re-runs the preview. */
+  const pickValue = (field: ImportField, raw: string, id: string | null) => {
     if (!mapping) return;
     const col = Object.entries(mapping.columns).find(([, c]) => c.field === field)?.[0];
     if (!col) return;
@@ -711,6 +714,13 @@ export function ImportPage() {
                     <Text size="sm" c="dimmed">
                       {t('page.joinedOrders', { count: plan.counts.joinedOrders })}
                     </Text>
+                  )}
+                  {(plan.listValues?.length ?? 0) > 0 && (
+                    <ListValues
+                      values={plan.listValues ?? []}
+                      defaults={mapping.defaults}
+                      onPick={(field, raw, value) => pickValue(field, raw, value)}
+                    />
                   )}
                   {plan.guessedReferences.length > 0 && (
                     <Paper withBorder p="sm" radius="md">

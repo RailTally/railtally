@@ -436,6 +436,70 @@ describe('importing the sample workbook', () => {
     ]);
   });
 
+  it('lists each different Category/Status/DCC text with what it is read as, and a choice settles it', () => {
+    const { db, collectionId } = setup();
+    const rows = [
+      ['Model', 'Kind', 'Have it?', 'DCC'],
+      ['GP38-2', 'Loco', 'Got it', 'Sound'],
+      ['SD40-2', 'Loco', 'Got it', 'Mystery'],
+      ['Boxcar', 'Freight car', 'Ordered', ''],
+      ['Shed', 'Shed', 'Got it', ''],
+    ];
+    const mapping = {
+      headerRow: 1,
+      firstColumn: 'A',
+      lastColumn: 'D',
+      defaults: { category: 'rolling_stock', status: 'owned' },
+      columns: {
+        A: { field: 'productName' },
+        B: { field: 'category' },
+        C: { field: 'status' },
+        D: { field: 'dccStatus' },
+      },
+    } as const;
+    const plan = planImport(db, collectionId, { name: 'S', rows }, mapping);
+    const byText = Object.fromEntries(plan.listValues.map((v) => [`${v.field}:${v.raw}`, v]));
+    expect(byText['category:Loco']).toMatchObject({ count: 2, value: 'locomotive', how: 'guessed' });
+    expect(byText['category:Shed']).toMatchObject({ count: 1, value: null, how: 'unknown' });
+    // "Got it" isn't a word RailTally knows for owned.
+    expect(byText['status:Got it']).toMatchObject({ count: 3, value: null, how: 'unknown' });
+    expect(byText['status:Ordered']).toMatchObject({ value: 'preordered', how: 'guessed' });
+    expect(byText['dccStatus:Mystery']).toMatchObject({ value: null, how: 'unknown' });
+    expect(plan.rows[3]?.category).toBe('rolling_stock'); // the default
+
+    const chosen = {
+      ...mapping,
+      columns: {
+        ...mapping.columns,
+        B: { field: 'category', values: { Shed: 'structure' } },
+        C: { field: 'status', values: { 'Got it': 'owned' } },
+        D: { field: 'dccStatus', values: { Mystery: null } },
+      },
+    };
+    const again = planImport(db, collectionId, { name: 'S', rows }, chosen);
+    expect(again.rows[3]?.category).toBe('structure');
+    expect(again.listValues.find((v) => v.raw === 'Shed')).toMatchObject({ value: 'structure', how: 'chosen' });
+    expect(again.listValues.find((v) => v.raw === 'Mystery')).toMatchObject({ value: null, how: 'chosen' });
+    expect(again.rows.flatMap((r) => r.warnings).filter((w) => /not understood/.test(w))).toEqual([]);
+    expect(plan.rows.flatMap((r) => r.warnings).filter((w) => /not understood/.test(w))).toHaveLength(5);
+  });
+
+  it('refuses a list value that is not one of the choices', () => {
+    const { db, collectionId } = setup();
+    const rows = [
+      ['Model', 'Kind'],
+      ['Shed', 'Shed'],
+    ];
+    const mapping = {
+      headerRow: 1,
+      firstColumn: 'A',
+      lastColumn: 'B',
+      defaults: { category: 'rolling_stock', status: 'owned' },
+      columns: { A: { field: 'productName' }, B: { field: 'category', values: { Shed: 'shed' } } },
+    };
+    expect(() => planImport(db, collectionId, { name: 'S', rows }, mapping)).toThrow(CoreError);
+  });
+
   it('reads prices typed with a decimal comma or a currency sign (L2 review C2)', () => {
     const { db, collectionId } = setup();
     const rows = [

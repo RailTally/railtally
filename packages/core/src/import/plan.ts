@@ -77,6 +77,15 @@ export interface PlannedRow {
   warnings: string[];
 }
 
+export type ListField = 'category' | 'status' | 'dccStatus';
+export interface ListValue {
+  field: ListField;
+  raw: string;
+  count: number;
+  value: string | null;
+  how: 'chosen' | 'guessed' | 'unknown';
+}
+
 export interface ImportPlan {
   sheet: string;
   currency: string;
@@ -89,6 +98,12 @@ export interface ImportPlan {
    * for the user to check. Choosing anything for `raw` in the column's values settles it.
    */
   guessedReferences: { kind: ReferenceKind; raw: string; field: ImportField; id: string; name: string }[];
+  /**
+   * Each different text in the Category, Status and DCC columns, how many rows have it, and
+   * what it's read as: chosen in the mapping, guessed, or not understood (value null: the
+   * default is used). Choosing a value for `raw` in the column's values settles it.
+   */
+  listValues: ListValue[];
   /** orders: new ones the import makes; joinedOrders: open orders already there its preorders go on. */
   counts: {
     rows: number;
@@ -265,6 +280,13 @@ export function planImport(
   }
 
   const newRefs = new Map<string, { kind: ReferenceKind; name: string; raw: string; field: ImportField }>();
+  const listValues = new Map<string, ListValue>();
+  const seenValue = (field: ListField, raw: string, value: string | null, how: ListValue['how']) => {
+    const key = JSON.stringify([field, raw]);
+    const known = listValues.get(key);
+    if (known) known.count++;
+    else listValues.set(key, { field, raw, count: 1, value, how });
+  };
   const guessed = new Map<string, ImportPlan['guessedReferences'][number]>();
   // Kinds whose cells are often descriptions with the type inside ("Kaolin Tank Car").
   const GUESSABLE: ReferenceKind[] = ['car_type'];
@@ -343,13 +365,20 @@ export function planImport(
       return col ? mapping.columns[col]?.values : undefined;
     };
     const warnings: string[] = [];
-    const enumOf = (f: 'category' | 'status' | 'dccStatus'): string | null => {
+    const enumOf = (f: ListField): string | null => {
       const raw = asText(cell(f));
       if (!raw) return null;
       const mapped = valuesOf(f)?.[raw];
-      if (mapped !== undefined) return mapped;
+      if (mapped !== undefined) {
+        seenValue(f, raw, mapped, 'chosen');
+        return mapped;
+      }
       const guess = guessEnum(f, raw);
-      if (!guess) warnings.push(T('import.notUnderstood', { field: IMPORT_FIELDS[f].label, text: raw }));
+      seenValue(f, raw, guess, guess ? 'guessed' : 'unknown');
+      if (!guess) {
+        const key = f === 'dccStatus' ? 'import.notUnderstood' : 'import.notUnderstoodDefault';
+        warnings.push(T(key, { field: IMPORT_FIELDS[f].label, text: raw }));
+      }
       return guess;
     };
 
@@ -579,6 +608,7 @@ export function planImport(
     rows,
     newReferences: [...newRefs.values()],
     guessedReferences: [...guessed.values()],
+    listValues: [...listValues.values()],
     counts: {
       rows: rows.length,
       skipped: rows.length - live.length,

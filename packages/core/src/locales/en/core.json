@@ -75,6 +75,7 @@
     "mapRailtallyIdColumn": "Map the RailTally ID column: updates match rows to items by it.",
     "nothingUpdateRowChanges": "Nothing to update: no row changes anything.",
     "notUnderstood": "{{field}}: \"{{text}}\" not understood, left empty.",
+    "notUnderstoodDefault": "{{field}}: \"{{text}}\" not understood, the default is used.",
     "scaleMissing": "Scale \"{{scale}}\" isn't in your scales list; add it under Lists → Scales first.",
     "notNumber": "{{field}}: \"{{text}}\" is not a number, left empty.",
     "costNotAmount": "Cost \"{{text}}\" is not an amount, left empty.",

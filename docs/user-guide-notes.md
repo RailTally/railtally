@@ -712,7 +712,12 @@ so it describes the app as it ships. Screenshots are taken then too.
   import is under way, so the steps have the whole page.
 - **How:** Pick the block of the sheet (header row and columns), match each column to a field
   (guessed from the header), check the preview (new list entries listed, car-type best guesses
-  shown for checking), apply. Undo moves what that import created to the trash, except what
+  shown for checking), apply. Since the release after 0.6.1 the preview also lists each
+  different text in the Category, Status and DCC columns: the ones not understood first (with
+  a row count), all of them with **Show all**; choosing what a text means re-runs the preview
+  and is kept with a saved mapping. "Default" uses the import's default category/status; for
+  DCC it leaves the field empty. An API/MCP mapping that names a value outside the choices is
+  refused. Undo moves what that import created to the trash, except what
   you've used since (an item you put on your own order or sold, a catalog entry your own items
   use, an imported preorder order you added your own items to); the undo dialog lists what will
   stay and why before you confirm. "Clear undone imports" tidies the history.
