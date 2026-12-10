@@ -55,6 +55,23 @@ jobs:
             fi
           done
 
+      # Before anything public changes: the installer from this run's desktop job must be
+      # here, exactly one, with this version's name (Codex adversarial review 2026-12-10).
+      - name: Download the desktop installer
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-installer
+          path: desktop
+
+      - name: Check the desktop installer
+        run: |
+          expected="desktop/RailTally-Setup-${GITHUB_REF_NAME#v}.exe"
+          found="$(ls desktop)"
+          if [ ! -s "$expected" ] || [ "$(ls desktop | wc -l)" -ne 1 ]; then
+            echo "::error::Expected only $expected, found: $found"
+            exit 1
+          fi
+
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -142,15 +159,9 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Download the desktop installer
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: desktop-installer
-          path: desktop
-
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --generate-notes --title "RailTally $GITHUB_REF_NAME" \
-            desktop/RailTally-Setup-*.exe
+            "desktop/RailTally-Setup-${GITHUB_REF_NAME#v}.exe"

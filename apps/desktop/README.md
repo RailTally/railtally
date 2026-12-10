@@ -38,7 +38,7 @@ npm run desktop:build    # builds the web app, then apps/desktop/build/dist/Rail
 
 Nothing is signed yet, so Windows shows "unrecognized app" (More info → Run anyway).
 
-`node apps/desktop/scripts/smoke.ts` tests the built installer without touching your own install: it installs it silently into a temp folder, starts the installed server the way the window does, runs setup, uploads a photo, downloads an insurance PDF, then uninstalls and checks the collection folder is kept. To look at the window yourself: `RailTally-Setup-<version>.exe /S /D=<some folder>`, start `RailTally.exe --user-data-dir=<another folder>`, then `"Uninstall RailTally.exe" /S`.
+`node apps/desktop/scripts/smoke.ts` tests the built installer. It runs only on a computer where RailTally isn't installed (a CI runner or a spare PC), because the installer replaces an installed RailTally whatever folder it's given; it refuses otherwise. It installs it silently into a temp folder, starts the installed `RailTally.exe` and drives its window through Chrome's debugging port (Playwright): the web app loads, setup with a password, opening without signing in, a password sign-in, the bundled reference lists, a photo upload, an insurance PDF. Then it closes the app, uninstalls (also after a failure), and checks the collection folder is kept. The temp folder must have no spaces (NSIS's `/D=` can't take quotes). To look at the window yourself (same rule): `RailTally-Setup-<version>.exe /S /D=<some folder>`, start `RailTally.exe --user-data-dir=<another folder>`, then `"Uninstall RailTally.exe" /S`.
 
 ## In CI
 
