@@ -115,6 +115,11 @@ so it describes the app as it ships. Screenshots are taken then too.
   anyway: start the server with `RAILTALLY_AUTH_MODES=local` and use `reset-password`. Browser
   login only, never API tokens or Claude.
 - **Since:** the release after 0.6.1
+- **Provider guide (2026-12-10):** step-by-step setup for Authentik 2026.11.0, Pocket ID 2.19.3 and
+  Keycloak 26.8.2, each tested end to end (Test sign-in, turn on, sign in with the button), in
+  the guide's "Single sign-on providers" page. An issuer URL typed without the trailing slash
+  the provider uses (Authentik's ".../application/o/railtally/"), or with one it doesn't use, now
+  works; any other difference in the provider's own name is still refused.
 - **Screenshots:** Settings → Admin → Sign-in with single sign-on details saved, not tested yet
   (`sign-in-settings`).
 

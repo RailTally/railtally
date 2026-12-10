@@ -44,6 +44,12 @@ export interface OidcProvider {
   complete(callbackUrl: URL, flow: OidcFlow): Promise<OidcClaims>;
 }
 
+/** openid-client's error when the provider's metadata names a different issuer. */
+const isIssuerMismatch = (err: unknown): boolean =>
+  err instanceof Error &&
+  (err as { code?: string }).code === 'OAUTH_JSON_ATTRIBUTE_COMPARISON_FAILED' &&
+  (err.cause as { attribute?: string } | undefined)?.attribute === 'issuer';
+
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
 
 export function createOidcProvider(
@@ -54,19 +60,27 @@ export function createOidcProvider(
   let discovered: Promise<oidc.Configuration> | null = null;
 
   // Discovery is lazy and retried, so RailTally starts even if the identity provider is down.
+  const discover = (issuer: string) =>
+    oidc.discovery(
+      new URL(issuer),
+      cfg.clientId,
+      undefined,
+      cfg.tokenAuth === 'none'
+        ? oidc.None() // public client: PKCE (always sent) is the proof
+        : cfg.tokenAuth === 'client_secret_post'
+          ? oidc.ClientSecretPost(cfg.clientSecret)
+          : oidc.ClientSecretBasic(cfg.clientSecret),
+      options.allowInsecureForTests ? { execute: [oidc.allowInsecureRequests] } : undefined,
+    );
   const configuration = () => {
-    discovered ??= oidc
-      .discovery(
-        new URL(cfg.issuer),
-        cfg.clientId,
-        undefined,
-        cfg.tokenAuth === 'none'
-          ? oidc.None() // public client: PKCE (always sent) is the proof
-          : cfg.tokenAuth === 'client_secret_post'
-            ? oidc.ClientSecretPost(cfg.clientSecret)
-            : oidc.ClientSecretBasic(cfg.clientSecret),
-        options.allowInsecureForTests ? { execute: [oidc.allowInsecureRequests] } : undefined,
-      )
+    discovered ??= discover(cfg.issuer)
+      .catch((err: unknown) => {
+        // Some providers name themselves with a trailing slash (Authentik:
+        // ".../application/o/railtally/"), others without; people copy it either way. Only
+        // that difference is forgiven: the provider's own name must still match.
+        if (!isIssuerMismatch(err)) throw err;
+        return discover(cfg.issuer.endsWith('/') ? cfg.issuer.replace(/\/+$/, '') : `${cfg.issuer}/`);
+      })
       .catch((err: unknown) => {
         discovered = null;
         throw err;

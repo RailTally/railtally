@@ -31,6 +31,7 @@ export default defineConfig({
           { text: 'First run and signing in', link: '/start/first-run' },
           { text: 'Finding your way around', link: '/start/layout' },
           { text: 'Collections, people and accounts', link: '/start/people' },
+          { text: 'Single sign-on providers', link: '/start/single-sign-on' },
         ],
       },
       {
