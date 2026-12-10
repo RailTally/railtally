@@ -24,6 +24,7 @@
 //
 // Nothing here is signed yet: Windows shows "unrecognized app" until it is (roadmap 5.3).
 
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -32,9 +33,19 @@ import { build as bundle } from 'esbuild';
 import { unzipSync } from 'fflate';
 import sharp from 'sharp';
 
-/** The Node.js the installed app runs the server on: the newest 24 LTS when this was set. */
+/**
+ * The Node.js the installed app runs the server on: the newest 24 LTS when this was set. Its
+ * SHA-256 is pinned here, from nodejs.org's SHASUMS256.txt for that release, so a tampered
+ * download fails even if the checksum file beside it was tampered too (Antigravity review
+ * 2026-12-10). Change both together.
+ */
 const NODE_VERSION = '24.24.0';
-const NATIVE = ['better-sqlite3', 'sharp', 'heic-decode'];
+const NODE_ZIP_SHA256 = '97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc';
+/**
+ * Packages kept outside the bundle, copied with their dependencies: native modules, and pdfkit,
+ * which loads its fonts from its own folder at run time (Antigravity review 2026-12-10).
+ */
+const NATIVE = ['better-sqlite3', 'sharp', 'heic-decode', 'pdfkit'];
 
 const desktop = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const root = resolve(desktop, '../..');
@@ -46,6 +57,12 @@ const version = (JSON.parse(readFileSync(join(desktop, 'package.json'), 'utf8'))
 const step = (text: string) => console.log(`\n▸ ${text}`);
 
 async function main() {
+  // The installer is for Windows x64, and the native modules are taken from this machine's
+  // node_modules: on another system or an ARM64 PC they'd be the wrong binaries (Codex
+  // adversarial review 2026-12-10).
+  if (process.platform !== 'win32' || process.arch !== 'x64') {
+    throw new Error(`Build the Windows installer on Windows x64 (this is ${process.platform}-${process.arch}).`);
+  }
   const webDist = join(root, 'apps/web/dist');
   if (!existsSync(join(webDist, 'index.html'))) {
     throw new Error('apps/web/dist is missing: run `npm run build` first.');
@@ -83,6 +100,9 @@ async function main() {
 
   step(`Node.js ${NODE_VERSION}`);
   await nodeRuntime();
+
+  step('Checking the native modules load with that Node.js');
+  checkNativeModules();
 
   step('Bundling the window');
   const appDir = join(stage, 'app');
@@ -205,6 +225,22 @@ function locate(name: string, from: string): string | null {
 const otherPlatformPrebuild = (src: string) =>
   /[\\/]prebuilds[\\/][^\\/]+\.node$/.test(src) && !src.endsWith(`${process.platform}-${process.arch}.node`);
 
+/**
+ * Loads each native module from the staged server with the staged node.exe, so a missing or
+ * wrong binary fails the build instead of the installed app's first start.
+ */
+function checkNativeModules() {
+  const probe = [
+    "const r = require('node:module').createRequire(process.argv[1] + '/x.js');",
+    "const D = r('better-sqlite3'); new D(':memory:').prepare('select 1').get();",
+    "r('sharp').versions.vips;",
+    "if (typeof r('heic-decode') !== 'function') throw new Error('heic-decode');",
+    "const P = r('pdfkit'); const doc = new P(); doc.font('Helvetica-Bold').text('RailTally'); doc.end();",
+    "console.log('  better-sqlite3, sharp, heic-decode and pdfkit (with its fonts) load');",
+  ].join('\n');
+  execFileSync(join(stage, 'node/node.exe'), ['-e', probe, join(stage, 'server/app/server/src')], { stdio: 'inherit' });
+}
+
 /** node.exe from the official zip, checked against nodejs.org's SHA-256 list. */
 async function nodeRuntime() {
   const file = `node-v${NODE_VERSION}-win-x64.zip`;
@@ -216,16 +252,11 @@ async function nodeRuntime() {
     if (!res.ok) throw new Error(`Downloading Node.js failed: HTTP ${res.status}`);
     writeFileSync(zipPath, Buffer.from(await res.arrayBuffer()));
   }
-  const sums = await (await fetch(`${base}/SHASUMS256.txt`)).text();
-  const expected = sums
-    .split('\n')
-    .find((line) => line.trim().endsWith(` ${file}`))
-    ?.split(/\s+/)[0];
   const zip = readFileSync(zipPath);
   const actual = createHash('sha256').update(zip).digest('hex');
-  if (!expected || expected !== actual) {
+  if (actual !== NODE_ZIP_SHA256) {
     rmSync(zipPath, { force: true });
-    throw new Error(`Node.js download doesn't match nodejs.org's checksum (expected ${expected}, got ${actual})`);
+    throw new Error(`The Node.js download doesn't match the pinned SHA-256 (got ${actual}); deleted it.`);
   }
   const prefix = `node-v${NODE_VERSION}-win-x64/`;
   const wanted = new Set([`${prefix}node.exe`, `${prefix}LICENSE`]);
