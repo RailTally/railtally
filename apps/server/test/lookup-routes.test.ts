@@ -38,7 +38,11 @@ describe('road name lookup routes', () => {
     const wd = fakeWikidata();
     const { send, app, cookie } = await ownerApp({ wikidata: wd.client });
 
-    expect((await body(send('GET', '/settings'))).install).toEqual({ onlineLookup: false, catalogLookup: false });
+    expect((await body(send('GET', '/settings'))).install).toEqual({
+      onlineLookup: false,
+      catalogLookup: false,
+      updateCheck: false,
+    });
     const refused = await send('GET', '/road-lookup?q=Patapsco');
     expect(refused.status).toBe(409);
     expect(await refused.json()).toMatchObject({ error: 'lookup_off' });
@@ -50,9 +54,17 @@ describe('road name lookup routes', () => {
         headers: { cookie, origin: 'http://localhost:8080', 'content-type': 'application/json' },
         body: payload === undefined ? undefined : JSON.stringify(payload),
       });
-    expect(await body(admin('PUT', { onlineLookup: true }))).toEqual({ onlineLookup: true, catalogLookup: false });
-    expect(await body(admin('GET'))).toEqual({ onlineLookup: true, catalogLookup: false });
-    expect((await body(send('GET', '/settings'))).install).toEqual({ onlineLookup: true, catalogLookup: false });
+    expect(await body(admin('PUT', { onlineLookup: true }))).toEqual({
+      onlineLookup: true,
+      catalogLookup: false,
+      updateCheck: false,
+    });
+    expect(await body(admin('GET'))).toEqual({ onlineLookup: true, catalogLookup: false, updateCheck: false });
+    expect((await body(send('GET', '/settings'))).install).toEqual({
+      onlineLookup: true,
+      catalogLookup: false,
+      updateCheck: false,
+    });
 
     const found = await body(send('GET', '/road-lookup?q=Patapsco'));
     expect(found.items).toMatchObject([{ qid: 'Q23134064', marks: ['PBR'], inYourList: null }]);

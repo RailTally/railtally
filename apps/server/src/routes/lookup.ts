@@ -12,6 +12,7 @@ import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
 import type { AuthEnv } from '../auth/routes.ts';
 import { say } from '../say.ts';
+import type { UpdateCheck } from '../update-check.ts';
 import { LookupError, type WikidataClient } from '../wikidata.ts';
 
 const BASE = '/api/collections/:collectionId';
@@ -77,7 +78,7 @@ export function lookupRoutes(getDb: () => Db | null, getClient: () => WikidataCl
   return routes;
 }
 
-export function adminSettingsRoutes(getDb: () => Db | null) {
+export function adminSettingsRoutes(getDb: () => Db | null, getUpdates: () => UpdateCheck | null = () => null) {
   const routes = new Hono<AuthEnv>();
   const admin: MiddlewareHandler<AuthEnv> = async (c, next) => {
     const user = c.get('user');
@@ -92,24 +93,45 @@ export function adminSettingsRoutes(getDb: () => Db | null) {
   const current = () => ({
     onlineLookup: getInstallSetting(db(), 'lookup.online'),
     catalogLookup: getInstallSetting(db(), 'catalog.lookup'),
+    updateCheck: getInstallSetting(db(), 'update.check'),
   });
   routes.get('/api/admin/settings', admin, (c) => c.json(current()));
+  // What the update check last found (5.8b): administrators only, since it says what to upgrade.
+  routes.get('/api/admin/update', admin, (c) => {
+    const updates = getUpdates();
+    if (!updates) return c.json({ enabled: false, current: null, latest: null, checkedAt: null });
+    return c.json(updates.status(db()));
+  });
   routes.put('/api/admin/settings', admin, async (c) => {
-    const input = (await c.req.json().catch(() => null)) as { onlineLookup?: unknown; catalogLookup?: unknown } | null;
+    const input = (await c.req.json().catch(() => null)) as {
+      onlineLookup?: unknown;
+      catalogLookup?: unknown;
+      updateCheck?: unknown;
+    } | null;
     const bad = (v: unknown) => v !== undefined && typeof v !== 'boolean';
     if (
       !input ||
       bad(input.onlineLookup) ||
       bad(input.catalogLookup) ||
-      (input.onlineLookup === undefined && input.catalogLookup === undefined)
+      bad(input.updateCheck) ||
+      (input.onlineLookup === undefined && input.catalogLookup === undefined && input.updateCheck === undefined)
     ) {
       return c.json(
-        { error: 'validation_failed', fields: { onlineLookup: ['true or false'], catalogLookup: ['true or false'] } },
+        {
+          error: 'validation_failed',
+          fields: { onlineLookup: ['true or false'], catalogLookup: ['true or false'], updateCheck: ['true or false'] },
+        },
         400,
       );
     }
     if (typeof input.onlineLookup === 'boolean') setInstallSetting(db(), 'lookup.online', input.onlineLookup);
     if (typeof input.catalogLookup === 'boolean') setInstallSetting(db(), 'catalog.lookup', input.catalogLookup);
+    if (typeof input.updateCheck === 'boolean') {
+      const was = getInstallSetting(db(), 'update.check');
+      setInstallSetting(db(), 'update.check', input.updateCheck);
+      // Turned on: ask now rather than within the hour (in the background; the answer is cached).
+      if (input.updateCheck && !was) void getUpdates()?.tick({ force: true });
+    }
     return c.json(current());
   });
   return routes;

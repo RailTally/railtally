@@ -71,6 +71,7 @@ import classes from './Shell.module.css';
 import { useOfflineRefresh } from './ShowPrepCard.tsx';
 import { useOutbox } from './ShowPurchases.tsx';
 import { useSignOut } from './SignOut.tsx';
+import { UpdateNotice } from './UpdateNotice.tsx';
 
 export const CATEGORY_ICONS: Record<Category, TablerIcon> = {
   locomotive: IconTrain,
@@ -255,6 +256,7 @@ export function Shell({ user }: { user: User }) {
             <Text size="xs" c="dimmed" px="sm" pt={4} pb={4}>
               {t('version', { version })}
             </Text>
+            <UpdateNotice isAdmin={Boolean(user.isInstanceAdmin)} />
           </AppShell.Section>
         )}
       </AppShell.Navbar>
@@ -343,9 +345,12 @@ export function Shell({ user }: { user: User }) {
           ))}
         </SimpleGrid>
         {version && (
-          <Text size="xs" c="dimmed" ta="center" mt="md">
-            {t('version', { version })}
-          </Text>
+          <>
+            <Text size="xs" c="dimmed" ta="center" mt="md">
+              {t('version', { version })}
+            </Text>
+            <UpdateNotice isAdmin={Boolean(user.isInstanceAdmin)} centered />
+          </>
         )}
       </Drawer>
       {signOutConfirm}

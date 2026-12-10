@@ -60,7 +60,7 @@ describe('community catalog lookups', () => {
       headers: { ...ORIGIN, cookie: t.cookie, 'content-type': 'application/json' },
       body: JSON.stringify({ catalogLookup: true }),
     });
-    expect(await body(on)).toEqual({ onlineLookup: false, catalogLookup: true });
+    expect(await body(on)).toEqual({ onlineLookup: false, catalogLookup: true, updateCheck: false });
     expect((await t.send('GET', '/catalog/search?catalog=5840')).status).toBe(200);
   });
 

@@ -189,6 +189,24 @@ const INSTALL_DEFS = {
   'lookup.online': { schema: z.boolean(), default: false },
   /** Allow looking products up in the community catalog. Sends the typed text out, so off until an admin opts in. */
   'catalog.lookup': { schema: z.boolean(), default: false },
+  /**
+   * Check GitHub once a day for a newer RailTally release (5.8b). Only reveals that an install
+   * exists at this address, but still off until an admin opts in. Never updates anything.
+   */
+  'update.check': { schema: z.boolean(), default: false },
+  /** The newest release the last check found, and when it last asked. Written by the server. */
+  'update.latest': {
+    schema: z.object({
+      version: z.string().nullable(),
+      url: z.string().nullable(),
+      checkedAt: z.number().int().nonnegative(),
+    }),
+    default: { version: null, url: null, checkedAt: 0 } as {
+      version: string | null;
+      url: string | null;
+      checkedAt: number;
+    },
+  },
 } as const;
 
 export type InstallSettingKey = keyof typeof INSTALL_DEFS;

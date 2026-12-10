@@ -28,6 +28,7 @@ export function settingsRoutes(getDb: () => Db | null, onRegionsChanged?: (db: D
       install: {
         onlineLookup: getInstallSetting(c.get('db'), 'lookup.online'),
         catalogLookup: getInstallSetting(c.get('db'), 'catalog.lookup'),
+        updateCheck: getInstallSetting(c.get('db'), 'update.check'),
       },
     });
   });

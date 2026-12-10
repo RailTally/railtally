@@ -42,6 +42,7 @@ import { signInSettingsRoutes } from './routes/sign-in-settings.ts';
 import { trackRoutes } from './routes/track.ts';
 import { transferRoutes } from './routes/transfer.ts';
 import { SETUP_PAGE } from './setup-page.ts';
+import type { UpdateCheck } from './update-check.ts';
 import { serveWebApp } from './web.ts';
 import { createWikidataClient, type WikidataClient } from './wikidata.ts';
 
@@ -82,6 +83,8 @@ export interface AppDeps {
   wikidata?: WikidataClient;
   /** Demo install only (RAILTALLY_DEMO): visitor sandboxes. */
   demo?: Demo | null;
+  /** Daily check for a newer release (5.8b). Omitted = off (most tests). */
+  updates?: UpdateCheck | null;
   /** Community catalog client. Defaults to the real one at catalogUrl; tests pass a fake. */
   catalog?: CatalogClient;
   catalogUrl?: string;
@@ -212,7 +215,10 @@ export function createApp(deps: AppDeps) {
     '/',
     catalogRoutes(deps.getDb ?? (() => null), () => catalog),
   );
-  app.route('/', adminSettingsRoutes(deps.getDb ?? (() => null)));
+  app.route(
+    '/',
+    adminSettingsRoutes(deps.getDb ?? (() => null), () => deps.updates ?? null),
+  );
   app.route(
     '/',
     signInSettingsRoutes({

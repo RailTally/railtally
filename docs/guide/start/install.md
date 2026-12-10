@@ -75,4 +75,6 @@ If the new container gets a different `-v`, it starts with an empty collection a
 
 ### Moving to a new minor version
 
+To hear about new releases without watching GitHub, an administrator can turn on [Check for new RailTally releases](../settings#checking-for-new-releases).
+
 `:0.5` follows bug-fix releases of 0.5 (0.5.1, 0.5.2…). For 0.6, read its release notes, then change `0.5` to `0.6` in your `compose.yaml` or `docker run` command and update as above.

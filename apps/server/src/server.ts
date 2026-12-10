@@ -26,6 +26,7 @@ import { FileStore } from './files/store.ts';
 import { removeStoredJmriCvs } from './jmri-cleanup.ts';
 import { consoleLogger, type Logger } from './logger.ts';
 import { loadSeedSet, seedAllCollections, seedCollection } from './seed.ts';
+import { createUpdateCheck } from './update-check.ts';
 import { DEFAULT_WEB_DIR } from './web.ts';
 
 export type { Logger } from './logger.ts';
@@ -58,6 +59,8 @@ export interface StartOptions {
 const SESSION_PURGE_INTERVAL = 6 * 60 * 60 * 1000;
 /** How often the archive schedule is checked. */
 const ARCHIVE_CHECK_INTERVAL = 5 * 60 * 1000;
+/** The update check looks hourly whether its daily question to GitHub is due. */
+const UPDATE_CHECK_INTERVAL = 60 * 60 * 1000;
 
 /**
  * Starts RailTally:
@@ -203,8 +206,13 @@ export async function startServer(config: Config, options: StartOptions = {}): P
   const demo = config.demo
     ? createDemo({ config: config.demo, files, seed, log, place: placeFromFile(config.demo.geoFile, log) })
     : null;
+  // The demo install never asks: its visitors aren't administrators, and it's kept current by hand.
+  const updates = config.demo
+    ? null
+    : createUpdateCheck({ getDb: () => (health.status === 'ready' ? db : null), version: VERSION, log });
   const app = createApp({
     version: VERSION,
+    updates,
     health: () => health,
     getDb: () => (health.status === 'ready' ? db : null),
     auth: config.auth,
@@ -239,6 +247,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
   let purgeTimer: NodeJS.Timeout | null = null;
   let archiveTimer: NodeJS.Timeout | null = null;
   let demoTimer: NodeJS.Timeout | null = null;
+  let updateTimer: NodeJS.Timeout | null = null;
   try {
     // Opens, migrates (backing up first) and brings collections up to the bundled seed
     // version (which never touches your edits).
@@ -276,6 +285,11 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     if (setupNeeded(db, !!demo)) openSetupWindow();
     await cleanStoredCvs(db);
     health = { status: 'ready', migrationsApplied: result.applied };
+    if (updates) {
+      updateTimer = setInterval(() => void updates.tick(), UPDATE_CHECK_INTERVAL);
+      updateTimer.unref();
+      void updates.tick();
+    }
     // Says in the log if files are missing from the attachments folder (Settings → Backups
     // lists them); in the background, so a large folder never holds up the start.
     setImmediate(() => void archives.checkAtStart());
@@ -296,6 +310,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
         if (purgeTimer) clearInterval(purgeTimer);
         if (archiveTimer) clearInterval(archiveTimer);
         if (demoTimer) clearInterval(demoTimer);
+        if (updateTimer) clearInterval(updateTimer);
         demo?.stop();
         server.close(() => {
           // Visit counts still being looked up are saved first (at most the lookup timeout).

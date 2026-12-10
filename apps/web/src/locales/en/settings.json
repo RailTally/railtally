@@ -348,7 +348,9 @@
     "label": "Look up road names on Wikidata",
     "labelHint": "Adds a Look up button when editing a road name: it finds the official name, reporting mark, years and mergers. The name you search for is sent to Wikidata (wikidata.org); nothing else is. Needs this server to reach the internet.",
     "catalogLabel": "Look up products in the community catalog",
-    "catalogHint": "Adds Find in the community catalog when adding an item: type a catalog number, scan a barcode or search, and pick the product to fill in its details. What you type is sent to catalog.railtally.app (an open, shared product list); nothing else is, and the catalog keeps no record of who asked. Needs this server to reach the internet."
+    "catalogHint": "Adds Find in the community catalog when adding an item: type a catalog number, scan a barcode or search, and pick the product to fill in its details. What you type is sent to catalog.railtally.app (an open, shared product list); nothing else is, and the catalog keeps no record of who asked. Needs this server to reach the internet.",
+    "updateLabel": "Check for new RailTally releases",
+    "updateHint": "Once a day, this server asks GitHub (github.com) for the latest RailTally release, and administrators see \"0.7.0 is available\" under the version in the sidebar. Nothing about your install or collection is sent; GitHub only sees that this address asked. RailTally never updates itself."
   },
   "unsaved": "You have unsaved changes.",
   "discard": "Discard",

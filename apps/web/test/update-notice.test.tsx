@@ -1,0 +1,49 @@
+// @vitest-environment jsdom
+// Update check (5.8b): administrators see "x.y.z is available" under the version in the sidebar.
+
+import { screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { UpdateNotice, type UpdateStatus } from '../src/components/UpdateNotice.tsx';
+import { renderApp } from './render.tsx';
+
+const URL = 'https://github.com/RailTally/railtally/releases/tag/v0.7.0';
+
+const answer = (status: UpdateStatus) =>
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify(status), { headers: { 'content-type': 'application/json' } })),
+  );
+
+describe('the update notice', () => {
+  it('links an administrator to the newer release', async () => {
+    answer({
+      enabled: true,
+      current: '0.6.1',
+      latest: { version: '0.7.0', url: URL, kind: 'minor' },
+      checkedAt: 1,
+    });
+    renderApp(<UpdateNotice isAdmin />);
+    const link = await screen.findByRole('link', { name: '0.7.0 is available' });
+    expect(link.getAttribute('href')).toBe(URL);
+    expect(link.getAttribute('target')).toBe('_blank');
+  });
+
+  it('shows nothing when no newer release is known', async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ enabled: true, current: '0.6.1', latest: null, checkedAt: 1 }), {
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    renderApp(<UpdateNotice isAdmin />);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('never asks the server for people who are not administrators', () => {
+    renderApp(<UpdateNotice isAdmin={false} />);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+});

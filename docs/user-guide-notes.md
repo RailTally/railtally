@@ -1198,9 +1198,18 @@ Account (change password), Admin (backups, online lookups, accounts, danger zone
 - **What:** look products up in the shared community catalog (catalog.railtally.app) while adding an item: type a catalog number, scan a barcode's digits or search words, pick the product, and its maker, catalog number, scale, railroad, road number, car type, release and MSRP fill in.
 - **Where:** an administrator turns it on in **Settings → Admin → Online lookups → Look up products in the community catalog** (off by default). Then **Add item** shows **Find in the community catalog** above the product fields.
 - **How:** pick a result and the form uses it like an existing product (Don't use it undoes that). The product is copied into your collection; picking it again later reuses that copy. Names come out as your lists call them.
-- **Rules and limits:** only what you type is sent, through your RailTally server; the catalog doesn't learn who asked. Products from a manufacturer's own data show a credit line under the item's title, whatever the licence ("From the community catalog · Product data from …"); data from several uploads shows every credit it needs (since 0.6.1). Nothing in your collection changes later unless you ask (update checks come later).
+- **Rules and limits:** only what you type is sent, through your RailTally server; the catalog doesn't learn who asked. Products from a manufacturer's own data show a credit line under the item's title, whatever the licence ("From the community catalog · Product data from …"); data from several uploads shows every credit it needs (since 0.6.1). Nothing in your collection changes later unless you ask (catalog update checks come later).
 - **Since:** 0.5.0.
 - **Screenshots:** the Admin switch; the catalog search window with results; the item page with the credit line.
+
+### Checking for new releases
+
+- **What:** the server asks GitHub once a day for the latest RailTally release; administrators see "0.7.0 is available" under the version in the sidebar (and in More on a phone), linking to the release notes. Its tooltip says whether it's a bug-fix release (a `:0.6` image gets it at the next pull) or a new feature release (change the image tag).
+- **Where:** Settings → Admin → Online lookups → **Check for new RailTally releases** (off by default).
+- **How:** turn it on and save; the first check runs right away, then daily (a failed check is retried after six hours). The answer is remembered, so the notice survives restarts.
+- **Rules and limits:** sends nothing about the install (no version, id or account); GitHub only sees the server's address. Only plain x.y.z releases count (no pre-releases or drafts); only links to RailTally's own GitHub release pages are shown. Administrators only (signed in with a browser; API tokens can't read it). Never updates anything by itself. The demo install never checks. Needs the server to reach api.github.com.
+- **Since:** the release after 0.6.1.
+- **Screenshots:** the Admin switch; the sidebar notice with its tooltip (needs a server older than the latest release).
 
 ### Community catalog website
 

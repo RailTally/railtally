@@ -22,6 +22,11 @@
   "home": "Home",
   "allItems": "All items",
   "version": "RailTally {{version}}",
+  "update": {
+    "available": "{{version}} is available",
+    "patchHint": "A bug-fix release. Docker images tagged :{{minor}} get it the next time they're pulled. Opens the release notes.",
+    "minorHint": "A new feature release. To get it, change the Docker image tag to :{{minor}} (read the release notes first). Opens the release notes."
+  },
   "items": "Items",
   "add": "Add",
   "show": "Show",
