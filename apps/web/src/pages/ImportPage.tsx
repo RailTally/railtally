@@ -185,7 +185,7 @@ export function ImportPage() {
   // The mapping the preview on screen was made from, and the newest preview asked for: Import
   // sends exactly what was previewed, and an older answer arriving late is ignored (Codex
   // adversarial review 2026-12-10).
-  const [previewed, setPreviewed] = useState<Mapping | null>(null);
+  const [previewed, setPreviewed] = useState<(Mapping & { dateOrder: string }) | null>(null);
   const planSeq = useRef(0);
   /**
    * One per preview: an import sent again (a lost reply, a double click) isn't imported twice.
@@ -311,7 +311,7 @@ export function ImportPage() {
         body: { fileId: file?.fileId, sheet: sheetIndex, mapping: { ...m, dateOrder } },
       });
       if (seq !== planSeq.current) return;
-      setPreviewed(m);
+      setPreviewed({ ...m, dateOrder });
       setRequestId(uuidv7());
       if ('mode' in result && result.mode === 'update') {
         setUpdatePlan(result);
@@ -332,7 +332,7 @@ export function ImportPage() {
   const upToDate =
     previewed !== null &&
     mapping !== null &&
-    JSON.stringify({ ...previewed, saveAs: null }) === JSON.stringify({ ...mapping, saveAs: null });
+    JSON.stringify({ ...previewed, saveAs: null }) === JSON.stringify({ ...mapping, dateOrder, saveAs: null });
 
   /** Settles what one cell text means (an entry id, "new", a list value or null) and re-runs the preview. */
   const pickValue = (field: ImportField, raw: string, id: string | null) => {

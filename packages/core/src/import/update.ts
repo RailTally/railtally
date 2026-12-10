@@ -155,6 +155,10 @@ function planRows(
       fieldColumn.set(spec.field, col);
     }
   }
+  // Each column's value map once, with only its own keys (not copied for every row).
+  const ownedValues = new Map<ImportField, Record<string, string | null> | undefined>(
+    [...fieldColumn].map(([f, col]) => [f, ownValues(mapping.columns[col]?.values)]),
+  );
   if (!fieldColumn.has('railtallyId')) {
     throw new CoreError('validation_failed', msg('import.mapRailtallyIdColumn'), {
       fields: { columns: ['no RailTally ID column'] },
@@ -182,10 +186,7 @@ function planRows(
       const col = fieldColumn.get(f);
       return col ? (cells[colIndex(col)] ?? null) : null;
     };
-    const valuesOf = (f: ImportField) => {
-      const col = fieldColumn.get(f);
-      return col ? ownValues(mapping.columns[col]?.values) : undefined;
-    };
+    const valuesOf = (f: ImportField) => ownedValues.get(f);
     const out: Planned = {
       row: r + 1,
       itemId: null,

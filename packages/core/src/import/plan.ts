@@ -279,6 +279,10 @@ export function planImport(
       fieldColumn.set(spec.field, col);
     }
   }
+  // Each column's value map once, with only its own keys (not copied for every row).
+  const ownedValues = new Map<ImportField, Record<string, string | null> | undefined>(
+    [...fieldColumn].map(([f, col]) => [f, ownValues(mapping.columns[col]?.values)]),
+  );
 
   const newRefs = new Map<string, { kind: ReferenceKind; name: string; raw: string; field: ImportField }>();
   const listValues = new Map<string, ListValue>();
@@ -363,10 +367,7 @@ export function planImport(
       const col = fieldColumn.get(f);
       return col ? (cells[colIndex(col)] ?? null) : null;
     };
-    const valuesOf = (f: ImportField) => {
-      const col = fieldColumn.get(f);
-      return col ? ownValues(mapping.columns[col]?.values) : undefined;
-    };
+    const valuesOf = (f: ImportField) => ownedValues.get(f);
     const warnings: string[] = [];
     const enumOf = (f: ListField): string | null => {
       const raw = asText(cell(f));
