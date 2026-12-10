@@ -1,4 +1,4 @@
-import { Anchor, Group, Text, Tooltip } from '@mantine/core';
+import { Anchor, Group, Tooltip } from '@mantine/core';
 import { IconArrowUpCircle } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -18,6 +18,13 @@ export function useUpdateStatus(isAdmin: boolean) {
     queryFn: () => api<UpdateStatus>('/api/admin/update'),
     enabled: isAdmin,
     staleTime: 60 * 60 * 1000,
+    // The server checks in the background: look again soon while its first answer is pending,
+    // then hourly, so an open tab hears about a release without a reload (Codex review 2026-12-10).
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (!data?.enabled) return false;
+      return data.checkedAt === null ? 15_000 : 60 * 60 * 1000;
+    },
     retry: false,
   });
 }
@@ -35,14 +42,12 @@ export function UpdateNotice({ isAdmin, centered }: { isAdmin: boolean; centered
       w={240}
       withArrow
     >
-      <Anchor href={latest.url} target="_blank" rel="noopener noreferrer" size="xs" px="sm">
-        <Group gap={4} wrap="nowrap" justify={centered ? 'center' : undefined}>
-          <IconArrowUpCircle size={14} stroke={1.6} />
-          <Text span size="xs" inherit>
-            {t('update.available', { version: latest.version })}
-          </Text>
-        </Group>
-      </Anchor>
+      <Group gap={4} wrap="nowrap" px="sm" pb={4} justify={centered ? 'center' : undefined}>
+        <IconArrowUpCircle size={14} stroke={1.6} color="var(--mantine-color-anchor)" />
+        <Anchor href={latest.url} target="_blank" rel="noopener noreferrer" size="xs">
+          {t('update.available', { version: latest.version })}
+        </Anchor>
+      </Group>
     </Tooltip>
   );
 }

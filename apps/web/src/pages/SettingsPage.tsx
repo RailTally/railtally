@@ -69,6 +69,15 @@ type Prefs = CollectionSettings['settings'];
 const changedKeys = <T extends object>(a: T, b: T) =>
   (Object.keys(a) as (keyof T)[]).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
 
+type InstallSwitches = { onlineLookup: boolean; catalogLookup: boolean; updateCheck: boolean };
+
+/** The install-wide switches that differ from what the form loaded. */
+export function changedSwitches(loaded: InstallSwitches, now: InstallSwitches): Partial<InstallSwitches> {
+  return Object.fromEntries(
+    (Object.keys(now) as (keyof InstallSwitches)[]).filter((k) => now[k] !== loaded[k]).map((k) => [k, now[k]]),
+  );
+}
+
 export function SettingsPage() {
   const { collectionId = '' } = useParams();
   const { t } = useTranslation('settings');
@@ -241,7 +250,12 @@ function SettingsForm({
         await queryClient.invalidateQueries({ queryKey: ['admin-archives'] });
       }
       if (lookupChanged) {
-        await api('/api/admin/settings', { method: 'PUT', body: { onlineLookup: lookup, catalogLookup, updateCheck } });
+        // Only the switches changed here: a form loaded before someone else's change must not
+        // put it back (Codex adversarial review 2026-12-10).
+        await api('/api/admin/settings', {
+          method: 'PUT',
+          body: changedSwitches(data.install, { onlineLookup: lookup, catalogLookup, updateCheck }),
+        });
         await queryClient.invalidateQueries({ queryKey: ['admin-update'] });
       }
       if (cChanged.length) {

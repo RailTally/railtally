@@ -52,6 +52,8 @@ Administrators only:
 
 ### Checking for new releases
 
+![Settings → Admin → Online lookups](/screenshots/online-lookups.webp){.shot}
+
 Turn on **Settings → Admin → Online lookups → Check for new RailTally releases** and save. From then on the server asks GitHub once a day for the latest RailTally release (the first time right away). When there's a newer one, administrators see **0.7.0 is available** under the version at the bottom of the sidebar (in **More** on a phone). Click it to open the release notes; hover over it to see what kind of release it is:
 
 - **A bug-fix release** (0.6.1 → 0.6.2): a Docker image tagged `:0.6` gets it the next time you [update](./start/install#updating).

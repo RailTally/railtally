@@ -1209,7 +1209,7 @@ Account (change password), Admin (backups, online lookups, accounts, danger zone
 - **How:** turn it on and save; the first check runs right away, then daily (a failed check is retried after six hours). The answer is remembered, so the notice survives restarts.
 - **Rules and limits:** sends nothing about the install (no version, id or account); GitHub only sees the server's address. Only plain x.y.z releases count (no pre-releases or drafts); only links to RailTally's own GitHub release pages are shown. Administrators only (signed in with a browser; API tokens can't read it). Never updates anything by itself. The demo install never checks. Needs the server to reach api.github.com.
 - **Since:** the release after 0.6.1.
-- **Screenshots:** the Admin switch; the sidebar notice with its tooltip (needs a server older than the latest release).
+- **Screenshots:** `online-lookups` (the Admin switches). Not yet: the sidebar notice with its tooltip (needs a server older than the latest release, and the screenshot install must not ask GitHub).
 
 ### Community catalog website
 

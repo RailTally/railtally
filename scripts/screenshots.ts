@@ -356,6 +356,14 @@ async function main() {
     `);
     await shoot(page, 'sign-in-settings');
 
+    // Settings → Admin → Online lookups, with the update check switch (left off: turning it on
+    // here would ask GitHub from this throwaway install).
+    await page.evaluate(`
+      [...document.querySelectorAll('h4')].find((h) => h.textContent === 'Online lookups').scrollIntoView({ block: 'start' });
+      window.scrollBy(0, -90);
+    `);
+    await shoot(page, 'online-lookups');
+
     // Spreadsheet import: the sanitized test workbook, up to the table step.
     await page.goto(c('/import'));
     const xlsx = page.waitForEvent('filechooser');

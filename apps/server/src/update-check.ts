@@ -47,11 +47,14 @@ export function releaseClient(fetchImpl: typeof fetch = fetch, url = RELEASES_UR
       const { tag_name, html_url, draft, prerelease } = parsed.data;
       if (draft || prerelease || !parseVersion(tag_name)) return null;
       // Only links to our own repository's release pages are passed on to the web app.
-      if (!html_url.startsWith('https://github.com/RailTally/railtally/releases/')) return null;
-      return { version: tag_name.replace(/^v/, ''), url: html_url };
+      if (!isOurReleasePage(html_url)) return null;
+      return { version: tag_name.trim().replace(/^v/, ''), url: html_url };
     },
   };
 }
+
+/** Only RailTally's own release pages are ever linked (checked again when read back). */
+const isOurReleasePage = (url: string) => url.startsWith('https://github.com/RailTally/railtally/releases/');
 
 /** `0.6.1` or `v0.6.1` → [0, 6, 1]; anything else (pre-releases included) → null. */
 export function parseVersion(v: string): [number, number, number] | null {
@@ -142,7 +145,10 @@ export function createUpdateCheck(deps: {
       return {
         enabled,
         current: deps.version,
-        latest: kind && last.version && last.url ? { version: last.version, url: last.url, kind } : null,
+        latest:
+          kind && last.version && last.url && isOurReleasePage(last.url)
+            ? { version: last.version, url: last.url, kind }
+            : null,
         checkedAt: enabled && last.checkedAt ? last.checkedAt : null,
       };
     },

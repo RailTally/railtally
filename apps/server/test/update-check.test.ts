@@ -146,6 +146,13 @@ describe('createUpdateCheck', () => {
     expect(getInstallSetting(db, 'update.latest').checkedAt).toBe(0);
   });
 
+  it('never links anywhere but our release pages, even from a doctored database', async () => {
+    const { db, updates } = setUp(null);
+    setInstallSetting(db, 'update.check', true);
+    setInstallSetting(db, 'update.latest', { version: '9.9.9', url: 'https://evil.example/update', checkedAt: 1 });
+    expect(updates.status(db).latest).toBeNull();
+  });
+
   it('hides what it found once the switch is turned off', async () => {
     const { db, updates } = setUp({ version: '0.6.2', url: RELEASE });
     setInstallSetting(db, 'update.check', true);
