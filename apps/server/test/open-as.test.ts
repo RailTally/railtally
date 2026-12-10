@@ -273,5 +273,14 @@ describe('behind a reverse proxy', () => {
       );
     expect((await via('evil.example')).user).toBeNull();
     expect((await via('localhost:8080')).user?.id).toBe(me.user.id);
+    // A value the client sent through first can't widen it: the nearest proxy's (last) one counts.
+    expect((await via('localhost:8080, evil.example')).user).toBeNull();
+    // And the Host must pass anyway.
+    const named = await body(
+      t.app.request('/api/auth/status', {
+        headers: { host: 'evil.example', 'x-test-peer': '10.0.0.2', 'x-forwarded-host': 'localhost:8080' },
+      }),
+    );
+    expect(named.user).toBeNull();
   });
 });

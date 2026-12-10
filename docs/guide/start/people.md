@@ -61,6 +61,12 @@ At the bottom of **Settings → Admin → Sign-in**, **Open without signing in**
 - **In the desktop app** it's on from the start, unless you ticked **Ask for a password when RailTally opens** during setup. It only works in the app's own window: another browser or program on the same computer still has to sign in.
 - **On a server** (Docker) it's off until you turn it on, and then it applies to everyone who can open RailTally's address. Signing in with a password is recommended; skip it only on a home network you trust, and never on a server that can be reached from the internet. It only works under the server's own address, `localhost` or a plain IP address (like `192.168.1.20`), not under another name pointed at the server.
 
-When RailTally opened without signing in, the account menu says **Sign in as someone else** instead of Sign out: anyone else in the house can still sign in with their own password. To turn it off you need another way in first, such as a password (add one in **Settings → Account → Ways to sign in**).
+When RailTally opened without signing in, the account menu says **Sign in as someone else** instead of Sign out: anyone else in the house can still sign in with their own password. To turn it off, or to switch it to another account, you need another way in first, such as a password (add one in **Settings → Account → Ways to sign in**). An account that still has a temporary password can't be chosen until its owner picks their own.
+
+A few more things to know:
+
+- **Invite links** ignore it: whoever opens the link makes their own account or signs in.
+- **Backups** keep it only on the same kind of install: restore a desktop app backup onto a server (or the other way round) and it's off there until you turn it on.
+- **Behind a reverse proxy**, have the proxy pass the address people typed (the `Host` header; Caddy does this by default, nginx needs `proxy_set_header Host $host;`). Otherwise every request looks like it came to `127.0.0.1` and would open without signing in.
 
 If your server's environment variables set the sign-in methods (`RAILTALLY_AUTH_MODES`, `RAILTALLY_OIDC_…`) or the session length (`RAILTALLY_SESSION_DAYS`), those parts show as locked here and only change there. Several single sign-on providers, or signing in through a reverse proxy, also need environment variables.

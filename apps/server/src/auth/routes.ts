@@ -293,16 +293,21 @@ export function createAuth(deps: AuthDeps) {
     if (deps.setup.desktopKey) {
       if (!desktopWindow(c)) return null;
     } else {
-      // Behind a trusted reverse proxy, the address the browser used is X-Forwarded-Host (the
-      // proxy may send its own upstream Host, such as 127.0.0.1).
-      const forwarded = trustsProxy(deps.remoteAddress(c))
-        ? c.req.header('x-forwarded-host')?.split(',')[0]?.trim()
-        : '';
-      const host = (forwarded || c.req.header('host') || '')
-        .toLowerCase()
-        .replace(/:\d+$/, '')
-        .replace(/^\[(.*)\]$/, '$1');
-      if (host !== publicHost && host !== 'localhost' && isIP(host) === 0) return null;
+      const ours = (raw: string) => {
+        const host = raw
+          .trim()
+          .toLowerCase()
+          .replace(/:\d+$/, '')
+          .replace(/^\[(.*)\]$/, '$1');
+        return host === publicHost || host === 'localhost' || isIP(host) !== 0;
+      };
+      if (!ours(c.req.header('host') ?? '')) return null;
+      // Behind a trusted reverse proxy that sends its own upstream Host (such as 127.0.0.1), the
+      // address the browser used is in X-Forwarded-Host: when there is one, it must pass too (the
+      // last entry, written by the nearest proxy). It can only make the check stricter, so a
+      // value a client sent through can't widen it (Antigravity and Codex reviews 2026-12-10).
+      const forwarded = trustsProxy(deps.remoteAddress(c)) ? c.req.header('x-forwarded-host') : undefined;
+      if (forwarded && !ours(forwarded.split(',').at(-1) ?? '')) return null;
     }
     return activeUser(db, userId);
   };

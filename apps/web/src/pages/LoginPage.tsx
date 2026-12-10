@@ -170,7 +170,17 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
             </Text>
           )}
           {status?.openedAs && status.user && (
-            <Anchor href="/" size="sm" ta="center">
+            <Anchor
+              href="/"
+              size="sm"
+              ta="center"
+              onClick={async (e) => {
+                // Forget a single sign-on waiting to be linked, or this page comes straight back.
+                e.preventDefault();
+                if (pendingLink) await api('/api/auth/pending-link', { method: 'DELETE' }).catch(() => {});
+                window.location.assign('/');
+              }}
+            >
               {t('login.backTo', { name: status.user.displayName })}
             </Anchor>
           )}
