@@ -33,11 +33,13 @@ export function oidcPaths(id: string): { login: string; callback: string } {
 const asUrl = (issuer: string): string => (URL.canParse(issuer) ? new URL(issuer).href : issuer);
 
 /**
- * Issuers compare without a trailing slash (providers differ on whether they add one), and
- * otherwise exactly: stored account links are looked up by the exact issuer, so a looser match
- * here would count links that can't sign anyone in (Codex review 2026-12-10).
+ * Whether a configured issuer is the one a provider (or a stored account link) names. The
+ * configured side is read as a URL, as discovery reads it (scheme and host case, default port);
+ * the provider's side is taken exactly, since account links are looked up by its exact value.
+ * A trailing slash never counts (Codex reviews 2026-12-10).
  */
-export const sameIssuer = (a: string, b: string) => a.replace(/\/+$/, '') === b.replace(/\/+$/, '');
+export const sameIssuer = (configured: string, named: string) =>
+  asUrl(configured).replace(/\/+$/, '') === named.replace(/\/+$/, '');
 
 /** Interface so routes can be tested without a real identity provider. */
 export interface OidcProvider {

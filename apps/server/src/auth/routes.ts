@@ -723,7 +723,7 @@ export function createAuth(deps: AuthDeps) {
         ? oidcList()
             .filter((p) => {
               const provider = live().oidc.find((x) => x.id === p.id);
-              return !mine.some((m) => m.provider === 'oidc' && provider && sameIssuer(m.issuer, provider.issuer));
+              return !mine.some((m) => m.provider === 'oidc' && provider && sameIssuer(provider.issuer, m.issuer));
             })
             .map((p) => ({ id: p.id, name: p.name }))
         : [],
@@ -1428,7 +1428,7 @@ export function createAuth(deps: AuthDeps) {
     // The provider must be the one configured: an issuer URL pasted with
     // /.well-known/openid-configuration discovers fine but names itself differently, and a link
     // under that other name would never count as a way in (Antigravity review 2026-12-10).
-    if (!sameIssuer(claims.issuer, sso.issuer)) {
+    if (!sameIssuer(sso.issuer, claims.issuer)) {
       log.info(`Single sign-on test: the provider calls itself ${claims.issuer}, not ${sso.issuer}`);
       return testBack(c, flow.returnTo, 'issuer');
     }
