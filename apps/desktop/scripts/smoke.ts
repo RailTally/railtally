@@ -53,25 +53,30 @@ async function waitFor(what: string, test: () => boolean | Promise<boolean>, sec
  * so this test runs only on a computer without one (Codex adversarial review 2026-12-10).
  */
 function refuseIfInstalled() {
-  for (const key of [
-    'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
-    'HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
-    'HKLM\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
-  ]) {
-    const r = spawnSync('reg', ['query', key, '/s', '/f', 'RailTally', '/d'], { encoding: 'utf8' });
-    const out = r.stdout ?? '';
-    // Fail closed: only "searched, here's what matched" or "no such key" count as an answer.
-    const missingKey = r.status === 1 && /unable to find/i.test(r.stderr ?? '');
-    if (r.error || !(missingKey || /End of search/i.test(out))) {
-      throw new Error(`FAIL: couldn't check whether RailTally is installed (reg query ${key}): ${r.error ?? r.stderr}`);
-    }
-    if (/DisplayName\s+REG_SZ\s+RailTally\b/i.test(out)) {
-      throw new Error(
-        'FAIL: RailTally is installed on this computer, and the smoke test would replace it. Run it on a CI runner or a computer without RailTally.',
-      );
-    }
+  // PowerShell's registry drive answers the same in every Windows language (reg.exe's messages
+  // are translated: Codex review). A missing key is skipped; any other error stops the test.
+  const script = [
+    "$ErrorActionPreference = 'Stop'",
+    '$names = @()',
+    "foreach ($k in @('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall',",
+    "    'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall',",
+    "    'HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall')) {",
+    '  if (Test-Path $k) { foreach ($e in Get-ChildItem $k) { $names += [string]$e.GetValue("DisplayName") } }',
+    '}',
+    "'RESULT ' + (ConvertTo-Json -Compress @($names))",
+  ].join('\n');
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8' });
+  const line = (r.stdout ?? '').split(/\r?\n/).find((l) => l.startsWith('RESULT '));
+  if (r.error || r.status !== 0 || !line) {
+    throw new Error(`FAIL: couldn't check whether RailTally is installed: ${r.error ?? r.stderr}`);
   }
-  ok('RailTally is not installed here');
+  const names = JSON.parse(line.slice('RESULT '.length)) as string[];
+  if (names.some((n) => /^RailTally\b/i.test(n))) {
+    throw new Error(
+      'FAIL: RailTally is installed on this computer, and the smoke test would replace it. Run it on a CI runner or a computer without RailTally.',
+    );
+  }
+  ok(`RailTally is not installed here (${names.length} installed programs checked)`);
 }
 
 /** Runs `fetch` inside the app's window, so the window's own setup key and origin apply. */
