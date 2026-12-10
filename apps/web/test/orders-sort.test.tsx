@@ -88,6 +88,7 @@ describe('the orders table', () => {
     renderApp(<OrdersPage />);
     await screen.findByText('Trainworld');
     expect(retailers()).toEqual(['Trainworld', 'Atlas', 'Midwest']);
+    expect(screen.getAllByRole('columnheader')[0]?.getAttribute('aria-sort')).toBe('descending');
 
     const byTotal = screen.getByRole('button', { name: 'Sort by Total' });
     fireEvent.click(byTotal);
@@ -101,8 +102,52 @@ describe('the orders table', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sort by Order #' }));
     expect(retailers()).toEqual(['Atlas', 'Trainworld', 'Midwest']);
 
+    // Screen readers hear the order: newest first by default, then the chosen column.
+    expect(screen.getAllByRole('columnheader')[2]?.getAttribute('aria-sort')).toBe('ascending');
+    expect(screen.getAllByRole('columnheader')[0]?.getAttribute('aria-sort')).toBeNull();
+
     // A cancelled order's balance isn't owed: it sorts below every amount.
     fireEvent.click(screen.getByRole('button', { name: 'Sort by Balance due' }));
     expect(retailers()).toEqual(['Midwest', 'Trainworld', 'Atlas']);
+  });
+
+  it('sorts amounts by the number shown, across currencies (Codex review of 41a3d73)', async () => {
+    ORDERS.splice(
+      0,
+      ORDERS.length,
+      order('y', { retailerName: 'Tokyo shop', currency: 'JPY', totalMinor: 100 }),
+      order('d', { retailerName: 'US shop', totalMinor: 900 }),
+    );
+    renderApp(<OrdersPage />);
+    await screen.findByText('Tokyo shop');
+    fireEvent.click(screen.getByRole('button', { name: 'Sort by Total' }));
+    expect(retailers()).toEqual(['US shop', 'Tokyo shop']); // $9.00 < ¥100
+  });
+
+  it('keeps ties newest first both ways; an overpaid cancelled order sorts by what it shows (Antigravity review of 41a3d73)', async () => {
+    ORDERS.splice(
+      0,
+      ORDERS.length,
+      order('n', { retailerName: 'Newer', orderedOn: '2026-03-01' }),
+      order('o', { retailerName: 'Older', orderedOn: '2026-02-01' }),
+      order('x', { retailerName: 'Owing', orderedOn: '2026-01-01', balanceDueMinor: 500, status: 'open' }),
+      order('c', {
+        retailerName: 'Cancelled over',
+        orderedOn: '2025-12-01',
+        balanceDueMinor: -500,
+        status: 'cancelled',
+      }),
+    );
+    renderApp(<OrdersPage />);
+    await screen.findByText('Newer');
+    const byBalance = screen.getByRole('button', { name: 'Sort by Balance due' });
+    fireEvent.click(byBalance);
+    expect(retailers()).toEqual(['Cancelled over', 'Newer', 'Older', 'Owing']);
+    fireEvent.click(byBalance);
+    expect(retailers()).toEqual(['Owing', 'Newer', 'Older', 'Cancelled over']);
+    // Another tab starts in its usual order.
+    fireEvent.click(screen.getByRole('tab', { name: 'Sales' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Purchases' }));
+    expect(retailers()).toEqual(['Newer', 'Older', 'Owing', 'Cancelled over']);
   });
 });

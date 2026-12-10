@@ -26,7 +26,7 @@ import { useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useCollections } from '../lib/auth.ts';
-import { formatMoney } from '../lib/money.ts';
+import { formatMoney, minorDigits } from '../lib/money.ts';
 import {
   ORDER_STATUS_COLORS,
   ORDER_STATUS_LABELS,
@@ -41,10 +41,12 @@ type SortKey = 'date' | 'party' | 'number' | 'items' | 'total' | 'money' | 'stat
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 /**
- * What a column sorts by. Amounts sort by number, whatever their currency; an order with no amount
- * (a cancelled order's balance, a sale with no cash figure) sorts below every amount.
+ * What a column sorts by. Amounts sort by the number shown (¥100 above $9.00: Codex review of
+ * 41a3d73), whatever their currency; an order with no amount (a cancelled order's balance, a sale
+ * with no cash figure) sorts below every amount.
  */
 function sortValue(o: OrderSummary, key: SortKey, sales: boolean): string | number {
+  const shown = (minor: number) => minor / 10 ** minorDigits(o.currency);
   switch (key) {
     case 'date':
       return o.orderedOn;
@@ -55,10 +57,11 @@ function sortValue(o: OrderSummary, key: SortKey, sales: boolean): string | numb
     case 'items':
       return o.itemCount * 100_000 + o.otherLineCount;
     case 'total':
-      return o.totalMinor;
+      return shown(o.totalMinor);
     case 'money':
-      if (sales) return o.netProceedsMinor ?? Number.NEGATIVE_INFINITY;
-      return o.status === 'cancelled' ? Number.NEGATIVE_INFINITY : o.balanceDueMinor;
+      if (sales) return o.netProceedsMinor === null ? Number.NEGATIVE_INFINITY : shown(o.netProceedsMinor);
+      // A cancelled order shows its balance only when it was overpaid ("$5.00 over": Antigravity review of 41a3d73).
+      return o.status === 'cancelled' && o.balanceDueMinor >= 0 ? Number.NEGATIVE_INFINITY : shown(o.balanceDueMinor);
     case 'status':
       return ORDER_STATUS_LABELS[o.status];
   }
@@ -92,17 +95,29 @@ export function OrdersPage() {
         [o.retailerName, o.orderNumber, o.notes, o.orderedOn].some((v) => v?.toLowerCase().includes(q)),
       );
     }
-    // Ties keep the server's order (newest first).
+    // Ties keep the server's order (newest first), both ways: descending flips the comparison, not
+    // the list (Antigravity review of 41a3d73).
     if (!sort) return list;
-    const sorted = [...list].sort((a, b) => compare(sortValue(a, sort.key, sales), sortValue(b, sort.key, sales)));
-    return sort.desc ? sorted.reverse() : sorted;
+    const dir = sort.desc ? -1 : 1;
+    return [...list].sort((a, b) => dir * compare(sortValue(a, sort.key, sales), sortValue(b, sort.key, sales)));
   }, [orders.data, owing, q, direction, sales, sort]);
   const toggleSort = (key: SortKey) => {
     setSort((s) => (s?.key !== key ? { key, desc: false } : s.desc ? null : { key, desc: true }));
     setPage(1);
   };
+  // aria-sort tells screen readers the order; with no sort chosen it's newest first (Codex review of 41a3d73).
+  const ariaSort = (key: SortKey) =>
+    sort
+      ? sort.key === key
+        ? sort.desc
+          ? 'descending'
+          : 'ascending'
+        : undefined
+      : key === 'date'
+        ? 'descending'
+        : undefined;
   const header = (key: SortKey, label: string, align?: 'right') => (
-    <Table.Th ta={align}>
+    <Table.Th ta={align} aria-sort={ariaSort(key)}>
       <UnstyledButton onClick={() => toggleSort(key)} aria-label={t('list.sortBy', { column: label })}>
         <Group gap={4} wrap="nowrap" justify={align === 'right' ? 'flex-end' : undefined}>
           <Text fw={600} size="sm">
@@ -154,6 +169,7 @@ export function OrdersPage() {
         onChange={(v) => {
           setParams(v === 'sales' ? { tab: 'sales' } : {}, { replace: true });
           setPage(1);
+          setSort(null); // like the item tables' tabs (Antigravity review of 41a3d73)
         }}
       >
         <Tabs.List>
