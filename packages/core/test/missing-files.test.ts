@@ -3,12 +3,14 @@ import {
   addPayment,
   createItem,
   createOrder,
+  createProduct,
   describeMissingFiles,
   forgetMissingFile,
   getOrder,
   itemHistory,
   linkAttachment,
   listAttachments,
+  messageText,
   registerAttachment,
   replaceMissingFile,
 } from '../src/index.ts';
@@ -107,5 +109,25 @@ describe('replacing a missing file', () => {
     replaceMissingFile(db, ctx, gone.id, file('b'));
     const left = listAttachments(db, collectionId, 'item', item.id);
     expect(left.map((l) => [l.attachmentId, l.isPrimary])).toEqual([[there.id, true]]);
+  });
+});
+
+describe('describing a missing file (release preview 2026-12-09)', () => {
+  it('names an item by its product when the item has no name of its own', () => {
+    const { db, ctx } = setup();
+    const station = createProduct(db, ctx, { category: 'structure', name: 'Small station' }).product;
+    const item = createItem(db, ctx, { productId: station.id });
+    const gone = registerAttachment(db, ctx, file('e'));
+    linkAttachment(db, ctx, gone.id, { target: 'item', targetId: item.id });
+    expect(describeMissingFiles(db, [sha('e')])[0]?.uses[0]?.label).toBe('Small station');
+  });
+
+  it('says one file in the singular when an archive is refused', () => {
+    expect(messageText('server.archives.filesMissing', { count: 1, first: 'abc' })).toMatch(
+      /^1 photo or file .* is missing/,
+    );
+    expect(messageText('server.archives.filesMissing', { count: 2, first: 'abc' })).toMatch(
+      /^2 photos or files .* are missing/,
+    );
   });
 });

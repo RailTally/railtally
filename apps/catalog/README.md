@@ -75,7 +75,7 @@ The home page shows the catalog in numbers, a browse tile per category, tags for
 | `GET /api/v1/changes?since=<ms>`                      | Ids and revisions changed since then                                                                        |
 | `GET /exports/v1/manifest.json`                       | The nightly export: `cc0/` and `cc-by/` folders, one `.jsonl.gz` per scale plus `all`, and `CREDITS.md`     |
 
-RailTally installs call these from their own servers. They aren't advertised on the site, carry no cross-site (CORS) header, and may change with RailTally (design doc §7.1, decision 8). 60 requests a minute per address (`CATALOG_RATE_PER_MINUTE`); more get HTTP 429. Every product carries its `licence` and, for CC BY, its `credit`. The service keeps no request log and asks for no installation id. The export is served for the admin dashboard; its public copy is the [catalog-data](https://github.com/RailTally/catalog-data) repository.
+RailTally installs call these from their own servers. They aren't advertised on the site, carry no cross-site (CORS) header, and may change with RailTally (design doc §7.1, decision 8). 60 requests a minute per address (`CATALOG_RATE_PER_MINUTE`); more get HTTP 429. Every product carries its `licence` (the strictest of its releases' terms) and every credit its data needs (`credit`, joined with "; ", and `credits`). The service keeps no request log and asks for no installation id. The export is served for the admin dashboard; its public copy is the [catalog-data](https://github.com/RailTally/catalog-data) repository.
 
 ## Other commands
 

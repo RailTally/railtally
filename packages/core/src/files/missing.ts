@@ -82,8 +82,14 @@ function usesOf(db: Db, attachmentId: string): MissingFileUse[] {
   const links = db.select().from(attachmentLinks).where(eq(attachmentLinks.attachmentId, attachmentId)).all();
   return links.map((l): MissingFileUse => {
     if (l.itemId) {
-      const r = db.select({ name: items.name }).from(items).where(eq(items.id, l.itemId)).get();
-      return { target: 'item', targetId: l.itemId, label: r?.name ?? null, tag: l.tag };
+      // Most items take their name from their product (found in the release preview, 2026-12-09).
+      const r = db
+        .select({ name: items.name, productName: products.name })
+        .from(items)
+        .leftJoin(products, eq(products.id, items.productId))
+        .where(eq(items.id, l.itemId))
+        .get();
+      return { target: 'item', targetId: l.itemId, label: r?.name ?? r?.productName ?? null, tag: l.tag };
     }
     if (l.orderId) {
       const r = db.select({ n: orders.orderNumber }).from(orders).where(eq(orders.id, l.orderId)).get();
