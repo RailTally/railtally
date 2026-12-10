@@ -83,7 +83,9 @@ export function createOidcProvider(
         // that difference is forgiven: the provider's own name must still match.
         // Retried only when the provider's own answer names exactly that address (Codex
         // adversarial review 2026-12-10): the retry must find the same provider, not another path.
-        const other = cfg.issuer.endsWith('/') ? cfg.issuer.slice(0, -1) : `${cfg.issuer}/`;
+        // Toggled on the URL as discovery saw it (host lower-cased, default port dropped).
+        const typed = new URL(cfg.issuer).href;
+        const other = typed.endsWith('/') ? typed.slice(0, -1) : `${typed}/`;
         if (advertisedIssuer(err) !== other) throw err;
         return discover(other);
       })

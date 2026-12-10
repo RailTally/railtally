@@ -187,6 +187,12 @@ describe('createOidcProvider against a real-shaped provider', () => {
     expect(new URL(redirectTo).origin + new URL(redirectTo).pathname).toBe(`${issuer}/authorize`);
   });
 
+  it('toggles the slash on the issuer as a URL, so letter case in the scheme does not matter', async () => {
+    const typed = `${issuer.replace('http://', 'HTTP://')}/realms/home/`;
+    const provider = createOidcProvider({ ...config(), issuer: typed }, REDIRECT, { allowInsecureForTests: true });
+    await expect(provider.begin('/')).resolves.toBeTruthy();
+  });
+
   it('forgives a trailing slash added to an issuer that has none (Keycloak)', async () => {
     const provider = createOidcProvider({ ...config(), issuer: `${issuer}/realms/home/` }, REDIRECT, {
       allowInsecureForTests: true,
