@@ -18,6 +18,9 @@ const BASE = {
   proxySignIn: false,
   sso: null,
   callbackUrl: 'http://localhost:8080/auth/oidc/callback',
+  openAs: null,
+  openAsScope: 'network',
+  openAsAvailable: true,
 };
 const SSO = {
   name: 'Home login',
@@ -90,5 +93,39 @@ describe('the Sign-in settings panel', () => {
       },
       ssoEnabled: false,
     });
+  });
+
+  it('open without signing in: warns on a server, and needs an account before it can be turned on', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        url.includes('/api/admin/accounts')
+          ? json({ accounts: [{ id: 'u1', displayName: 'Ada', disabledAt: null }] })
+          : json(BASE),
+      ),
+    );
+    renderApp(<SignInSettings />);
+    expect(
+      await screen.findByText(/Never turn this on for a server that can be reached from the internet/),
+    ).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Open without signing in' })).toHaveProperty('disabled', true);
+  });
+
+  it('open without signing in: the desktop app says it is its window only, and turns off', async () => {
+    const fetch = vi.fn((url: string, _init?: RequestInit) =>
+      url.includes('/api/admin/accounts')
+        ? json({ accounts: [{ id: 'u1', displayName: 'Ada', disabledAt: null }] })
+        : json({ ...BASE, openAsScope: 'app', openAs: { userId: 'u1', displayName: 'Ada' } }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    renderApp(<SignInSettings />);
+    expect(await screen.findByText(/only applies in the desktop app's window/)).toBeTruthy();
+    expect(screen.queryByText(/Never turn this on/)).toBeNull();
+    const toggle = screen.getByRole('switch', { name: 'Open without signing in' });
+    expect(toggle).toHaveProperty('checked', true);
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(fetch.mock.calls.some(([u, i]) => u === '/api/admin/sign-in' && i?.body === '{"openAs":null}')).toBe(true),
+    );
   });
 });

@@ -10,6 +10,7 @@
 // providers, the proxy header). People link more in Settings → Account by signing in with
 // the new one while signed in (decided 2026-11-29); never matched up by email address.
 
+import { isIP } from 'node:net';
 import {
   createCollection,
   getInstallSetting,
@@ -33,6 +34,7 @@ import {
   AccountExistsError,
   AccountRuleError,
   type AuthUser,
+  activeUser,
   addSignInMethod,
   createAccount,
   createInitialSetup,
@@ -152,6 +154,8 @@ export type AuthEnv = {
     headerIdentity: ExternalIdentity | null;
     /** Set when the request authenticated with an API token: what that token may touch. */
     apiToken: TokenAccess | null;
+    /** Opened without signing in (Settings → Sign-in → Open without signing in). */
+    openedAs: boolean;
   };
 };
 
@@ -196,6 +200,11 @@ const SetupBody = z.object({
     .optional(),
   username: z.string().max(200).optional(),
   password: z.string().max(MAX_PASSWORD_LENGTH).optional(),
+  /**
+   * Desktop app window only: ask for a password when RailTally opens. Off (the default there):
+   * it opens without signing in, and the password is optional.
+   */
+  askPassword: z.boolean().optional(),
 });
 
 /** A single sign-on round trip in progress: which provider, and whether it links to an account. */
@@ -264,10 +273,38 @@ export function createAuth(deps: AuthDeps) {
   // full idle window has passed (Codex review #41 and its review).
   const slideAfter = deps.demo ? 0 : undefined;
 
+  const desktopWindow = (c: Context) => {
+    const key = c.req.header(DESKTOP_SETUP_HEADER);
+    return Boolean(deps.setup.desktopKey && key && safeEqual(key, deps.setup.desktopKey));
+  };
+  const publicHost = new URL(config.publicUrl).hostname.toLowerCase().replace(/^\[(.*)\]$/, '$1');
+  /**
+   * Who a request with no sign-in opens as (Settings → Sign-in → Open without signing in), or
+   * null. Desktop app: only its own window (the per-start key). Other installs: any browser, but
+   * only under the server's own address, localhost or a plain IP address, so a web page can't
+   * reach it through a name it points at the server (DNS rebinding). Never on the demo.
+   */
+  const openAsFor = (c: Context, db: Db): AuthUser | null => {
+    if (deps.demo) return null;
+    const userId = getInstallSetting(db, 'signin.open_as');
+    if (!userId) return null;
+    if (deps.setup.desktopKey) {
+      if (!desktopWindow(c)) return null;
+    } else {
+      const host = (c.req.header('host') ?? '')
+        .toLowerCase()
+        .replace(/:\d+$/, '')
+        .replace(/^\[(.*)\]$/, '$1');
+      if (host !== publicHost && host !== 'localhost' && isIP(host) === 0) return null;
+    }
+    return activeUser(db, userId);
+  };
+
   const identify: MiddlewareHandler<AuthEnv> = async (c, next) => {
     c.set('user', null);
     c.set('headerIdentity', null);
     c.set('apiToken', null);
+    c.set('openedAs', false);
     const db = deps.getDb();
 
     const bearer = BEARER.exec(c.req.header('authorization') ?? '');
@@ -302,6 +339,14 @@ export function createAuth(deps: AuthDeps) {
     }
     const token = getCookie(c, SESSION);
     if (db && token) c.set('user', userForSession(db, token, live().sessionDays, slideAfter));
+    // A real sign-in wins; without one, the account it opens as (if that's turned on).
+    if (db && !c.get('user')) {
+      const auto = openAsFor(c, db);
+      if (auto) {
+        c.set('user', auto);
+        c.set('openedAs', true);
+      }
+    }
     return next();
   };
 
@@ -381,6 +426,7 @@ export function createAuth(deps: AuthDeps) {
       modes: live().modes,
       oidc: oidcList(),
       user: c.get('user'),
+      openedAs: c.get('openedAs'),
       pendingIdentity: pending
         ? { provider: pending.provider, displayName: pending.displayName, email: pending.email }
         : null,
@@ -437,22 +483,34 @@ export function createAuth(deps: AuthDeps) {
     }
     if (!live().modes.includes(body.method)) return c.json({ error: 'method_not_enabled' }, 400);
 
-    let identity: { provider: typeof body.method; issuer: string; subject: string; passwordHash: string | null };
+    let identity: {
+      provider: typeof body.method;
+      issuer: string;
+      subject: string;
+      passwordHash: string | null;
+    } | null;
     let displayName = body.displayName;
     let email = body.email ?? null;
 
+    // Desktop app: opens without signing in unless they asked for a password (Ben, 2026-12-10).
+    const openWithoutSignIn = desktopWindow(c) && body.askPassword !== true;
     if (body.method === 'local') {
       const username = normalizeUsername(body.username ?? '');
       if (!username) return c.json({ error: 'invalid_username' }, 400);
-      if ((body.password ?? '').length < MIN_PASSWORD_LENGTH) {
-        return c.json({ error: 'weak_password', minLength: MIN_PASSWORD_LENGTH }, 400);
+      if (openWithoutSignIn && !body.password) {
+        // No password for now: one can be added later in Settings → Account.
+        identity = null;
+      } else {
+        if ((body.password ?? '').length < MIN_PASSWORD_LENGTH) {
+          return c.json({ error: 'weak_password', minLength: MIN_PASSWORD_LENGTH }, 400);
+        }
+        identity = {
+          provider: 'local',
+          issuer: '',
+          subject: username,
+          passwordHash: await hashPassword(body.password ?? ''),
+        };
       }
-      identity = {
-        provider: 'local',
-        issuer: '',
-        subject: username,
-        passwordHash: await hashPassword(body.password ?? ''),
-      };
       displayName ??= username;
     } else {
       const ext = body.method === 'oidc' ? pendingSetups.take(getCookie(c, PENDING)) : c.get('headerIdentity');
@@ -482,9 +540,14 @@ export function createAuth(deps: AuthDeps) {
     deps.setup.token = null;
     deps.setup.windowEndsAt = null;
     deleteCookie(c, PENDING, cookieOpts);
-    if (identity.provider === 'local' || identity.provider === 'oidc')
+    if (openWithoutSignIn) setInstallSetting(db, 'signin.open_as', result.user.id);
+    else if (identity && (identity.provider === 'local' || identity.provider === 'oidc'))
       startSession(c, db, result.user, identity.provider);
-    log.info(`First-run setup complete: admin "${result.user.displayName}" via ${identity.provider}`);
+    log.info(
+      `First-run setup complete: admin "${result.user.displayName}" ` +
+        (identity ? `via ${identity.provider}` : 'with no password') +
+        (openWithoutSignIn ? ', opening without sign-in in the desktop app' : ''),
+    );
     // Regions first, so the seed below loads only them (none picked = North America).
     if (body.regions?.length) {
       updateSettings(
@@ -516,7 +579,8 @@ export function createAuth(deps: AuthDeps) {
     const subject = th && trustsPeer(deps.remoteAddress(c)) ? c.req.header(th.userHeader)?.trim() : undefined;
     if (subject) return findUserByIdentity(db, 'trusted_header', '', subject)?.user ?? null;
     const token = getCookie(c, SESSION);
-    return token ? userForSession(db, token, live().sessionDays) : null;
+    const session = token ? userForSession(db, token, live().sessionDays) : null;
+    return session ?? (c.get('openedAs') ? openAsFor(c, db) : null);
   };
   const stillSignedIn = (c: Context, db: Db, userId: string): boolean => {
     const now = signedInAs(c, db);

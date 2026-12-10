@@ -50,7 +50,9 @@ export function App() {
     window.location.replace('/setup');
     return <FullScreenLoader />;
   }
-  if (!status.data?.user) return <LoginPage status={status.data ?? null} error={status.error} />;
+  // Opened without signing in: /login still lets someone else sign in as themselves.
+  const switching = Boolean(status.data?.openedAs) && window.location.pathname === '/login';
+  if (!status.data?.user || switching) return <LoginPage status={status.data ?? null} error={status.error} />;
   if (status.data.user.mustChangePassword) return <PickPasswordPage user={status.data.user} />;
   return (
     <BrowserRouter>

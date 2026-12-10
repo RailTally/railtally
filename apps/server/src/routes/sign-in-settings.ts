@@ -7,6 +7,7 @@ import { getInstallSetting, type SignInSettingsValue, setInstallSetting } from '
 import type { Db } from '@railtally/db';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
+import { activeUser } from '../auth/accounts.ts';
 import { oidcPaths, sameIssuer } from '../auth/oidc.ts';
 import type { AuthEnv } from '../auth/routes.ts';
 import {
@@ -41,6 +42,8 @@ const Body = z.strictObject({
     .nullable()
     .optional(),
   ssoEnabled: z.boolean().optional(),
+  /** Open without signing in, as this account; null = everyone signs in. */
+  openAs: z.string().min(1).max(64).nullable().optional(),
 });
 
 export function signInSettingsRoutes(opts: {
@@ -48,6 +51,10 @@ export function signInSettingsRoutes(opts: {
   signIn: SignInSettings;
   publicUrl: string;
   log: Logger;
+  /** The desktop app: opening without sign-in applies to its own window only. */
+  desktop?: boolean;
+  /** The public demo: never opens without signing in. */
+  demo?: boolean;
 }) {
   const { signIn, log } = opts;
   const routes = new Hono<AuthEnv>();
@@ -63,6 +70,8 @@ export function signInSettingsRoutes(opts: {
 
   const current = () => {
     const live = signIn.now();
+    const openAsId = getInstallSetting(db(), 'signin.open_as');
+    const openAsUser = openAsId ? activeUser(db(), openAsId) : null;
     const sso = signIn.fromEnv.methods ? null : getInstallSetting(db(), 'signin').sso;
     return {
       fromEnv: signIn.fromEnv,
@@ -86,6 +95,10 @@ export function signInSettingsRoutes(opts: {
         : null,
       // Register this with the identity provider.
       callbackUrl: `${opts.publicUrl}${oidcPaths(STORED_PROVIDER_ID).callback}`,
+      openAs: openAsUser ? { userId: openAsUser.id, displayName: openAsUser.displayName } : null,
+      // Where opening without sign-in applies: this app's window, or every browser on the network.
+      openAsScope: opts.desktop ? ('app' as const) : ('network' as const),
+      openAsAvailable: !opts.demo,
     };
   };
 
@@ -106,6 +119,26 @@ export function signInSettingsRoutes(opts: {
     const body = parsed.data;
     const user = c.get('user');
     if (!user) return c.json({ error: 'unauthenticated' }, 401);
+    if (body.openAs !== undefined) {
+      if (opts.demo) return c.json({ error: 'forbidden', ...say('server.signIn.openAsDemo') }, 403);
+      if (body.openAs !== null && !activeUser(db(), body.openAs)) {
+        return c.json({ error: 'validation_failed', ...say('server.signIn.openAsNoAccount') }, 400);
+      }
+      // Turning it off: whoever does it must still have a way in afterwards.
+      if (body.openAs === null && !canStillSignIn(db(), user.id, signIn.now())) {
+        return c.json({ error: 'locked_out', ...say('server.signIn.openAsLockedOut') }, 400);
+      }
+      const name = body.openAs ? activeUser(db(), body.openAs)?.displayName : null;
+      setInstallSetting(db(), 'signin.open_as', body.openAs);
+      log.info(
+        body.openAs
+          ? `Administrator "${user.displayName}" turned on opening without sign-in, as "${name}"` +
+              (opts.desktop ? ' (desktop app window only)' : ' (anyone who can reach this server)')
+          : `Administrator "${user.displayName}" turned off opening without sign-in`,
+      );
+      const rest = { ...body, openAs: undefined };
+      if (Object.values(rest).every((v) => v === undefined)) return c.json(current());
+    }
     const methodsTouched = body.password !== undefined || body.sso !== undefined || body.ssoEnabled !== undefined;
     if ((methodsTouched && signIn.fromEnv.methods) || (body.sessionDays !== undefined && signIn.fromEnv.sessionDays)) {
       return c.json({ error: 'locked', ...say('server.signIn.setByEnvironment') }, 409);
@@ -166,8 +199,10 @@ export function signInSettingsRoutes(opts: {
     if (storedModes(next).length === 0) {
       return c.json({ error: 'no_method', ...say('server.signIn.noMethod') }, 400);
     }
-    // Never locked out: whoever saves must still have a way in afterwards.
-    if (!signIn.fromEnv.methods && !canStillSignIn(db(), user.id, signIn.resolve(next))) {
+    // Never locked out: whoever saves must still have a way in afterwards (opening without
+    // signing in as them counts).
+    const opensAsThem = getInstallSetting(db(), 'signin.open_as') === user.id;
+    if (!signIn.fromEnv.methods && !opensAsThem && !canStillSignIn(db(), user.id, signIn.resolve(next))) {
       return c.json({ error: 'locked_out', ...say('server.signIn.lockedOut') }, 400);
     }
     setInstallSetting(db(), 'signin', next);

@@ -1,5 +1,14 @@
 {
   "signIn": {
+    "openAs": {
+      "title": "Open without signing in",
+      "hintApp": "On your own computer, RailTally can open straight to your collection without asking for a password. This only applies in the desktop app's window: other browsers and programs on this computer still have to sign in.",
+      "hintNetwork": "RailTally can open without a password for everyone who reaches it, as the account below. Signing in with a password is recommended; skip it only on a home network you trust.",
+      "warning": "Anyone who can open this address uses RailTally as this account, including its administrator settings when the account is an administrator. Never turn this on for a server that can be reached from the internet.",
+      "label": "Open without signing in",
+      "account": "Open as",
+      "accountHint": "Others can still use \"Sign in as someone else\" with their own password."
+    },
     "title": "Sign-in",
     "hint": "How people sign in to this RailTally. Changes apply straight away. Only administrators see this.",
     "fromEnv": "Sign-in methods are set by this server's environment variables (RAILTALLY_AUTH_MODES, RAILTALLY_OIDC_…), so they're shown here but can only be changed there.",

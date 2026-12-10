@@ -40,7 +40,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 
 - **What:** RailTally as a program on your computer, without Docker: the same app as the server version, in its own window. Collections, sign-in, backups and everything else work the same.
 - **Where:** not downloadable yet (packaging and the Microsoft Store listing come next).
-- **How:** the first start asks where to keep your collection: **Documents\RailTally** is suggested (or RailTally in your user folder when Documents is synced by OneDrive), or **Choose another folder…**. Then the usual first-run setup (account with a password, first collection) appears in the window, without the setup token, however long it takes. After that, opening the app signs you straight back in for the session length.
+- **How:** the first start asks where to keep your collection: **Documents\RailTally** is suggested (or RailTally in your user folder when Documents is synced by OneDrive), or **Choose another folder…**. Then the usual first-run setup appears in the window, without the setup token, however long it takes. The password is optional: unless **Ask for a password when RailTally opens** is ticked, the app opens straight to your collection from then on (Settings → Admin → Sign-in → Open without signing in; add a password later in Settings → Account).
 - **Rules and limits:** the folder must be on this computer: Dropbox, OneDrive, Google Drive, iCloud and network folders are refused, because a synced database can get damaged (copy archives there instead). Only this computer can reach it for now ("Serve to my network" comes later). Setup without the token works only in the app's own window: another browser or program on the computer that finds RailTally's port always needs the token (no 30-minute window), from `logs\server.log` in the app's settings folder (%APPDATA%\RailTally), and web pages can't reach it through a made-up address. One copy runs at a time; starting it again brings the window forward. Photos, PDFs and receipts open in another app window; other links that open a new tab (release notes, the guide) open in your web browser. If the server can't start, the app says why, names its log file, and offers to choose another folder.
 - **Since:** not released yet.
 - **Screenshots:** the folder question on first start; the setup page in the app window; the app window on Home.
@@ -123,6 +123,18 @@ so it describes the app as it ships. Screenshots are taken then too.
   environment variables"); `RAILTALLY_SESSION_DAYS` locks the days the same way. Locked out
   anyway: start the server with `RAILTALLY_AUTH_MODES=local` and use `reset-password`. Browser
   login only, never API tokens or Claude.
+- **Open without signing in (2026-12-10, Ben's choice):** the **Open without signing in** switch
+  and **Open as** (any account that isn't turned off) at the bottom of the same screen. Desktop
+  app: on from setup unless **Ask for a password when RailTally opens** was ticked; works only in
+  the app's own window (a per-start key), other browsers and programs on the computer still sign
+  in. Server: off until an administrator turns it on, with a warning (anyone who can reach the
+  address is that account, admin settings included; recommended only on a trusted home network,
+  never on the internet); works only under the public URL's host, `localhost` or an IP address,
+  so a web page can't reach it through a DNS name it points at the server. A real sign-in always
+  wins: the account menu shows **Sign in as someone else** (goes to the sign-in page, with "Back
+  to RailTally as …"). Turning it off is refused while you'd have no way to sign in (add a
+  password first). API tokens and Claude are unaffected (they always use their token). Never on
+  the demo.
 - **Since:** the release after 0.6.1
 - **Provider guide (2026-12-10):** step-by-step setup for Authentik 2026.11.0, Pocket ID 2.19.3 and
   Keycloak 26.8.2, each tested end to end (Test sign-in, turn on, sign in with the button), in
@@ -130,7 +142,8 @@ so it describes the app as it ships. Screenshots are taken then too.
   the provider uses (Authentik's ".../application/o/railtally/"), or with one it doesn't use, now
   works; any other difference in the provider's own name is still refused.
 - **Screenshots:** Settings → Admin → Sign-in with single sign-on details saved, not tested yet
-  (`sign-in-settings`).
+  (`sign-in-settings`); the Open without signing in section on a server, with its warning, off
+  (`open-without-sign-in`).
 
 ### More than one collection
 

@@ -73,6 +73,11 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
           message: t('login.linkInUse', { provider: pendingLink?.providerName ?? t('login.aSignIn') }),
         });
       }
+      // Signed in from "Sign in as someone else": back into the app.
+      if (window.location.pathname === '/login') {
+        window.location.assign('/');
+        return;
+      }
       await queryClient.invalidateQueries({ queryKey: ['auth-status'] });
     } catch (err) {
       setMessage(err instanceof ApiError ? err.message : t('common:unreachable'));
@@ -163,6 +168,11 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
             <Text size="sm" c="dimmed">
               {t('login.proxyOnly')}
             </Text>
+          )}
+          {status?.openedAs && status.user && (
+            <Anchor href="/" size="sm" ta="center">
+              {t('login.backTo', { name: status.user.displayName })}
+            </Anchor>
           )}
         </Stack>
       </Paper>

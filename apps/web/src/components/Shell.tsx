@@ -103,7 +103,7 @@ export function Shell({ user }: { user: User }) {
   useOfflineRefresh(collectionId);
   // Purchases made in show mode send themselves as soon as there's a connection.
   useOutbox(collectionId);
-  const { signOut, confirm: signOutConfirm } = useSignOut();
+  const { signOut, confirm: signOutConfirm, switching } = useSignOut();
   const [installHelp, setInstallHelp] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [newCollection, setNewCollection] = useState(false);
@@ -216,7 +216,7 @@ export function Shell({ user }: { user: User }) {
                   </Menu.Item>
                 )}
                 <Menu.Item leftSection={<IconLogout size={14} />} onClick={signOut}>
-                  {t('signOut')}
+                  {switching ? t('switchAccount') : t('signOut')}
                 </Menu.Item>
               </Menu.Dropdown>
             </Menu>

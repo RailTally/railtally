@@ -194,6 +194,12 @@ const INSTALL_DEFS = {
    * exists at this address, but still off until an admin opts in. Never updates anything.
    */
   'update.check': { schema: z.boolean(), default: false },
+  /**
+   * Open without signing in, as this account (user id; null = everyone signs in). Desktop app:
+   * only in the app's own window. Other installs: every browser that reaches the server under its
+   * own address. A real sign-in still wins (data-model §13 2026-12-10, Ben's choice).
+   */
+  'signin.open_as': { schema: z.string().min(1).max(64).nullable(), default: null as string | null },
   /** The newest release the last check found, and when it last asked. Written by the server. */
   'update.latest': {
     schema: z.object({
@@ -229,6 +235,11 @@ export function setInstallSetting<K extends InstallSettingKey>(db: Db, key: K, v
     .from(settings)
     .where(and(isNull(settings.collectionId), eq(settings.key, key)))
     .get();
+  // The value column can't hold null: a setting whose default is null goes back to it instead.
+  if (parsed === null && INSTALL_DEFS[key].default === null) {
+    if (existing) db.delete(settings).where(eq(settings.id, existing.id)).run();
+    return parsed;
+  }
   if (existing) db.update(settings).set({ value: parsed }).where(eq(settings.id, existing.id)).run();
   else db.insert(settings).values({ collectionId: null, key, value: parsed }).run();
   return parsed;

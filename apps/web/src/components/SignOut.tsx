@@ -7,23 +7,28 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../lib/api.ts';
-import { forgetOfflineSignIn } from '../lib/auth.ts';
+import { forgetOfflineSignIn, useAuthStatus } from '../lib/auth.ts';
 import { clearOfflineData, unsentCount } from '../lib/offline.ts';
 
-/** `signOut` for the button or menu item; render `confirm` next to it. */
+/**
+ * `signOut` for the button or menu item; render `confirm` next to it. When RailTally opened
+ * without signing in (`switching`), there's nothing to sign out of: it goes to the sign-in page
+ * so someone else can sign in as themselves (label it "Sign in as someone else").
+ */
 export function useSignOut() {
   const { t } = useTranslation('auth');
   const queryClient = useQueryClient();
+  const switching = Boolean(useAuthStatus().data?.openedAs);
   const [unsent, setUnsent] = useState(0);
   const [busy, setBusy] = useState(false);
 
   const finish = async () => {
     setBusy(true);
-    await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
+    if (!switching) await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
     forgetOfflineSignIn();
     await clearOfflineData();
     queryClient.clear();
-    window.location.assign('/');
+    window.location.assign(switching ? '/login' : '/');
   };
 
   const signOut = async () => {
@@ -48,5 +53,5 @@ export function useSignOut() {
     </Modal>
   );
 
-  return { signOut, confirm };
+  return { signOut, confirm, switching };
 }

@@ -356,6 +356,13 @@ async function main() {
     `);
     await shoot(page, 'sign-in-settings');
 
+    // The Open without signing in section (a server install: the warning shows; left off).
+    await page.evaluate(`
+      [...document.querySelectorAll('h5')].find((h) => h.textContent === 'Open without signing in').scrollIntoView({ block: 'start' });
+      window.scrollBy(0, -120);
+    `);
+    await shoot(page, 'open-without-sign-in');
+
     // Settings → Admin → Online lookups, with the update check switch (left off: turning it on
     // here would ask GitHub from this throwaway install).
     await page.evaluate(`

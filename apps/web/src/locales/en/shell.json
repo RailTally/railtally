@@ -19,6 +19,7 @@
   "newCollection": "New collection…",
   "install": "Install on this device",
   "signOut": "Sign out",
+  "switchAccount": "Sign in as someone else",
   "home": "Home",
   "allItems": "All items",
   "version": "RailTally {{version}}",

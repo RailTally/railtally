@@ -6,9 +6,11 @@ import {
   createProduct,
   createReference,
   deleteOrder,
+  getInstallSetting,
   getSettings,
   listItemSummaries,
   listReference,
+  setInstallSetting,
   updateCollection,
   updateSettings,
 } from '../src/index.ts';
@@ -121,6 +123,19 @@ describe('settings', () => {
     deleteOrder(db, ctx, order.id);
     expect(errorCode(() => updateCollection(db, ctx, { version: 2, baseCurrency: 'USD' }))).toBe('validation_failed');
     expect(updateCollection(db, ctx, { version: 2, timezone: 'America/Chicago' }).timezone).toBe('America/Chicago');
+  });
+});
+
+describe('install settings', () => {
+  it('a setting whose default is null can be set and cleared again', () => {
+    const { db } = setup();
+    expect(getInstallSetting(db, 'signin.open_as')).toBeNull();
+    setInstallSetting(db, 'signin.open_as', 'some-user');
+    expect(getInstallSetting(db, 'signin.open_as')).toBe('some-user');
+    expect(setInstallSetting(db, 'signin.open_as', null)).toBeNull();
+    expect(getInstallSetting(db, 'signin.open_as')).toBeNull();
+    setInstallSetting(db, 'signin.open_as', null);
+    expect(getInstallSetting(db, 'signin.open_as')).toBeNull();
   });
 });
 

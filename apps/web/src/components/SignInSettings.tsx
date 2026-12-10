@@ -14,6 +14,7 @@ import {
   NumberInput,
   Paper,
   PasswordInput,
+  Select,
   Stack,
   Switch,
   Text,
@@ -27,6 +28,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { ApiError, api } from '../lib/api.ts';
+import { useAuthStatus } from '../lib/auth.ts';
 
 interface SignInData {
   fromEnv: { methods: boolean; sessionDays: boolean };
@@ -45,6 +47,11 @@ interface SignInData {
     tested: boolean;
   } | null;
   callbackUrl: string;
+  /** Open without signing in, as this account (null = off). */
+  openAs: { userId: string; displayName: string } | null;
+  /** Desktop app: its own window only. Other installs: every browser that reaches the server. */
+  openAsScope: 'app' | 'network';
+  openAsAvailable: boolean;
 }
 
 const KEY = ['admin-sign-in'];
@@ -173,8 +180,72 @@ function SignInForm({ data }: { data: SignInData }) {
         )}
 
         {!data.fromEnv.methods && <SsoForm key={JSON.stringify(data.sso)} data={data} busy={busy} save={save} />}
+
+        {data.openAsAvailable && <OpenAsForm data={data} busy={busy} save={save} />}
       </Stack>
     </Paper>
+  );
+}
+
+/**
+ * Open without signing in (Ben, 2026-12-10): on the desktop app only in its own window; on a
+ * server, for everyone who can reach it, so it comes with a warning and the advice to keep a
+ * password.
+ */
+function OpenAsForm({
+  data,
+  busy,
+  save,
+}: {
+  data: SignInData;
+  busy: boolean;
+  save: (payload: Record<string, unknown>) => Promise<boolean>;
+}) {
+  const { t } = useTranslation(['settings', 'common']);
+  const accounts = useQuery({
+    queryKey: ['admin-accounts'],
+    queryFn: () =>
+      api<{ accounts: { id: string; displayName: string; disabledAt: number | null }[] }>('/api/admin/accounts'),
+  });
+  // Off: your own account is suggested.
+  const me = useAuthStatus().data?.user?.id ?? null;
+  const [chosen, setChosen] = useState<string | null>(data.openAs?.userId ?? me);
+  useEffect(() => setChosen(data.openAs?.userId ?? me), [data.openAs?.userId, me]);
+  const app = data.openAsScope === 'app';
+  const options = (accounts.data?.accounts ?? [])
+    .filter((a) => a.disabledAt === null)
+    .map((a) => ({ value: a.id, label: a.displayName }));
+
+  return (
+    <Stack gap="xs" mt="sm">
+      <Title order={5}>{t('signIn.openAs.title')}</Title>
+      <Text size="sm" c="dimmed">
+        {app ? t('signIn.openAs.hintApp') : t('signIn.openAs.hintNetwork')}
+      </Text>
+      {!app && (
+        <Alert color="yellow" variant="light">
+          <Text size="sm">{t('signIn.openAs.warning')}</Text>
+        </Alert>
+      )}
+      <Switch
+        label={t('signIn.openAs.label')}
+        checked={data.openAs !== null}
+        disabled={busy || (data.openAs === null && !chosen)}
+        onChange={(e) => void save({ openAs: e.currentTarget.checked ? chosen : null })}
+      />
+      <Select
+        maw={360}
+        label={t('signIn.openAs.account')}
+        description={t('signIn.openAs.accountHint')}
+        data={options}
+        value={chosen}
+        allowDeselect={false}
+        onChange={(v) => {
+          setChosen(v);
+          if (v && data.openAs && v !== data.openAs.userId) void save({ openAs: v });
+        }}
+      />
+    </Stack>
   );
 }
 

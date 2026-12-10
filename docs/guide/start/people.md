@@ -52,4 +52,15 @@ In **Settings → Admin → Sign-in** an administrator chooses how people sign i
 Single sign-on is only offered after a test with exactly the saved details; changing them turns it off until you test again. RailTally also refuses to turn every sign-in method off, or to turn passwords off before your own single sign-on account is linked. Anyone else who only has a password can't sign in once passwords are off, so check **Accounts** first.
 :::
 
+## Opening without signing in
+
+![Settings → Admin → Sign-in → Open without signing in](/screenshots/open-without-sign-in.webp){.shot}
+
+At the bottom of **Settings → Admin → Sign-in**, **Open without signing in** lets RailTally open straight to your collection as the account you pick under **Open as**, with no password to type.
+
+- **In the desktop app** it's on from the start, unless you ticked **Ask for a password when RailTally opens** during setup. It only works in the app's own window: another browser or program on the same computer still has to sign in.
+- **On a server** (Docker) it's off until you turn it on, and then it applies to everyone who can open RailTally's address. Signing in with a password is recommended; skip it only on a home network you trust, and never on a server that can be reached from the internet. It only works under the server's own address, `localhost` or a plain IP address (like `192.168.1.20`), not under another name pointed at the server.
+
+When RailTally opened without signing in, the account menu says **Sign in as someone else** instead of Sign out: anyone else in the house can still sign in with their own password. To turn it off you need another way in first, such as a password (add one in **Settings → Account → Ways to sign in**).
+
 If your server's environment variables set the sign-in methods (`RAILTALLY_AUTH_MODES`, `RAILTALLY_OIDC_…`) or the session length (`RAILTALLY_SESSION_DAYS`), those parts show as locked here and only change there. Several single sign-on providers, or signing in through a reverse proxy, also need environment variables.

@@ -52,6 +52,12 @@ export function setupNeeded(db: Db, demo: boolean): boolean {
   return !withSignIn && !admin;
 }
 
+/** An account that may be used right now (exists, not disabled), or null. */
+export function activeUser(db: Db, userId: string): AuthUser | null {
+  const row = db.select().from(users).where(eq(users.id, userId)).get();
+  return row && row.disabledAt === null ? toAuthUser(row) : null;
+}
+
 /** Local usernames are case-insensitive: stored trimmed + lowercased. */
 export function normalizeUsername(raw: string): string | null {
   const u = raw.trim().toLowerCase();
@@ -92,7 +98,8 @@ export interface InitialSetup {
   baseCurrency: string;
   /** Metric or imperial display; imperial when not given (the column default). */
   units?: UnitSystem;
-  identity: { provider: AuthMode; issuer: string; subject: string; passwordHash: string | null };
+  /** Null: no way to sign in yet (desktop app opening without sign-in; a password can be added later). */
+  identity: { provider: AuthMode; issuer: string; subject: string; passwordHash: string | null } | null;
   /** A demo install: its visitors' sandbox accounts don't count as set up (setupNeeded). */
   demo?: boolean;
 }
@@ -109,9 +116,11 @@ export function createInitialSetup(db: Db, input: InitialSetup) {
       .values({ displayName: input.displayName, email: input.email, isInstanceAdmin: true })
       .returning()
       .get();
-    tx.insert(userIdentities)
-      .values({ userId: user.id, ...input.identity })
-      .run();
+    if (input.identity) {
+      tx.insert(userIdentities)
+        .values({ userId: user.id, ...input.identity })
+        .run();
+    }
     const collection = tx
       .insert(collections)
       .values({

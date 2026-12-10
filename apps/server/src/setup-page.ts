@@ -81,8 +81,12 @@ export const SETUP_PAGE = `<!doctype html>
 
   <div id="local-fields" hidden>
     <label>${h('username')} <input name="username" autocomplete="username"></label>
-    <label>${h('password')} <span class="muted">${h('passwordHint')}</span>
+    <label>${h('password')} <span class="muted" id="password-hint">${h('passwordHint')}</span>
       <input name="password" type="password" autocomplete="new-password"></label>
+    <div id="desktop-ask" hidden>
+      <label class="check"><input type="checkbox" name="askPassword" value="1"> ${h('askPassword')}</label>
+      <p class="muted">${h('askPasswordHint')}</p>
+    </div>
   </div>
 
   <label>${h('yourName')} <span class="muted">${h('optional')}</span> <input name="displayName"></label>
@@ -130,8 +134,15 @@ export const SETUP_PAGE = `<!doctype html>
   }
   form.hidden = false;
   const windowOpen = Boolean(status.setup && status.setup.windowOpen);
-  if (status.setup && status.setup.always) {
-    // Desktop app: no window, no token to mention.
+  const desktop = Boolean(status.setup && status.setup.always);
+  if (desktop) {
+    // Desktop app: no window, no token to mention; opens without signing in unless asked to.
+    $('desktop-ask').hidden = false;
+    const hint = () => {
+      $('password-hint').textContent = form.elements.askPassword.checked ? say('passwordHintRequired') : say('passwordHintOptional');
+    };
+    form.elements.askPassword.addEventListener('change', hint);
+    hint();
   } else if (windowOpen) {
     const minutes = Math.max(1, Math.round((status.setup.windowEndsAt - Date.now()) / 60000));
     $('window-open').textContent = say('openFor', { count: minutes });
@@ -222,6 +233,7 @@ export const SETUP_PAGE = `<!doctype html>
     if (data.setupToken && data.setupToken.trim()) body.setupToken = data.setupToken.trim();
     if (data.displayName) body.displayName = data.displayName;
     if (method === 'local') { body.username = data.username; body.password = data.password; }
+    if (desktop) body.askPassword = Boolean(data.askPassword);
     $('error').hidden = true;
     const r = await fetch('/api/setup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const out = await r.json().catch(() => ({}));
