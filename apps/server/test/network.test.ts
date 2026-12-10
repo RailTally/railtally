@@ -4,8 +4,27 @@
 
 import { getInstallSetting } from '@railtally/core';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createNetworkServe, type Listen, lanAddresses, PREFERRED_NETWORK_PORT } from '../src/network.ts';
-import { body, cookieHeader, cookiesFrom, json, migratedDb, ownerApp, runCleanups, testApp } from './helpers.ts';
+import { silentLogger } from '../src/logger.ts';
+import {
+  createNetworkServe,
+  type Listen,
+  lanAddresses,
+  onHomeNetwork,
+  PREFERRED_NETWORK_PORT,
+} from '../src/network.ts';
+import { startServer } from '../src/server.ts';
+import {
+  body,
+  cleanups,
+  cookieHeader,
+  cookiesFrom,
+  json,
+  migratedDb,
+  ownerApp,
+  runCleanups,
+  tempConfig,
+  testApp,
+} from './helpers.ts';
 
 afterEach(runCleanups);
 
@@ -55,6 +74,28 @@ describe('lanAddresses', () => {
     } as any);
     expect(list.map((a) => a.address)).toEqual(['192.168.1.50', '10.0.0.8', '100.101.102.103', '172.20.16.1']);
     expect(list[0]).toEqual({ address: '192.168.1.50', adapter: 'Wi-Fi', url: 'http://192.168.1.50:47818' });
+  });
+});
+
+describe('onHomeNetwork', () => {
+  it('lets in this computer and private addresses: home Wi-Fi, other subnets, VPNs', () => {
+    for (const ip of [
+      '192.168.1.20',
+      '::ffff:192.168.1.20',
+      '192.168.2.20',
+      '10.0.0.5',
+      '172.20.1.1',
+      '100.80.1.2',
+      '127.0.0.1',
+    ]) {
+      expect(onHomeNetwork(ip), ip).toBe(true);
+    }
+  });
+
+  it('refuses addresses from the public internet (a router port forward)', () => {
+    for (const ip of ['203.0.113.9', '8.8.8.8', '172.32.0.1', '100.128.0.1', 'fe80::1', undefined]) {
+      expect(onHomeNetwork(ip), String(ip)).toBe(false);
+    }
   });
 });
 
@@ -110,6 +151,21 @@ describe('createNetworkServe', () => {
     const again = createNetworkServe({ listen: fakeListen().listen, log: silent, addresses: fakeAddresses });
     await again.resume(db);
     expect(again.status()).toMatchObject({ enabled: true, listening: true, port: PREFERRED_NETWORK_PORT });
+  });
+
+  it('closed before the database is swapped, back on only if the new one says so', async () => {
+    const db = migratedDb();
+    const fake = fakeListen();
+    const net = createNetworkServe({ listen: fake.listen, log: silent, addresses: fakeAddresses });
+    await net.set(db, true);
+    await net.close();
+    expect(fake.open.size).toBe(0);
+    // A reset (or a restore of a backup where it was off): stays off.
+    await net.resume(migratedDb());
+    expect(net.status()).toMatchObject({ enabled: false, listening: false });
+    // The same database again (a restore where it was on): back on.
+    await net.resume(db);
+    expect(net.status()).toMatchObject({ enabled: true, listening: true });
   });
 
   it('a quick on, off, on leaves one listener', async () => {
@@ -209,6 +265,8 @@ describe('requests from the network', () => {
 
   it('never opens without signing in from the network, even when the app window does', async () => {
     const d = await desktop(null);
+    // Turned on directly: the route would ask for a password first.
+    await d.network.set(d.db, true);
     // Opening without a password in the window (the desktop default here).
     const mine = await body(d.app.request('/api/auth/status', { headers: APP }));
     expect(mine.openedAs).toBe(true);
@@ -234,9 +292,48 @@ describe('requests from the network', () => {
     expect((await formPost(`http://${PHONE_HOST}`)).status).toBeLessThan(400);
   });
 
+  it('while it is off, an IP address is refused like any other name', async () => {
+    const d = await desktop();
+    expect((await d.app.request('/api/auth/status', { headers: PHONE })).status).toBe(421);
+    await d.put(true);
+    expect((await d.app.request('/api/auth/status', { headers: PHONE })).status).toBe(200);
+    await d.put(false);
+    expect((await d.app.request('/api/auth/status', { headers: PHONE })).status).toBe(421);
+  });
+
   it('without the network feature, an IP address is still refused (server and desktop alike)', async () => {
     const t = testApp({}, { allowedHosts: ['127.0.0.1', 'localhost', '[::1]'] });
     const res = await t.app.request('/api/auth/status', { headers: { host: PHONE_HOST } });
     expect(res.status).toBe(421);
+  });
+});
+
+describe('the real server', () => {
+  it('closes the network port on Reset, without a restart', async () => {
+    const config = tempConfig({ desktop: { setupKey: KEY } });
+    const server = await startServer(config, { log: silentLogger, seed: null });
+    cleanups.push(() => server.close());
+    const origin = server.url;
+    const app = { 'x-railtally-desktop-key': KEY, origin, 'content-type': 'application/json' };
+    const setup = await fetch(`${server.url}/api/setup`, {
+      method: 'POST',
+      headers: app,
+      body: JSON.stringify({ ...SETUP, password: PASSWORD }),
+    });
+    expect(setup.status).toBe(201);
+    const on = await body(
+      fetch(`${server.url}/api/admin/network`, { method: 'PUT', headers: app, body: '{"enabled":true}' }),
+    );
+    expect(on.listening).toBe(true);
+    const networkHealth = () => fetch(`http://127.0.0.1:${on.port}/healthz`).then((r) => r.status);
+    expect(await networkHealth()).toBe(200);
+
+    const reset = await fetch(`${server.url}/api/admin/reset`, {
+      method: 'POST',
+      headers: app,
+      body: JSON.stringify({ keepBackups: false, confirm: 'DELETE EVERYTHING' }),
+    });
+    expect(reset.status).toBe(200);
+    await expect(networkHealth()).rejects.toThrow();
   });
 });

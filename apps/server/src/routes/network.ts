@@ -52,9 +52,15 @@ export function networkRoutes(opts: {
     if (parsed.data.enabled && !canSignInOnPhone(c)) {
       return c.json({ error: 'password_needed', ...say('server.network.passwordNeeded') }, 409);
     }
-    await opts.network.set(db(), parsed.data.enabled);
+    const now = await opts.network.set(db(), parsed.data.enabled);
     const user = c.get('user') as { id: string };
-    opts.log.info(`Serve to my network turned ${parsed.data.enabled ? 'on' : 'off'} by user ${user.id}.`);
+    opts.log.info(
+      `Serve to my network turned ${parsed.data.enabled ? 'on' : 'off'} by user ${user.id}` +
+        (parsed.data.enabled && !now.listening ? ' (its port could not be opened)' : '') +
+        '.',
+    );
+    // A reset or restore may have started meanwhile (the database is being swapped).
+    if (!opts.getDb()) return c.json({ error: 'starting' }, 503);
     return c.json(current(c));
   });
 

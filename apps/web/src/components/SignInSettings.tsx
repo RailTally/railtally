@@ -110,6 +110,8 @@ function SignInForm({ data }: { data: SignInData }) {
       await queryClient.invalidateQueries({ queryKey: ['me-sign-in'] });
       // Accounts above offers Create an account only while passwords are on.
       await queryClient.invalidateQueries({ queryKey: ['admin-accounts'] });
+      // Phones and other devices below needs password sign-in on.
+      await queryClient.invalidateQueries({ queryKey: ['admin-network'] });
       notifications.show({ message: t(done ?? 'signIn.saved') });
       return true;
     } catch (err) {

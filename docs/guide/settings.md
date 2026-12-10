@@ -48,6 +48,7 @@ Administrators only:
 
 - **Accounts:** create accounts, set temporary passwords, make administrators. See [Accounts and administrators](./start/people#accounts-and-administrators).
 - **Online lookups:** [road names on Wikidata](./lists/#looking-up-road-names-online), the [community catalog](./lists/catalog), and [checking for new releases](#checking-for-new-releases). All off by default; they apply to everyone on the install.
+- **Phones and other devices** (Windows app only, in its own window): let phones and other computers on your home network open RailTally. See [Phones and other computers](./start/install#phones-and-other-computers).
 - **Backups** and the **Danger zone** (reset). See [Trash, backups and reset](./safety/).
 
 ### Checking for new releases

@@ -90,7 +90,7 @@ export interface AppDeps {
   /** Desktop app: the only host names answered, port aside (anything else gets 421). Omitted = any. */
   allowedHosts?: string[] | null;
   /**
-   * Desktop app's "Serve to my network" (5.2). With it, a Host that is a plain IP address also
+   * Desktop app's "Serve to my network" (5.2). While it's listening, a Host that is a plain IP address also
    * passes the allowedHosts check (a DNS-rebinding page can only send names), and a request whose
    * Origin is that same address passes the cross-site check (it's same-origin).
    */
@@ -156,7 +156,7 @@ export function createApp(deps: AppDeps) {
       if (origin === publicOrigin) return true;
       // Desktop app serving the network: a page from http://192.168.1.50:47818 posting to that
       // same address is same-origin. Only plain IP addresses, as in the Host check below.
-      if (!deps.network) return false;
+      if (!deps.network?.status().listening) return false;
       const host = c.req.header('host') ?? '';
       return ipHost(host) && origin === `http://${host.toLowerCase()}`;
     },
@@ -167,7 +167,7 @@ export function createApp(deps: AppDeps) {
     const allowed = new Set(deps.allowedHosts.map((h) => h.toLowerCase()));
     app.use('*', async (c, next) => {
       const host = (c.req.header('host') ?? '').toLowerCase().replace(/:\d+$/, '');
-      if (!allowed.has(host) && !(deps.network && ipHost(c.req.header('host') ?? ''))) {
+      if (!allowed.has(host) && !(deps.network?.status().listening && ipHost(c.req.header('host') ?? ''))) {
         return c.text('Misdirected request', 421);
       }
       return next();

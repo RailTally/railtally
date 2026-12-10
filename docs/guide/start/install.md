@@ -33,7 +33,7 @@ The first time, Windows may ask whether to let **Node.js** (part of RailTally) u
 
 - Phones and other computers always sign in with a password, even when the app opens without one on your PC, so add a password first (Settings → Account).
 - Only the app on the PC can turn it on or off. It stays on (with the same address) until you turn it off.
-- Only devices on your home network can reach it. To open your collection from anywhere, run RailTally with [Docker](#quick-start) behind HTTPS instead.
+- Devices on your home network can reach it, and so can a phone on a VPN to your home (WireGuard, Tailscale). Connections straight from the internet (a router port forward) are refused, because your password would cross the internet unencrypted. To open your collection from anywhere without a VPN, run RailTally with [Docker](#quick-start) behind HTTPS instead.
 
 ::: info Not yet over this address
 The address is plain HTTP, so from the phone RailTally can't scan barcodes with the camera, install as an app or keep an offline copy for train shows yet: phones only allow those on a secure (HTTPS) address, which is coming in a later version. Single sign-on doesn't work from the phone yet either.

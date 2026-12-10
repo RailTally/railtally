@@ -5,7 +5,7 @@
 // per-start key, which only that window has. Plain HTTP for now (HTTPS is the next step).
 
 import type { Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { type AddressInfo, isIP } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { serve } from '@hono/node-server';
 import { getInstallSetting, setInstallSetting } from '@railtally/core';
@@ -46,8 +46,9 @@ export interface NetworkServe {
   status: () => NetworkStatus;
   /** Turns it on or off, saves the choice (and the port it got), and returns the new status. */
   set: (db: Db, enabled: boolean) => Promise<NetworkStatus>;
-  /** At start: on again if it was on. */
+  /** At start, and after a restore or reset swapped the database: on again only if that one says so. */
   resume: (db: Db) => Promise<void>;
+  /** Stops listening (shutdown, or before the database is swapped). */
   close: () => Promise<void>;
 }
 
@@ -81,11 +82,40 @@ export function lanAddresses(port: number, interfaces = networkInterfaces()): Ne
     .map(({ rank: _, ...a }) => a);
 }
 
-/** The real listener: the same app, on all IPv4 addresses. */
+/** Private (RFC 1918) and carrier-grade NAT (100.64.0.0/10, used by Tailscale) addresses. */
+function privateAddress(ip: string): boolean {
+  const [a, b] = ip.split('.').map(Number) as [number, number];
+  return (
+    a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127)
+  );
+}
+
+/**
+ * Whether a device may use the network port: this computer itself, or any private address, so
+ * home Wi-Fi, other home subnets and VPNs (WireGuard, Tailscale) work. Addresses from the public
+ * internet (a router port forward) are refused while the port is plain HTTP, since the password
+ * would cross the internet unencrypted (Codex adversarial review 2026-12-10; Ben chose this
+ * middle ground the same day).
+ */
+export function onHomeNetwork(remote: string | undefined): boolean {
+  if (!remote) return false;
+  const ip = remote.replace(/^::ffff:/i, '');
+  if (ip === '127.0.0.1' || ip === '::1') return true;
+  return isIP(ip) === 4 && privateAddress(ip);
+}
+
+/**
+ * The real listener: the same app, on all IPv4 addresses (adapters come and go, so not one
+ * address), answering only this computer and private addresses (onHomeNetwork).
+ */
 export function nodeListen(fetch: Parameters<typeof serve>[0]['fetch']): Listen {
+  const guarded: Parameters<typeof serve>[0]['fetch'] = (req, env) => {
+    const remote = (env as { incoming?: { socket?: { remoteAddress?: string } } }).incoming?.socket?.remoteAddress;
+    return onHomeNetwork(remote) ? fetch(req, env) : new Response('Forbidden', { status: 403 });
+  };
   return (port) =>
     new Promise<Listener>((resolve, reject) => {
-      const s = serve({ fetch, hostname: '0.0.0.0', port }, () => {
+      const s = serve({ fetch: guarded, hostname: '0.0.0.0', port }, () => {
         s.off('error', reject);
         const server = s as Server;
         resolve({
@@ -172,13 +202,15 @@ export function createNetworkServe(opts: {
     resume: (db) =>
       run(async () => {
         const saved = getInstallSetting(db, 'desktop.network');
+        enabled = saved.enabled;
         if (!saved.enabled || listener) return;
-        enabled = true;
         await start(db, saved.port);
       }),
     close: () =>
       run(async () => {
         await stop();
+        enabled = false;
+        error = null;
       }),
   };
 }

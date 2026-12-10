@@ -1,7 +1,7 @@
 {
   "network": {
     "title": "Phones and other devices",
-    "hint": "Let your phone and other computers on your home network open this collection in their web browser. Only devices on the same network can reach it; to reach your collection from outside your home, run RailTally with Docker instead.",
+    "hint": "Let your phone and other computers on your home network open this collection in their web browser. Devices on your home network can reach it, and so can a phone on a VPN to your home (WireGuard, Tailscale); connections straight from the internet are refused. To reach your collection from anywhere without a VPN, run RailTally with Docker instead.",
     "switch": "Serve to my network",
     "passwordTitle": "Add a password first",
     "passwordNeeded": "Phones and other computers always sign in, even when this app opens without a password. Add a password to your account in Settings → Account, then come back here.",

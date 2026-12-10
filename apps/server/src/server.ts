@@ -154,6 +154,9 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     getDb: () => (health.status === 'ready' ? db : null),
     reopen: async (swap) => {
       health = { status: 'starting' };
+      // Closed while the database changes (a reset or restore); the new one decides whether it
+      // comes back on (Codex adversarial review 2026-12-10).
+      await network?.close();
       db?.$client.close();
       db = null;
       let swapError: unknown = null;
@@ -183,6 +186,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
         // removed before anything (a backup) can run again.
         await cleanStoredCvs(opened);
         health = { status: 'ready', migrationsApplied: applied };
+        if (network) await network.resume(opened);
       } catch (err) {
         health = { status: 'failed', reason: 'startup_failed' };
         log.error('Reopening the database after a restore failed', err);
@@ -329,15 +333,17 @@ export async function startServer(config: Config, options: StartOptions = {}): P
         if (demoTimer) clearInterval(demoTimer);
         if (updateTimer) clearInterval(updateTimer);
         demo?.stop();
-        void network?.close();
-        server.close(() => {
-          // Visit counts still being looked up are saved first (at most the lookup timeout).
-          void (demo?.drain() ?? Promise.resolve()).finally(() => {
-            db?.$client.close();
-            resolveClosed();
+        // The network port closes first, so nothing still runs on it once the database closes.
+        void (network?.close() ?? Promise.resolve()).finally(() => {
+          server.close(() => {
+            // Visit counts still being looked up are saved first (at most the lookup timeout).
+            void (demo?.drain() ?? Promise.resolve()).finally(() => {
+              db?.$client.close();
+              resolveClosed();
+            });
           });
+          server.closeAllConnections();
         });
-        server.closeAllConnections();
       }),
   };
 }
