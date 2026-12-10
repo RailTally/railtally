@@ -33,13 +33,12 @@ export function oidcPaths(id: string): { login: string; callback: string } {
 const asUrl = (issuer: string): string => (URL.canParse(issuer) ? new URL(issuer).href : issuer);
 
 /**
- * Whether a configured issuer is the one a provider (or a stored account link) names. The
- * configured side is read as a URL, as discovery reads it (scheme and host case, default port);
- * the provider's side is taken exactly, since account links are looked up by its exact value.
- * A trailing slash never counts (Codex reviews 2026-12-10).
+ * Issuers compare as URLs, the way openid-client compares them in discovery (scheme and host
+ * case, default port), and without a trailing slash (providers differ on whether they add one).
+ * Codex reviews 2026-12-10 went back and forth on this; the only case it gets wrong needs a
+ * provider to change the letter case or port spelling of its own issuer, keeping old links.
  */
-export const sameIssuer = (configured: string, named: string) =>
-  asUrl(configured).replace(/\/+$/, '') === named.replace(/\/+$/, '');
+export const sameIssuer = (a: string, b: string) => asUrl(a).replace(/\/+$/, '') === asUrl(b).replace(/\/+$/, '');
 
 /** Interface so routes can be tested without a real identity provider. */
 export interface OidcProvider {

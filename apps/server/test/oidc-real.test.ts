@@ -237,15 +237,15 @@ describe('createOidcProvider against a real-shaped provider', () => {
 });
 
 describe('sameIssuer', () => {
-  it('reads the configured issuer as a URL and ignores a trailing slash', () => {
+  it('compares as URLs: a trailing slash, scheme and host case, and a default port do not matter', () => {
     expect(sameIssuer('https://SSO.example.com:443/realms/home/', 'https://sso.example.com/realms/home')).toBe(true);
+    expect(sameIssuer('https://SSO.example.com/realms/home', 'https://SSO.example.com:443/realms/home')).toBe(true);
     expect(
       sameIssuer('https://sso.example.com/application/o/railtally', 'https://sso.example.com/application/o/railtally/'),
     ).toBe(true);
     expect(sameIssuer('https://sso.example.com', 'https://sso.example.com')).toBe(true);
   });
-  it('takes the name the provider used exactly, and tells paths and ports apart', () => {
-    expect(sameIssuer('https://sso.example.com/realms/home', 'https://SSO.example.com/realms/home')).toBe(false);
+  it('tells different paths, ports and path case apart', () => {
     expect(sameIssuer('https://sso.example.com/realms/home', 'https://sso.example.com/realms/other')).toBe(false);
     expect(sameIssuer('https://sso.example.com:8443/realms/home', 'https://sso.example.com/realms/home')).toBe(false);
     expect(sameIssuer('https://sso.example.com/realms/Home', 'https://sso.example.com/realms/home')).toBe(false);
