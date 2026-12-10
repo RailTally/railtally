@@ -130,7 +130,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   in. Server: off until an administrator turns it on, with a warning (anyone who can reach the
   address is that account, admin settings included; recommended only on a trusted home network,
   never on the internet); works only under the public URL's host, `localhost` or an IP address,
-  so a web page can't reach it through a DNS name it points at the server. A real sign-in always
+  so a web page can't reach it through a DNS name it points at the server. Behind a reverse proxy the proxy
+  must pass the `Host` people typed (Caddy does; nginx needs `proxy_set_header Host $host;`), and
+  every `X-Forwarded-Host` entry from a trusted proxy must pass the same check. A real sign-in always
   wins: the account menu shows **Sign in as someone else** (goes to the sign-in page, with "Back
   to RailTally as …"). Turning it off, or moving it to another account, is refused while you'd have no way to sign
   in (add a password first). A backup restored from a desktop app onto a server (or the other

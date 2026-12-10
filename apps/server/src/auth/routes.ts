@@ -303,11 +303,11 @@ export function createAuth(deps: AuthDeps) {
       };
       if (!ours(c.req.header('host') ?? '')) return null;
       // Behind a trusted reverse proxy that sends its own upstream Host (such as 127.0.0.1), the
-      // address the browser used is in X-Forwarded-Host: when there is one, it must pass too (the
-      // last entry, written by the nearest proxy). It can only make the check stricter, so a
-      // value a client sent through can't widen it (Antigravity and Codex reviews 2026-12-10).
+      // address the browser used is in X-Forwarded-Host: every entry must pass too (several
+      // proxies, or a value a client sent through, can only make the check stricter, never
+      // looser; Antigravity and Codex reviews 2026-12-10).
       const forwarded = trustsProxy(deps.remoteAddress(c)) ? c.req.header('x-forwarded-host') : undefined;
-      if (forwarded && !ours(forwarded.split(',').at(-1) ?? '')) return null;
+      if (forwarded && !forwarded.split(',').every(ours)) return null;
     }
     return activeUser(db, userId);
   };
