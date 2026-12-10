@@ -24,7 +24,10 @@ export function useUpdateStatus(isAdmin: boolean) {
     refetchInterval: (query) => {
       const data = query.state.data;
       if (!data?.enabled) return false;
-      return data.checking ? 5_000 : 60 * 60 * 1000;
+      if (data.checking) return 5_000;
+      // No answer yet (a failed first check is retried by the server hours later): every few
+      // minutes, so the retry's answer shows soon without fast polling all that time.
+      return data.checkedAt === null ? 5 * 60 * 1000 : 60 * 60 * 1000;
     },
     retry: false,
   });
