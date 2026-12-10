@@ -148,8 +148,11 @@ async function main() {
   ).version;
   await makeInstaller({
     targets: Platform.WINDOWS.createTarget(['nsis'], 1 /* x64 */),
+    // Never upload anything itself (it would on a CI tag build): the Release workflow does.
+    publish: 'never',
     config: {
       appId: 'app.railtally.desktop',
+      publish: null,
       productName: 'RailTally',
       copyright: 'RailTally contributors, AGPL-3.0',
       electronVersion,

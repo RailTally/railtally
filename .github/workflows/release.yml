@@ -3,7 +3,9 @@
 #   git tag v0.1.0 && git push origin v0.1.0
 #
 # First the full CI (lint, type check, tests on Linux and Windows, Node 24 and 26, both
-# images): nothing is published unless all of it passes (L2 review H1).
+# images) and the desktop app's Windows installer with its smoke test: nothing is published
+# unless all of it passes (L2 review H1). The installer (unsigned for now) is attached to the
+# GitHub release.
 #
 # Images: ghcr.io/railtally/railtally:<version>, :<major>.<minor>, :latest, and from 1.0
 # also :<major>; the community catalog service as ghcr.io/railtally/railtally-catalog with the
@@ -32,21 +34,26 @@ jobs:
   ci:
     uses: ./.github/workflows/ci.yml
 
+  desktop:
+    uses: ./.github/workflows/desktop.yml
+
   publish:
-    needs: ci
+    needs: [ci, desktop]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Tag must match the server version
+      - name: Tag must match the server and desktop app versions
         run: |
           tag="${GITHUB_REF_NAME#v}"
-          version="$(node -p "require('./apps/server/package.json').version")"
-          if [ "$tag" != "$version" ]; then
-            echo "::error::Tag v$tag does not match apps/server/package.json version $version"
-            exit 1
-          fi
+          for pkg in apps/server apps/desktop; do
+            version="$(node -p "require('./$pkg/package.json').version")"
+            if [ "$tag" != "$version" ]; then
+              echo "::error::Tag v$tag does not match $pkg/package.json version $version"
+              exit 1
+            fi
+          done
 
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -135,7 +142,15 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Download the desktop installer
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-installer
+          path: desktop
+
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --generate-notes --title "RailTally $GITHUB_REF_NAME"
+        run: |
+          gh release create "$GITHUB_REF_NAME" --generate-notes --title "RailTally $GITHUB_REF_NAME" \
+            desktop/RailTally-Setup-*.exe

@@ -36,8 +36,14 @@ npm run desktop:build    # builds the web app, then apps/desktop/build/dist/Rail
 - The window's code (`main.ts`, `settings.ts`) is bundled to `main.mjs` in the app's asar; it imports only `@railtally/server/db-location` from the server, so it never loads the native modules.
 - electron-builder makes an NSIS installer: per user, folder can be changed, never deletes the collection folder. The icon is made from `apps/web/public/favicon.svg`.
 
-Nothing is signed yet, so Windows shows "unrecognized app" (More info → Run anyway). To try an install without touching your own: `RailTally-Setup-<version>.exe /S /D=<some folder>`, start `RailTally.exe --user-data-dir=<another folder>`, then `"Uninstall RailTally.exe" /S`.
+Nothing is signed yet, so Windows shows "unrecognized app" (More info → Run anyway).
+
+`node apps/desktop/scripts/smoke.ts` tests the built installer without touching your own install: it installs it silently into a temp folder, starts the installed server the way the window does, runs setup, uploads a photo, downloads an insurance PDF, then uninstalls and checks the collection folder is kept. To look at the window yourself: `RailTally-Setup-<version>.exe /S /D=<some folder>`, start `RailTally.exe --user-data-dir=<another folder>`, then `"Uninstall RailTally.exe" /S`.
+
+## In CI
+
+`.github/workflows/desktop.yml` builds and smoke-tests the installer on Windows. It runs from the Release workflow (a version tag), which attaches the installer to the GitHub release and publishes nothing unless it passes, and by hand (Actions → Desktop installer → Run workflow), which keeps the installer as a download on the run for 7 days. Not on ordinary pushes: Windows minutes count double. A release tag must match the version in both `apps/server/package.json` and `apps/desktop/package.json`.
 
 ## Not done yet
 
-CI build, signing and the Microsoft Store, auto-update, "Serve to my network" (5.2).
+Signing and the Microsoft Store, auto-update, "Serve to my network" (5.2).
