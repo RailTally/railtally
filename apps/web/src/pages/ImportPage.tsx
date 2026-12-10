@@ -47,6 +47,13 @@ import { type Category, useReferenceList, useSettings } from '../lib/queries.ts'
 import { uuidv7 } from '../lib/uuid.ts';
 import { LIST_GROUPS } from './ListsPage.tsx';
 
+/** Same mapping, leaving out the name to save it under and the date order (compared apart). */
+function sameMapping(a: Mapping & { dateOrder?: string }, b: Mapping & { dateOrder?: string }): boolean {
+  const { saveAs: _sa, dateOrder: _da, ...restA } = a;
+  const { saveAs: _sb, dateOrder: _db, ...restB } = b;
+  return JSON.stringify(restA) === JSON.stringify(restB);
+}
+
 interface UploadedFile {
   fileId: string;
   filename: string;
@@ -330,9 +337,7 @@ export function ImportPage() {
   };
   /** The preview on screen is of the mapping as it is now (the name to save it under aside). */
   const upToDate =
-    previewed !== null &&
-    mapping !== null &&
-    JSON.stringify({ ...previewed, saveAs: null }) === JSON.stringify({ ...mapping, dateOrder, saveAs: null });
+    previewed !== null && mapping !== null && previewed.dateOrder === dateOrder && sameMapping(previewed, mapping);
 
   /** Settles what one cell text means (an entry id, "new", a list value or null) and re-runs the preview. */
   const pickValue = (field: ImportField, raw: string, id: string | null) => {
