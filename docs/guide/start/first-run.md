@@ -12,7 +12,7 @@ The first visit opens the setup page. It creates the **administrator account** a
 ::: info Setup window
 So nobody else on your network can claim a fresh install, setup needs no token only for 30 minutes after RailTally starts with no users. Missed it? Restart RailTally, or use the one-time token printed in its log.
 
-The desktop app (coming soon) works differently: setup in the app's own window never needs a token, and the password is optional: unless you tick **Ask for a password when RailTally opens**, the app opens straight to your collection (see [Opening without signing in](./people#opening-without-signing-in)). Any other browser on the computer always needs the token, printed in `%APPDATA%\RailTally\logs\server.log` (not your collection folder).
+The [Windows app](./install#windows-app) works differently: setup in the app's own window never needs a token, and the password is optional: unless you tick **Ask for a password when RailTally opens**, the app opens straight to your collection (see [Opening without signing in](./people#opening-without-signing-in)). Any other browser on the computer always needs the token, printed in `%APPDATA%\RailTally\logs\server.log` (not your collection folder).
 :::
 
 ## Signing in

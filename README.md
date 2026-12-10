@@ -1,6 +1,6 @@
 # RailTally
 
-**A self-hosted collection manager for model railroaders.** Catalog your locomotives, rolling stock, structures, track, electronics, scenery, vehicles, figures and accessories, track what you paid and what it's worth, and hand your insurer a complete record, all on your own server.
+**A self-hosted collection manager for model railroaders.** Catalog your locomotives, rolling stock, structures, track, electronics, scenery, vehicles, figures and accessories, track what you paid and what it's worth, and hand your insurer a complete record. It runs on your own Windows PC or your own server, so your collection stays yours.
 
 > **Status: public beta.** RailTally is used on real collections, but expect rough edges, and keep backups (it makes them for you).
 
@@ -11,14 +11,24 @@
 
 ## Quick start
 
-RailTally runs as one Docker container.
+There are two ways to run your own copy. Both are the same app with the same features, and you can move a collection from one to the other with a backup archive.
+
+### On a Windows PC: the desktop app
+
+Download `RailTally-Setup-<version>.exe` from the [latest release](https://github.com/RailTally/railtally/releases/latest) and run it. The first start asks where to keep your collection (Documents\RailTally is suggested), then sets up your first collection in the app's window. A password is optional on a computer only you use.
+
+The installer isn't code-signed yet, so Windows may say "Windows protected your PC": choose **More info**, then **Run anyway**. Uninstalling never deletes your collection's folder. See [Install](https://railtally.com/guide/start/install#windows-app) in the guide.
+
+### On a server, NAS or any computer: Docker
+
+RailTally runs as one Docker container. Use this to reach your collection from your phone and other computers, for example on a home server or a NAS.
 
 **New to Docker?** Docker is free software that runs programs like RailTally in a self-contained box. Install it first: [Docker Desktop](https://docs.docker.com/get-started/get-docker/) for Windows and Mac, or [Docker Engine](https://docs.docker.com/engine/install/) for a Linux server. You don't need to download RailTally itself: the command below fetches it.
 
 Then open a terminal (PowerShell on Windows, Terminal on Mac) and run:
 
 ```sh
-docker run -d --name railtally -p 8080:8080 -v railtally-data:/data --restart unless-stopped ghcr.io/railtally/railtally:0.5
+docker run -d --name railtally -p 8080:8080 -v railtally-data:/data --restart unless-stopped ghcr.io/railtally/railtally:0.6
 ```
 
 Open `http://localhost:8080` (or `http://<your server>:8080` from another computer). The setup page creates the administrator account and your first collection. Everything lives in the `railtally-data` volume: one SQLite file, your photos and receipts, and the automatic backups.
@@ -31,19 +41,19 @@ I'm not a software engineer. I'm a model railroader who wanted a better way to t
 
 ## What it does
 
-- **Inventory that knows trains.** Road names with reporting marks and mergers, scales from Z to G, couplers, wheelsets, DCC status, and multi-car packs.
+- **Inventory that knows trains.** Road names with reporting marks and mergers, scales from Z to G, couplers, wheelsets, DCC status, and multi-car packs. Locomotives, rolling stock, structures, track, electronics, scenery, vehicles, figures and accessories each get their own fields.
 - **"As delivered" vs "as it is now".** Weathering, repaints, renumbering, custom loads and DCC installs are recorded as modifications with their cost. The original identity is never lost.
-- **The money trail.** Orders with shipping and tax split across items, preorder deposits and balances, sales with fees and net proceeds, dated valuations, and multiple currencies.
+- **The money trail.** Orders with shipping and tax split across items (or filled in from the shop's PDF invoice), preorder deposits and balances, sales with fees and net proceeds, dated valuations, and multiple currencies.
 - **Insurance export.** An itemized PDF/CSV with photos and receipts, reporting replacement or actual cash value.
 - **Track by the piece.** Sealed packs, loose pieces and track on the layout, kept as a movement ledger.
-- **Bring your data.** Excel/CSV import with a column-mapping preview and one-click undo. JMRI DecoderPro roster and OperationsPro cars and engines, import and export.
+- **Bring your data.** Excel/CSV import with a column-mapping preview, a choice of what each of your status and category words means, and one-click undo. JMRI DecoderPro roster and OperationsPro cars and engines, import and export.
 - **Works at a train show.** Install it on your phone, keep an offline copy, scan box barcodes, and queue quick purchases until you're back on Wi-Fi.
 - **AI-assistant ready.** A built-in MCP server, so an assistant can answer "do I already own this car?" Anything it adds waits as a draft for your approval.
-- **Yours.** One container with one SQLite file. No account with us, no cloud, no ads, no tracking.
+- **Yours.** A Windows program or one container, with one SQLite file. No account with us, no cloud, no ads, no tracking. Automatic backups, a trash you can undo from, and an optional check for new releases.
 
 ## Stack
 
-TypeScript throughout: Node + Hono, SQLite + Drizzle, React + Vite + Mantine for the web app (an installable PWA). See [docs/data-model.md](docs/data-model.md) for the schema.
+TypeScript throughout: Node + Hono, SQLite + Drizzle, React + Vite + Mantine for the web app (an installable PWA), and Electron for the Windows app, which runs the same server. See [docs/data-model.md](docs/data-model.md) for the schema.
 
 ## Repository layout
 
@@ -51,6 +61,7 @@ TypeScript throughout: Node + Hono, SQLite + Drizzle, React + Vite + Mantine for
 apps/server         API, MCP endpoint, serves the web app
 apps/web            React PWA
 apps/catalog        the community catalog service (catalog.railtally.app)
+apps/desktop        the Windows app: a window onto the same server, and its installer
 packages/core       business rules: cost allocation, status changes, validation
 packages/db         tables, migrations, seed loader
 packages/shared     types shared by web and server

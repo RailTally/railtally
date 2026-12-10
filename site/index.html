@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RailTally: a collection manager for model railroaders</title>
-<meta name="description" content="RailTally is a free, open-source, self-hosted collection manager for model railroaders: locomotives, rolling stock, track, orders, preorders, values, insurance reports and JMRI DecoderPro and OperationsPro. Public beta: try the demo or run it with Docker.">
+<meta name="description" content="RailTally is a free, open-source, self-hosted collection manager for model railroaders: locomotives, rolling stock, track, orders, preorders, values, insurance reports and JMRI DecoderPro and OperationsPro. Public beta: try the demo, install the Windows app, or run it with Docker.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="canonical" href="https://railtally.com/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://railtally.com/">
 <meta property="og:site_name" content="RailTally">
 <meta property="og:title" content="RailTally: a collection manager for model railroaders">
-<meta property="og:description" content="Free, open-source and self-hosted: locomotives, rolling stock, track, orders, preorders, values and insurance reports.">
+<meta property="og:description" content="Free and open source, on your own Windows PC or server: locomotives, rolling stock, track, orders, preorders, values and insurance reports.">
 <meta property="og:image" content="https://railtally.com/social-card.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -47,6 +47,7 @@
   @media (prefers-color-scheme: dark) { .button.primary { color: #10231a; } }
   .button.secondary { border: 1px solid var(--line); color: var(--text); background: var(--card); }
   h2 { font-size: 1.6rem; margin: 0 0 1.25rem; }
+  #install h3 { font-size: 1.15rem; margin: 1.75rem 0 .5rem; }
   section { padding: 2.5rem 0; border-top: 1px solid var(--line); }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1rem; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: .75rem; padding: 1.1rem 1.2rem; }
@@ -74,10 +75,10 @@
   <div class="wrap hero">
     <span class="badge">Free and open source · Public beta</span>
     <h1>Know what's in the box, what you paid, and what it's worth.</h1>
-    <p>RailTally is a collection manager built for model railroaders. Catalog your locomotives, rolling stock, structures, track and electronics, follow every order and preorder, and hand your insurer a complete record. It runs on your own server, so your collection stays yours.</p>
+    <p>RailTally is a collection manager built for model railroaders. Catalog your locomotives, rolling stock, structures, track and electronics, follow every order and preorder, and hand your insurer a complete record. It runs on your own Windows PC or your own server, so your collection stays yours.</p>
     <div class="buttons">
       <a class="button primary" href="https://railtally.app">Try the demo</a>
-      <a class="button secondary" href="#install">Install it</a>
+      <a class="button secondary" href="#install">Install on Windows or Docker</a>
       <a class="button secondary" href="/guide/">Read the guide</a>
     </div>
     <img class="hero-art" src="hero-1600.webp" srcset="hero-960.webp 960w, hero-1600.webp 1600w" sizes="(max-width: 64rem) 100vw, 62rem" width="1600" height="905" alt="Illustration of a model freight train crossing a wooden trestle on a model railroad layout">
@@ -87,13 +88,13 @@
     <div class="wrap">
       <h2>Made for trains, not generic inventory</h2>
       <div class="grid">
-        <div class="card"><h3>Inventory that knows trains</h3><p>Road names with reporting marks and mergers, scales from Z to G, car types, couplers, wheelsets, DCC and sound status, multi-car packs and starter sets.</p></div>
+        <div class="card"><h3>Inventory that knows trains</h3><p>Road names with reporting marks and mergers, scales from Z to G, car types, couplers, wheelsets, DCC and sound status, multi-car packs and starter sets. Scenery, vehicles and figures get their own categories.</p></div>
         <div class="card"><h3>As delivered, and as it is now</h3><p>Repaints, renumbering, weathering and DCC installs are recorded as modifications with their cost and photos. The original identity is never lost.</p></div>
-        <div class="card"><h3>The money trail</h3><p>Orders with shipping, tax and fees split across items, preorder deposits and balances, sales and gain or loss, values over time, and foreign currencies.</p></div>
+        <div class="card"><h3>The money trail</h3><p>Orders with shipping, tax and fees split across items, filled in from the shop's PDF invoice if you like, preorder deposits and balances, sales and gain or loss, values over time, and foreign currencies.</p></div>
         <div class="card"><h3>Insurance report</h3><p>A PDF and spreadsheet with a photo of every item, replacement or actual cash value, and a ZIP of photos and receipts for your insurer.</p></div>
         <div class="card"><h3>At the train show</h3><p>Install it on your phone, save an offline copy, and check whether you already own a car before you buy. Quick purchases wait until you're back online.</p></div>
         <div class="card"><h3>Barcodes and lookups</h3><p>Scan a box barcode with the phone camera to find or add an item. Starter lists of manufacturers, railroads and shops are built in, and the optional <a href="https://catalog.railtally.app">community catalog</a> fills in product details.</p></div>
-        <div class="card"><h3>Bring your spreadsheet</h3><p>Import from Excel or CSV with a column-mapping preview and one-click undo, edit many items at once, and export back to a spreadsheet any time.</p></div>
+        <div class="card"><h3>Bring your spreadsheet</h3><p>Import from Excel or CSV with a column-mapping preview, tell it what your own status and category words mean, undo with one click, edit many items at once, and export back to a spreadsheet any time.</p></div>
         <div class="card"><h3>JMRI DecoderPro and OperationsPro</h3><p>Import your DecoderPro roster and your OperationsPro cars and engines, and send road names, numbers and new cars back as files for JMRI. Decoder CVs are never touched.</p></div>
         <div class="card"><h3>Track by the piece</h3><p>Sealed packs, loose pieces and track on the layout, with a running count of what you have and where it went.</p></div>
         <div class="card"><h3>Reports</h3><p>Value by category, what you still owe on preorders, possible duplicates, and cars below the NMRA recommended weight.</p></div>
@@ -108,15 +109,16 @@
       <div>
         <h2>Your data, on your server</h2>
         <ul class="plain">
-          <li>One Docker container and one database file. No account, no cloud service, no ads, no tracking.</li>
+          <li>A Windows program or one Docker container, and one database file. No account, no cloud service, no ads, no tracking.</li>
           <li>Built-in backups and restore, a trash you can undo from, and a history of every change.</li>
-          <li>Sign in with a password or your own single sign-on provider.</li>
+          <li>Sign in with a password or your own single sign-on provider, or open straight to your collection on a computer only you use.</li>
+          <li>An optional check that tells the administrator when a new version is out. Nothing updates without you.</li>
           <li>Metric or imperial, any currency, and screens ready for translation.</li>
         </ul>
       </div>
       <div>
         <h2>Status: public beta</h2>
-        <p>RailTally is used on real collections, but it's still a beta: expect rough edges, and keep the backups it makes for you. The source code is on <a href="https://github.com/RailTally/railtally">GitHub</a>; bug reports and ideas are welcome there. A desktop app may follow later.</p>
+        <p>RailTally is used on real collections, but it's still a beta: expect rough edges, and keep the backups it makes for you. The source code is on <a href="https://github.com/RailTally/railtally">GitHub</a>; bug reports and ideas are welcome there. The Windows app is new in this beta and isn't code-signed yet; a Microsoft Store version is planned.</p>
         <p class="note">RailTally is free software under the GNU AGPL 3.0. Its built-in lists of railroads and locomotive models come largely from <a href="https://www.wikidata.org">Wikidata</a> and are public domain.</p>
       </div>
     </div>
@@ -126,8 +128,17 @@
     <div class="wrap">
       <h2>Try it, then install it</h2>
       <p><strong>No install:</strong> the <a href="https://railtally.app">demo</a> gives you a private copy filled with a sample collection. Click around, add and change things; it's deleted when you leave.</p>
-      <p><strong>Your own copy</strong> runs as one Docker container, on a home server, a NAS, a small cloud server or your own computer. New to Docker? Install <a href="https://docs.docker.com/get-started/get-docker/">Docker Desktop</a> (Windows, Mac) or <a href="https://docs.docker.com/engine/install/">Docker Engine</a> (Linux) first. Then run this in a terminal; it fetches RailTally for you:</p>
-<pre><code>docker run -d --name railtally -p 8080:8080 -v railtally-data:/data --restart unless-stopped ghcr.io/railtally/railtally:0.5</code></pre>
+      <p>Your own copy comes two ways. Both are the same app with the same features, and a backup archive moves a collection from one to the other.</p>
+      <h3>On a Windows PC</h3>
+      <p>Download <code>RailTally-Setup-&lt;version&gt;.exe</code> from the <a href="https://github.com/RailTally/railtally/releases/latest">latest release on GitHub</a> and run it. The first start asks where to keep your collection (Documents\RailTally is suggested) and sets up your first collection in the app's window. No Docker, no server, and a password only if you want one.</p>
+      <p class="note">The installer isn't code-signed yet, so Windows may say "Windows protected your PC": choose <strong>More info</strong>, then <strong>Run anyway</strong>. Uninstalling never deletes your collection.</p>
+      <div class="buttons" style="margin-bottom: 1.5rem">
+        <a class="button primary" href="https://github.com/RailTally/railtally/releases/latest">Download for Windows</a>
+        <a class="button secondary" href="/guide/start/install#windows-app">Windows install guide</a>
+      </div>
+      <h3>On a server, a NAS or any computer with Docker</h3>
+      <p>Use Docker to reach your collection from your phone and other computers, and for the train-show features (scanning barcodes, the installed phone app, the offline copy). RailTally runs as one Docker container, on a home server, a NAS, a small cloud server or your own computer. New to Docker? Install <a href="https://docs.docker.com/get-started/get-docker/">Docker Desktop</a> (Windows, Mac) or <a href="https://docs.docker.com/engine/install/">Docker Engine</a> (Linux) first. Then run this in a terminal; it fetches RailTally for you:</p>
+<pre><code>docker run -d --name railtally -p 8080:8080 -v railtally-data:/data --restart unless-stopped ghcr.io/railtally/railtally:0.6</code></pre>
       <p>Then open <code>http://localhost:8080</code> (or <code>http://&lt;your server&gt;:8080</code> from another computer) and the setup page creates your account and first collection. The <a href="/guide/start/install">install guide</a> covers Docker Compose, HTTPS (needed for the phone camera and the offline copy), single sign-on and updates.</p>
     </div>
   </section>
