@@ -9,7 +9,7 @@ import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createOidcProvider } from '../src/auth/oidc.ts';
+import { createOidcProvider, sameIssuer } from '../src/auth/oidc.ts';
 import type { OidcConfig } from '../src/config.ts';
 
 const CLIENT_ID = 'railtally';
@@ -233,5 +233,19 @@ describe('createOidcProvider against a real-shaped provider', () => {
       allowInsecureForTests: true,
     });
     await expect(unreachable.begin('/')).rejects.toThrow();
+  });
+});
+
+describe('sameIssuer', () => {
+  it('compares as URLs, ignoring a trailing slash, letter case in scheme and host, and a default port', () => {
+    expect(sameIssuer('https://SSO.example.com:443/realms/home/', 'https://sso.example.com/realms/home')).toBe(true);
+    expect(
+      sameIssuer('https://sso.example.com/application/o/railtally', 'https://sso.example.com/application/o/railtally/'),
+    ).toBe(true);
+  });
+  it('still tells different paths, ports and path case apart', () => {
+    expect(sameIssuer('https://sso.example.com/realms/home', 'https://sso.example.com/realms/other')).toBe(false);
+    expect(sameIssuer('https://sso.example.com:8443/realms/home', 'https://sso.example.com/realms/home')).toBe(false);
+    expect(sameIssuer('https://sso.example.com/realms/Home', 'https://sso.example.com/realms/home')).toBe(false);
   });
 });

@@ -29,8 +29,11 @@ export function oidcPaths(id: string): { login: string; callback: string } {
   return { login: `${base}/login`, callback: `${base}/callback` };
 }
 
-/** Issuers compare without a trailing slash (providers differ on whether they add one). */
-export const sameIssuer = (a: string, b: string) => a.replace(/\/+$/, '') === b.replace(/\/+$/, '');
+/** An issuer as a URL (scheme and host lower-cased, default port dropped), or as typed when it isn't one. */
+const asUrl = (issuer: string): string => (URL.canParse(issuer) ? new URL(issuer).href : issuer);
+
+/** Issuers compare as URLs, without a trailing slash (providers differ on whether they add one). */
+export const sameIssuer = (a: string, b: string) => asUrl(a).replace(/\/+$/, '') === asUrl(b).replace(/\/+$/, '');
 
 /** Interface so routes can be tested without a real identity provider. */
 export interface OidcProvider {
@@ -84,9 +87,10 @@ export function createOidcProvider(
         // Retried only when the provider's own answer names exactly that address (Codex
         // adversarial review 2026-12-10): the retry must find the same provider, not another path.
         // Toggled on the URL as discovery saw it (host lower-cased, default port dropped).
-        const typed = new URL(cfg.issuer).href;
+        const typed = asUrl(cfg.issuer);
         const other = typed.endsWith('/') ? typed.slice(0, -1) : `${typed}/`;
-        if (advertisedIssuer(err) !== other) throw err;
+        const advertised = advertisedIssuer(err);
+        if (advertised === null || asUrl(advertised) !== other) throw err;
         return discover(other);
       })
       .catch((err: unknown) => {
