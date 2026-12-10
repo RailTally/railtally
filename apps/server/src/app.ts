@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { isIP } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getConnInfo } from '@hono/node-server/conninfo';
@@ -14,14 +15,16 @@ import type { ArchiveService } from './archive-service.ts';
 import { userCount } from './auth/accounts.ts';
 import type { FailureLimiter } from './auth/limiter.ts';
 import { createOidcProvider, type OidcProvider, oidcPaths } from './auth/oidc.ts';
-import { type AuthEnv, BEARER, createAuth, type SetupState } from './auth/routes.ts';
+import { type AuthEnv, BEARER, createAuth, DESKTOP_SETUP_HEADER, type SetupState } from './auth/routes.ts';
 import { createSignInSettings } from './auth/sign-in-settings.ts';
+import { safeEqual } from './auth/tokens.ts';
 import { type CatalogClient, catalogClient } from './catalog-client.ts';
 import type { AuthConfig, OidcConfig } from './config.ts';
 import type { Demo } from './demo-sandboxes.ts';
 import type { FileStore } from './files/store.ts';
 import { consoleLogger, type Logger } from './logger.ts';
 import { mcpRoutes } from './mcp/http.ts';
+import type { NetworkServe } from './network.ts';
 import { archiveRoutes } from './routes/archives.ts';
 import { attachmentRoutes } from './routes/attachments.ts';
 import { catalogRoutes } from './routes/catalog.ts';
@@ -33,6 +36,7 @@ import { itemRoutes } from './routes/items.ts';
 import { jmriRoutes } from './routes/jmri.ts';
 import { jmriOpsRoutes } from './routes/jmri-ops.ts';
 import { adminSettingsRoutes, lookupRoutes } from './routes/lookup.ts';
+import { networkRoutes } from './routes/network.ts';
 import { orderRoutes } from './routes/orders.ts';
 import { productRoutes } from './routes/products.ts';
 import { referenceRoutes } from './routes/reference.ts';
@@ -85,6 +89,12 @@ export interface AppDeps {
   demo?: Demo | null;
   /** Desktop app: the only host names answered, port aside (anything else gets 421). Omitted = any. */
   allowedHosts?: string[] | null;
+  /**
+   * Desktop app's "Serve to my network" (5.2). With it, a Host that is a plain IP address also
+   * passes the allowedHosts check (a DNS-rebinding page can only send names), and a request whose
+   * Origin is that same address passes the cross-site check (it's same-origin).
+   */
+  network?: NetworkServe | null;
   /** Daily check for a newer release (5.8b). Omitted = off (most tests). */
   updates?: UpdateCheck | null;
   /** Community catalog client. Defaults to the real one at catalogUrl; tests pass a fake. */
@@ -138,14 +148,28 @@ export function createApp(deps: AppDeps) {
   // the token alone (a bad token is refused), never by the cookie. Any other Authorization
   // header (Basic added by a proxy, say) leaves the cookie or proxy login in charge, so it is
   // checked (Codex review #20).
-  const csrfCheck = csrf({ origin: new URL(authConfig.publicUrl).origin });
+  const publicOrigin = new URL(authConfig.publicUrl).origin;
+  /** A Host header naming a plain IP address (port and IPv6 brackets ignored). */
+  const ipHost = (host: string) => isIP(host.replace(/:\d+$/, '').replace(/^\[(.*)\]$/, '$1')) !== 0;
+  const csrfCheck = csrf({
+    origin: (origin, c) => {
+      if (origin === publicOrigin) return true;
+      // Desktop app serving the network: a page from http://192.168.1.50:47818 posting to that
+      // same address is same-origin. Only plain IP addresses, as in the Host check below.
+      if (!deps.network) return false;
+      const host = c.req.header('host') ?? '';
+      return ipHost(host) && origin === `http://${host.toLowerCase()}`;
+    },
+  });
   app.use('*', (c, next) => (BEARER.test(c.req.header('authorization') ?? '') ? next() : csrfCheck(c, next)));
 
   if (deps.allowedHosts) {
     const allowed = new Set(deps.allowedHosts.map((h) => h.toLowerCase()));
     app.use('*', async (c, next) => {
       const host = (c.req.header('host') ?? '').toLowerCase().replace(/:\d+$/, '');
-      if (!allowed.has(host)) return c.text('Misdirected request', 421);
+      if (!allowed.has(host) && !(deps.network && ipHost(c.req.header('host') ?? ''))) {
+        return c.text('Misdirected request', 421);
+      }
       return next();
     });
   }
@@ -241,6 +265,22 @@ export function createApp(deps: AppDeps) {
       demo: Boolean(deps.demo),
     }),
   );
+  if (deps.network) {
+    app.route(
+      '/',
+      networkRoutes({
+        getDb: deps.getDb ?? (() => null),
+        network: deps.network,
+        appWindow: (c) => {
+          const key = c.req.header(DESKTOP_SETUP_HEADER);
+          const desktopKey = deps.setup?.desktopKey;
+          return Boolean(desktopKey && key && safeEqual(key, desktopKey));
+        },
+        passwordsOn: () => signIn.now().modes.includes('local'),
+        log: deps.log ?? consoleLogger,
+      }),
+    );
+  }
   app.route(
     '/',
     exportRoutes(deps.getDb ?? (() => null), () => deps.files ?? null),

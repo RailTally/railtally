@@ -46,4 +46,4 @@ Nothing is signed yet, so Windows shows "unrecognized app" (More info → Run an
 
 ## Not done yet
 
-Signing and the Microsoft Store, auto-update, "Serve to my network" (5.2).
+Signing and the Microsoft Store, auto-update. "Serve to my network" (5.2) is in the server (`apps/server/src/network.ts`, Settings → Admin → Phones and other devices): plain HTTP so far; HTTPS is next.

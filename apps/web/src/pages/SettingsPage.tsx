@@ -37,6 +37,7 @@ import { type BackupsData, BackupsSection, type Schedule, useBackups } from '../
 import { DangerZone } from '../components/DangerZone.tsx';
 import { useDemoSandbox } from '../components/Demo.tsx';
 import { ItemOwnersSection } from '../components/ItemOwners.tsx';
+import { NetworkSection } from '../components/NetworkSection.tsx';
 import { People } from '../components/People.tsx';
 import { SignInSettings } from '../components/SignInSettings.tsx';
 import { labelMap } from '../i18n/index.ts';
@@ -84,7 +85,10 @@ export function SettingsPage() {
   const settings = useSettings(collectionId);
   const collections = useCollections(true);
   const role = collections.data?.find((c) => c.id === collectionId)?.role;
-  const isAdmin = Boolean(useAuthStatus().data?.user?.isInstanceAdmin);
+  const status = useAuthStatus().data;
+  const isAdmin = Boolean(status?.user?.isInstanceAdmin);
+  // Phones and other devices: the desktop app's own window only.
+  const desktopApp = Boolean(status?.desktopApp);
   const backups = useBackups(isAdmin);
   // Tabs (decided 2026-11-27); the tab is in the address so a link or reload keeps it.
   const [params, setParams] = useSearchParams();
@@ -152,6 +156,7 @@ export function SettingsPage() {
       {tab === 'account' && <LanguageSection />}
       {tab === 'admin' && isAdmin && <AccountsAdmin collectionId={collectionId} />}
       {tab === 'admin' && isAdmin && <SignInSettings />}
+      {tab === 'admin' && isAdmin && desktopApp && <NetworkSection />}
       {tab === 'admin' && isAdmin && <DangerZone />}
       {tab === 'about' && <AboutSection />}
     </Stack>

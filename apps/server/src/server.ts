@@ -25,6 +25,7 @@ import { placeFromFile } from './demo-visits.ts';
 import { FileStore } from './files/store.ts';
 import { removeStoredJmriCvs } from './jmri-cleanup.ts';
 import { consoleLogger, type Logger } from './logger.ts';
+import { createNetworkServe, nodeListen } from './network.ts';
 import { loadSeedSet, seedAllCollections, seedCollection } from './seed.ts';
 import { createUpdateCheck } from './update-check.ts';
 import { DEFAULT_WEB_DIR } from './web.ts';
@@ -214,8 +215,14 @@ export async function startServer(config: Config, options: StartOptions = {}): P
   const updates = config.demo
     ? null
     : createUpdateCheck({ getDb: () => (health.status === 'ready' ? db : null), version: VERSION, log });
+  // Desktop app: "Serve to my network" (5.2), the same app on a second port for phones.
+  let fetchApp: Parameters<typeof serve>[0]['fetch'] = () => new Response(null, { status: 503 });
+  const network = config.desktop
+    ? createNetworkServe({ listen: nodeListen((req, env) => fetchApp(req, env)), log })
+    : null;
   const app = createApp({
     version: VERSION,
+    network,
     updates,
     // Desktop app: only requests addressed to this computer, so a web page can't reach the
     // server through a DNS name it points at 127.0.0.1 (DNS rebinding).
@@ -242,6 +249,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     },
     demo,
   });
+  fetchApp = app.fetch;
   const server = await new Promise<Server>((resolveListening, reject) => {
     const s = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, () =>
       resolveListening(s as Server),
@@ -292,6 +300,8 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     if (setupNeeded(db, !!demo)) openSetupWindow();
     await cleanStoredCvs(db);
     health = { status: 'ready', migrationsApplied: result.applied };
+    // On again if it was on when the app last closed (a failure to open its port is shown in Settings).
+    if (network) await network.resume(db);
     if (updates) {
       updateTimer = setInterval(() => void updates.tick(), UPDATE_CHECK_INTERVAL);
       updateTimer.unref();
@@ -319,6 +329,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
         if (demoTimer) clearInterval(demoTimer);
         if (updateTimer) clearInterval(updateTimer);
         demo?.stop();
+        void network?.close();
         server.close(() => {
           // Visit counts still being looked up are saved first (at most the lookup timeout).
           void (demo?.drain() ?? Promise.resolve()).finally(() => {

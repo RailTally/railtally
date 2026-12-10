@@ -533,6 +533,11 @@
     "suggestionReplaced": "Suggested date replaced by a newer suggestion"
   },
   "server": {
+    "network": {
+      "adminsOnly": "Only an administrator can change who on your network can open RailTally.",
+      "appWindowOnly": "Change this in the RailTally app on the computer it runs on.",
+      "passwordNeeded": "Add a password to your account first (Settings → Account): phones and other computers always sign in."
+    },
     "signIn": {
       "adminsOnly": "Only an administrator can change how people sign in.",
       "nothingToTest": "Save the single sign-on details first, then test them.",

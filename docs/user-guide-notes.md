@@ -45,6 +45,15 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Since:** the first release after 0.6.1 (the first one with the installer attached).
 - **Screenshots:** the folder question on first start; the setup page in the app window; the app window on Home.
 
+### Phones and other computers (desktop app)
+
+- **What:** the Windows app can let phones and other computers on the same home network open the collection in their web browser ("Serve to my network").
+- **Where:** Settings → Admin → Phones and other devices, in the app's own window only (administrators).
+- **How:** turn on **Serve to my network**. The section shows the address to open on the phone (`http://<this PC's address>:47818`) as a QR code and as text, plus other addresses this PC answers on (Ethernet, Tailscale…). On the phone, scan the code or type the address and sign in with your username and password. The first time, Windows may ask whether Node.js (part of RailTally) may use the network: tick Private networks, Allow. The choice and the port are kept: it comes back on when the app starts.
+- **Rules and limits:** devices on the network always sign in with a password, even when the app window opens without one; turning it on needs a password on your account first (Settings → Account) and password sign-in on. Only the app's own window can turn it on or off: a phone signed in as the administrator can't change it (the section is shown only in the app window). Only devices on the same network reach it; it's addressed by IP address only (a name pointing at the PC is refused). Plain HTTP for now: from the phone there's no camera barcode scanning, installing RailTally, or offline copy for shows yet (those need HTTPS, coming next). Single sign-on doesn't work from the phone yet. Port 47818, or another free one if that's taken. Docker installs don't have this: they already serve the network.
+- **Since:** not released yet.
+- **Screenshots:** the section turned on with the QR code (app window); the sign-in page on a phone; the Windows Firewall prompt.
+
 ### First-run setup and signing in
 
 - **What:** The first visit creates the administrator account and the first collection

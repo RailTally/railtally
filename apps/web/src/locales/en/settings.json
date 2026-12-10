@@ -1,4 +1,21 @@
 {
+  "network": {
+    "title": "Phones and other devices",
+    "hint": "Let your phone and other computers on your home network open this collection in their web browser. Only devices on the same network can reach it; to reach your collection from outside your home, run RailTally with Docker instead.",
+    "switch": "Serve to my network",
+    "passwordTitle": "Add a password first",
+    "passwordNeeded": "Phones and other computers always sign in, even when this app opens without a password. Add a password to your account in Settings → Account, then come back here.",
+    "failedTitle": "RailTally couldn't open its network port",
+    "failed": "Turn the switch off and on again, or restart RailTally. Details: {{error}}",
+    "noAddress": "This computer isn't connected to a network right now. Connect it to your Wi-Fi or cable, then come back here.",
+    "qrLabel": "QR code for {{url}}",
+    "openOnPhone": "On your phone, scan the code with the camera, or type this address into the browser. The phone must be on the same Wi-Fi.",
+    "otherAddresses": "If that one doesn't work, this computer also answers at:",
+    "signIn": "Sign in there with your username and password.",
+    "firewall": "The first time, Windows may ask whether to let Node.js (part of RailTally) use the network: tick Private networks and choose Allow.",
+    "notSecure": "Over this address the phone can't scan barcodes with its camera, install RailTally or keep an offline copy for train shows yet: those need a secure (HTTPS) address, which comes in a later version.",
+    "guide": "How it works"
+  },
   "signIn": {
     "openAs": {
       "title": "Open without signing in",

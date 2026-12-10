@@ -212,6 +212,18 @@ const INSTALL_DEFS = {
       .nullable(),
     default: null as { userId: string; scope: 'app' | 'network' } | null,
   },
+  /**
+   * Desktop app only: also serve RailTally to phones and other computers on the home network
+   * (roadmap 5.2), on its own port (kept, so bookmarks on the phone keep working). Ignored on
+   * any other install. Devices on the network always sign in (data-model §13 2026-12-10).
+   */
+  'desktop.network': {
+    schema: z.strictObject({
+      enabled: z.boolean(),
+      port: z.number().int().min(1025).max(65535).nullable(),
+    }),
+    default: { enabled: false, port: null } as { enabled: boolean; port: number | null },
+  },
   /** The newest release the last check found, and when it last asked. Written by the server. */
   'update.latest': {
     schema: z.object({

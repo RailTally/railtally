@@ -2,7 +2,7 @@
 
 There are two ways to run RailTally. Both run the same RailTally, with the same screens and rules:
 
-- **[The Windows app](#windows-app)**: a program on your PC, no Docker or server needed. Only that PC can open it for now.
+- **[The Windows app](#windows-app)**: a program on your PC, no Docker or server needed. Phones and other computers on your home network can open it too, once you [turn that on](#phones-and-other-computers).
 - **[Docker](#quick-start)**: one container with one database file, on a home server, a NAS, a small cloud server or your own computer. Use this to reach your collection from your phone and other computers, and for the train-show features (barcode scanning, the installed phone app and the offline copy).
 
 A collection can move from one to the other later with a [backup archive](../safety/#backups).
@@ -20,6 +20,24 @@ The installer isn't code-signed yet (signing costs money; a Microsoft Store vers
 :::
 
 The first start asks where to keep your collection: **Documents\RailTally** is suggested (a RailTally folder in your user folder instead, when OneDrive syncs Documents), or **Choose another folder…**. The folder must be on this computer: Dropbox, OneDrive, Google Drive, iCloud and network folders are refused, because a synced database can get damaged (copy backup archives there instead). Then [First run](./first-run) appears in the app's window, without the setup token. A password is optional: unless you tick **Ask for a password when RailTally opens**, the app opens straight to your collection.
+
+### Phones and other computers
+
+The Windows app can let your phone and other computers on the same home network open your collection in their web browser. In the app, go to **Settings → Admin → Phones and other devices** and turn on **Serve to my network**:
+
+1. RailTally shows the address to open, such as `http://192.168.1.50:47818`, as a QR code and as text.
+2. On your phone (on the same Wi-Fi), scan the code with the camera or type the address into the browser.
+3. Sign in with your username and password.
+
+The first time, Windows may ask whether to let **Node.js** (part of RailTally) use the network: tick **Private networks** and choose **Allow**. If you said no, allow it in Windows Security → Firewall & network protection → Allow an app through firewall.
+
+- Phones and other computers always sign in with a password, even when the app opens without one on your PC, so add a password first (Settings → Account).
+- Only the app on the PC can turn it on or off. It stays on (with the same address) until you turn it off.
+- Only devices on your home network can reach it. To open your collection from anywhere, run RailTally with [Docker](#quick-start) behind HTTPS instead.
+
+::: info Not yet over this address
+The address is plain HTTP, so from the phone RailTally can't scan barcodes with the camera, install as an app or keep an offline copy for train shows yet: phones only allow those on a secure (HTTPS) address, which is coming in a later version. Single sign-on doesn't work from the phone yet either.
+:::
 
 **Updating:** download the new installer and run it over the old one. Your collection stays in its folder, and RailTally backs it up before changing it for the new version. An administrator can turn on [Check for new RailTally releases](../settings#checking-for-new-releases) to hear about new versions; in the Windows app, ignore the notice's Docker image tag hint and run the new installer.
 

@@ -43,7 +43,8 @@ const EnvSchema = z.object({
   RAILTALLY_DEMO: flag,
   /**
    * Run by the desktop app (apps/desktop): first-run setup needs no token, and the server must
-   * listen on this computer only (RAILTALLY_HOST 127.0.0.1 or ::1) until "Serve to my network".
+   * listen on this computer only (RAILTALLY_HOST 127.0.0.1 or ::1); "Serve to my network" adds a
+   * second listener for the home network (network.ts).
    */
   RAILTALLY_DESKTOP: flag,
   /** Made by the desktop app at each start and set as a cookie in its own window only. */
