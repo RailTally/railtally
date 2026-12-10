@@ -134,14 +134,14 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **First sign-in:** someone with a temporary password sees only "Pick your own password" until
   they choose one (current/temporary password, new one twice). They can sign out from there.
   Until then they can't link another way to sign in (single sign-on): linking from the sign-in
-  page or Settings → Account says to choose their own password first (after 0.6.0).
+  page or Settings → Account says to choose their own password first (since 0.6.1).
 - **Rules and limits:** Always at least one administrator (the last one can't be switched off).
   Only password accounts can be created this way (when password sign-in is on); with single
   sign-on only, use invite links. A new account is never an administrator until switched on.
   Setting a temporary password signs the person out everywhere; changing your own password
   signs you out on your other devices. You can't set a temporary password on your own account.
   A temporary password set while someone is signing in or changing their password wins: the
-  old password no longer signs in, and their change is refused (after 0.6.0).
+  old password no longer signs in, and their change is refused (since 0.6.1).
   Passwords: at least 10 characters. Browser login only, never API tokens or Claude.
 - **Forgot password:** the sign-in page's **Forgot your password?** says to ask an administrator
   (RailTally never sends email). A locked-out administrator runs `reset-password <username>` on
@@ -213,7 +213,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   locomotives and rolling stock have those fields, so add them as rolling stock with the car
   type "Intermodal container" or "Highway trailer" (built-in from this release). An unmarked
   container used as scene dressing can stay an accessory.
-- **New categories (since the release after 0.6.0):** Scenery (trees icon), Vehicles (car icon)
+- **New categories (since 0.6.1):** Scenery (trees icon), Vehicles (car icon)
   and Figures (people icon) each get a sidebar entry, page, Add button, insurance report group,
   import guesses ("Trees", "Ground cover", "Road vehicles", "Figures", "Animals" in a Category
   column or sheet name; "Containers" and "Trailers" go to rolling stock) and MCP drafts, and
@@ -241,9 +241,9 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Rules and limits:** Once an item is owned, its current road name, number and paint change
   only through a modification (repaint, renumber...), so "as delivered" and "as it is now"
   both stay accurate. That stays true if a modification changed them and the item is later put
-  back to preordered with Undo (after 0.6.0). Status changes go through Change status (with a
+  back to preordered with Undo (since 0.6.1). Status changes go through Change status (with a
   date and note). Search with filters (category, location, tag...) looks through every match,
-  not just the first 500 (after 0.6.0).
+  not just the first 500 (since 0.6.1).
 - **Since:** 0.2.0 (car type column after 0.4.2)
 - **Screenshots:** items list; item form; search results.
 
@@ -452,7 +452,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Where:** Orders page (Purchases / Sales tabs; "Only orders with a balance due"). The Items
   column counts items in the collection, then lines that aren't items (parts, expenses) as
   "+ 1 other"; an order with only those shows "1 other" (since 0.5.4; it read "0 +1" before).
-- **Sorting (after 0.6.0):** click a column header to sort by it, again to reverse, a third time
+- **Sorting (since 0.6.1):** click a column header to sort by it, again to reverse, a third time
   for the usual order (newest first), as in the item tables. Amounts sort by the number shown whatever
   their currency; a cancelled order's balance sorts below every amount (unless it shows "… over"). Ties stay newest first. The sort resets on another tab or when you
   leave the page. Screenshots: none (the Orders list has no shot).
@@ -595,7 +595,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   line (its line total and unit price show the price after the share; the order's own Discount,
   Shipping and Tax stay as that order's), so each item keeps the cost it had. The last item to
   leave takes whatever is left. Before 0.5.6 the discount stayed behind, and items billed
-  elsewhere lost their part of it. Until the next release after 0.5.6 the share went into the
+  elsewhere lost their part of it. Until 0.6.0 the share went into the
   billing order's Discount (or Shipping), where it was spread over that order's other items too.
   Limits: a share bigger than the line's price stops the line at zero. Changing that item's price
   on the billing order later replaces the line total, so the share is lost (type the price after
@@ -634,7 +634,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   date. It shows as a purple bar on the item page and a "Claude: Q1 2027" badge in lists;
   Accept changes the date (a later date counts as a push-back), Dismiss drops it. Only from a
   browser login. A newer suggestion replaces one you haven't looked at yet; the older one stays
-  in the item's history as "replaced by a newer suggestion", and Claude says so (after 0.6.0).
+  in the item's history as "replaced by a newer suggestion", and Claude says so (since 0.6.1).
 - **Since:** 0.3.0 (late/due and suggestions 0.4.2)
 - **Screenshots:** Preordered list with colours and a badge; Coming up card; suggestion bar;
   order page of a preorder (badge, Paid / Still to pay); Mark arrived with "On a new order";
@@ -664,7 +664,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   while a sale still lists it. Fees can be suggested from the marketplace's usual rate. When a
   set is sold after some of its items left on their own, its cost is the set's price minus those
   items' shares, plus anything spent on the items still in it (since 0.5.1).
-  Track pieces (after 0.6.0): selling a lot a few pieces at a time adds up to exactly the lot's
+  Track pieces (since 0.6.1): selling a lot a few pieces at a time adds up to exactly the lot's
   cost (each sale's share is worked out from all the pieces sold up to it, so no cent is lost
   to rounding). Cancelling or deleting a sale of pieces flagged for sale puts them back as for
   sale, and reopening or restoring it takes them from there again.
@@ -703,7 +703,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   twice counts once); larger ones are refused. A sheet (or CSV) with values past row 10,000 or
   column GR can still be looked at, but previewing or importing it is refused with a message
   to split it, so no rows are left out without a word (empty formatted cells out there don't
-  count). A cell holds at most 32,767 characters, as in Excel (after 0.6.0). A "Date Paid" column is guessed as the date bought,
+  count). A cell holds at most 32,767 characters, as in Excel (since 0.6.1). A "Date Paid" column is guessed as the date bought,
   not the price (after 0.5.6).
 - **Preorder rows:** map the expected price to **Cost paid (incl. shipping), or a preorder's
   expected price** and what you've paid so far to **Deposit paid (preorders)**. Each seller +
@@ -720,15 +720,15 @@ so it describes the app as it ships. Screenshots are taken then too.
   with no cost keeps no deposit. If the price changes when the order is billed, edit the order.
   A column headed "Price" is now guessed as the cost (since 0.5.3; the field names and the tip
   under the column table say this since 0.5.3 too).
-- **Catalog matches (after 0.6.0):** a row uses an existing catalog entry with its maker and
+- **Catalog matches (since 0.6.1):** a row uses an existing catalog entry with its maker and
   catalog number only when exactly one fits its category and scale. If several do (the same
   number in HO and N, say) and the row has no scale, none is picked: a new entry is made and the
   row's warning says so; map a Scale column or set the scale to choose. Within one sheet, the
   same number in two scales makes two entries.
-- **Safe retries (after 0.6.0):** pressing Import again after a lost reply (or a double click)
+- **Safe retries (since 0.6.1):** pressing Import again after a lost reply (or a double click)
   doesn't import twice: each preview has its own id and the second press gets the first
   import back. Previewing again starts a new one.
-- **Undo and payments (after 0.6.0):** an imported preorder order you've recorded a payment on
+- **Undo and payments (since 0.6.1):** an imported preorder order you've recorded a payment on
   since stays, with its items, and the undo dialog says why; only the import's own deposits
   don't count. For imports made before this change, only a deposit recorded within a minute of the
   import (one per item, or one per order for imports before 0.5.4) counts as the import's own; any other payment keeps
@@ -740,7 +740,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **What:** Change many items at once from a spreadsheet: export, edit columns, import back.
 - **How:** The items CSV export has a RailTally ID column; the Import page switches to "Update
   existing items" when it sees it. Preview shows before → after per item; Undo restores.
-- **Rules and limits:** Pressing Import again after a lost reply updates once (after 0.6.0).
+- **Rules and limits:** Pressing Import again after a lost reply updates once (since 0.6.1).
   Rows match only by RailTally ID, never by name. Blank cells change
   nothing. Road names and numbers and cost can't be changed this way (by design). Undo puts a
   field back only if it still holds what the import wrote (since 0.5.1): anything you or a later
@@ -853,7 +853,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   values will be replaced, above the list; choose Skip for a loco to leave it as it is. Road
   name, number, maker and model are never changed. Pressing Import again (a double click, a
   lost reply) imports once, and an entry linked by an earlier import can't be added as new
-  again (after 0.6.0). CVs are
+  again (since 0.6.1). CVs are
   never read or stored. Matching never guesses: same road name + number (leading zeros count),
   the DCC address breaks a tie, and anything less certain is "Needs your choice" (skipped unless
   you pick): a different road name, several of your locos, two JMRI entries for one loco, or a
@@ -862,7 +862,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   left out (a warning says so; JMRI's text is kept). Undo puts back the old DCC details and
   trashes the locos, makers, road names and catalog entries the import added (anything used
   since stays). Since 0.5.1 it leaves alone details changed after the import, links of locos it
-  keeps, and links a later import changed. Since the next release after 0.5.6 the uploaded file
+  keeps, and links a later import changed. Since 0.6.0 the uploaded file
   itself isn't kept, only what RailTally read from it (so no CVs end up in attachments or
   backup archives); before, the file was kept as an attachment. Roster files kept by older
   versions are slimmed the same way when RailTally starts (or after a restore), and roster
@@ -892,8 +892,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Rules and limits:** RailTally never writes into JMRI; you copy the files. The uploaded zip
   waits only until you download the export, outside attachments and backups, then it's deleted.
   It also goes after a day, or when you choose a fourth zip in the same collection (the three
-  newest wait). If it's gone, the page asks you to choose the zip again (since the next release
-  after 0.5.6). Any zip RailTally reads (JMRI, spreadsheets, items files) is refused if a file
+  newest wait). If it's gone, the page asks you to choose the zip again (since 0.6.0). Any zip RailTally reads (JMRI, spreadsheets, items files) is refused if a file
   inside is named like a path outside the zip (`../`, `/`, a drive letter or a backslash), so an
   export never copies such a name (after 0.5.6).
   Only RailTally's
@@ -902,7 +901,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   DCC address, decoder, function labels and CVs stay exactly as JMRI has them; every other byte
   of each file is unchanged. Only changed loco files are in the zip. New locos get a fresh file
   with no CVs (read them from the decoder in DecoderPro); their roster ID is the road's
-  reporting mark + number, with -2, -3 when that ID is taken (after 0.6.0 also when another of
+  reporting mark + number, with -2, -3 when that ID is taken (since 0.6.1 also when another of
   your locos already has that ID from an earlier export, and the file name never matches a file
   already in your zip, even one roster.xml doesn't list). Sets and packs aren't offered
   (the locos inside them are). A new loco you exported but didn't copy into JMRI is offered
@@ -925,7 +924,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   or **Not in RailTally**, with the fields that will be filled in. Pick an item for the unclear
   ones, or **Add as a new car / loco** for ones you own that RailTally doesn't have yet (pick
   the scale; it's suggested from JMRI's settings). **Import**, then Undo from Past imports.
-- **Retries (after 0.6.0):** pressing Import again after a lost reply (or a double click)
+- **Retries (since 0.6.1):** pressing Import again after a lost reply (or a double click)
   imports once; an entry linked by an earlier import isn't offered as "add as new" any more.
 - **Rules and limits:** Only empty fields fill in: car type (OperationsPro names like HopGrain
   are understood), locomotive model, length, weight (cars, ounces), built date and colour.
@@ -979,7 +978,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   an order. Cancelled and draft orders are left out. Refunds that lowered an order's cost come
   off. **Expenses by category** with a year picker. Foreign amounts without a
   rate are left out with a count. Not on Home (maintainer, 2026-12-04).
-- **Foreign-currency orders (after 0.6.0):** each order is converted once and shared across
+- **Foreign-currency orders (since 0.6.1):** each order is converted once and shared across
   its lines, so the Items, Parts and Expenses figures add up to what the order cost (converting
   each line on its own could lose or add a cent per line).
 - **Since:** 0.3.3 (HO and N); S, O, TT and narrow gauge after 0.4.3
@@ -1020,11 +1019,11 @@ so it describes the app as it ships. Screenshots are taken then too.
   login). Claude can never approve, change approved items, delete, import, archive or reset.
   Claude's draft items use a catalog entry you already have (same maker and catalog number)
   but never add one: otherwise the maker and catalog number go in the draft's notes, and you
-  pick or add the catalog entry when you review it (since the next release after 0.5.6;
+  pick or add the catalog entry when you review it (since 0.6.0;
   before, a new catalog entry was made straight away).
   A draft order leaves draft only through Approve or Discard on its page: its Edit form shows
   the status locked as Draft, and no token can approve or discard one by editing or deleting
-  it (since the next release after 0.6.0; before, changing the status in Edit made the order
+  it (since 0.6.1; before, changing the status in Edit made the order
   live while its items stayed drafts).
 - **How to connect:** `apps/server/README.md` → MCP (HTTP at `/mcp` with a token, or stdio for
   local installs). Per-client setup (Claude Code, Claude Desktop local and via mcp-remote,
@@ -1049,8 +1048,8 @@ so it describes the app as it ships. Screenshots are taken then too.
   collection is saving at that moment (the same photo uploaded there) waits until that upload
   is done, then goes if nothing uses it; anything left over is cleared when RailTally next
   starts. Files are checked again just before they are deleted, so one another collection
-  still uses is never removed (after 0.6.0).
-- **Uploads read back (after 0.6.0):** every photo, receipt and imported file is read back from
+  still uses is never removed (since 0.6.1).
+- **Uploads read back (since 0.6.1):** every photo, receipt and imported file is read back from
   disk and compared before it's kept; if the disk wrote it wrong, the upload fails with an
   error instead of keeping a damaged file. Photos and files are no longer kept in the browser's
   cache without asking: each viewing checks with RailTally (quick when unchanged), so after
@@ -1078,14 +1077,14 @@ so it describes the app as it ships. Screenshots are taken then too.
   Before a restore replaces anything, RailTally tries the archive's database on a copy (brings
   it up to date and checks it) and refuses an archive that wouldn't open; if the restored
   database still won't open, the previous one is put back and nothing changes. An uploaded
-  archive may be at most 20 GB, counted as it arrives (since the next release after 0.5.6).
+  archive may be at most 20 GB, counted as it arrives (since 0.6.0).
   An archive holds only the files the database refers to; anything else left in the
-  attachments folder stays out (since the next release after 0.5.6). If a file the database
+  attachments folder stays out (since 0.6.0). If a file the database
   lists is missing from the attachments folder, an archive made by hand is refused with a
   message saying how many, rather than written without it; scheduled archives, the copy made
   before a restore or reset, and "Archive now without them" go ahead and list the missing files
-  in the archive's manifest.json (`missingFiles`) and the log (after 0.6.0).
-- **Missing files (after 0.6.0):** Settings → Backups shows a yellow warning when files are
+  in the archive's manifest.json (`missingFiles`) and the log (since 0.6.1).
+- **Missing files (since 0.6.1):** Settings → Backups shows a yellow warning when files are
   missing, listing each (file name, collection, what it's attached to, date added, in the trash).
   Actions: Look in stored archives (newest first), Look in an archive file… (upload a .zip, same
   20 GB limit), Replace… (one file; an identical file goes back as it was, another takes its
@@ -1101,8 +1100,8 @@ so it describes the app as it ships. Screenshots are taken then too.
   deleted from its attachments folder; the demo data has none).
   A restore cut off halfway (power cut, crash) is sorted out at the next start: if files were
   still being moved, or the restored database won't open, the previous database and files go
-  back; if the restore had finished, it's kept (since the next release after 0.5.6).
-- **Safety checks (after 0.6.0):** a restore refuses an archive in which any photo or file isn't
+  back; if the restore had finished, it's kept (since 0.6.0).
+- **Safety checks (since 0.6.1):** a restore refuses an archive in which any photo or file isn't
   exactly the bytes its name says ("the archive is damaged"), one that names a file twice or
   is cut off, and one that would leave the disk with less than 100 MB free once unpacked
   ("not enough free disk space"). Unpacking pauses while the disk catches up, so a large
@@ -1126,7 +1125,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   only, never via API or Claude).
 - **Rules and limits:** with backups kept, files the database lists but the attachments folder
   already lacks can't go into the safety archive; the reset goes ahead and the server log (and
-  the reset's API answer, `missingFiles`) says how many (after 0.6.0).
+  the reset's API answer, `missingFiles`) says how many (since 0.6.1).
 - **Other currencies:** amounts print with their symbol when the PDF's font has it ($, €, £,
   ¥) and with the code otherwise ("INR 12.00"), so a report never shows "?" for money.
 - **Since:** 0.3.1
@@ -1144,8 +1143,8 @@ Account (change password), Admin (backups, online lookups, accounts, danger zone
 - **What:** the public demo at railtally.app. **Try the demo** on the sign-in page gives you your own copy of a sample collection (mixed HO and N, about 55 items with orders, preorders, values, track and photos), signed in straight away, no account needed.
 - **Rules and limits:** your copy is private and deleted automatically after 2 hours without use, or 24 hours at the latest (a banner shows when). **Start over** gives you a fresh copy. Inviting people, API tokens, Claude/MCP, extra collections, moving items out, sign-in settings and admin screens aren't available in the demo: their Settings tabs (People, API tokens, Account, Admin) and **New collection** show greyed out, with "Not available in the demo" on hover, so visitors can see they exist. You can add up to 20 photos and files of your own (spreadsheet and JMRI uploads count too, since 0.5.1).
 - **Opening:** the server keeps a few copies ready, so Try the demo usually opens at once; your 24 hours start when you get yours, not when it was made. When none is ready (a rush of visitors), one is made on the spot, which takes a few seconds; the button says **Preparing your copy…** meanwhile (since 0.5.4; Start over too).
-- **Visit counts (railtally.app only):** each demo start is counted per day by country and state/province; the address and city are never kept. A line under the Try the demo button says so and credits DB-IP (CC BY 4.0; not in the guide's screenshots, which come from a non-demo install). Starting over doesn't count again. The location file is downloaded only on the demo server (`deploy/geo-update.sh`), never in the image (since the next release).
-- **For people running a demo:** `RAILTALLY_DEMO` and friends in `apps/server/README.md` (first-run setup there is token-only and still works after visitors have started, after 0.6.0) (`RAILTALLY_DEMO_POOL`: how many ready copies, default 3). `RAILTALLY_DEMO_GEO_FILE` and `demo-stats` for the counts. Never on a real install.
+- **Visit counts (railtally.app only):** each demo start is counted per day by country and state/province; the IP address and city are never saved. A line under the Try the demo button says so and credits DB-IP (CC BY 4.0; not in the guide's screenshots, which come from a non-demo install). Starting over doesn't count again. The location file is downloaded only on the demo server (`deploy/geo-update.sh`), never in the image (since 0.6.0).
+- **For people running a demo:** `RAILTALLY_DEMO` and friends in `apps/server/README.md` (first-run setup there is token-only and still works after visitors have started, since 0.6.1) (`RAILTALLY_DEMO_POOL`: how many ready copies, default 3). `RAILTALLY_DEMO_GEO_FILE` and `demo-stats` for the counts. Never on a real install.
 - **Since:** 0.5.0.
 - **Screenshots:** the sign-in page with Try the demo; the banner inside a sandbox.
 
@@ -1154,7 +1153,7 @@ Account (change password), Admin (backups, online lookups, accounts, danger zone
 - **What:** look products up in the shared community catalog (catalog.railtally.app) while adding an item: type a catalog number, scan a barcode's digits or search words, pick the product, and its maker, catalog number, scale, railroad, road number, car type, release and MSRP fill in.
 - **Where:** an administrator turns it on in **Settings → Admin → Online lookups → Look up products in the community catalog** (off by default). Then **Add item** shows **Find in the community catalog** above the product fields.
 - **How:** pick a result and the form uses it like an existing product (Don't use it undoes that). The product is copied into your collection; picking it again later reuses that copy. Names come out as your lists call them.
-- **Rules and limits:** only what you type is sent, through your RailTally server; the catalog doesn't learn who asked. Products from a manufacturer's own data show a credit line under the item's title, whatever the licence ("From the community catalog · Product data from …"); data from several uploads shows every credit it needs (after 0.6.0). Nothing in your collection changes later unless you ask (update checks come later).
+- **Rules and limits:** only what you type is sent, through your RailTally server; the catalog doesn't learn who asked. Products from a manufacturer's own data show a credit line under the item's title, whatever the licence ("From the community catalog · Product data from …"); data from several uploads shows every credit it needs (since 0.6.1). Nothing in your collection changes later unless you ask (update checks come later).
 - **Since:** 0.5.0.
 - **Screenshots:** the Admin switch; the catalog search window with results; the item page with the credit line.
 
