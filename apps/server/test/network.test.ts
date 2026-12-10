@@ -336,4 +336,35 @@ describe('the real server', () => {
     expect(reset.status).toBe(200);
     await expect(networkHealth()).rejects.toThrow();
   });
+
+  it('a reset sent from a phone gets its answer before the port closes', async () => {
+    const config = tempConfig({ desktop: { setupKey: KEY } });
+    const server = await startServer(config, { log: silentLogger, seed: null });
+    cleanups.push(() => server.close());
+    const app = { 'x-railtally-desktop-key': KEY, origin: server.url, 'content-type': 'application/json' };
+    await fetch(`${server.url}/api/setup`, {
+      method: 'POST',
+      headers: app,
+      body: JSON.stringify({ ...SETUP, password: PASSWORD }),
+    });
+    const on = await body(
+      fetch(`${server.url}/api/admin/network`, { method: 'PUT', headers: app, body: '{"enabled":true}' }),
+    );
+    const phone = `http://127.0.0.1:${on.port}`;
+    const login = await fetch(`${phone}/api/auth/login`, {
+      method: 'POST',
+      headers: { origin: phone, 'content-type': 'application/json' },
+      body: JSON.stringify({ username: 'ada', password: PASSWORD }),
+    });
+    expect(login.status).toBe(200);
+    const cookie = cookieHeader(cookiesFrom(login));
+    const reset = await fetch(`${phone}/api/admin/reset`, {
+      method: 'POST',
+      headers: { origin: phone, cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ keepBackups: false, confirm: 'DELETE EVERYTHING' }),
+    });
+    expect(reset.status).toBe(200);
+    // Fresh install: off, and the port is closed.
+    await expect(fetch(`${phone}/healthz`)).rejects.toThrow();
+  });
 });

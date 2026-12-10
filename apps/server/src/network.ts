@@ -36,7 +36,12 @@ export interface NetworkStatus {
 
 export interface Listener {
   port: number;
-  close: () => Promise<void>;
+  /**
+   * Stops listening. `drain`: requests already running finish (a reset or restore sent from a
+   * phone gets its answer) and this resolves at once; otherwise every connection is cut and it
+   * resolves when the port is closed.
+   */
+  close: (drain?: boolean) => Promise<void>;
 }
 
 /** Opens a port on every network address. `port` 0 = any free one. */
@@ -48,8 +53,12 @@ export interface NetworkServe {
   set: (db: Db, enabled: boolean) => Promise<NetworkStatus>;
   /** At start, and after a restore or reset swapped the database: on again only if that one says so. */
   resume: (db: Db) => Promise<void>;
-  /** Stops listening (shutdown, or before the database is swapped). */
-  close: () => Promise<void>;
+  /**
+   * Stops listening: at shutdown, or (`drain`) before a reset or restore swaps the database, when
+   * the request that asked for it may have come through this port and still needs its answer
+   * (Codex review 2026-12-10).
+   */
+  close: (options?: { drain?: boolean }) => Promise<void>;
 }
 
 const VIRTUAL = /vethernet|virtualbox|vmware|hyper-v|wsl|docker|loopback|bluetooth/i;
@@ -120,8 +129,15 @@ export function nodeListen(fetch: Parameters<typeof serve>[0]['fetch']): Listen 
         const server = s as Server;
         resolve({
           port: (server.address() as AddressInfo).port,
-          close: () =>
+          close: (drain) =>
             new Promise<void>((done) => {
+              if (drain) {
+                // No new connections; idle ones close now, busy ones after their answer.
+                server.close();
+                server.closeIdleConnections();
+                done();
+                return;
+              }
               server.close(() => done());
               server.closeAllConnections();
             }),
@@ -152,11 +168,11 @@ export function createNetworkServe(opts: {
     error,
   });
 
-  const stop = async () => {
+  const stop = async (drain = false) => {
     const running = listener;
     listener = null;
     if (running) {
-      await running.close();
+      await running.close(drain);
       opts.log.info('Stopped serving RailTally to the network.');
     }
   };
@@ -206,9 +222,9 @@ export function createNetworkServe(opts: {
         if (!saved.enabled || listener) return;
         await start(db, saved.port);
       }),
-    close: () =>
+    close: (options) =>
       run(async () => {
-        await stop();
+        await stop(options?.drain ?? false);
         enabled = false;
         error = null;
       }),

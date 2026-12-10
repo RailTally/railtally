@@ -156,7 +156,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
       health = { status: 'starting' };
       // Closed while the database changes (a reset or restore); the new one decides whether it
       // comes back on (Codex adversarial review 2026-12-10).
-      await network?.close();
+      await network?.close({ drain: true });
       db?.$client.close();
       db = null;
       let swapError: unknown = null;
