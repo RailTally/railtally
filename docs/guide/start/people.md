@@ -67,6 +67,6 @@ A few more things to know:
 
 - **Invite links** ignore it: whoever opens the link makes their own account or signs in.
 - **Backups** keep it only on the same kind of install: restore a desktop app backup onto a server (or the other way round) and it's off there until you turn it on.
-- **Behind a reverse proxy**, have the proxy pass the address people typed (the `Host` header; Caddy does this by default, nginx needs `proxy_set_header Host $host;`). Otherwise every request looks like it came to `127.0.0.1` and would open without signing in.
+- **Behind a reverse proxy**, have the proxy pass the address people typed (the `Host` header; Caddy does this by default, nginx needs `proxy_set_header Host $host;`). Otherwise every request looks like it came to `127.0.0.1` and would open without signing in. When the proxy also sends `X-Forwarded-Host` (and it's listed in `RAILTALLY_TRUSTED_PROXIES`), every address in it must be one of the allowed ones too, or RailTally asks for a sign-in.
 
 If your server's environment variables set the sign-in methods (`RAILTALLY_AUTH_MODES`, `RAILTALLY_OIDC_…`) or the session length (`RAILTALLY_SESSION_DAYS`), those parts show as locked here and only change there. Several single sign-on providers, or signing in through a reverse proxy, also need environment variables.
