@@ -237,8 +237,8 @@ describe('createOidcProvider against a real-shaped provider', () => {
 });
 
 describe('sameIssuer', () => {
-  it('compares as URLs, ignoring a trailing slash, letter case in scheme and host, and a default port', () => {
-    expect(sameIssuer('https://SSO.example.com:443/realms/home/', 'https://sso.example.com/realms/home')).toBe(true);
+  it('ignores a trailing slash, and nothing else', () => {
+    expect(sameIssuer('https://SSO.example.com/realms/home', 'https://sso.example.com/realms/home')).toBe(false);
     expect(
       sameIssuer('https://sso.example.com/application/o/railtally', 'https://sso.example.com/application/o/railtally/'),
     ).toBe(true);

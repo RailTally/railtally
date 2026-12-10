@@ -32,8 +32,12 @@ export function oidcPaths(id: string): { login: string; callback: string } {
 /** An issuer as a URL (scheme and host lower-cased, default port dropped), or as typed when it isn't one. */
 const asUrl = (issuer: string): string => (URL.canParse(issuer) ? new URL(issuer).href : issuer);
 
-/** Issuers compare as URLs, without a trailing slash (providers differ on whether they add one). */
-export const sameIssuer = (a: string, b: string) => asUrl(a).replace(/\/+$/, '') === asUrl(b).replace(/\/+$/, '');
+/**
+ * Issuers compare without a trailing slash (providers differ on whether they add one), and
+ * otherwise exactly: stored account links are looked up by the exact issuer, so a looser match
+ * here would count links that can't sign anyone in (Codex review 2026-12-10).
+ */
+export const sameIssuer = (a: string, b: string) => a.replace(/\/+$/, '') === b.replace(/\/+$/, '');
 
 /** Interface so routes can be tested without a real identity provider. */
 export interface OidcProvider {
