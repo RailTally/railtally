@@ -47,7 +47,6 @@
   @media (prefers-color-scheme: dark) { .button.primary { color: #10231a; } }
   .button.secondary { border: 1px solid var(--line); color: var(--text); background: var(--card); }
   h2 { font-size: 1.6rem; margin: 0 0 1.25rem; }
-  #install h3 { font-size: 1.15rem; margin: 1.75rem 0 .5rem; }
   section { padding: 2.5rem 0; border-top: 1px solid var(--line); }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1rem; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: .75rem; padding: 1.1rem 1.2rem; }
@@ -64,6 +63,7 @@
   .links { display: flex; flex-wrap: wrap; gap: .35rem 1.2rem; }
   footer { padding: 2rem 0 3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .92rem; }
   footer p { margin: .3rem 0; }
+  #install h3 { font-size: 1.15rem; margin: 1.75rem 0 .5rem; }
 </style>
 </head>
 <body>
@@ -128,9 +128,9 @@
     <div class="wrap">
       <h2>Try it, then install it</h2>
       <p><strong>No install:</strong> the <a href="https://railtally.app">demo</a> gives you a private copy filled with a sample collection. Click around, add and change things; it's deleted when you leave.</p>
-      <p>Your own copy comes two ways. Both are the same app with the same features, and a backup archive moves a collection from one to the other.</p>
+      <p>Your own copy comes two ways. Both run the same RailTally, and a backup archive moves a collection from one to the other. The Windows app opens only on that PC; for your phone, use Docker.</p>
       <h3>On a Windows PC</h3>
-      <p>Download <code>RailTally-Setup-&lt;version&gt;.exe</code> from the <a href="https://github.com/RailTally/railtally/releases/latest">latest release on GitHub</a> and run it. The first start asks where to keep your collection (Documents\RailTally is suggested) and sets up your first collection in the app's window. No Docker, no server, and a password only if you want one.</p>
+      <p>Download <code>RailTally-Setup-&lt;version&gt;.exe</code> from the <a href="https://github.com/RailTally/railtally/releases/latest">latest release on GitHub</a> and run it. The first start asks where to keep your collection (Documents\RailTally is suggested, or a folder outside OneDrive if it syncs Documents) and sets up your first collection in the app's window. No Docker, no server, and a password only if you want one.</p>
       <p class="note">The installer isn't code-signed yet, so Windows may say "Windows protected your PC": choose <strong>More info</strong>, then <strong>Run anyway</strong>. Uninstalling never deletes your collection.</p>
       <div class="buttons" style="margin-bottom: 1.5rem">
         <a class="button primary" href="https://github.com/RailTally/railtally/releases/latest">Download for Windows</a>

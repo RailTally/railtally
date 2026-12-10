@@ -11,11 +11,11 @@
 
 ## Quick start
 
-There are two ways to run your own copy. Both are the same app with the same features, and you can move a collection from one to the other with a backup archive.
+There are two ways to run your own copy. Both run the same RailTally, and you can move a collection from one to the other with a backup archive. The difference: the Windows app opens only on that PC, so for your phone (and the train-show features) use Docker.
 
 ### On a Windows PC: the desktop app
 
-Download `RailTally-Setup-<version>.exe` from the [latest release](https://github.com/RailTally/railtally/releases/latest) and run it. The first start asks where to keep your collection (Documents\RailTally is suggested), then sets up your first collection in the app's window. A password is optional on a computer only you use.
+Download `RailTally-Setup-<version>.exe` from the [latest release](https://github.com/RailTally/railtally/releases/latest) and run it. The first start asks where to keep your collection (Documents\RailTally is suggested, or a RailTally folder in your user folder when OneDrive syncs Documents), then sets up your first collection in the app's window. A password is optional on a computer only you use.
 
 The installer isn't code-signed yet, so Windows may say "Windows protected your PC": choose **More info**, then **Run anyway**. Uninstalling never deletes your collection's folder. See [Install](https://railtally.com/guide/start/install#windows-app) in the guide.
 
@@ -47,7 +47,7 @@ I'm not a software engineer. I'm a model railroader who wanted a better way to t
 - **Insurance export.** An itemized PDF/CSV with photos and receipts, reporting replacement or actual cash value.
 - **Track by the piece.** Sealed packs, loose pieces and track on the layout, kept as a movement ledger.
 - **Bring your data.** Excel/CSV import with a column-mapping preview, a choice of what each of your status and category words means, and one-click undo. JMRI DecoderPro roster and OperationsPro cars and engines, import and export.
-- **Works at a train show.** Install it on your phone, keep an offline copy, scan box barcodes, and queue quick purchases until you're back on Wi-Fi.
+- **Works at a train show** (with the Docker install). Install it on your phone, keep an offline copy, scan box barcodes, and queue quick purchases until you're back on Wi-Fi.
 - **AI-assistant ready.** A built-in MCP server, so an assistant can answer "do I already own this car?" Anything it adds waits as a draft for your approval.
 - **Yours.** A Windows program or one container, with one SQLite file. No account with us, no cloud, no ads, no tracking. Automatic backups, a trash you can undo from, and an optional check for new releases.
 

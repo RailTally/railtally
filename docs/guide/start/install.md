@@ -1,6 +1,6 @@
 # Install
 
-There are two ways to run RailTally. Both are the same app with the same features:
+There are two ways to run RailTally. Both run the same RailTally, with the same screens and rules:
 
 - **[The Windows app](#windows-app)**: a program on your PC, no Docker or server needed. Only that PC can open it for now.
 - **[Docker](#quick-start)**: one container with one database file, on a home server, a NAS, a small cloud server or your own computer. Use this to reach your collection from your phone and other computers, and for the train-show features (barcode scanning, the installed phone app and the offline copy).
@@ -19,9 +19,9 @@ Download `RailTally-Setup-<version>.exe` from the [latest release on GitHub](htt
 The installer isn't code-signed yet (signing costs money; a Microsoft Store version is planned). Windows may warn that it's an unrecognized app: choose **More info**, then **Run anyway**.
 :::
 
-The first start asks where to keep your collection: **Documents\RailTally** is suggested, or **Choose another folder…**. The folder must be on this computer: Dropbox, OneDrive, Google Drive, iCloud and network folders are refused, because a synced database can get damaged (copy backup archives there instead). Then [First run](./first-run) appears in the app's window, without the setup token. A password is optional: unless you tick **Ask for a password when RailTally opens**, the app opens straight to your collection.
+The first start asks where to keep your collection: **Documents\RailTally** is suggested (a RailTally folder in your user folder instead, when OneDrive syncs Documents), or **Choose another folder…**. The folder must be on this computer: Dropbox, OneDrive, Google Drive, iCloud and network folders are refused, because a synced database can get damaged (copy backup archives there instead). Then [First run](./first-run) appears in the app's window, without the setup token. A password is optional: unless you tick **Ask for a password when RailTally opens**, the app opens straight to your collection.
 
-**Updating:** download the new installer and run it over the old one. Your collection stays in its folder, and RailTally backs it up before changing it for the new version. An administrator can turn on [Check for new RailTally releases](../settings#checking-for-new-releases) to hear about new versions.
+**Updating:** download the new installer and run it over the old one. Your collection stays in its folder, and RailTally backs it up before changing it for the new version. An administrator can turn on [Check for new RailTally releases](../settings#checking-for-new-releases) to hear about new versions; in the Windows app, ignore the notice's Docker image tag hint and run the new installer.
 
 **Uninstalling** (Windows Settings → Apps) removes the program and never your collection's folder.
 
