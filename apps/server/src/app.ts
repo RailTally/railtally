@@ -237,7 +237,7 @@ export function createApp(deps: AppDeps) {
       signIn,
       publicUrl: authConfig.publicUrl,
       log: deps.log ?? consoleLogger,
-      desktop: Boolean(deps.setup?.desktopKey),
+      desktop: () => Boolean(deps.setup?.desktopKey),
       demo: Boolean(deps.demo),
     }),
   );

@@ -540,6 +540,7 @@
       "noMethod": "Keep at least one way to sign in turned on.",
       "openAsDemo": "The demo always asks visitors to sign in.",
       "openAsNoAccount": "That account doesn't exist or is turned off.",
+      "openAsTemporary": "That account still has a temporary password. Its owner signs in and picks their own first.",
       "openAsLockedOut": "You'd have no way to sign in after this. Add a password first (Settings → Account → Ways to sign in), then turn this off.",
       "lockedOut": "You'd have no way to sign in after this. Keep passwords on, or link your single sign-on account first (Test sign-in does that).",
       "testFirst": "Use Test sign-in with these details before offering single sign-on.",

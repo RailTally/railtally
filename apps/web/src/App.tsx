@@ -51,7 +51,9 @@ export function App() {
     return <FullScreenLoader />;
   }
   // Opened without signing in: /login still lets someone else sign in as themselves.
-  const switching = Boolean(status.data?.openedAs) && window.location.pathname === '/login';
+  // A single sign-on sign-in waiting to be linked shows there too.
+  const switching =
+    Boolean(status.data?.openedAs) && (window.location.pathname === '/login' || Boolean(status.data?.pendingLink));
   if (!status.data?.user || switching) return <LoginPage status={status.data ?? null} error={status.error} />;
   if (status.data.user.mustChangePassword) return <PickPasswordPage user={status.data.user} />;
   return (

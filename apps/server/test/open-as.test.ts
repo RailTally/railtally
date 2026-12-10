@@ -2,7 +2,7 @@
 // as the chosen account; on a server, every browser that reaches it under its own address does.
 // A real sign-in still wins, and nobody can switch it off and lock themselves out.
 
-import { getInstallSetting } from '@railtally/core';
+import { getInstallSetting, setInstallSetting } from '@railtally/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { body, cookieHeader, cookiesFrom, json, runCleanups, SETUP_TOKEN, testApp } from './helpers.ts';
 
@@ -143,5 +143,135 @@ describe('server on the network', () => {
     await s.put({ openAs: s.adaId });
     const res = await s.app.request('/api/me', { headers: { host: 'localhost:8080', authorization: 'Bearer nope' } });
     expect(res.status).toBe(401);
+  });
+
+  it('ignores a choice made in the desktop app (a restored desktop backup)', async () => {
+    const s = await server();
+    setInstallSetting(s.db, 'signin.open_as', { userId: s.adaId, scope: 'app' });
+    expect((await s.status('192.168.1.20:8080')).user).toBeNull();
+    expect(
+      (await body(s.app.request('/api/admin/sign-in', { headers: { cookie: s.ada, host: 'localhost:8080' } }))).openAs,
+    ).toBeNull();
+  });
+
+  it('a refused save changes nothing', async () => {
+    const t = testApp({ fromEnv: { methods: false, sessionDays: true } });
+    const res = await t.app.request(
+      '/api/setup',
+      json({ ...SETUP, setupToken: SETUP_TOKEN, password: 'a long enough password' }),
+    );
+    const ada = cookieHeader(cookiesFrom(res));
+    const me = await body(t.app.request('/api/me', { headers: { cookie: ada } }));
+    const put = await t.app.request('/api/admin/sign-in', {
+      method: 'PUT',
+      headers: { cookie: ada, origin: ORIGIN, 'content-type': 'application/json' },
+      body: JSON.stringify({ openAs: me.user.id, sessionDays: 5 }),
+    });
+    expect(put.status).toBe(409);
+    expect(getInstallSetting(t.db, 'signin.open_as')).toBeNull();
+  });
+});
+
+describe('desktop owner with no password', () => {
+  async function withOwner() {
+    const d = desktop();
+    await d.app.request('/api/setup', json(SETUP, d.inWindow));
+    const headers = { ...d.inWindow, origin: 'http://127.0.0.1:47817', 'content-type': 'application/json' };
+    const call = (method: string, path: string, payload?: unknown, h: Record<string, string> = headers) =>
+      d.app.request(path, { method, headers: h, body: payload === undefined ? undefined : JSON.stringify(payload) });
+    const collectionId = (await body(call('GET', '/api/collections'))).collections[0].id as string;
+    return { ...d, headers, call, collectionId };
+  }
+
+  it("can't move opening without sign-in to another account and lose their own way in", async () => {
+    const o = await withOwner();
+    // Bob joins with an invite link from another browser, with his own password.
+    const made = await body(o.call('POST', `/api/collections/${o.collectionId}/invites`, { role: 'viewer' }));
+    const token = String(made.link).split('/invite/')[1];
+    const joined = await o.call(
+      'POST',
+      `/api/invites/${token}/accept`,
+      { username: 'bob', password: 'a long enough password' },
+      { host: '127.0.0.1:47817', origin: 'http://127.0.0.1:47817', 'content-type': 'application/json' },
+    );
+    expect(joined.status).toBe(200);
+    const people = await body(o.call('GET', '/api/admin/accounts'));
+    const bob = people.accounts.find((a: { displayName: string }) => a.displayName === 'bob').id as string;
+    expect((await body(o.call('PUT', '/api/admin/sign-in', { openAs: bob }))).error).toBe('locked_out');
+    expect(getInstallSetting(o.db, 'signin.open_as')?.userId).not.toBe(bob);
+  });
+
+  it("won't open as an account that still has a temporary password", async () => {
+    const o = await withOwner();
+    const made = await o.call('POST', '/api/admin/accounts', { username: 'grace', password: 'temporary password' });
+    const grace = (await body(made)).account.id as string;
+    const put = await o.call('PUT', '/api/admin/sign-in', { openAs: grace });
+    expect(put.status).toBe(400);
+    expect((await body(put)).message).toMatch(/temporary password/);
+  });
+});
+
+describe('invites while opened without signing in', () => {
+  it('offer the person with the link their own account, not the one it opened as', async () => {
+    const t = testApp(STORED);
+    const res = await t.app.request(
+      '/api/setup',
+      json({ ...SETUP, setupToken: SETUP_TOKEN, password: 'a long enough password' }),
+    );
+    const ada = cookieHeader(cookiesFrom(res));
+    const h = { cookie: ada, origin: ORIGIN, 'content-type': 'application/json', host: 'localhost:8080' };
+    const me = await body(t.app.request('/api/me', { headers: h }));
+    await t.app.request('/api/admin/sign-in', {
+      method: 'PUT',
+      headers: h,
+      body: JSON.stringify({ openAs: me.user.id }),
+    });
+    const cid = (await body(t.app.request('/api/collections', { headers: h }))).collections[0].id;
+    const made = await body(
+      t.app.request(`/api/collections/${cid}/invites`, {
+        method: 'POST',
+        headers: h,
+        body: JSON.stringify({ role: 'editor' }),
+      }),
+    );
+    const token = String(made.link).split('/invite/')[1];
+    const lan = { host: '192.168.1.20:8080', origin: 'http://192.168.1.20:8080', 'content-type': 'application/json' };
+    expect((await body(t.app.request(`/api/invites/${token}`, { headers: lan }))).user).toBeNull();
+    const joined = await t.app.request(`/api/invites/${token}/accept`, {
+      method: 'POST',
+      headers: { ...lan, 'sec-fetch-site': 'same-origin' },
+      body: JSON.stringify({ username: 'grace', password: 'another long password' }),
+    });
+    expect(joined.status).toBe(200);
+    const grace = await body(
+      t.app.request('/api/me', { headers: { cookie: cookieHeader(cookiesFrom(joined)), host: 'localhost:8080' } }),
+    );
+    expect(grace.user.displayName).toBe('grace');
+  });
+});
+
+describe('behind a reverse proxy', () => {
+  it("checks the address the browser used (X-Forwarded-Host), not the proxy's upstream Host", async () => {
+    const t = testApp({ ...STORED, trustedProxies: ['10.0.0.2'] });
+    const res = await t.app.request(
+      '/api/setup',
+      json({ ...SETUP, setupToken: SETUP_TOKEN, password: 'a long enough password' }),
+    );
+    const ada = cookieHeader(cookiesFrom(res));
+    const h = { cookie: ada, origin: ORIGIN, 'content-type': 'application/json', host: 'localhost:8080' };
+    const me = await body(t.app.request('/api/me', { headers: h }));
+    await t.app.request('/api/admin/sign-in', {
+      method: 'PUT',
+      headers: h,
+      body: JSON.stringify({ openAs: me.user.id }),
+    });
+    const via = (forwardedHost: string) =>
+      body(
+        t.app.request('/api/auth/status', {
+          headers: { host: '127.0.0.1:8080', 'x-test-peer': '10.0.0.2', 'x-forwarded-host': forwardedHost },
+        }),
+      );
+    expect((await via('evil.example')).user).toBeNull();
+    expect((await via('localhost:8080')).user?.id).toBe(me.user.id);
   });
 });

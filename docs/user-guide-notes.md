@@ -132,8 +132,11 @@ so it describes the app as it ships. Screenshots are taken then too.
   never on the internet); works only under the public URL's host, `localhost` or an IP address,
   so a web page can't reach it through a DNS name it points at the server. A real sign-in always
   wins: the account menu shows **Sign in as someone else** (goes to the sign-in page, with "Back
-  to RailTally as …"). Turning it off is refused while you'd have no way to sign in (add a
-  password first). API tokens and Claude are unaffected (they always use their token). Never on
+  to RailTally as …"). Turning it off, or moving it to another account, is refused while you'd have no way to sign
+  in (add a password first). A backup restored from a desktop app onto a server (or the other
+  way round) comes with it off there. An account with a temporary password can't be chosen (its owner
+  picks their own first). Invite links ignore it: the person with the link makes their own account
+  or signs in. API tokens and Claude are unaffected (they always use their token). Never on
   the demo.
 - **Since:** the release after 0.6.1
 - **Provider guide (2026-12-10):** step-by-step setup for Authentik 2026.11.0, Pocket ID 2.19.3 and

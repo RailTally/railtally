@@ -52,7 +52,7 @@ export function signInSettingsRoutes(opts: {
   publicUrl: string;
   log: Logger;
   /** The desktop app: opening without sign-in applies to its own window only. */
-  desktop?: boolean;
+  desktop?: () => boolean;
   /** The public demo: never opens without signing in. */
   demo?: boolean;
 }) {
@@ -67,10 +67,18 @@ export function signInSettingsRoutes(opts: {
     return next();
   };
   const db = () => opts.getDb() as Db;
+  /**
+   * The account it opens as here, or null: a choice made for the other kind of install (a desktop
+   * backup restored onto a server, or the other way round) doesn't count.
+   */
+  const openAsNow = (): string | null => {
+    const stored = getInstallSetting(db(), 'signin.open_as');
+    return stored && stored.scope === (opts.desktop?.() ? 'app' : 'network') ? stored.userId : null;
+  };
 
   const current = () => {
     const live = signIn.now();
-    const openAsId = getInstallSetting(db(), 'signin.open_as');
+    const openAsId = openAsNow();
     const openAsUser = openAsId ? activeUser(db(), openAsId) : null;
     const sso = signIn.fromEnv.methods ? null : getInstallSetting(db(), 'signin').sso;
     return {
@@ -97,7 +105,7 @@ export function signInSettingsRoutes(opts: {
       callbackUrl: `${opts.publicUrl}${oidcPaths(STORED_PROVIDER_ID).callback}`,
       openAs: openAsUser ? { userId: openAsUser.id, displayName: openAsUser.displayName } : null,
       // Where opening without sign-in applies: this app's window, or every browser on the network.
-      openAsScope: opts.desktop ? ('app' as const) : ('network' as const),
+      openAsScope: opts.desktop?.() ? ('app' as const) : ('network' as const),
       openAsAvailable: !opts.demo,
     };
   };
@@ -119,25 +127,21 @@ export function signInSettingsRoutes(opts: {
     const body = parsed.data;
     const user = c.get('user');
     if (!user) return c.json({ error: 'unauthenticated' }, 401);
+    // Checked now, saved only once the whole request is known to be fine (Codex adversarial
+    // review 2026-12-10: a refused save must change nothing).
+    const scope = opts.desktop?.() ? ('app' as const) : ('network' as const);
+    let openAsNext = openAsNow();
     if (body.openAs !== undefined) {
       if (opts.demo) return c.json({ error: 'forbidden', ...say('server.signIn.openAsDemo') }, 403);
-      if (body.openAs !== null && !activeUser(db(), body.openAs)) {
+      const target = body.openAs === null ? null : activeUser(db(), body.openAs);
+      if (body.openAs !== null && !target) {
         return c.json({ error: 'validation_failed', ...say('server.signIn.openAsNoAccount') }, 400);
       }
-      // Turning it off: whoever does it must still have a way in afterwards.
-      if (body.openAs === null && !canStillSignIn(db(), user.id, signIn.now())) {
-        return c.json({ error: 'locked_out', ...say('server.signIn.openAsLockedOut') }, 400);
+      // An account that must pick its own password first would open on that page, for everyone.
+      if (target?.mustChangePassword) {
+        return c.json({ error: 'validation_failed', ...say('server.signIn.openAsTemporary') }, 400);
       }
-      const name = body.openAs ? activeUser(db(), body.openAs)?.displayName : null;
-      setInstallSetting(db(), 'signin.open_as', body.openAs);
-      log.info(
-        body.openAs
-          ? `Administrator "${user.displayName}" turned on opening without sign-in, as "${name}"` +
-              (opts.desktop ? ' (desktop app window only)' : ' (anyone who can reach this server)')
-          : `Administrator "${user.displayName}" turned off opening without sign-in`,
-      );
-      const rest = { ...body, openAs: undefined };
-      if (Object.values(rest).every((v) => v === undefined)) return c.json(current());
+      openAsNext = body.openAs;
     }
     const methodsTouched = body.password !== undefined || body.sso !== undefined || body.ssoEnabled !== undefined;
     if ((methodsTouched && signIn.fromEnv.methods) || (body.sessionDays !== undefined && signIn.fromEnv.sessionDays)) {
@@ -199,18 +203,40 @@ export function signInSettingsRoutes(opts: {
     if (storedModes(next).length === 0) {
       return c.json({ error: 'no_method', ...say('server.signIn.noMethod') }, 400);
     }
-    // Never locked out: whoever saves must still have a way in afterwards (opening without
-    // signing in as them counts).
-    const opensAsThem = getInstallSetting(db(), 'signin.open_as') === user.id;
-    if (!signIn.fromEnv.methods && !opensAsThem && !canStillSignIn(db(), user.id, signIn.resolve(next))) {
-      return c.json({ error: 'locked_out', ...say('server.signIn.lockedOut') }, 400);
+    // Never locked out: whoever saves must still have a way in afterwards. Opening without
+    // signing in as them counts, so moving it to another account (or off) needs another way in
+    // (Codex adversarial review 2026-12-10).
+    const openAsChanged = openAsNext !== openAsNow();
+    const after = signIn.fromEnv.methods ? signIn.now() : signIn.resolve(next);
+    if (openAsNext !== user.id && (openAsChanged || !signIn.fromEnv.methods) && !canStillSignIn(db(), user.id, after)) {
+      return c.json(
+        { error: 'locked_out', ...say(openAsChanged ? 'server.signIn.openAsLockedOut' : 'server.signIn.lockedOut') },
+        400,
+      );
     }
-    setInstallSetting(db(), 'signin', next);
-    log.info(
-      `Administrator "${user.displayName}" changed sign-in: passwords ${next.password ? 'on' : 'off'}, ` +
-        `single sign-on ${next.sso ? (next.sso.enabled ? `on (${next.sso.name})` : 'set up, off') : 'not set up'}, ` +
-        `sign-ins last ${next.sessionDays} days`,
-    );
+    const methodsSaved = methodsTouched || body.sessionDays !== undefined;
+    db().transaction(() => {
+      if (methodsSaved) setInstallSetting(db(), 'signin', next);
+      if (openAsChanged) {
+        setInstallSetting(db(), 'signin.open_as', openAsNext ? { userId: openAsNext, scope } : null);
+      }
+    });
+    if (methodsSaved) {
+      log.info(
+        `Administrator "${user.displayName}" changed sign-in: passwords ${next.password ? 'on' : 'off'}, ` +
+          `single sign-on ${next.sso ? (next.sso.enabled ? `on (${next.sso.name})` : 'set up, off') : 'not set up'}, ` +
+          `sign-ins last ${next.sessionDays} days`,
+      );
+    }
+    if (openAsChanged) {
+      log.info(
+        openAsNext
+          ? `Administrator "${user.displayName}" turned on opening without sign-in, as ` +
+              `"${activeUser(db(), openAsNext)?.displayName}"` +
+              (opts.desktop?.() ? ' (desktop app window only)' : ' (anyone who can reach this server)')
+          : `Administrator "${user.displayName}" turned off opening without sign-in`,
+      );
+    }
     return c.json(current());
   });
 

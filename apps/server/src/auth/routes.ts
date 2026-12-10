@@ -286,12 +286,19 @@ export function createAuth(deps: AuthDeps) {
    */
   const openAsFor = (c: Context, db: Db): AuthUser | null => {
     if (deps.demo) return null;
-    const userId = getInstallSetting(db, 'signin.open_as');
-    if (!userId) return null;
+    const stored = getInstallSetting(db, 'signin.open_as');
+    // Turned on for the other kind of install (a restored backup): not here.
+    if (!stored || stored.scope !== (deps.setup.desktopKey ? 'app' : 'network')) return null;
+    const userId = stored.userId;
     if (deps.setup.desktopKey) {
       if (!desktopWindow(c)) return null;
     } else {
-      const host = (c.req.header('host') ?? '')
+      // Behind a trusted reverse proxy, the address the browser used is X-Forwarded-Host (the
+      // proxy may send its own upstream Host, such as 127.0.0.1).
+      const forwarded = trustsProxy(deps.remoteAddress(c))
+        ? c.req.header('x-forwarded-host')?.split(',')[0]?.trim()
+        : '';
+      const host = (forwarded || c.req.header('host') || '')
         .toLowerCase()
         .replace(/:\d+$/, '')
         .replace(/^\[(.*)\]$/, '$1');
@@ -430,7 +437,7 @@ export function createAuth(deps: AuthDeps) {
       pendingIdentity: pending
         ? { provider: pending.provider, displayName: pending.displayName, email: pending.email }
         : null,
-      pendingLink: c.get('user') ? null : linkOffer(getCookie(c, LINK_PENDING)),
+      pendingLink: c.get('user') && !c.get('openedAs') ? null : linkOffer(getCookie(c, LINK_PENDING)),
       demo: deps.demo
         ? { enabled: true, sandbox: c.get('user') ? deps.demo.info(db, (c.get('user') as AuthUser).id) : null }
         : null,
@@ -532,6 +539,8 @@ export function createAuth(deps: AuthDeps) {
         units: body.units,
         identity,
         demo: !!deps.demo,
+        // Saved with the account, so a setup can't end with no password and no way in.
+        openWithoutSignIn,
       });
     } catch (err) {
       if (err instanceof SetupAlreadyDoneError) return c.json({ error: 'setup_already_done' }, 409);
@@ -540,8 +549,7 @@ export function createAuth(deps: AuthDeps) {
     deps.setup.token = null;
     deps.setup.windowEndsAt = null;
     deleteCookie(c, PENDING, cookieOpts);
-    if (openWithoutSignIn) setInstallSetting(db, 'signin.open_as', result.user.id);
-    else if (identity && (identity.provider === 'local' || identity.provider === 'oidc'))
+    if (!openWithoutSignIn && identity && (identity.provider === 'local' || identity.provider === 'oidc'))
       startSession(c, db, result.user, identity.provider);
     log.info(
       `First-run setup complete: admin "${result.user.displayName}" ` +
@@ -1148,7 +1156,9 @@ export function createAuth(deps: AuthDeps) {
       role: invite.role,
       invitedBy: invite.invitedBy,
       problem: invite.problem,
-      user: c.get('user'),
+      // Opened without signing in: an invite is for the person holding the link, so it offers a
+      // new account or a sign-in, not "join as" the account it opened as (Antigravity review).
+      user: c.get('openedAs') ? null : c.get('user'),
       pendingIdentity: pending
         ? { provider: pending.provider, displayName: pending.displayName, email: pending.email }
         : null,
@@ -1169,7 +1179,7 @@ export function createAuth(deps: AuthDeps) {
     const invite = findInvite(db, token);
     if (!invite) return c.json({ error: 'not_found', ...say('server.routes.inviteLinkValid') }, 404);
     if (invite.problem) return peopleError(c, inviteProblem(invite.problem));
-    let user = c.get('user');
+    let user = c.get('openedAs') ? null : c.get('user');
     let method: 'local' | 'oidc' | null = null;
     /** The account to make, if the person has none: made only together with accepting. */
     let newAccount: Parameters<typeof createAccount>[1] | null = null;

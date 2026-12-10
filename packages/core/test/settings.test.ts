@@ -130,8 +130,8 @@ describe('install settings', () => {
   it('a setting whose default is null can be set and cleared again', () => {
     const { db } = setup();
     expect(getInstallSetting(db, 'signin.open_as')).toBeNull();
-    setInstallSetting(db, 'signin.open_as', 'some-user');
-    expect(getInstallSetting(db, 'signin.open_as')).toBe('some-user');
+    setInstallSetting(db, 'signin.open_as', { userId: 'some-user', scope: 'app' });
+    expect(getInstallSetting(db, 'signin.open_as')).toEqual({ userId: 'some-user', scope: 'app' });
     expect(setInstallSetting(db, 'signin.open_as', null)).toBeNull();
     expect(getInstallSetting(db, 'signin.open_as')).toBeNull();
     setInstallSetting(db, 'signin.open_as', null);

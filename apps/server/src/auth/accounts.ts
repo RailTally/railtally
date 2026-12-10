@@ -1,6 +1,6 @@
 // Database operations behind login. Kept in one place so routes stay thin.
 
-import { type Message, type MessageKey, type MessageParams, msg } from '@railtally/core';
+import { type Message, type MessageKey, type MessageParams, msg, setInstallSetting } from '@railtally/core';
 import type { UnitSystem } from '@railtally/core/units';
 import { type Db, schema } from '@railtally/db';
 import { and, count, eq, isNull, lt, ne } from 'drizzle-orm';
@@ -102,6 +102,8 @@ export interface InitialSetup {
   identity: { provider: AuthMode; issuer: string; subject: string; passwordHash: string | null } | null;
   /** A demo install: its visitors' sandbox accounts don't count as set up (setupNeeded). */
   demo?: boolean;
+  /** Desktop app: open without signing in as this new administrator (signin.open_as, scope app). */
+  openWithoutSignIn?: boolean;
 }
 
 /**
@@ -132,6 +134,9 @@ export function createInitialSetup(db: Db, input: InitialSetup) {
       .returning()
       .get();
     tx.insert(memberships).values({ collectionId: collection.id, userId: user.id, role: 'owner' }).run();
+    if (input.openWithoutSignIn) {
+      setInstallSetting(tx as unknown as Db, 'signin.open_as', { userId: user.id, scope: 'app' });
+    }
     return { user: toAuthUser(user), collection: { id: collection.id, name: collection.name } };
   });
 }

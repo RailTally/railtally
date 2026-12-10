@@ -199,7 +199,19 @@ const INSTALL_DEFS = {
    * only in the app's own window. Other installs: every browser that reaches the server under its
    * own address. A real sign-in still wins (data-model §13 2026-12-10, Ben's choice).
    */
-  'signin.open_as': { schema: z.string().min(1).max(64).nullable(), default: null as string | null },
+  'signin.open_as': {
+    schema: z
+      .strictObject({
+        userId: z.string().min(1).max(64),
+        /**
+         * Where it was turned on: the desktop app's window or a server. Ignored on the other kind
+         * of install, so a desktop backup restored onto a server doesn't open it to the network.
+         */
+        scope: z.enum(['app', 'network']),
+      })
+      .nullable(),
+    default: null as { userId: string; scope: 'app' | 'network' } | null,
+  },
   /** The newest release the last check found, and when it last asked. Written by the server. */
   'update.latest': {
     schema: z.object({

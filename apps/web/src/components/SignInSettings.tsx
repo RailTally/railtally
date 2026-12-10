@@ -242,7 +242,12 @@ function OpenAsForm({
         allowDeselect={false}
         onChange={(v) => {
           setChosen(v);
-          if (v && data.openAs && v !== data.openAs.userId) void save({ openAs: v });
+          // Back to what's saved if the server refuses it.
+          if (v && data.openAs && v !== data.openAs.userId) {
+            void save({ openAs: v }).then((ok) => {
+              if (!ok) setChosen(data.openAs?.userId ?? me);
+            });
+          }
         }}
       />
     </Stack>
