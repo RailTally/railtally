@@ -717,7 +717,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   a row count), all of them with **Show all**; choosing what a text means re-runs the preview
   and is kept with a saved mapping. A not-understood text shows "Choose…": until chosen its
   rows get the import's default category/status (DCC left empty) with a warning; choosing
-  "Default" (or "Leave empty" for DCC) does the same without the warning. An API/MCP mapping that names a value outside the choices is
+  "Default" (or "Leave empty" for DCC) does the same without the warning. **Remember these
+  settings as** (under the preview) saves the columns, defaults and chosen meanings; the next
+  sheet with the same headers is offered them. Import stays off while the preview is updating
+  or doesn't match the current choices (after 0.6.1). An API/MCP mapping that names a value outside the choices is
   refused. Undo moves what that import created to the trash, except what
   you've used since (an item you put on your own order or sold, a catalog entry your own items
   use, an imported preorder order you added your own items to); the undo dialog lists what will
