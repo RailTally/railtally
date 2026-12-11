@@ -46,7 +46,8 @@
       "product_lines": "product lines",
       "reference_values": "other list entries",
       "locations": "other locations",
-      "product_identifiers": "barcodes"
+      "product_identifiers": "barcodes",
+      "track_movements": "other track that came out of the same opened variety pack (delete those too)"
     }
   },
   "settings": {

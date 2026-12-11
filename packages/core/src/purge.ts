@@ -19,8 +19,8 @@
 
 import type { Db } from '@railtally/db';
 import * as schema from '@railtally/db/schema';
-import { attachments, items } from '@railtally/db/schema';
-import { and, eq, inArray, is, isNotNull, sql } from 'drizzle-orm';
+import { attachments, items, trackMovements } from '@railtally/db/schema';
+import { and, eq, inArray, is, isNotNull, notInArray, sql } from 'drizzle-orm';
 import { getTableConfig, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { writeAudit } from './audit.ts';
 import type { Context } from './common.ts';
@@ -92,6 +92,7 @@ const READABLE = messageMap('purge.used', [
   'reference_values',
   'locations',
   'product_identifiers',
+  'track_movements',
 ]) as Record<string, string>;
 
 const TABLES = (Object.values(schema) as unknown[]).filter((v): v is SQLiteTable => is(v, SQLiteTable));
@@ -199,6 +200,33 @@ function blockers(db: Db, set: Map<string, Set<string>>, table: string, ids: str
     const inSet = set.get(r.ownerTable) ?? new Set<string>();
     if (select(db, r.table, r.column, r.owner, ids).some((x) => !inSet.has(x.owner))) {
       reasons.add(READABLE[r.table] ?? r.table.replace(/_/g, ' '));
+    }
+  }
+  if (table === 'items') {
+    // An opened variety pack's cost is split over every lot its pieces went to, by their counts
+    // (§13 2026-12-11, T5). Deleting one of those lots forever would move its share onto the
+    // others and change sale gains already shown, so it waits until they all go together.
+    const groups = db
+      .select({ groupId: trackMovements.groupId })
+      .from(trackMovements)
+      .where(
+        and(
+          inArray(trackMovements.itemId, ids),
+          eq(trackMovements.reason, 'open_pack'),
+          isNotNull(trackMovements.groupId),
+        ),
+      )
+      .all()
+      .map((g) => g.groupId as string);
+    if (groups.length > 0) {
+      const going = [...(set.get('items') ?? new Set<string>())];
+      const others = db
+        .select({ itemId: trackMovements.itemId })
+        .from(trackMovements)
+        .where(and(inArray(trackMovements.groupId, [...new Set(groups)]), notInArray(trackMovements.itemId, going)))
+        .limit(1)
+        .all();
+      if (others.length > 0) reasons.add(READABLE.track_movements as string);
     }
   }
   return [...reasons];

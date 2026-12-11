@@ -1,16 +1,22 @@
 // Opening a variety pack splits its cost by piece count (data-model §13 2026-12-11, T5): worked
 // out from history, never stored; whole units that add up; an unknown cost stays unknown.
+import { collections, memberships, trackMovements } from '@railtally/db/schema';
+import { and, eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   buyTrackPieces,
   createItem,
   createProduct,
+  deleteItem,
+  INCLUDE_ALL,
   lotCostOfPieces,
   lotCostPool,
   openTrackPacks,
+  purgeFromTrash,
   recordTrackMovement,
   sellTrackPieces,
   setProductContents,
+  transferItems,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
@@ -93,5 +99,60 @@ describe('the cost of an opened variety pack', () => {
     openTrackPacks(db, ctx, packLot.id, { occurredOn: '2024-09-20', packs: 1 });
     expect(lotCostPool(db, collectionId, s29.id)).toEqual({ totalMinor: null, pieces: 4 });
     expect(lotCostOfPieces(db, collectionId, s29.id, 1)).toBeNull();
+  });
+});
+
+describe('the split survives (Codex review of 5be90c8)', () => {
+  it('a lot that shares an opened pack with other track cannot be deleted forever alone', () => {
+    const { db, ctx, collectionId, packLot, lotOf } = world([
+      ['S29', 4],
+      ['S45.5', 2],
+    ]);
+    const s29 = lotOf(0);
+    const s45 = lotOf(1);
+    buyTrackPieces(db, ctx, packLot.id, { occurredOn: '2024-09-13', packs: 1, priceMinor: 600 });
+    openTrackPacks(db, ctx, packLot.id, { occurredOn: '2024-09-20', packs: 1 });
+    deleteItem(db, ctx, s45.id);
+    expect(() => purgeFromTrash(db, ctx, 'item', s45.id)).toThrow(/same opened variety pack/);
+    expect(lotCostPool(db, collectionId, s29.id).totalMinor).toBe(400);
+  });
+
+  it('a transfer keeps the pieces linked to the pack they came out of', () => {
+    const t = world([
+      ['S29', 4],
+      ['S45.5', 2],
+    ]);
+    const s29 = t.lotOf(0);
+    const s45 = t.lotOf(1);
+    buyTrackPieces(t.db, t.ctx, t.packLot.id, { occurredOn: '2024-09-13', packs: 1, priceMinor: 600 });
+    openTrackPacks(t.db, t.ctx, t.packLot.id, { occurredOn: '2024-09-20', packs: 1 });
+    const club = t.db
+      .insert(collections)
+      .values({ name: 'Club Layout', baseCurrency: 'USD', createdBy: t.userId })
+      .returning()
+      .get();
+    t.db.insert(memberships).values({ collectionId: club.id, userId: t.userId, role: 'editor' }).run();
+    const clubCtx = { collectionId: club.id, actor: t.ctx.actor };
+    const result = transferItems(t.db, t.ctx, clubCtx, [t.packLot.id, s29.id, s45.id], {
+      mode: 'give_away',
+      include: INCLUDE_ALL,
+    });
+    const groups = result.itemIds.map((id) =>
+      t.db
+        .select({ groupId: trackMovements.groupId })
+        .from(trackMovements)
+        .where(and(eq(trackMovements.itemId, id), eq(trackMovements.reason, 'open_pack')))
+        .get(),
+    );
+    expect(groups.every((g) => g?.groupId)).toBe(true);
+    expect(new Set(groups.map((g) => g?.groupId)).size).toBe(1);
+    // A new id here, not the one in the other collection.
+    const original = t.db
+      .select({ groupId: trackMovements.groupId })
+      .from(trackMovements)
+      .where(eq(trackMovements.itemId, s29.id))
+      .all()
+      .find((g) => g.groupId)?.groupId;
+    expect(groups[0]?.groupId).not.toBe(original);
   });
 });

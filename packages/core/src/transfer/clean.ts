@@ -272,6 +272,8 @@ const Movement = z.strictObject({
   reason: z.enum(MOVEMENT_REASONS),
   fromSet: z.boolean().default(false),
   note: text(1000).nullable().default(null),
+  /** Links the entries of one opened variety pack (its cost is split over them). */
+  groupId: id.nullable().default(null),
 });
 type CleanMovement = z.output<typeof Movement>;
 
@@ -338,6 +340,7 @@ export function cleanMovements(rows: Row[], n: number): CleanMovement[] {
         reason: r.reason,
         fromSet: opt(r.fromSet),
         note: opt(r.note),
+        groupId: opt(r.groupId),
       },
       n,
       `movements.${i}`,

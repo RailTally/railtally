@@ -32,6 +32,7 @@ import {
   items,
   itemTags,
   modifications,
+  newId,
   orderLines,
   orders,
   productContents,
@@ -776,6 +777,15 @@ export function applyTransferPackage(
   /** Package item → the package item it's mounted on (a decoder in a loco). */
   const mountedOn = new Map<string, string>();
   const setsToSend: string[] = [];
+  /** The file's movement group ids → fresh ones here, the same for every entry of one group. */
+  const groupIds = new Map<string, string>();
+  const newGroupId = (old: string) => {
+    const known = groupIds.get(old);
+    if (known) return known;
+    const fresh = newId();
+    groupIds.set(old, fresh);
+    return fresh;
+  };
   db.transaction((tx) => {
     void tx;
     pkg.items.forEach((it, index) => {
@@ -900,7 +910,9 @@ export function applyTransferPackage(
             orderLineId: null,
             collectionId: target,
             itemId: id,
-            groupId: null,
+            // An opened variety pack links its entries by group: keep that link, under a new id,
+            // so the pieces' share of its cost comes along (Codex review of 5be90c8).
+            groupId: m.groupId ? newGroupId(m.groupId as string) : null,
             createdBy: ctx.actor.userId ?? null,
           })
           .run();
