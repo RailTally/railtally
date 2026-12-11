@@ -48,7 +48,7 @@ import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { changeItemStatus, deleteItem, getItem } from '../items/service.ts';
-import { sendSetTrack } from '../items/sets.ts';
+import { sendSetTrack, takeBackSetTrack } from '../items/sets.ts';
 import { msg, messageText as T } from '../messages.ts';
 import { itemCost } from '../orders/cost.ts';
 import { addIdentifier, createProduct, getProduct, setProductContents } from '../products/service.ts';
@@ -1063,6 +1063,11 @@ export function markGivenAway(
         reason: T('transfer.givenTo', { name: toName }),
         cascade: true,
       });
+      // The set's track goes with it: the receiver adds it to their Track page (Codex adversarial
+      // review of item 7). Undoing the give-away puts it back (undoStatusChange).
+      if (item.role === 'pack' && item.status === 'owned') {
+        takeBackSetTrack(t, ctx, id, today, T('transfer.givenTo', { name: toName }));
+      }
     }
   });
 }

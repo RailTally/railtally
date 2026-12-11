@@ -427,9 +427,9 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Where:** Items → New → Set; New set on an order; the set's page lists its contents.
 - **How:** Add rows for the locomotive, cars and other items; track goes in as pieces, which
   move to the Track page when the set becomes owned (and come off it when the set goes to the
-  trash; Undo on the Track page can't put them back, change them through the set; a set moved
-  to another collection adds its track to that collection's Track page: since the next
-  release). Contents can be changed afterwards (add or
+  trash or a track line is taken out; Undo on the Track page can't put them back, change them
+  through the set; a set moved or given to another collection takes its track to that
+  collection's Track page: since the next release). Contents can be changed afterwards (add or
   remove items). The price is split across the items by share (a locomotive counts more than a
   car by default).
 - **Preordered sets (since 0.5.6):** picking Preordered asks **Expected by** (a rough date is
@@ -1254,9 +1254,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   already lacks can't go into the safety archive; the reset goes ahead and the server log (and
   the reset's API answer, `missingFiles`) says how many (since 0.6.1). Deleting backups too
   deletes only RailTally's own archives and pre-migration copies, so anything else kept in those
-  folders stays; the database goes last, so if a file can't be deleted (one Windows keeps
-  locked) the reset stops with an error and RailTally opens what is left instead of failing to
-  start. A reset or restore also clears roster exports and give-away files waiting in the data
+  folders stays. The database and the files folder are first moved aside: if one can't be
+  moved (a file Windows keeps locked), the reset stops with an error and nothing has changed;
+  old data that can't be deleted afterwards is named in the server log to delete by hand. A reset or restore also clears roster exports and give-away files waiting in the data
   folder's `tmp` (since the next release).
 - **Other currencies:** amounts print with their symbol when the PDF's font has it ($, €, £,
   ¥) and with the code otherwise ("INR 12.00"), so a report never shows "?" for money.

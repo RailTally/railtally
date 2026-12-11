@@ -386,7 +386,7 @@ export function lotCostOfPieces(
           eq(orderLines.itemId, lotId),
           eq(orders.direction, 'sale'),
           isNull(orders.deletedAt),
-          ne(orders.status, 'cancelled'),
+          notInArray(orders.status, [...NOT_LIVE]),
         ),
       )
       .orderBy(asc(orders.orderedOn), asc(orderLines.id))

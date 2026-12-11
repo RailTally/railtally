@@ -29,7 +29,7 @@
 
 import type { Db } from '@railtally/db';
 import { attachmentLinks, items, orderLines, orders, payments } from '@railtally/db/schema';
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import { type Context, id } from '../common.ts';
@@ -151,6 +151,8 @@ function findLines(db: Db, ctx: Context, wanted: { itemId: string; priceMinor?: 
         inArray(orderLines.itemId, ids),
         eq(orders.direction, 'purchase'),
         isNull(orders.deletedAt),
+        // A cancelled order no longer holds its items (pre-beta review 7a; Antigravity review).
+        ne(orders.status, 'cancelled'),
       ),
     )
     .all();

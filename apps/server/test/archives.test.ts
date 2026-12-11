@@ -691,10 +691,15 @@ describe('a restore cut off halfway (power cut, crash)', () => {
     restored.$client.close();
     writeFileSync(gm.asideDb, 'old database');
     mkdirSync(good.attachmentsDir, { recursive: true });
+    // What the replaced data left for later goes, as after a restore that wasn't cut off.
+    const giveAway = join(good.dataDir, 'tmp', 'give-away');
+    mkdirSync(giveAway, { recursive: true });
+    writeFileSync(join(giveAway, 'old.zip'), 'x');
     const first = await startServer(good, { log: silentLogger, seed: null });
     cleanups.push(() => first.close());
     expect(first.health().status).toBe('ready');
     expect(existsSync(gm.asideDb)).toBe(false);
+    expect(existsSync(giveAway)).toBe(false);
     expect(existsSync(join(good.dataDir, 'restore-in-progress.json'))).toBe(false);
 
     // Finished swap, but the restored database won't open: the old one goes back.

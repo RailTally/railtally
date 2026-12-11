@@ -507,6 +507,8 @@ export function removeFromSet(
           pieces: line.pieces,
           occurredOn: today(),
           note: messageText('items.takenOutOfSet', { name: setName(t, ctx.collectionId, packId) }),
+          // Changed through the set, never by Undo on the Track page (Codex review of item 7).
+          fromSet: true,
         });
       }
       t.delete(setTrackLines).where(eq(setTrackLines.id, line.id)).run();

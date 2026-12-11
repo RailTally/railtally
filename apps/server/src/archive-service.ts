@@ -271,6 +271,8 @@ export async function recoverInterruptedRestore(h: {
       await syncDir(h.dataDir); // the restored state is on disk before the old copies go
       await rm(marker.asideDb, { force: true });
       await rm(marker.asideFiles, { recursive: true, force: true });
+      // As a restore that wasn't interrupted (Antigravity review of item 7).
+      await clearScratch(h.dataDir);
       await tidy();
     },
     undo: async () => {
@@ -745,24 +747,46 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
               : `Resetting RailTally; everything was archived first as ${archive}`,
         );
         await h.reopen(async () => {
-          // The database goes last: if anything before it fails (a file Windows keeps locked), the
-          // server opens the data that's left and reports the failure, instead of being stuck
-          // with no database (pre-beta review 7h).
+          // First moved aside, which can be undone: a file Windows keeps locked refuses the move,
+          // everything goes back, and the server opens the data as it was. Deleted only once both
+          // moves worked (pre-beta review 7h; Codex adversarial review of item 7).
           await clearScratch(h.dataDir);
-          await rm(h.attachmentsDir, { recursive: true, force: true });
-          await mkdir(h.attachmentsDir, { recursive: true });
+          const stamp = Date.now();
+          const asideDb = `${h.dbPath}.before-reset-${stamp}`;
+          const asideFiles = `${h.attachmentsDir}.before-reset-${stamp}`;
+          const moved: [string, string][] = [];
+          const move = async (from: string, to: string) => {
+            if (!existsSync(from)) return;
+            await rename(from, to);
+            moved.push([from, to]);
+          };
+          try {
+            for (const suffix of ['', '-wal', '-shm']) await move(`${h.dbPath}${suffix}`, `${asideDb}${suffix}`);
+            await move(h.attachmentsDir, asideFiles);
+            await mkdir(h.attachmentsDir, { recursive: true });
+          } catch (err) {
+            for (const [from, to] of moved.reverse()) {
+              await rename(to, from).catch((e) => h.log.error(`Reset: couldn't move ${to} back to ${from}`, e));
+            }
+            throw err;
+          }
+          // The reset has happened. What's left is deleted; anything that can't be is named in the
+          // log to delete by hand (old data, so never left silently).
+          const leftovers = [...moved.map(([, to]) => to)];
           if (!keepBackups) {
-            for (const file of ours) await rm(file, { force: true });
+            leftovers.push(...ours);
             // Only RailTally's own pre-migration backups: the folder may hold other things.
             for (const dir of new Set([h.backupDir, h.oldBackupDir ?? h.backupDir])) {
               for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
-                if (entry.isFile() && PRE_MIGRATION_BACKUP.test(entry.name)) {
-                  await rm(path.join(dir, entry.name), { force: true });
-                }
+                if (entry.isFile() && PRE_MIGRATION_BACKUP.test(entry.name)) leftovers.push(path.join(dir, entry.name));
               }
             }
           }
-          for (const suffix of ['', '-wal', '-shm']) await rm(`${h.dbPath}${suffix}`, { force: true });
+          for (const file of leftovers) {
+            await rm(file, { recursive: true, force: true }).catch((e) =>
+              h.log.error(`Reset: couldn't delete ${file}; delete it by hand`, e),
+            );
+          }
         });
         h.afterReset();
         return { archive, ...(missingFiles ? { missingFiles } : {}) };

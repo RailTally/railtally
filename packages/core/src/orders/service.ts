@@ -1427,7 +1427,13 @@ export interface ItemPurchase {
 
 /** The item's purchase line, if it has one. */
 export function getItemPurchase(db: Db, collectionId: string, itemId: string): ItemPurchase | null {
-  const found = orderLinesForItem(db, collectionId, itemId).find((l) => l.direction === 'purchase');
+  // The live purchase, else a draft one (a draft item's page shows its draft order); never a
+  // cancelled one, which may sit beside the order the item was bought on instead (Codex
+  // adversarial review of item 7).
+  const purchases = orderLinesForItem(db, collectionId, itemId).filter(
+    (l) => l.direction === 'purchase' && l.status !== 'cancelled',
+  );
+  const found = purchases.find((l) => l.status !== 'draft') ?? purchases[0];
   if (!found) return null;
   const order = getOrderRow(db, collectionId, found.orderId);
   const l = found.line;

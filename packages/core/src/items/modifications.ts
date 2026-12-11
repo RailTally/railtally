@@ -32,7 +32,7 @@ import { msg } from '../messages.ts';
 import { normalizeRoadNumber } from '../normalize.ts';
 import { toSnake } from '../reference/foreign-keys.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
-import { followMerges, getReference } from '../reference/service.ts';
+import { getReference } from '../reference/service.ts';
 import { reindexItems } from '../search.ts';
 import { fuzzyDate, parseInput, reportingMark, text } from '../validation.ts';
 import {
@@ -357,10 +357,14 @@ export function removeModification(db: Db, ctx: Context, modificationId: string)
   const live = (field: string, value: unknown, side: 'before' | 'after'): unknown => {
     const kind = linkKind(field);
     if (!kind || typeof value !== 'string') return value;
-    const survivor = followMerges(db, ctx.collectionId, kind, getReference(db, ctx.collectionId, kind, value));
-    if (survivor) return survivor.id;
-    if (side === 'before') trashed.push(field);
-    return value;
+    // To the end of the merges, trashed or not: an item a merge repointed holds the last entry
+    // even when that one went to the trash later (Antigravity review of item 7).
+    let ref = getReference(db, ctx.collectionId, kind, value);
+    for (let hops = 0; ref.mergedIntoId !== null && hops < 20; hops++) {
+      ref = getReference(db, ctx.collectionId, kind, ref.mergedIntoId);
+    }
+    if (side === 'before' && (ref.deletedAt !== null || ref.mergedIntoId !== null)) trashed.push(field);
+    return ref.id;
   };
   const changes = mod.changes.map((c) => ({
     ...c,

@@ -15,7 +15,7 @@ import {
   roadNames,
   scales,
 } from '@railtally/db/schema';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { primaryPhotos } from '../files/service.ts';
 import { itemBalancesForOrders, listOrderSummaries } from '../orders/service.ts';
 import { type EtaTiming, etaTiming } from './eta.ts';
@@ -159,7 +159,7 @@ export function listItemSummaries(db: Db, collectionId: string, opts: ItemListOp
   // Purchase orders: which order each item is on, then those orders' balances in one pass.
   const lineRows = rowIds.length
     ? db
-        .select({ itemId: orderLines.itemId, orderId: orderLines.orderId })
+        .select({ itemId: orderLines.itemId, orderId: orderLines.orderId, status: orders.status })
         .from(orderLines)
         .innerJoin(orders, eq(orders.id, orderLines.orderId))
         .where(
@@ -168,11 +168,15 @@ export function listItemSummaries(db: Db, collectionId: string, opts: ItemListOp
             inArray(orderLines.itemId, rowIds),
             eq(orders.direction, 'purchase'),
             isNull(orders.deletedAt),
+            ne(orders.status, 'cancelled'),
           ),
         )
         .all()
     : [];
-  const orderOf = new Map(lineRows.map((l) => [l.itemId as string, l.orderId]));
+  // As getItemPurchase: the live order, else a draft one; never a cancelled one (Antigravity
+  // review of item 7). Later entries win in a Map, so drafts go first.
+  const byDraftFirst = [...lineRows].sort((a, b) => Number(b.status === 'draft') - Number(a.status === 'draft'));
+  const orderOf = new Map(byDraftFirst.map((l) => [l.itemId as string, l.orderId]));
   // Exactly the orders these items are on: the newest 1000 missed older ones (L2 review C1).
   const orderInfo = new Map(
     listOrderSummaries(db, collectionId, { direction: 'purchase', ids: [...new Set(orderOf.values())] }).map((o) => [

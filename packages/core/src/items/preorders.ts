@@ -14,7 +14,7 @@
 
 import type { Db } from '@railtally/db';
 import { items, orderLines, orders } from '@railtally/db/schema';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import { type Context, checkReferenceLinks, id } from '../common.ts';
 import { CoreError } from '../errors.ts';
@@ -85,6 +85,7 @@ export function receiveItems(db: Db, ctx: Context, input: unknown): ReceiveResul
           inArray(orderLines.itemId, itemIds),
           eq(orders.direction, 'purchase'),
           isNull(orders.deletedAt),
+          ne(orders.status, 'cancelled'),
         ),
       )
       .all();

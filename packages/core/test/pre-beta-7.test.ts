@@ -1,5 +1,6 @@
 // Core data fixes from the pre-beta review (item 7, 2026-12-11).
 
+import { collections, memberships } from '@railtally/db/schema';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -16,6 +17,7 @@ import {
   deleteItem,
   deleteReference,
   getItem,
+  getItemPurchase,
   getItemSale,
   getOrder,
   getProduct,
@@ -23,14 +25,18 @@ import {
   INCLUDE_ALL,
   itemCost,
   kindDef,
+  listItemSummaries,
   listTrackLots,
   mergeReference,
   parseTransferPackage,
   receiveItems,
   recordSale,
+  removeFromSet,
   removeModification,
   restoreItem,
+  setItemPrice,
   spendingReport,
+  transferItems,
   undoLastMovement,
   updateOrder,
 } from '../src/index.ts';
@@ -316,5 +322,103 @@ describe('7e: a transfer matches list and catalog entries that fit', () => {
       name: 'Coach',
       category: 'rolling_stock',
     });
+  });
+});
+
+describe('Codex adversarial review of item 7', () => {
+  it("an item's purchase is the live one, and its price edits that order, not the cancelled one", () => {
+    const { db, ctx, collectionId } = setup();
+    const item = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });
+    const first = createOrder(db, ctx, {
+      orderedOn: '2026-04-01',
+      currency: 'USD',
+      lines: [{ kind: 'item', itemId: item.id, unitPriceMinor: 30_000 }],
+    });
+    updateOrder(db, ctx, first.id, { version: first.version, status: 'cancelled' });
+    const second = createOrder(db, ctx, {
+      orderedOn: '2026-05-01',
+      currency: 'USD',
+      lines: [{ kind: 'item', itemId: item.id, unitPriceMinor: 28_000 }],
+    });
+    expect(getItemPurchase(db, collectionId, item.id)?.orderId).toBe(second.id);
+    setItemPrice(db, ctx, item.id, { amountMinor: 27_000, currency: 'USD' });
+    expect(itemCost(db, collectionId, item.id)).toMatchObject({ totalMinor: 27_000 });
+    expect(getOrder(db, collectionId, first.id).lines[0]?.lineTotalMinor).toBe(30_000);
+  });
+
+  it("taking a track line out of an owned set can't be undone on the Track page", () => {
+    const w = withSet();
+    removeFromSet(w.db, w.ctx, w.set.pack.id, { trackLineId: w.set.track[0]?.lineId });
+    const lot = listTrackLots(w.db, w.collectionId)[0];
+    expect(lot?.totalPieces).toBe(0);
+    expect(errorCode(() => undoLastMovement(w.db, w.ctx, lot?.itemId ?? ''))).toBe('validation_failed');
+  });
+
+  it("a set given to another collection takes its track off the giver's Track page", () => {
+    const w = withSet();
+    const club = w.db
+      .insert(collections)
+      .values({ name: 'Club', baseCurrency: 'USD', createdBy: w.userId })
+      .returning()
+      .get();
+    w.db.insert(memberships).values({ collectionId: club.id, userId: w.userId, role: 'editor' }).run();
+    transferItems(w.db, w.ctx, { collectionId: club.id, actor: w.ctx.actor }, [w.set.pack.id], {
+      mode: 'give_away',
+      include: INCLUDE_ALL,
+    });
+    expect(listTrackLots(w.db, w.collectionId).map((l) => l.totalPieces)).toEqual([0]);
+    expect(listTrackLots(w.db, club.id).map((l) => l.totalPieces)).toEqual([12]);
+  });
+});
+
+describe('Antigravity review of item 7', () => {
+  function reordered() {
+    const t = setup();
+    const item = createItem(t.db, t.ctx, { category: 'locomotive', status: 'preordered' });
+    const first = createOrder(t.db, t.ctx, {
+      orderedOn: '2026-04-01',
+      orderNumber: 'A-1',
+      currency: 'USD',
+      lines: [{ kind: 'item', itemId: item.id, unitPriceMinor: 30_000 }],
+    });
+    updateOrder(t.db, t.ctx, first.id, { version: first.version, status: 'cancelled' });
+    return { ...t, item, first };
+  }
+
+  it('bills an item whose earlier order was cancelled when it arrives', () => {
+    const w = reordered();
+    const res = receiveItems(w.db, w.ctx, {
+      itemIds: [w.item.id],
+      receivedOn: '2026-12-04',
+      billing: { target: { kind: 'new', orderedOn: '2026-12-03' }, prices: { [w.item.id]: 25_000 } },
+    });
+    expect(getItem(w.db, w.collectionId, w.item.id).status).toBe('owned');
+    expect(res.orders.map((o) => o.orderId)).not.toContain(w.first.id);
+    expect(itemCost(w.db, w.collectionId, w.item.id)).toMatchObject({ totalMinor: 25_000 });
+  });
+
+  it('the items list shows the live order, not the cancelled one', () => {
+    const w = reordered();
+    expect(listItemSummaries(w.db, w.collectionId)[0]?.purchase).toBeNull();
+    const second = createOrder(w.db, w.ctx, {
+      orderedOn: '2026-05-01',
+      orderNumber: 'B-2',
+      currency: 'USD',
+      lines: [{ kind: 'item', itemId: w.item.id, unitPriceMinor: 28_000 }],
+    });
+    expect(listItemSummaries(w.db, w.collectionId)[0]?.purchase).toMatchObject({ orderId: second.id });
+  });
+
+  it('removes a modification whose road name was merged into one now in the trash', () => {
+    const t = setup();
+    const road = (name: string, mark: string) =>
+      createReference(t.db, t.ctx, 'road_name', { name, reportingMark: mark, kind: 'class1' });
+    const [a, b, c] = [road('Alpha', 'AA'), road('Beta', 'BB'), road('Gamma', 'GG')];
+    const item = createItem(t.db, t.ctx, { category: 'locomotive', status: 'owned', deliveredRoadNameId: a.id });
+    const [mod] = addModification(t.db, t.ctx, [item.id], { kind: 'repaint', changes: { currentRoadNameId: b.id } });
+    mergeReference(t.db, t.ctx, 'road_name', b.id, c.id);
+    deleteReference(t.db, t.ctx, 'road_name', c.id);
+    removeModification(t.db, t.ctx, mod?.id ?? '');
+    expect(getItem(t.db, t.collectionId, item.id).currentRoadNameId).toBe(a.id);
   });
 });

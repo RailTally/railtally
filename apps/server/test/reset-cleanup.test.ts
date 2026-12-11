@@ -2,7 +2,7 @@
 // it can't delete leaves the data openable; it deletes only RailTally's own backups; reset and
 // restore both clear what the old data left in tmp.
 
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Db, openDatabase, runMigrations } from '@railtally/db';
 import { users } from '@railtally/db/schema';
@@ -10,16 +10,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { silentLogger } from '../src/logger.ts';
 import { cleanups, runCleanups, tempConfig } from './helpers.ts';
 
-/** A path whose removal fails, as a file Windows keeps locked does. */
-const locked = vi.hoisted(() => ({ path: null as string | null }));
+/** Paths that can't be moved or deleted, as a file Windows keeps locked. */
+const locked = vi.hoisted(() => ({ move: null as string | null, remove: null as RegExp | null }));
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof import('node:fs/promises')>();
+  const busy = () => Promise.reject(Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }));
   return {
     ...fs,
+    rename: (from: string, to: string) =>
+      locked.move !== null && String(from) === locked.move ? busy() : fs.rename(from, to),
     rm: (target: string, ...rest: unknown[]) =>
-      locked.path !== null && String(target) === locked.path
-        ? Promise.reject(Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }))
-        : (fs.rm as (...a: unknown[]) => Promise<void>)(target, ...rest),
+      locked.remove?.test(String(target)) ? busy() : (fs.rm as (...a: unknown[]) => Promise<void>)(target, ...rest),
   };
 });
 
@@ -27,7 +28,8 @@ const { createArchive } = await import('../src/archive.ts');
 const { createArchiveService } = await import('../src/archive-service.ts');
 
 afterEach(() => {
-  locked.path = null;
+  locked.move = null;
+  locked.remove = null;
   runCleanups();
 });
 
@@ -94,11 +96,24 @@ describe('reset', () => {
     expect(t.userCount()).toBe(0);
   });
 
-  it('keeps the database when a file can’t be deleted, so the server opens what is left', async () => {
+  it('changes nothing when the files folder can’t be moved aside', async () => {
     const t = setUp();
-    locked.path = t.config.attachmentsDir;
+    locked.move = t.config.attachmentsDir;
     await expect(t.svc.reset({ keepBackups: false })).rejects.toMatchObject({ code: 'EBUSY' });
     expect(t.userCount()).toBe(1);
+    expect(existsSync(join(t.config.attachmentsDir, 'photo.jpg'))).toBe(true);
+    expect(readdirSync(t.config.dataDir).filter((n) => n.includes('before-reset'))).toEqual([]);
+  });
+
+  it('still resets when old data can’t be deleted afterwards, and leaves it to delete by hand', async () => {
+    const t = setUp();
+    locked.remove = /attachments\.before-reset-\d+$/;
+    await t.svc.reset({ keepBackups: false });
+    expect(t.userCount()).toBe(0);
+    expect(readdirSync(t.config.attachmentsDir)).toEqual([]);
+    expect(readdirSync(t.config.dataDir).filter((n) => n.includes('before-reset'))).toEqual([
+      expect.stringMatching(/^attachments\.before-reset-/),
+    ]);
   });
 });
 
