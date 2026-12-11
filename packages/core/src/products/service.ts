@@ -343,8 +343,11 @@ export function updateProduct(
     manufacturerId,
   );
   if (piecesPerPack !== before.piecesPerPack) checkPiecesPerPack(db, productId, piecesPerPack);
+  // The pack as it will be saved, so typed pieces are matched against its new identity.
   const resolved = contents
-    ? matchNewPieces(db, ctx, contents, {
+    ? matchNewPieces(db, ctx, productId, category, contents, {
+        name: patch.name ?? before.name,
+        catalogNumber: patch.catalogNumber !== undefined ? patch.catalogNumber : before.catalogNumberRaw,
         manufacturerId,
         scaleId: patch.scaleId !== undefined ? patch.scaleId : before.scaleId,
         trackSystemId: patch.trackSystemId !== undefined ? patch.trackSystemId : before.trackSystemId,
@@ -628,7 +631,10 @@ export function setProductContents(
 ): ProductView {
   const contents = parseInput(ContentsInput, input);
   const parent = getLiveProduct(db, ctx.collectionId, productId);
-  const resolved = matchNewPieces(db, ctx, contents, parent);
+  const resolved = matchNewPieces(db, ctx, productId, parent.category, contents, {
+    ...parent,
+    catalogNumber: parent.catalogNumberRaw,
+  });
   const childCategories = checkContents(db, ctx, parent.category, productId, resolved);
   if (!opts.asInFile) checkVarietyPack(parent.category, parent.piecesPerPack, childCategories);
   db.transaction((tx) => writeContents(tx as unknown as Db, ctx, productId, resolved));
@@ -639,9 +645,6 @@ type Contents = z.infer<typeof ContentsInput>;
 
 /** No product twice, none in itself, no loops. Returns the children's categories. */
 function checkContents(db: Db, ctx: Context, category: string, productId: string, contents: Contents): string[] {
-  if (category !== 'track' && contents.some((c) => c.newPiece)) {
-    throw new CoreError('validation_failed', msg('products.newPieceOnlyInTrack'));
-  }
   const childIds = contents.flatMap((c) => (c.childProductId ? [c.childProductId] : []));
   const newKeys = contents.flatMap((c) => (c.newPiece ? [pieceKey(c.newPiece)] : []));
   if (new Set(childIds).size !== childIds.length || new Set(newKeys).size !== newKeys.length) {
@@ -660,9 +663,11 @@ function checkContents(db: Db, ctx: Context, category: string, productId: string
 
 type NewPiece = { name: string; catalogNumber?: string | null };
 
-/** How two new pieces (or a new piece and a product) are the same piece. */
-const pieceKey = (p: NewPiece) =>
-  p.catalogNumber ? `#${normalizeCatalogNumber(p.catalogNumber)}` : `=${cleanText(p.name) ?? p.name}`;
+/** How two new pieces (or a new piece and the pack) are the same piece: as the lookup sees it. */
+function pieceKey(p: NewPiece): string {
+  const norm = p.catalogNumber ? normalizeCatalogNumber(p.catalogNumber) : null;
+  return norm ? `#${norm}` : `=${cleanText(p.name) ?? p.name}`;
+}
 
 /**
  * Turns each new piece that matches a live track product of the pack's maker, scale and track
@@ -673,12 +678,22 @@ const pieceKey = (p: NewPiece) =>
 function matchNewPieces(
   db: Db,
   ctx: Context,
+  packId: string,
+  category: string,
   contents: Contents,
-  pack: { manufacturerId: string | null; scaleId: string | null; trackSystemId: string | null },
+  pack: NewPiece & { manufacturerId: string | null; scaleId: string | null; trackSystemId: string | null },
 ): Contents {
+  // On what was sent, before any match: whether a match exists mustn't change the answer.
+  if (category !== 'track' && contents.some((c) => c.newPiece)) {
+    throw new CoreError('validation_failed', msg('products.newPieceOnlyInTrack'));
+  }
   const same = (column: AnySQLiteColumn, value: string | null) => (value ? eq(column, value) : isNull(column));
   return contents.map((c) => {
     if (!c.newPiece) return c;
+    // Typed as the pack itself, as it will be saved (review of 9d8e713).
+    if (pieceKey(c.newPiece) === pieceKey(pack)) {
+      throw new CoreError('validation_failed', msg('products.productCannotContainItself'));
+    }
     const norm = c.newPiece.catalogNumber ? normalizeCatalogNumber(c.newPiece.catalogNumber) : null;
     const found = db
       .select({ id: products.id })
@@ -688,6 +703,7 @@ function matchNewPieces(
           eq(products.collectionId, ctx.collectionId),
           isNull(products.deletedAt),
           eq(products.category, 'track'),
+          ne(products.id, packId),
           same(products.manufacturerId, pack.manufacturerId),
           same(products.scaleId, pack.scaleId),
           same(products.trackSystemId, pack.trackSystemId),

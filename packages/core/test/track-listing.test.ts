@@ -295,6 +295,38 @@ describe('pieces per pack and variety packs (§13 2026-12-11)', () => {
     ).toMatch(/contain itself/);
   });
 
+  it('matching follows the rules as sent and the pack as saved (review of 9d8e713)', () => {
+    const { db, ctx } = world();
+    createProduct(db, ctx, { category: 'track', name: 'S29', catalogNumber: 'S29' });
+    const set = createProduct(db, ctx, { category: 'rolling_stock', name: 'Set' }).product;
+    expect(
+      keyOf(() => setProductContents(db, ctx, set.id, [{ newPiece: { name: 'S29', catalogNumber: 'S29' } }])),
+    ).toMatch(/track variety/);
+    const pack = createProduct(db, ctx, { category: 'track', name: 'Pack', catalogNumber: '20-091' }).product;
+    // Renumbered in the same save: the old number is a fine piece, the new one is the pack itself.
+    const renamed = updateProduct(db, ctx, pack.id, {
+      version: pack.version,
+      catalogNumber: '20-092',
+      contents: [{ newPiece: { name: 'Old code piece', catalogNumber: '20-091' } }],
+    }).product;
+    expect(renamed.contents[0]?.childProductId).not.toBe(pack.id);
+    expect(
+      keyOf(() =>
+        updateProduct(db, ctx, pack.id, {
+          version: renamed.version,
+          catalogNumber: '20-093',
+          contents: [{ newPiece: { name: 'x', catalogNumber: '20-093' } }],
+        }),
+      ),
+    ).toMatch(/itself/);
+    // Numbers that normalize to nothing fall back to the name, like the lookup.
+    const two = setProductContents(db, ctx, pack.id, [
+      { newPiece: { name: 'A', catalogNumber: '-' } },
+      { newPiece: { name: 'B', catalogNumber: '-' } },
+    ]);
+    expect(two.contents).toHaveLength(2);
+  });
+
   it("a new piece matches only within the pack's scale and track system (review of f8c1a07)", () => {
     const { db, ctx } = world();
     const ho = createProduct(db, ctx, { category: 'track', name: 'S29', catalogNumber: 'S29', scaleId: null }).product;
