@@ -224,11 +224,11 @@ export function QuickItemModal({
                 ...(shape.kind === 'variety' ? { contents: contentsBody(shape.contents) } : {}),
               },
         });
-        await queryClient.invalidateQueries({ queryKey: [collectionId, 'items'] });
-        await queryClient.invalidateQueries({ queryKey: [collectionId, 'track'] });
-        await queryClient.invalidateQueries({ queryKey: [collectionId, 'products'] });
         reset();
         onCreated(made.lot.id, { depositMinor: null, lot: true, created: made.created });
+        // Lists refresh in the background: the order has its line already (review of 068f46d).
+        for (const key of ['items', 'track', 'products'])
+          void queryClient.invalidateQueries({ queryKey: [collectionId, key] });
         return;
       }
       if (!productId && (manufacturerId || catalog)) {
@@ -252,10 +252,10 @@ export function QuickItemModal({
           ...(status === 'preordered' && eta ? { eta } : {}),
         },
       });
-      await queryClient.invalidateQueries({ queryKey: [collectionId, 'items'] });
       const depositMinor = status === 'preordered' && deposit ? deposit.amountMinor : null;
       reset();
       onCreated(created.id, { depositMinor, lot: false, created: true });
+      void queryClient.invalidateQueries({ queryKey: [collectionId, 'items'] });
     } catch (err) {
       if (!gone()) setError(err instanceof ApiError ? err.message : t('quick.addFailed'));
     } finally {
