@@ -75,7 +75,7 @@ export const NMRA_MANUFACTURERS: ReadonlyMap<number, NmraManufacturer> = new Map
   [
     71,
     {
-      name: 'S-9.2.2 Revised: 9-Nov-202 6 S-9.2.2 (formerly RP-9.2.2) Page 3 of 7 New York Byano Limited',
+      name: 'New York Byano Limited',
       country: 'HK',
     },
   ],
@@ -119,7 +119,7 @@ export const NMRA_MANUFACTURERS: ReadonlyMap<number, NmraManufacturer> = new Map
   [
     109,
     {
-      name: 'S-9.2.2 Revised: 9-Nov-202 6 S-9.2.2 (formerly RP-9.2.2) Page 4 of 7 Viessmann Modellspielwaren GmbH',
+      name: 'Viessmann Modellspielwaren GmbH',
       country: 'DE',
     },
   ],
@@ -143,7 +143,7 @@ export const NMRA_MANUFACTURERS: ReadonlyMap<number, NmraManufacturer> = new Map
   [
     128,
     {
-      name: 'S-9.2.2 Revised: 9-Nov-202 6 S-9.2.2 (formerly RP-9.2.2) Page 2 of 7 Frateschi Model Trains',
+      name: 'Frateschi Model Trains',
       country: 'BRA',
     },
   ],
