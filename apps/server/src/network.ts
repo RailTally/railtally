@@ -353,6 +353,8 @@ export function createNetworkServe(opts: {
   let tsPending = false;
   let tsError: string | null = null;
   let tsTimer: ReturnType<typeof setInterval> | null = null;
+  /** The last look at Tailscale got an answer. */
+  let tsLookOk = false;
   /** Why the certificate isn't there, when it's not an error from the tool. */
   let tsProblem: 'not_connected' | 'https_off' | null = null;
   let tsChain: Promise<void> = Promise.resolve();
@@ -390,6 +392,7 @@ export function createNetworkServe(opts: {
     try {
       const info = await tailscaleInfo(opts.tailscale.run);
       tsInstalled = true;
+      tsLookOk = true;
       tsRunning = info.running;
       tsHttps = info.httpsEnabled;
       tsName = info.name;
@@ -404,7 +407,9 @@ export function createNetworkServe(opts: {
         return;
       }
       // A failed look (a timeout, odd output) proves nothing: the last answer stands, and a
-      // working name keeps working (Codex review 2026-12-10).
+      // working name keeps working (Codex review 2026-12-10). But no new certificate is asked
+      // for on that old answer.
+      tsLookOk = false;
       if (tsEnabled) tsError = tailscaleError(err);
       return;
     }
@@ -451,7 +456,8 @@ export function createNetworkServe(opts: {
       try {
         if (!current()) return;
         await checkTailscale();
-        if (!current()) return;
+        // Only on a fresh answer from Tailscale (the error from the failed look is shown).
+        if (!current() || !tsLookOk) return;
         if (!tsRunning || !tsName) {
           tsProblem = 'not_connected';
           return;

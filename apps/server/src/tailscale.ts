@@ -54,10 +54,9 @@ export function systemTailscale(): RunTailscale {
       try {
         return await tryRun(tool, args, timeoutMs);
       } catch (err) {
-        // Uninstalled or moved since: look again next time.
+        // Uninstalled or moved since (an update): look in the other places now.
         if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
         tool = null;
-        throw new TailscaleMissing('Tailscale is not installed');
       }
     }
     for (const c of CANDIDATES) {

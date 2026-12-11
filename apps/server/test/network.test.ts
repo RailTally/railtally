@@ -487,6 +487,32 @@ describe('createNetworkServe', () => {
     }
   });
 
+  it('asks for no certificate when the look at Tailscale failed', async () => {
+    const db = migratedDb();
+    const state = { broken: false };
+    const asked: string[] = [];
+    const real = fakeTailscale();
+    const run = async (args: string[]) => {
+      asked.push(args[0] ?? '');
+      if (args[0] === 'status' && state.broken) throw new Error('timed out');
+      return real.run(args);
+    };
+    const net = createNetworkServe({
+      listen: fakeListen().listen,
+      log: silent,
+      addresses: fakeAddresses,
+      authority,
+      tailscale: { run, dir: real.dir },
+    });
+    await net.set(db, true);
+    await net.checkTailscale();
+    state.broken = true;
+    await net.setTailscale(db, true);
+    await vi.waitFor(() => expect(net.status().tailscale).toMatchObject({ pending: false, error: 'timed out' }));
+    expect(asked).not.toContain('cert');
+    await net.close();
+  });
+
   it('stops answering the name when Tailscale is uninstalled', async () => {
     const db = migratedDb();
     const state = { installed: true };
