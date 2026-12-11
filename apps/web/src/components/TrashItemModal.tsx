@@ -4,7 +4,7 @@
 
 import { Alert, Button, Checkbox, Group, Modal, Radio, Stack, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api, inCollection } from '../lib/api.ts';
@@ -46,6 +46,7 @@ export function TrashItemModal({
   // The only line on its order: trashing the order with it is ticked (2026-12-05).
   const [choice, setChoice] = useState<Choice>(purchase && !others ? 'order' : 'keep');
   const [busy, setBusy] = useState(false);
+  const queryClient = useQueryClient();
   const removal = useQuery({
     queryKey: [collectionId, 'item', item.id, 'order-line-removal'],
     queryFn: async () =>
@@ -62,7 +63,9 @@ export function TrashItemModal({
     ? [purchase.retailerName, purchase.orderNumber && `#${purchase.orderNumber}`].filter(Boolean).join(' ') ||
       t('detail.trashOrderUnnamed')
     : '';
-  const r = removal.data;
+  // Only a preview of the order the dialog names counts: if the item moved to another order since,
+  // the line choice is off until the dialog shows that order (Codex review 2026-12-11).
+  const r = removal.data && removal.data.orderId === purchase?.orderId ? removal.data : null;
 
   const trash = async () => {
     // Never falls back to a plain delete: the button is off while there's no preview
@@ -99,8 +102,9 @@ export function TrashItemModal({
       await onDone();
     } catch (err) {
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('detail.failed') });
-      // A stale preview: show what the order is like now.
-      if (choice === 'line') void removal.refetch();
+      // A stale preview: the item's order (the page's purchase query) and the preview are both
+      // under this key, so both come again and the dialog names what it would change.
+      if (choice === 'line') void queryClient.invalidateQueries({ queryKey: [collectionId, 'item', item.id] });
       setBusy(false);
     }
   };

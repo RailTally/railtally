@@ -14,6 +14,8 @@ When the order lists other things too, you get three choices:
 - **Take it off the order, keep the rest:** just this item's line comes off, and the order keeps everything else. The dialog shows the order's new total. Shipping, tax and discounts stay on the order, spread over what's left. If the order's total didn't add up before, it isn't changed: check it on the order afterwards. If you've already paid more than the new total, the dialog warns you that the order will show as overpaid; record a refund on the order if the shop gave money back.
 - **Move the whole order to the trash too.**
 
+The middle choice isn't available when track movements or a modification were recorded against the item's line on the order: edit the order instead. If the order changed while the dialog was open (someone edited it, recorded a payment, or the item moved to another order), RailTally refuses and the dialog shows the order as it is now: check the new total and press **Move to trash** again.
+
 Restoring the item later doesn't put it back on the order; add it to the order again if you need to. A set comes off its order with its pieces.
 
 ## Backups

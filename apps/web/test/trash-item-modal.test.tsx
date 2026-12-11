@@ -137,4 +137,21 @@ describe('the move to trash dialog', () => {
     expect(onDone).not.toHaveBeenCalled();
     expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
   });
+
+  it("doesn't offer the line choice for a preview of another order than the one it names", async () => {
+    const fetch = vi.fn((_url: string, _init?: RequestInit) => json({ removal: { ...REMOVAL, orderId: 'o2' } }));
+    vi.stubGlobal('fetch', fetch);
+    renderApp(
+      <TrashItemModal
+        collectionId="c1"
+        item={{ id: 'i1', role: 'single' }}
+        purchase={PURCHASE}
+        onClose={() => undefined}
+        onDone={() => undefined}
+      />,
+    );
+    expect(await screen.findByText('Not possible for this item.')).toBeTruthy();
+    const line = screen.getByRole('radio', { name: 'Take it off the order, keep the rest' });
+    expect((line as HTMLInputElement).disabled).toBe(true);
+  });
 });
