@@ -1,14 +1,14 @@
 // The archive zip writer (pre-beta review, 2026-12-10): classic zips while everything fits,
 // ZIP64 past 65,535 files (and 4 GB, which tests can't make, so the ZIP64 forms are also forced).
 
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDatabase, runMigrations } from '@railtally/db';
 import { strFromU8, strToU8, Unzip, UnzipInflate, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { createArchive, extractArchive } from '../src/archive.ts';
-import { ZipWriter } from '../src/zip-writer.ts';
+import { entriesEnd, ZipWriter } from '../src/zip-writer.ts';
 
 async function build(files: [string, string, boolean][], force64 = false): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
@@ -99,6 +99,77 @@ describe('ZipWriter', () => {
       const zip = join(dir, 'archives', made.name);
       expect(readFileSync(zip).readUInt32LE(made.sizeBytes - 42)).toBe(0x07064b50);
       await expect(extractArchive(zip, join(dir, 'out'))).resolves.toMatchObject({ app: 'RailTally', label: 'manual' });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('adds a file from disk, packed or stored, and removes its packed copy', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'railtally-zipfile-'));
+    try {
+      const file = join(dir, 'big.sqlite');
+      const text = 'rows and rows '.repeat(200_000);
+      writeFileSync(file, text);
+      for (const compress of [true, false]) {
+        const chunks: Uint8Array[] = [];
+        const zip = new ZipWriter(async (c) => {
+          chunks.push(c);
+        });
+        await zip.addFile('railtally.sqlite', file, compress);
+        await zip.finish();
+        const bytes = Buffer.concat(chunks);
+        expect(streamRead(bytes)).toEqual({ 'railtally.sqlite': text });
+        expect(bytes.length < text.length).toBe(compress);
+        expect(existsSync(`${file}.deflated`)).toBe(false);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('finds where the file entries end, classic or ZIP64, and nothing in a file that is no zip', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'railtally-zipend-'));
+    try {
+      for (const force64 of [false, true]) {
+        const bytes = await build(files, force64);
+        const file = join(dir, `z${force64}.zip`);
+        writeFileSync(file, bytes);
+        const end = await entriesEnd(file);
+        expect(new DataView(bytes.buffer, bytes.byteOffset).getUint32(end ?? -1, true)).toBe(0x02014b50);
+        expect(streamRead(bytes.subarray(0, end ?? 0))).toEqual(expected);
+      }
+      writeFileSync(join(dir, 'not.zip'), 'just some text, no end record here at all');
+      expect(await entriesEnd(join(dir, 'not.zip'))).toBeNull();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('restores an archive whose end bytes look like a file header (Antigravity review of 1227c0f)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'railtally-zipghost-'));
+    try {
+      const db = openDatabase(join(dir, 'railtally.sqlite'));
+      runMigrations(db, { backupDir: null });
+      const made = await createArchive(db, {
+        attachmentsDir: join(dir, 'attachments'),
+        folder: join(dir, 'archives'),
+        label: 'manual',
+        version: 'test',
+      });
+      db.$client.close();
+      const zip = join(dir, 'archives', made.name);
+      // A zip comment holding a local file header signature with short length fields: a reader
+      // scanning past the last file finds a "file" named "y" here.
+      const comment = Buffer.concat([
+        Buffer.from('PK\x03\x04'),
+        Buffer.alloc(22, 0x78),
+        Buffer.from([1, 0, 0, 0]),
+        Buffer.from('yz'),
+      ]);
+      const bytes = readFileSync(zip);
+      bytes.writeUInt16LE(comment.length, bytes.length - 2);
+      writeFileSync(zip, Buffer.concat([bytes, comment]));
+      await expect(extractArchive(zip, join(dir, 'out'))).resolves.toMatchObject({ app: 'RailTally' });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

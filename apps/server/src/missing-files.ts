@@ -10,6 +10,7 @@ import type { Db } from '@railtally/db';
 import { Unzip, UnzipInflate } from 'fflate';
 import { makeThumbnail } from './files/images.ts';
 import type { FileStore } from './files/store.ts';
+import { entriesEnd } from './zip-writer.ts';
 
 /**
  * Whether a stored file is there: only "no such file" counts as missing. Any other error (no
@@ -150,8 +151,15 @@ export async function recoverFromArchive(
     file.start();
   });
   unzip.register(UnzipInflate);
+  // Only the file entries, never the central directory (see entriesEnd). A zip with no end
+  // record (cut short) is read whole as before: every file recovered is checked by its hash.
+  const end = await entriesEnd(zipPath).catch(() => null);
   try {
-    for await (const chunk of createReadStream(zipPath)) {
+    for await (const chunk of end === null
+      ? createReadStream(zipPath)
+      : end > 0
+        ? createReadStream(zipPath, { end: end - 1 })
+        : []) {
       unzip.push(chunk as Uint8Array);
       if (tails.size) await Promise.allSettled([...tails.values()]);
     }

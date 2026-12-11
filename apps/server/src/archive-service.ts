@@ -99,7 +99,7 @@ export async function insideAttachments(folder: string, attachmentsDir: string):
 
 /** Archives, an interrupted archive's zip, and its database snapshot, by the names createArchive gives them. */
 const DEMO_ARCHIVE_LEFTOVERS =
-  /^railtally-[a-z-]+-\d{8}-\d{6}(?:-\d{1,4})?\.zip$|^railtally-[a-z-]+-\d{8}-\d{6}(?:-[0-9a-f]{8})?\.zip\.part$|^\.snapshot-\d+-\d+\.sqlite$/;
+  /^railtally-[a-z-]+-\d{8}-\d{6}(?:-\d{1,4})?\.zip$|^railtally-[a-z-]+-\d{8}-\d{6}(?:-[0-9a-f]{8})?\.zip\.part$|^\.snapshot-\d+-\d+\.sqlite(?:\.deflated)?$/;
 
 /** Thrown by `reopen` when the database it swapped in won't open. */
 export class ReopenFailed extends Error {

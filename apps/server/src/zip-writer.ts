@@ -6,11 +6,15 @@
 // classic fields while everything fits and the ZIP64 ones where it doesn't (APPNOTE 6.3.10,
 // §4.3.14-16, §4.5.3), which every current unzip tool reads, as does fflate's reader (restore).
 //
-// Each file is given whole (its size and CRC are known before its header is written), so no data
-// descriptors are needed. Names are UTF-8 (flag bit 11).
+// Each file's size and CRC are known before its header is written, so no data descriptors are
+// needed: small files are given whole, and a large one (the database) is packed to a side file
+// first (`addFile`). Names are UTF-8 (flag bit 11).
 
+import { createReadStream, createWriteStream } from 'node:fs';
+import { open, rm, stat } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
-import { crc32, deflateRaw } from 'node:zlib';
+import { crc32, createDeflateRaw, deflateRaw } from 'node:zlib';
 
 const deflate = promisify(deflateRaw);
 
@@ -30,7 +34,7 @@ interface Written {
 
 /** DOS date and time (local), as zip headers keep them. */
 function dosTime(d: Date): { time: number; date: number } {
-  const year = Math.max(1980, d.getFullYear());
+  const year = Math.min(2107, Math.max(1980, d.getFullYear()));
   return {
     time: (d.getHours() << 11) | (d.getMinutes() << 5) | Math.floor(d.getSeconds() / 2),
     date: ((year - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(),
@@ -62,17 +66,58 @@ export class ZipWriter {
 
   /** Adds one file: deflated when `compress`, else stored as it is (photos are already compressed). */
   async add(entry: string, data: Uint8Array, compress: boolean): Promise<void> {
+    // Off the main thread: a large file would otherwise stall the server while it packs.
+    const body = compress ? await deflate(data, { level: 6 }) : data;
+    await this.header(entry, compress, crc32(data), data.length, body.length);
+    await this.out(body);
+  }
+
+  /**
+   * Adds a file from disk without holding it in memory (Node can't read a file past 2 GB at
+   * once): deflated to `<file>.deflated` first when `compress`, so its packed size is known
+   * before its header, then copied in. The file must not change meanwhile.
+   */
+  async addFile(entry: string, file: string, compress: boolean): Promise<void> {
+    let crc = 0;
+    let size = 0;
+    const count = async function* (source: AsyncIterable<Buffer>) {
+      for await (const chunk of source) {
+        crc = crc32(chunk, crc);
+        size += chunk.length;
+        yield chunk;
+      }
+    };
+    const packed = `${file}.deflated`;
+    try {
+      if (compress)
+        await pipeline(createReadStream(file), count, createDeflateRaw({ level: 6 }), createWriteStream(packed));
+      else for await (const _ of count(createReadStream(file))) void _;
+      const source = compress ? packed : file;
+      const compressed = (await stat(source)).size;
+      await this.header(entry, compress, crc, size, compressed);
+      let copied = 0;
+      for await (const chunk of createReadStream(source) as AsyncIterable<Buffer>) {
+        copied += chunk.length;
+        await this.out(chunk);
+      }
+      // Never a header that doesn't match the bytes after it.
+      if (copied !== compressed) throw new Error(`${entry} changed while it was being archived`);
+    } finally {
+      if (compress) await rm(packed, { force: true });
+    }
+  }
+
+  private async header(entry: string, compress: boolean, crc: number, size: number, compressed: number): Promise<void> {
     if (this.finished) throw new Error('zip already finished');
     const name = Buffer.from(entry, 'utf8');
-    // Off the main thread: a large database would otherwise stall the server while it packs.
-    const body = compress ? await deflate(data, { level: 6 }) : data;
+    if (name.length > MAX16) throw new Error('zip entry name too long');
     const { time, date } = dosTime(new Date());
     const file: Written = {
       name,
       method: compress ? 8 : 0,
-      crc: crc32(data),
-      compressed: body.length,
-      size: data.length,
+      crc,
+      compressed,
+      size,
       offset: this.offset,
       time,
       date,
@@ -99,7 +144,6 @@ export class ZipWriter {
     head.writeUInt16LE(name.length, 26);
     head.writeUInt16LE(extra.length, 28);
     await this.out(Buffer.concat([head, name, extra]));
-    await this.out(body);
     this.files.push(file);
   }
 
@@ -143,7 +187,10 @@ export class ZipWriter {
     }
     const dirSize = this.offset - start;
     const count = this.files.length;
-    const need64 = this.force64 || count >= MAX16 || dirSize >= MAX32 || start >= MAX32;
+    // Also when any one file needed ZIP64: some readers only look for its fields when the ZIP64
+    // end record is there (Antigravity review of 1227c0f).
+    const anyBig = this.files.some((f) => f.size >= MAX32 || f.compressed >= MAX32 || f.offset >= MAX32);
+    const need64 = this.force64 || anyBig || count >= MAX16 || dirSize >= MAX32 || start >= MAX32;
     if (need64) {
       const at = this.offset;
       const record = Buffer.alloc(56);
@@ -169,5 +216,42 @@ export class ZipWriter {
     end.writeUInt32LE(need64 ? MAX32 : dirSize, 12);
     end.writeUInt32LE(need64 ? MAX32 : start, 16);
     await this.out(end);
+  }
+}
+
+/**
+ * Where a zip's central directory starts: the end of its file entries. fflate's streaming reader,
+ * after a file whose size its header gives, looks for the next file's signature byte by byte, so
+ * bytes in the central directory (a name, a CRC, an offset) could read as a file that isn't there
+ * (Antigravity review of 1227c0f). Readers feed it only the bytes before this point. Null when the
+ * file has no readable end record (cut short, or not a zip).
+ */
+export async function entriesEnd(zipPath: string): Promise<number | null> {
+  const fh = await open(zipPath, 'r');
+  try {
+    const { size } = await fh.stat();
+    // The end record (22 bytes) plus a comment of up to 65,535, and the ZIP64 locator before it.
+    const tailLength = Math.min(size, 22 + MAX16 + 20);
+    const tail = Buffer.alloc(tailLength);
+    await fh.read(tail, 0, tailLength, size - tailLength);
+    for (let at = tailLength - 22; at >= 0; at--) {
+      if (tail.readUInt32LE(at) !== 0x06054b50) continue;
+      // The comment must run exactly to the end of the file.
+      if (at + 22 + tail.readUInt16LE(at + 20) !== tailLength) continue;
+      const classic = tail.readUInt32LE(at + 16);
+      if (classic !== MAX32 && tail.readUInt16LE(at + 10) !== MAX16) return classic <= size ? classic : null;
+      // ZIP64: the locator just before the end record points to the ZIP64 end record.
+      if (at < 20 || tail.readUInt32LE(at - 20) !== 0x07064b50) return classic <= size ? classic : null;
+      const recordAt = Number(tail.readBigUInt64LE(at - 20 + 8));
+      const record = Buffer.alloc(56);
+      if (recordAt + 56 > size) return null;
+      await fh.read(record, 0, 56, recordAt);
+      if (record.readUInt32LE(0) !== 0x06064b50) return null;
+      const start = Number(record.readBigUInt64LE(48));
+      return start <= size ? start : null;
+    }
+    return null;
+  } finally {
+    await fh.close();
   }
 }

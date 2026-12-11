@@ -92,6 +92,7 @@ describe('demo retention', () => {
     // What an archive cut short leaves (Codex adversarial review of c99b66d).
     writeFileSync(join(archives, 'railtally-scheduled-20261210-030114-1a2b3c4d.zip.part'), 'half');
     writeFileSync(join(archives, '.snapshot-123-1765335674000.sqlite'), 'visitor rows');
+    writeFileSync(join(archives, '.snapshot-123-1765335674000.sqlite.deflated'), 'visitor rows, packed');
     // Before 8689d25 an unfinished zip had no random part.
     writeFileSync(join(archives, 'railtally-scheduled-20261205-030424.zip.part'), 'half');
     writeFileSync(join(config.backupDir, 'pre-migration-0019-2026-12-04T16-00-12-573Z.sqlite'), 'old');

@@ -17,7 +17,7 @@ import path from 'node:path';
 import { type MessageKey, type MessageParams, messageText } from '@railtally/core';
 import { type Db, openDatabase, pendingMigrations, runMigrations } from '@railtally/db';
 import { Unzip, UnzipInflate } from 'fflate';
-import { ZipWriter } from './zip-writer.ts';
+import { entriesEnd, ZipWriter } from './zip-writer.ts';
 
 /**
  * Why checking an archive failed, as a message key: a full disk or a failed write is said as
@@ -154,18 +154,28 @@ export async function createArchive(
 
     const stream = createWriteStream(temp);
     out = stream;
+    // A write error is held from the start (an unhandled rejection would stop the server) and
+    // fails the next write, so the archive stops there (Codex adversarial review of 1227c0f).
+    let streamError: Error | null = null;
     const done = new Promise<void>((resolve, reject) => {
       stream.on('finish', resolve);
-      stream.on('error', reject);
+      stream.on('error', (err) => {
+        streamError = err;
+        reject(err);
+      });
     });
+    done.catch(() => undefined);
     // One file at a time, waiting for the disk to catch up: otherwise a slow disk lets the
     // whole archive pile up in memory (L2 review E4). ZIP64 where needed: past 65,535 files or
     // 4 GB a classic zip breaks (pre-beta review, 2026-12-10).
     const zip = new ZipWriter(async (chunk) => {
-      if (!stream.write(chunk)) await once(stream, 'drain');
+      if (streamError) throw streamError;
+      if (!stream.write(chunk)) await Promise.race([once(stream, 'drain'), done]);
+      if (streamError) throw streamError;
     }, opts.zip64Always);
     const add = (entry: string, bytes: Uint8Array, store: boolean) => zip.add(entry, bytes, !store);
-    await add('railtally.sqlite', await readFile(snapshot), false);
+    // Streamed: a database past 2 GB can't be read into memory at once (Codex adversarial review of 1227c0f).
+    await zip.addFile('railtally.sqlite', snapshot, true);
     // A file that vanishes between the check and here fails the archive (the read throws).
     // Each one's bytes must match its name, as a restore will check, so no backup is written
     // that the restore would refuse (Codex adversarial review of 8689d25). A damaged file is
@@ -424,9 +434,12 @@ export async function extractArchive(
     );
   });
   unzip.register(UnzipInflate);
-  const input = createReadStream(zipPath);
+  // Only the file entries: never the central directory, which the reader could misread as files.
+  const end = await entriesEnd(zipPath).catch(() => null);
+  if (end === null) throw new ArchiveError('server.archives.unreadable');
+  const input = createReadStream(zipPath, { end: Math.max(0, end - 1) });
   try {
-    for await (const chunk of input) {
+    for await (const chunk of end > 0 ? input : []) {
       if (failure) break;
       unzip.push(chunk as Uint8Array);
       while (queued > HIGH_WATER && !failure) await new Promise<void>((r) => (wake = r));
