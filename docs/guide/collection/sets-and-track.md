@@ -21,7 +21,7 @@ Sectional track is counted in **pieces**, not one item per piece: sealed packs, 
 A counted track piece is a listing for that kind of piece (maker, catalog number, track system), not a copy you own: it has no price, date, condition or location of its own. What you paid belongs to each purchase, and the buckets say what state the pieces are in. **Add track** asks **How it's counted**:
 
 - **Pack of pieces:** one row for the piece, with **Pieces per pack** as printed on the box (Kato 20-000 holds 4).
-- **Variety pack:** a box of mixed pieces, such as Kato 20-091. Under **What's in each pack**, pick each piece you already have or type a new one's name and catalog number (or Kato's piece code, such as S29), with how many come in a pack. Opening a variety pack on the Track page adds its pieces to each piece's own row.
+- **Variety pack:** a box of mixed pieces, such as Kato 20-091. Under **What's in each pack**, pick each piece you already have or type a new one's name and catalog number (or Kato's piece code, such as S29), with how many come in a pack. A typed piece that matches one you already have (same maker, scale and track system, and the same catalog number, or the same name when it has none) is linked to that piece, so its stock stays on one row. Opening a variety pack on the Track page adds its pieces to each piece's own row.
 - **One by one:** an ordinary item with its own price, condition and location, for a turnout you want to note separately.
 
 A pack size can only change to one your sealed and opened packs still divide into, with set-aside and for-sale packs counted on their own. Loose pieces don't matter.

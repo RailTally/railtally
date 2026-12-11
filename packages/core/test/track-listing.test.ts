@@ -5,6 +5,7 @@ import {
   changeItemStatus,
   createItem,
   createProduct,
+  createReference,
   getProduct,
   listProducts,
   openTrackPacks,
@@ -256,6 +257,51 @@ describe('pieces per pack and variety packs (§13 2026-12-11)', () => {
     expect(count()).toBe(before + 1);
     const loco = createProduct(db, ctx, { category: 'locomotive', name: 'Set' }).product;
     expect(keyOf(() => setProductContents(db, ctx, loco.id, [{ newPiece: { name: 'X' } }]))).toMatch(/track variety/);
+  });
+
+  it('a matched piece is checked like a picked one (review of f8c1a07)', () => {
+    const { db, ctx } = world();
+    const pack = createProduct(db, ctx, { category: 'track', name: '20-091', catalogNumber: '20-091' }).product;
+    const v = () => getProduct(db, ctx.collectionId, pack.id).version;
+    // Typing the pack's own number finds the pack itself.
+    expect(
+      keyOf(() =>
+        updateProduct(db, ctx, pack.id, {
+          version: v(),
+          contents: [{ newPiece: { name: 'x', catalogNumber: '20-091' } }],
+        }),
+      ),
+    ).toMatch(/itself/);
+    // A piece and a new row that matches it are the same piece twice; so are two equal new rows.
+    const s29 = createProduct(db, ctx, { category: 'track', name: 'S29', catalogNumber: 'S29' }).product;
+    expect(
+      keyOf(() =>
+        setProductContents(db, ctx, pack.id, [
+          { childProductId: s29.id },
+          { newPiece: { name: 'S29 again', catalogNumber: 'S29' } },
+        ]),
+      ),
+    ).toMatch(/listed twice/);
+    expect(
+      keyOf(() =>
+        setProductContents(db, ctx, pack.id, [{ newPiece: { name: 'S45' } }, { newPiece: { name: ' S45 ' } }]),
+      ),
+    ).toMatch(/listed twice/);
+    // A match that holds this pack would make a loop.
+    const outer = createProduct(db, ctx, { category: 'track', name: 'Big set', catalogNumber: '20-852' }).product;
+    setProductContents(db, ctx, outer.id, [{ childProductId: pack.id }]);
+    expect(
+      keyOf(() => setProductContents(db, ctx, pack.id, [{ newPiece: { name: 'y', catalogNumber: '20-852' } }])),
+    ).toMatch(/contain itself/);
+  });
+
+  it("a new piece matches only within the pack's scale and track system (review of f8c1a07)", () => {
+    const { db, ctx } = world();
+    const ho = createProduct(db, ctx, { category: 'track', name: 'S29', catalogNumber: 'S29', scaleId: null }).product;
+    const scaleId = createReference(db, ctx, 'scale', { name: 'N', ratio: 160, gaugeMm: 9 }).id;
+    const pack = createProduct(db, ctx, { category: 'track', name: '20-091', scaleId }).product;
+    const filled = setProductContents(db, ctx, pack.id, [{ newPiece: { name: 'S29', catalogNumber: 'S29' } }]);
+    expect(filled.contents[0]?.childProductId).not.toBe(ho.id);
   });
 
   it('a variety pack holds only track and is counted in whole packs', () => {

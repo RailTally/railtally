@@ -10,6 +10,7 @@ import type { Db } from '@railtally/db';
 import { items, productContents, productIdentifiers, products, trackMovements } from '@railtally/db/schema';
 import { CATEGORIES, type Category, IDENTIFIER_KINDS } from '@railtally/shared';
 import { and, asc, eq, inArray, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
+import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import { type Context, checkReferenceLinks, checkVersion, id, money } from '../common.ts';
@@ -342,8 +343,15 @@ export function updateProduct(
     manufacturerId,
   );
   if (piecesPerPack !== before.piecesPerPack) checkPiecesPerPack(db, productId, piecesPerPack);
-  const childCategories = contents
-    ? checkContents(db, ctx, category, productId, contents)
+  const resolved = contents
+    ? matchNewPieces(db, ctx, contents, {
+        manufacturerId,
+        scaleId: patch.scaleId !== undefined ? patch.scaleId : before.scaleId,
+        trackSystemId: patch.trackSystemId !== undefined ? patch.trackSystemId : before.trackSystemId,
+      })
+    : undefined;
+  const childCategories = resolved
+    ? checkContents(db, ctx, category, productId, resolved)
     : before.contents.map((c) => c.childCategory);
   // The product as it will be: its own contents (recategorized too, Codex review of 3a91fd8).
   if (contents || category !== before.category || piecesPerPack !== before.piecesPerPack) {
@@ -368,7 +376,7 @@ export function updateProduct(
       .where(eq(products.id, productId))
       .returning()
       .get();
-    if (contents) writeContents(tx as unknown as Db, ctx, productId, contents);
+    if (resolved) writeContents(tx as unknown as Db, ctx, productId, resolved);
     const changes: Record<string, [unknown, unknown]> = {};
     for (const key of Object.keys(columns)) {
       const k = key as keyof ProductRow;
@@ -620,9 +628,10 @@ export function setProductContents(
 ): ProductView {
   const contents = parseInput(ContentsInput, input);
   const parent = getLiveProduct(db, ctx.collectionId, productId);
-  const childCategories = checkContents(db, ctx, parent.category, productId, contents);
+  const resolved = matchNewPieces(db, ctx, contents, parent);
+  const childCategories = checkContents(db, ctx, parent.category, productId, resolved);
   if (!opts.asInFile) checkVarietyPack(parent.category, parent.piecesPerPack, childCategories);
-  db.transaction((tx) => writeContents(tx as unknown as Db, ctx, productId, contents));
+  db.transaction((tx) => writeContents(tx as unknown as Db, ctx, productId, resolved));
   return getProduct(db, ctx.collectionId, productId);
 }
 
@@ -634,7 +643,8 @@ function checkContents(db: Db, ctx: Context, category: string, productId: string
     throw new CoreError('validation_failed', msg('products.newPieceOnlyInTrack'));
   }
   const childIds = contents.flatMap((c) => (c.childProductId ? [c.childProductId] : []));
-  if (new Set(childIds).size !== childIds.length) {
+  const newKeys = contents.flatMap((c) => (c.newPiece ? [pieceKey(c.newPiece)] : []));
+  if (new Set(childIds).size !== childIds.length || new Set(newKeys).size !== newKeys.length) {
     throw new CoreError('validation_failed', msg('products.productListedTwiceUse'));
   }
   const childCategories: string[] = [];
@@ -648,32 +658,48 @@ function checkContents(db: Db, ctx: Context, category: string, productId: string
   return [...childCategories, ...contents.filter((c) => c.newPiece).map(() => 'track')];
 }
 
+type NewPiece = { name: string; catalogNumber?: string | null };
+
+/** How two new pieces (or a new piece and a product) are the same piece. */
+const pieceKey = (p: NewPiece) =>
+  p.catalogNumber ? `#${normalizeCatalogNumber(p.catalogNumber)}` : `=${cleanText(p.name) ?? p.name}`;
+
 /**
- * A live track piece of the pack's maker that a new piece would duplicate (same catalog number,
- * or same name when it has none). Reusing it keeps a retried save from making a second copy
- * whose stock would be counted apart (Codex review of aa32e3e).
+ * Turns each new piece that matches a live track product of the pack's maker, scale and track
+ * system (same catalog number, or same name when it has none) into that product, so a retried
+ * save doesn't make a second copy whose stock is counted apart (Codex review of aa32e3e). Runs
+ * before the checks, so a match is checked like a picked product (review of f8c1a07).
  */
-function samePiece(
+function matchNewPieces(
   db: Db,
   ctx: Context,
-  parent: ProductView,
-  piece: { name: string; catalogNumber?: string | null },
-): string | undefined {
-  const norm = piece.catalogNumber ? normalizeCatalogNumber(piece.catalogNumber) : null;
-  return db
-    .select({ id: products.id })
-    .from(products)
-    .where(
-      and(
-        eq(products.collectionId, ctx.collectionId),
-        isNull(products.deletedAt),
-        eq(products.category, 'track'),
-        parent.manufacturerId ? eq(products.manufacturerId, parent.manufacturerId) : isNull(products.manufacturerId),
-        norm ? eq(products.catalogNumberNorm, norm) : eq(products.name, cleanText(piece.name) ?? piece.name),
-      ),
-    )
-    .orderBy(asc(products.createdAt), asc(products.id))
-    .get()?.id;
+  contents: Contents,
+  pack: { manufacturerId: string | null; scaleId: string | null; trackSystemId: string | null },
+): Contents {
+  const same = (column: AnySQLiteColumn, value: string | null) => (value ? eq(column, value) : isNull(column));
+  return contents.map((c) => {
+    if (!c.newPiece) return c;
+    const norm = c.newPiece.catalogNumber ? normalizeCatalogNumber(c.newPiece.catalogNumber) : null;
+    const found = db
+      .select({ id: products.id })
+      .from(products)
+      .where(
+        and(
+          eq(products.collectionId, ctx.collectionId),
+          isNull(products.deletedAt),
+          eq(products.category, 'track'),
+          same(products.manufacturerId, pack.manufacturerId),
+          same(products.scaleId, pack.scaleId),
+          same(products.trackSystemId, pack.trackSystemId),
+          norm
+            ? eq(products.catalogNumberNorm, norm)
+            : eq(products.name, cleanText(c.newPiece.name) ?? c.newPiece.name),
+        ),
+      )
+      .orderBy(asc(products.createdAt), asc(products.id))
+      .get();
+    return found ? { childProductId: found.id, quantity: c.quantity } : c;
+  });
 }
 
 /** Call inside a transaction: new pieces are created here, then the list is written. */
@@ -683,7 +709,6 @@ function writeContents(db: Db, ctx: Context, productId: string, contents: Conten
     quantity: c.quantity,
     childProductId:
       c.childProductId ??
-      (c.newPiece && samePiece(db, ctx, parent, c.newPiece)) ??
       createProduct(db, ctx, {
         category: 'track',
         name: c.newPiece?.name,
