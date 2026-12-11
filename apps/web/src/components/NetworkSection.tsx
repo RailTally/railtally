@@ -75,7 +75,12 @@ export function NetworkSection() {
     queryKey: KEY,
     queryFn: () => api<NetworkData>('/api/admin/network'),
     // While Tailscale's certificate is on its way (it can take a minute or two).
-    refetchInterval: (query) => (query.state.data?.tailscale.pending ? 3000 : false),
+    // While it's on without an address yet, slower: the server tries again every minute.
+    refetchInterval: (query) => {
+      const ts = query.state.data?.tailscale;
+      if (ts?.pending) return 3000;
+      return ts?.enabled && !ts.url ? 15_000 : false;
+    },
   });
   const [busy, setBusy] = useState(false);
   if (!q.data) return null;
@@ -207,7 +212,8 @@ function TailscaleBlock({
 }) {
   const { t } = useTranslation('settings');
   const ts = data.tailscale;
-  if (!ts.installed) return null;
+  // Still shown when it's on, so the choice can be undone after uninstalling Tailscale.
+  if (!ts.installed && !ts.enabled) return null;
   return (
     <Stack gap="xs">
       <Title order={5}>{t('network.tailscale.title')}</Title>

@@ -135,6 +135,15 @@ describe('Phones and other devices', () => {
     expect(screen.getByText(/installed on this computer but not connected/)).toBeTruthy();
   });
 
+  it('still offers the switch after Tailscale was uninstalled, while it is on', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => reply({ ...ON, tailscale: { ...ON.tailscale, installed: false, enabled: true } })),
+    );
+    renderApp(<NetworkSection />);
+    expect(await screen.findByRole('switch', { name: /Use Tailscale/ })).toBeTruthy();
+  });
+
   it('says when the port could not be opened', async () => {
     vi.stubGlobal(
       'fetch',

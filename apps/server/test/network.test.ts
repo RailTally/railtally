@@ -413,13 +413,45 @@ describe('createNetworkServe', () => {
     }
   });
 
+  it('does not use a certificate fetched while Tailscale disconnected', async () => {
+    const db = migratedDb();
+    const state = { running: true };
+    let release: () => void = () => {};
+    const certWait = new Promise<void>((r) => {
+      release = r;
+    });
+    const real = fakeTailscale();
+    const run = async (args: string[]) => {
+      if (args[0] === 'status' && !state.running) return JSON.stringify({ BackendState: 'Stopped', Self: {} });
+      if (args[0] === 'cert') await certWait;
+      return real.run(args);
+    };
+    const net = createNetworkServe({
+      listen: fakeListen().listen,
+      log: silent,
+      addresses: fakeAddresses,
+      authority,
+      tailscale: { run, dir: real.dir },
+    });
+    await net.set(db, true);
+    await net.setTailscale(db, true);
+    await vi.waitFor(() => expect(net.status().tailscale.running).toBe(true));
+    state.running = false;
+    await net.checkTailscale();
+    release();
+    await vi.waitFor(() => expect(net.status().tailscale.pending).toBe(false));
+    expect(net.servedNames()).toEqual([]);
+    await net.close();
+  });
+
   it('stops answering the name when Tailscale disconnects, and comes back on its own', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     try {
       const db = migratedDb();
-      const state = { running: true };
+      const state = { running: true, broken: false };
       const real = fakeTailscale();
       const run = async (args: string[]) => {
+        if (args[0] === 'status' && state.broken) throw new Error('timed out');
         if (args[0] === 'status' && !state.running) return JSON.stringify({ BackendState: 'Stopped', Self: {} });
         return real.run(args);
       };
@@ -434,9 +466,15 @@ describe('createNetworkServe', () => {
       await net.set(db, true);
       await net.setTailscale(db, true);
       await vi.waitFor(() => expect(net.servedNames()).toEqual(['pc.tail1.ts.net']));
-      state.running = false;
+      // A failed look changes nothing.
+      state.broken = true;
       await net.checkTailscale();
-      expect(net.servedNames()).toEqual([]);
+      expect(net.servedNames()).toEqual(['pc.tail1.ts.net']);
+      state.broken = false;
+      // Disconnected: noticed by the minute check, with nobody opening Settings.
+      state.running = false;
+      await vi.advanceTimersByTimeAsync(60_000);
+      await vi.waitFor(() => expect(net.servedNames()).toEqual([]));
       expect(fake.named.size).toBe(0);
       state.running = true;
       await vi.advanceTimersByTimeAsync(60_000);

@@ -399,11 +399,17 @@ export function createNetworkServe(opts: {
       tsHttps = false;
       tsName = null;
       if (tsInstalled && tsEnabled) tsError = tailscaleError(err);
+      // A failed look (a timeout, odd output) proves nothing: a working name keeps working
+      // (Codex review 2026-12-10).
+      return;
     }
     // Disconnected, HTTPS turned off or renamed: stop answering the old name; the retry gets the
     // new one once it can (Antigravity review 2026-12-10).
-    if (tsServed && (!tsRunning || !tsHttps || tsName !== tsServed)) unserveTailscale();
+    if (tsServed && !tailscaleCanServe(tsServed)) unserveTailscale();
   };
+
+  /** Tailscale's last answer says this name can be served. */
+  const tailscaleCanServe = (name: string) => tsRunning && tsHttps && tsName === name;
 
   /** Stops answering the served Tailscale name (keeps trying, unlike dropTailscale). */
   const unserveTailscale = () => {
@@ -451,7 +457,8 @@ export function createNetworkServe(opts: {
         }
         const name = tsName;
         const cert = await tailscaleCertificate(tool.run, name, tool.dir);
-        if (!current()) return;
+        // Also still connected, with HTTPS and the same name, if a look meanwhile said otherwise.
+        if (!current() || !tailscaleCanServe(name)) return;
         unserveTailscale();
         secure?.setNamedCertificate?.(name, cert);
         tsServed = name;
@@ -476,7 +483,12 @@ export function createNetworkServe(opts: {
   const watchTailscale = () => {
     if (tsTimer || !opts.tailscale) return;
     tsTimer = setInterval(() => {
-      if (tsServed && Date.now() - tsRenewedAt < TAILSCALE_RENEW_MS) return;
+      // Served and not due for renewal: still look every minute, so a disconnect, HTTPS turned
+      // off or a rename stops the old name without anyone opening Settings (Codex review).
+      if (tsServed && Date.now() - tsRenewedAt < TAILSCALE_RENEW_MS) {
+        if (!tsPending) void checkTailscale();
+        return;
+      }
       void connectTailscale();
     }, TAILSCALE_RETRY_MS);
     tsTimer.unref();
