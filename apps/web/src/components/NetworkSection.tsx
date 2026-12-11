@@ -29,7 +29,7 @@ interface NetworkData {
     name: string | null;
     url: string | null;
     pending: boolean;
-    problem: 'not_connected' | 'https_off' | null;
+    problem: 'not_installed' | 'not_connected' | 'https_off' | null;
     error: string | null;
   };
   /** This is the app's own window: only it can turn this on or off. */
@@ -244,7 +244,11 @@ function TailscaleBlock({
       {ts.enabled && ts.pending && <Text size="sm">{t('network.tailscale.pending')}</Text>}
       {ts.enabled && !ts.pending && ts.problem && (
         <Alert color="yellow">
-          {ts.problem === 'not_connected' ? t('network.tailscale.notConnected') : t('network.tailscale.httpsOff')}{' '}
+          {ts.problem === 'not_installed'
+            ? t('network.tailscale.notInstalled')
+            : ts.problem === 'not_connected'
+              ? t('network.tailscale.notConnected')
+              : t('network.tailscale.httpsOff')}{' '}
           {ts.problem === 'https_off' && (
             <Anchor href={TAILSCALE_HTTPS} target="_blank" size="sm">
               {t('network.tailscale.howTo')}

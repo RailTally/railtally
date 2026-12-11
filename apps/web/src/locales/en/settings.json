@@ -30,7 +30,8 @@
       "pending": "Getting the certificate from Tailscale. The first one can take a minute…",
       "failedTitle": "Tailscale's certificate couldn't be used",
       "open": "On a phone connected to your tailnet, scan this code or open:",
-      "thisComputer": "this computer"
+      "thisComputer": "this computer",
+      "notInstalled": "Tailscale isn't installed on this computer any more. Turn this off, or install Tailscale again."
     }
   },
   "signIn": {

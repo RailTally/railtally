@@ -535,6 +535,9 @@ describe('createNetworkServe', () => {
     await net.checkTailscale();
     expect(net.servedNames()).toEqual([]);
     expect(net.status().tailscale).toMatchObject({ installed: false, enabled: true });
+    // And says why when it tries again (as at start).
+    await net.setTailscale(db, true);
+    await vi.waitFor(() => expect(net.status().tailscale).toMatchObject({ pending: false, problem: 'not_installed' }));
     await net.close();
   });
 

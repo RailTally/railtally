@@ -68,7 +68,7 @@ export interface TailscaleStatus {
   /** Getting the certificate right now. */
   pending: boolean;
   /** Why there's no certificate yet (shown translated); `error` is the tool's own words. */
-  problem: 'not_connected' | 'https_off' | null;
+  problem: 'not_installed' | 'not_connected' | 'https_off' | null;
   error: string | null;
 }
 
@@ -356,7 +356,7 @@ export function createNetworkServe(opts: {
   /** The last look at Tailscale got an answer. */
   let tsLookOk = false;
   /** Why the certificate isn't there, when it's not an error from the tool. */
-  let tsProblem: 'not_connected' | 'https_off' | null = null;
+  let tsProblem: 'not_installed' | 'not_connected' | 'https_off' | null = null;
   let tsChain: Promise<void> = Promise.resolve();
   let tsRenewedAt = 0;
   /** Bumped whenever Tailscale is turned off or the port closes: older attempts give up. */
@@ -456,8 +456,13 @@ export function createNetworkServe(opts: {
       try {
         if (!current()) return;
         await checkTailscale();
+        if (!current()) return;
+        if (!tsInstalled) {
+          tsProblem = 'not_installed';
+          return;
+        }
         // Only on a fresh answer from Tailscale (the error from the failed look is shown).
-        if (!current() || !tsLookOk) return;
+        if (!tsLookOk) return;
         if (!tsRunning || !tsName) {
           tsProblem = 'not_connected';
           return;
