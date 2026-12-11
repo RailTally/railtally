@@ -2,7 +2,7 @@
 // (pre-beta review, 2026-12-10). No scheduled archives, and the pre-migration copy is removed once
 // the migration has worked. A normal install keeps both.
 
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MIGRATIONS_DIR, openDatabase, runMigrations } from '@railtally/db';
@@ -87,13 +87,14 @@ describe('demo retention', () => {
     mkdirSync(config.backupDir, { recursive: true });
     writeFileSync(join(archives, 'railtally-scheduled-20261209-030205.zip'), 'old');
     writeFileSync(join(archives, 'notes.txt'), 'not ours');
+    writeFileSync(join(archives, 'railtally-export.zip'), 'saved by hand');
     // What an archive cut short leaves (Codex adversarial review of c99b66d).
     writeFileSync(join(archives, 'railtally-scheduled-20261210-030114-1a2b3c4d.zip.part'), 'half');
     writeFileSync(join(archives, '.snapshot-123-1765335674000.sqlite'), 'visitor rows');
     writeFileSync(join(config.backupDir, 'pre-migration-0019-2026-12-04T16-00-12-573Z.sqlite'), 'old');
     const server = await startServer(config, { log: silentLogger, seed: null });
     cleanups.push(() => server.close());
-    await vi.waitFor(() => expect(readdirSync(archives)).toEqual(['notes.txt']));
+    await vi.waitFor(() => expect(readdirSync(archives).sort()).toEqual(['notes.txt', 'railtally-export.zip']));
     expect(preMigrationCopies(config)).toEqual([]);
   });
 
@@ -109,6 +110,30 @@ describe('demo retention', () => {
     cleanups.push(() => server.close());
     await vi.waitFor(() => expect(lines.some((l) => l.includes('outside the data folder'))).toBe(true));
     expect(readdirSync(shared)).toEqual(['pre-migration-0019-2026-12-04T16-00-12-573Z.sqlite']);
+  });
+
+  it('follows links: a backup folder linked to a shared one is left alone (Codex review of 7b682e5)', async () => {
+    const shared = mkdtempSync(join(tmpdir(), 'railtally-shared-backups-'));
+    cleanups.push(() => rmSync(shared, { recursive: true, force: true }));
+    writeFileSync(join(shared, 'pre-migration-0019-2026-12-04T16-00-12-573Z.sqlite'), "another install's copy");
+    const config = tempConfig({ demo: DEMO });
+    symlinkSync(shared, config.backupDir, 'junction');
+    const lines: string[] = [];
+    const server = await startServer(config, { log: { info: (m) => lines.push(m), error: () => {} }, seed: null });
+    cleanups.push(() => server.close());
+    await vi.waitFor(() => expect(lines.some((l) => l.includes('outside the data folder'))).toBe(true));
+    expect(readdirSync(shared)).toHaveLength(1);
+  });
+
+  it('clears copies kept straight in the data folder too', async () => {
+    const config = tempConfig({ demo: DEMO });
+    const config2 = { ...config, backupDir: config.dataDir };
+    writeFileSync(join(config.dataDir, 'pre-migration-0019-2026-12-04T16-00-12-573Z.sqlite'), 'old');
+    const server = await startServer(config2, { log: silentLogger, seed: null });
+    cleanups.push(() => server.close());
+    await vi.waitFor(() =>
+      expect(readdirSync(config.dataDir).filter((n) => n.startsWith('pre-migration-'))).toEqual([]),
+    );
   });
 
   it('refuses to write an archive on a demo (manual, before a reset)', async () => {

@@ -96,6 +96,10 @@ export async function insideAttachments(folder: string, attachmentsDir: string):
   return f === a || f.startsWith(a.endsWith(path.sep) ? a : a + path.sep);
 }
 
+/** Archives, an interrupted archive's zip, and its database snapshot, by the names createArchive gives them. */
+const DEMO_ARCHIVE_LEFTOVERS =
+  /^railtally-[a-z-]+-\d{8}-\d{6}(?:-\d{1,4})?\.zip$|^railtally-[a-z-]+-\d{8}-\d{6}-[0-9a-f]{8}\.zip\.part$|^\.snapshot-\d+-\d+\.sqlite$/;
+
 /** Thrown by `reopen` when the database it swapped in won't open. */
 export class ReopenFailed extends Error {
   constructor(cause: unknown) {
@@ -363,12 +367,10 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
    * adversarial review of c99b66d).
    */
   const forgetDemoCopies = async () => {
-    const inside = (dir: string) => {
-      const rel = path.relative(path.resolve(h.dataDir), path.resolve(dir));
-      return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
-    };
     const sweep = async (dir: string, ours: RegExp) => {
-      if (!inside(dir)) {
+      // The data folder itself or inside it, links followed: a linked folder that is really
+      // shared stays out (Codex review of 7b682e5).
+      if (!(await insideAttachments(dir, h.dataDir))) {
         const left = (await readdir(dir).catch(() => [] as string[])).filter((n) => ours.test(n));
         if (left.length) {
           h.log.info(
@@ -388,7 +390,8 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
     let removed = 0;
     try {
       // Finished archives, an archive's unfinished zip, and its database snapshot.
-      removed += await sweep(folder(), /^railtally-[a-z0-9-]+\.zip(\.part)?$|^\.snapshot-\d+-\d+\.sqlite$/);
+      // The finished names exactly as archives are named, so a railtally-export.zip saved there stays.
+      removed += await sweep(folder(), DEMO_ARCHIVE_LEFTOVERS);
       removed += await sweep(h.backupDir, /^pre-migration-.*\.sqlite$/);
     } catch (err) {
       h.log.error("Demo: couldn't delete old copies of the database", err);
