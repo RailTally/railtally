@@ -154,6 +154,35 @@ describe('BarcodeScanner: photo of the barcode', () => {
     vi.restoreAllMocks();
   });
 
+  it('tries the browser reader on the smaller copy when the full size is too much for it', async () => {
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async () => ({ width: 8000, height: 6000, close: vi.fn() })),
+    );
+    vi.stubGlobal(
+      'BarcodeDetector',
+      class {
+        static async getSupportedFormats() {
+          return ['ean_13'];
+        }
+        async detect(source: unknown) {
+          if (!(source instanceof HTMLCanvasElement)) throw new Error('too big');
+          return [{ rawValue: '0123456789012' }];
+        }
+      },
+    );
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () => ({ drawImage: () => {}, getImageData: () => ({}) }) as unknown as CanvasRenderingContext2D,
+    );
+    const onDetected = vi.fn();
+    renderApp(<BarcodeScanner opened onClose={() => {}} onDetected={onDetected} />);
+    await screen.findByRole('button', { name: /Take a photo of the barcode/ });
+    fireEvent.change(photoInput(), { target: { files: [new File(['x'], 'box.jpg', { type: 'image/jpeg' })] } });
+    await waitFor(() => expect(onDetected).toHaveBeenCalledWith('0123456789012'));
+    expect(zxingRead).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+
   it('says so when the picture cannot be opened', async () => {
     vi.stubGlobal(
       'createImageBitmap',

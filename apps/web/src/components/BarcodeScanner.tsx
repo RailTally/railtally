@@ -97,11 +97,12 @@ export async function readBarcodeFromImage(file: Blob): Promise<string | null> {
   // go: a 48-megapixel photo is ~190 MB as pixels (Antigravity review 2026-12-10).
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
   let g: CanvasRenderingContext2D | null = null;
+  let native: DetectorLike | null = null;
   const canvas = document.createElement('canvas');
   try {
     // The browser's reader gets the full-size picture (a small barcode keeps its detail); if it
     // fails on it (too big for it, say), zxing gets its turn on the smaller copy.
-    const native = await nativeDetector();
+    native = await nativeDetector();
     const found = native
       ? await native.detect(bitmap).then(
           (r) => r[0]?.rawValue,
@@ -118,6 +119,14 @@ export async function readBarcodeFromImage(file: Blob): Promise<string | null> {
     bitmap.close();
   }
   try {
+    if (native && g) {
+      // Then the browser's reader on the smaller copy, in case the full size was too much for it.
+      const small = await native.detect(canvas).then(
+        (r) => r[0]?.rawValue,
+        () => undefined,
+      );
+      if (small) return small;
+    }
     if (!g) return null;
     const zxing = await zxingReader();
     return await zxing(g.getImageData(0, 0, canvas.width, canvas.height));
