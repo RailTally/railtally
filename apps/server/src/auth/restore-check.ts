@@ -11,7 +11,7 @@ import { type Db, openDatabase } from '@railtally/db';
 import { userIdentities, users } from '@railtally/db/schema';
 import { and, eq, isNull } from 'drizzle-orm';
 import { sameIssuer } from './oidc.ts';
-import type { SignInSettings } from './sign-in-settings.ts';
+import { type SignInSettings, ssoFingerprint } from './sign-in-settings.ts';
 
 export interface RestoreSignInContext {
   signIn: SignInSettings;
@@ -39,7 +39,12 @@ export function adminCanSignIn(db: Db, ctx: RestoreSignInContext): boolean {
   // or stored and tested on this install with the same details): one the archive brings was
   // tested at its old address, which the provider may not let this install use (Codex
   // adversarial review of c646306).
-  const working = ctx.signIn.now().oidc;
+  // Tested here counts even while switched off here: the restored settings decide whether it's on
+  // (Codex review of 8fee6a5).
+  const storedHere = ctx.signIn.stored()?.sso;
+  const testedHere =
+    storedHere && storedHere.tested === ssoFingerprint(storedHere) ? ctx.signIn.storedProvider() : null;
+  const working = [...ctx.signIn.now().oidc, ...(testedHere ? [testedHere] : [])];
   const ssoHere = (issuer: string) =>
     now.oidc.some((p) => sameIssuer(p.issuer, issuer) && working.some((w) => ctx.signIn.sameProvider(p, w)));
   for (const id of admins) {

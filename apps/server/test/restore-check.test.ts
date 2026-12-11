@@ -76,9 +76,15 @@ describe('adminCanSignIn', () => {
         makeProvider: (cfg) => provider(cfg.issuer),
       });
     expect(adminCanSignIn(db, { signIn: settings(here), openAsScope: 'network' })).toBe(false);
-    // Set up and tested here with the same details: it counts.
+    // Set up and tested here with the same details: it counts, even switched off here (the
+    // restored settings turn it on).
+    setInstallSetting(here, 'signin', { password: true, sessionDays: 30, sso: { ...sso, enabled: false } });
+    expect(adminCanSignIn(db, { signIn: settings(here), openAsScope: 'network' })).toBe(true);
     setInstallSetting(here, 'signin', { password: true, sessionDays: 30, sso });
     expect(adminCanSignIn(db, { signIn: settings(here), openAsScope: 'network' })).toBe(true);
+    // Stored here but not tested here: no.
+    setInstallSetting(here, 'signin', { password: true, sessionDays: 30, sso: { ...sso, tested: null } });
+    expect(adminCanSignIn(db, { signIn: settings(here), openAsScope: 'network' })).toBe(false);
   });
 
   it('counts a proxy sign-in only when the proxy header is on', () => {
