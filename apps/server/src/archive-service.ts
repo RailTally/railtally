@@ -52,6 +52,7 @@ import {
   missingOriginals,
   pruneArchives,
 } from './archive.ts';
+import { carryOverAccess } from './auth/restore-check.ts';
 import { processUpload } from './files/images.ts';
 import { FileStore } from './files/store.ts';
 import type { Logger } from './logger.ts';
@@ -600,6 +601,8 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
           }
           const absent = await missingOriginals(work);
           if (absent > 0) h.log.info(`The archive being restored lacks ${absent} files its database lists`);
+          // No sign-in, token or invite link the install has taken away comes back (pre-beta review).
+          carryOverAccess(path.join(work, 'railtally.sqlite'), db());
           await syncTree(work);
           const asideDb = `${h.dbPath}.before-restore-${Date.now()}`;
           const asideFiles = `${h.attachmentsDir}.before-restore-${Date.now()}`;

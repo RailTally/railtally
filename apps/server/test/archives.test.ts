@@ -101,6 +101,55 @@ describe('archives', () => {
     expect((await t.items()).map((i) => i.name).sort()).toEqual(['Added later', 'Station']);
   });
 
+  it('brings back no sign-in, token or invite link taken away since the archive (pre-beta review)', async () => {
+    const t = await running();
+    const c = `/api/collections/${t.collection.id}`;
+    const token = async () =>
+      (await body(t.call('POST', '/api/tokens', { name: 'Claude', scope: 'read' }))) as {
+        id: string;
+        token: string;
+      };
+    const kept = await token();
+    const revoked = await token();
+    const invite = async () => (await body(t.call('POST', `${c}/invites`, { role: 'viewer' }))) as { id: string };
+    const keptInvite = await invite();
+    const revokedInvite = await invite();
+    // A second browser, signed out after the archive.
+    const login = await fetch(`${t.server.url}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: t.origin },
+      body: JSON.stringify({ username: 'admin', password: 'a long enough password' }),
+    });
+    const other = (login.headers.getSetCookie()[0] ?? '').split(';')[0] ?? '';
+    const made = await body(t.call('POST', '/api/admin/archives'));
+
+    await t.call('DELETE', `/api/tokens/${revoked.id}`);
+    await t.call('DELETE', `${c}/invites/${revokedInvite.id}`);
+    await fetch(`${t.server.url}/api/auth/logout`, { method: 'POST', headers: { cookie: other, origin: t.origin } });
+    // Signed in only after the archive: still signed in afterwards.
+    const later = await fetch(`${t.server.url}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: t.origin },
+      body: JSON.stringify({ username: 'admin', password: 'a long enough password' }),
+    });
+    const laterCookie = (later.headers.getSetCookie()[0] ?? '').split(';')[0] ?? '';
+
+    expect((await t.call('POST', `/api/admin/archives/${made.name}/restore`)).status).toBe(200);
+    const me = (cookie: string) => fetch(`${t.server.url}${c}/items`, { headers: { cookie } });
+    expect((await me(t.cookie)).status).toBe(200);
+    expect((await me(laterCookie)).status).toBe(200);
+    expect((await me(other)).status).toBe(401);
+    const asToken = (v: string) => fetch(`${t.server.url}${c}/items`, { headers: { authorization: `Bearer ${v}` } });
+    expect((await asToken(kept.token)).status).toBe(200);
+    expect((await asToken(revoked.token)).status).toBe(401);
+    const db = t.server.db();
+    if (!db) throw new Error('no database');
+    const revokedAt = (id: string) =>
+      (db.$client.prepare('select revoked_at as r from invites where id = ?').get(id) as { r: number | null }).r;
+    expect(revokedAt(keptInvite.id)).toBeNull();
+    expect(revokedAt(revokedInvite.id)).not.toBeNull();
+  });
+
   it('refuses a restore that would leave no administrator able to sign in, and changes nothing (pre-beta review)', async () => {
     const t = await running();
     const c = `/api/collections/${t.collection.id}`;

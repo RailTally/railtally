@@ -1,11 +1,13 @@
-// Before a restore swaps anything in: would some administrator be able to sign in to this install
-// afterwards? A Windows app set up to open without signing in has an administrator with no
+// Sign-in checks for a restore (pre-beta review, 2026-12-10).
+//
+// adminCanSignIn: before a restore swaps anything in, would some administrator be able to sign
+// in to this install afterwards? A Windows app set up to open without signing in has an administrator with no
 // sign-in method at all, and restoring its archive on a Docker install (where opening without
 // signing in is the desktop window's only) would lock everyone out; the reset-password command
 // only helps accounts that already have a password (pre-beta review, 2026-12-10).
 
 import { getInstallSetting } from '@railtally/core';
-import type { Db } from '@railtally/db';
+import { type Db, openDatabase } from '@railtally/db';
 import { userIdentities, users } from '@railtally/db/schema';
 import { and, eq, isNull } from 'drizzle-orm';
 import { sameIssuer } from './oidc.ts';
@@ -43,4 +45,56 @@ export function adminCanSignIn(db: Db, ctx: RestoreSignInContext): boolean {
     }
   }
   return false;
+}
+
+/**
+ * Makes an unpacked archive's database (`dbFile`, possibly an older schema, before the swap)
+ * carry no access the install has since taken away (pre-beta review, 2026-12-10). Sign-ins,
+ * API tokens and invite links stay working only if they work on the install now: the archive's
+ * own sessions are replaced by today's (for accounts it has), and its tokens and invite links
+ * that are revoked, used, expired or unknown here are revoked. Plain SQL on columns these tables
+ * have had since they were made, so it works on any archive this version can restore.
+ * Passwords are left as the archive has them.
+ */
+export function carryOverAccess(dbFile: string, current: Db, now = Date.now()): void {
+  const live = current.$client;
+  const sessions = live.prepare('select * from sessions where expires_at > ?').all(now) as Record<string, unknown>[];
+  const activeHashes = (sql: string) => new Set((live.prepare(sql).all(now) as { h: string }[]).map((r) => r.h));
+  const tokens = activeHashes(
+    'select token_hash as h from api_tokens where revoked_at is null and (expires_at is null or expires_at > ?)',
+  );
+  const invites = activeHashes(
+    'select token_hash as h from invites where revoked_at is null and used_at is null and expires_at > ?',
+  );
+
+  const restored = openDatabase(dbFile);
+  try {
+    const sql = restored.$client;
+    const has = (table: string) =>
+      sql.prepare("select 1 from sqlite_master where type = 'table' and name = ?").get(table) !== undefined;
+    sql.transaction(() => {
+      if (has('sessions')) {
+        sql.prepare('delete from sessions').run();
+        const active = sql.prepare('select 1 from users where id = ? and disabled_at is null');
+        const insert = sql.prepare(
+          `insert or ignore into sessions (id, user_id, token_hash, method, user_agent, created_at, last_seen_at, expires_at)
+           values (@id, @user_id, @token_hash, @method, @user_agent, @created_at, @last_seen_at, @expires_at)`,
+        );
+        for (const s of sessions) if (active.get(s.user_id)) insert.run(s);
+      }
+      const revoke = (table: string, live: Set<string>, open: string) => {
+        if (!has(table)) return;
+        const rows = sql.prepare(`select id, token_hash as h from ${table} where ${open}`).all() as {
+          id: string;
+          h: string;
+        }[];
+        const stop = sql.prepare(`update ${table} set revoked_at = ? where id = ?`);
+        for (const r of rows) if (!live.has(r.h)) stop.run(now, r.id);
+      };
+      revoke('api_tokens', tokens, 'revoked_at is null');
+      revoke('invites', invites, 'revoked_at is null and used_at is null');
+    })();
+  } finally {
+    restored.$client.close();
+  }
 }

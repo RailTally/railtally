@@ -1208,6 +1208,11 @@ so it describes the app as it ships. Screenshots are taken then too.
   goes in: a damaged one is set aside (renamed `….damaged-…`, never deleted) and then shows as
   missing; a manual archive stops with a message, the others leave it out and list it. An
   archive's manifest lists at most 10,000 left-out files (`missingCount` gives the total).
+  Since the next release, a restore brings back no access taken away since the archive:
+  today's sign-ins carry over (for accounts the archive has; others are signed out), and the
+  archive's API tokens and invite links stay working only if they work now (revoked, used,
+  expired or unknown ones are revoked). Passwords are the archive's (a password changed since
+  goes back).
   Since the next release, a restore is also refused ("no administrator in that backup could
   sign in here") unless an active administrator in it could get in on this install: a password
   with password sign-in on, single sign-on through a provider set up here, the proxy header, or
