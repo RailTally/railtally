@@ -61,6 +61,8 @@ interface LineState {
   expenseCategoryId: string | null;
   description: string;
   quantity: number;
+  /** Counted track bought loose (kept as saved; the form doesn't change it): quantity is pieces. */
+  arrivesLoose?: boolean;
   /** Line total (price for the whole line), minor units. */
   totalMinor: number | null;
 }
@@ -220,6 +222,7 @@ export function OrderFormPage() {
             expenseCategoryId: l.expenseCategoryId,
             description: l.description ?? '',
             quantity: l.quantity,
+            arrivesLoose: l.arrivesLoose,
             totalMinor: l.lineTotalMinor,
           })),
       );
@@ -848,8 +851,8 @@ export function OrderFormPage() {
                     {/* Counted track is bought in packs: the order brings quantity × pieces per pack. */}
                     {isLot(l.itemId) && (
                       <NumberInput
-                        aria-label={t('form.packs')}
-                        description={t('form.packs')}
+                        aria-label={l.arrivesLoose ? t('form.loosePieces') : t('form.packs')}
+                        description={l.arrivesLoose ? t('form.loosePieces') : t('form.packs')}
                         inputWrapperOrder={['input', 'description', 'error']}
                         min={1}
                         max={100000}

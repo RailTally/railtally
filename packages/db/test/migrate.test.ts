@@ -198,6 +198,36 @@ describe('runMigrations', () => {
     expect(sql.prepare("select adds_track as a from order_lines where id = 'ol2'").get()).toEqual({ a: 1 });
   });
 
+  it('adds arrives_loose to order lines, 0 for every one, keeping what points at them (0033, data-model §13 2026-12-11)', () => {
+    const dir = tempDir();
+    const db = openTracked(join(dir, 'railtally.sqlite'));
+    migrateAllButNewest(db, '0033_order_lines_arrives_loose');
+    const sql = db.$client;
+    sql
+      .prepare(
+        "insert into collections (id, name, base_currency, created_at, updated_at) values ('c1', 'Trains', 'USD', 0, 0)",
+      )
+      .run();
+    sql
+      .prepare(
+        "insert into orders (id, collection_id, created_at, updated_at, ordered_on, status, currency) values ('o1', 'c1', 0, 0, '2024-09-13', 'complete', 'USD')",
+      )
+      .run();
+    sql
+      .prepare(
+        "insert into order_lines (id, collection_id, order_id, line_no, kind, description, adds_track, created_at, updated_at) values ('ol1', 'c1', 'o1', 1, 'expense', 'Shipping', 1, 0, 0)",
+      )
+      .run();
+    sql
+      .prepare(
+        "insert into payments (id, collection_id, order_id, order_line_id, kind, paid_on, amount_minor, currency, created_at) values ('p1', 'c1', 'o1', 'ol1', 'deposit', '2024-09-13', 100, 'USD', 0)",
+      )
+      .run();
+    runMigrations(db, { backupDir: join(dir, 'backups') });
+    expect(sql.prepare('select adds_track as a, arrives_loose as l from order_lines').all()).toEqual([{ a: 1, l: 0 }]);
+    expect(sql.prepare('select order_line_id as l from payments').get()).toEqual({ l: 'ol1' });
+  });
+
   it('adds scenery, vehicle and figure, and offers accessory makers for them (0025, data-model §13 2026-12-09)', () => {
     const dir = tempDir();
     const db = openTracked(join(dir, 'railtally.sqlite'));

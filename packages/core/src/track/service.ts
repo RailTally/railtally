@@ -561,7 +561,12 @@ export function syncOrderTrack(db: Db, ctx: Context, orderId: string, alsoLots: 
   if (order && order.direction === 'purchase') {
     const counts = order.status === 'complete' && order.deletedAt === null;
     const lines = db
-      .select({ id: orderLines.id, itemId: orderLines.itemId, quantity: orderLines.quantity })
+      .select({
+        id: orderLines.id,
+        itemId: orderLines.itemId,
+        quantity: orderLines.quantity,
+        arrivesLoose: orderLines.arrivesLoose,
+      })
       .from(orderLines)
       .innerJoin(items, eq(items.id, orderLines.itemId))
       // Lines made before this rule (migration 0032) leave track to what was recorded by hand.
@@ -569,7 +574,13 @@ export function syncOrderTrack(db: Db, ctx: Context, orderId: string, alsoLots: 
       .all();
     for (const line of lines) {
       const lotId = line.itemId as string;
-      const want = counts ? line.quantity * piecesPerPack(db, getItem(db, ctx.collectionId, lotId)) : 0;
+      // Packs arrive sealed; a show lot's loose pieces arrive loose (T4).
+      const bucket: TrackBucket = line.arrivesLoose ? 'loose' : 'sealed';
+      const want = !counts
+        ? 0
+        : line.arrivesLoose
+          ? line.quantity
+          : line.quantity * piecesPerPack(db, getItem(db, ctx.collectionId, lotId));
       const have = db
         .select()
         .from(trackMovements)
@@ -585,7 +596,10 @@ export function syncOrderTrack(db: Db, ctx: Context, orderId: string, alsoLots: 
       const same =
         want === 0
           ? have.length === 0
-          : have.length === 1 && have[0]?.pieces === want && have[0]?.occurredOn === order.orderedOn;
+          : have.length === 1 &&
+            have[0]?.pieces === want &&
+            have[0]?.toBucket === bucket &&
+            have[0]?.occurredOn === order.orderedOn;
       if (same) continue;
       takeBack(db, ctx, have);
       if (want > 0) {
@@ -594,7 +608,7 @@ export function syncOrderTrack(db: Db, ctx: Context, orderId: string, alsoLots: 
             itemId: lotId,
             occurredOn: order.orderedOn,
             from: null,
-            to: { bucket: 'sealed', flag: 'none' },
+            to: { bucket, flag: 'none' },
             pieces: want,
             reason: 'purchase',
             orderLineId: line.id,

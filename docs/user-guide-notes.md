@@ -518,6 +518,13 @@ so it describes the app as it ships. Screenshots are taken then too.
   piece adds up every complete order (plus a price paid typed before this change). Fixing the
   pack size later changes what those orders brought. Orders entered before this release don't move track: their
   pieces stay as you recorded them with Bought.
+- **Buying on the Track page:** Bought asks **Sealed packs** or **Loose pieces** (a train-show
+  lot), an optional **Bought from** and an optional **Price paid**. With a price it records a
+  complete purchase order with one line, and that order brings the pieces (packs into Sealed,
+  loose pieces into Loose); change or delete the order to change them. Without a price it only
+  adds to the count. A price paid typed on this track before counted track lost its own price
+  shows under the counts as **Cost from before** (read-only; it still counts in the cost per
+  piece).
 - **Selling pieces:** Sold with a price (and optional buyer and fees) records a sale and shows
   the gain or loss, using what that track cost you per piece on average. Without a price, Sold
   only lowers the count.

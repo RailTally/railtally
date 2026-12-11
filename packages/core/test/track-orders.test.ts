@@ -4,6 +4,7 @@ import { orderLines, trackMovements } from '@railtally/db/schema';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  buyTrackPieces,
   CoreError,
   createItem,
   createOrder,
@@ -219,5 +220,58 @@ describe('counted track on purchase orders', () => {
     // The box really holds 6: 2 packs now bring 12.
     updateProduct(db, ctx, product.id, { version: v, piecesPerPack: 6 });
     expect(sealed()).toBe(12);
+  });
+});
+
+describe('Bought on the Track page (§13 2026-12-11, T4)', () => {
+  it('with a price makes a complete one-line purchase that brings the packs', () => {
+    const { db, ctx, lot, sealed } = world();
+    const order = buyTrackPieces(db, ctx, lot.id, { occurredOn: '2024-09-13', packs: 2, priceMinor: 1800 });
+    expect(order).toMatchObject({ direction: 'purchase', status: 'complete', totalMinor: 1800 });
+    expect(order.lines).toHaveLength(1);
+    expect(order.lines[0]).toMatchObject({ itemId: lot.id, quantity: 2, lineTotalMinor: 1800 });
+    expect(sealed()).toBe(8);
+    expect(itemCost(db, ctx.collectionId, lot.id).totalMinor).toBe(1800);
+  });
+
+  it('a show lot of loose pieces arrives loose, and a pack size leaves it alone', () => {
+    const { db, ctx, product, lot, sealed } = world();
+    const order = buyTrackPieces(db, ctx, lot.id, { occurredOn: '2024-09-13', pieces: 7, priceMinor: 700 });
+    const loose = () =>
+      getTrackLot(db, ctx.collectionId, lot.id)
+        .balance.filter((b) => b.bucket === 'loose')
+        .reduce((a, b) => a + b.pieces, 0);
+    expect(loose()).toBe(7);
+    expect(sealed()).toBe(0);
+    expect(lotCostOfPieces(db, ctx.collectionId, lot.id, 7)).toBe(700);
+    updateProduct(db, ctx, product.id, {
+      version: getProduct(db, ctx.collectionId, product.id).version,
+      piecesPerPack: 6,
+    });
+    expect(loose()).toBe(7);
+    // Reopened like any order: the pieces go back.
+    updateOrder(db, ctx, order.id, { version: order.version, status: 'open' });
+    expect(loose()).toBe(0);
+  });
+
+  it('needs packs or pieces, and only owned counted track', () => {
+    const { db, ctx, lot } = world();
+    expect(keyOf(() => buyTrackPieces(db, ctx, lot.id, { occurredOn: '2024-09-13', priceMinor: 100 }))).toMatch(
+      /not valid/,
+    );
+    const unit = createItem(db, ctx, { category: 'track' });
+    expect(
+      keyOf(() => buyTrackPieces(db, ctx, unit.id, { occurredOn: '2024-09-13', packs: 1, priceMinor: 100 })),
+    ).toMatch(/counted track/);
+    // Loose pieces only fit counted track on a purchase.
+    expect(
+      keyOf(() =>
+        createOrder(db, ctx, {
+          orderedOn: '2024-09-13',
+          currency: 'USD',
+          lines: [{ kind: 'item', itemId: unit.id, unitPriceMinor: 100, arrivesLoose: true }],
+        }),
+      ),
+    ).toMatch(/loose pieces/);
   });
 });

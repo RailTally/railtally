@@ -65,12 +65,15 @@
   "note": "Note",
   "notePlaceholder": "Yard ladder",
   "hint": {
-    "buy": "Adds {{count}} pieces as sealed packs.",
+    "buy": "Adds {{count}} pieces as sealed packs. Add a price to record the purchase as an order.",
     "open": "Moves packs from sealed to loose (a mixed pack fills its contents’ lots).",
     "install": "Moves loose pieces onto the layout.",
     "remove": "Moves pieces from the layout back to loose.",
     "sellCount": "Removes loose pieces from your count. Add a price to record the sale and its gain.",
-    "sellSale": "Records a sale and removes the pieces; the gain uses what this track cost you per piece."
+    "sellSale": "Records a sale and removes the pieces; the gain uses what this track cost you per piece.",
+    "buyOrder": "Records a purchase order and adds {{count}} pieces as sealed packs.",
+    "buyLoose": "Adds loose pieces (a show lot). Add a price to record the purchase as an order.",
+    "buyLooseOrder": "Records a purchase order and adds the pieces as loose."
   },
   "history": "History",
   "undoLast": "Undo last entry",
@@ -82,5 +85,13 @@
   "in": "in",
   "out": "out",
   "move": "{{from}} → {{to}}",
-  "oneByOne": "Tracked one by one"
+  "oneByOne": "Tracked one by one",
+  "boughtOrder": "Bought: a purchase order was recorded for it.",
+  "boughtFrom": "Bought from",
+  "pricePaid": "Price paid",
+  "buyAs": {
+    "packs": "Sealed packs",
+    "loose": "Loose pieces"
+  },
+  "costBefore": "Cost from before: {{amount}} (a price paid typed on this track earlier)."
 }

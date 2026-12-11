@@ -6,8 +6,10 @@
 //   POST /api/collections/:collectionId/items/:id/track/open        { occurredOn, packs?, fromBucket? } -> { lots: [...] }
 //   POST /api/collections/:collectionId/items/:id/track/undo        removes the last recorded entry -> lot
 //   POST /api/collections/:collectionId/items/:id/track/sell        { occurredOn, pieces, priceMinor, retailerId?, feesMinor? } -> sale order
+//   POST /api/collections/:collectionId/items/:id/track/buy         { occurredOn, packs | pieces, priceMinor, retailerId?, orderNumber? } -> purchase order
 
 import {
+  buyTrackPieces,
   getTrackLot,
   listTrackLots,
   openTrackPacks,
@@ -40,6 +42,9 @@ export function trackRoutes(getDb: () => Db | null) {
   );
   routes.post(`${BASE}/sell`, write, async (c) =>
     c.json(sellTrackPieces(c.get('db'), ctx(c), c.req.param('id'), await body(c)), 201),
+  );
+  routes.post(`${BASE}/buy`, write, async (c) =>
+    c.json(buyTrackPieces(c.get('db'), ctx(c), c.req.param('id'), await body(c)), 201),
   );
   routes.post(`${BASE}/undo`, write, (c) => c.json(undoLastMovement(c.get('db'), ctx(c), c.req.param('id'))));
   return routes;

@@ -16,7 +16,7 @@ import { type AnySQLiteColumn, index, integer, real, sqliteTable, text, uniqueIn
 import { collections, standardColumns, users } from './accounts.ts';
 import { products } from './catalog.ts';
 import { attachmentLinks } from './files.ts';
-import { autoChecks, createdAt, id, rule, updatedAt } from './helpers.ts';
+import { autoChecks, bool, createdAt, id, rule, updatedAt } from './helpers.ts';
 import { items } from './holdings.ts';
 import { referenceValues, retailers } from './reference.ts';
 
@@ -98,6 +98,8 @@ export const orderLines = sqliteTable(
      * made before that (migration 0032): their pieces were recorded by hand with Bought.
      */
     addsTrack: integer({ mode: 'boolean' }).notNull().default(true),
+    /** Counted track bought as loose pieces (a show lot): `quantity` is pieces, not packs (T4). */
+    arrivesLoose: bool(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

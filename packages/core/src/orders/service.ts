@@ -139,6 +139,11 @@ const LineInput = z
     unitPriceMinor: amount.default(0),
     /** Defaults to quantity × unit price. Give it when the line had its own discount. */
     lineTotalMinor: amount.optional(),
+    /**
+     * Counted track bought as loose pieces (a show lot): `quantity` is pieces and they arrive in
+     * Loose (§13 2026-12-11, T4). Left out on an edit, a line keeps what it had.
+     */
+    arrivesLoose: z.boolean().optional(),
   })
   .refine((l) => l.lineTotalMinor !== undefined || l.quantity * l.unitPriceMinor <= MAX_AMOUNT, {
     // Past the largest amount, quantity × price also stops being exact in JavaScript (Codex review #43).
@@ -784,6 +789,9 @@ function checkLines(db: Db, ctx: Context, orderId: string | null, direction: str
       if (item.partOfItemId && direction === 'purchase') {
         throw invalid(at('itemId'), msg('orders.itemCamePackPut'));
       }
+      if (line.arrivesLoose && (direction !== 'purchase' || item.trackingMode !== 'lot')) {
+        throw invalid(at('arrivesLoose'), msg('orders.looseOnlyTrackBought'));
+      }
       // A track lot can be sold a few pieces at a time, so it may be on several sales, and
       // bought again and again, so on several purchases too (§13 2026-12-11, T3).
       const elsewhere =
@@ -933,6 +941,7 @@ function writeLines(
         unitPriceMinor: l.unitPriceMinor,
         lineTotalMinor: l.lineTotalMinor ?? l.quantity * l.unitPriceMinor,
         lineNo: i + 1,
+        ...(l.arrivesLoose !== undefined ? { arrivesLoose: l.arrivesLoose } : {}),
       };
       if (l.id) tx.update(orderLines).set(values).where(eq(orderLines.id, l.id)).run();
       else
@@ -1957,4 +1966,67 @@ export function sellTrackPieces(db: Db, ctx: Context, lotId: string, input: unkn
     return order.id;
   });
   return getOrder(db, ctx.collectionId, orderId);
+}
+
+const TrackBuyInput = z
+  .strictObject({
+    occurredOn: isoDate,
+    /** Sealed packs, or loose pieces (a show lot): one of the two. */
+    packs: z.number().int().positive().max(100_000).optional(),
+    pieces: z.number().int().positive().max(100_000).optional(),
+    priceMinor: amount,
+    retailerId: id.nullable().optional(),
+    currency: currencyCode.optional(),
+    shippingMinor: amount.default(0),
+    taxMinor: amount.default(0),
+    orderNumber: text(100).nullable().optional(),
+    notes: text(4000).nullable().optional(),
+  })
+  .refine((b) => (b.packs === undefined) !== (b.pieces === undefined), {
+    message: T('orders.buyPacksOrPieces'),
+    path: ['packs'],
+  });
+
+/**
+ * Buys counted track with a price from the Track page (§13 2026-12-11, T4): a complete purchase
+ * order with one line for the lot, like Sold with a price makes a sale. The order brings the
+ * pieces (syncOrderTrack): packs into Sealed, a show lot's loose pieces into Loose. Without a
+ * price, Bought only records the pieces (recordTrackMovement).
+ */
+export function buyTrackPieces(db: Db, ctx: Context, lotId: string, input: unknown): OrderView {
+  const data = parseInput(TrackBuyInput, input);
+  const lot = db
+    .select({ trackingMode: items.trackingMode, status: items.status, deletedAt: items.deletedAt })
+    .from(items)
+    .where(and(eq(items.id, lotId), eq(items.collectionId, ctx.collectionId)))
+    .get();
+  if (!lot || lot.deletedAt !== null) throw new CoreError('not_found', msg('orders.suchItemCollection'), { lotId });
+  if (lot.trackingMode !== 'lot' || lot.status !== 'owned') {
+    throw new CoreError('validation_failed', msg('orders.ownedTrackLotsBought'), { lotId });
+  }
+  const loose = data.pieces !== undefined;
+  const quantity = (data.pieces ?? data.packs) as number;
+  return createOrder(db, ctx, {
+    direction: 'purchase',
+    retailerId: data.retailerId ?? null,
+    orderNumber: data.orderNumber ?? null,
+    orderedOn: data.occurredOn,
+    currency: data.currency ?? baseCurrencyOf(db, ctx.collectionId),
+    status: 'complete',
+    subtotalMinor: data.priceMinor,
+    shippingMinor: data.shippingMinor,
+    taxMinor: data.taxMinor,
+    totalMinor: data.priceMinor + data.shippingMinor + data.taxMinor,
+    notes: data.notes ?? null,
+    lines: [
+      {
+        kind: 'item' as const,
+        itemId: lotId,
+        quantity,
+        unitPriceMinor: Math.round(data.priceMinor / quantity),
+        lineTotalMinor: data.priceMinor,
+        arrivesLoose: loose,
+      },
+    ],
+  });
 }

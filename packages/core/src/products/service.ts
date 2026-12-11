@@ -601,6 +601,8 @@ function checkPiecesPerPack(db: Db, productId: string, piecesPerPack: number): O
         eq(orderLines.id, trackMovements.orderLineId),
         eq(orderLines.itemId, trackMovements.itemId),
         eq(orderLines.addsTrack, true),
+        // Loose pieces were counted one by one: a pack size doesn't change them.
+        eq(orderLines.arrivesLoose, false),
       ),
     )
     .where(

@@ -51,6 +51,8 @@ export interface OrderLine {
   expenseCategoryId: string | null;
   description: string | null;
   quantity: number;
+  /** Counted track bought as loose pieces: `quantity` is pieces (§13 2026-12-11, T4). */
+  arrivesLoose?: boolean;
   unitPriceMinor: number;
   lineTotalMinor: number;
   allocShippingMinor: number;

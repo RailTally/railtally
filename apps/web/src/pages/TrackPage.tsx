@@ -60,6 +60,8 @@ interface Movement {
 }
 
 interface LotView {
+  /** A price paid typed before counted track lost its own price (§13 2026-12-11): shown read-only. */
+  item: { pricePaidMinor: number | null; pricePaidCurrency: string | null; acquiredOn: string | null };
   piecesPerPack: number;
   balance: { bucket: Bucket; flag: string; pieces: number; packs: number; extraPieces: number }[];
   totalPieces: number;
@@ -204,6 +206,8 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
   const [price, setPrice] = useState<number | null>(null);
   const [fees, setFees] = useState<number | null>(null);
   const [buyer, setBuyer] = useState<string | null>(null);
+  // Bought: sealed packs, or loose pieces (a show lot); with a price it makes a purchase order (T4).
+  const [buyLoose, setBuyLoose] = useState(false);
   const ppp = view.data?.piecesPerPack ?? lot.piecesPerPack;
   // The entry Undo would remove: the most recently recorded one (not the latest date).
   const lastRecorded = view.data?.movements.reduce<Movement | null>(
@@ -231,7 +235,7 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
       setBusy(false);
     }
   };
-  const inPacks = action === 'buy' || action === 'open';
+  const inPacks = (action === 'buy' && !buyLoose) || action === 'open';
 
   const submit = async () => {
     if (guard.blocked()) return;
@@ -242,7 +246,12 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
     }
     const base = { occurredOn: day, ...(note.trim() ? { note: note.trim() } : {}) };
     const bodies: Record<Action, [string, Record<string, unknown>]> = {
-      buy: ['movements', { ...base, to: { bucket: 'sealed' }, packs: n, reason: 'purchase' }],
+      buy: [
+        'movements',
+        buyLoose
+          ? { ...base, to: { bucket: 'loose' }, pieces: n, reason: 'purchase' }
+          : { ...base, to: { bucket: 'sealed' }, packs: n, reason: 'purchase' },
+      ],
       open: ['open', { occurredOn: day, packs: n }],
       install: [
         'movements',
@@ -255,19 +264,31 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
       sell: ['movements', { ...base, from: { bucket: 'loose' }, pieces: n, reason: 'sell' }],
     };
     const sale = action === 'sell' && price !== null;
-    const [path, body]: [string, Record<string, unknown>] = sale
+    const purchase = action === 'buy' && price !== null;
+    const [path, body]: [string, Record<string, unknown>] = purchase
       ? [
-          'sell',
+          'buy',
           {
             occurredOn: day,
-            pieces: n,
+            ...(buyLoose ? { pieces: n } : { packs: n }),
             priceMinor: price,
-            feesMinor: fees ?? 0,
             retailerId: buyer,
             ...(note.trim() ? { notes: note.trim() } : {}),
           },
         ]
-      : bodies[action];
+      : sale
+        ? [
+            'sell',
+            {
+              occurredOn: day,
+              pieces: n,
+              priceMinor: price,
+              feesMinor: fees ?? 0,
+              retailerId: buyer,
+              ...(note.trim() ? { notes: note.trim() } : {}),
+            },
+          ]
+        : bodies[action];
     setBusy(true);
     try {
       const result = await api<{ lines?: { gainMinor: number | null }[] }>(
@@ -275,14 +296,16 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
         { method: 'POST', body },
       );
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'track'] });
-      if (sale) await queryClient.invalidateQueries({ queryKey: [collectionId, 'orders'] });
+      if (sale || purchase) await queryClient.invalidateQueries({ queryKey: [collectionId, 'orders'] });
       const gain = sale ? result.lines?.[0]?.gainMinor : undefined;
       notifications.show({
-        message: sale
-          ? gain == null
-            ? t('saleNoGain')
-            : t(gain >= 0 ? 'saleGain' : 'saleLoss', { amount: formatMoney(Math.abs(gain), currency) })
-          : t('recorded'),
+        message: purchase
+          ? t('boughtOrder')
+          : sale
+            ? gain == null
+              ? t('saleNoGain')
+              : t(gain >= 0 ? 'saleGain' : 'saleLoss', { amount: formatMoney(Math.abs(gain), currency) })
+            : t('recorded'),
       });
       setNote('');
       setPrice(null);
@@ -311,6 +334,13 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
             );
           })}
         </SimpleGrid>
+        {view.data.item.pricePaidMinor !== null && view.data.item.pricePaidCurrency && (
+          <Text size="xs" c="dimmed">
+            {t('costBefore', {
+              amount: formatMoney(view.data.item.pricePaidMinor, view.data.item.pricePaidCurrency),
+            })}
+          </Text>
+        )}
 
         <Paper withBorder p="sm">
           <Stack gap="xs">
@@ -340,6 +370,34 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
               />
               <TextInput label={t('date')} type="date" value={day} onChange={(e) => setDay(e.currentTarget.value)} />
             </Group>
+            {action === 'buy' && (
+              <>
+                <SegmentedControl
+                  size="xs"
+                  value={buyLoose ? 'loose' : 'packs'}
+                  onChange={(v) => setBuyLoose(v === 'loose')}
+                  data={[
+                    { value: 'packs', label: t('buyAs.packs') },
+                    { value: 'loose', label: t('buyAs.loose') },
+                  ]}
+                />
+                <ReferenceSelect
+                  collectionId={collectionId}
+                  kind="retailer"
+                  label={t('boughtFrom')}
+                  placeholder={t('optional')}
+                  value={buyer}
+                  onChange={setBuyer}
+                />
+                <MoneyInput
+                  label={t('pricePaid')}
+                  placeholder={t('optional')}
+                  currency={currency}
+                  value={price === null ? null : { amountMinor: price, currency }}
+                  onChange={(v) => setPrice(v?.amountMinor ?? null)}
+                />
+              </>
+            )}
             {action === 'sell' && (
               <>
                 <ReferenceSelect
@@ -376,7 +434,10 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
               disabled={action === 'open'}
             />
             <Text size="xs" c="dimmed">
-              {action === 'buy' && t('hint.buy', { count: Number(count) * ppp || 0 })}
+              {action === 'buy' &&
+                (buyLoose
+                  ? t(price === null ? 'hint.buyLoose' : 'hint.buyLooseOrder')
+                  : t(price === null ? 'hint.buy' : 'hint.buyOrder', { count: Number(count) * ppp || 0 }))}
               {action === 'open' && t('hint.open')}
               {action === 'install' && t('hint.install')}
               {action === 'remove' && t('hint.remove')}
