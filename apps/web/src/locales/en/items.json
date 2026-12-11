@@ -237,6 +237,7 @@
     "trashLineUnavailable": "Not possible for this item.",
     "trashLineOverpaid": "The payments on this order come to {{amount}} more than its new total, so the order will show as overpaid. Record a refund on the order if the shop gave the money back.",
     "trashLineRestore": "Restoring the item from the trash doesn't put it back on the order: add it to the order again if you need to.",
+    "trashOrderChanged": "The item's order changed while this was open, so nothing was moved. Open Move to trash again to see the choices it has now.",
     "movedToTrashOffOrder": "Took the item off its order and moved it to the trash",
     "failed": "Failed",
     "yes": "yes",

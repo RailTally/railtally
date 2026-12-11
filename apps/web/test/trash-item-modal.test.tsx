@@ -3,6 +3,7 @@
 // off the order while the order stays; the dialog shows the new total and warns when the order
 // will be overpaid. An item that's all its order lists keeps the old checkbox.
 
+import { useQuery } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { type OrderLineRemoval, TrashItemModal } from '../src/components/TrashItemModal.tsx';
@@ -41,6 +42,24 @@ const REMOVAL: OrderLineRemoval = {
   linesLeft: 2,
   overpaidMinor: 4100,
 };
+
+// The item page's purchase query, under the key the dialog refreshes.
+function Page({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const purchase = useQuery({
+    queryKey: ['c1', 'item', 'i1', 'purchase'],
+    queryFn: async () => ((await (await fetch('/purchase')).json()) as { purchase: ItemPurchase | null }).purchase,
+  });
+  if (purchase.data === undefined) return null;
+  return (
+    <TrashItemModal
+      collectionId="c1"
+      item={{ id: 'i1', role: 'single' }}
+      purchase={purchase.data}
+      onClose={onClose}
+      onDone={onDone}
+    />
+  );
+}
 
 describe('the move to trash dialog', () => {
   it('takes the item off its order, showing the new total and the overpayment', async () => {
@@ -153,5 +172,59 @@ describe('the move to trash dialog', () => {
     expect(await screen.findByText('Not possible for this item.')).toBeTruthy();
     const line = screen.getByRole('radio', { name: 'Take it off the order, keep the rest' });
     expect((line as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it('closes and says so, instead of doing something else, when the item left its order', async () => {
+    let onOrder = true;
+    const fetch = vi.fn((url: string, _init?: RequestInit) => {
+      if (url.endsWith('/purchase')) return json({ purchase: onOrder ? PURCHASE : null });
+      if (url.endsWith('/order-line-removal')) return json({ removal: onOrder ? REMOVAL : null });
+      if (url.endsWith('/trash-off-order')) {
+        onOrder = false;
+        return Promise.resolve(
+          new Response(JSON.stringify({ error: { code: 'version_conflict', message: 'Changed' } }), {
+            status: 409,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(new Response(null, { status: 204 }));
+    });
+    vi.stubGlobal('fetch', fetch);
+    const onClose = vi.fn();
+    const onDone = vi.fn();
+    renderApp(<Page onClose={onClose} onDone={onDone} />);
+    const line = await screen.findByRole('radio', { name: 'Take it off the order, keep the rest' });
+    await waitFor(() => expect((line as HTMLInputElement).disabled).toBe(false));
+    fireEvent.click(line);
+    fireEvent.click(screen.getByRole('button', { name: 'Move to trash' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(await screen.findByText(/changed while this was open, so nothing was moved/)).toBeTruthy();
+    expect(onDone).not.toHaveBeenCalled();
+    expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+  });
+
+  it('fetches the order again when the preview is of another one', async () => {
+    let fresh = false;
+    const fetch = vi.fn((url: string, _init?: RequestInit) => {
+      if (url.endsWith('/purchase')) {
+        const p = fresh ? { ...PURCHASE, orderId: 'o2', orderNumber: '999' } : PURCHASE;
+        fresh = true;
+        return json({ purchase: p });
+      }
+      return json({ removal: { ...REMOVAL, orderId: 'o2' } });
+    });
+    vi.stubGlobal('fetch', fetch);
+    const onClose = vi.fn();
+    renderApp(<Page onClose={onClose} onDone={() => undefined} />);
+    expect(await screen.findByText("It's on order Hobby Shop #999, with other things")).toBeTruthy();
+    const line = screen.getByRole('radio', { name: 'Take it off the order, keep the rest' });
+    await waitFor(() => expect((line as HTMLInputElement).disabled).toBe(false));
+    // Nothing was picked yet, so the dialog stays open on the order as it is now, and a choice
+    // made on that order is kept.
+    fireEvent.click(line);
+    await new Promise((r) => setTimeout(r, 50));
+    expect((line as HTMLInputElement).checked).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

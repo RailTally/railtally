@@ -5,7 +5,7 @@
 import { Alert, Button, Checkbox, Group, Modal, Radio, Stack, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import type { ItemPurchase } from '../lib/items.ts';
@@ -66,6 +66,30 @@ export function TrashItemModal({
   // Only a preview of the order the dialog names counts: if the item moved to another order since,
   // the line choice is off until the dialog shows that order (Codex review 2026-12-11).
   const r = removal.data && removal.data.orderId === purchase?.orderId ? removal.data : null;
+  const previewOrderId = removal.data?.orderId;
+  const purchaseOrderId = purchase?.orderId;
+  useEffect(() => {
+    // The preview is fresher than the page's purchase: fetch that again too.
+    if (previewOrderId && purchaseOrderId && previewOrderId !== purchaseOrderId) {
+      void queryClient.invalidateQueries({ queryKey: [collectionId, 'item', item.id, 'purchase'] });
+    }
+  }, [previewOrderId, purchaseOrderId, queryClient, collectionId, item.id]);
+  // What was picked is about the order shown when it was picked (the default, about the order the
+  // dialog opened with). If the item moved to another order, or the order's other lines went,
+  // since then, the dialog closes and says so, never quietly doing something else (Codex review
+  // 2026-12-11).
+  const pickedOn = useRef(purchaseOrderId);
+  const pick = (c: Choice) => {
+    pickedOn.current = purchaseOrderId;
+    setChoice(c);
+  };
+  useEffect(() => {
+    if (choice === 'keep') return;
+    if (purchaseOrderId !== pickedOn.current || (choice === 'line' && !others)) {
+      notifications.show({ color: 'yellow', message: t('detail.trashOrderChanged') });
+      onClose();
+    }
+  }, [choice, purchaseOrderId, others, onClose, t]);
 
   const trash = async () => {
     // Never falls back to a plain delete: the button is off while there's no preview
@@ -103,7 +127,7 @@ export function TrashItemModal({
     } catch (err) {
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('detail.failed') });
       // A stale preview: the item's order (the page's purchase query) and the preview are both
-      // under this key, so both come again and the dialog names what it would change.
+      // under this key, so both come again (and the dialog closes if the order went).
       if (choice === 'line') void queryClient.invalidateQueries({ queryKey: [collectionId, 'item', item.id] });
       setBusy(false);
     }
@@ -121,7 +145,7 @@ export function TrashItemModal({
             <Checkbox
               label={t('detail.trashOrder', { order: orderName })}
               checked={choice === 'order'}
-              onChange={(e) => setChoice(e.currentTarget.checked ? 'order' : 'keep')}
+              onChange={(e) => pick(e.currentTarget.checked ? 'order' : 'keep')}
             />
             {choice === 'keep' && (
               <Text size="xs" c="dimmed">
@@ -134,7 +158,7 @@ export function TrashItemModal({
           <Radio.Group
             label={t('detail.trashOrderChoice', { order: orderName })}
             value={choice}
-            onChange={(v) => setChoice(v as Choice)}
+            onChange={(v) => pick(v as Choice)}
           >
             <Stack gap="sm" mt="xs">
               <Radio value="keep" label={t('detail.trashChoiceKeep')} description={t('detail.trashKeepOrder')} />
