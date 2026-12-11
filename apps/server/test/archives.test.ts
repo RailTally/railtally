@@ -399,7 +399,8 @@ describe('restore safety (Codex review #1, #17)', () => {
       log: silentLogger,
       getDb: () => db,
       afterReset: () => undefined,
-      reopen: async (swap) => {
+      reopen: async (swap, beforeClose) => {
+        if (db) beforeClose?.(db);
         db?.$client.close();
         db = null;
         await swap();

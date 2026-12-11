@@ -1212,17 +1212,19 @@ so it describes the app as it ships. Screenshots are taken then too.
   goes in: a damaged one is set aside (renamed `….damaged-…`, never deleted) and then shows as
   missing; a manual archive stops with a message, the others leave it out and list it. An
   archive's manifest lists at most 10,000 left-out files (`missingCount` gives the total).
-  Since the next release, a restore brings back no access taken away since the archive:
-  today's sign-ins carry over (for accounts the archive has; others are signed out), and the
-  archive's API tokens and invite links stay working only if they work now (revoked, used,
-  expired or unknown ones are revoked). Passwords are the archive's (a password changed since
-  goes back).
+  Since the next release, a restore keeps this install's sign-in setup (the Sign-in screen's
+  choices and Open without signing in) and brings back no access taken away since the archive:
+  today's sign-ins carry over (for accounts the archive has and hasn't turned off; others are
+  signed out), and the archive's API tokens and invite links stay working only if they work now
+  (revoked, used, expired, unknown, or whose owner has left the collection or been turned off:
+  revoked). This is read the moment the old database closes. Passwords are the archive's (a
+  password changed since goes back).
   Since the next release, a restore is also refused ("no administrator in that backup could
   sign in here") unless an active administrator in it could get in on this install: a password
-  with password sign-in on, single sign-on through a provider already working on this install, the proxy header, or
-  "open without signing in" for this kind of install (the Windows app's setting doesn't work on
-  Docker). Checked on an up-to-date copy of the archive's database, with the sign-in methods it
-  would have here, before anything is replaced.
+  with password sign-in on, single sign-on through a provider offered here now, the proxy header, or this install's
+  "open without signing in" pointing at one of its administrators. Checked on an up-to-date
+  copy of the archive's database, with this install's sign-in setup (which the restore keeps),
+  before anything is replaced.
   Two archives in the same second get "-2", "-3"... instead of
   one replacing the other. If RailTally couldn't remove the decoder settings (CVs) that
   older versions kept with JMRI roster files, it writes no archive (manual, scheduled, or

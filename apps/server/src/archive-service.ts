@@ -52,7 +52,7 @@ import {
   missingOriginals,
   pruneArchives,
 } from './archive.ts';
-import { carryOverAccess } from './auth/restore-check.ts';
+import { type AccessSnapshot, applyAccess, readAccess } from './auth/restore-check.ts';
 import { processUpload } from './files/images.ts';
 import { FileStore } from './files/store.ts';
 import type { Logger } from './logger.ts';
@@ -312,9 +312,10 @@ export interface ArchiveHooks {
   getDb(): Db | null;
   /**
    * Closes the database, runs `swap`, reopens it (with migrations). Health is "starting"
-   * meanwhile. Throws ReopenFailed when the database won't open (health is then "failed").
+   * meanwhile. `beforeClose` runs on the old database right before it closes, with no request
+   * in between. Throws ReopenFailed when the database won't open (health is then "failed").
    */
-  reopen(swap: () => Promise<void>): Promise<void>;
+  reopen(swap: () => Promise<void>, beforeClose?: (db: Db) => void): Promise<void>;
   /** After a reset: open the first-run setup window again. */
   afterReset(): void;
   /**
@@ -381,9 +382,11 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
         return 0;
       }
       let removed = 0;
-      for (const name of await readdir(dir).catch(() => [] as string[])) {
-        if (!ours.test(name)) continue;
-        await rm(path.join(dir, name), { force: true });
+      for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+        // Files only: a folder with a matching name is left, and doesn't stop the rest
+        // (Antigravity review of c99b66d..8bd4cf3).
+        if (!entry.isFile() || !ours.test(entry.name)) continue;
+        await rm(path.join(dir, entry.name), { force: true });
         removed += 1;
       }
       return removed;
@@ -392,7 +395,9 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
     try {
       // Finished archives, an archive's unfinished zip, and its database snapshot.
       // The finished names exactly as archives are named, so a railtally-export.zip saved there stays.
-      removed += await sweep(folder(), DEMO_ARCHIVE_LEFTOVERS);
+      // The default folder and the one set now: archives may sit in the other from before.
+      const folders = new Set([path.join(h.dataDir, 'archives'), folder()]);
+      for (const f of folders) removed += await sweep(f, DEMO_ARCHIVE_LEFTOVERS);
       // As backupDatabase names them (count, then ISO time), so a copy named by hand stays (Codex
       // review of 633b60d).
       removed += await sweep(h.backupDir, /^pre-migration-\d{4}-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.sqlite$/);
@@ -601,9 +606,10 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
           }
           const absent = await missingOriginals(work);
           if (absent > 0) h.log.info(`The archive being restored lacks ${absent} files its database lists`);
-          // No sign-in, token or invite link the install has taken away comes back (pre-beta review).
-          carryOverAccess(path.join(work, 'railtally.sqlite'), db());
           await syncTree(work);
+          // This install's sign-in settings and ways in as they are at the moment it closes: no
+          // sign-in, token or invite link it has taken away comes back (pre-beta review).
+          let access: AccessSnapshot | null = null;
           const asideDb = `${h.dbPath}.before-restore-${Date.now()}`;
           const asideFiles = `${h.attachmentsDir}.before-restore-${Date.now()}`;
           const marker: RestoreMarker = {
@@ -623,29 +629,36 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
             }
           };
           try {
-            await h.reopen(async () => {
-              await writeMarker(h.dataDir, marker);
-              try {
-                await rename(h.dbPath, asideDb);
-                for (const suffix of ['-wal', '-shm']) await rm(`${h.dbPath}${suffix}`, { force: true });
-                if (existsSync(h.attachmentsDir)) await rename(h.attachmentsDir, asideFiles);
-                await rename(path.join(work, 'railtally.sqlite'), h.dbPath);
-                const restored = path.join(work, 'attachments');
-                if (existsSync(restored)) await rename(restored, h.attachmentsDir);
-                else await mkdir(h.attachmentsDir, { recursive: true });
-                // Inside the protected step: if this can't be written, the swap is undone before
-                // the server serves the restored data (plain Codex review of 7b91991).
-                // Counted as written from the start: the rename can succeed and a later sync fail
-                // (plain Codex review of c382650), so any doubt takes the careful path.
-                onDisk = 'swapped';
-                await writeMarker(h.dataDir, { ...marker, phase: 'swapped' });
-              } catch (err) {
-                // Put the old database and files back before reopening.
-                await putBack();
-                await clearMarker(h.dataDir);
-                throw err;
-              }
-            });
+            await h.reopen(
+              async () => {
+                await writeMarker(h.dataDir, marker);
+                try {
+                  // Hooks that never call beforeClose (tests) still have the database open.
+                  applyAccess(path.join(work, 'railtally.sqlite'), access ?? readAccess(db()));
+                  await rename(h.dbPath, asideDb);
+                  for (const suffix of ['-wal', '-shm']) await rm(`${h.dbPath}${suffix}`, { force: true });
+                  if (existsSync(h.attachmentsDir)) await rename(h.attachmentsDir, asideFiles);
+                  await rename(path.join(work, 'railtally.sqlite'), h.dbPath);
+                  const restored = path.join(work, 'attachments');
+                  if (existsSync(restored)) await rename(restored, h.attachmentsDir);
+                  else await mkdir(h.attachmentsDir, { recursive: true });
+                  // Inside the protected step: if this can't be written, the swap is undone before
+                  // the server serves the restored data (plain Codex review of 7b91991).
+                  // Counted as written from the start: the rename can succeed and a later sync fail
+                  // (plain Codex review of c382650), so any doubt takes the careful path.
+                  onDisk = 'swapped';
+                  await writeMarker(h.dataDir, { ...marker, phase: 'swapped' });
+                } catch (err) {
+                  // Put the old database and files back before reopening.
+                  await putBack();
+                  await clearMarker(h.dataDir);
+                  throw err;
+                }
+              },
+              (live) => {
+                access = readAccess(live);
+              },
+            );
           } catch (err) {
             // The restored database wouldn't open: the old one goes back, untouched, rather than
             // being deleted (Codex review #1). The before-restore archive has a copy as well.

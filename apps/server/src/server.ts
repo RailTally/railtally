@@ -81,6 +81,10 @@ const UPDATE_CHECK_INTERVAL = 60 * 60 * 1000;
  *  5. if no user exists yet, prints a first-run setup token (and opens a setup window if configured)
  */
 export async function startServer(config: Config, options: StartOptions = {}): Promise<RunningServer> {
+  // A demo keeps its pre-migration copies in its own data folder, never a shared backup folder:
+  // migrating prunes old copies there, and its start-up clean-up deletes them (Antigravity
+  // review of the demo retention change).
+  const backupDir = config.demo ? join(config.dataDir, 'backups') : config.backupDir;
   const log = options.log ?? consoleLogger;
   if (!config.allowUnsafeDbLocation) assertSafeDatabaseLocation(config.dataDir);
   mkdirSync(config.dataDir, { recursive: true });
@@ -107,7 +111,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     const opened = openDatabase(config.dbPath);
     let result: ReturnType<typeof runMigrations>;
     try {
-      result = runMigrations(opened, { backupDir: config.backupDir });
+      result = runMigrations(opened, { backupDir });
       if (result.backupPath && config.demo) {
         // A demo's sandboxes are temporary and promised to be deleted: a copy of the database
         // must not outlive them. Kept only until the migration has worked (pre-beta review).
@@ -162,7 +166,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     dataDir: config.dataDir,
     dbPath: config.dbPath,
     attachmentsDir: config.attachmentsDir,
-    backupDir: config.backupDir,
+    backupDir,
     afterReset: openSetupWindow,
     // Rule 9: no archive while a roster file with CVs may still be stored; tried again each time.
     beforeArchive: async () => {
@@ -173,11 +177,13 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     version: VERSION,
     log,
     getDb: () => (health.status === 'ready' ? db : null),
-    reopen: async (swap) => {
+    reopen: async (swap, beforeClose) => {
       health = { status: 'starting' };
       // Closed while the database changes (a reset or restore); the new one decides whether it
       // comes back on (Codex adversarial review 2026-12-10).
       await network?.close({ drain: true });
+      // Same tick as the close: no request runs in between (restore reads the sign-ins it keeps).
+      if (db) beforeClose?.(db);
       db?.$client.close();
       db = null;
       let swapError: unknown = null;

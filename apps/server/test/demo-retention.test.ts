@@ -5,6 +5,7 @@
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setInstallSetting } from '@railtally/core';
 import { MIGRATIONS_DIR, openDatabase, runMigrations } from '@railtally/db';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -100,18 +101,18 @@ describe('demo retention', () => {
     expect(preMigrationCopies(config)).toEqual([]);
   });
 
-  it("never deletes copies in a folder outside the demo's data folder (it may be shared)", async () => {
+  it('never uses a configured backup folder: it may be shared (Antigravity review of the demo change)', async () => {
     const shared = mkdtempSync(join(tmpdir(), 'railtally-shared-backups-'));
     cleanups.push(() => rmSync(shared, { recursive: true, force: true }));
-    const another = join(shared, 'pre-migration-0019-2026-12-04T16-00-12-573Z.sqlite');
-    writeFileSync(another, "another install's copy");
+    // Another install's copies: more than migrating keeps, so a prune there would delete some.
+    const theirs = [1, 2, 3, 4, 5, 6].map((n) => `pre-migration-001${n}-2026-12-0${n}T16-00-12-573Z.sqlite`);
+    for (const name of theirs) writeFileSync(join(shared, name), "another install's copy");
     const config = tempConfig({ demo: DEMO, backupDir: shared });
-    const lines: string[] = [];
-    const log = { info: (m: string) => lines.push(m), error: () => {} };
-    const server = await startServer(config, { log, seed: null });
+    oneMigrationBehind(config);
+    const server = await startServer(config, { log: silentLogger, seed: null });
     cleanups.push(() => server.close());
-    await vi.waitFor(() => expect(lines.some((l) => l.includes('outside the data folder'))).toBe(true));
-    expect(readdirSync(shared)).toEqual(['pre-migration-0019-2026-12-04T16-00-12-573Z.sqlite']);
+    expect(server.health().status).toBe('ready');
+    expect(readdirSync(shared).sort()).toEqual(theirs);
   });
 
   it('follows links: a backup folder linked to a shared one is left alone (Codex review of 7b682e5)', async () => {
@@ -127,18 +128,28 @@ describe('demo retention', () => {
     expect(readdirSync(shared)).toHaveLength(1);
   });
 
-  it('clears copies kept straight in the data folder too', async () => {
+  it('clears both the default archive folder and the one set, even the data folder itself; files only', async () => {
     const config = tempConfig({ demo: DEMO });
-    const config2 = { ...config, backupDir: config.dataDir };
-    writeFileSync(join(config.dataDir, 'pre-migration-0019-2026-12-04T16-00-12-573Z.sqlite'), 'old');
-    writeFileSync(join(config.dataDir, 'pre-migration-manual.sqlite'), 'named by hand');
-    const server = await startServer(config2, { log: silentLogger, seed: null });
+    const db = openDatabase(config.dbPath);
+    runMigrations(db, { backupDir: null });
+    setInstallSetting(db, 'archive.schedule', {
+      mode: 'off',
+      everyDays: 1,
+      time: '00:00',
+      keep: 2,
+      folder: config.dataDir,
+    });
+    db.$client.close();
+    const archives = join(config.dataDir, 'archives');
+    mkdirSync(archives, { recursive: true });
+    writeFileSync(join(archives, 'railtally-scheduled-20261209-030205.zip'), 'old, default folder');
+    writeFileSync(join(config.dataDir, 'railtally-scheduled-20261210-030114.zip'), 'old, folder set later');
+    // A folder with an archive's name is left, and doesn't stop the rest.
+    mkdirSync(join(archives, 'railtally-scheduled-20261208-030304.zip'));
+    const server = await startServer(config, { log: silentLogger, seed: null });
     cleanups.push(() => server.close());
-    await vi.waitFor(() =>
-      expect(readdirSync(config.dataDir).filter((n) => n.startsWith('pre-migration-'))).toEqual([
-        'pre-migration-manual.sqlite',
-      ]),
-    );
+    await vi.waitFor(() => expect(readdirSync(archives)).toEqual(['railtally-scheduled-20261208-030304.zip']));
+    expect(readdirSync(config.dataDir).filter((n) => n.endsWith('.zip'))).toEqual([]);
   });
 
   it('refuses to write an archive on a demo (manual, before a reset)', async () => {
