@@ -39,13 +39,27 @@ export function systemTailscale(): RunTailscale {
   let tool: string | null = null;
   const tryRun = (file: string, args: string[], timeoutMs: number) =>
     new Promise<string>((resolve, reject) => {
-      execFile(file, args, { timeout: timeoutMs, windowsHide: true }, (err, stdout, stderr) => {
-        if (err) reject(Object.assign(err, { stderr: String(stderr).trim() }));
-        else resolve(String(stdout));
-      });
+      execFile(
+        file,
+        args,
+        { timeout: timeoutMs, windowsHide: true, maxBuffer: 16 * 1024 * 1024 },
+        (err, stdout, stderr) => {
+          if (err) reject(Object.assign(err, { stderr: String(stderr).trim() }));
+          else resolve(String(stdout));
+        },
+      );
     });
   return async (args, timeoutMs) => {
-    if (tool) return tryRun(tool, args, timeoutMs);
+    if (tool) {
+      try {
+        return await tryRun(tool, args, timeoutMs);
+      } catch (err) {
+        // Uninstalled or moved since: look again next time.
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+        tool = null;
+        throw new TailscaleMissing('Tailscale is not installed');
+      }
+    }
     for (const c of CANDIDATES) {
       if (c !== 'tailscale' && !existsSync(c)) continue;
       try {
@@ -54,10 +68,7 @@ export function systemTailscale(): RunTailscale {
         return out;
       } catch (err) {
         // Not here: try the next place. Any other failure is the answer.
-        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-          tool = c;
-          throw err;
-        }
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
       }
     }
     throw new TailscaleMissing('Tailscale is not installed');
@@ -66,7 +77,8 @@ export function systemTailscale(): RunTailscale {
 
 /** What `tailscale status --json` says about this computer. */
 export async function tailscaleInfo(run: RunTailscale): Promise<TailscaleInfo> {
-  const parsed = JSON.parse(await run(['status', '--json'], 10_000)) as {
+  // Without the other devices: only this one matters, and a big tailnet's list is long.
+  const parsed = JSON.parse(await run(['status', '--json', '--peers=false'], 10_000)) as {
     BackendState?: string;
     Self?: { DNSName?: string };
     CertDomains?: string[] | null;
@@ -75,7 +87,7 @@ export async function tailscaleInfo(run: RunTailscale): Promise<TailscaleInfo> {
   return {
     running: parsed.BackendState === 'Running',
     name,
-    httpsEnabled: Boolean(name && parsed.CertDomains?.map((d) => d.toLowerCase()).includes(name)),
+    httpsEnabled: Boolean(name && parsed.CertDomains?.map((d) => d.replace(/\.$/, '').toLowerCase()).includes(name)),
   };
 }
 

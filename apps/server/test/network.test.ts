@@ -9,7 +9,7 @@ import { request as httpsRequest } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { connect as tlsConnect } from 'node:tls';
-import { getInstallSetting } from '@railtally/core';
+import { getInstallSetting, setInstallSetting } from '@railtally/core';
 import forge from 'node-forge';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { silentLogger } from '../src/logger.ts';
@@ -304,8 +304,14 @@ describe('createNetworkServe', () => {
     await net.set(db, true);
     await net.checkTailscale();
     expect(net.status().tailscale).toMatchObject({ installed: true, running: true, httpsEnabled: true, url: null });
-    const on = await net.setTailscale(db, true);
-    expect(on.tailscale).toMatchObject({ enabled: true, url: `https://pc.tail1.ts.net:${PREFERRED_SECURE_PORT}` });
+    // Answers at once; the certificate follows in the background.
+    expect((await net.setTailscale(db, true)).tailscale).toMatchObject({ enabled: true, pending: true });
+    await vi.waitFor(() =>
+      expect(net.status().tailscale).toMatchObject({
+        pending: false,
+        url: `https://pc.tail1.ts.net:${PREFERRED_SECURE_PORT}`,
+      }),
+    );
     expect(fake.named.get('pc.tail1.ts.net')).toBe('TS-CERT');
     expect(net.servedNames()).toEqual(['pc.tail1.ts.net']);
     expect(getInstallSetting(db, 'desktop.network').tailscale).toBe(true);
@@ -334,13 +340,111 @@ describe('createNetworkServe', () => {
     expect(missing.status().tailscale.installed).toBe(false);
     const httpsOff = make({ https: false });
     await httpsOff.set(db, true);
-    expect((await httpsOff.setTailscale(db, true)).tailscale).toMatchObject({
-      url: null,
-      error: expect.stringMatching(/HTTPS/),
-    });
+    await httpsOff.setTailscale(db, true);
+    await vi.waitFor(() =>
+      expect(httpsOff.status().tailscale).toMatchObject({ pending: false, url: null, problem: 'https_off' }),
+    );
     const denied = make({ certFails: 'Access denied: cert access denied' });
     await denied.set(db, true);
-    expect((await denied.setTailscale(db, true)).tailscale.error).toBe('Access denied: cert access denied');
+    await denied.setTailscale(db, true);
+    await vi.waitFor(() => expect(denied.status().tailscale.error).toBe('Access denied: cert access denied'));
+  });
+
+  it('turning Tailscale off while it is still looking never asks for a certificate', async () => {
+    const db = migratedDb();
+    let release: () => void = () => {};
+    const blocked = new Promise<void>((r) => {
+      release = r;
+    });
+    const real = fakeTailscale();
+    const asked: string[] = [];
+    const run = async (args: string[]) => {
+      asked.push(args[0] ?? '');
+      if (args[0] === 'status') await blocked;
+      return real.run(args);
+    };
+    const net = createNetworkServe({
+      listen: fakeListen().listen,
+      log: silent,
+      addresses: fakeAddresses,
+      authority,
+      tailscale: { run, dir: real.dir },
+    });
+    await net.set(db, true);
+    // Saved as on (as at start): the background attempt is waiting for Tailscale's status.
+    const saved = getInstallSetting(db, 'desktop.network');
+    setInstallSetting(db, 'desktop.network', { ...saved, tailscale: true });
+    await net.close();
+    await net.resume(db);
+    await net.setTailscale(db, false);
+    release();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(asked).not.toContain('cert');
+    expect(net.servedNames()).toEqual([]);
+  });
+
+  it('keeps trying when Tailscale is not ready at start, and gets there without a restart', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const db = migratedDb();
+      const state = { running: false };
+      const real = fakeTailscale();
+      const run = async (args: string[]) => {
+        if (args[0] === 'status' && !state.running) return JSON.stringify({ BackendState: 'Starting', Self: {} });
+        return real.run(args);
+      };
+      const net = createNetworkServe({
+        listen: fakeListen().listen,
+        log: silent,
+        addresses: fakeAddresses,
+        authority,
+        tailscale: { run, dir: real.dir },
+      });
+      await net.set(db, true);
+      await net.setTailscale(db, true);
+      await vi.waitFor(() => expect(net.status().tailscale.problem).toBe('not_connected'));
+      state.running = true;
+      await vi.advanceTimersByTimeAsync(60_000);
+      await vi.waitFor(() => expect(net.servedNames()).toEqual(['pc.tail1.ts.net']));
+      expect(net.status().tailscale.error).toBeNull();
+      await net.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops answering the name when Tailscale disconnects, and comes back on its own', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const db = migratedDb();
+      const state = { running: true };
+      const real = fakeTailscale();
+      const run = async (args: string[]) => {
+        if (args[0] === 'status' && !state.running) return JSON.stringify({ BackendState: 'Stopped', Self: {} });
+        return real.run(args);
+      };
+      const fake = fakeListen();
+      const net = createNetworkServe({
+        listen: fake.listen,
+        log: silent,
+        addresses: fakeAddresses,
+        authority,
+        tailscale: { run, dir: real.dir },
+      });
+      await net.set(db, true);
+      await net.setTailscale(db, true);
+      await vi.waitFor(() => expect(net.servedNames()).toEqual(['pc.tail1.ts.net']));
+      state.running = false;
+      await net.checkTailscale();
+      expect(net.servedNames()).toEqual([]);
+      expect(fake.named.size).toBe(0);
+      state.running = true;
+      await vi.advanceTimersByTimeAsync(60_000);
+      await vi.waitFor(() => expect(net.servedNames()).toEqual(['pc.tail1.ts.net']));
+      await net.close();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a quick on, off, on leaves one listener', async () => {
@@ -506,7 +610,13 @@ describe('requests from the network', () => {
     const ts = { host: `pc.tail1.ts.net:${PREFERRED_SECURE_PORT}` };
     expect((await t.app.request('/api/auth/status', { headers: ts })).status).toBe(421);
     await network.setTailscale(t.db, true);
-    expect((await t.app.request('/api/auth/status', { headers: ts })).status).toBe(200);
+    await vi.waitFor(() => expect(network.servedNames()).toEqual(['pc.tail1.ts.net']));
+    // Only over HTTPS: by plain HTTP (another port on this computer) the name proves nothing.
+    expect((await t.app.request('/api/auth/status', { headers: ts })).status).toBe(421);
+    const overTls = await t.app.request(`https://pc.tail1.ts.net:${PREFERRED_SECURE_PORT}/api/auth/status`, {
+      headers: ts,
+    });
+    expect(overTls.status).toBe(200);
     expect((await t.app.request('/api/auth/status', { headers: { host: 'other.tail1.ts.net' } })).status).toBe(421);
   });
 

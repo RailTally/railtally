@@ -48,6 +48,8 @@ const DRAIN_LIMIT_MS = 30_000;
 const ADDRESS_CHECK_MS = 30_000;
 /** How often Tailscale is asked to renew its certificate (it does so when a third is left). */
 const TAILSCALE_RENEW_MS = 24 * 60 * 60 * 1000;
+/** How often a missing Tailscale certificate is tried again. */
+const TAILSCALE_RETRY_MS = 60_000;
 
 /** Step 3: serving the Tailscale name with Tailscale's own certificate. */
 export interface TailscaleStatus {
@@ -65,6 +67,8 @@ export interface TailscaleStatus {
   url: string | null;
   /** Getting the certificate right now. */
   pending: boolean;
+  /** Why there's no certificate yet (shown translated); `error` is the tool's own words. */
+  problem: 'not_connected' | 'https_off' | null;
   error: string | null;
 }
 
@@ -348,7 +352,13 @@ export function createNetworkServe(opts: {
   let tsServed: string | null = null;
   let tsPending = false;
   let tsError: string | null = null;
-  let tsRenew: ReturnType<typeof setInterval> | null = null;
+  let tsTimer: ReturnType<typeof setInterval> | null = null;
+  /** Why the certificate isn't there, when it's not an error from the tool. */
+  let tsProblem: 'not_connected' | 'https_off' | null = null;
+  let tsChain: Promise<void> = Promise.resolve();
+  let tsRenewedAt = 0;
+  /** Bumped whenever Tailscale is turned off or the port closes: older attempts give up. */
+  let tsTurn = 0;
   // One change at a time: a quick on/off/on can't leave two listeners.
   let queue: Promise<unknown> = Promise.resolve();
 
@@ -370,6 +380,7 @@ export function createNetworkServe(opts: {
       name: tsName,
       url: tsServed && secure ? `https://${tsServed}:${secure.port}` : null,
       pending: tsPending,
+      problem: tsProblem,
       error: tsError,
     },
   });
@@ -389,42 +400,86 @@ export function createNetworkServe(opts: {
       tsName = null;
       if (tsInstalled && tsEnabled) tsError = tailscaleError(err);
     }
+    // Disconnected, HTTPS turned off or renamed: stop answering the old name; the retry gets the
+    // new one once it can (Antigravity review 2026-12-10).
+    if (tsServed && (!tsRunning || !tsHttps || tsName !== tsServed)) unserveTailscale();
   };
 
-  /** Stops answering the Tailscale name with its certificate. */
-  const dropTailscale = () => {
-    if (tsRenew) clearInterval(tsRenew);
-    tsRenew = null;
+  /** Stops answering the served Tailscale name (keeps trying, unlike dropTailscale). */
+  const unserveTailscale = () => {
     if (tsServed) secure?.setNamedCertificate?.(tsServed, null);
     tsServed = null;
+  };
+
+  /** Stops answering the Tailscale name with its certificate, and ends any attempt under way. */
+  const dropTailscale = () => {
+    tsTurn += 1;
+    if (tsTimer) clearInterval(tsTimer);
+    tsTimer = null;
+    unserveTailscale();
     tsPending = false;
   };
 
-  /** Gets Tailscale's certificate and answers the Tailscale name with it. */
-  const connectTailscale = async () => {
-    if (!opts.tailscale || !tsEnabled || !secure?.setNamedCertificate) return;
+  /**
+   * Gets Tailscale's certificate and answers the Tailscale name with it. An attempt belongs to
+   * one "turn": turning Tailscale off or closing the port starts a new one, and an attempt from
+   * an old turn stops before asking for a certificate (that publishes the name) and before
+   * using one (Codex adversarial review 2026-12-10).
+   */
+  const connectTailscale = (): Promise<void> => {
+    if (!opts.tailscale || !tsEnabled || !secure?.setNamedCertificate || tsPending) return Promise.resolve();
+    const tool = opts.tailscale;
+    const turn = tsTurn;
+    const current = () => turn === tsTurn && tsEnabled && Boolean(secure?.setNamedCertificate);
     tsError = null;
+    tsProblem = null;
     tsPending = true;
-    try {
-      await checkTailscale();
-      if (!tsRunning || !tsName) throw new Error('Tailscale is not connected on this computer.');
-      if (!tsHttps) throw new Error('HTTPS certificates are off for this tailnet.');
-      const cert = await tailscaleCertificate(opts.tailscale.run, tsName, opts.tailscale.dir);
-      // Turned off, or the port closed, while waiting.
-      if (!tsEnabled || !secure?.setNamedCertificate) return;
-      secure.setNamedCertificate(tsName, cert);
-      tsServed = tsName;
-      opts.log.info(`Serving RailTally on the tailnet as ${tsName}.`);
-      if (!tsRenew) {
-        tsRenew = setInterval(() => void connectTailscale(), TAILSCALE_RENEW_MS);
-        tsRenew.unref();
+    // One run of the tool at a time, even across turns: two `tailscale cert` runs would write the
+    // same files at once (Antigravity review 2026-12-10).
+    const attempt = tsChain.then(async () => {
+      try {
+        if (!current()) return;
+        await checkTailscale();
+        if (!current()) return;
+        if (!tsRunning || !tsName) {
+          tsProblem = 'not_connected';
+          return;
+        }
+        if (!tsHttps) {
+          tsProblem = 'https_off';
+          return;
+        }
+        const name = tsName;
+        const cert = await tailscaleCertificate(tool.run, name, tool.dir);
+        if (!current()) return;
+        unserveTailscale();
+        secure?.setNamedCertificate?.(name, cert);
+        tsServed = name;
+        tsRenewedAt = Date.now();
+        opts.log.info(`Serving RailTally on the tailnet as ${name}.`);
+      } catch (err) {
+        if (!current()) return;
+        tsError = tailscaleError(err);
+        opts.log.error(`Tailscale certificate: ${tsError}`);
+      } finally {
+        if (turn === tsTurn) tsPending = false;
       }
-    } catch (err) {
-      tsError = tailscaleError(err);
-      opts.log.error(`Tailscale certificate: ${tsError}`);
-    } finally {
-      tsPending = false;
-    }
+    });
+    tsChain = attempt.catch(() => {});
+    return attempt;
+  };
+
+  /**
+   * While Tailscale is on: tries again every minute until the certificate is in place (Tailscale
+   * not connected yet at start, a timeout), then renews it once a day.
+   */
+  const watchTailscale = () => {
+    if (tsTimer || !opts.tailscale) return;
+    tsTimer = setInterval(() => {
+      if (tsServed && Date.now() - tsRenewedAt < TAILSCALE_RENEW_MS) return;
+      void connectTailscale();
+    }, TAILSCALE_RETRY_MS);
+    tsTimer.unref();
   };
 
   const currentIps = () => (setup ? addresses(setup.port, null).map((a) => a.address) : []);
@@ -498,7 +553,10 @@ export function createNetworkServe(opts: {
       addressCheck = setInterval(refreshCertificate, ADDRESS_CHECK_MS);
       addressCheck.unref();
       // In the background: the first certificate can take a while.
-      if (tsEnabled) void connectTailscale();
+      if (tsEnabled) {
+        watchTailscale();
+        void connectTailscale();
+      }
     }
     opts.log.info(
       `Serving RailTally to the network on port ${secure?.port ?? '(no secure port)'}, phone setup on port ${setup.port}.`,
@@ -522,8 +580,14 @@ export function createNetworkServe(opts: {
         setInstallSetting(db, 'desktop.network', { ...saved, tailscale: on });
         tsEnabled = on;
         tsError = null;
-        if (on) await connectTailscale();
-        else dropTailscale();
+        tsProblem = null;
+        dropTailscale();
+        if (on && secure) {
+          watchTailscale();
+          // In the background: the first certificate can take a minute or two, and a reset or
+          // shutdown must not wait behind it (Antigravity review 2026-12-10). Settings polls.
+          void connectTailscale();
+        }
         return status();
       }),
     authorityCertificate: () => (setup && authority ? authority.der : null),

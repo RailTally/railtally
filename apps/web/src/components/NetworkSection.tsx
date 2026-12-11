@@ -29,6 +29,7 @@ interface NetworkData {
     name: string | null;
     url: string | null;
     pending: boolean;
+    problem: 'not_connected' | 'https_off' | null;
     error: string | null;
   };
   /** This is the app's own window: only it can turn this on or off. */
@@ -70,7 +71,12 @@ function QrCode({ text, label }: { text: string; label: string }) {
 export function NetworkSection() {
   const { t } = useTranslation(['settings', 'common']);
   const queryClient = useQueryClient();
-  const q = useQuery({ queryKey: KEY, queryFn: () => api<NetworkData>('/api/admin/network') });
+  const q = useQuery({
+    queryKey: KEY,
+    queryFn: () => api<NetworkData>('/api/admin/network'),
+    // While Tailscale's certificate is on its way (it can take a minute or two).
+    refetchInterval: (query) => (query.state.data?.tailscale.pending ? 3000 : false),
+  });
   const [busy, setBusy] = useState(false);
   if (!q.data) return null;
   const data = q.data;
@@ -205,44 +211,55 @@ function TailscaleBlock({
   return (
     <Stack gap="xs">
       <Title order={5}>{t('network.tailscale.title')}</Title>
-      {!ts.running ? (
+      {!ts.running && !ts.enabled && (
         <Text size="sm" c="dimmed">
           {t('network.tailscale.notConnected')}
         </Text>
-      ) : !ts.httpsEnabled ? (
+      )}
+      {ts.running && !ts.httpsEnabled && !ts.enabled && (
         <Text size="sm" c="dimmed">
           {t('network.tailscale.httpsOff')}{' '}
           <Anchor href={TAILSCALE_HTTPS} target="_blank" size="sm">
             {t('network.tailscale.howTo')}
           </Anchor>
         </Text>
-      ) : (
-        <>
-          <Switch
-            label={t('network.tailscale.switch', { name: ts.name })}
-            description={t('network.tailscale.publicLog')}
-            checked={ts.enabled}
-            disabled={busy || !data.canChange}
-            onChange={(e) => void change({ tailscale: e.currentTarget.checked })}
-          />
-          {ts.enabled && ts.pending && <Text size="sm">{t('network.tailscale.pending')}</Text>}
-          {ts.enabled && ts.error && (
-            <Alert color="red" title={t('network.tailscale.failedTitle')}>
-              {ts.error}
-            </Alert>
+      )}
+      {/* Once on, the switch stays, whatever Tailscale says, so it can always be turned off. */}
+      {((ts.running && ts.httpsEnabled) || ts.enabled) && (
+        <Switch
+          label={t('network.tailscale.switch', { name: ts.name ?? t('network.tailscale.thisComputer') })}
+          description={t('network.tailscale.publicLog')}
+          checked={ts.enabled}
+          disabled={busy || !data.canChange}
+          onChange={(e) => void change({ tailscale: e.currentTarget.checked })}
+        />
+      )}
+      {ts.enabled && ts.pending && <Text size="sm">{t('network.tailscale.pending')}</Text>}
+      {ts.enabled && !ts.pending && ts.problem && (
+        <Alert color="yellow">
+          {ts.problem === 'not_connected' ? t('network.tailscale.notConnected') : t('network.tailscale.httpsOff')}{' '}
+          {ts.problem === 'https_off' && (
+            <Anchor href={TAILSCALE_HTTPS} target="_blank" size="sm">
+              {t('network.tailscale.howTo')}
+            </Anchor>
           )}
-          {ts.url && (
-            <Group align="flex-start" gap="lg" wrap="wrap">
-              <QrCode text={ts.url} label={t('network.qrLabel', { url: ts.url })} />
-              <Stack gap={6} style={{ flex: 1, minWidth: 220 }}>
-                <Text size="sm">{t('network.tailscale.open')}</Text>
-                <Text fw={700} ff="monospace">
-                  {ts.url}
-                </Text>
-              </Stack>
-            </Group>
-          )}
-        </>
+        </Alert>
+      )}
+      {ts.enabled && ts.error && (
+        <Alert color="red" title={t('network.tailscale.failedTitle')}>
+          {ts.error}
+        </Alert>
+      )}
+      {ts.url && (
+        <Group align="flex-start" gap="lg" wrap="wrap">
+          <QrCode text={ts.url} label={t('network.qrLabel', { url: ts.url })} />
+          <Stack gap={6} style={{ flex: 1, minWidth: 220 }}>
+            <Text size="sm">{t('network.tailscale.open')}</Text>
+            <Text fw={700} ff="monospace">
+              {ts.url}
+            </Text>
+          </Stack>
+        </Group>
       )}
     </Stack>
   );

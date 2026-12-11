@@ -29,7 +29,8 @@
       "publicLog": "Phones on your tailnet then open RailTally at this name with nothing to set up. Tailscale gets the certificate from Let's Encrypt, which records this computer's tailnet name in public certificate logs.",
       "pending": "Getting the certificate from Tailscale. The first one can take a minute…",
       "failedTitle": "Tailscale's certificate couldn't be used",
-      "open": "On a phone connected to your tailnet, scan this code or open:"
+      "open": "On a phone connected to your tailnet, scan this code or open:",
+      "thisComputer": "this computer"
     }
   },
   "signIn": {

@@ -23,6 +23,7 @@ const OFF = {
     name: null,
     url: null,
     pending: false,
+    problem: null,
     error: null,
   },
   canChange: true,
@@ -120,6 +121,18 @@ describe('Phones and other devices', () => {
     renderApp(<NetworkSection />);
     expect(await screen.findByText(/turn on HTTPS certificates for your tailnet/)).toBeTruthy();
     expect(screen.queryByRole('switch', { name: /Tailscale/ })).toBeNull();
+  });
+
+  it('keeps the switch once on, so it can be turned off while Tailscale is disconnected', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        reply({ ...ON, tailscale: { ...ON.tailscale, installed: true, enabled: true, problem: 'not_connected' } }),
+      ),
+    );
+    renderApp(<NetworkSection />);
+    expect(await screen.findByRole('switch', { name: /Use Tailscale/ })).toBeTruthy();
+    expect(screen.getByText(/installed on this computer but not connected/)).toBeTruthy();
   });
 
   it('says when the port could not be opened', async () => {

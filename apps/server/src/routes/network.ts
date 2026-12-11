@@ -103,6 +103,8 @@ export function networkRoutes(opts: {
       return c.json({ error: 'password_needed', ...say('server.network.passwordNeeded') }, 409);
     }
     const user = c.get('user') as { id: string };
+    // A reset or restore may have started while the body was read.
+    if (!opts.getDb()) return c.json({ error: 'starting' }, 503);
     if (enabled !== undefined) {
       const now = await opts.network.set(db(), enabled);
       opts.log.info(
