@@ -229,17 +229,21 @@ export function ImportPage() {
     return out;
   }, [rows, mapping]);
 
-  // A new sheet: guess the table and the column meanings.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new sheet resets the guesses; a settings refresh must not wipe the user's choices
+  // Another file or sheet: a preview still on its way is of the old one, so its answer is dropped
+  // as soon as the choice changes, before the new sheet has loaded (Codex reviews of dc5554b).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on a new file or sheet only
   useEffect(() => {
-    if (!grid.data || !file || sheetIndex === null) return;
-    // A preview still on its way is of the old sheet: its answer must not come back as this one's
-    // (Codex adversarial review of dc5554b).
     planSeq.current++;
     setBusy(false);
     setPlan(null);
     setUpdatePlan(null);
     setPreviewed(null);
+  }, [file?.fileId, sheetIndex]);
+
+  // A new sheet: guess the table and the column meanings.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new sheet resets the guesses; a settings refresh must not wipe the user's choices
+  useEffect(() => {
+    if (!grid.data || !file || sheetIndex === null) return;
     const t = detectTable(grid.data.rows);
     const above = (grid.data.rows[t.headerRow - 2] ?? []).map((c) => String(c ?? '')).join(' ');
     setMapping({
