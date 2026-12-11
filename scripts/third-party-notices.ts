@@ -12,7 +12,127 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-const LICENCE_FILE = /^(?:licen[cs]e|copying|notice|copyright)(?:[.-].*)?$/i;
+// LICENSE, LICENCE.md, COPYING, NOTICE, CopyrightNotice.txt, ThirdPartyNotices.txt, LICENSE_MIT...
+// but never code or data that happens to start that way (Antigravity review of dd37175).
+const LICENCE_FILE = /^(?:licen[cs]e|copying|notice|copyright|third[-_]?party[-_]?notices)/i;
+const NOT_TEXT = /\.(?:[cm]?[jt]sx?|json|map|d\.ts|wasm|node|dll)$/i;
+const SUPPLIED_DIR = path.join(import.meta.dirname, 'notices');
+
+/** A licence text kept in scripts/notices, with `{{holder}}` filled in for the plain templates. */
+interface Supplied {
+  /** Where the text came from, shown above it. */
+  note: string;
+  /** A file in scripts/notices, or with `fromPackage` one inside the package itself. */
+  file: string;
+  holder?: string;
+  fromPackage?: boolean;
+}
+
+/**
+ * Texts for packages that ship no licence file (Codex adversarial review of dd37175). Checked by
+ * hand on 2026-12-11; a package that gains one of its own uses that instead. A bundled package
+ * with neither fails the build, so a new one can't slip through without its notice.
+ */
+const SUPPLIED: Record<string, Supplied[]> = {
+  'react-remove-scroll-bar': [
+    { note: 'LICENSE from github.com/theKashey/react-remove-scroll-bar.', file: 'react-remove-scroll-bar.txt' },
+  ],
+  fontkit: [{ note: 'LICENSE from github.com/foliojs/fontkit.', file: 'fontkit.txt' }],
+  'drizzle-orm': [{ note: 'LICENSE from github.com/drizzle-team/drizzle-orm at 0.45.4.', file: 'Apache-2.0.txt' }],
+  brotli: [
+    {
+      note: 'No licence file in the package or its repository (github.com/foliojs/brotli.js); it declares MIT and names Devon Govett as its author. The standard MIT text:',
+      file: 'MIT.txt',
+      holder: 'Devon Govett',
+    },
+    {
+      note: 'Its decoder (dec/) is ported from Google\'s Brotli: "Copyright 2013 Google Inc. All Rights Reserved. Licensed under the Apache License, Version 2.0":',
+      file: 'Apache-2.0.txt',
+    },
+  ],
+  dfa: [
+    {
+      note: 'No licence file in the package or its repository (github.com/foliojs/dfa); it declares MIT and names Devon Govett as its author. The standard MIT text:',
+      file: 'MIT.txt',
+      holder: 'Devon Govett',
+    },
+  ],
+  'heic-decode': [
+    {
+      note: 'No licence file in the package or its repository (github.com/catdad-experiments/heic-decode); it declares ISC and names Kiril Vatev as its author. The standard ISC text:',
+      file: 'ISC.txt',
+      holder: 'Kiril Vatev',
+    },
+  ],
+};
+
+/**
+ * Software built into a package's prebuilt files (WebAssembly, DLLs), which its own licence file
+ * doesn't cover (Codex and Antigravity reviews of dd37175).
+ */
+function embedded(name: string): Supplied[] {
+  if (name === 'zxing-wasm') {
+    return [
+      {
+        note: "zxing_reader.wasm is built from ZXing-C++ (github.com/zxing-cpp/zxing-cpp) and zxing-wasm's ZXingWasm.cpp, both under the Apache License 2.0:",
+        file: 'Apache-2.0.txt',
+      },
+    ];
+  }
+  // sharp's prebuilt libvips and the libraries in it (one package per platform). Its README is
+  // upstream's own list of them; the LGPL and GPL texts follow at the end of the notices.
+  if (/^@img\/sharp-(?:win32|linux|linuxmusl|darwin)-[a-z0-9]+$/.test(name)) {
+    return [
+      {
+        note: "The libvips library in this package and the libraries built into it, as listed in the package's README.md. They are built by github.com/lovell/sharp-libvips, where their source code is.",
+        file: 'README.md',
+        fromPackage: true,
+      },
+    ];
+  }
+  if (/^@img\/sharp-libvips-/.test(name)) {
+    return [
+      {
+        note: "libvips and the libraries built into it, as listed in the package's README.md. They are built by github.com/lovell/sharp-libvips, where their source code is.",
+        file: 'README.md',
+        fromPackage: true,
+      },
+    ];
+  }
+  if (name === 'libheif-js') {
+    return [
+      {
+        note: 'libheif and libde265 are built into this package under the LGPL 3.0 (text at the end of these notices); their source code is at github.com/strukturag/libheif and github.com/strukturag/libde265, and this build at github.com/catdad-experiments/libheif-js.',
+        file: '',
+      },
+    ];
+  }
+  return [];
+}
+
+const suppliedText = (s: Supplied, root: string) => ({
+  file: s.note,
+  text: s.file
+    ? readFileSync(s.fromPackage ? path.join(root, s.file) : path.join(SUPPLIED_DIR, s.file), 'utf8')
+        .trim()
+        .replace('{{holder}}', s.holder ?? '')
+    : '',
+});
+
+/** Licence files in a package's own folder and the folders just inside it (libheif-js keeps some there). */
+function licenceFiles(root: string): string[] {
+  const found: string[] = [];
+  const wanted = (name: string) => LICENCE_FILE.test(name) && !NOT_TEXT.test(name);
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    if (entry.isFile() && wanted(entry.name)) found.push(entry.name);
+    if (entry.isDirectory() && entry.name !== 'node_modules') {
+      for (const inner of readdirSync(path.join(root, entry.name), { withFileTypes: true })) {
+        if (inner.isFile() && wanted(inner.name)) found.push(`${entry.name}/${inner.name}`);
+      }
+    }
+  }
+  return found.sort();
+}
 
 /**
  * The folder of the package a bundled file came from, or null for our own code. Takes paths as
@@ -48,12 +168,14 @@ function describe(root: string): PackageInfo | null {
     typeof pkg.license === 'string'
       ? pkg.license
       : (pkg.license?.type ?? pkg.licenses?.map((l) => l.type).join(' OR ') ?? 'not stated');
-  const texts = readdirSync(root, { withFileTypes: true })
-    .filter((e) => e.isFile() && LICENCE_FILE.test(e.name))
-    .map((e) => e.name)
-    .sort()
-    .map((file) => ({ file, text: readFileSync(path.join(root, file), 'utf8').trim() }));
-  return { name: pkg.name ?? path.basename(root), version: pkg.version ?? '', license, texts };
+  const texts = licenceFiles(root).map((file) => ({
+    file,
+    text: readFileSync(path.join(root, ...file.split('/')), 'utf8').trim(),
+  }));
+  const name = pkg.name ?? path.basename(root);
+  if (texts.length === 0) texts.push(...(SUPPLIED[name] ?? []).map((s) => suppliedText(s, root)));
+  texts.push(...embedded(name).map((s) => suppliedText(s, root)));
+  return { name, version: pkg.version ?? '', license, texts };
 }
 
 /**
@@ -71,6 +193,12 @@ export function thirdPartyNotices(files: Iterable<string>, heading: string, extr
     const info = describe(root);
     if (info) packages.set(`${info.name}@${info.version}`, info);
   }
+  const missing = [...packages.values()].filter((p) => p.texts.length === 0).map((p) => p.name);
+  if (missing.length) {
+    throw new Error(
+      `No licence text for ${missing.join(', ')}: add one to SUPPLIED in scripts/third-party-notices.ts (from the project's repository).`,
+    );
+  }
   const rule = '='.repeat(78);
   const parts = [
     heading,
@@ -82,8 +210,13 @@ export function thirdPartyNotices(files: Iterable<string>, heading: string, extr
   for (const key of [...packages.keys()].sort()) {
     const p = packages.get(key) as PackageInfo;
     parts.push(rule, `${p.name} ${p.version}`, `License: ${p.license}`, rule, '');
-    if (p.texts.length === 0) parts.push('(The package includes no licence file.)', '');
-    for (const t of p.texts) parts.push(`--- ${t.file} ---`, t.text, '');
+    for (const t of p.texts) parts.push(`--- ${t.file} ---`, ...(t.text ? [t.text] : []), '');
+  }
+  // The LGPL asks for the GPL's text alongside its own (its section 4b).
+  if ([...packages.values()].some((p) => /GPL/i.test(p.license))) {
+    for (const file of ['LGPL-3.0.txt', 'GPL-3.0.txt']) {
+      parts.push(rule, readFileSync(path.join(SUPPLIED_DIR, file), 'utf8').trim(), '');
+    }
   }
   return `${parts.join('\n')}\n`;
 }

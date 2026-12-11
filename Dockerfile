@@ -62,6 +62,7 @@ COPY packages/core/src/normalize.ts packages/core/src/normalize.ts
 COPY packages/core/src/units.ts packages/core/src/units.ts
 COPY packages/core/src/locales packages/core/src/locales
 COPY scripts/third-party-notices.ts scripts/third-party-notices.ts
+COPY scripts/notices scripts/notices
 COPY apps/web apps/web
 RUN npm run build -w @railtally/web
 
@@ -122,6 +123,8 @@ COPY --from=deps /app/node_modules ./node_modules
 # Our licence; each package in node_modules keeps its own, and the web app's bundle has
 # third-party-notices.txt in its dist.
 COPY LICENSE ./
+# Prebuilt LGPL libraries (sharp's libvips, libheif-js) ask for these texts alongside.
+COPY scripts/notices/LGPL-3.0.txt scripts/notices/GPL-3.0.txt licenses/
 COPY package.json ./
 COPY packages/shared/package.json packages/shared/
 COPY packages/shared/src packages/shared/src

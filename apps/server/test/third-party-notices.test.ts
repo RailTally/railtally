@@ -1,6 +1,8 @@
 // The third-party notices written into the web app's dist and beside the Windows app
 // (pre-beta review, 2026-12-10).
 
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { packageRoot, thirdPartyNotices } from '../../../scripts/third-party-notices.ts';
@@ -36,5 +38,50 @@ describe('thirdPartyNotices', () => {
     expect(text).toContain('License: MIT');
     expect(text).toContain('--- LICENSE ---');
     expect(text).toContain('Permission is hereby granted');
+  });
+
+  it('supplies texts for packages that ship none, and for code built into their WebAssembly', () => {
+    const text = thirdPartyNotices(
+      [
+        join(root, 'node_modules/react-remove-scroll-bar/dist/es2015/index.js'),
+        join(root, 'node_modules/zxing-wasm/dist/reader/index.js'),
+      ],
+      'Test notices',
+    );
+    expect(text).toContain('Copyright (c) 2025 Anton Korzunov');
+    expect(text).toContain('ZXing-C++');
+    expect(text).toContain('Apache License');
+  });
+
+  it('fails when a bundled package has no licence text at all', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'railtally-notices-'));
+    try {
+      const pkg = join(dir, 'node_modules', 'no-licence-here');
+      mkdirSync(pkg, { recursive: true });
+      writeFileSync(
+        join(pkg, 'package.json'),
+        JSON.stringify({ name: 'no-licence-here', version: '1.0.0', license: 'MIT' }),
+      );
+      writeFileSync(join(pkg, 'index.js'), '');
+      expect(() => thirdPartyNotices([join(pkg, 'index.js')], 'x')).toThrow(/no-licence-here/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("covers LGPL code: libraries built into sharp and libheif-js, their licence files in subfolders, and the GPL's text", () => {
+    const text = thirdPartyNotices(
+      [join(root, 'node_modules/libheif-js/index.js')],
+      'Test notices',
+      // Whichever platform's sharp packages this machine has (CI runs Linux).
+      readdirSync(join(root, 'node_modules/@img'))
+        .filter((n) => n.startsWith('sharp-'))
+        .map((n) => join(root, 'node_modules/@img', n)),
+    );
+    expect(text).toContain('--- libheif-wasm/LICENSE ---');
+    expect(text).toMatch(/libvips\s*\|\s*LGPL/);
+    expect(text).toContain('github.com/lovell/sharp-libvips');
+    expect(text).toContain('GNU LESSER GENERAL PUBLIC LICENSE');
+    expect(text).toContain('                    GNU GENERAL PUBLIC LICENSE');
   });
 });

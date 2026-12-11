@@ -36,10 +36,7 @@ function serviceWorker(): Plugin {
       const files = filesUnder(outDir)
         // pdf.js (invoice autofill, ~1.7 MB) loads when someone reads an invoice; phones don't
         // download it up front.
-        .filter(
-          (f) =>
-            !f.endsWith('.map') && f !== '/sw.js' && f !== '/third-party-notices.txt' && !/^\/assets\/pdf[.-]/.test(f),
-        )
+        .filter((f) => !f.endsWith('.map') && f !== '/sw.js' && !/^\/assets\/pdf[.-]/.test(f))
         .sort();
       const hash = createHash('sha256');
       for (const f of files) hash.update(f).update(readFileSync(path.join(outDir, f)));
@@ -65,7 +62,10 @@ function notices(): Plugin {
       this.emitFile({
         type: 'asset',
         fileName: 'third-party-notices.txt',
-        source: thirdPartyNotices(this.getModuleIds(), 'RailTally web app: third-party notices'),
+        source: thirdPartyNotices(
+          this.getModuleIds(),
+          "RailTally web app: third-party notices.\nThe server has its own: THIRD-PARTY-NOTICES.txt in the Windows app's folder; in the Docker image, each package in /app/node_modules keeps its licence files, with the GPL and LGPL texts in /app/licenses.",
+        ),
       });
     },
   };

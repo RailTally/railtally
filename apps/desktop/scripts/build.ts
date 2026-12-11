@@ -154,7 +154,7 @@ async function main() {
     join(stage, 'THIRD-PARTY-NOTICES.txt'),
     thirdPartyNotices(
       bundled,
-      'RailTally for Windows: third-party notices (the web app lists its own in resources/server/app/web/dist/third-party-notices.txt)',
+      "RailTally for Windows: third-party notices.\nThe web app lists its own in resources/server/app/web/dist/third-party-notices.txt; Node.js (resources/node/node.exe) has its licence in resources/node/LICENSE; Electron's are LICENSE.electron.txt and LICENSES.chromium.html here.",
       copied.map((name) => join(stage, 'server/node_modules', name)),
     ),
   );
