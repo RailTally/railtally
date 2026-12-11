@@ -114,7 +114,7 @@ docker compose pull
 docker compose up -d
 ```
 
-`pull` downloads the newest 0.7 release, and `up -d` replaces the container only if the version changed. Your settings stay in the file, so nothing else is needed. If you change settings now and then, Compose is the easier way to run RailTally.
+`pull` downloads the newest release of the version in your file (`:0.7` gets the newest 0.7.x), and `up -d` replaces the container only if the version changed. Your settings stay in the file, so nothing else is needed. If you change settings now and then, Compose is the easier way to run RailTally.
 
 ### With docker run
 
@@ -126,6 +126,8 @@ docker stop railtally
 docker rm railtally
 ```
 
+(Use the tag in your own command: still on `:0.6`? See [Moving to a new minor version](#moving-to-a-new-minor-version) first.)
+
 Then run **your own** `docker run` command again, exactly as you first started RailTally: the same port, the same `-v` volume or folder, and every `-e` setting you added. If you used the quick start above unchanged, that's the quick start command. `docker run` reuses the version you just pulled instead of downloading it again.
 
 ::: warning Use the same volume and settings
@@ -136,4 +138,4 @@ If the new container gets a different `-v`, it starts with an empty collection a
 
 To hear about new releases without watching GitHub, an administrator can turn on [Check for new RailTally releases](../settings#checking-for-new-releases).
 
-`:0.7` follows bug-fix releases of 0.7 (0.7.1, 0.7.2…). For 0.8, read its release notes, then change `0.7` to `0.8` in your `compose.yaml` or `docker run` command and update as above.
+A tag such as `:0.7` follows bug-fix releases of 0.7 (0.7.1, 0.7.2…) and never moves to the next minor version on its own. To move up (from `:0.6` to `:0.7`, say), read the new version's release notes, then change `0.6` to `0.7` in your `compose.yaml` or `docker run` command, keeping the same volume and settings, and update as above. Later versions work the same way (`0.7` → `0.8`).

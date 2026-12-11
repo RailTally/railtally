@@ -1293,7 +1293,7 @@ Account (change password), Admin (backups, online lookups, accounts, danger zone
 
 ### Checking for new releases
 
-- **What:** the server asks GitHub once a day for the latest RailTally release; administrators see "0.7.0 is available" under the version in the sidebar (and in More on a phone), linking to the release notes. Its tooltip says whether it's a bug-fix release (a `:0.6` image gets it at the next pull) or a new feature release (change the image tag).
+- **What:** the server asks GitHub once a day for the latest RailTally release; administrators see "0.7.1 is available" under the version in the sidebar (and in More on a phone), linking to the release notes. Its tooltip says whether it's a bug-fix release (a `:0.7` image gets it at the next pull) or a new feature release (change the image tag).
 - **Where:** Settings → Admin → Online lookups → **Check for new RailTally releases** (off by default).
 - **How:** turn it on and save; the first check runs right away, then daily (a failed check is retried after six hours). The answer is remembered, so the notice survives restarts.
 - **Rules and limits:** sends nothing about the install (no version, id or account); GitHub only sees the server's address. Only plain x.y.z releases count (no pre-releases or drafts); only links to RailTally's own GitHub release pages are shown. Administrators only (signed in with a browser; API tokens can't read it). Never updates anything by itself. The demo install never checks. Needs the server to reach api.github.com.
