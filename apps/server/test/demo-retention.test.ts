@@ -152,6 +152,20 @@ describe('demo retention', () => {
     expect(readdirSync(config.dataDir).filter((n) => n.endsWith('.zip'))).toEqual([]);
   });
 
+  it('also clears the backup folder it was set to before, inside its data folder (Codex review of 761cf9b)', async () => {
+    const config = { ...tempConfig({ demo: DEMO }) };
+    config.backupDir = config.dataDir;
+    writeFileSync(join(config.dataDir, 'pre-migration-0019-2026-12-04T16-00-12-573Z.sqlite'), 'old');
+    writeFileSync(join(config.dataDir, 'pre-migration-manual.sqlite'), 'named by hand');
+    const server = await startServer(config, { log: silentLogger, seed: null });
+    cleanups.push(() => server.close());
+    await vi.waitFor(() =>
+      expect(readdirSync(config.dataDir).filter((n) => n.startsWith('pre-migration-'))).toEqual([
+        'pre-migration-manual.sqlite',
+      ]),
+    );
+  });
+
   it('refuses to write an archive on a demo (manual, before a reset)', async () => {
     const config = tempConfig({ demo: DEMO });
     const db = openDatabase(config.dbPath);

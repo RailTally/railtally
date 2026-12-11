@@ -329,6 +329,8 @@ export interface ArchiveHooks {
    * (pre-beta review, 2026-12-10).
    */
   demo?: boolean;
+  /** A demo's configured RAILTALLY_BACKUP_DIR, swept at start too (inside its data folder only). */
+  oldBackupDir?: string;
 }
 
 export function createArchiveService(h: ArchiveHooks): ArchiveService {
@@ -400,7 +402,10 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
       for (const f of folders) removed += await sweep(f, DEMO_ARCHIVE_LEFTOVERS);
       // As backupDatabase names them (count, then ISO time), so a copy named by hand stays (Codex
       // review of 633b60d).
-      removed += await sweep(h.backupDir, /^pre-migration-\d{4}-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.sqlite$/);
+      // Also the backup folder set before demos kept their own (Codex review of 761cf9b).
+      for (const dir of new Set([h.backupDir, h.oldBackupDir ?? h.backupDir])) {
+        removed += await sweep(dir, /^pre-migration-\d{4}-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.sqlite$/);
+      }
     } catch (err) {
       h.log.error("Demo: couldn't delete old copies of the database", err);
     }
@@ -590,6 +595,9 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
       exclusive(async () => {
         const work = path.join(h.dataDir, `restore-${Date.now()}`);
         try {
+          // The sign-in setup the check below sees, or an older one: if it changes before the swap,
+          // the restore is refused rather than keeping settings nobody checked (Codex review of 761cf9b).
+          const checkedSignIn = JSON.stringify(readAccess(db()).settings);
           const manifest = await extractArchive(zipPath, work, { check: opts.check });
           const before = await createArchive(db(), {
             attachmentsDir: h.attachmentsDir,
@@ -609,7 +617,7 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
           await syncTree(work);
           // This install's sign-in settings and ways in as they are at the moment it closes: no
           // sign-in, token or invite link it has taken away comes back (pre-beta review).
-          let access: AccessSnapshot | null = null;
+          let access: AccessSnapshot | Error | null = null;
           const asideDb = `${h.dbPath}.before-restore-${Date.now()}`;
           const asideFiles = `${h.attachmentsDir}.before-restore-${Date.now()}`;
           const marker: RestoreMarker = {
@@ -634,7 +642,12 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
                 await writeMarker(h.dataDir, marker);
                 try {
                   // Hooks that never call beforeClose (tests) still have the database open.
-                  applyAccess(path.join(work, 'railtally.sqlite'), access ?? readAccess(db()));
+                  const now = access ?? readAccess(db());
+                  // A read that failed is reported here, where nothing has moved yet.
+                  if (now instanceof Error) throw now;
+                  if (JSON.stringify(now.settings) !== checkedSignIn)
+                    throw new ArchiveError('server.archives.signInChanged');
+                  applyAccess(path.join(work, 'railtally.sqlite'), now);
                   await rename(h.dbPath, asideDb);
                   for (const suffix of ['-wal', '-shm']) await rm(`${h.dbPath}${suffix}`, { force: true });
                   if (existsSync(h.attachmentsDir)) await rename(h.attachmentsDir, asideFiles);
@@ -656,7 +669,12 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
                 }
               },
               (live) => {
-                access = readAccess(live);
+                // Never throws: the old database must close normally either way (Codex review of 761cf9b).
+                try {
+                  access = readAccess(live);
+                } catch (err) {
+                  access = err instanceof Error ? err : new Error(String(err));
+                }
               },
             );
           } catch (err) {

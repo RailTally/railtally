@@ -167,6 +167,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     dbPath: config.dbPath,
     attachmentsDir: config.attachmentsDir,
     backupDir,
+    ...(config.demo ? { oldBackupDir: config.backupDir } : {}),
     afterReset: openSetupWindow,
     // Rule 9: no archive while a roster file with CVs may still be stored; tried again each time.
     beforeArchive: async () => {
