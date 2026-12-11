@@ -199,9 +199,13 @@ export function itemRoutes(getDb: () => Db | null) {
     c.json(removeFromSet(c.get('db'), ctx(c), c.req.param('id'), await body(c), opts(c))),
   );
   // Loads riding on cars (§13 2026-12-11). Linking and unlinking is PATCH mountedOnItemId.
-  // Loads a sale of these owned items marks sold with them (they ride on them).
-  routes.get(`${BASE}/loads-going-along`, read, (c) => {
-    const ids = (c.req.query('ids') ?? '').split(',').filter(Boolean).slice(0, 2000);
+  // Loads a sale of these owned items marks sold with them (they ride on them). Reads only.
+  // POST with the ids in the body: a sale of 500 items would overflow a query string.
+  routes.post(`${BASE}/loads-going-along`, read, async (c) => {
+    const b = (await c.req.json().catch(() => ({}))) as { itemIds?: unknown };
+    const ids = Array.isArray(b.itemIds)
+      ? b.itemIds.filter((x): x is string => typeof x === 'string').slice(0, 2000)
+      : [];
     const loads = loadsGoingAlong(c.get('db'), c.get('collection').id, ids, 'owned');
     return c.json({ loads: loads.map((l) => ({ id: l.id, displayName: l.displayName, roadNumber: l.roadNumber })) });
   });

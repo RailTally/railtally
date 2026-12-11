@@ -35,7 +35,11 @@ describe('the Sell dialog', () => {
     const fetch = stub([{ id: 'lumber', displayName: 'Lumber load', roadNumber: null }]);
     renderApp(sell);
     expect(await screen.findByText(/Lumber load rides on it and is marked sold with it/)).toBeTruthy();
-    expect(fetch.mock.calls.some(([u]) => String(u).includes('ids=car'))).toBe(true);
+    const [, init] = fetch.mock.calls.find(([u]) => String(u).includes('/items/loads-going-along')) as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(JSON.parse(String(init.body))).toEqual({ itemIds: ['car'] });
   });
 
   it('says nothing when no load rides on it', async () => {

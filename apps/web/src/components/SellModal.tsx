@@ -55,7 +55,8 @@ export function SellModal({
     queryKey: [collectionId, 'loads-going-along', itemKey],
     queryFn: () =>
       api<{ loads: { id: string; displayName: string | null; roadNumber: string | null }[] }>(
-        inCollection(collectionId, `/items/loads-going-along?ids=${encodeURIComponent(itemKey)}`),
+        inCollection(collectionId, '/items/loads-going-along'),
+        { method: 'POST', body: { itemIds: items.map((i) => i.id) } },
       ),
     enabled: opened && items.length > 0,
   });

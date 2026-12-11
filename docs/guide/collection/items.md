@@ -57,7 +57,7 @@ A load bought on its own, such as a lumber load for a centerbeam flat, can be li
 - A load with no reporting marks (lumber, pipe, scrap) is an **accessory**. A container or trailer with its own marks and number is **rolling stock**. A load that came with the car, or one you made, isn't an item of its own: record it as a **Custom load** [modification](./modifications) of the car.
 - Loads ride on rolling stock and locomotives. It's one level only: a load can't carry another, and a car carrying loads can't ride on another car. A set can't carry anything; link the cars in it.
 - Linking doesn't change any price: a load keeps its own cost and order.
-- When the car is sold, traded, given away, lost or disposed, **The loads riding on it go too** is ticked in **Change status**: they change with it, and come back with it. Untick it to keep them; they come off the car. **Move or give away** asks the same way. A car sold on a sale takes its loads along unless they're on the sale too; the **Sell** dialog names them, and to sell one on its own or keep it, take it off the car first.
+- When the car is sold, traded, given away, lost or disposed, **The loads riding on it go too** is ticked in **Change status**: they change with it, and come back with it. Untick it to keep them; they come off the car. **Move or give away** asks the same way. A car sold on a sale takes its loads along unless they're on the sale too; the **Sell** dialog names them, and to sell one on its own or keep it, take it off the car first. If someone puts a load on the car while the dialog is open, **Record sale** is refused and the note updates: check it and save again.
 - A car in the trash keeps its loads; restoring it brings the link back.
 
 ## Photos and files
