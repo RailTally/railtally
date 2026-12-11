@@ -27,7 +27,7 @@ The Windows app can let your phone and other computers on the same home network 
 
 1. RailTally shows a QR code and the address it opens, such as `http://192.168.1.50:47818/phone-setup`.
 2. On your phone (on the same Wi-Fi), scan the code with the camera or type the address into the browser. A short setup page opens.
-3. Follow it once on each phone: download RailTally's certificate, trust it and check its fingerprint against the one Settings shows on your PC (the page shows the steps for iPhone, Android and computers), then tap **Open RailTally securely**.
+3. Follow it once on each phone: download RailTally's certificate, check its fingerprint against the one Settings shows on your PC and trust it (on Android, check straight after trusting it, since Android shows the fingerprint only then) (the page shows the steps for iPhone, Android and computers), then tap **Open RailTally securely**.
 4. Sign in with your username and password. Then add RailTally to the home screen if you like (iPhone: Share → Add to Home Screen; Android: ⋮ → Install app).
 
 The first time, Windows may ask whether to let **Node.js** (part of RailTally) use the network: tick **Private networks** and choose **Allow**. If you said no, allow it in Windows Security → Firewall & network protection → Allow an app through firewall.
