@@ -1292,7 +1292,7 @@ Account (change password), Admin (backups, online lookups, accounts, danger zone
 
 ### About and supporting RailTally
 
-- **What:** Settings → **About** shows the version, the licence (AGPL 3.0) with a link to the source code, the Wikidata credit, and a **Support RailTally** box with buttons for GitHub Sponsors and Ko-fi.
+- **What:** Settings → **About** shows the version, the licence (AGPL 3.0) with a link to the source code, a link to the third-party licences (`/third-party-notices.txt`, written by the web build from the packages its bundle uses; since the next release, which also puts `THIRD-PARTY-NOTICES.txt` and `LICENSE.txt` in the Windows app's install folder and `LICENSE` in the Docker image), the Wikidata credit, and a **Support RailTally** box with buttons for GitHub Sponsors and Ko-fi.
 - **Rules and limits:** the buttons open the donation pages in a new tab; nothing is sent anywhere until someone clicks. No pop-ups or reminders elsewhere in the app, and nothing changes whether or not someone donates.
 - **Since:** 0.5.0.
 - **Screenshots:** the About tab.

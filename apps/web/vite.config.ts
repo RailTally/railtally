@@ -5,6 +5,7 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+import { thirdPartyNotices } from '../../scripts/third-party-notices.ts';
 
 const server = process.env.RAILTALLY_DEV_SERVER ?? 'http://localhost:8080';
 
@@ -35,7 +36,10 @@ function serviceWorker(): Plugin {
       const files = filesUnder(outDir)
         // pdf.js (invoice autofill, ~1.7 MB) loads when someone reads an invoice; phones don't
         // download it up front.
-        .filter((f) => !f.endsWith('.map') && f !== '/sw.js' && !/^\/assets\/pdf[.-]/.test(f))
+        .filter(
+          (f) =>
+            !f.endsWith('.map') && f !== '/sw.js' && f !== '/third-party-notices.txt' && !/^\/assets\/pdf[.-]/.test(f),
+        )
         .sort();
       const hash = createHash('sha256');
       for (const f of files) hash.update(f).update(readFileSync(path.join(outDir, f)));
@@ -49,8 +53,26 @@ function serviceWorker(): Plugin {
   };
 }
 
+/**
+ * Writes dist/third-party-notices.txt: the licences of every package the bundle took code from
+ * (pre-beta review, 2026-12-10). Served at /third-party-notices.txt and shipped wherever dist is.
+ */
+function notices(): Plugin {
+  return {
+    name: 'railtally-third-party-notices',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'third-party-notices.txt',
+        source: thirdPartyNotices(this.getModuleIds(), 'RailTally web app: third-party notices'),
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), serviceWorker()],
+  plugins: [react(), notices(), serviceWorker()],
   build: { outDir: 'dist', emptyOutDir: true, sourcemap: true, chunkSizeWarningLimit: 900 },
   server: {
     proxy: {

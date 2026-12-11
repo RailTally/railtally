@@ -33,6 +33,7 @@ import { fileURLToPath } from 'node:url';
 import { build as bundle } from 'esbuild';
 import { unzipSync } from 'fflate';
 import sharp from 'sharp';
+import { thirdPartyNotices } from '../../../scripts/third-party-notices.ts';
 
 /**
  * The Node.js the installed app runs the server on: the newest 24 LTS when this was set. Its
@@ -73,7 +74,11 @@ async function main() {
 
   step('Bundling the server');
   const serverApp = join(stage, 'server/app/server');
-  await bundle({
+  // Every file the two bundles take in, for the third-party notices.
+  const bundled: string[] = [];
+  const serverBundle = await bundle({
+    metafile: true,
+    absWorkingDir: root, // the metafile's paths are relative to this
     entryPoints: [join(desktop, 'src/server-process.ts')],
     outfile: join(serverApp, 'src/main.mjs'),
     bundle: true,
@@ -88,6 +93,7 @@ async function main() {
     legalComments: 'linked',
     logLevel: 'warning',
   });
+  bundled.push(...Object.keys(serverBundle.metafile.inputs).map((f) => join(root, f)));
   writeFileSync(
     join(serverApp, 'package.json'),
     `${JSON.stringify({ name: '@railtally/server', version, private: true, type: 'module' }, null, 2)}\n`,
@@ -97,7 +103,8 @@ async function main() {
   cpSync(join(root, 'seed-data'), join(stage, 'server/seed-data'), { recursive: true });
 
   step('Copying the native modules');
-  for (const name of copyWithDependencies(NATIVE)) console.log(`  ${name}`);
+  const copied = copyWithDependencies(NATIVE);
+  for (const name of copied) console.log(`  ${name}`);
 
   step(`Node.js ${NODE_VERSION}`);
   await nodeRuntime();
@@ -107,7 +114,9 @@ async function main() {
 
   step('Bundling the window');
   const appDir = join(stage, 'app');
-  await bundle({
+  const windowBundle = await bundle({
+    metafile: true,
+    absWorkingDir: root, // the metafile's paths are relative to this
     entryPoints: [join(desktop, 'src/main.ts')],
     outfile: join(appDir, 'main.mjs'),
     bundle: true,
@@ -117,6 +126,7 @@ async function main() {
     external: ['electron'],
     logLevel: 'warning',
   });
+  bundled.push(...Object.keys(windowBundle.metafile.inputs).map((f) => join(root, f)));
   writeFileSync(
     join(appDir, 'package.json'),
     `${JSON.stringify(
@@ -135,6 +145,19 @@ async function main() {
     )}\n`,
   );
   cpSync(join(root, 'LICENSE'), join(appDir, 'LICENSE'));
+
+  step('Licence notices');
+  // Beside RailTally.exe: ours, and the packages bundled into the server and window code or
+  // copied beside them (the web app's are in its dist). Electron's own are added by
+  // electron-builder (pre-beta review, 2026-12-10).
+  writeFileSync(
+    join(stage, 'THIRD-PARTY-NOTICES.txt'),
+    thirdPartyNotices(
+      bundled,
+      'RailTally for Windows: third-party notices (the web app lists its own in resources/server/app/web/dist/third-party-notices.txt)',
+      copied.map((name) => join(stage, 'server/node_modules', name)),
+    ),
+  );
 
   step('Icon');
   writeFileSync(join(stage, 'icon.ico'), await icon());
@@ -160,6 +183,10 @@ async function main() {
       // The window code is one bundle: nothing to install or rebuild.
       npmRebuild: false,
       nodeGypRebuild: false,
+      extraFiles: [
+        { from: join(root, 'LICENSE'), to: 'LICENSE.txt' },
+        { from: join(stage, 'THIRD-PARTY-NOTICES.txt'), to: 'THIRD-PARTY-NOTICES.txt' },
+      ],
       extraResources: [
         // electron-builder never copies node_modules from extra files: afterPack below does.
         { from: join(stage, 'server'), to: 'server' },

@@ -61,6 +61,7 @@ COPY packages/core/src/invoice packages/core/src/invoice
 COPY packages/core/src/normalize.ts packages/core/src/normalize.ts
 COPY packages/core/src/units.ts packages/core/src/units.ts
 COPY packages/core/src/locales packages/core/src/locales
+COPY scripts/third-party-notices.ts scripts/third-party-notices.ts
 COPY apps/web apps/web
 RUN npm run build -w @railtally/web
 
@@ -73,6 +74,9 @@ LABEL org.opencontainers.image.title="RailTally community catalog"       org.ope
 ENV NODE_ENV=production     CATALOG_HOST=0.0.0.0     CATALOG_PORT=8091     CATALOG_DATA_DIR=/data
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
+# Our licence; each package in node_modules keeps its own, and the web app's bundle has
+# third-party-notices.txt in its dist.
+COPY LICENSE ./
 COPY package.json ./
 COPY packages/shared/package.json packages/shared/
 COPY packages/shared/src packages/shared/src
@@ -115,6 +119,9 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
+# Our licence; each package in node_modules keeps its own, and the web app's bundle has
+# third-party-notices.txt in its dist.
+COPY LICENSE ./
 COPY package.json ./
 COPY packages/shared/package.json packages/shared/
 COPY packages/shared/src packages/shared/src

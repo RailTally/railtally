@@ -12,6 +12,8 @@ import { api } from '../lib/api.ts';
 const KOFI_URL = 'https://ko-fi.com/railtally';
 const SOURCE_URL = 'https://github.com/RailTally/railtally';
 const LICENSE_URL = 'https://www.gnu.org/licenses/agpl-3.0.html';
+/** Written into dist by the build (vite.config.ts), so it matches this version's bundle. */
+const NOTICES_URL = '/third-party-notices.txt';
 
 export function AboutSection() {
   const { t } = useTranslation('settings');
@@ -31,7 +33,7 @@ export function AboutSection() {
             <Trans
               t={t}
               i18nKey="about.license"
-              components={{ license: link(LICENSE_URL), source: link(SOURCE_URL) }}
+              components={{ license: link(LICENSE_URL), source: link(SOURCE_URL), notices: link(NOTICES_URL) }}
             />
           </Text>
           <Text size="sm" c="dimmed">
