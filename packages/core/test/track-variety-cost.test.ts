@@ -155,4 +155,33 @@ describe('the split survives (Codex review of 5be90c8)', () => {
       .find((g) => g.groupId)?.groupId;
     expect(groups[0]?.groupId).not.toBe(original);
   });
+
+  it('a transfer that leaves some of the pieces behind clears the link (cost unknown)', () => {
+    const t = world([
+      ['S29', 4],
+      ['S45.5', 2],
+    ]);
+    const s29 = t.lotOf(0);
+    t.lotOf(1);
+    buyTrackPieces(t.db, t.ctx, t.packLot.id, { occurredOn: '2024-09-13', packs: 1, priceMinor: 600 });
+    openTrackPacks(t.db, t.ctx, t.packLot.id, { occurredOn: '2024-09-20', packs: 1 });
+    const club = t.db
+      .insert(collections)
+      .values({ name: 'Club Layout', baseCurrency: 'USD', createdBy: t.userId })
+      .returning()
+      .get();
+    t.db.insert(memberships).values({ collectionId: club.id, userId: t.userId, role: 'editor' }).run();
+    const result = transferItems(t.db, t.ctx, { collectionId: club.id, actor: t.ctx.actor }, [t.packLot.id, s29.id], {
+      mode: 'give_away',
+      include: INCLUDE_ALL,
+    });
+    for (const id of result.itemIds) {
+      const linked = t.db
+        .select({ groupId: trackMovements.groupId })
+        .from(trackMovements)
+        .where(and(eq(trackMovements.itemId, id), eq(trackMovements.reason, 'open_pack')))
+        .all();
+      expect(linked.every((m) => m.groupId === null)).toBe(true);
+    }
+  });
 });

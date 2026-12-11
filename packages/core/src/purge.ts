@@ -20,7 +20,7 @@
 import type { Db } from '@railtally/db';
 import * as schema from '@railtally/db/schema';
 import { attachments, items, trackMovements } from '@railtally/db/schema';
-import { and, eq, inArray, is, isNotNull, notInArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, is, isNotNull, sql } from 'drizzle-orm';
 import { getTableConfig, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { writeAudit } from './audit.ts';
 import type { Context } from './common.ts';
@@ -192,6 +192,13 @@ function expand(db: Db, start: Map<string, Set<string>>): Map<string, Set<string
   return set;
 }
 
+/** Lists of at most 500, under SQLite's limit on bound values. */
+function chunks<T>(list: T[]): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += 500) out.push(list.slice(i, i + 500));
+  return out;
+}
+
 /** Why these records can't go: references from rows that are not being deleted. */
 function blockers(db: Db, set: Map<string, Set<string>>, table: string, ids: string[]): string[] {
   const reasons = new Set<string>();
@@ -206,28 +213,31 @@ function blockers(db: Db, set: Map<string, Set<string>>, table: string, ids: str
     // An opened variety pack's cost is split over every lot its pieces went to, by their counts
     // (§13 2026-12-11, T5). Deleting one of those lots forever would move its share onto the
     // others and change sale gains already shown, so it waits until they all go together.
-    const groups = db
-      .select({ groupId: trackMovements.groupId })
-      .from(trackMovements)
-      .where(
-        and(
-          inArray(trackMovements.itemId, ids),
-          eq(trackMovements.reason, 'open_pack'),
-          isNotNull(trackMovements.groupId),
-        ),
-      )
-      .all()
-      .map((g) => g.groupId as string);
-    if (groups.length > 0) {
-      const going = [...(set.get('items') ?? new Set<string>())];
-      const others = db
+    const going = set.get('items') ?? new Set<string>();
+    const groups = new Set<string>();
+    for (const part of chunks(ids)) {
+      for (const g of db
+        .select({ groupId: trackMovements.groupId })
+        .from(trackMovements)
+        .where(
+          and(
+            inArray(trackMovements.itemId, part),
+            eq(trackMovements.reason, 'open_pack'),
+            isNotNull(trackMovements.groupId),
+          ),
+        )
+        .all())
+        groups.add(g.groupId as string);
+    }
+    const shared = chunks([...groups]).some((part) =>
+      db
         .select({ itemId: trackMovements.itemId })
         .from(trackMovements)
-        .where(and(inArray(trackMovements.groupId, [...new Set(groups)]), notInArray(trackMovements.itemId, going)))
-        .limit(1)
-        .all();
-      if (others.length > 0) reasons.add(READABLE.track_movements as string);
-    }
+        .where(inArray(trackMovements.groupId, part))
+        .all()
+        .some((m) => !going.has(m.itemId)),
+    );
+    if (shared) reasons.add(READABLE.track_movements as string);
   }
   return [...reasons];
 }

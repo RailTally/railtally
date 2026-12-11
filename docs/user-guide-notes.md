@@ -529,6 +529,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   of what the pack cost, by piece count (a $6.00 pack of 4 S29 and 2 S45.5 gives $4.00 to the
   S29s and $2.00 to the S45.5s). Worked out each time, never stored; the shares always add up to
   the pack's cost. When the pack had no price, those pieces' cost stays unknown.
+  A lot that shares an opened pack with other track can only be deleted forever together with
+  them. Moving or giving away the pack with all its pieces keeps the split; moving only some of
+  them leaves those pieces' cost unknown.
 - **Selling pieces:** Sold with a price (and optional buyer and fees) records a sale and shows
   the gain or loss, using what that track cost you per piece on average. Without a price, Sold
   only lowers the count.

@@ -189,6 +189,35 @@ const DROP = new Set([
 
 const strip = (row: Row): Row => Object.fromEntries(Object.entries(row).filter(([k]) => !DROP.has(k)));
 
+/**
+ * An opened variety pack's entries keep their link (and so the pieces' share of its cost, §13
+ * 2026-12-11 T5) only when the group came over whole and is what an opening records: one entry
+ * taking packs out of a pack lot, and one for each of its contents bringing exactly that many
+ * pieces per pack into a lot of that piece. Otherwise (part of it left behind, an older file, a
+ * file edited by hand) the link is cleared, and those pieces' cost is unknown, as before
+ * (Codex reviews of 5be90c8 and f847b4f).
+ */
+function keepPackGroupIfWhole(db: Db, collectionId: string, groupId: string): void {
+  const rows = db.select().from(trackMovements).where(eq(trackMovements.groupId, groupId)).all();
+  const lotProduct = (itemId: string) =>
+    db.select({ productId: items.productId }).from(items).where(eq(items.id, itemId)).get()?.productId ?? null;
+  const whole = (() => {
+    if (rows.some((r) => r.reason !== 'open_pack')) return false;
+    const packs = rows.filter((r) => r.fromBucket !== null && r.toBucket === null);
+    const out = rows.filter((r) => r.fromBucket === null && r.toBucket === 'loose');
+    const pack = packs[0];
+    if (packs.length !== 1 || !pack || out.length + 1 !== rows.length) return false;
+    const packProduct = lotProduct(pack.itemId);
+    if (!packProduct) return false;
+    const contents = getProduct(db, collectionId, packProduct).contents;
+    if (contents.length !== out.length || new Set(out.map((r) => r.itemId)).size !== out.length) return false;
+    return contents.every((c) =>
+      out.some((r) => lotProduct(r.itemId) === c.childProductId && r.pieces === c.quantity * pack.pieces),
+    );
+  })();
+  if (!whole) db.update(trackMovements).set({ groupId: null }).where(eq(trackMovements.groupId, groupId)).run();
+}
+
 // --- Building a package --------------------------------------------------------------
 
 /** Which list an id belongs to, by looking it up (tables first, then the simple lists). */
@@ -952,6 +981,7 @@ export function applyTransferPackage(
     const d = new Date(now);
     const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     for (const setId of setsToSend) sendSetTrack(db, ctx, setId, today);
+    for (const g of groupIds.values()) keepPackGroupIfWhole(db, target, g);
   });
   const itemIds = [...itemMap.values()];
   reindexItems(db, itemIds);
