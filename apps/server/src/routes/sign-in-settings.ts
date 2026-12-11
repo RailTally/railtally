@@ -200,7 +200,8 @@ export function signInSettingsRoutes(opts: {
     // Only a save that touches single sign-on needs a current test: one whose test went stale
     // (a new public address) isn't offered anyway, and mustn't block saving the session length
     // (Codex review of c23e1ce).
-    const touchesSso = body.sso !== undefined || body.ssoEnabled === true;
+    // Turning passwords off leans on single sign-on too (Codex review of c7e3115).
+    const touchesSso = body.sso !== undefined || body.ssoEnabled === true || body.password === false;
     if (touchesSso && next.sso?.enabled && next.sso.tested !== ssoFingerprint(next.sso, opts.publicUrl)) {
       return c.json({ error: 'test_first', ...say('server.signIn.testFirst') }, 400);
     }

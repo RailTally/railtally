@@ -67,6 +67,7 @@ export async function giveAdminPasswordCommand(
   db: Db,
   accountId: string,
   rawUsername: string | undefined,
+  opts: { passwordsOn?: boolean } = {},
 ): Promise<string> {
   const account = listAllAccounts(db).find((a) => a.id === accountId);
   if (!account || !account.isInstanceAdmin || account.disabledAt !== null) {
@@ -85,12 +86,16 @@ export async function giveAdminPasswordCommand(
   const hash = await hashPassword(password);
   try {
     db.transaction((tx) => {
-      addSignInMethod(tx as unknown as Db, account.id, {
+      const added = addSignInMethod(tx as unknown as Db, account.id, {
         provider: 'local',
         issuer: '',
         subject: username,
         passwordHash: hash,
       });
+      // Another run got there first: its password is the one saved (Codex review of c7e3115).
+      if (added !== 'added') {
+        throw new ConfigError(`${account.displayName} has a password now: run reset-password ${username}`);
+      }
       tx.update(users).set({ mustChangePassword: true, updatedAt: Date.now() }).where(eq(users.id, account.id)).run();
       tx.delete(sessions).where(eq(sessions.userId, account.id)).run();
     });
@@ -98,7 +103,9 @@ export async function giveAdminPasswordCommand(
     if (err instanceof AccountRuleError) throw new ConfigError(`"${username}" can't be used: ${err.message}`);
     throw err;
   }
-  const off = !getInstallSetting(db, 'signin').password;
+  // Whether passwords work here: the environment decides when it sets the methods, else the
+  // Sign-in screen's setting (Codex review of c7e3115).
+  const off = opts.passwordsOn === undefined ? !getInstallSetting(db, 'signin').password : !opts.passwordsOn;
   return [
     `${account.displayName} now signs in as ${username} with the temporary password: ${password}`,
     'Sign in with it; RailTally then asks for a new password. Their other sign-ins were signed out.',
@@ -123,7 +130,12 @@ export async function runResetPassword(args: string[]): Promise<void> {
       }
       console.log(
         args[0] === '--admin'
-          ? await giveAdminPasswordCommand(db, args[1] ?? '', args[2])
+          ? await giveAdminPasswordCommand(db, args[1] ?? '', args[2], {
+              passwordsOn:
+                (config.auth.fromEnv?.methods ?? true)
+                  ? config.auth.modes.includes('local')
+                  : getInstallSetting(db, 'signin').password,
+            })
           : await resetPasswordCommand(db, args[0]),
       );
     } finally {

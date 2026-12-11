@@ -204,6 +204,15 @@ describe('reset-password on the server command line', () => {
     await expect(giveAdminPasswordCommand(t.db, 'nope', 'ada')).rejects.toThrow(/No active administrator/);
     await expect(giveAdminPasswordCommand(t.db, admin.id, undefined)).rejects.toThrow(/Give a username/);
 
+    // Password sign-in off (here by the environment): it says how to turn it on.
+    const off = await giveAdminPasswordCommand(t.db, admin.id, 'ada.off', { passwordsOn: false });
+    expect(off).toContain('RAILTALLY_AUTH_MODES=local');
+    // Run twice for the same person: the second says so instead of printing a password that won't work.
+    await expect(giveAdminPasswordCommand(t.db, admin.id, 'ada.off')).rejects.toThrow(
+      /already signs in|has a password now/,
+    );
+    t.db.$client.prepare("delete from user_identities where provider = 'local'").run();
+    t.db.$client.prepare('update users set must_change_password = 0').run();
     const out = await giveAdminPasswordCommand(t.db, admin.id, 'Ada.Lovelace');
     const temp = /password: (\S{4}-\S{4}-\S{4})/.exec(out)?.[1] as string;
     expect(temp).toBeTruthy();

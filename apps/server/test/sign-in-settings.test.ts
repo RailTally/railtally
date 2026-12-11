@@ -236,8 +236,9 @@ describe('Sign-in settings screen', () => {
     expect((await w.app.request('/auth/oidc/login')).status).toBe(404);
     // A stale provider doesn't block saving something else (Codex review of c23e1ce)...
     expect((await w.save({ sessionDays: 7 })).status).toBe(200);
-    // ...but turning it on, or saving its details, still needs a test.
+    // ...but turning it on, or turning passwords off, still needs a test.
     expect((await body(w.save({ ssoEnabled: true }))).error).toBe('test_first');
+    expect((await body(w.save({ password: false }))).error).toBe('test_first');
   });
 
   it('applies the session length at the next sign-in', async () => {
