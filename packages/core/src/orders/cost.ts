@@ -209,8 +209,47 @@ export function itemCost(db: Db, collectionId: string, itemId: string): ItemCost
     return convertMinor(amount, currency, base, rate);
   };
 
-  // 1. What it cost to acquire.
-  let found = purchaseLine(db, collectionId, itemId);
+  // 1. What it cost to acquire. Counted track is bought again and again: every complete purchase
+  // that brought its pieces, plus a price paid typed before 2026-12-11 (§13, T3).
+  if (item.trackingMode === 'lot') {
+    const bought = db
+      .select({ line: orderLines, order: orders })
+      .from(orderLines)
+      .innerJoin(orders, eq(orders.id, orderLines.orderId))
+      .where(
+        and(
+          eq(orderLines.collectionId, collectionId),
+          eq(orderLines.itemId, itemId),
+          eq(orders.direction, 'purchase'),
+          eq(orders.status, 'complete'),
+          isNull(orders.deletedAt),
+        ),
+      )
+      .orderBy(asc(orders.orderedOn), asc(orderLines.id))
+      .all();
+    for (const b of bought) {
+      const amount = netLineCost(db, b.order, b.line);
+      parts.push({
+        source: 'purchase',
+        sourceId: b.order.id,
+        amountMinor: amount,
+        currency: b.order.currency,
+        baseMinor: toBase(amount, b.order.currency, b.order.orderedOn, b.order.fxRateToBase),
+      });
+    }
+    if (item.pricePaidMinor !== null && item.pricePaidCurrency) {
+      const on = item.acquiredOn ?? new Date(item.createdAt).toISOString().slice(0, 10);
+      parts.push({
+        source: 'price_paid',
+        sourceId: null,
+        amountMinor: item.pricePaidMinor,
+        currency: item.pricePaidCurrency,
+        baseMinor: toBase(item.pricePaidMinor, item.pricePaidCurrency, on),
+      });
+    }
+    if (parts.length === 0) unknown.add('no_purchase');
+  }
+  let found = item.trackingMode === 'lot' ? undefined : purchaseLine(db, collectionId, itemId);
   let amount: number | null = found ? netLineCost(db, found.order, found.line) : null;
   if (!found && item.partOfItemId) {
     found = purchaseLine(db, collectionId, item.partOfItemId);
@@ -239,6 +278,8 @@ export function itemCost(db: Db, collectionId: string, itemId: string): ItemCost
       currency: packShare.currency,
       baseMinor: toBase(packShare.amountMinor, packShare.currency, packShare.on),
     });
+  } else if (item.trackingMode === 'lot') {
+    // Done above.
   } else if (item.costStatus === 'gift' || item.costStatus === 'free') {
     parts.push({ source: 'gift', sourceId: null, amountMinor: 0, currency: base, baseMinor: 0 });
   } else if (item.pricePaidMinor !== null && item.pricePaidCurrency) {

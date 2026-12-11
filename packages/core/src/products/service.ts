@@ -7,7 +7,7 @@
 //  - Pack contents say what a set or variety pack contains (used by packs and track lots).
 
 import type { Db } from '@railtally/db';
-import { items, productContents, productIdentifiers, products, trackMovements } from '@railtally/db/schema';
+import { items, orderLines, productContents, productIdentifiers, products, trackMovements } from '@railtally/db/schema';
 import { CATEGORIES, type Category, IDENTIFIER_KINDS } from '@railtally/shared';
 import { and, asc, eq, inArray, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
@@ -342,7 +342,8 @@ export function updateProduct(
     },
     manufacturerId,
   );
-  if (piecesPerPack !== before.piecesPerPack) checkPiecesPerPack(db, productId, piecesPerPack);
+  const orderTrackFixes =
+    piecesPerPack !== before.piecesPerPack ? checkPiecesPerPack(db, productId, piecesPerPack) : [];
   // The pack as it will be saved, so typed pieces are matched against its new identity.
   const resolved = contents
     ? matchNewPieces(db, ctx, productId, category, contents, {
@@ -380,6 +381,17 @@ export function updateProduct(
       .returning()
       .get();
     if (resolved) writeContents(tx as unknown as Db, ctx, productId, resolved);
+    for (const f of orderTrackFixes) {
+      tx.update(trackMovements).set({ pieces: f.to }).where(eq(trackMovements.id, f.id)).run();
+      writeAudit(tx as unknown as Db, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'update',
+        targetType: 'track_movements',
+        targetId: f.id,
+        changes: { pieces: [f.from, f.to] },
+      });
+    }
     const changes: Record<string, [unknown, unknown]> = {};
     for (const key of Object.keys(columns)) {
       const k = key as keyof ProductRow;
@@ -567,18 +579,22 @@ function descendants(db: Db, start: string): Set<string> {
  * change to a size that every lot's sealed and opened pieces still divide into, per bucket and
  * flag (a pack moves whole from one of them; Codex review of fe176b8).
  */
-function checkPiecesPerPack(db: Db, productId: string, piecesPerPack: number): void {
+function checkPiecesPerPack(db: Db, productId: string, piecesPerPack: number): OrderTrackFix[] {
   const rows = db
     .select({
+      id: trackMovements.id,
       itemId: trackMovements.itemId,
       fromBucket: trackMovements.fromBucket,
       fromFlag: trackMovements.fromFlag,
       toBucket: trackMovements.toBucket,
       toFlag: trackMovements.toFlag,
       pieces: trackMovements.pieces,
+      reason: trackMovements.reason,
+      lineQuantity: orderLines.quantity,
     })
     .from(trackMovements)
     .innerJoin(items, eq(items.id, trackMovements.itemId))
+    .leftJoin(orderLines, eq(orderLines.id, trackMovements.orderLineId))
     .where(
       and(
         eq(items.productId, productId),
@@ -590,6 +606,9 @@ function checkPiecesPerPack(db: Db, productId: string, piecesPerPack: number): v
       ),
     )
     .all();
+  // Packs a purchase order brought hold the new size too: the order said how many packs
+  // (syncOrderTrack), so a corrected pack size changes the pieces they brought.
+  const fixes: OrderTrackFix[] = [];
   const balance = new Map<string, number>();
   const add = (itemId: string, bucket: string | null, flag: string, n: number) => {
     if (bucket !== 'sealed' && bucket !== 'used_pack') return;
@@ -597,15 +616,23 @@ function checkPiecesPerPack(db: Db, productId: string, piecesPerPack: number): v
     balance.set(k, (balance.get(k) ?? 0) + n);
   };
   for (const r of rows) {
-    add(r.itemId, r.toBucket, r.toFlag, r.pieces);
-    add(r.itemId, r.fromBucket, r.fromFlag, -r.pieces);
+    let pieces = r.pieces;
+    if (r.reason === 'purchase' && r.fromBucket === null && r.lineQuantity !== null) {
+      pieces = r.lineQuantity * piecesPerPack;
+      if (pieces !== r.pieces) fixes.push({ id: r.id, itemId: r.itemId, from: r.pieces, to: pieces });
+    }
+    add(r.itemId, r.toBucket, r.toFlag, pieces);
+    add(r.itemId, r.fromBucket, r.fromFlag, -pieces);
   }
-  if ([...balance.values()].some((n) => n % piecesPerPack !== 0)) {
+  if ([...balance.values()].some((n) => n < 0 || n % piecesPerPack !== 0)) {
     throw new CoreError('validation_failed', msg('products.piecesPerPackSplitsPacks'), {
       fields: { piecesPerPack: ['sealed or opened packs would not stay whole'] },
     });
   }
+  return fixes;
 }
+
+type OrderTrackFix = { id: string; itemId: string; from: number; to: number };
 
 /** A variety pack of track opens into each piece's own Track page row (§13 2026-12-11). */
 function checkVarietyPack(category: string, piecesPerPack: number, childCategories: string[]): void {

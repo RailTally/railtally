@@ -28,10 +28,12 @@ A pack size can only change to one your sealed and opened packs still divide int
 
 ![The Track page](/screenshots/track.webp){.shot}
 
+**Buying track on an order:** add the track piece to a purchase order like any item, with the number of packs in the line's **Packs** box (Choose PDF fills it from the invoice). When the order is **complete**, those packs show up as **Sealed** on the Track page (quantity × pieces per pack, dated with the order). Reopening, cancelling or deleting the order, or taking the line off, takes them back, unless some were already opened, laid or sold. The same piece can be on as many orders as you like, and what it cost per piece averages all of them.
+
 Click a track piece to open its panel and **record** what happened:
 
 - **Bought** (in packs), **Opened** (packs become loose pieces; a mixed variety pack fills each piece it contains), **Installed** on the layout, **Took up**, **Sold**.
 - **Sold** with a price records a sale and shows the gain or loss, using what that track cost you per piece on average.
-- **Undo last entry** removes the most recent entry, one step at a time. Entries a set made (its track added, taken back when the set went to the trash or was given away, or a track line taken out of it) and entries a sale made can't be undone here: change the set or the sale instead. Undo also refuses an entry that would leave part of a pack at today's pack size (after you changed the size): change the size back first, or record a count correction.
+- **Undo last entry** removes the most recent entry, one step at a time. Entries a set made (its track added, taken back when the set went to the trash or was given away, or a track line taken out of it) entries a sale made, and the packs an order brought can't be undone here: change the set, the sale or the order instead. Undo also refuses an entry that would leave part of a pack at today's pack size (after you changed the size): change the size back first, or record a count correction.
 
 Counts never go below zero, and sealed or opened packs move in whole packs.

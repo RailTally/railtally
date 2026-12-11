@@ -1,0 +1,126 @@
+// @vitest-environment jsdom
+// Counted track on an order is bought in packs (data-model §13 2026-12-11, T3): its line shows
+// a Packs box, filled from the invoice's quantity.
+
+import type { ParsedInvoice } from '@railtally/core/invoice';
+import { act, fireEvent, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderApp } from './render.tsx';
+
+const pdf = vi.hoisted(() => ({
+  read: vi.fn<(f: File) => Promise<unknown[]>>(),
+  parse: vi.fn<() => ParsedInvoice>(),
+}));
+vi.mock('../src/lib/pdf-text.ts', () => ({ pdfTextItems: pdf.read }));
+vi.mock('@railtally/core/invoice', async (actual) => ({
+  ...(await actual<typeof import('@railtally/core/invoice')>()),
+  groupTextLines: () => [],
+  parseInvoice: pdf.parse,
+}));
+
+const { OrderFormPage } = await import('../src/pages/OrderFormPage.tsx');
+
+const invoice = (over: Partial<ParsedInvoice>): ParsedInvoice => ({
+  orderNumber: null,
+  orderedOn: null,
+  status: null,
+  lines: [],
+  subtotalMinor: null,
+  shippingMinor: null,
+  taxMinor: null,
+  feesMinor: null,
+  discountMinor: null,
+  totalMinor: null,
+  depositMinor: null,
+  text: '',
+  warnings: [],
+  ...over,
+});
+
+const lot = {
+  id: 'lot1',
+  category: 'track',
+  status: 'owned',
+  role: 'normal',
+  trackingMode: 'lot',
+  partOfItemId: null,
+  displayName: null,
+  productId: 'p1',
+  productName: 'Unitrack 248mm straight',
+  manufacturerName: 'Kato',
+  catalogNumber: '20-000',
+  scaleName: 'N',
+  roadName: null,
+  reportingMark: null,
+  letteredMark: null,
+  roadNumber: null,
+  locationName: null,
+  conditionGrade: null,
+  forSale: false,
+  etaOn: null,
+  etaPrecision: null,
+  slipCount: 0,
+  wishlistMaxPriceMinor: null,
+  pricePaidMinor: null,
+  pricePaidCurrency: null,
+  acquiredOn: null,
+  wishlistCurrency: null,
+  wishlistPriority: null,
+  purchase: null,
+};
+
+beforeEach(() => {
+  pdf.read.mockReset();
+  pdf.parse.mockReset();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      const json = (body: unknown) =>
+        new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+      if (url.endsWith('/settings'))
+        return json({
+          collection: { id: 'c1', name: 'T', baseCurrency: 'USD', units: 'imperial', kind: 'personal' },
+          settings: {},
+        });
+      if (url.includes('/items?')) return json({ items: [lot], more: false });
+      if (url.includes('/reference/')) return json({ items: [] });
+      return new Promise<Response>(() => undefined); // everything else: never answers
+    }),
+  );
+});
+
+describe('order form: counted track', () => {
+  it('asks how many packs, filled from the invoice', async () => {
+    renderApp(<OrderFormPage />);
+    await screen.findByLabelText('Order #');
+    pdf.read.mockResolvedValueOnce([{}]);
+    pdf.parse.mockReturnValueOnce(
+      invoice({
+        lines: [
+          {
+            text: 'Kato 20-000 248mm straight (4 pcs)',
+            name: '248mm straight',
+            sku: null,
+            maker: 'Kato',
+            catalogNumber: '20-000',
+            reportingMark: null,
+            roadNumber: null,
+            scale: null,
+            quantity: 2,
+            unitPriceMinor: 900,
+            lineTotalMinor: 1800,
+            preorder: false,
+            locomotive: false,
+            setPieces: null,
+          } as unknown as ParsedInvoice['lines'][number],
+        ],
+      }),
+    );
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [new File(['%PDF'], 'kato.pdf', { type: 'application/pdf' })] } });
+    });
+    const packs = (await screen.findByLabelText('Packs')) as HTMLInputElement;
+    expect(packs.value).toBe('2');
+  });
+});

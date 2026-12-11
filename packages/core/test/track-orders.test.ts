@@ -1,0 +1,162 @@
+// Counted track bought on purchase orders (data-model §13 2026-12-11 "Counted track", T3): a lot
+// line brings quantity × pieces per pack into Sealed while its order is complete.
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  CoreError,
+  createItem,
+  createOrder,
+  createProduct,
+  deleteOrder,
+  getOrder,
+  getProduct,
+  getTrackLot,
+  itemCost,
+  lotCostOfPieces,
+  openTrackPacks,
+  restoreOrder,
+  undoLastMovement,
+  updateOrder,
+  updateProduct,
+} from '../src/index.ts';
+import { closeAll, setup } from './helpers.ts';
+
+afterEach(closeAll);
+
+function keyOf(fn: () => unknown): string | null {
+  try {
+    fn();
+    return null;
+  } catch (e) {
+    return e instanceof CoreError ? (e.message as string) : `not a CoreError: ${String(e)}`;
+  }
+}
+
+function world() {
+  const s = setup();
+  const product = createProduct(s.db, s.ctx, {
+    category: 'track',
+    name: 'Unitrack 248mm straight',
+    catalogNumber: '20-000',
+    piecesPerPack: 4,
+  }).product;
+  const lot = createItem(s.db, s.ctx, { productId: product.id, trackingMode: 'lot' });
+  const sealed = () =>
+    getTrackLot(s.db, s.ctx.collectionId, lot.id)
+      .balance.filter((b) => b.bucket === 'sealed')
+      .reduce((a, b) => a + b.pieces, 0);
+  const order = (status: string, quantity = 2, orderedOn = '2024-09-13') =>
+    createOrder(s.db, s.ctx, {
+      orderedOn,
+      currency: 'JPY',
+      status,
+      lines: [{ kind: 'item', itemId: lot.id, quantity, unitPriceMinor: 1000 }],
+    });
+  return { ...s, product, lot, sealed, order };
+}
+
+describe('counted track on purchase orders', () => {
+  it('arrives sealed when the order is complete, and goes with it', () => {
+    const { db, ctx, sealed, order } = world();
+    const o = order('open');
+    expect(sealed()).toBe(0);
+    const done = updateOrder(db, ctx, o.id, { version: o.version, status: 'complete' });
+    expect(sealed()).toBe(8);
+    const reopened = updateOrder(db, ctx, o.id, { version: done.version, status: 'open' });
+    expect(sealed()).toBe(0);
+    const again = updateOrder(db, ctx, o.id, { version: reopened.version, status: 'complete' });
+    const cancelled = updateOrder(db, ctx, o.id, { version: again.version, status: 'cancelled' });
+    expect(sealed()).toBe(0);
+    updateOrder(db, ctx, o.id, { version: cancelled.version, status: 'complete' });
+    expect(sealed()).toBe(8);
+    deleteOrder(db, ctx, o.id);
+    expect(sealed()).toBe(0);
+    restoreOrder(db, ctx, o.id);
+    expect(sealed()).toBe(8);
+  });
+
+  it('follows the line and the order date', () => {
+    const { db, ctx, lot, sealed, order } = world();
+    const o = order('complete');
+    const line = o.lines[0];
+    const more = updateOrder(db, ctx, o.id, {
+      version: o.version,
+      orderedOn: '2024-09-14',
+      lines: [{ id: line?.id, kind: 'item', itemId: lot.id, quantity: 3, unitPriceMinor: 1000 }],
+    });
+    expect(sealed()).toBe(12);
+    const moves = getTrackLot(db, ctx.collectionId, lot.id).movements;
+    expect(moves).toHaveLength(1);
+    expect(moves[0]?.occurredOn).toBe('2024-09-14');
+    updateOrder(db, ctx, o.id, {
+      version: more.version,
+      lines: [{ kind: 'expense', description: 'Shipping', unitPriceMinor: 500 }],
+    });
+    expect(sealed()).toBe(0);
+  });
+
+  it('may be bought on any number of orders', () => {
+    const { sealed, order } = world();
+    order('complete', 2);
+    order('complete', 1, '2025-01-02');
+    expect(sealed()).toBe(12);
+  });
+
+  it('refuses taking back pieces already opened, and changes nothing', () => {
+    const { db, ctx, lot, sealed, order } = world();
+    const o = order('complete', 1);
+    openTrackPacks(db, ctx, lot.id, { occurredOn: '2024-09-20', packs: 1 });
+    expect(keyOf(() => updateOrder(db, ctx, o.id, { version: o.version, status: 'open' }))).toMatch(/already opened/);
+    expect(getOrder(db, ctx.collectionId, o.id).status).toBe('complete');
+    expect(keyOf(() => deleteOrder(db, ctx, o.id))).toMatch(/already opened/);
+    expect(sealed()).toBe(0);
+    expect(getTrackLot(db, ctx.collectionId, lot.id).movements).toHaveLength(2);
+  });
+
+  it('costs what every complete order paid for it', () => {
+    const { db, ctx, lot } = world();
+    const buy = (status: string, quantity: number, unitPriceMinor: number) =>
+      createOrder(db, ctx, {
+        orderedOn: '2024-09-13',
+        currency: 'USD',
+        status,
+        lines: [{ kind: 'item', itemId: lot.id, quantity, unitPriceMinor }],
+      });
+    buy('complete', 2, 1000);
+    buy('complete', 1, 1500);
+    buy('open', 5, 999); // not here yet: neither its pieces nor its price count
+    expect(itemCost(db, ctx.collectionId, lot.id).totalMinor).toBe(3500);
+    // 12 pieces for 35.00: 4 pieces cost 11.67.
+    expect(lotCostOfPieces(db, ctx.collectionId, lot.id, 4)).toBe(1167);
+  });
+
+  it("Undo leaves an order's pieces to the order", () => {
+    const { db, ctx, lot, order } = world();
+    order('complete');
+    expect(keyOf(() => undoLastMovement(db, ctx, lot.id))).toMatch(/came with an order/);
+  });
+
+  it('a variety pack arrives in whole packs', () => {
+    const { db, ctx } = world();
+    const s29 = createProduct(db, ctx, { category: 'track', name: 'S29' }).product;
+    const pack = createProduct(db, ctx, { category: 'track', name: '20-091' }).product;
+    updateProduct(db, ctx, pack.id, { version: pack.version, contents: [{ childProductId: s29.id, quantity: 4 }] });
+    const lot = createItem(db, ctx, { productId: pack.id, trackingMode: 'lot' });
+    createOrder(db, ctx, {
+      orderedOn: '2024-09-13',
+      currency: 'JPY',
+      status: 'complete',
+      lines: [{ kind: 'item', itemId: lot.id, quantity: 2, unitPriceMinor: 1000 }],
+    });
+    const view = getTrackLot(db, ctx.collectionId, lot.id);
+    expect(view.balance.find((b) => b.bucket === 'sealed')).toMatchObject({ pieces: 2, packs: 2 });
+  });
+
+  it('a corrected pack size changes what the orders brought (§13 2026-12-11)', () => {
+    const { db, ctx, product, sealed, order } = world();
+    order('complete', 2);
+    const v = getProduct(db, ctx.collectionId, product.id).version;
+    // The box really holds 6: 2 packs now bring 12.
+    updateProduct(db, ctx, product.id, { version: v, piecesPerPack: 6 });
+    expect(sealed()).toBe(12);
+  });
+});

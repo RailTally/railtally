@@ -290,6 +290,7 @@ export function OrderFormPage() {
     const order = [p.retailerName, p.orderNumber && `#${p.orderNumber}`].filter(Boolean).join(' ');
     return order ? t('form.billsPreorder', { order }) : t('form.billsPreorderUnnamed');
   };
+  const isLot = (itemId: string | null) => items.data?.find((i) => i.id === itemId)?.trackingMode === 'lot';
   const usedItems = new Set(lines.map((l) => l.itemId).filter(Boolean));
   const itemOptions = useMemo(
     () => [
@@ -425,7 +426,9 @@ export function OrderFormPage() {
         const itemId = matchItem(items.data, line, taken);
         if (itemId) {
           taken.add(itemId);
-          matched.push({ ...blank('item'), itemId, totalMinor: line.lineTotalMinor });
+          // Counted track is bought in packs: the invoice's quantity is how many.
+          const quantity = isLot(itemId) ? Math.max(1, line.quantity) : 1;
+          matched.push({ ...blank('item'), itemId, quantity, totalMinor: line.lineTotalMinor });
         } else {
           left.push({ key: newKey(), line });
         }
@@ -826,21 +829,37 @@ export function OrderFormPage() {
                     />
                   </Group>
                 ) : l.kind === 'item' ? (
-                  <Select
-                    placeholder={t('form.pickItemPlaceholder')}
-                    searchable
-                    limit={50}
-                    nothingFoundMessage={t('form.noSuchItem')}
-                    data={itemOptions.filter((o) => o.value === l.itemId || !usedItems.has(o.value))}
-                    value={l.itemId}
-                    onChange={(v) =>
-                      setLine(l.key, { itemId: v, ...(l.totalMinor == null ? { totalMinor: priceOf(v) } : {}) })
-                    }
-                    error={errors[`line-${l.key}`]}
-                    description={preorderNote(l.itemId)}
-                    inputWrapperOrder={['input', 'description', 'error']}
-                    style={{ flex: 1 }}
-                  />
+                  <Group gap="xs" style={{ flex: 1 }} wrap="nowrap" align="flex-start">
+                    <Select
+                      placeholder={t('form.pickItemPlaceholder')}
+                      searchable
+                      limit={50}
+                      nothingFoundMessage={t('form.noSuchItem')}
+                      data={itemOptions.filter((o) => o.value === l.itemId || !usedItems.has(o.value))}
+                      value={l.itemId}
+                      onChange={(v) =>
+                        setLine(l.key, { itemId: v, ...(l.totalMinor == null ? { totalMinor: priceOf(v) } : {}) })
+                      }
+                      error={errors[`line-${l.key}`]}
+                      description={preorderNote(l.itemId)}
+                      inputWrapperOrder={['input', 'description', 'error']}
+                      style={{ flex: 1 }}
+                    />
+                    {/* Counted track is bought in packs: the order brings quantity × pieces per pack. */}
+                    {isLot(l.itemId) && (
+                      <NumberInput
+                        aria-label={t('form.packs')}
+                        description={t('form.packs')}
+                        inputWrapperOrder={['input', 'description', 'error']}
+                        min={1}
+                        max={100000}
+                        allowDecimal={false}
+                        w={80}
+                        value={l.quantity}
+                        onChange={(v) => setLine(l.key, { quantity: typeof v === 'number' && v >= 1 ? v : 1 })}
+                      />
+                    )}
+                  </Group>
                 ) : (
                   <Group gap="xs" style={{ flex: 1 }} wrap="nowrap" align="flex-start">
                     <TextInput

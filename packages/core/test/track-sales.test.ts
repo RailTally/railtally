@@ -11,6 +11,7 @@ import {
   getTrackLot,
   listTrackLots,
   lotCostOfPieces,
+  openTrackPacks,
   recordTrackMovement,
   restoreOrder,
   sellTrackPieces,
@@ -27,17 +28,14 @@ function lotWorld() {
   const straight = createProduct(t.db, t.ctx, { category: 'track', name: 'Straight', piecesPerPack: 4 }).product;
   const lot = createItem(t.db, t.ctx, { productId: straight.id, trackingMode: 'lot', status: 'owned' });
   // 10 packs = 40 pieces for $80: $2 a piece.
+  // Arrived: the order brings the packs; all of them opened.
   createOrder(t.db, t.ctx, {
     orderedOn: '2026-01-01',
     currency: 'USD',
-    lines: [{ kind: 'item', itemId: lot.id, unitPriceMinor: 8000 }],
+    status: 'complete',
+    lines: [{ kind: 'item', itemId: lot.id, quantity: 10, lineTotalMinor: 8000, unitPriceMinor: 0 }],
   });
-  recordTrackMovement(t.db, t.ctx, lot.id, {
-    occurredOn: '2026-01-01',
-    to: { bucket: 'loose' },
-    pieces: 40,
-    reason: 'purchase',
-  });
+  openTrackPacks(t.db, t.ctx, lot.id, { occurredOn: '2026-01-01', packs: 10 });
   return { ...t, lot };
 }
 
@@ -62,17 +60,14 @@ describe('selling part of a track lot', () => {
     const straight = createProduct(db, ctx, { category: 'track', name: 'Straight', piecesPerPack: 3 }).product;
     const lot = createItem(db, ctx, { productId: straight.id, trackingMode: 'lot', status: 'owned' });
     // 3 pieces for $1.00: 33.3 cents each.
+    // Arrived: the order brings the packs; all of them opened.
     createOrder(db, ctx, {
       orderedOn: '2026-01-01',
       currency: 'USD',
-      lines: [{ kind: 'item', itemId: lot.id, unitPriceMinor: 100 }],
+      status: 'complete',
+      lines: [{ kind: 'item', itemId: lot.id, lineTotalMinor: 100, unitPriceMinor: 0 }],
     });
-    recordTrackMovement(db, ctx, lot.id, {
-      occurredOn: '2026-01-01',
-      to: { bucket: 'loose' },
-      pieces: 3,
-      reason: 'purchase',
-    });
+    openTrackPacks(db, ctx, lot.id, { occurredOn: '2026-01-01', packs: 1 });
     const sales = ['2026-02-01', '2026-03-01', '2026-04-01'].map((occurredOn) =>
       sellTrackPieces(db, ctx, lot.id, { occurredOn, pieces: 1, priceMinor: 100 }),
     );
@@ -204,17 +199,14 @@ describe('part of a lot at its average cost (L2 review B7)', () => {
     const straight = createProduct(t.db, t.ctx, { category: 'track', name: 'Straight', piecesPerPack: 1 }).product;
     const lot = createItem(t.db, t.ctx, { productId: straight.id, trackingMode: 'lot', status: 'owned' });
     // 2 pieces for $1.01: one piece is 50.5 cents.
+    // Arrived: the order brings the packs; all of them opened.
     createOrder(t.db, t.ctx, {
       orderedOn: '2026-01-01',
       currency: 'USD',
-      lines: [{ kind: 'item', itemId: lot.id, unitPriceMinor: 101 }],
+      status: 'complete',
+      lines: [{ kind: 'item', itemId: lot.id, quantity: 2, lineTotalMinor: 101, unitPriceMinor: 0 }],
     });
-    recordTrackMovement(t.db, t.ctx, lot.id, {
-      occurredOn: '2026-01-01',
-      to: { bucket: 'loose' },
-      pieces: 2,
-      reason: 'purchase',
-    });
+    openTrackPacks(t.db, t.ctx, lot.id, { occurredOn: '2026-01-01', packs: 2 });
     expect(lotCostOfPieces(t.db, t.collectionId, lot.id, 1)).toBe(50);
   });
 });

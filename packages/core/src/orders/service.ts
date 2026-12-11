@@ -50,7 +50,7 @@ import { changeItemStatus, updateItem } from '../items/service.ts';
 import { type Message, msg, messageText as T } from '../messages.ts';
 import { getProduct } from '../products/service.ts';
 import { reindexItems } from '../search.ts';
-import { recordTrackMovement } from '../track/service.ts';
+import { dropOrderLineTrack, recordTrackMovement, syncOrderTrack } from '../track/service.ts';
 import { currencyCode, isoDate, parseInput, text } from '../validation.ts';
 import { billItems } from './billing.ts';
 import { convertMinor, itemCost, lotCostOfPieces, minorDigits, packCostAtSale } from './cost.ts';
@@ -784,9 +784,10 @@ function checkLines(db: Db, ctx: Context, orderId: string | null, direction: str
       if (item.partOfItemId && direction === 'purchase') {
         throw invalid(at('itemId'), msg('orders.itemCamePackPut'));
       }
-      // A track lot can be sold a few pieces at a time, so it may be on several sales.
+      // A track lot can be sold a few pieces at a time, so it may be on several sales, and
+      // bought again and again, so on several purchases too (§13 2026-12-11, T3).
       const elsewhere =
-        direction === 'sale' && item.trackingMode === 'lot'
+        item.trackingMode === 'lot'
           ? []
           : orderLinesForItem(db, ctx.collectionId, line.itemId).filter(
               // A cancelled order gave its items back, so they can go on another one: a sale's
@@ -845,7 +846,8 @@ function writeLines(
   order: OrderRow,
   input: LineIn[] | undefined,
   sent: LineIn[] = input ?? [],
-): void {
+): string[] {
+  let droppedLots: string[] = [];
   const existing = tx.select().from(orderLines).where(eq(orderLines.orderId, order.id)).all();
   if (input !== undefined) {
     const keep = new Set(input.map((l) => l.id).filter((x): x is string => !!x));
@@ -880,6 +882,8 @@ function writeLines(
     }
     const dropped = existing.filter((e) => !keep.has(e.id)).map((e) => e.id);
     if (dropped.length > 0) {
+      // Counted track a removed purchase line brought goes with it (checked by syncOrderTrack).
+      if (order.direction === 'purchase') droppedLots = dropOrderLineTrack(tx, ctx, dropped);
       const usedByTrack = tx
         .select({ id: trackMovements.id })
         .from(trackMovements)
@@ -949,6 +953,7 @@ function writeLines(
       .where(eq(orderLines.id, (lines[i] as OrderLineRow).id))
       .run();
   });
+  return droppedLots;
 }
 
 /**
@@ -974,6 +979,7 @@ export function createOrder(db: Db, ctx: Context, input: unknown, opts: { saleSe
       .get();
     writeLines(t, ctx, order, own, lines ?? []);
     billPreorderLines(t, ctx, order.id, billing);
+    syncOrderTrack(t, ctx, order.id);
     writeAudit(t, {
       collectionId: ctx.collectionId,
       actor: ctx.actor,
@@ -1035,8 +1041,9 @@ export function updateOrder(
       .where(eq(orders.id, orderId))
       .returning()
       .get();
-    writeLines(t, ctx, after, own, lines);
+    const droppedLots = writeLines(t, ctx, after, own, lines);
     billPreorderLines(t, ctx, orderId, billing);
+    syncOrderTrack(t, ctx, orderId, droppedLots);
     // Cancelling a sale gives its items back; reopening it sells them again.
     if (cancelling) {
       const today = new Date().toISOString().slice(0, 10);
@@ -1209,6 +1216,7 @@ export function deleteOrder(db: Db, ctx: Context, orderId: string): void {
       .set({ deletedAt: Date.now(), version: before.version + 1 })
       .where(eq(orders.id, orderId))
       .run();
+    syncOrderTrack(tx as unknown as Db, ctx, orderId);
     // A cancelled sale already gave its items back.
     if (before.direction === 'sale' && before.status !== 'cancelled') {
       const today = new Date().toISOString().slice(0, 10);
@@ -1245,6 +1253,7 @@ export function restoreOrder(db: Db, ctx: Context, orderId: string): OrderView {
       .set({ deletedAt: null, version: row.version + 1 })
       .where(eq(orders.id, orderId))
       .run();
+    syncOrderTrack(tx as unknown as Db, ctx, orderId);
     if (row.direction === 'sale' && row.status !== 'cancelled') {
       moveSaleItems(tx as unknown as Db, ctx, orderId, 'owned', 'sold', row.orderedOn);
       moveSoldPieces(tx as unknown as Db, ctx, orderId, 'out', row.orderedOn);

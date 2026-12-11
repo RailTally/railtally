@@ -13,7 +13,7 @@
 import type { Db } from '@railtally/db';
 import { items, newId, orderLines, orders, trackMovements } from '@railtally/db/schema';
 import { MOVEMENT_REASONS, TRACK_BUCKETS, TRACK_FLAGS, type TrackBucket, type TrackFlag } from '@railtally/shared';
-import { and, asc, desc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import { type Context, id } from '../common.ts';
@@ -324,6 +324,8 @@ export function recordTrackMovement(
       .get();
     if (!line) throw invalid(msg('track.suchOrderLineCollection'), 'orderLineId');
     if (line.direction === 'sale' && !opts.fromSale) throw invalid(msg('track.saleLineOwnMovements'), 'orderLineId');
+    // A purchase line's pieces come and go with its order (syncOrderTrack).
+    if (line.direction === 'purchase') throw invalid(msg('track.purchaseLineOwnMovements'), 'orderLineId');
   }
   checkMovement(planned, ppp, balanceMap(movementsOf(db, itemId)));
   insertMovements(db, ctx, [planned]);
@@ -493,7 +495,13 @@ export function undoLastMovement(db: Db, ctx: Context, itemId: string): TrackVie
   // changes with the sale: undoing one half here would count the pieces twice when the sale
   // is restored (L2 review B6).
   if (last.orderLineId) {
-    throw invalid(msg('track.thesePiecesWereSold'));
+    const direction = db
+      .select({ direction: orders.direction })
+      .from(orderLines)
+      .innerJoin(orders, eq(orders.id, orderLines.orderId))
+      .where(eq(orderLines.id, last.orderLineId))
+      .get()?.direction;
+    throw invalid(msg(direction === 'purchase' ? 'track.theseCameWithOrder' : 'track.thesePiecesWereSold'));
   }
   if (last.fromSet) {
     throw invalid(msg('track.thesePiecesCameFrom'));
@@ -537,4 +545,102 @@ export function undoLastMovement(db: Db, ctx: Context, itemId: string): TrackVie
     }
   });
   return getTrackLot(db, ctx.collectionId, itemId);
+}
+
+/**
+ * Counted track bought on a purchase order (§13 2026-12-11, T3): each lot line brings
+ * quantity × pieces per pack into Sealed while its order is complete and not in the trash, as
+ * one `purchase` movement linked to the line and dated with the order. Anything else (open,
+ * cancelled, draft, trashed, the line removed) takes them back. Run inside the order's
+ * transaction after every change to it; `alsoLots` are lots whose lines were just removed.
+ * Refused when the pieces taken back were already opened, laid or sold.
+ */
+export function syncOrderTrack(db: Db, ctx: Context, orderId: string, alsoLots: string[] = []): void {
+  const order = db.select().from(orders).where(eq(orders.id, orderId)).get();
+  const touched = new Set(alsoLots);
+  if (order && order.direction === 'purchase') {
+    const counts = order.status === 'complete' && order.deletedAt === null;
+    const lines = db
+      .select({ id: orderLines.id, itemId: orderLines.itemId, quantity: orderLines.quantity })
+      .from(orderLines)
+      .innerJoin(items, eq(items.id, orderLines.itemId))
+      .where(and(eq(orderLines.orderId, orderId), eq(items.trackingMode, 'lot')))
+      .all();
+    for (const line of lines) {
+      const lotId = line.itemId as string;
+      const want = counts ? line.quantity * piecesPerPack(db, getItem(db, ctx.collectionId, lotId)) : 0;
+      const have = db
+        .select()
+        .from(trackMovements)
+        .where(
+          and(
+            eq(trackMovements.orderLineId, line.id),
+            eq(trackMovements.reason, 'purchase'),
+            isNull(trackMovements.fromBucket),
+          ),
+        )
+        .all();
+      const same =
+        want === 0
+          ? have.length === 0
+          : have.length === 1 && have[0]?.pieces === want && have[0]?.occurredOn === order.orderedOn;
+      if (same) continue;
+      takeBack(db, ctx, have);
+      if (want > 0) {
+        insertMovements(db, ctx, [
+          {
+            itemId: lotId,
+            occurredOn: order.orderedOn,
+            from: null,
+            to: { bucket: 'sealed', flag: 'none' },
+            pieces: want,
+            reason: 'purchase',
+            orderLineId: line.id,
+          },
+        ]);
+      }
+      touched.add(lotId);
+    }
+  }
+  for (const lotId of touched) {
+    const balance = balanceMap(movementsOf(db, lotId));
+    if (
+      [...balance.values()].some((n) => n < 0) ||
+      splitsPacks(balance, piecesPerPack(db, getItem(db, ctx.collectionId, lotId)))
+    ) {
+      throw invalid(msg('track.orderPiecesInUse'), 'status');
+    }
+  }
+}
+
+/** Deletes an order line's own purchase movements (the line is going); returns their lots. */
+export function dropOrderLineTrack(db: Db, ctx: Context, lineIds: string[]): string[] {
+  if (lineIds.length === 0) return [];
+  const rows = db
+    .select()
+    .from(trackMovements)
+    .where(
+      and(
+        inArray(trackMovements.orderLineId, lineIds),
+        eq(trackMovements.reason, 'purchase'),
+        isNull(trackMovements.fromBucket),
+      ),
+    )
+    .all();
+  takeBack(db, ctx, rows);
+  return [...new Set(rows.map((r) => r.itemId))];
+}
+
+function takeBack(db: Db, ctx: Context, rows: MovementRow[]): void {
+  for (const m of rows) {
+    db.delete(trackMovements).where(eq(trackMovements.id, m.id)).run();
+    writeAudit(db, {
+      collectionId: ctx.collectionId,
+      actor: ctx.actor,
+      action: 'delete',
+      targetType: 'track_movements',
+      targetId: m.id,
+      changes: { item: [m.itemId, null], pieces: [m.pieces, null], reason: [m.reason, null] },
+    });
+  }
 }

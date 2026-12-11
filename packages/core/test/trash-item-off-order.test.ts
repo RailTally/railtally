@@ -12,7 +12,6 @@ import {
   getOrder,
   listAudit,
   previewItemLineRemoval,
-  recordTrackMovement,
   restoreItem,
   trashItemOffOrder,
   updateOrder,
@@ -166,8 +165,8 @@ describe('trashing an item off its order', () => {
         { kind: 'item', itemId: createItem(db, ctx, { category: 'structure' }).id, unitPriceMinor: 500 },
       ],
     });
-    const move = { occurredOn: '2026-11-20', to: { bucket: 'sealed' }, packs: 3, reason: 'purchase' };
-    recordTrackMovement(db, ctx, lot.id, { ...move, orderLineId: order.lines[0]?.id });
+    // Arrived: the line brought 12 sealed pieces.
+    updateOrder(db, ctx, order.id, { version: order.version, status: 'complete' });
     expect(previewItemLineRemoval(db, ctx.collectionId, lot.id)).toBeNull();
     expect(errorCode(() => trashItemOffOrder(db, ctx, lot.id, seen(db, ctx.collectionId, lot.id)))).toBe(
       'validation_failed',

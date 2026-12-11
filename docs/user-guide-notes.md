@@ -507,8 +507,16 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **How:** Record: Bought (packs), Opened (packs → loose; a mixed variety pack fills each
   contained piece's own lot), Installed, Took up, Sold. History lists every entry.
 - **Undo last entry:** removes the most recently recorded entry (one step at a time), after an
-  inline confirmation. Refused for pieces that came from a set (change the set) or pieces sold
-  on a sale (delete the sale; the pieces come back).
+  inline confirmation. Refused for pieces that came from a set (change the set), pieces sold
+  on a sale (delete the sale; the pieces come back) or pieces an order brought (change the
+  order).
+- **Buying on an order:** put the track piece on a purchase order like any item, with the
+  quantity in the line's **Packs** box (filled from an invoice PDF's quantity). When the order is **complete** (arrived), quantity × pieces per pack go
+  into Sealed, dated with the order. Reopening, cancelling or trashing the order, or taking the
+  line off, takes them back; that's refused once those pieces were opened, laid or sold (undo
+  or correct those first). The same piece can be on any number of orders. Its average cost per
+  piece adds up every complete order (plus a price paid typed before this change). Fixing the
+  pack size later changes what those orders brought.
 - **Selling pieces:** Sold with a price (and optional buyer and fees) records a sale and shows
   the gain or loss, using what that track cost you per piece on average. Without a price, Sold
   only lowers the count.
@@ -517,7 +525,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   is never preordered. The item form hides those for it, and a spreadsheet update import skips
   it. What a purchase cost and when belongs to that purchase; the buckets (sealed, opened,
   loose, on the layout) say what state the pieces are in. Track that needs its own record (a
-  turnout with its own value or notes) is added one by one instead (untick "Count in pieces").
+  turnout with its own value or notes) is added one by one instead.
   A price paid typed on counted track before this change still counts as its cost.
 - **Changing a pack size:** allowed only to a size your sealed and opened packs still divide
   into (8 sealed pieces can become 2 packs of 4 or 1 of 8, not packs of 3), counting set-aside
@@ -526,7 +534,8 @@ so it describes the app as it ships. Screenshots are taken then too.
   variety pack can't be moved to another category.
 - **Rules and limits:** Counts never go below zero; sealed and opened packs move in whole
   packs. Lots with no pieces left are left out of the insurance report.
-- **Since:** 0.2.0 (undo and selling with a price 0.4.2; listing only, the release after 0.7.0)
+- **Since:** 0.2.0 (undo and selling with a price 0.4.2; listing only, the track form and
+  buying on orders, the release after 0.7.0)
 - **Screenshots:** Track page; a lot panel with Record and History; Sold with price fields.
 
 ---

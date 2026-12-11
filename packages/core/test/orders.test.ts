@@ -15,6 +15,7 @@ import {
   getItem,
   getItemPurchase,
   getOrder,
+  getTrackLot,
   itemCost,
   listItemSummaries,
   listOrderSummaries,
@@ -246,18 +247,23 @@ describe('sales', () => {
 });
 
 describe('track movements and order lines', () => {
-  it('accepts an order line from this collection only', () => {
+  it('a purchase line brings its pieces with the order, not by hand (§13 2026-12-11)', () => {
     const { db, ctx } = world();
     const straight = createProduct(db, ctx, { category: 'track', name: 'Straight', piecesPerPack: 4 }).product;
     const lot = createItem(db, ctx, { productId: straight.id, trackingMode: 'lot' });
     const order = createOrder(db, ctx, {
       orderedOn: '2026-11-20',
       currency: 'USD',
+      status: 'complete',
       lines: [{ kind: 'item', itemId: lot.id, quantity: 3, unitPriceMinor: 899 }],
     });
+    const view = getTrackLot(db, ctx.collectionId, lot.id);
+    expect(view.movements).toHaveLength(1);
+    expect(view.movements[0]).toMatchObject({ orderLineId: order.lines[0]?.id, pieces: 12, toBucket: 'sealed' });
     const move = { occurredOn: '2026-11-20', to: { bucket: 'sealed' }, packs: 3, reason: 'purchase' };
-    const view = recordTrackMovement(db, ctx, lot.id, { ...move, orderLineId: order.lines[0]?.id });
-    expect(view.movements[0]?.orderLineId).toBe(order.lines[0]?.id);
+    expect(errorCode(() => recordTrackMovement(db, ctx, lot.id, { ...move, orderLineId: order.lines[0]?.id }))).toBe(
+      'validation_failed',
+    );
     expect(errorCode(() => recordTrackMovement(db, ctx, lot.id, { ...move, orderLineId: 'nope' }))).toBe(
       'validation_failed',
     );
