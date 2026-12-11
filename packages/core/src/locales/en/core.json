@@ -259,6 +259,7 @@
     "lastItemOnDraft": "This is the only item on a draft order: discard the draft instead of clearing its price.",
     "trashOffOrderNotPossible": "This item isn't on a purchase order with other lines: trash the order with it, or leave it on the order.",
     "saleTrackPieces": "Track is sold by the piece from its Track page, not as a whole item.",
+    "saleLoadsChanged": "The loads riding on these items changed since the dialog was opened. Check the note and save again.",
     "receiptIsnTOne": "That receipt isn't one of this order's files.",
     "paymentLineNotOnOrder": "That item isn't on this order.",
     "suchOrderCollection": "No such order in this collection.",

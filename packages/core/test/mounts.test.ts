@@ -304,6 +304,24 @@ describe('what the Sell dialog names', () => {
     expect(loadsGoingAlong(w.db, w.collectionId, [w.car.id], 'owned').map((l) => l.id)).toEqual([w.load.id]);
     expect(loadsGoingAlong(w.db, w.collectionId, [w.car.id, w.load.id], 'owned')).toEqual([]);
   });
+
+  it('a sale refuses when the loads going along are not the ones the seller was shown', () => {
+    const w = world();
+    w.ride(w.load.id, w.car.id);
+    const sale = (loadIds: string[]) =>
+      recordSale(w.db, w.ctx, { orderedOn: '2026-12-11', lines: [{ itemId: w.car.id, priceMinor: 5000 }], loadIds });
+    let refused: unknown;
+    try {
+      sale([]);
+    } catch (err) {
+      refused = err;
+    }
+    expect(refused).toMatchObject({ code: 'version_conflict', messageKey: 'orders.saleLoadsChanged' });
+    expect(w.item(w.car.id).status).toBe('owned');
+    sale([w.load.id]);
+    expect(w.item(w.car.id).status).toBe('sold');
+    expect(w.item(w.load.id).status).toBe('sold');
+  });
 });
 
 describe('what the item page offers', () => {

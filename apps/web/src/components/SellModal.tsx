@@ -96,6 +96,8 @@ export function SellModal({
           feesMinor: shownFees ?? 0,
           shippingCostMinor: postage ?? 0,
           netReceivedMinor: net,
+          // The loads named in the note: refused if others ride on these items by now.
+          loadIds: loads.map((l) => l.id),
         },
       });
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
@@ -103,6 +105,8 @@ export function SellModal({
       navigate(`/c/${collectionId}/orders/${sale.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('sell.saveFailed'));
+      // The loads changed: show the ones riding now before the seller saves again.
+      if (err instanceof ApiError && err.status === 409) void riding.refetch();
     } finally {
       setBusy(false);
     }
@@ -145,6 +149,16 @@ export function SellModal({
               </Group>
             ))}
           </Stack>
+          {riding.isError && (
+            <Group gap="xs">
+              <Text c="red" size="sm">
+                {t('sell.loadsCheckFailed')}
+              </Text>
+              <Button size="xs" variant="default" onClick={() => riding.refetch()}>
+                {t('sell.tryAgain')}
+              </Button>
+            </Group>
+          )}
           {loads.length > 0 && (
             <Alert variant="light" color="yellow" p="xs">
               <Text size="sm">
@@ -208,7 +222,8 @@ export function SellModal({
             <Button variant="default" onClick={onClose}>
               {t('common:cancel')}
             </Button>
-            <Button loading={busy} onClick={save}>
+            {/* Not before the note's loads are known: the sale sends them to be checked. */}
+            <Button loading={busy} disabled={!riding.isSuccess} onClick={save}>
               {t('sell.record')}
             </Button>
           </Group>

@@ -45,6 +45,7 @@ import { expectedOrderTotal } from '../amount.ts';
 import { writeAudit } from '../audit.ts';
 import { type Context, checkReferenceLinks, checkVersion, id, splitByWeights } from '../common.ts';
 import { CoreError } from '../errors.ts';
+import { loadsGoingAlong } from '../items/mounts.ts';
 import { changeItemStatus, updateItem } from '../items/service.ts';
 import { type Message, msg, messageText as T } from '../messages.ts';
 import { getProduct } from '../products/service.ts';
@@ -1732,6 +1733,12 @@ const SaleInput = z.strictObject({
     .array(z.strictObject({ itemId: id, priceMinor: amount }))
     .min(1)
     .max(500),
+  /**
+   * The loads riding on the sold items that the seller was shown as going along (marked sold
+   * with them). Given, the sale is refused if those aren't the loads going along now (§13
+   * 2026-12-11).
+   */
+  loadIds: z.array(id).max(10_000).optional(),
   /** What the buyer paid you for shipping. */
   shippingMinor: amount.default(0),
   /** Tax collected (passed through, not yours). */
@@ -1776,6 +1783,13 @@ export function recordSale(db: Db, ctx: Context, input: unknown): OrderView {
   const linesTotal = data.lines.reduce((a, l) => a + l.priceMinor, 0);
   const orderId = db.transaction((tx) => {
     const t = tx as unknown as Db;
+    if (data.loadIds) {
+      const now = loadsGoingAlong(t, ctx.collectionId, ids, 'owned').map((l) => l.id);
+      const shown = data.loadIds;
+      if (now.length !== shown.length || now.some((x) => !shown.includes(x))) {
+        throw new CoreError('version_conflict', msg('orders.saleLoadsChanged'));
+      }
+    }
     const order = createOrder(
       t,
       ctx,

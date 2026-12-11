@@ -384,7 +384,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   collection and come off the car. A car sold on a sale takes its loads along too, unless they're
   on the sale themselves; deleting the sale brings them back. The **Sell** dialog names those
   loads ("Lumber load rides on it and is marked sold with it, with no price of its own"); to sell
-  one on its own or keep it, take it off the car first. **Move or give away** offers
+  one on its own or keep it, take it off the car first. **Record sale** waits until that check is done; if a load is put
+  on the car while the dialog is open, saving is refused and the note updates, so check it and
+  save again. **Move or give away** offers
   **Take along the loads riding on them**, ticked; unticked, they stay here and come off the car.
   A load in another status than the car (a preordered load on an owned car) stays where it is.
 - **Trash:** a car in the trash keeps its loads linked; the load's page says the car is in the

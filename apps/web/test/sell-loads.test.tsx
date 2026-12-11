@@ -2,7 +2,7 @@
 // The Sell dialog names the loads riding on what's sold: they're marked sold with it
 // (§13 2026-12-11).
 
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { SellModal } from '../src/components/SellModal.tsx';
 import { renderApp } from './render.tsx';
@@ -46,5 +46,43 @@ describe('the Sell dialog', () => {
     );
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByText(/marked sold with/)).toBeNull();
+  });
+
+  it('holds Save until the loads are checked, and offers to try again when that fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        url.includes('/items/loads-going-along')
+          ? Promise.resolve(new Response('{}', { status: 500 }))
+          : json({ values: [], items: [], settings: {}, collection: { baseCurrency: 'USD' } }),
+      ),
+    );
+    renderApp(sell);
+    expect(await screen.findByText(/Couldn.t check for loads/, {}, { timeout: 5000 })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect((screen.getByRole('button', { name: /Record sale|Record/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('sends the loads it named with the sale', async () => {
+    const fetch = stub([{ id: 'lumber', displayName: 'Lumber load', roadNumber: null }]);
+    renderApp(
+      <SellModal
+        opened
+        collectionId="c1"
+        currency="USD"
+        items={[{ id: 'car', displayName: 'Centerbeam flat', askingPriceMinor: 5000 }]}
+        onClose={() => undefined}
+      />,
+    );
+    await screen.findByText(/Lumber load rides on it/);
+    const record = screen.getByRole('button', { name: /Record/ }) as HTMLButtonElement;
+    await waitFor(() => expect(record.disabled).toBe(false));
+    fireEvent.click(record);
+    await waitFor(() => expect(fetch.mock.calls.some(([u]) => String(u).includes('/orders/sales'))).toBe(true));
+    const [, init] = fetch.mock.calls.find(([u]) => String(u).includes('/orders/sales')) as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(JSON.parse(String(init.body)).loadIds).toEqual(['lumber']);
   });
 });
