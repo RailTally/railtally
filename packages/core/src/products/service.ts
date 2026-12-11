@@ -76,8 +76,24 @@ const FIELDS = {
   attributes: z.record(z.string(), z.unknown()),
 };
 
+/**
+ * What a pack holds: existing products, or (in a track variety pack) new pieces created in the
+ * same transaction with the pack's maker, scale and track system, so a refused save leaves no
+ * stray pieces behind (Codex review of 20ec027).
+ */
 export const ContentsInput = z
-  .array(z.strictObject({ childProductId: id, quantity: z.number().int().min(1).max(10_000).default(1) }))
+  .array(
+    z
+      .strictObject({
+        childProductId: id.optional(),
+        newPiece: z.strictObject({ name: requiredText(200), catalogNumber: text(80).nullable().optional() }).optional(),
+        quantity: z.number().int().min(1).max(10_000).default(1),
+      })
+      .refine((c) => (c.childProductId === undefined) !== (c.newPiece === undefined), {
+        message: 'give childProductId or newPiece, not both',
+        path: ['childProductId'],
+      }),
+  )
   .max(200);
 
 export const CreateProduct = z.strictObject(FIELDS).partial().required({ category: true, name: true });
@@ -327,7 +343,7 @@ export function updateProduct(
   );
   if (piecesPerPack !== before.piecesPerPack) checkPiecesPerPack(db, productId, piecesPerPack);
   const childCategories = contents
-    ? checkContents(db, ctx, productId, contents)
+    ? checkContents(db, ctx, category, productId, contents)
     : before.contents.map((c) => c.childCategory);
   // The product as it will be: its own contents (recategorized too, Codex review of 3a91fd8).
   if (contents || category !== before.category || piecesPerPack !== before.piecesPerPack) {
@@ -604,7 +620,7 @@ export function setProductContents(
 ): ProductView {
   const contents = parseInput(ContentsInput, input);
   const parent = getLiveProduct(db, ctx.collectionId, productId);
-  const childCategories = checkContents(db, ctx, productId, contents);
+  const childCategories = checkContents(db, ctx, parent.category, productId, contents);
   if (!opts.asInFile) checkVarietyPack(parent.category, parent.piecesPerPack, childCategories);
   db.transaction((tx) => writeContents(tx as unknown as Db, ctx, productId, contents));
   return getProduct(db, ctx.collectionId, productId);
@@ -613,8 +629,11 @@ export function setProductContents(
 type Contents = z.infer<typeof ContentsInput>;
 
 /** No product twice, none in itself, no loops. Returns the children's categories. */
-function checkContents(db: Db, ctx: Context, productId: string, contents: Contents): string[] {
-  const childIds = contents.map((c) => c.childProductId);
+function checkContents(db: Db, ctx: Context, category: string, productId: string, contents: Contents): string[] {
+  if (category !== 'track' && contents.some((c) => c.newPiece)) {
+    throw new CoreError('validation_failed', msg('products.newPieceOnlyInTrack'));
+  }
+  const childIds = contents.flatMap((c) => (c.childProductId ? [c.childProductId] : []));
   if (new Set(childIds).size !== childIds.length) {
     throw new CoreError('validation_failed', msg('products.productListedTwiceUse'));
   }
@@ -626,12 +645,28 @@ function checkContents(db: Db, ctx: Context, productId: string, contents: Conten
       throw new CoreError('validation_failed', msg('products.wouldMakePackContain'));
     }
   }
-  return childCategories;
+  return [...childCategories, ...contents.filter((c) => c.newPiece).map(() => 'track')];
 }
 
+/** Call inside a transaction: new pieces are created here, then the list is written. */
 function writeContents(db: Db, ctx: Context, productId: string, contents: Contents): void {
+  const parent = getProduct(db, ctx.collectionId, productId);
+  const resolved = contents.map((c) => ({
+    quantity: c.quantity,
+    childProductId:
+      c.childProductId ??
+      createProduct(db, ctx, {
+        category: 'track',
+        name: c.newPiece?.name,
+        catalogNumber: c.newPiece?.catalogNumber ?? null,
+        manufacturerId: parent.manufacturerId,
+        scaleId: parent.scaleId,
+        trackSystemId: parent.trackSystemId,
+        piecesPerPack: 1,
+      }).product.id,
+  }));
   db.delete(productContents).where(eq(productContents.parentProductId, productId)).run();
-  contents.forEach((c, position) => {
+  resolved.forEach((c, position) => {
     db.insert(productContents)
       .values({
         collectionId: ctx.collectionId,
@@ -648,6 +683,6 @@ function writeContents(db: Db, ctx: Context, productId: string, contents: Conten
     action: 'update',
     targetType: 'products',
     targetId: productId,
-    changes: { contents: [null, contents] },
+    changes: { contents: [null, resolved] },
   });
 }

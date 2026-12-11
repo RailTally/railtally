@@ -24,7 +24,7 @@ A counted track piece is a listing for that kind of piece (maker, catalog number
 - **Variety pack:** a box of mixed pieces, such as Kato 20-091. Under **What's in each pack**, pick each piece you already have or type a new one's name and catalog number (or Kato's piece code, such as S29), with how many come in a pack. Opening a variety pack on the Track page adds its pieces to each piece's own row.
 - **One by one:** an ordinary item with its own price, condition and location, for a turnout you want to note separately.
 
-A pack size can only change to one your sealed and opened packs still divide into.
+A pack size can only change to one your sealed and opened packs still divide into, with set-aside and for-sale packs counted on their own. Loose pieces don't matter.
 
 ![The Track page](/screenshots/track.webp){.shot}
 
@@ -32,6 +32,6 @@ Click a track piece to open its panel and **record** what happened:
 
 - **Bought** (in packs), **Opened** (packs become loose pieces; a mixed variety pack fills each piece it contains), **Installed** on the layout, **Took up**, **Sold**.
 - **Sold** with a price records a sale and shows the gain or loss, using what that track cost you per piece on average.
-- **Undo last entry** removes the most recent entry, one step at a time. Entries a set made (its track added, taken back when the set went to the trash or was given away, or a track line taken out of it) and entries a sale made can't be undone here: change the set or the sale instead.
+- **Undo last entry** removes the most recent entry, one step at a time. Entries a set made (its track added, taken back when the set went to the trash or was given away, or a track line taken out of it) and entries a sale made can't be undone here: change the set or the sale instead. Undo also refuses an entry that would leave part of a pack at today's pack size (after you changed the size): change the size back first, or record a count correction.
 
 Counts never go below zero, and sealed or opened packs move in whole packs.

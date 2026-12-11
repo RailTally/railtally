@@ -9,7 +9,7 @@
 //   POST   /api/collections/:collectionId/products/:id/restore
 //   POST   /api/collections/:collectionId/products/:id/identifiers          -> { identifier, warnings }
 //   DELETE /api/collections/:collectionId/products/:id/identifiers/:identifierId
-//   PUT    /api/collections/:collectionId/products/:id/contents             [{ childProductId, quantity }]
+//   PUT    /api/collections/:collectionId/products/:id/contents             [{ childProductId | newPiece: { name, catalogNumber }, quantity }]
 
 import {
   addIdentifier,

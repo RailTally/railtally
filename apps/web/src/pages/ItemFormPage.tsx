@@ -399,39 +399,28 @@ function ItemForm(props: {
     ...(p.category === 'track' && lot ? { piecesPerPack: shape.kind === 'variety' ? 1 : shape.piecesPerPack } : {}),
   });
 
-  // A variety pack's contents: new pieces become track products of the same maker, scale and
-  // system first (one piece per pack), then the list is saved on the pack's product.
+  // A variety pack's contents: new pieces become track products of the pack's maker, scale and
+  // system (one piece per pack), made by the server with the list.
   const contentsChanged = (before: ProductView | null) => {
     const was = (before?.contents ?? []).map((c) => [c.childProductId, c.quantity]);
     const now = shape.contents.map((r) => [r.productId, r.quantity]);
     return JSON.stringify(was) !== JSON.stringify(now);
   };
-  const resolveContents = async (rows: TrackShape['contents']) => {
-    const out: { childProductId: string; quantity: number }[] = [];
-    for (const r of rows) {
-      const childProductId =
-        r.productId ??
-        (
-          await api<{ product: ProductView }>(inCollection(collectionId, '/products'), {
-            method: 'POST',
-            body: {
-              category: 'track',
-              name: r.newName.trim(),
-              catalogNumber: blankToNull(r.newCatalogNumber),
-              manufacturerId: p.manufacturerId,
-              scaleId: p.scaleId,
-              trackSystemId: p.trackSystemId,
-              piecesPerPack: 1,
-            },
-          })
-        ).product.id;
-      out.push({ childProductId, quantity: r.quantity });
-    }
-    return out;
-  };
+  // New pieces go with the list; the server makes them in the same step (Codex review of 20ec027).
+  const contentsBody = (rows: TrackShape['contents']) =>
+    rows.map((r) =>
+      r.productId
+        ? { childProductId: r.productId, quantity: r.quantity }
+        : {
+            newPiece: { name: r.newName.trim(), catalogNumber: blankToNull(r.newCatalogNumber) },
+            quantity: r.quantity,
+          },
+    );
   const saveContents = async (productId: string, rows: TrackShape['contents']) => {
-    const body = await resolveContents(rows);
-    await api(inCollection(collectionId, `/products/${productId}/contents`), { method: 'PUT', body });
+    await api(inCollection(collectionId, `/products/${productId}/contents`), {
+      method: 'PUT',
+      body: contentsBody(rows),
+    });
   };
 
   const itemBody = (only?: (k: keyof ItemFields) => boolean) => {
@@ -554,7 +543,7 @@ function ItemForm(props: {
         // Pack size and contents go in the same request, so a refused size never leaves a
         // variety pack without its contents (Codex review of fe176b8).
         const variety = lot && shape.kind === 'variety';
-        if (variety && contentsChanged(product)) changed.contents = await resolveContents(shape.contents);
+        if (variety && contentsChanged(product)) changed.contents = contentsBody(shape.contents);
         else if (lot && !variety && (product.contents ?? []).length > 0) changed.contents = [];
         if (Object.keys(changed).length) {
           await api(inCollection(collectionId, `/products/${product.id}`), {

@@ -6,6 +6,7 @@ import {
   createItem,
   createProduct,
   getProduct,
+  listProducts,
   openTrackPacks,
   recordTrackMovement,
   setProductContents,
@@ -223,6 +224,31 @@ describe('pieces per pack and variety packs (§13 2026-12-11)', () => {
     expect(
       keyOf(() => updateProduct(db, ctx, pack.id, { version: plain.version, contents: [{ childProductId: pack.id }] })),
     ).toMatch(/itself/);
+  });
+
+  it('new pieces are made with the list, or not at all (Codex review of 20ec027)', () => {
+    const { db, ctx } = world();
+    const pack = createProduct(db, ctx, { category: 'track', name: '20-091' }).product;
+    const count = () => listProducts(db, ctx.collectionId, { category: 'track' }).length;
+    const before = count();
+    // A stale version refuses the whole save: no stray piece is left behind.
+    expect(
+      keyOf(() =>
+        updateProduct(db, ctx, pack.id, {
+          version: pack.version + 5,
+          contents: [{ newPiece: { name: 'S29' }, quantity: 4 }],
+        }),
+      ),
+    ).not.toBeNull();
+    expect(count()).toBe(before);
+    const saved = updateProduct(db, ctx, pack.id, {
+      version: pack.version,
+      contents: [{ newPiece: { name: 'S29', catalogNumber: 'S29' }, quantity: 4 }],
+    }).product;
+    expect(saved.contents.map((c) => [c.childName, c.quantity, c.childCategory])).toEqual([['S29', 4, 'track']]);
+    expect(count()).toBe(before + 1);
+    const loco = createProduct(db, ctx, { category: 'locomotive', name: 'Set' }).product;
+    expect(keyOf(() => setProductContents(db, ctx, loco.id, [{ newPiece: { name: 'X' } }]))).toMatch(/track variety/);
   });
 
   it('a variety pack holds only track and is counted in whole packs', () => {
