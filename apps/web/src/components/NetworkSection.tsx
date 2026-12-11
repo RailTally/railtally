@@ -75,11 +75,12 @@ export function NetworkSection() {
     queryKey: KEY,
     queryFn: () => api<NetworkData>('/api/admin/network'),
     // While Tailscale's certificate is on its way (it can take a minute or two).
-    // While it's on without an address yet, slower: the server tries again every minute.
+    // While it's on, slower: the server looks at Tailscale every minute and the address can
+    // come, go or change.
     refetchInterval: (query) => {
       const ts = query.state.data?.tailscale;
       if (ts?.pending) return 3000;
-      return ts?.enabled && !ts.url ? 15_000 : false;
+      return ts?.enabled ? 15_000 : false;
     },
   });
   const [busy, setBusy] = useState(false);

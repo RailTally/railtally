@@ -471,6 +471,8 @@ describe('createNetworkServe', () => {
       await net.checkTailscale();
       expect(net.servedNames()).toEqual(['pc.tail1.ts.net']);
       state.broken = false;
+      // A failed look during a fetch doesn't throw the certificate away either.
+      expect(net.status().tailscale.running).toBe(true);
       // Disconnected: noticed by the minute check, with nobody opening Settings.
       state.running = false;
       await vi.advanceTimersByTimeAsync(60_000);
@@ -483,6 +485,31 @@ describe('createNetworkServe', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('stops answering the name when Tailscale is uninstalled', async () => {
+    const db = migratedDb();
+    const state = { installed: true };
+    const real = fakeTailscale();
+    const run = async (args: string[]) => {
+      if (!state.installed) throw new TailscaleMissing('Tailscale is not installed');
+      return real.run(args);
+    };
+    const net = createNetworkServe({
+      listen: fakeListen().listen,
+      log: silent,
+      addresses: fakeAddresses,
+      authority,
+      tailscale: { run, dir: real.dir },
+    });
+    await net.set(db, true);
+    await net.setTailscale(db, true);
+    await vi.waitFor(() => expect(net.servedNames()).toEqual(['pc.tail1.ts.net']));
+    state.installed = false;
+    await net.checkTailscale();
+    expect(net.servedNames()).toEqual([]);
+    expect(net.status().tailscale).toMatchObject({ installed: false, enabled: true });
+    await net.close();
   });
 
   it('a quick on, off, on leaves one listener', async () => {

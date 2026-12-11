@@ -394,13 +394,18 @@ export function createNetworkServe(opts: {
       tsHttps = info.httpsEnabled;
       tsName = info.name;
     } catch (err) {
-      tsInstalled = !(err instanceof TailscaleMissing);
-      tsRunning = false;
-      tsHttps = false;
-      tsName = null;
-      if (tsInstalled && tsEnabled) tsError = tailscaleError(err);
-      // A failed look (a timeout, odd output) proves nothing: a working name keeps working
-      // (Codex review 2026-12-10).
+      if (err instanceof TailscaleMissing) {
+        // Uninstalled: nothing left to serve the name with.
+        tsInstalled = false;
+        tsRunning = false;
+        tsHttps = false;
+        tsName = null;
+        unserveTailscale();
+        return;
+      }
+      // A failed look (a timeout, odd output) proves nothing: the last answer stands, and a
+      // working name keeps working (Codex review 2026-12-10).
+      if (tsEnabled) tsError = tailscaleError(err);
       return;
     }
     // Disconnected, HTTPS turned off or renamed: stop answering the old name; the retry gets the
