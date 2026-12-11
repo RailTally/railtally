@@ -11,11 +11,13 @@ import {
   deleteOrder,
   getItem,
   getItemMounts,
+  isLoadsChanged,
+  loadSnapshot,
   markGivenAway,
   mountCandidates,
-  msg,
   recordSale,
   restoreItem,
+  transferSelection,
   undoableStatusChange,
   undoStatusChange,
   unlinkLoads,
@@ -245,16 +247,38 @@ describe('giving away and moving', () => {
     expect(w.item(other.id)).toMatchObject({ status: 'owned', mountedOnItemId: null });
   });
 
-  it('a give-away refused by its guard changes nothing', () => {
+  it('a give-away whose loads changed since its snapshot is refused and changes nothing', () => {
     const w = world();
+    const snap = loadSnapshot(w.db, w.collectionId, [w.car.id]);
+    expect(snap.loads).toEqual([]);
     w.ride(w.load.id, w.car.id);
-    expect(() =>
-      markGivenAway(w.db, w.ctx, [w.car.id], 'Pat', undefined, () => {
-        throw new CoreError('version_conflict', msg('server.transfer.loadsChanged'));
-      }),
-    ).toThrow(CoreError);
+    let refused: unknown;
+    try {
+      markGivenAway(w.db, w.ctx, [w.car.id], 'Pat', undefined, snap);
+    } catch (err) {
+      refused = err;
+    }
+    expect(isLoadsChanged(refused)).toBe(true);
     expect(w.item(w.car.id).status).toBe('owned');
     expect(w.item(w.load.id).mountedOnItemId).toBe(w.car.id);
+    // With a snapshot that matches, it goes ahead.
+    markGivenAway(w.db, w.ctx, [w.car.id], 'Pat', undefined, loadSnapshot(w.db, w.collectionId, [w.car.id]));
+    expect(w.item(w.car.id).status).toBe('given_away');
+  });
+
+  it('transferSelection adds the loads, and says when they are not the ones shown', () => {
+    const w = world();
+    w.ride(w.load.id, w.car.id);
+    expect(transferSelection(w.db, w.collectionId, [w.car.id], { withLoads: true, loadIds: [w.load.id] })).toEqual({
+      itemIds: [w.car.id, w.load.id],
+      loadsChanged: false,
+    });
+    expect(transferSelection(w.db, w.collectionId, [w.car.id], { withLoads: false, loadIds: [] })).toEqual({
+      itemIds: [w.car.id],
+      loadsChanged: true,
+    });
+    // No list shown (an older client): nothing to compare.
+    expect(transferSelection(w.db, w.collectionId, [w.car.id], {}).loadsChanged).toBe(false);
   });
 
   it('unlinkLoads lets go of loads not moving with their car', () => {

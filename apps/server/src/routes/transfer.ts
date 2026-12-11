@@ -24,18 +24,19 @@ import path from 'node:path';
 import {
   applyTransferPackage,
   buildTransferPackage,
-  CoreError,
   getItem,
   giveAwayRecorded,
+  isLoadsChanged,
+  loadSnapshot,
   loadsLeftBehind,
   markGivenAway,
-  msg,
   parseTransferPackage,
   type TransferFile,
   type TransferInclude,
   type TransferPackage,
   transferItems,
   transferProblems,
+  transferSelection,
 } from '@railtally/core';
 import type { Db } from '@railtally/db';
 import { unzipLimited, ZipTooLargeError } from '@railtally/importers';
@@ -64,20 +65,11 @@ function includeOf(value: unknown): TransferInclude {
 const ids = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string').slice(0, 2000) : [];
 
-/**
- * The picked items, plus the loads riding on them when `withLoads` (§13 2026-12-11). Null when
- * those loads aren't the ones the dialog showed (`loadIds`, from its check): one put on a car
- * since would otherwise be left behind, or taken along, unseen.
- */
-function withLoadsOf(db: Db, collectionId: string, b: Record<string, unknown>): string[] | null {
-  const picked = ids(b.itemIds);
-  const current = loadsLeftBehind(db, collectionId, picked).map((l) => l.id);
-  if (Array.isArray(b.loadIds)) {
-    // The whole list: the check doesn't cap it either.
-    const seen = b.loadIds.filter((x): x is string => typeof x === 'string');
-    if (seen.length !== current.length || seen.some((id) => !current.includes(id))) return null;
-  }
-  return b.withLoads === true ? [...picked, ...current] : picked;
+/** The dialog's load choice (§13 2026-12-11): take the loads along, and which loads it showed. */
+function selectionOf(db: Db, collectionId: string, b: Record<string, unknown>) {
+  // `loadIds` is compared whole: the check doesn't cap the loads either.
+  const loadIds = Array.isArray(b.loadIds) ? b.loadIds.filter((x): x is string => typeof x === 'string') : undefined;
+  return transferSelection(db, collectionId, ids(b.itemIds), { withLoads: b.withLoads === true, loadIds });
 }
 
 /** A give-away refused because the loads riding on its items changed since the dialog's check. */
@@ -144,7 +136,7 @@ export function transferRoutes(
     const picked = ids(b.itemIds);
     // Loads riding on the picked cars: offered to take along; with `withLoads` they're checked too.
     const loads = loadsLeftBehind(db, collectionId, picked);
-    const all = b.withLoads === true ? [...picked, ...loads.map((l) => l.id)] : picked;
+    const { itemIds: all } = transferSelection(db, collectionId, picked, { withLoads: b.withLoads === true });
     return c.json({
       problems: transferProblems(db, collectionId, all, mode),
       loads: loads.map((l) => ({ id: l.id, displayName: l.displayName, roadNumber: l.roadNumber })),
@@ -164,8 +156,8 @@ export function transferRoutes(
       return c.json({ error: 'forbidden', ...say('server.transfer.youTAddItems') }, 403);
     }
     const mode = b.mode === 'give_away' ? 'give_away' : 'move';
-    const itemIds = withLoadsOf(db, c.get('collection').id, b);
-    if (!itemIds) return c.json({ error: 'conflict', ...say('server.transfer.loadsChanged') }, 409);
+    const { itemIds, loadsChanged } = selectionOf(db, c.get('collection').id, b);
+    if (loadsChanged) return c.json({ error: 'conflict', ...say('transfer.loadsChanged') }, 409);
     return c.json(transferItems(db, ctx(c), ctx(c, targetId), itemIds, { mode, include: includeOf(b.include) }));
   });
 
@@ -177,25 +169,13 @@ export function transferRoutes(
     const b = await body(c);
     const db = c.get('db');
     const mode = b.mode === 'give_away' ? 'give_away' : 'copy';
-    // Null when the loads riding on them changed since the dialog's check: refused below, except
-    // for a give-away being sent again (its kept file is what was given).
-    const expanded = withLoadsOf(db, c.get('collection').id, b);
-    const itemIds = expanded ?? ids(b.itemIds);
-    const loadsChanged = say('server.transfer.loadsChanged');
-    // The loads riding on the picked items when the file is made. Checked again where the items
-    // are marked given away, in that transaction (also when a retry finishes a stopped one): a
-    // load put on a car meanwhile would otherwise be let go without being in the file.
-    const picked = ids(b.itemIds);
-    const loadSnapshot = loadsLeftBehind(db, c.get('collection').id, picked).map((l) => l.id);
-    const loadsGuardFor = (pickedIds: string[], snapshot: string[]) => (t: Db) => {
-      const now = loadsLeftBehind(t, c.get('collection').id, pickedIds).map((l) => l.id);
-      if (now.length !== snapshot.length || now.some((id) => !snapshot.includes(id))) {
-        throw new CoreError('version_conflict', msg('server.transfer.loadsChanged'));
-      }
-    };
-    const loadsGuard = loadsGuardFor(picked, loadSnapshot);
-    const isLoadsChanged = (err: unknown) =>
-      err instanceof CoreError && err.messageKey === 'server.transfer.loadsChanged';
+    // `stale` when the loads riding on them changed since the dialog's check: refused below,
+    // except for a give-away being sent again (its kept file is what was given).
+    const { itemIds, loadsChanged: stale } = selectionOf(db, c.get('collection').id, b);
+    const loadsChanged = say('transfer.loadsChanged');
+    // The loads riding on the picked items when the file is made: core checks them again where
+    // the items are marked given away (also when a retry finishes a stopped one, from its note).
+    const snapshot = loadSnapshot(db, c.get('collection').id, ids(b.itemIds));
     const day = new Date().toISOString().slice(0, 10);
     const send = (zip: Uint8Array) =>
       c.body(zip as Uint8Array<ArrayBuffer>, 200, {
@@ -221,17 +201,17 @@ export function transferRoutes(
       return { zip, given: pkg.items.filter((i) => !i.row.partOfItemId).map((i) => i.sourceId) };
     };
     if (mode === 'copy') {
-      if (!expanded) return c.json({ error: 'conflict', ...loadsChanged }, 409);
+      if (stale) return c.json({ error: 'conflict', ...loadsChanged }, 409);
       return send((await build()).zip);
     }
 
     const kept = keptFile(collectionId, b.requestId);
     if (!kept) {
-      if (!expanded) return c.json({ error: 'conflict', ...loadsChanged }, 409);
+      if (stale) return c.json({ error: 'conflict', ...loadsChanged }, 409);
       const problems = transferProblems(db, collectionId, itemIds, 'give_away');
       if (problems.length) return c.json({ error: 'validation_failed', message: problems[0], problems }, 400);
       const { zip, given } = await build();
-      markGivenAway(db, ctx(c), given, toName, undefined, loadsGuard);
+      markGivenAway(db, ctx(c), given, toName, undefined, snapshot);
       return send(zip);
     }
     // With a request id. The same request sent again (no answer came back) waits for the first
@@ -269,9 +249,9 @@ export function transferRoutes(
               }
             });
             // Notes from before 2026-12-11 have no load snapshot to check.
-            const guard = note.picked && note.loads ? loadsGuardFor(note.picked, note.loads) : undefined;
+            const noted = note.picked && note.loads ? { picked: note.picked, loads: note.loads } : undefined;
             try {
-              markGivenAway(db, ctx(c), owned, note.toName, requestId, guard);
+              markGivenAway(db, ctx(c), owned, note.toName, requestId, noted);
             } catch (err) {
               if (!isLoadsChanged(err)) throw err;
               await rm(kept, { force: true });
@@ -284,18 +264,18 @@ export function transferRoutes(
           // are no longer owned).
           await rm(kept, { force: true });
         }
-        if (!expanded) return LOADS_CHANGED;
+        if (stale) return LOADS_CHANGED;
         const problems = transferProblems(db, collectionId, itemIds, 'give_away');
         if (problems.length) return problems;
         const { zip, given } = await build();
         // Published before the items are marked: a full disk refuses the give-away instead of
         // losing its file, and a stop in between is finished by the retry (above).
         await mkdir(path.dirname(kept), { recursive: true });
-        await writeFile(`${kept}.json`, JSON.stringify({ given, toName, picked, loads: loadSnapshot }));
+        await writeFile(`${kept}.json`, JSON.stringify({ given, toName, ...snapshot }));
         await writeFile(`${kept}.part`, zip);
         await rename(`${kept}.part`, kept);
         try {
-          markGivenAway(db, ctx(c), given, toName, requestId, loadsGuard);
+          markGivenAway(db, ctx(c), given, toName, requestId, snapshot);
         } catch (err) {
           await rm(kept, { force: true });
           await rm(`${kept}.json`, { force: true });

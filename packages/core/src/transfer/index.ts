@@ -47,6 +47,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
+import { loadsLeftBehind } from '../items/mounts.ts';
 import { changeItemStatus, deleteItem, getItem, unlinkLoads } from '../items/service.ts';
 import { sendSetTrack, takeBackSetTrack } from '../items/sets.ts';
 import { msg, messageText as T } from '../messages.ts';
@@ -1037,6 +1038,41 @@ export function transferItems(
   });
 }
 
+/** The loads riding on the picked items (not picked themselves) at one moment (§13 2026-12-11). */
+export interface LoadSnapshot {
+  picked: string[];
+  loads: string[];
+}
+
+export function loadSnapshot(db: Db, collectionId: string, picked: string[]): LoadSnapshot {
+  return { picked, loads: loadsLeftBehind(db, collectionId, picked).map((l) => l.id) };
+}
+
+function sameLoads(db: Db, collectionId: string, snap: LoadSnapshot): boolean {
+  const now = loadSnapshot(db, collectionId, snap.picked).loads;
+  return now.length === snap.loads.length && now.every((id) => snap.loads.includes(id));
+}
+
+/**
+ * What a move or give-away sends: the picked items, plus the loads riding on them with
+ * `withLoads`. `loadsChanged` when `loadIds` (the loads the dialog showed) aren't the loads
+ * riding on them now: one put on a car since would go, or be let go, unseen (§13 2026-12-11).
+ */
+export function transferSelection(
+  db: Db,
+  collectionId: string,
+  picked: string[],
+  opts: { withLoads?: boolean; loadIds?: string[] | undefined },
+): { itemIds: string[]; loadsChanged: boolean } {
+  const snap = loadSnapshot(db, collectionId, picked);
+  const loadsChanged = opts.loadIds !== undefined && !sameLoads(db, collectionId, { picked, loads: opts.loadIds });
+  return { itemIds: opts.withLoads ? [...picked, ...snap.loads] : picked, loadsChanged };
+}
+
+/** True when `err` is markGivenAway refusing because the loads changed since its snapshot. */
+export const isLoadsChanged = (err: unknown): boolean =>
+  err instanceof CoreError && err.messageKey === 'transfer.loadsChanged';
+
 /** Marks items (top-level ones; sets take their items) as Given away to `toName`. */
 export function markGivenAway(
   db: Db,
@@ -1045,13 +1081,18 @@ export function markGivenAway(
   toName: string,
   /** The give-away file request (a UUID): recorded with the status changes, in one transaction. */
   requestId?: string,
-  /** Runs first, in the same transaction; throws to refuse (the loads riding on the items changed). */
-  guard?: (db: Db) => void,
+  /**
+   * The loads riding on the items when the give-away was made (its file): checked first, in the
+   * same transaction, and refused (version_conflict, isLoadsChanged) if they're not the same now.
+   */
+  snapshot?: LoadSnapshot,
 ): void {
   const today = new Date().toISOString().slice(0, 10);
   db.transaction((tx) => {
     const t = tx as unknown as Db;
-    guard?.(t);
+    if (snapshot && !sameLoads(t, ctx.collectionId, snapshot)) {
+      throw new CoreError('version_conflict', msg('transfer.loadsChanged'));
+    }
     if (requestId) {
       writeAudit(t, {
         collectionId: ctx.collectionId,

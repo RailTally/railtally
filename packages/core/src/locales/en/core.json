@@ -370,6 +370,7 @@
     "trackGoesBelowZero": "Item {{n}} in the file has track movements that take more pieces out than came in, so nothing was added.",
     "fileHasItems": "That file has no items in it.",
     "pickDifferentCollectionMove": "Pick a different collection to move them to.",
+    "loadsChanged": "The loads riding on these items changed since this was opened. Close it and try again.",
     "suchCollection": "No such collection.",
     "anItem": "An item",
     "notOwned": "{{item}} isn't owned, so it can't be given away.",
@@ -655,7 +656,6 @@
     },
     "transfer": {
       "moveItemsRailtallyApp": "Move items in the RailTally app.",
-      "loadsChanged": "The loads riding on these items changed since this was opened. Close it and try again.",
       "suchCollection": "No such collection.",
       "youTAddItems": "You can't add items to that collection.",
       "fileTooBigImport": "That file is too big to import.",
