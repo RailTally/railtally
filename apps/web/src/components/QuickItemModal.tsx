@@ -103,6 +103,8 @@ export function QuickItemModal({
   const [catalogOpen, setCatalogOpen] = useState(false);
   /** Bumped whenever the dialog is closed or cleared, so a late reply can't fill the next one. */
   const session = useRef(0);
+  /** A save is writing: the dialog stays open until it settles, so the order hears of the result. */
+  const [writing, setWriting] = useState(false);
   const lot = category === 'track' && shape.kind !== 'single';
 
   // Settings may arrive after the dialog first renders; start at the default scale then.
@@ -191,6 +193,8 @@ export function QuickItemModal({
         }
         productId = match?.id ?? null;
       }
+      // From here on something is saved: no closing until it settles (review of 424768f).
+      setWriting(true);
       const productFields = {
         category,
         name: name.trim(),
@@ -255,6 +259,7 @@ export function QuickItemModal({
     } catch (err) {
       if (!gone()) setError(err instanceof ApiError ? err.message : t('quick.addFailed'));
     } finally {
+      setWriting(false);
       if (!gone()) setBusy(false);
     }
   };
@@ -264,6 +269,7 @@ export function QuickItemModal({
       <Modal
         opened={opened}
         onClose={() => {
+          if (writing) return;
           reset();
           onClose();
         }}
@@ -441,6 +447,7 @@ export function QuickItemModal({
           <Group justify="flex-end">
             <Button
               variant="default"
+              disabled={writing}
               onClick={() => {
                 reset();
                 onClose();

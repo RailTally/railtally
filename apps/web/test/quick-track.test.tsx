@@ -174,4 +174,41 @@ describe('New track on an order', () => {
     // And the next save isn't held up by the old one.
     expect(screen.getByRole('button', { name: 'Add to order' }).hasAttribute('data-loading')).toBe(false);
   });
+
+  it('cannot be closed while it is saving', async () => {
+    let release: () => void = () => undefined;
+    const late = new Promise<void>((r) => {
+      release = r;
+    });
+    const inner = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith('/track/lots')) {
+          sending = true;
+          await late;
+        }
+        return inner(url, init);
+      }),
+    );
+    let sending = false;
+    const created = vi.fn();
+    renderApp(
+      <QuickItemModal
+        opened
+        collectionId="c1"
+        acquiredOn="2024-09-13"
+        defaultStatus="owned"
+        currency="USD"
+        initial={initial}
+        onClose={() => undefined}
+        onCreated={created}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Add to order' }));
+    await waitFor(() => expect(sending).toBe(true));
+    expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true);
+    release();
+    await waitFor(() => expect(created).toHaveBeenCalled());
+  });
 });
