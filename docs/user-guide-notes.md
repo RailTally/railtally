@@ -1196,7 +1196,8 @@ so it describes the app as it ships. Screenshots are taken then too.
   changes, and the dialog shows the order as it is now) when the order changed since the dialog
   opened, or a payment changed the overpaid amount it showed (a payment that leaves the order
   still owing isn't checked: it doesn't change what the dialog warned about). If the item moved
-  to another order, or the order's other lines went, while the dialog was open, it closes with
+  to another order, or the order's other lines went (or, with **Also move its order** ticked,
+  it gained lines) while the dialog was open, it closes with
   "The item's order changed while this was open, so nothing was moved" instead of doing
   something else. Restoring the item doesn't put it back on the order: add it again from the
   order if needed. A set comes off with its pieces; a piece of a set has
