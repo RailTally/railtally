@@ -26,6 +26,7 @@ import { FileStore } from './files/store.ts';
 import { removeStoredJmriCvs } from './jmri-cleanup.ts';
 import { consoleLogger, type Logger } from './logger.ts';
 import { createNetworkServe, nodeListen } from './network.ts';
+import { loadOrCreateAuthority } from './network-cert.ts';
 import { loadSeedSet, seedAllCollections, seedCollection } from './seed.ts';
 import { createUpdateCheck } from './update-check.ts';
 import { DEFAULT_WEB_DIR } from './web.ts';
@@ -222,7 +223,12 @@ export async function startServer(config: Config, options: StartOptions = {}): P
   // Desktop app: "Serve to my network" (5.2), the same app on a second port for phones.
   let fetchApp: Parameters<typeof serve>[0]['fetch'] = () => new Response(null, { status: 503 });
   const network = config.desktop
-    ? createNetworkServe({ listen: nodeListen((req, env) => fetchApp(req, env)), log })
+    ? createNetworkServe({
+        listen: nodeListen((req, env) => fetchApp(req, env)),
+        log,
+        // Beside the database, outside backups; a reset keeps it (network-cert.ts).
+        authority: () => loadOrCreateAuthority(join(config.dataDir, 'network-certificate')),
+      })
     : null;
   const app = createApp({
     version: VERSION,

@@ -3,6 +3,7 @@
 // change it, so a device on the network can't widen or close it. Turning it on needs a password
 // to sign in with, because devices on the network always sign in.
 
+import { isIP } from 'node:net';
 import type { Db } from '@railtally/db';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
@@ -13,6 +14,8 @@ import type { NetworkServe } from '../network.ts';
 import { say } from '../say.ts';
 
 const Body = z.strictObject({ enabled: z.boolean() });
+/** Where phones download the certificate authority to trust. */
+export const AUTHORITY_PATH = '/network/railtally-home-network.crt';
 
 export function networkRoutes(opts: {
   getDb: () => Db | null;
@@ -43,7 +46,38 @@ export function networkRoutes(opts: {
     hasPassword: canSignInOnPhone(c),
   });
 
-  routes.get('/api/admin/network', admin, (c) => c.json(current(c)));
+  routes.get('/api/admin/network', admin, (c) => {
+    opts.network.refreshCertificate();
+    return c.json(current(c));
+  });
+
+  // The phone setup page (public: the phone hasn't signed in yet, and may not trust the
+  // certificate yet). Only while serving the network.
+  routes.get('/api/network/phone-setup', (c) => {
+    const now = opts.network.status();
+    if (!now.listening) return c.json({ error: 'not_found' }, 404);
+    opts.network.refreshCertificate();
+    const host = new URL(c.req.url).hostname;
+    const here = now.addresses.find((a) => a.address === host) ?? now.addresses[0];
+    return c.json({
+      secureUrl: now.securePort && isIP(host) === 4 ? `https://${host}:${now.securePort}` : (here?.secureUrl ?? null),
+      secure: new URL(c.req.url).protocol === 'https:',
+      certificate: now.certificate,
+    });
+  });
+
+  routes.get(AUTHORITY_PATH, () => {
+    const der = opts.network.authorityCertificate();
+    if (!der) return new Response('Not found', { status: 404 });
+    return new Response(new Uint8Array(der), {
+      headers: {
+        // What phones recognise as a certificate to install.
+        'content-type': 'application/x-x509-ca-cert',
+        'content-disposition': 'attachment; filename="railtally-home-network.crt"',
+        'cache-control': 'no-store',
+      },
+    });
+  });
 
   routes.put('/api/admin/network', admin, async (c) => {
     if (!opts.appWindow(c)) return c.json({ error: 'forbidden', ...say('server.network.appWindowOnly') }, 403);

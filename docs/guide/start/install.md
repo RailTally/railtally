@@ -23,20 +23,25 @@ The first start asks where to keep your collection: **Documents\RailTally** is s
 
 ### Phones and other computers
 
-The Windows app can let your phone and other computers on the same home network open your collection in their web browser. In the app, go to **Settings → Admin → Phones and other devices** and turn on **Serve to my network**:
+The Windows app can let your phone and other computers on the same home network open your collection in their web browser, with everything the phone app does: scanning barcodes with the camera, installing RailTally on the home screen and keeping an offline copy for train shows. In the app, go to **Settings → Admin → Phones and other devices** and turn on **Serve to my network**:
 
-1. RailTally shows the address to open, such as `http://192.168.1.50:47818`, as a QR code and as text.
-2. On your phone (on the same Wi-Fi), scan the code with the camera or type the address into the browser.
-3. Sign in with your username and password.
+1. RailTally shows a QR code and the address it opens, such as `http://192.168.1.50:47818/phone-setup`.
+2. On your phone (on the same Wi-Fi), scan the code with the camera or type the address into the browser. A short setup page opens.
+3. Follow it once on each phone: download RailTally's certificate, trust it (the page shows the steps for iPhone, Android and computers), then tap **Open RailTally securely**.
+4. Sign in with your username and password. Then add RailTally to the home screen if you like (iPhone: Share → Add to Home Screen; Android: ⋮ → Install app).
 
 The first time, Windows may ask whether to let **Node.js** (part of RailTally) use the network: tick **Private networks** and choose **Allow**. If you said no, allow it in Windows Security → Firewall & network protection → Allow an app through firewall.
 
+**Why a certificate?** Phones only allow the camera, installing and the offline copy on a secure (HTTPS) address, and a secure address needs a certificate the phone trusts. There's no public name for your PC to get one for, so RailTally makes its own, once, and the phone trusts it. That certificate can only vouch for home network addresses (such as 192.168.x.x), never for a real website, so trusting it doesn't let anyone fake your bank's site. If you want to be sure the phone got the right one, compare its fingerprint (SHA-256) with the one Settings shows on your PC.
+
 - Phones and other computers always sign in with a password, even when the app opens without one on your PC, so add a password first (Settings → Account).
 - Only the app on the PC can turn it on or off. It stays on (with the same address) until you turn it off.
-- Devices on your home network can reach it, and so can a phone on a VPN to your home (WireGuard, Tailscale). Connections straight from the internet (a router port forward) are refused, because your password would cross the internet unencrypted. To open your collection from anywhere without a VPN, run RailTally with [Docker](#quick-start) behind HTTPS instead.
+- Devices on your home network can reach it, and so can a phone on a VPN to your home (WireGuard, Tailscale). Connections straight from the internet (a router port forward) are refused. To open your collection from anywhere without a VPN, run RailTally with [Docker](#quick-start) behind HTTPS instead.
+- The installed app on the phone belongs to the address it was installed from. If your router gives the PC a different address later, open the new one and install again; giving the PC a fixed address in your router avoids that.
+- Resetting RailTally or restoring a backup keeps the certificate, so phones don't need setting up again; it turns the switch off after a reset.
 
-::: info Not yet over this address
-The address is plain HTTP, so from the phone RailTally can't scan barcodes with the camera, install as an app or keep an offline copy for train shows yet: phones only allow those on a secure (HTTPS) address, which is coming in a later version. Single sign-on doesn't work from the phone yet either.
+::: info Not yet from the phone
+Single sign-on doesn't work from the phone yet: sign in there with a password.
 :::
 
 **Updating:** download the new installer and run it over the old one. Your collection stays in its folder, and RailTally backs it up before changing it for the new version. An administrator can turn on [Check for new RailTally releases](../settings#checking-for-new-releases) to hear about new versions; in the Windows app, ignore the notice's Docker image tag hint and run the new installer.

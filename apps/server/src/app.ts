@@ -158,7 +158,8 @@ export function createApp(deps: AppDeps) {
       // same address is same-origin. Only plain IP addresses, as in the Host check below.
       if (!deps.network?.status().listening) return false;
       const host = c.req.header('host') ?? '';
-      return ipHost(host) && origin === `http://${host.toLowerCase()}`;
+      const own = host.toLowerCase();
+      return ipHost(host) && (origin === `https://${own}` || origin === `http://${own}`);
     },
   });
   app.use('*', (c, next) => (BEARER.test(c.req.header('authorization') ?? '') ? next() : csrfCheck(c, next)));

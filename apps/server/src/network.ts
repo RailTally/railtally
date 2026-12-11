@@ -1,38 +1,66 @@
 // Desktop app: "Serve to my network" (roadmap 5.2, data-model §13 2026-12-10). The app's own
 // window keeps using the server's loopback address; when this is on, the same app also answers
-// on a second port on every network address of this computer, for phones and other computers at
-// home. Devices on the network always sign in: opening without signing in needs the app window's
-// per-start key, which only that window has. Plain HTTP for now (HTTPS is the next step).
+// phones and other computers at home, on two more ports on every network address of this
+// computer:
+//
+// - the secure port (HTTPS, preferred 47819): RailTally itself, with a certificate from the
+//   install's own certificate authority (network-cert.ts), which the phone trusts once;
+// - the setup port (plain HTTP, preferred 47818): the phone setup page and that authority's
+//   certificate, so a phone can get started before it trusts anything. Everything else there
+//   moves to the secure port (pages) or is refused (the API), so passwords never go over it.
+//
+// Devices on the network always sign in: opening without signing in needs the app window's
+// per-start key, which only that window has.
 
 import type { Server } from 'node:http';
+import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https';
 import { type AddressInfo, isIP } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { serve } from '@hono/node-server';
 import { getInstallSetting, setInstallSetting } from '@railtally/core';
 import type { Db } from '@railtally/db';
 import type { Logger } from './logger.ts';
+import {
+  type CertificateAuthority,
+  issueServerCertificate,
+  type ServerCertificate,
+  stillGood,
+} from './network-cert.ts';
 
-/** A port next to the desktop app's own (47817); another is picked if it's taken. */
+/** Ports next to the desktop app's own (47817); others are picked if they're taken. */
 export const PREFERRED_NETWORK_PORT = 47818;
+export const PREFERRED_SECURE_PORT = 47819;
+/** Where a phone starts: the QR code opens it. */
+export const PHONE_SETUP_PATH = '/phone-setup';
 /** How long requests already running may take to finish when the port closes for a reset. */
 const DRAIN_LIMIT_MS = 30_000;
+/** How often new network addresses are looked for (a new one needs a new certificate). */
+const ADDRESS_CHECK_MS = 30_000;
 
 export interface NetworkAddress {
   /** IPv4 address of this computer on one of its networks. */
   address: string;
   /** The network adapter's name, as Windows shows it ("Wi-Fi", "Ethernet"). */
   adapter: string;
+  /** The phone setup page on the setup port. */
   url: string;
+  /** RailTally on the secure port; null while that port isn't open. */
+  secureUrl: string | null;
 }
 
 export interface NetworkStatus {
   enabled: boolean;
   /** Listening now (false while off, or when starting it failed). */
   listening: boolean;
+  /** The setup port (plain HTTP). */
   port: number | null;
+  /** The secure port (HTTPS); null while it isn't open. */
+  securePort: number | null;
   /** Where a phone can open it, best guess first. Empty while off. */
   addresses: NetworkAddress[];
-  /** Why it isn't listening although it's on (the port couldn't be opened). */
+  /** The certificate authority phones trust, once it exists. */
+  certificate: { name: string; fingerprint: string } | null;
+  /** Why it isn't (fully) listening although it's on. */
   error: string | null;
 }
 
@@ -44,14 +72,23 @@ export interface Listener {
    * resolves when the port is closed.
    */
   close: (drain?: boolean) => Promise<void>;
+  /** HTTPS only: a new certificate for new connections, without closing the port. */
+  setCertificate?: (certificate: { cert: string; key: string }) => void;
+}
+
+export interface ListenOptions {
+  /** HTTPS with this certificate; plain HTTP without one. */
+  certificate?: { cert: string; key: string };
+  /** Answers some requests itself instead of the app (the setup port's rules). */
+  gate?: (req: Request) => Response | null;
 }
 
 /** Opens a port on every network address. `port` 0 = any free one. */
-export type Listen = (port: number) => Promise<Listener>;
+export type Listen = (port: number, options?: ListenOptions) => Promise<Listener>;
 
 export interface NetworkServe {
   status: () => NetworkStatus;
-  /** Turns it on or off, saves the choice (and the port it got), and returns the new status. */
+  /** Turns it on or off, saves the choice (and the ports it got), and returns the new status. */
   set: (db: Db, enabled: boolean) => Promise<NetworkStatus>;
   /** At start, and after a restore or reset swapped the database: on again only if that one says so. */
   resume: (db: Db) => Promise<void>;
@@ -61,6 +98,10 @@ export interface NetworkServe {
    * (Codex review 2026-12-10).
    */
   close: (options?: { drain?: boolean }) => Promise<void>;
+  /** A new certificate if this computer has a network address the current one lacks. */
+  refreshCertificate: () => void;
+  /** The authority's certificate (DER) for phones to download; null while off. */
+  authorityCertificate: () => Buffer | null;
 }
 
 const VIRTUAL = /vethernet|virtualbox|vmware|hyper-v|wsl|docker|loopback|bluetooth/i;
@@ -80,12 +121,22 @@ function rank(address: string, adapter: string): number {
  * This computer's IPv4 addresses a phone could use, best guess first: no loopback, no link-local
  * 169.254.x.x (a network with no router), virtual adapters last.
  */
-export function lanAddresses(port: number, interfaces = networkInterfaces()): NetworkAddress[] {
+export function lanAddresses(
+  port: number,
+  securePort: number | null = null,
+  interfaces = networkInterfaces(),
+): NetworkAddress[] {
   const found: (NetworkAddress & { rank: number })[] = [];
   for (const [adapter, list] of Object.entries(interfaces)) {
     for (const i of list ?? []) {
       if (i.family !== 'IPv4' || i.internal || i.address.startsWith('169.254.')) continue;
-      found.push({ address: i.address, adapter, url: `http://${i.address}:${port}`, rank: rank(i.address, adapter) });
+      found.push({
+        address: i.address,
+        adapter,
+        url: `http://${i.address}:${port}${PHONE_SETUP_PATH}`,
+        secureUrl: securePort ? `https://${i.address}:${securePort}` : null,
+        rank: rank(i.address, adapter),
+      });
     }
   }
   return found
@@ -102,11 +153,10 @@ function privateAddress(ip: string): boolean {
 }
 
 /**
- * Whether a device may use the network port: this computer itself, or any private address, so
+ * Whether a device may use the network ports: this computer itself, or any private address, so
  * home Wi-Fi, other home subnets and VPNs (WireGuard, Tailscale) work. Addresses from the public
- * internet (a router port forward) are refused while the port is plain HTTP, since the password
- * would cross the internet unencrypted (Codex adversarial review 2026-12-10; Ben chose this
- * middle ground the same day).
+ * internet (a router port forward) are refused (Codex adversarial review 2026-12-10; Ben chose
+ * this middle ground the same day).
  */
 export function onHomeNetwork(remote: string | undefined): boolean {
   if (!remote) return false;
@@ -115,49 +165,93 @@ export function onHomeNetwork(remote: string | undefined): boolean {
   return isIP(ip) === 4 && privateAddress(ip);
 }
 
+const API_PATHS = /^\/(api|auth|mcp|setup)(\/|$)/;
+
+/**
+ * The setup port's rules: the phone setup page (and the files it needs) and the certificate
+ * download are served; a page anywhere else moves to the same address on the secure port; the
+ * API is refused, so no password or session goes over plain HTTP.
+ */
+export function setupPortGate(req: Request, securePort: number | null): Response | null {
+  const url = new URL(req.url);
+  const path = url.pathname;
+  if (path === '/') return new Response(null, { status: 302, headers: { location: PHONE_SETUP_PATH } });
+  if (path === PHONE_SETUP_PATH || path === '/healthz' || path.startsWith('/api/network/')) return null;
+  if (path.startsWith('/network/')) return null;
+  const navigation =
+    req.headers.get('sec-fetch-mode') === 'navigate' || (req.headers.get('accept') ?? '').includes('text/html');
+  if (navigation && securePort && isIP(url.hostname) === 4) {
+    const target = `https://${url.hostname}:${securePort}${path}${url.search}`;
+    return new Response(null, { status: 302, headers: { location: target } });
+  }
+  if (API_PATHS.test(path) || navigation) {
+    return Response.json({ error: 'use_secure_address' }, { status: 403 });
+  }
+  // The web app's own files (scripts, styles, icons) for the setup page.
+  return null;
+}
+
+type Fetch = Parameters<typeof serve>[0]['fetch'];
+
 /**
  * The real listener: the same app, on all IPv4 addresses (adapters come and go, so not one
  * address), answering only this computer and private addresses (onHomeNetwork).
  */
-export function nodeListen(fetch: Parameters<typeof serve>[0]['fetch']): Listen {
-  const guarded: Parameters<typeof serve>[0]['fetch'] = (req, env) => {
-    const remote = (env as { incoming?: { socket?: { remoteAddress?: string } } }).incoming?.socket?.remoteAddress;
-    return onHomeNetwork(remote) ? fetch(req, env) : new Response('Forbidden', { status: 403 });
-  };
-  return (port) =>
+export function nodeListen(fetch: Fetch): Listen {
+  return (port, options = {}) =>
     new Promise<Listener>((resolve, reject) => {
-      const s = serve({ fetch: guarded, hostname: '0.0.0.0', port }, () => {
-        s.off('error', reject);
-        const server = s as Server;
-        resolve({
-          port: (server.address() as AddressInfo).port,
-          close: (drain) =>
-            new Promise<void>((done) => {
-              if (drain) {
-                // No new connections; idle ones close now, busy ones as soon as their answer is
-                // sent (checked every quarter second, kept-alive sockets included), and anything
-                // still open after 30 seconds is cut (Codex review 2026-12-10).
-                server.close();
-                server.closeIdleConnections();
-                const started = Date.now();
-                const sweep = setInterval(() => {
+      const guarded: Fetch = (req, env) => {
+        const remote = (env as { incoming?: { socket?: { remoteAddress?: string } } }).incoming?.socket?.remoteAddress;
+        if (!onHomeNetwork(remote)) return new Response('Forbidden', { status: 403 });
+        return options.gate?.(req) ?? fetch(req, env);
+      };
+      const tls = options.certificate;
+      const s = serve(
+        {
+          fetch: guarded,
+          hostname: '0.0.0.0',
+          port,
+          ...(tls ? { createServer: createHttpsServer, serverOptions: { cert: tls.cert, key: tls.key } } : {}),
+        },
+        () => {
+          s.off('error', reject);
+          const server = s as Server;
+          resolve({
+            port: (server.address() as AddressInfo).port,
+            ...(tls
+              ? {
+                  setCertificate: (c: { cert: string; key: string }) =>
+                    (s as unknown as HttpsServer).setSecureContext({ cert: c.cert, key: c.key }),
+                }
+              : {}),
+            close: (drain) =>
+              new Promise<void>((done) => {
+                if (drain) {
+                  // No new connections; idle ones close now, busy ones as soon as their answer is
+                  // sent (checked every quarter second, kept-alive sockets included), and anything
+                  // still open after 30 seconds is cut (Codex review 2026-12-10).
+                  server.close();
                   server.closeIdleConnections();
-                  server.getConnections((_, count) => {
-                    if (count === 0 || Date.now() - started > DRAIN_LIMIT_MS) {
-                      clearInterval(sweep);
-                      server.closeAllConnections();
-                    }
-                  });
-                }, 250);
-                sweep.unref();
-                done();
-                return;
-              }
-              server.close(() => done());
-              server.closeAllConnections();
-            }),
-        });
-      });
+                  const started = Date.now();
+                  const sweep = setInterval(() => {
+                    server.closeIdleConnections();
+                    server.getConnections((_, count) => {
+                      if (count === 0 || Date.now() - started > DRAIN_LIMIT_MS) {
+                        clearInterval(sweep);
+                        server.closeAllConnections();
+                      }
+                    });
+                  }, 250);
+                  sweep.unref();
+                  done();
+                  return;
+                }
+                server.close(() => done());
+                server.closeAllConnections();
+              }),
+          });
+        },
+      );
       s.once('error', reject);
     });
 }
@@ -166,50 +260,106 @@ export function createNetworkServe(opts: {
   listen: Listen;
   log: Logger;
   /** Network addresses (tests pass their own). */
-  addresses?: (port: number) => NetworkAddress[];
+  addresses?: (port: number, securePort: number | null) => NetworkAddress[];
+  /**
+   * The install's certificate authority, loaded or made on first use. Without it there's no
+   * secure port (some tests).
+   */
+  authority?: () => Promise<CertificateAuthority>;
 }): NetworkServe {
-  const addresses = opts.addresses ?? ((port: number) => lanAddresses(port));
+  const addresses = opts.addresses ?? ((port: number, securePort: number | null) => lanAddresses(port, securePort));
   let enabled = false;
-  let listener: Listener | null = null;
+  let setup: Listener | null = null;
+  let secure: Listener | null = null;
+  let authority: CertificateAuthority | null = null;
+  let serverCert: ServerCertificate | null = null;
   let error: string | null = null;
+  let addressCheck: ReturnType<typeof setInterval> | null = null;
   // One change at a time: a quick on/off/on can't leave two listeners.
   let queue: Promise<unknown> = Promise.resolve();
 
   const status = (): NetworkStatus => ({
     enabled,
-    listening: listener !== null,
-    port: listener?.port ?? null,
-    addresses: listener ? addresses(listener.port) : [],
+    listening: setup !== null,
+    port: setup?.port ?? null,
+    securePort: secure?.port ?? null,
+    addresses: setup ? addresses(setup.port, secure?.port ?? null) : [],
+    certificate: authority ? { name: authority.name, fingerprint: authority.fingerprint } : null,
     error,
   });
 
+  const currentIps = () => (setup ? addresses(setup.port, null).map((a) => a.address) : []);
+
+  const refreshCertificate = () => {
+    if (!secure?.setCertificate || !authority) return;
+    const ips = currentIps();
+    if (stillGood(serverCert, ips)) return;
+    serverCert = issueServerCertificate(authority, ips);
+    secure.setCertificate(serverCert);
+    opts.log.info(`New network certificate for ${serverCert.addresses.join(', ') || 'no addresses'}.`);
+  };
+
   const stop = async (drain = false) => {
-    const running = listener;
-    listener = null;
-    if (running) {
-      await running.close(drain);
+    if (addressCheck) clearInterval(addressCheck);
+    addressCheck = null;
+    const running = [setup, secure].filter((l): l is Listener => l !== null);
+    setup = null;
+    secure = null;
+    serverCert = null;
+    if (running.length > 0) {
+      await Promise.all(running.map((l) => l.close(drain)));
       opts.log.info('Stopped serving RailTally to the network.');
     }
   };
 
-  /** Opens the kept port, or the preferred one, or any free one; saves the one it got. */
-  const start = async (db: Db, kept: number | null) => {
-    error = null;
-    for (const port of [kept ?? PREFERRED_NETWORK_PORT, 0]) {
+  /** Opens the kept port, or the preferred one, or any free one. */
+  const open = async (preferred: number, kept: number | null, options?: ListenOptions) => {
+    let failure: unknown = null;
+    for (const port of [kept ?? preferred, 0]) {
       try {
-        listener = await opts.listen(port);
-        break;
+        return await opts.listen(port, options);
       } catch (err) {
-        error = err instanceof Error ? err.message : String(err);
+        failure = err;
       }
     }
-    if (!listener) {
+    error = failure instanceof Error ? failure.message : String(failure);
+    return null;
+  };
+
+  /** Opens both ports and saves the ones it got. */
+  const start = async (db: Db, kept: { port: number | null; securePort: number | null }) => {
+    error = null;
+    setup = await open(PREFERRED_NETWORK_PORT, kept.port, {
+      gate: (req) => setupPortGate(req, secure?.port ?? null),
+    });
+    if (!setup) {
       opts.log.error(`Serving RailTally to the network failed: ${error}`);
       return;
     }
-    error = null;
-    if (listener.port !== kept) setInstallSetting(db, 'desktop.network', { enabled: true, port: listener.port });
-    opts.log.info(`Serving RailTally to the network on port ${listener.port}.`);
+    if (opts.authority) {
+      try {
+        authority ??= await opts.authority();
+        serverCert = issueServerCertificate(authority, currentIps());
+        secure = await open(PREFERRED_SECURE_PORT, kept.securePort, { certificate: serverCert });
+      } catch (err) {
+        error = err instanceof Error ? err.message : String(err);
+      }
+      if (!secure) opts.log.error(`The secure network port couldn't be opened: ${error}`);
+    }
+    if (setup.port !== kept.port || (secure && secure.port !== kept.securePort)) {
+      setInstallSetting(db, 'desktop.network', {
+        enabled: true,
+        port: setup.port,
+        securePort: secure?.port ?? kept.securePort,
+      });
+    }
+    if (secure) {
+      addressCheck = setInterval(refreshCertificate, ADDRESS_CHECK_MS);
+      addressCheck.unref();
+    }
+    opts.log.info(
+      `Serving RailTally to the network on port ${secure?.port ?? '(no secure port)'}, phone setup on port ${setup.port}.`,
+    );
   };
 
   const run = <T>(task: () => Promise<T>): Promise<T> => {
@@ -220,22 +370,24 @@ export function createNetworkServe(opts: {
 
   return {
     status,
+    refreshCertificate,
+    authorityCertificate: () => (setup && authority ? authority.der : null),
     set: (db, on) =>
       run(async () => {
         const saved = getInstallSetting(db, 'desktop.network');
         await stop();
         enabled = on;
         error = null;
-        setInstallSetting(db, 'desktop.network', { enabled: on, port: saved.port });
-        if (on) await start(db, saved.port);
+        setInstallSetting(db, 'desktop.network', { ...saved, enabled: on });
+        if (on) await start(db, saved);
         return status();
       }),
     resume: (db) =>
       run(async () => {
         const saved = getInstallSetting(db, 'desktop.network');
         enabled = saved.enabled;
-        if (!saved.enabled || listener) return;
-        await start(db, saved.port);
+        if (!saved.enabled || setup) return;
+        await start(db, saved);
       }),
     close: (options) =>
       run(async () => {

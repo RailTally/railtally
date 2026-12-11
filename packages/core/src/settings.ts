@@ -220,9 +220,16 @@ const INSTALL_DEFS = {
   'desktop.network': {
     schema: z.strictObject({
       enabled: z.boolean(),
+      /** The plain port: the phone setup page. */
       port: z.number().int().min(1025).max(65535).nullable(),
+      /** The HTTPS port: RailTally itself (step 2). Missing in settings saved before it. */
+      securePort: z.number().int().min(1025).max(65535).nullable().default(null),
     }),
-    default: { enabled: false, port: null } as { enabled: boolean; port: number | null },
+    default: { enabled: false, port: null, securePort: null } as {
+      enabled: boolean;
+      port: number | null;
+      securePort: number | null;
+    },
   },
   /** The newest release the last check found, and when it last asked. Written by the server. */
   'update.latest': {

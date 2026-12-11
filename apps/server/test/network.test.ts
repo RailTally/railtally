@@ -2,7 +2,9 @@
 // phones and other computers at home. Devices on the network always sign in, reach it only by IP
 // address, and only the app's own window can turn it on or off.
 
+import { X509Certificate } from 'node:crypto';
 import { Agent, request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
 import { getInstallSetting } from '@railtally/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { silentLogger } from '../src/logger.ts';
@@ -13,7 +15,10 @@ import {
   nodeListen,
   onHomeNetwork,
   PREFERRED_NETWORK_PORT,
+  PREFERRED_SECURE_PORT,
+  setupPortGate,
 } from '../src/network.ts';
+import { createAuthority } from '../src/network-cert.ts';
 import { startServer } from '../src/server.ts';
 import {
   body,
@@ -41,18 +46,35 @@ const SETUP = { method: 'local', username: 'ada', collectionName: 'Trains', base
 /** A listen() that records ports and can refuse some, standing in for the real network. */
 function fakeListen(taken: number[] = []) {
   const open = new Set<number>();
-  const listen: Listen = async (port) => {
+  /** Certificates each secure port was given, newest last. */
+  const certs = new Map<number, string[]>();
+  const listen: Listen = async (port, options) => {
     if (taken.includes(port)) throw new Error(`listen EADDRINUSE: address already in use 0.0.0.0:${port}`);
     const got = port === 0 ? 50000 + open.size : port;
     open.add(got);
-    return { port: got, close: async () => void open.delete(got) };
+    const tls = options?.certificate;
+    if (tls) certs.set(got, [tls.cert]);
+    return {
+      port: got,
+      close: async () => void open.delete(got),
+      ...(tls ? { setCertificate: (c: { cert: string }) => certs.get(got)?.push(c.cert) } : {}),
+    };
   };
-  return { listen, open };
+  return { listen, open, certs };
 }
 
-const fakeAddresses = (port: number) => [
-  { address: '192.168.1.50', adapter: 'Wi-Fi', url: `http://192.168.1.50:${port}` },
-];
+/** This computer's addresses as the tests see them; push to add one. */
+const ips = ['192.168.1.50'];
+const fakeAddresses = (port: number, securePort: number | null) =>
+  ips.map((address) => ({
+    address,
+    adapter: 'Wi-Fi',
+    url: `http://${address}:${port}/phone-setup`,
+    secureUrl: securePort ? `https://${address}:${securePort}` : null,
+  }));
+/** Made once: making one takes a moment. */
+const AUTHORITY = createAuthority();
+const authority = async () => AUTHORITY;
 
 describe('lanAddresses', () => {
   const nic = (address: string, extra: Partial<{ family: string; internal: boolean }> = {}) => ({
@@ -66,7 +88,7 @@ describe('lanAddresses', () => {
   });
 
   it('lists home-network addresses first, virtual adapters last, never loopback or link-local', () => {
-    const list = lanAddresses(47818, {
+    const list = lanAddresses(47818, 47819, {
       'vEthernet (WSL)': [nic('172.20.16.1')],
       Tailscale: [nic('100.101.102.103')],
       'Wi-Fi': [nic('192.168.1.50'), nic('fe80::1', { family: 'IPv6' })],
@@ -75,7 +97,12 @@ describe('lanAddresses', () => {
       // biome-ignore lint/suspicious/noExplicitAny: os.networkInterfaces() shape, partly filled in
     } as any);
     expect(list.map((a) => a.address)).toEqual(['192.168.1.50', '10.0.0.8', '100.101.102.103', '172.20.16.1']);
-    expect(list[0]).toEqual({ address: '192.168.1.50', adapter: 'Wi-Fi', url: 'http://192.168.1.50:47818' });
+    expect(list[0]).toEqual({
+      address: '192.168.1.50',
+      adapter: 'Wi-Fi',
+      url: 'http://192.168.1.50:47818/phone-setup',
+      secureUrl: 'https://192.168.1.50:47819',
+    });
   });
 });
 
@@ -108,13 +135,21 @@ describe('createNetworkServe', () => {
     const net = createNetworkServe({ listen: fake.listen, log: silent, addresses: fakeAddresses });
     const on = await net.set(db, true);
     expect(on).toMatchObject({ enabled: true, listening: true, port: PREFERRED_NETWORK_PORT, error: null });
-    expect(on.addresses[0]?.url).toBe(`http://192.168.1.50:${PREFERRED_NETWORK_PORT}`);
-    expect(getInstallSetting(db, 'desktop.network')).toEqual({ enabled: true, port: PREFERRED_NETWORK_PORT });
+    expect(on.addresses[0]?.url).toBe(`http://192.168.1.50:${PREFERRED_NETWORK_PORT}/phone-setup`);
+    expect(getInstallSetting(db, 'desktop.network')).toEqual({
+      enabled: true,
+      port: PREFERRED_NETWORK_PORT,
+      securePort: null,
+    });
     const off = await net.set(db, false);
     expect(off).toMatchObject({ enabled: false, listening: false, port: null, addresses: [] });
     expect(fake.open.size).toBe(0);
     // The port is kept for next time, so the phone's bookmark still works.
-    expect(getInstallSetting(db, 'desktop.network')).toEqual({ enabled: false, port: PREFERRED_NETWORK_PORT });
+    expect(getInstallSetting(db, 'desktop.network')).toEqual({
+      enabled: false,
+      port: PREFERRED_NETWORK_PORT,
+      securePort: null,
+    });
   });
 
   it('takes another port when the preferred one is taken, and keeps that one', async () => {
@@ -170,6 +205,46 @@ describe('createNetworkServe', () => {
     expect(net.status()).toMatchObject({ enabled: true, listening: true });
   });
 
+  it('opens the secure port with a certificate for this computer, and keeps it', async () => {
+    const db = migratedDb();
+    const fake = fakeListen();
+    const net = createNetworkServe({ listen: fake.listen, log: silent, addresses: fakeAddresses, authority });
+    expect(net.authorityCertificate()).toBeNull();
+    const on = await net.set(db, true);
+    expect(on).toMatchObject({
+      port: PREFERRED_NETWORK_PORT,
+      securePort: PREFERRED_SECURE_PORT,
+      addresses: [{ secureUrl: `https://192.168.1.50:${PREFERRED_SECURE_PORT}` }],
+      certificate: { name: AUTHORITY.name, fingerprint: AUTHORITY.fingerprint },
+      error: null,
+    });
+    expect(getInstallSetting(db, 'desktop.network').securePort).toBe(PREFERRED_SECURE_PORT);
+    const issued = new X509Certificate(fake.certs.get(PREFERRED_SECURE_PORT)?.[0] ?? '');
+    expect(issued.subjectAltName).toBe('IP Address:192.168.1.50');
+    expect(issued.checkIssued(new X509Certificate(AUTHORITY.certPem))).toBe(true);
+    expect(net.authorityCertificate()?.equals(AUTHORITY.der)).toBe(true);
+    await net.set(db, false);
+    expect(net.authorityCertificate()).toBeNull();
+  });
+
+  it('a new network address gets a new certificate, without closing the port', async () => {
+    const db = migratedDb();
+    const fake = fakeListen();
+    const net = createNetworkServe({ listen: fake.listen, log: silent, addresses: fakeAddresses, authority });
+    await net.set(db, true);
+    net.refreshCertificate();
+    expect(fake.certs.get(PREFERRED_SECURE_PORT)).toHaveLength(1);
+    ips.push('10.0.0.8');
+    try {
+      net.refreshCertificate();
+      const certs = fake.certs.get(PREFERRED_SECURE_PORT) ?? [];
+      expect(certs).toHaveLength(2);
+      expect(new X509Certificate(certs[1] ?? '').subjectAltName).toBe('IP Address:192.168.1.50, IP Address:10.0.0.8');
+    } finally {
+      ips.pop();
+    }
+  });
+
   it('a quick on, off, on leaves one listener', async () => {
     const db = migratedDb();
     const fake = fakeListen();
@@ -183,7 +258,7 @@ describe('createNetworkServe', () => {
 /** A desktop app's server with "Serve to my network" available (not yet on). */
 async function desktop(password: string | null = PASSWORD) {
   const fake = fakeListen();
-  const network = createNetworkServe({ listen: fake.listen, log: silent, addresses: fakeAddresses });
+  const network = createNetworkServe({ listen: fake.listen, log: silent, addresses: fakeAddresses, authority });
   const t = testApp(
     { fromEnv: { methods: false, sessionDays: false } },
     { allowedHosts: ['127.0.0.1', 'localhost', '[::1]'], network },
@@ -218,7 +293,8 @@ describe('Settings → Admin → Phones and other devices', () => {
       enabled: true,
       listening: true,
       port: PREFERRED_NETWORK_PORT,
-      addresses: [{ url: `http://192.168.1.50:${PREFERRED_NETWORK_PORT}` }],
+      securePort: PREFERRED_SECURE_PORT,
+      addresses: [{ url: `http://192.168.1.50:${PREFERRED_NETWORK_PORT}/phone-setup` }],
     });
     expect((await body(d.put(false))).enabled).toBe(false);
   });
@@ -244,6 +320,24 @@ describe('Settings → Admin → Phones and other devices', () => {
     // API tokens never reach it.
     const token = await d.app.request('/api/admin/network', { headers: { ...APP, authorization: 'Bearer rt_nope' } });
     expect(token.status).toBe(401);
+  });
+
+  it('the phone setup page gets the secure address and the certificate, signed in or not', async () => {
+    const d = await desktop();
+    const info = () => d.app.request('/api/network/phone-setup', { headers: PHONE });
+    // While off, the phone's address isn't answered at all; the app window gets a plain 404.
+    expect((await info()).status).toBe(421);
+    expect((await d.app.request('/api/network/phone-setup', { headers: APP })).status).toBe(404);
+    expect((await d.app.request('/network/railtally-home-network.crt', { headers: APP })).status).toBe(404);
+    await d.put(true);
+    expect(await body(info())).toEqual({
+      secureUrl: `https://192.168.1.50:${PREFERRED_SECURE_PORT}`,
+      secure: false,
+      certificate: { name: AUTHORITY.name, fingerprint: AUTHORITY.fingerprint },
+    });
+    const crt = await d.app.request('/network/railtally-home-network.crt', { headers: PHONE });
+    expect(crt.headers.get('content-type')).toBe('application/x-x509-ca-cert');
+    expect(Buffer.from(await crt.arrayBuffer()).equals(AUTHORITY.der)).toBe(true);
   });
 
   it('is not there on other installs', async () => {
@@ -292,6 +386,8 @@ describe('requests from the network', () => {
     // An Origin naming another IP address than the one the request went to is cross-site too.
     expect((await formPost('http://192.168.1.99:47818')).status).toBe(403);
     expect((await formPost(`http://${PHONE_HOST}`)).status).toBeLessThan(400);
+    // The secure port: its pages post as https://.
+    expect((await formPost(`https://${PHONE_HOST}`)).status).toBeLessThan(400);
   });
 
   it('while it is off, an IP address is refused like any other name', async () => {
@@ -310,64 +406,147 @@ describe('requests from the network', () => {
   });
 });
 
-describe('the real server', () => {
-  it('closes the network port on Reset, without a restart', async () => {
-    const config = tempConfig({ desktop: { setupKey: KEY } });
-    const server = await startServer(config, { log: silentLogger, seed: null });
-    cleanups.push(() => server.close());
-    const origin = server.url;
-    const app = { 'x-railtally-desktop-key': KEY, origin, 'content-type': 'application/json' };
-    const setup = await fetch(`${server.url}/api/setup`, {
-      method: 'POST',
-      headers: app,
-      body: JSON.stringify({ ...SETUP, password: PASSWORD }),
-    });
-    expect(setup.status).toBe(201);
-    const on = await body(
-      fetch(`${server.url}/api/admin/network`, { method: 'PUT', headers: app, body: '{"enabled":true}' }),
-    );
-    expect(on.listening).toBe(true);
-    const networkHealth = () => fetch(`http://127.0.0.1:${on.port}/healthz`).then((r) => r.status);
-    expect(await networkHealth()).toBe(200);
+describe('setupPortGate', () => {
+  const at = (path: string, headers: Record<string, string> = {}) =>
+    setupPortGate(new Request(`http://192.168.1.50:47818${path}`, { headers }), 47819);
+  const page = { 'sec-fetch-mode': 'navigate', accept: 'text/html' };
 
-    const reset = await fetch(`${server.url}/api/admin/reset`, {
-      method: 'POST',
-      headers: app,
-      body: JSON.stringify({ keepBackups: false, confirm: 'DELETE EVERYTHING' }),
-    });
-    expect(reset.status).toBe(200);
-    await expect(networkHealth()).rejects.toThrow();
+  it('starts at the phone setup page, and serves it, its files and the certificate', () => {
+    expect(at('/', page)?.headers.get('location')).toBe('/phone-setup');
+    for (const path of [
+      '/phone-setup',
+      '/api/network/phone-setup',
+      '/network/railtally-home-network.crt',
+      '/healthz',
+    ]) {
+      expect(at(path, page), path).toBeNull();
+    }
+    expect(at('/assets/index-abc.js')).toBeNull();
   });
 
-  it('a reset sent from a phone gets its answer before the port closes', async () => {
-    const config = tempConfig({ desktop: { setupKey: KEY } });
-    const server = await startServer(config, { log: silentLogger, seed: null });
-    cleanups.push(() => server.close());
-    const app = { 'x-railtally-desktop-key': KEY, origin: server.url, 'content-type': 'application/json' };
-    await fetch(`${server.url}/api/setup`, {
+  it('moves every other page to the secure port, and refuses the API', () => {
+    const moved = at('/c/123/show?x=1', page);
+    expect(moved?.status).toBe(302);
+    expect(moved?.headers.get('location')).toBe('https://192.168.1.50:47819/c/123/show?x=1');
+    for (const path of ['/api/auth/login', '/api/me', '/auth/oidc/start', '/mcp', '/setup']) {
+      expect(at(path)?.status, path).toBe(403);
+    }
+  });
+
+  it('without a secure port, other pages are refused rather than moved', () => {
+    const res = setupPortGate(new Request('http://192.168.1.50:47818/c/1', { headers: page }), null);
+    expect(res?.status).toBe(403);
+  });
+});
+
+/** An HTTPS request that trusts only RailTally's authority (a phone that installed it). */
+function trusting(
+  ca: Buffer,
+  url: string,
+  init: { method?: string; headers?: Record<string, string>; body?: string } = {},
+) {
+  return new Promise<{ status: number; headers: Record<string, string | string[] | undefined>; text: string }>(
+    (resolve, reject) => {
+      const pem = new X509Certificate(ca).toString();
+      const req = httpsRequest(
+        url,
+        {
+          method: init.method ?? 'GET',
+          headers: init.headers,
+          ca: pem,
+          // The certificate names this computer's network addresses; the test goes to 127.0.0.1.
+          checkServerIdentity: () => undefined,
+          agent: false,
+        },
+        (res) => {
+          let text = '';
+          res.on('data', (d) => {
+            text += d;
+          });
+          res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, text }));
+        },
+      );
+      req.on('error', reject);
+      req.end(init.body);
+    },
+  );
+}
+
+/** A real desktop server with an account and the network switch on. */
+async function realDesktop() {
+  const config = tempConfig({ desktop: { setupKey: KEY } });
+  const server = await startServer(config, { log: silentLogger, seed: null });
+  cleanups.push(() => server.close());
+  const app = { 'x-railtally-desktop-key': KEY, origin: server.url, 'content-type': 'application/json' };
+  const setup = await fetch(`${server.url}/api/setup`, {
+    method: 'POST',
+    headers: app,
+    body: JSON.stringify({ ...SETUP, password: PASSWORD }),
+  });
+  expect(setup.status).toBe(201);
+  const on = await body(
+    fetch(`${server.url}/api/admin/network`, { method: 'PUT', headers: app, body: '{"enabled":true}' }),
+  );
+  expect(on).toMatchObject({ listening: true, error: null });
+  return { server, app, on, plain: `http://127.0.0.1:${on.port}`, secure: `https://127.0.0.1:${on.securePort}` };
+}
+
+describe('the real server', () => {
+  it('a phone gets the certificate over the setup port, then signs in over HTTPS', async () => {
+    const r = await realDesktop();
+    // The setup port: setup page info and the certificate, but no sign-in.
+    const crt = Buffer.from(await (await fetch(`${r.plain}/network/railtally-home-network.crt`)).arrayBuffer());
+    const plainLogin = await fetch(`${r.plain}/api/auth/login`, {
       method: 'POST',
-      headers: app,
-      body: JSON.stringify({ ...SETUP, password: PASSWORD }),
+      headers: { origin: r.plain, 'content-type': 'application/json' },
+      body: JSON.stringify({ username: 'ada', password: PASSWORD }),
     });
-    const on = await body(
-      fetch(`${server.url}/api/admin/network`, { method: 'PUT', headers: app, body: '{"enabled":true}' }),
-    );
-    const phone = `http://127.0.0.1:${on.port}`;
-    const login = await fetch(`${phone}/api/auth/login`, {
+    expect(plainLogin.status).toBe(403);
+    // Trusting that certificate, the secure port works.
+    const login = await trusting(crt, `${r.secure}/api/auth/login`, {
       method: 'POST',
-      headers: { origin: phone, 'content-type': 'application/json' },
+      headers: { origin: r.secure, 'content-type': 'application/json' },
       body: JSON.stringify({ username: 'ada', password: PASSWORD }),
     });
     expect(login.status).toBe(200);
-    const cookie = cookieHeader(cookiesFrom(login));
-    const reset = await fetch(`${phone}/api/admin/reset`, {
+    const info = JSON.parse((await trusting(crt, `${r.secure}/api/network/phone-setup`)).text);
+    expect(info.secure).toBe(true);
+    // Without trusting it, HTTPS refuses (what a phone sees before setup).
+    await expect(fetch(`${r.secure}/healthz`)).rejects.toThrow();
+  });
+
+  it('closes the network ports on Reset, without a restart', async () => {
+    const r = await realDesktop();
+    const health = () => fetch(`${r.plain}/healthz`).then((x) => x.status);
+    expect(await health()).toBe(200);
+    const reset = await fetch(`${r.server.url}/api/admin/reset`, {
       method: 'POST',
-      headers: { origin: phone, cookie, 'content-type': 'application/json' },
+      headers: r.app,
       body: JSON.stringify({ keepBackups: false, confirm: 'DELETE EVERYTHING' }),
     });
     expect(reset.status).toBe(200);
-    // Fresh install: off, and the port is closed.
-    await expect(fetch(`${phone}/healthz`)).rejects.toThrow();
+    await expect(health()).rejects.toThrow();
+  });
+
+  it('a reset sent from a phone gets its answer before the ports close', async () => {
+    const r = await realDesktop();
+    const crt = Buffer.from(await (await fetch(`${r.plain}/network/railtally-home-network.crt`)).arrayBuffer());
+    const headers = { origin: r.secure, 'content-type': 'application/json' };
+    const login = await trusting(crt, `${r.secure}/api/auth/login`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ username: 'ada', password: PASSWORD }),
+    });
+    expect(login.status).toBe(200);
+    const cookie = (login.headers['set-cookie'] as string[]).map((c) => c.split(';')[0]).join('; ');
+    const reset = await trusting(crt, `${r.secure}/api/admin/reset`, {
+      method: 'POST',
+      headers: { ...headers, cookie },
+      body: JSON.stringify({ keepBackups: false, confirm: 'DELETE EVERYTHING' }),
+    });
+    expect(reset.status).toBe(200);
+    // Fresh install: off, and the ports are closed.
+    await expect(trusting(crt, `${r.secure}/healthz`)).rejects.toThrow();
   });
 });
 

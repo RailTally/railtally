@@ -24,6 +24,7 @@ import { NotFoundPage } from './pages/NotFoundPage.tsx';
 import { OrderDetailPage } from './pages/OrderDetailPage.tsx';
 import { OrderFormPage } from './pages/OrderFormPage.tsx';
 import { OrdersPage } from './pages/OrdersPage.tsx';
+import { PhoneSetupPage } from './pages/PhoneSetupPage.tsx';
 import { ReportsPage } from './pages/ReportsPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
 import { ShowModePage } from './pages/ShowModePage.tsx';
@@ -44,6 +45,8 @@ export function App() {
   const status = useAuthStatus();
   // Invite links work signed in or not (decided 2026-11-28).
   if (window.location.pathname.startsWith('/invite/')) return <InvitePage />;
+  // The desktop app's phone setup page (5.2): before the phone signs in or trusts anything.
+  if (window.location.pathname === '/phone-setup') return <PhoneSetupPage />;
   if (status.isPending) return <FullScreenLoader />;
   // A demo install (railtally.app) shows visitors the sign-in page with "Try the demo" instead.
   if (status.data?.setupRequired && !status.data.demo?.enabled) {

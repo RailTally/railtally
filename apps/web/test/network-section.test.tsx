@@ -11,7 +11,9 @@ const OFF = {
   enabled: false,
   listening: false,
   port: null,
+  securePort: null,
   addresses: [],
+  certificate: null,
   error: null,
   canChange: true,
   hasPassword: true,
@@ -21,10 +23,22 @@ const ON = {
   enabled: true,
   listening: true,
   port: 47818,
+  securePort: 47819,
   addresses: [
-    { address: '192.168.1.50', adapter: 'Wi-Fi', url: 'http://192.168.1.50:47818' },
-    { address: '10.0.0.8', adapter: 'Ethernet', url: 'http://10.0.0.8:47818' },
+    {
+      address: '192.168.1.50',
+      adapter: 'Wi-Fi',
+      url: 'http://192.168.1.50:47818/phone-setup',
+      secureUrl: 'https://192.168.1.50:47819',
+    },
+    {
+      address: '10.0.0.8',
+      adapter: 'Ethernet',
+      url: 'http://10.0.0.8:47818/phone-setup',
+      secureUrl: 'https://10.0.0.8:47819',
+    },
   ],
+  certificate: { name: 'RailTally home network ABC123', fingerprint: 'AA:BB:CC' },
 };
 
 const reply = (data: unknown) =>
@@ -37,9 +51,13 @@ describe('Phones and other devices', () => {
     renderApp(<NetworkSection />);
     const toggle = await screen.findByRole('switch', { name: 'Serve to my network' });
     fireEvent.click(toggle);
-    expect(await screen.findByText('http://192.168.1.50:47818')).toBeTruthy();
-    expect(screen.getByRole('img', { name: 'QR code for http://192.168.1.50:47818' })).toBeTruthy();
-    expect(screen.getByText('http://10.0.0.8:47818')).toBeTruthy();
+    expect(await screen.findByText('http://192.168.1.50:47818/phone-setup')).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'QR code for http://192.168.1.50:47818/phone-setup' })).toBeTruthy();
+    expect(screen.getByText('http://10.0.0.8:47818/phone-setup')).toBeTruthy();
+    // Where the phone ends up, and the certificate it trusts.
+    expect(screen.getByText('https://192.168.1.50:47819')).toBeTruthy();
+    expect(screen.getByText(/RailTally home network ABC123/)).toBeTruthy();
+    expect(screen.getByText('AA:BB:CC')).toBeTruthy();
     const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
     expect(JSON.parse(String(put?.[1]?.body))).toEqual({ enabled: true });
   });
@@ -52,6 +70,15 @@ describe('Phones and other devices', () => {
     renderApp(<NetworkSection />);
     expect(await screen.findByText('Add a password first')).toBeTruthy();
     expect((screen.getByRole('switch', { name: 'Serve to my network' }) as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it('says when only the secure port could not be opened', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => reply({ ...ON, securePort: null })),
+    );
+    renderApp(<NetworkSection />);
+    expect(await screen.findByText(/couldn't open its secure port/)).toBeTruthy();
   });
 
   it('says when the port could not be opened', async () => {

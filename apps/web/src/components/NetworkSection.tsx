@@ -1,6 +1,7 @@
 // Settings → Admin → Phones and other devices: the desktop app's "Serve to my network" (roadmap
 // 5.2, data-model §13 2026-12-10). Shown only in the app's own window, which is also the only
-// place it can be changed. When on: the address to open on a phone, as a QR code and as text.
+// place it can be changed. When on: the phone setup page's address as a QR code and as text, and
+// RailTally's secure (HTTPS) address the phone moves to once it trusts the certificate.
 
 import { Alert, Anchor, Badge, Group, Paper, Stack, Switch, Text, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
@@ -14,7 +15,10 @@ interface NetworkData {
   enabled: boolean;
   listening: boolean;
   port: number | null;
-  addresses: { address: string; adapter: string; url: string }[];
+  securePort: number | null;
+  /** `url`: the phone setup page; `secureUrl`: RailTally itself, over HTTPS. */
+  addresses: { address: string; adapter: string; url: string; secureUrl: string | null }[];
+  certificate: { name: string; fingerprint: string } | null;
   error: string | null;
   /** This is the app's own window: only it can turn this on or off. */
   canChange: boolean;
@@ -98,6 +102,9 @@ export function NetworkSection() {
           </Alert>
         )}
         {data.enabled && data.listening && !first && <Alert color="yellow">{t('network.noAddress')}</Alert>}
+        {data.enabled && data.listening && !data.securePort && (
+          <Alert color="yellow">{t('network.noSecurePort')}</Alert>
+        )}
         {data.enabled && first && (
           <Group align="flex-start" gap="lg" wrap="wrap">
             <QrCode text={first.url} label={t('network.qrLabel', { url: first.url })} />
@@ -126,14 +133,29 @@ export function NetworkSection() {
                   ))}
                 </>
               )}
+              {first.secureUrl && (
+                <>
+                  <Text size="sm">{t('network.secureAddress')}</Text>
+                  <Text fw={700} ff="monospace">
+                    {first.secureUrl}
+                  </Text>
+                </>
+              )}
+              {data.certificate && (
+                <Text size="sm" c="dimmed">
+                  {t('network.certificate', { name: data.certificate.name })}
+                  <br />
+                  {t('network.fingerprint')}{' '}
+                  <Text span ff="monospace" size="xs" style={{ wordBreak: 'break-all' }}>
+                    {data.certificate.fingerprint}
+                  </Text>
+                </Text>
+              )}
               <Text size="sm" c="dimmed">
                 {t('network.signIn')}
               </Text>
               <Text size="sm" c="dimmed">
-                {t('network.firewall')}
-              </Text>
-              <Text size="sm" c="dimmed">
-                {t('network.notSecure')}{' '}
+                {t('network.firewall')}{' '}
                 <Anchor href={GUIDE} target="_blank" size="sm">
                   {t('network.guide')}
                 </Anchor>
