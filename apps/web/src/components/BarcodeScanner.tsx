@@ -62,18 +62,22 @@ function zxingReader(): Promise<(img: ImageData) => Promise<string | null>> {
     };
     prepare();
     return async (img: ImageData) => {
-      try {
+      const read = async () => {
         const results = await readBarcodes(img, {
           formats: [...ZXING_FORMATS],
           tryHarder: true,
           maxNumberOfSymbols: 1,
         });
         return results.find((r) => r.isValid)?.text ?? null;
+      };
+      try {
+        return await read();
       } catch (err) {
-        // The WebAssembly didn't load (offline before the app was cached): try loading it
-        // again, at most every few seconds (the live scan reads four frames a second).
-        if (Date.now() - preparedAt > 5000) prepare();
-        throw err;
+        // The WebAssembly didn't load (offline before the app was cached): load it again and
+        // retry this read, at most every few seconds (the live scan reads four frames a second).
+        if (Date.now() - preparedAt <= 5000) throw err;
+        prepare();
+        return await read();
       }
     };
   })();
@@ -89,29 +93,31 @@ const PHOTO_MAX = 2000;
 
 /** Reads a retail barcode from a picture file; null when there isn't one it can read. */
 export async function readBarcodeFromImage(file: Blob): Promise<string | null> {
-  // Turned the way the phone held it (EXIF), then shrunk at once and the full-size picture let
+  // Turned the way the phone held it (EXIF), shrunk for zxing and the full-size picture let
   // go: a 48-megapixel photo is ~190 MB as pixels (Antigravity review 2026-12-10).
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  const scale = Math.min(1, PHOTO_MAX / Math.max(bitmap.width, bitmap.height));
+  let g: CanvasRenderingContext2D | null = null;
   const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-  const g = canvas.getContext('2d', { willReadFrequently: true });
   try {
+    // The browser's reader gets the full-size picture (a small barcode keeps its detail); if it
+    // fails on it (too big for it, say), zxing gets its turn on the smaller copy.
+    const native = await nativeDetector();
+    const found = native
+      ? await native.detect(bitmap).then(
+          (r) => r[0]?.rawValue,
+          () => undefined,
+        )
+      : undefined;
+    if (found) return found;
+    const scale = Math.min(1, PHOTO_MAX / Math.max(bitmap.width, bitmap.height));
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    g = canvas.getContext('2d', { willReadFrequently: true });
     g?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   } finally {
     bitmap.close();
   }
   try {
-    const native = await nativeDetector();
-    if (native) {
-      // The browser's reader failing on a picture that opened fine: zxing gets its turn.
-      const found = await native.detect(canvas).then(
-        (r) => r[0]?.rawValue,
-        () => undefined,
-      );
-      if (found) return found;
-    }
     if (!g) return null;
     const zxing = await zxingReader();
     return await zxing(g.getImageData(0, 0, canvas.width, canvas.height));

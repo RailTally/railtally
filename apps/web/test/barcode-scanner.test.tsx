@@ -8,6 +8,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BarcodeScanner } from '../src/components/BarcodeScanner.tsx';
 import { renderApp } from './render.tsx';
 
+// zxing itself is tested by its authors; here it stands in, to see the photo reaches it.
+const zxingRead = vi.hoisted(() => vi.fn(async () => [] as { isValid: boolean; text: string }[]));
+vi.mock('zxing-wasm/reader', () => ({ prepareZXingModule: vi.fn(), readBarcodes: zxingRead }));
+vi.mock('zxing-wasm/reader/zxing_reader.wasm?url', () => ({ default: '/zxing_reader.wasm' }));
+
 function stubPicture(found: string[]) {
   vi.stubGlobal(
     'createImageBitmap',
@@ -114,7 +119,7 @@ describe('BarcodeScanner: photo of the barcode', () => {
     expect(onDetected).not.toHaveBeenCalled();
   });
 
-  it('tries zxing when the browser reader fails on the picture', async () => {
+  it('reads it with zxing when the browser reader fails on the picture', async () => {
     vi.stubGlobal(
       'createImageBitmap',
       vi.fn(async () => ({ width: 100, height: 100, close: vi.fn() })),
@@ -130,11 +135,23 @@ describe('BarcodeScanner: photo of the barcode', () => {
         }
       },
     );
-    renderApp(<BarcodeScanner opened onClose={() => {}} onDetected={() => {}} />);
+    // jsdom has no canvas: a stand-in 2D context, to see the shrunk copy reach zxing.
+    const drawn: number[][] = [];
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () =>
+        ({
+          drawImage: (_b: unknown, _x: number, _y: number, w: number, h: number) => drawn.push([w, h]),
+          getImageData: () => ({ data: new Uint8ClampedArray(4), width: 1, height: 1 }),
+        }) as unknown as CanvasRenderingContext2D,
+    );
+    zxingRead.mockResolvedValueOnce([{ isValid: true, text: '0123456789012' }]);
+    const onDetected = vi.fn();
+    renderApp(<BarcodeScanner opened onClose={() => {}} onDetected={onDetected} />);
     await screen.findByRole('button', { name: /Take a photo of the barcode/ });
     fireEvent.change(photoInput(), { target: { files: [new File(['x'], 'box.jpg', { type: 'image/jpeg' })] } });
-    // jsdom has no canvas, so zxing finds nothing here: "no barcode", not "couldn't be opened".
-    expect(await screen.findByText(/No barcode found in that photo/)).toBeTruthy();
+    await waitFor(() => expect(onDetected).toHaveBeenCalledWith('0123456789012'));
+    expect(drawn).toEqual([[100, 100]]);
+    vi.restoreAllMocks();
   });
 
   it('says so when the picture cannot be opened', async () => {
