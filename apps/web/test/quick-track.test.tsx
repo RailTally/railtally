@@ -2,9 +2,10 @@
 // New track from an order line (data-model §13 2026-12-11, T6): the order's New item dialog asks
 // how track is counted; counted track becomes the catalog entry's lot, whose line counts packs.
 
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { QuickItemModal } from '../src/components/QuickItemModal.tsx';
+import { type QuickItemInitial, QuickItemModal } from '../src/components/QuickItemModal.tsx';
 import { looksLikeTrack } from '../src/lib/invoice-fill.ts';
 import { renderApp } from './render.tsx';
 
@@ -41,16 +42,35 @@ beforeEach(() => {
   );
 });
 
-const initial = {
-  category: 'track' as const,
+const initial: QuickItemInitial = {
+  category: 'track',
   name: 'Unitrack 248mm straight',
   manufacturerId: null,
   catalogNumber: '20-000',
   scaleId: null,
   roadNameId: null,
   roadNumber: '',
-  status: 'owned' as const,
+  status: 'owned',
 };
+
+/** Opens the dialog for one line, then another (as the order form does). */
+let switchTo: (v: QuickItemInitial) => void = () => undefined;
+function Harness() {
+  const [start, setStart] = useState<QuickItemInitial>({ ...initial, manufacturerId: 'kato' });
+  switchTo = setStart;
+  return (
+    <QuickItemModal
+      opened
+      collectionId="c1"
+      acquiredOn="2024-09-13"
+      defaultStatus="owned"
+      currency="USD"
+      initial={start}
+      onClose={() => undefined}
+      onCreated={() => undefined}
+    />
+  );
+}
 
 describe('New track on an order', () => {
   it('a pack of pieces becomes the entry’s lot, not a status item', async () => {
@@ -123,5 +143,35 @@ describe('New track on an order', () => {
     expect(looksLikeTrack('Kato 20-000 Unitrack 248mm Straight 4pc')).toBe(true);
     expect(looksLikeTrack('#6 Turnout Left')).toBe(true);
     expect(looksLikeTrack('Atlas 40ft boxcar Santa Fe')).toBe(false);
+  });
+
+  it('a reply that comes after the dialog was closed changes nothing', async () => {
+    existing = { id: 'p9', category: 'track', name: 'Old', manufacturerId: 'kato', piecesPerPack: 4, contents: [] };
+    let release: () => void = () => undefined;
+    const late = new Promise<void>((r) => {
+      release = r;
+    });
+    const inner = globalThis.fetch;
+    const asked: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        asked.push(url);
+        if (url.endsWith('/products/p9')) await late;
+        return inner(url, init);
+      }),
+    );
+    renderApp(<Harness />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add to order' }));
+    // Cancel only once the entry itself is being read.
+    await waitFor(() => expect(asked.some((u) => u.endsWith('/products/p9'))).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    act(() => switchTo({ ...initial, name: 'Next line', catalogNumber: '20-020' }));
+    release();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(/already in your catalog/)).toBeNull();
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Next line');
+    // And the next save isn't held up by the old one.
+    expect(screen.getByRole('button', { name: 'Add to order' }).hasAttribute('data-loading')).toBe(false);
   });
 });

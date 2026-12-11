@@ -18,7 +18,7 @@
 import { Alert, Button, Group, Modal, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core';
 import { IconWorldSearch } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import type { ItemView, ProductView } from '../lib/items.ts';
@@ -101,6 +101,8 @@ export function QuickItemModal({
   /** A catalog entry picked from the community catalog search, used as it is. */
   const [picked, setPicked] = useState<ProductView | null>(null);
   const [catalogOpen, setCatalogOpen] = useState(false);
+  /** Bumped whenever the dialog is closed or cleared, so a late reply can't fill the next one. */
+  const session = useRef(0);
   const lot = category === 'track' && shape.kind !== 'single';
 
   // Settings may arrive after the dialog first renders; start at the default scale then.
@@ -121,6 +123,8 @@ export function QuickItemModal({
   }, [opened, initial]);
 
   const reset = () => {
+    session.current++;
+    setBusy(false);
     setManufacturerId(null);
     setProductLineId(null);
     setTrackSystemId(null);
@@ -151,6 +155,9 @@ export function QuickItemModal({
 
   const save = async () => {
     if (guard.blocked()) return;
+    // A reply that comes after the dialog was closed must not fill the next one (review of d9b6df3).
+    const mine = session.current;
+    const gone = () => session.current !== mine;
     const catalog = catalogNumber.trim();
     if (!picked && !manufacturerId && !catalog && !name.trim()) {
       setError(t('quick.needName'));
@@ -170,12 +177,15 @@ export function QuickItemModal({
             `/products?manufacturerId=${manufacturerId}&catalogNumber=${encodeURIComponent(catalog)}`,
           ),
         );
+        if (gone()) return;
         const match = found.items.find((p) => p.category === category) ?? null;
         if (match && lot) {
           // Its pack size and contents are what the Track page counts by: show them and let the
           // user add it as it is, rather than ignoring what was typed (Codex review of e3d4e64).
           // The list leaves contents out, so the entry itself is read (review of bc37015).
-          pick(await api<ProductView>(inCollection(collectionId, `/products/${match.id}`)));
+          const full = await api<ProductView>(inCollection(collectionId, `/products/${match.id}`));
+          if (gone()) return;
+          pick(full);
           setError(t('quick.trackEntryFound'));
           return;
         }
@@ -243,9 +253,9 @@ export function QuickItemModal({
       reset();
       onCreated(created.id, { depositMinor, lot: false, created: true });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t('quick.addFailed'));
+      if (!gone()) setError(err instanceof ApiError ? err.message : t('quick.addFailed'));
     } finally {
-      setBusy(false);
+      if (!gone()) setBusy(false);
     }
   };
 
