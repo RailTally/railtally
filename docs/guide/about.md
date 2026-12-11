@@ -2,7 +2,7 @@
 
 RailTally is free and open source under the [GNU AGPL 3.0](https://www.gnu.org/licenses/agpl-3.0.html). It has no ads and no tracking, and your collection stays on your own server. The name and logo are trademarks, not part of the AGPL: running RailTally unchanged and writing about it are fine, and a fork you share needs its own name ([the details](https://github.com/RailTally/railtally/blob/main/BRANDING.md)).
 
-**Settings → About** shows the version you're running, the licence with a link to the source code, a link to the licences of the open-source software RailTally includes (`/third-party-notices.txt` on your server; the Windows app also has `THIRD-PARTY-NOTICES.txt` and `LICENSE.txt` in its install folder), and credits: road name and locomotive data come from [Wikidata](https://www.wikidata.org/) (CC0).
+**Settings → About** shows the version you're running, the licence with a link to the source code, a link to the licences of the open-source software RailTally includes (`/third-party-notices.txt` on your server; it opens offline too once the app has been used online; the Windows app also has `THIRD-PARTY-NOTICES.txt` and `LICENSE.txt` in its install folder, and the Docker image `/app/THIRD-PARTY-NOTICES.txt` and `/app/LICENSE`), and credits: road name and locomotive data come from [Wikidata](https://www.wikidata.org/) (CC0).
 
 ## Supporting RailTally
 
