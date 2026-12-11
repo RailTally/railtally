@@ -7,9 +7,9 @@
 //  - Pack contents say what a set or variety pack contains (used by packs and track lots).
 
 import type { Db } from '@railtally/db';
-import { productContents, productIdentifiers, products } from '@railtally/db/schema';
+import { items, productContents, productIdentifiers, products, trackMovements } from '@railtally/db/schema';
 import { CATEGORIES, type Category, IDENTIFIER_KINDS } from '@railtally/shared';
-import { and, asc, eq, inArray, isNull, ne, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import { type Context, checkReferenceLinks, checkVersion, id, money } from '../common.ts';
@@ -315,6 +315,27 @@ export function updateProduct(
     },
     manufacturerId,
   );
+  if (patch.piecesPerPack !== undefined && patch.piecesPerPack !== before.piecesPerPack) {
+    checkPiecesPerPack(db, before, patch.piecesPerPack);
+  }
+  if (category !== before.category) {
+    // Recategorizing must keep variety packs valid both ways (Codex review of 3a91fd8): this
+    // product's own contents, and any track variety pack it is a piece of.
+    checkVarietyPack(
+      category,
+      patch.piecesPerPack ?? before.piecesPerPack,
+      before.contents.map((c) => c.childCategory),
+    );
+    const inTrackPack = db
+      .select({ id: productContents.id })
+      .from(productContents)
+      .innerJoin(products, eq(products.id, productContents.parentProductId))
+      .where(and(eq(productContents.childProductId, productId), eq(products.category, 'track')))
+      .get();
+    if (inTrackPack && category !== 'track') {
+      throw new CoreError('validation_failed', msg('products.varietyPackHoldsTrack'));
+    }
+  }
   const after = db.transaction((tx) => {
     const updated = tx
       .update(products)
@@ -508,21 +529,83 @@ function descendants(db: Db, start: string): Set<string> {
   return seen;
 }
 
+/**
+ * Counted track keeps sealed and opened packs whole (§13 2026-12-11): pieces per pack may only
+ * change to a size that every lot's sealed and opened pieces still divide into, and a variety
+ * pack (track with contents) is counted in packs, so its pieces per pack stays 1.
+ */
+function checkPiecesPerPack(db: Db, product: ProductView, piecesPerPack: number): void {
+  if (product.category === 'track' && product.contents.length > 0 && piecesPerPack !== 1) {
+    throw new CoreError('validation_failed', msg('products.varietyPackCountedInPacks'), {
+      fields: { piecesPerPack: ['a variety pack is 1'] },
+    });
+  }
+  const inPacks = db
+    .select({
+      pieces: sql<number>`sum(case when ${trackMovements.toBucket} in ('sealed', 'used_pack') then ${trackMovements.pieces} else 0 end)
+        - sum(case when ${trackMovements.fromBucket} in ('sealed', 'used_pack') then ${trackMovements.pieces} else 0 end)`,
+      sealed: sql<number>`sum(case when ${trackMovements.toBucket} = 'sealed' then ${trackMovements.pieces} else 0 end)
+        - sum(case when ${trackMovements.fromBucket} = 'sealed' then ${trackMovements.pieces} else 0 end)`,
+    })
+    .from(trackMovements)
+    .innerJoin(items, eq(items.id, trackMovements.itemId))
+    .where(
+      and(
+        eq(items.productId, product.id),
+        eq(items.trackingMode, 'lot'),
+        or(
+          inArray(trackMovements.toBucket, ['sealed', 'used_pack']),
+          inArray(trackMovements.fromBucket, ['sealed', 'used_pack']),
+        ),
+      ),
+    )
+    .groupBy(trackMovements.itemId)
+    .all();
+  if (inPacks.some((r) => r.sealed % piecesPerPack !== 0 || (r.pieces - r.sealed) % piecesPerPack !== 0)) {
+    throw new CoreError('validation_failed', msg('products.piecesPerPackSplitsPacks'), {
+      fields: { piecesPerPack: ['sealed or opened packs would not stay whole'] },
+    });
+  }
+}
+
+/** A variety pack of track opens into each piece's own Track page row (§13 2026-12-11). */
+function checkVarietyPack(category: string, piecesPerPack: number, childCategories: string[]): void {
+  if (category !== 'track' || childCategories.length === 0) return;
+  if (childCategories.some((c) => c !== 'track')) {
+    throw new CoreError('validation_failed', msg('products.varietyPackHoldsTrack'));
+  }
+  if (piecesPerPack !== 1) {
+    throw new CoreError('validation_failed', msg('products.varietyPackCountedInPacks'), {
+      fields: { piecesPerPack: ['a variety pack is 1'] },
+    });
+  }
+}
+
 /** Replaces what a pack/set contains. */
-export function setProductContents(db: Db, ctx: Context, productId: string, input: unknown): ProductView {
+export function setProductContents(
+  db: Db,
+  ctx: Context,
+  productId: string,
+  input: unknown,
+  /** A collection transfer recreates what an older file holds, even a pack made before the rules. */
+  opts: { asInFile?: boolean } = {},
+): ProductView {
   const contents = parseInput(ContentsInput, input);
   getLiveProduct(db, ctx.collectionId, productId);
   const childIds = contents.map((c) => c.childProductId);
   if (new Set(childIds).size !== childIds.length) {
     throw new CoreError('validation_failed', msg('products.productListedTwiceUse'));
   }
+  const parent = getProduct(db, ctx.collectionId, productId);
+  const childCategories: string[] = [];
   for (const child of childIds) {
     if (child === productId) throw new CoreError('validation_failed', msg('products.productCannotContainItself'));
-    getLiveProduct(db, ctx.collectionId, child);
+    childCategories.push(getLiveProduct(db, ctx.collectionId, child).category);
     if (descendants(db, child).has(productId)) {
       throw new CoreError('validation_failed', msg('products.wouldMakePackContain'));
     }
   }
+  if (!opts.asInFile) checkVarietyPack(parent.category, parent.piecesPerPack, childCategories);
   db.transaction((tx) => {
     tx.delete(productContents).where(eq(productContents.parentProductId, productId)).run();
     contents.forEach((c, position) => {

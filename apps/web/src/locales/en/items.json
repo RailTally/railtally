@@ -356,7 +356,35 @@
     "serial": "Serial number",
     "tags": "Tags",
     "typeTag": "Type a tag to add it",
-    "countPieces": "Count in pieces (a lot of track)",
+    "track": {
+      "howCounted": "How it's counted",
+      "kind": {
+        "pack": "Pack of pieces",
+        "variety": "Variety pack",
+        "single": "One by one"
+      },
+      "hint": {
+        "pack": "Counted in pieces on the Track page: one row for this piece, however many packs you buy.",
+        "variety": "A box of mixed pieces. Opening one adds its pieces to each piece's own row on the Track page.",
+        "single": "An ordinary item of its own, with its own price, condition and place (a turnout you want to note separately)."
+      },
+      "piecesPerPack": "Pieces per pack",
+      "piecesPerPackHint": "As printed on the box (Kato 20-000 holds 4).",
+      "contents": "What's in each pack",
+      "howMany": "How many, row {{row}}",
+      "piece": "Track piece, row {{row}}",
+      "newPiece": "Pick a piece, or type a new one below",
+      "newName": "New piece name, row {{row}}",
+      "newNamePlaceholder": "Name (e.g. 29mm straight)",
+      "newCode": "New piece catalog number, row {{row}}",
+      "newCodePlaceholder": "Catalog no. or piece code (S29)",
+      "removeRow": "Remove row {{row}}",
+      "addRow": "Add a piece",
+      "wholeNumber": "Enter a whole number of 1 or more.",
+      "needContents": "List what each pack holds.",
+      "pickOrName": "Pick a piece or type a name.",
+      "listedTwice": "A piece is listed twice; put its total on one row."
+    },
     "forSale": "For sale",
     "askingPrice": "Asking price",
     "conditionNotes": "Condition notes",

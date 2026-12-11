@@ -1,6 +1,17 @@
 // Counted track is only what the piece is (data-model §13 2026-12-11 "Counted track").
 import { afterEach, describe, expect, it } from 'vitest';
-import { CoreError, changeItemStatus, createItem, createProduct, updateItem } from '../src/index.ts';
+import {
+  CoreError,
+  changeItemStatus,
+  createItem,
+  createProduct,
+  getProduct,
+  openTrackPacks,
+  recordTrackMovement,
+  setProductContents,
+  updateItem,
+  updateProduct,
+} from '../src/index.ts';
 import { cleanItemRow } from '../src/transfer/clean.ts';
 import { closeAll, setup } from './helpers.ts';
 
@@ -120,5 +131,86 @@ describe('counted track holds only what the piece is', () => {
     });
     expect(row({})).toMatchObject({ acquiredOn: null, conditionGrade: null, forSale: false });
     expect(row({ trackingMode: 'unit' })).toMatchObject({ conditionGrade: 8, forSale: true });
+  });
+});
+
+function keyOf(fn: () => unknown): string | null {
+  try {
+    fn();
+    return null;
+  } catch (e) {
+    return e instanceof CoreError ? (e.message as string) : `not a CoreError: ${String(e)}`;
+  }
+}
+
+describe('pieces per pack and variety packs (§13 2026-12-11)', () => {
+  it('a pack size may change only to one the sealed and opened pieces divide into', () => {
+    const { db, ctx, product } = world();
+    const lot = createItem(db, ctx, { productId: product.id, trackingMode: 'lot' });
+    recordTrackMovement(db, ctx, lot.id, {
+      occurredOn: '2026-12-01',
+      to: { bucket: 'sealed' },
+      packs: 2,
+      reason: 'purchase',
+    });
+    const v = () => getProduct(db, ctx.collectionId, product.id).version;
+    // 8 sealed pieces: 2 packs of 4 or 1 of 8 stay whole, packs of 3 don't.
+    expect(keyOf(() => updateProduct(db, ctx, product.id, { version: v(), piecesPerPack: 3 }))).toMatch(/split packs/);
+    expect(updateProduct(db, ctx, product.id, { version: v(), piecesPerPack: 8 }).product.piecesPerPack).toBe(8);
+    // Loose pieces don't hold a pack size back.
+    openTrackPacks(db, ctx, lot.id, { occurredOn: '2026-12-02', packs: 1 });
+    expect(updateProduct(db, ctx, product.id, { version: v(), piecesPerPack: 5 }).product.piecesPerPack).toBe(5);
+  });
+
+  it('a variety pack holds only track and is counted in whole packs', () => {
+    const { db, ctx } = world();
+    const make = (name: string, piecesPerPack = 1, category = 'track') =>
+      createProduct(db, ctx, { category, name, piecesPerPack }).product;
+    const s29 = make('S29');
+    const s45 = make('S45.5');
+    const pack = make('20-091 variety pack');
+    const loco = make('SD40-2', 1, 'locomotive');
+    expect(keyOf(() => setProductContents(db, ctx, pack.id, [{ childProductId: loco.id, quantity: 1 }]))).toMatch(
+      /only track pieces/,
+    );
+    const filled = setProductContents(db, ctx, pack.id, [
+      { childProductId: s45.id, quantity: 2 },
+      { childProductId: s29.id, quantity: 4 },
+    ]);
+    expect(filled.contents.map((c) => [c.childName, c.quantity])).toEqual([
+      ['S45.5', 2],
+      ['S29', 4],
+    ]);
+    expect(keyOf(() => updateProduct(db, ctx, pack.id, { version: filled.version, piecesPerPack: 2 }))).toMatch(
+      /whole packs/,
+    );
+    const four = make('Four-pack', 4);
+    expect(keyOf(() => setProductContents(db, ctx, four.id, [{ childProductId: s29.id, quantity: 4 }]))).toMatch(
+      /whole packs/,
+    );
+  });
+
+  it('recategorizing keeps variety packs valid both ways (Codex review of 3a91fd8)', () => {
+    const { db, ctx } = world();
+    const s29 = createProduct(db, ctx, { category: 'track', name: 'S29' }).product;
+    const pack = createProduct(db, ctx, { category: 'track', name: '20-091' }).product;
+    setProductContents(db, ctx, pack.id, [{ childProductId: s29.id, quantity: 4 }]);
+    expect(keyOf(() => updateProduct(db, ctx, s29.id, { version: s29.version, category: 'accessory' }))).toMatch(
+      /only track pieces/,
+    );
+    const loco = createProduct(db, ctx, { category: 'locomotive', name: 'SD40-2' }).product;
+    const set = createProduct(db, ctx, { category: 'rolling_stock', name: 'Set', piecesPerPack: 3 }).product;
+    const filled = setProductContents(db, ctx, set.id, [{ childProductId: loco.id, quantity: 1 }]);
+    expect(keyOf(() => updateProduct(db, ctx, set.id, { version: filled.version, category: 'track' }))).toMatch(
+      /only track pieces/,
+    );
+  });
+
+  it('a transfer keeps a variety pack made before the rules (Codex review of 3a91fd8)', () => {
+    const { db, ctx } = world();
+    const s29 = createProduct(db, ctx, { category: 'track', name: 'S29' }).product;
+    const old = createProduct(db, ctx, { category: 'track', name: 'Old pack', piecesPerPack: 2 }).product;
+    const kept = setProductContents(db, ctx, old.id, [{ childProductId: s29.id, quantity: 4 }], { asInFile: true });
+    expect(kept.contents).toHaveLength(1);
   });
 });

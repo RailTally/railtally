@@ -323,6 +323,9 @@
     "productListedTwiceUse": "A product is listed twice; use quantity instead.",
     "productCannotContainItself": "A product cannot contain itself.",
     "wouldMakePackContain": "That would make a pack contain itself.",
+    "varietyPackCountedInPacks": "A variety pack of track is counted in whole packs: its pieces per pack stays 1, and its contents say what each pack holds.",
+    "varietyPackHoldsTrack": "A variety pack of track holds only track pieces.",
+    "piecesPerPackSplitsPacks": "That pack size would split packs you already have sealed or opened. Open them first, or pick a size they divide into.",
     "sameCatalogNumber": "Another product from this manufacturer has the same catalog number.",
     "sharedBarcode": "Other products carry this same code."
   },

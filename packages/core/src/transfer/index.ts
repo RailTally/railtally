@@ -705,7 +705,7 @@ export function applyTransferPackage(
       const contents = p.contents
         .map((c) => ({ childProductId: mapProduct(c.childProductId), quantity: c.quantity }))
         .filter((c): c is { childProductId: string; quantity: number } => c.childProductId !== null);
-      setProductContents(db, ctx, id, contents);
+      setProductContents(db, ctx, id, contents, { asInFile: true });
     }
     return id;
   };

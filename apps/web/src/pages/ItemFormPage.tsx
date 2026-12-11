@@ -27,7 +27,7 @@ import {
 import { notifications } from '@mantine/notifications';
 import { IconWorldSearch } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { CarTypePicker } from '../components/CarTypePicker.tsx';
@@ -43,6 +43,13 @@ import {
   useInputGuard,
 } from '../components/inputs.tsx';
 import { ReferenceMultiSelect, ReferenceSelect } from '../components/ReferenceSelect.tsx';
+import {
+  type TrackShape,
+  type TrackShapeError,
+  TrackShapeFields,
+  trackShapeErrors,
+  trackShapeOf,
+} from '../components/TrackShapeFields.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import {
   DETAILS_FOR_CATEGORY,
@@ -289,7 +296,15 @@ function ItemForm(props: {
   // Counted track is only what the piece is (§13 2026-12-11): no status choice, condition,
   // place, date, price or for-sale flag. Its purchases and counts live on its orders and the
   // Track page.
-  const lot = item ? item.trackingMode === 'lot' : f.trackingMode === 'lot';
+  // How track is counted: a pack of pieces, a variety pack or one by one (§13 2026-12-11).
+  const [shape, setShape] = useState<TrackShape>(() => trackShapeOf(product, item ? item.trackingMode : 'lot'));
+  const [shapeErrors, setShapeErrors] = useState<Record<string, TrackShapeError>>({});
+  const trackingMode: 'unit' | 'lot' = item
+    ? item.trackingMode
+    : p.category === 'track' && shape.kind !== 'single'
+      ? 'lot'
+      : 'unit';
+  const lot = trackingMode === 'lot';
   const preorder = !lot && f.status === 'preordered';
   // Price paid shows while "Price is" says Paid or is still Unknown: typing a price makes it Paid.
   const showPrice = f.costStatus === 'paid' || f.costStatus === 'unknown';
@@ -339,11 +354,6 @@ function ItemForm(props: {
   const productLocked = !item && linked !== null;
   const roadEditable = roadFieldsEditable(item);
 
-  // Track defaults to being counted in pieces.
-  useEffect(() => {
-    if (!item) setF((s) => ({ ...s, trackingMode: category === 'track' ? 'lot' : 'unit' }));
-  }, [category, item]);
-
   // New item: offer an existing product with the same maker + catalog number.
   const match = useQuery({
     queryKey: [collectionId, 'product-match', p.manufacturerId, p.catalogNumber.trim()],
@@ -362,6 +372,7 @@ function ItemForm(props: {
   const pickProduct = (prod: ProductView) => {
     setLinked(prod);
     setP(productFieldsFrom(prod, null, null));
+    if (prod.category === 'track') setShape((s) => trackShapeOf(prod, s.kind === 'single' ? 'unit' : 'lot'));
   };
 
   const fail = (err: unknown) => {
@@ -384,7 +395,40 @@ function ItemForm(props: {
     factoryRoadNameId: p.factoryRoadNameId,
     factoryRoadNumber: blankToNull(p.factoryRoadNumber),
     factoryReportingMark: blankToNull(p.factoryReportingMark.toUpperCase()),
+    // Counted track: a variety pack is counted in whole packs, so it holds 1 "piece" per pack.
+    ...(p.category === 'track' && lot ? { piecesPerPack: shape.kind === 'variety' ? 1 : shape.piecesPerPack } : {}),
   });
+
+  // A variety pack's contents: new pieces become track products of the same maker, scale and
+  // system first (one piece per pack), then the list is saved on the pack's product.
+  const contentsChanged = (before: ProductView | null) => {
+    const was = (before?.contents ?? []).map((c) => [c.childProductId, c.quantity]);
+    const now = shape.contents.map((r) => [r.productId, r.quantity]);
+    return JSON.stringify(was) !== JSON.stringify(now);
+  };
+  const saveContents = async (productId: string, rows: TrackShape['contents']) => {
+    const out: { childProductId: string; quantity: number }[] = [];
+    for (const r of rows) {
+      const childProductId =
+        r.productId ??
+        (
+          await api<{ product: ProductView }>(inCollection(collectionId, '/products'), {
+            method: 'POST',
+            body: {
+              category: 'track',
+              name: r.newName.trim(),
+              catalogNumber: blankToNull(r.newCatalogNumber),
+              manufacturerId: p.manufacturerId,
+              scaleId: p.scaleId,
+              trackSystemId: p.trackSystemId,
+              piecesPerPack: 1,
+            },
+          })
+        ).product.id;
+      out.push({ childProductId, quantity: r.quantity });
+    }
+    await api(inCollection(collectionId, `/products/${productId}/contents`), { method: 'PUT', body: out });
+  };
 
   const itemBody = (only?: (k: keyof ItemFields) => boolean) => {
     const all: Record<string, unknown> = {
@@ -442,17 +486,22 @@ function ItemForm(props: {
       setErrors({ preorderPrice: t('form.preorderNeedsPrice') });
       return;
     }
+    const trackProblems = lot && !productLocked ? trackShapeErrors(shape) : {};
+    setShapeErrors(trackProblems);
+    if (Object.keys(trackProblems).length > 0) return;
     setBusy(true);
     try {
       if (!item) {
         let productId = linked?.id ?? null;
-        if (!productId && hasProductInfo) {
+        // Counted track always gets a product: it holds the pieces per pack (and contents).
+        if (!productId && (hasProductInfo || lot)) {
           productId = (
             await api<{ product: ProductView }>(inCollection(collectionId, '/products'), {
               method: 'POST',
               body: productBody(),
             })
           ).product.id;
+          if (lot && shape.kind === 'variety') await saveContents(productId, shape.contents);
         }
         const created = await api<ItemView>(inCollection(collectionId, '/items'), {
           method: 'POST',
@@ -461,7 +510,7 @@ function ItemForm(props: {
             ...itemBody(preorder ? (k) => !PREORDER_HIDDEN.includes(k) : undefined),
             ...(productId ? { productId } : { category, name: blankToNull(f.name) ?? blankToNull(p.productName) }),
             status: lot ? 'owned' : f.status,
-            trackingMode: f.trackingMode,
+            trackingMode,
             ...detailBody(false),
           },
         });
@@ -469,7 +518,11 @@ function ItemForm(props: {
         await savePreorderOrder(created.id);
         await queryClient.invalidateQueries({ queryKey: [collectionId, 'items'] });
         notifications.show({ message: t('form.added') });
-        navigate(`${itemsPath}/${created.id}`);
+        // Counted track lives on the Track page, where its purchases and counts are recorded.
+        if (lot) {
+          await queryClient.invalidateQueries({ queryKey: [collectionId, 'track'] });
+          navigate(`/c/${collectionId}/track`);
+        } else navigate(`${itemsPath}/${created.id}`);
         return;
       }
 
@@ -488,22 +541,29 @@ function ItemForm(props: {
           factoryRoadNameId: product.factoryRoadNameId,
           factoryRoadNumber: product.factoryRoadNumber,
           factoryReportingMark: product.factoryReportingMark,
+          piecesPerPack: product.piecesPerPack,
         };
         const changed = Object.fromEntries(Object.entries(body).filter(([k, v]) => !same(v, prev[k])));
         delete changed.category; // an item's category can't change
+        // A plain pack can't keep a variety pack's contents (and a pack size above 1 needs them
+        // gone first); a variety pack takes its contents once its pack size is 1.
+        const variety = lot && shape.kind === 'variety';
+        if (lot && !variety && (product.contents ?? []).length > 0) await saveContents(product.id, []);
         if (Object.keys(changed).length) {
           await api(inCollection(collectionId, `/products/${product.id}`), {
             method: 'PATCH',
             body: { version: product.version, ...changed },
           });
         }
-      } else if (hasProductInfo) {
+        if (variety && contentsChanged(product)) await saveContents(product.id, shape.contents);
+      } else if (hasProductInfo || lot) {
         productId = (
           await api<{ product: ProductView }>(inCollection(collectionId, '/products'), {
             method: 'POST',
             body: { ...productBody(), category: item.category },
           })
         ).product.id;
+        if (lot && shape.kind === 'variety') await saveContents(productId, shape.contents);
       }
       const changedItem = itemBody((k) => !same(f[k], initialI[k]));
       if (!product && !hasProductInfo && !same(p.productName, initialP.productName)) {
@@ -682,6 +742,17 @@ function ItemForm(props: {
               )}
             </SimpleGrid>
           </fieldset>
+          {category === 'track' && (!item || lot) && (
+            <TrackShapeFields
+              collectionId={collectionId}
+              value={shape}
+              onChange={setShape}
+              canChooseSingle={!item}
+              productId={item?.productId ?? linked?.id ?? null}
+              locked={productLocked}
+              errors={shapeErrors}
+            />
+          )}
         </Section>
 
         <Section title={t('form.yourCopy')}>
@@ -879,14 +950,6 @@ function ItemForm(props: {
               onChange={(v) => setIf('tagIds', v)}
               placeholder={(tags.data ?? []).length ? undefined : t('form.typeTag')}
             />
-            {!item && category === 'track' && (
-              <Checkbox
-                mt="lg"
-                label={t('form.countPieces')}
-                checked={f.trackingMode === 'lot'}
-                onChange={(e) => setIf('trackingMode', e.currentTarget.checked ? 'lot' : 'unit')}
-              />
-            )}
           </SimpleGrid>
           {!preorder && !lot && (
             <Checkbox

@@ -492,7 +492,17 @@ so it describes the app as it ships. Screenshots are taken then too.
 
 - **What:** Sectional track counted in pieces, not one item per piece: sealed packs, opened
   packs, loose pieces and pieces on the layout, per track piece.
-- **Where:** Track page; click a row to open its panel.
+- **Where:** Track page; click a row to open its panel. **Add track** opens the item form for
+  track, which asks **How it's counted**:
+  - **Pack of pieces:** one row for this piece, with **Pieces per pack** as printed on the box
+    (Kato 20-000 holds 4).
+  - **Variety pack:** a box of mixed pieces (Kato 20-091). **What's in each pack** lists each
+    piece and how many: pick a track piece you have, or type a new one's name and catalog
+    number or piece code (S29); new pieces get the pack's maker, scale and track system.
+    Opening a variety pack adds its pieces to each piece's own row.
+  - **One by one:** an ordinary item with its own price, condition and place.
+    Saving counted track goes to the Track page. A picked catalog entry keeps its own pack size
+    and contents.
 - **How:** Record: Bought (packs), Opened (packs → loose; a mixed variety pack fills each
   contained piece's own lot), Installed, Took up, Sold. History lists every entry.
 - **Undo last entry:** removes the most recently recorded entry (one step at a time), after an
@@ -508,6 +518,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   loose, on the layout) say what state the pieces are in. Track that needs its own record (a
   turnout with its own value or notes) is added one by one instead (untick "Count in pieces").
   A price paid typed on counted track before this change still counts as its cost.
+- **Changing a pack size:** allowed only to a size your sealed and opened packs still divide
+  into (8 sealed pieces can become 2 packs of 4 or 1 of 8, not packs of 3); loose pieces don't
+  matter. A variety pack is counted in whole packs, holds only track pieces, and a piece in a
+  variety pack can't be moved to another category.
 - **Rules and limits:** Counts never go below zero; sealed and opened packs move in whole
   packs. Lots with no pieces left are left out of the insurance report.
 - **Since:** 0.2.0 (undo and selling with a price 0.4.2; listing only, the release after 0.7.0)

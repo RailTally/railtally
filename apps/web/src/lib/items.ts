@@ -20,6 +20,8 @@ export interface ProductView {
   piecesPerPack: number;
   deletedAt: number | null;
   identifiers?: { kind: string; value: string }[];
+  /** What a pack, set or variety pack holds (the product's own page and form). */
+  contents?: { childProductId: string; quantity: number; childName: string; childCategory: Category }[];
   /** `community` when copied from the community catalog. */
   source?: 'local' | 'community';
   /** Credit line for CC BY catalog data (shown with the product). */
