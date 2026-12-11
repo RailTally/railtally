@@ -62,6 +62,7 @@ import {
   listItemsForBulk,
   listModifications,
   listValuations,
+  previewItemLineRemoval,
   receiveItems,
   removeFromSet,
   removeModification,
@@ -69,6 +70,7 @@ import {
   setCostWeights,
   setItemPrice,
   startPreorderOrder,
+  trashItemOffOrder,
   undoableStatusChange,
   undoStatusChange,
   updateItem,
@@ -207,6 +209,14 @@ export function itemRoutes(getDb: () => Db | null) {
     deleteItem(c.get('db'), ctx(c), c.req.param('id'), opts(c));
     return c.body(null, 204);
   });
+  // Trash an item but keep its order: its line comes off, the order and its other lines stay
+  // (2026-12-11). The preview is what the delete dialog shows (new total, overpaid).
+  routes.get(`${BASE}/:id/order-line-removal`, read, (c) =>
+    c.json({ removal: previewItemLineRemoval(c.get('db'), c.get('collection').id, c.req.param('id')) }),
+  );
+  routes.post(`${BASE}/:id/trash-off-order`, write, async (c) =>
+    c.json(trashItemOffOrder(c.get('db'), ctx(c), c.req.param('id'), await body(c))),
+  );
   routes.post(`${BASE}/:id/restore`, write, (c) => c.json(restoreItem(c.get('db'), ctx(c), c.req.param('id'))));
   routes.post(`${BASE}/:id/status`, write, async (c) =>
     c.json(changeItemStatus(c.get('db'), ctx(c), c.req.param('id'), await body(c))),

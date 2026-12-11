@@ -8,6 +8,14 @@ Deleting moves things to the trash: items, catalog entries, orders and list entr
 
 Moving an item that's on an order to the trash also offers to move the order. That's ticked when the item is all the order lists. If you keep the order, it goes on listing the item (marked **In the trash**), and Empty trash keeps the item until the order goes too.
 
+When the order lists other things too, you get three choices:
+
+- **Leave it on the order** (as above).
+- **Take it off the order, keep the rest:** just this item's line comes off, and the order keeps everything else. The dialog shows the order's new total. Shipping, tax and discounts stay on the order, spread over what's left. If the order's total didn't add up before, it isn't changed: check it on the order afterwards. If you've already paid more than the new total, the dialog warns you that the order will show as overpaid; record a refund on the order if the shop gave money back.
+- **Move the whole order to the trash too.**
+
+Restoring the item later doesn't put it back on the order; add it to the order again if you need to. A set comes off its order with its pieces.
+
 ## Backups
 
 An **archive** is one .zip with every collection and account on the install, plus every photo, receipt and other file they use (a stray file left in the attachments folder that nothing refers to stays out). Use it to move RailTally to another machine or to go back after a mistake.

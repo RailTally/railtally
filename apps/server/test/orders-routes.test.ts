@@ -66,4 +66,46 @@ describe('order routes', () => {
     expect((await body(send('GET', `/items/${item.id}/cost`))).totalMinor).toBe(4599);
     expect((await body(send('PUT', `/items/${item.id}/price`, null))).purchase).toBeNull();
   });
+
+  it('trashes an item off its order: preview, then the line comes off and the order stays', async () => {
+    const t = await ownerApp();
+    const a = await body(t.send('POST', '/items', { category: 'rolling_stock' }));
+    const b = await body(t.send('POST', '/items', { category: 'rolling_stock' }));
+    const order = await body(
+      t.send('POST', '/orders', {
+        orderedOn: '2026-11-20',
+        currency: 'USD',
+        totalMinor: 5000,
+        lines: [
+          { kind: 'item', itemId: a.id, unitPriceMinor: 3000 },
+          { kind: 'item', itemId: b.id, unitPriceMinor: 2000 },
+        ],
+      }),
+    );
+    const { removal } = await body(t.send('GET', `/items/${a.id}/order-line-removal`));
+    expect(removal).toMatchObject({ orderId: order.id, totalAfterMinor: 2000, overpaidMinor: 0 });
+    // A draft-only token may not change an order this way.
+    const token = createApiToken(t.db, {
+      userId: t.userId,
+      collectionId: t.collectionId,
+      name: 'Claude',
+      level: 'write:draft',
+      expiresInDays: null,
+    }).token;
+    const bearer = { authorization: `Bearer ${token}` };
+    const refused = await t.send(
+      'POST',
+      `/items/${a.id}/trash-off-order`,
+      { orderVersion: removal.orderVersion },
+      bearer,
+    );
+    expect(refused.status).toBe(403);
+    const after = await body(t.send('POST', `/items/${a.id}/trash-off-order`, { orderVersion: removal.orderVersion }));
+    expect(after.lines.map((l: { itemId: string }) => l.itemId)).toEqual([b.id]);
+    expect(after.totalMinor).toBe(2000);
+    expect((await body(t.send('GET', '/trash'))).items.map((x: { type: string }) => x.type)).toEqual(['item']);
+    // The order's only line left: not offered.
+    expect((await body(t.send('GET', `/items/${b.id}/order-line-removal`))).removal).toBeNull();
+    expect((await t.send('POST', `/items/${b.id}/trash-off-order`, { orderVersion: after.version })).status).toBe(400);
+  });
 });

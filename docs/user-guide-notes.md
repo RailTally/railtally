@@ -1183,6 +1183,23 @@ so it describes the app as it ships. Screenshots are taken then too.
   "Item"). Editing such an order keeps the item on it, shown as "(in the trash)" in the item
   picker; it saves as before (it used to refuse with "no such item"). An item in the trash can't
   be added to an order.
+- **Take it off the order, keep the rest (after 0.7.0):** when the order lists other things,
+  Move to trash offers three choices: **Leave it on the order** (the default, as before),
+  **Take it off the order, keep the rest**, and **Move the whole order to the trash too**. The
+  middle one removes just this item's line, then trashes the item, all at once. The dialog shows
+  the order's new total ("goes from $99.00 to $59.00"); shipping, tax, fees and discounts stay
+  on the order and are spread over the lines left. A total that didn't add up before stays as
+  typed (the dialog says so: check it on the order). If the payments come to more than the new
+  total, a yellow warning gives the amount and the order shows as overpaid; record a refund if
+  the shop gave money back. A payment tied to the item's line stays on the order for the whole
+  order. Refused (nothing changes) when the order was changed in the meantime, or when track
+  movements or modifications use the line. Restoring the item doesn't put it back on the order:
+  add it again from the order if needed. A set comes off with its pieces; a piece of a set has
+  no line of its own, so it doesn't get the choice. A sale is never changed. With only this item
+  on the order, the old **Also move its order** tick box stays. API: `GET
+  /items/:id/order-line-removal` (the preview) and `POST /items/:id/trash-off-order` with
+  `{ orderVersion }` (needs the full write scope). Screenshots: none (the dialog isn't shown in
+  the guide).
 - **Where:** Settings → Trash.
 - **Since:** 0.2.0 (permanent delete 0.4.2)
 - **Screenshots:** Trash with both buttons; the "Kept in the trash" notice.

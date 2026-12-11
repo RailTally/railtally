@@ -3,3 +3,4 @@ export * from './cost.ts';
 export * from './drafts.ts';
 export * from './refunds.ts';
 export * from './service.ts';
+export * from './trash-item.ts';

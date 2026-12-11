@@ -1,0 +1,172 @@
+// Move to trash, from an item's page. An item on a purchase order can leave the order alone,
+// take the whole order to the trash too (2026-12-05), or, when the order lists other things,
+// come off the order so the order and its other lines stay (2026-12-11).
+
+import { Alert, Button, Checkbox, Group, Modal, Radio, Stack, Text } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ApiError, api, inCollection } from '../lib/api.ts';
+import type { ItemPurchase } from '../lib/items.ts';
+import { formatMoney } from '../lib/money.ts';
+
+/** What taking the item's line off its order would do (core previewItemLineRemoval). */
+export interface OrderLineRemoval {
+  orderId: string;
+  orderVersion: number;
+  lineId: string;
+  currency: string;
+  lineTotalMinor: number;
+  totalBeforeMinor: number;
+  totalAfterMinor: number;
+  totalFollows: boolean;
+  linesLeft: number;
+  overpaidMinor: number;
+}
+
+type Choice = 'keep' | 'line' | 'order';
+
+export function TrashItemModal({
+  collectionId,
+  item,
+  purchase,
+  onClose,
+  onDone,
+}: {
+  collectionId: string;
+  item: { id: string; role: string };
+  purchase: ItemPurchase | null | undefined;
+  onClose: () => void;
+  /** After the item went to the trash. */
+  onDone: () => Promise<void> | void;
+}) {
+  const { t } = useTranslation(['items', 'common']);
+  const others = purchase ? purchase.otherLines > 0 : false;
+  // The only line on its order: trashing the order with it is ticked (2026-12-05).
+  const [choice, setChoice] = useState<Choice>(purchase && !others ? 'order' : 'keep');
+  const [busy, setBusy] = useState(false);
+  const removal = useQuery({
+    queryKey: [collectionId, 'item', item.id, 'order-line-removal'],
+    queryFn: async () =>
+      (
+        await api<{ removal: OrderLineRemoval | null }>(
+          inCollection(collectionId, `/items/${item.id}/order-line-removal`),
+        )
+      ).removal,
+    enabled: others,
+  });
+  const orderName = purchase
+    ? [purchase.retailerName, purchase.orderNumber && `#${purchase.orderNumber}`].filter(Boolean).join(' ') ||
+      t('detail.trashOrderUnnamed')
+    : '';
+  const r = removal.data;
+
+  const trash = async () => {
+    setBusy(true);
+    try {
+      if (choice === 'line' && r) {
+        await api(inCollection(collectionId, `/items/${item.id}/trash-off-order`), {
+          method: 'POST',
+          body: { orderVersion: r.orderVersion },
+        });
+        notifications.show({ message: t('detail.movedToTrashOffOrder') });
+      } else {
+        await api(inCollection(collectionId, `/items/${item.id}`), { method: 'DELETE' });
+        const orderId = choice === 'order' ? purchase?.orderId : undefined;
+        if (orderId) {
+          try {
+            await api(inCollection(collectionId, `/orders/${orderId}`), { method: 'DELETE' });
+          } catch {
+            notifications.show({ color: 'red', message: t('detail.trashOrderFailed') });
+          }
+        }
+        notifications.show({ message: orderId ? t('detail.movedToTrashWithOrder') : t('detail.movedToTrash') });
+      }
+      await onDone();
+    } catch (err) {
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('detail.failed') });
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal opened onClose={onClose} title={t('detail.trashTitle')}>
+      <Stack>
+        <Text size="sm">
+          {item.role === 'pack' ? t('detail.trashSet') : ''}
+          {t('detail.trashRestore')}
+        </Text>
+        {purchase && !others && (
+          <>
+            <Checkbox
+              label={t('detail.trashOrder', { order: orderName })}
+              checked={choice === 'order'}
+              onChange={(e) => setChoice(e.currentTarget.checked ? 'order' : 'keep')}
+            />
+            {choice === 'keep' && (
+              <Text size="xs" c="dimmed">
+                {t('detail.trashKeepOrder')}
+              </Text>
+            )}
+          </>
+        )}
+        {purchase && others && (
+          <Radio.Group
+            label={t('detail.trashOrderChoice', { order: orderName })}
+            value={choice}
+            onChange={(v) => setChoice(v as Choice)}
+          >
+            <Stack gap="sm" mt="xs">
+              <Radio value="keep" label={t('detail.trashChoiceKeep')} description={t('detail.trashKeepOrder')} />
+              <Radio
+                value="line"
+                disabled={!r}
+                label={t('detail.trashChoiceLine')}
+                description={
+                  r
+                    ? r.totalFollows
+                      ? t('detail.trashLineTotal', {
+                          before: formatMoney(r.totalBeforeMinor, r.currency),
+                          after: formatMoney(r.totalAfterMinor, r.currency),
+                          count: r.linesLeft,
+                        })
+                      : t('detail.trashLineTotalKept', {
+                          total: formatMoney(r.totalAfterMinor, r.currency),
+                          count: r.linesLeft,
+                        })
+                    : removal.isSuccess
+                      ? t('detail.trashLineUnavailable')
+                      : undefined
+                }
+              />
+              <Radio
+                value="order"
+                label={t('detail.trashChoiceOrder')}
+                description={t('detail.trashOrderOthers', { count: purchase.otherLines })}
+              />
+            </Stack>
+          </Radio.Group>
+        )}
+        {choice === 'line' && r && r.overpaidMinor > 0 && (
+          <Alert color="yellow">
+            {t('detail.trashLineOverpaid', { amount: formatMoney(r.overpaidMinor, r.currency) })}
+          </Alert>
+        )}
+        {choice === 'line' && (
+          <Text size="xs" c="dimmed">
+            {t('detail.trashLineRestore')}
+          </Text>
+        )}
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>
+            {t('common:cancel')}
+          </Button>
+          <Button color="red" loading={busy} onClick={trash}>
+            {t('detail.trash')}
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}

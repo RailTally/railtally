@@ -1,0 +1,97 @@
+// @vitest-environment jsdom
+// Move to trash on an item's page (2026-12-11): an item on an order with other lines can come
+// off the order while the order stays; the dialog shows the new total and warns when the order
+// will be overpaid. An item that's all its order lists keeps the old checkbox.
+
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { type OrderLineRemoval, TrashItemModal } from '../src/components/TrashItemModal.tsx';
+import type { ItemPurchase } from '../src/lib/items.ts';
+import { renderApp } from './render.tsx';
+
+const json = (data: unknown) =>
+  Promise.resolve(new Response(JSON.stringify(data), { headers: { 'content-type': 'application/json' } }));
+
+const PURCHASE: ItemPurchase = {
+  orderId: 'o1',
+  orderNumber: '1234',
+  orderedOn: '2026-11-20',
+  currency: 'USD',
+  lineId: 'l1',
+  lineTotalMinor: 4000,
+  extrasMinor: 0,
+  shippingMinor: 0,
+  taxMinor: 0,
+  feesMinor: 0,
+  discountMinor: 0,
+  retailerName: 'Hobby Shop',
+  otherLines: 2,
+  preorderedOn: null,
+};
+
+const REMOVAL: OrderLineRemoval = {
+  orderId: 'o1',
+  orderVersion: 3,
+  lineId: 'l1',
+  currency: 'USD',
+  lineTotalMinor: 4000,
+  totalBeforeMinor: 9900,
+  totalAfterMinor: 5900,
+  totalFollows: true,
+  linesLeft: 2,
+  overpaidMinor: 4100,
+};
+
+describe('the move to trash dialog', () => {
+  it('takes the item off its order, showing the new total and the overpayment', async () => {
+    const fetch = vi.fn((url: string, _init?: RequestInit) =>
+      url.endsWith('/order-line-removal') ? json({ removal: REMOVAL }) : json({ id: 'o1' }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    const onDone = vi.fn();
+    renderApp(
+      <TrashItemModal
+        collectionId="c1"
+        item={{ id: 'i1', role: 'single' }}
+        purchase={PURCHASE}
+        onClose={() => undefined}
+        onDone={onDone}
+      />,
+    );
+    expect(await screen.findByText("It's on order Hobby Shop #1234, with other things")).toBeTruthy();
+    const line = screen.getByRole('radio', { name: 'Take it off the order, keep the rest' });
+    await waitFor(() => expect((line as HTMLInputElement).disabled).toBe(false));
+    expect(screen.getByText(/goes from \$99\.00 to \$59\.00\. 2 lines stay on it/)).toBeTruthy();
+    // Leave it on the order is still the default.
+    expect((screen.getByRole('radio', { name: 'Leave it on the order' }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByText(/will show as overpaid/)).toBeNull();
+
+    fireEvent.click(line);
+    expect(await screen.findByText(/\$41\.00 more than its new total/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Move to trash' }));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    const call = fetch.mock.calls.find(([u]) => String(u).endsWith('/trash-off-order'));
+    expect(call?.[1]?.method).toBe('POST');
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ orderVersion: 3 });
+    // Neither the item nor the order was deleted the old way.
+    expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+  });
+
+  it('keeps the old checkbox, ticked, when the item is all its order lists', async () => {
+    const fetch = vi.fn((_url: string, _init?: RequestInit) => json({}));
+    vi.stubGlobal('fetch', fetch);
+    renderApp(
+      <TrashItemModal
+        collectionId="c1"
+        item={{ id: 'i1', role: 'single' }}
+        purchase={{ ...PURCHASE, otherLines: 0 }}
+        onClose={() => undefined}
+        onDone={() => undefined}
+      />,
+    );
+    const box = await screen.findByRole('checkbox', { name: 'Also move its order (Hobby Shop #1234) to the trash' });
+    expect((box as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(fetch.mock.calls.some(([u]) => String(u).endsWith('/order-line-removal'))).toBe(false);
+  });
+});
