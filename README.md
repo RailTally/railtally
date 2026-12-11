@@ -30,7 +30,7 @@ RailTally runs as one Docker container. Use this on a home server or a NAS, with
 Then open a terminal (PowerShell on Windows, Terminal on Mac) and run:
 
 ```sh
-docker run -d --name railtally -p 8080:8080 -v railtally-data:/data --restart unless-stopped ghcr.io/railtally/railtally:0.6
+docker run -d --name railtally -p 8080:8080 -v railtally-data:/data --restart unless-stopped ghcr.io/railtally/railtally:0.7
 ```
 
 Open `http://localhost:8080` (or `http://<your server>:8080` from another computer). The setup page asks for a one-time **setup token**, so nobody else can claim your new install: run `docker logs railtally` and copy it from the line that says first-run setup token. Then the setup page creates the administrator account and your first collection. Everything lives in the `railtally-data` volume: one SQLite file, your photos and receipts, and the automatic backups.

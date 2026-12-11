@@ -70,20 +70,20 @@ Single sign-on doesn't work from the phone yet: sign in there with a password.
 **New to Docker?** Install it first: [Docker Desktop](https://docs.docker.com/get-started/get-docker/) for Windows and Mac, or [Docker Engine](https://docs.docker.com/engine/install/) for a Linux server. You don't need to download RailTally itself: the command below fetches it. Run it in a terminal (PowerShell on Windows, Terminal on Mac):
 
 ```sh
-docker run -d --name railtally -p 8080:8080 -v railtally-data:/data --restart unless-stopped ghcr.io/railtally/railtally:0.6
+docker run -d --name railtally -p 8080:8080 -v railtally-data:/data --restart unless-stopped ghcr.io/railtally/railtally:0.7
 ```
 
 Then open `http://localhost:8080` in a browser (or `http://<your server>:8080` from another computer) and follow [First run](./first-run). The setup page asks for a one-time setup token: run `docker logs railtally` and copy it from the line that says first-run setup token.
 
 - **`-v railtally-data:/data`** keeps your collection (the database, photos, receipts and backups) in a Docker volume, so it survives updates. Keep it on the server's own disk: RailTally refuses network shares and cloud-sync folders, because the database can be damaged on them.
-- **`:0.6`** follows bug-fix releases of 0.6. A new minor version (0.7) may change things, so you move to it on purpose.
+- **`:0.7`** follows bug-fix releases of 0.7. A new minor version (0.8) may change things, so you move to it on purpose.
 
 ## With Docker Compose
 
 ```yaml
 services:
   railtally:
-    image: ghcr.io/railtally/railtally:0.6
+    image: ghcr.io/railtally/railtally:0.7
     restart: unless-stopped
     ports:
       - "8080:8080"
@@ -114,14 +114,14 @@ docker compose pull
 docker compose up -d
 ```
 
-`pull` downloads the newest 0.6 release, and `up -d` replaces the container only if the version changed. Your settings stay in the file, so nothing else is needed. If you change settings now and then, Compose is the easier way to run RailTally.
+`pull` downloads the newest 0.7 release, and `up -d` replaces the container only if the version changed. Your settings stay in the file, so nothing else is needed. If you change settings now and then, Compose is the easier way to run RailTally.
 
 ### With docker run
 
 A container never switches to a newer version on its own, even after a restart, so you download the new version, remove the old container and start a new one:
 
 ```sh
-docker pull ghcr.io/railtally/railtally:0.6
+docker pull ghcr.io/railtally/railtally:0.7
 docker stop railtally
 docker rm railtally
 ```
@@ -136,4 +136,4 @@ If the new container gets a different `-v`, it starts with an empty collection a
 
 To hear about new releases without watching GitHub, an administrator can turn on [Check for new RailTally releases](../settings#checking-for-new-releases).
 
-`:0.6` follows bug-fix releases of 0.6 (0.6.1, 0.6.2…). For 0.7, read its release notes, then change `0.6` to `0.7` in your `compose.yaml` or `docker run` command and update as above.
+`:0.7` follows bug-fix releases of 0.7 (0.7.1, 0.7.2…). For 0.8, read its release notes, then change `0.7` to `0.8` in your `compose.yaml` or `docker run` command and update as above.

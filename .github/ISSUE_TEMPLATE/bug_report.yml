@@ -28,7 +28,7 @@ body:
     attributes:
       label: RailTally version
       description: Shown at the bottom of the sidebar (or the More menu on a phone).
-      placeholder: "0.4.5"
+      placeholder: "0.7.0"
     validations:
       required: true
   - type: dropdown

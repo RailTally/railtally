@@ -13,7 +13,7 @@ Include what you found, how to reproduce it, and the version (shown at the botto
 
 ## Supported versions
 
-Fixes go into the latest release only. RailTally is in beta: please keep your install up to date (the Docker image tag `0.4` picks up patch releases automatically).
+Fixes go into the latest release only. RailTally is in beta: please keep your install up to date (the Docker image tag `0.7` picks up patch releases automatically).
 
 ## Scope
 

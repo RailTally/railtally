@@ -66,7 +66,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   euro countries, yen in Japan...) and the units from your browser language (imperial in the
   US, metric elsewhere); both are easy to change, then and later in Settings.
 - **Rules and limits:** Setup needs the one-time setup token printed in the server log (for
-  Docker, `docker logs railtally`; a new one at each restart). Since the next release; before
+  Docker, `docker logs railtally`; a new one at each restart). Since 0.7.0; before
   that it needed no token for 30 minutes after a start, which let whoever reached a fresh NAS or
   cloud install first claim it. `RAILTALLY_SETUP_WINDOW_MINUTES` brings that window back for
   trusted networks. The Windows app's own window needs no token.
@@ -77,7 +77,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   username elsewhere can't lock you out.
 - **Settings:** see `apps/server/README.md` (Login, First-run setup). OIDC works with a client
   secret or as a public client without one (PKCE only, e.g. Pocket ID).
-- **Since:** 0.1.0 (setup window 0.1.1, off by default since the next release; public OIDC clients and per-visitor limits 0.4.2;
+- **Since:** 0.1.0 (setup window 0.1.1, off by default since 0.7.0; public OIDC clients and per-visitor limits 0.4.2;
   several providers after 0.4.3; units and the currency guess 0.5.0)
 - **Screenshots:** setup page; login page with the single sign-on button.
 
@@ -223,7 +223,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Forgot password:** the sign-in page's **Forgot your password?** says to ask an administrator
   (RailTally never sends email). A locked-out administrator runs `reset-password <username>` on
   the server (`apps/server/README.md` → Accounts and forgotten passwords): it prints a temporary
-  password and signs that account out everywhere. Since the next release, an administrator with
+  password and signs that account out everywhere. Since 0.7.0, an administrator with
   no password at all (single sign-on only, or the Windows app's account that opened without
   signing in) is listed by id, and `reset-password --admin <id> <new username>` gives them a
   username and a temporary password.
@@ -364,7 +364,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Rules and limits:** The only way to change an owned item's current road name, number and
   paint. Modification costs add to the item's cost. Removing a modification puts back what it
   replaced; a road name or paint merged since puts back the one it was merged into, and one in
-  the trash must be restored first (since the next release).
+  the trash must be restored first (since 0.7.0).
 - **Photos of the work:** the item page has a **Modification photos** section (under Photos and
   files, shown once the item has a modification) with a box per modification, newest first:
   **Add** takes several photos or PDFs at once (phones can use the camera), click a photo to see
@@ -387,7 +387,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Rules and limits:** Makers, road names, locations, car types and other list entries are
   matched by name in the other collection and added there if missing (one merged into another
   there counts as the one it was merged into); catalog entries by maker and catalog number or
-  name, of the same kind of item (since the next release: a number the maker also used for
+  name, of the same kind of item (since 0.7.0: a number the maker also used for
   something else no longer stops the move). Orders and receipts stay behind (a price from an order travels as the item's own
   price). A set moves whole. An item on an order or sale here can't be moved, only given away.
   Only owned items can be given away. You need to be an editor of both collections. Not with
@@ -431,7 +431,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   flagged stay counted, and only those that came off go back on when the set comes back; Undo
   on the Track page can't put them back, change them
   through the set; a set moved or given to another collection takes its track to that
-  collection's Track page: since the next release). Contents can be changed afterwards (add or
+  collection's Track page: since 0.7.0). Contents can be changed afterwards (add or
   remove items). The price is split across the items by share (a locomotive counts more than a
   car by default).
 - **Preordered sets (since 0.5.6):** picking Preordered asks **Expected by** (a rough date is
@@ -645,7 +645,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   comes in.
 - **Sets (since 0.5.7):** a preordered set is one row on the Preordered tab, with the set's
   expected date, shop and amount owed; its pieces are on the set's page (they used to be listed
-  too, without a date or shop). Mark arrived on the set brings its pieces along (with the same arrival date and location since the next release, which also lets you pick a set and its pieces together). The item count
+  too, without a date or shop). Mark arrived on the set brings its pieces along (with the same arrival date and location since 0.7.0, which also lets you pick a set and its pieces together). The item count
   still counts the pieces. A piece of a set with no date of its own shows the set's expected date
   on its item page.
 - **Adding one:** with status Preordered the item form hides what a preorder doesn't have yet
@@ -753,11 +753,11 @@ so it describes the app as it ships. Screenshots are taken then too.
   while a sale still lists it. Fees can be suggested from the marketplace's usual rate. When a
   set is sold after some of its items left on their own, its cost is the set's price minus those
   items' shares, plus anything spent on the items still in it (since 0.5.1); an item whose own
-  sale was cancelled is still in the set (since the next release). The item page's sale is the
+  sale was cancelled is still in the set (since 0.7.0). The item page's sale is the
   live one, never a cancelled one. A cancelled purchase frees its items for another purchase
   (a preorder cancelled at one shop, ordered at another), can't be reopened while they're on
   it, and is never what an item cost: the item's own price paid is, and counts in Spending
-  (since the next release).
+  (since 0.7.0).
   Track pieces (since 0.6.1): selling a lot a few pieces at a time adds up to exactly the lot's
   cost (each sale's share is worked out from all the pieces sold up to it, so no cent is lost
   to rounding). Cancelling or deleting a sale of pieces flagged for sale puts them back as for
@@ -1226,20 +1226,20 @@ so it describes the app as it ships. Screenshots are taken then too.
   goes in: a damaged one is set aside (renamed `….damaged-…`, never deleted) and then shows as
   missing; a manual archive stops with a message, the others leave it out and list it. An
   archive's manifest lists at most 10,000 left-out files (`missingCount` gives the total).
-  Since the next release, a restore keeps this install's sign-in setup (the Sign-in screen's
+  Since 0.7.0, a restore keeps this install's sign-in setup (the Sign-in screen's
   choices and Open without signing in) and brings back no access taken away since the archive:
   today's sign-ins carry over (for accounts the archive has and hasn't turned off; others are
   signed out), and the archive's API tokens and invite links stay working only if they work now
   (revoked, used, expired, unknown, or whose owner has left the collection or been turned off:
   revoked). This is read the moment the old database closes. Passwords are the archive's (a
   password changed since goes back).
-  Since the next release, a restore is also refused ("no administrator in that backup could
+  Since 0.7.0, a restore is also refused ("no administrator in that backup could
   sign in here") unless an active administrator in it could get in on this install: a password
   with password sign-in on, single sign-on through a provider offered here now, the proxy header, or this install's
   "open without signing in" pointing at one of its administrators. Checked on an up-to-date
   copy of the archive's database, with this install's sign-in setup (which the restore keeps),
   before anything is replaced.
-  Since the next release, archives past 4 GB or 65,535 files are written with ZIP64 (before,
+  Since 0.7.0, archives past 4 GB or 65,535 files are written with ZIP64 (before,
   they came out broken while reporting success); every current unzip tool and the restore read
   them. Two archives in the same second get "-2", "-3"... instead of
   one replacing the other. If RailTally couldn't remove the decoder settings (CVs) that
@@ -1259,7 +1259,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   folders stays. The database and the files folder are first moved aside: if one can't be
   moved (a file Windows keeps locked), the reset stops with an error and nothing has changed;
   old data that can't be deleted afterwards is named in the server log to delete by hand. A reset or restore also clears roster exports and give-away files waiting in the data
-  folder's `tmp` (since the next release).
+  folder's `tmp` (since 0.7.0).
 - **Other currencies:** amounts print with their symbol when the PDF's font has it ($, €, £,
   ¥) and with the code otherwise ("INR 12.00"), so a report never shows "?" for money.
 - **Since:** 0.3.1
@@ -1275,7 +1275,7 @@ Account (change password), Admin (backups, online lookups, accounts, danger zone
 ### Public demo (railtally.app)
 
 - **What:** the public demo at railtally.app. **Try the demo** on the sign-in page gives you your own copy of a sample collection (mixed HO and N, about 55 items with orders, preorders, values, track and photos), signed in straight away, no account needed.
-- **Rules and limits:** your copy is private and deleted automatically after 2 hours without use, or 24 hours at the latest (a banner shows when). **Start over** gives you a fresh copy. Inviting people, API tokens, Claude/MCP, extra collections, moving items out, sign-in settings and admin screens aren't available in the demo: their Settings tabs (People, API tokens, Account, Admin) and **New collection** show greyed out, with "Not available in the demo" on hover, so visitors can see they exist. You can add up to 20 photos and files of your own (spreadsheet and JMRI uploads count too, since 0.5.1). The demo makes no backups and deletes any left from before when it starts (since the next release: it used to run the nightly archive like any install, which kept uploads after their sandbox was gone), and the guide asks for sample files, not real receipts.
+- **Rules and limits:** your copy is private and deleted automatically after 2 hours without use, or 24 hours at the latest (a banner shows when). **Start over** gives you a fresh copy. Inviting people, API tokens, Claude/MCP, extra collections, moving items out, sign-in settings and admin screens aren't available in the demo: their Settings tabs (People, API tokens, Account, Admin) and **New collection** show greyed out, with "Not available in the demo" on hover, so visitors can see they exist. You can add up to 20 photos and files of your own (spreadsheet and JMRI uploads count too, since 0.5.1). The demo makes no backups and deletes any left from before when it starts (since 0.7.0: it used to run the nightly archive like any install, which kept uploads after their sandbox was gone), and the guide asks for sample files, not real receipts.
 - **Opening:** the server keeps a few copies ready, so Try the demo usually opens at once; your 24 hours start when you get yours, not when it was made. When none is ready (a rush of visitors), one is made on the spot, which takes a few seconds; the button says **Preparing your copy…** meanwhile (since 0.5.4; Start over too).
 - **Visit counts (railtally.app only):** each demo start is counted per day by country and state/province; the IP address and city are never saved. A line under the Try the demo button says so and credits DB-IP (CC BY 4.0; not in the guide's screenshots, which come from a non-demo install). Starting over doesn't count again. The location file is downloaded only on the demo server (`deploy/geo-update.sh`), never in the image (since 0.6.0).
 - **For people running a demo:** `RAILTALLY_DEMO` and friends in `apps/server/README.md` (first-run setup there is token-only and still works after visitors have started, since 0.6.1) (`RAILTALLY_DEMO_POOL`: how many ready copies, default 3). `RAILTALLY_DEMO_GEO_FILE` and `demo-stats` for the counts. Never on a real install.
@@ -1311,7 +1311,7 @@ Account (change password), Admin (backups, online lookups, accounts, danger zone
 
 ### About and supporting RailTally
 
-- **What:** Settings → **About** shows the version, the licence (AGPL 3.0) with a link to the source code, a link to the third-party licences (`/third-party-notices.txt`, written by the web build from the packages its bundle uses; since the next release, which also puts `THIRD-PARTY-NOTICES.txt` and `LICENSE.txt` in the Windows app's install folder and `LICENSE` plus `THIRD-PARTY-NOTICES.txt` for the server's packages in the Docker image's `/app`; the web notices open offline too once cached), the Wikidata credit, and a **Support RailTally** box with buttons for GitHub Sponsors and Ko-fi.
+- **What:** Settings → **About** shows the version, the licence (AGPL 3.0) with a link to the source code, a link to the third-party licences (`/third-party-notices.txt`, written by the web build from the packages its bundle uses; since 0.7.0, which also puts `THIRD-PARTY-NOTICES.txt` and `LICENSE.txt` in the Windows app's install folder and `LICENSE` plus `THIRD-PARTY-NOTICES.txt` for the server's packages in the Docker image's `/app`; the web notices open offline too once cached), the Wikidata credit, and a **Support RailTally** box with buttons for GitHub Sponsors and Ko-fi.
 - **Rules and limits:** the buttons open the donation pages in a new tab; nothing is sent anywhere until someone clicks. No pop-ups or reminders elsewhere in the app, and nothing changes whether or not someone donates.
 - **Since:** 0.5.0.
 - **Screenshots:** the About tab.
