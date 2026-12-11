@@ -319,6 +319,10 @@ describe('pieces per pack and variety packs (§13 2026-12-11)', () => {
         }),
       ),
     ).toMatch(/itself/);
+    // A real piece that shares the pack's code is found, not refused (review of 51a1d8d).
+    const shared = createProduct(db, ctx, { category: 'track', name: 'Shared', catalogNumber: '20-092' }).product;
+    const withShared = setProductContents(db, ctx, pack.id, [{ newPiece: { name: 'x', catalogNumber: '20-092' } }]);
+    expect(withShared.contents[0]?.childProductId).toBe(shared.id);
     // Numbers that normalize to nothing fall back to the name, like the lookup.
     const two = setProductContents(db, ctx, pack.id, [
       { newPiece: { name: 'A', catalogNumber: '-' } },

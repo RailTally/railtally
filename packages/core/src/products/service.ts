@@ -690,10 +690,6 @@ function matchNewPieces(
   const same = (column: AnySQLiteColumn, value: string | null) => (value ? eq(column, value) : isNull(column));
   return contents.map((c) => {
     if (!c.newPiece) return c;
-    // Typed as the pack itself, as it will be saved (review of 9d8e713).
-    if (pieceKey(c.newPiece) === pieceKey(pack)) {
-      throw new CoreError('validation_failed', msg('products.productCannotContainItself'));
-    }
     const norm = c.newPiece.catalogNumber ? normalizeCatalogNumber(c.newPiece.catalogNumber) : null;
     const found = db
       .select({ id: products.id })
@@ -714,7 +710,14 @@ function matchNewPieces(
       )
       .orderBy(asc(products.createdAt), asc(products.id))
       .get();
-    return found ? { childProductId: found.id, quantity: c.quantity } : c;
+    if (found) return { childProductId: found.id, quantity: c.quantity };
+    // No other piece matches: a new one typed as the pack itself (as it will be saved) would be
+    // a copy of the pack (review of 9d8e713). A piece that shares the pack's code is found above
+    // (catalog numbers may be reused; review of 51a1d8d).
+    if (pieceKey(c.newPiece) === pieceKey(pack)) {
+      throw new CoreError('validation_failed', msg('products.productCannotContainItself'));
+    }
+    return c;
   });
 }
 
