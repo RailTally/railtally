@@ -207,10 +207,21 @@ describe('reset-password on the server command line', () => {
     // Password sign-in off (here by the environment): it says how to turn it on.
     const off = await giveAdminPasswordCommand(t.db, admin.id, 'ada.off', { passwordsOn: false });
     expect(off).toContain('RAILTALLY_AUTH_MODES=local');
-    // Run twice for the same person: the second says so instead of printing a password that won't work.
-    await expect(giveAdminPasswordCommand(t.db, admin.id, 'ada.off')).rejects.toThrow(
-      /already signs in|has a password now/,
-    );
+    t.db.$client.prepare("delete from user_identities where provider = 'local'").run();
+    t.db.$client.prepare('update users set must_change_password = 0').run();
+    // Two runs at once for the same person: one sets a password, the other says so instead of
+    // printing one that won't work (Codex review of 2ad22ab).
+    const both = await Promise.allSettled([
+      giveAdminPasswordCommand(t.db, admin.id, 'ada.twice'),
+      giveAdminPasswordCommand(t.db, admin.id, 'ada.twice'),
+    ]);
+    expect(both.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(both.find((r) => r.status === 'rejected')).toMatchObject({
+      reason: { message: expect.stringMatching(/has a password now/) },
+    });
+    const winner = (both.find((r) => r.status === 'fulfilled') as PromiseFulfilledResult<string>).value;
+    const twice = /password: (\S{4}-\S{4}-\S{4})/.exec(winner)?.[1] as string;
+    expect((await t.login('ada.twice', twice)).user).toMatchObject({ isInstanceAdmin: true });
     t.db.$client.prepare("delete from user_identities where provider = 'local'").run();
     t.db.$client.prepare('update users set must_change_password = 0').run();
     const out = await giveAdminPasswordCommand(t.db, admin.id, 'Ada.Lovelace');
