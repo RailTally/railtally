@@ -28,8 +28,8 @@ Purchases are sent only while the person who added them is signed in. **Signing 
 
 ## Scanning barcodes
 
-Scan a box's barcode with the camera, or type the digits, to find what it is in your collection.
+Scan a box's barcode with the camera, take a photo of it, or type the digits, to find what it is in your collection.
 
 - A scan is a hint, not proof: boxes get swapped. A barcode becomes part of the product only after you press **This barcode is right** on the item page.
-- The camera needs HTTPS.
+- The live camera needs HTTPS. Where it isn't available (an `http://` address, or camera permission turned down), press **Take a photo of the barcode**: the phone opens its camera app (or lets you pick a picture already on it), and RailTally reads the barcode from the photo. Hold the barcode flat, sharp and well lit. The photo is read on the phone and isn't uploaded or kept.
 - Everything stays on your server; no outside lookups.

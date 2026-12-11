@@ -33,10 +33,13 @@
   },
   "scanner": {
     "title": "Scan a barcode",
-    "noCamera": "The camera isn't available (no permission, or no camera). Type the numbers under the barcode instead.",
+    "noCamera": "The live camera isn't available here (no permission, no camera, or the address isn't HTTPS). Take a photo of the barcode instead, or type the numbers under it.",
     "hold": "Hold the barcode flat in the middle of the picture.",
     "type": "Or type the numbers",
-    "use": "Use"
+    "use": "Use",
+    "photo": "Take a photo of the barcode",
+    "photoNone": "No barcode found in that photo. Try again closer, with the barcode flat, sharp and well lit.",
+    "photoUnreadable": "That picture couldn't be opened. Try another photo."
   },
   "nothingFound": "Nothing found",
   "currentSelection": "(current selection)"

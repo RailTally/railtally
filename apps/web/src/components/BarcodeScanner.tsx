@@ -6,9 +6,13 @@
 //
 // A scan is a hint, not proof: jewel cases get swapped. Callers show what the code belongs
 // to and ask the user to check the item inside.
+//
+// "Take a photo" (roadmap 5.2, step 4) reads the barcode from a still picture instead: it works
+// without the live camera (plain http, camera refused) and with a picture already on the
+// device. The picture is read in the browser and never sent anywhere.
 
-import { Alert, Button, Group, Modal, Stack, Text, TextInput } from '@mantine/core';
-import { IconCameraOff } from '@tabler/icons-react';
+import { Alert, Button, FileButton, Group, Modal, Stack, Text, TextInput } from '@mantine/core';
+import { IconCameraOff, IconPhoto } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '../i18n/index.ts';
@@ -50,6 +54,32 @@ async function zxingReader(): Promise<(img: ImageData) => Promise<string | null>
   };
 }
 
+/** Big photos are shrunk to this many pixels on the long side before reading (fast enough on a phone). */
+const PHOTO_MAX = 2000;
+
+/** Reads a retail barcode from a picture file; null when there isn't one it can read. */
+export async function readBarcodeFromImage(file: Blob): Promise<string | null> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const native = await nativeDetector();
+    if (native) {
+      const found = (await native.detect(bitmap))[0]?.rawValue;
+      if (found) return found;
+    }
+    const scale = Math.min(1, PHOTO_MAX / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const g = canvas.getContext('2d', { willReadFrequently: true });
+    if (!g) return null;
+    g.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const zxing = await zxingReader();
+    return await zxing(g.getImageData(0, 0, canvas.width, canvas.height));
+  } finally {
+    bitmap.close();
+  }
+}
+
 export function BarcodeScanner({
   opened,
   onClose,
@@ -65,6 +95,8 @@ export function BarcodeScanner({
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [typed, setTyped] = useState('');
+  const [photoNote, setPhotoNote] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
   // Callers pass a new function each render; keep the camera running across those.
   const detected = useRef(onDetected);
   detected.current = onDetected;
@@ -73,6 +105,7 @@ export function BarcodeScanner({
     if (!opened) return;
     setError(null);
     setTyped('');
+    setPhotoNote(null);
     let stream: MediaStream | null = null;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -130,6 +163,25 @@ export function BarcodeScanner({
     };
   }, [opened]);
 
+  const fromPhoto = async (file: File | null) => {
+    if (!file) return;
+    setPhotoNote(null);
+    setReading(true);
+    try {
+      const code = await readBarcodeFromImage(file);
+      if (code) {
+        navigator.vibrate?.(60);
+        onDetected(code);
+      } else {
+        setPhotoNote(t('scanner.photoNone'));
+      }
+    } catch {
+      setPhotoNote(t('scanner.photoUnreadable'));
+    } finally {
+      setReading(false);
+    }
+  };
+
   const digits = typed.replace(/\D+/g, '');
   return (
     <Modal opened={opened} onClose={onClose} title={title ?? t('scanner.title')} size="lg">
@@ -150,6 +202,20 @@ export function BarcodeScanner({
               {t('scanner.hold')}
             </Text>
           </>
+        )}
+        <Group gap="xs">
+          <FileButton onChange={(f) => void fromPhoto(f)} accept="image/*" capture="environment">
+            {(props) => (
+              <Button {...props} variant="light" leftSection={<IconPhoto size={16} />} loading={reading}>
+                {t('scanner.photo')}
+              </Button>
+            )}
+          </FileButton>
+        </Group>
+        {photoNote && (
+          <Text size="sm" c="orange.8" role="status">
+            {photoNote}
+          </Text>
         )}
         <Group align="flex-end" gap="xs" wrap="nowrap">
           <TextInput
