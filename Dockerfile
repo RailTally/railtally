@@ -75,9 +75,11 @@ LABEL org.opencontainers.image.title="RailTally community catalog"       org.ope
 ENV NODE_ENV=production     CATALOG_HOST=0.0.0.0     CATALOG_PORT=8091     CATALOG_DATA_DIR=/data
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
-# Our licence; each package in node_modules keeps its own, and the web app's bundle has
-# third-party-notices.txt in its dist.
+# Our licence, and THIRD-PARTY-NOTICES.txt: every package in this image's node_modules.
 COPY LICENSE ./
+COPY scripts/third-party-notices.ts scripts/third-party-notices.ts
+COPY scripts/notices scripts/notices
+RUN node scripts/third-party-notices.ts node_modules THIRD-PARTY-NOTICES.txt "RailTally community catalog (Docker image): third-party notices."
 COPY package.json ./
 COPY packages/shared/package.json packages/shared/
 COPY packages/shared/src packages/shared/src
@@ -120,11 +122,14 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
-# Our licence; each package in node_modules keeps its own, and the web app's bundle has
-# third-party-notices.txt in its dist.
+# Our licence; the web app's bundle has third-party-notices.txt in its dist.
 COPY LICENSE ./
 # Prebuilt LGPL libraries (sharp's libvips, libheif-js) ask for these texts alongside.
 COPY scripts/notices/LGPL-3.0.txt scripts/notices/GPL-3.0.txt licenses/
+# THIRD-PARTY-NOTICES.txt: every package in this image's node_modules, with its licence texts.
+COPY scripts/third-party-notices.ts scripts/third-party-notices.ts
+COPY scripts/notices scripts/notices
+RUN node scripts/third-party-notices.ts node_modules THIRD-PARTY-NOTICES.txt "RailTally server (Docker image): third-party notices. The web app lists its own in apps/web/dist/third-party-notices.txt."
 COPY package.json ./
 COPY packages/shared/package.json packages/shared/
 COPY packages/shared/src packages/shared/src

@@ -56,8 +56,15 @@ self.addEventListener('fetch', (event) => {
   if (SERVER_PATHS.some((p) => url.pathname === p.replace(/\/$/, '') || url.pathname.startsWith(p))) return;
 
   if (request.mode === 'navigate') {
+    // Offline: a cached file opened as a page (the licence notices from Settings → About) is
+    // that file; anything else is the app (Codex review of 0b65fb9).
     event.respondWith(
-      fetch(request).catch(async () => (await caches.match('/index.html', { cacheName: CACHE })) ?? Response.error()),
+      fetch(request).catch(
+        async () =>
+          (url.pathname !== '/' && (await caches.match(url.pathname, { cacheName: CACHE }))) ||
+          (await caches.match('/index.html', { cacheName: CACHE })) ||
+          Response.error(),
+      ),
     );
     return;
   }

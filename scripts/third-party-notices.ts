@@ -7,9 +7,11 @@
 //
 // Used by apps/web/vite.config.ts (dist/third-party-notices.txt, served and shipped in both the
 // Docker image and the desktop app) and apps/desktop/scripts/build.ts (the desktop's own server
-// and window bundles). Node-only; no dependencies.
+// and window bundles); the Dockerfile runs it as a command over the image's own node_modules:
+//   node scripts/third-party-notices.ts <node_modules folder> <output file> <heading>
+// Node-only; no dependencies.
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 // LICENSE, LICENCE.md, COPYING, NOTICE, CopyrightNotice.txt, ThirdPartyNotices.txt, LICENSE_MIT...
@@ -219,4 +221,35 @@ export function thirdPartyNotices(files: Iterable<string>, heading: string, extr
     }
   }
   return `${parts.join('\n')}\n`;
+}
+
+/**
+ * Every package installed in a node_modules folder, nested ones too; workspace links (our own
+ * packages) are skipped.
+ */
+export function packagesIn(modules: string): string[] {
+  const found: string[] = [];
+  const visit = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name.startsWith('.')) continue;
+      const full = path.join(dir, entry.name);
+      if (lstatSync(full).isSymbolicLink()) continue;
+      if (entry.name.startsWith('@') && entry.isDirectory()) {
+        visit(full);
+        continue;
+      }
+      if (!existsSync(path.join(full, 'package.json'))) continue;
+      found.push(full);
+      if (existsSync(path.join(full, 'node_modules'))) visit(path.join(full, 'node_modules'));
+    }
+  };
+  visit(modules);
+  return found.sort();
+}
+
+// The Docker images: everything in their production-only node_modules (Codex review of 0b65fb9).
+if (import.meta.filename === process.argv[1] || import.meta.filename === path.resolve(process.argv[1] ?? '')) {
+  const [modules, out, heading] = process.argv.slice(2);
+  if (!modules || !out || !heading) throw new Error('usage: third-party-notices.ts <node_modules> <output> <heading>');
+  writeFileSync(out, thirdPartyNotices([], heading, packagesIn(modules)));
 }

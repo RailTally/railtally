@@ -16,6 +16,7 @@ function load(opts: { online: boolean; cachedKeys?: string[]; windows?: number }
   const stored = new Map<string, Response>([
     ['/index.html', new Response('<shell>')],
     ['/assets/app.js', new Response('app')],
+    ['/third-party-notices.txt', new Response('notices')],
   ]);
   const added: string[] = [];
   const deleted: string[] = [];
@@ -83,6 +84,10 @@ describe('service worker', () => {
   it('opens pages from the network, and from the cached shell when offline', async () => {
     expect(await (await load({ online: true }).request('/c/1/items', 'navigate'))?.text()).toBe('from network');
     expect(await (await load({ online: false }).request('/c/1/items', 'navigate'))?.text()).toBe('<shell>');
+    // A cached file opened in its own tab is that file (Settings → About's licence notices).
+    expect(await (await load({ online: false }).request('/third-party-notices.txt', 'navigate'))?.text()).toBe(
+      'notices',
+    );
   });
 
   it('serves hashed files from the cache', async () => {

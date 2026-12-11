@@ -64,7 +64,7 @@ function notices(): Plugin {
         fileName: 'third-party-notices.txt',
         source: thirdPartyNotices(
           this.getModuleIds(),
-          "RailTally web app: third-party notices.\nThe server has its own: THIRD-PARTY-NOTICES.txt in the Windows app's folder; in the Docker image, each package in /app/node_modules keeps its licence files, with the GPL and LGPL texts in /app/licenses.",
+          "RailTally web app: third-party notices.\nThe server has its own: THIRD-PARTY-NOTICES.txt in the Windows app's folder; in the Docker image, /app/THIRD-PARTY-NOTICES.txt, with the GPL and LGPL texts in /app/licenses.",
         ),
       });
     },

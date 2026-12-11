@@ -1,11 +1,11 @@
 // The third-party notices written into the web app's dist and beside the Windows app
 // (pre-beta review, 2026-12-10).
 
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { packageRoot, thirdPartyNotices } from '../../../scripts/third-party-notices.ts';
+import { packageRoot, packagesIn, thirdPartyNotices } from '../../../scripts/third-party-notices.ts';
 
 const root = join(import.meta.dirname, '../../..');
 
@@ -83,5 +83,33 @@ describe('thirdPartyNotices', () => {
     expect(text).toContain('github.com/lovell/sharp-libvips');
     expect(text).toContain('GNU LESSER GENERAL PUBLIC LICENSE');
     expect(text).toContain('                    GNU GENERAL PUBLIC LICENSE');
+  });
+});
+
+describe('packagesIn (the Docker images)', () => {
+  it('finds every installed package, scoped and nested, and skips workspace links', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'railtally-modules-'));
+    try {
+      const pkg = (rel: string) => {
+        mkdirSync(join(dir, rel), { recursive: true });
+        writeFileSync(join(dir, rel, 'package.json'), '{}');
+      };
+      pkg('node_modules/a');
+      pkg('node_modules/@s/b');
+      pkg('node_modules/a/node_modules/c');
+      pkg('own');
+      mkdirSync(join(dir, 'node_modules/@railtally'), { recursive: true });
+      symlinkSync(join(dir, 'own'), join(dir, 'node_modules/@railtally/own'), 'junction');
+      mkdirSync(join(dir, 'node_modules/.bin'));
+      const found = packagesIn(join(dir, 'node_modules')).map((p) =>
+        p
+          .slice(dir.length + 1)
+          .split('\\')
+          .join('/'),
+      );
+      expect(found).toEqual(['node_modules/@s/b', 'node_modules/a', 'node_modules/a/node_modules/c']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
