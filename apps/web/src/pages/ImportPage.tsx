@@ -233,6 +233,13 @@ export function ImportPage() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new sheet resets the guesses; a settings refresh must not wipe the user's choices
   useEffect(() => {
     if (!grid.data || !file || sheetIndex === null) return;
+    // A preview still on its way is of the old sheet: its answer must not come back as this one's
+    // (Codex adversarial review of dc5554b).
+    planSeq.current++;
+    setBusy(false);
+    setPlan(null);
+    setUpdatePlan(null);
+    setPreviewed(null);
     const t = detectTable(grid.data.rows);
     const above = (grid.data.rows[t.headerRow - 2] ?? []).map((c) => String(c ?? '')).join(' ');
     setMapping({
@@ -295,7 +302,8 @@ export function ImportPage() {
     }
   };
 
-  const runPlan = async (m: Mapping) => {
+  /** False when the preview failed (a newer one taking over counts as fine). */
+  const runPlan = async (m: Mapping): Promise<boolean> => {
     const seq = ++planSeq.current;
     setBusy(true);
     try {
@@ -303,7 +311,7 @@ export function ImportPage() {
         method: 'POST',
         body: { fileId: file?.fileId, sheet: sheetIndex, mapping: { ...m, dateOrder } },
       });
-      if (seq !== planSeq.current) return;
+      if (seq !== planSeq.current) return true;
       setPreviewed({ ...m, dateOrder });
       setRequestId(uuidv7());
       if ('mode' in result && result.mode === 'update') {
@@ -314,9 +322,11 @@ export function ImportPage() {
         setUpdatePlan(null);
       }
       setStep(3);
+      return true;
     } catch (err) {
-      if (seq !== planSeq.current) return;
+      if (seq !== planSeq.current) return true;
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('page.previewFailed') });
+      return false;
     } finally {
       if (seq === planSeq.current) setBusy(false);
     }
@@ -346,7 +356,11 @@ export function ImportPage() {
     else skip.add(row);
     const next = { ...mapping, skipRows: skip.size ? [...skip].sort((a, b) => a - b) : undefined };
     setMapping(next);
-    void runPlan(next);
+    // A failed preview puts the tick back, so the boxes and what Import sends never disagree
+    // (Antigravity review of dc5554b).
+    void runPlan(next).then((ok) => {
+      if (!ok) setMapping((now) => (now === next ? mapping : now));
+    });
   };
 
   const apply = async () => {
@@ -514,6 +528,7 @@ export function ImportPage() {
                               ...mapping,
                               ...detectTable(rows, r, index(mapping.firstColumn)),
                               columns: {},
+                              skipRows: undefined, // a new block: earlier unticks don't carry over
                             });
                           }}
                         />
@@ -528,6 +543,7 @@ export function ImportPage() {
                                 ...mapping,
                                 ...detectTable(rows, mapping.headerRow, index(c)),
                                 columns: {},
+                                skipRows: undefined,
                               });
                           }}
                         />
@@ -537,7 +553,7 @@ export function ImportPage() {
                           value={mapping.lastColumn}
                           onChange={(e) => {
                             const c = e.currentTarget.value.toUpperCase().replace(/[^A-Z]/g, '');
-                            if (c) setMapping({ ...mapping, lastColumn: c, columns: {} });
+                            if (c) setMapping({ ...mapping, lastColumn: c, columns: {}, skipRows: undefined });
                           }}
                         />
                         <Select
@@ -788,7 +804,8 @@ export function ImportPage() {
                     rows={plan.rows}
                     currency={plan.currency}
                     names={{ manufacturer: makers.data, carType: carTypes.data, roadName: roads.data }}
-                    busy={busy}
+                    // Only a preview of the current choices can be ticked (a late one isn't).
+                    busy={busy || !upToDate}
                     onInclude={includeRow}
                   />
                   <TextInput

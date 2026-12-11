@@ -73,6 +73,44 @@ describe('rows unticked in the import preview', () => {
     expect(saved[0]?.config).not.toHaveProperty('skipRows');
   });
 
+  it('add no road names or axle lengths of their own to the new list entries (Codex review of dc5554b)', () => {
+    const { db, ctx, collectionId } = setup();
+    const cars = {
+      name: 'Cars',
+      rows: [
+        ['Manufacturer', 'Model', 'Road', 'Axle'],
+        ['Zeta Models', 'Boxcar', 'Zeta Road', '0.999'],
+        ['Zeta Models', 'Hopper', 'Unticked Road', '0.777'],
+      ],
+    };
+    const m = {
+      headerRow: 1,
+      firstColumn: 'A',
+      lastColumn: 'D',
+      defaults: { category: 'rolling_stock', status: 'owned' },
+      columns: {
+        A: { field: 'manufacturer' },
+        B: { field: 'productName' },
+        C: { field: 'roadName' },
+        D: { field: 'axleLength' },
+      },
+      skipRows: [3],
+    };
+    const plan = planImport(db, collectionId, cars, m);
+    const names = plan.newReferences.map((r) => r.name);
+    expect(names).toContain('Zeta Road');
+    expect(names).not.toContain('Unticked Road');
+    expect(names.some((n) => n.startsWith('0.777'))).toBe(false);
+    const { batch } = applyImport(db, ctx, { sheet: cars, mapping: m, sourceKind: 'csv' });
+    expect((batch.summary as { newReferences: number }).newReferences).toBe(plan.newReferences.length);
+  });
+
+  it('say "nothing to identify" for a row that has nothing, unticked or not (Antigravity review of dc5554b)', () => {
+    const { db, collectionId } = setup();
+    const row5 = planImport(db, collectionId, sheet, mapping([5])).rows.find((r) => r.row === 5);
+    expect(row5).toMatchObject({ skippedByYou: false, skip: expect.stringMatching(/Nothing to identify/) });
+  });
+
   it('can leave nothing to import, which is refused', () => {
     const { db, ctx } = setup();
     expect(() => applyImport(db, ctx, { sheet, mapping: mapping([2, 3, 4]), sourceKind: 'csv' })).toThrow(CoreError);

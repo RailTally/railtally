@@ -449,12 +449,13 @@ export function planImport(
             letteredMark = mark.toUpperCase();
           }
         } else {
-          newRefs.set(`road_name:${normalizeName(name)}`, {
-            kind: 'road_name',
-            name,
-            raw: roadText,
-            field: 'roadName',
-          });
+          if (collecting)
+            newRefs.set(`road_name:${normalizeName(name)}`, {
+              kind: 'road_name',
+              name,
+              raw: roadText,
+              field: 'roadName',
+            });
           roadName = { new: name, extra: mark ? { reportingMark: mark } : {} };
         }
       }
@@ -476,12 +477,13 @@ export function planImport(
             : names.map((n) => resolveReference(db, collectionId, 'axle_length', n)).find(Boolean);
         if (found) axleLength = { id: found.id };
         else {
-          newRefs.set(`axle_length:${normalizeName(name)}`, {
-            kind: 'axle_length',
-            name,
-            raw: String(axleRaw),
-            field: 'axleLength',
-          });
+          if (collecting)
+            newRefs.set(`axle_length:${normalizeName(name)}`, {
+              kind: 'axle_length',
+              name,
+              raw: String(axleRaw),
+              field: 'axleLength',
+            });
           axleLength = { new: name };
         }
       }
@@ -557,11 +559,9 @@ export function planImport(
         : null;
     if (ambiguous) warnings.push(T('import.catalogAmbiguous', { count: ambiguous, catalog: catalog ?? '' }));
 
-    const skip = skippedByYou
-      ? T('import.skippedByYou')
-      : !makerText && !catalog && !productName
-        ? T('import.nothingToIdentify')
-        : null;
+    // Nothing to identify it wins: such a row can't be imported, ticked or not.
+    const unidentifiable = !makerText && !catalog && !productName;
+    const skip = unidentifiable ? T('import.nothingToIdentify') : skippedByYou ? T('import.skippedByYou') : null;
     if (!skip && costMinor === null && status === 'owned') warnings.push(T('import.noCost'));
     if (!skip && costMinor === 0) warnings.push(T('import.costZero'));
     if (!skip && !existingProductId) productKeys.add(productKey);
@@ -569,7 +569,7 @@ export function planImport(
     rows.push({
       row: r + 1,
       skip,
-      skippedByYou,
+      skippedByYou: skippedByYou && !unidentifiable,
       category,
       status,
       manufacturer,
