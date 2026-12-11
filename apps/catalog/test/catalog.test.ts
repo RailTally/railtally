@@ -89,6 +89,36 @@ const options = (extra: Partial<UploadOptions> = {}): UploadOptions => ({
 });
 
 describe('manufacturer upload', () => {
+  it('reads prices as the app does and checks reporting marks (pre-beta review 7g)', () => {
+    const db = openCatalog(':memory:');
+    const head = ['category', 'catalog_number', 'name', 'msrp', 'reporting_mark'];
+    const row = (n: string, msrp: string, mark = '') => ['rolling_stock', n, `Car ${n}`, msrp, mark];
+    const plan = planUpload(
+      db,
+      refs,
+      csv([
+        head,
+        row('1', '"27,95"'),
+        row('2', '"$1,299.00"'),
+        row('3', 'TBD'),
+        row('4', '-25'),
+        row('5', '10', 'cn'),
+        row('6', '10', 'CN1'),
+      ]),
+      options(),
+    );
+    expect(plan.rows.map((r) => [r.fields.catalog_number, r.release?.msrpMinor, r.fields.reporting_mark])).toEqual([
+      ['1', 2795, null],
+      ['2', 129900, null],
+      ['5', 1000, 'CN'],
+    ]);
+    expect(plan.problems.map((p) => [p.line, p.message])).toEqual([
+      [4, 'msrp "TBD" isn\'t an amount'],
+      [5, 'msrp "-25" isn\'t an amount'],
+      [7, 'reporting mark "CN1" isn\'t 1-6 letters'],
+    ]);
+  });
+
   it('dry run sorts rows into new and problems, then applies only the good ones', () => {
     const db = openCatalog(':memory:');
     const plan = planUpload(db, refs, csv([HEAD, ...ROWS]), options());

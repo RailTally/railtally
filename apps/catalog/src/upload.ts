@@ -9,6 +9,7 @@
 //   is_kit, discontinued, release_label, release_date, msrp, msrp_currency, upc, ean, jan, mfr_sku
 // Reference columns take a seed key (`road:bnsf`) or the name people write ("BNSF").
 
+import { parseAmountMinor } from '@railtally/core/amount';
 import {
   isValidGtin,
   normalizeBarcode,
@@ -210,11 +211,17 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
     let msrpMinor: number | null = null;
     if (msrpText !== null) {
       const digits = digitsOf(currency);
-      const amount = Number(msrpText.replace(/[^0-9.]/g, ''));
+      // The app's own reading of typed amounts ("27,95", "$1,299.00"); "TBD" or "-25" is a
+      // problem, not 0 or 25 (pre-beta review 7g).
+      const amount = digits === null ? undefined : parseAmountMinor(msrpText, digits, { round: true });
       if (digits === null) problems.push(`unknown currency "${currency}"`);
-      else if (!Number.isFinite(amount) || amount < 0) problems.push(`msrp "${msrpText}" isn't an amount`);
-      else msrpMinor = Math.round(amount * 10 ** digits);
+      else if (amount === undefined || amount === null || amount < 0)
+        problems.push(`msrp "${msrpText}" isn't an amount`);
+      else msrpMinor = amount;
     }
+    const mark = text(get('reporting_mark'))?.toUpperCase() ?? null;
+    // Same rule as the edit form (pre-beta review 7g).
+    if (mark && !/^[A-Z][A-Z&]{0,5}$/.test(mark)) problems.push(`reporting mark "${mark}" isn't 1-6 letters`);
     const releaseLabel = text(get('release_label'));
     const release: Release | null =
       releaseLabel || (date && date !== 'bad') || msrpMinor !== null
@@ -256,7 +263,7 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
       road_name_key: ref('road_name', 'road_name'),
       road_number: roadNumber,
       road_number_norm: normalizeRoadNumber(roadNumber) ?? '',
-      reporting_mark: text(get('reporting_mark'))?.toUpperCase() ?? null,
+      reporting_mark: mark,
       paint_scheme: text(get('paint_scheme')),
       car_type_key: ref('car_type', 'car_type'),
       prototype_model_key: ref('prototype_model', 'prototype_model'),
