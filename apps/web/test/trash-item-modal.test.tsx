@@ -3,7 +3,7 @@
 // off the order while the order stays; the dialog shows the new total and warns when the order
 // will be overpaid. An item that's all its order lists keeps the old checkbox.
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { type OrderLineRemoval, TrashItemModal } from '../src/components/TrashItemModal.tsx';
@@ -45,19 +45,32 @@ const REMOVAL: OrderLineRemoval = {
 
 // The item page's purchase query, under the key the dialog refreshes.
 function Page({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const queryClient = useQueryClient();
   const purchase = useQuery({
     queryKey: ['c1', 'item', 'i1', 'purchase'],
     queryFn: async () => ((await (await fetch('/purchase')).json()) as { purchase: ItemPurchase | null }).purchase,
   });
   if (purchase.data === undefined) return null;
   return (
-    <TrashItemModal
-      collectionId="c1"
-      item={{ id: 'i1', role: 'single' }}
-      purchase={purchase.data}
-      onClose={onClose}
-      onDone={onDone}
-    />
+    <>
+      <button
+        type="button"
+        onClick={() => queryClient.invalidateQueries({ queryKey: ['c1', 'item', 'i1', 'purchase'] })}
+      >
+        test: refresh
+      </button>
+      <TrashItemModal
+        collectionId="c1"
+        item={{ id: 'i1', role: 'single' }}
+        purchase={purchase.data}
+        onClose={onClose}
+        onDone={async () => {
+          // As the item page does: refresh, then leave.
+          await queryClient.invalidateQueries({ queryKey: ['c1'] });
+          onDone();
+        }}
+      />
+    </>
   );
 }
 
@@ -226,5 +239,67 @@ describe('the move to trash dialog', () => {
     await new Promise((r) => setTimeout(r, 50));
     expect((line as HTMLInputElement).checked).toBe(true);
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("doesn't say the order changed when it was this dialog that changed it", async () => {
+    let onOrder = true;
+    const fetch = vi.fn((url: string, _init?: RequestInit) => {
+      if (url.endsWith('/purchase')) return json({ purchase: onOrder ? PURCHASE : null });
+      if (url.endsWith('/order-line-removal')) return json({ removal: onOrder ? REMOVAL : null });
+      onOrder = false;
+      return json({ id: 'o1' });
+    });
+    vi.stubGlobal('fetch', fetch);
+    const onClose = vi.fn();
+    const onDone = vi.fn();
+    renderApp(<Page onClose={onClose} onDone={onDone} />);
+    const line = await screen.findByRole('radio', { name: 'Take it off the order, keep the rest' });
+    await waitFor(() => expect((line as HTMLInputElement).disabled).toBe(false));
+    fireEvent.click(line);
+    fireEvent.click(screen.getByRole('button', { name: 'Move to trash' }));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(screen.queryByText(/nothing was moved/)).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('fetches the order again when the preview comes back empty', async () => {
+    let calls = 0;
+    const fetch = vi.fn((url: string, _init?: RequestInit) => {
+      if (url.endsWith('/purchase')) {
+        calls += 1;
+        // The page had the order with other lines; they've gone since.
+        return json({ purchase: calls === 1 ? PURCHASE : { ...PURCHASE, otherLines: 0 } });
+      }
+      return json({ removal: null });
+    });
+    vi.stubGlobal('fetch', fetch);
+    renderApp(<Page onClose={() => undefined} onDone={() => undefined} />);
+    expect(
+      await screen.findByRole('checkbox', { name: 'Also move its order (Hobby Shop #1234) to the trash' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('radio')).toBeNull();
+  });
+
+  it('asks again when an order that listed only this item gains lines, with the order ticked', async () => {
+    let calls = 0;
+    const fetch = vi.fn((url: string, _init?: RequestInit) => {
+      if (url.endsWith('/purchase')) {
+        calls += 1;
+        return json({ purchase: calls === 1 ? { ...PURCHASE, otherLines: 0 } : PURCHASE });
+      }
+      return json({ removal: REMOVAL });
+    });
+    vi.stubGlobal('fetch', fetch);
+    const onClose = vi.fn();
+    const onDone = vi.fn();
+    renderApp(<Page onClose={onClose} onDone={onDone} />);
+    const box = await screen.findByRole('checkbox', { name: 'Also move its order (Hobby Shop #1234) to the trash' });
+    expect((box as HTMLInputElement).checked).toBe(true);
+    // Another tab adds a line to the order; the page's purchase comes again.
+    fireEvent.click(screen.getByRole('button', { name: 'test: refresh' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(await screen.findByText(/nothing was moved/)).toBeTruthy();
+    expect(onDone).not.toHaveBeenCalled();
+    expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
   });
 });

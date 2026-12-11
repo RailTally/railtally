@@ -68,28 +68,41 @@ export function TrashItemModal({
   const r = removal.data && removal.data.orderId === purchase?.orderId ? removal.data : null;
   const previewOrderId = removal.data?.orderId;
   const purchaseOrderId = purchase?.orderId;
+  // The preview is fresher than the page's purchase: when it names another order, or comes back
+  // empty (the item may have left its order, or its order's other lines gone), fetch the purchase
+  // again too, once per preview, so the dialog shows the order as it is now.
+  const stalePurchase =
+    others && removal.isSuccess && (previewOrderId === undefined || previewOrderId !== purchaseOrderId);
+  const previewAt = removal.dataUpdatedAt;
   useEffect(() => {
-    // The preview is fresher than the page's purchase: fetch that again too.
-    if (previewOrderId && purchaseOrderId && previewOrderId !== purchaseOrderId) {
+    if (stalePurchase && previewAt > 0) {
       void queryClient.invalidateQueries({ queryKey: [collectionId, 'item', item.id, 'purchase'] });
     }
-  }, [previewOrderId, purchaseOrderId, queryClient, collectionId, item.id]);
+  }, [stalePurchase, previewAt, queryClient, collectionId, item.id]);
   // What was picked is about the order shown when it was picked (the default, about the order the
   // dialog opened with). If the item moved to another order, or the order's other lines went,
   // since then, the dialog closes and says so, never quietly doing something else (Codex review
   // 2026-12-11).
-  const pickedOn = useRef(purchaseOrderId);
+  const pickedOn = useRef({ orderId: purchaseOrderId, others });
   const pick = (c: Choice) => {
-    pickedOn.current = purchaseOrderId;
+    pickedOn.current = { orderId: purchaseOrderId, others };
     setChoice(c);
   };
   useEffect(() => {
-    if (choice === 'keep') return;
-    if (purchaseOrderId !== pickedOn.current || (choice === 'line' && !others)) {
+    // While confirming, and after it worked (the page refreshes the purchase before leaving), the
+    // order changing is this dialog's own doing.
+    if (busy || choice === 'keep') return;
+    // Trashing the whole order was picked (or ticked by default) for an order that listed only
+    // this item, or one that listed others: either changing means asking again.
+    if (
+      purchaseOrderId !== pickedOn.current.orderId ||
+      (choice === 'line' && !others) ||
+      (choice === 'order' && others !== pickedOn.current.others)
+    ) {
       notifications.show({ color: 'yellow', message: t('detail.trashOrderChanged') });
       onClose();
     }
-  }, [choice, purchaseOrderId, others, onClose, t]);
+  }, [busy, choice, purchaseOrderId, others, onClose, t]);
 
   const trash = async () => {
     // Never falls back to a plain delete: the button is off while there's no preview
