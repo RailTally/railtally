@@ -27,6 +27,7 @@ import {
 } from '@railtally/db/schema';
 import { and, asc, desc, eq, inArray, isNull, lte, ne, notInArray } from 'drizzle-orm';
 import { z } from 'zod';
+import { splitByWeights } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { packCostShares } from '../items/packs.ts';
 import { getItem } from '../items/service.ts';
@@ -382,10 +383,84 @@ export function packCostAtSale(db: Db, collectionId: string, packId: string, sal
 }
 
 /**
+ * What a track lot's pieces cost in all (base currency) and how many pieces that is, worked out
+ * from history each time, never stored (§13 2026-12-11, T5):
+ *  - its own purchases and imports: what they cost (itemCost) over the pieces they brought;
+ *  - pieces from an opened variety pack: the pack's average cost per pack × packs opened, split
+ *    over the pieces that came out by piece count (splitByWeights: whole units that add up).
+ * Pieces from a set are left out of both sides (their cost sits on the set). Null total when a
+ * needed cost is unknown (an opened pack whose cost isn't known makes its pieces unknown too).
+ */
+export function lotCostPool(
+  db: Db,
+  collectionId: string,
+  lotId: string,
+  seen: ReadonlySet<string> = new Set(),
+): { totalMinor: number | null; pieces: number } {
+  if (seen.has(lotId)) return { totalMinor: null, pieces: 0 };
+  const inner = new Set(seen).add(lotId);
+  const arrived = db
+    .select()
+    .from(trackMovements)
+    .where(
+      and(
+        eq(trackMovements.itemId, lotId),
+        isNull(trackMovements.fromBucket),
+        inArray(trackMovements.reason, ['purchase', 'import', 'open_pack']),
+      ),
+    )
+    .all()
+    .filter((m) => !m.fromSet);
+  const bought = arrived.filter((m) => m.reason !== 'open_pack').reduce((a, m) => a + m.pieces, 0);
+  const cost = itemCost(db, collectionId, lotId);
+  // With nothing bought on its own, "no purchase" isn't a gap: its pieces came out of packs.
+  const own =
+    bought > 0
+      ? cost.totalMinor
+      : cost.unknownBecause.some((u) => u !== 'no_purchase')
+        ? null
+        : cost.parts.reduce((a, p) => a + (p.baseMinor ?? 0), 0);
+  let total = own;
+  let pieces = bought;
+  for (const m of arrived.filter((x) => x.reason === 'open_pack')) {
+    pieces += m.pieces;
+    const share = openedPackShare(db, collectionId, m, inner);
+    total = total === null || share === null ? null : total + share;
+  }
+  return { totalMinor: total, pieces };
+}
+
+/** This movement's share of what the variety pack it came out of cost (see lotCostPool). */
+function openedPackShare(
+  db: Db,
+  collectionId: string,
+  m: typeof trackMovements.$inferSelect,
+  seen: ReadonlySet<string>,
+): number | null {
+  if (!m.groupId) return null;
+  const group = db
+    .select()
+    .from(trackMovements)
+    .where(and(eq(trackMovements.groupId, m.groupId), eq(trackMovements.reason, 'open_pack')))
+    .orderBy(asc(trackMovements.createdAt), asc(trackMovements.id))
+    .all();
+  const pack = group.find((g) => g.fromBucket !== null && g.toBucket === null);
+  if (!pack) return null;
+  const pool = lotCostPool(db, collectionId, pack.itemId, seen);
+  if (pool.totalMinor === null || pool.pieces <= 0) return null;
+  const opened = roundHalfEven((pool.totalMinor * pack.pieces) / pool.pieces);
+  const out = group.filter((g) => g.fromBucket === null);
+  const shares = splitByWeights(
+    opened,
+    out.map((g) => g.pieces),
+  );
+  return shares[out.findIndex((g) => g.id === m.id)] ?? null;
+}
+
+/**
  * A track lot's average cost per piece (decided 2026-11-27, for selling part of a lot):
- * what the lot cost / the pieces bought or imported into it, times the pieces sold. Pieces
- * that came from a set or out of an opened mixed pack are left out of both sides (their
- * cost sits on the set or pack). Null when the lot's cost is unknown or nothing was bought.
+ * what the lot's pieces cost / how many there were (lotCostPool), times the pieces sold. Null
+ * when the cost is unknown or no pieces arrived.
  *
  * Given the sale line, the share is cumulative: the lot's live sales are taken in order (date,
  * then line), and this one gets round(cost × pieces sold up to and including it / bought)
@@ -399,22 +474,10 @@ export function lotCostOfPieces(
   pieces: number,
   saleLineId?: string,
 ): number | null {
-  const total = itemCost(db, collectionId, lotId).totalMinor;
-  if (total === null) return null;
-  const bought = db
-    .select({ pieces: trackMovements.pieces, fromSet: trackMovements.fromSet })
-    .from(trackMovements)
-    .where(
-      and(
-        eq(trackMovements.itemId, lotId),
-        isNull(trackMovements.fromBucket),
-        inArray(trackMovements.reason, ['purchase', 'import']),
-      ),
-    )
-    .all()
-    .filter((m) => !m.fromSet)
-    .reduce((a, m) => a + m.pieces, 0);
-  if (bought <= 0) return null;
+  const pool = lotCostPool(db, collectionId, lotId);
+  const total = pool.totalMinor;
+  const bought = pool.pieces;
+  if (total === null || bought <= 0) return null;
   let before = 0;
   if (saleLineId) {
     const sales = db

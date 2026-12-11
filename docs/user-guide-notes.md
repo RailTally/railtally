@@ -525,6 +525,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   adds to the count. A price paid typed on this track before counted track lost its own price
   shows under the counts as **Cost from before** (read-only; it still counts in the cost per
   piece).
+- **Cost of pieces from a variety pack:** opening one gives the pieces that come out a share
+  of what the pack cost, by piece count (a $6.00 pack of 4 S29 and 2 S45.5 gives $4.00 to the
+  S29s and $2.00 to the S45.5s). Worked out each time, never stored; the shares always add up to
+  the pack's cost. When the pack had no price, those pieces' cost stays unknown.
 - **Selling pieces:** Sold with a price (and optional buyer and fees) records a sale and shows
   the gain or loss, using what that track cost you per piece on average. Without a price, Sold
   only lowers the count.
