@@ -95,10 +95,11 @@ Open RailTally in a browser: until an administrator exists, every visit to `/` g
 
 **Setup token.** So that nobody else can claim a fresh install, setup needs a one-time token printed to the log at startup (`docker logs railtally`; a new one at each restart). On a network only you use, `RAILTALLY_SETUP_WINDOW_MINUTES` can open setup without a token for that many minutes after each start with no users (it was 30 by default before the pre-beta review; whoever reached a fresh NAS or cloud install first could claim it). Expose a fresh install only to networks you trust until setup is done.
 
-The same thing over the API (`setupToken` only needed once the window has closed):
+The same thing over the API (`setupToken` from the log; it may be left out only while a configured setup window is open):
 
 ```sh
 curl -X POST http://localhost:8080/api/setup -H 'content-type: application/json' -d '{
+  "setupToken": "<token from the log>",
   "method": "local", "username": "admin", "password": "at least 10 characters",
   "collectionName": "My Collection", "baseCurrency": "USD" }'
 ```

@@ -154,6 +154,8 @@ export const SETUP_PAGE = `<!doctype html>
       $('window-closed').hidden = false;
     } else {
       $('token-only').hidden = false;
+      // The only way in: the browser asks for it before sending.
+      form.elements.setupToken.required = true;
     }
     $('token-field').hidden = false;
   }
@@ -243,7 +245,7 @@ export const SETUP_PAGE = `<!doctype html>
       $('open-app').hidden = false;
       return;
     }
-    const known = ['invalid_setup_token', 'setup_window_closed', 'weak_password', 'invalid_username', 'no_oidc_identity', 'setup_already_done', 'too_many_attempts'];
+    const known = ['invalid_setup_token', 'setup_window_closed', 'setup_token_required', 'weak_password', 'invalid_username', 'no_oidc_identity', 'setup_already_done', 'too_many_attempts'];
     $('error').textContent = known.includes(out.error) ? say(out.error) : say('failed', { reason: out.error || r.status });
     $('error').hidden = false;
   });

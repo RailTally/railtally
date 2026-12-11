@@ -72,7 +72,7 @@ const UPDATE_CHECK_INTERVAL = 60 * 60 * 1000;
  *  3. opens the database and runs migrations (backing up first)
  *  4. flips /healthz to 200 "ready" — or to 503 "failed" if startup failed,
  *     so a health-gated auto-update rolls back instead of serving a broken app
- *  5. if no user exists yet, opens the first-run setup window and prints a fallback token
+ *  5. if no user exists yet, prints a first-run setup token (and opens a setup window if configured)
  */
 export async function startServer(config: Config, options: StartOptions = {}): Promise<RunningServer> {
   const log = options.log ?? consoleLogger;
@@ -136,7 +136,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
           '(restart RailTally to reopen the window).',
       );
     }
-    if (minutes > 0 || config.desktop) {
+    if (minutes > 0 || config.desktop || config.demo) {
       log.info(`Fallback first-run setup token (valid until restart): ${setup.token}`);
     } else {
       log.info(

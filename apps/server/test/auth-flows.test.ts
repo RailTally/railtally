@@ -482,10 +482,14 @@ describe('first-run setup window', () => {
 
   it('falls back to the token once the window has closed', async () => {
     const { app, setup } = testApp();
+    setup.windowMinutes = 30;
     setup.windowEndsAt = Date.now() - 1;
     expect((await body(app.request('/api/auth/status'))).setup).toMatchObject({ windowOpen: false });
     const missing = await app.request('/api/setup', json(noToken()));
     expect(await body(missing)).toEqual({ error: 'setup_window_closed' });
+    // With no window configured, "closed" would send people restarting in circles.
+    setup.windowMinutes = 0;
+    expect(await body(app.request('/api/setup', json(noToken())))).toEqual({ error: 'setup_token_required' });
     expect((await app.request('/api/setup', json(setupBody({ setupToken: 'guess' })))).status).toBe(403);
     expect((await app.request('/api/setup', json(setupBody()))).status).toBe(201);
   });

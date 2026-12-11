@@ -9,7 +9,7 @@ The first visit opens the setup page. It creates the **administrator account** a
 3. Pick the **regions you model**. RailTally loads the built-in railroads and locomotive models for those regions. You can add more later.
 4. When the page says **Setup is complete**, press **Open RailTally** to go to your new collection.
 
-::: info Setup window
+::: info Setup token
 So nobody else can claim a fresh install, setup asks for a one-time **setup token** that RailTally prints in its log when it starts with no users. For Docker, run `docker logs railtally` and copy it from the line that says first-run setup token. Restarting RailTally makes a new one. (On a network only you use, an administrator can instead open setup without a token for a few minutes after each start: `RAILTALLY_SETUP_WINDOW_MINUTES`, see the server README.)
 
 The [Windows app](./install#windows-app) works differently: setup in the app's own window never needs a token, and the password is optional: unless you tick **Ask for a password when RailTally opens**, the app opens straight to your collection (see [Opening without signing in](./people#opening-without-signing-in)). Any other browser on the computer always needs the token, printed in `%APPDATA%\RailTally\logs\server.log` (not your collection folder).

@@ -32,9 +32,11 @@ if (!existsSync(join(ROOT, 'apps', 'web', 'dist', 'index.html'))) {
 }
 
 const dataDir = mkdtempSync(join(tmpdir(), 'railtally-shots-'));
-// The setup window (off by default) keeps this throwaway, loopback-only server tokenless.
+// The setup window (off by default) keeps this throwaway server tokenless, so it listens on this
+// machine only, whatever RAILTALLY_HOST the caller has set (Codex review of ec1b20c).
 const env = {
   ...process.env,
+  RAILTALLY_HOST: '127.0.0.1',
   RAILTALLY_DATA_DIR: dataDir,
   RAILTALLY_PORT: String(PORT),
   RAILTALLY_SETUP_WINDOW_MINUTES: '30',

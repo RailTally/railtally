@@ -497,7 +497,13 @@ export function createAuth(deps: AuthDeps) {
     const ipKey = `setup-ip:${clientIp(c)}`;
     if (limiter.isBlocked(ipKey)) return c.json({ error: 'too_many_attempts' }, 429);
     if (!setupOpenFor(deps.setup, c.req.header(DESKTOP_SETUP_HEADER))) {
-      if (!body.setupToken) return c.json({ error: 'setup_window_closed' }, 403);
+      if (!body.setupToken) {
+        // "Window closed" only where there was a window: with none (the default), restarting
+        // never opens one, so that answer would send people round in circles (Antigravity review
+        // of ec1b20c).
+        const error = (deps.setup.windowMinutes ?? 0) > 0 ? 'setup_window_closed' : 'setup_token_required';
+        return c.json({ error }, 403);
+      }
       if (!deps.setup.token || !safeEqual(body.setupToken, deps.setup.token)) {
         limiter.fail(ipKey);
         return c.json({ error: 'invalid_setup_token' }, 403);

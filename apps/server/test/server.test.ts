@@ -125,7 +125,7 @@ describe('setup window at startup', () => {
       }),
     });
     expect(refused.status).toBe(403);
-    expect(((await refused.json()) as { error: string }).error).toBe('setup_window_closed');
+    expect(((await refused.json()) as { error: string }).error).toBe('setup_token_required');
   });
 
   it('desktop app: no token in the app window (its header), the token anywhere else', async () => {
