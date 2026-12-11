@@ -44,6 +44,7 @@ import {
 } from '../components/inputs.tsx';
 import { ReferenceMultiSelect, ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import {
+  contentsBody,
   type TrackShape,
   type TrackShapeError,
   TrackShapeFields,
@@ -407,15 +408,6 @@ function ItemForm(props: {
     return JSON.stringify(was) !== JSON.stringify(now);
   };
   // New pieces go with the list; the server makes them in the same step (Codex review of 20ec027).
-  const contentsBody = (rows: TrackShape['contents']) =>
-    rows.map((r) =>
-      r.productId
-        ? { childProductId: r.productId, quantity: r.quantity }
-        : {
-            newPiece: { name: r.newName.trim(), catalogNumber: blankToNull(r.newCatalogNumber) },
-            quantity: r.quantity,
-          },
-    );
   const saveContents = async (productId: string, rows: TrackShape['contents']) => {
     await api(inCollection(collectionId, `/products/${productId}/contents`), {
       method: 'PUT',

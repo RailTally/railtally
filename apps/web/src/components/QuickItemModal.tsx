@@ -9,8 +9,14 @@
 // item's line once the order is saved.
 //
 // `initial` starts the form from a line read off an invoice (invoice autofill, 2026-12-05).
+//
+// Track (§13 2026-12-11, T6): asks how it's counted, like the full form. Counted track (a pack
+// of pieces or a variety pack) becomes the catalog entry's lot on the Track page, the one
+// already there or a new one; the order line then says how many packs. The community catalog
+// search fills it from a published entry.
 
-import { Button, Group, Modal, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core';
+import { Alert, Button, Group, Modal, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core';
+import { IconWorldSearch } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -18,8 +24,17 @@ import { ApiError, api, inCollection } from '../lib/api.ts';
 import type { ItemView, ProductView } from '../lib/items.ts';
 import { categoryOptions, STATUS_LABELS } from '../lib/labels.ts';
 import { type Category, useReferenceList, useSettings } from '../lib/queries.ts';
+import { CatalogSearch } from './CatalogSearch.tsx';
 import { type FuzzyDate, FuzzyDateInput, InputGuard, type Money, MoneyInput, useInputGuard } from './inputs.tsx';
 import { ReferenceSelect } from './ReferenceSelect.tsx';
+import {
+  contentsBody,
+  type TrackShape,
+  type TrackShapeError,
+  TrackShapeFields,
+  trackShapeErrors,
+  trackShapeOf,
+} from './TrackShapeFields.tsx';
 
 const ROAD_CATEGORIES: Category[] = ['locomotive', 'rolling_stock'];
 
@@ -54,8 +69,11 @@ export function QuickItemModal({
   currency: string;
   initial?: QuickItemInitial | null;
   onClose: () => void;
-  /** depositMinor: a preorder's deposit, to record on the order once it is saved. */
-  onCreated: (itemId: string, extra: { depositMinor: number | null }) => void;
+  /**
+   * depositMinor: a preorder's deposit, to record on the order once it is saved. lot: counted
+   * track, whose order line counts packs.
+   */
+  onCreated: (itemId: string, extra: { depositMinor: number | null; lot: boolean }) => void;
 }) {
   const { t } = useTranslation(['items', 'common']);
   const guard = useInputGuard();
@@ -77,6 +95,12 @@ export function QuickItemModal({
   const [deposit, setDeposit] = useState<Money | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [shape, setShape] = useState<TrackShape>(() => trackShapeOf(null, 'lot'));
+  const [shapeErrors, setShapeErrors] = useState<Record<string, TrackShapeError>>({});
+  /** A catalog entry picked from the community catalog search, used as it is. */
+  const [picked, setPicked] = useState<ProductView | null>(null);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const lot = category === 'track' && shape.kind !== 'single';
 
   // Settings may arrive after the dialog first renders; start at the default scale then.
   useEffect(() => {
@@ -107,20 +131,38 @@ export function QuickItemModal({
     setEta(null);
     setDeposit(null);
     setError(null);
+    setShape(trackShapeOf(null, 'lot'));
+    setShapeErrors({});
+    setPicked(null);
+  };
+
+  const pick = (prod: ProductView) => {
+    setPicked(prod);
+    setCategory(prod.category as Category);
+    setName(prod.name);
+    setManufacturerId(prod.manufacturerId);
+    setCatalogNumber(prod.catalogNumberRaw ?? '');
+    setScaleId(prod.scaleId);
+    setTrackSystemId(prod.trackSystemId);
+    if (prod.category === 'track') setShape((s) => trackShapeOf(prod, s.kind === 'single' ? 'unit' : 'lot'));
+    setCatalogOpen(false);
   };
 
   const save = async () => {
     if (guard.blocked()) return;
     const catalog = catalogNumber.trim();
-    if (!manufacturerId && !catalog && !name.trim()) {
+    if (!picked && !manufacturerId && !catalog && !name.trim()) {
       setError(t('quick.needName'));
       return;
     }
+    const wrong = lot && !picked ? trackShapeErrors(shape) : {};
+    setShapeErrors(wrong);
+    if (Object.keys(wrong).length > 0) return;
     setBusy(true);
     setError(null);
     try {
-      let productId: string | null = null;
-      if (manufacturerId && catalog) {
+      let productId: string | null = picked?.id ?? null;
+      if (!productId && manufacturerId && catalog) {
         const found = await api<{ items: ProductView[] }>(
           inCollection(
             collectionId,
@@ -129,7 +171,8 @@ export function QuickItemModal({
         );
         productId = found.items.find((p) => p.category === category)?.id ?? null;
       }
-      if (!productId && (manufacturerId || catalog)) {
+      // Counted track always has a catalog entry: its lot belongs to it.
+      if (!productId && (manufacturerId || catalog || lot)) {
         if (!name.trim()) {
           setError(t('quick.needModel'));
           return;
@@ -147,9 +190,28 @@ export function QuickItemModal({
               scaleId,
               factoryRoadNameId: ROAD_CATEGORIES.includes(category) ? roadNameId : null,
               factoryRoadNumber: ROAD_CATEGORIES.includes(category) ? roadNumber.trim() || null : null,
+              // A variety pack is counted in whole packs: 1 "piece" per pack.
+              ...(lot ? { piecesPerPack: shape.kind === 'variety' ? 1 : shape.piecesPerPack } : {}),
             },
           })
         ).product.id;
+        if (lot && shape.kind === 'variety') {
+          await api(inCollection(collectionId, `/products/${productId}/contents`), {
+            method: 'PUT',
+            body: contentsBody(shape.contents),
+          });
+        }
+      }
+      if (lot && productId) {
+        const lotItem = await api<ItemView>(inCollection(collectionId, '/track/lots'), {
+          method: 'POST',
+          body: { productId },
+        });
+        await queryClient.invalidateQueries({ queryKey: [collectionId, 'items'] });
+        await queryClient.invalidateQueries({ queryKey: [collectionId, 'track'] });
+        reset();
+        onCreated(lotItem.id, { depositMinor: null, lot: true });
+        return;
       }
       const created = await api<ItemView>(inCollection(collectionId, '/items'), {
         method: 'POST',
@@ -163,7 +225,7 @@ export function QuickItemModal({
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'items'] });
       const depositMinor = status === 'preordered' && deposit ? deposit.amountMinor : null;
       reset();
-      onCreated(created.id, { depositMinor });
+      onCreated(created.id, { depositMinor, lot: false });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('quick.addFailed'));
     } finally {
@@ -182,107 +244,154 @@ export function QuickItemModal({
         title={t('quick.title')}
       >
         <Stack>
-          <Group grow align="flex-start">
-            <Select
-              label={t('form.category')}
-              data={categoryOptions()}
-              value={category}
-              allowDeselect={false}
-              onChange={(v) => setCategory((v ?? 'rolling_stock') as Category)}
-            />
-            <TextInput
-              label={t('form.name')}
-              placeholder={t('form.namePlaceholder')}
-              value={name}
-              onChange={(e) => setName(e.currentTarget.value)}
-            />
-          </Group>
-          <Group grow align="flex-start">
-            <ReferenceSelect
-              collectionId={collectionId}
-              kind="manufacturer"
-              label={t('form.manufacturer')}
-              mine
-              category={category}
-              value={manufacturerId}
-              onChange={(v) => {
-                setManufacturerId(v);
-                setProductLineId(null);
-                // A track system from another maker no longer fits.
-                if (trackSystems.data?.find((ts) => ts.id === trackSystemId)?.manufacturerId !== v)
-                  setTrackSystemId(null);
-              }}
-            />
-            <TextInput
-              label={t('form.catalogNumber')}
-              placeholder={t('form.catalogPlaceholder')}
-              value={catalogNumber}
-              onChange={(e) => setCatalogNumber(e.currentTarget.value)}
-            />
-          </Group>
-          <Group grow align="flex-start">
-            <ReferenceSelect
-              collectionId={collectionId}
-              kind="scale"
-              label={t('form.scale')}
-              creatable={false}
-              value={scaleId}
-              onChange={setScaleId}
-            />
-            {category === 'track' ? (
-              <ReferenceSelect
-                collectionId={collectionId}
-                kind="track_system"
-                label={t('form.trackSystem')}
-                placeholder={t('form.trackSystemPlaceholder')}
-                manufacturerId={manufacturerId}
-                value={trackSystemId}
-                onChange={(v) => {
-                  // Picking a system fills in its maker (Unitrack → Kato).
-                  setTrackSystemId(v);
-                  const maker = trackSystems.data?.find((ts) => ts.id === v)?.manufacturerId as string | undefined;
-                  if (maker) setManufacturerId(maker);
-                }}
-              />
-            ) : (
-              <ReferenceSelect
-                collectionId={collectionId}
-                kind="product_line"
-                label={t('form.productLine')}
-                manufacturerId={manufacturerId}
-                disabled={!manufacturerId}
-                placeholder={manufacturerId ? undefined : t('form.pickMakerFirst')}
-                value={productLineId}
-                onChange={setProductLineId}
-              />
-            )}
-          </Group>
-          {ROAD_CATEGORIES.includes(category) && (
-            <Group grow align="flex-start">
-              <ReferenceSelect
-                collectionId={collectionId}
-                kind="road_name"
-                label={t('form.roadAsMade')}
-                mine
-                value={roadNameId}
-                onChange={setRoadNameId}
-              />
-              <TextInput
-                label={t('quick.roadNumber')}
-                value={roadNumber}
-                onChange={(e) => setRoadNumber(e.currentTarget.value)}
-              />
+          {!picked && settings.data?.install?.catalogLookup && (
+            <Group justify="flex-end">
+              <Button
+                size="xs"
+                variant="light"
+                leftSection={<IconWorldSearch size={14} />}
+                onClick={() => setCatalogOpen(true)}
+              >
+                {t('catalog.find')}
+              </Button>
             </Group>
           )}
-          <SegmentedControl
-            data={[
-              { value: 'owned', label: STATUS_LABELS.owned },
-              { value: 'preordered', label: STATUS_LABELS.preordered },
-            ]}
-            value={status}
-            onChange={(v) => setStatus(v as 'owned' | 'preordered')}
-          />
-          {status === 'preordered' && (
+          {catalogOpen && (
+            <CatalogSearch
+              collectionId={collectionId}
+              initial={catalogNumber}
+              onClose={() => setCatalogOpen(false)}
+              onPick={pick}
+            />
+          )}
+          {picked && (
+            <Alert color="rtgreen">
+              <Group justify="space-between">
+                <Text size="sm">{t('form.usingEntry', { name: picked.name })}</Text>
+                <Button size="xs" variant="subtle" onClick={() => setPicked(null)}>
+                  {t('form.dontUse')}
+                </Button>
+              </Group>
+            </Alert>
+          )}
+          <fieldset disabled={picked !== null} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+            <Stack>
+              <Group grow align="flex-start">
+                <Select
+                  label={t('form.category')}
+                  data={categoryOptions()}
+                  value={category}
+                  allowDeselect={false}
+                  onChange={(v) => setCategory((v ?? 'rolling_stock') as Category)}
+                />
+                <TextInput
+                  label={t('form.name')}
+                  placeholder={t('form.namePlaceholder')}
+                  value={name}
+                  onChange={(e) => setName(e.currentTarget.value)}
+                />
+              </Group>
+              <Group grow align="flex-start">
+                <ReferenceSelect
+                  collectionId={collectionId}
+                  kind="manufacturer"
+                  label={t('form.manufacturer')}
+                  mine
+                  category={category}
+                  value={manufacturerId}
+                  onChange={(v) => {
+                    setManufacturerId(v);
+                    setProductLineId(null);
+                    // A track system from another maker no longer fits.
+                    if (trackSystems.data?.find((ts) => ts.id === trackSystemId)?.manufacturerId !== v)
+                      setTrackSystemId(null);
+                  }}
+                />
+                <TextInput
+                  label={t('form.catalogNumber')}
+                  placeholder={t('form.catalogPlaceholder')}
+                  value={catalogNumber}
+                  onChange={(e) => setCatalogNumber(e.currentTarget.value)}
+                />
+              </Group>
+              <Group grow align="flex-start">
+                <ReferenceSelect
+                  collectionId={collectionId}
+                  kind="scale"
+                  label={t('form.scale')}
+                  creatable={false}
+                  value={scaleId}
+                  onChange={setScaleId}
+                />
+                {category === 'track' ? (
+                  <ReferenceSelect
+                    collectionId={collectionId}
+                    kind="track_system"
+                    label={t('form.trackSystem')}
+                    placeholder={t('form.trackSystemPlaceholder')}
+                    manufacturerId={manufacturerId}
+                    value={trackSystemId}
+                    onChange={(v) => {
+                      // Picking a system fills in its maker (Unitrack → Kato).
+                      setTrackSystemId(v);
+                      const maker = trackSystems.data?.find((ts) => ts.id === v)?.manufacturerId as string | undefined;
+                      if (maker) setManufacturerId(maker);
+                    }}
+                  />
+                ) : (
+                  <ReferenceSelect
+                    collectionId={collectionId}
+                    kind="product_line"
+                    label={t('form.productLine')}
+                    manufacturerId={manufacturerId}
+                    disabled={!manufacturerId}
+                    placeholder={manufacturerId ? undefined : t('form.pickMakerFirst')}
+                    value={productLineId}
+                    onChange={setProductLineId}
+                  />
+                )}
+              </Group>
+              {ROAD_CATEGORIES.includes(category) && (
+                <Group grow align="flex-start">
+                  <ReferenceSelect
+                    collectionId={collectionId}
+                    kind="road_name"
+                    label={t('form.roadAsMade')}
+                    mine
+                    value={roadNameId}
+                    onChange={setRoadNameId}
+                  />
+                  <TextInput
+                    label={t('quick.roadNumber')}
+                    value={roadNumber}
+                    onChange={(e) => setRoadNumber(e.currentTarget.value)}
+                  />
+                </Group>
+              )}
+            </Stack>
+          </fieldset>
+          {category === 'track' && (
+            <TrackShapeFields
+              collectionId={collectionId}
+              value={shape}
+              onChange={setShape}
+              canChooseSingle
+              productId={picked?.id ?? null}
+              locked={picked !== null}
+              errors={shapeErrors}
+            />
+          )}
+          {!lot && (
+            <SegmentedControl
+              data={[
+                { value: 'owned', label: STATUS_LABELS.owned },
+                { value: 'preordered', label: STATUS_LABELS.preordered },
+              ]}
+              value={status}
+              onChange={(v) => setStatus(v as 'owned' | 'preordered')}
+            />
+          )}
+          {!lot && status === 'preordered' && (
             <>
               <FuzzyDateInput label={t('quick.expectedBy')} value={eta} onChange={setEta} />
               <MoneyInput

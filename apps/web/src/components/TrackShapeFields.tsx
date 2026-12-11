@@ -58,6 +58,18 @@ export function trackShapeOf(product: ProductView | null, trackingMode: 'unit' |
   };
 }
 
+/** A variety pack's contents as the server takes them: picked pieces, or new ones by name. */
+export function contentsBody(rows: ContentRow[]) {
+  return rows.map((r) =>
+    r.productId
+      ? { childProductId: r.productId, quantity: r.quantity }
+      : {
+          newPiece: { name: r.newName.trim(), catalogNumber: r.newCatalogNumber.trim() || null },
+          quantity: r.quantity,
+        },
+  );
+}
+
 export type TrackShapeError =
   | 'form.track.wholeNumber'
   | 'form.track.needContents'

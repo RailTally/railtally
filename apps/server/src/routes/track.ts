@@ -1,6 +1,7 @@
 // Track lots over HTTP (roadmap 1.8).
 //
 //   GET  /api/collections/:collectionId/track                       -> { lots: [{ itemId, name, buckets, totalPieces, ... }] }
+//   POST /api/collections/:collectionId/track/lots                  { productId } -> the entry's lot (existing or new)
 //   GET  /api/collections/:collectionId/items/:id/track             -> { item, piecesPerPack, balance, totalPieces, movements }
 //   POST /api/collections/:collectionId/items/:id/track/movements   { occurredOn, from?, to?, pieces | packs, reason, note? }
 //   POST /api/collections/:collectionId/items/:id/track/open        { occurredOn, packs?, fromBucket? } -> { lots: [...] }
@@ -15,6 +16,7 @@ import {
   openTrackPacks,
   recordTrackMovement,
   sellTrackPieces,
+  trackLotForProduct,
   undoLastMovement,
 } from '@railtally/core';
 import type { Db } from '@railtally/db';
@@ -32,6 +34,9 @@ export function trackRoutes(getDb: () => Db | null) {
 
   routes.get('/api/collections/:collectionId/track', read, (c) =>
     c.json({ lots: listTrackLots(c.get('db'), c.get('collection').id) }),
+  );
+  routes.post('/api/collections/:collectionId/track/lots', write, async (c) =>
+    c.json(trackLotForProduct(c.get('db'), ctx(c), await body(c)), 201),
   );
   routes.get(BASE, read, (c) => c.json(getTrackLot(c.get('db'), c.get('collection').id, c.req.param('id'))));
   routes.post(`${BASE}/movements`, write, async (c) =>

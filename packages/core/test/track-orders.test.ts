@@ -18,6 +18,7 @@ import {
   openTrackPacks,
   recordTrackMovement,
   restoreOrder,
+  trackLotForProduct,
   undoLastMovement,
   updateOrder,
   updateProduct,
@@ -273,5 +274,18 @@ describe('Bought on the Track page (§13 2026-12-11, T4)', () => {
         }),
       ),
     ).toMatch(/loose pieces/);
+  });
+});
+
+describe('New track from an order line (§13 2026-12-11, T6)', () => {
+  it("gives the catalog entry's lot: the one already there, else a new one", () => {
+    const { db, ctx, product, lot } = world();
+    expect(trackLotForProduct(db, ctx, { productId: product.id }).id).toBe(lot.id);
+    const other = createProduct(db, ctx, { category: 'track', name: 'S62', piecesPerPack: 2 }).product;
+    const made = trackLotForProduct(db, ctx, { productId: other.id });
+    expect(made).toMatchObject({ trackingMode: 'lot', productId: other.id, status: 'owned' });
+    expect(trackLotForProduct(db, ctx, { productId: other.id }).id).toBe(made.id);
+    const loco = createProduct(db, ctx, { category: 'locomotive', name: 'SD40-2' }).product;
+    expect(keyOf(() => trackLotForProduct(db, ctx, { productId: loco.id }))).toMatch(/not track/);
   });
 });

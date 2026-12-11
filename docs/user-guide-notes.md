@@ -518,6 +518,14 @@ so it describes the app as it ships. Screenshots are taken then too.
   piece adds up every complete order (plus a price paid typed before this change). Fixing the
   pack size later changes what those orders brought. Orders entered before this release don't move track: their
   pieces stay as you recorded them with Bought.
+- **New track on an order:** the order form's **New item** dialog asks **How it's counted**
+  when the category is Track (pack of pieces with its size, variety pack with its contents, or
+  one by one). Counted track becomes the catalog entry's lot on the Track page (the existing
+  one, or a new one) instead of a status item, so it has no Owned / Preordered choice; the line
+  counts packs, and a Choose PDF line gives its quantity. **As new item** on an invoice line that
+  mentions Unitrack, track, a turnout, straight, curve, crossing, bumper, rerailer or feeder
+  starts the dialog as Track (only a guess). **Find in the community catalog** (when turned on)
+  picks a published entry and uses it as it is.
 - **Buying on the Track page:** Bought asks **Sealed packs** or **Loose pieces** (a train-show
   lot), an optional **Bought from** and an optional **Price paid**. With a price it records a
   complete purchase order with one line, and that order brings the pieces (packs into Sealed,

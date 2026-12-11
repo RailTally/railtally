@@ -364,6 +364,7 @@
     "suchOrderLineCollection": "No such order line in this collection.",
     "saleLineOwnMovements": "Pieces on a sale change with the sale: edit, cancel or delete the sale instead.",
     "thereNothingUndo": "There is nothing to undo.",
+    "notTrackEntry": "That catalog entry is not track.",
     "theseCameWithOrder": "These pieces came with an order. Change the order instead (reopen it, or take the line off), and the pieces follow it.",
     "purchaseLineOwnMovements": "Pieces on a purchase order come with the order: mark it complete, or record them as bought without an order line.",
     "orderPiecesInUse": "Pieces from this order were already opened, laid or sold. Undo or correct those on the Track page first.",

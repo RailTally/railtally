@@ -30,6 +30,8 @@ A pack size can only change to one your sealed and opened packs still divide int
 
 **Buying track on an order:** add the track piece to a purchase order like any item, with the number of packs in the line's **Packs** box (Choose PDF fills it from the invoice). When the order is **complete**, those packs show up as **Sealed** on the Track page (quantity × pieces per pack, dated with the order). Reopening, cancelling or deleting the order, or taking the line off, takes them back, unless some were already opened, laid or sold. The same piece can be on as many orders as you like, and what it cost per piece averages all of them. Orders you entered before this version don't add track: what you recorded with **Bought** stays as it is.
 
+**New track on an order:** the order's **New item** dialog (and **As new item** on a Choose PDF line that reads like track, which starts as Track) asks **How it's counted**, like the full form. A pack of pieces or a variety pack becomes that piece's row on the Track page: the one already there if you have it, or a new one. The order line then counts packs, as many as the invoice line says. **Find in the community catalog** fills it in from a published entry, when your administrator has turned the catalog on.
+
 Click a track piece to open its panel and **record** what happened:
 
 - **Bought** (in packs), **Opened** (packs become loose pieces; a mixed variety pack fills each piece it contains), **Installed** on the layout, **Took up**, **Sold**.

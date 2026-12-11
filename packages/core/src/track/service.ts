@@ -352,6 +352,20 @@ function lotForProduct(db: Db, ctx: Context, productId: string): ItemView {
 }
 
 /**
+ * The counted-track lot for a catalog entry: the one already there, or a new one (§13
+ * 2026-12-11, T6). New track from an order line uses it, so a second order for the same piece
+ * adds to the same lot instead of making another.
+ */
+export function trackLotForProduct(db: Db, ctx: Context, input: unknown): ItemView {
+  const { productId } = parseInput(z.strictObject({ productId: id }), input);
+  const product = getProduct(db, ctx.collectionId, productId);
+  if (product.category !== 'track') {
+    throw new CoreError('validation_failed', msg('track.notTrackEntry'), { fields: { productId: ['not track'] } });
+  }
+  return db.transaction((tx) => lotForProduct(tx as unknown as Db, ctx, productId));
+}
+
+/**
  * Adds pieces that arrived some other way (track in a starter set) to the loose bucket of
  * the product's lot, creating the lot if needed.
  */

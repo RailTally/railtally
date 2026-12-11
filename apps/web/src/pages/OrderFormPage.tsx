@@ -43,7 +43,14 @@ import { type QuickItemInitial, QuickItemModal } from '../components/QuickItemMo
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
 import { browserDateOrder, todayLocal } from '../lib/dates.ts';
-import { linesKeptForNewInvoice, matchItem, matchRef, matchRetailer, matchRoadName } from '../lib/invoice-fill.ts';
+import {
+  linesKeptForNewInvoice,
+  looksLikeTrack,
+  matchItem,
+  matchRef,
+  matchRetailer,
+  matchRoadName,
+} from '../lib/invoice-fill.ts';
 import { currencyOptions, formatMoney } from '../lib/money.ts';
 import { ORDER_STATUS_LABELS, type OrderStatus, type OrderView, useOrder } from '../lib/orders.ts';
 import { pdfTextItems } from '../lib/pdf-text.ts';
@@ -188,6 +195,7 @@ export function OrderFormPage() {
   const [fromInvoice, setFromInvoice] = useState<{
     key: string;
     priceMinor: number;
+    quantity: number;
     initial: QuickItemInitial;
   } | null>(null);
   const [invoiceSet, setInvoiceSet] = useState<{
@@ -466,8 +474,9 @@ export function OrderFormPage() {
     setFromInvoice({
       key: entry.key,
       priceMinor: l.lineTotalMinor,
+      quantity: l.quantity,
       initial: {
-        category: l.locomotive ? 'locomotive' : 'rolling_stock',
+        category: l.locomotive ? 'locomotive' : looksLikeTrack(l.text) ? 'track' : 'rolling_stock',
         name: l.name,
         manufacturerId: matchRef(makers.data, l.maker),
         catalogNumber: l.catalogNumber ?? '',
@@ -1165,7 +1174,7 @@ export function OrderFormPage() {
             setQuickAddFor(null);
             setFromInvoice(null);
           }}
-          onCreated={(itemId, { depositMinor }) => {
+          onCreated={(itemId, { depositMinor, lot }) => {
             setCreatedHere((ids) => [...ids, itemId]);
             if (depositMinor) setPendingDeposits((d) => ({ ...d, [itemId]: depositMinor }));
             setLines((ls) => [
@@ -1175,6 +1184,8 @@ export function OrderFormPage() {
                 ...blank('item'),
                 key: quickAddFor ?? newKey(),
                 itemId,
+                // Counted track: the line counts packs, as many as the invoice line says.
+                quantity: lot && fromInvoice ? fromInvoice.quantity : 1,
                 totalMinor: fromInvoice ? fromInvoice.priceMinor : null,
               },
             ]);

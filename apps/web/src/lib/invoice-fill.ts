@@ -64,6 +64,14 @@ export function matchItem(items: ItemSummary[] | undefined, line: InvoiceLine, t
 }
 
 /** The parts of an order line a second invoice compares (Codex review #35). */
+/**
+ * Whether an invoice line reads like sectional track (Unitrack, a turnout, a straight), so its
+ * New item starts as Track (§13 2026-12-11, T6). Only a starting guess: the dialog can change it.
+ */
+export function looksLikeTrack(text: string): boolean {
+  return /\b(unitrack|track|turnouts?|straights?|curves?|crossings?|bumpers?|rerailers?|feeders?)\b/i.test(text);
+}
+
 export interface FillLine {
   key: string;
   kind: string;
