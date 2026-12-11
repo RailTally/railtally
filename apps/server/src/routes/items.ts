@@ -63,6 +63,7 @@ import {
   listItemsForBulk,
   listModifications,
   listValuations,
+  loadsGoingAlong,
   mountCandidates,
   previewItemLineRemoval,
   receiveItems,
@@ -198,6 +199,12 @@ export function itemRoutes(getDb: () => Db | null) {
     c.json(removeFromSet(c.get('db'), ctx(c), c.req.param('id'), await body(c), opts(c))),
   );
   // Loads riding on cars (§13 2026-12-11). Linking and unlinking is PATCH mountedOnItemId.
+  // Loads a sale of these owned items marks sold with them (they ride on them).
+  routes.get(`${BASE}/loads-going-along`, read, (c) => {
+    const ids = (c.req.query('ids') ?? '').split(',').filter(Boolean).slice(0, 2000);
+    const loads = loadsGoingAlong(c.get('db'), c.get('collection').id, ids, 'owned');
+    return c.json({ loads: loads.map((l) => ({ id: l.id, displayName: l.displayName, roadNumber: l.roadNumber })) });
+  });
   routes.get(`${BASE}/:id/mounts`, read, (c) =>
     c.json(getItemMounts(c.get('db'), c.get('collection').id, c.req.param('id'))),
   );

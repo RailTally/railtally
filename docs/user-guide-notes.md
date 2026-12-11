@@ -382,7 +382,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   **The loads riding on it go too**, ticked: its loads that were in the same status as the car
   move with it, and come back with it (Undo, or back to Owned). Untick it and they stay in the
   collection and come off the car. A car sold on a sale takes its loads along too, unless they're
-  on the sale themselves; deleting the sale brings them back. **Move or give away** offers
+  on the sale themselves; deleting the sale brings them back. The **Sell** dialog names those
+  loads ("Lumber load rides on it and is marked sold with it, with no price of its own"); to sell
+  one on its own or keep it, take it off the car first. **Move or give away** offers
   **Take along the loads riding on them**, ticked; unticked, they stay here and come off the car.
   A load in another status than the car (a preordered load on an owned car) stays where it is.
 - **Trash:** a car in the trash keeps its loads linked; the load's page says the car is in the
@@ -392,7 +394,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   the loads changed: close it and open it again.
 - **Since:** the release after 0.7.0.
 - **Screenshots:** a centerbeam flat's Loads card with a lumber load; the Change status dialog
-  with the loads tick box.
+  with the loads tick box; the Sell dialog's note about a load.
 
 ### Modifications
 

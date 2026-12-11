@@ -4,8 +4,8 @@
 // optionally what actually reached your account. Core records the sale and marks the items
 // sold; the sale's page then shows cash in hand and gain or loss per item.
 
-import { Button, Group, Modal, SimpleGrid, Stack, Text } from '@mantine/core';
-import { useQueryClient } from '@tanstack/react-query';
+import { Alert, Button, Group, Modal, SimpleGrid, Stack, Text } from '@mantine/core';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -49,6 +49,17 @@ export function SellModal({
 
   // Start each item at its asking price, when it has one.
   const itemKey = items.map((i) => i.id).join(',');
+  // Loads riding on these items are marked sold with them unless they're on the sale too
+  // (§13 2026-12-11): say so before saving.
+  const riding = useQuery({
+    queryKey: [collectionId, 'loads-going-along', itemKey],
+    queryFn: () =>
+      api<{ loads: { id: string; displayName: string | null; roadNumber: string | null }[] }>(
+        inCollection(collectionId, `/items/loads-going-along?ids=${encodeURIComponent(itemKey)}`),
+      ),
+    enabled: opened && items.length > 0,
+  });
+  const loads = riding.data?.loads ?? [];
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the chosen items change
   useEffect(() => {
     setPrices(Object.fromEntries(items.map((i) => [i.id, i.askingPriceMinor ?? null])));
@@ -134,6 +145,18 @@ export function SellModal({
               </Group>
             ))}
           </Stack>
+          {loads.length > 0 && (
+            <Alert variant="light" color="yellow" p="xs">
+              <Text size="sm">
+                {t('sell.loadsToo', {
+                  count: loads.length,
+                  names: loads
+                    .map((l) => [l.displayName ?? t('sell.unnamed'), l.roadNumber].filter(Boolean).join(' '))
+                    .join(', '),
+                })}
+              </Text>
+            </Alert>
+          )}
           <SimpleGrid cols={{ base: 2, sm: 4 }}>
             <MoneyInput
               label={t('sell.shipping')}

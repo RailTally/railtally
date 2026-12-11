@@ -438,6 +438,8 @@
     "note": "Note"
   },
   "sell": {
+    "loadsToo_one": "{{names}} rides on it and is marked sold with it, with no price of its own. To sell it on its own or keep it, take it off the car first.",
+    "loadsToo_other": "{{names}} ride on these and are marked sold with them, with no price of their own. To sell one on its own or keep it, take it off its car first.",
     "dateFormat": "Check the date",
     "needPrices": "Enter a price for each item (0 if it went in free)",
     "saveFailed": "Could not save. Check your connection.",

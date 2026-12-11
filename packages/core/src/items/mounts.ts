@@ -142,3 +142,12 @@ function loadRowsLeftBehind(db: Db, collectionId: string, itemIds: string[]): It
     .all()
     .filter((r) => !hosts.includes(r.id) && !(r.partOfItemId && hosts.includes(r.partOfItemId)));
 }
+
+/**
+ * The loads that a status change of these items would take along: riding on them (or on the
+ * items in these sets), not among them, and in `status` (the cars' status now), as
+ * changeItemStatus moves them. The Sell dialog names them (§13 2026-12-11).
+ */
+export function loadsGoingAlong(db: Db, collectionId: string, itemIds: string[], status: string): MountSummary[] {
+  return loadsLeftBehind(db, collectionId, itemIds).filter((l) => l.status === status);
+}

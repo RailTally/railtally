@@ -13,6 +13,7 @@ import {
   getItemMounts,
   isLoadsChanged,
   loadSnapshot,
+  loadsGoingAlong,
   markGivenAway,
   mountCandidates,
   recordSale,
@@ -291,6 +292,17 @@ describe('giving away and moving', () => {
     unlinkLoads(w.db, w.ctx, [w.car.id, w.load.id]);
     expect(w.item(w.load.id).mountedOnItemId).toBe(w.car.id);
     expect(w.item(other.id).mountedOnItemId).toBeNull();
+  });
+});
+
+describe('what the Sell dialog names', () => {
+  it('lists the owned loads riding on the sold items, not those on the sale or in another status', () => {
+    const w = world();
+    const pipe = createItem(w.db, w.ctx, { category: 'accessory', name: 'Pipe load', status: 'preordered' });
+    w.ride(w.load.id, w.car.id);
+    w.ride(pipe.id, w.car.id);
+    expect(loadsGoingAlong(w.db, w.collectionId, [w.car.id], 'owned').map((l) => l.id)).toEqual([w.load.id]);
+    expect(loadsGoingAlong(w.db, w.collectionId, [w.car.id, w.load.id], 'owned')).toEqual([]);
   });
 });
 
