@@ -250,4 +250,27 @@ describe('the split survives (Codex review of 5be90c8)', () => {
     const result = applyTransferPackage(t.db, clubOf(t), pkg);
     expect(groupsOf(t, result.itemIds).every((g) => g === null)).toBe(true);
   });
+
+  it('a file whose opening does not look like one loses the link, sizes agreeing', () => {
+    const t = world([
+      ['S29', 4],
+      ['S45.5', 2],
+    ]);
+    const s29 = t.lotOf(0);
+    const s45 = t.lotOf(1);
+    buyTrackPieces(t.db, t.ctx, t.packLot.id, { occurredOn: '2024-09-13', packs: 1, priceMinor: 600 });
+    openTrackPacks(t.db, t.ctx, t.packLot.id, { occurredOn: '2024-09-20', packs: 1 });
+    const pkg = buildTransferPackage(t.db, t.collectionId, [t.packLot.id, s29.id, s45.id], {
+      mode: 'give_away',
+      include: INCLUDE_ALL,
+    });
+    const into = pkg.items
+      .flatMap((it) => it.movements as Record<string, unknown>[])
+      .find((m) => m.groupSize !== undefined && m.fromBucket === null) as Record<string, unknown>;
+    into.toFlag = 'for_sale';
+    const result = applyTransferPackage(t.db, clubOf(t), pkg);
+    const groups = groupsOf(t, result.itemIds);
+    expect(groups).toHaveLength(3);
+    expect(groups.every((g) => g === null)).toBe(true);
+  });
 });
