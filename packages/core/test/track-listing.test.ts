@@ -1,6 +1,7 @@
 // Counted track is only what the piece is (data-model §13 2026-12-11 "Counted track").
 import { afterEach, describe, expect, it } from 'vitest';
 import { CoreError, changeItemStatus, createItem, createProduct, updateItem } from '../src/index.ts';
+import { cleanItemRow } from '../src/transfer/clean.ts';
 import { closeAll, setup } from './helpers.ts';
 
 afterEach(closeAll);
@@ -91,5 +92,33 @@ describe('counted track holds only what the piece is', () => {
     });
     expect(turnout.trackingMode).toBe('unit');
     expect(turnout.conditionGrade).toBe(10);
+  });
+
+  it('a transfer file from before cleans counted track like migration 0031 (Codex review of e57469c)', () => {
+    const row = (over: Record<string, unknown>) =>
+      cleanItemRow(
+        {
+          category: 'track',
+          status: 'owned',
+          trackingMode: 'lot',
+          conditionGrade: 8,
+          locationId: '01900000-0000-7000-8000-000000000001',
+          acquiredOn: '2025-03-04',
+          acquiredPrecision: 'day',
+          forSale: true,
+          ...over,
+        },
+        1,
+      ).columns;
+    const priced = row({ pricePaidMinor: 1500, pricePaidCurrency: 'JPY' });
+    expect(priced).toMatchObject({
+      conditionGrade: null,
+      locationId: null,
+      forSale: false,
+      pricePaidMinor: 1500,
+      acquiredOn: '2025-03-04',
+    });
+    expect(row({})).toMatchObject({ acquiredOn: null, conditionGrade: null, forSale: false });
+    expect(row({ trackingMode: 'unit' })).toMatchObject({ conditionGrade: 8, forSale: true });
   });
 });

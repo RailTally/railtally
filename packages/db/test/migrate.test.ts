@@ -131,6 +131,11 @@ describe('runMigrations', () => {
     );
     item.run('lot', 'lot');
     item.run('unit', 'unit');
+    sql
+      .prepare(
+        "insert into items (id, collection_id, created_at, updated_at, category, status, status_changed_at, tracking_mode, acquired_on, acquired_precision, custom_fields) values ('unpriced', 'c1', 0, 0, 'track', 'owned', 0, 'lot', '2026-01-02', 'day', '{}')",
+      )
+      .run();
     runMigrations(db, { backupDir: join(dir, 'backups') });
     const row = (id: string) =>
       sql
@@ -138,7 +143,9 @@ describe('runMigrations', () => {
           'select location_id as l, condition_grade as g, acquired_on as a, for_sale as s, price_paid_minor as p from items where id = ?',
         )
         .get(id);
-    expect(row('lot')).toEqual({ l: null, g: null, a: null, s: 0, p: 1500 });
+    // A kept price keeps its date: its exchange rate is looked up on it (Codex review of e57469c).
+    expect(row('lot')).toEqual({ l: null, g: null, a: '2026-01-02', s: 0, p: 1500 });
+    expect(row('unpriced')).toEqual({ l: null, g: null, a: null, s: 0, p: null });
     expect(row('unit')).toEqual({ l: 'l1', g: 9, a: '2026-01-02', s: 1, p: 1500 });
     expect(sql.prepare('select item_id as i from search_pending').all()).toEqual([{ i: 'lot' }]);
   });

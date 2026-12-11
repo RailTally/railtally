@@ -20,9 +20,11 @@ import { CoreError } from '../errors.ts';
 import { ModificationFields } from '../items/modifications.ts';
 import {
   CreateItem,
+  type CreateItemInput,
   DETAILS_FOR_CATEGORY,
   ElectronicsInput,
   EquipmentInput,
+  LOT_COPY_FIELDS,
   LocomotiveInput,
   StructureInput,
 } from '../items/schemas.ts';
@@ -75,6 +77,20 @@ export interface CleanItem {
   columns: Row;
   partOfItemId: string | null;
   mountedOnItemId: string | null;
+}
+
+/**
+ * Counted track from a file made before §13 2026-12-11 "Counted track": the same clean-up as
+ * migration 0031. Its copy details go; a price paid stays with its date (the date its
+ * exchange rate is looked up on).
+ */
+function asListing(input: CreateItemInput): CreateItemInput {
+  const out: CreateItemInput = { ...input, forSale: false };
+  for (const f of LOT_COPY_FIELDS) {
+    if (f === 'pricePaid' || (f === 'acquired' && input.pricePaid)) continue;
+    out[f] = null;
+  }
+  return out;
 }
 
 /** An item row from a file → columns, checked like `createItem` would check them. */
@@ -137,7 +153,8 @@ export function cleanItemRow(row: Row, n: number): CleanItem {
   );
   if (extras.role === 'pack' && input.trackingMode === 'lot') bad(n, 'row.trackingMode');
   const { partOfItemId, mountedOnItemId, ...rest } = extras;
-  return { columns: { ...itemColumns(input), ...rest }, partOfItemId, mountedOnItemId };
+  const cleaned = input.trackingMode === 'lot' ? asListing(input) : input;
+  return { columns: { ...itemColumns(cleaned), ...rest }, partOfItemId, mountedOnItemId };
 }
 
 const DETAIL_SCHEMAS = {
