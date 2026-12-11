@@ -2,7 +2,7 @@
 // it can't delete leaves the data openable; it deletes only RailTally's own backups; reset and
 // restore both clear what the old data left in tmp.
 
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Db, openDatabase, runMigrations } from '@railtally/db';
 import { users } from '@railtally/db/schema';
@@ -152,6 +152,17 @@ describe('plain Codex review of 025c783', () => {
     writeFileSync(m.asideDb, 'old database');
     mkdirSync(join(dataDir, 'attachments'));
     writeFileSync(join(dataDir, 'attachments', 'photo.jpg'), 'old photo');
+    // Stopped again after deleting the old database (the marker couldn't be cleared): the next
+    // start must still finish it, not put the old photos back.
+    locked.remove = /reset-in-progress\.json$/;
+    await expect(finishInterruptedReset(paths(dataDir))).rejects.toMatchObject({ code: 'EBUSY' });
+    expect(existsSync(m.asideDb)).toBe(false);
+    expect(JSON.parse(readFileSync(join(dataDir, 'reset-in-progress.json'), 'utf8')).phase).toBe('committed');
+    // As if the stop came before the old photos were deleted.
+    mkdirSync(m.asideFiles);
+    writeFileSync(join(m.asideFiles, 'left.jpg'), 'x');
+    locked.remove = null;
+    writeFileSync(join(dataDir, 'railtally.sqlite'), 'new empty database');
     await finishInterruptedReset(paths(dataDir));
     expect(readdirSync(join(dataDir, 'attachments'))).toEqual([]);
     expect([m.asideDb, m.asideFiles, ...m.remove].map((f) => existsSync(f))).toEqual([false, false, false]);

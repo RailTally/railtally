@@ -247,9 +247,16 @@ export async function finishInterruptedReset(h: {
   }
   if (m.phase === 'committed' || (existsSync(m.asideDb) && !existsSync(h.dbPath))) {
     h.log.error('A reset was interrupted after the database was moved aside; finishing it.');
-    for (const s of ['-wal', '-shm']) await rm(`${h.dbPath}${s}`, { force: true });
-    if (existsSync(h.attachmentsDir) && !existsSync(m.asideFiles)) await rename(h.attachmentsDir, m.asideFiles);
-    await mkdir(h.attachmentsDir, { recursive: true });
+    if (m.phase === 'moving') {
+      for (const s of ['-wal', '-shm']) await rm(`${h.dbPath}${s}`, { force: true });
+      if (existsSync(h.attachmentsDir) && !existsSync(m.asideFiles)) await rename(h.attachmentsDir, m.asideFiles);
+      await mkdir(h.attachmentsDir, { recursive: true });
+      // Recorded before deleting, as the reset itself does: a second stop finishes it too
+      // (plain Codex review of 22fe491).
+      await writeMarker(h.dataDir, { ...m, phase: 'committed' }, resetMarkerPath(h.dataDir));
+    } else {
+      await mkdir(h.attachmentsDir, { recursive: true });
+    }
     await deleteResetLeftovers(h.log, m);
   } else {
     h.log.error('A reset was interrupted before anything was deleted; putting the files back.');
