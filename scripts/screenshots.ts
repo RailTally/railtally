@@ -389,6 +389,25 @@ async function main() {
     await page.getByRole('combobox', { name: 'Sheet' }).click();
     await page.getByRole('option', { name: /^Rolling Stock/ }).click();
     await shoot(page, 'import');
+    // On to the preview, with the second row unticked (left out without editing the sheet).
+    await page.getByRole('button', { name: 'Next: columns' }).click();
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    const importButton = page.getByRole('button', { name: /^Import \d+ items?$/ });
+    await importButton.waitFor();
+    const before = Number((await importButton.textContent())?.match(/\d+/)?.[0]);
+    await page
+      .getByRole('checkbox', { name: /^Import row \d+$/ })
+      .nth(1)
+      .click();
+    // The preview has come back when the count is one lower.
+    await page.getByRole('button', { name: `Import ${before - 1} item${before - 1 === 1 ? '' : 's'}` }).waitFor();
+    await page
+      .getByRole('checkbox', { name: /^Import row \d+$/ })
+      .first()
+      .scrollIntoViewIfNeeded();
+    await page.evaluate('window.scrollBy(0, 520)'); // the table, not the lists above it
+    await page.waitForTimeout(300);
+    await shoot(page, 'import-preview');
 
     // JMRI roster import preview, from the test roster.
     await page.goto(c('/import?tab=jmri'));

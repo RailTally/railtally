@@ -94,6 +94,7 @@
     "newEntries": "New list entries ({{count}})",
     "newEntriesHint": "These aren't in your lists yet. Keep \"Add new\", or pick the existing entry they mean (for example a different spelling).",
     "col": {
+      "import": "Import",
       "row": "Row",
       "manufacturer": "Manufacturer",
       "model": "Model",
@@ -107,6 +108,8 @@
       "warnings": "Warnings"
     },
     "skippedBadge": "Skipped",
+    "untickHint": "Untick a row to leave it out of this import. The spreadsheet itself isn't changed.",
+    "includeRow": "Import row {{row}}",
     "remember": "Remember these settings as (optional)",
     "rememberHint": "Next time a sheet with the same headers is imported, these settings are offered.",
     "rememberPlaceholder": "My locomotive sheet",

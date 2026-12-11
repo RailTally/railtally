@@ -81,6 +81,7 @@
     "costNotAmount": "Cost \"{{text}}\" is not an amount, left empty.",
     "dateNotUnderstood": "{{field}} \"{{text}}\" not understood, left empty.",
     "nothingToIdentify": "Nothing to identify the item (no maker, number or name).",
+    "skippedByYou": "Left out: unticked in the preview.",
     "noCost": "No cost: the item will show its cost as unknown.",
     "costZero": "Cost is 0: imported as a gift.",
     "update": {

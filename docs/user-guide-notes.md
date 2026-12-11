@@ -783,7 +783,13 @@ so it describes the app as it ships. Screenshots are taken then too.
   "Default" (or "Leave empty" for DCC) does the same without the warning. **Remember these
   settings as** (under the preview) saves the columns, defaults and chosen meanings; the next
   sheet with the same headers is offered them. Import stays off while the preview is updating
-  or doesn't match the current choices (after 0.6.1). An API/MCP mapping that names a value outside the choices is
+  or doesn't match the current choices (after 0.6.1). Each preview row has an **Import** tick
+  box (after 0.7.0): untick a row to leave it out of this import without editing the
+  spreadsheet; the counts, total, new list entries and value choices update to match, and
+  ticking it again brings it back. Unticked rows aren't kept with **Remember these settings
+  as** (they belong to that file), and a row with nothing to identify it stays unticked. Only
+  for adding new items, not for **Update existing items**. Screenshot: the preview with one row
+  unticked (`import-preview`). An API/MCP mapping that names a value outside the choices is
   refused. Undo moves what that import created to the trash, except what
   you've used since (an item you put on your own order or sold, a catalog entry your own items
   use, an imported preorder order you added your own items to); the undo dialog lists what will

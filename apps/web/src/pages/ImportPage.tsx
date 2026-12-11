@@ -32,6 +32,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { type ListValue, ListValues } from '../components/ImportListValues.tsx';
+import { ImportPreviewRows, type PreviewRow } from '../components/ImportPreviewRows.tsx';
 import { ImportUpdatePreview, type UpdatePlan } from '../components/ImportUpdatePreview.tsx';
 import { JmriOpsExport } from '../components/JmriOpsExport.tsx';
 import { JmriOpsImport } from '../components/JmriOpsImport.tsx';
@@ -69,11 +70,10 @@ interface Mapping {
   defaults: { category: Category; status: 'owned' | 'preordered' | 'wishlist' | 'draft'; scaleId?: string | null };
   columns: Record<string, { field: ImportField; values?: Record<string, string | null> }>;
   splitProductLine: boolean;
+  /** Sheet rows unticked in the preview (create mode only; never saved with the mapping). */
+  skipRows?: number[];
   saveAs?: string | null;
 }
-
-/** A list entry a planned row points at: an existing one, or one the import will add. */
-type RefPick = { id: string } | { new: string } | null;
 
 interface Plan {
   currency: string;
@@ -83,21 +83,7 @@ interface Plan {
   guessedReferences: { kind: string; raw: string; field: ImportField; id: string; name: string }[];
   /** Each different text in the Category, Status and DCC columns and what it's read as. */
   listValues?: ListValue[];
-  rows: {
-    row: number;
-    skip: string | null;
-    productName: string;
-    manufacturer: RefPick;
-    carType: RefPick;
-    roadName: RefPick;
-    catalogNumber: string | null;
-    productLine: string | null;
-    roadNumber: string | null;
-    status: string;
-    costMinor: number | null;
-    notes: string | null;
-    warnings: string[];
-  }[];
+  rows: PreviewRow[];
 }
 
 interface Batch {
@@ -352,7 +338,16 @@ export function ImportPage() {
     setMapping(next);
     void runPlan(next);
   };
-  const hasCarTypes = plan?.rows.some((r) => r.carType) ?? false;
+  /** Ticks or unticks one sheet row in the preview and re-runs it, so the counts follow. */
+  const includeRow = (row: number, include: boolean) => {
+    if (!mapping) return;
+    const skip = new Set(mapping.skipRows ?? []);
+    if (include) skip.delete(row);
+    else skip.add(row);
+    const next = { ...mapping, skipRows: skip.size ? [...skip].sort((a, b) => a - b) : undefined };
+    setMapping(next);
+    void runPlan(next);
+  };
 
   const apply = async () => {
     if (!mapping || !upToDate) return;
@@ -621,7 +616,14 @@ export function ImportPage() {
                 <Stack gap="sm">
                   <SegmentedControl
                     value={mapping.mode ?? 'create'}
-                    onChange={(v) => setMapping({ ...mapping, mode: v as 'create' | 'update' })}
+                    onChange={(v) =>
+                      // Unticking rows is only for importing new items.
+                      setMapping({
+                        ...mapping,
+                        mode: v as 'create' | 'update',
+                        skipRows: v === 'update' ? undefined : mapping.skipRows,
+                      })
+                    }
                     data={[
                       { value: 'create', label: t('page.addNew') },
                       { value: 'update', label: t('page.updateExisting') },
@@ -782,55 +784,13 @@ export function ImportPage() {
                       </SimpleGrid>
                     </Paper>
                   )}
-                  <ScrollArea h={360} type="auto">
-                    <Table stickyHeader>
-                      <Table.Thead>
-                        <Table.Tr>
-                          <Table.Th>{t('page.col.row')}</Table.Th>
-                          <Table.Th>{t('page.col.manufacturer')}</Table.Th>
-                          <Table.Th>{t('page.col.model')}</Table.Th>
-                          {hasCarTypes && <Table.Th>{t('page.col.carType')}</Table.Th>}
-                          <Table.Th>{t('page.col.productLine')}</Table.Th>
-                          <Table.Th>{t('page.col.catalog')}</Table.Th>
-                          <Table.Th>{t('page.col.roadName')}</Table.Th>
-                          <Table.Th>{t('page.col.roadNumber')}</Table.Th>
-                          <Table.Th>{t('page.col.cost')}</Table.Th>
-                          <Table.Th>{t('page.col.notes')}</Table.Th>
-                          <Table.Th>{t('page.col.warnings')}</Table.Th>
-                        </Table.Tr>
-                      </Table.Thead>
-                      <Table.Tbody>
-                        {plan.rows.map((r) => (
-                          <Table.Tr key={r.row} style={{ opacity: r.skip ? 0.5 : 1 }}>
-                            <Table.Td>{r.row}</Table.Td>
-                            <Table.Td>{refName(r.manufacturer, makers.data)}</Table.Td>
-                            <Table.Td>{r.productName}</Table.Td>
-                            {hasCarTypes && <Table.Td>{refName(r.carType, carTypes.data)}</Table.Td>}
-                            <Table.Td>{r.productLine}</Table.Td>
-                            <Table.Td>{r.catalogNumber}</Table.Td>
-                            <Table.Td>{refName(r.roadName, roads.data)}</Table.Td>
-                            <Table.Td>{r.roadNumber}</Table.Td>
-                            <Table.Td>{r.costMinor === null ? '—' : formatMoney(r.costMinor, plan.currency)}</Table.Td>
-                            <Table.Td>
-                              <Text size="xs" lineClamp={2}>
-                                {r.notes}
-                              </Text>
-                            </Table.Td>
-                            <Table.Td>
-                              {r.skip && (
-                                <Badge size="xs" color="gray">
-                                  {t('page.skippedBadge')}
-                                </Badge>
-                              )}
-                              <Text size="xs" c={r.skip ? 'dimmed' : 'brass.8'}>
-                                {r.skip ?? r.warnings.join(' ')}
-                              </Text>
-                            </Table.Td>
-                          </Table.Tr>
-                        ))}
-                      </Table.Tbody>
-                    </Table>
-                  </ScrollArea>
+                  <ImportPreviewRows
+                    rows={plan.rows}
+                    currency={plan.currency}
+                    names={{ manufacturer: makers.data, carType: carTypes.data, roadName: roads.data }}
+                    busy={busy}
+                    onInclude={includeRow}
+                  />
                   <TextInput
                     label={t('page.remember')}
                     description={t('page.rememberHint')}
@@ -1066,12 +1026,6 @@ function EditCreated({
 }
 
 /** Display name for a planned row's list entry ("(new)" marks one the import will add). */
-function refName(pick: RefPick, rows: { id: string; name: string }[] | undefined): string {
-  if (!pick) return '';
-  if ('new' in pick) return i18n.t('import:page.isNew', { name: pick.new });
-  return rows?.find((r) => r.id === pick.id)?.name ?? '';
-}
-
 function Grid({ rows, mapping }: { rows: CellValue[][]; mapping: Mapping }) {
   const width = Math.min(Math.max(0, ...rows.map((r) => r.length)), 40);
   const first = index(mapping.firstColumn);

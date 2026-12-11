@@ -21,6 +21,11 @@ export const ImportMapping = z
     lastColumn: column,
     /** Optional last data row (inclusive); otherwise every row below the header. */
     lastRow: z.number().int().min(1).max(10_000).optional(),
+    /**
+     * Sheet rows (1-based) unticked in the preview: left out as if they weren't there
+     * (2026-12-11). Only for this file, so never kept in a saved mapping; create mode only.
+     */
+    skipRows: z.array(z.number().int().min(1).max(1_048_576)).max(10_000).optional(),
     defaults: z.strictObject({
       category: z.enum(CATEGORIES),
       status: z.enum(ENUM_VALUES.status),
@@ -50,6 +55,9 @@ export const ImportMapping = z
     saveAs: text(80).nullable().optional(),
   })
   .superRefine((m, ctx) => {
+    if (m.mode === 'update' && m.skipRows?.length) {
+      ctx.addIssue({ code: 'custom', path: ['skipRows'], message: 'only for importing new items' });
+    }
     // A list column's values must name one of its choices (or null: the default), or the import
     // would fail at the database's CHECK instead of saying what's wrong.
     for (const [col, spec] of Object.entries(m.columns)) {

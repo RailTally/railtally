@@ -9,7 +9,11 @@ Already keep your trains in a spreadsheet? Bring it in from **.xlsx** or **.csv*
 1. Choose the file and pick the block of the sheet that holds your list (header row and columns).
 2. Match each column to a RailTally field. RailTally guesses from the headers.
 3. Check the preview: new list entries are listed, and car-type guesses are shown for checking. If your Category, Status or DCC columns use your own words ("Got it", "Shed", "Sound"), the preview lists the ones RailTally didn't understand, each with how many rows have it; each shows **Choose…** until you pick what it means, and the preview updates. Until then (and if you pick **Default**) those rows get the default category or status you chose for the import (DCC is left empty); picking it just settles the warning and is remembered with a saved mapping. **Show all** lists every value with what RailTally read it as, to correct a wrong guess.
-4. Optionally fill in **Remember these settings as** under the preview: next time you import a sheet with the same headers, RailTally offers these settings (columns, defaults and the meanings you chose). Naming them doesn't need a new preview. If you change anything in the preview, wait for it to update: **Import** stays off until the preview matches your choices.
+   Each row in the preview has an **Import** tick box. Untick a row to leave it out of this import (a duplicate, or a car you've since sold) without editing the spreadsheet; the counts and the lists above update to match. Tick it again to bring it back. A row with nothing to identify the item can't be ticked.
+
+   ![The import preview with one row unticked](/screenshots/import-preview.webp){.shot}
+
+4. Optionally fill in **Remember these settings as** under the preview: next time you import a sheet with the same headers, RailTally offers these settings (columns, defaults and the meanings you chose). Naming them doesn't need a new preview. Unticked rows aren't remembered: they belong to that file. If you change anything in the preview, wait for it to update: **Import** stays off until the preview matches your choices.
 5. Press **Import**.
 
 Dates Excel stores as dates come in right, including workbooks made on a Mac that count dates from 1904. Numbers Excel shows with leading zeros (road number 0007) keep them. A workbook can hold up to 10,000 rows × 200 columns in all. A sheet with data beyond row 10,000 or column GR can be looked at, but RailTally won't import it rather than leave rows out: split it into smaller sheets.

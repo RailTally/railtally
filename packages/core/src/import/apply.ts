@@ -141,7 +141,8 @@ export function applyImport(
           sourceKind: input.sourceKind,
           sheetName: input.sheet.name,
           headerFingerprint: headerFingerprint(plan.headers.map((h) => h.header)),
-          config: mapping as unknown as Record<string, unknown>,
+          // Unticked rows belong to this file only, not to the layout being saved.
+          config: { ...mapping, skipRows: undefined } as unknown as Record<string, unknown>,
           createdBy: ctx.actor.userId ?? null,
         })
         .returning()

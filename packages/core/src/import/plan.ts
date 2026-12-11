@@ -34,7 +34,10 @@ export type RefPick = { id: string } | { new: string; extra?: Record<string, unk
 export interface PlannedRow {
   /** Spreadsheet row number (1-based). */
   row: number;
+  /** Why the row isn't imported: nothing identifies it, or it was unticked in the preview. */
   skip: string | null;
+  /** Unticked in the preview (mapping.skipRows), so it can be ticked again. */
+  skippedByYou: boolean;
   category: Category;
   status: 'owned' | 'preordered' | 'wishlist' | 'draft';
   manufacturer: RefPick;
@@ -286,7 +289,11 @@ export function planImport(
 
   const newRefs = new Map<string, { kind: ReferenceKind; name: string; raw: string; field: ImportField }>();
   const listValues = new Map<string, ListValue>();
+  // Off while planning a row unticked in the preview: its texts add no list entries, guesses or
+  // value choices to the preview, since nothing of it is imported.
+  let collecting = true;
   const seenValue = (field: ListField, raw: string, value: string | null, how: ListValue['how']) => {
+    if (!collecting) return;
     // A value map's keys are at most 200 characters, so a longer text can't be given a meaning.
     if (raw.length > 200) return;
     const key = JSON.stringify([field, raw]);
@@ -313,12 +320,12 @@ export function planImport(
       if (found) return { id: found.id };
       const guess = GUESSABLE.includes(kind) ? guessReference(db, collectionId, kind, raw, scope) : null;
       if (guess) {
-        guessed.set(`${kind}:${raw}`, { kind, raw, field, id: guess.id, name: guess.name });
+        if (collecting) guessed.set(`${kind}:${raw}`, { kind, raw, field, id: guess.id, name: guess.name });
         return { id: guess.id };
       }
     }
     const key = `${kind}:${normalizeName(raw)}`;
-    if (!newRefs.has(key)) newRefs.set(key, { kind, name: raw, raw, field });
+    if (collecting && !newRefs.has(key)) newRefs.set(key, { kind, name: raw, raw, field });
     return { new: raw };
   };
 
@@ -359,10 +366,13 @@ export function planImport(
   let ambiguous = 0;
   const rows: PlannedRow[] = [];
   const lastRow = Math.min(mapping.lastRow ?? sheet.rows.length, sheet.rows.length);
+  const skipRows = new Set(mapping.skipRows ?? []);
   for (let r = mapping.headerRow; r < lastRow; r++) {
     const cells = sheet.rows[r] ?? [];
     const slice = cells.slice(first, last + 1);
     if (slice.every((c) => c === null || c === undefined || String(c).trim() === '')) continue;
+    const skippedByYou = skipRows.has(r + 1);
+    collecting = !skippedByYou;
     const cell = (f: ImportField): CellValue => {
       const col = fieldColumn.get(f);
       return col ? (cells[colIndex(col)] ?? null) : null;
@@ -547,7 +557,11 @@ export function planImport(
         : null;
     if (ambiguous) warnings.push(T('import.catalogAmbiguous', { count: ambiguous, catalog: catalog ?? '' }));
 
-    const skip = !makerText && !catalog && !productName ? T('import.nothingToIdentify') : null;
+    const skip = skippedByYou
+      ? T('import.skippedByYou')
+      : !makerText && !catalog && !productName
+        ? T('import.nothingToIdentify')
+        : null;
     if (!skip && costMinor === null && status === 'owned') warnings.push(T('import.noCost'));
     if (!skip && costMinor === 0) warnings.push(T('import.costZero'));
     if (!skip && !existingProductId) productKeys.add(productKey);
@@ -555,6 +569,7 @@ export function planImport(
     rows.push({
       row: r + 1,
       skip,
+      skippedByYou,
       category,
       status,
       manufacturer,
@@ -594,6 +609,7 @@ export function planImport(
     });
   }
 
+  collecting = true;
   const live = rows.filter((r) => !r.skip);
   // Only preorders become orders; other rows keep their cost on the item (decided 2026-11-26).
   const groups = new Map<string, PlannedRow>();
