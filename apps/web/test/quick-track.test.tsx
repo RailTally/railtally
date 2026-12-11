@@ -32,7 +32,9 @@ beforeEach(() => {
           settings: {},
           install: {},
         });
-      if (url.includes('/products?')) return json({ items: existing ? [existing] : [] });
+      // The list leaves contents out; the entry itself has them.
+      if (url.includes('/products?')) return json({ items: existing ? [{ ...existing, contents: undefined }] : [] });
+      if (existing && url.endsWith(`/products/${existing.id}`)) return json(existing);
       if (url.includes('/reference/')) return json({ items: [] });
       return new Promise<Response>(() => undefined);
     }),
@@ -88,8 +90,8 @@ describe('New track on an order', () => {
       catalogNumberRaw: '20-000',
       scaleId: null,
       trackSystemId: null,
-      piecesPerPack: 4,
-      contents: [],
+      piecesPerPack: 1,
+      contents: [{ childProductId: 's29', quantity: 4, childName: 'S29', childCategory: 'track' }],
     };
     const created = vi.fn();
     renderApp(
@@ -108,7 +110,8 @@ describe('New track on an order', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add to order' }));
     expect(await screen.findByText(/already in your catalog/)).toBeTruthy();
     expect(posts).toHaveLength(0);
-    expect((screen.getByLabelText('Pieces per pack') as HTMLInputElement).value).toBe('4');
+    // Shown as the variety pack it is, not as a plain pack.
+    expect((screen.getByRole('radio', { name: 'Variety pack' }) as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Add to order' }));
     await waitFor(() =>
       expect(created).toHaveBeenCalledWith('lot1', { depositMinor: null, lot: true, created: false }),

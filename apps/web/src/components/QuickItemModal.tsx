@@ -174,7 +174,8 @@ export function QuickItemModal({
         if (match && lot) {
           // Its pack size and contents are what the Track page counts by: show them and let the
           // user add it as it is, rather than ignoring what was typed (Codex review of e3d4e64).
-          pick(match);
+          // The list leaves contents out, so the entry itself is read (review of bc37015).
+          pick(await api<ProductView>(inCollection(collectionId, `/products/${match.id}`)));
           setError(t('quick.trackEntryFound'));
           return;
         }
