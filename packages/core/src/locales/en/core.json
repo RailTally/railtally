@@ -362,6 +362,7 @@
     "thesePiecesCameFrom": "These pieces came from a set. Change the set instead.",
     "somethingWasRecordedAfter": "Something was recorded after this in another lot it touched. Undo that first.",
     "laterEntriesUseThese": "Later entries use these pieces, so it can no longer be undone.",
+    "undoSplitsPacks": "Undoing this would leave part of a pack at today's pack size. Change the pack size back first, or record a count correction.",
     "onlyPieces": "Only {{count}} pieces in {{bucket}}.",
     "cantAppear": "Pieces can't appear from nowhere with reason \"{{reason}}\".",
     "cantVanish": "Pieces can't vanish with reason \"{{reason}}\".",

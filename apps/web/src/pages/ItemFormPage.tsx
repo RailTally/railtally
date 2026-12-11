@@ -406,7 +406,7 @@ function ItemForm(props: {
     const now = shape.contents.map((r) => [r.productId, r.quantity]);
     return JSON.stringify(was) !== JSON.stringify(now);
   };
-  const saveContents = async (productId: string, rows: TrackShape['contents']) => {
+  const resolveContents = async (rows: TrackShape['contents']) => {
     const out: { childProductId: string; quantity: number }[] = [];
     for (const r of rows) {
       const childProductId =
@@ -427,7 +427,11 @@ function ItemForm(props: {
         ).product.id;
       out.push({ childProductId, quantity: r.quantity });
     }
-    await api(inCollection(collectionId, `/products/${productId}/contents`), { method: 'PUT', body: out });
+    return out;
+  };
+  const saveContents = async (productId: string, rows: TrackShape['contents']) => {
+    const body = await resolveContents(rows);
+    await api(inCollection(collectionId, `/products/${productId}/contents`), { method: 'PUT', body });
   };
 
   const itemBody = (only?: (k: keyof ItemFields) => boolean) => {
@@ -543,19 +547,21 @@ function ItemForm(props: {
           factoryReportingMark: product.factoryReportingMark,
           piecesPerPack: product.piecesPerPack,
         };
-        const changed = Object.fromEntries(Object.entries(body).filter(([k, v]) => !same(v, prev[k])));
+        const changed: Record<string, unknown> = Object.fromEntries(
+          Object.entries(body).filter(([k, v]) => !same(v, prev[k])),
+        );
         delete changed.category; // an item's category can't change
-        // A plain pack can't keep a variety pack's contents (and a pack size above 1 needs them
-        // gone first); a variety pack takes its contents once its pack size is 1.
+        // Pack size and contents go in the same request, so a refused size never leaves a
+        // variety pack without its contents (Codex review of fe176b8).
         const variety = lot && shape.kind === 'variety';
-        if (lot && !variety && (product.contents ?? []).length > 0) await saveContents(product.id, []);
+        if (variety && contentsChanged(product)) changed.contents = await resolveContents(shape.contents);
+        else if (lot && !variety && (product.contents ?? []).length > 0) changed.contents = [];
         if (Object.keys(changed).length) {
           await api(inCollection(collectionId, `/products/${product.id}`), {
             method: 'PATCH',
             body: { version: product.version, ...changed },
           });
         }
-        if (variety && contentsChanged(product)) await saveContents(product.id, shape.contents);
       } else if (hasProductInfo || lot) {
         productId = (
           await api<{ product: ProductView }>(inCollection(collectionId, '/products'), {

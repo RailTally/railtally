@@ -102,6 +102,13 @@ function movementsOf(db: Db, itemId: string): MovementRow[] {
 
 const key = (bucket: string, flag: string) => `${bucket}|${flag}`;
 
+/** True when a sealed or opened-pack balance isn't a whole number of packs. */
+function splitsPacks(balance: Map<string, number>, ppp: number): boolean {
+  return [...balance.entries()].some(
+    ([k, n]) => WHOLE_PACK_BUCKETS.includes(k.split('|')[0] as TrackBucket) && n % ppp !== 0,
+  );
+}
+
 function balanceMap(movements: MovementRow[]): Map<string, number> {
   const out = new Map<string, number>();
   for (const m of movements) {
@@ -500,11 +507,15 @@ export function undoLastMovement(db: Db, ctx: Context, itemId: string): TrackVie
     }
   }
   const gone = new Set(group.map((m) => m.id));
-  // Same rule as recording: the resulting counts may not go below zero.
+  // Same rule as recording: the resulting counts may not go below zero, and sealed and opened
+  // packs stay whole for today's pack size (it may have changed since; Codex review of fe176b8).
   for (const lotId of new Set(group.map((m) => m.itemId))) {
     const after = balanceMap(movementsOf(db, lotId).filter((m) => !gone.has(m.id)));
     if ([...after.values()].some((n) => n < 0)) {
       throw invalid(msg('track.laterEntriesUseThese'));
+    }
+    if (splitsPacks(after, piecesPerPack(db, getItem(db, ctx.collectionId, lotId)))) {
+      throw invalid(msg('track.undoSplitsPacks'));
     }
   }
   db.transaction((tx) => {

@@ -9,6 +9,7 @@ import {
   openTrackPacks,
   recordTrackMovement,
   setProductContents,
+  undoLastMovement,
   updateItem,
   updateProduct,
 } from '../src/index.ts';
@@ -160,6 +161,68 @@ describe('pieces per pack and variety packs (§13 2026-12-11)', () => {
     // Loose pieces don't hold a pack size back.
     openTrackPacks(db, ctx, lot.id, { occurredOn: '2026-12-02', packs: 1 });
     expect(updateProduct(db, ctx, product.id, { version: v(), piecesPerPack: 5 }).product.piecesPerPack).toBe(5);
+  });
+
+  it('checks each bucket and flag on its own (Codex review of fe176b8)', () => {
+    const { db, ctx, product } = world();
+    const lot = createItem(db, ctx, { productId: product.id, trackingMode: 'lot' });
+    recordTrackMovement(db, ctx, lot.id, {
+      occurredOn: '2026-12-01',
+      to: { bucket: 'sealed' },
+      packs: 2,
+      reason: 'purchase',
+    });
+    recordTrackMovement(db, ctx, lot.id, {
+      occurredOn: '2026-12-02',
+      from: { bucket: 'sealed' },
+      to: { bucket: 'sealed', flag: 'set_aside' },
+      packs: 1,
+      reason: 'flag',
+    });
+    // 4 + 4 sealed pieces make 8, but neither half is a pack of 8.
+    const v = getProduct(db, ctx.collectionId, product.id).version;
+    expect(keyOf(() => updateProduct(db, ctx, product.id, { version: v, piecesPerPack: 8 }))).toMatch(/split packs/);
+  });
+
+  it('undo refuses to leave part of a pack at a changed pack size (Codex review of fe176b8)', () => {
+    const { db, ctx, product } = world();
+    const lot = createItem(db, ctx, { productId: product.id, trackingMode: 'lot' });
+    recordTrackMovement(db, ctx, lot.id, {
+      occurredOn: '2026-12-01',
+      to: { bucket: 'sealed' },
+      packs: 1,
+      reason: 'purchase',
+    });
+    openTrackPacks(db, ctx, lot.id, { occurredOn: '2026-12-02', packs: 1 });
+    const v = getProduct(db, ctx.collectionId, product.id).version;
+    updateProduct(db, ctx, product.id, { version: v, piecesPerPack: 6 });
+    expect(keyOf(() => undoLastMovement(db, ctx, lot.id))).toMatch(/part of a pack/);
+  });
+
+  it('pack size and contents change together or not at all (Codex review of fe176b8)', () => {
+    const { db, ctx } = world();
+    const s29 = createProduct(db, ctx, { category: 'track', name: 'S29' }).product;
+    const pack = createProduct(db, ctx, { category: 'track', name: '20-091' }).product;
+    const filled = setProductContents(db, ctx, pack.id, [{ childProductId: s29.id, quantity: 4 }]);
+    const lot = createItem(db, ctx, { productId: pack.id, trackingMode: 'lot' });
+    recordTrackMovement(db, ctx, lot.id, {
+      occurredOn: '2026-12-01',
+      to: { bucket: 'sealed' },
+      packs: 1,
+      reason: 'purchase',
+    });
+    // One sealed variety pack can't become a plain pack of 2: its contents stay.
+    expect(
+      keyOf(() => updateProduct(db, ctx, pack.id, { version: filled.version, piecesPerPack: 2, contents: [] })),
+    ).toMatch(/split packs/);
+    expect(getProduct(db, ctx.collectionId, pack.id).contents).toHaveLength(1);
+    // A plain pack of 1 is fine, in one step.
+    const plain = updateProduct(db, ctx, pack.id, { version: filled.version, contents: [] }).product;
+    expect(plain.contents).toEqual([]);
+    // And back to a variety pack, contents checked like setProductContents.
+    expect(
+      keyOf(() => updateProduct(db, ctx, pack.id, { version: plain.version, contents: [{ childProductId: pack.id }] })),
+    ).toMatch(/itself/);
   });
 
   it('a variety pack holds only track and is counted in whole packs', () => {

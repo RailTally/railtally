@@ -519,8 +519,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   turnout with its own value or notes) is added one by one instead (untick "Count in pieces").
   A price paid typed on counted track before this change still counts as its cost.
 - **Changing a pack size:** allowed only to a size your sealed and opened packs still divide
-  into (8 sealed pieces can become 2 packs of 4 or 1 of 8, not packs of 3); loose pieces don't
-  matter. A variety pack is counted in whole packs, holds only track pieces, and a piece in a
+  into (8 sealed pieces can become 2 packs of 4 or 1 of 8, not packs of 3), counting set-aside
+  and for-sale packs on their own; loose pieces don't matter. Undo refuses an entry that would
+  leave part of a pack at today's size. A variety pack is counted in whole packs, holds only track pieces, and a piece in a
   variety pack can't be moved to another category.
 - **Rules and limits:** Counts never go below zero; sealed and opened packs move in whole
   packs. Lots with no pieces left are left out of the insurance report.

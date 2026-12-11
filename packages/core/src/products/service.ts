@@ -76,9 +76,18 @@ const FIELDS = {
   attributes: z.record(z.string(), z.unknown()),
 };
 
+export const ContentsInput = z
+  .array(z.strictObject({ childProductId: id, quantity: z.number().int().min(1).max(10_000).default(1) }))
+  .max(200);
+
 export const CreateProduct = z.strictObject(FIELDS).partial().required({ category: true, name: true });
 const UpdateProduct = z
-  .strictObject({ version: z.number().int().positive(), ...FIELDS })
+  /**
+   * `contents` saves what a pack holds with the rest, checked and written together: a variety
+   * pack turned into a plain pack of 2 must not lose its contents when the new size is refused
+   * (Codex review of fe176b8).
+   */
+  .strictObject({ version: z.number().int().positive(), ...FIELDS, contents: ContentsInput })
   .partial()
   .required({ version: true });
 
@@ -296,10 +305,11 @@ export function updateProduct(
   productId: string,
   input: unknown,
 ): { product: ProductView; warnings: Warning[] } {
-  const { version, ...patch } = parseInput(UpdateProduct, input);
+  const { version, contents, ...patch } = parseInput(UpdateProduct, input);
   const before = getLiveProduct(db, ctx.collectionId, productId);
   checkVersion(before.version, version);
   const category = patch.category ?? before.category;
+  const piecesPerPack = patch.piecesPerPack ?? before.piecesPerPack;
   const columns = toColumns(patch);
   if (patch.attributes !== undefined || patch.category !== undefined) {
     columns.attributes = checkAttributes(category, patch.attributes ?? before.attributes);
@@ -315,17 +325,16 @@ export function updateProduct(
     },
     manufacturerId,
   );
-  if (patch.piecesPerPack !== undefined && patch.piecesPerPack !== before.piecesPerPack) {
-    checkPiecesPerPack(db, before, patch.piecesPerPack);
+  if (piecesPerPack !== before.piecesPerPack) checkPiecesPerPack(db, productId, piecesPerPack);
+  const childCategories = contents
+    ? checkContents(db, ctx, productId, contents)
+    : before.contents.map((c) => c.childCategory);
+  // The product as it will be: its own contents (recategorized too, Codex review of 3a91fd8).
+  if (contents || category !== before.category || piecesPerPack !== before.piecesPerPack) {
+    checkVarietyPack(category, piecesPerPack, childCategories);
   }
   if (category !== before.category) {
-    // Recategorizing must keep variety packs valid both ways (Codex review of 3a91fd8): this
-    // product's own contents, and any track variety pack it is a piece of.
-    checkVarietyPack(
-      category,
-      patch.piecesPerPack ?? before.piecesPerPack,
-      before.contents.map((c) => c.childCategory),
-    );
+    // ...and any track variety pack it is a piece of.
     const inTrackPack = db
       .select({ id: productContents.id })
       .from(productContents)
@@ -343,6 +352,7 @@ export function updateProduct(
       .where(eq(products.id, productId))
       .returning()
       .get();
+    if (contents) writeContents(tx as unknown as Db, ctx, productId, contents);
     const changes: Record<string, [unknown, unknown]> = {};
     for (const key of Object.keys(columns)) {
       const k = key as keyof ProductRow;
@@ -505,10 +515,6 @@ export function removeIdentifier(db: Db, ctx: Context, productId: string, identi
 
 // --- Pack contents ------------------------------------------------------------------
 
-export const ContentsInput = z
-  .array(z.strictObject({ childProductId: id, quantity: z.number().int().min(1).max(10_000).default(1) }))
-  .max(200);
-
 /** Every product reachable through contents from `start` (for loop detection). */
 function descendants(db: Db, start: string): Set<string> {
   const seen = new Set<string>();
@@ -531,27 +537,24 @@ function descendants(db: Db, start: string): Set<string> {
 
 /**
  * Counted track keeps sealed and opened packs whole (§13 2026-12-11): pieces per pack may only
- * change to a size that every lot's sealed and opened pieces still divide into, and a variety
- * pack (track with contents) is counted in packs, so its pieces per pack stays 1.
+ * change to a size that every lot's sealed and opened pieces still divide into, per bucket and
+ * flag (a pack moves whole from one of them; Codex review of fe176b8).
  */
-function checkPiecesPerPack(db: Db, product: ProductView, piecesPerPack: number): void {
-  if (product.category === 'track' && product.contents.length > 0 && piecesPerPack !== 1) {
-    throw new CoreError('validation_failed', msg('products.varietyPackCountedInPacks'), {
-      fields: { piecesPerPack: ['a variety pack is 1'] },
-    });
-  }
-  const inPacks = db
+function checkPiecesPerPack(db: Db, productId: string, piecesPerPack: number): void {
+  const rows = db
     .select({
-      pieces: sql<number>`sum(case when ${trackMovements.toBucket} in ('sealed', 'used_pack') then ${trackMovements.pieces} else 0 end)
-        - sum(case when ${trackMovements.fromBucket} in ('sealed', 'used_pack') then ${trackMovements.pieces} else 0 end)`,
-      sealed: sql<number>`sum(case when ${trackMovements.toBucket} = 'sealed' then ${trackMovements.pieces} else 0 end)
-        - sum(case when ${trackMovements.fromBucket} = 'sealed' then ${trackMovements.pieces} else 0 end)`,
+      itemId: trackMovements.itemId,
+      fromBucket: trackMovements.fromBucket,
+      fromFlag: trackMovements.fromFlag,
+      toBucket: trackMovements.toBucket,
+      toFlag: trackMovements.toFlag,
+      pieces: trackMovements.pieces,
     })
     .from(trackMovements)
     .innerJoin(items, eq(items.id, trackMovements.itemId))
     .where(
       and(
-        eq(items.productId, product.id),
+        eq(items.productId, productId),
         eq(items.trackingMode, 'lot'),
         or(
           inArray(trackMovements.toBucket, ['sealed', 'used_pack']),
@@ -559,9 +562,18 @@ function checkPiecesPerPack(db: Db, product: ProductView, piecesPerPack: number)
         ),
       ),
     )
-    .groupBy(trackMovements.itemId)
     .all();
-  if (inPacks.some((r) => r.sealed % piecesPerPack !== 0 || (r.pieces - r.sealed) % piecesPerPack !== 0)) {
+  const balance = new Map<string, number>();
+  const add = (itemId: string, bucket: string | null, flag: string, n: number) => {
+    if (bucket !== 'sealed' && bucket !== 'used_pack') return;
+    const k = `${itemId}|${bucket}|${flag}`;
+    balance.set(k, (balance.get(k) ?? 0) + n);
+  };
+  for (const r of rows) {
+    add(r.itemId, r.toBucket, r.toFlag, r.pieces);
+    add(r.itemId, r.fromBucket, r.fromFlag, -r.pieces);
+  }
+  if ([...balance.values()].some((n) => n % piecesPerPack !== 0)) {
     throw new CoreError('validation_failed', msg('products.piecesPerPackSplitsPacks'), {
       fields: { piecesPerPack: ['sealed or opened packs would not stay whole'] },
     });
@@ -591,12 +603,21 @@ export function setProductContents(
   opts: { asInFile?: boolean } = {},
 ): ProductView {
   const contents = parseInput(ContentsInput, input);
-  getLiveProduct(db, ctx.collectionId, productId);
+  const parent = getLiveProduct(db, ctx.collectionId, productId);
+  const childCategories = checkContents(db, ctx, productId, contents);
+  if (!opts.asInFile) checkVarietyPack(parent.category, parent.piecesPerPack, childCategories);
+  db.transaction((tx) => writeContents(tx as unknown as Db, ctx, productId, contents));
+  return getProduct(db, ctx.collectionId, productId);
+}
+
+type Contents = z.infer<typeof ContentsInput>;
+
+/** No product twice, none in itself, no loops. Returns the children's categories. */
+function checkContents(db: Db, ctx: Context, productId: string, contents: Contents): string[] {
   const childIds = contents.map((c) => c.childProductId);
   if (new Set(childIds).size !== childIds.length) {
     throw new CoreError('validation_failed', msg('products.productListedTwiceUse'));
   }
-  const parent = getProduct(db, ctx.collectionId, productId);
   const childCategories: string[] = [];
   for (const child of childIds) {
     if (child === productId) throw new CoreError('validation_failed', msg('products.productCannotContainItself'));
@@ -605,28 +626,28 @@ export function setProductContents(
       throw new CoreError('validation_failed', msg('products.wouldMakePackContain'));
     }
   }
-  if (!opts.asInFile) checkVarietyPack(parent.category, parent.piecesPerPack, childCategories);
-  db.transaction((tx) => {
-    tx.delete(productContents).where(eq(productContents.parentProductId, productId)).run();
-    contents.forEach((c, position) => {
-      tx.insert(productContents)
-        .values({
-          collectionId: ctx.collectionId,
-          parentProductId: productId,
-          childProductId: c.childProductId,
-          quantity: c.quantity,
-          position,
-        })
-        .run();
-    });
-    writeAudit(tx as unknown as Db, {
-      collectionId: ctx.collectionId,
-      actor: ctx.actor,
-      action: 'update',
-      targetType: 'products',
-      targetId: productId,
-      changes: { contents: [null, contents] },
-    });
+  return childCategories;
+}
+
+function writeContents(db: Db, ctx: Context, productId: string, contents: Contents): void {
+  db.delete(productContents).where(eq(productContents.parentProductId, productId)).run();
+  contents.forEach((c, position) => {
+    db.insert(productContents)
+      .values({
+        collectionId: ctx.collectionId,
+        parentProductId: productId,
+        childProductId: c.childProductId,
+        quantity: c.quantity,
+        position,
+      })
+      .run();
   });
-  return getProduct(db, ctx.collectionId, productId);
+  writeAudit(db, {
+    collectionId: ctx.collectionId,
+    actor: ctx.actor,
+    action: 'update',
+    targetType: 'products',
+    targetId: productId,
+    changes: { contents: [null, contents] },
+  });
 }
