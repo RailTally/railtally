@@ -128,16 +128,16 @@
     <div class="wrap">
       <h2>Try it, then install it</h2>
       <p><strong>No install:</strong> the <a href="https://railtally.app">demo</a> gives you a private copy filled with a sample collection. Click around, add and change things; it's deleted when you leave.</p>
-      <p>Your own copy comes two ways. Both run the same RailTally, and a backup archive moves a collection from one to the other. The Windows app opens only on that PC; for your phone, use Docker.</p>
+      <p>Your own copy comes two ways. Both run the same RailTally, and a backup archive moves a collection from one to the other. The Windows app serves your phone and other computers on your home network; Docker reaches them from anywhere.</p>
       <h3>On a Windows PC</h3>
-      <p>Download <code>RailTally-Setup-&lt;version&gt;.exe</code> from the <a href="https://github.com/RailTally/railtally/releases/latest">latest release on GitHub</a> and run it. The first start asks where to keep your collection (Documents\RailTally is suggested, or a folder outside OneDrive if it syncs Documents) and sets up your first collection in the app's window. No Docker, no server, and a password only if you want one.</p>
+      <p>Download <code>RailTally-Setup-&lt;version&gt;.exe</code> from the <a href="https://github.com/RailTally/railtally/releases/latest">latest release on GitHub</a> and run it. The first start asks where to keep your collection (Documents\RailTally is suggested, or a folder outside OneDrive if it syncs Documents) and sets up your first collection in the app's window. No Docker, no server, and a password only if you want one. To use it from your phone at home, turn on <strong>Phones and other devices</strong> in Settings and scan the QR code: the phone gets everything, train-show features included.</p>
       <p class="note">The installer isn't code-signed yet, so Windows may say "Windows protected your PC": choose <strong>More info</strong>, then <strong>Run anyway</strong>. Uninstalling never deletes your collection.</p>
       <div class="buttons" style="margin-bottom: 1.5rem">
         <a class="button primary" href="https://github.com/RailTally/railtally/releases/latest">Download for Windows</a>
         <a class="button secondary" href="/guide/start/install#windows-app">Windows install guide</a>
       </div>
       <h3>On a server, a NAS or any computer with Docker</h3>
-      <p>Use Docker to reach your collection from your phone and other computers, and for the train-show features (scanning barcodes, the installed phone app, the offline copy). RailTally runs as one Docker container, on a home server, a NAS, a small cloud server or your own computer. New to Docker? Install <a href="https://docs.docker.com/get-started/get-docker/">Docker Desktop</a> (Windows, Mac) or <a href="https://docs.docker.com/engine/install/">Docker Engine</a> (Linux) first. Then run this in a terminal; it fetches RailTally for you:</p>
+      <p>Use Docker to reach your collection from anywhere, without a PC switched on. RailTally runs as one Docker container, on a home server, a NAS, a small cloud server or your own computer. New to Docker? Install <a href="https://docs.docker.com/get-started/get-docker/">Docker Desktop</a> (Windows, Mac) or <a href="https://docs.docker.com/engine/install/">Docker Engine</a> (Linux) first. Then run this in a terminal; it fetches RailTally for you:</p>
 <pre><code>docker run -d --name railtally -p 8080:8080 -v railtally-data:/data --restart unless-stopped ghcr.io/railtally/railtally:0.6</code></pre>
       <p>Then open <code>http://localhost:8080</code> (or <code>http://&lt;your server&gt;:8080</code> from another computer) and the setup page creates your account and first collection. The <a href="/guide/start/install">install guide</a> covers Docker Compose, HTTPS (needed for the phone camera and the offline copy), single sign-on and updates.</p>
     </div>

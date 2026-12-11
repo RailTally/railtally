@@ -3,7 +3,7 @@
 There are two ways to run RailTally. Both run the same RailTally, with the same screens and rules:
 
 - **[The Windows app](#windows-app)**: a program on your PC, no Docker or server needed. Phones and other computers on your home network can open it too, once you [turn that on](#phones-and-other-computers).
-- **[Docker](#quick-start)**: one container with one database file, on a home server, a NAS, a small cloud server or your own computer. Use this to reach your collection from your phone and other computers, and for the train-show features (barcode scanning, the installed phone app and the offline copy).
+- **[Docker](#quick-start)**: one container with one database file, on a home server, a NAS, a small cloud server or your own computer. Use this to reach your collection from anywhere, not only at home, and to run it without a PC switched on.
 
 A collection can move from one to the other later with a [backup archive](../safety/#backups).
 
@@ -27,12 +27,15 @@ The Windows app can let your phone and other computers on the same home network 
 
 1. RailTally shows a QR code and the address it opens, such as `http://192.168.1.50:47818/phone-setup`.
 2. On your phone (on the same Wi-Fi), scan the code with the camera or type the address into the browser. A short setup page opens.
-3. Follow it once on each phone: download RailTally's certificate, check its fingerprint against the one Settings shows on your PC and trust it (on Android, check straight after trusting it, since Android shows the fingerprint only then, and remove it at once if it doesn't match). Go on only if the fingerprints match (the page shows the steps for iPhone, Android and computers), then tap **Open RailTally securely**.
+3. Follow it once on each phone (it shows the steps for iPhone, Android or a computer):
+   - Download RailTally's certificate.
+   - Compare its fingerprint with the one Settings shows on your PC. They must match exactly. On iPhone and computers you see it before trusting the certificate; Android shows it only once it's installed, so check straight away and remove it at once if it doesn't match.
+   - Trust it, then tap **Open RailTally securely**.
 4. Sign in with your username and password. Then add RailTally to the home screen if you like (iPhone: Share → Add to Home Screen; Android: ⋮ → Install app).
 
 The first time, Windows may ask whether to let **Node.js** (part of RailTally) use the network: tick **Private networks** and choose **Allow**. If you said no, allow it in Windows Security → Firewall & network protection → Allow an app through firewall.
 
-**Why a certificate?** Phones only allow the camera, installing and the offline copy on a secure (HTTPS) address, and a secure address needs a certificate the phone trusts. There's no public name for your PC to get one for, so RailTally makes its own, once, and the phone trusts it. That certificate can only vouch for home network addresses (such as 192.168.x.x), never for a real website, so trusting it doesn't let anyone fake your bank's site. The setup page has you compare its fingerprint on the phone with the one Settings shows on your PC: they must match exactly, so nobody else on the network can slip in their own certificate. iPhones and computers show the fingerprint before you trust it; Android shows it only once it's installed, so check it straight away and remove it if it doesn't match.
+**Why a certificate?** Phones only allow the live camera, installing and the offline copy on a secure (HTTPS) address, and a secure address needs a certificate the phone trusts. There's no public name for your PC to get one for, so RailTally makes its own, once, and the phone trusts it. That certificate can only vouch for home network addresses (such as 192.168.x.x), never for a real website, so trusting it doesn't let anyone fake your bank's site. The setup page has you compare its fingerprint on the phone with the one Settings shows on your PC: they must match exactly, so nobody else on the network can slip in their own certificate. iPhones and computers show the fingerprint before you trust it; Android shows it only once it's installed, so check it straight away and remove it if it doesn't match. (Without the certificate you can still [take a photo of a barcode](../show/#scanning-barcodes), but not install the app or keep an offline copy.)
 
 - Phones and other computers always sign in with a password, even when the app opens without one on your PC, so add a password first (Settings → Account).
 - Only the app on the PC can turn it on or off. It stays on (with the same address) until you turn it off.
@@ -42,7 +45,17 @@ The first time, Windows may ask whether to let **Node.js** (part of RailTally) u
 
 #### With Tailscale: no certificate to set up
 
-If your PC and phone are on the same [Tailscale](https://tailscale.com) network (tailnet), phones on it can skip the certificate steps. Turn on **HTTPS certificates** for your tailnet in the Tailscale admin console (DNS page), then in RailTally turn on **Use Tailscale's certificate** under **Phones and other devices → Tailscale**. RailTally asks Tailscale for the certificate in the background (the first one can take a minute or two; if Tailscale isn't connected yet, it keeps trying every minute and says why), then shows a second QR code for an address such as `https://your-pc.your-tailnet.ts.net:47819`: open it on a phone connected to Tailscale and sign in. Nothing to download or trust, and it works wherever the phone is connected to your tailnet. Tailscale gets the certificate from Let's Encrypt, which records your PC's tailnet name in public certificate logs; that's why it's a separate switch. RailTally asks Tailscale to renew it once a day, and looks every minute: if Tailscale disconnects, HTTPS is turned off for the tailnet, the PC is renamed or Tailscale is uninstalled, the Tailscale address and its QR code go away until things are back, and Settings says why. After uninstalling Tailscale you can still turn the switch off there.
+If your PC and phone are on the same [Tailscale](https://tailscale.com) network (tailnet), phones on it can skip the certificate steps, and it works wherever the phone is connected to your tailnet:
+
+1. In the Tailscale admin console, turn on **HTTPS certificates** for your tailnet (DNS page).
+2. In RailTally, turn on **Use Tailscale's certificate** under **Phones and other devices → Tailscale**. RailTally asks Tailscale for the certificate in the background; the first one can take a minute or two.
+3. A second QR code appears, for an address such as `https://your-pc.your-tailnet.ts.net:47819`. Open it on a phone connected to Tailscale and sign in. Nothing to download or trust.
+
+Good to know:
+
+- Tailscale gets the certificate from Let's Encrypt, which records your PC's tailnet name in public certificate logs. That's why it's a separate switch.
+- RailTally renews it once a day and checks Tailscale every minute. If Tailscale disconnects, HTTPS is turned off for the tailnet, the PC is renamed or Tailscale is uninstalled, the Tailscale address and its QR code go away until things are back, and Settings says why. If Tailscale wasn't connected yet, RailTally keeps trying.
+- After uninstalling Tailscale you can still turn the switch off in Settings.
 
 ::: info Not yet from the phone
 Single sign-on doesn't work from the phone yet: sign in there with a password.

@@ -11,17 +11,19 @@
 
 ## Quick start
 
-There are two ways to run your own copy. Both run the same RailTally, and you can move a collection from one to the other with a backup archive. The difference: the Windows app opens only on that PC, so for your phone (and the train-show features) use Docker.
+There are two ways to run your own copy. Both run the same RailTally, and you can move a collection from one to the other with a backup archive. The difference: the Windows app serves your phone and other computers only on your home network (or a VPN to it), while Docker can reach them from anywhere and doesn't need a PC switched on.
 
 ### On a Windows PC: the desktop app
 
 Download `RailTally-Setup-<version>.exe` from the [latest release](https://github.com/RailTally/railtally/releases/latest) and run it. The first start asks where to keep your collection (Documents\RailTally is suggested, or a RailTally folder in your user folder when OneDrive syncs Documents), then sets up your first collection in the app's window. A password is optional on a computer only you use.
 
+To use it from your phone, turn on **Settings → Admin → Phones and other devices**, scan the QR code and follow the short setup page once per phone (or use Tailscale). The phone then gets everything, train-show features included.
+
 The installer isn't code-signed yet, so Windows may say "Windows protected your PC": choose **More info**, then **Run anyway**. Uninstalling never deletes your collection's folder. See [Install](https://railtally.com/guide/start/install#windows-app) in the guide.
 
 ### On a server, NAS or any computer: Docker
 
-RailTally runs as one Docker container. Use this to reach your collection from your phone and other computers, for example on a home server or a NAS.
+RailTally runs as one Docker container. Use this to reach your collection from anywhere, for example on a home server or a NAS.
 
 **New to Docker?** Docker is free software that runs programs like RailTally in a self-contained box. Install it first: [Docker Desktop](https://docs.docker.com/get-started/get-docker/) for Windows and Mac, or [Docker Engine](https://docs.docker.com/engine/install/) for a Linux server. You don't need to download RailTally itself: the command below fetches it.
 
@@ -47,7 +49,7 @@ I'm not a software engineer. I'm a model railroader who wanted a better way to t
 - **Insurance export.** An itemized PDF/CSV with photos and receipts, reporting replacement or actual cash value.
 - **Track by the piece.** Sealed packs, loose pieces and track on the layout, kept as a movement ledger.
 - **Bring your data.** Excel/CSV import with a column-mapping preview, a choice of what each of your status and category words means, and one-click undo. JMRI DecoderPro roster and OperationsPro cars and engines, import and export.
-- **Works at a train show** (with the Docker install). Install it on your phone, keep an offline copy, scan box barcodes, and queue quick purchases until you're back on Wi-Fi.
+- **Works at a train show.** Install it on your phone, keep an offline copy, scan box barcodes, and queue quick purchases until you're back on Wi-Fi.
 - **AI-assistant ready.** A built-in MCP server, so an assistant can answer "do I already own this car?" Anything it adds waits as a draft for your approval.
 - **Yours.** A Windows program or one container, with one SQLite file. No account with us, no cloud, no ads, no tracking. Automatic backups, a trash you can undo from, and an optional check for new releases.
 
