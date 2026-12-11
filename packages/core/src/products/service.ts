@@ -90,7 +90,7 @@ export const ContentsInput = z
         quantity: z.number().int().min(1).max(10_000).default(1),
       })
       .refine((c) => (c.childProductId === undefined) !== (c.newPiece === undefined), {
-        message: 'give childProductId or newPiece, not both',
+        message: messageText('products.childOrNewPiece'),
         path: ['childProductId'],
       }),
   )
@@ -648,6 +648,34 @@ function checkContents(db: Db, ctx: Context, category: string, productId: string
   return [...childCategories, ...contents.filter((c) => c.newPiece).map(() => 'track')];
 }
 
+/**
+ * A live track piece of the pack's maker that a new piece would duplicate (same catalog number,
+ * or same name when it has none). Reusing it keeps a retried save from making a second copy
+ * whose stock would be counted apart (Codex review of aa32e3e).
+ */
+function samePiece(
+  db: Db,
+  ctx: Context,
+  parent: ProductView,
+  piece: { name: string; catalogNumber?: string | null },
+): string | undefined {
+  const norm = piece.catalogNumber ? normalizeCatalogNumber(piece.catalogNumber) : null;
+  return db
+    .select({ id: products.id })
+    .from(products)
+    .where(
+      and(
+        eq(products.collectionId, ctx.collectionId),
+        isNull(products.deletedAt),
+        eq(products.category, 'track'),
+        parent.manufacturerId ? eq(products.manufacturerId, parent.manufacturerId) : isNull(products.manufacturerId),
+        norm ? eq(products.catalogNumberNorm, norm) : eq(products.name, cleanText(piece.name) ?? piece.name),
+      ),
+    )
+    .orderBy(asc(products.createdAt), asc(products.id))
+    .get()?.id;
+}
+
 /** Call inside a transaction: new pieces are created here, then the list is written. */
 function writeContents(db: Db, ctx: Context, productId: string, contents: Contents): void {
   const parent = getProduct(db, ctx.collectionId, productId);
@@ -655,6 +683,7 @@ function writeContents(db: Db, ctx: Context, productId: string, contents: Conten
     quantity: c.quantity,
     childProductId:
       c.childProductId ??
+      (c.newPiece && samePiece(db, ctx, parent, c.newPiece)) ??
       createProduct(db, ctx, {
         category: 'track',
         name: c.newPiece?.name,

@@ -322,6 +322,7 @@
     "suchIdentifierProduct": "No such identifier on this product.",
     "productListedTwiceUse": "A product is listed twice; use quantity instead.",
     "productCannotContainItself": "A product cannot contain itself.",
+    "childOrNewPiece": "Pick a product or name a new piece, not both.",
     "newPieceOnlyInTrack": "New pieces can only be added to a track variety pack. Pick an existing product instead.",
     "wouldMakePackContain": "That would make a pack contain itself.",
     "varietyPackCountedInPacks": "A variety pack of track is counted in whole packs: its pieces per pack stays 1, and its contents say what each pack holds.",

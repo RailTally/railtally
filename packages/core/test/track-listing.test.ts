@@ -247,6 +247,13 @@ describe('pieces per pack and variety packs (§13 2026-12-11)', () => {
     }).product;
     expect(saved.contents.map((c) => [c.childName, c.quantity, c.childCategory])).toEqual([['S29', 4, 'track']]);
     expect(count()).toBe(before + 1);
+    // Sent again (a retry after a lost reply): the same piece, not a second copy.
+    const again = updateProduct(db, ctx, pack.id, {
+      version: saved.version,
+      contents: [{ newPiece: { name: 'S29', catalogNumber: 's-29' }, quantity: 4 }],
+    }).product;
+    expect(again.contents[0]?.childProductId).toBe(saved.contents[0]?.childProductId);
+    expect(count()).toBe(before + 1);
     const loco = createProduct(db, ctx, { category: 'locomotive', name: 'Set' }).product;
     expect(keyOf(() => setProductContents(db, ctx, loco.id, [{ newPiece: { name: 'X' } }]))).toMatch(/track variety/);
   });

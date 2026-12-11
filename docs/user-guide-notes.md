@@ -498,7 +498,8 @@ so it describes the app as it ships. Screenshots are taken then too.
     (Kato 20-000 holds 4).
   - **Variety pack:** a box of mixed pieces (Kato 20-091). **What's in each pack** lists each
     piece and how many: pick a track piece you have, or type a new one's name and catalog
-    number or piece code (S29); new pieces get the pack's maker, scale and track system.
+    number or piece code (S29); new pieces get the pack's maker, scale and track system (a
+    piece of that maker with the same number, or name, is reused).
     Opening a variety pack adds its pieces to each piece's own row.
   - **One by one:** an ordinary item with its own price, condition and place.
     Saving counted track goes to the Track page. A picked catalog entry keeps its own pack size
