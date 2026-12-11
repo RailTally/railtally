@@ -13,6 +13,7 @@ import {
   getItemMounts,
   markGivenAway,
   mountCandidates,
+  msg,
   recordSale,
   restoreItem,
   undoableStatusChange,
@@ -242,6 +243,18 @@ describe('giving away and moving', () => {
     markGivenAway(w.db, w.ctx, [w.car.id, w.load.id], 'Pat');
     expect(w.item(w.load.id)).toMatchObject({ status: 'given_away', mountedOnItemId: w.car.id });
     expect(w.item(other.id)).toMatchObject({ status: 'owned', mountedOnItemId: null });
+  });
+
+  it('a give-away refused by its guard changes nothing', () => {
+    const w = world();
+    w.ride(w.load.id, w.car.id);
+    expect(() =>
+      markGivenAway(w.db, w.ctx, [w.car.id], 'Pat', undefined, () => {
+        throw new CoreError('version_conflict', msg('server.transfer.loadsChanged'));
+      }),
+    ).toThrow(CoreError);
+    expect(w.item(w.car.id).status).toBe('owned');
+    expect(w.item(w.load.id).mountedOnItemId).toBe(w.car.id);
   });
 
   it('unlinkLoads lets go of loads not moving with their car', () => {

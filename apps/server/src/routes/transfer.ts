@@ -24,10 +24,12 @@ import path from 'node:path';
 import {
   applyTransferPackage,
   buildTransferPackage,
+  CoreError,
   getItem,
   giveAwayRecorded,
   loadsLeftBehind,
   markGivenAway,
+  msg,
   parseTransferPackage,
   type TransferFile,
   type TransferInclude,
@@ -71,11 +73,15 @@ function withLoadsOf(db: Db, collectionId: string, b: Record<string, unknown>): 
   const picked = ids(b.itemIds);
   const current = loadsLeftBehind(db, collectionId, picked).map((l) => l.id);
   if (Array.isArray(b.loadIds)) {
-    const seen = ids(b.loadIds);
+    // The whole list: the check doesn't cap it either.
+    const seen = b.loadIds.filter((x): x is string => typeof x === 'string');
     if (seen.length !== current.length || seen.some((id) => !current.includes(id))) return null;
   }
   return b.withLoads === true ? [...picked, ...current] : picked;
 }
+
+/** A give-away refused because the loads riding on its items changed since the dialog's check. */
+const LOADS_CHANGED = Symbol('loads changed');
 
 /** How long a give-away file is kept for a retry; it holds what was paid, so not longer. */
 const GIVE_AWAY_KEPT_MS = 24 * 60 * 60 * 1000;
@@ -114,7 +120,7 @@ export function transferRoutes(
     sweep().catch(() => {});
   };
   /** Give-aways with a request id that are still being made, by kept-file path. */
-  const inFlight = new Map<string, Promise<Uint8Array | string[]>>();
+  const inFlight = new Map<string, Promise<Uint8Array | string[] | typeof LOADS_CHANGED>>();
   sweepQuietly();
   setInterval(sweepQuietly, 60 * 60 * 1000).unref();
   const routes = new Hono<CollectionEnv>();
@@ -176,6 +182,13 @@ export function transferRoutes(
     const expanded = withLoadsOf(db, c.get('collection').id, b);
     const itemIds = expanded ?? ids(b.itemIds);
     const loadsChanged = say('server.transfer.loadsChanged');
+    // Checked again where the items are marked given away, in that transaction: a load put on a
+    // car while the file was being made would otherwise be let go without being in it.
+    const loadsGuard = (t: Db) => {
+      if (!withLoadsOf(t, c.get('collection').id, b)) {
+        throw new CoreError('version_conflict', msg('server.transfer.loadsChanged'));
+      }
+    };
     const day = new Date().toISOString().slice(0, 10);
     const send = (zip: Uint8Array) =>
       c.body(zip as Uint8Array<ArrayBuffer>, 200, {
@@ -211,14 +224,14 @@ export function transferRoutes(
       const problems = transferProblems(db, collectionId, itemIds, 'give_away');
       if (problems.length) return c.json({ error: 'validation_failed', message: problems[0], problems }, 400);
       const { zip, given } = await build();
-      markGivenAway(db, ctx(c), given, toName);
+      markGivenAway(db, ctx(c), given, toName, undefined, loadsGuard);
       return send(zip);
     }
     // With a request id. The same request sent again (no answer came back) waits for the first
     // if it's still running, then gets the same file; nothing is given away twice.
     let running = inFlight.get(kept);
     if (!running) {
-      running = (async (): Promise<Uint8Array | string[]> => {
+      running = (async (): Promise<Uint8Array | string[] | typeof LOADS_CHANGED> => {
         const requestId = b.requestId as string; // checked by keptFile
         const again = await readFile(kept).catch(() => null);
         if (again) {
@@ -246,7 +259,7 @@ export function transferRoutes(
           // are no longer owned).
           await rm(kept, { force: true });
         }
-        if (!expanded) return [loadsChanged.message];
+        if (!expanded) return LOADS_CHANGED;
         const problems = transferProblems(db, collectionId, itemIds, 'give_away');
         if (problems.length) return problems;
         const { zip, given } = await build();
@@ -257,7 +270,7 @@ export function transferRoutes(
         await writeFile(`${kept}.part`, zip);
         await rename(`${kept}.part`, kept);
         try {
-          markGivenAway(db, ctx(c), given, toName, requestId);
+          markGivenAway(db, ctx(c), given, toName, requestId, loadsGuard);
         } catch (err) {
           await rm(kept, { force: true });
           await rm(`${kept}.json`, { force: true });
@@ -268,6 +281,7 @@ export function transferRoutes(
       inFlight.set(kept, running);
     }
     const result = await running;
+    if (result === LOADS_CHANGED) return c.json({ error: 'conflict', ...loadsChanged }, 409);
     if (Array.isArray(result)) {
       return c.json({ error: 'validation_failed', message: result[0], problems: result }, 400);
     }

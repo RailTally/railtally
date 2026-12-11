@@ -307,4 +307,23 @@ describe('transfer routes', () => {
     );
     expect(clubLoad.mountedOnItemId).toBe(clubCar?.id);
   });
+
+  it('refuses a give-away file with 409 when the loads changed, with or without a request id', async () => {
+    const t = await twoCollections();
+    const car = await body(t.send('POST', '/items', { category: 'rolling_stock', name: 'Flat', status: 'owned' }));
+    await body(
+      t.send('POST', '/items', { category: 'accessory', name: 'Pipe load', status: 'owned', mountedOnItemId: car.id }),
+    );
+    for (const requestId of [undefined, '0190a0b0-0000-7000-8000-000000000001']) {
+      const res = await t.send('POST', '/items/transfer-export', {
+        itemIds: [car.id],
+        mode: 'give_away',
+        withLoads: true,
+        loadIds: [],
+        ...(requestId ? { requestId } : {}),
+      });
+      expect(res.status).toBe(409);
+    }
+    expect((await body(t.send('GET', `/items/${car.id}`))).status).toBe('owned');
+  });
 });

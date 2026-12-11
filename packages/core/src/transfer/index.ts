@@ -1045,10 +1045,13 @@ export function markGivenAway(
   toName: string,
   /** The give-away file request (a UUID): recorded with the status changes, in one transaction. */
   requestId?: string,
+  /** Runs first, in the same transaction; throws to refuse (the loads riding on the items changed). */
+  guard?: (db: Db) => void,
 ): void {
   const today = new Date().toISOString().slice(0, 10);
   db.transaction((tx) => {
     const t = tx as unknown as Db;
+    guard?.(t);
     if (requestId) {
       writeAudit(t, {
         collectionId: ctx.collectionId,
