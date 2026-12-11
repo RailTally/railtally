@@ -226,6 +226,8 @@ export function spendingReport(db: Db, collectionId: string): SpendingReport {
           eq(orderLines.collectionId, collectionId),
           eq(orders.direction, 'purchase'),
           isNull(orders.deletedAt),
+          // A cancelled or draft order isn't counted in step 1, so its items' own prices are.
+          notInArray(orders.status, [...DEAD_STATUSES]),
           isNotNull(orderLines.itemId),
         ),
       )

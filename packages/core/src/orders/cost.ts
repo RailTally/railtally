@@ -25,7 +25,7 @@ import {
   payments,
   trackMovements,
 } from '@railtally/db/schema';
-import { and, asc, desc, eq, inArray, isNull, lte, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lte, ne, notInArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { CoreError } from '../errors.ts';
 import { packCostShares } from '../items/packs.ts';
@@ -152,6 +152,13 @@ function packPricePaid(db: Db, collectionId: string, packId: string, childId: st
   };
 }
 
+/** Orders that never happened (cancelled) or haven't yet (a draft awaiting approval). */
+const NOT_LIVE = ['cancelled', 'draft'] as const;
+
+/**
+ * The live purchase order line for an item. A cancelled or draft purchase never counts as what
+ * it cost (pre-beta review 7a): the item's own price paid or estimate does instead.
+ */
 function purchaseLine(db: Db, collectionId: string, itemId: string) {
   return db
     .select({ line: orderLines, order: orders })
@@ -163,6 +170,7 @@ function purchaseLine(db: Db, collectionId: string, itemId: string) {
         eq(orderLines.itemId, itemId),
         eq(orders.direction, 'purchase'),
         isNull(orders.deletedAt),
+        notInArray(orders.status, [...NOT_LIVE]),
       ),
     )
     .get();
@@ -308,6 +316,8 @@ export function packCostAtSale(db: Db, collectionId: string, packId: string, sal
           eq(orderLines.itemId, child.id),
           eq(orders.direction, 'sale'),
           isNull(orders.deletedAt),
+          // A cancelled sale gave the child back: it's still in the pack (pre-beta review 7a).
+          notInArray(orders.status, [...NOT_LIVE]),
           ne(orders.id, saleOrderId),
         ),
       )

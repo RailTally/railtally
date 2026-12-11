@@ -743,7 +743,12 @@ so it describes the app as it ships. Screenshots are taken then too.
   change): delete or cancel it and record a new one. A sold item can't be set back to owned
   while a sale still lists it. Fees can be suggested from the marketplace's usual rate. When a
   set is sold after some of its items left on their own, its cost is the set's price minus those
-  items' shares, plus anything spent on the items still in it (since 0.5.1).
+  items' shares, plus anything spent on the items still in it (since 0.5.1); an item whose own
+  sale was cancelled is still in the set (since the next release). The item page's sale is the
+  live one, never a cancelled one. A cancelled purchase frees its items for another purchase
+  (a preorder cancelled at one shop, ordered at another), can't be reopened while they're on
+  it, and is never what an item cost: the item's own price paid is, and counts in Spending
+  (since the next release).
   Track pieces (since 0.6.1): selling a lot a few pieces at a time adds up to exactly the lot's
   cost (each sale's share is worked out from all the pieces sold up to it, so no cent is lost
   to rounding). Cancelling or deleting a sale of pieces flagged for sale puts them back as for

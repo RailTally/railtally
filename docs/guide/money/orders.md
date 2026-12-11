@@ -20,7 +20,7 @@ Items and sets you make with **+ New item** or **+ New set** are saved straight 
 
 - Shipping and tax are split across the lines evenly or by price.
 - The receipt's own total is kept as you typed it; if the lines don't add up to it, you get a warning.
-- An item is on at most one live purchase. A preordered item billed on a later order moves to that order, which links back to the preorder (see [Preorders](./preorders#billed-on-a-new-order)).
+- An item is on at most one live purchase. A cancelled order doesn't count: a preorder cancelled at one shop can go on an order at another, and the cancelled order can't be reopened while it is. A cancelled or draft order is never what an item cost (its own price paid is, if it has one). A preordered item billed on a later order moves to that order, which links back to the preorder (see [Preorders](./preorders#billed-on-a-new-order)).
 - **Track spending that isn't for items** (Settings → General) adds expense lines for paint, tools or club dues.
 
 ### Fill an order from an invoice

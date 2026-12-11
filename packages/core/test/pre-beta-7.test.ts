@@ -1,0 +1,98 @@
+// Core data fixes from the pre-beta review (item 7, 2026-12-11).
+
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  CoreError,
+  createItem,
+  createOrder,
+  createPack,
+  getItemSale,
+  getOrder,
+  itemCost,
+  recordSale,
+  spendingReport,
+  updateOrder,
+} from '../src/index.ts';
+import { closeAll, setup } from './helpers.ts';
+
+afterEach(closeAll);
+
+function errorCode(fn: () => unknown): string | null {
+  try {
+    fn();
+    return null;
+  } catch (e) {
+    return e instanceof CoreError ? e.code : `not a CoreError: ${String(e)}`;
+  }
+}
+
+describe('7a: cancelled orders never count', () => {
+  it("a cancelled purchase isn't what an item cost; its own price paid is, in cost and spending", () => {
+    const { db, ctx, collectionId } = setup();
+    const item = createItem(db, ctx, {
+      category: 'rolling_stock',
+      acquired: { on: '2026-05-01', precision: 'day' },
+      pricePaid: { amountMinor: 4500, currency: 'USD' },
+    });
+    createOrder(db, ctx, {
+      orderedOn: '2026-04-01',
+      currency: 'USD',
+      status: 'cancelled',
+      lines: [{ kind: 'item', itemId: item.id, unitPriceMinor: 9900 }],
+    });
+    expect(itemCost(db, collectionId, item.id)).toMatchObject({ totalMinor: 4500 });
+    expect(spendingReport(db, collectionId).years.find((y) => y.year === 2026)).toMatchObject({ itemsMinor: 4500 });
+  });
+
+  it('a cancelled purchase frees its items for another, and is refused reopening while they are on it', () => {
+    const { db, ctx, collectionId } = setup();
+    const item = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });
+    const first = createOrder(db, ctx, {
+      orderedOn: '2026-04-01',
+      currency: 'USD',
+      lines: [{ kind: 'item', itemId: item.id, unitPriceMinor: 30_000 }],
+    });
+    const cancelled = updateOrder(db, ctx, first.id, { version: first.version, status: 'cancelled' });
+    // Ordered again at another shop.
+    createOrder(db, ctx, {
+      orderedOn: '2026-05-01',
+      currency: 'USD',
+      lines: [{ kind: 'item', itemId: item.id, unitPriceMinor: 28_000 }],
+    });
+    expect(itemCost(db, collectionId, item.id)).toMatchObject({ totalMinor: 28_000 });
+    expect(errorCode(() => updateOrder(db, ctx, first.id, { version: cancelled.version, status: 'open' }))).toBe(
+      'validation_failed',
+    );
+  });
+
+  it('shows the live sale, never a cancelled one', () => {
+    const { db, ctx, collectionId } = setup();
+    const item = createItem(db, ctx, { category: 'rolling_stock' });
+    const sale = recordSale(db, ctx, { orderedOn: '2026-06-01', lines: [{ itemId: item.id, priceMinor: 1000 }] });
+    updateOrder(db, ctx, sale.id, { version: sale.version, status: 'cancelled' });
+    expect(getItemSale(db, collectionId, item.id)).toBeNull();
+    const again = recordSale(db, ctx, { orderedOn: '2026-07-01', lines: [{ itemId: item.id, priceMinor: 2000 }] });
+    expect(getItemSale(db, collectionId, item.id)).toMatchObject({ orderId: again.id, priceMinor: 2000 });
+  });
+
+  it("a pack sold after a child's own sale was cancelled still counts that child in its cost", () => {
+    const { db, ctx, collectionId } = setup();
+    const { pack, children } = createPack(db, ctx, {
+      name: 'Set',
+      children: [{ category: 'rolling_stock' }, { category: 'rolling_stock' }],
+    });
+    createOrder(db, ctx, {
+      orderedOn: '2026-01-01',
+      currency: 'USD',
+      lines: [{ kind: 'item', itemId: pack.id, unitPriceMinor: 10_000 }],
+    });
+    const childSale = recordSale(db, ctx, {
+      orderedOn: '2026-02-01',
+      lines: [{ itemId: children[0]?.id ?? '', priceMinor: 6000 }],
+    });
+    updateOrder(db, ctx, childSale.id, { version: childSale.version, status: 'cancelled' });
+    const packSale = recordSale(db, ctx, { orderedOn: '2026-03-01', lines: [{ itemId: pack.id, priceMinor: 12_000 }] });
+    // The whole pack (both children) cost 10,000: the gain is 2,000, not 7,000.
+    expect(getOrder(db, collectionId, packSale.id).lines[0]?.gainMinor).toBe(2000);
+  });
+});

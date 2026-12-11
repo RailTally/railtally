@@ -788,11 +788,10 @@ function checkLines(db: Db, ctx: Context, orderId: string | null, direction: str
         direction === 'sale' && item.trackingMode === 'lot'
           ? []
           : orderLinesForItem(db, ctx.collectionId, line.itemId).filter(
-              // A cancelled sale gave its items back, so they can go on another one.
-              (o) =>
-                o.direction === direction &&
-                o.orderId !== orderId &&
-                !(direction === 'sale' && o.status === 'cancelled'),
+              // A cancelled order gave its items back, so they can go on another one: a sale's
+              // to the collection, a purchase's (a preorder cancelled at one shop, ordered at
+              // another) to be bought again (pre-beta review 7a).
+              (o) => o.direction === direction && o.orderId !== orderId && o.status !== 'cancelled',
             );
       const preorder = elsewhere[0];
       if (
@@ -1024,6 +1023,9 @@ export function updateOrder(
   const cancelling = isSale && before.status !== 'cancelled' && merged.status === 'cancelled';
   const reopening = isSale && before.status === 'cancelled' && merged.status !== 'cancelled';
   if (reopening && !lines) checkLines(db, ctx, orderId, 'sale', liveLinesOf(db, orderId));
+  // A purchase reopened after its items went on another purchase would list them twice.
+  const reopeningPurchase = !isSale && before.status === 'cancelled' && merged.status !== 'cancelled';
+  if (reopeningPurchase && !lines) checkLines(db, ctx, orderId, 'purchase', liveLinesOf(db, orderId));
   db.transaction((tx) => {
     const t = tx as unknown as Db;
     const after = t
@@ -1818,7 +1820,10 @@ export interface ItemSale {
 
 /** The item's live sale, if it has one, with its cash in hand and gain. */
 export function getItemSale(db: Db, collectionId: string, itemId: string): ItemSale | null {
-  const found = orderLinesForItem(db, collectionId, itemId).find((l) => l.direction === 'sale');
+  // The live sale: a cancelled one gave the item back (pre-beta review 7a).
+  const found = orderLinesForItem(db, collectionId, itemId).find(
+    (l) => l.direction === 'sale' && l.status !== 'cancelled' && l.status !== 'draft',
+  );
   if (!found) return null;
   const order = getOrder(db, collectionId, found.orderId);
   const line = order.lines.find((l) => l.id === found.line.id);
