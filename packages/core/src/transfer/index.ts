@@ -53,7 +53,7 @@ import { msg, messageText as T } from '../messages.ts';
 import { itemCost } from '../orders/cost.ts';
 import { addIdentifier, createProduct, getProduct, setProductContents } from '../products/service.ts';
 import { isReferenceKind, kindDef, type ReferenceKind, TABLE_KINDS } from '../reference/registry.ts';
-import { createReference, resolveReference } from '../reference/service.ts';
+import { createReference, followMerges, getReference, resolveReference } from '../reference/service.ts';
 import { reindexItems } from '../search.ts';
 import {
   bad,
@@ -628,11 +628,14 @@ export function applyTransferPackage(
     let found: { id: string } | null | undefined = null;
     if (r.globalKey) {
       const t = def.table as typeof referenceValues;
-      found = db
+      const seeded = db
         .select({ id: t.id })
         .from(t)
         .where(and(eq(t.collectionId, target), eq(t.globalKey, r.globalKey), isNull(t.deletedAt)))
         .get();
+      // A seed entry merged into another keeps its key: use the one it was merged into
+      // (pre-beta review 7e). Null when that one is in the trash: matched by name below.
+      found = seeded ? followMerges(db, target, r.kind, getReference(db, target, r.kind, seeded.id)) : null;
     }
     if (!found) {
       const scope =
@@ -660,7 +663,8 @@ export function applyTransferPackage(
     if (!p) return null;
     const { input } = p;
     const manufacturerId = mapRef(input.manufacturerId);
-    // Same maker + catalog number, else same maker + name + category: reuse it.
+    // Same maker + catalog number, else same maker + name; same category either way (an item is
+    // of its product's category, and makers reuse numbers across kinds: pre-beta review 7e).
     const existing = db
       .select({ id: products.id })
       .from(products)
@@ -669,9 +673,8 @@ export function applyTransferPackage(
           eq(products.collectionId, target),
           isNull(products.deletedAt),
           manufacturerId ? eq(products.manufacturerId, manufacturerId) : isNull(products.manufacturerId),
-          p.catalogNorm
-            ? eq(products.catalogNumberNorm, p.catalogNorm)
-            : and(eq(products.name, input.name), eq(products.category, input.category)),
+          eq(products.category, input.category),
+          p.catalogNorm ? eq(products.catalogNumberNorm, p.catalogNorm) : eq(products.name, input.name),
         ),
       )
       .get();

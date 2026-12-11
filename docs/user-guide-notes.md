@@ -385,8 +385,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   history); a file can also just be a copy. Tick what comes along: photos and files, details
   and condition, values and history, what you paid (untick for a donation).
 - **Rules and limits:** Makers, road names, locations, car types and other list entries are
-  matched by name in the other collection and added there if missing; catalog entries the
-  same way. Orders and receipts stay behind (a price from an order travels as the item's own
+  matched by name in the other collection and added there if missing (one merged into another
+  there counts as the one it was merged into); catalog entries by maker and catalog number or
+  name, of the same kind of item (since the next release: a number the maker also used for
+  something else no longer stops the move). Orders and receipts stay behind (a price from an order travels as the item's own
   price). A set moves whole. An item on an order or sale here can't be moved, only given away.
   Only owned items can be given away. You need to be an editor of both collections. Not with
   API tokens or Claude. The moved item's history starts with "Moved from …" or "Given by …".

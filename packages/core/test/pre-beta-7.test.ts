@@ -1,5 +1,6 @@
 // Core data fixes from the pre-beta review (item 7, 2026-12-11).
 
+import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   addModification,
@@ -9,6 +10,7 @@ import {
   createItem,
   createOrder,
   createPack,
+  createProduct,
   createReference,
   createSet,
   deleteItem,
@@ -16,9 +18,11 @@ import {
   getItem,
   getItemSale,
   getOrder,
+  getProduct,
   getSet,
   INCLUDE_ALL,
   itemCost,
+  kindDef,
   listTrackLots,
   mergeReference,
   parseTransferPackage,
@@ -231,5 +235,86 @@ describe('7d: removing a modification puts back only live list entries', () => {
     deleteReference(w.db, w.ctx, 'road_name', w.old.id);
     expect(errorCode(() => removeModification(w.db, w.ctx, w.modId))).toBe('validation_failed');
     expect(getItem(w.db, w.collectionId, w.item.id).currentRoadNameId).toBe(w.next.id);
+  });
+});
+
+describe('7e: a transfer matches list and catalog entries that fit', () => {
+  const copyTo = (from: ReturnType<typeof setup>, itemIds: string[], to: ReturnType<typeof setup>) =>
+    applyTransferPackage(
+      to.db,
+      to.ctx,
+      parseTransferPackage(
+        JSON.parse(
+          JSON.stringify(
+            buildTransferPackage(from.db, from.collectionId, itemIds, { mode: 'copy', include: INCLUDE_ALL }),
+          ),
+        ),
+      ),
+      () => null,
+    );
+  const seedKey = (t: ReturnType<typeof setup>, id: string, key: string) => {
+    const table = kindDef('road_name').table as unknown as { id: never; globalKey: never };
+    t.db
+      .update(kindDef('road_name').table)
+      .set({ globalKey: key } as never)
+      .where(eq(table.id, id as never))
+      .run();
+  };
+
+  it('uses the entry a seed entry was merged into, never the merged one', () => {
+    const from = setup();
+    const pc = createReference(from.db, from.ctx, 'road_name', {
+      name: 'Penn Central',
+      reportingMark: 'PC',
+      kind: 'class1',
+    });
+    seedKey(from, pc.id, 'road:test-pc');
+    const item = createItem(from.db, from.ctx, { category: 'locomotive', deliveredRoadNameId: pc.id });
+
+    const to = setup();
+    const theirs = createReference(to.db, to.ctx, 'road_name', {
+      name: 'Penn Central',
+      reportingMark: 'PC',
+      kind: 'class1',
+    });
+    seedKey(to, theirs.id, 'road:test-pc');
+    const kept = createReference(to.db, to.ctx, 'road_name', {
+      name: 'Penn Central Co.',
+      reportingMark: 'PCC',
+      kind: 'class1',
+    });
+    mergeReference(to.db, to.ctx, 'road_name', theirs.id, kept.id);
+
+    const [copy] = copyTo(from, [item.id], to).itemIds;
+    expect(getItem(to.db, to.collectionId, copy ?? '').deliveredRoadNameId).toBe(kept.id);
+  });
+
+  it('copies a catalog entry whose number the maker also used for another kind of thing', () => {
+    const from = setup();
+    const kato = createReference(from.db, from.ctx, 'manufacturer', { name: 'Kato' });
+    const { product } = createProduct(from.db, from.ctx, {
+      category: 'rolling_stock',
+      name: 'Coach',
+      manufacturerId: kato.id,
+      catalogNumber: '106-0001',
+    });
+    const item = createItem(from.db, from.ctx, { category: 'rolling_stock', productId: product.id });
+
+    const to = setup();
+    const theirKato = createReference(to.db, to.ctx, 'manufacturer', { name: 'Kato' });
+    createProduct(to.db, to.ctx, {
+      category: 'locomotive',
+      name: 'Loco',
+      manufacturerId: theirKato.id,
+      catalogNumber: '106-0001',
+    });
+
+    const [copy] = copyTo(from, [item.id], to).itemIds;
+    const copied = getItem(to.db, to.collectionId, copy ?? '');
+    expect(copied.category).toBe('rolling_stock');
+    expect(getProduct(to.db, to.collectionId, copied.productId ?? '')).toMatchObject({
+      name: 'Coach',
+      category: 'rolling_stock',
+    });
   });
 });
