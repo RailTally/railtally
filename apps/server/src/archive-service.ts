@@ -98,7 +98,7 @@ export async function insideAttachments(folder: string, attachmentsDir: string):
 
 /** Archives, an interrupted archive's zip, and its database snapshot, by the names createArchive gives them. */
 const DEMO_ARCHIVE_LEFTOVERS =
-  /^railtally-[a-z-]+-\d{8}-\d{6}(?:-\d{1,4})?\.zip$|^railtally-[a-z-]+-\d{8}-\d{6}-[0-9a-f]{8}\.zip\.part$|^\.snapshot-\d+-\d+\.sqlite$/;
+  /^railtally-[a-z-]+-\d{8}-\d{6}(?:-\d{1,4})?\.zip$|^railtally-[a-z-]+-\d{8}-\d{6}(?:-[0-9a-f]{8})?\.zip\.part$|^\.snapshot-\d+-\d+\.sqlite$/;
 
 /** Thrown by `reopen` when the database it swapped in won't open. */
 export class ReopenFailed extends Error {
@@ -392,7 +392,9 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
       // Finished archives, an archive's unfinished zip, and its database snapshot.
       // The finished names exactly as archives are named, so a railtally-export.zip saved there stays.
       removed += await sweep(folder(), DEMO_ARCHIVE_LEFTOVERS);
-      removed += await sweep(h.backupDir, /^pre-migration-.*\.sqlite$/);
+      // As backupDatabase names them (count, then ISO time), so a copy named by hand stays (Codex
+      // review of 633b60d).
+      removed += await sweep(h.backupDir, /^pre-migration-\d{4}-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.sqlite$/);
     } catch (err) {
       h.log.error("Demo: couldn't delete old copies of the database", err);
     }

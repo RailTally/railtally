@@ -91,6 +91,8 @@ describe('demo retention', () => {
     // What an archive cut short leaves (Codex adversarial review of c99b66d).
     writeFileSync(join(archives, 'railtally-scheduled-20261210-030114-1a2b3c4d.zip.part'), 'half');
     writeFileSync(join(archives, '.snapshot-123-1765335674000.sqlite'), 'visitor rows');
+    // Before 8689d25 an unfinished zip had no random part.
+    writeFileSync(join(archives, 'railtally-scheduled-20261205-030424.zip.part'), 'half');
     writeFileSync(join(config.backupDir, 'pre-migration-0019-2026-12-04T16-00-12-573Z.sqlite'), 'old');
     const server = await startServer(config, { log: silentLogger, seed: null });
     cleanups.push(() => server.close());
@@ -129,10 +131,13 @@ describe('demo retention', () => {
     const config = tempConfig({ demo: DEMO });
     const config2 = { ...config, backupDir: config.dataDir };
     writeFileSync(join(config.dataDir, 'pre-migration-0019-2026-12-04T16-00-12-573Z.sqlite'), 'old');
+    writeFileSync(join(config.dataDir, 'pre-migration-manual.sqlite'), 'named by hand');
     const server = await startServer(config2, { log: silentLogger, seed: null });
     cleanups.push(() => server.close());
     await vi.waitFor(() =>
-      expect(readdirSync(config.dataDir).filter((n) => n.startsWith('pre-migration-'))).toEqual([]),
+      expect(readdirSync(config.dataDir).filter((n) => n.startsWith('pre-migration-'))).toEqual([
+        'pre-migration-manual.sqlite',
+      ]),
     );
   });
 
