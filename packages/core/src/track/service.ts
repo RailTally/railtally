@@ -640,6 +640,38 @@ export function dropOrderLineTrack(db: Db, ctx: Context, lineIds: string[]): str
     .all()
     .map((r) => r.m);
   takeBack(db, ctx, rows);
+  // A line from before (adds_track 0) may name pieces recorded by hand: they stay, unlinked,
+  // so the line can go (Codex review of 506b1d9).
+  const legacy = db
+    .select({ id: orderLines.id })
+    .from(orderLines)
+    .where(and(inArray(orderLines.id, lineIds), eq(orderLines.addsTrack, false)))
+    .all()
+    .map((l) => l.id);
+  if (legacy.length > 0) {
+    const kept = db
+      .select({ id: trackMovements.id, orderLineId: trackMovements.orderLineId })
+      .from(trackMovements)
+      .where(
+        and(
+          inArray(trackMovements.orderLineId, legacy),
+          eq(trackMovements.reason, 'purchase'),
+          isNull(trackMovements.fromBucket),
+        ),
+      )
+      .all();
+    for (const m of kept) {
+      db.update(trackMovements).set({ orderLineId: null }).where(eq(trackMovements.id, m.id)).run();
+      writeAudit(db, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'update',
+        targetType: 'track_movements',
+        targetId: m.id,
+        changes: { orderLineId: [m.orderLineId, null] },
+      });
+    }
+  }
   return [...new Set(rows.map((r) => r.itemId))];
 }
 

@@ -150,6 +150,20 @@ describe('counted track on purchase orders', () => {
     expect(sealed()).toBe(8);
   });
 
+  it('a line from before can be taken off; its hand-recorded pieces stay (Codex review of 506b1d9)', () => {
+    const { db, ctx, lot, sealed, order } = world();
+    const o = order('complete');
+    db.update(orderLines).set({ addsTrack: false }).where(eq(orderLines.orderId, o.id)).run();
+    // An older release let Bought name the line.
+    db.update(trackMovements).set({ reason: 'purchase' }).where(eq(trackMovements.itemId, lot.id)).run();
+    updateOrder(db, ctx, o.id, {
+      version: o.version,
+      lines: [{ kind: 'expense', description: 'Shipping', unitPriceMinor: 500 }],
+    });
+    expect(sealed()).toBe(8);
+    expect(getTrackLot(db, ctx.collectionId, lot.id).movements[0]?.orderLineId).toBeNull();
+  });
+
   it("never takes another lot's pieces (Codex review of 1142b38)", () => {
     const { db, ctx, lot, order } = world();
     const other = createItem(db, ctx, {
