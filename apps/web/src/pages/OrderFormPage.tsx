@@ -67,6 +67,14 @@ interface LineState {
   totalMinor: number | null;
 }
 
+/**
+ * Loose pieces stay loose when the line's track piece is swapped for another: core treats a new
+ * item as a new line, which would otherwise arrive as packs (Codex review of ac40968).
+ */
+export function trackLineFields(l: Pick<LineState, 'kind' | 'arrivesLoose'>, lot: boolean): { arrivesLoose?: boolean } {
+  return l.kind === 'item' && lot && l.arrivesLoose !== undefined ? { arrivesLoose: l.arrivesLoose } : {};
+}
+
 let keySeq = 0;
 const newKey = () => `new-${++keySeq}`;
 
@@ -578,6 +586,7 @@ export function OrderFormPage() {
           quantity: l.quantity,
           unitPriceMinor: Math.round((l.totalMinor ?? 0) / Math.max(1, l.quantity)),
           lineTotalMinor: l.totalMinor ?? 0,
+          ...trackLineFields(l, isLot(l.itemId)),
         })),
         ...keptExpenseLines,
       ],

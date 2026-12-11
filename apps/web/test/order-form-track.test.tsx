@@ -18,7 +18,7 @@ vi.mock('@railtally/core/invoice', async (actual) => ({
   parseInvoice: pdf.parse,
 }));
 
-const { OrderFormPage } = await import('../src/pages/OrderFormPage.tsx');
+const { OrderFormPage, trackLineFields } = await import('../src/pages/OrderFormPage.tsx');
 
 const invoice = (over: Partial<ParsedInvoice>): ParsedInvoice => ({
   orderNumber: null,
@@ -122,5 +122,14 @@ describe('order form: counted track', () => {
     });
     const packs = (await screen.findByLabelText('Packs')) as HTMLInputElement;
     expect(packs.value).toBe('2');
+  });
+
+  it('a loose line stays loose when its track piece is swapped (Codex review of ac40968)', () => {
+    expect(trackLineFields({ kind: 'item', arrivesLoose: true }, true)).toEqual({ arrivesLoose: true });
+    expect(trackLineFields({ kind: 'item', arrivesLoose: false }, true)).toEqual({ arrivesLoose: false });
+    // Not counted track any more, or never set: nothing sent, so core keeps or defaults it.
+    expect(trackLineFields({ kind: 'item', arrivesLoose: true }, false)).toEqual({});
+    expect(trackLineFields({ kind: 'item' }, true)).toEqual({});
+    expect(trackLineFields({ kind: 'expense', arrivesLoose: true }, true)).toEqual({});
   });
 });
