@@ -1215,7 +1215,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   goes back).
   Since the next release, a restore is also refused ("no administrator in that backup could
   sign in here") unless an active administrator in it could get in on this install: a password
-  with password sign-in on, single sign-on through a provider set up here, the proxy header, or
+  with password sign-in on, single sign-on through a provider already working on this install, the proxy header, or
   "open without signing in" for this kind of install (the Windows app's setting doesn't work on
   Docker). Checked on an up-to-date copy of the archive's database, with the sign-in methods it
   would have here, before anything is replaced.

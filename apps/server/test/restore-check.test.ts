@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_AUTH } from '../src/app.ts';
 import type { OidcProvider } from '../src/auth/oidc.ts';
 import { adminCanSignIn } from '../src/auth/restore-check.ts';
-import { createSignInSettings } from '../src/auth/sign-in-settings.ts';
+import { createSignInSettings, ssoFingerprint } from '../src/auth/sign-in-settings.ts';
 import type { AuthConfig, AuthMode } from '../src/config.ts';
 import { migratedDb } from './helpers.ts';
 
@@ -52,6 +52,33 @@ describe('adminCanSignIn', () => {
     expect(adminCanSignIn(db, { signIn: ours, openAsScope: 'network' })).toBe(true);
     const other = signIn(['oidc'], [provider('https://other.example.com')]);
     expect(adminCanSignIn(db, { signIn: other, openAsScope: 'network' })).toBe(false);
+  });
+
+  it("doesn't count single sign-on the archive set up but this install hasn't (Codex adversarial review of c646306)", () => {
+    const { db } = withAdmin({ provider: 'oidc', issuer: 'https://id.example.com' });
+    const details = {
+      name: 'SSO',
+      issuer: 'https://id.example.com',
+      clientId: 'railtally',
+      clientSecret: 's',
+      scopes: 'openid',
+      tokenAuth: 'client_secret_basic' as const,
+    };
+    const sso = { ...details, enabled: true, tested: ssoFingerprint(details) };
+    // The archive turned single sign-on on (tested at its old address) and passwords off.
+    setInstallSetting(db, 'signin', { password: false, sessionDays: 30, sso });
+    const here = migratedDb(); // this install: passwords only
+    const settings = (current: typeof here) =>
+      createSignInSettings({
+        config: { ...DEFAULT_AUTH, fromEnv: { methods: false, sessionDays: false } },
+        envOidc: [],
+        getDb: () => current,
+        makeProvider: (cfg) => provider(cfg.issuer),
+      });
+    expect(adminCanSignIn(db, { signIn: settings(here), openAsScope: 'network' })).toBe(false);
+    // Set up and tested here with the same details: it counts.
+    setInstallSetting(here, 'signin', { password: true, sessionDays: 30, sso });
+    expect(adminCanSignIn(db, { signIn: settings(here), openAsScope: 'network' })).toBe(true);
   });
 
   it('counts a proxy sign-in only when the proxy header is on', () => {

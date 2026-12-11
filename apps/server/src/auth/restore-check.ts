@@ -35,12 +35,18 @@ export function adminCanSignIn(db: Db, ctx: RestoreSignInContext): boolean {
   const openAs = getInstallSetting(db, 'signin.open_as');
   if (ctx.openAsScope && openAs && openAs.scope === ctx.openAsScope && admins.includes(openAs.userId)) return true;
 
+  // Single sign-on counts only through a provider that works here now (set by the environment,
+  // or stored and tested on this install with the same details): one the archive brings was
+  // tested at its old address, which the provider may not let this install use (Codex
+  // adversarial review of c646306).
+  const working = ctx.signIn.now().oidc;
+  const ssoHere = (issuer: string) =>
+    now.oidc.some((p) => sameIssuer(p.issuer, issuer) && working.some((w) => ctx.signIn.sameProvider(p, w)));
   for (const id of admins) {
     const methods = db.select().from(userIdentities).where(eq(userIdentities.userId, id)).all();
     for (const m of methods) {
       if (m.provider === 'local' && now.modes.includes('local') && m.passwordHash) return true;
-      if (m.provider === 'oidc' && now.modes.includes('oidc') && now.oidc.some((p) => sameIssuer(p.issuer, m.issuer)))
-        return true;
+      if (m.provider === 'oidc' && now.modes.includes('oidc') && ssoHere(m.issuer)) return true;
       if (m.provider === 'trusted_header' && now.modes.includes('trusted_header')) return true;
     }
   }
