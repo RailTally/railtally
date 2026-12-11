@@ -16,7 +16,8 @@ import { type FileHandle, link, mkdir, open, readdir, readFile, rename, rm, stat
 import path from 'node:path';
 import { type MessageKey, type MessageParams, messageText } from '@railtally/core';
 import { type Db, openDatabase, pendingMigrations, runMigrations } from '@railtally/db';
-import { Unzip, UnzipInflate, Zip, ZipDeflate, ZipPassThrough } from 'fflate';
+import { Unzip, UnzipInflate } from 'fflate';
+import { ZipWriter } from './zip-writer.ts';
 
 /**
  * Why checking an archive failed, as a message key: a full disk or a failed write is said as
@@ -105,6 +106,8 @@ export async function createArchive(
     allowMissing?: boolean;
     /** How many left-out files the manifest lists (default MANIFEST_LISTS_AT_MOST; lowered in tests). */
     listAtMost?: number;
+    /** Tests only: write the ZIP64 forms even where the classic ones fit. */
+    zip64Always?: boolean;
   },
 ): Promise<ArchiveInfo> {
   await mkdir(opts.folder, { recursive: true });
@@ -155,20 +158,13 @@ export async function createArchive(
       stream.on('finish', resolve);
       stream.on('error', reject);
     });
-    let zipError: Error | null = null;
-    const zip = new Zip((err, chunk, last) => {
-      if (err) zipError = err;
-      else stream.write(chunk);
-      if (last) stream.end();
-    });
     // One file at a time, waiting for the disk to catch up: otherwise a slow disk lets the
-    // whole archive pile up in memory (L2 review E4).
-    const add = async (entry: string, bytes: Uint8Array, store: boolean) => {
-      const f = store ? new ZipPassThrough(entry) : new ZipDeflate(entry, { level: 6 });
-      zip.add(f);
-      f.push(bytes, true);
-      if (stream.writableNeedDrain) await once(stream, 'drain');
-    };
+    // whole archive pile up in memory (L2 review E4). ZIP64 where needed: past 65,535 files or
+    // 4 GB a classic zip breaks (pre-beta review, 2026-12-10).
+    const zip = new ZipWriter(async (chunk) => {
+      if (!stream.write(chunk)) await once(stream, 'drain');
+    }, opts.zip64Always);
+    const add = (entry: string, bytes: Uint8Array, store: boolean) => zip.add(entry, bytes, !store);
     await add('railtally.sqlite', await readFile(snapshot), false);
     // A file that vanishes between the check and here fails the archive (the read throws).
     // Each one's bytes must match its name, as a restore will check, so no backup is written
@@ -211,9 +207,9 @@ export async function createArchive(
         : {}),
     };
     await add('manifest.json', new TextEncoder().encode(JSON.stringify(manifest, null, 2)), false);
-    zip.end();
+    await zip.finish();
+    stream.end();
     await done;
-    if (zipError) throw zipError;
     name = await publish(temp, opts.folder, base);
   } finally {
     // A failure partway (a damaged or vanished file) leaves the zip stream open: closed first,

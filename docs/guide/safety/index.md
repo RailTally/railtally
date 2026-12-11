@@ -25,7 +25,7 @@ An **archive** is one .zip with every collection and account on the install, plu
 - A restore brings back the archive's accounts and passwords, but not old ways in, and not how sign-in was set up: this install's **Sign-in** settings and **Open without signing in** stay as they are now; everyone stays signed in as they are now (accounts the archive doesn't have, or has turned off, are signed out); and an API token or invite link that was revoked, used or expired since the archive, or whose owner has since left the collection or been turned off, stays that way. A password changed since the archive goes back to the old one, so change it again if that's why you changed it.
 - A restore is also refused if no administrator in the archive could sign in on this install, so you can't lock yourself out. This happens when you move from the Windows app (set to open without signing in) to Docker: in the Windows app, add a password under **Settings → Account**, make a new archive, and restore that one. Single sign-on only counts if it's set up, tested and turned on here (the archive's own sign-in settings aren't restored); otherwise give an administrator a password first.
 - The archive folder can't be inside RailTally's attachments folder: a restore or reset replaces that folder, and the archives would go with it.
-- An uploaded archive can be up to 20 GB.
+- An uploaded archive can be up to 20 GB. Archives of any size and any number of files are made correctly; ones past 4 GB or 65,535 files use the zip format's large-file form (ZIP64), which every current unzip tool reads.
 
 ### Missing photos and files
 

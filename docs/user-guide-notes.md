@@ -1225,7 +1225,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   "open without signing in" pointing at one of its administrators. Checked on an up-to-date
   copy of the archive's database, with this install's sign-in setup (which the restore keeps),
   before anything is replaced.
-  Two archives in the same second get "-2", "-3"... instead of
+  Since the next release, archives past 4 GB or 65,535 files are written with ZIP64 (before,
+  they came out broken while reporting success); every current unzip tool and the restore read
+  them. Two archives in the same second get "-2", "-3"... instead of
   one replacing the other. If RailTally couldn't remove the decoder settings (CVs) that
   older versions kept with JMRI roster files, it writes no archive (manual, scheduled, or
   the copy before a restore or a reset that keeps backups) until that works; it tries again
