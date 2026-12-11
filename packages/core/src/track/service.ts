@@ -640,8 +640,9 @@ export function dropOrderLineTrack(db: Db, ctx: Context, lineIds: string[]): str
     .all()
     .map((r) => r.m);
   takeBack(db, ctx, rows);
-  // A line from before (adds_track 0) may name pieces recorded by hand: they stay, unlinked,
-  // so the line can go (Codex review of 506b1d9).
+  // A line from before (adds_track 0) may be named by entries recorded by hand (a purchase, a
+  // count correction, a move): they stay, unlinked, so the line can go (reviews of 506b1d9 and
+  // 58dbeca).
   const legacy = db
     .select({ id: orderLines.id })
     .from(orderLines)
@@ -652,13 +653,8 @@ export function dropOrderLineTrack(db: Db, ctx: Context, lineIds: string[]): str
     const kept = db
       .select({ id: trackMovements.id, orderLineId: trackMovements.orderLineId })
       .from(trackMovements)
-      .where(
-        and(
-          inArray(trackMovements.orderLineId, legacy),
-          eq(trackMovements.reason, 'purchase'),
-          isNull(trackMovements.fromBucket),
-        ),
-      )
+      // Any entry recorded by hand that names the line: the order never managed them.
+      .where(inArray(trackMovements.orderLineId, legacy))
       .all();
     for (const m of kept) {
       db.update(trackMovements).set({ orderLineId: null }).where(eq(trackMovements.id, m.id)).run();

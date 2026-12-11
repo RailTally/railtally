@@ -155,13 +155,14 @@ describe('counted track on purchase orders', () => {
     const o = order('complete');
     db.update(orderLines).set({ addsTrack: false }).where(eq(orderLines.orderId, o.id)).run();
     // An older release let Bought name the line.
-    db.update(trackMovements).set({ reason: 'purchase' }).where(eq(trackMovements.itemId, lot.id)).run();
+    openTrackPacks(db, ctx, lot.id, { occurredOn: '2024-09-20', packs: 1 });
+    db.update(trackMovements).set({ orderLineId: o.lines[0]?.id }).where(eq(trackMovements.itemId, lot.id)).run();
     updateOrder(db, ctx, o.id, {
       version: o.version,
       lines: [{ kind: 'expense', description: 'Shipping', unitPriceMinor: 500 }],
     });
-    expect(sealed()).toBe(8);
-    expect(getTrackLot(db, ctx.collectionId, lot.id).movements[0]?.orderLineId).toBeNull();
+    expect(sealed()).toBe(4);
+    expect(getTrackLot(db, ctx.collectionId, lot.id).movements.map((m) => m.orderLineId)).toEqual([null, null]);
   });
 
   it("never takes another lot's pieces (Codex review of 1142b38)", () => {
