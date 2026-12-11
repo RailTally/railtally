@@ -47,7 +47,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
-import { loadsLeftBehind } from '../items/mounts.ts';
+import { loadIdsLeftBehind } from '../items/mounts.ts';
 import { changeItemStatus, deleteItem, getItem, unlinkLoads } from '../items/service.ts';
 import { sendSetTrack, takeBackSetTrack } from '../items/sets.ts';
 import { msg, messageText as T } from '../messages.ts';
@@ -1045,12 +1045,13 @@ export interface LoadSnapshot {
 }
 
 export function loadSnapshot(db: Db, collectionId: string, picked: string[]): LoadSnapshot {
-  return { picked, loads: loadsLeftBehind(db, collectionId, picked).map((l) => l.id) };
+  return { picked, loads: loadIdsLeftBehind(db, collectionId, picked) };
 }
 
+const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
+
 function sameLoads(db: Db, collectionId: string, snap: LoadSnapshot): boolean {
-  const now = loadSnapshot(db, collectionId, snap.picked).loads;
-  return now.length === snap.loads.length && now.every((id) => snap.loads.includes(id));
+  return sameIds(loadSnapshot(db, collectionId, snap.picked).loads, snap.loads);
 }
 
 /**
@@ -1063,10 +1064,11 @@ export function transferSelection(
   collectionId: string,
   picked: string[],
   opts: { withLoads?: boolean; loadIds?: string[] | undefined },
-): { itemIds: string[]; loadsChanged: boolean } {
-  const snap = loadSnapshot(db, collectionId, picked);
-  const loadsChanged = opts.loadIds !== undefined && !sameLoads(db, collectionId, { picked, loads: opts.loadIds });
-  return { itemIds: opts.withLoads ? [...picked, ...snap.loads] : picked, loadsChanged };
+): { itemIds: string[]; loadsChanged: boolean; snapshot: LoadSnapshot } {
+  // One lookup: what's sent, the comparison and the snapshot a give-away checks later.
+  const snapshot = loadSnapshot(db, collectionId, picked);
+  const loadsChanged = opts.loadIds !== undefined && !sameIds(snapshot.loads, opts.loadIds);
+  return { itemIds: opts.withLoads ? [...picked, ...snapshot.loads] : picked, loadsChanged, snapshot };
 }
 
 /** True when `err` is markGivenAway refusing because the loads changed since its snapshot. */

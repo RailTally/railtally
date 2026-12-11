@@ -269,11 +269,13 @@ describe('giving away and moving', () => {
   it('transferSelection adds the loads, and says when they are not the ones shown', () => {
     const w = world();
     w.ride(w.load.id, w.car.id);
-    expect(transferSelection(w.db, w.collectionId, [w.car.id], { withLoads: true, loadIds: [w.load.id] })).toEqual({
+    expect(
+      transferSelection(w.db, w.collectionId, [w.car.id], { withLoads: true, loadIds: [w.load.id] }),
+    ).toMatchObject({
       itemIds: [w.car.id, w.load.id],
       loadsChanged: false,
     });
-    expect(transferSelection(w.db, w.collectionId, [w.car.id], { withLoads: false, loadIds: [] })).toEqual({
+    expect(transferSelection(w.db, w.collectionId, [w.car.id], { withLoads: false, loadIds: [] })).toMatchObject({
       itemIds: [w.car.id],
       loadsChanged: true,
     });

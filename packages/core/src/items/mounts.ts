@@ -118,6 +118,15 @@ export function mountCandidates(db: Db, collectionId: string, itemId: string, si
  * what a move or give-away offers to take along (§13 2026-12-11).
  */
 export function loadsLeftBehind(db: Db, collectionId: string, itemIds: string[]): MountSummary[] {
+  return summaries(db, collectionId, loadRowsLeftBehind(db, collectionId, itemIds)).sort(byName);
+}
+
+/** Just the ids of loadsLeftBehind: for comparing, without building summaries. */
+export function loadIdsLeftBehind(db: Db, collectionId: string, itemIds: string[]): string[] {
+  return loadRowsLeftBehind(db, collectionId, itemIds).map((r) => r.id);
+}
+
+function loadRowsLeftBehind(db: Db, collectionId: string, itemIds: string[]): ItemRow[] {
   if (itemIds.length === 0) return [];
   const setItems = db
     .select({ id: items.id })
@@ -126,11 +135,10 @@ export function loadsLeftBehind(db: Db, collectionId: string, itemIds: string[])
     .all()
     .map((r) => r.id);
   const hosts = [...new Set([...itemIds, ...setItems])];
-  const rows = db
+  return db
     .select()
     .from(items)
     .where(and(eq(items.collectionId, collectionId), inArray(items.mountedOnItemId, hosts), isNull(items.deletedAt)))
     .all()
     .filter((r) => !hosts.includes(r.id) && !(r.partOfItemId && hosts.includes(r.partOfItemId)));
-  return summaries(db, collectionId, rows).sort(byName);
 }

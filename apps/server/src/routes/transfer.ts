@@ -27,7 +27,6 @@ import {
   getItem,
   giveAwayRecorded,
   isLoadsChanged,
-  loadSnapshot,
   loadsLeftBehind,
   markGivenAway,
   parseTransferPackage,
@@ -171,11 +170,10 @@ export function transferRoutes(
     const mode = b.mode === 'give_away' ? 'give_away' : 'copy';
     // `stale` when the loads riding on them changed since the dialog's check: refused below,
     // except for a give-away being sent again (its kept file is what was given).
-    const { itemIds, loadsChanged: stale } = selectionOf(db, c.get('collection').id, b);
+    // `snapshot`: the loads riding on the picked items now. Core checks it again where the items
+    // are marked given away (also when a retry finishes a stopped one, from its note).
+    const { itemIds, loadsChanged: stale, snapshot } = selectionOf(db, c.get('collection').id, b);
     const loadsChanged = say('transfer.loadsChanged');
-    // The loads riding on the picked items when the file is made: core checks them again where
-    // the items are marked given away (also when a retry finishes a stopped one, from its note).
-    const snapshot = loadSnapshot(db, c.get('collection').id, ids(b.itemIds));
     const day = new Date().toISOString().slice(0, 10);
     const send = (zip: Uint8Array) =>
       c.body(zip as Uint8Array<ArrayBuffer>, 200, {
