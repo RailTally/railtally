@@ -219,6 +219,12 @@ function planRows(
       out.problem = T('import.updateItemInTrash');
       continue;
     }
+    // Counted track takes no price, date, condition or place (§13 2026-12-11): its counts
+    // and purchases are kept on the Track page and its orders.
+    if (item.trackingMode === 'lot') {
+      out.problem = T('import.updateCountedTrack');
+      continue;
+    }
     out.itemId = item.id;
     const productName = item.productId ? getProduct(db, collectionId, item.productId).name : null;
     out.label = itemLabel(item, productName);

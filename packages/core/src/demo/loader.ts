@@ -235,8 +235,6 @@ export function loadDemoData(db: Db, ctx: Context, opts: { today?: string } = {}
         trackingMode: 'lot',
         status: 'owned',
         acquisitionType: 'purchase',
-        acquired: day(ago(tr.daysAgo)),
-        pricePaid: USD(tr.paid),
       });
       itemIds.set(tr.key, lot.id);
       recordTrackMovement(t, ctx, lot.id, {

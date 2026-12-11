@@ -41,6 +41,7 @@ import {
   DETAIL_LINKS,
   DETAILS_FOR_CATEGORY,
   ITEM_LINKS,
+  LOT_COPY_FIELDS,
   UndoStatusChange,
   UpdateItem,
   type UpdateItemInput,
@@ -193,6 +194,22 @@ function splitInput<T extends Record<string, unknown>>(data: T) {
 
 function invalid(field: string, message: Message): CoreError {
   return new CoreError('validation_failed', message, { fields: { [field]: [message.text] } });
+}
+
+/**
+ * A counted track item is only what the piece is (§13 2026-12-11): it never takes a price,
+ * date, condition or place, isn't put up for sale as a whole and is never preordered (its
+ * orders bring the pieces).
+ */
+function checkLotFields(input: Record<string, unknown>, status?: ItemStatus): void {
+  const given: string[] = LOT_COPY_FIELDS.filter((f) => input[f] !== undefined && input[f] !== null);
+  if (input.forSale === true) given.push('forSale');
+  if (given.length > 0) {
+    throw new CoreError('validation_failed', msg('items.lotIsOnlyThePiece'), {
+      fields: Object.fromEntries(given.map((f) => [f, ['not on counted track']])),
+    });
+  }
+  if (status === 'preordered') throw invalid('status', msg('items.lotNotPreordered'));
 }
 
 function checkDetailsAllowed(category: Category, details: Partial<Record<DetailKey, unknown>>): void {
@@ -509,6 +526,7 @@ export function createItem(
     throw invalid('draftSource', msg('items.draftItemsHaveDraft'));
   }
   const draftSource = status === 'draft' ? (data.draftSource ?? (opts.draftOnly ? 'mcp' : 'quick_add')) : null;
+  if (role !== 'pack' && data.trackingMode === 'lot') checkLotFields(data, status);
 
   // Road identity defaults: delivered <- product's factory values, current <- delivered.
   const delivered = {
@@ -594,6 +612,7 @@ export function updateItem(
     throw new CoreError('forbidden', msg('items.tokenEditDraftItems'));
   }
   checkVersion(before.version, version);
+  if (before.trackingMode === 'lot') checkLotFields(patch);
   const { details, fields, tagIds } = splitInput(patch);
   checkDetailsAllowed(before.category, details);
   if (before.role === 'pack' && Object.keys(details).length > 0) {
@@ -697,6 +716,7 @@ export function changeItemStatus(db: Db, ctx: Context, itemId: string, input: un
     });
   }
   if (before.status === 'sold' && data.to === 'owned') refuseIfOnLiveSale(db, ctx.collectionId, before);
+  if (before.trackingMode === 'lot' && data.to === 'preordered') throw invalid('to', msg('items.lotNotPreordered'));
   if (data.to === 'draft' && !before.draftSource && !data.draftSource) {
     throw new CoreError('validation_failed', msg('items.sayWhereDraftCame'), {
       fields: { draftSource: ['required'] },

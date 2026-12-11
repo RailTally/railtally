@@ -18,6 +18,8 @@ A starter set, a boxed passenger set or a multi-pack of cars is one item that ho
 
 Sectional track is counted in **pieces**, not one item per piece: sealed packs, opened packs, loose pieces and pieces on the layout.
 
+A counted track piece is a listing for that kind of piece (maker, catalog number, track system), not a copy you own: it has no price, date, condition or location of its own. What you paid belongs to each purchase, and the buckets say what state the pieces are in. Track that needs its own record, such as a turnout you want to note separately, is added **one by one**: untick **Count in pieces** when you add it.
+
 ![The Track page](/screenshots/track.webp){.shot}
 
 Click a track piece to open its panel and **record** what happened:

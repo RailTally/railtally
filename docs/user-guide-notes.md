@@ -501,9 +501,16 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Selling pieces:** Sold with a price (and optional buyer and fees) records a sale and shows
   the gain or loss, using what that track cost you per piece on average. Without a price, Sold
   only lowers the count.
+- **A track piece is a listing, not a copy:** counted track has no price paid, acquired date,
+  condition, box condition, packaging, location, serial number or For sale tick of its own, and
+  is never preordered. The item form hides those for it, and a spreadsheet update import skips
+  it. What a purchase cost and when belongs to that purchase; the buckets (sealed, opened,
+  loose, on the layout) say what state the pieces are in. Track that needs its own record (a
+  turnout with its own value or notes) is added one by one instead (untick "Count in pieces").
+  A price paid typed on counted track before this change still counts as its cost.
 - **Rules and limits:** Counts never go below zero; sealed and opened packs move in whole
   packs. Lots with no pieces left are left out of the insurance report.
-- **Since:** 0.2.0 (undo and selling with a price 0.4.2)
+- **Since:** 0.2.0 (undo and selling with a price 0.4.2; listing only, the release after 0.7.0)
 - **Screenshots:** Track page; a lot panel with Record and History; Sold with price fields.
 
 ---

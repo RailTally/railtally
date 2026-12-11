@@ -111,6 +111,38 @@ describe('runMigrations', () => {
     expect(plan.map((p) => p.detail).join(' ')).toMatch(/attachments_sha256_idx/);
   });
 
+  it('clears copy details on counted track and keeps its price (0031, data-model §13 2026-12-11)', () => {
+    const dir = tempDir();
+    const db = openTracked(join(dir, 'railtally.sqlite'));
+    migrateAllButNewest(db, '0031_counted_track_only_the_piece');
+    const sql = db.$client;
+    sql
+      .prepare(
+        "insert into collections (id, name, base_currency, created_at, updated_at) values ('c1', 'Trains', 'USD', 0, 0)",
+      )
+      .run();
+    sql
+      .prepare(
+        "insert into locations (id, collection_id, created_at, updated_at, name, name_norm, aliases, kind) values ('l1', 'c1', 0, 0, 'Drawer', 'drawer', '[]', 'storage')",
+      )
+      .run();
+    const item = sql.prepare(
+      "insert into items (id, collection_id, created_at, updated_at, category, status, status_changed_at, tracking_mode, location_id, condition_grade, acquired_on, acquired_precision, for_sale, price_paid_minor, price_paid_currency, custom_fields) values (?, 'c1', 0, 0, 'track', 'owned', 0, ?, 'l1', 9, '2026-01-02', 'day', 1, 1500, 'USD', '{}')",
+    );
+    item.run('lot', 'lot');
+    item.run('unit', 'unit');
+    runMigrations(db, { backupDir: join(dir, 'backups') });
+    const row = (id: string) =>
+      sql
+        .prepare(
+          'select location_id as l, condition_grade as g, acquired_on as a, for_sale as s, price_paid_minor as p from items where id = ?',
+        )
+        .get(id);
+    expect(row('lot')).toEqual({ l: null, g: null, a: null, s: 0, p: 1500 });
+    expect(row('unit')).toEqual({ l: 'l1', g: 9, a: '2026-01-02', s: 1, p: 1500 });
+    expect(sql.prepare('select item_id as i from search_pending').all()).toEqual([{ i: 'lot' }]);
+  });
+
   it('adds scenery, vehicle and figure, and offers accessory makers for them (0025, data-model §13 2026-12-09)', () => {
     const dir = tempDir();
     const db = openTracked(join(dir, 'railtally.sqlite'));

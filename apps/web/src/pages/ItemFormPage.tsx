@@ -168,6 +168,20 @@ function detailsFrom(i: ItemView | null): Details {
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** Item fields a preorder doesn't have yet (hidden on the form while the status is Preordered). */
+/** Fields counted track never has (core's LOT_COPY_FIELDS, plus the for-sale flag). */
+const LOT_HIDDEN = [
+  'conditionGrade',
+  'conditionNote',
+  'boxConditionGrade',
+  'packagingTypeId',
+  'locationId',
+  'serialNumber',
+  'acquired',
+  'estimatedCost',
+  'forSale',
+  'askingPrice',
+] as const;
+
 const PREORDER_HIDDEN: (keyof ItemFields)[] = [
   'conditionGrade',
   'boxConditionGrade',
@@ -272,11 +286,15 @@ function ItemForm(props: {
   // A preorder hasn't arrived: no condition, box, location, acquired date, price or serial yet
   // (decided 2026-11-27). Those fields are hidden and left at their defaults until it's owned;
   // what it costs lives on its order.
-  const preorder = f.status === 'preordered';
+  // Counted track is only what the piece is (§13 2026-12-11): no status choice, condition,
+  // place, date, price or for-sale flag. Its purchases and counts live on its orders and the
+  // Track page.
+  const lot = item ? item.trackingMode === 'lot' : f.trackingMode === 'lot';
+  const preorder = !lot && f.status === 'preordered';
   // Price paid shows while "Price is" says Paid or is still Unknown: typing a price makes it Paid.
   const showPrice = f.costStatus === 'paid' || f.costStatus === 'unknown';
   const savePrice = async (id: string) => {
-    if (preorder || !showPrice || !priceChanged || inPack) return;
+    if (lot || preorder || !showPrice || !priceChanged || inPack) return;
     await api(inCollection(collectionId, `/items/${id}/price`), { method: 'PUT', body: price });
   };
   // A preorder not on an order yet: seller, order number, expected price and deposit start one
@@ -390,6 +408,10 @@ function ItemForm(props: {
       tagIds: f.tagIds,
       notes: blankToNull(f.notes),
     };
+    // Hidden for counted track; anything typed before ticking "Count in pieces" isn't sent.
+    if (lot) {
+      for (const k of LOT_HIDDEN) delete all[k];
+    }
     if (roadEditable && item) {
       all.currentRoadNameId = f.currentRoadNameId;
       all.currentRoadNumber = blankToNull(f.currentRoadNumber);
@@ -438,7 +460,7 @@ function ItemForm(props: {
             // A new preorder doesn't send the fields it hides (anything typed before switching).
             ...itemBody(preorder ? (k) => !PREORDER_HIDDEN.includes(k) : undefined),
             ...(productId ? { productId } : { category, name: blankToNull(f.name) ?? blankToNull(p.productName) }),
-            status: f.status,
+            status: lot ? 'owned' : f.status,
             trackingMode: f.trackingMode,
             ...detailBody(false),
           },
@@ -664,7 +686,7 @@ function ItemForm(props: {
 
         <Section title={t('form.yourCopy')}>
           <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-            {!item && (
+            {!item && !lot && (
               <Select
                 label={t('form.status')}
                 data={(['owned', 'preordered', 'wishlist', 'draft'] as Status[]).map((s) => ({
@@ -702,7 +724,7 @@ function ItemForm(props: {
                 />
               </>
             )}
-            {f.status === 'wishlist' && (
+            {!lot && f.status === 'wishlist' && (
               <>
                 <MoneyInput
                   label={t('form.maxPrice')}
@@ -728,9 +750,7 @@ function ItemForm(props: {
                 />
               </>
             )}
-            {f.status === 'preordered' && (
-              <FuzzyDateInput label={t('form.expected')} value={f.eta} onChange={(v) => setIf('eta', v)} />
-            )}
+            {preorder && <FuzzyDateInput label={t('form.expected')} value={f.eta} onChange={(v) => setIf('eta', v)} />}
             {preorder && purchase && (
               <Text size="sm" c="dimmed" mt="lg">
                 {t('form.preorderOnOrder')}{' '}
@@ -771,7 +791,7 @@ function ItemForm(props: {
                 />
               </>
             )}
-            {!preorder && (
+            {!preorder && !lot && (
               <>
                 <ConditionSelect
                   label={t('form.condition')}
@@ -868,14 +888,14 @@ function ItemForm(props: {
               />
             )}
           </SimpleGrid>
-          {!preorder && (
+          {!preorder && !lot && (
             <Checkbox
               label={t('form.forSale')}
               checked={f.forSale}
               onChange={(e) => setIf('forSale', e.currentTarget.checked)}
             />
           )}
-          {!preorder && f.forSale && (
+          {!preorder && !lot && f.forSale && (
             <MoneyInput
               label={t('form.askingPrice')}
               currency={currency}
@@ -884,7 +904,7 @@ function ItemForm(props: {
               maw={240}
             />
           )}
-          {!preorder && (
+          {!preorder && !lot && (
             <Textarea
               label={t('form.conditionNotes')}
               autosize

@@ -119,7 +119,8 @@
     "updateNoId": "No RailTally ID in this row.",
     "updateIdOnOtherRow": "The same RailTally ID is also on row {{row}}; only that one is used.",
     "updateNoSuchItem": "No item in this collection has that RailTally ID.",
-    "updateItemInTrash": "That item is in the trash."
+    "updateItemInTrash": "That item is in the trash.",
+    "updateCountedTrack": "That is counted track: change its counts on the Track page."
   },
   "items": {
     "itemHasBoxBarcode": "This item has no box barcode to confirm.",
@@ -171,6 +172,8 @@
     "productTrash": "That product is in the trash.",
     "pickCategoryProduct": "Pick a category or a product.",
     "packHoldsOtherItems": "A pack holds other items; put details on its children.",
+    "lotIsOnlyThePiece": "Counted track holds only what the piece is: its price, date, condition and place go on each purchase or on the Track page.",
+    "lotNotPreordered": "Counted track isn't preordered: put it on an open order, and its pieces arrive when the order is complete.",
     "draftItemsHaveDraft": "Only draft items have a draft source.",
     "badExpectedDate": "\"{{text}}\" isn't a date I can read (try \"Q3 2027\" or \"2027-09\").",
     "noDetailsForCategory": "A {{category}} item has no {{section}} details.",

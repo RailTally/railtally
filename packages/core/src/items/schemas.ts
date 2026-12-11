@@ -154,6 +154,24 @@ const ITEM_FIELDS = {
   electronics: ElectronicsInput,
 };
 
+/**
+ * What a counted track item (`tracking_mode = 'lot'`) never has (§13 2026-12-11 "Counted track"):
+ * it is only what the piece is. Price, date, condition and place belong to each purchase or
+ * live in its buckets; a lot is put up for sale through its movement flags.
+ */
+export const LOT_COPY_FIELDS = [
+  'conditionGrade',
+  'conditionNote',
+  'packagingTypeId',
+  'boxConditionGrade',
+  'locationId',
+  'serialNumber',
+  'boxBarcode',
+  'acquired',
+  'estimatedCost',
+  'pricePaid',
+] as const satisfies readonly (keyof typeof ITEM_FIELDS)[];
+
 export const CreateItem = z.strictObject({ ...ITEM_FIELDS, status: z.enum(ITEM_STATUSES) }).partial();
 
 /** Status is changed only through changeItemStatus, never a plain edit. */
