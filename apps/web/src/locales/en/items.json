@@ -640,7 +640,8 @@
     "title": "New item on this order",
     "roadNumber": "Road number",
     "later": "Condition, location, photos and the rest can be added on the item's page later.",
-    "add": "Add to order"
+    "add": "Add to order",
+    "trackEntryFound": "This track is already in your catalog, counted as shown. Press Add to order to use it as it is; its pack size is changed on the track's own page."
   },
   "setRows": {
     "type": "Type",

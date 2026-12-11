@@ -1174,8 +1174,9 @@ export function OrderFormPage() {
             setQuickAddFor(null);
             setFromInvoice(null);
           }}
-          onCreated={(itemId, { depositMinor, lot }) => {
-            setCreatedHere((ids) => [...ids, itemId]);
+          onCreated={(itemId, { depositMinor, lot, created }) => {
+            // A lot that was already there holds track from before: Cancel never offers to trash it.
+            if (created) setCreatedHere((ids) => [...ids, itemId]);
             if (depositMinor) setPendingDeposits((d) => ({ ...d, [itemId]: depositMinor }));
             setLines((ls) => [
               // A blank item line (the starting one) is filled instead of adding another.

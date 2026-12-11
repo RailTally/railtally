@@ -9,9 +9,12 @@ import { looksLikeTrack } from '../src/lib/invoice-fill.ts';
 import { renderApp } from './render.tsx';
 
 const posts: { url: string; body: unknown }[] = [];
+/** A catalog entry already in the collection with the same maker and number. */
+let existing: Record<string, unknown> | null = null;
 
 beforeEach(() => {
   posts.length = 0;
+  existing = null;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -20,7 +23,7 @@ beforeEach(() => {
       if (init?.method === 'POST' || init?.method === 'PUT') {
         posts.push({ url, body: JSON.parse(String(init.body)) });
         if (url.endsWith('/products')) return json({ product: { id: 'p1' } });
-        if (url.endsWith('/track/lots')) return json({ id: 'lot1' });
+        if (url.endsWith('/track/lots')) return json({ lot: { id: 'lot1' }, created: !existing });
         return json({ id: 'item1' });
       }
       if (url.endsWith('/settings'))
@@ -29,7 +32,7 @@ beforeEach(() => {
           settings: {},
           install: {},
         });
-      if (url.includes('/products?')) return json({ items: [] });
+      if (url.includes('/products?')) return json({ items: existing ? [existing] : [] });
       if (url.includes('/reference/')) return json({ items: [] });
       return new Promise<Response>(() => undefined);
     }),
@@ -67,9 +70,50 @@ describe('New track on an order', () => {
     expect(screen.queryByText('Preordered')).toBeNull();
     fireEvent.change(screen.getByLabelText('Pieces per pack'), { target: { value: '4' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add to order' }));
-    await waitFor(() => expect(created).toHaveBeenCalledWith('lot1', { depositMinor: null, lot: true }));
-    expect(posts[0]?.body).toMatchObject({ category: 'track', catalogNumber: '20-000', piecesPerPack: 4 });
-    expect(posts[1]).toMatchObject({ url: expect.stringContaining('/track/lots'), body: { productId: 'p1' } });
+    await waitFor(() => expect(created).toHaveBeenCalledWith('lot1', { depositMinor: null, lot: true, created: true }));
+    // One request: the entry and its lot are made together.
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({
+      url: expect.stringContaining('/track/lots'),
+      body: { product: { catalogNumber: '20-000', piecesPerPack: 4 } },
+    });
+  });
+
+  it('an entry already there is shown as it is counted before it is used', async () => {
+    existing = {
+      id: 'p9',
+      category: 'track',
+      name: 'Unitrack 248mm straight',
+      manufacturerId: 'kato',
+      catalogNumberRaw: '20-000',
+      scaleId: null,
+      trackSystemId: null,
+      piecesPerPack: 4,
+      contents: [],
+    };
+    const created = vi.fn();
+    renderApp(
+      <QuickItemModal
+        opened
+        collectionId="c1"
+        acquiredOn="2024-09-13"
+        defaultStatus="owned"
+        currency="USD"
+        initial={{ ...initial, manufacturerId: 'kato' }}
+        onClose={() => undefined}
+        onCreated={created}
+      />,
+    );
+    fireEvent.change(await screen.findByLabelText('Pieces per pack'), { target: { value: '6' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add to order' }));
+    expect(await screen.findByText(/already in your catalog/)).toBeTruthy();
+    expect(posts).toHaveLength(0);
+    expect((screen.getByLabelText('Pieces per pack') as HTMLInputElement).value).toBe('4');
+    fireEvent.click(screen.getByRole('button', { name: 'Add to order' }));
+    await waitFor(() =>
+      expect(created).toHaveBeenCalledWith('lot1', { depositMinor: null, lot: true, created: false }),
+    );
+    expect(posts[0]?.body).toEqual({ productId: 'p9' });
   });
 
   it('an invoice line that reads like track starts as Track', () => {

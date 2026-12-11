@@ -525,7 +525,9 @@ so it describes the app as it ships. Screenshots are taken then too.
   counts packs, and a Choose PDF line gives its quantity. **As new item** on an invoice line that
   mentions Unitrack, track, a turnout, straight, curve, crossing, bumper, rerailer or feeder
   starts the dialog as Track (only a guess). **Find in the community catalog** (when turned on)
-  picks a published entry and uses it as it is.
+  picks a published entry and uses it as it is. If the maker and catalog number match track already in the
+  catalog, the dialog shows that entry as it's counted and **Add to order** uses it as it is.
+  Cancelling the order never trashes a Track page row that was already there.
 - **Buying on the Track page:** Bought asks **Sealed packs** or **Loose pieces** (a train-show
   lot), an optional **Bought from** and an optional **Price paid**. With a price it records a
   complete purchase order with one line, and that order brings the pieces (packs into Sealed,

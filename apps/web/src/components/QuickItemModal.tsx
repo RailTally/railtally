@@ -71,9 +71,10 @@ export function QuickItemModal({
   onClose: () => void;
   /**
    * depositMinor: a preorder's deposit, to record on the order once it is saved. lot: counted
-   * track, whose order line counts packs.
+   * track, whose order line counts packs. created: false for a lot that was already there (an
+   * order that is cancelled must not trash it).
    */
-  onCreated: (itemId: string, extra: { depositMinor: number | null; lot: boolean }) => void;
+  onCreated: (itemId: string, extra: { depositMinor: number | null; lot: boolean; created: boolean }) => void;
 }) {
   const { t } = useTranslation(['items', 'common']);
   const guard = useInputGuard();
@@ -169,10 +170,53 @@ export function QuickItemModal({
             `/products?manufacturerId=${manufacturerId}&catalogNumber=${encodeURIComponent(catalog)}`,
           ),
         );
-        productId = found.items.find((p) => p.category === category)?.id ?? null;
+        const match = found.items.find((p) => p.category === category) ?? null;
+        if (match && lot) {
+          // Its pack size and contents are what the Track page counts by: show them and let the
+          // user add it as it is, rather than ignoring what was typed (Codex review of e3d4e64).
+          pick(match);
+          setError(t('quick.trackEntryFound'));
+          return;
+        }
+        productId = match?.id ?? null;
       }
-      // Counted track always has a catalog entry: its lot belongs to it.
-      if (!productId && (manufacturerId || catalog || lot)) {
+      const productFields = {
+        category,
+        name: name.trim(),
+        manufacturerId,
+        productLineId: manufacturerId && category !== 'track' ? productLineId : null,
+        trackSystemId: category === 'track' ? trackSystemId : null,
+        catalogNumber: catalog || null,
+        scaleId,
+        factoryRoadNameId: ROAD_CATEGORIES.includes(category) ? roadNameId : null,
+        factoryRoadNumber: ROAD_CATEGORIES.includes(category) ? roadNumber.trim() || null : null,
+      };
+      if (lot) {
+        if (!productId && !name.trim()) {
+          setError(t('quick.needModel'));
+          return;
+        }
+        // Counted track always has a catalog entry; a new one, its contents and its lot are made
+        // in one request, so a failure leaves nothing half-made.
+        const { category: _track, ...fields } = productFields;
+        const made = await api<{ lot: ItemView; created: boolean }>(inCollection(collectionId, '/track/lots'), {
+          method: 'POST',
+          body: productId
+            ? { productId }
+            : {
+                // A variety pack is counted in whole packs: 1 "piece" per pack.
+                product: { ...fields, piecesPerPack: shape.kind === 'variety' ? 1 : shape.piecesPerPack },
+                ...(shape.kind === 'variety' ? { contents: contentsBody(shape.contents) } : {}),
+              },
+        });
+        await queryClient.invalidateQueries({ queryKey: [collectionId, 'items'] });
+        await queryClient.invalidateQueries({ queryKey: [collectionId, 'track'] });
+        await queryClient.invalidateQueries({ queryKey: [collectionId, 'products'] });
+        reset();
+        onCreated(made.lot.id, { depositMinor: null, lot: true, created: made.created });
+        return;
+      }
+      if (!productId && (manufacturerId || catalog)) {
         if (!name.trim()) {
           setError(t('quick.needModel'));
           return;
@@ -180,38 +224,9 @@ export function QuickItemModal({
         productId = (
           await api<{ product: ProductView }>(inCollection(collectionId, '/products'), {
             method: 'POST',
-            body: {
-              category,
-              name: name.trim(),
-              manufacturerId,
-              productLineId: manufacturerId && category !== 'track' ? productLineId : null,
-              trackSystemId: category === 'track' ? trackSystemId : null,
-              catalogNumber: catalog || null,
-              scaleId,
-              factoryRoadNameId: ROAD_CATEGORIES.includes(category) ? roadNameId : null,
-              factoryRoadNumber: ROAD_CATEGORIES.includes(category) ? roadNumber.trim() || null : null,
-              // A variety pack is counted in whole packs: 1 "piece" per pack.
-              ...(lot ? { piecesPerPack: shape.kind === 'variety' ? 1 : shape.piecesPerPack } : {}),
-            },
+            body: productFields,
           })
         ).product.id;
-        if (lot && shape.kind === 'variety') {
-          await api(inCollection(collectionId, `/products/${productId}/contents`), {
-            method: 'PUT',
-            body: contentsBody(shape.contents),
-          });
-        }
-      }
-      if (lot && productId) {
-        const lotItem = await api<ItemView>(inCollection(collectionId, '/track/lots'), {
-          method: 'POST',
-          body: { productId },
-        });
-        await queryClient.invalidateQueries({ queryKey: [collectionId, 'items'] });
-        await queryClient.invalidateQueries({ queryKey: [collectionId, 'track'] });
-        reset();
-        onCreated(lotItem.id, { depositMinor: null, lot: true });
-        return;
       }
       const created = await api<ItemView>(inCollection(collectionId, '/items'), {
         method: 'POST',
@@ -225,7 +240,7 @@ export function QuickItemModal({
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'items'] });
       const depositMinor = status === 'preordered' && deposit ? deposit.amountMinor : null;
       reset();
-      onCreated(created.id, { depositMinor, lot: false });
+      onCreated(created.id, { depositMinor, lot: false, created: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('quick.addFailed'));
     } finally {

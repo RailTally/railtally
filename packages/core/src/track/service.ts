@@ -20,7 +20,7 @@ import { type Context, id } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { createItem, getItem, type ItemView } from '../items/service.ts';
 import { type Message, msg } from '../messages.ts';
-import { getProduct } from '../products/service.ts';
+import { createProduct, getProduct, setProductContents } from '../products/service.ts';
 import { isoDate, parseInput, text } from '../validation.ts';
 
 export type MovementRow = typeof trackMovements.$inferSelect;
@@ -333,6 +333,23 @@ export function recordTrackMovement(
 }
 
 /** The live lot item for a product, creating one (owned, empty) if there is none. */
+function liveLotOf(db: Db, ctx: Context, productId: string): ItemView | null {
+  const existing = db
+    .select({ id: items.id })
+    .from(items)
+    .where(
+      and(
+        eq(items.collectionId, ctx.collectionId),
+        eq(items.productId, productId),
+        eq(items.trackingMode, 'lot'),
+        isNull(items.deletedAt),
+      ),
+    )
+    .orderBy(asc(items.createdAt))
+    .get();
+  return existing ? getItem(db, ctx.collectionId, existing.id) : null;
+}
+
 function lotForProduct(db: Db, ctx: Context, productId: string): ItemView {
   const existing = db
     .select({ id: items.id })
@@ -351,18 +368,39 @@ function lotForProduct(db: Db, ctx: Context, productId: string): ItemView {
   return createItem(db, ctx, { productId, trackingMode: 'lot' });
 }
 
+const TrackLotInput = z.union([
+  z.strictObject({ productId: id }),
+  z.strictObject({
+    /** A new catalog entry (track): its fields, as for createProduct. */
+    product: z.record(z.string(), z.unknown()),
+    /** A variety pack's contents, as for setProductContents. */
+    contents: z.array(z.unknown()).max(200).optional(),
+  }),
+]);
+
 /**
- * The counted-track lot for a catalog entry: the one already there, or a new one (§13
- * 2026-12-11, T6). New track from an order line uses it, so a second order for the same piece
- * adds to the same lot instead of making another.
+ * The counted-track lot for a catalog entry (§13 2026-12-11, T6): the one already there, or a
+ * new one. Given a new entry instead, the entry, its contents and the lot are made together, so
+ * a failed step leaves nothing behind (Codex review of e3d4e64). `created` says whether the lot
+ * is new: an order form that is cancelled may only clean up lots it made.
  */
-export function trackLotForProduct(db: Db, ctx: Context, input: unknown): ItemView {
-  const { productId } = parseInput(z.strictObject({ productId: id }), input);
-  const product = getProduct(db, ctx.collectionId, productId);
-  if (product.category !== 'track') {
-    throw new CoreError('validation_failed', msg('track.notTrackEntry'), { fields: { productId: ['not track'] } });
-  }
-  return db.transaction((tx) => lotForProduct(tx as unknown as Db, ctx, productId));
+export function trackLotFor(db: Db, ctx: Context, input: unknown): { lot: ItemView; created: boolean } {
+  const data = parseInput(TrackLotInput, input);
+  return db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    let productId: string;
+    if ('productId' in data) {
+      productId = data.productId;
+      if (getProduct(t, ctx.collectionId, productId).category !== 'track') {
+        throw new CoreError('validation_failed', msg('track.notTrackEntry'), { fields: { productId: ['not track'] } });
+      }
+    } else {
+      productId = createProduct(t, ctx, { ...data.product, category: 'track' }).product.id;
+      if (data.contents && data.contents.length > 0) setProductContents(t, ctx, productId, data.contents);
+    }
+    const before = liveLotOf(t, ctx, productId);
+    return { lot: before ?? lotForProduct(t, ctx, productId), created: before === null };
+  });
 }
 
 /**
