@@ -427,7 +427,9 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Where:** Items → New → Set; New set on an order; the set's page lists its contents.
 - **How:** Add rows for the locomotive, cars and other items; track goes in as pieces, which
   move to the Track page when the set becomes owned (and come off it when the set goes to the
-  trash or a track line is taken out; Undo on the Track page can't put them back, change them
+  trash or a track line is taken out, as far as they're loose: pieces laid on the layout or
+  flagged stay counted, and only those that came off go back on when the set comes back; Undo
+  on the Track page can't put them back, change them
   through the set; a set moved or given to another collection takes its track to that
   collection's Track page: since the next release). Contents can be changed afterwards (add or
   remove items). The price is split across the items by share (a locomotive counts more than a

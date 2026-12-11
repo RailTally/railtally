@@ -133,8 +133,9 @@ describe('plain Codex review of 025c783', () => {
     attachmentsDir: join(dataDir, 'attachments'),
     log: silentLogger,
   });
-  const interrupted = (dataDir: string) => {
+  const interrupted = (dataDir: string, phase: 'moving' | 'committed' = 'moving') => {
     const m = {
+      phase,
       asideDb: join(dataDir, 'railtally.sqlite.before-reset-1'),
       asideFiles: join(dataDir, 'attachments.before-reset-1'),
       remove: [join(dataDir, 'backups', 'pre-migration-0001-2026-12-01T10-00-00-000Z.sqlite')],
@@ -155,6 +156,31 @@ describe('plain Codex review of 025c783', () => {
     expect(readdirSync(join(dataDir, 'attachments'))).toEqual([]);
     expect([m.asideDb, m.asideFiles, ...m.remove].map((f) => existsSync(f))).toEqual([false, false, false]);
     expect(existsSync(join(dataDir, 'reset-in-progress.json'))).toBe(false);
+  });
+
+  it('finishes a reset that was deleting what it moved aside, even with the old database gone', async () => {
+    const { dataDir } = tempConfig();
+    const m = interrupted(dataDir, 'committed');
+    writeFileSync(join(dataDir, 'railtally.sqlite'), 'new empty database');
+    mkdirSync(join(dataDir, 'attachments'));
+    mkdirSync(m.asideFiles);
+    writeFileSync(join(m.asideFiles, 'photo.jpg'), 'old photo');
+    await finishInterruptedReset(paths(dataDir));
+    expect(readdirSync(join(dataDir, 'attachments'))).toEqual([]);
+    expect([m.asideFiles, ...m.remove].map((f) => existsSync(f))).toEqual([false, false]);
+    expect(existsSync(join(dataDir, 'reset-in-progress.json'))).toBe(false);
+  });
+
+  it('stops startup, keeping the marker, when the files can’t be put back', async () => {
+    const { dataDir } = tempConfig();
+    const m = interrupted(dataDir);
+    writeFileSync(join(dataDir, 'railtally.sqlite'), 'database');
+    mkdirSync(m.asideFiles);
+    writeFileSync(join(m.asideFiles, 'photo.jpg'), 'photo');
+    mkdirSync(join(dataDir, 'attachments'));
+    writeFileSync(join(dataDir, 'attachments', 'other.jpg'), 'something');
+    await expect(finishInterruptedReset(paths(dataDir))).rejects.toThrow(/put .* back/);
+    expect(existsSync(join(dataDir, 'reset-in-progress.json'))).toBe(true);
   });
 
   it('puts the files back at the next start when the database was never moved', async () => {

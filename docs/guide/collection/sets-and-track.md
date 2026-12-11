@@ -8,7 +8,7 @@ A starter set, a boxed passenger set or a multi-pack of cars is one item that ho
 
 - **New item → Set**, or **New set** on an order. Add rows for the locomotive, cars and other pieces; track goes in as pieces.
 - The price is split across the pieces by share (a locomotive counts more than a car by default; change the shares if you like).
-- When the set becomes owned, its track moves to the Track page.
+- When the set becomes owned, its track moves to the Track page. When the set goes to the trash or is given away, its loose pieces come off again; pieces laid on the layout or flagged stay counted, and only the pieces that came off go back on if the set comes back.
 - A **Preordered** set asks when it's **Expected by**. On an order's New set dialog it also asks the **Deposit paid**. On the New set page it asks the **Expected price**, **Deposit paid**, seller and order number, and saving starts an open order for the set, as for a single [preorder](../money/preorders).
 - Change the contents later (add or remove pieces). A set is never counted itself in totals; its pieces are.
 

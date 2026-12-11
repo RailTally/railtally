@@ -201,6 +201,8 @@ async function clearMarker(dataDir: string, file = markerPath(dataDir)): Promise
 const resetMarkerPath = (dataDir: string) => path.join(dataDir, 'reset-in-progress.json');
 
 interface ResetMarker {
+  /** "moving": the database and files may be partway aside; "committed": only deleting is left. */
+  phase: 'moving' | 'committed';
   asideDb: string;
   asideFiles: string;
   /** Archives and pre-migration backups to delete (a reset that doesn't keep backups). */
@@ -240,10 +242,10 @@ export async function finishInterruptedReset(h: {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
     throw new Error(`${resetMarkerPath(h.dataDir)} is damaged; check the data folder before starting RailTally.`);
   }
-  if (!m.asideDb || !m.asideFiles || !Array.isArray(m.remove)) {
+  if (!['moving', 'committed'].includes(m.phase) || !m.asideDb || !m.asideFiles || !Array.isArray(m.remove)) {
     throw new Error(`${resetMarkerPath(h.dataDir)} is damaged; check the data folder before starting RailTally.`);
   }
-  if (existsSync(m.asideDb) && !existsSync(h.dbPath)) {
+  if (m.phase === 'committed' || (existsSync(m.asideDb) && !existsSync(h.dbPath))) {
     h.log.error('A reset was interrupted after the database was moved aside; finishing it.');
     for (const s of ['-wal', '-shm']) await rm(`${h.dbPath}${s}`, { force: true });
     if (existsSync(h.attachmentsDir) && !existsSync(m.asideFiles)) await rename(h.attachmentsDir, m.asideFiles);
@@ -253,7 +255,14 @@ export async function finishInterruptedReset(h: {
     h.log.error('A reset was interrupted before anything was deleted; putting the files back.');
     if (existsSync(m.asideFiles)) {
       await rmdir(h.attachmentsDir).catch(() => undefined); // only if empty (the reset made it)
-      if (!existsSync(h.attachmentsDir)) await rename(m.asideFiles, h.attachmentsDir);
+      // Never open the database without its files: the marker stays and startup stops until the
+      // folder can go back (plain Codex review of 3b9d9e3).
+      if (existsSync(h.attachmentsDir)) {
+        throw new Error(
+          `A reset was interrupted: put ${m.asideFiles} back as ${h.attachmentsDir} before starting RailTally.`,
+        );
+      }
+      await rename(m.asideFiles, h.attachmentsDir);
     }
   }
   await clearMarker(h.dataDir, resetMarkerPath(h.dataDir));
@@ -832,6 +841,7 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
             }
           }
           const marker: ResetMarker = {
+            phase: 'moving',
             asideDb: `${h.dbPath}.before-reset-${stamp}`,
             asideFiles: `${h.attachmentsDir}.before-reset-${stamp}`,
             remove,
@@ -855,8 +865,10 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
             if (moved.every(([from]) => existsSync(from))) await clearMarker(h.dataDir, resetMarkerPath(h.dataDir));
             throw err;
           }
-          // The reset has happened. What's left is deleted; anything that can't be is named in the
-          // log to delete by hand (old data, so never left silently).
+          // The reset has happened: recorded before anything is deleted, so a stop during the
+          // deleting is finished at the next start, never undone. What's left is deleted; anything
+          // that can't be is named in the log to delete by hand (old data, never left silently).
+          await writeMarker(h.dataDir, { ...marker, phase: 'committed' }, resetMarkerPath(h.dataDir));
           await deleteResetLeftovers(h.log, marker);
           await clearMarker(h.dataDir, resetMarkerPath(h.dataDir));
         });
