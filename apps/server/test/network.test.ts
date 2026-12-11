@@ -2,10 +2,15 @@
 // phones and other computers at home. Devices on the network always sign in, reach it only by IP
 // address, and only the app's own window can turn it on or off.
 
-import { X509Certificate } from 'node:crypto';
+import { generateKeyPairSync, X509Certificate } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { Agent, request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { connect as tlsConnect } from 'node:tls';
 import { getInstallSetting } from '@railtally/core';
+import forge from 'node-forge';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { silentLogger } from '../src/logger.ts';
 import {
@@ -18,8 +23,9 @@ import {
   PREFERRED_SECURE_PORT,
   setupPortGate,
 } from '../src/network.ts';
-import { createAuthority } from '../src/network-cert.ts';
+import { createAuthority, issueServerCertificate } from '../src/network-cert.ts';
 import { startServer } from '../src/server.ts';
+import { TailscaleMissing } from '../src/tailscale.ts';
 import {
   body,
   cleanups,
@@ -48,6 +54,8 @@ function fakeListen(taken: number[] = []) {
   const open = new Set<number>();
   /** Certificates each secure port was given, newest last. */
   const certs = new Map<number, string[]>();
+  /** Certificates by name (Tailscale) on the secure port. */
+  const named = new Map<string, string>();
   const listen: Listen = async (port, options) => {
     if (taken.includes(port)) throw new Error(`listen EADDRINUSE: address already in use 0.0.0.0:${port}`);
     const got = port === 0 ? 50000 + open.size : port;
@@ -57,10 +65,16 @@ function fakeListen(taken: number[] = []) {
     return {
       port: got,
       close: async () => void open.delete(got),
-      ...(tls ? { setCertificate: (c: { cert: string }) => certs.get(got)?.push(c.cert) } : {}),
+      ...(tls
+        ? {
+            setCertificate: (c: { cert: string }) => certs.get(got)?.push(c.cert),
+            setNamedCertificate: (name: string, c: { cert: string } | null) =>
+              c ? named.set(name, c.cert) : named.delete(name),
+          }
+        : {}),
     };
   };
-  return { listen, open, certs };
+  return { listen, open, certs, named };
 }
 
 /** This computer's addresses as the tests see them; push to add one. */
@@ -72,6 +86,29 @@ const fakeAddresses = (port: number, securePort: number | null) =>
     url: `http://${address}:${port}/phone-setup`,
     secureUrl: securePort ? `https://${address}:${securePort}` : null,
   }));
+/** A stand-in for the tailscale tool: `state` says what it reports. */
+function fakeTailscale(state: { installed?: boolean; running?: boolean; https?: boolean; certFails?: string } = {}) {
+  const { installed = true, running = true, https = true } = state;
+  const name = 'pc.tail1.ts.net';
+  const run = async (args: string[]) => {
+    if (!installed) throw new TailscaleMissing('Tailscale is not installed');
+    if (args[0] === 'status') {
+      return JSON.stringify({
+        BackendState: running ? 'Running' : 'Stopped',
+        Self: { DNSName: `${name}.` },
+        CertDomains: https ? [name] : null,
+      });
+    }
+    if (state.certFails) throw Object.assign(new Error('failed'), { stderr: state.certFails });
+    writeFileSync(args[2] ?? '', 'TS-CERT');
+    writeFileSync(args[4] ?? '', 'TS-KEY');
+    return '';
+  };
+  const dir = mkdtempSync(join(tmpdir(), 'railtally-ts-'));
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  return { run, dir };
+}
+
 /** Made once: making one takes a moment. */
 const AUTHORITY = createAuthority();
 const authority = async () => AUTHORITY;
@@ -142,6 +179,7 @@ describe('createNetworkServe', () => {
       enabled: true,
       port: PREFERRED_NETWORK_PORT,
       securePort: null,
+      tailscale: false,
     });
     const off = await net.set(db, false);
     expect(off).toMatchObject({ enabled: false, listening: false, port: null, addresses: [] });
@@ -151,6 +189,7 @@ describe('createNetworkServe', () => {
       enabled: false,
       port: PREFERRED_NETWORK_PORT,
       securePort: null,
+      tailscale: false,
     });
   });
 
@@ -251,6 +290,59 @@ describe('createNetworkServe', () => {
     }
   });
 
+  it('serves the Tailscale name with its certificate when turned on, and stops when off', async () => {
+    const db = migratedDb();
+    const fake = fakeListen();
+    const tailscale = fakeTailscale();
+    const net = createNetworkServe({
+      listen: fake.listen,
+      log: silent,
+      addresses: fakeAddresses,
+      authority,
+      tailscale,
+    });
+    await net.set(db, true);
+    await net.checkTailscale();
+    expect(net.status().tailscale).toMatchObject({ installed: true, running: true, httpsEnabled: true, url: null });
+    const on = await net.setTailscale(db, true);
+    expect(on.tailscale).toMatchObject({ enabled: true, url: `https://pc.tail1.ts.net:${PREFERRED_SECURE_PORT}` });
+    expect(fake.named.get('pc.tail1.ts.net')).toBe('TS-CERT');
+    expect(net.servedNames()).toEqual(['pc.tail1.ts.net']);
+    expect(getInstallSetting(db, 'desktop.network').tailscale).toBe(true);
+    // Kept across a restart of the switch.
+    await net.set(db, false);
+    expect(net.servedNames()).toEqual([]);
+    await net.set(db, true);
+    await vi.waitFor(() => expect(net.servedNames()).toEqual(['pc.tail1.ts.net']));
+    await net.setTailscale(db, false);
+    expect(fake.named.size).toBe(0);
+    expect(net.servedNames()).toEqual([]);
+  });
+
+  it('says why Tailscale cannot be used', async () => {
+    const db = migratedDb();
+    const make = (state: Parameters<typeof fakeTailscale>[0]) =>
+      createNetworkServe({
+        listen: fakeListen().listen,
+        log: silent,
+        addresses: fakeAddresses,
+        authority,
+        tailscale: fakeTailscale(state),
+      });
+    const missing = make({ installed: false });
+    await missing.checkTailscale();
+    expect(missing.status().tailscale.installed).toBe(false);
+    const httpsOff = make({ https: false });
+    await httpsOff.set(db, true);
+    expect((await httpsOff.setTailscale(db, true)).tailscale).toMatchObject({
+      url: null,
+      error: expect.stringMatching(/HTTPS/),
+    });
+    const denied = make({ certFails: 'Access denied: cert access denied' });
+    await denied.set(db, true);
+    expect((await denied.setTailscale(db, true)).tailscale.error).toBe('Access denied: cert access denied');
+  });
+
   it('a quick on, off, on leaves one listener', async () => {
     const db = migratedDb();
     const fake = fakeListen();
@@ -340,6 +432,7 @@ describe('Settings → Admin → Phones and other devices', () => {
       secureUrl: `https://192.168.1.50:${PREFERRED_SECURE_PORT}`,
       secure: false,
       certificateName: AUTHORITY.name,
+      tailscaleUrl: null,
     });
     const crt = await d.app.request('/network/railtally-home-network.crt', { headers: PHONE });
     expect(crt.headers.get('content-type')).toBe('application/x-x509-ca-cert');
@@ -394,6 +487,27 @@ describe('requests from the network', () => {
     expect((await formPost(`http://${PHONE_HOST}`)).status).toBeLessThan(400);
     // A page from the secure port (https) posting to the plain one isn't same-origin.
     expect((await formPost(`https://${PHONE_HOST}`)).status).toBe(403);
+  });
+
+  it('accepts the Tailscale name while it is served, and no other name', async () => {
+    const fake = fakeListen();
+    const network = createNetworkServe({
+      listen: fake.listen,
+      log: silent,
+      addresses: fakeAddresses,
+      authority,
+      tailscale: fakeTailscale(),
+    });
+    const t = testApp(
+      { fromEnv: { methods: false, sessionDays: false } },
+      { allowedHosts: ['127.0.0.1', 'localhost', '[::1]'], network },
+    );
+    await network.set(t.db, true);
+    const ts = { host: `pc.tail1.ts.net:${PREFERRED_SECURE_PORT}` };
+    expect((await t.app.request('/api/auth/status', { headers: ts })).status).toBe(421);
+    await network.setTailscale(t.db, true);
+    expect((await t.app.request('/api/auth/status', { headers: ts })).status).toBe(200);
+    expect((await t.app.request('/api/auth/status', { headers: { host: 'other.tail1.ts.net' } })).status).toBe(421);
   });
 
   it('while it is off, an IP address is refused like any other name', async () => {
@@ -608,3 +722,43 @@ describe('nodeListen', () => {
     await vi.waitFor(() => expect(socketClosed).toBe(true), { timeout: 3000 });
   });
 });
+
+describe('nodeListen certificates by name', () => {
+  it('a phone asking for the Tailscale name gets that certificate; by IP address, the main one', async () => {
+    const { cert: tsCert, key: tsKey } = selfSigned('pc.tail1.ts.net');
+    const main = issueServerCertificate(AUTHORITY, ['192.168.1.50']);
+    const listener = await nodeListen(() => new Response('ok'))(0, { certificate: main });
+    cleanups.push(() => listener.close());
+    listener.setNamedCertificate?.('pc.tail1.ts.net', { cert: tsCert, key: tsKey });
+    const peer = (servername?: string) =>
+      new Promise<string>((resolve, reject) => {
+        const s = tlsConnect({ port: listener.port, host: '127.0.0.1', servername, rejectUnauthorized: false }, () => {
+          resolve(s.getPeerX509Certificate()?.subject ?? '');
+          s.end();
+        });
+        s.on('error', reject);
+      });
+    expect(await peer('pc.tail1.ts.net')).toMatch(/pc.tail1.ts.net/);
+    expect(await peer()).toMatch(/CN=RailTally$/);
+  });
+});
+
+/** A throwaway certificate for a name, standing in for Tailscale's. */
+function selfSigned(name: string) {
+  const { pki } = forge;
+  const { privateKey } = generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+    privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
+  });
+  const key = pki.privateKeyFromPem(privateKey) as forge.pki.rsa.PrivateKey;
+  const cert = pki.createCertificate();
+  cert.publicKey = pki.setRsaPublicKey(key.n, key.e);
+  cert.serialNumber = '01';
+  cert.validity.notBefore = new Date(Date.now() - 86_400_000);
+  cert.validity.notAfter = new Date(Date.now() + 86_400_000);
+  cert.setSubject([{ name: 'commonName', value: name }]);
+  cert.setIssuer([{ name: 'commonName', value: name }]);
+  cert.sign(key, forge.md.sha256.create());
+  return { cert: pki.certificateToPem(cert), key: privateKey };
+}

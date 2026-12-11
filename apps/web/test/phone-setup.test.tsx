@@ -11,6 +11,7 @@ const INFO = {
   secureUrl: 'https://192.168.1.50:47819',
   secure: false,
   certificateName: 'RailTally home network ABC123',
+  tailscaleUrl: null,
 };
 
 const reply = (data: unknown, status = 200) =>
@@ -51,6 +52,16 @@ describe('Phone setup page', () => {
     expect(screen.getByText(/Trusted credentials → User/)).toBeTruthy();
     fireEvent.click(screen.getByText('Computer'));
     expect(await screen.findByText(/Trusted Root Certification Authorities/)).toBeTruthy();
+  });
+
+  it('on the tailnet, offers the Tailscale address with nothing to set up', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => reply({ ...INFO, tailscaleUrl: 'https://pc.tail1.ts.net:47819' })),
+    );
+    renderApp(<PhoneSetupPage />);
+    const open = await screen.findByRole('link', { name: 'Open RailTally over Tailscale' });
+    expect(open.getAttribute('href')).toBe('https://pc.tail1.ts.net:47819');
   });
 
   it('on the secure address, says the phone is ready', async () => {

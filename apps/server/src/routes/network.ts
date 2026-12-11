@@ -15,7 +15,9 @@ import { permittedAddress } from '../network-cert.ts';
 import { AUTHORITY_PATH } from '../network-paths.ts';
 import { say } from '../say.ts';
 
-const Body = z.strictObject({ enabled: z.boolean() });
+const Body = z
+  .strictObject({ enabled: z.boolean().optional(), tailscale: z.boolean().optional() })
+  .refine((b) => b.enabled !== undefined || b.tailscale !== undefined);
 
 export function networkRoutes(opts: {
   getDb: () => Db | null;
@@ -46,8 +48,10 @@ export function networkRoutes(opts: {
     hasPassword: canSignInOnPhone(c),
   });
 
-  routes.get('/api/admin/network', admin, (c) => {
+  routes.get('/api/admin/network', admin, async (c) => {
     opts.network.refreshCertificate();
+    await opts.network.checkTailscale();
+    if (!opts.getDb()) return c.json({ error: 'starting' }, 503);
     return c.json(current(c));
   });
 
@@ -69,6 +73,8 @@ export function networkRoutes(opts: {
       // nobody on the network can change, never one this plain-HTTP page shows (Codex
       // adversarial review 2026-12-10).
       certificateName: now.certificate?.name ?? null,
+      // A phone that came over Tailscale can use the Tailscale name instead: no setup at all.
+      tailscaleUrl: /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host) ? now.tailscale.url : null,
     });
   });
 
@@ -89,17 +95,26 @@ export function networkRoutes(opts: {
   routes.put('/api/admin/network', admin, async (c) => {
     if (!opts.appWindow(c)) return c.json({ error: 'forbidden', ...say('server.network.appWindowOnly') }, 403);
     const parsed = Body.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ error: 'validation_failed', fields: { enabled: ['true or false'] } }, 400);
-    if (parsed.data.enabled && !canSignInOnPhone(c)) {
+    if (!parsed.success) {
+      return c.json({ error: 'validation_failed', fields: { enabled: ['true or false'] } }, 400);
+    }
+    const { enabled, tailscale } = parsed.data;
+    if (enabled && !canSignInOnPhone(c)) {
       return c.json({ error: 'password_needed', ...say('server.network.passwordNeeded') }, 409);
     }
-    const now = await opts.network.set(db(), parsed.data.enabled);
     const user = c.get('user') as { id: string };
-    opts.log.info(
-      `Serve to my network turned ${parsed.data.enabled ? 'on' : 'off'} by user ${user.id}` +
-        (parsed.data.enabled && !now.listening ? ' (its port could not be opened)' : '') +
-        '.',
-    );
+    if (enabled !== undefined) {
+      const now = await opts.network.set(db(), enabled);
+      opts.log.info(
+        `Serve to my network turned ${enabled ? 'on' : 'off'} by user ${user.id}` +
+          (enabled && !now.listening ? ' (its port could not be opened)' : '') +
+          '.',
+      );
+    }
+    if (tailscale !== undefined && opts.getDb()) {
+      await opts.network.setTailscale(db(), tailscale);
+      opts.log.info(`Serving the Tailscale name turned ${tailscale ? 'on' : 'off'} by user ${user.id}.`);
+    }
     // A reset or restore may have started meanwhile (the database is being swapped).
     if (!opts.getDb()) return c.json({ error: 'starting' }, 503);
     return c.json(current(c));

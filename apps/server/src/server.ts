@@ -28,6 +28,7 @@ import { consoleLogger, type Logger } from './logger.ts';
 import { createNetworkServe, nodeListen } from './network.ts';
 import { loadOrCreateAuthority } from './network-cert.ts';
 import { loadSeedSet, seedAllCollections, seedCollection } from './seed.ts';
+import { systemTailscale } from './tailscale.ts';
 import { createUpdateCheck } from './update-check.ts';
 import { DEFAULT_WEB_DIR } from './web.ts';
 
@@ -228,6 +229,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
         log,
         // Beside the database, outside backups; a reset keeps it (network-cert.ts).
         authority: () => loadOrCreateAuthority(join(config.dataDir, 'network-certificate')),
+        tailscale: { run: systemTailscale(), dir: join(config.dataDir, 'network-certificate') },
       })
     : null;
   const app = createApp({

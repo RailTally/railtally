@@ -19,7 +19,18 @@
     "fingerprint": "Fingerprint (SHA-256):",
     "noSecurePort": "RailTally couldn't open its secure port, so phones can only reach the setup page. Turn the switch off and on again, or restart RailTally.",
     "checkTitle": "Check the certificate on each phone",
-    "fingerprintSha1": "Windows computers show a shorter thumbprint (SHA-1) instead:"
+    "fingerprintSha1": "Windows computers show a shorter thumbprint (SHA-1) instead:",
+    "tailscale": {
+      "title": "Tailscale",
+      "notConnected": "Tailscale is installed on this computer but not connected. Connect it to let phones on your tailnet open RailTally without the certificate setup.",
+      "httpsOff": "Phones on your tailnet can skip the certificate setup if you turn on HTTPS certificates for your tailnet in the Tailscale admin console (DNS page).",
+      "howTo": "How to turn it on",
+      "switch": "Use Tailscale's certificate for {{name}}",
+      "publicLog": "Phones on your tailnet then open RailTally at this name with nothing to set up. Tailscale gets the certificate from Let's Encrypt, which records this computer's tailnet name in public certificate logs.",
+      "pending": "Getting the certificate from Tailscale. The first one can take a minute…",
+      "failedTitle": "Tailscale's certificate couldn't be used",
+      "open": "On a phone connected to your tailnet, scan this code or open:"
+    }
   },
   "signIn": {
     "openAs": {
@@ -484,6 +495,9 @@
     "openApp": "Open RailTally",
     "iosCheck": "Check it first: tap More Details, then the certificate, and compare its SHA-256 fingerprint with the one RailTally shows on your computer (Settings → Admin → Phones and other devices). Only if they match, go back and tap Install, then enter your passcode. If they don't match, tap Remove.",
     "androidCheck": "Check it straight away, before opening anything else (Android can't show the fingerprint until it's installed): in the same Encryption & credentials screen, open Trusted credentials → User, tap the RailTally certificate and compare its SHA-256 fingerprint with the one RailTally shows on your computer (Settings → Admin → Phones and other devices). If they don't match, tap Remove at once.",
-    "computerCheck": "Open the downloaded file and check it first: Windows shows the thumbprint (SHA-1) on the certificate's Details tab, a Mac shows the SHA-256 fingerprint. Compare it with the one RailTally shows on the computer running it (Settings → Admin → Phones and other devices). Go on only if they match."
+    "computerCheck": "Open the downloaded file and check it first: Windows shows the thumbprint (SHA-1) on the certificate's Details tab, a Mac shows the SHA-256 fingerprint. Compare it with the one RailTally shows on the computer running it (Settings → Admin → Phones and other devices). Go on only if they match.",
+    "tailscaleTitle": "This phone is on your tailnet",
+    "tailscale": "It can open RailTally at the computer's Tailscale name, with Tailscale's certificate: nothing to download or trust.",
+    "openTailscale": "Open RailTally over Tailscale"
   }
 }

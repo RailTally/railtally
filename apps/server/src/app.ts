@@ -151,15 +151,22 @@ export function createApp(deps: AppDeps) {
   const publicOrigin = new URL(authConfig.publicUrl).origin;
   /** A Host header naming a plain IP address (port and IPv6 brackets ignored). */
   const ipHost = (host: string) => isIP(host.replace(/:\d+$/, '').replace(/^\[(.*)\]$/, '$1')) !== 0;
+  /**
+   * While the desktop app serves the network: a plain IP address (DNS rebinding sends names,
+   * never IP literals), or a name its secure port answers with its own certificate (the
+   * Tailscale name, step 3), which another site can't point at this computer and get through TLS.
+   */
+  const networkHost = (host: string) =>
+    Boolean(deps.network?.status().listening) &&
+    (ipHost(host) || (deps.network?.servedNames() ?? []).includes(host.toLowerCase().replace(/:\d+$/, '')));
   const csrfCheck = csrf({
     origin: (origin, c) => {
       if (origin === publicOrigin) return true;
       // Desktop app serving the network: a page from http://192.168.1.50:47818 posting to that
       // same address is same-origin. Only plain IP addresses, as in the Host check below.
-      if (!deps.network?.status().listening) return false;
       const host = c.req.header('host') ?? '';
       // Same scheme as this request too: a page on the plain setup port isn't the secure one.
-      return ipHost(host) && origin === `${new URL(c.req.url).protocol}//${host.toLowerCase()}`;
+      return networkHost(host) && origin === `${new URL(c.req.url).protocol}//${host.toLowerCase()}`;
     },
   });
   app.use('*', (c, next) => (BEARER.test(c.req.header('authorization') ?? '') ? next() : csrfCheck(c, next)));
@@ -168,7 +175,7 @@ export function createApp(deps: AppDeps) {
     const allowed = new Set(deps.allowedHosts.map((h) => h.toLowerCase()));
     app.use('*', async (c, next) => {
       const host = (c.req.header('host') ?? '').toLowerCase().replace(/:\d+$/, '');
-      if (!allowed.has(host) && !(deps.network?.status().listening && ipHost(c.req.header('host') ?? ''))) {
+      if (!allowed.has(host) && !networkHost(c.req.header('host') ?? '')) {
         return c.text('Misdirected request', 421);
       }
       return next();

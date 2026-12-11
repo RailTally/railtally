@@ -224,11 +224,14 @@ const INSTALL_DEFS = {
       port: z.number().int().min(1025).max(65535).nullable(),
       /** The HTTPS port: RailTally itself (step 2). Missing in settings saved before it. */
       securePort: z.number().int().min(1025).max(65535).nullable().default(null),
+      /** Also serve the Tailscale name with Tailscale's certificate (step 3). */
+      tailscale: z.boolean().default(false),
     }),
-    default: { enabled: false, port: null, securePort: null } as {
+    default: { enabled: false, port: null, securePort: null, tailscale: false } as {
       enabled: boolean;
       port: number | null;
       securePort: number | null;
+      tailscale: boolean;
     },
   },
   /** The newest release the last check found, and when it last asked. Written by the server. */

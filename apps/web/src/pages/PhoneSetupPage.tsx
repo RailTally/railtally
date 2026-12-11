@@ -29,6 +29,8 @@ interface PhoneSetupInfo {
   /** This page was opened over HTTPS: the phone trusts the certificate. */
   secure: boolean;
   certificateName: string | null;
+  /** This phone came over Tailscale and the computer serves its Tailscale name: no setup needed. */
+  tailscaleUrl: string | null;
 }
 
 /** Where the certificate downloads from (apps/server/src/routes/network.ts). */
@@ -84,6 +86,16 @@ export function PhoneSetupPage() {
     const info = q.data;
     content = (
       <Stack gap="lg">
+        {info.tailscaleUrl && (
+          <Alert color="green" title={t('phoneSetup.tailscaleTitle')}>
+            <Stack gap="xs">
+              <Text size="sm">{t('phoneSetup.tailscale')}</Text>
+              <Button component="a" href={info.tailscaleUrl}>
+                {t('phoneSetup.openTailscale')}
+              </Button>
+            </Stack>
+          </Alert>
+        )}
         <Text>{t('phoneSetup.intro')}</Text>
         <Stack gap="xs">
           <Title order={4}>{t('phoneSetup.step1')}</Title>

@@ -16,6 +16,7 @@ import type { Server } from 'node:http';
 import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https';
 import { type AddressInfo, isIP } from 'node:net';
 import { networkInterfaces } from 'node:os';
+import { createSecureContext, type SecureContext } from 'node:tls';
 import { serve } from '@hono/node-server';
 import { getInstallSetting, setInstallSetting } from '@railtally/core';
 import type { Db } from '@railtally/db';
@@ -28,6 +29,13 @@ import {
   stillGood,
 } from './network-cert.ts';
 import { AUTHORITY_PATH } from './network-paths.ts';
+import {
+  type RunTailscale,
+  TailscaleMissing,
+  tailscaleCertificate,
+  tailscaleError,
+  tailscaleInfo,
+} from './tailscale.ts';
 
 /** Ports next to the desktop app's own (47817); others are picked if they're taken. */
 export const PREFERRED_NETWORK_PORT = 47818;
@@ -38,6 +46,27 @@ export const PHONE_SETUP_PATH = '/phone-setup';
 const DRAIN_LIMIT_MS = 30_000;
 /** How often new network addresses are looked for (a new one needs a new certificate). */
 const ADDRESS_CHECK_MS = 30_000;
+/** How often Tailscale is asked to renew its certificate (it does so when a third is left). */
+const TAILSCALE_RENEW_MS = 24 * 60 * 60 * 1000;
+
+/** Step 3: serving the Tailscale name with Tailscale's own certificate. */
+export interface TailscaleStatus {
+  /** The tailscale tool is on this computer. */
+  installed: boolean;
+  /** Connected to its tailnet. */
+  running: boolean;
+  /** HTTPS certificates are on for the tailnet. */
+  httpsEnabled: boolean;
+  /** The administrator's choice (Settings). */
+  enabled: boolean;
+  /** This computer's tailnet name. */
+  name: string | null;
+  /** Where phones on the tailnet open RailTally, once the certificate is in place. */
+  url: string | null;
+  /** Getting the certificate right now. */
+  pending: boolean;
+  error: string | null;
+}
 
 export interface NetworkAddress {
   /** IPv4 address of this computer on one of its networks. */
@@ -64,6 +93,7 @@ export interface NetworkStatus {
   certificate: { name: string; fingerprint: string; fingerprintSha1: string } | null;
   /** Why it isn't (fully) listening although it's on. */
   error: string | null;
+  tailscale: TailscaleStatus;
 }
 
 export interface Listener {
@@ -76,6 +106,11 @@ export interface Listener {
   close: (drain?: boolean) => Promise<void>;
   /** HTTPS only: a new certificate for new connections, without closing the port. */
   setCertificate?: (certificate: { cert: string; key: string }) => void;
+  /**
+   * HTTPS only: the certificate for connections asking for this name (SNI), such as the Tailscale
+   * name; null stops answering it with its own. Others keep the main certificate.
+   */
+  setNamedCertificate?: (name: string, certificate: { cert: string; key: string } | null) => void;
 }
 
 export interface ListenOptions {
@@ -104,6 +139,12 @@ export interface NetworkServe {
   refreshCertificate: () => void;
   /** The authority's certificate (DER) for phones to download; null while off. */
   authorityCertificate: () => Buffer | null;
+  /** Turns serving the Tailscale name on or off (saved), and returns the new status. */
+  setTailscale: (db: Db, enabled: boolean) => Promise<NetworkStatus>;
+  /** Asks the tailscale tool again whether it's there, connected and has HTTPS on. */
+  checkTailscale: () => Promise<void>;
+  /** Names (no port) the secure port answers with their own certificate: Host checks allow them. */
+  servedNames: () => string[];
 }
 
 const VIRTUAL = /vethernet|virtualbox|vmware|hyper-v|wsl|docker|loopback|bluetooth/i;
@@ -215,12 +256,19 @@ export function nodeListen(fetch: Fetch): Listen {
         return options.gate?.(req) ?? fetch(req, env);
       };
       const tls = options.certificate;
+      // Certificates by name: a phone asking for the Tailscale name gets Tailscale's; one asking
+      // by IP address sends no name and gets the main one.
+      const named = new Map<string, SecureContext>();
+      const SNICallback = (servername: string, cb: (err: Error | null, ctx?: SecureContext) => void) =>
+        cb(null, named.get(servername.toLowerCase()));
       const s = serve(
         {
           fetch: guarded,
           hostname: '0.0.0.0',
           port,
-          ...(tls ? { createServer: createHttpsServer, serverOptions: { cert: tls.cert, key: tls.key } } : {}),
+          ...(tls
+            ? { createServer: createHttpsServer, serverOptions: { cert: tls.cert, key: tls.key, SNICallback } }
+            : {}),
         },
         () => {
           s.off('error', reject);
@@ -231,6 +279,10 @@ export function nodeListen(fetch: Fetch): Listen {
               ? {
                   setCertificate: (c: { cert: string; key: string }) =>
                     (s as unknown as HttpsServer).setSecureContext({ cert: c.cert, key: c.key }),
+                  setNamedCertificate: (name: string, c: { cert: string; key: string } | null) => {
+                    if (c) named.set(name.toLowerCase(), createSecureContext({ cert: c.cert, key: c.key }));
+                    else named.delete(name.toLowerCase());
+                  },
                 }
               : {}),
             close: (drain) =>
@@ -275,6 +327,8 @@ export function createNetworkServe(opts: {
    * secure port (some tests).
    */
   authority?: () => Promise<CertificateAuthority>;
+  /** The tailscale tool and where its certificate is kept. Without it, no Tailscale (tests). */
+  tailscale?: { run: RunTailscale; dir: string };
 }): NetworkServe {
   const addresses = opts.addresses ?? ((port: number, securePort: number | null) => lanAddresses(port, securePort));
   let enabled = false;
@@ -284,6 +338,17 @@ export function createNetworkServe(opts: {
   let serverCert: ServerCertificate | null = null;
   let error: string | null = null;
   let addressCheck: ReturnType<typeof setInterval> | null = null;
+  // Step 3: Tailscale.
+  let tsEnabled = false;
+  let tsInstalled = false;
+  let tsRunning = false;
+  let tsHttps = false;
+  let tsName: string | null = null;
+  /** The name the secure port answers with Tailscale's certificate right now. */
+  let tsServed: string | null = null;
+  let tsPending = false;
+  let tsError: string | null = null;
+  let tsRenew: ReturnType<typeof setInterval> | null = null;
   // One change at a time: a quick on/off/on can't leave two listeners.
   let queue: Promise<unknown> = Promise.resolve();
 
@@ -297,7 +362,70 @@ export function createNetworkServe(opts: {
       ? { name: authority.name, fingerprint: authority.fingerprint, fingerprintSha1: authority.fingerprintSha1 }
       : null,
     error,
+    tailscale: {
+      installed: tsInstalled,
+      running: tsRunning,
+      httpsEnabled: tsHttps,
+      enabled: tsEnabled,
+      name: tsName,
+      url: tsServed && secure ? `https://${tsServed}:${secure.port}` : null,
+      pending: tsPending,
+      error: tsError,
+    },
   });
+
+  const checkTailscale = async () => {
+    if (!opts.tailscale) return;
+    try {
+      const info = await tailscaleInfo(opts.tailscale.run);
+      tsInstalled = true;
+      tsRunning = info.running;
+      tsHttps = info.httpsEnabled;
+      tsName = info.name;
+    } catch (err) {
+      tsInstalled = !(err instanceof TailscaleMissing);
+      tsRunning = false;
+      tsHttps = false;
+      tsName = null;
+      if (tsInstalled && tsEnabled) tsError = tailscaleError(err);
+    }
+  };
+
+  /** Stops answering the Tailscale name with its certificate. */
+  const dropTailscale = () => {
+    if (tsRenew) clearInterval(tsRenew);
+    tsRenew = null;
+    if (tsServed) secure?.setNamedCertificate?.(tsServed, null);
+    tsServed = null;
+    tsPending = false;
+  };
+
+  /** Gets Tailscale's certificate and answers the Tailscale name with it. */
+  const connectTailscale = async () => {
+    if (!opts.tailscale || !tsEnabled || !secure?.setNamedCertificate) return;
+    tsError = null;
+    tsPending = true;
+    try {
+      await checkTailscale();
+      if (!tsRunning || !tsName) throw new Error('Tailscale is not connected on this computer.');
+      if (!tsHttps) throw new Error('HTTPS certificates are off for this tailnet.');
+      const cert = await tailscaleCertificate(opts.tailscale.run, tsName, opts.tailscale.dir);
+      // Turned off, or the port closed, while waiting.
+      if (!tsEnabled || !secure?.setNamedCertificate) return;
+      secure.setNamedCertificate(tsName, cert);
+      tsServed = tsName;
+      opts.log.info(`Serving RailTally on the tailnet as ${tsName}.`);
+      if (!tsRenew) {
+        tsRenew = setInterval(() => void connectTailscale(), TAILSCALE_RENEW_MS);
+        tsRenew.unref();
+      }
+    } catch (err) {
+      tsError = tailscaleError(err);
+      opts.log.error(`Tailscale certificate: ${tsError}`);
+    } finally {
+      tsPending = false;
+    }
+  };
 
   const currentIps = () => (setup ? addresses(setup.port, null).map((a) => a.address) : []);
 
@@ -311,6 +439,7 @@ export function createNetworkServe(opts: {
   };
 
   const stop = async (drain = false) => {
+    dropTailscale();
     if (addressCheck) clearInterval(addressCheck);
     addressCheck = null;
     const running = [setup, secure].filter((l): l is Listener => l !== null);
@@ -338,7 +467,7 @@ export function createNetworkServe(opts: {
   };
 
   /** Opens both ports and saves the ones it got. */
-  const start = async (db: Db, kept: { port: number | null; securePort: number | null }) => {
+  const start = async (db: Db, kept: { port: number | null; securePort: number | null; tailscale: boolean }) => {
     error = null;
     setup = await open(PREFERRED_NETWORK_PORT, kept.port, {
       gate: (req) => setupPortGate(req, secure?.port ?? null),
@@ -359,6 +488,7 @@ export function createNetworkServe(opts: {
     }
     if (setup.port !== kept.port || (secure && secure.port !== kept.securePort)) {
       setInstallSetting(db, 'desktop.network', {
+        ...kept,
         enabled: true,
         port: setup.port,
         securePort: secure?.port ?? kept.securePort,
@@ -367,6 +497,8 @@ export function createNetworkServe(opts: {
     if (secure) {
       addressCheck = setInterval(refreshCertificate, ADDRESS_CHECK_MS);
       addressCheck.unref();
+      // In the background: the first certificate can take a while.
+      if (tsEnabled) void connectTailscale();
     }
     opts.log.info(
       `Serving RailTally to the network on port ${secure?.port ?? '(no secure port)'}, phone setup on port ${setup.port}.`,
@@ -382,12 +514,25 @@ export function createNetworkServe(opts: {
   return {
     status,
     refreshCertificate,
+    checkTailscale,
+    servedNames: () => (tsServed && secure ? [tsServed] : []),
+    setTailscale: (db, on) =>
+      run(async () => {
+        const saved = getInstallSetting(db, 'desktop.network');
+        setInstallSetting(db, 'desktop.network', { ...saved, tailscale: on });
+        tsEnabled = on;
+        tsError = null;
+        if (on) await connectTailscale();
+        else dropTailscale();
+        return status();
+      }),
     authorityCertificate: () => (setup && authority ? authority.der : null),
     set: (db, on) =>
       run(async () => {
         const saved = getInstallSetting(db, 'desktop.network');
         await stop();
         enabled = on;
+        tsEnabled = saved.tailscale;
         error = null;
         setInstallSetting(db, 'desktop.network', { ...saved, enabled: on });
         if (on) await start(db, saved);
@@ -397,6 +542,7 @@ export function createNetworkServe(opts: {
       run(async () => {
         const saved = getInstallSetting(db, 'desktop.network');
         enabled = saved.enabled;
+        tsEnabled = saved.tailscale;
         if (!saved.enabled || setup) return;
         await start(db, saved);
       }),

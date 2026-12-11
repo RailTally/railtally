@@ -15,6 +15,16 @@ const OFF = {
   addresses: [],
   certificate: null,
   error: null,
+  tailscale: {
+    installed: false,
+    running: false,
+    httpsEnabled: false,
+    enabled: false,
+    name: null,
+    url: null,
+    pending: false,
+    error: null,
+  },
   canChange: true,
   hasPassword: true,
 };
@@ -80,6 +90,36 @@ describe('Phones and other devices', () => {
     );
     renderApp(<NetworkSection />);
     expect(await screen.findByText(/couldn't open its secure port/)).toBeTruthy();
+  });
+
+  it('offers Tailscale when it is there with HTTPS on, and shows its address once on', async () => {
+    const ts = { ...ON.tailscale, installed: true, running: true, httpsEnabled: true, name: 'pc.tail1.ts.net' };
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
+      reply(
+        init?.method === 'PUT'
+          ? { ...ON, tailscale: { ...ts, enabled: true, url: 'https://pc.tail1.ts.net:47819' } }
+          : { ...ON, tailscale: ts },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    renderApp(<NetworkSection />);
+    const toggle = await screen.findByRole('switch', { name: /Use Tailscale/ });
+    expect(screen.getByText(/pc.tail1.ts.net/)).toBeTruthy();
+    expect(screen.getByText(/public certificate logs/)).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(await screen.findByText('https://pc.tail1.ts.net:47819')).toBeTruthy();
+    const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
+    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ tailscale: true });
+  });
+
+  it('tells how to turn on HTTPS when the tailnet has it off', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => reply({ ...ON, tailscale: { ...ON.tailscale, installed: true, running: true } })),
+    );
+    renderApp(<NetworkSection />);
+    expect(await screen.findByText(/turn on HTTPS certificates for your tailnet/)).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: /Tailscale/ })).toBeNull();
   });
 
   it('says when the port could not be opened', async () => {

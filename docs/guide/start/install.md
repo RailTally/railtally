@@ -40,6 +40,10 @@ The first time, Windows may ask whether to let **Node.js** (part of RailTally) u
 - The installed app on the phone belongs to the address it was installed from. If your router gives the PC a different address later, open the new one and install again; giving the PC a fixed address in your router avoids that.
 - Resetting RailTally or restoring a backup keeps the certificate, so phones don't need setting up again; it turns the switch off after a reset.
 
+#### With Tailscale: no certificate to set up
+
+If your PC and phone are on the same [Tailscale](https://tailscale.com) network (tailnet), phones on it can skip the certificate steps. Turn on **HTTPS certificates** for your tailnet in the Tailscale admin console (DNS page), then in RailTally turn on **Use Tailscale's certificate** under **Phones and other devices → Tailscale**. RailTally shows a second QR code for an address such as `https://your-pc.your-tailnet.ts.net:47819`: open it on a phone connected to Tailscale and sign in. Nothing to download or trust, and it works wherever the phone is connected to your tailnet. Tailscale gets the certificate from Let's Encrypt, which records your PC's tailnet name in public certificate logs; that's why it's a separate switch. RailTally asks Tailscale to renew it once a day.
+
 ::: info Not yet from the phone
 Single sign-on doesn't work from the phone yet: sign in there with a password.
 :::

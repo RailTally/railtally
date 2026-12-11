@@ -20,6 +20,17 @@ interface NetworkData {
   addresses: { address: string; adapter: string; url: string; secureUrl: string | null }[];
   certificate: { name: string; fingerprint: string; fingerprintSha1: string } | null;
   error: string | null;
+  /** Step 3: phones on the tailnet at the Tailscale name, with Tailscale's certificate. */
+  tailscale: {
+    installed: boolean;
+    running: boolean;
+    httpsEnabled: boolean;
+    enabled: boolean;
+    name: string | null;
+    url: string | null;
+    pending: boolean;
+    error: string | null;
+  };
   /** This is the app's own window: only it can turn this on or off. */
   canChange: boolean;
   /** The admin can sign in with a password (devices on the network always sign in). */
@@ -64,10 +75,10 @@ export function NetworkSection() {
   if (!q.data) return null;
   const data = q.data;
 
-  const toggle = async (enabled: boolean) => {
+  const change = async (body: { enabled: boolean } | { tailscale: boolean }) => {
     setBusy(true);
     try {
-      queryClient.setQueryData(KEY, await api<NetworkData>('/api/admin/network', { method: 'PUT', body: { enabled } }));
+      queryClient.setQueryData(KEY, await api<NetworkData>('/api/admin/network', { method: 'PUT', body }));
     } catch (err) {
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('common:unreachable') });
     } finally {
@@ -94,7 +105,7 @@ export function NetworkSection() {
           label={t('network.switch')}
           checked={data.enabled}
           disabled={busy || !data.canChange || (!data.enabled && !data.hasPassword)}
-          onChange={(e) => void toggle(e.currentTarget.checked)}
+          onChange={(e) => void change({ enabled: e.currentTarget.checked })}
         />
         {data.enabled && data.error && (
           <Alert color="red" title={t('network.failedTitle')}>
@@ -168,7 +179,71 @@ export function NetworkSection() {
             </Stack>
           </Group>
         )}
+        {data.enabled && data.listening && data.securePort && (
+          <TailscaleBlock data={data} busy={busy} change={change} />
+        )}
       </Stack>
     </Paper>
+  );
+}
+
+const TAILSCALE_HTTPS = 'https://tailscale.com/kb/1153/enabling-https';
+
+/** Step 3: phones on the tailnet skip the certificate setup. Shown only when Tailscale is here. */
+function TailscaleBlock({
+  data,
+  busy,
+  change,
+}: {
+  data: NetworkData;
+  busy: boolean;
+  change: (body: { tailscale: boolean }) => Promise<void>;
+}) {
+  const { t } = useTranslation('settings');
+  const ts = data.tailscale;
+  if (!ts.installed) return null;
+  return (
+    <Stack gap="xs">
+      <Title order={5}>{t('network.tailscale.title')}</Title>
+      {!ts.running ? (
+        <Text size="sm" c="dimmed">
+          {t('network.tailscale.notConnected')}
+        </Text>
+      ) : !ts.httpsEnabled ? (
+        <Text size="sm" c="dimmed">
+          {t('network.tailscale.httpsOff')}{' '}
+          <Anchor href={TAILSCALE_HTTPS} target="_blank" size="sm">
+            {t('network.tailscale.howTo')}
+          </Anchor>
+        </Text>
+      ) : (
+        <>
+          <Switch
+            label={t('network.tailscale.switch', { name: ts.name })}
+            description={t('network.tailscale.publicLog')}
+            checked={ts.enabled}
+            disabled={busy || !data.canChange}
+            onChange={(e) => void change({ tailscale: e.currentTarget.checked })}
+          />
+          {ts.enabled && ts.pending && <Text size="sm">{t('network.tailscale.pending')}</Text>}
+          {ts.enabled && ts.error && (
+            <Alert color="red" title={t('network.tailscale.failedTitle')}>
+              {ts.error}
+            </Alert>
+          )}
+          {ts.url && (
+            <Group align="flex-start" gap="lg" wrap="wrap">
+              <QrCode text={ts.url} label={t('network.qrLabel', { url: ts.url })} />
+              <Stack gap={6} style={{ flex: 1, minWidth: 220 }}>
+                <Text size="sm">{t('network.tailscale.open')}</Text>
+                <Text fw={700} ff="monospace">
+                  {ts.url}
+                </Text>
+              </Stack>
+            </Group>
+          )}
+        </>
+      )}
+    </Stack>
   );
 }
