@@ -93,19 +93,23 @@ describe('order routes', () => {
       expiresInDays: null,
     }).token;
     const bearer = { authorization: `Bearer ${token}` };
-    const refused = await t.send(
-      'POST',
-      `/items/${a.id}/trash-off-order`,
-      { orderVersion: removal.orderVersion },
-      bearer,
-    );
+    const confirm = {
+      orderId: removal.orderId,
+      lineId: removal.lineId,
+      orderVersion: removal.orderVersion,
+      totalAfterMinor: removal.totalAfterMinor,
+      overpaidMinor: removal.overpaidMinor,
+    };
+    const refused = await t.send('POST', `/items/${a.id}/trash-off-order`, confirm, bearer);
     expect(refused.status).toBe(403);
-    const after = await body(t.send('POST', `/items/${a.id}/trash-off-order`, { orderVersion: removal.orderVersion }));
+    const after = await body(t.send('POST', `/items/${a.id}/trash-off-order`, confirm));
     expect(after.lines.map((l: { itemId: string }) => l.itemId)).toEqual([b.id]);
     expect(after.totalMinor).toBe(2000);
     expect((await body(t.send('GET', '/trash'))).items.map((x: { type: string }) => x.type)).toEqual(['item']);
     // The order's only line left: not offered.
     expect((await body(t.send('GET', `/items/${b.id}/order-line-removal`))).removal).toBeNull();
-    expect((await t.send('POST', `/items/${b.id}/trash-off-order`, { orderVersion: after.version })).status).toBe(400);
+    expect(
+      (await t.send('POST', `/items/${b.id}/trash-off-order`, { ...confirm, orderVersion: after.version })).status,
+    ).toBe(400);
   });
 });

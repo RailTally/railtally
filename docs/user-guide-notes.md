@@ -1192,13 +1192,14 @@ so it describes the app as it ships. Screenshots are taken then too.
   typed (the dialog says so: check it on the order). If the payments come to more than the new
   total, a yellow warning gives the amount and the order shows as overpaid; record a refund if
   the shop gave money back. A payment tied to the item's line stays on the order for the whole
-  order. Refused (nothing changes) when the order was changed in the meantime, or when track
-  movements or modifications use the line. Restoring the item doesn't put it back on the order:
+  order. Not offered when track movements or modifications use the line. Refused (nothing
+  changes, and the dialog shows the order as it is now) when the order, its payments or the
+  item's order changed since the dialog opened. Restoring the item doesn't put it back on the order:
   add it again from the order if needed. A set comes off with its pieces; a piece of a set has
   no line of its own, so it doesn't get the choice. A sale is never changed. With only this item
   on the order, the old **Also move its order** tick box stays. API: `GET
   /items/:id/order-line-removal` (the preview) and `POST /items/:id/trash-off-order` with
-  `{ orderVersion }` (needs the full write scope). Screenshots: none (the dialog isn't shown in
+  the preview's `orderId`, `lineId`, `orderVersion`, `totalAfterMinor` and `overpaidMinor` (needs the full write scope). Screenshots: none (the dialog isn't shown in
   the guide).
 - **Where:** Settings → Trash.
 - **Since:** 0.2.0 (permanent delete 0.4.2)

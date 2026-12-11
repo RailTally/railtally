@@ -30,6 +30,20 @@ function errorCode(fn: () => unknown): string | null {
   }
 }
 
+/** What the dialog sends back: the preview it showed. */
+function seen(db: Parameters<typeof previewItemLineRemoval>[0], collectionId: string, itemId: string) {
+  const r = previewItemLineRemoval(db, collectionId, itemId);
+  return r
+    ? {
+        orderId: r.orderId,
+        lineId: r.lineId,
+        orderVersion: r.orderVersion,
+        totalAfterMinor: r.totalAfterMinor,
+        overpaidMinor: r.overpaidMinor,
+      }
+    : { orderId: 'none', lineId: 'none', orderVersion: 0, totalAfterMinor: 0, overpaidMinor: 0 };
+}
+
 function world(opts: { totalMinor?: number } = {}) {
   const s = setup();
   const shop = createReference(s.db, s.ctx, 'retailer', { name: 'Hobby Shop', kind: 'store' });
@@ -65,7 +79,7 @@ describe('trashing an item off its order', () => {
       linesLeft: 2,
       overpaidMinor: 0,
     });
-    const after = trashItemOffOrder(db, ctx, a.id, { orderVersion: order.version });
+    const after = trashItemOffOrder(db, ctx, a.id, seen(db, ctx.collectionId, a.id));
     expect(after.lines.map((l) => l.itemId)).toEqual([b.id, c.id]);
     expect(after).toMatchObject({ totalMinor: 5900, subtotalMinor: 5000, shippingMinor: 900, warnings: [] });
     // Allocation rewritten by the orders service: the shipping still adds up, over two lines now.
@@ -89,7 +103,7 @@ describe('trashing an item off its order', () => {
     });
     const preview = previewItemLineRemoval(db, ctx.collectionId, a.id);
     expect(preview).toMatchObject({ totalAfterMinor: 5900, overpaidMinor: 4100 });
-    const after = trashItemOffOrder(db, ctx, a.id, { orderVersion: preview?.orderVersion });
+    const after = trashItemOffOrder(db, ctx, a.id, seen(db, ctx.collectionId, a.id));
     expect(after.payments.map((p) => p.orderLineId)).toEqual([null, null]);
     expect(after.balanceDueMinor).toBe(-4100);
   });
@@ -100,7 +114,7 @@ describe('trashing an item off its order', () => {
       totalFollows: false,
       totalAfterMinor: 9500,
     });
-    expect(trashItemOffOrder(db, ctx, a.id, { orderVersion: order.version }).totalMinor).toBe(9500);
+    expect(trashItemOffOrder(db, ctx, a.id, seen(db, ctx.collectionId, a.id)).totalMinor).toBe(9500);
   });
 
   it("isn't offered for the only line on an order, or for an item on no order", () => {
@@ -113,9 +127,11 @@ describe('trashing an item off its order', () => {
       lines: [{ kind: 'item', itemId: solo.id, unitPriceMinor: 1000 }],
     });
     expect(previewItemLineRemoval(db, ctx.collectionId, solo.id)).toBeNull();
-    expect(errorCode(() => trashItemOffOrder(db, ctx, solo.id, { orderVersion: single.version }))).toBe(
-      'validation_failed',
-    );
+    expect(
+      errorCode(() =>
+        trashItemOffOrder(db, ctx, solo.id, { ...seen(db, ctx.collectionId, solo.id), orderId: single.id }),
+      ),
+    ).toBe('validation_failed');
     expect(getItem(db, ctx.collectionId, solo.id).deletedAt).toBeNull();
     const loose = createItem(db, ctx, { category: 'rolling_stock' });
     expect(previewItemLineRemoval(db, ctx.collectionId, loose.id)).toBeNull();
@@ -123,8 +139,17 @@ describe('trashing an item off its order', () => {
 
   it('changes nothing when the order changed since the dialog opened', () => {
     const { db, ctx, a, order } = world();
+    const before = seen(db, ctx.collectionId, a.id);
     updateOrder(db, ctx, order.id, { version: order.version, notes: 'Changed in another tab' });
-    expect(errorCode(() => trashItemOffOrder(db, ctx, a.id, { orderVersion: order.version }))).toBe('version_conflict');
+    expect(errorCode(() => trashItemOffOrder(db, ctx, a.id, before))).toBe('version_conflict');
+    // A payment recorded since doesn't change the order's version, but does change the warning.
+    const again = seen(db, ctx.collectionId, a.id);
+    addPayment(db, ctx, order.id, { kind: 'balance', paidOn: '2026-11-21', amountMinor: 9900 });
+    expect(errorCode(() => trashItemOffOrder(db, ctx, a.id, again))).toBe('version_conflict');
+    // The same item on another order, with the same version number: not the order confirmed.
+    expect(
+      errorCode(() => trashItemOffOrder(db, ctx, a.id, { ...seen(db, ctx.collectionId, a.id), orderId: 'other' })),
+    ).toBe('version_conflict');
     expect(getOrder(db, ctx.collectionId, order.id).lines).toHaveLength(3);
     expect(getItem(db, ctx.collectionId, a.id).deletedAt).toBeNull();
   });
@@ -143,8 +168,8 @@ describe('trashing an item off its order', () => {
     });
     const move = { occurredOn: '2026-11-20', to: { bucket: 'sealed' }, packs: 3, reason: 'purchase' };
     recordTrackMovement(db, ctx, lot.id, { ...move, orderLineId: order.lines[0]?.id });
-    const fresh = getOrder(db, ctx.collectionId, order.id);
-    expect(errorCode(() => trashItemOffOrder(db, ctx, lot.id, { orderVersion: fresh.version }))).toBe(
+    expect(previewItemLineRemoval(db, ctx.collectionId, lot.id)).toBeNull();
+    expect(errorCode(() => trashItemOffOrder(db, ctx, lot.id, seen(db, ctx.collectionId, lot.id)))).toBe(
       'validation_failed',
     );
     expect(getOrder(db, ctx.collectionId, order.id).lines).toHaveLength(2);
@@ -168,7 +193,7 @@ describe('trashing an item off its order', () => {
     });
     // A piece has no line of its own: nothing to offer.
     expect(previewItemLineRemoval(db, ctx.collectionId, children[0]?.id ?? '')).toBeNull();
-    trashItemOffOrder(db, ctx, pack.id, { orderVersion: order.version });
+    trashItemOffOrder(db, ctx, pack.id, seen(db, ctx.collectionId, pack.id));
     for (const piece of children) expect(getItem(db, ctx.collectionId, piece.id).deletedAt).not.toBeNull();
     expect(getOrder(db, ctx.collectionId, order.id).lines).toHaveLength(1);
     expect(getItem(db, ctx.collectionId, b.id).deletedAt).toBeNull();
@@ -176,7 +201,8 @@ describe('trashing an item off its order', () => {
 
   it("doesn't put the line back when the item is restored", () => {
     const { db, ctx, a, order } = world();
-    trashItemOffOrder(db, ctx, a.id, { orderVersion: order.version });
+    trashItemOffOrder(db, ctx, a.id, seen(db, ctx.collectionId, a.id));
+    expect(previewItemLineRemoval(db, ctx.collectionId, a.id)).toBeNull();
     restoreItem(db, ctx, a.id);
     expect(getItem(db, ctx.collectionId, a.id).deletedAt).toBeNull();
     expect(getItemPurchase(db, ctx.collectionId, a.id)).toBeNull();

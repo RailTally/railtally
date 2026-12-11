@@ -72,7 +72,13 @@ describe('the move to trash dialog', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     const call = fetch.mock.calls.find(([u]) => String(u).endsWith('/trash-off-order'));
     expect(call?.[1]?.method).toBe('POST');
-    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ orderVersion: 3 });
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({
+      orderId: 'o1',
+      lineId: 'l1',
+      orderVersion: 3,
+      totalAfterMinor: 5900,
+      overpaidMinor: 4100,
+    });
     // Neither the item nor the order was deleted the old way.
     expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
   });
@@ -93,5 +99,42 @@ describe('the move to trash dialog', () => {
     expect((box as HTMLInputElement).checked).toBe(true);
     expect(screen.queryByRole('radio')).toBeNull();
     expect(fetch.mock.calls.some(([u]) => String(u).endsWith('/order-line-removal'))).toBe(false);
+  });
+
+  it('never falls back to a plain delete when the line choice loses its preview', async () => {
+    let removal: OrderLineRemoval | null = REMOVAL;
+    const fetch = vi.fn((url: string, _init?: RequestInit) => {
+      if (url.endsWith('/order-line-removal')) return json({ removal });
+      // Someone else took the order's other lines off since the dialog opened.
+      removal = null;
+      return Promise.resolve(
+        new Response(JSON.stringify({ error: { code: 'version_conflict', message: 'Changed' } }), {
+          status: 409,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+    });
+    vi.stubGlobal('fetch', fetch);
+    const onDone = vi.fn();
+    renderApp(
+      <TrashItemModal
+        collectionId="c1"
+        item={{ id: 'i1', role: 'single' }}
+        purchase={PURCHASE}
+        onClose={() => undefined}
+        onDone={onDone}
+      />,
+    );
+    const line = await screen.findByRole('radio', { name: 'Take it off the order, keep the rest' });
+    await waitFor(() => expect((line as HTMLInputElement).disabled).toBe(false));
+    fireEvent.click(line);
+    fireEvent.click(screen.getByRole('button', { name: 'Move to trash' }));
+    // The preview is fetched again, comes back empty: the line choice and the button turn off.
+    await waitFor(() => expect((line as HTMLInputElement).disabled).toBe(true));
+    const button = screen.getByRole('button', { name: 'Move to trash' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(onDone).not.toHaveBeenCalled();
+    expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
   });
 });

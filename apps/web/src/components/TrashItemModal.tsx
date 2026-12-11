@@ -55,6 +55,8 @@ export function TrashItemModal({
         )
       ).removal,
     enabled: others,
+    // Always fresh when the dialog opens (the app's default keeps data 15 s; Antigravity review).
+    staleTime: 0,
   });
   const orderName = purchase
     ? [purchase.retailerName, purchase.orderNumber && `#${purchase.orderNumber}`].filter(Boolean).join(' ') ||
@@ -63,12 +65,23 @@ export function TrashItemModal({
   const r = removal.data;
 
   const trash = async () => {
+    // Never falls back to a plain delete: the button is off while there's no preview
+    // (Codex adversarial review 2026-12-11).
+    if (choice === 'line' && !r) return;
     setBusy(true);
     try {
-      if (choice === 'line' && r) {
+      if (choice === 'line') {
+        if (!r) return; // unreachable: checked above
+        // The preview shown goes back, so the server refuses if anything in it changed.
         await api(inCollection(collectionId, `/items/${item.id}/trash-off-order`), {
           method: 'POST',
-          body: { orderVersion: r.orderVersion },
+          body: {
+            orderId: r.orderId,
+            lineId: r.lineId,
+            orderVersion: r.orderVersion,
+            totalAfterMinor: r.totalAfterMinor,
+            overpaidMinor: r.overpaidMinor,
+          },
         });
         notifications.show({ message: t('detail.movedToTrashOffOrder') });
       } else {
@@ -86,6 +99,8 @@ export function TrashItemModal({
       await onDone();
     } catch (err) {
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('detail.failed') });
+      // A stale preview: show what the order is like now.
+      if (choice === 'line') void removal.refetch();
       setBusy(false);
     }
   };
@@ -162,7 +177,7 @@ export function TrashItemModal({
           <Button variant="default" onClick={onClose}>
             {t('common:cancel')}
           </Button>
-          <Button color="red" loading={busy} onClick={trash}>
+          <Button color="red" loading={busy} disabled={choice === 'line' && !r} onClick={trash}>
             {t('detail.trash')}
           </Button>
         </Group>

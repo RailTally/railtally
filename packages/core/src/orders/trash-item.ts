@@ -14,6 +14,8 @@
  *    may have changed since, so the item comes back off any order and can be added again.
  */
 import type { Db } from '@railtally/db';
+import { items, modifications, trackMovements } from '@railtally/db/schema';
+import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { type Context, checkVersion } from '../common.ts';
 import { CoreError } from '../errors.ts';
@@ -40,11 +42,31 @@ export interface OrderLineRemoval {
 }
 
 function plan(db: Db, collectionId: string, itemId: string): { removal: OrderLineRemoval; order: OrderView } | null {
+  // An item already in the trash can't go there again (Antigravity review 2026-12-11).
+  const live = db
+    .select({ id: items.id })
+    .from(items)
+    .where(and(eq(items.id, itemId), eq(items.collectionId, collectionId), isNull(items.deletedAt)))
+    .get();
+  if (!live) return null;
   const purchase = getItemPurchase(db, collectionId, itemId);
   if (!purchase) return null;
   const order = getOrder(db, collectionId, purchase.orderId);
   const line = order.lines.find((l) => l.id === purchase.lineId);
   if (!line || order.lines.length < 2) return null;
+  // A line that track movements or modifications use can't be removed (writeLines refuses):
+  // the dialog says so up front instead of failing on confirm (Antigravity review 2026-12-11).
+  const usedByTrack = db
+    .select({ id: trackMovements.id })
+    .from(trackMovements)
+    .where(eq(trackMovements.orderLineId, line.id))
+    .get();
+  const usedByMod = db
+    .select({ id: modifications.id })
+    .from(modifications)
+    .where(eq(modifications.sourceOrderLineId, line.id))
+    .get();
+  if (usedByTrack || usedByMod) return null;
   const totalFollows = !order.warnings.some((w) => w.code === 'total_mismatch');
   const totalAfter = totalFollows ? Math.max(0, order.totalMinor - line.lineTotalMinor) : order.totalMinor;
   const balance = balanceDue(
@@ -70,28 +92,45 @@ function plan(db: Db, collectionId: string, itemId: string): { removal: OrderLin
 
 /**
  * What taking the item's line off its order would do, for the delete dialog. Null when the item
- * isn't on a purchase order, or its line is all the order lists.
+ * is in the trash, isn't on a purchase order, its line is all the order lists, or track
+ * movements or modifications use the line.
  */
 export function previewItemLineRemoval(db: Db, collectionId: string, itemId: string): OrderLineRemoval | null {
   return plan(db, collectionId, itemId)?.removal ?? null;
 }
 
 const TrashOffOrderInput = z.strictObject({
-  /** The order's version the dialog showed: refused if the order changed since. */
+  // What the dialog showed (previewItemLineRemoval): refused if any of it is no longer so, so
+  // the line removed and the warning seen are the ones confirmed (Codex adversarial review
+  // 2026-12-11: another order with the same version, a payment recorded since).
+  orderId: z.string(),
+  lineId: z.string(),
   orderVersion: z.number().int().nonnegative(),
+  totalAfterMinor: z.number().int(),
+  overpaidMinor: z.number().int(),
 });
 
 /** Takes the item's line off its purchase order, then moves the item to the trash, all or nothing. */
 export function trashItemOffOrder(db: Db, ctx: Context, itemId: string, input: unknown): OrderView {
-  const { orderVersion } = parseInput(TrashOffOrderInput, input);
+  const seen = parseInput(TrashOffOrderInput, input);
   return db.transaction((tx) => {
     const t = tx as unknown as Db;
     const found = plan(t, ctx.collectionId, itemId);
     if (!found) throw new CoreError('validation_failed', msg('orders.trashOffOrderNotPossible'));
-    checkVersion(found.order.version, orderVersion);
-    const { order } = found;
-    const after = removeOrderLines(t, ctx, order.id, [found.removal.lineId], {
-      total: found.removal.totalFollows,
+    const { order, removal } = found;
+    if (
+      removal.orderId !== seen.orderId ||
+      removal.lineId !== seen.lineId ||
+      removal.totalAfterMinor !== seen.totalAfterMinor ||
+      removal.overpaidMinor !== seen.overpaidMinor
+    ) {
+      throw new CoreError('version_conflict', msg('common.someoneElseChangedReload'), {
+        currentVersion: order.version,
+      });
+    }
+    checkVersion(order.version, seen.orderVersion);
+    const after = removeOrderLines(t, ctx, order.id, [removal.lineId], {
+      total: removal.totalFollows,
       subtotal: order.subtotalMinor !== 0 && !order.warnings.some((w) => w.code === 'subtotal_mismatch'),
     });
     deleteItem(t, ctx, itemId);
