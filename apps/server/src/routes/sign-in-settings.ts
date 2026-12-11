@@ -98,7 +98,7 @@ export function signInSettingsRoutes(opts: {
             publicClient: sso.tokenAuth === 'none',
             scopes: sso.scopes,
             enabled: sso.enabled,
-            tested: sso.tested === ssoFingerprint(sso),
+            tested: sso.tested === ssoFingerprint(sso, opts.publicUrl),
           }
         : null,
       // Register this with the identity provider.
@@ -185,7 +185,7 @@ export function signInSettingsRoutes(opts: {
             ? before.sso.tokenAuth
             : ('client_secret_basic' as const),
       };
-      const fingerprint = ssoFingerprint(details);
+      const fingerprint = ssoFingerprint(details, opts.publicUrl);
       next.sso = {
         ...details,
         enabled: before.sso?.enabled ?? false,
@@ -197,7 +197,7 @@ export function signInSettingsRoutes(opts: {
       if (!next.sso) return c.json({ error: 'validation_failed', ...say('server.signIn.noProvider') }, 400);
       next.sso = { ...next.sso, enabled: body.ssoEnabled };
     }
-    if (next.sso?.enabled && next.sso.tested !== ssoFingerprint(next.sso)) {
+    if (next.sso?.enabled && next.sso.tested !== ssoFingerprint(next.sso, opts.publicUrl)) {
       return c.json({ error: 'test_first', ...say('server.signIn.testFirst') }, 400);
     }
     if (storedModes(next).length === 0) {

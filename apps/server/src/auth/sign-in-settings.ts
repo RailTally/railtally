@@ -21,12 +21,17 @@ export interface SignInNow {
   oidc: OidcProvider[];
 }
 
-/** Hash of the details a test proves; any change to them needs a new test. */
+/**
+ * Hash of what a test proves: the provider's details and this install's public address (the
+ * provider must accept its sign-in address). A change to either needs a new test, so a test mark
+ * from another install (a restored archive) never counts here (Codex review of a7b442f).
+ */
 export function ssoFingerprint(
   sso: Pick<StoredSsoValue, 'issuer' | 'clientId' | 'clientSecret' | 'scopes' | 'tokenAuth'>,
+  publicUrl: string,
 ) {
   return createHash('sha256')
-    .update(JSON.stringify([sso.issuer, sso.clientId, sso.clientSecret, sso.scopes, sso.tokenAuth]))
+    .update(JSON.stringify([sso.issuer, sso.clientId, sso.clientSecret, sso.scopes, sso.tokenAuth, publicUrl]))
     .digest('base64url');
 }
 
@@ -69,10 +74,10 @@ export function createSignInSettings(opts: {
   const detailsOf = new WeakMap<OidcProvider, string>();
 
   const providerFor = (sso: StoredSsoValue): OidcProvider => {
-    const key = `${ssoFingerprint(sso)}|${sso.name}`;
+    const key = `${ssoFingerprint(sso, config.publicUrl)}|${sso.name}`;
     if (cached?.key !== key) {
       cached = { key, provider: opts.makeProvider(storedOidcConfig(sso)) };
-      detailsOf.set(cached.provider, ssoFingerprint(sso));
+      detailsOf.set(cached.provider, ssoFingerprint(sso, config.publicUrl));
     }
     return cached.provider;
   };
@@ -93,7 +98,8 @@ export function createSignInSettings(opts: {
       modes = chosen.length ? chosen : ['local'];
       // Offered only when on and tested with exactly these details (checked again here, in case
       // the stored value came from somewhere else, e.g. a hand-edited database).
-      const sso = value.sso?.enabled && value.sso.tested === ssoFingerprint(value.sso) ? value.sso : null;
+      const sso =
+        value.sso?.enabled && value.sso.tested === ssoFingerprint(value.sso, config.publicUrl) ? value.sso : null;
       oidc = sso ? [providerFor(sso)] : [];
       if (!sso) modes = modes.filter((m) => m !== 'oidc');
       if (!modes.length) modes = ['local'];

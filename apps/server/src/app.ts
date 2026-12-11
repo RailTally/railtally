@@ -309,7 +309,8 @@ export function createApp(deps: AppDeps) {
       deps.maxUploadBytes ?? 30 * 1024 * 1024,
       (db) => {
         const openAsScope = deps.demo ? null : deps.setup?.desktopKey ? 'app' : 'network';
-        if (!adminCanSignIn(db, { signIn, openAsScope })) throw new ArchiveError('server.archives.noAdminCanSignIn');
+        if (!adminCanSignIn(db, { signIn, openAsScope, publicUrl: authConfig.publicUrl }))
+          throw new ArchiveError('server.archives.noAdminCanSignIn');
       },
     ),
   );

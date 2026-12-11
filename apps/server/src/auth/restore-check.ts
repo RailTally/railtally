@@ -17,6 +17,8 @@ export interface RestoreSignInContext {
   signIn: SignInSettings;
   /** Which "open without signing in" works here: the desktop window ('app'), any browser ('network'), or none (demo). */
   openAsScope: 'app' | 'network' | null;
+  /** This install's public address (a single sign-on test proves it for this address only). */
+  publicUrl: string;
 }
 
 /** Whether an active administrator in `db` (a restored database) could get in on this install. */
@@ -43,7 +45,7 @@ export function adminCanSignIn(db: Db, ctx: RestoreSignInContext): boolean {
   // (Codex review of 8fee6a5).
   const storedHere = ctx.signIn.stored()?.sso;
   const testedHere =
-    storedHere && storedHere.tested === ssoFingerprint(storedHere) ? ctx.signIn.storedProvider() : null;
+    storedHere && storedHere.tested === ssoFingerprint(storedHere, ctx.publicUrl) ? ctx.signIn.storedProvider() : null;
   const working = [...ctx.signIn.now().oidc, ...(testedHere ? [testedHere] : [])];
   const ssoHere = (issuer: string) =>
     now.oidc.some((p) => sameIssuer(p.issuer, issuer) && working.some((w) => ctx.signIn.sameProvider(p, w)));

@@ -123,7 +123,8 @@ so it describes the app as it ships. Screenshots are taken then too.
   Then turn on **Offer single sign-on on the sign-in page**. Changes apply straight away.
 - **Rules and limits:** Single sign-on can only be offered after a test with exactly the saved
   details; changing the issuer, client ID, secret or public-client box turns it off until you
-  test again (the button name doesn't). A pasted discovery address (…/.well-known/openid-configuration)
+  test again (the button name doesn't), and so does a new public address (`RAILTALLY_PUBLIC_URL`)
+  or a backup restored from another install: the provider has to accept this address. A pasted discovery address (…/.well-known/openid-configuration)
   is trimmed to the issuer (no new test when what's left is exactly the saved issuer URL; a
   trailing slash counts as a difference); a provider that answers under a different issuer fails the test. A
   saved secret is kept only while the issuer and client ID stay the same. RailTally refuses a change that turns every method off,

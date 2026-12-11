@@ -49,7 +49,7 @@ In **Settings → Admin → Sign-in** an administrator chooses how people sign i
 - **Test sign-in** signs you in at the provider once. When it works, your account there is linked to you and you can turn on **Offer single sign-on on the sign-in page**.
 
 ::: tip You can't lock yourself out
-Single sign-on is only offered after a test with exactly the saved details; changing them turns it off until you test again. RailTally also refuses to turn every sign-in method off, or to turn passwords off before your own single sign-on account is linked. Anyone else who only has a password can't sign in once passwords are off, so check **Accounts** first.
+Single sign-on is only offered after a test with exactly the saved details at this RailTally's address; changing them, changing the address, or restoring a backup from another RailTally turns it off until you test again. RailTally also refuses to turn every sign-in method off, or to turn passwords off before your own single sign-on account is linked. Anyone else who only has a password can't sign in once passwords are off, so check **Accounts** first.
 :::
 
 ## Opening without signing in

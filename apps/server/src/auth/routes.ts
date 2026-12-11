@@ -1503,7 +1503,9 @@ export function createAuth(deps: AuthDeps) {
     const body = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
     const returnTo = safeReturnTo(typeof body.returnTo === 'string' ? body.returnTo : undefined);
     try {
-      return c.json({ redirectTo: await beginOidc(c, provider, returnTo, user.id, ssoFingerprint(sso)) });
+      return c.json({
+        redirectTo: await beginOidc(c, provider, returnTo, user.id, ssoFingerprint(sso, config.publicUrl)),
+      });
     } catch (err) {
       log.error(`Single sign-on test could not start for ${provider.displayName}`, err);
       return c.json(
@@ -1526,7 +1528,7 @@ export function createAuth(deps: AuthDeps) {
       c.get('apiToken') ||
       !sso ||
       !provider ||
-      ssoFingerprint(sso) !== flow.test
+      ssoFingerprint(sso, config.publicUrl) !== flow.test
     ) {
       return testBack(c, flow.returnTo, 'failed');
     }
@@ -1552,7 +1554,7 @@ export function createAuth(deps: AuthDeps) {
         const me = signedInAs(c, db);
         if (!me || me.id !== user.id || me.mustChangePassword || !me.isInstanceAdmin) return 'failed';
         const current = getInstallSetting(db, 'signin');
-        if (!current.sso || ssoFingerprint(current.sso) !== tested) return 'failed';
+        if (!current.sso || ssoFingerprint(current.sso, config.publicUrl) !== tested) return 'failed';
         setInstallSetting(db, 'signin', { ...current, sso: { ...current.sso, tested } });
         try {
           addSignInMethod(db, user.id, {
