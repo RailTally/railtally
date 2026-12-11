@@ -410,6 +410,8 @@ export function createNetworkServe(opts: {
       // working name keeps working (Codex review 2026-12-10). But no new certificate is asked
       // for on that old answer.
       tsLookOk = false;
+      // The tool was found (it ran and failed), so it's installed.
+      tsInstalled = true;
       if (tsEnabled) tsError = tailscaleError(err);
       return;
     }

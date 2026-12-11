@@ -510,6 +510,8 @@ describe('createNetworkServe', () => {
     await net.setTailscale(db, true);
     await vi.waitFor(() => expect(net.status().tailscale).toMatchObject({ pending: false, error: 'timed out' }));
     expect(asked).not.toContain('cert');
+    // A failed look is not "not installed", even on the first look.
+    expect(net.status().tailscale).toMatchObject({ installed: true, problem: null });
     await net.close();
   });
 
