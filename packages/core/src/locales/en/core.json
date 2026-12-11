@@ -134,6 +134,7 @@
     "itemTrash": "That item is in the trash.",
     "modifyItemsPackPack": "Modify the items in a pack, not the pack itself.",
     "modificationWasRemoved": "That modification was removed.",
+    "modificationBeforeInTrash": "What this modification replaced is in the trash; restore it from Settings → Trash first, or record a new modification instead.",
     "thoseFieldsHaveChanged": "Those fields have changed since (by hand or by a later modification); record a new modification instead of removing this one.",
     "personIsnTCollection": "That person isn't in this collection.",
     "suchItemOwner": "No such item owner.",

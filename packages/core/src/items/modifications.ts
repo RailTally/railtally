@@ -32,6 +32,7 @@ import { msg } from '../messages.ts';
 import { normalizeRoadNumber } from '../normalize.ts';
 import { toSnake } from '../reference/foreign-keys.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
+import { followMerges, getReference } from '../reference/service.ts';
 import { reindexItems } from '../search.ts';
 import { fuzzyDate, parseInput, reportingMark, text } from '../validation.ts';
 import {
@@ -344,6 +345,28 @@ export function removeModification(db: Db, ctx: Context, modificationId: string)
   // A newer live modification that touched one of these fields wins, even when the field now
   // reads what this one wrote (100 → 200 → 300 → 200): putting back this one's "before" would
   // overwrite it (adversarial review 2026-12-09 #5).
+  // List entries named in the changes may have been merged since (follow to the survivor) or
+  // put in the trash (refuse: putting one back would point the item at it). Pre-beta review 7d.
+  const linkKind = (field: string): ReferenceKind | undefined => {
+    const [head, tail] = field.split('.');
+    if (tail && (DETAILS as readonly string[]).includes(head as string))
+      return DETAIL_LINKS[head as string]?.[toCamel(tail)];
+    return ITEM_CHANGE_LINKS[toCamel(field)];
+  };
+  const trashed: string[] = [];
+  const live = (field: string, value: unknown, side: 'before' | 'after'): unknown => {
+    const kind = linkKind(field);
+    if (!kind || typeof value !== 'string') return value;
+    const survivor = followMerges(db, ctx.collectionId, kind, getReference(db, ctx.collectionId, kind, value));
+    if (survivor) return survivor.id;
+    if (side === 'before') trashed.push(field);
+    return value;
+  };
+  const changes = mod.changes.map((c) => ({
+    ...c,
+    before: live(c.field, c.before, 'before'),
+    after: live(c.field, c.after, 'after'),
+  }));
   const isNewer = (m: ModificationRow) =>
     m.createdAt > mod.createdAt || (m.createdAt === mod.createdAt && m.id > mod.id);
   const newerFields = new Set(
@@ -351,12 +374,17 @@ export function removeModification(db: Db, ctx: Context, modificationId: string)
       .filter((m) => m.id !== mod.id && isNewer(m))
       .flatMap((m) => m.changes.map((c) => c.field)),
   );
-  const drifted = mod.changes.filter(
+  const drifted = changes.filter(
     (c) => newerFields.has(c.field) || JSON.stringify(current(c.field)) !== JSON.stringify(c.after),
   );
   if (drifted.length > 0) {
     throw new CoreError('validation_failed', msg('items.thoseFieldsHaveChanged'), {
       fields: Object.fromEntries(drifted.map((c) => [c.field, ['changed since']])),
+    });
+  }
+  if (trashed.length > 0) {
+    throw new CoreError('validation_failed', msg('items.modificationBeforeInTrash'), {
+      fields: Object.fromEntries(trashed.map((f) => [f, ['in the trash']])),
     });
   }
   const now = Date.now();
@@ -366,7 +394,7 @@ export function removeModification(db: Db, ctx: Context, modificationId: string)
       .set({ deletedAt: now, version: mod.version + 1 })
       .where(eq(modifications.id, modificationId))
       .run();
-    if (mod.changes.length > 0) applyChanges(t, item, mod.changes, 'before', now);
+    if (changes.length > 0) applyChanges(t, item, changes, 'before', now);
     writeAudit(t, {
       collectionId: ctx.collectionId,
       actor: ctx.actor,

@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  addModification,
   applyTransferPackage,
   buildTransferPackage,
   CoreError,
@@ -11,6 +12,7 @@ import {
   createReference,
   createSet,
   deleteItem,
+  deleteReference,
   getItem,
   getItemSale,
   getOrder,
@@ -18,9 +20,11 @@ import {
   INCLUDE_ALL,
   itemCost,
   listTrackLots,
+  mergeReference,
   parseTransferPackage,
   receiveItems,
   recordSale,
+  removeModification,
   restoreItem,
   spendingReport,
   undoLastMovement,
@@ -188,5 +192,44 @@ describe('7c: a set arriving', () => {
     receiveItems(w.db, w.ctx, { itemIds: [w.set.pack.id, child], receivedOn: '2026-12-01' });
     expect(getItem(w.db, w.collectionId, child)).toMatchObject({ status: 'owned', acquiredOn: '2026-12-01' });
     expect(getItem(w.db, w.collectionId, w.set.pack.id).status).toBe('owned');
+  });
+});
+
+describe('7d: removing a modification puts back only live list entries', () => {
+  function repainted() {
+    const t = setup();
+    const road = (name: string, mark: string) =>
+      createReference(t.db, t.ctx, 'road_name', { name, reportingMark: mark, kind: 'class1' });
+    const old = road('Penn Central', 'PC');
+    const next = road('Conrail', 'CR');
+    const item = createItem(t.db, t.ctx, { category: 'locomotive', status: 'owned', deliveredRoadNameId: old.id });
+    const [mod] = addModification(t.db, t.ctx, [item.id], {
+      kind: 'repaint',
+      changes: { currentRoadNameId: next.id },
+    });
+    return { ...t, road, old, next, item, modId: mod?.id ?? '' };
+  }
+
+  it('follows a merge to the entry that survived', () => {
+    const w = repainted();
+    const kept = w.road('Penn Central Transportation', 'PCT');
+    mergeReference(w.db, w.ctx, 'road_name', w.old.id, kept.id);
+    removeModification(w.db, w.ctx, w.modId);
+    expect(getItem(w.db, w.collectionId, w.item.id).currentRoadNameId).toBe(kept.id);
+  });
+
+  it('follows a merge of what it wrote, too', () => {
+    const w = repainted();
+    const kept = w.road('Consolidated Rail', 'CRC');
+    mergeReference(w.db, w.ctx, 'road_name', w.next.id, kept.id);
+    removeModification(w.db, w.ctx, w.modId);
+    expect(getItem(w.db, w.collectionId, w.item.id).currentRoadNameId).toBe(w.old.id);
+  });
+
+  it('refuses while what it replaced is in the trash', () => {
+    const w = repainted();
+    deleteReference(w.db, w.ctx, 'road_name', w.old.id);
+    expect(errorCode(() => removeModification(w.db, w.ctx, w.modId))).toBe('validation_failed');
+    expect(getItem(w.db, w.collectionId, w.item.id).currentRoadNameId).toBe(w.next.id);
   });
 });

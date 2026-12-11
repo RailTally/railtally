@@ -362,7 +362,9 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **What:** Weathering, repaints, renumbering, DCC or sound installs, coupler or wheel swaps,
   repairs and so on, with date, cost and what changed.
 - **Rules and limits:** The only way to change an owned item's current road name, number and
-  paint. Modification costs add to the item's cost.
+  paint. Modification costs add to the item's cost. Removing a modification puts back what it
+  replaced; a road name or paint merged since puts back the one it was merged into, and one in
+  the trash must be restored first (since the next release).
 - **Photos of the work:** the item page has a **Modification photos** section (under Photos and
   files, shown once the item has a modification) with a box per modification, newest first:
   **Add** takes several photos or PDFs at once (phones can use the camera), click a photo to see

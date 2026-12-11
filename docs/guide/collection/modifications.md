@@ -4,6 +4,7 @@ Weathering, repaints, renumbering, decoder and sound installs, coupler or wheel 
 
 - On the item page: **Add modification**. A repaint or renumbering asks for the new road name, number or paint, and the item's "as it is now" changes with it; "as delivered" stays.
 - The cost adds to what the item cost you.
+- Removing a modification puts back what it replaced, as long as nothing has changed those fields since. If a road name or paint it replaced was merged into another since, the item gets the one it was merged into; if it's in the trash, restore it first (Settings → Trash).
 - One job across many items (weathering a whole train): select the items and add the modification once; split the cost or charge each item.
 
 ## Photos of the work
