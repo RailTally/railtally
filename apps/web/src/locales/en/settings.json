@@ -483,7 +483,7 @@
     "ready": "It trusts RailTally's certificate and is on the secure address.",
     "openApp": "Open RailTally",
     "iosCheck": "Check it first: tap More Details, then the certificate, and compare its SHA-256 fingerprint with the one RailTally shows on your computer (Settings → Admin → Phones and other devices). Only if they match, go back and tap Install, then enter your passcode. If they don't match, tap Remove.",
-    "androidCheck": "Check it: in the same Encryption & credentials screen, open Trusted credentials → User, tap the RailTally certificate and compare its SHA-256 fingerprint with the one RailTally shows on your computer (Settings → Admin → Phones and other devices). If they don't match, tap Remove.",
+    "androidCheck": "Check it straight away, before opening anything else (Android can't show the fingerprint until it's installed): in the same Encryption & credentials screen, open Trusted credentials → User, tap the RailTally certificate and compare its SHA-256 fingerprint with the one RailTally shows on your computer (Settings → Admin → Phones and other devices). If they don't match, tap Remove at once.",
     "computerCheck": "Open the downloaded file and check it first: Windows shows the thumbprint (SHA-1) on the certificate's Details tab, a Mac shows the SHA-256 fingerprint. Compare it with the one RailTally shows on the computer running it (Settings → Admin → Phones and other devices). Go on only if they match."
   }
 }
