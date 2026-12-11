@@ -376,7 +376,7 @@ export function removeLoosePieces(
   db: Db,
   ctx: Context,
   productId: string,
-  m: { pieces: number; occurredOn: string; note?: string | null },
+  m: { pieces: number; occurredOn: string; note?: string | null; fromSet?: boolean },
 ): number {
   const lot = db
     .select({ id: items.id })
@@ -403,6 +403,8 @@ export function removeLoosePieces(
       to: null,
       pieces: take,
       reason: 'count_correction',
+      // A set's pieces taken back change with the set, never by Undo here (pre-beta review 7b).
+      fromSet: m.fromSet ?? false,
       note: m.note ?? null,
     },
   ]);

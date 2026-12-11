@@ -48,6 +48,7 @@ import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { changeItemStatus, deleteItem, getItem } from '../items/service.ts';
+import { sendSetTrack } from '../items/sets.ts';
 import { msg, messageText as T } from '../messages.ts';
 import { itemCost } from '../orders/cost.ts';
 import { addIdentifier, createProduct, getProduct, setProductContents } from '../products/service.ts';
@@ -770,6 +771,7 @@ export function applyTransferPackage(
   const now = Date.now();
   /** Package item → the package item it's mounted on (a decoder in a loco). */
   const mountedOn = new Map<string, string>();
+  const setsToSend: string[] = [];
   db.transaction((tx) => {
     void tx;
     pkg.items.forEach((it, index) => {
@@ -899,13 +901,16 @@ export function applyTransferPackage(
           })
           .run();
       }
+      // The set's track was counted on the other collection's Track page, not this one's: it's
+      // added here below, once every item is in (pre-beta review 7b).
+      if (c.setTrack.length > 0 && row.status === 'owned') setsToSend.push(id);
       for (const s of c.setTrack) {
         const productId = mapProduct(s.productId);
         if (productId) {
           db.insert(setTrackLines)
             .values({
               pieces: s.pieces,
-              addedOn: s.addedOn,
+              addedOn: null,
               collectionId: target,
               packItemId: id,
               productId,
@@ -928,6 +933,9 @@ export function applyTransferPackage(
       const hostId = itemMap.get(host);
       if (mountedId && hostId) db.update(items).set({ mountedOnItemId: hostId }).where(eq(items.id, mountedId)).run();
     }
+    const d = new Date(now);
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    for (const setId of setsToSend) sendSetTrack(db, ctx, setId, today);
   });
   const itemIds = [...itemMap.values()];
   reindexItems(db, itemIds);

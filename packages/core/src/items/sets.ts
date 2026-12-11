@@ -350,7 +350,7 @@ export function takeBackSetTrack(db: Db, ctx: Context, packId: string, occurredO
     .where(and(eq(setTrackLines.packItemId, packId), isNotNull(setTrackLines.addedOn)))
     .all();
   for (const line of added) {
-    removeLoosePieces(db, ctx, line.productId, { pieces: line.pieces, occurredOn, note: why });
+    removeLoosePieces(db, ctx, line.productId, { pieces: line.pieces, occurredOn, note: why, fromSet: true });
     markLine(db, ctx, line, null);
   }
 }

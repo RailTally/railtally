@@ -422,7 +422,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   of cars. The set is one item holding the items in it, with a "Set" badge.
 - **Where:** Items → New → Set; New set on an order; the set's page lists its contents.
 - **How:** Add rows for the locomotive, cars and other items; track goes in as pieces, which
-  move to the Track page when the set becomes owned. Contents can be changed afterwards (add or
+  move to the Track page when the set becomes owned (and come off it when the set goes to the
+  trash; Undo on the Track page can't put them back, change them through the set; a set moved
+  to another collection adds its track to that collection's Track page: since the next
+  release). Contents can be changed afterwards (add or
   remove items). The price is split across the items by share (a locomotive counts more than a
   car by default).
 - **Preordered sets (since 0.5.6):** picking Preordered asks **Expected by** (a rough date is

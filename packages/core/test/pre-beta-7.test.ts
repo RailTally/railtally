@@ -2,15 +2,26 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  applyTransferPackage,
+  buildTransferPackage,
   CoreError,
   createItem,
   createOrder,
   createPack,
+  createReference,
+  createSet,
+  deleteItem,
   getItemSale,
   getOrder,
+  getSet,
+  INCLUDE_ALL,
   itemCost,
+  listTrackLots,
+  parseTransferPackage,
   recordSale,
+  restoreItem,
   spendingReport,
+  undoLastMovement,
   updateOrder,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
@@ -94,5 +105,50 @@ describe('7a: cancelled orders never count', () => {
     const packSale = recordSale(db, ctx, { orderedOn: '2026-03-01', lines: [{ itemId: pack.id, priceMinor: 12_000 }] });
     // The whole pack (both children) cost 10,000: the gain is 2,000, not 7,000.
     expect(getOrder(db, collectionId, packSale.id).lines[0]?.gainMinor).toBe(2000);
+  });
+});
+
+function withSet() {
+  const t = setup();
+  const kato = createReference(t.db, t.ctx, 'manufacturer', { name: 'Kato' });
+  const set = createSet(t.db, t.ctx, {
+    product: { name: 'Starter set', manufacturerId: kato.id, catalogNumber: '106-0001' },
+    contents: [
+      { category: 'locomotive', name: 'P42' },
+      { category: 'track', name: 'Unitrack curve', catalogNumber: '20-120', quantity: 12 },
+    ],
+    item: { status: 'owned' },
+  });
+  return { ...t, set };
+}
+
+describe("7b: a set's track", () => {
+  it("can't be put back by Undo after the set took it back (it would count twice on restore)", () => {
+    const w = withSet();
+    deleteItem(w.db, w.ctx, w.set.pack.id);
+    const lot = listTrackLots(w.db, w.collectionId)[0];
+    expect(lot?.totalPieces).toBe(0);
+    expect(errorCode(() => undoLastMovement(w.db, w.ctx, lot?.itemId ?? ''))).toBe('validation_failed');
+    restoreItem(w.db, w.ctx, w.set.pack.id);
+    expect(listTrackLots(w.db, w.collectionId).map((l) => l.totalPieces)).toEqual([12]);
+  });
+
+  it("moved to another collection, is added to that collection's Track page", () => {
+    const w = withSet();
+    const pkg = parseTransferPackage(
+      JSON.parse(
+        JSON.stringify(
+          buildTransferPackage(w.db, w.collectionId, [w.set.pack.id], { mode: 'copy', include: INCLUDE_ALL }),
+        ),
+      ),
+    );
+    const other = setup();
+    const result = applyTransferPackage(other.db, other.ctx, pkg, () => null);
+    const copy = result.itemIds[0] ?? '';
+    expect(listTrackLots(other.db, other.collectionId).map((l) => l.totalPieces)).toEqual([12]);
+    expect(getSet(other.db, other.collectionId, copy).trackAdded).toBe(true);
+    // And trashing it there takes back what was added there, no more.
+    deleteItem(other.db, other.ctx, copy);
+    expect(listTrackLots(other.db, other.collectionId).map((l) => l.totalPieces)).toEqual([0]);
   });
 });
