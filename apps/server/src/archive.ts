@@ -168,10 +168,34 @@ export async function createArchive(
     // One file at a time, waiting for the disk to catch up: otherwise a slow disk lets the
     // whole archive pile up in memory (L2 review E4). ZIP64 where needed: past 65,535 files or
     // 4 GB a classic zip breaks (pre-beta review, 2026-12-10).
+    // Waits for the disk to catch up; its listeners go when it settles, so nothing piles up
+    // over many writes (Codex review of eea7abc).
+    const drained = () =>
+      new Promise<void>((resolve, reject) => {
+        const off = () => {
+          stream.off('drain', ok);
+          stream.off('error', bad);
+          stream.off('close', gone);
+        };
+        const ok = () => {
+          off();
+          resolve();
+        };
+        const bad = (err: Error) => {
+          off();
+          reject(err);
+        };
+        const gone = () => {
+          off();
+          reject(streamError ?? new Error('archive file closed'));
+        };
+        stream.on('drain', ok);
+        stream.on('error', bad);
+        stream.on('close', gone);
+      });
     const zip = new ZipWriter(async (chunk) => {
-      if (streamError) throw streamError;
-      if (!stream.write(chunk)) await Promise.race([once(stream, 'drain'), done]);
-      if (streamError) throw streamError;
+      if (streamError || stream.destroyed) throw streamError ?? new Error('archive file closed');
+      if (!stream.write(chunk)) await drained();
     }, opts.zip64Always);
     const add = (entry: string, bytes: Uint8Array, store: boolean) => zip.add(entry, bytes, !store);
     // Streamed: a database past 2 GB can't be read into memory at once (Codex adversarial review of 1227c0f).

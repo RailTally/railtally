@@ -138,6 +138,14 @@ describe('ZipWriter', () => {
         expect(new DataView(bytes.buffer, bytes.byteOffset).getUint32(end ?? -1, true)).toBe(0x02014b50);
         expect(streamRead(bytes.subarray(0, end ?? 0))).toEqual(expected);
       }
+      // A comment holding a fake end record (offset 0, size 0) is passed over.
+      const bytes = await build(files);
+      const fake = Buffer.alloc(22);
+      fake.writeUInt32LE(0x06054b50, 0);
+      const real = Buffer.from(bytes);
+      real.writeUInt16LE(fake.length, real.length - 2);
+      writeFileSync(join(dir, 'fake.zip'), Buffer.concat([real, fake]));
+      expect(await entriesEnd(join(dir, 'fake.zip'))).toBe(await entriesEnd(join(dir, 'zfalse.zip')));
       writeFileSync(join(dir, 'not.zip'), 'just some text, no end record here at all');
       expect(await entriesEnd(join(dir, 'not.zip'))).toBeNull();
     } finally {

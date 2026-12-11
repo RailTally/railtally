@@ -234,21 +234,31 @@ export async function entriesEnd(zipPath: string): Promise<number | null> {
     const tailLength = Math.min(size, 22 + MAX16 + 20);
     const tail = Buffer.alloc(tailLength);
     await fh.read(tail, 0, tailLength, size - tailLength);
+    // A comment may hold bytes that look like an end record: a candidate counts only when its
+    // directory runs exactly up to it (Codex review of eea7abc); otherwise the scan goes on.
     for (let at = tailLength - 22; at >= 0; at--) {
       if (tail.readUInt32LE(at) !== 0x06054b50) continue;
-      // The comment must run exactly to the end of the file.
       if (at + 22 + tail.readUInt16LE(at + 20) !== tailLength) continue;
-      const classic = tail.readUInt32LE(at + 16);
-      if (classic !== MAX32 && tail.readUInt16LE(at + 10) !== MAX16) return classic <= size ? classic : null;
-      // ZIP64: the locator just before the end record points to the ZIP64 end record.
-      if (at < 20 || tail.readUInt32LE(at - 20) !== 0x07064b50) return classic <= size ? classic : null;
+      const endAt = size - tailLength + at;
+      const count = tail.readUInt16LE(at + 10);
+      const dirSize = tail.readUInt32LE(at + 12);
+      const dirStart = tail.readUInt32LE(at + 16);
+      if (count !== MAX16 && dirSize !== MAX32 && dirStart !== MAX32) {
+        if (dirStart + dirSize === endAt) return dirStart;
+        continue;
+      }
+      // ZIP64: the locator just before the end record points to the ZIP64 end record, which
+      // sits just before the locator.
+      if (at < 20 || tail.readUInt32LE(at - 20) !== 0x07064b50) continue;
+      const locatorAt = endAt - 20;
       const recordAt = Number(tail.readBigUInt64LE(at - 20 + 8));
+      if (recordAt + 56 > locatorAt) continue;
       const record = Buffer.alloc(56);
-      if (recordAt + 56 > size) return null;
       await fh.read(record, 0, 56, recordAt);
-      if (record.readUInt32LE(0) !== 0x06064b50) return null;
-      const start = Number(record.readBigUInt64LE(48));
-      return start <= size ? start : null;
+      if (record.readUInt32LE(0) !== 0x06064b50) continue;
+      if (recordAt + 12 + Number(record.readBigUInt64LE(4)) !== locatorAt) continue;
+      const start64 = Number(record.readBigUInt64LE(48));
+      if (start64 + Number(record.readBigUInt64LE(40)) === recordAt) return start64;
     }
     return null;
   } finally {
