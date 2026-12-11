@@ -355,19 +355,41 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
     }
   };
 
-  /** A demo's archives and pre-migration copies, left from before it stopped making them. */
+  /**
+   * A demo's archives and pre-migration copies, left from before it stopped making them, with
+   * what an archive cut short left behind. Only in the demo's own data folder: a folder set
+   * elsewhere (an archive folder, RAILTALLY_BACKUP_DIR) may be shared with another install, whose
+   * copies must never go, so those are named in the log for the operator to clear (Codex
+   * adversarial review of c99b66d).
+   */
   const forgetDemoCopies = async () => {
+    const inside = (dir: string) => {
+      const rel = path.relative(path.resolve(h.dataDir), path.resolve(dir));
+      return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+    };
+    const sweep = async (dir: string, ours: RegExp) => {
+      if (!inside(dir)) {
+        const left = (await readdir(dir).catch(() => [] as string[])).filter((n) => ours.test(n));
+        if (left.length) {
+          h.log.info(
+            `Demo: ${left.length} old copies in ${dir}, outside the data folder, were left; delete them by hand`,
+          );
+        }
+        return 0;
+      }
+      let removed = 0;
+      for (const name of await readdir(dir).catch(() => [] as string[])) {
+        if (!ours.test(name)) continue;
+        await rm(path.join(dir, name), { force: true });
+        removed += 1;
+      }
+      return removed;
+    };
     let removed = 0;
     try {
-      for (const a of await listArchives(folder())) {
-        await rm(archivePath(folder(), a.name), { force: true });
-        removed += 1;
-      }
-      for (const name of await readdir(h.backupDir).catch(() => [] as string[])) {
-        if (!/^pre-migration-.*\.sqlite$/.test(name)) continue;
-        await rm(path.join(h.backupDir, name), { force: true });
-        removed += 1;
-      }
+      // Finished archives, an archive's unfinished zip, and its database snapshot.
+      removed += await sweep(folder(), /^railtally-[a-z0-9-]+\.zip(\.part)?$|^\.snapshot-\d+-\d+\.sqlite$/);
+      removed += await sweep(h.backupDir, /^pre-migration-.*\.sqlite$/);
     } catch (err) {
       h.log.error("Demo: couldn't delete old copies of the database", err);
     }

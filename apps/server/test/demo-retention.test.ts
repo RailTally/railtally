@@ -87,11 +87,28 @@ describe('demo retention', () => {
     mkdirSync(config.backupDir, { recursive: true });
     writeFileSync(join(archives, 'railtally-scheduled-20261209-030205.zip'), 'old');
     writeFileSync(join(archives, 'notes.txt'), 'not ours');
+    // What an archive cut short leaves (Codex adversarial review of c99b66d).
+    writeFileSync(join(archives, 'railtally-scheduled-20261210-030114-1a2b3c4d.zip.part'), 'half');
+    writeFileSync(join(archives, '.snapshot-123-1765335674000.sqlite'), 'visitor rows');
     writeFileSync(join(config.backupDir, 'pre-migration-0019-2026-12-04T16-00-12-573Z.sqlite'), 'old');
     const server = await startServer(config, { log: silentLogger, seed: null });
     cleanups.push(() => server.close());
     await vi.waitFor(() => expect(readdirSync(archives)).toEqual(['notes.txt']));
     expect(preMigrationCopies(config)).toEqual([]);
+  });
+
+  it("never deletes copies in a folder outside the demo's data folder (it may be shared)", async () => {
+    const shared = mkdtempSync(join(tmpdir(), 'railtally-shared-backups-'));
+    cleanups.push(() => rmSync(shared, { recursive: true, force: true }));
+    const another = join(shared, 'pre-migration-0019-2026-12-04T16-00-12-573Z.sqlite');
+    writeFileSync(another, "another install's copy");
+    const config = tempConfig({ demo: DEMO, backupDir: shared });
+    const lines: string[] = [];
+    const log = { info: (m: string) => lines.push(m), error: () => {} };
+    const server = await startServer(config, { log, seed: null });
+    cleanups.push(() => server.close());
+    await vi.waitFor(() => expect(lines.some((l) => l.includes('outside the data folder'))).toBe(true));
+    expect(readdirSync(shared)).toEqual(['pre-migration-0019-2026-12-04T16-00-12-573Z.sqlite']);
   });
 
   it('refuses to write an archive on a demo (manual, before a reset)', async () => {
