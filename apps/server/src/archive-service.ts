@@ -595,10 +595,16 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
       exclusive(async () => {
         const work = path.join(h.dataDir, `restore-${Date.now()}`);
         try {
-          // The sign-in setup the check below sees, or an older one: if it changes before the swap,
-          // the restore is refused rather than keeping settings nobody checked (Codex review of 761cf9b).
-          const checkedSignIn = JSON.stringify(readAccess(db()).settings);
-          const manifest = await extractArchive(zipPath, work, { check: opts.check });
+          // The sign-in setup the lockout check sees, read in the same synchronous step as the
+          // check: if it differs at the swap, the restore is refused rather than keeping settings
+          // nobody checked (Codex reviews of 761cf9b and 562725a).
+          let checkedSignIn: string | null = null;
+          const manifest = await extractArchive(zipPath, work, {
+            check: (trial) => {
+              checkedSignIn = JSON.stringify(readAccess(db()).settings);
+              opts.check?.(trial);
+            },
+          });
           const before = await createArchive(db(), {
             attachmentsDir: h.attachmentsDir,
             folder: await archiveFolder(),
