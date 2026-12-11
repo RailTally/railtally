@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDatabase, runMigrations } from '@railtally/db';
-import { strFromU8, strToU8, Unzip, UnzipInflate, unzipSync } from 'fflate';
+import { strFromU8, strToU8, Unzip, UnzipInflate, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { createArchive, extractArchive } from '../src/archive.ts';
 import { entriesEnd, ZipWriter } from '../src/zip-writer.ts';
@@ -182,4 +182,20 @@ describe('ZipWriter', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('reads a classic zip of exactly 65,535 files, as older versions wrote them', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'railtally-zip65535-'));
+    try {
+      const all: Record<string, Uint8Array> = {};
+      for (let i = 0; i < 65_535; i++) all[`f${i}`] = strToU8(String(i));
+      const bytes = zipSync(all, { level: 0 });
+      expect(Buffer.from(bytes).readUInt16LE(bytes.length - 22 + 10)).toBe(0xffff);
+      writeFileSync(join(dir, 'old.zip'), bytes);
+      const end = await entriesEnd(join(dir, 'old.zip'));
+      expect(end).not.toBeNull();
+      expect(Buffer.from(bytes).readUInt32LE(end ?? 0)).toBe(0x02014b50);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });

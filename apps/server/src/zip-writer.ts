@@ -243,10 +243,10 @@ export async function entriesEnd(zipPath: string): Promise<number | null> {
       const count = tail.readUInt16LE(at + 10);
       const dirSize = tail.readUInt32LE(at + 12);
       const dirStart = tail.readUInt32LE(at + 16);
-      if (count !== MAX16 && dirSize !== MAX32 && dirStart !== MAX32) {
-        if (dirStart + dirSize === endAt) return dirStart;
-        continue;
-      }
+      // Classic fields that fit count even with a count of 65,535 and no ZIP64 record (older
+      // versions wrote exactly that many files that way: Codex review of 05fe829).
+      if (dirSize !== MAX32 && dirStart !== MAX32 && dirStart + dirSize === endAt) return dirStart;
+      if (count !== MAX16 && dirSize !== MAX32 && dirStart !== MAX32) continue;
       // ZIP64: the locator just before the end record points to the ZIP64 end record, which
       // sits just before the locator.
       if (at < 20 || tail.readUInt32LE(at - 20) !== 0x07064b50) continue;
