@@ -11,10 +11,12 @@ import { bodyLimit } from 'hono/body-limit';
 import { csrf } from 'hono/csrf';
 import { HTTPException } from 'hono/http-exception';
 import { secureHeaders } from 'hono/secure-headers';
+import { ArchiveError } from './archive.ts';
 import type { ArchiveService } from './archive-service.ts';
 import { userCount } from './auth/accounts.ts';
 import type { FailureLimiter } from './auth/limiter.ts';
 import { createOidcProvider, type OidcProvider, oidcPaths } from './auth/oidc.ts';
+import { adminCanSignIn } from './auth/restore-check.ts';
 import { type AuthEnv, BEARER, createAuth, DESKTOP_SETUP_HEADER, type SetupState } from './auth/routes.ts';
 import { createSignInSettings } from './auth/sign-in-settings.ts';
 import { safeEqual } from './auth/tokens.ts';
@@ -305,6 +307,10 @@ export function createApp(deps: AppDeps) {
       deps.tempDir ?? join(tmpdir(), 'railtally-restore'),
       deps.maxRestoreBytes,
       deps.maxUploadBytes ?? 30 * 1024 * 1024,
+      (db) => {
+        const openAsScope = deps.demo ? null : deps.setup?.desktopKey ? 'app' : 'network';
+        if (!adminCanSignIn(db, { signIn, openAsScope })) throw new ArchiveError('server.archives.noAdminCanSignIn');
+      },
     ),
   );
   app.route(

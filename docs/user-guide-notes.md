@@ -1208,6 +1208,12 @@ so it describes the app as it ships. Screenshots are taken then too.
   goes in: a damaged one is set aside (renamed `….damaged-…`, never deleted) and then shows as
   missing; a manual archive stops with a message, the others leave it out and list it. An
   archive's manifest lists at most 10,000 left-out files (`missingCount` gives the total).
+  Since the next release, a restore is also refused ("no administrator in that backup could
+  sign in here") unless an active administrator in it could get in on this install: a password
+  with password sign-in on, single sign-on through a provider set up here, the proxy header, or
+  "open without signing in" for this kind of install (the Windows app's setting doesn't work on
+  Docker). Checked on an up-to-date copy of the archive's database, with the sign-in methods it
+  would have here, before anything is replaced.
   Two archives in the same second get "-2", "-3"... instead of
   one replacing the other. If RailTally couldn't remove the decoder settings (CVs) that
   older versions kept with JMRI roster files, it writes no archive (manual, scheduled, or

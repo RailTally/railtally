@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setInstallSetting } from '@railtally/core';
 import { strToU8, Zip, ZipDeflate, zipSync } from 'fflate';
 import sharp from 'sharp';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -98,6 +99,34 @@ describe('archives', () => {
     // The session lives in the database, and the before-restore copy still has it.
     expect(byUpload.status).toBe(200);
     expect((await t.items()).map((i) => i.name).sort()).toEqual(['Added later', 'Station']);
+  });
+
+  it('refuses a restore that would leave no administrator able to sign in, and changes nothing (pre-beta review)', async () => {
+    const t = await running();
+    const c = `/api/collections/${t.collection.id}`;
+    // Like a Windows app set to open without signing in: the administrator has no password.
+    // Opening without signing in isn't on for this kind of install, so nobody could get in.
+    const db = t.server.db();
+    if (!db) throw new Error('no database');
+    db.$client.prepare('delete from user_identities').run();
+    const made = await body(t.call('POST', '/api/admin/archives'));
+    await t.call('POST', `${c}/items`, { category: 'structure', name: 'Added later' });
+
+    const refused = await t.call('POST', `/api/admin/archives/${made.name}/restore`);
+    expect(refused.status).toBe(400);
+    expect(await body(refused)).toMatchObject({
+      error: 'archive_failed',
+      messageKey: 'server.archives.noAdminCanSignIn',
+    });
+    expect((await t.items()).map((i) => i.name)).toEqual(['Added later']);
+    const names = (await body(t.call('GET', '/api/admin/archives'))).archives.map((a: { name: string }) => a.name);
+    expect(names.some((n: string) => n.startsWith('railtally-before-restore-'))).toBe(false);
+
+    // With "open without signing in" on for this kind of install, the same administrator can get in.
+    const admin = db.$client.prepare('select id from users').get() as { id: string };
+    setInstallSetting(db, 'signin.open_as', { userId: admin.id, scope: 'network' });
+    const allowed = await body(t.call('POST', '/api/admin/archives'));
+    expect((await t.call('POST', `/api/admin/archives/${allowed.name}/restore`)).status).toBe(200);
   });
 
   it('refuses archives with unexpected files, from another app, or from a newer version', async () => {

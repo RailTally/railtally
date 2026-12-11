@@ -313,7 +313,11 @@ async function freeSpace(dir: string): Promise<number> {
 export async function extractArchive(
   zipPath: string,
   dest: string,
-  opts: { freeBytes?: number } = {},
+  opts: {
+    freeBytes?: number;
+    /** Run on an up-to-date copy of the archive's database; throws an ArchiveError to refuse. */
+    check?: (db: Db) => void;
+  } = {},
 ): Promise<Manifest> {
   await mkdir(dest, { recursive: false });
   // Each file goes straight to disk as it unpacks, and reading pauses while the disk catches up,
@@ -476,7 +480,7 @@ export async function extractArchive(
   } finally {
     check.$client.close();
   }
-  await trialOpen(dbFile, dest);
+  await trialOpen(dbFile, dest, opts.check);
   return manifest;
 }
 
@@ -532,7 +536,7 @@ export async function missingOriginals(dest: string): Promise<number> {
  * anything is swapped (Codex review #1). The copy is thrown away: the server migrates the
  * real one itself, with its usual pre-migration backup.
  */
-async function trialOpen(dbFile: string, dest: string): Promise<void> {
+async function trialOpen(dbFile: string, dest: string, check?: (db: Db) => void): Promise<void> {
   const trialFile = path.join(dest, '.trial.sqlite');
   try {
     // Copying reads every page, so it can find damage quick_check missed (Antigravity review).
@@ -546,10 +550,13 @@ async function trialOpen(dbFile: string, dest: string): Promise<void> {
     }
     const trial = openDatabase(trialFile);
     try {
-      // Its pre-migration backup lands in the work folder, which the restore deletes.
-      runMigrations(trial, { backupDir: path.join(dest, '.trial-backups') });
-    } catch (err) {
-      throw new ArchiveError(checkFailure(err, 'server.archives.cannotUpdate'));
+      try {
+        // Its pre-migration backup lands in the work folder, which the restore deletes.
+        runMigrations(trial, { backupDir: path.join(dest, '.trial-backups') });
+      } catch (err) {
+        throw new ArchiveError(checkFailure(err, 'server.archives.cannotUpdate'));
+      }
+      check?.(trial);
     } finally {
       trial.$client.close();
     }

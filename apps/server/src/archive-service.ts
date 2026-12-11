@@ -285,7 +285,8 @@ export interface ArchiveService {
   checkAtStart(): Promise<void>;
   /** Full path of a stored archive (for download). */
   pathOf(name: string): string;
-  restore(zipPath: string): Promise<Manifest>;
+  /** `check` runs on an up-to-date copy of the archive's database before anything is swapped. */
+  restore(zipPath: string, opts?: { check?: (db: Db) => void }): Promise<Manifest>;
   /** Deletes everything and starts at first-run setup. */
   reset(options: { keepBackups: boolean }): Promise<{ archive: string | null; missingFiles?: number }>;
   schedule(): ArchiveScheduleValue;
@@ -552,11 +553,11 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
     nextRun: () =>
       nextArchiveDue(getInstallSetting(db(), 'archive.schedule'), getInstallSetting(db(), 'archive.last_run')),
 
-    restore: (zipPath) =>
+    restore: (zipPath, opts = {}) =>
       exclusive(async () => {
         const work = path.join(h.dataDir, `restore-${Date.now()}`);
         try {
-          const manifest = await extractArchive(zipPath, work);
+          const manifest = await extractArchive(zipPath, work, { check: opts.check });
           const before = await createArchive(db(), {
             attachmentsDir: h.attachmentsDir,
             folder: await archiveFolder(),

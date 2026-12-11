@@ -600,6 +600,7 @@
       "notEnoughSpace": "There isn't enough free disk space to unpack that archive. Free some space and try again.",
       "fileDamagedOnDisk": "A photo or file in the attachments folder was damaged on disk (it starts {{first}}), so the archive would be refused on restore. Nothing was written. The damaged copy was set aside and now shows as missing under Settings → Backups, where you can put it back from an older archive, replace it, or let it go.",
       "fileDamaged": "A photo or file in that archive isn't what its name says (it starts {{name}}): the archive is damaged. Nothing was changed.",
+      "noAdminCanSignIn": "Nothing was restored: no administrator in that backup could sign in here. A backup from the Windows app set to open without signing in has no password: in the app, add one under Settings → Account, make a new backup, and restore that.",
       "demo": "The demo makes no backups: visitors' sandboxes are deleted, and a backup would keep them.",
       "folderInsideAttachments": "The backup folder is inside RailTally's attachments folder, where a restore or reset would delete it. Nothing was written. Choose another folder under Settings → Backups and move any archives there.",
       "cvsNotRemoved": "RailTally couldn't remove the decoder settings (CVs) that older versions kept with JMRI roster files, and won't write an archive that holds them. The log says why (often disk space or permissions); fix that and try again."

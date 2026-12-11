@@ -24,6 +24,7 @@ import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import type { Db } from '@railtally/db';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { ArchiveError } from '../archive.ts';
@@ -42,6 +43,8 @@ export function archiveRoutes(
   tempDir: string,
   maxRestoreBytes = MAX_RESTORE_BYTES,
   maxUploadBytes = 30 * 1024 * 1024,
+  /** Refuses (throws an ArchiveError) a restore that would leave no administrator able to sign in. */
+  restoreCheck?: (db: Db) => void,
 ) {
   const routes = new Hono<AuthEnv>();
   const admin: MiddlewareHandler<AuthEnv> = async (c, next) => {
@@ -134,7 +137,7 @@ export function archiveRoutes(
 
   routes.post('/api/admin/archives/:name/restore', admin, async (c) => {
     try {
-      const manifest = await svc().restore(svc().pathOf(c.req.param('name')));
+      const manifest = await svc().restore(svc().pathOf(c.req.param('name')), { check: restoreCheck });
       return c.json({ restored: true, from: manifest });
     } catch (err) {
       return fail(c, err);
@@ -202,7 +205,7 @@ export function archiveRoutes(
 
   routes.post('/api/admin/restore', admin, (c) =>
     withUploadedZip(c, async (upload) => {
-      const manifest = await svc().restore(upload);
+      const manifest = await svc().restore(upload, { check: restoreCheck });
       return c.json({ restored: true, from: manifest });
     }),
   );
