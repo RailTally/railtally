@@ -11,6 +11,7 @@ import {
   createReference,
   createSet,
   deleteItem,
+  getItem,
   getItemSale,
   getOrder,
   getSet,
@@ -18,6 +19,7 @@ import {
   itemCost,
   listTrackLots,
   parseTransferPackage,
+  receiveItems,
   recordSale,
   restoreItem,
   spendingReport,
@@ -150,5 +152,41 @@ describe("7b: a set's track", () => {
     // And trashing it there takes back what was added there, no more.
     deleteItem(other.db, other.ctx, copy);
     expect(listTrackLots(other.db, other.collectionId).map((l) => l.totalPieces)).toEqual([0]);
+  });
+});
+
+describe('7c: a set arriving', () => {
+  function preorderedSet() {
+    const t = setup();
+    const shelf = createReference(t.db, t.ctx, 'location', { name: 'Shelf', kind: 'storage' });
+    const set = createSet(t.db, t.ctx, {
+      product: { name: 'Coach set' },
+      contents: [
+        { category: 'rolling_stock', name: 'Coach A' },
+        { category: 'rolling_stock', name: 'Coach B' },
+      ],
+      item: { status: 'preordered' },
+    });
+    return { ...t, shelf, set };
+  }
+
+  it('gives its items the arrival date and place', () => {
+    const w = preorderedSet();
+    receiveItems(w.db, w.ctx, { itemIds: [w.set.pack.id], receivedOn: '2026-12-01', locationId: w.shelf.id });
+    for (const c of w.set.children) {
+      expect(getItem(w.db, w.collectionId, c.id)).toMatchObject({
+        status: 'owned',
+        acquiredOn: '2026-12-01',
+        locationId: w.shelf.id,
+      });
+    }
+  });
+
+  it('can be marked arrived together with one of its items', () => {
+    const w = preorderedSet();
+    const child = w.set.children[0]?.id ?? '';
+    receiveItems(w.db, w.ctx, { itemIds: [w.set.pack.id, child], receivedOn: '2026-12-01' });
+    expect(getItem(w.db, w.collectionId, child)).toMatchObject({ status: 'owned', acquiredOn: '2026-12-01' });
+    expect(getItem(w.db, w.collectionId, w.set.pack.id).status).toBe('owned');
   });
 });

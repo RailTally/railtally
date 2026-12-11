@@ -639,7 +639,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   comes in.
 - **Sets (since 0.5.7):** a preordered set is one row on the Preordered tab, with the set's
   expected date, shop and amount owed; its pieces are on the set's page (they used to be listed
-  too, without a date or shop). Mark arrived on the set brings its pieces along. The item count
+  too, without a date or shop). Mark arrived on the set brings its pieces along (with the same arrival date and location since the next release, which also lets you pick a set and its pieces together). The item count
   still counts the pieces. A piece of a set with no date of its own shows the set's expected date
   on its item page.
 - **Adding one:** with status Preordered the item form hides what a preorder doesn't have yet

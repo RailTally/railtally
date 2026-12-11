@@ -52,7 +52,13 @@ export function receiveItems(db: Db, ctx: Context, input: unknown): ReceiveResul
   const itemIds = [...new Set(data.itemIds)];
   if (data.locationId) checkReferenceLinks(db, ctx.collectionId, { locationId: 'location' }, data);
   const rows = db
-    .select({ id: items.id, status: items.status, deletedAt: items.deletedAt, version: items.version })
+    .select({
+      id: items.id,
+      status: items.status,
+      deletedAt: items.deletedAt,
+      version: items.version,
+      partOfItemId: items.partOfItemId,
+    })
     .from(items)
     .where(and(eq(items.collectionId, ctx.collectionId), inArray(items.id, itemIds)))
     .all();
@@ -94,18 +100,39 @@ export function receiveItems(db: Db, ctx: Context, input: unknown): ReceiveResul
         .map((itemId) => ({ itemId, ...(prices[itemId] !== undefined ? { priceMinor: prices[itemId] } : {}) }));
       if (billed.length > 0) billItems(t, ctx, { items: billed, target: data.billing.target });
     }
+    const arrived = (itemId: string, version: number) =>
+      updateItem(t, ctx, itemId, {
+        version,
+        acquired: { on: data.receivedOn, precision: 'day' },
+        ...(data.locationId !== undefined ? { locationId: data.locationId } : {}),
+      });
     for (const itemId of itemIds) {
+      // An item whose set is also arriving comes with the set (pre-beta review 7c): moving it
+      // on its own too would find it already moved.
+      const partOf = rows.find((r) => r.id === itemId)?.partOfItemId;
+      if (partOf && itemIds.includes(partOf)) continue;
+      // The set's items still waiting arrive with it, on the same day and at the same place.
+      const waiting = t
+        .select({ id: items.id })
+        .from(items)
+        .where(and(eq(items.partOfItemId, itemId), eq(items.status, 'preordered'), isNull(items.deletedAt)))
+        .all()
+        .map((c) => c.id);
       const moved = changeItemStatus(t, ctx, itemId, {
         to: 'owned',
         version: rows.find((r) => r.id === itemId)?.version,
         effectiveOn: data.receivedOn,
         cascade: true,
       });
-      updateItem(t, ctx, itemId, {
-        version: moved.version,
-        acquired: { on: data.receivedOn, precision: 'day' },
-        ...(data.locationId !== undefined ? { locationId: data.locationId } : {}),
-      });
+      arrived(itemId, moved.version);
+      for (const childId of waiting) {
+        const child = t
+          .select({ status: items.status, version: items.version })
+          .from(items)
+          .where(eq(items.id, childId))
+          .get();
+        if (child?.status === 'owned') arrived(childId, child.version);
+      }
     }
 
     // Orders these items are on: complete when nothing on them is still preordered.
