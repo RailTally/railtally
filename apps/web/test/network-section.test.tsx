@@ -38,7 +38,7 @@ const ON = {
       secureUrl: 'https://10.0.0.8:47819',
     },
   ],
-  certificate: { name: 'RailTally home network ABC123', fingerprint: 'AA:BB:CC' },
+  certificate: { name: 'RailTally home network ABC123', fingerprint: 'AA:BB:CC', fingerprintSha1: 'DD:EE' },
 };
 
 const reply = (data: unknown) =>
@@ -58,6 +58,7 @@ describe('Phones and other devices', () => {
     expect(screen.getByText('https://192.168.1.50:47819')).toBeTruthy();
     expect(screen.getByText(/RailTally home network ABC123/)).toBeTruthy();
     expect(screen.getByText('AA:BB:CC')).toBeTruthy();
+    expect(screen.getByText('DD:EE')).toBeTruthy();
     const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
     expect(JSON.parse(String(put?.[1]?.body))).toEqual({ enabled: true });
   });

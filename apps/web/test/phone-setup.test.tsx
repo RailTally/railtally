@@ -10,7 +10,7 @@ import { renderApp } from './render.tsx';
 const INFO = {
   secureUrl: 'https://192.168.1.50:47819',
   secure: false,
-  certificate: { name: 'RailTally home network ABC123', fingerprint: 'AA:BB:CC' },
+  certificateName: 'RailTally home network ABC123',
 };
 
 const reply = (data: unknown, status = 200) =>
@@ -32,6 +32,10 @@ describe('Phone setup page', () => {
     expect(download.getAttribute('href')).toBe('/network/railtally-home-network.crt');
     expect(screen.getByText(/RailTally home network ABC123/)).toBeTruthy();
     expect(screen.getByText(/Certificate Trust Settings/)).toBeTruthy();
+    // The fingerprint is checked against the computer's screen, never one this page shows.
+    expect(
+      screen.getByText(/compare its SHA-256 fingerprint with the one RailTally shows on your computer/),
+    ).toBeTruthy();
     const open = screen.getByRole('link', { name: 'Open RailTally securely' });
     expect(open.getAttribute('href')).toBe('https://192.168.1.50:47819');
   });
@@ -43,7 +47,8 @@ describe('Phone setup page', () => {
       vi.fn(async () => reply(INFO)),
     );
     renderApp(<PhoneSetupPage />);
-    expect(await screen.findByText(/Encryption & credentials/)).toBeTruthy();
+    expect((await screen.findAllByText(/Encryption & credentials/)).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Trusted credentials → User/)).toBeTruthy();
     fireEvent.click(screen.getByText('Computer'));
     expect(await screen.findByText(/Trusted Root Certification Authorities/)).toBeTruthy();
   });

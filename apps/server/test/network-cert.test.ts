@@ -103,6 +103,13 @@ describe('the certificate authority', () => {
     expect(await verify(forged('192.168.1.50'), '192.168.1.50')).toBe('trusted');
     expect(await verify(forged('8.8.8.8'), '8.8.8.8')).toMatch(/subtree violation/);
   });
+
+  it('with no network address yet, issues a valid certificate that names nothing', () => {
+    const issued = issueServerCertificate(AUTHORITY, []);
+    expect(issued.addresses).toEqual([]);
+    expect(new X509Certificate(issued.cert).subjectAltName).toBeUndefined();
+    expect(stillGood(issued, ['192.168.1.50'])).toBe(false);
+  });
 });
 
 describe('stillGood', () => {

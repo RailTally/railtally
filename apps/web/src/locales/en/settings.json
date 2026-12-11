@@ -15,9 +15,11 @@
     "firewall": "The first time, Windows may ask whether to let Node.js (part of RailTally) use the network: tick Private networks and choose Allow.",
     "guide": "How it works",
     "secureAddress": "After the setup, RailTally on the phone is at:",
-    "certificate": "The certificate the phone trusts is called “{{name}}”.",
-    "fingerprint": "Its fingerprint (SHA-256), to compare on the phone if in doubt:",
-    "noSecurePort": "RailTally couldn't open its secure port, so phones can only reach the setup page. Turn the switch off and on again, or restart RailTally."
+    "certificate": "The phone setup page has the phone trust RailTally's certificate, “{{name}}”. Before trusting it, the phone shows its fingerprint: it must match this one exactly. If it doesn't, someone else's certificate reached the phone: don't trust it.",
+    "fingerprint": "Fingerprint (SHA-256):",
+    "noSecurePort": "RailTally couldn't open its secure port, so phones can only reach the setup page. Turn the switch off and on again, or restart RailTally.",
+    "checkTitle": "Check the certificate on each phone",
+    "fingerprintSha1": "Windows computers show a shorter thumbprint (SHA-1) instead:"
   },
   "signIn": {
     "openAs": {
@@ -453,7 +455,7 @@
   "demoDisabledNote": "Greyed-out tabs are part of RailTally but aren't available in the demo.",
   "phoneSetup": {
     "title": "Set up this phone",
-    "intro": "Do this once on each phone. RailTally on your computer has its own certificate, and the phone must trust it before it opens RailTally on its secure address. Without that, the camera, installing RailTally and the offline copy for shows don't work.",
+    "intro": "Do this once on each phone. RailTally on your computer has its own certificate, and the phone must trust it before it opens RailTally on its secure address. Without that, the camera, installing RailTally and the offline copy for shows don't work. Keep the computer's Settings screen open: you'll compare a code from it.",
     "step1": "Step 1: Download RailTally's certificate",
     "download": "Download the certificate",
     "certificateName": "It's called “{{name}}”.",
@@ -462,24 +464,26 @@
     "android": "Android",
     "computer": "Computer",
     "ios1": "Use Safari for this page (other browsers on iPhone can't install certificates). Tap Download the certificate and choose Allow.",
-    "ios2": "Open Settings and tap Profile Downloaded near the top (or General → VPN & Device Management), choose the RailTally profile, tap Install and enter your passcode.",
+    "ios2": "Open Settings and tap Profile Downloaded near the top (or General → VPN & Device Management), and choose the RailTally profile. Don't install it yet.",
     "ios3": "Then go to Settings → General → About → Certificate Trust Settings and turn on full trust for the RailTally home network certificate.",
     "ios4": "Come back to this page in Safari for step 3.",
     "android1": "Tap Download the certificate. If Chrome asks, keep the file.",
     "android2": "Open Settings and search for “CA certificate” (usually Security & privacy → More security settings → Encryption & credentials → Install a certificate → CA certificate). Tap Install anyway, unlock the phone and pick the file you downloaded, railtally-home-network.crt.",
     "android3": "Come back to this page in Chrome for step 3. Firefox doesn't use the phone's certificates unless you turn that on in its settings.",
-    "computer1": "Windows: open the downloaded file, choose Install Certificate → Current User → Place all certificates in the following store → Trusted Root Certification Authorities, and confirm.",
+    "computer1": "Windows: choose Install Certificate → Current User → Place all certificates in the following store → Trusted Root Certification Authorities, and confirm.",
     "computer2": "Mac: open the file to add it to your keychain, then in Keychain Access open it, expand Trust and set When using this certificate to Always Trust. Firefox has its own list: Settings → Privacy & Security → View Certificates → Authorities → Import.",
     "step3": "Step 3: Open RailTally",
     "openSecure": "Open RailTally securely",
     "warning": "If the browser warns that the connection isn't private, the phone doesn't trust the certificate yet: go back to step 2.",
     "noSecurePort": "RailTally couldn't open its secure port on the computer. Restart RailTally there, then reload this page.",
     "homeScreen": "Tip: add RailTally to your home screen (iPhone: Share → Add to Home Screen; Android: ⋮ → Add to home screen or Install app). Show mode can then keep an offline copy for train shows.",
-    "fingerprint": "Certificate fingerprint (SHA-256), as Settings on the computer shows it:",
     "guide": "Help with this page",
     "unavailable": "This page only works while RailTally on your computer serves your network (Settings → Admin → Phones and other devices). Turn it on there, then scan the code again.",
     "readyTitle": "This phone is ready",
     "ready": "It trusts RailTally's certificate and is on the secure address.",
-    "openApp": "Open RailTally"
+    "openApp": "Open RailTally",
+    "iosCheck": "Check it first: tap More Details, then the certificate, and compare its SHA-256 fingerprint with the one RailTally shows on your computer (Settings → Admin → Phones and other devices). Only if they match, go back and tap Install, then enter your passcode. If they don't match, tap Remove.",
+    "androidCheck": "Check it: in the same Encryption & credentials screen, open Trusted credentials → User, tap the RailTally certificate and compare its SHA-256 fingerprint with the one RailTally shows on your computer (Settings → Admin → Phones and other devices). If they don't match, tap Remove.",
+    "computerCheck": "Open the downloaded file and check it first: Windows shows the thumbprint (SHA-1) on the certificate's Details tab, a Mac shows the SHA-256 fingerprint. Compare it with the one RailTally shows on the computer running it (Settings → Admin → Phones and other devices). Go on only if they match."
   }
 }

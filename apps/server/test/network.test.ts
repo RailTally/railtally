@@ -94,6 +94,8 @@ describe('lanAddresses', () => {
       'Wi-Fi': [nic('192.168.1.50'), nic('fe80::1', { family: 'IPv6' })],
       'Loopback Pseudo-Interface 1': [nic('127.0.0.1', { internal: true })],
       Ethernet: [nic('169.254.10.2'), nic('10.0.0.8')],
+      // A public address: the certificate can't name it, so a phone is never sent there.
+      'Ethernet 2': [nic('203.0.113.5')],
       // biome-ignore lint/suspicious/noExplicitAny: os.networkInterfaces() shape, partly filled in
     } as any);
     expect(list.map((a) => a.address)).toEqual(['192.168.1.50', '10.0.0.8', '100.101.102.103', '172.20.16.1']);
@@ -215,7 +217,11 @@ describe('createNetworkServe', () => {
       port: PREFERRED_NETWORK_PORT,
       securePort: PREFERRED_SECURE_PORT,
       addresses: [{ secureUrl: `https://192.168.1.50:${PREFERRED_SECURE_PORT}` }],
-      certificate: { name: AUTHORITY.name, fingerprint: AUTHORITY.fingerprint },
+      certificate: {
+        name: AUTHORITY.name,
+        fingerprint: AUTHORITY.fingerprint,
+        fingerprintSha1: AUTHORITY.fingerprintSha1,
+      },
       error: null,
     });
     expect(getInstallSetting(db, 'desktop.network').securePort).toBe(PREFERRED_SECURE_PORT);
@@ -333,7 +339,7 @@ describe('Settings → Admin → Phones and other devices', () => {
     expect(await body(info())).toEqual({
       secureUrl: `https://192.168.1.50:${PREFERRED_SECURE_PORT}`,
       secure: false,
-      certificate: { name: AUTHORITY.name, fingerprint: AUTHORITY.fingerprint },
+      certificateName: AUTHORITY.name,
     });
     const crt = await d.app.request('/network/railtally-home-network.crt', { headers: PHONE });
     expect(crt.headers.get('content-type')).toBe('application/x-x509-ca-cert');
@@ -386,8 +392,8 @@ describe('requests from the network', () => {
     // An Origin naming another IP address than the one the request went to is cross-site too.
     expect((await formPost('http://192.168.1.99:47818')).status).toBe(403);
     expect((await formPost(`http://${PHONE_HOST}`)).status).toBeLessThan(400);
-    // The secure port: its pages post as https://.
-    expect((await formPost(`https://${PHONE_HOST}`)).status).toBeLessThan(400);
+    // A page from the secure port (https) posting to the plain one isn't same-origin.
+    expect((await formPost(`https://${PHONE_HOST}`)).status).toBe(403);
   });
 
   it('while it is off, an IP address is refused like any other name', async () => {
@@ -431,6 +437,14 @@ describe('setupPortGate', () => {
     for (const path of ['/api/auth/login', '/api/me', '/auth/oidc/start', '/mcp', '/setup']) {
       expect(at(path)?.status, path).toBe(403);
     }
+  });
+
+  it('refuses a form posted from a page to the API, and never moves the phone to a strange address', () => {
+    expect(at('/api/auth/login', page)?.status).toBe(403);
+    expect(at('//api/auth/login')?.status).toBe(403);
+    expect(at('/network/other')?.status).toBe(403);
+    const elsewhere = setupPortGate(new Request('http://8.8.8.8:47818/c/1', { headers: page }), 47819);
+    expect(elsewhere?.status).toBe(403);
   });
 
   it('without a secure port, other pages are refused rather than moved', () => {
@@ -509,6 +523,8 @@ describe('the real server', () => {
       body: JSON.stringify({ username: 'ada', password: PASSWORD }),
     });
     expect(login.status).toBe(200);
+    // Secure, so the phone never sends it to the plain setup port on the same address.
+    expect(String(login.headers['set-cookie'])).toMatch(/railtally_session=[^;]+;.*Secure/);
     const info = JSON.parse((await trusting(crt, `${r.secure}/api/network/phone-setup`)).text);
     expect(info.secure).toBe(true);
     // Without trusting it, HTTPS refuses (what a phone sees before setup).

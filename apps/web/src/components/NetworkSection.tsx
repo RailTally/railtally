@@ -18,7 +18,7 @@ interface NetworkData {
   securePort: number | null;
   /** `url`: the phone setup page; `secureUrl`: RailTally itself, over HTTPS. */
   addresses: { address: string; adapter: string; url: string; secureUrl: string | null }[];
-  certificate: { name: string; fingerprint: string } | null;
+  certificate: { name: string; fingerprint: string; fingerprintSha1: string } | null;
   error: string | null;
   /** This is the app's own window: only it can turn this on or off. */
   canChange: boolean;
@@ -142,14 +142,19 @@ export function NetworkSection() {
                 </>
               )}
               {data.certificate && (
-                <Text size="sm" c="dimmed">
-                  {t('network.certificate', { name: data.certificate.name })}
-                  <br />
-                  {t('network.fingerprint')}{' '}
-                  <Text span ff="monospace" size="xs" style={{ wordBreak: 'break-all' }}>
-                    {data.certificate.fingerprint}
-                  </Text>
-                </Text>
+                <Alert color="blue" title={t('network.checkTitle')}>
+                  <Stack gap={4}>
+                    <Text size="sm">{t('network.certificate', { name: data.certificate.name })}</Text>
+                    <Text size="sm">{t('network.fingerprint')}</Text>
+                    <Text ff="monospace" size="sm" fw={700} style={{ wordBreak: 'break-all' }}>
+                      {data.certificate.fingerprint}
+                    </Text>
+                    <Text size="xs">{t('network.fingerprintSha1')}</Text>
+                    <Text ff="monospace" size="xs" style={{ wordBreak: 'break-all' }}>
+                      {data.certificate.fingerprintSha1}
+                    </Text>
+                  </Stack>
+                </Alert>
               )}
               <Text size="sm" c="dimmed">
                 {t('network.signIn')}

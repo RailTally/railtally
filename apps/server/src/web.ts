@@ -32,7 +32,8 @@ const TYPES: Record<string, string> = {
 };
 
 /** Paths the web app must never shadow. */
-const SERVER_PREFIXES = ['/api/', '/auth/', '/healthz', '/setup'];
+// /network/: the desktop app's certificate download for phones (5.2).
+const SERVER_PREFIXES = ['/api/', '/auth/', '/healthz', '/setup', '/network/'];
 
 /**
  * The web app's Content-Security-Policy (security review 2026-11-30): scripts only from this

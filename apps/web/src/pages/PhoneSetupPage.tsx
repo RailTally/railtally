@@ -28,7 +28,7 @@ interface PhoneSetupInfo {
   secureUrl: string | null;
   /** This page was opened over HTTPS: the phone trusts the certificate. */
   secure: boolean;
-  certificate: { name: string; fingerprint: string } | null;
+  certificateName: string | null;
 }
 
 /** Where the certificate downloads from (apps/server/src/routes/network.ts). */
@@ -37,9 +37,9 @@ const GUIDE = 'https://railtally.com/guide/start/install#phones-and-other-comput
 
 type Device = 'ios' | 'android' | 'computer';
 const STEPS: Record<Device, string[]> = {
-  ios: ['ios1', 'ios2', 'ios3', 'ios4'],
-  android: ['android1', 'android2', 'android3'],
-  computer: ['computer1', 'computer2'],
+  ios: ['ios1', 'ios2', 'iosCheck', 'ios3', 'ios4'],
+  android: ['android1', 'android2', 'androidCheck', 'android3'],
+  computer: ['computerCheck', 'computer1', 'computer2'],
 };
 
 function guessDevice(): Device {
@@ -90,9 +90,9 @@ export function PhoneSetupPage() {
           <Button component="a" href={CERTIFICATE_PATH} variant="light">
             {t('phoneSetup.download')}
           </Button>
-          {info.certificate && (
+          {info.certificateName && (
             <Text size="sm" c="dimmed">
-              {t('phoneSetup.certificateName', { name: info.certificate.name })}
+              {t('phoneSetup.certificateName', { name: info.certificateName })}
             </Text>
           )}
         </Stack>
@@ -129,14 +129,6 @@ export function PhoneSetupPage() {
           )}
         </Stack>
         <Text size="sm">{t('phoneSetup.homeScreen')}</Text>
-        {info.certificate && (
-          <Text size="xs" c="dimmed">
-            {t('phoneSetup.fingerprint')}{' '}
-            <Text span ff="monospace" size="xs" style={{ wordBreak: 'break-all' }}>
-              {info.certificate.fingerprint}
-            </Text>
-          </Text>
-        )}
         <Anchor href={GUIDE} target="_blank" size="sm">
           {t('phoneSetup.guide')}
         </Anchor>

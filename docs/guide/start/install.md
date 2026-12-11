@@ -27,12 +27,12 @@ The Windows app can let your phone and other computers on the same home network 
 
 1. RailTally shows a QR code and the address it opens, such as `http://192.168.1.50:47818/phone-setup`.
 2. On your phone (on the same Wi-Fi), scan the code with the camera or type the address into the browser. A short setup page opens.
-3. Follow it once on each phone: download RailTally's certificate, trust it (the page shows the steps for iPhone, Android and computers), then tap **Open RailTally securely**.
+3. Follow it once on each phone: download RailTally's certificate, check its fingerprint against the one Settings shows on your PC, trust it (the page shows the steps for iPhone, Android and computers), then tap **Open RailTally securely**.
 4. Sign in with your username and password. Then add RailTally to the home screen if you like (iPhone: Share → Add to Home Screen; Android: ⋮ → Install app).
 
 The first time, Windows may ask whether to let **Node.js** (part of RailTally) use the network: tick **Private networks** and choose **Allow**. If you said no, allow it in Windows Security → Firewall & network protection → Allow an app through firewall.
 
-**Why a certificate?** Phones only allow the camera, installing and the offline copy on a secure (HTTPS) address, and a secure address needs a certificate the phone trusts. There's no public name for your PC to get one for, so RailTally makes its own, once, and the phone trusts it. That certificate can only vouch for home network addresses (such as 192.168.x.x), never for a real website, so trusting it doesn't let anyone fake your bank's site. If you want to be sure the phone got the right one, compare its fingerprint (SHA-256) with the one Settings shows on your PC.
+**Why a certificate?** Phones only allow the camera, installing and the offline copy on a secure (HTTPS) address, and a secure address needs a certificate the phone trusts. There's no public name for your PC to get one for, so RailTally makes its own, once, and the phone trusts it. That certificate can only vouch for home network addresses (such as 192.168.x.x), never for a real website, so trusting it doesn't let anyone fake your bank's site. Before trusting it, the setup page has you compare its fingerprint on the phone with the one Settings shows on your PC: they must match exactly, so nobody else on the network can slip in their own certificate.
 
 - Phones and other computers always sign in with a password, even when the app opens without one on your PC, so add a password first (Settings → Account).
 - Only the app on the PC can turn it on or off. It stays on (with the same address) until you turn it off.

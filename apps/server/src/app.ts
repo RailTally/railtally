@@ -158,8 +158,8 @@ export function createApp(deps: AppDeps) {
       // same address is same-origin. Only plain IP addresses, as in the Host check below.
       if (!deps.network?.status().listening) return false;
       const host = c.req.header('host') ?? '';
-      const own = host.toLowerCase();
-      return ipHost(host) && (origin === `https://${own}` || origin === `http://${own}`);
+      // Same scheme as this request too: a page on the plain setup port isn't the secure one.
+      return ipHost(host) && origin === `${new URL(c.req.url).protocol}//${host.toLowerCase()}`;
     },
   });
   app.use('*', (c, next) => (BEARER.test(c.req.header('authorization') ?? '') ? next() : csrfCheck(c, next)));

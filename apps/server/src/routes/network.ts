@@ -11,11 +11,11 @@ import { passwordHashOf } from '../auth/accounts.ts';
 import type { AuthEnv } from '../auth/routes.ts';
 import type { Logger } from '../logger.ts';
 import type { NetworkServe } from '../network.ts';
+import { permittedAddress } from '../network-cert.ts';
+import { AUTHORITY_PATH } from '../network-paths.ts';
 import { say } from '../say.ts';
 
 const Body = z.strictObject({ enabled: z.boolean() });
-/** Where phones download the certificate authority to trust. */
-export const AUTHORITY_PATH = '/network/railtally-home-network.crt';
 
 export function networkRoutes(opts: {
   getDb: () => Db | null;
@@ -60,9 +60,15 @@ export function networkRoutes(opts: {
     const host = new URL(c.req.url).hostname;
     const here = now.addresses.find((a) => a.address === host) ?? now.addresses[0];
     return c.json({
-      secureUrl: now.securePort && isIP(host) === 4 ? `https://${host}:${now.securePort}` : (here?.secureUrl ?? null),
+      secureUrl:
+        now.securePort && isIP(host) === 4 && permittedAddress(host)
+          ? `https://${host}:${now.securePort}`
+          : (here?.secureUrl ?? null),
       secure: new URL(c.req.url).protocol === 'https:',
-      certificate: now.certificate,
+      // Only the name: the fingerprint to check is the one on the computer's screen, which
+      // nobody on the network can change, never one this plain-HTTP page shows (Codex
+      // adversarial review 2026-12-10).
+      certificateName: now.certificate?.name ?? null,
     });
   });
 
@@ -72,8 +78,9 @@ export function networkRoutes(opts: {
     return new Response(new Uint8Array(der), {
       headers: {
         // What phones recognise as a certificate to install.
+        // No "attachment": iPhone Safari then offers to install it at once instead of saving it
+        // to Files (Antigravity review 2026-12-10); the file name comes from the address.
         'content-type': 'application/x-x509-ca-cert',
-        'content-disposition': 'attachment; filename="railtally-home-network.crt"',
         'cache-control': 'no-store',
       },
     });

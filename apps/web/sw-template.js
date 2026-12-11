@@ -13,7 +13,8 @@
 const VERSION = '__VERSION__';
 const PRECACHE = __PRECACHE__;
 const CACHE = `railtally-shell-${VERSION}`;
-const SERVER_PATHS = ['/api/', '/auth/', '/setup', '/healthz', '/mcp'];
+// /network/: the desktop app's certificate download for phones (5.2).
+const SERVER_PATHS = ['/api/', '/auth/', '/setup', '/healthz', '/mcp', '/network/'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

@@ -27,8 +27,10 @@ export interface CertificateAuthority {
   keyPem: string;
   /** The name a phone shows in its certificate settings. */
   name: string;
-  /** SHA-256 fingerprint, as phones show it (AA:BB:...), to compare if in doubt. */
+  /** SHA-256 fingerprint, as phones show it (AA:BB:...): checked before trusting it. */
   fingerprint: string;
+  /** SHA-1 fingerprint: what Windows shows as the certificate's thumbprint. */
+  fingerprintSha1: string;
   /** The certificate in DER, the form phones download most easily. */
   der: Buffer;
 }
@@ -108,7 +110,7 @@ const newKeys = () => {
 function describe(certPem: string, keyPem: string): CertificateAuthority {
   const x = new X509Certificate(certPem);
   const name = /CN=([^\n]+)/.exec(x.subject)?.[1] ?? 'RailTally';
-  return { certPem, keyPem, name, fingerprint: x.fingerprint256, der: x.raw };
+  return { certPem, keyPem, name, fingerprint: x.fingerprint256, fingerprintSha1: x.fingerprint, der: x.raw };
 }
 
 /** Makes a new authority. `now` for tests. */
@@ -164,7 +166,8 @@ export function issueServerCertificate(
   cert.publicKey = publicKey;
   cert.serialNumber = serial();
   cert.validity.notBefore = new Date(now - DAY);
-  const notAfter = now + SERVER_DAYS * DAY;
+  // 397 days in all, counting the day before (Apple's limit is 398).
+  const notAfter = now - DAY + SERVER_DAYS * DAY;
   cert.validity.notAfter = new Date(notAfter);
   // Not an address: a common name that looks like a host name is checked against the name
   // constraints as one (OpenSSL), and an IP address there fails the `.local` rule.
@@ -174,7 +177,9 @@ export function issueServerCertificate(
     { name: 'basicConstraints', cA: false, critical: true },
     { name: 'keyUsage', digitalSignature: true, keyEncipherment: true, critical: true },
     { name: 'extKeyUsage', serverAuth: true },
-    { name: 'subjectAltName', altNames: ips.map((ip) => ({ type: 7, ip })) },
+    // With no address (no network yet) none at all: an empty list is invalid (RFC 5280). The
+    // certificate then names nothing, and a new one follows when an address appears.
+    ...(ips.length > 0 ? [{ name: 'subjectAltName', altNames: ips.map((ip) => ({ type: 7, ip })) }] : []),
     { name: 'subjectKeyIdentifier' },
     { name: 'authorityKeyIdentifier', keyIdentifier: caCert.generateSubjectKeyIdentifier().getBytes() },
   ]);

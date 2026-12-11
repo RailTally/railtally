@@ -23,9 +23,11 @@ import type { Logger } from './logger.ts';
 import {
   type CertificateAuthority,
   issueServerCertificate,
+  permittedAddress,
   type ServerCertificate,
   stillGood,
 } from './network-cert.ts';
+import { AUTHORITY_PATH } from './network-paths.ts';
 
 /** Ports next to the desktop app's own (47817); others are picked if they're taken. */
 export const PREFERRED_NETWORK_PORT = 47818;
@@ -59,7 +61,7 @@ export interface NetworkStatus {
   /** Where a phone can open it, best guess first. Empty while off. */
   addresses: NetworkAddress[];
   /** The certificate authority phones trust, once it exists. */
-  certificate: { name: string; fingerprint: string } | null;
+  certificate: { name: string; fingerprint: string; fingerprintSha1: string } | null;
   /** Why it isn't (fully) listening although it's on. */
   error: string | null;
 }
@@ -118,8 +120,8 @@ function rank(address: string, adapter: string): number {
 }
 
 /**
- * This computer's IPv4 addresses a phone could use, best guess first: no loopback, no link-local
- * 169.254.x.x (a network with no router), virtual adapters last.
+ * This computer's IPv4 addresses a phone could use, best guess first: private ones only (so no
+ * loopback, no link-local 169.254.x.x, no public address), virtual adapters last.
  */
 export function lanAddresses(
   port: number,
@@ -129,7 +131,9 @@ export function lanAddresses(
   const found: (NetworkAddress & { rank: number })[] = [];
   for (const [adapter, list] of Object.entries(interfaces)) {
     for (const i of list ?? []) {
-      if (i.family !== 'IPv4' || i.internal || i.address.startsWith('169.254.')) continue;
+      // Only addresses the certificate can name (Codex adversarial review 2026-12-10): a phone
+      // sent to any other would fail the secure address even after trusting the certificate.
+      if (i.family !== 'IPv4' || i.internal || !permittedAddress(i.address)) continue;
       found.push({
         address: i.address,
         adapter,
@@ -165,7 +169,9 @@ export function onHomeNetwork(remote: string | undefined): boolean {
   return isIP(ip) === 4 && privateAddress(ip);
 }
 
-const API_PATHS = /^\/(api|auth|mcp|setup)(\/|$)/;
+const API_PATHS = /^\/(api|auth|mcp|setup|network)(\/|$)/;
+/** What the setup port serves from the app, exactly. */
+const SETUP_PORT_PATHS = new Set([PHONE_SETUP_PATH, '/healthz', '/api/network/phone-setup', AUTHORITY_PATH]);
 
 /**
  * The setup port's rules: the phone setup page (and the files it needs) and the certificate
@@ -174,18 +180,21 @@ const API_PATHS = /^\/(api|auth|mcp|setup)(\/|$)/;
  */
 export function setupPortGate(req: Request, securePort: number | null): Response | null {
   const url = new URL(req.url);
-  const path = url.pathname;
+  // `//api/...` is still the API (Antigravity review 2026-12-10).
+  const path = url.pathname.replace(/\/{2,}/g, '/');
   if (path === '/') return new Response(null, { status: 302, headers: { location: PHONE_SETUP_PATH } });
-  if (path === PHONE_SETUP_PATH || path === '/healthz' || path.startsWith('/api/network/')) return null;
-  if (path.startsWith('/network/')) return null;
+  if (SETUP_PORT_PATHS.has(path)) return null;
+  // The API before anything else: a form posted here from a page is refused, not moved.
+  if (API_PATHS.test(path)) return Response.json({ error: 'use_secure_address' }, { status: 403 });
   const navigation =
     req.headers.get('sec-fetch-mode') === 'navigate' || (req.headers.get('accept') ?? '').includes('text/html');
-  if (navigation && securePort && isIP(url.hostname) === 4) {
+  if (navigation) {
+    // Only to an address this computer's certificate can name, never wherever the Host says.
+    if (!securePort || !permittedAddress(url.hostname)) {
+      return Response.json({ error: 'use_secure_address' }, { status: 403 });
+    }
     const target = `https://${url.hostname}:${securePort}${path}${url.search}`;
     return new Response(null, { status: 302, headers: { location: target } });
-  }
-  if (API_PATHS.test(path) || navigation) {
-    return Response.json({ error: 'use_secure_address' }, { status: 403 });
   }
   // The web app's own files (scripts, styles, icons) for the setup page.
   return null;
@@ -284,7 +293,9 @@ export function createNetworkServe(opts: {
     port: setup?.port ?? null,
     securePort: secure?.port ?? null,
     addresses: setup ? addresses(setup.port, secure?.port ?? null) : [],
-    certificate: authority ? { name: authority.name, fingerprint: authority.fingerprint } : null,
+    certificate: authority
+      ? { name: authority.name, fingerprint: authority.fingerprint, fingerprintSha1: authority.fingerprintSha1 }
+      : null,
     error,
   });
 

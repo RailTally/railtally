@@ -252,6 +252,14 @@ export function createAuth(deps: AuthDeps) {
   const INVITE_PENDING = cookieName('railtally_invite');
   const LINK_PENDING = cookieName('railtally_link');
   const cookieOpts = { httpOnly: true, secure, sameSite: 'Lax', path: '/' } as const;
+  /**
+   * The session cookie is also Secure when this request came over HTTPS although the public
+   * address is plain HTTP: the desktop app's network port for phones (5.2). Cookies ignore
+   * ports, so without it the phone would send its session to the plain setup port on the same
+   * address (Codex adversarial review 2026-12-10).
+   */
+  const sessionCookieOpts = (c: Context) =>
+    ({ ...cookieOpts, secure: secure || new URL(c.req.url).protocol === 'https:' }) as const;
 
   const startSession = (c: Context, db: Db, user: AuthUser, method: 'local' | 'oidc') => {
     const token = createSession(db, {
@@ -261,7 +269,7 @@ export function createAuth(deps: AuthDeps) {
       days: live().sessionDays,
     });
     recordLogin(db, user.id);
-    setCookie(c, SESSION, token, { ...cookieOpts, maxAge: live().sessionDays * 24 * 60 * 60 });
+    setCookie(c, SESSION, token, { ...sessionCookieOpts(c), maxAge: live().sessionDays * 24 * 60 * 60 });
   };
 
   /**
@@ -686,7 +694,7 @@ export function createAuth(deps: AuthDeps) {
     const db = deps.getDb();
     const token = getCookie(c, SESSION);
     if (db && token) deleteSession(db, token);
-    deleteCookie(c, SESSION, cookieOpts);
+    deleteCookie(c, SESSION, sessionCookieOpts(c));
     return c.body(null, 204);
   });
 
