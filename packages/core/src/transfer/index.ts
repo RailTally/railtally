@@ -204,8 +204,12 @@ function groupSizeOf(db: Db, groupId: string): number {
  */
 function keepPackGroupIfWhole(db: Db, groupId: string, expected: number | null): void {
   const rows = db.select().from(trackMovements).where(eq(trackMovements.groupId, groupId)).all();
-  const packs = rows.filter((r) => r.fromBucket !== null && r.toBucket === null);
-  const out = rows.filter((r) => r.fromBucket === null && r.toBucket === 'loose');
+  // What openTrackPacks records: whole packs out of Sealed or Opened packs, unflagged, and the
+  // pieces into Loose, unflagged.
+  const packs = rows.filter(
+    (r) => (r.fromBucket === 'sealed' || r.fromBucket === 'used_pack') && r.fromFlag === 'none' && r.toBucket === null,
+  );
+  const out = rows.filter((r) => r.fromBucket === null && r.toBucket === 'loose' && r.toFlag === 'none');
   const whole =
     expected !== null &&
     rows.length === expected &&
@@ -813,8 +817,8 @@ export function applyTransferPackage(
   const setsToSend: string[] = [];
   /** The file's movement group ids → fresh ones here, the same for every entry of one group. */
   const groupIds = new Map<string, string>();
-  /** New group id → how many entries it had where it came from (older files don't say). */
-  const groupSizes = new Map<string, number>();
+  /** New group id → how many entries it had where it came from; null when entries disagree or don't say. */
+  const groupSizes = new Map<string, number | null>();
   const newGroupId = (old: string) => {
     const known = groupIds.get(old);
     if (known) return known;
@@ -940,7 +944,11 @@ export function applyTransferPackage(
         checkWholePacks(c.movements, index + 1, ppp);
       }
       for (const { groupSize, ...m } of c.movements) {
-        if (m.groupId && groupSize) groupSizes.set(newGroupId(m.groupId), groupSize);
+        if (m.groupId) {
+          const g = newGroupId(m.groupId);
+          const said = groupSizes.has(g) ? groupSizes.get(g) : groupSize;
+          groupSizes.set(g, said === groupSize ? groupSize : null);
+        }
         db.insert(trackMovements)
           .values({
             ...(m as typeof trackMovements.$inferInsert),

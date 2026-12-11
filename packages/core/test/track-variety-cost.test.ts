@@ -4,10 +4,13 @@ import { collections, memberships, trackMovements } from '@railtally/db/schema';
 import { and, eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  applyTransferPackage,
+  buildTransferPackage,
   buyTrackPieces,
   createItem,
   createProduct,
   deleteItem,
+  getItem,
   INCLUDE_ALL,
   lotCostOfPieces,
   lotCostPool,
@@ -183,5 +186,68 @@ describe('the split survives (Codex review of 5be90c8)', () => {
         .all();
       expect(linked.every((m) => m.groupId === null)).toBe(true);
     }
+  });
+
+  function clubOf(t: ReturnType<typeof world>) {
+    const club = t.db
+      .insert(collections)
+      .values({ name: 'Club Layout', baseCurrency: 'USD', createdBy: t.userId })
+      .returning()
+      .get();
+    t.db.insert(memberships).values({ collectionId: club.id, userId: t.userId, role: 'editor' }).run();
+    return { collectionId: club.id, actor: t.ctx.actor };
+  }
+  const groupsOf = (t: ReturnType<typeof world>, ids: string[]) =>
+    ids.flatMap((id) =>
+      t.db
+        .select({ groupId: trackMovements.groupId })
+        .from(trackMovements)
+        .where(and(eq(trackMovements.itemId, id), eq(trackMovements.reason, 'open_pack')))
+        .all()
+        .map((g) => g.groupId),
+    );
+
+  it('a whole opening keeps its link even after the pack contents were edited', () => {
+    const t = world([
+      ['S29', 4],
+      ['S45.5', 2],
+    ]);
+    const s29 = t.lotOf(0);
+    const s45 = t.lotOf(1);
+    buyTrackPieces(t.db, t.ctx, t.packLot.id, { occurredOn: '2024-09-13', packs: 1, priceMinor: 600 });
+    openTrackPacks(t.db, t.ctx, t.packLot.id, { occurredOn: '2024-09-20', packs: 1 });
+    const packProduct = getItem(t.db, t.collectionId, t.packLot.id).productId as string;
+    setProductContents(t.db, t.ctx, packProduct, [{ childProductId: t.children[0]?.id ?? '', quantity: 6 }]);
+    const result = transferItems(t.db, t.ctx, clubOf(t), [t.packLot.id, s29.id, s45.id], {
+      mode: 'give_away',
+      include: INCLUDE_ALL,
+    });
+    const groups = groupsOf(t, result.itemIds);
+    expect(groups).toHaveLength(3);
+    expect(groups.every((g) => g !== null)).toBe(true);
+  });
+
+  it('a file whose opening was changed by hand loses the link', () => {
+    const t = world([
+      ['S29', 4],
+      ['S45.5', 2],
+    ]);
+    const s29 = t.lotOf(0);
+    const s45 = t.lotOf(1);
+    buyTrackPieces(t.db, t.ctx, t.packLot.id, { occurredOn: '2024-09-13', packs: 1, priceMinor: 600 });
+    openTrackPacks(t.db, t.ctx, t.packLot.id, { occurredOn: '2024-09-20', packs: 1 });
+    const pkg = buildTransferPackage(t.db, t.collectionId, [t.packLot.id, s29.id, s45.id], {
+      mode: 'give_away',
+      include: INCLUDE_ALL,
+    });
+    // The entries no longer agree on how many there were.
+    const sizes = pkg.items.flatMap((it) =>
+      (it.movements as Record<string, unknown>[]).filter((m) => m.groupSize !== undefined),
+    );
+    expect(sizes).toHaveLength(3);
+    const last = sizes[2] as Record<string, unknown>;
+    last.groupSize = 2;
+    const result = applyTransferPackage(t.db, clubOf(t), pkg);
+    expect(groupsOf(t, result.itemIds).every((g) => g === null)).toBe(true);
   });
 });
