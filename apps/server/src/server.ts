@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
@@ -62,6 +62,12 @@ export interface StartOptions {
 const SESSION_PURGE_INTERVAL = 6 * 60 * 60 * 1000;
 /** How often the archive schedule is checked. */
 const ARCHIVE_CHECK_INTERVAL = 5 * 60 * 1000;
+
+/**
+ * Whether the archive schedule runs. Not on a demo: archives would keep visitors' uploads after
+ * their sandbox is deleted, against what the demo promises (pre-beta review, 2026-12-10).
+ */
+export const archivesScheduled = (config: Pick<Config, 'demo'>): boolean => !config.demo;
 /** The update check looks hourly whether its daily question to GitHub is due. */
 const UPDATE_CHECK_INTERVAL = 60 * 60 * 1000;
 
@@ -102,7 +108,12 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     let result: ReturnType<typeof runMigrations>;
     try {
       result = runMigrations(opened, { backupDir: config.backupDir });
-      if (result.backupPath) log.info(`Backed up database before migrating: ${result.backupPath}`);
+      if (result.backupPath && config.demo) {
+        // A demo's sandboxes are temporary and promised to be deleted: a copy of the database
+        // must not outlive them. Kept only until the migration has worked (pre-beta review).
+        rmSync(result.backupPath, { force: true });
+        log.info('Demo: removed the pre-migration copy of the database (sandboxes are temporary).');
+      } else if (result.backupPath) log.info(`Backed up database before migrating: ${result.backupPath}`);
       if (result.applied > 0) log.info(`Applied ${result.applied} migration(s)`);
       purgeExpiredSessions(opened);
     } catch (err) {
@@ -147,6 +158,7 @@ export async function startServer(config: Config, options: StartOptions = {}): P
   };
 
   const archives: ArchiveService = createArchiveService({
+    demo: Boolean(config.demo),
     dataDir: config.dataDir,
     dbPath: config.dbPath,
     attachmentsDir: config.attachmentsDir,
@@ -308,8 +320,10 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     // Timers read `db` each time, so they follow the database across a restore.
     purgeTimer = setInterval(() => db && purgeExpiredSessions(db), SESSION_PURGE_INTERVAL);
     purgeTimer.unref();
-    archiveTimer = setInterval(() => void archives.tick(), ARCHIVE_CHECK_INTERVAL);
-    archiveTimer.unref();
+    if (archivesScheduled(config)) {
+      archiveTimer = setInterval(() => void archives.tick(), ARCHIVE_CHECK_INTERVAL);
+      archiveTimer.unref();
+    }
     if (demo) {
       log.info('Demo install: visitors get private sandboxes (RAILTALLY_DEMO).');
       demoTimer = setInterval(() => void (db && demo.sweep(db)), DEMO_SWEEP_INTERVAL);

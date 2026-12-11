@@ -65,7 +65,7 @@ docker compose exec catalog node apps/catalog/src/main.ts reset-admin-password <
 docker compose pull && docker compose up -d
 ```
 
-`RAILTALLY_VERSION` pins `major.minor` (e.g. `0.5`), so this picks up patch releases. For a new minor version, change it in `.env` first. The demo needs no backup (sandboxes are temporary); the catalog keeps its data across updates in the `catalog-data` volume.
+`RAILTALLY_VERSION` pins `major.minor` (e.g. `0.5`), so this picks up patch releases. For a new minor version, change it in `.env` first. The demo needs no backup (sandboxes are temporary; it makes no archives, deletes old ones at start, and deletes its pre-migration copy once a migration has worked, so visitors' uploads never outlive their sandbox); the catalog keeps its data across updates in the `catalog-data` volume.
 
 Copy the release's `compose.yaml` (and `Caddyfile`) over yours before pulling when they changed. Since the update that made the catalog trust forwarded addresses only from Caddy (Codex review #23), an old `compose.yaml` with `CATALOG_TRUST_PROXY: "true"` stops the catalog from starting, with a message saying to set `CATALOG_TRUSTED_PROXIES`. The new one gives Caddy the fixed address 172.31.250.2 (the other containers get addresses from 172.31.250.128 up, so they can't take it first). Changing a network's address range means recreating it once: `docker compose down && docker compose up -d` (the data volumes stay).
 

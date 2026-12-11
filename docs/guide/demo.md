@@ -7,7 +7,7 @@ Try RailTally without installing anything at [railtally.app](https://railtally.a
 ## Rules
 
 - Your copy is private: other visitors never see it, and you never see theirs.
-- It's deleted automatically after **2 hours without use**, or 24 hours at the latest. A banner shows when.
+- It's deleted automatically after **2 hours without use**, or 24 hours at the latest. A banner shows when. The demo makes no backups, so nothing you add is kept after that. Use sample photos and files, not real receipts.
 - **Start over** gives you a fresh copy.
 - Each start is counted by country and state or province, to see where RailTally is tried from. Your IP address and city are never saved. Locations come from [DB-IP](https://db-ip.com) (CC BY 4.0).
 - You can add up to 20 photos and files of your own. Spreadsheet and JMRI uploads count too.

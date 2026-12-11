@@ -316,6 +316,12 @@ export interface ArchiveHooks {
    * trying the clean-up again if it failed before. Throws an ArchiveError if it still can't.
    */
   beforeArchive?(): Promise<void>;
+  /**
+   * A demo install: no archive may be written (manual, before a reset or restore), and copies
+   * left from before are deleted at start, since visitors are promised their sandbox is deleted
+   * (pre-beta review, 2026-12-10).
+   */
+  demo?: boolean;
 }
 
 export function createArchiveService(h: ArchiveHooks): ArchiveService {
@@ -332,6 +338,7 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
   };
   /** The backup folder, refused if a restore or reset would delete it; CVs gone first. */
   const archiveFolder = async () => {
+    if (h.demo) throw new ArchiveError('server.archives.demo');
     const f = folder();
     if (await insideAttachments(f, h.attachmentsDir)) throw new ArchiveError('server.archives.folderInsideAttachments');
     await h.beforeArchive?.();
@@ -345,6 +352,25 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
     } finally {
       busy = false;
     }
+  };
+
+  /** A demo's archives and pre-migration copies, left from before it stopped making them. */
+  const forgetDemoCopies = async () => {
+    let removed = 0;
+    try {
+      for (const a of await listArchives(folder())) {
+        await rm(archivePath(folder(), a.name), { force: true });
+        removed += 1;
+      }
+      for (const name of await readdir(h.backupDir).catch(() => [] as string[])) {
+        if (!/^pre-migration-.*\.sqlite$/.test(name)) continue;
+        await rm(path.join(h.backupDir, name), { force: true });
+        removed += 1;
+      }
+    } catch (err) {
+      h.log.error("Demo: couldn't delete old copies of the database", err);
+    }
+    if (removed) h.log.info(`Demo: deleted ${removed} old archives and database copies (sandboxes are temporary)`);
   };
 
   const service: ArchiveService = {
@@ -489,6 +515,7 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
       }),
 
     checkAtStart: async () => {
+      if (h.demo) await forgetDemoCopies();
       // Files nothing uses any more (a deletion a restart interrupted, or one that waited on an
       // upload) go now, checked one by one under each file's lock.
       // Under the archive lock, never alongside a restore, so a deletion checked against one
