@@ -90,6 +90,19 @@ async function resolved(p: string): Promise<string> {
  * and deletes and a reset deletes: archives kept there would go with it, the safety copy
  * included (Codex adversarial review 2026-12-09, batch 3). Links are followed.
  */
+/** A pre-migration backup as backupDatabase names it (count, then ISO time): a copy named by hand doesn't match. */
+const PRE_MIGRATION_BACKUP = /^pre-migration-\d{4}-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.sqlite$/;
+
+/**
+ * Files the old data left for later: roster zips waiting for an export hold CVs
+ * (routes/jmri.ts), give-away files kept for a retry hold what was paid (routes/transfer.ts).
+ * They go with a reset and a restore (pre-beta review 7h).
+ */
+async function clearScratch(dataDir: string): Promise<void> {
+  await rm(path.join(dataDir, 'tmp', 'jmri-export'), { recursive: true, force: true });
+  await rm(path.join(dataDir, 'tmp', 'give-away'), { recursive: true, force: true });
+}
+
 export async function insideAttachments(folder: string, attachmentsDir: string): Promise<boolean> {
   const norm = (p: string) => (process.platform === 'win32' ? p.toLowerCase() : p);
   const f = norm(await resolved(folder));
@@ -404,7 +417,7 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
       // review of 633b60d).
       // Also the backup folder set before demos kept their own (Codex review of 761cf9b).
       for (const dir of new Set([h.backupDir, h.oldBackupDir ?? h.backupDir])) {
-        removed += await sweep(dir, /^pre-migration-\d{4}-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.sqlite$/);
+        removed += await sweep(dir, PRE_MIGRATION_BACKUP);
       }
     } catch (err) {
       h.log.error("Demo: couldn't delete old copies of the database", err);
@@ -696,6 +709,10 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
           await rm(asideDb, { force: true });
           await rm(asideFiles, { recursive: true, force: true });
           await clearMarker(h.dataDir);
+          // The restored data never sees what the replaced data left for later.
+          await clearScratch(h.dataDir).catch((err) =>
+            h.log.error("Couldn't clear files the previous data left in tmp", err),
+          );
           return manifest;
         } finally {
           await rm(work, { recursive: true, force: true });
@@ -728,17 +745,24 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
               : `Resetting RailTally; everything was archived first as ${archive}`,
         );
         await h.reopen(async () => {
-          for (const suffix of ['', '-wal', '-shm']) await rm(`${h.dbPath}${suffix}`, { force: true });
+          // The database goes last: if anything before it fails (a file Windows keeps locked), the
+          // server opens the data that's left and reports the failure, instead of being stuck
+          // with no database (pre-beta review 7h).
+          await clearScratch(h.dataDir);
           await rm(h.attachmentsDir, { recursive: true, force: true });
           await mkdir(h.attachmentsDir, { recursive: true });
-          // Roster zips waiting for an export (routes/jmri.ts) hold CVs: they go too.
-          await rm(path.join(h.dataDir, 'tmp', 'jmri-export'), { recursive: true, force: true });
-          // So do give-away files kept for a retry (routes/transfer.ts).
-          await rm(path.join(h.dataDir, 'tmp', 'give-away'), { recursive: true, force: true });
           if (!keepBackups) {
             for (const file of ours) await rm(file, { force: true });
-            await rm(h.backupDir, { recursive: true, force: true });
+            // Only RailTally's own pre-migration backups: the folder may hold other things.
+            for (const dir of new Set([h.backupDir, h.oldBackupDir ?? h.backupDir])) {
+              for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+                if (entry.isFile() && PRE_MIGRATION_BACKUP.test(entry.name)) {
+                  await rm(path.join(dir, entry.name), { force: true });
+                }
+              }
+            }
           }
+          for (const suffix of ['', '-wal', '-shm']) await rm(`${h.dbPath}${suffix}`, { force: true });
         });
         h.afterReset();
         return { archive, ...(missingFiles ? { missingFiles } : {}) };

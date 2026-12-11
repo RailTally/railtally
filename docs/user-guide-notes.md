@@ -1252,7 +1252,12 @@ so it describes the app as it ships. Screenshots are taken then too.
   only, never via API or Claude).
 - **Rules and limits:** with backups kept, files the database lists but the attachments folder
   already lacks can't go into the safety archive; the reset goes ahead and the server log (and
-  the reset's API answer, `missingFiles`) says how many (since 0.6.1).
+  the reset's API answer, `missingFiles`) says how many (since 0.6.1). Deleting backups too
+  deletes only RailTally's own archives and pre-migration copies, so anything else kept in those
+  folders stays; the database goes last, so if a file can't be deleted (one Windows keeps
+  locked) the reset stops with an error and RailTally opens what is left instead of failing to
+  start. A reset or restore also clears roster exports and give-away files waiting in the data
+  folder's `tmp` (since the next release).
 - **Other currencies:** amounts print with their symbol when the PDF's font has it ($, €, £,
   ¥) and with the code otherwise ("INR 12.00"), so a report never shows "?" for money.
 - **Since:** 0.3.1
