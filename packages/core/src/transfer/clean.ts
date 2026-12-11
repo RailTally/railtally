@@ -274,6 +274,8 @@ const Movement = z.strictObject({
   note: text(1000).nullable().default(null),
   /** Links the entries of one opened variety pack (its cost is split over them). */
   groupId: id.nullable().default(null),
+  /** How many entries that group had in the collection it came from. */
+  groupSize: z.number().int().positive().max(10_000).nullable().default(null),
 });
 type CleanMovement = z.output<typeof Movement>;
 
@@ -341,6 +343,7 @@ export function cleanMovements(rows: Row[], n: number): CleanMovement[] {
         fromSet: opt(r.fromSet),
         note: opt(r.note),
         groupId: opt(r.groupId),
+        groupSize: opt(r.groupSize),
       },
       n,
       `movements.${i}`,

@@ -34,7 +34,7 @@ Click a track piece to open its panel and **record** what happened:
 
 - **Bought** (in packs), **Opened** (packs become loose pieces; a mixed variety pack fills each piece it contains), **Installed** on the layout, **Took up**, **Sold**.
 - **Bought** asks whether you got **Sealed packs** or **Loose pieces** (a lot from a train show), who you bought from, and the **Price paid**. With a price it records a purchase order with one line, and that order adds the pieces. Without one it only adds to the count. A price you typed on the track before this version shows as **Cost from before**.
-- Opening a **variety pack** gives its pieces a share of what the pack cost, by piece count, so selling those pieces later shows a real gain or loss. If the pack had no price, their cost stays unknown.
+- Opening a **variety pack** gives its pieces a share of what the pack cost, by piece count, so selling those pieces later shows a real gain or loss. If the pack had no price, their cost stays unknown. Track that came out of the same opened pack can only be deleted forever together.
 - **Sold** with a price records a sale and shows the gain or loss, using what that track cost you per piece on average.
 - **Undo last entry** removes the most recent entry, one step at a time. Entries a set made (its track added, taken back when the set went to the trash or was given away, or a track line taken out of it) entries a sale made, and the packs an order brought can't be undone here: change the set, the sale or the order instead. Undo also refuses an entry that would leave part of a pack at today's pack size (after you changed the size): change the size back first, or record a count correction.
 

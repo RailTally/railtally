@@ -189,32 +189,31 @@ const DROP = new Set([
 
 const strip = (row: Row): Row => Object.fromEntries(Object.entries(row).filter(([k]) => !DROP.has(k)));
 
+function groupSizeOf(db: Db, groupId: string): number {
+  return db.select({ id: trackMovements.id }).from(trackMovements).where(eq(trackMovements.groupId, groupId)).all()
+    .length;
+}
+
 /**
  * An opened variety pack's entries keep their link (and so the pieces' share of its cost, §13
- * 2026-12-11 T5) only when the group came over whole and is what an opening records: one entry
- * taking packs out of a pack lot, and one for each of its contents bringing exactly that many
- * pieces per pack into a lot of that piece. Otherwise (part of it left behind, an older file, a
- * file edited by hand) the link is cleared, and those pieces' cost is unknown, as before
- * (Codex reviews of 5be90c8 and f847b4f).
+ * 2026-12-11 T5) only when every entry of that opening came over (the file says how many it
+ * had) and they are what an opening records: one entry taking packs out of a lot, the rest
+ * bringing pieces into Loose of other lots, one each. Otherwise (part of it left behind, an
+ * older file, a file edited by hand) the link is cleared, and those pieces' cost is unknown, as
+ * before (Codex reviews of 5be90c8, f847b4f and 56aab3a).
  */
-function keepPackGroupIfWhole(db: Db, collectionId: string, groupId: string): void {
+function keepPackGroupIfWhole(db: Db, groupId: string, expected: number | null): void {
   const rows = db.select().from(trackMovements).where(eq(trackMovements.groupId, groupId)).all();
-  const lotProduct = (itemId: string) =>
-    db.select({ productId: items.productId }).from(items).where(eq(items.id, itemId)).get()?.productId ?? null;
-  const whole = (() => {
-    if (rows.some((r) => r.reason !== 'open_pack')) return false;
-    const packs = rows.filter((r) => r.fromBucket !== null && r.toBucket === null);
-    const out = rows.filter((r) => r.fromBucket === null && r.toBucket === 'loose');
-    const pack = packs[0];
-    if (packs.length !== 1 || !pack || out.length + 1 !== rows.length) return false;
-    const packProduct = lotProduct(pack.itemId);
-    if (!packProduct) return false;
-    const contents = getProduct(db, collectionId, packProduct).contents;
-    if (contents.length !== out.length || new Set(out.map((r) => r.itemId)).size !== out.length) return false;
-    return contents.every((c) =>
-      out.some((r) => lotProduct(r.itemId) === c.childProductId && r.pieces === c.quantity * pack.pieces),
-    );
-  })();
+  const packs = rows.filter((r) => r.fromBucket !== null && r.toBucket === null);
+  const out = rows.filter((r) => r.fromBucket === null && r.toBucket === 'loose');
+  const whole =
+    expected !== null &&
+    rows.length === expected &&
+    rows.every((r) => r.reason === 'open_pack') &&
+    packs.length === 1 &&
+    out.length === rows.length - 1 &&
+    out.length > 0 &&
+    new Set(rows.map((r) => r.itemId)).size === rows.length;
   if (!whole) db.update(trackMovements).set({ groupId: null }).where(eq(trackMovements.groupId, groupId)).run();
 }
 
@@ -432,7 +431,13 @@ class PackageBuilder {
       // In the order they were recorded (ids are UUIDv7), as the track service checked them.
       .orderBy(asc(trackMovements.createdAt), asc(trackMovements.id))
       .all()
-      .map((m) => ({ ...strip(m as unknown as Row), orderLineId: null }));
+      .map((m) => ({
+        ...strip(m as unknown as Row),
+        orderLineId: null,
+        // How many entries the opening it belongs to had, so the other side can tell whether
+        // the whole opening came over (Codex review of 56aab3a).
+        ...(m.groupId ? { groupSize: groupSizeOf(db, m.groupId) } : {}),
+      }));
     const setTrack = db
       .select()
       .from(setTrackLines)
@@ -808,6 +813,8 @@ export function applyTransferPackage(
   const setsToSend: string[] = [];
   /** The file's movement group ids → fresh ones here, the same for every entry of one group. */
   const groupIds = new Map<string, string>();
+  /** New group id → how many entries it had where it came from (older files don't say). */
+  const groupSizes = new Map<string, number>();
   const newGroupId = (old: string) => {
     const known = groupIds.get(old);
     if (known) return known;
@@ -932,7 +939,8 @@ export function applyTransferPackage(
         const ppp = row.productId ? getProduct(db, target, row.productId as string).piecesPerPack : 1;
         checkWholePacks(c.movements, index + 1, ppp);
       }
-      for (const m of c.movements) {
+      for (const { groupSize, ...m } of c.movements) {
+        if (m.groupId && groupSize) groupSizes.set(newGroupId(m.groupId), groupSize);
         db.insert(trackMovements)
           .values({
             ...(m as typeof trackMovements.$inferInsert),
@@ -981,7 +989,7 @@ export function applyTransferPackage(
     const d = new Date(now);
     const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     for (const setId of setsToSend) sendSetTrack(db, ctx, setId, today);
-    for (const g of groupIds.values()) keepPackGroupIfWhole(db, target, g);
+    for (const g of groupIds.values()) keepPackGroupIfWhole(db, g, groupSizes.get(g) ?? null);
   });
   const itemIds = [...itemMap.values()];
   reindexItems(db, itemIds);
