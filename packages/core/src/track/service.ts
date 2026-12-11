@@ -564,7 +564,8 @@ export function syncOrderTrack(db: Db, ctx: Context, orderId: string, alsoLots: 
       .select({ id: orderLines.id, itemId: orderLines.itemId, quantity: orderLines.quantity })
       .from(orderLines)
       .innerJoin(items, eq(items.id, orderLines.itemId))
-      .where(and(eq(orderLines.orderId, orderId), eq(items.trackingMode, 'lot')))
+      // Lines made before this rule (migration 0032) leave track to what was recorded by hand.
+      .where(and(eq(orderLines.orderId, orderId), eq(items.trackingMode, 'lot'), eq(orderLines.addsTrack, true)))
       .all();
     for (const line of lines) {
       const lotId = line.itemId as string;
@@ -575,6 +576,7 @@ export function syncOrderTrack(db: Db, ctx: Context, orderId: string, alsoLots: 
         .where(
           and(
             eq(trackMovements.orderLineId, line.id),
+            eq(trackMovements.itemId, lotId),
             eq(trackMovements.reason, 'purchase'),
             isNull(trackMovements.fromBucket),
           ),
@@ -616,9 +618,18 @@ export function syncOrderTrack(db: Db, ctx: Context, orderId: string, alsoLots: 
 /** Deletes an order line's own purchase movements (the line is going); returns their lots. */
 export function dropOrderLineTrack(db: Db, ctx: Context, lineIds: string[]): string[] {
   if (lineIds.length === 0) return [];
+  // Only what syncOrderTrack wrote: the line's own lot, on a line that adds track.
   const rows = db
-    .select()
+    .select({ m: trackMovements })
     .from(trackMovements)
+    .innerJoin(
+      orderLines,
+      and(
+        eq(orderLines.id, trackMovements.orderLineId),
+        eq(orderLines.itemId, trackMovements.itemId),
+        eq(orderLines.addsTrack, true),
+      ),
+    )
     .where(
       and(
         inArray(trackMovements.orderLineId, lineIds),
@@ -626,7 +637,8 @@ export function dropOrderLineTrack(db: Db, ctx: Context, lineIds: string[]): str
         isNull(trackMovements.fromBucket),
       ),
     )
-    .all();
+    .all()
+    .map((r) => r.m);
   takeBack(db, ctx, rows);
   return [...new Set(rows.map((r) => r.itemId))];
 }

@@ -594,7 +594,15 @@ function checkPiecesPerPack(db: Db, productId: string, piecesPerPack: number): O
     })
     .from(trackMovements)
     .innerJoin(items, eq(items.id, trackMovements.itemId))
-    .leftJoin(orderLines, eq(orderLines.id, trackMovements.orderLineId))
+    // Only what an order brought (syncOrderTrack): a line that adds track, on the same lot.
+    .leftJoin(
+      orderLines,
+      and(
+        eq(orderLines.id, trackMovements.orderLineId),
+        eq(orderLines.itemId, trackMovements.itemId),
+        eq(orderLines.addsTrack, true),
+      ),
+    )
     .where(
       and(
         eq(items.productId, productId),

@@ -516,7 +516,8 @@ so it describes the app as it ships. Screenshots are taken then too.
   line off, takes them back; that's refused once those pieces were opened, laid or sold (undo
   or correct those first). The same piece can be on any number of orders. Its average cost per
   piece adds up every complete order (plus a price paid typed before this change). Fixing the
-  pack size later changes what those orders brought.
+  pack size later changes what those orders brought. Orders entered before this release don't move track: their
+  pieces stay as you recorded them with Bought.
 - **Selling pieces:** Sold with a price (and optional buyer and fees) records a sale and shows
   the gain or loss, using what that track cost you per piece on average. Without a price, Sold
   only lowers the count.

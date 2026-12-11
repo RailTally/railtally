@@ -150,6 +150,54 @@ describe('runMigrations', () => {
     expect(sql.prepare('select item_id as i from search_pending').all()).toEqual([{ i: 'lot' }]);
   });
 
+  it('marks every existing order line as not adding track, keeping what points at it (0032, data-model §13 2026-12-11)', () => {
+    const dir = tempDir();
+    const db = openTracked(join(dir, 'railtally.sqlite'));
+    migrateAllButNewest(db, '0032_order_lines_adds_track');
+    const sql = db.$client;
+    sql
+      .prepare(
+        "insert into collections (id, name, base_currency, created_at, updated_at) values ('c1', 'Trains', 'USD', 0, 0)",
+      )
+      .run();
+    sql
+      .prepare(
+        "insert into items (id, collection_id, created_at, updated_at, category, status, status_changed_at, tracking_mode, custom_fields) values ('lot', 'c1', 0, 0, 'track', 'owned', 0, 'lot', '{}')",
+      )
+      .run();
+    sql
+      .prepare(
+        "insert into orders (id, collection_id, created_at, updated_at, ordered_on, status, currency) values ('o1', 'c1', 0, 0, '2024-09-13', 'complete', 'USD')",
+      )
+      .run();
+    sql
+      .prepare(
+        "insert into order_lines (id, collection_id, order_id, line_no, kind, item_id, quantity, created_at, updated_at) values ('ol1', 'c1', 'o1', 1, 'item', 'lot', 2, 0, 0)",
+      )
+      .run();
+    sql
+      .prepare(
+        "insert into payments (id, collection_id, order_id, order_line_id, kind, paid_on, amount_minor, currency, created_at) values ('p1', 'c1', 'o1', 'ol1', 'deposit', '2024-09-13', 100, 'USD', 0)",
+      )
+      .run();
+    sql
+      .prepare(
+        "insert into track_movements (id, collection_id, item_id, occurred_on, to_bucket, pieces, reason, order_line_id, created_at) values ('m1', 'c1', 'lot', '2024-09-13', 'sealed', 8, 'purchase', 'ol1', 0)",
+      )
+      .run();
+    runMigrations(db, { backupDir: join(dir, 'backups') });
+    expect(sql.prepare('select adds_track as a, quantity as q from order_lines').all()).toEqual([{ a: 0, q: 2 }]);
+    expect(sql.prepare('select order_line_id as l from payments').get()).toEqual({ l: 'ol1' });
+    expect(sql.prepare('select order_line_id as l from track_movements').get()).toEqual({ l: 'ol1' });
+    // A line made after the upgrade adds its track.
+    sql
+      .prepare(
+        "insert into order_lines (id, collection_id, order_id, line_no, kind, item_id, created_at, updated_at) values ('ol2', 'c1', 'o1', 2, 'item', 'lot', 0, 0)",
+      )
+      .run();
+    expect(sql.prepare("select adds_track as a from order_lines where id = 'ol2'").get()).toEqual({ a: 1 });
+  });
+
   it('adds scenery, vehicle and figure, and offers accessory makers for them (0025, data-model §13 2026-12-09)', () => {
     const dir = tempDir();
     const db = openTracked(join(dir, 'railtally.sqlite'));

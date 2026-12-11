@@ -28,7 +28,7 @@ A pack size can only change to one your sealed and opened packs still divide int
 
 ![The Track page](/screenshots/track.webp){.shot}
 
-**Buying track on an order:** add the track piece to a purchase order like any item, with the number of packs in the line's **Packs** box (Choose PDF fills it from the invoice). When the order is **complete**, those packs show up as **Sealed** on the Track page (quantity × pieces per pack, dated with the order). Reopening, cancelling or deleting the order, or taking the line off, takes them back, unless some were already opened, laid or sold. The same piece can be on as many orders as you like, and what it cost per piece averages all of them.
+**Buying track on an order:** add the track piece to a purchase order like any item, with the number of packs in the line's **Packs** box (Choose PDF fills it from the invoice). When the order is **complete**, those packs show up as **Sealed** on the Track page (quantity × pieces per pack, dated with the order). Reopening, cancelling or deleting the order, or taking the line off, takes them back, unless some were already opened, laid or sold. The same piece can be on as many orders as you like, and what it cost per piece averages all of them. Orders you entered before this version don't add track: what you recorded with **Bought** stays as it is.
 
 Click a track piece to open its panel and **record** what happened:
 

@@ -93,6 +93,11 @@ export const orderLines = sqliteTable(
     allocShippingCostMinor: money(),
     /** The preorder order this line was moved from when the item was billed on this order. */
     fromOrderId: text().references((): AnySQLiteColumn => orders.id),
+    /**
+     * Counted track on a purchase line comes with its order (§13 2026-12-11, T3). False for lines
+     * made before that (migration 0032): their pieces were recorded by hand with Bought.
+     */
+    addsTrack: integer({ mode: 'boolean' }).notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

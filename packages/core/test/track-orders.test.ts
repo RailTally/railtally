@@ -1,5 +1,7 @@
 // Counted track bought on purchase orders (data-model §13 2026-12-11 "Counted track", T3): a lot
 // line brings quantity × pieces per pack into Sealed while its order is complete.
+import { orderLines, trackMovements } from '@railtally/db/schema';
+import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   CoreError,
@@ -13,6 +15,7 @@ import {
   itemCost,
   lotCostOfPieces,
   openTrackPacks,
+  recordTrackMovement,
   restoreOrder,
   undoLastMovement,
   updateOrder,
@@ -127,6 +130,49 @@ describe('counted track on purchase orders', () => {
     expect(itemCost(db, ctx.collectionId, lot.id).totalMinor).toBe(3500);
     // 12 pieces for 35.00: 4 pieces cost 11.67.
     expect(lotCostOfPieces(db, ctx.collectionId, lot.id, 4)).toBe(1167);
+  });
+
+  it('an order from before leaves track to what was recorded by hand (Codex review of 1142b38)', () => {
+    const { db, ctx, lot, sealed, order } = world();
+    const o = order('complete');
+    // As migration 0032 leaves a line made before: its packs were recorded with Bought.
+    db.update(orderLines).set({ addsTrack: false }).where(eq(orderLines.orderId, o.id)).run();
+    db.delete(trackMovements).where(eq(trackMovements.itemId, lot.id)).run();
+    recordTrackMovement(db, ctx, lot.id, {
+      occurredOn: '2024-09-13',
+      to: { bucket: 'sealed' },
+      packs: 2,
+      reason: 'purchase',
+    });
+    const edited = updateOrder(db, ctx, o.id, { version: o.version, notes: 'Plaza Japan' });
+    expect(sealed()).toBe(8);
+    updateOrder(db, ctx, o.id, { version: edited.version, status: 'open' });
+    expect(sealed()).toBe(8);
+  });
+
+  it("never takes another lot's pieces (Codex review of 1142b38)", () => {
+    const { db, ctx, lot, order } = world();
+    const other = createItem(db, ctx, {
+      productId: createProduct(db, ctx, { category: 'track', name: 'Curve', piecesPerPack: 2 }).product.id,
+      trackingMode: 'lot',
+    });
+    const o = order('complete');
+    // An older release let a movement on another lot name this line.
+    db.insert(trackMovements)
+      .values({
+        collectionId: ctx.collectionId,
+        itemId: other.id,
+        occurredOn: '2024-09-13',
+        toBucket: 'sealed',
+        pieces: 2,
+        reason: 'purchase',
+        orderLineId: o.lines[0]?.id,
+      })
+      .run();
+    const reopened = updateOrder(db, ctx, o.id, { version: o.version, status: 'open' });
+    deleteOrder(db, ctx, reopened.id);
+    expect(getTrackLot(db, ctx.collectionId, other.id).totalPieces).toBe(2);
+    expect(getTrackLot(db, ctx.collectionId, lot.id).totalPieces).toBe(0);
   });
 
   it("Undo leaves an order's pieces to the order", () => {
