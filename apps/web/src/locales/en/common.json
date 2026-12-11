@@ -38,8 +38,9 @@
     "type": "Or type the numbers",
     "use": "Use",
     "photo": "Take a photo of the barcode",
-    "photoNone": "No barcode found in that photo. Try again closer, with the barcode flat, sharp and well lit.",
-    "photoUnreadable": "That picture couldn't be opened. Try another photo."
+    "photoNone": "No barcode found in that photo. Try again closer, with the barcode straight, flat, sharp and well lit.",
+    "photoUnreadable": "That picture couldn't be opened. Try another photo.",
+    "picture": "Choose a picture"
   },
   "nothingFound": "Nothing found",
   "currentSelection": "(current selection)"

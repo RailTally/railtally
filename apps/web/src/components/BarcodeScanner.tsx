@@ -12,7 +12,7 @@
 // device. The picture is read in the browser and never sent anywhere.
 
 import { Alert, Button, FileButton, Group, Modal, Stack, Text, TextInput } from '@mantine/core';
-import { IconCameraOff, IconPhoto } from '@tabler/icons-react';
+import { IconCamera, IconCameraOff, IconPhoto } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '../i18n/index.ts';
@@ -39,19 +39,49 @@ async function nativeDetector(): Promise<DetectorLike | null> {
   }
 }
 
-/** zxing-wasm, loaded only when needed, with its .wasm from our own server. */
-async function zxingReader(): Promise<(img: ImageData) => Promise<string | null>> {
-  const [{ prepareZXingModule, readBarcodes }, { default: wasmUrl }] = await Promise.all([
-    import('zxing-wasm/reader'),
-    import('zxing-wasm/reader/zxing_reader.wasm?url'),
-  ]);
-  prepareZXingModule({
-    overrides: { locateFile: (path: string, prefix: string) => (path.endsWith('.wasm') ? wasmUrl : prefix + path) },
+let zxingLoaded: Promise<(img: ImageData) => Promise<string | null>> | null = null;
+
+/**
+ * zxing-wasm, loaded only when needed, with its .wasm from our own server. Prepared once:
+ * preparing again with a new locateFile makes zxing load its WebAssembly again (Antigravity
+ * review 2026-12-10).
+ */
+function zxingReader(): Promise<(img: ImageData) => Promise<string | null>> {
+  zxingLoaded ??= (async () => {
+    const [{ prepareZXingModule, readBarcodes }, { default: wasmUrl }] = await Promise.all([
+      import('zxing-wasm/reader'),
+      import('zxing-wasm/reader/zxing_reader.wasm?url'),
+    ]);
+    let preparedAt = 0;
+    // A new locateFile makes zxing forget a failed load, so preparing again retries it.
+    const prepare = () => {
+      preparedAt = Date.now();
+      prepareZXingModule({
+        overrides: { locateFile: (path: string, prefix: string) => (path.endsWith('.wasm') ? wasmUrl : prefix + path) },
+      });
+    };
+    prepare();
+    return async (img: ImageData) => {
+      try {
+        const results = await readBarcodes(img, {
+          formats: [...ZXING_FORMATS],
+          tryHarder: true,
+          maxNumberOfSymbols: 1,
+        });
+        return results.find((r) => r.isValid)?.text ?? null;
+      } catch (err) {
+        // The WebAssembly didn't load (offline before the app was cached): try loading it
+        // again, at most every few seconds (the live scan reads four frames a second).
+        if (Date.now() - preparedAt > 5000) prepare();
+        throw err;
+      }
+    };
+  })();
+  // A failed load (offline before the app was cached) may be tried again next time.
+  zxingLoaded.catch(() => {
+    zxingLoaded = null;
   });
-  return async (img) => {
-    const results = await readBarcodes(img, { formats: [...ZXING_FORMATS], tryHarder: true, maxNumberOfSymbols: 1 });
-    return results.find((r) => r.isValid)?.text ?? null;
-  };
+  return zxingLoaded;
 }
 
 /** Big photos are shrunk to this many pixels on the long side before reading (fast enough on a phone). */
@@ -59,24 +89,35 @@ const PHOTO_MAX = 2000;
 
 /** Reads a retail barcode from a picture file; null when there isn't one it can read. */
 export async function readBarcodeFromImage(file: Blob): Promise<string | null> {
-  const bitmap = await createImageBitmap(file);
+  // Turned the way the phone held it (EXIF), then shrunk at once and the full-size picture let
+  // go: a 48-megapixel photo is ~190 MB as pixels (Antigravity review 2026-12-10).
+  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const scale = Math.min(1, PHOTO_MAX / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const g = canvas.getContext('2d', { willReadFrequently: true });
+  try {
+    g?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  } finally {
+    bitmap.close();
+  }
   try {
     const native = await nativeDetector();
     if (native) {
-      const found = (await native.detect(bitmap))[0]?.rawValue;
+      // The browser's reader failing on a picture that opened fine: zxing gets its turn.
+      const found = await native.detect(canvas).then(
+        (r) => r[0]?.rawValue,
+        () => undefined,
+      );
       if (found) return found;
     }
-    const scale = Math.min(1, PHOTO_MAX / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const g = canvas.getContext('2d', { willReadFrequently: true });
     if (!g) return null;
-    g.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     const zxing = await zxingReader();
     return await zxing(g.getImageData(0, 0, canvas.width, canvas.height));
   } finally {
-    bitmap.close();
+    canvas.width = 0;
+    canvas.height = 0;
   }
 }
 
@@ -100,12 +141,28 @@ export function BarcodeScanner({
   // Callers pass a new function each render; keep the camera running across those.
   const detected = useRef(onDetected);
   detected.current = onDetected;
+  // Each opening is one "session": a photo still being read when the window closes (or reopens)
+  // must not pass its code on (Codex adversarial review 2026-12-10).
+  const session = useRef(0);
+  /** A code has already been passed on in this opening (live scan and photo can race). */
+  const done = useRef(false);
+  const resetPhoto = useRef<() => void>(null);
+  const resetPicture = useRef<() => void>(null);
+  const deliver = useRef((code: string) => {
+    if (done.current) return;
+    done.current = true;
+    navigator.vibrate?.(60);
+    detected.current(code);
+  });
 
   useEffect(() => {
+    session.current += 1;
+    done.current = false;
     if (!opened) return;
     setError(null);
     setTyped('');
     setPhotoNote(null);
+    setReading(false);
     let stream: MediaStream | null = null;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -145,10 +202,10 @@ export function BarcodeScanner({
             // a frame that can't be read: try the next one
           }
           if (code && !stopped) {
-            navigator.vibrate?.(60);
-            detected.current(code);
+            deliver.current(code);
             return;
           }
+          if (done.current) return;
           timer = setTimeout(tick, 250);
         };
         tick();
@@ -157,6 +214,7 @@ export function BarcodeScanner({
       }
     })();
     return () => {
+      session.current += 1;
       stopped = true;
       if (timer) clearTimeout(timer);
       for (const track of stream?.getTracks() ?? []) track.stop();
@@ -165,20 +223,24 @@ export function BarcodeScanner({
 
   const fromPhoto = async (file: File | null) => {
     if (!file) return;
+    const mine = session.current;
     setPhotoNote(null);
     setReading(true);
     try {
       const code = await readBarcodeFromImage(file);
+      if (mine !== session.current) return;
       if (code) {
-        navigator.vibrate?.(60);
-        onDetected(code);
+        deliver.current(code);
       } else {
         setPhotoNote(t('scanner.photoNone'));
       }
     } catch {
-      setPhotoNote(t('scanner.photoUnreadable'));
+      if (mine === session.current) setPhotoNote(t('scanner.photoUnreadable'));
     } finally {
-      setReading(false);
+      if (mine === session.current) setReading(false);
+      // So the same picture can be picked again.
+      resetPhoto.current?.();
+      resetPicture.current?.();
     }
   };
 
@@ -204,10 +266,18 @@ export function BarcodeScanner({
           </>
         )}
         <Group gap="xs">
-          <FileButton onChange={(f) => void fromPhoto(f)} accept="image/*" capture="environment">
+          <FileButton onChange={(f) => void fromPhoto(f)} accept="image/*" capture="environment" resetRef={resetPhoto}>
             {(props) => (
-              <Button {...props} variant="light" leftSection={<IconPhoto size={16} />} loading={reading}>
+              <Button {...props} variant="light" leftSection={<IconCamera size={16} />} loading={reading}>
                 {t('scanner.photo')}
+              </Button>
+            )}
+          </FileButton>
+          {/* Without capture: on Android the button above goes straight to the camera. */}
+          <FileButton onChange={(f) => void fromPhoto(f)} accept="image/*" resetRef={resetPicture}>
+            {(props) => (
+              <Button {...props} variant="subtle" leftSection={<IconPhoto size={16} />} disabled={reading}>
+                {t('scanner.picture')}
               </Button>
             )}
           </FileButton>

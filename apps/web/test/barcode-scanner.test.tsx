@@ -3,6 +3,7 @@
 // a photo goes through the same hint path as a live scan.
 
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BarcodeScanner } from '../src/components/BarcodeScanner.tsx';
 import { renderApp } from './render.tsx';
@@ -25,8 +26,20 @@ function stubPicture(found: string[]) {
   );
 }
 
+function Harness({ onDetected }: { onDetected: (code: string) => void }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen((o) => !o)}>
+        toggle
+      </button>
+      <BarcodeScanner opened={open} onClose={() => {}} onDetected={onDetected} />
+    </>
+  );
+}
+
 function photoInput() {
-  const input = document.querySelector('input[type="file"]') as HTMLInputElement | null;
+  const input = document.querySelector('input[type="file"][capture]') as HTMLInputElement | null;
   if (!input) throw new Error('no file input');
   return input;
 }
@@ -41,6 +54,9 @@ describe('BarcodeScanner: photo of the barcode', () => {
     const input = photoInput();
     expect(input.accept).toBe('image/*');
     expect(input.getAttribute('capture')).toBe('environment');
+    // And one for a picture already on the device (Android's camera button skips the gallery).
+    expect(screen.getByRole('button', { name: /Choose a picture/ })).toBeTruthy();
+    expect(document.querySelectorAll('input[type="file"]:not([capture])')).toHaveLength(1);
   });
 
   it('passes a code read from the photo on, like a live scan', async () => {
@@ -50,6 +66,42 @@ describe('BarcodeScanner: photo of the barcode', () => {
     await screen.findByRole('button', { name: /Take a photo of the barcode/ });
     fireEvent.change(photoInput(), { target: { files: [new File(['x'], 'box.jpg', { type: 'image/jpeg' })] } });
     await waitFor(() => expect(onDetected).toHaveBeenCalledWith('0123456789012'));
+    // Turned the way the phone held it.
+    expect(createImageBitmap).toHaveBeenCalledWith(expect.any(File), { imageOrientation: 'from-image' });
+    expect(onDetected).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops a photo still being read when the window closes and reopens', async () => {
+    let finish: (v: { rawValue: string }[]) => void = () => {};
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async () => ({ width: 100, height: 100, close: vi.fn() })),
+    );
+    vi.stubGlobal(
+      'BarcodeDetector',
+      class {
+        static async getSupportedFormats() {
+          return ['ean_13'];
+        }
+        detect() {
+          return new Promise((r) => {
+            finish = r;
+          });
+        }
+      },
+    );
+    const onDetected = vi.fn();
+    renderApp(<Harness onDetected={onDetected} />);
+    await screen.findByRole('button', { name: /Take a photo of the barcode/ });
+    fireEvent.change(photoInput(), { target: { files: [new File(['x'], 'box.jpg', { type: 'image/jpeg' })] } });
+    await waitFor(() => expect(createImageBitmap).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 0));
+    fireEvent.click(screen.getByText('toggle'));
+    fireEvent.click(screen.getByText('toggle'));
+    await screen.findByRole('button', { name: /Take a photo of the barcode/ });
+    finish([{ rawValue: '0123456789012' }]);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(onDetected).not.toHaveBeenCalled();
   });
 
   it('says so when the photo has no barcode it can read', async () => {
@@ -60,6 +112,29 @@ describe('BarcodeScanner: photo of the barcode', () => {
     fireEvent.change(photoInput(), { target: { files: [new File(['x'], 'box.jpg', { type: 'image/jpeg' })] } });
     expect(await screen.findByText(/No barcode found in that photo/)).toBeTruthy();
     expect(onDetected).not.toHaveBeenCalled();
+  });
+
+  it('tries zxing when the browser reader fails on the picture', async () => {
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async () => ({ width: 100, height: 100, close: vi.fn() })),
+    );
+    vi.stubGlobal(
+      'BarcodeDetector',
+      class {
+        static async getSupportedFormats() {
+          return ['ean_13'];
+        }
+        async detect(): Promise<never> {
+          throw new Error('detector broke');
+        }
+      },
+    );
+    renderApp(<BarcodeScanner opened onClose={() => {}} onDetected={() => {}} />);
+    await screen.findByRole('button', { name: /Take a photo of the barcode/ });
+    fireEvent.change(photoInput(), { target: { files: [new File(['x'], 'box.jpg', { type: 'image/jpeg' })] } });
+    // jsdom has no canvas, so zxing finds nothing here: "no barcode", not "couldn't be opened".
+    expect(await screen.findByText(/No barcode found in that photo/)).toBeTruthy();
   });
 
   it('says so when the picture cannot be opened', async () => {

@@ -899,7 +899,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **What:** Scan a box's barcode with the camera (or type the digits) to find what it is.
 - **Where:** the scanner window (show mode, Box barcode on an item, quick purchases).
 - **Take a photo of the barcode (not released yet):** a button in the scanner window opens the
-  phone's camera app (or the picture picker) and reads the barcode from the still photo, using
+  phone's camera app (and **Choose a picture** the picture picker) and reads the barcode from the still photo, using
   the browser's own barcode reader where there is one, else the same zxing reader as the live
   scan (big photos are shrunk to 2000 px first). Works over plain `http://` and when the camera
   permission was turned down. The photo is read in the browser and never uploaded or kept. If
