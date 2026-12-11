@@ -377,7 +377,12 @@ describe('nodeListen', () => {
     const slow = new Promise<void>((r) => {
       release = r;
     });
+    let arrived: () => void = () => {};
+    const inHandler = new Promise<void>((r) => {
+      arrived = r;
+    });
     const listener = await nodeListen(async () => {
+      arrived();
       await slow;
       return new Response('done');
     })(0);
@@ -400,8 +405,8 @@ describe('nodeListen', () => {
       req.on('error', reject);
       req.end();
     });
-    // Let the request reach the server, then drain while it's still running.
-    await new Promise((r) => setTimeout(r, 100));
+    // Drain once the request is running in the server.
+    await inHandler;
     await listener.close(true);
     release();
     expect(await answer).toBe('done');
