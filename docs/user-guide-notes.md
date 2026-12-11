@@ -65,8 +65,11 @@ so it describes the app as it ships. Screenshots are taken then too.
   units. When it says Setup is complete, **Open RailTally** goes to the collection. The page guesses the currency from your time zone (pounds in the UK, euros in the
   euro countries, yen in Japan...) and the units from your browser language (imperial in the
   US, metric elsewhere); both are easy to change, then and later in Settings.
-- **Rules and limits:** Setup needs no token for 30 minutes after a start with no users;
-  afterwards a token printed in the server log is needed (restarting reopens the window).
+- **Rules and limits:** Setup needs the one-time setup token printed in the server log (for
+  Docker, `docker logs railtally`; a new one at each restart). Since the next release; before
+  that it needed no token for 30 minutes after a start, which let whoever reached a fresh NAS or
+  cloud install first claim it. `RAILTALLY_SETUP_WINDOW_MINUTES` brings that window back for
+  trusted networks. The Windows app's own window needs no token.
   Identities without an account get "not invited"; accounts are never matched by email.
   Failed local logins are rate limited (10 per 15 minutes per visitor; behind a reverse proxy
   set `RAILTALLY_TRUSTED_PROXIES` so each visitor is counted separately). Only the visitor's
@@ -74,7 +77,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   username elsewhere can't lock you out.
 - **Settings:** see `apps/server/README.md` (Login, First-run setup). OIDC works with a client
   secret or as a public client without one (PKCE only, e.g. Pocket ID).
-- **Since:** 0.1.0 (setup window 0.1.1; public OIDC clients and per-visitor limits 0.4.2;
+- **Since:** 0.1.0 (setup window 0.1.1, off by default since the next release; public OIDC clients and per-visitor limits 0.4.2;
   several providers after 0.4.3; units and the currency guess 0.5.0)
 - **Screenshots:** setup page; login page with the single sign-on button.
 

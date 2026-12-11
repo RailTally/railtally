@@ -33,7 +33,7 @@ Then open a terminal (PowerShell on Windows, Terminal on Mac) and run:
 docker run -d --name railtally -p 8080:8080 -v railtally-data:/data --restart unless-stopped ghcr.io/railtally/railtally:0.6
 ```
 
-Open `http://localhost:8080` (or `http://<your server>:8080` from another computer). The setup page creates the administrator account and your first collection. Everything lives in the `railtally-data` volume: one SQLite file, your photos and receipts, and the automatic backups.
+Open `http://localhost:8080` (or `http://<your server>:8080` from another computer). The setup page asks for a one-time **setup token**, so nobody else can claim your new install: run `docker logs railtally` and copy it from the line that says first-run setup token. Then the setup page creates the administrator account and your first collection. Everything lives in the `railtally-data` volume: one SQLite file, your photos and receipts, and the automatic backups.
 
 For Docker Compose, HTTPS (needed for the phone camera, installing the app and the offline copy), single sign-on and updating, see [Install](https://railtally.com/guide/start/install) in the guide. Every setting is listed in [apps/server/README.md](apps/server/README.md).
 

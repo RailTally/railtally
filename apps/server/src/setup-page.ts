@@ -71,7 +71,7 @@ export const SETUP_PAGE = `<!doctype html>
   </div>
 
   <div id="token-only" class="box" hidden>
-    ${h('tokenOnlyBefore')} <strong>${h('tokenOnlyStrong')}</strong>${h('tokenOnlyAfter')} <code>docker logs railtally</code>).
+    ${h('tokenOnlyBefore')} <strong>${h('tokenOnlyStrong')}</strong>${h('tokenOnlyAfter')} <code>docker logs railtally</code>${h('tokenOnlyEnd')}
   </div>
 
   <div id="token-field" hidden>

@@ -73,7 +73,7 @@ Single sign-on doesn't work from the phone yet: sign in there with a password.
 docker run -d --name railtally -p 8080:8080 -v railtally-data:/data --restart unless-stopped ghcr.io/railtally/railtally:0.6
 ```
 
-Then open `http://localhost:8080` in a browser (or `http://<your server>:8080` from another computer) and follow [First run](./first-run).
+Then open `http://localhost:8080` in a browser (or `http://<your server>:8080` from another computer) and follow [First run](./first-run). The setup page asks for a one-time setup token: run `docker logs railtally` and copy it from the line that says first-run setup token.
 
 - **`-v railtally-data:/data`** keeps your collection (the database, photos, receipts and backups) in a Docker volume, so it survives updates. Keep it on the server's own disk: RailTally refuses network shares and cloud-sync folders, because the database can be damaged on them.
 - **`:0.6`** follows bug-fix releases of 0.6. A new minor version (0.7) may change things, so you move to it on purpose.

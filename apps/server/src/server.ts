@@ -136,7 +136,14 @@ export async function startServer(config: Config, options: StartOptions = {}): P
           '(restart RailTally to reopen the window).',
       );
     }
-    log.info(`Fallback first-run setup token (valid until restart): ${setup.token}`);
+    if (minutes > 0 || config.desktop) {
+      log.info(`Fallback first-run setup token (valid until restart): ${setup.token}`);
+    } else {
+      log.info(
+        `No users yet. Open ${config.auth.publicUrl}/setup and enter this first-run setup token ` +
+          `(valid until restart): ${setup.token}`,
+      );
+    }
   };
 
   const archives: ArchiveService = createArchiveService({

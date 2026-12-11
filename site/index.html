@@ -139,7 +139,7 @@
       <h3>On a server, a NAS or any computer with Docker</h3>
       <p>Use Docker to run RailTally without a PC switched on; behind HTTPS or a VPN you set up, it's reachable away from home too. RailTally runs as one Docker container, on a home server, a NAS, a small cloud server or your own computer. New to Docker? Install <a href="https://docs.docker.com/get-started/get-docker/">Docker Desktop</a> (Windows, Mac) or <a href="https://docs.docker.com/engine/install/">Docker Engine</a> (Linux) first. Then run this in a terminal; it fetches RailTally for you:</p>
 <pre><code>docker run -d --name railtally -p 8080:8080 -v railtally-data:/data --restart unless-stopped ghcr.io/railtally/railtally:0.6</code></pre>
-      <p>Then open <code>http://localhost:8080</code> (or <code>http://&lt;your server&gt;:8080</code> from another computer) and the setup page creates your account and first collection. The <a href="/guide/start/install">install guide</a> covers Docker Compose, HTTPS (needed for the phone camera and the offline copy), single sign-on and updates.</p>
+      <p>Then open <code>http://localhost:8080</code> (or <code>http://&lt;your server&gt;:8080</code> from another computer). The setup page asks for a one-time setup token: run <code>docker logs railtally</code> and copy it from the line that says first-run setup token. Then it creates your account and first collection. The <a href="/guide/start/install">install guide</a> covers Docker Compose, HTTPS (needed for the phone camera and the offline copy), single sign-on and updates.</p>
     </div>
   </section>
 

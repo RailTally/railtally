@@ -112,6 +112,20 @@ describe('setup window at startup', () => {
     const closedStatus = await body(fetch(`${closed.url}/api/auth/status`));
     expect(closedStatus.setup).toEqual({ windowOpen: false, windowEndsAt: null, windowMinutes: 0, always: false });
     expect(closed.setupToken()).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    // Without the token, setup is refused.
+    const refused = await fetch(`${closed.url}/api/setup`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: closed.url },
+      body: JSON.stringify({
+        method: 'local',
+        username: 'intruder',
+        password: 'a long enough password',
+        collectionName: 'Mine now',
+        baseCurrency: 'USD',
+      }),
+    });
+    expect(refused.status).toBe(403);
+    expect(((await refused.json()) as { error: string }).error).toBe('setup_window_closed');
   });
 
   it('desktop app: no token in the app window (its header), the token anywhere else', async () => {

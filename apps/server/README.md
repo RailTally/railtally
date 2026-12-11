@@ -15,7 +15,7 @@ npm start -w @railtally/server        # or: node apps/server/src/main.ts
 | `RAILTALLY_HOST`                     | `127.0.0.1`                     | The Docker image sets `0.0.0.0`.                                                                                                                                                                                                                                     |
 | `RAILTALLY_PORT`                     | `8080`                          |                                                                                                                                                                                                                                                                      |
 | `RAILTALLY_ALLOW_UNSAFE_DB_LOCATION` | `0`                             | `1` skips the storage safety check. Only if you're sure.                                                                                                                                                                                                             |
-| `RAILTALLY_SETUP_WINDOW_MINUTES`     | `30`                            | Minutes after a start with no users during which setup needs no token. `0` = always require the log token.                                                                                                                                                           |
+| `RAILTALLY_SETUP_WINDOW_MINUTES`     | `0`                             | Minutes after a start with no users during which setup needs no token. `0` (default) = always require the log token.                                                                                                                                                 |
 | `RAILTALLY_DESKTOP`                  | off                             | Set by the desktop app only, with `RAILTALLY_DESKTOP_SETUP_KEY`: first-run setup needs no token in the app's own window (that key as a header); elsewhere the log's token; `RAILTALLY_HOST` must be `127.0.0.1`, `::1` or `localhost`, and other Host names get 421. |
 | `RAILTALLY_WEB_DIR`                  | `apps/web/dist`                 | Folder with the built web app (`npm run build`). If it has no `index.html`, the server runs API-only.                                                                                                                                                                |
 | `RAILTALLY_MAX_UPLOAD_MB`            | `30`                            | Largest file accepted for upload. Photos are shrunk to 3000 px after upload, so this only limits the raw file.                                                                                                                                                       |
@@ -46,7 +46,7 @@ Demo visitors can do anything in their own collection except invite people, move
 
 Migrations run synchronously, so requests made during step 3 wait rather than see `starting`.
 
-5. If no user exists yet, the **setup window** opens (see First-run setup) and a fallback setup token is printed to the log (valid until restart).
+5. If no user exists yet, a first-run setup token is printed to the log (valid until restart), and the setup window opens if one is configured (see First-run setup).
 
 ## Login
 
@@ -93,7 +93,7 @@ People link more ways to sign in to their account in **Settings → Account → 
 
 Open RailTally in a browser: until an administrator exists, every visit to `/` goes to **`/setup`**, a short form that creates the admin, the first collection and the owner membership.
 
-**Setup window.** So that nobody else on your network can claim a fresh install, setup is only open without a token for `RAILTALLY_SETUP_WINDOW_MINUTES` (default **30**) after RailTally starts with no users. If you miss it, **restart RailTally** (`docker restart railtally`) to reopen it. A one-time fallback token is also printed to the log at startup and always works; set the window to `0` to require it. Expose a fresh install only to networks you trust until setup is done.
+**Setup token.** So that nobody else can claim a fresh install, setup needs a one-time token printed to the log at startup (`docker logs railtally`; a new one at each restart). On a network only you use, `RAILTALLY_SETUP_WINDOW_MINUTES` can open setup without a token for that many minutes after each start with no users (it was 30 by default before the pre-beta review; whoever reached a fresh NAS or cloud install first could claim it). Expose a fresh install only to networks you trust until setup is done.
 
 The same thing over the API (`setupToken` only needed once the window has closed):
 

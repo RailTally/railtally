@@ -34,9 +34,11 @@ const EnvSchema = z.object({
   RAILTALLY_ALLOW_UNSAFE_DB_LOCATION: flag,
   /**
    * Minutes after a start with no users during which first-run setup needs no token.
-   * Restarting reopens it. 0 = always require the token printed in the log.
+   * Restarting reopens it. 0 (the default since the pre-beta review, 2026-12-10) = always require
+   * the token printed in the log: a NAS or cloud server reachable before its owner opens the page
+   * could otherwise be claimed by whoever gets there first.
    */
-  RAILTALLY_SETUP_WINDOW_MINUTES: z.coerce.number().int().min(0).max(1440).default(30),
+  RAILTALLY_SETUP_WINDOW_MINUTES: z.coerce.number().int().min(0).max(1440).default(0),
 
   // --- Demo install (railtally.app) --------------------------------------
   /** Public demo: "Try the demo" gives each visitor a private, temporary sandbox. Never on a normal install. */

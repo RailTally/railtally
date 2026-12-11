@@ -32,7 +32,13 @@ if (!existsSync(join(ROOT, 'apps', 'web', 'dist', 'index.html'))) {
 }
 
 const dataDir = mkdtempSync(join(tmpdir(), 'railtally-shots-'));
-const env = { ...process.env, RAILTALLY_DATA_DIR: dataDir, RAILTALLY_PORT: String(PORT) };
+// The setup window (off by default) keeps this throwaway, loopback-only server tokenless.
+const env = {
+  ...process.env,
+  RAILTALLY_DATA_DIR: dataDir,
+  RAILTALLY_PORT: String(PORT),
+  RAILTALLY_SETUP_WINDOW_MINUTES: '30',
+};
 // A one-off password for this throwaway install; never printed or kept.
 const password = randomBytes(18).toString('base64url');
 let server: ChildProcess | null = null;

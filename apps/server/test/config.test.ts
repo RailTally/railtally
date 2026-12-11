@@ -12,6 +12,8 @@ describe('loadConfig', () => {
     expect(c.host).toBe('127.0.0.1');
     expect(c.port).toBe(8080);
     expect(c.allowUnsafeDbLocation).toBe(false);
+    // First-run setup needs the log token unless a window is asked for (pre-beta review).
+    expect(c.setupWindowMinutes).toBe(0);
   });
 
   it('reads environment variables', () => {
