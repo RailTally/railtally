@@ -253,6 +253,9 @@
       "note": "Note",
       "notePlaceholder": "Arrived from the shop",
       "cascade": "Also change the items in this pack",
+      "loads_one": "The load riding on it goes too",
+      "loads_other": "The {{count}} loads riding on it go too",
+      "loadsHint": "Unticked, they stay in the collection and come off this car.",
       "button": "Change status"
     },
     "mod": {
@@ -503,6 +506,8 @@
       "paid": "What you paid"
     },
     "thisItem": "this item",
+    "withLoads_one": "Take along the load riding on it (unticked, it stays here and comes off its car)",
+    "withLoads_other": "Take along the {{count}} loads riding on them (unticked, they stay here and come off their cars)",
     "quoted": "\"{{name}}\"",
     "count": "{{count}} items",
     "otherCollection": "the other collection",
@@ -536,6 +541,27 @@
     "tryAgain": "Try again",
     "moveButton": "Move",
     "giveButton": "Give away"
+  },
+  "mounts": {
+    "loadsTitle": "Loads",
+    "carTitle": "Rides on a car",
+    "ridesOn": "Rides on",
+    "unnamed": "Unnamed item",
+    "change": "Change",
+    "takeOff": "Take off",
+    "addLoad": "Add a load",
+    "putOnCar": "Put it on a car",
+    "pickLoadHint": "Loads, containers, trailers, road vehicles and loose decoders in your collection that ride on nothing yet.",
+    "pickCarHint": "Rolling stock and locomotives in your collection that ride on nothing themselves.",
+    "load": "Load",
+    "car": "Car or locomotive",
+    "search": "Search by name or number",
+    "loading": "Loading…",
+    "noLoadCandidates": "No item to add. Add the load as an item first.",
+    "noCarCandidates": "No car to put it on.",
+    "addButton": "Add",
+    "putButton": "Put it on",
+    "failed": "That didn't work."
   },
   "files": {
     "uploadFailed": "Upload failed.",

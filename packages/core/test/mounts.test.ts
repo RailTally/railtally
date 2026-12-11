@@ -1,0 +1,248 @@
+// Loads riding on cars (§13 2026-12-11): the link rules, loads following their car's status,
+// give-aways and moves, and what the item page lists.
+
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  CoreError,
+  changeItemStatus,
+  createItem,
+  createPack,
+  deleteItem,
+  deleteOrder,
+  getItem,
+  getItemMounts,
+  markGivenAway,
+  mountCandidates,
+  recordSale,
+  restoreItem,
+  undoableStatusChange,
+  undoStatusChange,
+  unlinkLoads,
+  updateItem,
+} from '../src/index.ts';
+import { closeAll, setup } from './helpers.ts';
+
+afterEach(closeAll);
+
+function refusal(fn: () => unknown): string | null {
+  try {
+    fn();
+    return null;
+  } catch (e) {
+    if (!(e instanceof CoreError)) throw e;
+    return e.message;
+  }
+}
+
+function world() {
+  const s = setup();
+  const car = createItem(s.db, s.ctx, { category: 'rolling_stock', name: "73' centerbeam flat" });
+  const load = createItem(s.db, s.ctx, { category: 'accessory', name: 'Lumber load' });
+  const ride = (itemId: string, on: string | null) =>
+    updateItem(s.db, s.ctx, itemId, { version: getItem(s.db, s.collectionId, itemId).version, mountedOnItemId: on });
+  const status = (itemId: string, to: string, extra: Record<string, unknown> = {}) =>
+    changeItemStatus(s.db, s.ctx, itemId, { to, version: getItem(s.db, s.collectionId, itemId).version, ...extra });
+  const item = (id: string) => getItem(s.db, s.collectionId, id);
+  return { ...s, car, load, ride, status, item };
+}
+
+describe('linking a load to a car', () => {
+  it('links and unlinks, and the car lists what rides on it', () => {
+    const w = world();
+    w.ride(w.load.id, w.car.id);
+    expect(w.item(w.load.id).mountedOnItemId).toBe(w.car.id);
+    const mounts = getItemMounts(w.db, w.collectionId, w.car.id);
+    expect(mounts.carrying.map((m) => m.displayName)).toEqual(['Lumber load']);
+    expect(getItemMounts(w.db, w.collectionId, w.load.id).ridesOn?.id).toBe(w.car.id);
+    w.ride(w.load.id, null);
+    expect(getItemMounts(w.db, w.collectionId, w.car.id).carrying).toEqual([]);
+  });
+
+  it('a new item can be created riding on a car', () => {
+    const w = world();
+    const decoder = createItem(w.db, w.ctx, { category: 'electronics', name: 'Decoder', mountedOnItemId: w.car.id });
+    expect(decoder.mountedOnItemId).toBe(w.car.id);
+  });
+
+  it('only rolling stock or a locomotive carries loads', () => {
+    const w = world();
+    const building = createItem(w.db, w.ctx, { category: 'structure', name: 'Sawmill' });
+    expect(refusal(() => w.ride(w.load.id, building.id))).toMatch(/rolling stock or a locomotive/);
+  });
+
+  it('is one level only: no load on a load, no car that carries loads riding on another', () => {
+    const w = world();
+    const flat = createItem(w.db, w.ctx, { category: 'rolling_stock', name: 'Flat' });
+    const trailer = createItem(w.db, w.ctx, { category: 'rolling_stock', name: 'Trailer' });
+    w.ride(trailer.id, flat.id);
+    // A load on the trailer, which rides on the flat.
+    expect(refusal(() => w.ride(w.load.id, trailer.id))).toMatch(/one level only/);
+    // The car carries the load, so it can't ride on the flat (and no loop is possible).
+    w.ride(w.load.id, w.car.id);
+    expect(refusal(() => w.ride(w.car.id, flat.id))).toMatch(/carries loads itself/);
+    expect(refusal(() => w.ride(w.car.id, w.load.id))).toMatch(/rolling stock or a locomotive/);
+    expect(refusal(() => w.ride(w.car.id, w.car.id))).toMatch(/itself/);
+  });
+
+  it('refuses sets, gone items and cars in the trash', () => {
+    const w = world();
+    const { pack } = createPack(w.db, w.ctx, {
+      name: 'Two flats',
+      category: 'rolling_stock',
+      children: [{ category: 'rolling_stock', name: 'Flat', quantity: 2 }],
+    });
+    expect(refusal(() => w.ride(w.load.id, pack.id))).toMatch(/set/);
+    const sold = createItem(w.db, w.ctx, { category: 'rolling_stock', name: 'Sold car' });
+    w.status(sold.id, 'sold');
+    expect(refusal(() => w.ride(w.load.id, sold.id))).toMatch(/still in the collection/);
+    const trashed = createItem(w.db, w.ctx, { category: 'rolling_stock', name: 'Trashed car' });
+    deleteItem(w.db, w.ctx, trashed.id);
+    expect(refusal(() => w.ride(w.load.id, trashed.id))).not.toBeNull();
+  });
+
+  it('a change that leaves the link alone is not checked again', () => {
+    const w = world();
+    w.ride(w.load.id, w.car.id);
+    w.status(w.car.id, 'sold', { loads: 'follow' });
+    // The load is sold with the car and still rides on it; editing its notes still works.
+    expect(() =>
+      updateItem(w.db, w.ctx, w.load.id, {
+        version: w.item(w.load.id).version,
+        mountedOnItemId: w.car.id,
+        notes: 'Sierra Pacific wrap',
+      }),
+    ).not.toThrow();
+  });
+});
+
+describe('loads follow their car', () => {
+  it('sold together by default, and back together on undo', () => {
+    const w = world();
+    w.ride(w.load.id, w.car.id);
+    w.status(w.car.id, 'sold');
+    expect(w.item(w.load.id).status).toBe('sold');
+    const ev = undoableStatusChange(w.db, w.collectionId, w.car.id);
+    expect(ev).not.toBeNull();
+    undoStatusChange(w.db, w.ctx, w.car.id, { eventId: ev?.id, version: w.item(w.car.id).version });
+    expect(w.item(w.load.id).status).toBe('owned');
+    expect(w.item(w.load.id).mountedOnItemId).toBe(w.car.id);
+  });
+
+  it('with stay, the loads keep their status and are let go', () => {
+    const w = world();
+    w.ride(w.load.id, w.car.id);
+    w.status(w.car.id, 'lost', { loads: 'stay' });
+    expect(w.item(w.load.id)).toMatchObject({ status: 'owned', mountedOnItemId: null });
+  });
+
+  it('only loads in the car’s status move; others keep status and link', () => {
+    const w = world();
+    const preordered = createItem(w.db, w.ctx, { category: 'accessory', name: 'Pipe load', status: 'preordered' });
+    w.ride(preordered.id, w.car.id);
+    w.status(w.car.id, 'disposed');
+    expect(w.item(preordered.id)).toMatchObject({ status: 'preordered', mountedOnItemId: w.car.id });
+  });
+
+  it('come back with the car when it returns to owned', () => {
+    const w = world();
+    w.ride(w.load.id, w.car.id);
+    w.status(w.car.id, 'traded');
+    w.status(w.car.id, 'owned');
+    expect(w.item(w.load.id).status).toBe('owned');
+  });
+
+  it('follow a set’s cars when the set is sold', () => {
+    const w = world();
+    const { pack, children } = createPack(w.db, w.ctx, {
+      name: 'Two flats',
+      category: 'rolling_stock',
+      children: [{ category: 'rolling_stock', name: 'Flat', quantity: 2 }],
+    });
+    const flat = children[0]?.id ?? '';
+    w.ride(w.load.id, flat);
+    w.status(pack.id, 'sold', { cascade: true });
+    expect(w.item(w.load.id).status).toBe('sold');
+  });
+
+  it('go with a car sold on a sale, and come back when the sale is deleted', () => {
+    const w = world();
+    w.ride(w.load.id, w.car.id);
+    const sale = recordSale(w.db, w.ctx, { orderedOn: '2026-12-11', lines: [{ itemId: w.car.id, priceMinor: 5000 }] });
+    expect(w.item(w.load.id).status).toBe('sold');
+    deleteOrder(w.db, w.ctx, sale.id);
+    expect(w.item(w.car.id).status).toBe('owned');
+    expect(w.item(w.load.id).status).toBe('owned');
+  });
+
+  it('a load on the same sale as its car is sold once, without a version clash', () => {
+    const w = world();
+    w.ride(w.load.id, w.car.id);
+    const sale = recordSale(w.db, w.ctx, {
+      orderedOn: '2026-12-11',
+      lines: [
+        { itemId: w.car.id, priceMinor: 5000 },
+        { itemId: w.load.id, priceMinor: 1000 },
+      ],
+    });
+    expect(w.item(w.load.id).status).toBe('sold');
+    deleteOrder(w.db, w.ctx, sale.id);
+    expect(w.item(w.load.id).status).toBe('owned');
+  });
+
+  it('trashing the car keeps the link, so restoring it brings it back', () => {
+    const w = world();
+    w.ride(w.load.id, w.car.id);
+    deleteItem(w.db, w.ctx, w.car.id);
+    const mounts = getItemMounts(w.db, w.collectionId, w.load.id);
+    expect(mounts.ridesOn).toMatchObject({ id: w.car.id, inTrash: true });
+    restoreItem(w.db, w.ctx, w.car.id);
+    expect(getItemMounts(w.db, w.collectionId, w.car.id).carrying.map((m) => m.id)).toEqual([w.load.id]);
+  });
+});
+
+describe('giving away and moving', () => {
+  it('a load given away with its car keeps riding on it; one left behind is let go', () => {
+    const w = world();
+    const other = createItem(w.db, w.ctx, { category: 'accessory', name: 'Second load' });
+    w.ride(w.load.id, w.car.id);
+    w.ride(other.id, w.car.id);
+    // The car is listed before its load: the load still goes first.
+    markGivenAway(w.db, w.ctx, [w.car.id, w.load.id], 'Pat');
+    expect(w.item(w.load.id)).toMatchObject({ status: 'given_away', mountedOnItemId: w.car.id });
+    expect(w.item(other.id)).toMatchObject({ status: 'owned', mountedOnItemId: null });
+  });
+
+  it('unlinkLoads lets go of loads not moving with their car', () => {
+    const w = world();
+    const other = createItem(w.db, w.ctx, { category: 'accessory', name: 'Second load' });
+    w.ride(w.load.id, w.car.id);
+    w.ride(other.id, w.car.id);
+    unlinkLoads(w.db, w.ctx, [w.car.id, w.load.id]);
+    expect(w.item(w.load.id).mountedOnItemId).toBe(w.car.id);
+    expect(w.item(other.id).mountedOnItemId).toBeNull();
+  });
+});
+
+describe('what the item page offers', () => {
+  it('offers loads for a car and cars for a load, following the rules', () => {
+    const w = world();
+    const loco = createItem(w.db, w.ctx, { category: 'locomotive', name: 'GP38-2' });
+    const building = createItem(w.db, w.ctx, { category: 'structure', name: 'Sawmill' });
+    const sold = createItem(w.db, w.ctx, { category: 'accessory', name: 'Sold load' });
+    w.status(sold.id, 'sold');
+    const loads = mountCandidates(w.db, w.collectionId, w.car.id, 'loads').map((m) => m.displayName);
+    expect(loads).toContain('Lumber load');
+    expect(loads).not.toContain('Sawmill');
+    expect(loads).not.toContain('Sold load');
+    expect(loads).not.toContain("73' centerbeam flat");
+    const cars = mountCandidates(w.db, w.collectionId, w.load.id, 'cars').map((m) => m.id);
+    expect(cars).toEqual(expect.arrayContaining([w.car.id, loco.id]));
+    expect(cars).not.toContain(building.id);
+    // A load already riding is not offered again, and a structure carries nothing.
+    w.ride(w.load.id, w.car.id);
+    expect(mountCandidates(w.db, w.collectionId, w.car.id, 'loads').map((m) => m.id)).not.toContain(w.load.id);
+    expect(mountCandidates(w.db, w.collectionId, building.id, 'loads')).toEqual([]);
+    // The car carries a load now, so it can't ride on anything.
+    expect(mountCandidates(w.db, w.collectionId, w.car.id, 'cars')).toEqual([]);
+  });
+});

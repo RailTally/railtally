@@ -91,7 +91,11 @@ function names<T extends { id: string }>(rows: T[]): Map<string, T> {
 }
 
 export function listItemSummaries(db: Db, collectionId: string, opts: ItemListOptions = {}): ItemSummary[] {
-  const rows = listItems(db, collectionId, opts);
+  return summarizeItems(db, collectionId, listItems(db, collectionId, opts));
+}
+
+/** Summaries for rows already read (in the same order). */
+export function summarizeItems(db: Db, collectionId: string, rows: ItemRow[]): ItemSummary[] {
   const ids = (pick: (r: ItemRow) => string | null) => [...new Set(rows.map(pick).filter((x): x is string => !!x))];
 
   const productIds = ids((r) => r.productId);

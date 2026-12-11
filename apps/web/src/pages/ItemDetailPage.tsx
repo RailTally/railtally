@@ -33,6 +33,7 @@ import {
   IconEdit,
   IconPackageImport,
   IconPencilBolt,
+  IconStack2,
   IconTransfer,
   IconTrash,
 } from '@tabler/icons-react';
@@ -43,6 +44,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { Attachments } from '../components/Attachments.tsx';
 import { BoxBarcode } from '../components/BoxBarcode.tsx';
 import { Card, Fact } from '../components/Facts.tsx';
+import { ItemMounts, mountActions, useItemMounts } from '../components/ItemMounts.tsx';
 import { useItemOwners } from '../components/ItemOwners.tsx';
 import {
   type FuzzyDate,
@@ -180,6 +182,8 @@ export function ItemDetailPage() {
     enabled: Boolean(parentSet.data?.productId),
   });
   const role = useCollections(true).data?.find((c) => c.id === collectionId)?.role;
+  const mounts = useItemMounts(collectionId, itemId);
+  const [mountPick, setMountPick] = useState<'cars' | 'loads' | null>(null);
 
   if (item.isError) return <Text c="red">{item.error.message}</Text>;
   if (!item.data || !settings.data) return <Loader />;
@@ -317,6 +321,16 @@ export function ItemDetailPage() {
                 <Menu.Item leftSection={<IconPencilBolt size={14} />} onClick={() => setDialog('mod')}>
                   {t('detail.recordMod')}
                 </Menu.Item>
+                {role !== 'viewer' && mountActions(i, mounts.data).addLoad && (
+                  <Menu.Item leftSection={<IconStack2 size={14} />} onClick={() => setMountPick('loads')}>
+                    {t('mounts.addLoad')}
+                  </Menu.Item>
+                )}
+                {role !== 'viewer' && mountActions(i, mounts.data).putOnCar && (
+                  <Menu.Item leftSection={<IconStack2 size={14} />} onClick={() => setMountPick('cars')}>
+                    {t('mounts.putOnCar')}
+                  </Menu.Item>
+                )}
                 {!i.partOfItemId && (
                   <Menu.Item leftSection={<IconTransfer size={14} />} onClick={() => setDialog('transfer')}>
                     {t('detail.moveGive')}
@@ -368,6 +382,14 @@ export function ItemDetailPage() {
           roadName={road}
         />
       )}
+
+      <ItemMounts
+        collectionId={collectionId}
+        item={i}
+        canEdit={role !== 'viewer'}
+        picking={mountPick}
+        onPicking={setMountPick}
+      />
 
       <SimpleGrid cols={{ base: 1, sm: 2 }}>
         <Card title={t('detail.yourCopy')}>
@@ -883,6 +905,8 @@ function History({
   );
 }
 
+const GONE_STATUSES: readonly Status[] = ['sold', 'traded', 'given_away', 'lost', 'disposed'];
+
 function StatusDialog({
   collectionId,
   item,
@@ -900,6 +924,11 @@ function StatusDialog({
   const [effectiveOn, setEffectiveOn] = useState(todayLocal());
   const [reason, setReason] = useState('');
   const [cascade, setCascade] = useState(true);
+  // Loads riding on it in its status go with it when it leaves the collection (§13 2026-12-11).
+  const [withLoads, setWithLoads] = useState(true);
+  const mounts = useItemMounts(collectionId, item.id);
+  const leaving = !GONE_STATUSES.includes(item.status) && to !== null && GONE_STATUSES.includes(to);
+  const riding = (mounts.data?.carrying ?? []).filter((m) => m.status === item.status);
   const [busy, setBusy] = useState(false);
   return (
     <Modal opened onClose={onClose} title={t('detail.status.title')}>
@@ -930,6 +959,14 @@ function StatusDialog({
             onChange={(e) => setCascade(e.currentTarget.checked)}
           />
         )}
+        {leaving && riding.length > 0 && (
+          <Checkbox
+            label={t('detail.status.loads', { count: riding.length })}
+            description={t('detail.status.loadsHint')}
+            checked={withLoads}
+            onChange={(e) => setWithLoads(e.currentTarget.checked)}
+          />
+        )}
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
             {t('common:cancel')}
@@ -948,6 +985,7 @@ function StatusDialog({
                     ...(effectiveOn ? { effectiveOn } : {}),
                     ...(reason.trim() ? { reason: reason.trim() } : {}),
                     ...(item.role === 'pack' ? { cascade } : {}),
+                    ...(leaving && riding.length > 0 ? { loads: withLoads ? 'follow' : 'stay' } : {}),
                   },
                 });
                 await onDone();

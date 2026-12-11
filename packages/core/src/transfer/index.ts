@@ -47,7 +47,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
-import { changeItemStatus, deleteItem, getItem } from '../items/service.ts';
+import { changeItemStatus, deleteItem, getItem, unlinkLoads } from '../items/service.ts';
 import { sendSetTrack, takeBackSetTrack } from '../items/sets.ts';
 import { msg, messageText as T } from '../messages.ts';
 import { itemCost } from '../orders/cost.ts';
@@ -1024,6 +1024,13 @@ export function transferItems(
     const pkg = buildTransferPackage(t, ctx.collectionId, itemIds, opts);
     const result = applyTransferPackage(t, targetCtx, pkg);
     const tops = pkg.items.filter((i) => !i.row.partOfItemId).map((i) => i.sourceId);
+    // Loads left behind stop riding on a car that has moved away (§13 2026-12-11).
+    if (opts.mode === 'move')
+      unlinkLoads(
+        t,
+        ctx,
+        pkg.items.map((i) => i.sourceId),
+      );
     if (opts.mode === 'move') for (const id of tops) deleteItem(t, ctx, id);
     else markGivenAway(t, ctx, tops, target.name);
     return result;
@@ -1053,7 +1060,14 @@ export function markGivenAway(
         requestId,
       });
     }
-    for (const id of itemIds) {
+    // Loads going too are given away first, so they keep riding on their car; a car then lets
+    // go of the loads that stay (§13 2026-12-11).
+    const ridesOnGiven = (id: string) => {
+      const on = getItem(t, ctx.collectionId, id).mountedOnItemId;
+      return on !== null && itemIds.includes(on);
+    };
+    const ordered = [...itemIds.filter(ridesOnGiven), ...itemIds.filter((id) => !ridesOnGiven(id))];
+    for (const id of ordered) {
       const item = getItem(t, ctx.collectionId, id);
       if (item.partOfItemId && itemIds.includes(item.partOfItemId)) continue;
       changeItemStatus(t, ctx, id, {
@@ -1062,6 +1076,7 @@ export function markGivenAway(
         effectiveOn: today,
         reason: T('transfer.givenTo', { name: toName }),
         cascade: true,
+        loads: 'stay',
       });
       // The set's track goes with it: the receiver adds it to their Track page (Codex adversarial
       // review of item 7). Undoing the give-away puts it back (undoStatusChange).

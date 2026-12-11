@@ -357,6 +357,40 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Since:** 0.2.0 (readable history 0.4.2; back link keeps the tab 0.5.4)
 - **Screenshots:** a full item page; the History card.
 
+### Loads on cars
+
+- **What:** Link a load you bought separately (a lumber load for a centerbeam flat, pipe or
+  coil loads, scrap) to the car it rides on. The same works for a container or highway trailer
+  on a flat or well car, a truck or tractor on a flatcar, and a decoder bought loose and
+  installed in a locomotive.
+- **Where:** the item page. On a car or locomotive, **More → Add a load** picks a load from your
+  collection; on a load (or container, vehicle, loose decoder), **More → Put it on a car** picks
+  the car. Once linked, the car's page has a **Loads** card listing what rides on it (with **Add
+  a load** and **Take off**), and the load's page a **Rides on a car** card naming the car (with
+  **Change** and **Take off**).
+- **Which category for a load:** a load with no reporting marks (lumber, pipe, scrap...) is an
+  **accessory**. A container or trailer with its own marks and number is **rolling stock**. A
+  load that came with the car, or one you made, isn't an item: record it on the car as a
+  **Custom load** modification. A decoder that came in the locomotive isn't an item either; one
+  bought loose is an electronics item linked to the locomotive.
+- **Rules and limits:** loads ride on rolling stock or locomotives only. One level only: a load
+  can't carry another load, and a car carrying loads can't ride on another car (put both
+  containers of a double stack on the well car). Sets can't carry or ride on anything; link the
+  items in the set. Only items still in the collection can be linked (not sold, given away...).
+  Linking changes nothing about cost: a load keeps its own price and order.
+- **When the car leaves:** **Change status** to Sold, Traded, Given away, Lost or Disposed shows
+  **The loads riding on it go too**, ticked: its loads that were in the same status as the car
+  move with it, and come back with it (Undo, or back to Owned). Untick it and they stay in the
+  collection and come off the car. A car sold on a sale takes its loads along too, unless they're
+  on the sale themselves; deleting the sale brings them back. **Move or give away** offers
+  **Take along the loads riding on them**, ticked; unticked, they stay here and come off the car.
+  A load in another status than the car (a preordered load on an owned car) stays where it is.
+- **Trash:** a car in the trash keeps its loads linked; the load's page says the car is in the
+  trash, and restoring the car brings the link back.
+- **Since:** the release after 0.7.0.
+- **Screenshots:** a centerbeam flat's Loads card with a lumber load; the Change status dialog
+  with the loads tick box.
+
 ### Modifications
 
 - **What:** Weathering, repaints, renumbering, DCC or sound installs, coupler or wheel swaps,

@@ -1183,9 +1183,16 @@ function moveSaleItems(
       and(inArray(items.id, itemIds), eq(items.status, from), isNull(items.deletedAt), eq(items.trackingMode, 'unit')),
     )
     .all()) {
+    // Read again: a load on the same sale may have moved already with its car (§13 2026-12-11).
+    const fresh = tx
+      .select({ status: items.status, version: items.version })
+      .from(items)
+      .where(eq(items.id, row.id))
+      .get();
+    if (!fresh || fresh.status !== from) continue;
     changeItemStatus(tx, ctx, row.id, {
       to,
-      version: row.version,
+      version: fresh.version,
       effectiveOn: on,
       reason: T(to === 'owned' ? 'orders.saleDeleted' : 'orders.saleRestored'),
       cascade: true,

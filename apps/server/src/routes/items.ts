@@ -48,6 +48,7 @@ import {
   deleteValuation,
   dismissEtaSuggestion,
   getItem,
+  getItemMounts,
   getItemPurchase,
   getItemSale,
   getPack,
@@ -62,6 +63,7 @@ import {
   listItemsForBulk,
   listModifications,
   listValuations,
+  mountCandidates,
   previewItemLineRemoval,
   receiveItems,
   removeFromSet,
@@ -194,6 +196,20 @@ export function itemRoutes(getDb: () => Db | null) {
   );
   routes.post(`${BASE}/:id/set/remove`, write, async (c) =>
     c.json(removeFromSet(c.get('db'), ctx(c), c.req.param('id'), await body(c), opts(c))),
+  );
+  // Loads riding on cars (§13 2026-12-11). Linking and unlinking is PATCH mountedOnItemId.
+  routes.get(`${BASE}/:id/mounts`, read, (c) =>
+    c.json(getItemMounts(c.get('db'), c.get('collection').id, c.req.param('id'))),
+  );
+  routes.get(`${BASE}/:id/mount-candidates`, read, (c) =>
+    c.json({
+      items: mountCandidates(
+        c.get('db'),
+        c.get('collection').id,
+        c.req.param('id'),
+        c.req.query('side') === 'cars' ? 'cars' : 'loads',
+      ),
+    }),
   );
   routes.get(`${BASE}/:id/set`, read, (c) => c.json(getSet(c.get('db'), c.get('collection').id, c.req.param('id'))));
   routes.get(`${BASE}/:id/pack`, read, (c) => c.json(getPack(c.get('db'), c.get('collection').id, c.req.param('id'))));

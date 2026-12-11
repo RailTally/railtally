@@ -5,7 +5,8 @@
 //        { targetCollectionId, itemIds, mode: 'move' | 'give_away', include } -> { itemIds, ... }
 //        Another collection on this install. You must be able to edit both.
 //   POST /api/collections/:collectionId/items/transfer-check
-//        { itemIds, mode } -> { problems: [...] }  (what would stop it, shown before confirming)
+//        { itemIds, mode, withLoads? } -> { problems: [...], loads: [...] }  (what would stop it, shown
+//        before confirming; loads riding on the items that aren't picked, to offer taking them along)
 //   POST /api/collections/:collectionId/items/transfer-export
 //        { itemIds, mode: 'copy' | 'give_away', include, toName?, requestId? } -> .zip download
 //        A file for another RailTally install: package.json + files/<sha256> (+ thumbs/).
@@ -25,6 +26,7 @@ import {
   buildTransferPackage,
   getItem,
   giveAwayRecorded,
+  loadsLeftBehind,
   markGivenAway,
   parseTransferPackage,
   type TransferFile,
@@ -116,7 +118,16 @@ export function transferRoutes(
     if (refused) return refused;
     const b = await body(c);
     const mode = b.mode === 'give_away' ? 'give_away' : b.mode === 'copy' ? 'copy' : 'move';
-    return c.json({ problems: transferProblems(c.get('db'), c.get('collection').id, ids(b.itemIds), mode) });
+    const db = c.get('db');
+    const collectionId = c.get('collection').id;
+    const picked = ids(b.itemIds);
+    // Loads riding on the picked cars: offered to take along; with `withLoads` they're checked too.
+    const loads = loadsLeftBehind(db, collectionId, picked);
+    const all = b.withLoads === true ? [...picked, ...loads.map((l) => l.id)] : picked;
+    return c.json({
+      problems: transferProblems(db, collectionId, all, mode),
+      loads: loads.map((l) => ({ id: l.id, displayName: l.displayName, roadNumber: l.roadNumber })),
+    });
   });
 
   routes.post(`${BASE}/transfer`, write, async (c) => {

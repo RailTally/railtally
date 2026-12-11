@@ -230,14 +230,80 @@ function checkItemLinks(
       .get();
     if (!member) throw invalid('ownerMemberId', msg('items.ownermemberidMemberCollection'));
   }
-  if (typeof fields.mountedOnItemId === 'string') {
-    if (fields.mountedOnItemId === itemId) throw invalid('mountedOnItemId', msg('items.itemCannotMountedItself'));
-    getLiveItemRow(db, ctx.collectionId, fields.mountedOnItemId);
-  }
   if (typeof fields.productId === 'string') {
     const p = getProduct(db, ctx.collectionId, fields.productId);
     if (p.deletedAt !== null) throw invalid('productId', msg('items.productTrash'));
   }
+}
+
+/** Categories a load (or a loose decoder) can ride on (§13 2026-12-11). */
+const MOUNT_HOSTS: readonly Category[] = ['rolling_stock', 'locomotive'];
+
+/**
+ * Rules for putting an item on a car (`mountedOnItemId`, §13 2026-12-11): the car is live
+ * rolling stock or a locomotive in this collection and still in it (not gone), neither is a
+ * set, and it's one level only: the car rides on nothing, and the item carries nothing.
+ */
+function checkMount(
+  db: Db,
+  collectionId: string,
+  self: { id: string | null; role: ItemRow['role']; status: ItemStatus },
+  hostId: string,
+): void {
+  if (hostId === self.id) throw invalid('mountedOnItemId', msg('items.itemCannotMountedItself'));
+  const host = getLiveItemRow(db, collectionId, hostId);
+  if (!MOUNT_HOSTS.includes(host.category)) throw invalid('mountedOnItemId', msg('items.mountHostKind'));
+  if (host.role === 'pack' || self.role === 'pack') throw invalid('mountedOnItemId', msg('items.mountSet'));
+  if (GONE.includes(host.status) || GONE.includes(self.status)) {
+    throw invalid('mountedOnItemId', msg('items.mountGone'));
+  }
+  if (host.mountedOnItemId) throw invalid('mountedOnItemId', msg('items.mountHostRides'));
+  if (self.id && carriedItemIds(db, collectionId, self.id).length > 0) {
+    throw invalid('mountedOnItemId', msg('items.mountCarries'));
+  }
+}
+
+/** Live items riding on this one (loads on a car, a decoder in a loco). */
+export function carriedItemIds(db: Db, collectionId: string, itemId: string): string[] {
+  return db
+    .select({ id: items.id })
+    .from(items)
+    .where(and(eq(items.collectionId, collectionId), eq(items.mountedOnItemId, itemId), isNull(items.deletedAt)))
+    .all()
+    .map((r) => r.id);
+}
+
+/**
+ * Live items riding on any of `hostIds` that aren't in `hostIds` themselves stop riding (an
+ * audited update each): for cars leaving this collection without their loads.
+ */
+export function unlinkLoads(db: Db, ctx: Context, hostIds: string[]): void {
+  if (hostIds.length === 0) return;
+  const now = Date.now();
+  const riding = db
+    .select()
+    .from(items)
+    .where(
+      and(eq(items.collectionId, ctx.collectionId), inArray(items.mountedOnItemId, hostIds), isNull(items.deletedAt)),
+    )
+    .all()
+    .filter((load) => !hostIds.includes(load.id));
+  for (const load of riding) unlinkLoad(db, ctx, load, now);
+}
+
+function unlinkLoad(db: Db, ctx: Context, load: ItemRow, now: number): void {
+  db.update(items)
+    .set({ mountedOnItemId: null, version: load.version + 1, updatedAt: now })
+    .where(eq(items.id, load.id))
+    .run();
+  writeAudit(db, {
+    collectionId: ctx.collectionId,
+    actor: ctx.actor,
+    action: 'update',
+    targetType: 'items',
+    targetId: load.id,
+    changes: { mountedOnItemId: [load.mountedOnItemId, null] },
+  });
 }
 
 // --- Reading ------------------------------------------------------------------------
@@ -463,6 +529,9 @@ export function createItem(
   };
   const allFields = { ...fields, ...delivered, ...current };
   checkItemLinks(db, ctx, null, allFields, details, tagIds);
+  if (typeof fields.mountedOnItemId === 'string') {
+    checkMount(db, ctx.collectionId, { id: null, role, status }, fields.mountedOnItemId);
+  }
 
   const now = Date.now();
   const id = db.transaction((tx) => {
@@ -549,6 +618,9 @@ export function updateItem(
     }
   }
   checkItemLinks(db, ctx, itemId, fields, details, tagIds);
+  if (typeof fields.mountedOnItemId === 'string' && fields.mountedOnItemId !== before.mountedOnItemId) {
+    checkMount(db, ctx.collectionId, before, fields.mountedOnItemId);
+  }
 
   const columns = toColumns(fields);
   const now = Date.now();
@@ -649,10 +721,12 @@ export function changeItemStatus(db: Db, ctx: Context, itemId: string, input: un
         liveSaleFor(db, ctx.collectionId, { id: child.id, partOfItemId: null })
       ),
   );
+  const { follow: loads, unlink } = loadsForStatusChange(db, ctx.collectionId, before, children, data);
 
   db.transaction((tx) => {
     const t = tx as unknown as Db;
-    for (const row of [before, ...children]) {
+    for (const load of unlink) unlinkLoad(t, ctx, load, now);
+    for (const row of [before, ...children, ...loads]) {
       t.update(items)
         .set({
           status: data.to,
@@ -689,6 +763,39 @@ export function changeItemStatus(db: Db, ctx: Context, itemId: string, input: un
     if (before.role === 'pack' && data.to === 'owned') sendSetTrack(t, ctx, itemId, data.effectiveOn ?? localDay(now));
   });
   return getItem(db, ctx.collectionId, itemId);
+}
+
+/**
+ * What a status change does to the loads riding on the item (and on a set's items, when they
+ * move too), §13 2026-12-11. Only a car leaving the collection or coming back to it takes its
+ * loads along, and only loads that were in the car's status (a preordered load stays
+ * preordered). With `loads: 'stay'` a car leaving lets those loads go: they're unlinked and
+ * stay where they are. A load on a live sale never comes back with its car (as a set's item).
+ */
+function loadsForStatusChange(
+  db: Db,
+  collectionId: string,
+  before: ItemRow,
+  children: ItemRow[],
+  data: { to: ItemStatus; loads?: 'follow' | 'stay' | undefined },
+): { follow: ItemRow[]; unlink: ItemRow[] } {
+  const leaving = !GONE.includes(before.status) && GONE.includes(data.to);
+  const returning = GONE.includes(before.status) && data.to === 'owned';
+  if (!leaving && !returning) return { follow: [], unlink: [] };
+  const hosts = [before, ...children].map((r) => r.id);
+  const riding = db
+    .select()
+    .from(items)
+    .where(and(eq(items.collectionId, collectionId), inArray(items.mountedOnItemId, hosts), isNull(items.deletedAt)))
+    .all()
+    .filter((load) => load.status === before.status && !hosts.includes(load.id));
+  if (data.loads === 'stay') return { follow: [], unlink: leaving ? riding : [] };
+  const follow = riding.filter(
+    (load) =>
+      canTransition(load.status, data.to) &&
+      !(returning && before.status === 'sold' && liveSaleFor(db, collectionId, { id: load.id, partOfItemId: null })),
+  );
+  return { follow, unlink: [] };
 }
 
 /** The item's latest status change (a row in item_events), or null when it has none. */
@@ -794,13 +901,28 @@ export function undoStatusChange(db: Db, ctx: Context, itemId: string, input: un
 
   // Steps: the pack itself, plus children whose latest status change is the same one
   // (same moment, same target), each going back to the status it came from.
+  // Loads riding on it (or on a set's items) that moved in the same change go back too.
   const steps: { row: ItemRow; to: ItemStatus }[] = [{ row: before, to: last.fromStatus as ItemStatus }];
-  if (before.role === 'pack') {
-    const kids = db
+  {
+    const setItems =
+      before.role === 'pack'
+        ? db
+            .select()
+            .from(items)
+            .where(
+              and(eq(items.collectionId, ctx.collectionId), eq(items.partOfItemId, itemId), isNull(items.deletedAt)),
+            )
+            .all()
+        : [];
+    const hosts = [itemId, ...setItems.map((k) => k.id)];
+    const riding = db
       .select()
       .from(items)
-      .where(and(eq(items.collectionId, ctx.collectionId), eq(items.partOfItemId, itemId), isNull(items.deletedAt)))
+      .where(
+        and(eq(items.collectionId, ctx.collectionId), inArray(items.mountedOnItemId, hosts), isNull(items.deletedAt)),
+      )
       .all();
+    const kids = [...setItems, ...riding.filter((r) => !hosts.includes(r.id))];
     const moved = kids.length
       ? db
           .select()

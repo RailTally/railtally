@@ -48,6 +48,18 @@ It may seem odd, but add **intermodal containers** and **piggyback highway trail
 
 One page per item: **as delivered** next to **as it is now**, the category's details (weight, length, couplers, wheels, DCC and decoder…), what it cost, values, barcodes, photos and files, and its **history**: who changed what and when, field by field ("Location: Shelf A → Shelf B"), status changes, imports, photos and values.
 
+## Loads on cars
+
+![A car's Loads card](/screenshots/item-loads.webp){.shot}
+
+A load bought on its own, such as a lumber load for a centerbeam flat, can be linked to the car it rides on. On the car's page, **More → Add a load** picks one from your collection; on the load's page, **More → Put it on a car** does the same from the other side. Once linked, the car's page has a **Loads** card listing what rides on it (**Take off** unlinks one), and the load's page names its car, with **Change** and **Take off**. Containers and trailers on flats, trucks on flatcars and decoders bought loose for a locomotive work the same way.
+
+- A load with no reporting marks (lumber, pipe, scrap) is an **accessory**. A container or trailer with its own marks and number is **rolling stock**. A load that came with the car, or one you made, isn't an item of its own: record it as a **Custom load** [modification](./modifications) of the car.
+- Loads ride on rolling stock and locomotives. It's one level only: a load can't carry another, and a car carrying loads can't ride on another car. A set can't carry anything; link the cars in it.
+- Linking doesn't change any price: a load keeps its own cost and order.
+- When the car is sold, traded, given away, lost or disposed, **The loads riding on it go too** is ticked in **Change status**: they change with it, and come back with it. Untick it to keep them; they come off the car. **Move or give away** asks the same way. A car sold on a sale takes its loads along unless they're on the sale too.
+- A car in the trash keeps its loads; restoring it brings the link back.
+
 ## Photos and files
 
 Add several photos or PDFs at once; on a phone you can take them with the camera. Pick the main photo, add captions, open one full size. RailTally removes location data (GPS) from every photo it stores.

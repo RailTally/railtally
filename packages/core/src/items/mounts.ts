@@ -1,0 +1,136 @@
+// Loads riding on cars (§13 2026-12-11): a lumber load bought for a centerbeam flat, a
+// container on a well car, a loose decoder in a locomotive. The link is the load's
+// `mounted_on_item_id`; it's set and cleared with updateItem, whose checkMount holds the rules.
+// This module reads it for the item page: what an item rides on, what it carries, and which
+// items could be linked.
+
+import type { Db } from '@railtally/db';
+import { items } from '@railtally/db/schema';
+import type { CATEGORIES } from '@railtally/shared';
+import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { carriedItemIds, getItem, type ItemRow } from './service.ts';
+import { type ItemSummary, summarizeItems } from './summaries.ts';
+
+type Category = (typeof CATEGORIES)[number];
+
+/** An item as the item page lists it here: its summary, version (for the change) and trash state. */
+export interface MountSummary extends ItemSummary {
+  version: number;
+  inTrash: boolean;
+}
+
+export interface ItemMounts {
+  /** The car this item rides on (it may be in the trash or gone from the collection). */
+  ridesOn: MountSummary | null;
+  /** Live items riding on this one. */
+  carrying: MountSummary[];
+}
+
+const HOSTS: readonly Category[] = ['rolling_stock', 'locomotive'];
+/** What's offered as a load: loads (accessories), containers and trailers, road vehicles, loose decoders. */
+const LOADS: readonly Category[] = ['accessory', 'rolling_stock', 'vehicle', 'electronics'];
+const GONE = ['sold', 'traded', 'given_away', 'lost', 'disposed'] as const;
+const MAX_CANDIDATES = 1000;
+
+function summaries(db: Db, collectionId: string, rows: ItemRow[]): MountSummary[] {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return summarizeItems(db, collectionId, rows).map((s) => {
+    const row = byId.get(s.id) as ItemRow;
+    return { ...s, version: row.version, inTrash: row.deletedAt !== null };
+  });
+}
+
+const byName = (a: MountSummary, b: MountSummary) =>
+  (a.displayName ?? '').localeCompare(b.displayName ?? '') || (a.roadNumber ?? '').localeCompare(b.roadNumber ?? '');
+
+export function getItemMounts(db: Db, collectionId: string, itemId: string): ItemMounts {
+  const item = getItem(db, collectionId, itemId);
+  const host = item.mountedOnItemId
+    ? db
+        .select()
+        .from(items)
+        .where(and(eq(items.id, item.mountedOnItemId), eq(items.collectionId, collectionId)))
+        .get()
+    : undefined;
+  const carriedIds = carriedItemIds(db, collectionId, itemId);
+  const carried = carriedIds.length ? db.select().from(items).where(inArray(items.id, carriedIds)).all() : [];
+  return {
+    ridesOn: host ? (summaries(db, collectionId, [host])[0] ?? null) : null,
+    carrying: summaries(db, collectionId, carried).sort(byName),
+  };
+}
+
+/**
+ * Items that could be linked to this one, following updateItem's rules so nothing offered is
+ * refused: `cars` it could ride on, or `loads` that could ride on it. Live, still in the
+ * collection, not sets, one level only.
+ */
+export function mountCandidates(db: Db, collectionId: string, itemId: string, side: 'cars' | 'loads'): MountSummary[] {
+  const item = getItem(db, collectionId, itemId);
+  const usable = item.deletedAt === null && item.role !== 'pack' && !(GONE as readonly string[]).includes(item.status);
+  if (!usable) return [];
+  const carries = carriedItemIds(db, collectionId, itemId).length > 0;
+  if (side === 'cars' && carries) return [];
+  if (side === 'loads' && (!HOSTS.includes(item.category) || item.mountedOnItemId)) return [];
+
+  const rows = db
+    .select()
+    .from(items)
+    .where(
+      and(
+        eq(items.collectionId, collectionId),
+        ne(items.id, itemId),
+        isNull(items.deletedAt),
+        eq(items.role, 'normal'),
+        isNull(items.mountedOnItemId),
+        inArray(items.category, side === 'cars' ? [...HOSTS] : [...LOADS]),
+      ),
+    )
+    .orderBy(asc(items.createdAt))
+    .all()
+    .filter((r) => !(GONE as readonly string[]).includes(r.status));
+  // A load must carry nothing itself (one level only).
+  const hosting = new Set(
+    rows.length
+      ? db
+          .select({ on: items.mountedOnItemId })
+          .from(items)
+          .where(
+            and(
+              eq(items.collectionId, collectionId),
+              isNull(items.deletedAt),
+              inArray(
+                items.mountedOnItemId,
+                rows.map((r) => r.id),
+              ),
+            ),
+          )
+          .all()
+          .map((r) => r.on)
+      : [],
+  );
+  const picked = side === 'loads' ? rows.filter((r) => !hosting.has(r.id)) : rows;
+  return summaries(db, collectionId, picked.slice(0, MAX_CANDIDATES)).sort(byName);
+}
+
+/**
+ * Live loads riding on these items (or on the items in these sets) that aren't among them:
+ * what a move or give-away offers to take along (§13 2026-12-11).
+ */
+export function loadsLeftBehind(db: Db, collectionId: string, itemIds: string[]): MountSummary[] {
+  if (itemIds.length === 0) return [];
+  const setItems = db
+    .select({ id: items.id })
+    .from(items)
+    .where(and(eq(items.collectionId, collectionId), inArray(items.partOfItemId, itemIds), isNull(items.deletedAt)))
+    .all()
+    .map((r) => r.id);
+  const hosts = [...new Set([...itemIds, ...setItems])];
+  const rows = db
+    .select()
+    .from(items)
+    .where(and(eq(items.collectionId, collectionId), inArray(items.mountedOnItemId, hosts), isNull(items.deletedAt)))
+    .all()
+    .filter((r) => !hosts.includes(r.id) && !(r.partOfItemId && hosts.includes(r.partOfItemId)));
+  return summaries(db, collectionId, rows).sort(byName);
+}

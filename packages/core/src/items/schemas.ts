@@ -170,6 +170,12 @@ export const ChangeStatus = z.strictObject({
   reason: text(500).optional(),
   /** Packs: also move children that were in the same status. */
   cascade: z.boolean().optional(),
+  /**
+   * Loads riding on it (and on a set's items) that were in the same status: `follow` (the
+   * default) moves them too; `stay` leaves them, and a car leaving the collection then lets
+   * them go (unlinked). §13 2026-12-11.
+   */
+  loads: z.enum(['follow', 'stay']).optional(),
   /** Moving to `draft` from a status that has none (a wishlist item bought at a show). */
   draftSource: z.enum(DRAFT_SOURCES).optional(),
 });

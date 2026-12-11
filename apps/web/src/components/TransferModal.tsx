@@ -67,6 +67,8 @@ export function TransferModal({
     history: true,
     paid: true,
   });
+  // Loads riding on these cars go along unless unticked (§13 2026-12-11).
+  const [withLoads, setWithLoads] = useState(true);
   const [busy, setBusy] = useState(false);
   // A give-away download has no time limit; this lets the person stop waiting for a stalled one.
   const giveAwayWait = useRef<AbortController | null>(null);
@@ -87,15 +89,18 @@ export function TransferModal({
   const effectiveMode: Mode = destination === 'file' && mode === 'move' ? 'copy' : mode;
 
   const check = useQuery({
-    queryKey: [collectionId, 'transfer-check', itemIds.join(','), effectiveMode],
+    queryKey: [collectionId, 'transfer-check', itemIds.join(','), effectiveMode, withLoads],
     queryFn: () =>
-      api<{ problems: string[] }>(inCollection(collectionId, '/items/transfer-check'), {
-        method: 'POST',
-        body: { itemIds, mode: effectiveMode },
-      }),
+      api<{ problems: string[]; loads: { id: string; displayName: string | null; roadNumber: string | null }[] }>(
+        inCollection(collectionId, '/items/transfer-check'),
+        { method: 'POST', body: { itemIds, mode: effectiveMode, withLoads } },
+      ),
     enabled: opened && itemIds.length > 0,
   });
   const problems = check.data?.problems ?? [];
+  const loads = check.data?.loads ?? [];
+  // What is sent: the items, plus the loads riding on them when they go along.
+  const sentIds = withLoads ? [...itemIds, ...loads.map((l) => l.id)] : itemIds;
   const what =
     items.length === 1
       ? t('transfer.quoted', { name: items[0]?.displayName ?? t('transfer.thisItem') })
@@ -184,7 +189,7 @@ export function TransferModal({
           inCollection(collectionId, '/items/transfer'),
           {
             method: 'POST',
-            body: { targetCollectionId: targetId, itemIds, mode, include },
+            body: { targetCollectionId: targetId, itemIds: sentIds, mode, include },
             timeoutMs: LONG_TIMEOUT_MS,
           },
         );
@@ -197,7 +202,12 @@ export function TransferModal({
         if (mode === 'move') navigate(`/c/${collectionId}/items`);
         return;
       }
-      const body: FileRequest = { itemIds, mode: effectiveMode, include, toName: toName.trim() || undefined };
+      const body: FileRequest = {
+        itemIds: sentIds,
+        mode: effectiveMode,
+        include,
+        toName: toName.trim() || undefined,
+      };
       // A new give-away gets a new request id; an earlier unanswered one is no longer offered.
       setUnanswered(null);
       await saveFile(body, effectiveMode === 'give_away' ? uuidv7() : undefined, what);
@@ -252,6 +262,16 @@ export function TransferModal({
             placeholder={t('transfer.givenToPlaceholder')}
             value={toName}
             onChange={(e) => setToName(e.currentTarget.value)}
+          />
+        )}
+        {loads.length > 0 && (
+          <Checkbox
+            label={t('transfer.withLoads', { count: loads.length })}
+            description={loads
+              .map((l) => [l.displayName ?? t('transfer.thisItem'), l.roadNumber].filter(Boolean).join(' '))
+              .join(', ')}
+            checked={withLoads}
+            onChange={(e) => setWithLoads(e.currentTarget.checked)}
           />
         )}
         <Stack gap={6}>

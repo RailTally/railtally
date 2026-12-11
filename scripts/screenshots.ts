@@ -193,6 +193,26 @@ async function main() {
       await shoot(page, 'set-page');
     }
 
+    // A lumber load riding on a centerbeam flat: the car's Loads card.
+    {
+      type Made = { id: string; version: number };
+      const flat = await api<Made>(`/collections/${cid}/items`, {
+        method: 'POST',
+        body: { category: 'rolling_stock', name: "73' centerbeam flat", status: 'owned' },
+      });
+      const lumber = await api<Made>(`/collections/${cid}/items`, {
+        method: 'POST',
+        body: { category: 'accessory', name: 'Lumber load (wrapped)', status: 'owned' },
+      });
+      await api(`/collections/${cid}/items/${lumber.id}`, {
+        method: 'PATCH',
+        body: { version: lumber.version, mountedOnItemId: flat.id },
+      });
+      await page.goto(c(`/items/${flat.id}`));
+      await page.getByText('Lumber load (wrapped)').scrollIntoViewIfNeeded();
+      await shoot(page, 'item-loads');
+    }
+
     // A preordered set on its own page: expected by, price and deposit (filled, not saved).
     await page.goto(c('/sets/new'));
     await page.getByPlaceholder('Amtrak starter set').fill('Amtrak Superliner starter set');
