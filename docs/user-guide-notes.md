@@ -901,7 +901,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Take a photo of the barcode (not released yet):** a button in the scanner window opens the
   phone's camera app (and **Choose a picture** the picture picker) and reads the barcode from the still photo, using
   the browser's own barcode reader where there is one, else the same zxing reader as the live
-  scan (big photos are shrunk to 2000 px first). Works over plain `http://` and when the camera
+  scan (big photos are shrunk to 2000 px first). Works on a Docker install opened over plain `http://` (not the Windows app's setup port, which only serves the setup page) and when the camera
   permission was turned down. The photo is read in the browser and never uploaded or kept. If
   nothing is found it says so (closer, flat, sharp, well lit). A code from a photo is a hint,
   like a live scan.

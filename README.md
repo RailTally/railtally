@@ -11,19 +11,19 @@
 
 ## Quick start
 
-There are two ways to run your own copy. Both run the same RailTally, and you can move a collection from one to the other with a backup archive. The difference: the Windows app serves your phone and other computers only on your home network (or a VPN to it), while Docker can reach them from anywhere and doesn't need a PC switched on.
+There are two ways to run your own copy. Both run the same RailTally, and you can move a collection from one to the other with a backup archive. The difference: the Windows app serves your phone and other computers only on your home network (or a VPN to it), while Docker runs without a PC switched on and, behind HTTPS or a VPN you set up, can be reached away from home.
 
 ### On a Windows PC: the desktop app
 
 Download `RailTally-Setup-<version>.exe` from the [latest release](https://github.com/RailTally/railtally/releases/latest) and run it. The first start asks where to keep your collection (Documents\RailTally is suggested, or a RailTally folder in your user folder when OneDrive syncs Documents), then sets up your first collection in the app's window. A password is optional on a computer only you use.
 
-To use it from your phone, turn on **Settings → Admin → Phones and other devices**, scan the QR code and follow the short setup page once per phone (or use Tailscale). The phone then gets everything, train-show features included.
+To use it from your phone, first give your account a password (phones always sign in), then turn on **Settings → Admin → Phones and other devices**, scan the QR code and follow the short setup page once per phone (or use Tailscale). The phone then gets everything, train-show features included.
 
 The installer isn't code-signed yet, so Windows may say "Windows protected your PC": choose **More info**, then **Run anyway**. Uninstalling never deletes your collection's folder. See [Install](https://railtally.com/guide/start/install#windows-app) in the guide.
 
 ### On a server, NAS or any computer: Docker
 
-RailTally runs as one Docker container. Use this to reach your collection from anywhere, for example on a home server or a NAS.
+RailTally runs as one Docker container. Use this on a home server or a NAS, without a PC switched on; to reach it away from home, put it behind HTTPS or a VPN.
 
 **New to Docker?** Docker is free software that runs programs like RailTally in a self-contained box. Install it first: [Docker Desktop](https://docs.docker.com/get-started/get-docker/) for Windows and Mac, or [Docker Engine](https://docs.docker.com/engine/install/) for a Linux server. You don't need to download RailTally itself: the command below fetches it.
 
