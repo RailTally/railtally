@@ -636,6 +636,7 @@
       "sheetCutOff": "That sheet has data past row {{rows}} or column {{column}}, more than RailTally imports at once. Nothing was left out quietly: split it into smaller sheets and import each one."
     },
     "items": {
+      "sendItemIds": "Send the items to check as a list of ids (itemIds).",
       "handleSuggestionsRailtallyApp": "Handle suggestions in the RailTally app."
     },
     "jmri": {

@@ -346,4 +346,20 @@ describe('transfer routes', () => {
     expect((await body(t.send('GET', `/items/${car.id}`))).status).toBe('owned');
     expect(existsSync(kept)).toBe(false);
   });
+
+  it('the Sell note lookup takes ids in the body and refuses a body without them', async () => {
+    const t = await twoCollections();
+    const car = await body(t.send('POST', '/items', { category: 'rolling_stock', name: 'Flat', status: 'owned' }));
+    const load = await body(
+      t.send('POST', '/items', { category: 'accessory', name: 'Pipe load', status: 'owned', mountedOnItemId: car.id }),
+    );
+    const many = [
+      car.id,
+      ...Array.from({ length: 499 }, (_, i) => `0190a0b0-0000-7000-8000-${String(i).padStart(12, '0')}`),
+    ];
+    const res = await body(t.send('POST', '/items/loads-going-along', { itemIds: many }));
+    expect(res.loads.map((l: { id: string }) => l.id)).toEqual([load.id]);
+    expect((await t.send('POST', '/items/loads-going-along', null)).status).toBe(400);
+    expect((await t.send('POST', '/items/loads-going-along', {})).status).toBe(400);
+  });
 });

@@ -202,10 +202,15 @@ export function itemRoutes(getDb: () => Db | null) {
   // Loads a sale of these owned items marks sold with them (they ride on them). Reads only.
   // POST with the ids in the body: a sale of 500 items would overflow a query string.
   routes.post(`${BASE}/loads-going-along`, read, async (c) => {
-    const b = (await c.req.json().catch(() => ({}))) as { itemIds?: unknown };
-    const ids = Array.isArray(b.itemIds)
-      ? b.itemIds.filter((x): x is string => typeof x === 'string').slice(0, 2000)
-      : [];
+    const b: unknown = await c.req.json().catch(() => null);
+    const raw = b && typeof b === 'object' ? (b as { itemIds?: unknown }).itemIds : undefined;
+    if (!Array.isArray(raw)) {
+      return c.json(
+        { error: 'validation_failed', ...say('server.items.sendItemIds'), fields: { itemIds: ['required'] } },
+        400,
+      );
+    }
+    const ids = raw.filter((x): x is string => typeof x === 'string').slice(0, 2000);
     const loads = loadsGoingAlong(c.get('db'), c.get('collection').id, ids, 'owned');
     return c.json({ loads: loads.map((l) => ({ id: l.id, displayName: l.displayName, roadNumber: l.roadNumber })) });
   });
