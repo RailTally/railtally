@@ -510,7 +510,26 @@ describe('createNetworkServe', () => {
     await net.setTailscale(db, true);
     await vi.waitFor(() => expect(net.status().tailscale).toMatchObject({ pending: false, error: 'timed out' }));
     expect(asked).not.toContain('cert');
-    // A failed look is not "not installed", even on the first look.
+    await net.close();
+  });
+
+  it('a first look that fails is not "not installed"', async () => {
+    const db = migratedDb();
+    const real = fakeTailscale();
+    const run = async (args: string[]) => {
+      if (args[0] === 'status') throw new Error('timed out');
+      return real.run(args);
+    };
+    const net = createNetworkServe({
+      listen: fakeListen().listen,
+      log: silent,
+      addresses: fakeAddresses,
+      authority,
+      tailscale: { run, dir: real.dir },
+    });
+    await net.set(db, true);
+    await net.setTailscale(db, true);
+    await vi.waitFor(() => expect(net.status().tailscale).toMatchObject({ pending: false, error: 'timed out' }));
     expect(net.status().tailscale).toMatchObject({ installed: true, problem: null });
     await net.close();
   });
