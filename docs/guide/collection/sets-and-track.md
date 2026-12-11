@@ -24,6 +24,6 @@ Click a track piece to open its panel and **record** what happened:
 
 - **Bought** (in packs), **Opened** (packs become loose pieces; a mixed variety pack fills each piece it contains), **Installed** on the layout, **Took up**, **Sold**.
 - **Sold** with a price records a sale and shows the gain or loss, using what that track cost you per piece on average.
-- **Undo last entry** removes the most recent entry, one step at a time.
+- **Undo last entry** removes the most recent entry, one step at a time. Entries a set made (its track added, taken back when the set went to the trash or was given away, or a track line taken out of it) and entries a sale made can't be undone here: change the set or the sale instead.
 
 Counts never go below zero, and sealed or opened packs move in whole packs.

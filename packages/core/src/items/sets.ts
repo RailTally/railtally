@@ -350,8 +350,32 @@ export function takeBackSetTrack(db: Db, ctx: Context, packId: string, occurredO
     .where(and(eq(setTrackLines.packItemId, packId), isNotNull(setTrackLines.addedOn)))
     .all();
   for (const line of added) {
-    removeLoosePieces(db, ctx, line.productId, { pieces: line.pieces, occurredOn, note: why, fromSet: true });
-    markLine(db, ctx, line, null);
+    const took = removeLoosePieces(db, ctx, line.productId, {
+      pieces: line.pieces,
+      occurredOn,
+      note: why,
+      fromSet: true,
+    });
+    if (took >= line.pieces) {
+      markLine(db, ctx, line, null);
+    } else if (took > 0) {
+      // Some pieces aren't loose (laid on the layout, flagged): they stay counted. The line is
+      // split so sending the set's track again adds back only what came off (plain Codex review
+      // of 025c783).
+      db.update(setTrackLines)
+        .set({ pieces: line.pieces - took })
+        .where(eq(setTrackLines.id, line.id))
+        .run();
+      writeAudit(db, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'update',
+        targetType: 'set_track_lines',
+        targetId: line.id,
+        changes: { pieces: [line.pieces, line.pieces - took] },
+      });
+      addTrackLine(db, ctx, packId, line.productId, took, null);
+    }
   }
 }
 

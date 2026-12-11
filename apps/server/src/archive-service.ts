@@ -23,7 +23,7 @@
 
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, open, readdir, readFile, realpath, rename, rm } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, realpath, rename, rm, rmdir } from 'node:fs/promises';
 import path from 'node:path';
 import {
   type Actor,
@@ -173,8 +173,11 @@ async function syncTree(dir: string): Promise<void> {
   await syncDir(dir);
 }
 
-async function writeMarker(dataDir: string, marker: RestoreMarker): Promise<void> {
-  const file = markerPath(dataDir);
+async function writeMarker(
+  dataDir: string,
+  marker: RestoreMarker | ResetMarker,
+  file = markerPath(dataDir),
+): Promise<void> {
   // What came before (moves) is on disk first, then the marker itself, then its name.
   await syncDir(dataDir);
   const fh = await open(`${file}.part`, 'w');
@@ -188,9 +191,72 @@ async function writeMarker(dataDir: string, marker: RestoreMarker): Promise<void
   await syncDir(dataDir);
 }
 
-async function clearMarker(dataDir: string): Promise<void> {
+async function clearMarker(dataDir: string, file = markerPath(dataDir)): Promise<void> {
   await syncDir(dataDir); // the state it leaves behind is on disk before the marker goes
-  await rm(markerPath(dataDir), { force: true });
+  await rm(file, { force: true });
+}
+
+// --- A reset the server stopped in the middle of (plain Codex review of 025c783) ---------
+
+const resetMarkerPath = (dataDir: string) => path.join(dataDir, 'reset-in-progress.json');
+
+interface ResetMarker {
+  asideDb: string;
+  asideFiles: string;
+  /** Archives and pre-migration backups to delete (a reset that doesn't keep backups). */
+  remove: string[];
+}
+
+/** Deletes what a reset left behind; anything that can't go is named in the log. */
+async function deleteResetLeftovers(log: Logger, m: ResetMarker): Promise<void> {
+  const leftovers: [string, boolean][] = [
+    ...['', '-wal', '-shm'].map((s): [string, boolean] => [`${m.asideDb}${s}`, false]),
+    [m.asideFiles, true],
+    // Files only: a folder that happens to match an archive's name is never emptied.
+    ...m.remove.map((f): [string, boolean] => [f, false]),
+  ];
+  for (const [file, isFolder] of leftovers) {
+    await rm(file, { recursive: isFolder, force: true }).catch((e) =>
+      log.error(`Reset: couldn't delete ${file}; delete it by hand`, e),
+    );
+  }
+}
+
+/**
+ * Finishes a reset the server stopped in the middle of, before the database is opened. Once
+ * the database was moved aside the reset goes ahead (that's what was asked for, and opening
+ * would make an empty database beside the old files); before that, the files go back.
+ */
+export async function finishInterruptedReset(h: {
+  dataDir: string;
+  dbPath: string;
+  attachmentsDir: string;
+  log: Logger;
+}): Promise<void> {
+  let m: ResetMarker;
+  try {
+    m = JSON.parse(await readFile(resetMarkerPath(h.dataDir), 'utf8')) as ResetMarker;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw new Error(`${resetMarkerPath(h.dataDir)} is damaged; check the data folder before starting RailTally.`);
+  }
+  if (!m.asideDb || !m.asideFiles || !Array.isArray(m.remove)) {
+    throw new Error(`${resetMarkerPath(h.dataDir)} is damaged; check the data folder before starting RailTally.`);
+  }
+  if (existsSync(m.asideDb) && !existsSync(h.dbPath)) {
+    h.log.error('A reset was interrupted after the database was moved aside; finishing it.');
+    for (const s of ['-wal', '-shm']) await rm(`${h.dbPath}${s}`, { force: true });
+    if (existsSync(h.attachmentsDir) && !existsSync(m.asideFiles)) await rename(h.attachmentsDir, m.asideFiles);
+    await mkdir(h.attachmentsDir, { recursive: true });
+    await deleteResetLeftovers(h.log, m);
+  } else {
+    h.log.error('A reset was interrupted before anything was deleted; putting the files back.');
+    if (existsSync(m.asideFiles)) {
+      await rmdir(h.attachmentsDir).catch(() => undefined); // only if empty (the reset made it)
+      if (!existsSync(h.attachmentsDir)) await rename(m.asideFiles, h.attachmentsDir);
+    }
+  }
+  await clearMarker(h.dataDir, resetMarkerPath(h.dataDir));
 }
 
 /**
@@ -271,8 +337,11 @@ export async function recoverInterruptedRestore(h: {
       await syncDir(h.dataDir); // the restored state is on disk before the old copies go
       await rm(marker.asideDb, { force: true });
       await rm(marker.asideFiles, { recursive: true, force: true });
-      // As a restore that wasn't interrupted (Antigravity review of item 7).
-      await clearScratch(h.dataDir);
+      // As a restore that wasn't interrupted (Antigravity review of item 7); a locked file there
+      // is logged, never a reason not to start (plain Codex review of 025c783).
+      await clearScratch(h.dataDir).catch((err) =>
+        h.log.error("Couldn't clear files the previous data left in tmp", err),
+      );
       await tidy();
     },
     undo: async () => {
@@ -749,11 +818,25 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
         await h.reopen(async () => {
           // First moved aside, which can be undone: a file Windows keeps locked refuses the move,
           // everything goes back, and the server opens the data as it was. Deleted only once both
-          // moves worked (pre-beta review 7h; Codex adversarial review of item 7).
+          // moves worked; a marker lets the next start finish a reset cut off halfway (pre-beta
+          // review 7h; Codex reviews of item 7).
           await clearScratch(h.dataDir);
           const stamp = Date.now();
-          const asideDb = `${h.dbPath}.before-reset-${stamp}`;
-          const asideFiles = `${h.attachmentsDir}.before-reset-${stamp}`;
+          const remove: string[] = [...ours];
+          if (!keepBackups) {
+            // Only RailTally's own pre-migration backups: the folder may hold other things.
+            for (const dir of new Set([h.backupDir, h.oldBackupDir ?? h.backupDir])) {
+              for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+                if (entry.isFile() && PRE_MIGRATION_BACKUP.test(entry.name)) remove.push(path.join(dir, entry.name));
+              }
+            }
+          }
+          const marker: ResetMarker = {
+            asideDb: `${h.dbPath}.before-reset-${stamp}`,
+            asideFiles: `${h.attachmentsDir}.before-reset-${stamp}`,
+            remove,
+          };
+          await writeMarker(h.dataDir, marker, resetMarkerPath(h.dataDir));
           const moved: [string, string][] = [];
           const move = async (from: string, to: string) => {
             if (!existsSync(from)) return;
@@ -761,32 +844,21 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
             moved.push([from, to]);
           };
           try {
-            for (const suffix of ['', '-wal', '-shm']) await move(`${h.dbPath}${suffix}`, `${asideDb}${suffix}`);
-            await move(h.attachmentsDir, asideFiles);
+            for (const suffix of ['', '-wal', '-shm']) await move(`${h.dbPath}${suffix}`, `${marker.asideDb}${suffix}`);
+            await move(h.attachmentsDir, marker.asideFiles);
             await mkdir(h.attachmentsDir, { recursive: true });
           } catch (err) {
             for (const [from, to] of moved.reverse()) {
               await rename(to, from).catch((e) => h.log.error(`Reset: couldn't move ${to} back to ${from}`, e));
             }
+            // Left in place when something couldn't go back: the next start sorts it out.
+            if (moved.every(([from]) => existsSync(from))) await clearMarker(h.dataDir, resetMarkerPath(h.dataDir));
             throw err;
           }
           // The reset has happened. What's left is deleted; anything that can't be is named in the
           // log to delete by hand (old data, so never left silently).
-          const leftovers = [...moved.map(([, to]) => to)];
-          if (!keepBackups) {
-            leftovers.push(...ours);
-            // Only RailTally's own pre-migration backups: the folder may hold other things.
-            for (const dir of new Set([h.backupDir, h.oldBackupDir ?? h.backupDir])) {
-              for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
-                if (entry.isFile() && PRE_MIGRATION_BACKUP.test(entry.name)) leftovers.push(path.join(dir, entry.name));
-              }
-            }
-          }
-          for (const file of leftovers) {
-            await rm(file, { recursive: true, force: true }).catch((e) =>
-              h.log.error(`Reset: couldn't delete ${file}; delete it by hand`, e),
-            );
-          }
+          await deleteResetLeftovers(h.log, marker);
+          await clearMarker(h.dataDir, resetMarkerPath(h.dataDir));
         });
         h.afterReset();
         return { archive, ...(missingFiles ? { missingFiles } : {}) };

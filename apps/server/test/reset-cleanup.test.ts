@@ -25,7 +25,7 @@ vi.mock('node:fs/promises', async (original) => {
 });
 
 const { createArchive } = await import('../src/archive.ts');
-const { createArchiveService } = await import('../src/archive-service.ts');
+const { createArchiveService, finishInterruptedReset } = await import('../src/archive-service.ts');
 
 afterEach(() => {
   locked.move = null;
@@ -114,6 +114,60 @@ describe('reset', () => {
     expect(readdirSync(t.config.dataDir).filter((n) => n.includes('before-reset'))).toEqual([
       expect.stringMatching(/^attachments\.before-reset-/),
     ]);
+  });
+});
+
+describe('plain Codex review of 025c783', () => {
+  it('never empties a folder whose name looks like an archive', async () => {
+    const t = setUp();
+    const odd = join(t.config.dataDir, 'archives', 'railtally-manual-20261201-100000.zip');
+    mkdirSync(odd, { recursive: true });
+    writeFileSync(join(odd, 'inside.txt'), 'keep me');
+    await t.svc.reset({ keepBackups: false });
+    expect(existsSync(join(odd, 'inside.txt'))).toBe(true);
+  });
+
+  const paths = (dataDir: string) => ({
+    dataDir,
+    dbPath: join(dataDir, 'railtally.sqlite'),
+    attachmentsDir: join(dataDir, 'attachments'),
+    log: silentLogger,
+  });
+  const interrupted = (dataDir: string) => {
+    const m = {
+      asideDb: join(dataDir, 'railtally.sqlite.before-reset-1'),
+      asideFiles: join(dataDir, 'attachments.before-reset-1'),
+      remove: [join(dataDir, 'backups', 'pre-migration-0001-2026-12-01T10-00-00-000Z.sqlite')],
+    };
+    mkdirSync(join(dataDir, 'backups'), { recursive: true });
+    writeFileSync(m.remove[0] as string, 'old backup');
+    writeFileSync(join(dataDir, 'reset-in-progress.json'), JSON.stringify(m));
+    return m;
+  };
+
+  it('finishes at the next start a reset cut off after the database was moved aside', async () => {
+    const { dataDir } = tempConfig();
+    const m = interrupted(dataDir);
+    writeFileSync(m.asideDb, 'old database');
+    mkdirSync(join(dataDir, 'attachments'));
+    writeFileSync(join(dataDir, 'attachments', 'photo.jpg'), 'old photo');
+    await finishInterruptedReset(paths(dataDir));
+    expect(readdirSync(join(dataDir, 'attachments'))).toEqual([]);
+    expect([m.asideDb, m.asideFiles, ...m.remove].map((f) => existsSync(f))).toEqual([false, false, false]);
+    expect(existsSync(join(dataDir, 'reset-in-progress.json'))).toBe(false);
+  });
+
+  it('puts the files back at the next start when the database was never moved', async () => {
+    const { dataDir } = tempConfig();
+    const m = interrupted(dataDir);
+    writeFileSync(join(dataDir, 'railtally.sqlite'), 'database');
+    mkdirSync(m.asideFiles);
+    writeFileSync(join(m.asideFiles, 'photo.jpg'), 'photo');
+    await finishInterruptedReset(paths(dataDir));
+    expect(existsSync(join(dataDir, 'attachments', 'photo.jpg'))).toBe(true);
+    expect(existsSync(join(dataDir, 'railtally.sqlite'))).toBe(true);
+    expect(existsSync(m.remove[0] as string)).toBe(true);
+    expect(existsSync(join(dataDir, 'reset-in-progress.json'))).toBe(false);
   });
 });
 

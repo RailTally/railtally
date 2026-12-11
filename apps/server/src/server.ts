@@ -10,6 +10,7 @@ import { ArchiveError } from './archive.ts';
 import {
   type ArchiveService,
   createArchiveService,
+  finishInterruptedReset,
   PutBackFailed,
   ReopenFailed,
   recoverInterruptedRestore,
@@ -304,7 +305,13 @@ export async function startServer(config: Config, options: StartOptions = {}): P
   try {
     // Opens, migrates (backing up first) and brings collections up to the bundled seed
     // version (which never touches your edits).
-    // A restore the server stopped in the middle of is finished or undone first.
+    // A reset or restore the server stopped in the middle of is finished or undone first.
+    await finishInterruptedReset({
+      dataDir: config.dataDir,
+      dbPath: config.dbPath,
+      attachmentsDir: config.attachmentsDir,
+      log,
+    });
     const interrupted = await recoverInterruptedRestore({
       dataDir: config.dataDir,
       dbPath: config.dbPath,

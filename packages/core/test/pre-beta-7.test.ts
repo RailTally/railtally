@@ -31,6 +31,7 @@ import {
   parseTransferPackage,
   receiveItems,
   recordSale,
+  recordTrackMovement,
   removeFromSet,
   removeModification,
   restoreItem,
@@ -420,5 +421,28 @@ describe('Antigravity review of item 7', () => {
     deleteReference(t.db, t.ctx, 'road_name', c.id);
     removeModification(t.db, t.ctx, mod?.id ?? '');
     expect(getItem(t.db, t.collectionId, item.id).currentRoadNameId).toBe(a.id);
+  });
+});
+
+describe('plain Codex review of 025c783', () => {
+  it("taking a set's track back counts only the loose pieces, and putting it back adds only those", () => {
+    const w = withSet();
+    const lot = listTrackLots(w.db, w.collectionId)[0];
+    recordTrackMovement(w.db, w.ctx, lot?.itemId ?? '', {
+      occurredOn: '2026-12-01',
+      from: { bucket: 'loose' },
+      to: { bucket: 'on_layout' },
+      pieces: 5,
+      reason: 'install',
+    });
+    deleteItem(w.db, w.ctx, w.set.pack.id);
+    expect(listTrackLots(w.db, w.collectionId).map((l) => l.totalPieces)).toEqual([5]);
+    restoreItem(w.db, w.ctx, w.set.pack.id);
+    expect(listTrackLots(w.db, w.collectionId).map((l) => l.totalPieces)).toEqual([12]);
+    expect(
+      getSet(w.db, w.collectionId, w.set.pack.id)
+        .track.map((t) => t.pieces)
+        .sort((a, b) => a - b),
+    ).toEqual([5, 7]);
   });
 });
