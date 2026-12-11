@@ -326,4 +326,24 @@ describe('transfer routes', () => {
     }
     expect((await body(t.send('GET', `/items/${car.id}`))).status).toBe('owned');
   });
+
+  it('a stopped give-away is not finished when the loads on its cars changed since', async () => {
+    const files = new FileStore(mkdtempSync(join(tmpdir(), 'railtally-files-')));
+    const tempDir = mkdtempSync(join(tmpdir(), 'railtally-scratch-'));
+    const t = await ownerApp({ files, tempDir });
+    const car = await body(t.send('POST', '/items', { category: 'rolling_stock', name: 'Flat', status: 'owned' }));
+    const requestId = '0190a0b0-0000-7000-8000-00000000f1a7';
+    const kept = join(tempDir, 'give-away', t.collectionId, `${requestId}.zip`);
+    mkdirSync(join(tempDir, 'give-away', t.collectionId), { recursive: true });
+    writeFileSync(kept, zipSync({ 'package.json': strToU8('{}') }));
+    // Made when nothing rode on the car.
+    writeFileSync(`${kept}.json`, JSON.stringify({ given: [car.id], toName: 'the club', picked: [car.id], loads: [] }));
+    await body(
+      t.send('POST', '/items', { category: 'accessory', name: 'Pipe load', status: 'owned', mountedOnItemId: car.id }),
+    );
+    const res = await t.send('POST', '/items/transfer-export', { itemIds: [car.id], mode: 'give_away', requestId });
+    expect(res.status).toBe(409);
+    expect((await body(t.send('GET', `/items/${car.id}`))).status).toBe('owned');
+    expect(existsSync(kept)).toBe(false);
+  });
 });

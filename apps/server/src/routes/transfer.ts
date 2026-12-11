@@ -182,13 +182,20 @@ export function transferRoutes(
     const expanded = withLoadsOf(db, c.get('collection').id, b);
     const itemIds = expanded ?? ids(b.itemIds);
     const loadsChanged = say('server.transfer.loadsChanged');
-    // Checked again where the items are marked given away, in that transaction: a load put on a
-    // car while the file was being made would otherwise be let go without being in it.
-    const loadsGuard = (t: Db) => {
-      if (!withLoadsOf(t, c.get('collection').id, b)) {
+    // The loads riding on the picked items when the file is made. Checked again where the items
+    // are marked given away, in that transaction (also when a retry finishes a stopped one): a
+    // load put on a car meanwhile would otherwise be let go without being in the file.
+    const picked = ids(b.itemIds);
+    const loadSnapshot = loadsLeftBehind(db, c.get('collection').id, picked).map((l) => l.id);
+    const loadsGuardFor = (pickedIds: string[], snapshot: string[]) => (t: Db) => {
+      const now = loadsLeftBehind(t, c.get('collection').id, pickedIds).map((l) => l.id);
+      if (now.length !== snapshot.length || now.some((id) => !snapshot.includes(id))) {
         throw new CoreError('version_conflict', msg('server.transfer.loadsChanged'));
       }
     };
+    const loadsGuard = loadsGuardFor(picked, loadSnapshot);
+    const isLoadsChanged = (err: unknown) =>
+      err instanceof CoreError && err.messageKey === 'server.transfer.loadsChanged';
     const day = new Date().toISOString().slice(0, 10);
     const send = (zip: Uint8Array) =>
       c.body(zip as Uint8Array<ArrayBuffer>, 200, {
@@ -240,7 +247,16 @@ export function transferRoutes(
           if (giveAwayRecorded(db, collectionId, requestId)) return new Uint8Array(again);
           // Published, but the server stopped before marking the items: finish that.
           const note = await readFile(`${kept}.json`, 'utf8')
-            .then((t) => JSON.parse(t) as { given: string[]; toName: string; marked?: boolean })
+            .then(
+              (t) =>
+                JSON.parse(t) as {
+                  given: string[];
+                  toName: string;
+                  marked?: boolean;
+                  picked?: string[];
+                  loads?: string[];
+                },
+            )
             .catch(() => null);
           // A note from before audit_log recorded it, saying it finished.
           if (note?.marked === true) return new Uint8Array(again);
@@ -252,7 +268,16 @@ export function transferRoutes(
                 return false; // gone since
               }
             });
-            markGivenAway(db, ctx(c), owned, note.toName, requestId);
+            // Notes from before 2026-12-11 have no load snapshot to check.
+            const guard = note.picked && note.loads ? loadsGuardFor(note.picked, note.loads) : undefined;
+            try {
+              markGivenAway(db, ctx(c), owned, note.toName, requestId, guard);
+            } catch (err) {
+              if (!isLoadsChanged(err)) throw err;
+              await rm(kept, { force: true });
+              await rm(`${kept}.json`, { force: true });
+              return LOADS_CHANGED;
+            }
             return new Uint8Array(again);
           }
           // No note to go on: start this request again from scratch (refused below if the items
@@ -266,7 +291,7 @@ export function transferRoutes(
         // Published before the items are marked: a full disk refuses the give-away instead of
         // losing its file, and a stop in between is finished by the retry (above).
         await mkdir(path.dirname(kept), { recursive: true });
-        await writeFile(`${kept}.json`, JSON.stringify({ given, toName }));
+        await writeFile(`${kept}.json`, JSON.stringify({ given, toName, picked, loads: loadSnapshot }));
         await writeFile(`${kept}.part`, zip);
         await rename(`${kept}.part`, kept);
         try {
@@ -274,6 +299,7 @@ export function transferRoutes(
         } catch (err) {
           await rm(kept, { force: true });
           await rm(`${kept}.json`, { force: true });
+          if (isLoadsChanged(err)) return LOADS_CHANGED;
           throw err;
         }
         return zip;
