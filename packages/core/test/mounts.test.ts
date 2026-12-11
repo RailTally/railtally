@@ -189,6 +189,38 @@ describe('loads follow their car', () => {
     expect(w.item(w.load.id).status).toBe('owned');
   });
 
+  it('a load sold with its set stays sold when its car’s own sale is deleted', () => {
+    const w = world();
+    const { pack, children } = createPack(w.db, w.ctx, {
+      name: 'Load set',
+      category: 'accessory',
+      children: [{ category: 'accessory', name: 'Lumber', quantity: 2 }],
+    });
+    const lumber = children[0]?.id ?? '';
+    w.ride(lumber, w.car.id);
+    recordSale(w.db, w.ctx, { orderedOn: '2026-12-10', lines: [{ itemId: pack.id, priceMinor: 2000 }] });
+    expect(w.item(lumber).status).toBe('sold');
+    const carSale = recordSale(w.db, w.ctx, {
+      orderedOn: '2026-12-11',
+      lines: [{ itemId: w.car.id, priceMinor: 5000 }],
+    });
+    deleteOrder(w.db, w.ctx, carSale.id);
+    expect(w.item(w.car.id).status).toBe('owned');
+    // Its set's sale still lists it.
+    expect(w.item(lumber).status).toBe('sold');
+  });
+
+  it('a restored load comes off a car that was put on another car meanwhile', () => {
+    const w = world();
+    const well = createItem(w.db, w.ctx, { category: 'rolling_stock', name: 'Well car' });
+    w.ride(w.load.id, w.car.id);
+    deleteItem(w.db, w.ctx, w.load.id);
+    w.ride(w.car.id, well.id);
+    restoreItem(w.db, w.ctx, w.load.id);
+    expect(w.item(w.load.id)).toMatchObject({ deletedAt: null, mountedOnItemId: null });
+    expect(w.item(w.car.id).mountedOnItemId).toBe(well.id);
+  });
+
   it('trashing the car keeps the link, so restoring it brings it back', () => {
     const w = world();
     w.ride(w.load.id, w.car.id);

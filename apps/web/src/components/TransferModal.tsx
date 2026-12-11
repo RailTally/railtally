@@ -34,6 +34,9 @@ type IncludeKey = (typeof INCLUDE_KEYS)[number];
 /** What a file request sends (besides its request id). */
 interface FileRequest {
   itemIds: string[];
+  /** Loads riding on the items go too; `loadIds` are the ones the dialog showed. */
+  withLoads: boolean;
+  loadIds: string[];
   mode: Mode;
   include: Record<IncludeKey, boolean>;
   toName: string | undefined;
@@ -99,8 +102,9 @@ export function TransferModal({
   });
   const problems = check.data?.problems ?? [];
   const loads = check.data?.loads ?? [];
-  // What is sent: the items, plus the loads riding on them when they go along.
-  const sentIds = withLoads ? [...itemIds, ...loads.map((l) => l.id)] : itemIds;
+  // The server adds the loads riding on them when they go along, and refuses if they're no
+  // longer the ones shown here (§13 2026-12-11).
+  const loadChoice = { withLoads, loadIds: loads.map((l) => l.id) };
   const what =
     items.length === 1
       ? t('transfer.quoted', { name: items[0]?.displayName ?? t('transfer.thisItem') })
@@ -189,7 +193,7 @@ export function TransferModal({
           inCollection(collectionId, '/items/transfer'),
           {
             method: 'POST',
-            body: { targetCollectionId: targetId, itemIds: sentIds, mode, include },
+            body: { targetCollectionId: targetId, itemIds, mode, include, ...loadChoice },
             timeoutMs: LONG_TIMEOUT_MS,
           },
         );
@@ -203,10 +207,11 @@ export function TransferModal({
         return;
       }
       const body: FileRequest = {
-        itemIds: sentIds,
+        itemIds,
         mode: effectiveMode,
         include,
         toName: toName.trim() || undefined,
+        ...loadChoice,
       };
       // A new give-away gets a new request id; an earlier unanswered one is no longer offered.
       setUnanswered(null);

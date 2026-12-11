@@ -386,7 +386,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   **Take along the loads riding on them**, ticked; unticked, they stay here and come off the car.
   A load in another status than the car (a preordered load on an owned car) stays where it is.
 - **Trash:** a car in the trash keeps its loads linked; the load's page says the car is in the
-  trash, and restoring the car brings the link back.
+  trash, and restoring the car brings the link back. A load restored from the trash comes back
+  off its car if that car has been put on another car since (one level only).
+- **Move or give away:** if a load is put on one of the cars while the dialog is open, it says
+  the loads changed: close it and open it again.
 - **Since:** the release after 0.7.0.
 - **Screenshots:** a centerbeam flat's Loads card with a lumber load; the Change status dialog
   with the loads tick box.

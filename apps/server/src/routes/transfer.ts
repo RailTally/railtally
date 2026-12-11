@@ -62,6 +62,21 @@ function includeOf(value: unknown): TransferInclude {
 const ids = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string').slice(0, 2000) : [];
 
+/**
+ * The picked items, plus the loads riding on them when `withLoads` (§13 2026-12-11). Null when
+ * those loads aren't the ones the dialog showed (`loadIds`, from its check): one put on a car
+ * since would otherwise be left behind, or taken along, unseen.
+ */
+function withLoadsOf(db: Db, collectionId: string, b: Record<string, unknown>): string[] | null {
+  const picked = ids(b.itemIds);
+  const current = loadsLeftBehind(db, collectionId, picked).map((l) => l.id);
+  if (Array.isArray(b.loadIds)) {
+    const seen = ids(b.loadIds);
+    if (seen.length !== current.length || seen.some((id) => !current.includes(id))) return null;
+  }
+  return b.withLoads === true ? [...picked, ...current] : picked;
+}
+
 /** How long a give-away file is kept for a retry; it holds what was paid, so not longer. */
 const GIVE_AWAY_KEPT_MS = 24 * 60 * 60 * 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -143,7 +158,9 @@ export function transferRoutes(
       return c.json({ error: 'forbidden', ...say('server.transfer.youTAddItems') }, 403);
     }
     const mode = b.mode === 'give_away' ? 'give_away' : 'move';
-    return c.json(transferItems(db, ctx(c), ctx(c, targetId), ids(b.itemIds), { mode, include: includeOf(b.include) }));
+    const itemIds = withLoadsOf(db, c.get('collection').id, b);
+    if (!itemIds) return c.json({ error: 'conflict', ...say('server.transfer.loadsChanged') }, 409);
+    return c.json(transferItems(db, ctx(c), ctx(c, targetId), itemIds, { mode, include: includeOf(b.include) }));
   });
 
   routes.post(`${BASE}/transfer-export`, write, async (c) => {
@@ -154,7 +171,11 @@ export function transferRoutes(
     const b = await body(c);
     const db = c.get('db');
     const mode = b.mode === 'give_away' ? 'give_away' : 'copy';
-    const itemIds = ids(b.itemIds);
+    // Null when the loads riding on them changed since the dialog's check: refused below, except
+    // for a give-away being sent again (its kept file is what was given).
+    const expanded = withLoadsOf(db, c.get('collection').id, b);
+    const itemIds = expanded ?? ids(b.itemIds);
+    const loadsChanged = say('server.transfer.loadsChanged');
     const day = new Date().toISOString().slice(0, 10);
     const send = (zip: Uint8Array) =>
       c.body(zip as Uint8Array<ArrayBuffer>, 200, {
@@ -179,10 +200,14 @@ export function transferRoutes(
       const zip = zipSync(entries, { level: 0 });
       return { zip, given: pkg.items.filter((i) => !i.row.partOfItemId).map((i) => i.sourceId) };
     };
-    if (mode === 'copy') return send((await build()).zip);
+    if (mode === 'copy') {
+      if (!expanded) return c.json({ error: 'conflict', ...loadsChanged }, 409);
+      return send((await build()).zip);
+    }
 
     const kept = keptFile(collectionId, b.requestId);
     if (!kept) {
+      if (!expanded) return c.json({ error: 'conflict', ...loadsChanged }, 409);
       const problems = transferProblems(db, collectionId, itemIds, 'give_away');
       if (problems.length) return c.json({ error: 'validation_failed', message: problems[0], problems }, 400);
       const { zip, given } = await build();
@@ -221,6 +246,7 @@ export function transferRoutes(
           // are no longer owned).
           await rm(kept, { force: true });
         }
+        if (!expanded) return [loadsChanged.message];
         const problems = transferProblems(db, collectionId, itemIds, 'give_away');
         if (problems.length) return problems;
         const { zip, given } = await build();

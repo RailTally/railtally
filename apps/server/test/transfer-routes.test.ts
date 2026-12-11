@@ -257,4 +257,54 @@ describe('transfer routes', () => {
     expect((await t.importZip(t.club.id, zip(badStatus))).status).toBe(400);
     expect((await body(t.sendTo(t.club.id, 'GET', '/items?view=summary'))).items.length).toBe(before);
   });
+
+  it('takes along the loads riding on a moved car, and refuses if they changed since the check', async () => {
+    const t = await twoCollections();
+    const car = await body(
+      t.send('POST', '/items', { category: 'rolling_stock', name: 'Centerbeam', status: 'owned' }),
+    );
+    const load = await body(
+      t.send('POST', '/items', {
+        category: 'accessory',
+        name: 'Lumber load',
+        status: 'owned',
+        mountedOnItemId: car.id,
+      }),
+    );
+    const check = await body(t.send('POST', '/items/transfer-check', { itemIds: [car.id], mode: 'move' }));
+    expect(check.loads.map((l: { id: string }) => l.id)).toEqual([load.id]);
+
+    // Another load put on the car after the check: refused, nothing moved.
+    const late = await body(
+      t.send('POST', '/items', { category: 'accessory', name: 'Pipe load', status: 'owned', mountedOnItemId: car.id }),
+    );
+    const stale = await t.send('POST', '/items/transfer', {
+      targetCollectionId: t.club.id,
+      itemIds: [car.id],
+      mode: 'move',
+      withLoads: true,
+      loadIds: [load.id],
+    });
+    expect(stale.status).toBe(409);
+    expect((await body(t.send('GET', `/items/${car.id}`))).deletedAt).toBeNull();
+
+    const moved = await t.send('POST', '/items/transfer', {
+      targetCollectionId: t.club.id,
+      itemIds: [car.id],
+      mode: 'move',
+      withLoads: true,
+      loadIds: [load.id, late.id],
+    });
+    expect(moved.status).toBe(200);
+    const clubItems = (await body(t.sendTo(t.club.id, 'GET', '/items?view=summary'))).items as {
+      id: string;
+      displayName: string;
+    }[];
+    expect(clubItems.map((i) => i.displayName).sort()).toEqual(['Centerbeam', 'Lumber load', 'Pipe load']);
+    const clubCar = clubItems.find((i) => i.displayName === 'Centerbeam');
+    const clubLoad = await body(
+      t.sendTo(t.club.id, 'GET', `/items/${clubItems.find((i) => i.displayName === 'Lumber load')?.id}`),
+    );
+    expect(clubLoad.mountedOnItemId).toBe(clubCar?.id);
+  });
 });

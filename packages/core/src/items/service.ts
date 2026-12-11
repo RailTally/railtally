@@ -770,7 +770,7 @@ export function changeItemStatus(db: Db, ctx: Context, itemId: string, input: un
  * move too), §13 2026-12-11. Only a car leaving the collection or coming back to it takes its
  * loads along, and only loads that were in the car's status (a preordered load stays
  * preordered). With `loads: 'stay'` a car leaving lets those loads go: they're unlinked and
- * stay where they are. A load on a live sale never comes back with its car (as a set's item).
+ * stay where they are. A load on a live sale (its own, or its set's) never comes back with its car.
  */
 function loadsForStatusChange(
   db: Db,
@@ -793,7 +793,7 @@ function loadsForStatusChange(
   const follow = riding.filter(
     (load) =>
       canTransition(load.status, data.to) &&
-      !(returning && before.status === 'sold' && liveSaleFor(db, collectionId, { id: load.id, partOfItemId: null })),
+      !(returning && before.status === 'sold' && liveSaleFor(db, collectionId, load)),
   );
   return { follow, unlink: [] };
 }
@@ -1054,6 +1054,13 @@ export function restoreItem(db: Db, ctx: Context, itemId: string): ItemView {
     .from(items)
     .where(and(eq(items.partOfItemId, itemId), eq(items.deletedAt, row.deletedAt)))
     .all();
+  // Links stay through the trash, but a car may have been put on another car meanwhile: a load
+  // coming back onto it would make two levels, so it comes back off that car (§13 2026-12-11).
+  const offCar = [row, ...children].filter((r) => {
+    if (!r.mountedOnItemId) return false;
+    const host = db.select({ on: items.mountedOnItemId }).from(items).where(eq(items.id, r.mountedOnItemId)).get();
+    return !!host?.on;
+  });
   db.transaction((tx) => {
     if (row.role === 'pack' && row.status === 'owned')
       sendSetTrack(tx as unknown as Db, ctx, itemId, localDay(Date.now()));
@@ -1070,6 +1077,9 @@ export function restoreItem(db: Db, ctx: Context, itemId: string): ItemView {
         targetId: r.id,
       });
     }
+    // After the restore, from fresh rows, so each change gets its own version.
+    for (const r of offCar)
+      unlinkLoad(tx as unknown as Db, ctx, getItemRow(tx as unknown as Db, ctx.collectionId, r.id), Date.now());
   });
   reindexItems(db, [itemId, ...children.map((c) => c.id)]);
   return getItem(db, ctx.collectionId, itemId);

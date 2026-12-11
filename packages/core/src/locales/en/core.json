@@ -655,6 +655,7 @@
     },
     "transfer": {
       "moveItemsRailtallyApp": "Move items in the RailTally app.",
+      "loadsChanged": "The loads riding on these items changed since this was opened. Close it and try again.",
       "suchCollection": "No such collection.",
       "youTAddItems": "You can't add items to that collection.",
       "fileTooBigImport": "That file is too big to import.",
