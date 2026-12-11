@@ -21,7 +21,7 @@ The [Windows app](./install#windows-app) works differently: setup in the app's o
 
 The sign-in page shows a button per single sign-on provider and, when passwords are on, a username and password form. After ten wrong passwords from one place, sign-in waits 15 minutes.
 
-**Forgot your password?** RailTally never sends email, so there's no reset link: ask an administrator to set a temporary password for you. An administrator who is locked out runs `reset-password` on the server (see the server README).
+**Forgot your password?** RailTally never sends email, so there's no reset link: ask an administrator to set a temporary password for you. An administrator who is locked out runs `reset-password` on the server (see the server README); it can also give an administrator who has no password yet one.
 
 ## More than one way to sign in
 

@@ -3,6 +3,9 @@
 //
 //   node apps/server/src/main.ts reset-password            lists the password accounts
 //   node apps/server/src/main.ts reset-password <username> prints a temporary password
+//   node apps/server/src/main.ts reset-password --admin <account id> <username>
+//       gives an administrator with no password (single sign-on only, or a Windows app's account
+//       that opened without signing in) a username and a temporary password (pre-beta review)
 //
 // Being able to run this on the server proves you run the install, so it needs nothing else.
 // The person picks their own password at the next sign-in, and is signed out everywhere, as
@@ -10,8 +13,11 @@
 
 import { randomInt } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { getInstallSetting } from '@railtally/core';
 import { type Db, NewerDatabaseError, openDatabase, pendingMigrations } from '@railtally/db';
-import { listAllAccounts, normalizeUsername, setPassword } from './auth/accounts.ts';
+import { sessions, users } from '@railtally/db/schema';
+import { eq } from 'drizzle-orm';
+import { AccountRuleError, addSignInMethod, listAllAccounts, normalizeUsername, setPassword } from './auth/accounts.ts';
 import { hashPassword } from './auth/passwords.ts';
 import { ConfigError, loadConfig } from './config.ts';
 
@@ -24,13 +30,18 @@ export function temporaryPassword(): string {
 
 /** What the command prints (to stdout), or a ConfigError explaining why it can't. */
 export async function resetPasswordCommand(db: Db, rawUsername: string | undefined): Promise<string> {
-  const accounts = listAllAccounts(db).filter((a) => a.username);
+  const all = listAllAccounts(db);
+  const accounts = all.filter((a) => a.username);
   const listing = accounts
     .map((a) => `  ${a.username}  (${a.displayName}${a.isInstanceAdmin ? ', administrator' : ''})`)
     .join('\n');
   if (!rawUsername) {
-    if (!accounts.length) return 'No accounts sign in with a password on this RailTally.';
-    return `Accounts that sign in with a password:\n${listing}\n\nRun again with a username to give it a temporary password.`;
+    const noPassword = all.filter((a) => !a.username && a.isInstanceAdmin && a.disabledAt === null);
+    const others = noPassword.length
+      ? `\n\nAdministrators with no password:\n${noPassword.map((a) => `  ${a.id}  (${a.displayName})`).join('\n')}\n\nTo give one a username and a temporary password: reset-password --admin <id> <new username>`
+      : '';
+    if (!accounts.length) return `No accounts sign in with a password on this RailTally.${others}`;
+    return `Accounts that sign in with a password:\n${listing}\n\nRun again with a username to give it a temporary password.${others}`;
   }
   const username = normalizeUsername(rawUsername);
   const account = accounts.find((a) => a.username === username);
@@ -47,6 +58,56 @@ export async function resetPasswordCommand(db: Db, rawUsername: string | undefin
   ].join('\n');
 }
 
+/**
+ * Gives an active administrator who has no password a username and a temporary password, so an
+ * install whose only administrators can't sign in any more (single sign-on gone, or a Windows
+ * app's account restored on Docker) can be got back into (pre-beta review, 2026-12-10).
+ */
+export async function giveAdminPasswordCommand(
+  db: Db,
+  accountId: string,
+  rawUsername: string | undefined,
+): Promise<string> {
+  const account = listAllAccounts(db).find((a) => a.id === accountId);
+  if (!account || !account.isInstanceAdmin || account.disabledAt !== null) {
+    throw new ConfigError(`No active administrator has the id "${accountId}". Run reset-password to list them.`);
+  }
+  if (account.username) {
+    throw new ConfigError(
+      `${account.displayName} already signs in as "${account.username}": run reset-password ${account.username}`,
+    );
+  }
+  const username = rawUsername ? normalizeUsername(rawUsername) : null;
+  if (!username) {
+    throw new ConfigError('Give a username: letters, digits and . _ @ -, up to 64 characters.');
+  }
+  const password = temporaryPassword();
+  const hash = await hashPassword(password);
+  try {
+    db.transaction((tx) => {
+      addSignInMethod(tx as unknown as Db, account.id, {
+        provider: 'local',
+        issuer: '',
+        subject: username,
+        passwordHash: hash,
+      });
+      tx.update(users).set({ mustChangePassword: true, updatedAt: Date.now() }).where(eq(users.id, account.id)).run();
+      tx.delete(sessions).where(eq(sessions.userId, account.id)).run();
+    });
+  } catch (err) {
+    if (err instanceof AccountRuleError) throw new ConfigError(`"${username}" can't be used: ${err.message}`);
+    throw err;
+  }
+  const off = !getInstallSetting(db, 'signin').password;
+  return [
+    `${account.displayName} now signs in as ${username} with the temporary password: ${password}`,
+    'Sign in with it; RailTally then asks for a new password. Their other sign-ins were signed out.',
+    ...(off
+      ? ['Password sign-in is turned off on this install: start it with RAILTALLY_AUTH_MODES=local to sign in.']
+      : []),
+  ].join('\n');
+}
+
 export async function runResetPassword(args: string[]): Promise<void> {
   try {
     const config = loadConfig();
@@ -60,7 +121,11 @@ export async function runResetPassword(args: string[]): Promise<void> {
       if (pending > 0) {
         throw new ConfigError('The database needs upgrading. Start the RailTally server once, then try again.');
       }
-      console.log(await resetPasswordCommand(db, args[0]));
+      console.log(
+        args[0] === '--admin'
+          ? await giveAdminPasswordCommand(db, args[1] ?? '', args[2])
+          : await resetPasswordCommand(db, args[0]),
+      );
     } finally {
       db.$client.close();
     }

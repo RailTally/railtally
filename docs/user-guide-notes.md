@@ -223,7 +223,10 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Forgot password:** the sign-in page's **Forgot your password?** says to ask an administrator
   (RailTally never sends email). A locked-out administrator runs `reset-password <username>` on
   the server (`apps/server/README.md` → Accounts and forgotten passwords): it prints a temporary
-  password and signs that account out everywhere.
+  password and signs that account out everywhere. Since the next release, an administrator with
+  no password at all (single sign-on only, or the Windows app's account that opened without
+  signing in) is listed by id, and `reset-password --admin <id> <new username>` gives them a
+  username and a temporary password.
 - **Since:** after 0.4.3
 - **Screenshots:** the sign-in page with Forgot your password? open; Settings → Admin → Accounts with two accounts; the Create an account box with
   the "Created…" notice; the Pick your own password screen; Settings → Account.

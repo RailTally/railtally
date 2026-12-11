@@ -197,7 +197,11 @@ export function signInSettingsRoutes(opts: {
       if (!next.sso) return c.json({ error: 'validation_failed', ...say('server.signIn.noProvider') }, 400);
       next.sso = { ...next.sso, enabled: body.ssoEnabled };
     }
-    if (next.sso?.enabled && next.sso.tested !== ssoFingerprint(next.sso, opts.publicUrl)) {
+    // Only a save that touches single sign-on needs a current test: one whose test went stale
+    // (a new public address) isn't offered anyway, and mustn't block saving the session length
+    // (Codex review of c23e1ce).
+    const touchesSso = body.sso !== undefined || body.ssoEnabled === true;
+    if (touchesSso && next.sso?.enabled && next.sso.tested !== ssoFingerprint(next.sso, opts.publicUrl)) {
       return c.json({ error: 'test_first', ...say('server.signIn.testFirst') }, 400);
     }
     if (storedModes(next).length === 0) {

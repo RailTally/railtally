@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { resetPasswordCommand } from '../src/reset-password.ts';
+import { giveAdminPasswordCommand, resetPasswordCommand } from '../src/reset-password.ts';
 import { body, cookieHeader, cookiesFrom, json, runCleanups, SETUP_TOKEN, testApp } from './helpers.ts';
 
 afterEach(runCleanups);
@@ -189,5 +189,26 @@ describe('reset-password on the server command line', () => {
       const res = await t.call('GET', path, undefined, back.cookie);
       expect([path, res.status]).toEqual([path, 403]);
     }
+  });
+
+  it('gives an administrator with no password a username and a temporary password (pre-beta review)', async () => {
+    const t = await withAdmin();
+    const admin = t.db.$client.prepare('select id from users').get() as { id: string };
+    // Already has a password: use the plain command.
+    await expect(giveAdminPasswordCommand(t.db, admin.id, 'other')).rejects.toThrow(/already signs in as "ada"/);
+    // Like a Windows app's account restored on Docker, or single sign-on only: no password.
+    t.db.$client.prepare('delete from user_identities').run();
+    const listing = await resetPasswordCommand(t.db, undefined);
+    expect(listing).toContain('No accounts sign in with a password');
+    expect(listing).toContain(`${admin.id}  (ada)`);
+    await expect(giveAdminPasswordCommand(t.db, 'nope', 'ada')).rejects.toThrow(/No active administrator/);
+    await expect(giveAdminPasswordCommand(t.db, admin.id, undefined)).rejects.toThrow(/Give a username/);
+
+    const out = await giveAdminPasswordCommand(t.db, admin.id, 'Ada.Lovelace');
+    const temp = /password: (\S{4}-\S{4}-\S{4})/.exec(out)?.[1] as string;
+    expect(temp).toBeTruthy();
+    expect((await t.call('GET', '/api/me')).status).toBe(401);
+    const back = await t.login('ada.lovelace', temp);
+    expect(back.user).toMatchObject({ isInstanceAdmin: true, mustChangePassword: true });
   });
 });

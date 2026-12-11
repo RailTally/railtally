@@ -119,6 +119,9 @@ Administrators manage accounts in **Settings → Admin → Accounts**: create pa
 # Docker (use your container's name)
 docker exec -it railtally node apps/server/src/main.ts reset-password            # lists password accounts
 docker exec -it railtally node apps/server/src/main.ts reset-password <username> # prints a temporary password
+# An administrator with no password (single sign-on only, or the Windows app's account that opened
+# without signing in): the list above shows their id
+docker exec -it railtally node apps/server/src/main.ts reset-password --admin <id> <new username>
 
 # Without Docker, from the RailTally folder (same RAILTALLY_DATA_DIR as the server)
 node apps/server/src/main.ts reset-password <username>
