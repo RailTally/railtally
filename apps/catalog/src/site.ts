@@ -124,12 +124,13 @@ const CSS = `
   a { color: var(--green); }
   .wrap { max-width: 68rem; margin: 0 auto; padding: 0 1rem; }
   .top { border-bottom: 1px solid var(--line); background: var(--card); }
-  .top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding-top: .7rem; padding-bottom: .7rem; }
+  .top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding-top: .45rem; padding-bottom: .45rem; }
   .brand { display: flex; align-items: center; gap: .55rem; text-decoration: none; color: var(--text); }
   .brand svg { width: 2rem; height: 2rem; flex: none; }
   .brand b { font-size: 1.1rem; } .brand span { color: var(--muted); font-size: .95rem; }
-  .top nav { display: flex; gap: 1.1rem; flex-wrap: wrap; font-weight: 600; font-size: .95rem; }
-  .top nav a { text-decoration: none; }
+  .top nav { display: flex; gap: .5rem; flex-wrap: wrap; font-weight: 600; font-size: .95rem; }
+  .top nav a { text-decoration: none; display: inline-block; padding: .5rem .45rem; border-radius: .4rem; }
+  .top nav a:hover { background: var(--green-soft); }
   main.wrap { padding-top: 2.25rem; padding-bottom: 3.5rem; }
   h1 { font-size: clamp(1.7rem, 4vw, 2.4rem); line-height: 1.2; margin: 0 0 .6rem; letter-spacing: -.01em; }
   h2 { font-size: 1.25rem; margin: 0 0 .9rem; }
@@ -155,7 +156,6 @@ const CSS = `
   .stat { background: var(--card); border: 1px solid var(--line); border-radius: .8rem; padding: 1.2rem 1rem; text-align: center; border-top: 4px solid var(--green); }
   .stat:nth-child(even) { border-top-color: var(--brass); }
   .stat b { display: block; font-size: 2.2rem; line-height: 1.1; color: var(--green); font-variant-numeric: tabular-nums; }
-  .stat:nth-child(even) b { color: var(--brass); }
   .stat span { color: var(--muted); }
   .facts { margin: .9rem 0 0; color: var(--muted); font-size: .95rem; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); gap: .75rem; }
@@ -164,7 +164,8 @@ const CSS = `
   .tiles a:hover { border-color: var(--green); }
   .tiles b { font-size: 1.05rem; } .tiles small { float: right; color: var(--muted); font-variant-numeric: tabular-nums; padding-top: .15rem; }
   .tiles span { display: block; color: var(--muted); font-size: .92rem; margin-top: .15rem; }
-  .tiles a.empty { opacity: .6; }
+  .tiles a.empty { background: transparent; border-style: dashed; border-left-style: solid; }
+  .tiles a.empty b { color: var(--muted); }
   .chips { display: flex; flex-wrap: wrap; gap: .45rem; }
   .chip { display: inline-flex; gap: .45rem; align-items: baseline; padding: .3rem .75rem; border-radius: 99px; border: 1px solid var(--line); background: var(--card); text-decoration: none; color: var(--text); font-size: .95rem; }
   .chip small { color: var(--muted); } .chip:hover { border-color: var(--green); }
@@ -175,8 +176,9 @@ const CSS = `
   .products b { display: block; } .products span { color: var(--muted); font-size: .93rem; }
   .tag { display: inline-block; font-size: .78rem; font-weight: 600; padding: .05rem .5rem; border-radius: 99px; background: var(--green-soft); color: var(--green-strong); margin-right: .35rem; vertical-align: .1rem; }
   .tag.brass { background: var(--brass-soft); color: var(--text); border: 1px solid var(--brass); }
-  .crumbs { font-size: .93rem; color: var(--muted); margin-bottom: .8rem; }
-  .crumbs a { color: var(--muted); }
+  .crumbs { font-size: .93rem; color: var(--muted); margin: 1rem 0 .8rem; }
+  .crumbs a { color: var(--muted); padding-block: .3rem; }
+  .crumbs [aria-hidden] { margin: 0 .3rem; }
   dl.facts-table { display: grid; grid-template-columns: fit-content(12rem) 1fr; gap: .45rem 1.5rem; margin: 0; }
   dl.facts-table dt { color: var(--muted); } dl.facts-table dd { margin: 0; font-weight: 500; }
   table { width: 100%; border-collapse: collapse; } th, td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--line); }
@@ -184,7 +186,7 @@ const CSS = `
   code { font-size: .9em; background: var(--green-soft); padding: .1rem .35rem; border-radius: .3rem; overflow-wrap: anywhere; }
   .notice { background: var(--brass-soft); border: 1px solid var(--brass); border-radius: .6rem; padding: .7rem 1rem; margin-bottom: 1rem; }
   footer { border-top: 1px solid var(--line); padding: 1.6rem 0 2.5rem; color: var(--muted); font-size: .9rem; }
-  footer p { margin: .3rem 0; } footer a { color: var(--muted); }
+  footer p { margin: .3rem 0; } footer a { color: var(--muted); padding-block: .3rem; }
 `;
 
 interface PageOptions {
@@ -243,7 +245,7 @@ function searchForm(
         )
       : '';
   return `<form class="search" method="get" action="/search" role="search">
-  <input type="search" name="q" value="${h(values.q)}" placeholder="Catalog number, barcode or words" aria-label="Search the catalog" maxlength="200">
+  <input type="search" name="q" value="${h(values.q)}" placeholder="Catalog number, barcode or words" aria-label="Search the catalog" maxlength="200" autocomplete="off" spellcheck="false">
   ${filters}${values.category ? `<input type="hidden" name="category" value="${h(values.category)}">` : ''}<button type="submit">Search</button>
 </form>`;
 }
@@ -438,7 +440,7 @@ export function productPage(p: CatalogProduct, names: Names, publicUrl: string):
         ? 'Public domain (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>)'
         : h(p.licence);
   const body = `
-<p class="crumbs"><a href="/">Catalog</a> › <a href="${h(q({ maker: p.manufacturerKey }))}">${h(maker)}</a> › ${h(p.catalogNumber)}</p>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Catalog</a><span aria-hidden="true">›</span><a href="${h(q({ maker: p.manufacturerKey }))}">${h(maker)}</a><span aria-hidden="true">›</span><span aria-current="page">${h(p.catalogNumber)}</span></nav>
 ${p.status === 'withdrawn' ? '<p class="notice">This product was withdrawn from the catalog.</p>' : ''}
 <h1>${h(p.name)}</h1>
 <p class="lead"><span class="tag">${h(CATEGORY_ONE[p.category] ?? p.category)}</span>${productLine(p, names)}${p.discontinued ? ' <span class="tag brass">Discontinued</span>' : ''}</p>

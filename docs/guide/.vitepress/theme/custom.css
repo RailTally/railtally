@@ -1,18 +1,77 @@
-/* RailTally's "quiet green" and brass (apps/web/src/theme.ts) on the default theme. */
+/* RailTally's "quiet green" and brass (apps/web/src/theme.ts) on the default theme. The page
+   backgrounds, font and button colours match railtally.com, the community catalog and the
+   app (2026-12-12), so the four look like one product. */
 :root {
   --vp-c-brand-1: #2e5e47;
   --vp-c-brand-2: #3d7a5d;
-  --vp-c-brand-3: #4f9573;
+  --vp-c-brand-3: #2e5e47;
   --vp-c-brand-soft: rgba(46, 94, 71, 0.12);
   --vp-c-tip-1: #2e5e47;
   --vp-c-tip-soft: rgba(46, 94, 71, 0.1);
+
+  --rt-brass: #d9a531;
+  --vp-c-warning-1: #6e5112;
+  --vp-c-warning-2: #946d19;
+  --vp-c-warning-3: #b98a22;
+  --vp-c-warning-soft: rgba(217, 165, 49, 0.14);
+  --vp-custom-block-warning-border: rgba(217, 165, 49, 0.45);
+
+  --vp-c-bg: #fafaf8;
+  --vp-c-bg-alt: #f2f3f0;
+  --vp-c-bg-elv: #ffffff;
+  --vp-c-bg-soft: #f2f3f0;
+
+  --vp-font-family-base: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --vp-font-family-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 .dark {
   --vp-c-brand-1: #6fb08f;
   --vp-c-brand-2: #89bda1;
-  --vp-c-brand-3: #4f9573;
+  --vp-c-brand-3: #6fb08f;
   --vp-c-brand-soft: rgba(111, 176, 143, 0.16);
+  /* Dark text on the pale green button, as on the other faces. */
+  --vp-button-brand-text: #10231a;
+  --vp-button-brand-hover-text: #10231a;
+  --vp-button-brand-active-text: #10231a;
+
+  --rt-brass: #e8b845;
+  --vp-c-warning-1: #e8b845;
+  --vp-c-warning-2: #eec866;
+  --vp-c-warning-3: #d9a531;
+  --vp-c-warning-soft: rgba(232, 184, 69, 0.16);
+  --vp-custom-block-warning-border: rgba(232, 184, 69, 0.4);
+
+  --vp-c-bg: #121614;
+  --vp-c-bg-alt: #0e1210;
+  --vp-c-bg-elv: #1a1f1c;
+  --vp-c-bg-soft: #1a1f1c;
 }
+
+/* A touch of brass: the marker beside the open page in the sidebar. VitePress draws it only
+   from the second level down; the guide's pages are all on the first, so it starts there.
+   `html` outweighs VitePress's own scoped rule for the same marker. */
+html .VPSidebar .VPSidebarItem:not(.level-0).is-active > .item > .indicator {
+  background-color: var(--rt-brass);
+}
+
+/* The inline logos (theme/index.ts) replace the <img> ones so they follow the light/dark switch. */
+.VPNavBarTitle .rt-logo {
+  display: inline-flex;
+  margin-right: 8px;
+}
+.VPNavBarTitle .rt-logo svg {
+  width: var(--vp-nav-logo-height);
+  height: var(--vp-nav-logo-height);
+}
+.image-src.rt-logo svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.VPNavBarTitle .title:has(.rt-logo) .logo {
+  display: none;
+}
+
 /* Screenshots: a light frame so white pages don't melt into the background. */
 .vp-doc img.shot {
   border: 1px solid var(--vp-c-divider);
