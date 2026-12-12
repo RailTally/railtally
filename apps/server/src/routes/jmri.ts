@@ -55,9 +55,23 @@ import { say } from '../say.ts';
 
 /** A stored roster upload, every field the matching and export read (TS-5, Codex review). */
 const nullableText = z.string().nullable();
-const ExtraValue: z.ZodType<JmriExtraValue> = z.lazy(() =>
-  z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(ExtraValue), z.record(z.string(), ExtraValue)]),
-);
+/**
+ * JMRI's other fields, checked without recursion: a deeply nested one that uploaded fine must not
+ * overflow the stack when it is read back (Codex review).
+ */
+function isExtraValue(value: unknown): value is JmriExtraValue {
+  const left: unknown[] = [value];
+  while (left.length) {
+    const v = left.pop();
+    if (v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') continue;
+    if (Array.isArray(v)) for (const x of v) left.push(x);
+    else if (typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype)
+      for (const x of Object.values(v)) left.push(x);
+    else return false;
+  }
+  return true;
+}
+const ExtraValue = z.custom<JmriExtraValue>(isExtraValue);
 const StoredRoster = z.object({
   entries: z.array(
     z.object({

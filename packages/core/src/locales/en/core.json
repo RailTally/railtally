@@ -698,7 +698,8 @@
     },
     "lookup": {
       "onlineLookupsTurnedOff": "Online lookups are turned off. The administrator can turn them on in Settings.",
-      "wikidataHasSuchRailroad": "Wikidata has no such railroad."
+      "wikidataHasSuchRailroad": "Wikidata has no such railroad.",
+      "wikidataUnreadable": "Wikidata's answer couldn't be read. Try again later."
     },
     "orders": {
       "approveDraftsRailtallyApp": "Approve drafts in the RailTally app."

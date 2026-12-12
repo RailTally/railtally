@@ -6,7 +6,7 @@
 // have a reporting mark (haswbstatement:P1471), plus an exact search by mark when the text
 // looks like one, then wbgetentities for the details and the successors' names.
 
-import { parseRoadCandidates, type RoadCandidate, successorIds, type WdEntity } from '@railtally/core';
+import { messageText, parseRoadCandidates, type RoadCandidate, successorIds, type WdEntity } from '@railtally/core';
 
 const API = 'https://www.wikidata.org/w/api.php';
 const TIMEOUT_MS = 8000;
@@ -36,8 +36,7 @@ export function createWikidataClient(version: string, fetchImpl: typeof fetch = 
     if (!res.ok) throw new LookupError(`Wikidata answered with an error (${res.status}). Try again later.`);
     // A body that isn't a JSON object is a broken answer too, not a crash (TS-7, Codex review).
     const json: unknown = await res.json().catch(() => null);
-    if (!json || typeof json !== 'object')
-      throw new LookupError("Wikidata's answer couldn't be read. Try again later.");
+    if (!json || typeof json !== 'object') throw new LookupError(messageText('server.lookup.wikidataUnreadable'));
     return json;
   };
 

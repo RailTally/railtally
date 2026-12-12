@@ -99,6 +99,16 @@ describe('DecoderPro roster import routes', () => {
         expect(res.status).toBe(415);
         expect((await body(res)).message).toMatch(/Upload the roster again/);
       }
+      // Deeply nested JMRI fields are checked without recursion: still a roster (Codex review).
+      const depth = 20_000;
+      const deep = `${'{"a":'.repeat(depth)}1${'}'.repeat(depth)}`;
+      const entry = JSON.stringify({ ...real.entries[0], extra: {} }).replace('"extra":{}', `"extra":{"deep":${deep}}`);
+      writeFileSync(
+        files.filePath(sha),
+        JSON.stringify({ ...real, entries: [] }).replace('"entries":[]', `"entries":[${entry}]`),
+      );
+      const deepRes = await t.send('POST', '/jmri/roster/plan', { fileId: up.fileId });
+      expect(deepRes.status).toBe(200);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
