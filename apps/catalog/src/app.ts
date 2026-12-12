@@ -10,6 +10,7 @@ import { join, normalize, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { CATEGORIES } from '@railtally/shared';
 import { type Context, Hono, type Next } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 import { type AdminOptions, adminRoutes } from './admin.ts';
@@ -25,6 +26,15 @@ import {
 import type { References } from './references.ts';
 import { homePage, logo, messagePage, Names, productPage, searchPage } from './site.ts';
 import { type CatalogStats, catalogStats } from './stats.ts';
+import {
+  authenticateKey,
+  createSubmitterKey,
+  lookupProducts,
+  MAX_LOOKUP,
+  type SubmitterKey,
+  submissionStatus,
+  submitBatch,
+} from './submissions.ts';
 import { templateCsv } from './upload.ts';
 
 export interface AppOptions {
@@ -40,16 +50,21 @@ export interface AppOptions {
   clientAddress: (req: Request, socketAddress: string | undefined) => string;
 }
 
-/** Counts requests per address in the current minute; forgets everything each minute. */
+/**
+ * Counts requests per key (an address, or a submit key) in the current window (a minute unless
+ * given); forgets everything when the window ends.
+ */
 export class MinuteLimiter {
   private window = 0;
   private counts = new Map<string, number>();
   private readonly limit: number;
-  constructor(limit: number) {
+  private readonly windowMs: number;
+  constructor(limit: number, windowMs = 60_000) {
     this.limit = limit;
+    this.windowMs = windowMs;
   }
   allow(key: string, now = Date.now()): boolean {
-    const minute = Math.floor(now / 60_000);
+    const minute = Math.floor(now / this.windowMs);
     if (minute !== this.window) {
       this.window = minute;
       this.counts.clear();
@@ -127,7 +142,9 @@ export function createCatalogApp(opts: AppOptions) {
     await next();
     // RailTally installs call this from their own servers, never from a browser, so there is no
     // Access-Control-Allow-Origin: other websites' pages can't use it (decided 2026-12-02).
-    c.header('Cache-Control', 'public, max-age=300');
+    // Answers to a submit key, and anything sent with POST, are never cached (§6.2).
+    const keyed = c.req.method !== 'GET' || c.req.path.startsWith('/api/v1/submissions');
+    c.header('Cache-Control', keyed ? 'no-store' : 'public, max-age=300');
     // Product answers depend on the categories the install says it knows (forClient), so a
     // shared cache must keep one copy per header value (Codex review).
     c.header('Vary', 'X-RailTally-Categories');
@@ -207,6 +224,77 @@ export function createCatalogApp(opts: AppOptions) {
     if (after !== null && !/^[0-9a-f-]{36}$/i.test(after))
       return c.json({ error: 'validation_failed', message: 'after must be a product id.' }, 400);
     return c.json(changesSince(opts.db(), since, after));
+  });
+
+  // --- Sending from RailTally (docs/community-catalog.md §6.2, §7.1) -----------------------
+
+  // A few new keys per address a day: an install needs one, ever.
+  const keyLimiter = new MinuteLimiter(5, 24 * 60 * 60_000);
+  // Sends per key per minute, on top of the per-address limit above.
+  const sendLimiter = new MinuteLimiter(10);
+  const limitBody = bodyLimit({
+    maxSize: 1024 * 1024,
+    onError: (c) => c.json({ error: 'too_large', message: 'That is too much to send at once.' }, 413),
+  });
+  const body = async (c: Context<Env>): Promise<unknown> => c.req.json().catch(() => undefined);
+  /** The submit key the request carries, or the answer to send instead. */
+  const keyOf = (c: Context<Env>): SubmitterKey | Response => {
+    const key = authenticateKey(opts.db(), c.req.header('authorization'));
+    if (!key) return c.json({ error: 'unauthorized', message: 'Send a submit key.' }, 401);
+    if (key.blocked) return c.json({ error: 'blocked', message: 'This submit key was blocked.' }, 403);
+    return key;
+  };
+
+  app.post('/api/v1/submitter-keys', limitBody, async (c) => {
+    const ip = opts.clientAddress(c.req.raw, c.env?.incoming?.socket?.remoteAddress);
+    if (!keyLimiter.allow(ip)) {
+      c.header('Retry-After', '3600');
+      return c.json(
+        { error: 'rate_limited', message: 'Too many new keys from this address. Try again tomorrow.' },
+        429,
+      );
+    }
+    const made = createSubmitterKey(opts.db(), await body(c));
+    if (!made.ok) return c.json({ error: 'validation_failed', message: made.message }, 400);
+    return c.json({ key: made.key }, 201);
+  });
+
+  app.post('/api/v1/submissions', limitBody, async (c) => {
+    const key = keyOf(c);
+    if (key instanceof Response) return key;
+    if (!opts.refs) return c.json({ error: 'unavailable', message: 'The catalog has no built-in lists loaded.' }, 503);
+    if (!sendLimiter.allow(key.id)) {
+      c.header('Retry-After', '60');
+      return c.json({ error: 'rate_limited', message: 'Too many sends. Try again in a minute.' }, 429);
+    }
+    const result = submitBatch(opts.db(), opts.refs, key.id, await body(c));
+    if (!result.ok) return c.json({ error: 'validation_failed', problems: result.problems }, 422);
+    return c.json({ batchId: result.batchId, items: result.items }, 201);
+  });
+
+  app.post('/api/v1/submissions/status', limitBody, async (c) => {
+    const key = keyOf(c);
+    if (key instanceof Response) return key;
+    const input = (await body(c)) as { ids?: unknown } | undefined;
+    const ids = input?.ids;
+    if (!Array.isArray(ids) || ids.length > MAX_LOOKUP || !ids.every((id) => typeof id === 'string' && id.length <= 60))
+      return c.json({ error: 'validation_failed', message: `Send up to ${MAX_LOOKUP} submission ids.` }, 400);
+    return c.json({ submissions: submissionStatus(opts.db(), key.id, ids as string[]) });
+  });
+
+  app.get('/api/v1/submissions/:id', (c) => {
+    const key = keyOf(c);
+    if (key instanceof Response) return key;
+    const found = submissionStatus(opts.db(), key.id, [c.req.param('id').slice(0, 60)])[0];
+    if (!found) return c.json({ error: 'not_found', message: 'No such submission.' }, 404);
+    return c.json(found);
+  });
+
+  app.post('/api/v1/lookup', limitBody, async (c) => {
+    const results = lookupProducts(opts.db(), await body(c));
+    if (!results)
+      return c.json({ error: 'validation_failed', message: `Send 1 to ${MAX_LOOKUP} products to look up.` }, 400);
+    return c.json({ results });
   });
 
   app.get('/template.csv', (c) => {

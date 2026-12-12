@@ -234,6 +234,68 @@ export const MIGRATIONS: string[] = [
   `
   CREATE INDEX product_contents_child_idx ON product_contents (child_id);
   `,
+  // 5: sending from RailTally (docs/community-catalog.md §5, §6.2, §6.4; decided 2026-12-11).
+  // Submit keys (one per install that chose to send; only the hash is kept), the submissions
+  // waiting for review, and staff tokens for programs (Home Assistant's waiting count).
+  `
+  CREATE TABLE submitter_keys (
+    id TEXT PRIMARY KEY,
+    key_hash TEXT NOT NULL UNIQUE,
+    display_name TEXT NOT NULL,
+    agreed_cc0_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER,
+    approved_count INTEGER NOT NULL DEFAULT 0,
+    rejected_count INTEGER NOT NULL DEFAULT 0,
+    blocked_at INTEGER,
+    blocked_note TEXT
+  );
+
+  CREATE TABLE submissions (
+    id TEXT PRIMARY KEY,
+    batch_id TEXT NOT NULL,
+    group_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('create', 'update')),
+    product_id TEXT REFERENCES products(id),
+    base_revision INTEGER,
+    -- The natural key it would have once published (§4), for duplicate checks and superseding.
+    manufacturer_key TEXT NOT NULL,
+    catalog_number_norm TEXT NOT NULL,
+    road_number_norm TEXT NOT NULL DEFAULT '',
+    data TEXT NOT NULL CHECK (json_valid(data)),
+    unlisted TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(unlisted)),
+    source_note TEXT,
+    submitter_key_id TEXT NOT NULL REFERENCES submitter_keys(id),
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'superseded')),
+    reviewed_by TEXT REFERENCES accounts(id),
+    reviewed_at INTEGER,
+    review_note TEXT,
+    published_id TEXT REFERENCES products(id),
+    published_revision INTEGER,
+    published TEXT CHECK (published IS NULL OR json_valid(published)),
+    corrected TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(corrected)),
+    duplicate_of TEXT REFERENCES products(id),
+    created_at INTEGER NOT NULL,
+    CHECK ((kind = 'update') = (product_id IS NOT NULL)),
+    CHECK (catalog_number_norm <> '')
+  );
+  CREATE INDEX submissions_status_idx ON submissions (status, created_at);
+  CREATE INDEX submissions_batch_idx ON submissions (batch_id);
+  CREATE INDEX submissions_group_idx ON submissions (group_id);
+  CREATE INDEX submissions_key_idx ON submissions (submitter_key_id, status);
+  CREATE INDEX submissions_product_idx ON submissions (product_id);
+
+  CREATE TABLE api_tokens (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES accounts(id),
+    name TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    scope TEXT NOT NULL CHECK (scope IN ('pending:read')),
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER,
+    revoked_at INTEGER
+  );
+  `,
 ];
 
 /**
