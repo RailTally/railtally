@@ -349,7 +349,36 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
     if (Object.keys(changes).length) plan.changed.push({ ...entry, changes });
     else plan.unchanged.push(entry);
   });
+  dropRowsWithMissingContents(db, maker, plan);
   return plan;
+}
+
+/**
+ * A pack's contents must name rows that will be published or products already published. A
+ * row with problems is left out, so a pack naming it is left out too (and so on), rather than
+ * losing contents on Publish (Codex review of 0629626).
+ */
+function dropRowsWithMissingContents(db: CatalogDb, maker: string, plan: UploadPlan): void {
+  for (;;) {
+    const accepted = new Set(plan.rows.map((r) => r.fields.catalog_number_norm));
+    const bad = plan.rows.filter((r) =>
+      (r.contents ?? []).some(
+        (c) => !accepted.has(c.catalogNorm) && storedCategories(db, maker, c.catalogNorm).size === 0,
+      ),
+    );
+    if (bad.length === 0) return;
+    const lines = new Set(bad.map((r) => r.line));
+    for (const r of bad) {
+      plan.problems.push({
+        line: r.line,
+        message: 'contents name a product that is left out of this upload (fix its row) and not in the catalog',
+      });
+    }
+    plan.rows = plan.rows.filter((r) => !lines.has(r.line));
+    plan.new = plan.new.filter((e) => !lines.has(e.line));
+    plan.changed = plan.changed.filter((e) => !lines.has(e.line));
+    plan.unchanged = plan.unchanged.filter((e) => !lines.has(e.line));
+  }
 }
 
 interface ExistingRow extends Record<string, unknown> {
@@ -453,7 +482,7 @@ function diff(
 function storedCategories(db: CatalogDb, maker: string, catalogNorm: string): Set<string> {
   const rows = db
     .prepare(
-      "SELECT DISTINCT category FROM products WHERE manufacturer_key = ? AND catalog_number_norm = ? AND status <> 'withdrawn'",
+      "SELECT DISTINCT category FROM products WHERE manufacturer_key = ? AND catalog_number_norm = ? AND status = 'published'",
     )
     .all(maker, catalogNorm) as { category: string }[];
   return new Set(rows.map((r) => r.category));
@@ -473,7 +502,7 @@ function storedContents(db: CatalogDb, productId: string): string[] {
 function findByCatalog(db: CatalogDb, maker: string, catalogNorm: string): string | null {
   const row = db
     .prepare(
-      "SELECT id FROM products WHERE manufacturer_key = ? AND catalog_number_norm = ? AND status <> 'withdrawn' ORDER BY road_number_norm <> '', created_at LIMIT 1",
+      "SELECT id FROM products WHERE manufacturer_key = ? AND catalog_number_norm = ? AND status = 'published' ORDER BY road_number_norm <> '', created_at LIMIT 1",
     )
     .get(maker, catalogNorm) as { id: string } | undefined;
   return row?.id ?? null;
@@ -607,11 +636,11 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
       const f = row.fields;
       const parent = findExisting(db, options.manufacturerKey, f.catalog_number_norm, f.road_number_norm);
       if (!parent) continue; // withdrawn meanwhile
+      // Every piece is found first: if one went away since the dry run, the stored contents stay.
+      const children = row.contents.map((c) => findByCatalog(db, options.manufacturerKey, c.catalogNorm));
+      if (children.some((c) => c === null)) continue;
       db.prepare('DELETE FROM product_contents WHERE parent_id = ?').run(parent.id);
-      for (const c of row.contents) {
-        const child = findByCatalog(db, options.manufacturerKey, c.catalogNorm);
-        if (child) insertContent.run(newId(), parent.id, child, c.quantity);
-      }
+      for (const [i, c] of row.contents.entries()) insertContent.run(newId(), parent.id, children[i], c.quantity);
     }
     const counts = {
       created,

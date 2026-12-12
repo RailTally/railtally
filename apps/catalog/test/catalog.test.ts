@@ -697,4 +697,53 @@ describe('pack contents in an upload (§13 2026-12-11, T7)', () => {
     expect(messages).toMatch(/isn't track/);
     expect(messages).toMatch(/1 piece per pack/);
   });
+
+  it('a pack never shows a piece that was withdrawn (Codex review of 0629626)', () => {
+    const db = openCatalog(':memory:');
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        csv([
+          C_HEAD,
+          ['track', '20-091', 'Unitrack variety set', 'N', '1', '20-000 x4; 20-020 x2'],
+          ['track', '20-000', 'Straight 248 mm', 'N', '4', ''],
+          ['track', '20-020', 'Straight 124 mm', 'N', '4', ''],
+        ]),
+        kato(),
+      ),
+    );
+    const [piece] = searchProducts(db, { catalog: '20-020' });
+    expect(withdrawProduct(db, piece?.id ?? '', null, 'test', 'tester')).toEqual({ ok: true });
+    const [pack] = searchProducts(db, { catalog: '20-091' });
+    expect(pack?.contents.map((c) => c.catalogNumber)).toEqual(['20-000']);
+  });
+
+  it('a pack naming a row that has problems is left out too, keeping what it held', () => {
+    const db = openCatalog(':memory:');
+    const first = [
+      C_HEAD,
+      ['track', '20-091', 'Unitrack variety set', 'N', '1', '20-000 x4'],
+      ['track', '20-000', 'Straight 248 mm', 'N', '4', ''],
+    ];
+    applyUpload(db, refs, planUpload(db, refs, csv(first), kato()));
+    const plan = planUpload(
+      db,
+      refs,
+      csv([
+        C_HEAD,
+        ['track', '20-091', 'Unitrack variety set', 'N', '1', '20-000 x4; 20-030 x2'],
+        ['track', '20-000', 'Straight 248 mm', 'N', '4', ''],
+        ['track', '20-030', 'Bad row', 'N', 'four', ''],
+      ]),
+      kato(),
+    );
+    expect(plan.problems.map((p) => p.line).sort()).toEqual([2, 4]);
+    expect(plan.rows.map((r) => r.fields.catalog_number)).toEqual(['20-000']);
+    applyUpload(db, refs, plan);
+    const [pack] = searchProducts(db, { catalog: '20-091' });
+    expect(pack?.contents.map((c) => [c.catalogNumber, c.quantity])).toEqual([['20-000', 4]]);
+  });
 });

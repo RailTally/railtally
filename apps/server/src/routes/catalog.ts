@@ -94,9 +94,10 @@ export function catalogRoutes(getDb: () => Db | null, getClient: () => CatalogCl
       const pieces: unknown[] = [];
       if (!findCommunityProduct(c.get('db'), c.get('collection').id, found.id)) {
         const ids = [...new Set((found.contents ?? []).map((x) => x.productId).filter((x): x is string => !!x))];
-        for (const id of ids.slice(0, 50)) {
-          const piece = await getClient().get(id);
-          if (piece) pieces.push(piece);
+        // All of them (the catalog sends at most 200), eight at a time (Codex review of 0629626).
+        for (let i = 0; i < ids.length; i += 8) {
+          const got = await Promise.all(ids.slice(i, i + 8).map((id) => getClient().get(id)));
+          for (const piece of got) if (piece) pieces.push(piece);
         }
       }
       const product = useCatalogProduct(

@@ -141,6 +141,9 @@ function contentsOf(db: CatalogDb, ids: string[]): Map<string, ProductContent[]>
               COALESCE(p.name, c.name) AS name, c.quantity
          FROM product_contents c LEFT JOIN products p ON p.id = c.child_id
         WHERE c.parent_id IN (${ids.map(() => '?').join(',')})
+          -- A piece that isn't published (withdrawn, or waiting on a list entry) is never shown
+          -- through its pack (Codex review of 0629626).
+          AND (c.child_id IS NULL OR p.status = 'published')
         ORDER BY c.parent_id, catalog_number, name, c.id`,
     )
     .all(...ids) as {

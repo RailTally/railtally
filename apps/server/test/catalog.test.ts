@@ -134,3 +134,42 @@ describe('catalog client', () => {
     await expect(busy.search({ q: 'x' })).rejects.toThrow(/busy/);
   });
 });
+
+describe('using a community pack (§13 2026-12-11, T7)', () => {
+  it('fetches every piece it holds, past 50, and copies them with it', async () => {
+    const pieces = Array.from({ length: 60 }, (_, i) => ({
+      ...product,
+      id: `01a22ce3-0000-7000-8000-${String(i + 100).padStart(12, '0')}`,
+      catalogNumber: `P-${i}`,
+      name: `Piece ${i}`,
+      roadNumber: null,
+    }));
+    const pack = {
+      ...product,
+      id: '01a22ce3-0000-7000-8000-0000000000ff',
+      catalogNumber: 'SET-1',
+      name: 'Big set',
+      roadNumber: null,
+      contents: pieces.map((p) => ({ productId: p.id, catalogNumber: p.catalogNumber, name: p.name, quantity: 1 })),
+    };
+    const asked: string[] = [];
+    const catalog: CatalogClient = {
+      async search() {
+        return [pack];
+      },
+      async get(id) {
+        asked.push(id);
+        return [pack, ...pieces].find((p) => p.id === id) ?? null;
+      },
+    };
+    const t = await ownerApp({ catalog });
+    await t.app.request('/api/admin/settings', {
+      method: 'PUT',
+      headers: { ...ORIGIN, cookie: t.cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ catalogLookup: true }),
+    });
+    const used = await body(t.send('POST', '/catalog/use', { id: pack.id }));
+    expect(asked).toHaveLength(61);
+    expect(used.product.contents).toHaveLength(60);
+  });
+});
