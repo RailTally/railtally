@@ -6,8 +6,12 @@
 // Columns (header names, any case, spaces or underscores; see TEMPLATE_COLUMNS):
 //   category, catalog_number, name (required), scale, road_name, road_number, reporting_mark,
 //   paint_scheme, car_type, prototype_model, product_line, track_system, pieces_per_pack,
-//   is_kit, discontinued, release_label, release_date, msrp, msrp_currency, upc, ean, jan, mfr_sku
+//   is_kit, discontinued, release_label, release_date, msrp, msrp_currency, upc, ean, jan, mfr_sku,
+//   contents
 // Reference columns take a seed key (`road:bnsf`) or the name people write ("BNSF").
+// `contents` lists what a set or pack holds by this maker's catalog numbers, "20-000 x4; 20-020 x2"
+// (§13 2026-12-11, T7): each must be in the same file or already in the catalog. Left empty, the
+// product holds nothing; without the column, contents already stored are kept.
 
 import { parseAmountMinor } from '@railtally/core/amount';
 import {
@@ -47,6 +51,7 @@ export const TEMPLATE_COLUMNS = [
   'ean',
   'jan',
   'mfr_sku',
+  'contents',
 ] as const;
 
 export interface UploadOptions {
@@ -89,6 +94,8 @@ interface ParsedRow {
   };
   release: Release | null;
   identifiers: { kind: string; value: string; value_norm: string }[];
+  /** What it holds, by this maker's catalog numbers; undefined when the file has no such column. */
+  contents?: { catalogNorm: string; quantity: number }[];
 }
 
 export interface PlanEntry {
@@ -173,6 +180,16 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
 
   const maker = options.manufacturerKey;
   const seen = new Map<string, number>();
+  const hasContents = columns.includes('contents');
+  /** Each catalog number in the file → the categories its rows give (for contents checks). */
+  const inFile = new Map<string, Set<string>>();
+  if (hasContents) {
+    for (const cells of sheet.rows.slice(1)) {
+      const norm = normalizeCatalogNumber(text(cells[columns.indexOf('catalog_number')] ?? null));
+      const cat = (text(cells[columns.indexOf('category')] ?? null) ?? '').toLowerCase().replace(/[\s-]+/g, '_');
+      if (norm) inFile.set(norm, (inFile.get(norm) ?? new Set()).add(cat));
+    }
+  }
   sheet.rows.slice(1).forEach((cells, i) => {
     const line = i + 2;
     if (cells.every((c) => text(c) === null)) return;
@@ -254,6 +271,34 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
       }
     }
 
+    let contents: ParsedRow['contents'];
+    if (hasContents) {
+      contents = [];
+      for (const part of (text(get('contents')) ?? '')
+        .split(/[;|\n]/)
+        .map((v) => v.trim())
+        .filter(Boolean)) {
+        const m = /^(.*?)(?:\s*[x×*]\s*(\d+))?$/i.exec(part);
+        const number = m?.[1]?.trim() ?? '';
+        const quantity = m?.[2] ? Number(m[2]) : 1;
+        const norm = normalizeCatalogNumber(number);
+        if (!norm || !Number.isInteger(quantity) || quantity < 1) {
+          problems.push(`contents "${part}" isn't a catalog number with an optional "x" count`);
+          continue;
+        }
+        if (norm === catalogNorm) problems.push(`contents "${part}" is the product itself`);
+        else if (contents.some((c) => c.catalogNorm === norm)) problems.push(`contents "${part}" is listed twice`);
+        const cats = inFile.get(norm) ?? storedCategories(db, maker, norm);
+        if (cats.size === 0) problems.push(`contents "${part}" isn't in this file or the catalog`);
+        else if (category === 'track' && ![...cats].every((c) => c === 'track'))
+          problems.push(`contents "${part}" isn't track (a track pack holds only track)`);
+        contents.push({ catalogNorm: norm, quantity });
+      }
+      // A variety pack is counted in whole packs: 1 "piece" each, as in RailTally.
+      if (category === 'track' && contents.length > 0 && pieces !== 1)
+        problems.push('a track pack with contents has 1 piece per pack (its pieces are in contents)');
+    }
+
     const fields: ParsedRow['fields'] = {
       category,
       catalog_number: catalogNumber ?? '',
@@ -291,7 +336,7 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
       plan.problems.push({ line, message: problems.join('; ') });
       return;
     }
-    plan.rows.push({ line, fields, release, identifiers });
+    plan.rows.push({ line, fields, release, identifiers, ...(contents ? { contents } : {}) });
 
     const entry: PlanEntry = { line, catalogNumber: fields.catalog_number, roadNumber, name: fields.name };
     const existing = findExisting(db, maker, fields.catalog_number_norm, fields.road_number_norm);
@@ -299,7 +344,7 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
       plan.new.push(entry);
       return;
     }
-    const changes = diff(db, existing, fields, release, identifiers, options);
+    const changes = diff(db, existing, fields, release, identifiers, options, contents);
     entry.productId = existing.id;
     if (Object.keys(changes).length) plan.changed.push({ ...entry, changes });
     else plan.unchanged.push(entry);
@@ -371,6 +416,7 @@ function diff(
   release: Release | null,
   identifiers: ParsedRow['identifiers'],
   options: UploadOptions,
+  contents?: ParsedRow['contents'],
 ): Record<string, [unknown, unknown]> {
   const changes: Record<string, [unknown, unknown]> = {};
   for (const [key, value] of Object.entries(fields)) {
@@ -395,7 +441,42 @@ function diff(
     .sort();
   const now = identifiers.map((r) => `${r.kind}:${r.value_norm}`).sort();
   if (JSON.stringify(before) !== JSON.stringify(now)) changes.identifiers = [before, now];
+  if (contents) {
+    const had = storedContents(db, existing.id);
+    const will = contents.map((c) => `${c.catalogNorm} x${c.quantity}`).sort();
+    if (JSON.stringify(had) !== JSON.stringify(will)) changes.contents = [had, will];
+  }
   return changes;
+}
+
+/** The categories of this maker's live products with that catalog number. */
+function storedCategories(db: CatalogDb, maker: string, catalogNorm: string): Set<string> {
+  const rows = db
+    .prepare(
+      "SELECT DISTINCT category FROM products WHERE manufacturer_key = ? AND catalog_number_norm = ? AND status <> 'withdrawn'",
+    )
+    .all(maker, catalogNorm) as { category: string }[];
+  return new Set(rows.map((r) => r.category));
+}
+
+/** A product's contents as "number xN", sorted (described pieces by name). */
+function storedContents(db: CatalogDb, productId: string): string[] {
+  const rows = db
+    .prepare(
+      'SELECT p.catalog_number_norm AS norm, c.name, c.quantity FROM product_contents c LEFT JOIN products p ON p.id = c.child_id WHERE c.parent_id = ?',
+    )
+    .all(productId) as { norm: string | null; name: string | null; quantity: number }[];
+  return rows.map((r) => `${r.norm ?? r.name ?? ''} x${r.quantity}`).sort();
+}
+
+/** This maker's live product with that catalog number: the one without a road number first. */
+function findByCatalog(db: CatalogDb, maker: string, catalogNorm: string): string | null {
+  const row = db
+    .prepare(
+      "SELECT id FROM products WHERE manufacturer_key = ? AND catalog_number_norm = ? AND status <> 'withdrawn' ORDER BY road_number_norm <> '', created_at LIMIT 1",
+    )
+    .get(maker, catalogNorm) as { id: string } | undefined;
+  return row?.id ?? null;
 }
 
 /** The normalized words a product is found by (name, numbers, road name and mark, paint). */
@@ -492,7 +573,7 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
         created++;
         continue;
       }
-      const changes = diff(db, existing, f, row.release, row.identifiers, options);
+      const changes = diff(db, existing, f, row.release, row.identifiers, options, row.contents);
       if (!Object.keys(changes).length) {
         unchanged++;
         continue;
@@ -516,6 +597,21 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
       ).run(...Object.values(cols), existing.id);
       setIdentifiers(existing.id, row.identifiers);
       updated++;
+    }
+    // Contents last, once every product of the file is in (they name each other).
+    const insertContent = db.prepare(
+      'INSERT INTO product_contents (id, parent_id, child_id, quantity) VALUES (?, ?, ?, ?)',
+    );
+    for (const row of plan.rows) {
+      if (!row.contents) continue;
+      const f = row.fields;
+      const parent = findExisting(db, options.manufacturerKey, f.catalog_number_norm, f.road_number_norm);
+      if (!parent) continue; // withdrawn meanwhile
+      db.prepare('DELETE FROM product_contents WHERE parent_id = ?').run(parent.id);
+      for (const c of row.contents) {
+        const child = findByCatalog(db, options.manufacturerKey, c.catalogNorm);
+        if (child) insertContent.run(newId(), parent.id, child, c.quantity);
+      }
     }
     const counts = {
       created,

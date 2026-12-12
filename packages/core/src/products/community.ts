@@ -18,7 +18,7 @@ import type { Context } from '../common.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
 import { listReference } from '../reference/service.ts';
 import { parseInput } from '../validation.ts';
-import { addIdentifier, createProduct, getProduct, type ProductView } from './service.ts';
+import { addIdentifier, createProduct, getProduct, type ProductView, setProductContents } from './service.ts';
 
 const key = z.string().max(120).nullable();
 
@@ -58,6 +58,18 @@ export const CatalogProductInput = z.object({
     )
     .max(50),
   identifiers: z.array(z.object({ kind: z.string().max(20), value: z.string().max(40) })).max(50),
+  /** What a set or pack holds (§13 2026-12-11, T7); older catalogs don't send it. */
+  contents: z
+    .array(
+      z.object({
+        productId: z.string().max(60).nullable(),
+        catalogNumber: z.string().max(80).nullable(),
+        name: z.string().max(200).nullable(),
+        quantity: z.number().int().min(1).max(10_000),
+      }),
+    )
+    .max(200)
+    .default([]),
   licence: z.enum(['CC0-1.0', 'CC-BY-4.0', 'ODbL-1.0']),
   // Every credit the data needs, joined with "; ": a product can hold releases under several
   // uploads' credits (catalog batch 8, 2026-12-09). Room for the worst case: the product's own
@@ -82,12 +94,41 @@ export function findCommunityProduct(db: Db, collectionId: string, communityId: 
   );
 }
 
-/** Copies a catalog product into the collection (or returns the copy it already has). */
-export function useCatalogProduct(db: Db, ctx: Context, input: unknown): ProductView {
+/**
+ * Copies a catalog product into the collection (or returns the copy it already has). A set or
+ * pack brings what it holds (§13 2026-12-11, T7): `pieces` are the catalog products its contents
+ * name, fetched by the caller; each is copied too (or its copy reused) and listed in the new
+ * product's contents. A piece the catalog didn't send is left out, except in a track pack, where
+ * it becomes a new piece by its name. Everything is copied in one transaction.
+ */
+export function useCatalogProduct(db: Db, ctx: Context, input: unknown, pieces: unknown[] = []): ProductView {
   const c = parseInput(CatalogProductInput, input);
   const existing = findCommunityProduct(db, ctx.collectionId, c.id);
   if (existing) return getProduct(db, ctx.collectionId, existing);
+  const fetched = pieces.map((p) => parseInput(CatalogProductInput, p));
+  return db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const id = copyOne(t, ctx, c);
+    const list: unknown[] = [];
+    for (const content of c.contents) {
+      const piece = content.productId ? fetched.find((p) => p.id === content.productId) : undefined;
+      if (piece) {
+        const childId = findCommunityProduct(t, ctx.collectionId, piece.id) ?? copyOne(t, ctx, piece);
+        list.push({ childProductId: childId, quantity: content.quantity });
+      } else if (c.category === 'track' && content.name) {
+        list.push({
+          newPiece: { name: content.name, catalogNumber: content.catalogNumber },
+          quantity: content.quantity,
+        });
+      }
+    }
+    if (list.length > 0) setProductContents(t, ctx, id, list);
+    return getProduct(t, ctx.collectionId, id);
+  });
+}
 
+/** One catalog product as a new product of the collection (no contents); its id. */
+function copyOne(db: Db, ctx: Context, c: CatalogProduct): string {
   const byKey = new Map<ReferenceKind, Map<string, string>>();
   const idFor = (kind: ReferenceKind, globalKey: string | null): string | null => {
     if (!globalKey) return null;
@@ -107,8 +148,8 @@ export function useCatalogProduct(db: Db, ctx: Context, input: unknown): Product
   const latest = [...c.releases].sort((a, b) => (a.on ?? '').localeCompare(b.on ?? '')).pop() ?? null;
   const manufacturerId = idFor('manufacturer', c.manufacturerKey);
 
-  return db.transaction((tx) => {
-    const t = tx as unknown as Db;
+  {
+    const t = db;
     const { product } = createProduct(t, ctx, {
       category: c.category,
       name: c.name,
@@ -153,6 +194,6 @@ export function useCatalogProduct(db: Db, ctx: Context, input: unknown): Product
       targetId: product.id,
       changes: { communityId: [null, c.id], source: ['local', 'community'] },
     });
-    return getProduct(t, ctx.collectionId, product.id);
-  });
+    return product.id;
+  }
 }

@@ -48,6 +48,7 @@ const hopper: CatalogProduct = {
     { label: 'Release 2', on: '2026-10-01', precision: 'month', msrpMinor: 2995, msrpCurrency: 'USD' },
   ],
   identifiers: [{ kind: 'upc', value: '036000291452' }],
+  contents: [],
   licence: 'CC-BY-4.0',
   credit: 'Product data from Atlas, CC BY 4.0',
 };
@@ -111,5 +112,49 @@ describe('a catalog product whose data needs many credits (Codex adversarial rev
     const credits = Array.from({ length: 7 }, (_, i) => `${i}`.repeat(300));
     const p = useCatalogProduct(db, ctx, { ...hopper, credit: credits.join('; ') });
     expect(p.communityCredit).toBe(credits.join('; '));
+  });
+});
+
+describe('a community pack brings what it holds (§13 2026-12-11, T7)', () => {
+  const track = (
+    id: string,
+    catalogNumber: string,
+    name: string,
+    over: Partial<CatalogProduct> = {},
+  ): CatalogProduct => ({
+    ...hopper,
+    id,
+    category: 'track',
+    manufacturerKey: 'mfr:kato',
+    catalogNumber,
+    name,
+    roadNameKey: null,
+    roadNumber: null,
+    carTypeKey: null,
+    releases: [],
+    identifiers: [],
+    piecesPerPack: 4,
+    ...over,
+  });
+  const s29 = track('01a22ce3-0000-7000-8000-000000000011', '20-000', 'Straight 248 mm');
+  const pack = track('01a22ce3-0000-7000-8000-000000000010', '20-091', 'Variety set', {
+    piecesPerPack: 1,
+    contents: [
+      { productId: s29.id, catalogNumber: '20-000', name: 'Straight 248 mm', quantity: 4 },
+      { productId: null, catalogNumber: '20-020', name: 'Straight 124 mm', quantity: 2 },
+    ],
+  });
+
+  it('copies its pieces too (reusing a copy) and lists them in its contents', () => {
+    const { db, ctx, collectionId } = setup();
+    applySeed(db, collectionId, bundledSeed(), undefined, { regions: ['north_america'] });
+    const already = useCatalogProduct(db, ctx, s29);
+    const copy = useCatalogProduct(db, ctx, pack, [s29]);
+    expect(copy.piecesPerPack).toBe(1);
+    const byName = Object.fromEntries(copy.contents.map((c) => [c.childName, c]));
+    // The piece the catalog sent is the copy already there; the one it didn't is made by name.
+    expect(byName['Straight 248 mm']).toMatchObject({ childProductId: already.id, quantity: 4 });
+    expect(byName['Straight 124 mm']).toMatchObject({ quantity: 2, childCategory: 'track' });
+    expect(findCommunityProduct(db, collectionId, pack.id)).toBe(copy.id);
   });
 });

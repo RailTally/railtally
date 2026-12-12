@@ -89,10 +89,21 @@ export function catalogRoutes(getDb: () => Db | null, getClient: () => CatalogCl
     try {
       const found = await getClient().get(input.id);
       if (!found) return c.json({ error: 'not_found', ...say('server.catalog.notFound') }, 404);
+      // A set or pack brings what it holds: fetch those catalog products too (T7), unless this
+      // one was copied before (then its copy is used as it is).
+      const pieces: unknown[] = [];
+      if (!findCommunityProduct(c.get('db'), c.get('collection').id, found.id)) {
+        const ids = [...new Set((found.contents ?? []).map((x) => x.productId).filter((x): x is string => !!x))];
+        for (const id of ids.slice(0, 50)) {
+          const piece = await getClient().get(id);
+          if (piece) pieces.push(piece);
+        }
+      }
       const product = useCatalogProduct(
         c.get('db'),
         { collectionId: c.get('collection').id, actor: actorFor(c.var) },
         found,
+        pieces,
       );
       return c.json({ product });
     } catch (err) {

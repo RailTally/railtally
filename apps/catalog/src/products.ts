@@ -69,6 +69,11 @@ export interface CatalogProduct {
   attributes: Record<string, unknown>;
   releases: Release[];
   identifiers: { kind: string; value: string }[];
+  /**
+   * What a set or pack holds: another catalog product (its id, number and name), or a described
+   * piece without one. Track variety packs list their pieces (§13 2026-12-11, T7).
+   */
+  contents: ProductContent[];
   source: 'manufacturer' | 'community';
   /** The strictest licence of the product's data (its fields and every release). */
   licence: Licence;
@@ -77,6 +82,13 @@ export interface CatalogProduct {
   /** The same credits one by one. */
   credits: string[];
   updatedAt: number;
+}
+
+export interface ProductContent {
+  productId: string | null;
+  catalogNumber: string | null;
+  name: string | null;
+  quantity: number;
 }
 
 interface ProductRow {
@@ -120,8 +132,38 @@ function identifiersOf(db: CatalogDb, ids: string[]): Map<string, { kind: string
   return out;
 }
 
+function contentsOf(db: CatalogDb, ids: string[]): Map<string, ProductContent[]> {
+  const out = new Map<string, ProductContent[]>();
+  if (!ids.length) return out;
+  const rows = db
+    .prepare(
+      `SELECT c.parent_id, c.child_id, p.catalog_number AS catalog_number,
+              COALESCE(p.name, c.name) AS name, c.quantity
+         FROM product_contents c LEFT JOIN products p ON p.id = c.child_id
+        WHERE c.parent_id IN (${ids.map(() => '?').join(',')})
+        ORDER BY c.parent_id, catalog_number, name, c.id`,
+    )
+    .all(...ids) as {
+    parent_id: string;
+    child_id: string | null;
+    catalog_number: string | null;
+    name: string | null;
+    quantity: number;
+  }[];
+  for (const r of rows)
+    out.set(r.parent_id, [
+      ...(out.get(r.parent_id) ?? []),
+      { productId: r.child_id, catalogNumber: r.catalog_number, name: r.name, quantity: r.quantity },
+    ]);
+  return out;
+}
+
 export function toProducts(db: CatalogDb, rows: ProductRow[]): CatalogProduct[] {
   const idents = identifiersOf(
+    db,
+    rows.map((r) => r.id),
+  );
+  const contents = contentsOf(
     db,
     rows.map((r) => r.id),
   );
@@ -152,6 +194,7 @@ export function toProducts(db: CatalogDb, rows: ProductRow[]): CatalogProduct[] 
       attributes: JSON.parse(r.attributes) as Record<string, unknown>,
       releases,
       identifiers: idents.get(r.id) ?? [],
+      contents: contents.get(r.id) ?? [],
       source: r.source,
       licence: terms.licence,
       credit: terms.credits.length ? terms.credits.join('; ') : null,

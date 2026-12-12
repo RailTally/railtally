@@ -14,7 +14,7 @@ It's **off by default**, because it's the one feature that reaches outside your 
 2. Type a catalog number, the digits of a barcode, or a few words.
 3. Pick the product. Its maker, catalog number, scale, railroad, road number, car type, release and MSRP fill in. **Don't use it** undoes that.
 
-The product is copied into your collection; picking it again later reuses that copy. Names come out the way your lists call them.
+The product is copied into your collection; picking it again later reuses that copy. A set or a track variety pack brings what it holds: its pieces are copied too (or your copies of them reused) and listed in its contents. Names come out the way your lists call them.
 
 ## Privacy
 

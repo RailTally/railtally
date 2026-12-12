@@ -25,6 +25,7 @@ const product: CatalogProduct = {
   isKit: false,
   releases: [],
   identifiers: [],
+  contents: [],
   licence: 'CC0-1.0',
   credit: null,
 };

@@ -632,3 +632,69 @@ describe('catalog pages', () => {
     expect(csp).not.toContain('script-src');
   });
 });
+
+describe('pack contents in an upload (§13 2026-12-11, T7)', () => {
+  const C_HEAD = ['category', 'catalog_number', 'name', 'scale', 'pieces_per_pack', 'contents'];
+  const kato = (extra: Partial<UploadOptions> = {}) =>
+    options({ manufacturerKey: 'mfr:kato', fileName: 'kato.csv', ...extra });
+
+  it('lists what a variety pack holds, by catalog number, and publishes it', () => {
+    const db = openCatalog(':memory:');
+    const plan = planUpload(
+      db,
+      refs,
+      csv([
+        C_HEAD,
+        ['track', '20-091', 'Unitrack variety set', 'N', '1', '20-000 x4; 20-020 x2'],
+        ['track', '20-000', 'Straight 248 mm', 'N', '4', ''],
+        ['track', '20-020', 'Straight 124 mm', 'N', '4', ''],
+      ]),
+      kato(),
+    );
+    expect(plan.problems).toEqual([]);
+    applyUpload(db, refs, plan);
+    const [pack] = searchProducts(db, { catalog: '20-091' });
+    const full = getProduct(db, pack?.id ?? '');
+    expect(full?.contents.map((c) => [c.catalogNumber, c.quantity])).toEqual([
+      ['20-000', 4],
+      ['20-020', 2],
+    ]);
+    // The same sheet again changes nothing; a changed count is a change.
+    const again = planUpload(
+      db,
+      refs,
+      csv([
+        C_HEAD,
+        ['track', '20-091', 'Unitrack variety set', 'N', '1', '20-000 x4; 20-020 x3'],
+        ['track', '20-000', 'Straight 248 mm', 'N', '4', ''],
+        ['track', '20-020', 'Straight 124 mm', 'N', '4', ''],
+      ]),
+      kato(),
+    );
+    expect(again.changed.map((e) => e.catalogNumber)).toEqual(['20-091']);
+    expect(again.unchanged).toHaveLength(2);
+  });
+
+  it('refuses contents it cannot find, the product itself, non-track in track, and a pack size', () => {
+    const db = openCatalog(':memory:');
+    const plan = planUpload(
+      db,
+      refs,
+      csv([
+        C_HEAD,
+        ['track', '20-091', 'Variety', 'N', '1', '20-999'],
+        ['track', '20-092', 'Variety', 'N', '1', '20-092'],
+        ['track', '20-093', 'Variety', 'N', '1', '10-001'],
+        ['track', '20-094', 'Variety', 'N', '4', '20-000 x2'],
+        ['track', '20-000', 'Straight 248 mm', 'N', '4', ''],
+        ['locomotive', '10-001', 'Some loco', 'N', '', ''],
+      ]),
+      kato(),
+    );
+    const messages = plan.problems.map((p) => p.message).join(' | ');
+    expect(messages).toMatch(/"20-999" isn't in this file or the catalog/);
+    expect(messages).toMatch(/is the product itself/);
+    expect(messages).toMatch(/isn't track/);
+    expect(messages).toMatch(/1 piece per pack/);
+  });
+});
