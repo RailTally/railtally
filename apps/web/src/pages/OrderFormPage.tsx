@@ -311,6 +311,18 @@ export function OrderFormPage() {
     const order = [p.retailerName, p.orderNumber && `#${p.orderNumber}`].filter(Boolean).join(' ');
     return order ? t('form.billsPreorder', { order }) : t('form.billsPreorderUnnamed');
   };
+  // Once the list has an item the dialog made, the list is the one to trust: a later refresh
+  // that leaves it out (trashed meanwhile) must not bring it back (review of 32a56e1).
+  useEffect(() => {
+    if (!items.data || justMade.size === 0) return;
+    const listed = items.data.filter((i) => justMade.has(i.id));
+    if (listed.length === 0) return;
+    setJustMade((m) => {
+      const next = new Map(m);
+      for (const i of listed) next.delete(i.id);
+      return next;
+    });
+  }, [items.data, justMade]);
   const isLot = (itemId: string | null) => {
     const it = items.data?.find((i) => i.id === itemId);
     return it ? it.trackingMode === 'lot' : itemId !== null && justMade.get(itemId)?.lot === true;

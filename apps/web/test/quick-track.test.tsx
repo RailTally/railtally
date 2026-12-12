@@ -223,4 +223,24 @@ describe('New track on an order', () => {
     release();
     await waitFor(() => expect(created).toHaveBeenCalled());
   });
+
+  it("a line linked to an existing entry shows that entry's name until the list refreshes", async () => {
+    existing = { id: 'p5', category: 'rolling_stock', name: 'ACF 50ft boxcar', manufacturerId: 'kato' };
+    const created = vi.fn();
+    renderApp(
+      <QuickItemModal
+        opened
+        collectionId="c1"
+        acquiredOn="2024-09-13"
+        defaultStatus="owned"
+        currency="USD"
+        initial={{ ...initial, category: 'rolling_stock', name: '', manufacturerId: 'kato', catalogNumber: '106-1' }}
+        onClose={() => undefined}
+        onCreated={created}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Add to order' }));
+    await waitFor(() => expect(created).toHaveBeenCalled());
+    expect(created.mock.calls[0]?.[1]).toMatchObject({ lot: false, label: 'ACF 50ft boxcar · 106-1' });
+  });
 });

@@ -160,8 +160,10 @@ export function QuickItemModal({
 
   const save = async () => {
     if (guard.blocked()) return;
-    // What the order line shows until its item list has caught up (review of 1908eec).
-    const label = [picked?.name ?? name.trim(), catalogNumber.trim()].filter(Boolean).join(' · ');
+    // What the order line shows until its item list has caught up (review of 1908eec): the
+    // catalog entry's own name when one is used (review of 32a56e1).
+    let entryName: string | null = picked?.name ?? null;
+    const label = () => [entryName ?? name.trim(), catalogNumber.trim()].filter(Boolean).join(' · ');
     // A reply that comes after the dialog was closed must not fill the next one (review of d9b6df3).
     const mine = session.current;
     const gone = () => session.current !== mine;
@@ -197,6 +199,7 @@ export function QuickItemModal({
           return;
         }
         productId = match?.id ?? null;
+        if (match) entryName = match.name;
       }
       // From here on something is saved: no closing until it settles (review of 424768f).
       setWriting(true);
@@ -230,7 +233,7 @@ export function QuickItemModal({
               },
         });
         reset();
-        onCreated(made.lot.id, { depositMinor: null, lot: true, created: made.created, label });
+        onCreated(made.lot.id, { depositMinor: null, lot: true, created: made.created, label: label() });
         // Lists refresh in the background: the order has its line already (review of 068f46d).
         for (const key of ['items', 'track', 'products'])
           void queryClient.invalidateQueries({ queryKey: [collectionId, key] });
@@ -259,7 +262,7 @@ export function QuickItemModal({
       });
       const depositMinor = status === 'preordered' && deposit ? deposit.amountMinor : null;
       reset();
-      onCreated(created.id, { depositMinor, lot: false, created: true, label });
+      onCreated(created.id, { depositMinor, lot: false, created: true, label: label() });
       void queryClient.invalidateQueries({ queryKey: [collectionId, 'items'] });
     } catch (err) {
       if (!gone()) setError(err instanceof ApiError ? err.message : t('quick.addFailed'));
