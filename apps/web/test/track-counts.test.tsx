@@ -16,5 +16,8 @@ describe('track counts', () => {
     expect(piecesText(1, 1, true, true)).toBe('1 pack');
     expect(piecesText(3, 1, false, true)).toBe('3 packs');
     expect(piecesText(0, 1, true, true)).toBe('—');
+    // An older variety pack that kept a pack size of 2: four units are two packs.
+    expect(piecesText(4, 2, true, true)).toBe('2 packs');
+    expect(piecesText(4, 2, false, true)).toBe('2 packs');
   });
 });

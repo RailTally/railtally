@@ -87,13 +87,16 @@ const REASON_LABELS = labelMap('track:reason', [
   'import',
 ]) as Record<string, string>;
 
-/** "8 pcs" or "2 packs" or "2 packs + 1". A variety pack is always whole packs (one count = one pack). */
+/**
+ * "8 pcs" or "2 packs" or "2 packs + 1". A variety pack always reads in packs, of its stored size
+ * (1 now; an older one may have kept another: review of 23b8aec).
+ */
 export function piecesText(pieces: number, perPack: number, asPacks: boolean, varietyPack = false): string {
   if (pieces === 0) return '—';
-  if (varietyPack) return i18n.t('track:packs', { count: pieces });
-  if (!asPacks || perPack <= 1) return i18n.t('track:pieces', { count: pieces });
-  const packs = Math.floor(pieces / perPack);
-  const extra = pieces % perPack;
+  if (!varietyPack && (!asPacks || perPack <= 1)) return i18n.t('track:pieces', { count: pieces });
+  const size = Math.max(perPack, 1);
+  const packs = Math.floor(pieces / size);
+  const extra = pieces % size;
   return extra ? i18n.t('track:packsExtra', { count: packs, extra }) : i18n.t('track:packs', { count: packs });
 }
 
@@ -161,7 +164,7 @@ export function TrackPage() {
                     </Table.Td>
                   ))}
                   <Table.Td>
-                    {piecesText(l.totalPieces, 1, false, l.varietyPack)}
+                    {piecesText(l.totalPieces, l.piecesPerPack, false, l.varietyPack)}
                     {l.forSalePieces > 0 && (
                       <Badge ml={6} size="xs" color="brass" variant="light">
                         {t('forSale', { count: l.forSalePieces })}
