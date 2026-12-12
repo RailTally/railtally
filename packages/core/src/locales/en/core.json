@@ -346,6 +346,7 @@
     "noCatalogNumber": "Add the catalog number first.",
     "privateRoadInName": "The name mentions {{road}}, a road name you keep private.",
     "cannotSend": "Some of these products can't be sent to the community catalog.",
+    "tooManyItems": "That's {{count}} products with the new pieces of their packs; the community catalog takes at most {{max}} at a time. Send fewer.",
     "cantDismiss": "Only a product you made yourself that isn't waiting for review can be dismissed.",
     "notAFact": "That isn't one of the catalog's facts.",
     "notFromCatalog": "Only a product copied from the community catalog has corrections to dismiss."

@@ -172,7 +172,14 @@ export const SubmissionStatusInput = z.object({
   withdrawn: z.boolean(),
 });
 
-export type StatusOutcome = 'pending' | 'waiting_for_list_entry' | 'rejected' | 'linked' | 'withdrawn' | 'ignored';
+export type StatusOutcome =
+  | 'pending'
+  | 'superseded'
+  | 'waiting_for_list_entry'
+  | 'rejected'
+  | 'linked'
+  | 'withdrawn'
+  | 'ignored';
 
 /**
  * Takes a submission's status into the product that was sent. Only a product still waiting for
@@ -190,7 +197,14 @@ export function recordSubmissionStatus(
   // A product of the collection's own (a new product) or a copy (a correction).
   if (p.catalogSendState !== 'submitted' || p.catalogSubmissionId !== s.id) return 'ignored';
   if (p.deletedAt !== null) return 'ignored';
-  if (s.status === 'pending' || s.status === 'superseded') return 'pending';
+  if (s.status === 'pending') return 'pending';
+  // A later send from this install's key replaced it (another collection's correction to the
+  // same catalog product, or the same product sent again): this one will never be reviewed, so
+  // the product can be sent or corrected again (Codex adversarial review of 0a9a55c).
+  if (s.status === 'superseded') {
+    setSendState(db, ctx, p, 'none', now, { catalogSubmissionId: null, catalogReviewNote: null });
+    return 'superseded';
+  }
   if (s.status === 'rejected') {
     setSendState(db, ctx, p, 'rejected', now, { catalogReviewNote: s.reviewNote });
     return 'rejected';

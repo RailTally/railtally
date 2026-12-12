@@ -37,6 +37,9 @@ import { productFacts, productRow } from './product-facts.ts';
 
 type ProductRow = typeof products.$inferSelect;
 
+/** The catalog's limit on items in one batch (its MAX_BATCH), packs' new pieces included. */
+export const MAX_BATCH_ITEMS = 200;
+
 /** How long a lookup answer is trusted (§6.2: kept 7 days, forgotten when the product is saved). */
 export const CATALOG_LOOKUP_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -410,6 +413,18 @@ export function buildCatalogSubmission(db: Db, collectionId: string, input: unkn
       unlisted: Object.entries(facts.unlisted).map(([field, t]) => ({ field: field as KeyField, text: t as string })),
       sourceNote: sourceNote ?? null,
     });
+  }
+  // The catalog takes at most this many items a batch, pieces included, and refuses a bigger one
+  // whole (Codex adversarial review of 0a9a55c).
+  if (out.length > MAX_BATCH_ITEMS) {
+    throw new CoreError(
+      'validation_failed',
+      msg('catalogSend.tooManyItems', { count: out.length, max: MAX_BATCH_ITEMS }),
+      {
+        itemCount: out.length,
+        max: MAX_BATCH_ITEMS,
+      },
+    );
   }
   return { batch: { items: out }, refs, sent, withheld };
 }

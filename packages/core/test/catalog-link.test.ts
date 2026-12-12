@@ -379,3 +379,46 @@ describe('the bulk page list (D4 S5)', () => {
     ]);
   });
 });
+
+describe('review fixes for S5 (Codex adversarial review of 0a9a55c)', () => {
+  it('lets a copy suggest again when its correction was superseded', () => {
+    const w = world();
+    const p = w.product();
+    linkToCatalogProduct(w.db, w.ctx, p.id, catalogHopper());
+    const now = getProduct(w.db, w.collectionId, p.id);
+    updateProduct(w.db, w.ctx, p.id, { version: now.version, name: 'Hopper 3-bay' });
+    markSentToCatalog(w.db, w.ctx, buildCorrection(w.db, w.collectionId, p.id, { fields: ['name'] }), {
+      p1: 'corr-1',
+    });
+    const outcome = recordSubmissionStatus(w.db, w.ctx, p.id, {
+      id: 'corr-1',
+      status: 'superseded',
+      reviewNote: null,
+      publishedId: null,
+      publishedRevision: null,
+      published: null,
+      corrected: null,
+      waitingForListEntry: false,
+      withdrawn: false,
+    });
+    expect(outcome).toBe('superseded');
+    expect(catalogCard(w.db, w.collectionId, p.id).state).toBe('none');
+    expect(correctionsOffered(w.db, w.collectionId, p.id).map((o) => o.field)).toEqual(['name']);
+  });
+
+  it('refuses a batch the catalog would refuse whole: over 200 items with pack pieces', () => {
+    const w = world();
+    const pieces = Array.from(
+      { length: 200 },
+      (_, n) => w.product({ name: `Car ${n}`, catalogNumber: `P-${n}`, factoryRoadNumber: null }).id,
+    );
+    const pack = w.product({ name: 'Big set', catalogNumber: 'SET-1', piecesPerPack: 200, factoryRoadNumber: null });
+    setProductContents(
+      w.db,
+      w.ctx,
+      pack.id,
+      pieces.map((id) => ({ childProductId: id, quantity: 1 })),
+    );
+    expect(() => buildCatalogSubmission(w.db, w.collectionId, { productIds: [pack.id] })).toThrow(/at most 200/);
+  });
+});
