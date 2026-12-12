@@ -30,7 +30,9 @@ To put a product in your collection, use RailTally itself: **New item**, then **
 
 ## Privacy
 
-When you look something up, only what you type is sent, through your RailTally server. The catalog never learns who asked, and nothing in your collection changes later unless you ask. Sending products is separate and only happens when you press Send: see below for what goes and what never does.
+When you search while adding an item, only what you type is sent, through your RailTally server. With lookups on, opening the item page of a product you entered yourself can also ask whether the catalog has it: that sends the product's maker, catalog number and road number (even when its road name is one you keep private), and nothing else. The catalog never learns who asked, and nothing in your collection changes later unless you ask.
+
+Sending products is separate and only happens when you press Send: see below for what goes and what never does. An install that has sent something has its own key, which goes with its sends and with asking for their answers, never with searches.
 
 ## Credits
 
@@ -42,7 +44,7 @@ If you entered a product yourself and the catalog doesn't have it, you can send 
 
 ### Turning sending on
 
-An administrator turns on **Settings → Admin → Online lookups → Let members send products to the community catalog**. It sits under **Look up products in the community catalog**, which must be on too. Both are off by default.
+An administrator turns on **Settings → Admin → Online lookups → Let members send products to the community catalog** and presses **Save settings**. It sits under **Look up products in the community catalog**, which must be on too. Both are off by default.
 
 Then anyone who can edit the collection can send, signed in with a browser. Viewers can't. Neither can API tokens or Claude: sending publishes outside your install.
 
@@ -52,8 +54,8 @@ Then anyone who can edit the collection can send, signed in with a browser. View
 
 1. Open the item page. The **Community catalog** card says whether the catalog has the product. It asks the catalog once when you open the page, or press **Check the catalog**.
 2. If it says **The community catalog doesn't have this product yet**, press **Send to the community catalog**.
-3. The window lists **What goes**. Check it, and fix the product first if something is wrong.
-4. Optionally say **Where these facts come from**, such as "From the box". It helps the reviewer.
+3. The window lists **What goes** for this product. Check it, and fix the product first if something is wrong. For a set or pack it only counts the new pieces that go with it: check those on their own item pages first.
+4. Optionally fill in **Where these facts come from (optional)**, such as "From the box". It helps the reviewer.
 5. Press **Send**. The card shows **Waiting for review**.
 
 <!-- screenshot: catalog-send-dialog (the send window: What goes, what's never sent, the as-sold note, the first-send name and CC0 tick) -->
@@ -68,13 +70,13 @@ Don't want to send a product? Press **Don't send** and the card stops asking. **
 
 - A product you entered yourself, not one you copied from the catalog (for those, see [corrections](#suggesting-corrections)).
 - It needs a **manufacturer from RailTally's list** and a **catalog number**. A maker you typed in yourself can't be sent, because nobody else's collection would match it. The card says what's missing, and Send stays greyed out until it's fixed.
-- A set or pack takes its new pieces with it, and they're reviewed together. Each piece needs a listed maker and a catalog number too; the card says which piece is missing one.
+- A set or pack takes its new pieces with it, and they're reviewed together. Each piece needs a listed maker and a catalog number too; the card says which piece is missing one. A pack can bring at most 199 new pieces at a time: link some pieces to the catalog first.
 
 ### What goes, and what never does
 
-What goes is the product **as it was sold**: category, maker, product line, catalog number, name, scale, the factory road name, number, reporting mark and paint, car type, model, track system, release, list price (MSRP), pieces per pack, kit, other details, and the barcodes saved on the product.
+What goes is the product **as it was sold**: category, maker, product line, catalog number, name, scale, the factory road name, number, reporting mark and paint, car type, model, track system, release, list price (MSRP), pieces per pack, kit, other details, and the product's UPC, EAN and JAN barcodes and manufacturer's numbers.
 
-**Never sent:** what you paid, values, the product's description, notes, photos, locations, members, serial numbers, shops and private sellers, or anything about your own item. Your repaints, new numbers and weathering stay in your RailTally.
+**Never sent:** what you paid, values, the product's description, notes, photos, locations, members, serial numbers, shops and private sellers, a shop's own codes (or a barcode noted with the shop it came from), box barcodes you haven't confirmed with **This barcode is right**, or anything about your own item. Your repaints, new numbers and weathering stay in your RailTally.
 
 A road name you keep private is left blank, with its reporting mark and paint scheme. A road name you add as **Fictional / freelanced** is kept private. A product whose name mentions a private road name can't be sent.
 
@@ -87,10 +89,16 @@ Opening the item page asks for the answer, or press **Check for an answer**. Rai
 
 ### Suggesting corrections
 
-Found a mistake in a product you copied from the catalog? Fix it on the product with **Edit**. The card then lists what you changed, yours next to the catalog's. Tick the ones to send and press **Suggest these corrections**.
+Found a mistake in a product you copied from the catalog? Fix it on the product with **Edit**. The card then lists what you changed, yours next to the catalog's.
+
+1. Tick the ones to send and press **Suggest these corrections**.
+2. The window lists them. Optionally say where the facts come from.
+3. Press **Send**. On your install's first send it also asks for a name and the CC0 tick, [as above](#sending-one-product).
+
+While a correction waits for review, the card offers nothing more.
 
 - **Don't suggest** hides one change. A later, different change shows again.
-- Release, list price, barcodes and a pack's contents can't be corrected this way.
+- Release, list price, barcodes and a pack's contents can't be corrected this way, and neither can a fact left blank because its road name is private.
 - [Modifications](../collection/modifications) never count: they're about your item, not the product.
 
 ### Sending many at once
@@ -101,7 +109,9 @@ Found a mistake in a product you copied from the catalog? Fix it on the product 
 
 1. Press **Check the catalog**. It asks about up to 100 products at a time.
 2. Tick the products to send, or **Tick all** in a group.
-3. Press **Send N selected**. You can send up to 100 at a time.
+3. Press **Send N selected**, then **Send** in the window. On your install's first send it asks for a name and the CC0 tick, as on the item page.
+
+You can send up to 100 products at a time, and up to 200 counting the new pieces their packs bring. A bigger send is refused before anything goes: send fewer.
 
 **Show all dismissed again** brings back the products you chose not to send.
 
