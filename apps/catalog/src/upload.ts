@@ -705,8 +705,9 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
       }
     }
     // Packs holding what changed, once each and after every link is in place (Codex review of
-    // 1a61ce3): a product revised above isn't bumped again.
-    touchPacksHolding(db, changedIds, now);
+    // 1a61ce3): a product revised above isn't bumped again, and one made by this upload stays
+    // at revision 1 (Codex review of 014f0eb).
+    touchPacksHolding(db, [...changedIds, ...madeIds], now);
     for (const id of nowPublic) {
       retakeApprovalSnapshots(db, id);
       audit(db, {

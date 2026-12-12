@@ -438,6 +438,33 @@ describe('waiting for a list entry', () => {
     expect(done).toMatchObject({ updated: 2, unchanged: 0 });
   });
 
+  it('a pack made by an upload that also changes its piece starts at revision 1 (Codex review of 014f0eb)', () => {
+    const { db, hopper } = catalog();
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        csv([
+          ['category', 'catalog_number', 'name', 'scale', 'road_name', 'road_number', 'pieces_per_pack', 'contents'],
+          ['rolling_stock', '50004444', 'Hopper pair', 'N', '', '', '2', '50005840 x2'],
+          ['rolling_stock', '50005840', 'Covered hopper, renamed', 'N', 'CN', '378211', '1', ''],
+        ]),
+        {
+          manufacturerKey: 'mfr:atlas',
+          licence: 'CC-BY-4.0',
+          credit: 'Data from Atlas',
+          permission: 'Test',
+          uploadedBy: 'tester',
+          fileName: 'test.csv',
+        },
+      ),
+    );
+    const pair = db.prepare("SELECT id FROM products WHERE catalog_number = '50004444'").get() as { id: string };
+    expect(getProduct(db, pair.id)).toMatchObject({ revision: 1, contents: [{ productId: hopper, quantity: 2 }] });
+  });
+
   it('a list entry picked by the reviewer publishes at once', () => {
     const { db, key } = catalog();
     const r = send(db, key, [{ kind: 'create', ref: 'a', facts: facts({ roadNameKey: 'road:not-a-railroad' }) }]);
