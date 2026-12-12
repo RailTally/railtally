@@ -337,7 +337,7 @@ ${
 
 <section class="card accent-brass">
   <h2>For manufacturers</h2>
-  <p>Want your products listed? Email your product list to <a href="mailto:info@railtally.com">info@railtally.com</a> in whatever spreadsheet you already have (Excel or CSV): we take care of the layout. Public domain (CC0) is preferred; CC BY with your credit line works too.</p>
+  <p>Want your products listed? Email your product list to <a href="mailto:info@railtally.com">info@railtally.com</a> in whatever spreadsheet you already have (Excel or CSV): we take care of the layout. We publish it under CC BY 4.0, so your credit line goes wherever the data goes; public domain (CC0) works too if you prefer.</p>
 </section>`;
   return page({
     title: 'RailTally community catalog: model railroad products by catalog number',
