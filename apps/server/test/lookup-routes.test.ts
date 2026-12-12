@@ -177,5 +177,10 @@ describe('Wikidata client', () => {
       const fakeFetch = (async () => reply(answer)) as unknown as typeof fetch;
       await expect(createWikidataClient('9.9.9', fakeFetch).searchRoads('WM')).resolves.toEqual([]);
     }
+    // A body that isn't a JSON object is a lookup error, not a crash (Codex review).
+    for (const raw of ['null', 'not json', '"text"']) {
+      const fakeFetch = (async () => new Response(raw)) as unknown as typeof fetch;
+      await expect(createWikidataClient('9.9.9', fakeFetch).searchRoads('WM')).rejects.toBeInstanceOf(LookupError);
+    }
   });
 });

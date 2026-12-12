@@ -34,7 +34,11 @@ export function createWikidataClient(version: string, fetchImpl: typeof fetch = 
       throw new LookupError('Wikidata did not answer. Check that this server can reach the internet.');
     }
     if (!res.ok) throw new LookupError(`Wikidata answered with an error (${res.status}). Try again later.`);
-    return res.json();
+    // A body that isn't a JSON object is a broken answer too, not a crash (TS-7, Codex review).
+    const json: unknown = await res.json().catch(() => null);
+    if (!json || typeof json !== 'object')
+      throw new LookupError("Wikidata's answer couldn't be read. Try again later.");
+    return json;
   };
 
   const entities = async (ids: string[], props: string): Promise<WdEntity[]> => {

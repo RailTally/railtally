@@ -36,6 +36,7 @@ import type { Db } from '@railtally/db';
 import {
   addToJmriRosterIndex,
   editJmriRosterXml,
+  type JmriExtraValue,
   JmriFileError,
   type JmriLetteringEdit,
   type JmriRoster,
@@ -51,6 +52,39 @@ import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
 import type { FileStore } from '../files/store.ts';
 import { ROSTER_JSON } from '../jmri-cleanup.ts';
 import { say } from '../say.ts';
+
+/** A stored roster upload, every field the matching and export read (TS-5, Codex review). */
+const nullableText = z.string().nullable();
+const ExtraValue: z.ZodType<JmriExtraValue> = z.lazy(() =>
+  z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(ExtraValue), z.record(z.string(), ExtraValue)]),
+);
+const StoredRoster = z.object({
+  entries: z.array(
+    z.object({
+      id: z.string().min(1),
+      fileName: nullableText,
+      roadName: nullableText,
+      roadNumber: nullableText,
+      mfg: nullableText,
+      model: nullableText,
+      owner: nullableText,
+      comment: nullableText,
+      dccAddress: z.number().nullable(),
+      longAddress: z.boolean().nullable(),
+      decoderModel: nullableText,
+      decoderFamily: nullableText,
+      decoderManufacturerId: z.number().nullable(),
+      decoderProductId: nullableText,
+      functionLabels: z.record(z.string(), z.string()),
+      rosterGroups: z.array(z.string()),
+      attributes: z.record(z.string(), z.string()),
+      dateUpdated: nullableText,
+      extra: z.record(z.string(), ExtraValue),
+    }),
+  ),
+  jmriVersion: nullableText,
+  kind: z.enum(['index', 'locomotive']),
+});
 
 const BASE = '/api/collections/:collectionId/jmri/roster';
 
@@ -148,11 +182,9 @@ export function jmriRoutes(
     try {
       value = JSON.parse(text);
     } catch {}
-    const entries = (value as { entries?: unknown } | null)?.entries;
-    if (!Array.isArray(entries) || !entries.every((e) => e && typeof e === 'object')) {
-      throw new JmriFileError(T('server.jmri.storedRosterUnreadable'));
-    }
-    return value as JmriRoster;
+    const read = StoredRoster.safeParse(value);
+    if (!read.success) throw new JmriFileError(T('server.jmri.storedRosterUnreadable'));
+    return read.data;
   };
 
   const body = async (c: Context<CollectionEnv>) => {

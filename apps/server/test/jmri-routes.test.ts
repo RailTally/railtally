@@ -90,7 +90,10 @@ describe('DecoderPro roster import routes', () => {
         (a) => a.id === up.fileId,
       )?.sha256 as string;
       // A stored upload from another version, say, or one that came back damaged in a restore.
-      for (const stored of ['{"kind":"index"}', 'null', 'not json']) {
+      // An entry with a field of the wrong type, too: it would fail deep in matching (Codex review).
+      const real = JSON.parse(readFileSync(files.filePath(sha), 'utf8'));
+      const badEntry = JSON.stringify({ ...real, entries: [{ ...real.entries[0], functionLabels: null }] });
+      for (const stored of ['{"kind":"index"}', 'null', 'not json', badEntry]) {
         writeFileSync(files.filePath(sha), stored);
         const res = await t.send('POST', '/jmri/roster/plan', { fileId: up.fileId });
         expect(res.status).toBe(415);
