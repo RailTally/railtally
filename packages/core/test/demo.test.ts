@@ -72,6 +72,8 @@ describe('demo collection', { timeout: 60_000 }, () => {
     expect(lot('KAT-20-091-D')?.buckets).toMatchObject({ sealed: 1, loose: 0 });
     expect(lot('S45.5')?.buckets.loose).toBe(4);
     expect(lot('S29')?.buckets.loose).toBe(8);
+    expect(lot('KAT-20-091-D')?.forSalePieces).toBe(1);
+    expect(lot('ATL-500-D')?.forSalePieces).toBe(2);
 
     // A few HO cars are deliberately light, so the underweight report has something to show.
     const light = underweightCars(db, collectionId);

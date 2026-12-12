@@ -252,6 +252,16 @@ export function loadDemoData(db: Db, ctx: Context, opts: { today?: string } = {}
           reason: 'install',
         });
       }
+      if (tr.forSale) {
+        const bucket = tr.contents ? ('sealed' as const) : ('loose' as const);
+        recordTrackMovement(t, ctx, lot.id, {
+          occurredOn: ago(tr.daysAgo - 30),
+          from: { bucket },
+          to: { bucket, flag: 'for_sale' },
+          ...(tr.contents ? { packs: tr.forSale } : { pieces: tr.forSale }),
+          reason: 'flag',
+        });
+      }
     }
 
     for (const m of DEMO_MODIFICATIONS) {

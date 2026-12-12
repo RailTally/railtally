@@ -79,6 +79,8 @@ export interface DemoTrack {
   bought: number;
   opened: number;
   onLayout: number;
+  /** Marked for sale afterwards: loose pieces, or (a variety pack) sealed packs. */
+  forSale?: number;
   paid: number;
   daysAgo: number;
 }
@@ -917,6 +919,7 @@ export const DEMO_TRACK: DemoTrack[] = [
     bought: 3,
     opened: 2,
     onLayout: 0,
+    forSale: 1,
     paid: 4200,
     daysAgo: 460,
   },
@@ -933,6 +936,7 @@ export const DEMO_TRACK: DemoTrack[] = [
     bought: 4,
     opened: 3,
     onLayout: 12,
+    forSale: 2,
     paid: 11980,
     daysAgo: 330,
   },
