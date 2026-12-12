@@ -273,9 +273,13 @@ export function OrderFormPage() {
   // "Put it on an order" from an item: once items load, start from its price and date bought.
   const fromItem = !editing ? params.get('item') : null;
   const fromItemRow = fromItem ? items.data?.find((i) => i.id === fromItem) : undefined;
+  // How the form looked once filled in, for the unsaved-changes check below.
+  const [opened, setOpened] = useState<string | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: run once when the item row arrives
   useEffect(() => {
-    if (!loaded || !fromItemRow) return;
+    // Arriving after the form was already shown (it was offline): leave what's there alone,
+    // so nothing typed meanwhile is overwritten (Codex review of 269dc10).
+    if (!loaded || !fromItemRow || opened !== null) return;
     if (fromItemRow.acquiredOn) setOrderedOn(fromItemRow.acquiredOn);
     const minor =
       fromItemRow.pricePaidMinor != null && fromItemRow.pricePaidCurrency === (currency ?? base)
@@ -313,11 +317,11 @@ export function OrderFormPage() {
     // A chosen invoice PDF is uploaded on Save, even when it filled in nothing (Codex review of 77392e8).
     invoiceFile ? [invoiceFile.name, invoiceFile.size, invoiceFile.lastModified] : null,
   ]);
-  const [opened, setOpened] = useState<string | null>(null);
   // Offline with the item list never fetched (the query is paused): show the form anyway, so
-  // there's still a way back (Codex review of e768bc7).
+  // there's still a way back (Codex review of e768bc7). Once shown, it stays shown.
   const filledIn =
-    loaded && (!fromItem || prefilled || (items.isFetched && !fromItemRow) || items.fetchStatus === 'paused');
+    opened !== null ||
+    (loaded && (!fromItem || prefilled || (items.isFetched && !fromItemRow) || items.fetchStatus === 'paused'));
   useEffect(() => {
     if (filledIn && opened === null) setOpened(snapshot);
   }, [filledIn, opened, snapshot]);
