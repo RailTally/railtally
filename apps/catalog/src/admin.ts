@@ -44,7 +44,7 @@ import {
   setKeyBlocked,
   waitingEntries,
 } from './review.ts';
-import { type Facts, REF_FIELDS } from './submissions.ts';
+import { type Facts, REF_FIELDS, type RefField } from './submissions.ts';
 import { applyUpload, planUpload, type UploadOptions, type UploadPlan } from './upload.ts';
 
 export interface AdminOptions {
@@ -539,11 +539,24 @@ export function adminRoutes(opts: AdminOptions) {
     const note = String(f.note ?? '');
     if (f.decision === 'reject') return decided(c, batchId, rejectGroups(db(), batchId, groups, reviewer(c), note));
     const edits: Record<string, ReviewEdits> = {};
+    const of = (id: string) => {
+      edits[id] ??= {};
+      return edits[id];
+    };
     for (const [k, v] of Object.entries(f)) {
-      const m = /^e:([^:]+):(\w+)$/.exec(k);
-      if (!m || typeof v !== 'string' || !(EDIT_FIELDS as readonly string[]).includes(m[2] as string)) continue;
-      const id = m[1] as string;
-      edits[id] = { ...edits[id], [m[2] as string]: v };
+      if (typeof v !== 'string') continue;
+      const field = /^e:([^:]+):(\w+)$/.exec(k);
+      if (field && (EDIT_FIELDS as readonly string[]).includes(field[2] as string)) {
+        const e = of(field[1] as string);
+        e.values = { ...e.values, [field[2] as string]: v };
+      }
+      const out = /^leave:([^:]+):(\w+)$/.exec(k);
+      if (out && v === 'on' && REF_FIELDS.some(([r]) => r === out[2])) {
+        const e = of(out[1] as string);
+        e.leaveOut = [...(e.leaveOut ?? []), out[2] as RefField];
+      }
+      const rev = /^rev:([^:]+)$/.exec(k);
+      if (rev && /^\d+$/.test(v)) of(rev[1] as string).revision = Number(v);
     }
     return decided(c, batchId, approveGroups(db(), opts.refs, batchId, groups, reviewer(c), edits, note));
   });
@@ -551,10 +564,15 @@ export function adminRoutes(opts: AdminOptions) {
   app.post('/admin/review/:batch/same', async (c) => {
     const batchId = c.req.param('batch');
     const f = await c.req.parseBody();
+    const submission = String(f.submission ?? '');
+    // The product id is in the field of the submission whose button was clicked (Codex
+    // adversarial review of 5814c27), and the submission must belong to this send.
+    const inBatch = db().prepare('SELECT 1 FROM submissions WHERE id = ? AND batch_id = ?').get(submission, batchId);
+    if (!inBatch) return batchPage_(c, batchId, ['That submission isn’t part of this send.'], 400);
     return decided(
       c,
       batchId,
-      approveAsExisting(db(), String(f.submission ?? ''), String(f.productId ?? ''), reviewer(c), String(f.note ?? '')),
+      approveAsExisting(db(), submission, String(f[`same:${submission}`] ?? ''), reviewer(c), String(f.note ?? '')),
     );
   });
 
@@ -1048,7 +1066,9 @@ function submissionBlock(
       : `<input type="text" name="e:${h(s.id)}:${field}" value="${h(value)}">`;
   const unlistedHint = (field: string) => {
     const t = wrote(field);
-    return t ? `<br><span class="hint">they wrote “${h(t)}”, not in the lists</span>` : '';
+    return t
+      ? `<br><span class="hint">they wrote “${h(t)}”, not in the lists</span><br><label class="hint" style="display:inline"><input type="checkbox" name="leave:${h(s.id)}:${field}"> Leave it out</label>`
+      : '';
   };
   const note = s.source_note ? `<p class="muted">Their source: ${h(s.source_note)}</p>` : '';
   if (s.kind === 'create') {
@@ -1127,6 +1147,7 @@ function submissionBlock(
     .join('');
   return `<h2>Correction: <a href="/admin/products/${h(current.id)}">${h(makerName(current.manufacturerKey))} ${h(current.catalogNumber)}</a> <span class="muted">${h(current.name)} · ${h(current.licence)}</span></h2>
     ${moved ? `<p class="bad">The product changed since they sent this (revision ${h(s.base_revision)} then, ${h(current.revision)} now).</p>` : ''}${note}
+    <input type="hidden" name="rev:${h(s.id)}" value="${h(current.revision)}">
     <table><thead><tr><th>Fact</th><th>Now</th><th>Suggested</th><th>Publish as</th></tr></thead><tbody>${rows}${others}</tbody></table>`;
 }
 

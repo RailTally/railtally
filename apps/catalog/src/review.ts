@@ -139,8 +139,19 @@ export const EDIT_FIELDS = [
 ] as const satisfies readonly UpdateField[];
 export type EditField = (typeof EDIT_FIELDS)[number];
 
-/** Per submission: the fields as the reviewer left them. A field not given stays as sent. */
-export type ReviewEdits = Partial<Record<EditField, string>>;
+/** Per submission, as the reviewer left the form. */
+export interface ReviewEdits {
+  /** The fields as typed. A field not given stays as sent. */
+  values?: Partial<Record<EditField, string>>;
+  /** List entries the sender wrote that the reviewer leaves out: the fact stays empty. */
+  leaveOut?: RefField[];
+  /**
+   * For a correction: the product's revision the form showed. The form sends every field, so
+   * an approval from a form older than the product would put back facts changed since (Codex
+   * adversarial review of 5814c27); it's refused instead.
+   */
+  revision?: number;
+}
 
 const KIND_OF = new Map<string, (typeof REF_FIELDS)[number][1]>(REF_FIELDS);
 
@@ -153,7 +164,7 @@ function applyEdits(
   const facts: Facts = { ...base };
   let unlisted = [...baseUnlisted];
   const problems: string[] = [];
-  for (const [field, raw] of Object.entries(edits ?? {}) as [EditField, string][]) {
+  for (const [field, raw] of Object.entries(edits?.values ?? {}) as [EditField, string][]) {
     const v = raw.trim();
     const kind = KIND_OF.get(field);
     if (kind) {
@@ -179,6 +190,12 @@ function applyEdits(
     } else {
       facts[field] = v || null;
     }
+  }
+  // Left out: the fact stays empty and nothing waits for it (a pack can then be approved).
+  for (const f of edits?.leaveOut ?? []) {
+    if (!unlisted.some((u) => u.field === f)) continue;
+    facts[f] = null;
+    unlisted = unlisted.filter((u) => u.field !== f);
   }
   return { facts, unlisted, problems };
 }
@@ -244,7 +261,7 @@ export function approveGroups(
     // A pack is never public while a piece of it isn't: the group waits together or not at all.
     if (made.length > 1 && made.some((p) => p.waiting))
       problems.push(
-        `${label(g.submissions[0] as SubmissionRow)}: a pack and its pieces can't wait for a list entry; pick one for every piece or leave it empty`,
+        `${label(g.submissions[0] as SubmissionRow)}: a pack and its pieces can't wait for a list entry; pick one or tick Leave it out for every piece`,
       );
     checkContents(db, made, g.submissions, problems);
     plans.push(...made);
@@ -349,6 +366,12 @@ function planOne(
   const current = row.product_id ? getPublicProduct(db, row.product_id) : null;
   if (!current || current === 'withdrawn' || current.id !== row.product_id) {
     fail('the product was withdrawn or replaced since; reject this correction');
+    return null;
+  }
+  if (edits?.values && edits.revision !== current.revision) {
+    fail(
+      `the product changed while you were reviewing (revision ${current.revision} now); reload the page and check it again`,
+    );
     return null;
   }
   const sent = (JSON.parse(row.data) as { changes: Partial<Record<UpdateField, { from: unknown; to: unknown }>> })

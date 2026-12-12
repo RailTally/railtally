@@ -117,7 +117,7 @@ describe('approving', () => {
       batchId,
       groupsOf(db, batchId),
       who,
-      { [sub]: { name: 'Cylindrical covered hopper', roadNumber: '1001' } },
+      { [sub]: { values: { name: 'Cylindrical covered hopper', roadNumber: '1001' } } },
       'Name as on the box.',
     );
     expect(done).toEqual({ ok: true, decided: 1 });
@@ -173,7 +173,15 @@ describe('approving', () => {
     const batchId = r.ok ? r.batchId : '';
     const sub = idOf(r, 'c');
     expect(
-      approveGroups(db, refs, batchId, groupsOf(db, batchId), who, { [sub]: { paintScheme: 'Wet noodle' } }, '').ok,
+      approveGroups(
+        db,
+        refs,
+        batchId,
+        groupsOf(db, batchId),
+        who,
+        { [sub]: { values: { paintScheme: 'Wet noodle' }, revision: 1 } },
+        '',
+      ).ok,
     ).toBe(true);
     expect(submissionStatus(db, key, [sub])[0]?.corrected).toEqual({
       paintScheme: { sent: 'Noodle', published: 'Wet noodle' },
@@ -217,7 +225,7 @@ describe('approving', () => {
       batchId,
       groupsOf(db, batchId),
       who,
-      { [idOf(r, 'b')]: { catalogNumber: '50005840', roadNumber: '378211' } },
+      { [idOf(r, 'b')]: { values: { catalogNumber: '50005840', roadNumber: '378211' } } },
       '',
     );
     expect(done.ok).toBe(false);
@@ -264,9 +272,9 @@ describe('waiting for a list entry', () => {
     const r = send(db, key, [{ kind: 'create', ref: 'a', facts: facts({ roadNameKey: 'road:not-a-railroad' }) }]);
     const batchId = r.ok ? r.batchId : '';
     const sub = idOf(r, 'a');
-    expect(approveGroups(db, refs, batchId, groupsOf(db, batchId), who, { [sub]: { roadNameKey: 'CN' } }, '').ok).toBe(
-      true,
-    );
+    expect(
+      approveGroups(db, refs, batchId, groupsOf(db, batchId), who, { [sub]: { values: { roadNameKey: 'CN' } } }, '').ok,
+    ).toBe(true);
     expect(submissionStatus(db, key, [sub])[0]?.publishedId).toBeTruthy();
   });
 });
@@ -392,6 +400,81 @@ describe('the Review pages', () => {
     });
     expect(res.headers.get('location')).toBe('/admin/review?msg=blocked');
     expect(authenticateKey(db, `Bearer ${secret}`)?.blocked).toBe(true);
+  });
+});
+
+describe('fixes from the Codex adversarial review of 5814c27', () => {
+  it('refuses a correction approved from a form older than the product, keeping the newer facts', async () => {
+    const { db, app, key, hopper, mod } = await setup();
+    const r = send(db, key, [
+      { kind: 'update', ref: 'c', productId: hopper, baseRevision: 1, changes: { roadNumber: '378212' } },
+    ]);
+    const batchId = r.ok ? r.batchId : '';
+    const page = await (await app.request(`/admin/review/${batchId}`, { headers: { cookie: mod } })).text();
+    // Someone renames the product while the form is open.
+    db.prepare("UPDATE products SET name = 'Renamed', revision = 2 WHERE id = ?").run(hopper);
+    const form = new URLSearchParams({ csrf: csrfOf(page), decision: 'approve' });
+    for (const m of page.matchAll(/name="((?:g|e|rev):[^"]+)"(?: value="([^"]*)")?/g))
+      form.set(m[1] as string, m[1]?.startsWith('g:') ? 'on' : (m[2] ?? ''));
+    // A select's value isn't in a value attribute: keep the category as it is.
+    form.set(`e:${idOf(r, 'c')}:category`, 'rolling_stock');
+    const res = await app.request(`/admin/review/${batchId}`, { method: 'POST', headers: { cookie: mod }, body: form });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain('changed while you were reviewing');
+    expect(getProduct(db, hopper)).toMatchObject({ name: 'Renamed', roadNumber: '378211' });
+  });
+
+  it('approves as an existing product with the fields the page sends', async () => {
+    const { db, app, key, hopper, mod } = await setup();
+    const r = send(db, key, [
+      { kind: 'create', ref: 'a', facts: facts({ catalogNumber: '050005840', roadNumber: '378211' }) },
+    ]);
+    const batchId = r.ok ? r.batchId : '';
+    const sub = idOf(r, 'a');
+    const page = await (await app.request(`/admin/review/${batchId}`, { headers: { cookie: mod } })).text();
+    expect(page).toContain(`name="same:${sub}" value="${hopper}"`);
+    const other = send(db, key, [{ kind: 'create', ref: 'b', facts: facts({ catalogNumber: 'X1' }) }]);
+    // Another send's submission isn't decided from this page.
+    const wrong = await app.request(`/admin/review/${batchId}/same`, {
+      method: 'POST',
+      headers: { cookie: mod },
+      body: new URLSearchParams({
+        csrf: csrfOf(page),
+        submission: idOf(other, 'b'),
+        [`same:${idOf(other, 'b')}`]: hopper,
+      }),
+    });
+    expect(wrong.status).toBe(400);
+    const res = await app.request(`/admin/review/${batchId}/same`, {
+      method: 'POST',
+      headers: { cookie: mod },
+      body: new URLSearchParams({ csrf: csrfOf(page), submission: sub, [`same:${sub}`]: hopper }),
+    });
+    expect(res.status).toBe(303);
+    expect(submissionStatus(db, key, [sub])[0]).toMatchObject({ status: 'approved', publishedId: hopper });
+  });
+
+  it('approves a pack once a made-up list entry is left out', () => {
+    const { db, key } = catalog();
+    const r = send(db, key, [
+      { kind: 'create', ref: 'piece', facts: facts({ catalogNumber: 'P1', roadNameKey: 'road:not-a-railroad' }) },
+      {
+        kind: 'create',
+        ref: 'pack',
+        facts: facts({ catalogNumber: 'K1', roadNumber: null, contents: [{ ref: 'piece', quantity: 2 }] }),
+      },
+    ]);
+    const batchId = r.ok ? r.batchId : '';
+    const piece = idOf(r, 'piece');
+    const stuck = approveGroups(db, refs, batchId, groupsOf(db, batchId), who, {}, '');
+    expect(stuck.ok).toBe(false);
+    if (!stuck.ok) expect(stuck.problems.join(' ')).toMatch(/Leave it out/);
+    expect(
+      approveGroups(db, refs, batchId, groupsOf(db, batchId), who, { [piece]: { leaveOut: ['roadNameKey'] } }, '').ok,
+    ).toBe(true);
+    const status = submissionStatus(db, key, [piece])[0];
+    expect(status?.waitingForListEntry).toBe(false);
+    expect(getProduct(db, status?.publishedId as string)).toMatchObject({ status: 'published', roadNameKey: null });
   });
 });
 
