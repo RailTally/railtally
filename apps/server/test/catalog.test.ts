@@ -44,6 +44,9 @@ const notSending = {
   async status() {
     return [];
   },
+  async keyStatus(): Promise<never> {
+    throw new CatalogError('not in this test');
+  },
 };
 
 function fakeCatalog(opts: { fail?: boolean } = {}): CatalogClient & { searches: unknown[] } {

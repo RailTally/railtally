@@ -26,6 +26,7 @@ import { CATEGORIES } from '@railtally/shared';
 import { audit, type CatalogDb, IDENTIFIER_KINDS, type Licence, newId, touchPacksHolding } from './db.ts';
 import type { Release } from './products.ts';
 import type { References, RefKind } from './references.ts';
+import { publishWaiting, waitingEntries } from './review.ts';
 
 export const TEMPLATE_COLUMNS = [
   'category',
@@ -402,12 +403,15 @@ function dropRowsWithMissingContents(db: CatalogDb, maker: string, plan: UploadP
 
 interface ExistingRow extends Record<string, unknown> {
   id: string;
+  status: string;
   revision: number;
   releases: string;
   licence: string;
   credit: string | null;
   source: string;
 }
+
+const snakeCase = (field: string) => field.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 
 function findExisting(db: CatalogDb, maker: string, catalogNorm: string, roadNorm: string): ExistingRow | null {
   return (
@@ -581,6 +585,7 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
     );
     let created = 0;
     let updated = 0;
+    const waitingUpdated: string[] = [];
     let unchanged = 0;
     const setIdentifiers = (productId: string, identifiers: ParsedRow['identifiers']) => {
       db.prepare('DELETE FROM product_identifiers WHERE product_id = ?').run(productId);
@@ -647,9 +652,17 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
       ).run(...Object.values(cols), existing.id);
       setIdentifiers(existing.id, row.identifiers);
       changedIds.push(existing.id);
+      if (existing.status === 'needs_reference') waitingUpdated.push(existing.id);
       updated++;
     }
     touchPacksHolding(db, changedIds, now);
+    // A product sent by an install that waited for list entries goes public once the
+    // manufacturer's file gives every entry it waited for (S2 gap, closed 2026-12-12).
+    for (const id of waitingUpdated) {
+      const product = db.prepare('SELECT * FROM products WHERE id = ?').get(id) as Record<string, unknown>;
+      const filled = waitingEntries(db, id).every(({ field }) => product[snakeCase(field)] != null);
+      if (filled) publishWaiting(db, id, options.uploadedBy, now);
+    }
     // Contents last, once every product of the file is in (they name each other).
     const insertContent = db.prepare(
       'INSERT INTO product_contents (id, parent_id, child_id, quantity) VALUES (?, ?, ?, ?)',

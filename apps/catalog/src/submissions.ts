@@ -75,6 +75,14 @@ export interface SubmitterKey {
   blocked: boolean;
 }
 
+/**
+ * A blocked install quotes this when it writes to the maintainer: from the key's id, never the
+ * key itself, so it identifies the install without being a secret ("RTK-3F9A21C0").
+ */
+export function keyReference(keyId: string): string {
+  return `RTK-${keyId.replace(/-/g, '').slice(-8).toUpperCase()}`;
+}
+
 /** The key an `Authorization: Bearer <key>` header names, or null. */
 export function authenticateKey(db: CatalogDb, header: string | undefined): SubmitterKey | null {
   const m = /^Bearer\s+(rtk_[A-Za-z0-9_-]{20,100})\s*$/.exec(header ?? '');

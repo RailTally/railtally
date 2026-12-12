@@ -137,28 +137,38 @@ export function productFacts(db: Db, collectionId: string, productOrId: string |
  * collection made itself is left alone.
  */
 export function trackOverrides<T>(db: Db, ctx: Context, productId: string, change: (db: Db) => T): T {
+  return trackOverridesOf(db, ctx, [productId], change);
+}
+
+/**
+ * The same for a change that can touch many products at once, such as merging two list entries
+ * (a copy's manufacturer or road name becomes another one's: S3 leftover, closed 2026-12-12).
+ */
+export function trackOverridesOf<T>(db: Db, ctx: Context, productIds: string[], change: (db: Db) => T): T {
   return db.transaction((tx) => {
     const t = tx as unknown as Db;
-    const before = productRow(t, ctx.collectionId, productId);
-    if (before.source !== 'community') return change(t);
-    const factsBefore = productFacts(t, ctx.collectionId, before).facts;
+    const copies = productIds
+      .map((id) => productRow(t, ctx.collectionId, id))
+      .filter((p) => p.source === 'community')
+      .map((p) => ({ id: p.id, factsBefore: productFacts(t, ctx.collectionId, p).facts }));
     const result = change(t);
-    const after = productRow(t, ctx.collectionId, productId);
-    const current = [...after.localOverrides].sort();
-    const next = nextOverrides(
-      current,
-      factsBefore,
-      productFacts(t, ctx.collectionId, after).facts,
-      (after.communityFacts as CatalogFacts | null) ?? null,
-    );
-    if (JSON.stringify(next) !== JSON.stringify(current)) {
-      t.update(products).set({ localOverrides: next }).where(eq(products.id, productId)).run();
+    for (const { id, factsBefore } of copies) {
+      const after = productRow(t, ctx.collectionId, id);
+      const current = [...after.localOverrides].sort();
+      const next = nextOverrides(
+        current,
+        factsBefore,
+        productFacts(t, ctx.collectionId, after).facts,
+        (after.communityFacts as CatalogFacts | null) ?? null,
+      );
+      if (JSON.stringify(next) === JSON.stringify(current)) continue;
+      t.update(products).set({ localOverrides: next }).where(eq(products.id, id)).run();
       writeAudit(t, {
         collectionId: ctx.collectionId,
         actor: ctx.actor,
         action: 'update',
         targetType: 'products',
-        targetId: productId,
+        targetId: id,
         changes: { localOverrides: [current, next] },
       });
     }

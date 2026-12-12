@@ -10,7 +10,29 @@ import { z } from 'zod';
 
 export class CatalogError extends Error {}
 /** The catalog refused the install's submit key (blocked, or unknown after a catalog reset). */
-export class KeyRefusedError extends CatalogError {}
+/**
+ * The catalog refused the install's key: `unknown` (401: it doesn't know it, so the install may
+ * forget it and get a new one) or `blocked` (403: the maintainer blocked it, with the reference
+ * the administrator quotes when writing in; it may not be forgotten).
+ */
+export class KeyRefusedError extends CatalogError {
+  readonly reason: 'unknown' | 'blocked';
+  readonly reference: string | null;
+  constructor(reason: 'unknown' | 'blocked', reference: string | null) {
+    super('The community catalog no longer takes this install’s submissions.');
+    this.reason = reason;
+    this.reference = reference;
+  }
+}
+
+/** What the catalog says about the install's key (GET /api/v1/submitter-keys/me). */
+export type KeyStatus = { state: 'ok' | 'blocked'; reference: string | null } | { state: 'unknown'; reference: null };
+
+const REFERENCE = /^RTK-[0-9A-F]{8}$/;
+const referenceIn = (body: unknown): string | null => {
+  const r = (body as { reference?: unknown } | null)?.reference;
+  return typeof r === 'string' && REFERENCE.test(r) ? r : null;
+};
 
 /** One problem the catalog found in a send (its own words, English). */
 export interface SendProblemAnswer {
@@ -46,6 +68,8 @@ export interface CatalogClient {
   submit(key: string, body: { sendId: string; items: unknown[] }): Promise<SubmitAnswer>;
   /** The status of the key's own submissions (each still to be checked by the caller). */
   status(key: string, ids: string[]): Promise<unknown[]>;
+  /** Whether the catalog still takes this key. */
+  keyStatus(key: string): Promise<KeyStatus>;
 }
 
 const LookupAnswerInput = z.object({
@@ -123,9 +147,10 @@ export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch):
       throw new CatalogError('The community catalog could not be reached.');
     }
     if (res.status === 429) throw new CatalogError('The community catalog is busy. Try again in a minute.');
-    if (key && (res.status === 401 || res.status === 403))
-      throw new KeyRefusedError('The community catalog no longer takes this install’s submissions.');
-    return { status: res.status, body: await res.json().catch(() => null) };
+    const answer = await res.json().catch(() => null);
+    if (key && res.status === 401) throw new KeyRefusedError('unknown', null);
+    if (key && res.status === 403) throw new KeyRefusedError('blocked', referenceIn(answer));
+    return { status: res.status, body: answer };
   };
   return {
     async lookup(items) {
@@ -155,6 +180,22 @@ export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch):
         return { ok: false, problems: parsed.data.problems };
       }
       throw new CatalogError(`The community catalog answered ${status}.`);
+    },
+    async keyStatus(key) {
+      let res: Response;
+      try {
+        res = await fetchImpl(`${base}/api/v1/submitter-keys/me`, {
+          headers: { accept: 'application/json', 'user-agent': 'RailTally', authorization: `Bearer ${key}` },
+          signal: AbortSignal.timeout(8000),
+        });
+      } catch {
+        throw new CatalogError('The community catalog could not be reached.');
+      }
+      const answer = await res.json().catch(() => null);
+      if (res.status === 200) return { state: 'ok', reference: referenceIn(answer) };
+      if (res.status === 401) return { state: 'unknown', reference: null };
+      if (res.status === 403) return { state: 'blocked', reference: referenceIn(answer) };
+      throw new CatalogError(`The community catalog answered ${res.status}.`);
     },
     async status(key, ids) {
       const { status, body } = await post('/api/v1/submissions/status', { ids }, key);

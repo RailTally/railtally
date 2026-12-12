@@ -13,14 +13,18 @@ import {
   correctionsOffered,
   createProduct,
   createReference,
+  dismissCorrection,
   followReplacement,
+  forgetCatalogSubmissions,
   getProduct,
   linkToCatalogProduct,
   linkToLookupMatch,
   markSentToCatalog,
+  mergeReference,
   recordLookupForVersion,
   recordSubmissionStatus,
   setProductContents,
+  showDismissedCorrections,
   updateProduct,
   waitingSubmissions,
 } from '../src/index.ts';
@@ -423,5 +427,43 @@ describe('review fixes for S5 (Codex adversarial review of 0a9a55c)', () => {
     // Said up front (Codex review of 8827996), and refused when built.
     expect(canSendToCatalog(w.db, w.collectionId, pack.id).problems.map((p) => p.code)).toEqual(['too_many_pieces']);
     expect(() => buildCatalogSubmission(w.db, w.collectionId, { productIds: [pack.id] })).toThrow();
+  });
+});
+
+describe('leftovers before S6 (2026-12-12)', () => {
+  it('shows dismissed corrections again, and the card counts them meanwhile', () => {
+    const w = world();
+    const p = w.product();
+    linkToCatalogProduct(w.db, w.ctx, p.id, catalogHopper());
+    const now = getProduct(w.db, w.collectionId, p.id);
+    updateProduct(w.db, w.ctx, p.id, { version: now.version, name: 'Hopper 3-bay' });
+    dismissCorrection(w.db, w.ctx, p.id, 'name');
+    expect(catalogCard(w.db, w.collectionId, p.id)).toMatchObject({ corrections: [], dismissedCorrections: 1 });
+    expect(showDismissedCorrections(w.db, w.ctx, p.id)).toBe(1);
+    const card = catalogCard(w.db, w.collectionId, p.id);
+    expect(card.corrections.map((c) => c.field)).toEqual(['name']);
+    expect(card.dismissedCorrections).toBe(0);
+  });
+
+  it('a list merge keeps a copy’s record of what differs from the catalog in step', () => {
+    const w = world();
+    const p = w.product();
+    linkToCatalogProduct(w.db, w.ctx, p.id, catalogHopper());
+    expect(getProduct(w.db, w.collectionId, p.id).localOverrides).toEqual([]);
+    // The person folds CN into an entry of their own that the catalog doesn't know.
+    const mine = w.keyed('road_name', { name: 'CN (my spelling)', kind: 'class1' }, null);
+    mergeReference(w.db, w.ctx, 'road_name', w.cn.id, mine.id);
+    expect(getProduct(w.db, w.collectionId, p.id).localOverrides).toEqual(['roadNameKey']);
+  });
+
+  it('a forgotten key puts every collection’s waiting products back to not sent', () => {
+    const w = world();
+    const p = w.product();
+    markSentToCatalog(w.db, w.ctx, buildCatalogSubmission(w.db, w.collectionId, { productIds: [p.id] }), {
+      p1: 'sub-1',
+    });
+    expect(catalogCard(w.db, w.collectionId, p.id).state).toBe('submitted');
+    expect(forgetCatalogSubmissions(w.db, w.ctx.actor)).toBe(1);
+    expect(catalogCard(w.db, w.collectionId, p.id).state).toBe('none');
   });
 });

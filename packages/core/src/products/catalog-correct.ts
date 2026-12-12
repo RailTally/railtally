@@ -43,14 +43,19 @@ export const CORRECTABLE_FIELDS = [
 const correctable = (f: FactField) => (CORRECTABLE_FIELDS as readonly string[]).includes(f);
 
 /** What the item page offers as Suggest this correction now (see the rules above). */
-export function correctionsOffered(db: Db, collectionId: string, productId: string): SuggestedCorrection[] {
+export function correctionsOffered(
+  db: Db,
+  collectionId: string,
+  productId: string,
+  opts: { includeDismissed?: boolean } = {},
+): SuggestedCorrection[] {
   const p = productRow(db, collectionId, productId);
   if (p.source !== 'community' || p.deletedAt !== null || !p.communityId) return [];
   if (p.catalogSendState === 'submitted') return [];
   const { withheld } = productFacts(db, collectionId, p);
   const sent = p.catalogSendState === 'rejected' ? (p.catalogSent as SentRecord | null) : null;
   const facts = productFacts(db, collectionId, p).facts;
-  return suggestedCorrections(db, collectionId, productId).filter(
+  return suggestedCorrections(db, collectionId, productId, opts).filter(
     (s) => correctable(s.field) && !withheld.includes(s.field) && !(sent && sameFact(sent, facts, s.field)),
   );
 }

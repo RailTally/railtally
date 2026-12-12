@@ -408,6 +408,8 @@ export interface CatalogCard {
   offers: CatalogOffer[];
   /** On a copy: facts the person changed that can go as a correction (D4 S5). */
   corrections: SuggestedCorrection[];
+  /** How many more would be offered but were dismissed ("Show dismissed corrections"). */
+  dismissedCorrections: number;
 }
 
 /**
@@ -423,6 +425,7 @@ function usableLookup(db: Db, collectionId: string, p: ProductRow, now: number):
 export function catalogCard(db: Db, collectionId: string, productId: string, now = Date.now()): CatalogCard {
   const p = productRow(db, collectionId, productId);
   const lookup = usableLookup(db, collectionId, p, now);
+  const corrections = correctionsOffered(db, collectionId, productId);
   const offers: CatalogOffer[] = [];
   const catalog = p.communityFacts as CatalogFacts | null;
   if (p.source === 'community' && catalog && p.catalogOffers?.length) {
@@ -443,7 +446,9 @@ export function catalogCard(db: Db, collectionId: string, productId: string, now
     check: p.source === 'local' && p.deletedAt === null ? canSendToCatalog(db, collectionId, productId) : null,
     lookup,
     offers,
-    corrections: correctionsOffered(db, collectionId, productId),
+    corrections,
+    dismissedCorrections:
+      correctionsOffered(db, collectionId, productId, { includeDismissed: true }).length - corrections.length,
   };
 }
 
@@ -569,4 +574,23 @@ export function catalogCandidates(db: Db, collectionId: string, now = Date.now()
       check: canSendToCatalog(db, collectionId, p.id),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * The install's submit key was forgotten because the catalog no longer knows it (it was reset or
+ * restored from an older copy). What waited for review under it will never be answered, so every
+ * collection's waiting products go back to not sent and can be sent again with the new key.
+ * Never used for a blocked key: that one can't be forgotten (Ben, 2026-12-12).
+ */
+export function forgetCatalogSubmissions(db: Db, actor: Context['actor'], now = Date.now()): number {
+  return db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const waiting = t.select().from(products).where(eq(products.catalogSendState, 'submitted')).all();
+    for (const p of waiting)
+      setSendState(t, { collectionId: p.collectionId, actor }, p, 'none', now, {
+        catalogSubmissionId: null,
+        catalogReviewNote: null,
+      });
+    return waiting.length;
+  });
 }

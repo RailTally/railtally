@@ -35,6 +35,7 @@ import { AccountsAdmin } from '../components/AccountsAdmin.tsx';
 import { ApiTokens } from '../components/ApiTokens.tsx';
 import { type BackupsData, BackupsSection, type Schedule, useBackups } from '../components/BackupsSection.tsx';
 import { CatalogBulk } from '../components/CatalogBulk.tsx';
+import { CatalogKeySection } from '../components/CatalogKeySection.tsx';
 import { DangerZone } from '../components/DangerZone.tsx';
 import { useDemoSandbox } from '../components/Demo.tsx';
 import { ItemOwnersSection } from '../components/ItemOwners.tsx';
@@ -167,6 +168,7 @@ export function SettingsPage() {
       {tab === 'account' && <LanguageSection />}
       {tab === 'admin' && isAdmin && <AccountsAdmin collectionId={collectionId} />}
       {tab === 'admin' && isAdmin && <SignInSettings />}
+      {tab === 'admin' && isAdmin && <CatalogKeySection />}
       {tab === 'admin' && isAdmin && desktopApp && <NetworkSection />}
       {tab === 'admin' && isAdmin && <DangerZone />}
       {tab === 'about' && <AboutSection />}

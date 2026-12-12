@@ -948,7 +948,10 @@
       "turnedOff": "Sending to the community catalog is turned off. An administrator can turn it on in Settings → Admin.",
       "browserOnly": "Sending to the community catalog needs a browser sign-in, not an API token.",
       "needsName": "Give a display name and agree to CC0 before the first send.",
-      "keyRefused": "The community catalog no longer takes this install's submissions. Ask its maintainer why.",
+      "keyRefused": "The community catalog no longer knows this install's key. An administrator can forget it on Settings → Admin, and the next send gets a new one.",
+      "keyBlocked": "This install has been blocked from the RailTally community catalog. To regain access or for more information, email info@railtally.com and quote reference {{reference}}.",
+      "keyNotForgettable": "Only a key the community catalog no longer knows can be forgotten. A blocked key stays: email info@railtally.com and quote its reference.",
+      "adminsOnly": "Only an administrator can do this.",
       "refused": "The community catalog didn't take this send. Nothing was marked as sent.",
       "badSendId": "This send has no valid send id.",
       "replaced": "The community catalog merged this product into another one. Your product now points there: check what differs, then suggest your correction again if it still applies."

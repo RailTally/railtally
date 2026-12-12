@@ -552,12 +552,17 @@ function dismissedValues(db: Db, productId: string): Set<string> {
  * field, and never clearing the manufacturer or the catalog number (the catalog refuses that).
  * Nothing for a copy made before the catalog's facts were kept: the old value isn't known.
  */
-export function suggestedCorrections(db: Db, collectionId: string, productId: string): SuggestedCorrection[] {
+export function suggestedCorrections(
+  db: Db,
+  collectionId: string,
+  productId: string,
+  opts: { includeDismissed?: boolean } = {},
+): SuggestedCorrection[] {
   const p = productRow(db, collectionId, productId);
   if (p.source !== 'community' || p.deletedAt !== null || !p.communityFacts) return [];
   const catalog = p.communityFacts as unknown as CatalogFacts;
   const { facts } = productFacts(db, collectionId, p);
-  const dismissed = dismissedValues(db, productId);
+  const dismissed = opts.includeDismissed ? new Set<string>() : dismissedValues(db, productId);
   const out: SuggestedCorrection[] = [];
   for (const field of FACT_FIELDS) {
     if (!p.localOverrides.includes(field) || sameFact(facts, catalog, field)) continue;
@@ -598,6 +603,32 @@ export function dismissCorrection(db: Db, ctx: Context, productId: string, field
         changes: { [`dismissedCorrection.${field}`]: [null, value] },
       });
     }
+  });
+}
+
+/**
+ * "Show dismissed corrections" on a copy: every dismissal of the product is forgotten, so what
+ * the person dismissed is offered again (Ben: dismissals can be undone).
+ */
+export function showDismissedCorrections(db: Db, ctx: Context, productId: string): number {
+  productRow(db, ctx.collectionId, productId);
+  return db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const gone = t
+      .delete(catalogDismissedCorrections)
+      .where(eq(catalogDismissedCorrections.productId, productId))
+      .returning()
+      .all();
+    if (gone.length)
+      writeAudit(t, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'update',
+        targetType: 'products',
+        targetId: productId,
+        changes: Object.fromEntries(gone.map((g) => [`dismissedCorrection.${g.field}`, [g.value, null]])),
+      });
+    return gone.length;
   });
 }
 

@@ -4,13 +4,20 @@ import {
   type CatalogProduct,
   createProduct,
   createReference,
+  getInstallSetting,
   setInstallSetting,
   setProductContents,
   updateProduct,
 } from '@railtally/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApiToken } from '../src/auth/api-tokens.ts';
-import { type CatalogClient, CatalogError, KeyRefusedError, type SubmitAnswer } from '../src/catalog-client.ts';
+import {
+  type CatalogClient,
+  CatalogError,
+  KeyRefusedError,
+  type KeyStatus,
+  type SubmitAnswer,
+} from '../src/catalog-client.ts';
 import { allowed } from '../src/demo-sandboxes.ts';
 import { body, ownerApp, runCleanups } from './helpers.ts';
 
@@ -47,6 +54,7 @@ function fakeCatalog() {
   let submitAnswer: SubmitAnswer | Error = { ok: true, items: [{ ref: 'p1', id: 'sub-1' }] };
   let statusAnswer: unknown[] = [];
   let keyGate: Promise<void> = Promise.resolve();
+  let keyState: KeyStatus | Error = { state: 'ok', reference: 'RTK-0000ABCD' };
   let lookupGate: Promise<void> = Promise.resolve();
   const client: CatalogClient = {
     async search() {
@@ -75,6 +83,11 @@ function fakeCatalog() {
       calls.push({ op: 'status', args: [key, ids] });
       return statusAnswer.filter((a) => ids.includes((a as { id: string }).id));
     },
+    async keyStatus(key) {
+      calls.push({ op: 'keyStatus', args: [key] });
+      if (keyState instanceof Error) throw keyState;
+      return keyState;
+    },
   };
   return {
     client,
@@ -84,6 +97,9 @@ function fakeCatalog() {
     },
     answerStatus: (a: unknown[]) => {
       statusAnswer = a;
+    },
+    answerKey: (a: KeyStatus | Error) => {
+      keyState = a;
     },
     holdKey: (gate: Promise<void>) => {
       keyGate = gate;
@@ -184,13 +200,19 @@ describe('sending from the item page', () => {
     expect((await body(res)).problems).toEqual([{ ref: 'p1', message: 'Unknown manufacturer key' }]);
     expect((await body(w.send('GET', w.path))).state).toBe('none');
 
-    w.answerSubmit(new KeyRefusedError('blocked'));
-    const blocked = await w.send('POST', `${w.path}/send`, { sendId: 'send-00000003' });
-    expect(blocked.status).toBe(409);
-    expect((await body(blocked)).error).toBe('key_refused');
+    w.answerSubmit(new KeyRefusedError('unknown', null));
+    const unknown = await w.send('POST', `${w.path}/send`, { sendId: 'send-00000003' });
+    expect(unknown.status).toBe(409);
+    expect((await body(unknown)).error).toBe('key_refused');
+    // A blocked install is told how to write in, with its reference (Ben, 2026-12-12).
+    w.answerSubmit(new KeyRefusedError('blocked', 'RTK-0000ABCD'));
+    const blocked = await body(w.send('POST', `${w.path}/send`, { sendId: 'send-00000004' }));
+    expect(blocked).toMatchObject({ error: 'key_blocked', reference: 'RTK-0000ABCD' });
+    expect(blocked.message).toContain('info@railtally.com');
+    expect(blocked.message).toContain('RTK-0000ABCD');
 
     w.answerSubmit(new CatalogError('The community catalog could not be reached.'));
-    expect((await w.send('POST', `${w.path}/send`, { sendId: 'send-00000004' })).status).toBe(502);
+    expect((await w.send('POST', `${w.path}/send`, { sendId: 'send-00000005' })).status).toBe(502);
   });
 
   it('check asks for the answer to what was sent, and links an approved product', async () => {
@@ -456,5 +478,54 @@ describe('corrections and the bulk page (D4 S5)', () => {
     await w.send('POST', `${w.path}/dismiss`);
     const back = await body(w.send('POST', '/catalog/products/show-dismissed', {}));
     expect(back.rows[0].state).toBe('none');
+  });
+});
+
+describe("the install's catalog key on Settings → Admin (Ben, 2026-12-12)", () => {
+  const adminCall = (w: Awaited<ReturnType<typeof world>>, method: string, path: string) =>
+    w.app.request(path, {
+      method,
+      headers: { origin: 'http://localhost:8080', cookie: w.cookie, 'content-type': 'application/json' },
+    });
+
+  it('shows a blocked key with its reference and never forgets it; forgets an unknown one', async () => {
+    const w = await world();
+    expect(await body(adminCall(w, 'GET', '/api/admin/catalog-key'))).toEqual({
+      displayName: null,
+      state: 'none',
+      reference: null,
+    });
+    await w.send('POST', `${w.path}/send`, { sendId: 'send-00000101', displayName: 'Ada', agreeCc0: true });
+    expect((await body(w.send('GET', w.path))).state).toBe('submitted');
+
+    w.answerKey({ state: 'blocked', reference: 'RTK-0000ABCD' });
+    expect(await body(adminCall(w, 'GET', '/api/admin/catalog-key'))).toEqual({
+      displayName: 'Ada',
+      state: 'blocked',
+      reference: 'RTK-0000ABCD',
+    });
+    const refused = await adminCall(w, 'POST', '/api/admin/catalog-key/forget');
+    expect(refused.status).toBe(409);
+    expect((await body(refused)).error).toBe('key_known');
+    // Nor while the catalog can't be asked.
+    w.answerKey(new CatalogError('The community catalog could not be reached.'));
+    expect((await adminCall(w, 'POST', '/api/admin/catalog-key/forget')).status).toBe(409);
+    expect(getInstallSetting(w.db, 'catalog.submitter')?.displayName).toBe('Ada');
+    expect((await body(w.send('GET', w.path))).state).toBe('submitted');
+
+    // The catalog was reset: it doesn't know the key. Forgetting it lets the product go again.
+    w.answerKey({ state: 'unknown', reference: null });
+    expect(await body(adminCall(w, 'POST', '/api/admin/catalog-key/forget'))).toEqual({
+      forgotten: true,
+      waitingReset: 1,
+    });
+    expect(getInstallSetting(w.db, 'catalog.submitter')).toBeNull();
+    expect((await body(w.send('GET', w.path))).state).toBe('none');
+  });
+
+  it('is for administrators with a browser login only', async () => {
+    const w = await world();
+    const res = await w.app.request('/api/admin/catalog-key', { headers: {} });
+    expect(res.status).toBe(401);
   });
 });

@@ -28,6 +28,7 @@ export {
   catalogCard,
   catalogLookupQuery,
   followReplacement,
+  forgetCatalogSubmissions,
   linkToCatalogProduct,
   linkToLookupMatch,
   recordLookupForVersion,
@@ -55,6 +56,7 @@ export {
   type SubmissionItem,
   type SuggestedCorrection,
   showDismissedAgain,
+  showDismissedCorrections,
   suggestedCorrections,
 } from './catalog-send.ts';
 export { type CatalogProduct, CatalogProductInput, findCommunityProduct, useCatalogProduct } from './community.ts';

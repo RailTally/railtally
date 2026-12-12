@@ -806,6 +806,8 @@
     "correctionRejectedNote": "The community catalog turned your correction down: {{note}}",
     "correctionsIntro": "You changed these facts. Tick the ones to suggest as corrections to the community catalog.",
     "dismissCorrection": "Don't suggest",
+    "showDismissedCorrections_one": "Show {{count}} dismissed correction",
+    "showDismissedCorrections_other": "Show {{count}} dismissed corrections",
     "suggest": "Suggest these corrections",
     "correctionSent": "Sent. A person will review your correction.",
     "suggestTitle": "Suggest corrections to the community catalog",

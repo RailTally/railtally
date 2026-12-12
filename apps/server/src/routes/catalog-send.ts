@@ -27,6 +27,7 @@ import {
   dismissCatalogSend,
   dismissCorrection,
   followReplacement,
+  forgetCatalogSubmissions,
   getInstallSetting,
   getProduct,
   linkToLookupMatch,
@@ -36,11 +37,13 @@ import {
   SubmissionStatusInput,
   setInstallSetting,
   showDismissedAgain,
+  showDismissedCorrections,
   waitingSubmissions,
 } from '@railtally/core';
 import type { Db } from '@railtally/db';
-import { type Context, Hono } from 'hono';
+import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
+import type { AuthEnv } from '../auth/routes.ts';
 import { type CatalogClient, CatalogError, KeyRefusedError, type SendProblemAnswer } from '../catalog-client.ts';
 import { say } from '../say.ts';
 
@@ -86,7 +89,16 @@ export function catalogSendRoutes(getDb: () => Db | null, getClient: () => Catal
     c.json({ error: 'catalog_off', ...say('server.catalog.turnedOff') }, 409);
   const failed = (c: Context<CollectionEnv>, err: unknown) => {
     if (err instanceof KeyRefusedError)
-      return c.json({ error: 'key_refused', ...say('server.catalogSend.keyRefused') }, 409);
+      return c.json(
+        err.reason === 'blocked'
+          ? {
+              error: 'key_blocked',
+              reference: err.reference,
+              ...say('server.catalogSend.keyBlocked', { reference: err.reference ?? '—' }),
+            }
+          : { error: 'key_refused', ...say('server.catalogSend.keyRefused') },
+        409,
+      );
     if (err instanceof CatalogError) return c.json({ error: 'catalog_failed', message: err.message }, 502);
     throw err;
   };
@@ -272,6 +284,12 @@ export function catalogSendRoutes(getDb: () => Db | null, getClient: () => Catal
     return c.json(card(c, id));
   });
 
+  routes.post(`${BASE}/corrections/show-again`, write, (c) => {
+    const id = productId(c);
+    showDismissedCorrections(c.get('db'), ctx(c), id);
+    return c.json(card(c, id));
+  });
+
   // --- The bulk page (D4 S5) ---------------------------------------------------------------
 
   const list = (c: Context<CollectionEnv>) => {
@@ -385,5 +403,52 @@ export function catalogSendRoutes(getDb: () => Db | null, getClient: () => Catal
     return c.json(card(c, id));
   });
 
+  return routes;
+}
+
+/**
+ * The install's submit key, for administrators (Settings → Admin):
+ *   GET  /api/admin/catalog-key          -> { displayName, state: none|ok|blocked|unknown|unreachable, reference }
+ *   POST /api/admin/catalog-key/forget   -> only when the catalog says it doesn't know the key
+ * A blocked key is never forgotten: the administrator writes to the maintainer quoting the
+ * reference (Ben, 2026-12-12). The key itself never leaves the server.
+ */
+export function catalogKeyRoutes(getDb: () => Db | null, getClient: () => CatalogClient) {
+  const routes = new Hono<AuthEnv>();
+  const admin: MiddlewareHandler<AuthEnv> = async (c, next) => {
+    const user = c.get('user');
+    if (!user) return c.json({ error: 'unauthenticated' }, 401);
+    if (c.get('apiToken')) return c.json({ error: 'forbidden', ...say('server.catalogSend.browserOnly') }, 403);
+    if (!user.isInstanceAdmin) return c.json({ error: 'forbidden', ...say('server.catalogSend.adminsOnly') }, 403);
+    if (!getDb()) return c.json({ error: 'starting' }, 503);
+    return next();
+  };
+  const ask = async (key: string) => {
+    try {
+      return await getClient().keyStatus(key);
+    } catch (err) {
+      if (err instanceof CatalogError) return { state: 'unreachable' as const, reference: null };
+      throw err;
+    }
+  };
+  routes.get('/api/admin/catalog-key', admin, async (c) => {
+    const submitter = getInstallSetting(getDb() as Db, 'catalog.submitter');
+    if (!submitter) return c.json({ displayName: null, state: 'none', reference: null });
+    return c.json({ displayName: submitter.displayName, ...(await ask(submitter.key)) });
+  });
+  routes.post('/api/admin/catalog-key/forget', admin, async (c) => {
+    const db = getDb() as Db;
+    const submitter = getInstallSetting(db, 'catalog.submitter');
+    if (!submitter) return c.json({ forgotten: false, waitingReset: 0 });
+    // Asked now, not taken from an earlier answer: a key blocked meanwhile stays.
+    const status = await ask(submitter.key);
+    if (status.state !== 'unknown')
+      return c.json({ error: 'key_known', state: status.state, ...say('server.catalogSend.keyNotForgettable') }, 409);
+    const user = c.get('user');
+    const actor = { kind: 'user' as const, userId: user?.id ?? null };
+    const waitingReset = forgetCatalogSubmissions(db, actor);
+    setInstallSetting(db, 'catalog.submitter', null);
+    return c.json({ forgotten: true, waitingReset });
+  });
   return routes;
 }

@@ -23,6 +23,7 @@ const CARD: CatalogCardView = {
   lookup: { productId: null, revision: null, similar: [] },
   offers: [],
   corrections: [],
+  dismissedCorrections: 0,
   lookupOn: true,
   submitOn: true,
   submitterName: null,
@@ -122,6 +123,21 @@ describe('the community catalog card', () => {
     expect(posts[0]?.body).toEqual({ field: 'name', choice: 'apply' });
   });
 
+  it('shows a price in its own currency’s decimals (yen has none)', async () => {
+    render(
+      {
+        ...CARD,
+        source: 'community',
+        state: 'approved',
+        offers: [{ field: 'msrp', mine: { minor: 1234, currency: 'JPY' }, catalog: { minor: 3295, currency: 'USD' } }],
+      },
+      () => json(CARD),
+    );
+    expect(await screen.findByText(/Yours: .*1,234/)).toBeTruthy();
+    expect(screen.getByText(/Catalog: .*32\.95/)).toBeTruthy();
+    expect(screen.queryByText(/12\.34/)).toBeNull();
+  });
+
   it('offers Link when the catalog already has it, instead of Send', async () => {
     render({ ...CARD, lookup: { productId: 'cat-1', revision: 1, similar: [] } }, () => json(CARD));
     expect(await screen.findByRole('button', { name: "Link to the catalog's copy" })).toBeTruthy();
@@ -172,5 +188,26 @@ describe('the community catalog card', () => {
     expect(posts[0]?.url).toMatch(/\/catalog\/correct$/);
     expect(posts[0]?.body).toMatchObject({ fields: ['name'], sourceNote: null });
     expect(await screen.findByText('The community catalog merged this product into another one.')).toBeTruthy();
+  });
+
+  it('brings dismissed corrections back', async () => {
+    const posts: string[] = [];
+    render(
+      { ...CARD, source: 'community', communityId: 'cat-1', state: 'approved', dismissedCorrections: 2 },
+      (url) => {
+        posts.push(url);
+        return json({
+          ...CARD,
+          source: 'community',
+          communityId: 'cat-1',
+          state: 'approved',
+          corrections: [{ field: 'name', mine: 'Hopper 3-bay', catalog: 'Covered hopper' }],
+        });
+      },
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Show 2 dismissed corrections' }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toMatch(/\/catalog\/corrections\/show-again$/);
+    expect(await screen.findByText('Yours: Hopper 3-bay')).toBeTruthy();
   });
 });

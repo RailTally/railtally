@@ -1,4 +1,19 @@
 {
+  "catalogKey": {
+    "title": "Community catalog key",
+    "hint": "This install sends products to the community catalog as {{name}}. The key stays on this server.",
+    "ok": "The catalog takes this install's submissions. Its reference:",
+    "blockedTitle": "Blocked",
+    "blocked": "This install has been blocked from the RailTally community catalog. To regain access or for more information, email info@railtally.com and quote reference {{reference}}.",
+    "unreachable": "The community catalog couldn't be reached to check this install's key. Try again later.",
+    "unknownTitle": "The catalog no longer knows this key",
+    "unknown": "The community catalog doesn't recognise this install's key (it may have been reset). Forget it, and the next send gets a new one.",
+    "confirm": "Products waiting for review under the old key go back to not sent, so they can be sent again.",
+    "forget": "Forget this install's catalog key",
+    "cancel": "Cancel",
+    "forgotten_one": "Key forgotten. {{count}} product waiting for review can be sent again.",
+    "forgotten_other": "Key forgotten. {{count}} products waiting for review can be sent again."
+  },
   "network": {
     "title": "Phones and other devices",
     "hint": "Let your phone and other computers on your home network open this collection in their web browser. Devices on your home network can reach it, and so can a phone on a VPN to your home (WireGuard, Tailscale); connections straight from the internet are refused. To reach your collection from anywhere without a VPN, run RailTally with Docker instead.",

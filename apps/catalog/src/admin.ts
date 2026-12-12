@@ -33,6 +33,7 @@ import {
   type Decision,
   EDIT_FIELDS,
   label,
+  listSenders,
   pendingCount,
   publishWaiting,
   type QueueBatch,
@@ -100,7 +101,7 @@ function page(
   message?: string | null,
 ): string {
   const nav = staff
-    ? `<nav><a href="/admin">Dashboard</a><a href="/admin/review">Review${staff.waiting ? ` (${staff.waiting})` : ''}</a>${staff.role === 'maintainer' ? '<a href="/admin/upload">Upload</a><a href="/admin/uploads">Uploads</a>' : ''}<a href="/admin/products">Products</a><a href="/admin/password">Account</a>
+    ? `<nav><a href="/admin">Dashboard</a><a href="/admin/review">Review${staff.waiting ? ` (${staff.waiting})` : ''}</a>${staff.role === 'maintainer' ? '<a href="/admin/upload">Upload</a><a href="/admin/uploads">Uploads</a><a href="/admin/senders">Senders</a>' : ''}<a href="/admin/products">Products</a><a href="/admin/password">Account</a>
        <form method="post" action="/admin/logout" class="inline"><input type="hidden" name="csrf" value="${h(staff.csrf)}"><button class="link">Sign out (${h(staff.username)})</button></form></nav>`
     : '';
   const note =
@@ -240,6 +241,7 @@ export function adminRoutes(opts: AdminOptions) {
     path === '/admin/export' ||
     path === '/admin/backup' ||
     path.startsWith('/admin/tokens') ||
+    path === '/admin/senders' ||
     path.startsWith('/admin/senders/') ||
     // Any id, even one holding an encoded "/" (the path here is decoded).
     (path.startsWith('/admin/products/') && (path.endsWith('/withdraw') || path.endsWith('/publish')));
@@ -583,8 +585,40 @@ export function adminRoutes(opts: AdminOptions) {
     if (!setKeyBlocked(db(), c.req.param('id'), blocked, String(f.note ?? ''), c.get('staff').username))
       return c.notFound();
     const back = String(f.back ?? '');
-    const to = /^\/admin\/review(\/[^?#]*)?$/.test(back) ? back : '/admin/review';
+    const to = /^\/admin\/(review(\/[^?#]*)?|senders)$/.test(back) ? back : '/admin/review';
     return c.redirect(`${to}?msg=${blocked ? 'blocked' : 'unblocked'}`, 303);
+  });
+
+  // Blocked senders, and finding one by the reference a blocked install quotes (maintainer only).
+  app.get('/admin/senders', (c) => {
+    const staff = c.get('staff');
+    const ref = (c.req.query('ref') ?? '').slice(0, 20);
+    const rows = listSenders(db(), ref || undefined);
+    const msg = c.req.query('msg');
+    const body = `<h1>Senders</h1>
+      ${msg === 'unblocked' ? '<p class="good">Unblocked.</p>' : msg === 'blocked' ? '<p class="good">Blocked.</p>' : ''}
+      <p class="muted">A blocked install shows its reference (RTK-…) on its Settings → Admin page and is asked to email info@railtally.com quoting it. Look it up here.</p>
+      <form method="get" action="/admin/senders"><input type="text" name="ref" value="${h(ref)}" maxlength="20" placeholder="RTK-3F9A21C0"> <button class="secondary">Find</button>${ref ? ' <a href="/admin/senders">Show all blocked</a>' : ''}</form>
+      ${
+        rows.length === 0
+          ? `<p>${ref ? 'No key has that reference.' : 'No blocked keys.'}</p>`
+          : `<table><thead><tr><th>Reference</th><th>Name</th><th>Approved / rejected</th><th>Made</th><th>Last used</th><th>Blocked</th><th></th></tr></thead><tbody>
+        ${rows
+          .map(
+            (
+              r,
+            ) => `<tr><td><code>${h(r.reference)}</code></td><td>${h(r.displayName)}</td><td>${r.approved} / ${r.rejected}</td>
+              <td>${h(date(r.createdAt))}</td><td>${h(date(r.lastUsedAt))}</td>
+              <td>${r.blocked ? `${h(date(r.blockedAt))}${r.blockedNote ? `<br><span class="muted">${h(r.blockedNote)}</span>` : ''}` : 'No'}</td>
+              <td><form method="post" action="/admin/senders/${h(encodeURIComponent(r.id))}/block" class="inline">${csrfField(staff)}
+                <input type="hidden" name="back" value="/admin/senders">
+                ${r.blocked ? '<button class="secondary">Unblock</button>' : '<input type="hidden" name="blocked" value="on"><input type="text" name="note" maxlength="500" placeholder="Why (kept privately)"> <button class="secondary">Block</button>'}
+              </form></td></tr>`,
+          )
+          .join('')}
+        </tbody></table>`
+      }`;
+    return c.html(page('Senders', staff, body));
   });
 
   app.post('/admin/products/:id/publish', (c) => {
@@ -1037,7 +1071,7 @@ function batchPage(
       : '';
   return `<p><a href="/admin/review">← Review</a></p>
   <h1>Sent ${h(date(batch.createdAt))} UTC</h1>
-  <p>From <strong>${h(from.displayName)}</strong> · ${from.approved} approved, ${from.rejected} rejected${from.blocked ? ' · <strong>blocked</strong>' : ''}</p>
+  <p>From <strong>${h(from.displayName)}</strong> (<code>${h(from.reference)}</code>) · ${from.approved} approved, ${from.rejected} rejected${from.blocked ? ' · <strong>blocked</strong>' : ''}</p>
   ${block}
   ${problems ? `<div class="bad">${problems.map((x) => `<p>${h(x)}</p>`).join('')}<p>Nothing was decided.</p></div>` : ''}
   <p class="muted">Untick what you'll decide later. The fields on the right are what will be published: change any before approving, and the sender is offered your changes. A list entry they wrote that isn't in the lists: pick one, or leave it empty and the product waits (not public) until you add the entry and publish it.</p>

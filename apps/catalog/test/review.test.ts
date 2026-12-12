@@ -20,8 +20,15 @@ import {
   rejectGroups,
   reviewBatch,
   reviewQueue,
+  setKeyBlocked,
 } from '../src/review.ts';
-import { authenticateKey, createSubmitterKey, submissionStatus, submitBatch } from '../src/submissions.ts';
+import {
+  authenticateKey,
+  createSubmitterKey,
+  keyReference,
+  submissionStatus,
+  submitBatch,
+} from '../src/submissions.ts';
 import { applyUpload, planUpload } from '../src/upload.ts';
 
 const refs = loadReferences(BUNDLED_SEED_DIR);
@@ -265,6 +272,44 @@ describe('waiting for a list entry', () => {
     expect(status?.publishedRevision).toBe(2);
     expect(status?.corrected).toEqual({ roadNameKey: { sent: null, published: 'road:cn' } });
     expect(publishWaiting(db, row.published_id, 'maint').ok).toBe(false);
+  });
+
+  it('the manufacturer’s upload publishes it once it gives every entry it waited for (S2 gap)', () => {
+    const { db, key } = catalog();
+    const r = send(db, key, [{ kind: 'create', ref: 'a', facts: facts({ roadNameKey: 'road:not-a-railroad' }) }]);
+    const batchId = r.ok ? r.batchId : '';
+    const sub = idOf(r, 'a');
+    approveGroups(db, refs, batchId, groupsOf(db, batchId), who, {}, '');
+    const id = (db.prepare('SELECT published_id FROM submissions WHERE id = ?').get(sub) as { published_id: string })
+      .published_id;
+    const upload = (road: string) =>
+      applyUpload(
+        db,
+        refs,
+        planUpload(
+          db,
+          refs,
+          csv([
+            ['category', 'catalog_number', 'name', 'scale', 'road_name', 'road_number'],
+            ['rolling_stock', '50009999', road ? 'Covered hopper CN' : 'Covered hopper 2-bay', 'N', road, '1001'],
+          ]),
+          {
+            manufacturerKey: 'mfr:atlas',
+            licence: 'CC-BY-4.0',
+            credit: 'Data from Atlas',
+            permission: 'Test',
+            uploadedBy: 'tester',
+            fileName: 'test.csv',
+          },
+        ),
+      );
+    // A file without the road name changes the product but it still waits.
+    upload('');
+    expect(getProduct(db, id)).toMatchObject({ status: 'needs_reference', name: 'Covered hopper 2-bay' });
+    upload('CN');
+    expect(getProduct(db, id)?.status).toBe('published');
+    expect(getPublicProduct(db, id)).not.toBeNull();
+    expect(submissionStatus(db, key, [sub])[0]?.waitingForListEntry).toBe(false);
   });
 
   it('a list entry picked by the reviewer publishes at once', () => {
@@ -565,5 +610,51 @@ describe('Home Assistant’s count', () => {
     expect((await app.request('/admin/api/pending', { headers: { authorization: `Bearer ${token}` } })).status).toBe(
       401,
     );
+  });
+});
+
+describe('blocked installs and their reference', () => {
+  it('answers a blocked key with its reference, an unknown key with 401, a good key with 200', async () => {
+    const { db, app, key, secret } = await setup();
+    const me = (bearer: string) =>
+      app.request('/api/v1/submitter-keys/me', { headers: { authorization: `Bearer ${bearer}` } });
+    const ok = await me(secret);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ displayName: 'Tester', reference: keyReference(key) });
+    expect((await me('rtk_unknownunknownunknownunknown')).status).toBe(401);
+    setKeyBlocked(db, key, true, 'Spam', 'maint');
+    const blocked = await me(secret);
+    expect(blocked.status).toBe(403);
+    const body = (await blocked.json()) as { error: string; reference: string };
+    expect(body).toMatchObject({ error: 'blocked', reference: keyReference(key) });
+    // The reference is never the key: nobody can send with it.
+    expect(body.reference).toMatch(/^RTK-[0-9A-F]{8}$/);
+    expect(secret).not.toContain(body.reference.slice(4).toLowerCase());
+  });
+
+  it('lists blocked keys for the maintainer only, finds one by reference and unblocks it', async () => {
+    const { db, app, key, secret, maint, mod } = await setup();
+    expect((await app.request('/admin/senders', { headers: { cookie: mod } })).status).toBe(403);
+    const empty = await (await app.request('/admin/senders', { headers: { cookie: maint } })).text();
+    expect(empty).toContain('No blocked keys.');
+    setKeyBlocked(db, key, true, 'Spam', 'maint');
+    const ref = keyReference(key);
+    const list = await (await app.request('/admin/senders', { headers: { cookie: maint } })).text();
+    expect(list).toContain(ref);
+    expect(list).toContain('Spam');
+    // Found with or without the prefix, any case.
+    const found = await (
+      await app.request(`/admin/senders?ref=${ref.slice(4).toLowerCase()}`, { headers: { cookie: maint } })
+    ).text();
+    expect(found).toContain(ref);
+    const none = await (await app.request('/admin/senders?ref=RTK-00000000', { headers: { cookie: maint } })).text();
+    expect(none).toContain('No key has that reference.');
+    const res = await app.request(`/admin/senders/${key}/block`, {
+      method: 'POST',
+      headers: { cookie: maint },
+      body: new URLSearchParams({ csrf: csrfOf(found), back: '/admin/senders' }),
+    });
+    expect(res.headers.get('location')).toBe('/admin/senders?msg=unblocked');
+    expect(authenticateKey(db, `Bearer ${secret}`)?.blocked).toBe(false);
   });
 });

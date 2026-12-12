@@ -17,6 +17,7 @@ import { writeAudit } from '../audit.ts';
 import { CoreError } from '../errors.ts';
 import { msg } from '../messages.ts';
 import { normalizeName } from '../normalize.ts';
+import { trackOverridesOf } from '../products/product-facts.ts';
 import { reindexCollection } from '../search.ts';
 import { referencingColumns, sqlTableName, TABLES_WITH_SCALE_IDS } from './foreign-keys.ts';
 import { type CommonTable, kindDef, type ReferenceKind } from './registry.ts';
@@ -58,9 +59,33 @@ export function mergeReference(
   winnerId: string,
 ): RefRow {
   if (loserId === winnerId) throw new CoreError('merge_invalid', msg('reference.entryCannotMergedInto'));
-  const result = db.transaction((tx) => mergeInTx(tx as unknown as Db, ctx, kind, loserId, winnerId));
+  // Copies of catalog products pointing at the loser get their facts changed by the merge, so
+  // their record of what differs from the catalog is kept in step (S3 leftover, 2026-12-12).
+  const touched = copiesPointingAt(db, ctx.collectionId, kind, loserId);
+  const result = trackOverridesOf(db, ctx, touched, (t) => mergeInTx(t, ctx, kind, loserId, winnerId));
   reindexCollection(db, ctx.collectionId);
   return result;
+}
+
+/** Catalog copies in the collection whose own columns point at this entry. */
+function copiesPointingAt(db: Db, collectionId: string, kind: ReferenceKind, id: string): string[] {
+  const def = kindDef(kind);
+  const ids = new Set<string>();
+  for (const ref of referencingColumns(def.table)) {
+    if (ref.table !== 'products' || ref.isMergePointer) continue;
+    const rows = db.all<{ id: string }>(
+      sql`select id from products where collection_id = ${collectionId} and source = 'community' and ${sql.identifier(ref.column)} = ${id}`,
+    );
+    for (const r of rows) ids.add(r.id);
+  }
+  // Merging manufacturers also merges their product lines: the copies of the loser's lines.
+  if (kind === 'manufacturer') {
+    const rows = db.all<{ id: string }>(
+      sql`select p.id from products p join product_lines l on l.id = p.product_line_id where p.collection_id = ${collectionId} and p.source = 'community' and l.manufacturer_id = ${id}`,
+    );
+    for (const r of rows) ids.add(r.id);
+  }
+  return [...ids];
 }
 
 /**

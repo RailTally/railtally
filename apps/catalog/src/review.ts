@@ -21,6 +21,7 @@ import {
   checkFacts,
   type Facts,
   factsOf,
+  keyReference,
   REF_FIELDS,
   type RefField,
   type Unlisted,
@@ -52,6 +53,8 @@ export interface SubmissionRow {
 
 export interface Sender {
   id: string;
+  /** What a blocked install quotes when it writes (submissions.ts `keyReference`). */
+  reference: string;
   displayName: string;
   approved: number;
   rejected: number;
@@ -109,6 +112,7 @@ export function senderOf(db: CatalogDb, keyId: string): Sender {
   };
   return {
     id: key.id,
+    reference: keyReference(key.id),
     displayName: key.display_name,
     approved: key.approved_count,
     rejected: key.rejected_count,
@@ -546,6 +550,53 @@ export function publishWaiting(db: CatalogDb, productId: string, actor: string, 
     audit(db, { actor, action: 'publish_waiting', targetType: 'products', targetId: productId, detail: {} });
   })();
   return { ok: true, decided: 1 };
+}
+
+export interface SenderRow extends Sender {
+  createdAt: number;
+  lastUsedAt: number | null;
+  blockedAt: number | null;
+  blockedNote: string | null;
+}
+
+/**
+ * The Senders page: every blocked key, or the key a reference names (blocked or not), so the
+ * maintainer can find the install that wrote and unblock it.
+ */
+export function listSenders(db: CatalogDb, reference?: string): SenderRow[] {
+  const rows = db
+    .prepare(
+      `SELECT id, display_name, approved_count, rejected_count, created_at, last_used_at, blocked_at, blocked_note
+         FROM submitter_keys ${reference ? '' : 'WHERE blocked_at IS NOT NULL'} ORDER BY blocked_at DESC, created_at DESC`,
+    )
+    .all() as {
+    id: string;
+    display_name: string;
+    approved_count: number;
+    rejected_count: number;
+    created_at: number;
+    last_used_at: number | null;
+    blocked_at: number | null;
+    blocked_note: string | null;
+  }[];
+  const wanted = reference
+    ?.trim()
+    .toUpperCase()
+    .replace(/^(RTK-?)?/, 'RTK-');
+  return rows
+    .map((r) => ({
+      id: r.id,
+      reference: keyReference(r.id),
+      displayName: r.display_name,
+      approved: r.approved_count,
+      rejected: r.rejected_count,
+      blocked: r.blocked_at !== null,
+      createdAt: r.created_at,
+      lastUsedAt: r.last_used_at,
+      blockedAt: r.blocked_at,
+      blockedNote: r.blocked_note,
+    }))
+    .filter((r) => !wanted || r.reference === wanted);
 }
 
 /** Blocks or unblocks a submit key (maintainer only, enforced by the admin routes). */

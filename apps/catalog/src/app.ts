@@ -29,6 +29,7 @@ import { type CatalogStats, catalogStats } from './stats.ts';
 import {
   authenticateKey,
   createSubmitterKey,
+  keyReference,
   lookupProducts,
   MAX_LOOKUP,
   type SubmitterKey,
@@ -241,9 +242,22 @@ export function createCatalogApp(opts: AppOptions) {
   const keyOf = (c: Context<Env>): SubmitterKey | Response => {
     const key = authenticateKey(opts.db(), c.req.header('authorization'));
     if (!key) return c.json({ error: 'unauthorized', message: 'Send a submit key.' }, 401);
-    if (key.blocked) return c.json({ error: 'blocked', message: 'This submit key was blocked.' }, 403);
+    // The reference lets the install's administrator write to the maintainer about it.
+    if (key.blocked)
+      return c.json(
+        { error: 'blocked', message: 'This submit key was blocked.', reference: keyReference(key.id) },
+        403,
+      );
     return key;
   };
+
+  // Whether a key still works: 401 if the catalog doesn't know it (an install may then forget
+  // it and make a new one), 403 with its reference if blocked (it may not).
+  app.get('/api/v1/submitter-keys/me', (c) => {
+    const key = keyOf(c);
+    if (key instanceof Response) return key;
+    return c.json({ displayName: key.displayName, reference: keyReference(key.id) });
+  });
 
   app.post('/api/v1/submitter-keys', limitBody, async (c) => {
     const ip = opts.clientAddress(c.req.raw, c.env?.incoming?.socket?.remoteAddress);

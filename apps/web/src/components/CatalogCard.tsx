@@ -23,6 +23,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import type { ItemView, ProductView } from '../lib/items.ts';
+import { formatMoney } from '../lib/money.ts';
 import { useReferenceList } from '../lib/queries.ts';
 import { Card } from './Facts.tsx';
 
@@ -41,6 +42,8 @@ export interface CatalogCardView {
   offers: { field: string; mine: unknown; catalog: unknown }[];
   /** On a copy: facts the person changed that can go as a correction. */
   corrections: { field: string; mine: unknown; catalog: unknown }[];
+  /** Corrections hidden by Don't suggest (Show dismissed corrections brings them back). */
+  dismissedCorrections: number;
   lookupOn: boolean;
   submitOn: boolean;
   submitterName: string | null;
@@ -133,7 +136,9 @@ export function CatalogCard({
     c.offers.length > 0 ||
     (c.source === 'local' && (c.lookupOn || c.state !== 'none')) ||
     (c.source === 'community' &&
-      ((c.submitOn && c.corrections.length > 0) || c.state === 'submitted' || c.state === 'rejected'));
+      ((c.submitOn && (c.corrections.length > 0 || c.dismissedCorrections > 0)) ||
+        c.state === 'submitted' ||
+        c.state === 'rejected'));
   if (!show || product.deletedAt) return null;
 
   const valueText = (field: string, value: unknown): string => {
@@ -144,7 +149,8 @@ export function CatalogCard({
     if (typeof value === 'boolean') return value ? t('common:yes') : t('common:no');
     if (field === 'msrp' && typeof value === 'object') {
       const m = value as { minor: number; currency: string };
-      return `${(m.minor / 100).toFixed(2)} ${m.currency}`;
+      // The currency's own decimals: ¥1,234 is 1234 minor units, not 12.34 (2026-12-12).
+      return formatMoney(m.minor, m.currency);
     }
     if (field === 'release' && typeof value === 'object') return String((value as { on: string }).on);
     if (field === 'identifiers' && Array.isArray(value))
@@ -282,6 +288,18 @@ export function CatalogCard({
               </Group>
             )}
           </>
+        )}
+        {c.submitOn && canEdit && c.dismissedCorrections > 0 && (
+          <Group>
+            <Button
+              size="xs"
+              variant="subtle"
+              loading={busy === 'corrections-again'}
+              onClick={() => act('corrections-again', 'corrections/show-again')}
+            >
+              {t('catalogCard.showDismissedCorrections', { count: c.dismissedCorrections })}
+            </Button>
+          </Group>
         )}
       </Stack>
     );
