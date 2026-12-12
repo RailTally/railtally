@@ -657,7 +657,6 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
       if (existing.status === 'needs_reference') waitingUpdated.push(existing.id);
       updated++;
     }
-    touchPacksHolding(db, changedIds, now);
     // A product sent by an install that waited for list entries goes public once the
     // manufacturer's file gives every entry it waited for (S2 gap, closed 2026-12-12). Made
     // public before the contents, so a pack in this file finds it as a piece; its approvals take
@@ -699,9 +698,15 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
         db.prepare(
           "UPDATE products SET revision = revision + 1, updated_at = ? WHERE id = ? AND status <> 'withdrawn'",
         ).run(now, parent.id);
-        touchPacksHolding(db, parent.id, now);
+        changedIds.push(parent.id);
+        // It was counted as unchanged in the first pass (Codex review of 1a61ce3).
+        unchanged--;
+        updated++;
       }
     }
+    // Packs holding what changed, once each and after every link is in place (Codex review of
+    // 1a61ce3): a product revised above isn't bumped again.
+    touchPacksHolding(db, changedIds, now);
     for (const id of nowPublic) {
       retakeApprovalSnapshots(db, id);
       audit(db, {

@@ -99,7 +99,8 @@ describe('demo retention', () => {
     const server = await startServer(config, { log: silentLogger, seed: null });
     cleanups.push(() => server.close());
     await vi.waitFor(() => expect(readdirSync(archives).sort()).toEqual(['notes.txt', 'railtally-export.zip']));
-    expect(preMigrationCopies(config)).toEqual([]);
+    // Cleared one after the other: waited for too, or a slow machine looks too early.
+    await vi.waitFor(() => expect(preMigrationCopies(config)).toEqual([]));
   });
 
   it('never uses a configured backup folder: it may be shared (Antigravity review of the demo change)', async () => {

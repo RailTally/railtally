@@ -423,7 +423,7 @@ describe('waiting for a list entry', () => {
     const batchId = r.ok ? r.batchId : '';
     approveGroups(db, refs, batchId, groupsOf(db, batchId), who, {}, '');
     // The next file gives its road: it goes public, and the set's piece is now that product.
-    applyUpload(
+    const done = applyUpload(
       db,
       refs,
       planUpload(
@@ -433,7 +433,9 @@ describe('waiting for a list entry', () => {
         opts,
       ),
     );
-    expect(getProduct(db, set.id)?.revision).toBeGreaterThan(set.revision);
+    expect(getProduct(db, set.id)?.revision).toBe(set.revision + 1);
+    // Counted as updated, with the piece it now holds (Codex review of 1a61ce3).
+    expect(done).toMatchObject({ updated: 2, unchanged: 0 });
   });
 
   it('a list entry picked by the reviewer publishes at once', () => {
