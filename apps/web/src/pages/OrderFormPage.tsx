@@ -310,6 +310,8 @@ export function OrderFormPage() {
     pendingDeposits,
     orderDeposit,
     createdHere,
+    // A chosen invoice PDF is uploaded on Save, even when it filled in nothing (Codex review of 77392e8).
+    invoiceFile ? [invoiceFile.name, invoiceFile.size, invoiceFile.lastModified] : null,
   ]);
   const [opened, setOpened] = useState<string | null>(null);
   const filledIn = loaded && (!fromItem || prefilled || (items.isFetched && !fromItemRow));
@@ -389,7 +391,9 @@ export function OrderFormPage() {
   );
 
   if (editing && existing.isError) return <LoadError error={existing.error} retry={() => existing.refetch()} />;
-  if (!loaded) return <Loading />;
+  // Until ?item= has filled in its price and date, so nothing typed meanwhile is overwritten or
+  // taken as the starting point (Codex review of 77392e8).
+  if (!filledIn) return <Loading />;
 
   const setLine = (key: string, patch: Partial<LineState>) =>
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));

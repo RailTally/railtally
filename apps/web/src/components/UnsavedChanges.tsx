@@ -48,10 +48,18 @@ export function useUnsavedChanges(dirty: boolean) {
       </Stack>
     </Modal>
   );
-  /** Call just before a page change the person asked for (after saving, or Cancel). */
-  const allowLeave = useCallback(() => {
-    allowed.current = true;
-  }, []);
+  /**
+   * Call just before a page change the person asked for (after saving, or Cancel). A Ctrl-,
+   * Cmd-, Shift- or middle-click on a link opens a new tab and leaves this form open, so it
+   * doesn't count (Codex review of 77392e8).
+   */
+  const allowLeave = useCallback(
+    (e?: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean; button: number }) => {
+      if (e && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0)) return;
+      allowed.current = true;
+    },
+    [],
+  );
   return { prompt, allowLeave };
 }
 

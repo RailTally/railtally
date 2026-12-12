@@ -75,6 +75,14 @@ describe('unsaved changes', () => {
     expect(screen.queryByText('Leave without saving?')).toBeNull();
   });
 
+  it('still asks after a Ctrl-click on the save link opened a new tab', async () => {
+    renderForm();
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'GP9' } });
+    fireEvent.click(screen.getByText('save and leave'), { ctrlKey: true });
+    fireEvent.click(screen.getByText('go elsewhere'));
+    expect(await screen.findByText('Leave without saving?')).toBeTruthy();
+  });
+
   it('asks the browser before the tab closes with changes', () => {
     renderForm();
     const quiet = new Event('beforeunload', { cancelable: true });
