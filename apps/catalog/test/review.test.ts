@@ -345,6 +345,38 @@ describe('waiting for a list entry', () => {
     expect(status.published.contents.map((c) => [c.catalogNumber, c.quantity])).toEqual([['50001111', 2]]);
   });
 
+  it('a pack in the same upload finds a piece that upload makes public (Codex review of be91a86)', () => {
+    const { db, key } = catalog();
+    const r = send(db, key, [
+      { kind: 'create', ref: 'a', facts: facts({ catalogNumber: '50002222', roadNameKey: 'road:not-a-railroad' }) },
+    ]);
+    const batchId = r.ok ? r.batchId : '';
+    approveGroups(db, refs, batchId, groupsOf(db, batchId), who, {}, '');
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        csv([
+          ['category', 'catalog_number', 'name', 'scale', 'road_name', 'road_number', 'pieces_per_pack', 'contents'],
+          ['rolling_stock', '50003333', 'Hopper set', 'N', '', '', '2', '50002222 x2'],
+          ['rolling_stock', '50002222', 'Covered hopper', 'N', 'CN', '1001', '1', ''],
+        ]),
+        {
+          manufacturerKey: 'mfr:atlas',
+          licence: 'CC-BY-4.0',
+          credit: 'Data from Atlas',
+          permission: 'Test',
+          uploadedBy: 'tester',
+          fileName: 'test.csv',
+        },
+      ),
+    );
+    const set = db.prepare("SELECT id FROM products WHERE catalog_number = '50003333'").get() as { id: string };
+    expect(getProduct(db, set.id)?.contents.map((c) => [c.catalogNumber, c.quantity])).toEqual([['50002222', 2]]);
+  });
+
   it('a list entry picked by the reviewer publishes at once', () => {
     const { db, key } = catalog();
     const r = send(db, key, [{ kind: 'create', ref: 'a', facts: facts({ roadNameKey: 'road:not-a-railroad' }) }]);

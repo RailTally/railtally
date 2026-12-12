@@ -533,6 +533,18 @@ export function publishWaiting(db: CatalogDb, productId: string, actor: string, 
       now,
       productId,
     );
+    retakeApprovalSnapshots(db, productId);
+    audit(db, { actor, action: 'publish_waiting', targetType: 'products', targetId: productId, detail: {} });
+  })();
+  return { ok: true, decided: 1 };
+}
+
+/**
+ * The approvals of a product that waited for list entries take its snapshot again, as published
+ * now, so the install links to it as it is and is offered what changed (§6.2).
+ */
+export function retakeApprovalSnapshots(db: CatalogDb, productId: string): void {
+  {
     const published = getProduct(db, productId) as NonNullable<ReturnType<typeof getProduct>>;
     const subs = db
       .prepare("SELECT id, data FROM submissions WHERE published_id = ? AND status = 'approved' AND kind = 'create'")
@@ -547,9 +559,7 @@ export function publishWaiting(db: CatalogDb, productId: string, actor: string, 
         JSON.stringify(correctedFields(JSON.parse(s.data) as Facts, factsOf(published))),
         s.id,
       );
-    audit(db, { actor, action: 'publish_waiting', targetType: 'products', targetId: productId, detail: {} });
-  })();
-  return { ok: true, decided: 1 };
+  }
 }
 
 export interface SenderRow extends Sender {

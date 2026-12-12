@@ -26,7 +26,7 @@ import { CATEGORIES } from '@railtally/shared';
 import { audit, type CatalogDb, IDENTIFIER_KINDS, type Licence, newId, touchPacksHolding } from './db.ts';
 import type { Release } from './products.ts';
 import type { References, RefKind } from './references.ts';
-import { publishWaiting, waitingEntries } from './review.ts';
+import { retakeApprovalSnapshots, waitingEntries } from './review.ts';
 
 export const TEMPLATE_COLUMNS = [
   'category',
@@ -656,6 +656,17 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
       updated++;
     }
     touchPacksHolding(db, changedIds, now);
+    // A product sent by an install that waited for list entries goes public once the
+    // manufacturer's file gives every entry it waited for (S2 gap, closed 2026-12-12). Made
+    // public before the contents, so a pack in this file finds it as a piece; its approvals take
+    // their snapshot after the contents, so they hold them (Codex reviews of 5315b80, be91a86).
+    const nowPublic: string[] = [];
+    for (const id of waitingUpdated) {
+      const product = db.prepare('SELECT * FROM products WHERE id = ?').get(id) as Record<string, unknown>;
+      if (!waitingEntries(db, id).every(({ field }) => product[snakeCase(field)] != null)) continue;
+      db.prepare("UPDATE products SET status = 'published' WHERE id = ?").run(id);
+      nowPublic.push(id);
+    }
     // Contents last, once every product of the file is in (they name each other).
     const insertContent = db.prepare(
       'INSERT INTO product_contents (id, parent_id, child_id, quantity) VALUES (?, ?, ?, ?)',
@@ -671,14 +682,15 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
       db.prepare('DELETE FROM product_contents WHERE parent_id = ?').run(parent.id);
       for (const [i, c] of row.contents.entries()) insertContent.run(newId(), parent.id, children[i], c.quantity);
     }
-    // A product sent by an install that waited for list entries goes public once the
-    // manufacturer's file gives every entry it waited for (S2 gap, closed 2026-12-12).
-    // After the contents are written: the approval's snapshot must hold them (Codex adversarial
-    // review of 5315b80).
-    for (const id of waitingUpdated) {
-      const product = db.prepare('SELECT * FROM products WHERE id = ?').get(id) as Record<string, unknown>;
-      const filled = waitingEntries(db, id).every(({ field }) => product[snakeCase(field)] != null);
-      if (filled) publishWaiting(db, id, options.uploadedBy, now);
+    for (const id of nowPublic) {
+      retakeApprovalSnapshots(db, id);
+      audit(db, {
+        actor: options.uploadedBy,
+        action: 'publish_waiting',
+        targetType: 'products',
+        targetId: id,
+        detail: {},
+      });
     }
     const counts = {
       created,
