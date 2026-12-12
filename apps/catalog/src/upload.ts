@@ -23,7 +23,7 @@ import {
 } from '@railtally/core/normalize';
 import { type CellValue, excelDate, readSpreadsheet } from '@railtally/importers';
 import { CATEGORIES } from '@railtally/shared';
-import { audit, type CatalogDb, IDENTIFIER_KINDS, type Licence, newId } from './db.ts';
+import { audit, type CatalogDb, IDENTIFIER_KINDS, type Licence, newId, touchPacksHolding } from './db.ts';
 import type { Release } from './products.ts';
 import type { References, RefKind } from './references.ts';
 
@@ -359,26 +359,39 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
  * losing contents on Publish (Codex review of 0629626).
  */
 function dropRowsWithMissingContents(db: CatalogDb, maker: string, plan: UploadPlan): void {
-  for (;;) {
-    const accepted = new Set(plan.rows.map((r) => r.fields.catalog_number_norm));
-    const bad = plan.rows.filter((r) =>
-      (r.contents ?? []).some(
-        (c) => !accepted.has(c.catalogNorm) && storedCategories(db, maker, c.catalogNorm).size === 0,
-      ),
-    );
-    if (bad.length === 0) return;
-    const lines = new Set(bad.map((r) => r.line));
-    for (const r of bad) {
+  const byNumber = new Map<string, ParsedRow[]>();
+  for (const r of plan.rows)
+    byNumber.set(r.fields.catalog_number_norm, [...(byNumber.get(r.fields.catalog_number_norm) ?? []), r]);
+  /** Rows naming a catalog number (reverse links), so a dropped row is followed once. */
+  const namedBy = new Map<string, ParsedRow[]>();
+  for (const r of plan.rows)
+    for (const c of r.contents ?? []) namedBy.set(c.catalogNorm, [...(namedBy.get(c.catalogNorm) ?? []), r]);
+  const published = new Map<string, boolean>();
+  const isPublished = (norm: string) => {
+    if (!published.has(norm)) published.set(norm, storedCategories(db, maker, norm).size > 0);
+    return published.get(norm) as boolean;
+  };
+  const dropped = new Set<ParsedRow>();
+  const missing = (norm: string) => !isPublished(norm) && !(byNumber.get(norm) ?? []).some((r) => !dropped.has(r));
+  const queue = [...namedBy.keys()].filter(missing);
+  while (queue.length > 0) {
+    const norm = queue.pop() as string;
+    for (const r of namedBy.get(norm) ?? []) {
+      if (dropped.has(r)) continue;
+      dropped.add(r);
       plan.problems.push({
         line: r.line,
         message: 'contents name a product that is left out of this upload (fix its row) and not in the catalog',
       });
+      if (missing(r.fields.catalog_number_norm)) queue.push(r.fields.catalog_number_norm);
     }
-    plan.rows = plan.rows.filter((r) => !lines.has(r.line));
-    plan.new = plan.new.filter((e) => !lines.has(e.line));
-    plan.changed = plan.changed.filter((e) => !lines.has(e.line));
-    plan.unchanged = plan.unchanged.filter((e) => !lines.has(e.line));
   }
+  if (dropped.size === 0) return;
+  const lines = new Set([...dropped].map((r) => r.line));
+  plan.rows = plan.rows.filter((r) => !lines.has(r.line));
+  plan.new = plan.new.filter((e) => !lines.has(e.line));
+  plan.changed = plan.changed.filter((e) => !lines.has(e.line));
+  plan.unchanged = plan.unchanged.filter((e) => !lines.has(e.line));
 }
 
 interface ExistingRow extends Record<string, unknown> {
@@ -625,6 +638,7 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
           .join(', ')} WHERE id = ?`,
       ).run(...Object.values(cols), existing.id);
       setIdentifiers(existing.id, row.identifiers);
+      touchPacksHolding(db, existing.id, now);
       updated++;
     }
     // Contents last, once every product of the file is in (they name each other).

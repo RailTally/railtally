@@ -172,4 +172,35 @@ describe('using a community pack (§13 2026-12-11, T7)', () => {
     expect(asked).toHaveLength(61);
     expect(used.product.contents).toHaveLength(60);
   });
+
+  it('uses the pieces a catalog sends with the pack: one request (review of e8757bb)', async () => {
+    const piece = { ...product, id: '01a22ce3-0000-7000-8000-000000000201', catalogNumber: 'P-1', name: 'Piece' };
+    const pack = {
+      ...product,
+      id: '01a22ce3-0000-7000-8000-0000000002ff',
+      catalogNumber: 'SET-2',
+      name: 'Small set',
+      contents: [{ productId: piece.id, catalogNumber: 'P-1', name: 'Piece', quantity: 2 }],
+      pieces: [piece],
+    };
+    const asked: string[] = [];
+    const catalog: CatalogClient = {
+      async search() {
+        return [pack];
+      },
+      async get(id) {
+        asked.push(id);
+        return id === pack.id ? pack : null;
+      },
+    };
+    const t = await ownerApp({ catalog });
+    await t.app.request('/api/admin/settings', {
+      method: 'PUT',
+      headers: { ...ORIGIN, cookie: t.cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ catalogLookup: true }),
+    });
+    const used = await body(t.send('POST', '/catalog/use', { id: pack.id }));
+    expect(asked).toEqual([pack.id]);
+    expect(used.product.contents).toMatchObject([{ childName: 'Piece', quantity: 2 }]);
+  });
 });

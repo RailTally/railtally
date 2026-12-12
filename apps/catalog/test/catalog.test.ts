@@ -698,6 +698,34 @@ describe('pack contents in an upload (§13 2026-12-11, T7)', () => {
     expect(messages).toMatch(/1 piece per pack/);
   });
 
+  it('the API sends a pack with its published pieces (review of e8757bb)', async () => {
+    const db = openCatalog(':memory:');
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        csv([
+          C_HEAD,
+          ['track', '20-091', 'Unitrack variety set', 'N', '1', '20-000 x4'],
+          ['track', '20-000', 'Straight 248 mm', 'N', '4', ''],
+        ]),
+        kato(),
+      ),
+    );
+    const [pack] = searchProducts(db, { catalog: '20-091' });
+    const app = createCatalogApp({
+      db: () => db,
+      exportsDir: temp(),
+      publicUrl: 'https://catalog.example',
+      ratePerMinute: 60,
+      clientAddress: () => 'x',
+    });
+    const got = await json(app.request(`/api/v1/products/${pack?.id}`));
+    expect(got.pieces.map((p: { catalogNumber: string }) => p.catalogNumber)).toEqual(['20-000']);
+  });
+
   it('a pack never shows a piece that was withdrawn (Codex review of 0629626)', () => {
     const db = openCatalog(':memory:');
     applyUpload(
@@ -719,6 +747,8 @@ describe('pack contents in an upload (§13 2026-12-11, T7)', () => {
     expect(withdrawProduct(db, piece?.id ?? '', null, 'test', 'tester')).toEqual({ ok: true });
     const [pack] = searchProducts(db, { catalog: '20-091' });
     expect(pack?.contents.map((c) => c.catalogNumber)).toEqual(['20-000']);
+    // The pack changed with it, so the change feed lists it (review of e8757bb).
+    expect(pack?.revision).toBe(2);
   });
 
   it('a pack naming a row that has problems is left out too, keeping what it held', () => {

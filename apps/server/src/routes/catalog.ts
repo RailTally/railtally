@@ -93,7 +93,13 @@ export function catalogRoutes(getDb: () => Db | null, getClient: () => CatalogCl
       // one was copied before (then its copy is used as it is).
       const pieces: unknown[] = [];
       if (!findCommunityProduct(c.get('db'), c.get('collection').id, found.id)) {
-        const ids = [...new Set((found.contents ?? []).map((x) => x.productId).filter((x): x is string => !!x))];
+        // The catalog sends them with the pack; an older catalog doesn't, so those are asked for.
+        const sent = (found as { pieces?: unknown }).pieces;
+        if (Array.isArray(sent)) pieces.push(...sent.slice(0, 200));
+        const have = new Set(pieces.map((p) => (p as { id?: unknown }).id));
+        const ids = [
+          ...new Set((found.contents ?? []).map((x) => x.productId).filter((x): x is string => !!x && !have.has(x))),
+        ];
         // All of them (the catalog sends at most 200), eight at a time (Codex review of 0629626).
         for (let i = 0; i < ids.length; i += 8) {
           const got = await Promise.all(ids.slice(i, i + 8).map((id) => getClient().get(id)));

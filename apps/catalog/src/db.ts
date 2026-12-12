@@ -300,3 +300,15 @@ export function audit(
     JSON.stringify(entry.detail ?? {}),
   );
 }
+
+/**
+ * A pack shows its pieces' names and numbers (and hides unpublished ones), so a change to a piece
+ * changes every pack holding it: those get a new revision too, and the change feed lists them
+ * (§13 2026-12-11, T7; Codex review of e8757bb).
+ */
+export function touchPacksHolding(db: CatalogDb, childId: string, now: number): void {
+  db.prepare(
+    `UPDATE products SET revision = revision + 1, updated_at = ?
+      WHERE status <> 'withdrawn' AND id IN (SELECT parent_id FROM product_contents WHERE child_id = ?)`,
+  ).run(now, childId);
+}

@@ -4,7 +4,7 @@
 
 import { normalizeCatalogNumber, normalizeRoadNumber } from '@railtally/core/normalize';
 import { CATEGORIES } from '@railtally/shared';
-import { audit, type CatalogDb } from './db.ts';
+import { audit, type CatalogDb, touchPacksHolding } from './db.ts';
 import type { References, RefKind } from './references.ts';
 import { searchText } from './upload.ts';
 
@@ -111,6 +111,7 @@ export function updateProduct(
         .map((k) => `${k} = ?`)
         .join(', ')} WHERE id = ?`,
     ).run(...Object.values(cols), id);
+    touchPacksHolding(db, id, cols.updated_at);
     audit(db, {
       actor,
       action: 'edit',
@@ -150,6 +151,7 @@ export function withdrawProduct(
     db.prepare(
       "UPDATE products SET status = 'withdrawn', replaced_by = ?, revision = ?, updated_at = ? WHERE id = ?",
     ).run(replacedBy, row.revision + 1, Date.now(), id);
+    touchPacksHolding(db, id, Date.now());
     audit(db, {
       actor,
       action: 'withdraw',

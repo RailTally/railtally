@@ -188,9 +188,15 @@ export function createCatalogApp(opts: AppOptions) {
     const product = getPublicProduct(opts.db(), c.req.param('id'));
     if (product === 'withdrawn')
       return c.json({ error: 'withdrawn', message: 'This product was withdrawn from the catalog.' }, 410);
-    return product
-      ? c.json(forClient(product, c.req.header(CATEGORIES_HEADER)))
-      : c.json({ error: 'not_found', message: 'No such product.' }, 404);
+    if (!product) return c.json({ error: 'not_found', message: 'No such product.' }, 404);
+    const header = c.req.header(CATEGORIES_HEADER);
+    // A set or pack comes with its published pieces, so copying it is one request, not one per
+    // piece (Codex review of e8757bb).
+    const pieces = product.contents.flatMap((x) => {
+      const piece = x.productId ? getPublicProduct(opts.db(), x.productId) : null;
+      return piece && piece !== 'withdrawn' ? [forClient(piece, header)] : [];
+    });
+    return c.json({ ...forClient(product, header), pieces });
   });
 
   app.get('/api/v1/changes', (c) => {
