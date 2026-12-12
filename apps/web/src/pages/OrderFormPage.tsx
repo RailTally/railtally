@@ -314,7 +314,10 @@ export function OrderFormPage() {
     invoiceFile ? [invoiceFile.name, invoiceFile.size, invoiceFile.lastModified] : null,
   ]);
   const [opened, setOpened] = useState<string | null>(null);
-  const filledIn = loaded && (!fromItem || prefilled || (items.isFetched && !fromItemRow));
+  // Offline with the item list never fetched (the query is paused): show the form anyway, so
+  // there's still a way back (Codex review of e768bc7).
+  const filledIn =
+    loaded && (!fromItem || prefilled || (items.isFetched && !fromItemRow) || items.fetchStatus === 'paused');
   useEffect(() => {
     if (filledIn && opened === null) setOpened(snapshot);
   }, [filledIn, opened, snapshot]);
