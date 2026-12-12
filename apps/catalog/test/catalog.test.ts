@@ -776,4 +776,27 @@ describe('pack contents in an upload (§13 2026-12-11, T7)', () => {
     const [pack] = searchProducts(db, { catalog: '20-091' });
     expect(pack?.contents.map((c) => [c.catalogNumber, c.quantity])).toEqual([['20-000', 4]]);
   });
+
+  it('a change to a piece reaches packs holding packs that hold it (review of e01f8c0)', () => {
+    const db = openCatalog(':memory:');
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        csv([
+          C_HEAD,
+          ['track', '20-900', 'Big set', 'N', '1', '20-091 x1'],
+          ['track', '20-091', 'Variety set', 'N', '1', '20-000 x4'],
+          ['track', '20-000', 'Straight 248 mm', 'N', '4', ''],
+        ]),
+        kato(),
+      ),
+    );
+    const [piece] = searchProducts(db, { catalog: '20-000' });
+    withdrawProduct(db, piece?.id ?? '', null, 'test', 'tester');
+    expect(searchProducts(db, { catalog: '20-091' })[0]?.revision).toBe(2);
+    expect(searchProducts(db, { catalog: '20-900' })[0]?.revision).toBe(2);
+  });
 });

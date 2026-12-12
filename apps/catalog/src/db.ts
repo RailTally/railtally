@@ -229,6 +229,11 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE product_contents_new RENAME TO product_contents;
   CREATE INDEX product_contents_parent_idx ON product_contents (parent_id);
   `,
+  // 4: packs are found by the pieces they hold, when a piece changes (data-model §13 2026-12-11,
+  // T7; Codex review of e01f8c0).
+  `
+  CREATE INDEX product_contents_child_idx ON product_contents (child_id);
+  `,
 ];
 
 /**
@@ -307,8 +312,20 @@ export function audit(
  * (§13 2026-12-11, T7; Codex review of e8757bb).
  */
 export function touchPacksHolding(db: CatalogDb, childId: string, now: number): void {
-  db.prepare(
-    `UPDATE products SET revision = revision + 1, updated_at = ?
-      WHERE status <> 'withdrawn' AND id IN (SELECT parent_id FROM product_contents WHERE child_id = ?)`,
-  ).run(now, childId);
+  // A pack holding a pack shows it too (its pieces list): follow the chain, once each.
+  const seen = new Set<string>([childId]);
+  const parentsOf = db.prepare('SELECT DISTINCT parent_id AS id FROM product_contents WHERE child_id = ?');
+  const bump = db.prepare(
+    "UPDATE products SET revision = revision + 1, updated_at = ? WHERE id = ? AND status <> 'withdrawn'",
+  );
+  const queue = [childId];
+  while (queue.length > 0) {
+    const id = queue.pop() as string;
+    for (const { id: parent } of parentsOf.all(id) as { id: string }[]) {
+      if (seen.has(parent)) continue;
+      seen.add(parent);
+      bump.run(now, parent);
+      queue.push(parent);
+    }
+  }
 }

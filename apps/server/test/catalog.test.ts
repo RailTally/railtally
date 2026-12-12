@@ -183,6 +183,8 @@ describe('using a community pack (§13 2026-12-11, T7)', () => {
       contents: [{ productId: piece.id, catalogNumber: 'P-1', name: 'Piece', quantity: 2 }],
       pieces: [piece],
     };
+    // A bundled piece that can't be read is asked for on its own instead.
+    const broken = { ...pack, id: '01a22ce3-0000-7000-8000-0000000003ff', pieces: [null, { id: piece.id }] };
     const asked: string[] = [];
     const catalog: CatalogClient = {
       async search() {
@@ -190,7 +192,7 @@ describe('using a community pack (§13 2026-12-11, T7)', () => {
       },
       async get(id) {
         asked.push(id);
-        return id === pack.id ? pack : null;
+        return [pack, broken, piece].find((p) => p.id === id) ?? null;
       },
     };
     const t = await ownerApp({ catalog });
@@ -202,5 +204,9 @@ describe('using a community pack (§13 2026-12-11, T7)', () => {
     const used = await body(t.send('POST', '/catalog/use', { id: pack.id }));
     expect(asked).toEqual([pack.id]);
     expect(used.product.contents).toMatchObject([{ childName: 'Piece', quantity: 2 }]);
+    asked.length = 0;
+    const fixed = await body(t.send('POST', '/catalog/use', { id: broken.id }));
+    expect(asked).toEqual([broken.id, piece.id]);
+    expect(fixed.product.contents).toMatchObject([{ childName: 'Piece', quantity: 2 }]);
   });
 });

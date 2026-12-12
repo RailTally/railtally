@@ -7,6 +7,7 @@
 
 import {
   type CatalogProduct,
+  CatalogProductInput,
   findCommunityProduct,
   getInstallSetting,
   listReference,
@@ -95,7 +96,9 @@ export function catalogRoutes(getDb: () => Db | null, getClient: () => CatalogCl
       if (!findCommunityProduct(c.get('db'), c.get('collection').id, found.id)) {
         // The catalog sends them with the pack; an older catalog doesn't, so those are asked for.
         const sent = (found as { pieces?: unknown }).pieces;
-        if (Array.isArray(sent)) pieces.push(...sent.slice(0, 200));
+        // Only readable ones count; anything else is asked for on its own (review of e01f8c0).
+        if (Array.isArray(sent))
+          for (const p of sent.slice(0, 200)) if (CatalogProductInput.safeParse(p).success) pieces.push(p);
         const have = new Set(pieces.map((p) => (p as { id?: unknown }).id));
         const ids = [
           ...new Set((found.contents ?? []).map((x) => x.productId).filter((x): x is string => !!x && !have.has(x))),

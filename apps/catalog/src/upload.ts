@@ -359,20 +359,24 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
  * losing contents on Publish (Codex review of 0629626).
  */
 function dropRowsWithMissingContents(db: CatalogDb, maker: string, plan: UploadPlan): void {
-  const byNumber = new Map<string, ParsedRow[]>();
-  for (const r of plan.rows)
-    byNumber.set(r.fields.catalog_number_norm, [...(byNumber.get(r.fields.catalog_number_norm) ?? []), r]);
+  const push = <T>(map: Map<string, T[]>, key: string, value: T) => {
+    const list = map.get(key);
+    if (list) list.push(value);
+    else map.set(key, [value]);
+  };
+  /** Rows still in the upload per catalog number. */
+  const left = new Map<string, number>();
+  for (const r of plan.rows) left.set(r.fields.catalog_number_norm, (left.get(r.fields.catalog_number_norm) ?? 0) + 1);
   /** Rows naming a catalog number (reverse links), so a dropped row is followed once. */
   const namedBy = new Map<string, ParsedRow[]>();
-  for (const r of plan.rows)
-    for (const c of r.contents ?? []) namedBy.set(c.catalogNorm, [...(namedBy.get(c.catalogNorm) ?? []), r]);
+  for (const r of plan.rows) for (const c of r.contents ?? []) push(namedBy, c.catalogNorm, r);
   const published = new Map<string, boolean>();
   const isPublished = (norm: string) => {
     if (!published.has(norm)) published.set(norm, storedCategories(db, maker, norm).size > 0);
     return published.get(norm) as boolean;
   };
+  const missing = (norm: string) => (left.get(norm) ?? 0) === 0 && !isPublished(norm);
   const dropped = new Set<ParsedRow>();
-  const missing = (norm: string) => !isPublished(norm) && !(byNumber.get(norm) ?? []).some((r) => !dropped.has(r));
   const queue = [...namedBy.keys()].filter(missing);
   while (queue.length > 0) {
     const norm = queue.pop() as string;
@@ -383,7 +387,9 @@ function dropRowsWithMissingContents(db: CatalogDb, maker: string, plan: UploadP
         line: r.line,
         message: 'contents name a product that is left out of this upload (fix its row) and not in the catalog',
       });
-      if (missing(r.fields.catalog_number_norm)) queue.push(r.fields.catalog_number_norm);
+      const own = r.fields.catalog_number_norm;
+      left.set(own, (left.get(own) ?? 1) - 1);
+      if (missing(own)) queue.push(own);
     }
   }
   if (dropped.size === 0) return;
