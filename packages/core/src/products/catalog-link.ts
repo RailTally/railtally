@@ -14,7 +14,7 @@
 
 import type { Db } from '@railtally/db';
 import { productContents, products } from '@railtally/db/schema';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
@@ -23,6 +23,7 @@ import { msg } from '../messages.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
 import { listReference } from '../reference/service.ts';
 import { parseInput } from '../validation.ts';
+import { correctionsOffered } from './catalog-correct.ts';
 import {
   type CatalogFacts,
   compareAfterApproval,
@@ -39,6 +40,7 @@ import {
   recordCatalogLookup,
   type SendCheck,
   type SentRecord,
+  type SuggestedCorrection,
   setSendState,
 } from './catalog-send.ts';
 import { CatalogProductInput } from './community.ts';
@@ -62,12 +64,52 @@ export function linkToCatalogProduct(
   approval: { sent: SentRecord | null; corrected: string[]; reviewNote: string | null } | null = null,
   now = Date.now(),
 ): void {
+  takeCatalogCopy(db, ctx, productId, catalogProduct, approval, null, now);
+}
+
+/**
+ * A product copied from the catalog whose catalog product was merged into another (the catalog
+ * refused a correction with `replacedBy`): it now points to the one that replaced it, and every
+ * fact that differs is offered, like Link (docs/community-catalog.md §6.5, D4 S5).
+ */
+export function followReplacement(
+  db: Db,
+  ctx: Context,
+  productId: string,
+  replacedId: string,
+  replacement: unknown,
+  now = Date.now(),
+): void {
+  takeCatalogCopy(db, ctx, productId, replacement, null, replacedId, now);
+}
+
+type Approval = { sent: SentRecord | null; corrected: string[]; reviewNote: string | null };
+
+/**
+ * The catalog's copy taken into a product: a product of the collection's own (Link, an approved
+ * send), a copy whose correction was approved, or a copy whose catalog product was replaced.
+ */
+function takeCatalogCopy(
+  db: Db,
+  ctx: Context,
+  productId: string,
+  catalogProduct: unknown,
+  approval: Approval | null,
+  replacing: string | null,
+  now: number,
+): void {
   const c = parseInput(CatalogProductInput, catalogProduct);
   db.transaction((tx) => {
     const t = tx as unknown as Db;
     const before = productRow(t, ctx.collectionId, productId);
     if (before.deletedAt !== null) throw new CoreError('validation_failed', msg('catalogLink.inTrash'));
-    if (before.source !== 'local') throw new CoreError('validation_failed', msg('catalogLink.alreadyLinked'));
+    // A copy takes a new catalog copy only from its correction's approval, or from the product
+    // that replaced the one it points to.
+    const allowed =
+      before.source === 'local'
+        ? replacing === null
+        : approval !== null || (replacing !== null && before.communityId === replacing);
+    if (!allowed) throw new CoreError('validation_failed', msg('catalogLink.alreadyLinked'));
     const published = factsFromCatalogProduct(c);
     const mine = productFacts(t, ctx.collectionId, before).facts;
     const differs = FACT_FIELDS.filter((f) => !sameFact(mine, published, f));
@@ -103,7 +145,12 @@ export function linkToCatalogProduct(
       action: 'update',
       targetType: 'products',
       targetId: productId,
-      changes: { source: ['local', 'community'], communityId: [null, c.id], localOverrides: [[], differs] },
+      changes: {
+        source: [before.source, 'community'],
+        communityId: [before.communityId, c.id],
+        communityRevision: [before.communityRevision, c.revision],
+        localOverrides: [before.localOverrides, differs],
+      },
     });
     const after = productRow(t, ctx.collectionId, productId);
     setSendState(t, ctx, after, approval ? 'approved' : 'none', now);
@@ -140,7 +187,8 @@ export function recordSubmissionStatus(
 ): StatusOutcome {
   const s = parseInput(SubmissionStatusInput, answer);
   const p = productRow(db, ctx.collectionId, productId);
-  if (p.catalogSendState !== 'submitted' || p.catalogSubmissionId !== s.id || p.source !== 'local') return 'ignored';
+  // A product of the collection's own (a new product) or a copy (a correction).
+  if (p.catalogSendState !== 'submitted' || p.catalogSubmissionId !== s.id) return 'ignored';
   if (p.deletedAt !== null) return 'ignored';
   if (s.status === 'pending' || s.status === 'superseded') return 'pending';
   if (s.status === 'rejected') {
@@ -148,7 +196,8 @@ export function recordSubmissionStatus(
     return 'rejected';
   }
   // Approved, but the product (followed through its replacements) was withdrawn with no
-  // replacement: no facts come with it, so the product stays the collection's own.
+  // replacement: no facts come with it, so the product stays as it is (the collection's own,
+  // or a copy still pointing to the catalog product it had).
   if (s.withdrawn) {
     setSendState(db, ctx, p, 'approved', now, { catalogReviewNote: s.reviewNote });
     return 'withdrawn';
@@ -181,7 +230,7 @@ export function waitingSubmissions(
     if (seen.has(id) || seen.size > 200) return;
     seen.add(id);
     const p = productRow(db, collectionId, id);
-    if (p.catalogSendState === 'submitted' && p.catalogSubmissionId && p.source === 'local')
+    if (p.catalogSendState === 'submitted' && p.catalogSubmissionId)
       out.push({ productId: id, submissionId: p.catalogSubmissionId });
     for (const child of childIds(db, id)) visit(child);
   };
@@ -336,14 +385,23 @@ export interface CatalogCard {
   lookup: { productId: string | null; revision: number | null; similar: string[] } | null;
   /** Facts waiting for Apply / Keep mine. */
   offers: CatalogOffer[];
+  /** On a copy: facts the person changed that can go as a correction (D4 S5). */
+  corrections: SuggestedCorrection[];
+}
+
+/**
+ * The kept lookup answer, only if asked with what the product would be asked today (an older
+ * one, or one from before a list merge, can't be linked: the card asks again instead; Codex
+ * review of bdb157a).
+ */
+function usableLookup(db: Db, collectionId: string, p: ProductRow, now: number): CatalogCard['lookup'] {
+  const kept = freshCatalogLookup(p, now) as (CatalogCard['lookup'] & { asked?: unknown }) | null;
+  return kept && sameQuery(kept.asked, catalogLookupQuery(db, collectionId, p.id)) ? kept : null;
 }
 
 export function catalogCard(db: Db, collectionId: string, productId: string, now = Date.now()): CatalogCard {
   const p = productRow(db, collectionId, productId);
-  // Only an answer asked with what the product would be asked today (an older one, or one from
-  // before a list merge, can't be linked: the card asks again instead; Codex review of bdb157a).
-  const kept = freshCatalogLookup(p, now) as (CatalogCard['lookup'] & { asked?: unknown }) | null;
-  const lookup = kept && sameQuery(kept.asked, catalogLookupQuery(db, collectionId, productId)) ? kept : null;
+  const lookup = usableLookup(db, collectionId, p, now);
   const offers: CatalogOffer[] = [];
   const catalog = p.communityFacts as CatalogFacts | null;
   if (p.source === 'community' && catalog && p.catalogOffers?.length) {
@@ -364,6 +422,7 @@ export function catalogCard(db: Db, collectionId: string, productId: string, now
     check: p.source === 'local' && p.deletedAt === null ? canSendToCatalog(db, collectionId, productId) : null,
     lookup,
     offers,
+    corrections: correctionsOffered(db, collectionId, productId),
   };
 }
 
@@ -434,4 +493,59 @@ export function linkToLookupMatch(
   )
     throw new CoreError('validation_failed', msg('catalogLink.notTheMatch'));
   linkToCatalogProduct(db, ctx, productId, catalogProduct, null, now);
+}
+
+// --- The bulk page ---------------------------------------------------------------------------
+
+export interface CatalogCandidate {
+  productId: string;
+  /** For Link to the catalog's copy (it checks the version the person saw). */
+  version: number;
+  name: string;
+  category: ProductRow['category'];
+  manufacturerId: string | null;
+  catalogNumber: string | null;
+  isPack: boolean;
+  state: ProductRow['catalogSendState'];
+  reviewNote: string | null;
+  /** The kept lookup answer, when fresh and asked with what the product would be asked today. */
+  lookup: CatalogCard['lookup'];
+  check: SendCheck;
+}
+
+/**
+ * Every product the collection made itself that the bulk page lists (§6.2 "The bulk page"):
+ * not in the trash, not approved. Worked out locally; nothing asks the catalog.
+ */
+export function catalogCandidates(db: Db, collectionId: string, now = Date.now()): CatalogCandidate[] {
+  const rows = db
+    .select()
+    .from(products)
+    .where(and(eq(products.collectionId, collectionId), eq(products.source, 'local'), isNull(products.deletedAt)))
+    .all()
+    .filter((p) => p.catalogSendState !== 'approved');
+  const packs = new Set(
+    db
+      .select({ id: productContents.parentProductId })
+      .from(productContents)
+      .innerJoin(products, eq(products.id, productContents.parentProductId))
+      .where(eq(products.collectionId, collectionId))
+      .all()
+      .map((r) => r.id),
+  );
+  return rows
+    .map((p) => ({
+      productId: p.id,
+      version: p.version,
+      name: p.name,
+      category: p.category,
+      manufacturerId: p.manufacturerId,
+      catalogNumber: p.catalogNumberRaw,
+      isPack: packs.has(p.id),
+      state: p.catalogSendState,
+      reviewNote: p.catalogReviewNote,
+      lookup: usableLookup(db, collectionId, p, now),
+      check: canSendToCatalog(db, collectionId, p.id),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }

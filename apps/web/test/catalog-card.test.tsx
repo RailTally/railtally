@@ -22,6 +22,7 @@ const CARD: CatalogCardView = {
   check: { ok: true, problems: [] },
   lookup: { productId: null, revision: null, similar: [] },
   offers: [],
+  corrections: [],
   lookupOn: true,
   submitOn: true,
   submitterName: null,
@@ -136,5 +137,40 @@ describe('the community catalog card', () => {
     expect(await screen.findByText("The community catalog doesn't have this product yet.")).toBeTruthy();
     expect(posts).toHaveLength(1);
     expect(posts[0]).toMatch(/\/catalog\/check$/);
+  });
+
+  it('suggests the ticked corrections, and says so when the catalog merged the product', async () => {
+    const posts: { url: string; body: unknown }[] = [];
+    const copy: CatalogCardView = {
+      ...CARD,
+      source: 'community',
+      communityId: 'cat-1',
+      state: 'approved',
+      submitterName: 'Ada',
+      corrections: [{ field: 'name', mine: 'Hopper 3-bay', catalog: 'Covered hopper' }],
+    };
+    render(copy, (url, body) => {
+      posts.push({ url, body });
+      return json(
+        {
+          ...copy,
+          error: 'replaced',
+          message: 'The community catalog merged this product into another one.',
+          communityId: 'cat-2',
+          corrections: [],
+        },
+        409,
+      );
+    });
+    expect(await screen.findByText('Yours: Hopper 3-bay')).toBeTruthy();
+    const suggest = screen.getByRole('button', { name: 'Suggest these corrections' }) as HTMLButtonElement;
+    expect(suggest.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Name' }));
+    fireEvent.click(suggest);
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]?.url).toMatch(/\/catalog\/correct$/);
+    expect(posts[0]?.body).toMatchObject({ fields: ['name'], sourceNote: null });
+    expect(await screen.findByText('The community catalog merged this product into another one.')).toBeTruthy();
   });
 });

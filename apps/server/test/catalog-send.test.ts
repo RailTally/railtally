@@ -339,8 +339,122 @@ describe('sending from the item page', () => {
   });
 
   it('is closed to demo visitors where it reaches the catalog', () => {
-    for (const op of ['send', 'check', 'link'])
+    for (const op of ['send', 'check', 'link', 'correct'])
       expect(allowed('POST', `/api/collections/c1/products/p1/catalog/${op}`, 'c1')).toBe(false);
+    for (const op of ['send', 'check'])
+      expect(allowed('POST', `/api/collections/c1/catalog/products/${op}`, 'c1')).toBe(false);
     expect(allowed('POST', '/api/collections/c1/products/p1/catalog/dismiss', 'c1')).toBe(true);
+  });
+});
+
+describe('corrections and the bulk page (D4 S5)', () => {
+  /** A product linked to `published`, then renamed: a correction to suggest. */
+  async function copied() {
+    const w = await world({ submit: true });
+    await w.send('POST', `${w.path}/check`);
+    const version = (await body(w.send('GET', `/products/${w.product.id}`))).version;
+    await w.send('POST', `${w.path}/link`, { catalogId: published.id, version });
+    await w.send('POST', `${w.path}/offers`, { field: 'name', choice: 'apply' });
+    const now = await body(w.send('GET', `/products/${w.product.id}`));
+    updateProduct(w.db, w.ctx, w.product.id, { version: now.version, name: 'Covered hopper, 3-bay' });
+    w.calls.length = 0;
+    return w;
+  }
+
+  it('offers the correction on the card and sends it as an update', async () => {
+    const w = await copied();
+    const card = await body(w.send('GET', w.path));
+    expect(card.corrections).toEqual([
+      { field: 'name', catalog: 'Cylindrical covered hopper', mine: 'Covered hopper, 3-bay' },
+    ]);
+    w.answerSubmit({ ok: true, items: [{ ref: 'p1', id: 'corr-1' }] });
+    const res = await w.send('POST', `${w.path}/correct`, {
+      sendId: 'send-0000000c',
+      fields: ['name'],
+      displayName: 'Ada',
+      agreeCc0: true,
+    });
+    expect(res.status).toBe(200);
+    expect(await body(res)).toMatchObject({ state: 'submitted', corrections: [] });
+    const [, payload] = (w.calls.find((c) => c.op === 'submit')?.args ?? []) as [string, { items: unknown[] }];
+    expect(payload.items).toEqual([
+      {
+        kind: 'update',
+        ref: 'p1',
+        productId: published.id,
+        baseRevision: 1,
+        changes: { name: 'Covered hopper, 3-bay' },
+        unlisted: [],
+        sourceNote: null,
+      },
+    ]);
+  });
+
+  it('points the copy to the product that replaced it when the catalog says so', async () => {
+    const w = await copied();
+    const survivor = { ...published, id: '01a22ce3-0000-7000-8000-0000000000dd', name: 'Covered hopper (merged)' };
+    const get = w.client.get;
+    w.client.get = async (id) => (id === survivor.id ? survivor : get(id));
+    w.answerSubmit({
+      ok: false,
+      problems: [{ ref: 'p1', message: 'the catalog replaced that product', replacedBy: survivor.id }],
+    });
+    const res = await w.send('POST', `${w.path}/correct`, {
+      sendId: 'send-0000000d',
+      fields: ['name'],
+      displayName: 'Ada',
+      agreeCc0: true,
+    });
+    expect(res.status).toBe(409);
+    const card = await body(res);
+    expect(card).toMatchObject({ error: 'replaced', communityId: survivor.id });
+    expect(card.offers.map((o: { field: string }) => o.field)).toEqual(['name']);
+  });
+
+  it('dismisses a correction for its value', async () => {
+    const w = await copied();
+    expect((await body(w.send('POST', `${w.path}/corrections/dismiss`, { field: 'name' }))).corrections).toEqual([]);
+  });
+
+  it('lists the collection’s own products, checks them in one request, sends the ticked ones', async () => {
+    const w = await world();
+    const ctx = w.ctx;
+    const other = createProduct(w.db, ctx, {
+      category: 'rolling_stock',
+      name: 'Box car',
+      manufacturerId: w.product.manufacturerId,
+      catalogNumber: '50005999',
+    }).product;
+    const listed = await body(w.send('GET', '/catalog/products'));
+    expect(listed.rows.map((r: { productId: string }) => r.productId).sort()).toEqual([w.product.id, other.id].sort());
+    const checked = await body(w.send('POST', '/catalog/products/check', { productIds: [w.product.id, other.id] }));
+    expect(w.calls.filter((c) => c.op === 'lookup')).toHaveLength(1);
+    expect(checked.rows.every((r: { lookup: unknown }) => r.lookup !== null)).toBe(true);
+
+    w.answerSubmit({
+      ok: true,
+      items: [
+        { ref: 'p1', id: 'sub-a' },
+        { ref: 'p2', id: 'sub-b' },
+      ],
+    });
+    const sent = await w.send('POST', '/catalog/products/send', {
+      sendId: 'send-0000000e',
+      productIds: [w.product.id, other.id],
+      displayName: 'Ada',
+      agreeCc0: true,
+    });
+    expect(sent.status).toBe(200);
+    expect((await body(sent)).rows.map((r: { state: string }) => r.state)).toEqual(['submitted', 'submitted']);
+
+    expect((await w.send('POST', '/catalog/products/check', { productIds: [] })).status).toBe(400);
+    expect((await w.send('POST', '/catalog/products/check', { productIds: ['not-mine'] })).status).toBe(404);
+  });
+
+  it('shows dismissed products again, all or the ticked ones', async () => {
+    const w = await world();
+    await w.send('POST', `${w.path}/dismiss`);
+    const back = await body(w.send('POST', '/catalog/products/show-dismissed', {}));
+    expect(back.rows[0].state).toBe('none');
   });
 });

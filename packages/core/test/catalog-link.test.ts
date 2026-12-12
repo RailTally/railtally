@@ -5,10 +5,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   answerCatalogOffer,
   buildCatalogSubmission,
+  buildCorrection,
   type CatalogProduct,
+  catalogCandidates,
   catalogCard,
+  correctionsOffered,
   createProduct,
   createReference,
+  followReplacement,
   getProduct,
   linkToCatalogProduct,
   linkToLookupMatch,
@@ -266,5 +270,112 @@ describe('after review', () => {
         .map((x) => x.submissionId)
         .sort(),
     ).toEqual(['sub-pack', 'sub-piece']);
+  });
+});
+
+describe('suggesting corrections (D4 S5)', () => {
+  const copied = (w: ReturnType<typeof world>, extra: Partial<CatalogProduct> = {}) => {
+    const p = w.product();
+    linkToCatalogProduct(w.db, w.ctx, p.id, catalogHopper(extra));
+    return getProduct(w.db, w.collectionId, p.id);
+  };
+
+  it('offers what the person changed and the catalog can correct, and builds the update', () => {
+    const w = world();
+    const p = copied(w);
+    updateProduct(w.db, w.ctx, p.id, { version: p.version, name: 'Covered hopper, 3-bay', releaseLabel: 'Run 9' });
+    const offered = correctionsOffered(w.db, w.collectionId, p.id);
+    // A release label isn't corrected this way.
+    expect(offered.map((o) => o.field)).toEqual(['name']);
+    const built = buildCorrection(w.db, w.collectionId, p.id, { fields: ['name'], sourceNote: 'Box end' });
+    expect(built.batch.items).toEqual([
+      {
+        kind: 'update',
+        ref: 'p1',
+        productId: catalogHopper().id,
+        baseRevision: 3,
+        changes: { name: 'Covered hopper, 3-bay' },
+        unlisted: [],
+        sourceNote: 'Box end',
+      },
+    ]);
+    expect(() => buildCorrection(w.db, w.collectionId, p.id, { fields: ['releaseLabel'] })).toThrow();
+    expect(catalogCard(w.db, w.collectionId, p.id).corrections.map((c) => c.field)).toEqual(['name']);
+  });
+
+  it('never offers clearing a road name kept private', () => {
+    const w = world();
+    const p = copied(w);
+    w.db.$client.prepare('update road_names set share_with_community = 0 where id = ?').run(w.cn.id);
+    expect(correctionsOffered(w.db, w.collectionId, p.id)).toEqual([]);
+  });
+
+  it('waits while one is under review, links the approved revision, and offers a refused value only once changed', () => {
+    const w = world();
+    const p = copied(w);
+    updateProduct(w.db, w.ctx, p.id, { version: p.version, name: 'Hopper 3-bay' });
+    markSentToCatalog(w.db, w.ctx, buildCorrection(w.db, w.collectionId, p.id, { fields: ['name'] }), {
+      p1: 'corr-1',
+    });
+    expect(correctionsOffered(w.db, w.collectionId, p.id)).toEqual([]);
+    const answer = (extra: Record<string, unknown>) => ({
+      id: 'corr-1',
+      reviewNote: null,
+      publishedId: null,
+      publishedRevision: null,
+      published: null,
+      corrected: null,
+      waitingForListEntry: false,
+      withdrawn: false,
+      ...extra,
+    });
+    expect(
+      recordSubmissionStatus(w.db, w.ctx, p.id, answer({ status: 'rejected', reviewNote: 'Box says 2-bay' })),
+    ).toBe('rejected');
+    expect(correctionsOffered(w.db, w.collectionId, p.id)).toEqual([]);
+    const again = getProduct(w.db, w.collectionId, p.id);
+    updateProduct(w.db, w.ctx, p.id, { version: again.version, name: 'Hopper, 3 bays' });
+    expect(correctionsOffered(w.db, w.collectionId, p.id).map((o) => o.field)).toEqual(['name']);
+
+    const now = getProduct(w.db, w.collectionId, p.id);
+    markSentToCatalog(w.db, w.ctx, buildCorrection(w.db, w.collectionId, p.id, { fields: ['name'] }), {
+      p1: 'corr-2',
+    });
+    const published = catalogHopper({ name: 'Hopper, 3 bays', revision: 4 });
+    expect(
+      recordSubmissionStatus(w.db, w.ctx, p.id, { ...answer({ status: 'approved', published }), id: 'corr-2' }),
+    ).toBe('linked');
+    expect(getProduct(w.db, w.collectionId, p.id)).toMatchObject({
+      source: 'community',
+      communityRevision: 4,
+      localOverrides: [],
+      version: now.version + 1,
+    });
+    expect(catalogCard(w.db, w.collectionId, p.id)).toMatchObject({ state: 'approved', offers: [], corrections: [] });
+  });
+
+  it('points a copy to the product that replaced its catalog product, offering what differs', () => {
+    const w = world();
+    const p = copied(w);
+    const replacement = catalogHopper({ id: '01a22ce3-0000-7000-8000-0000000000cc', name: 'Hopper (merged)' });
+    expect(() => followReplacement(w.db, w.ctx, p.id, 'someone-else', replacement)).toThrow(/already linked/);
+    followReplacement(w.db, w.ctx, p.id, catalogHopper().id, replacement);
+    expect(getProduct(w.db, w.collectionId, p.id).communityId).toBe(replacement.id);
+    expect(catalogCard(w.db, w.collectionId, p.id).offers.map((o) => o.field)).toEqual(['name']);
+  });
+});
+
+describe('the bulk page list (D4 S5)', () => {
+  it('lists the collection’s own products with their state and whether they can go', () => {
+    const w = world();
+    const a = w.product({ name: 'A hopper' });
+    const b = w.product({ name: 'B boxcar', catalogNumber: null });
+    const c = w.product({ name: 'C linked' });
+    linkToCatalogProduct(w.db, w.ctx, c.id, catalogHopper());
+    const rows = catalogCandidates(w.db, w.collectionId);
+    expect(rows.map((r) => [r.productId, r.check.ok])).toEqual([
+      [a.id, true],
+      [b.id, false],
+    ]);
   });
 });

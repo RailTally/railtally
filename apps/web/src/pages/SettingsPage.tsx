@@ -34,6 +34,7 @@ import { AccountSection, LanguageSection, SignInMethodsSection } from '../compon
 import { AccountsAdmin } from '../components/AccountsAdmin.tsx';
 import { ApiTokens } from '../components/ApiTokens.tsx';
 import { type BackupsData, BackupsSection, type Schedule, useBackups } from '../components/BackupsSection.tsx';
+import { CatalogBulk } from '../components/CatalogBulk.tsx';
 import { DangerZone } from '../components/DangerZone.tsx';
 import { useDemoSandbox } from '../components/Demo.tsx';
 import { ItemOwnersSection } from '../components/ItemOwners.tsx';
@@ -106,6 +107,10 @@ export function SettingsPage() {
     { value: 'people', label: t('tabs.people'), disabled: demo },
     { value: 'tokens', label: t('tabs.tokens'), disabled: demo },
     { value: 'trash', label: t('tabs.trash') },
+    // Sending to the community catalog (D4 S5): editors, once an administrator turned it on.
+    ...(settings.data?.install.catalogLookup && settings.data.install.catalogSubmit && role && role !== 'viewer'
+      ? [{ value: 'catalog', label: t('tabs.catalog'), disabled: demo }]
+      : []),
     { value: 'account', label: t('tabs.account'), disabled: demo },
     ...(isAdmin || demo ? [{ value: 'admin', label: t('tabs.admin'), disabled: demo }] : []),
     { value: 'about', label: t('tabs.about') },
@@ -153,6 +158,7 @@ export function SettingsPage() {
       {tab === 'people' && <People collectionId={collectionId} />}
       {tab === 'people' && <ItemOwnersSection collectionId={collectionId} canEdit={role !== 'viewer'} />}
       {tab === 'tokens' && <ApiTokens collectionId={collectionId} role={role} />}
+      {tab === 'catalog' && <CatalogBulk collectionId={collectionId} />}
       {tab === 'trash' && (
         <TrashSection collectionId={collectionId} canEdit={role !== 'viewer'} isOwner={role === 'owner'} />
       )}

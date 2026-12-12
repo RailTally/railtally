@@ -19,10 +19,14 @@
 import {
   answerCatalogOffer,
   buildCatalogSubmission,
+  buildCorrection,
   CatalogProductInput,
+  catalogCandidates,
   catalogCard,
   catalogLookupQuery,
   dismissCatalogSend,
+  dismissCorrection,
+  followReplacement,
   getInstallSetting,
   getProduct,
   linkToLookupMatch,
@@ -37,10 +41,13 @@ import {
 import type { Db } from '@railtally/db';
 import { type Context, Hono } from 'hono';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
-import { type CatalogClient, CatalogError, KeyRefusedError } from '../catalog-client.ts';
+import { type CatalogClient, CatalogError, KeyRefusedError, type SendProblemAnswer } from '../catalog-client.ts';
 import { say } from '../say.ts';
 
 const BASE = '/api/collections/:collectionId/products/:productId/catalog';
+const BULK = '/api/collections/:collectionId/catalog/products';
+/** At most this many products a request (the catalog's lookup and submission limits). */
+const BULK_BATCH = 100;
 const SEND_ID = /^[A-Za-z0-9_-]{8,80}$/;
 /** The catalog's limit on ids per status request (§7.1). */
 const STATUS_BATCH = 100;
@@ -102,46 +109,153 @@ export function catalogSendRoutes(getDb: () => Db | null, getClient: () => Catal
     return c.json({ items: built.batch.items, refs: built.refs, withheld: built.withheld });
   });
 
+  /** Asks for the answers to these waiting submissions, 100 ids a request, and takes them in. */
+  const refreshStatuses = async (c: Context<CollectionEnv>, waiting: { productId: string; submissionId: string }[]) => {
+    const db = c.get('db');
+    const key = getInstallSetting(db, 'catalog.submitter')?.key;
+    if (!key || waiting.length === 0) return;
+    const answers: unknown[] = [];
+    for (let i = 0; i < waiting.length; i += STATUS_BATCH) {
+      answers.push(
+        ...(await getClient().status(
+          key,
+          waiting.slice(i, i + STATUS_BATCH).map((w) => w.submissionId),
+        )),
+      );
+    }
+    for (const answer of answers) {
+      // An answer RailTally can't read is left for the next check.
+      const parsed = SubmissionStatusInput.safeParse(answer);
+      if (!parsed.success) continue;
+      if (parsed.data.published && !CatalogProductInput.safeParse(parsed.data.published).success) continue;
+      const w = waiting.find((x) => x.submissionId === parsed.data.id);
+      if (w) recordSubmissionStatus(db, ctx(c), w.productId, parsed.data);
+    }
+  };
+
+  /**
+   * Asks whether the catalog has these products (one request, at most 100), for those of the
+   * collection's own that aren't waiting or in already. Answers are kept only for a product that
+   * didn't change while the catalog answered.
+   */
+  const lookUp = async (c: Context<CollectionEnv>, ids: string[]) => {
+    const db = c.get('db');
+    const collectionId = c.get('collection').id;
+    const asks: { id: string; version: number; query: NonNullable<ReturnType<typeof catalogLookupQuery>> }[] = [];
+    for (const id of ids) {
+      const now = catalogCard(db, collectionId, id);
+      if (now.source !== 'local' || !['none', 'rejected', 'dismissed'].includes(now.state)) continue;
+      const query = catalogLookupQuery(db, collectionId, id);
+      if (query) asks.push({ id, version: getProduct(db, collectionId, id).version, query });
+    }
+    if (asks.length === 0) return;
+    const answers = await getClient().lookup(asks.map((a) => a.query));
+    asks.forEach((a, n) => {
+      const answer = answers[n];
+      if (answer) recordLookupForVersion(db, collectionId, a.id, a.version, a.query, { ...answer });
+    });
+  };
+
   routes.post(`${BASE}/check`, write, async (c) => {
     if (!lookupOn(c)) return lookupOff(c);
     const id = productId(c);
-    const db = c.get('db');
-    const collectionId = c.get('collection').id;
     try {
-      // Answers for what was sent (this product and new pieces sent with it).
-      const waiting = waitingSubmissions(db, collectionId, id);
-      const key = getInstallSetting(db, 'catalog.submitter')?.key;
-      if (key && waiting.length > 0) {
-        // The catalog takes at most 100 ids a request; a big pack's pieces go in several.
-        const answers: unknown[] = [];
-        for (let i = 0; i < waiting.length; i += STATUS_BATCH) {
-          answers.push(
-            ...(await getClient().status(
-              key,
-              waiting.slice(i, i + STATUS_BATCH).map((w) => w.submissionId),
-            )),
-          );
+      // Answers for what was sent (this product and new pieces sent with it), then the lookup.
+      await refreshStatuses(c, waitingSubmissions(c.get('db'), c.get('collection').id, id));
+      await lookUp(c, [id]);
+      return c.json(card(c, id));
+    } catch (err) {
+      return failed(c, err);
+    }
+  });
+
+  type SendInput = { sendId?: unknown; sourceNote?: unknown; displayName?: unknown; agreeCc0?: unknown };
+
+  /** Checks the request may send; the reason it can't as a response, or null. */
+  const mayNotSend = (c: Context<CollectionEnv>, input: SendInput | null) => {
+    if (c.get('apiToken')) return c.json({ error: 'forbidden', ...say('server.catalogSend.browserOnly') }, 403);
+    if (!submitOn(c)) return c.json({ error: 'catalog_off', ...say('server.catalogSend.turnedOff') }, 409);
+    if (typeof input?.sendId !== 'string' || !SEND_ID.test(input.sendId))
+      return c.json({ error: 'validation_failed', ...say('server.catalogSend.badSendId') }, 400);
+    return null;
+  };
+  const noteOf = (input: SendInput) =>
+    typeof input.sourceNote === 'string' && input.sourceNote.trim() ? input.sourceNote : null;
+
+  /**
+   * Sends a built batch with the install's key (made on the first send) and marks what the
+   * catalog took. Returns the catalog's refusal, or null when it was taken.
+   */
+  const sendBatch = async (
+    c: Context<CollectionEnv>,
+    input: SendInput & { sendId: string },
+    built: { batch: { items: unknown[] }; refs: Record<string, string>; sent: Record<string, never> | object },
+  ): Promise<{ problems: SendProblemAnswer[] } | Response | null> => {
+    const db = c.get('db');
+    let submitter = getInstallSetting(db, 'catalog.submitter');
+    if (!submitter) {
+      const name = typeof input.displayName === 'string' ? input.displayName.trim() : '';
+      if (!name || name.length > 60 || input.agreeCc0 !== true)
+        return c.json({ error: 'needs_name', ...say('server.catalogSend.needsName') }, 400);
+      submitter = await firstKey(db, name);
+    }
+    const answer = await getClient().submit(submitter.key, { sendId: input.sendId, items: built.batch.items });
+    // The catalog's own words (English): nothing is marked as sent.
+    if (!answer.ok) return { problems: answer.problems };
+    markSentToCatalog(
+      db,
+      ctx(c),
+      built as Parameters<typeof markSentToCatalog>[2],
+      Object.fromEntries(answer.items.map((x) => [x.ref, x.id])),
+    );
+    return null;
+  };
+  const refused = (c: Context<CollectionEnv>, problems: SendProblemAnswer[]) =>
+    c.json({ error: 'refused', ...say('server.catalogSend.refused'), problems }, 422);
+
+  routes.post(`${BASE}/send`, write, async (c) => {
+    const input = (await c.req.json().catch(() => null)) as SendInput | null;
+    const stop = mayNotSend(c, input);
+    if (stop || !input) return stop ?? c.json({ error: 'validation_failed' }, 400);
+    const id = productId(c);
+    // Built (and checked) before anything is asked of the catalog.
+    const built = buildCatalogSubmission(c.get('db'), c.get('collection').id, {
+      productIds: [id],
+      sourceNote: noteOf(input),
+    });
+    try {
+      const result = await sendBatch(c, input as SendInput & { sendId: string }, built);
+      if (result instanceof Response) return result;
+      if (result) return refused(c, result.problems);
+      return c.json(card(c, id));
+    } catch (err) {
+      return failed(c, err);
+    }
+  });
+
+  // Suggest this correction (D4 S5): an `update` of the fields picked.
+  routes.post(`${BASE}/correct`, write, async (c) => {
+    const input = (await c.req.json().catch(() => null)) as (SendInput & { fields?: unknown }) | null;
+    const stop = mayNotSend(c, input);
+    if (stop || !input) return stop ?? c.json({ error: 'validation_failed' }, 400);
+    const id = productId(c);
+    const db = c.get('db');
+    const built = buildCorrection(db, c.get('collection').id, id, { fields: input.fields, sourceNote: noteOf(input) });
+    try {
+      const result = await sendBatch(c, input as SendInput & { sendId: string }, built);
+      if (result instanceof Response) return result;
+      if (result) {
+        // The catalog merged this product into another since: point the copy there and say so.
+        const moved = result.problems.find((p) => p.ref === 'p1' && p.replacedBy)?.replacedBy;
+        const from = built.batch.items[0]?.productId;
+        if (moved && from) {
+          const replacement = await getClient().get(moved);
+          if (replacement) {
+            followReplacement(db, ctx(c), id, from, replacement);
+            return c.json({ error: 'replaced', ...say('server.catalogSend.replaced'), ...card(c, id) }, 409);
+          }
         }
-        for (const answer of answers) {
-          // An answer RailTally can't read is left for the next check.
-          const parsed = SubmissionStatusInput.safeParse(answer);
-          if (!parsed.success) continue;
-          if (parsed.data.published && !CatalogProductInput.safeParse(parsed.data.published).success) continue;
-          const w = waiting.find((x) => x.submissionId === parsed.data.id);
-          if (w) recordSubmissionStatus(db, ctx(c), w.productId, parsed.data);
-        }
-      }
-      // Does the catalog have it already? Asked only for a product of the collection's own
-      // that isn't waiting for review or already in.
-      const now = catalogCard(db, collectionId, id);
-      if (now.source === 'local' && ['none', 'rejected', 'dismissed'].includes(now.state)) {
-        const query = catalogLookupQuery(db, collectionId, id);
-        if (query) {
-          const askedAt = getProduct(db, collectionId, id).version;
-          const [answer] = await getClient().lookup([query]);
-          // Kept only if nobody changed the product while the catalog answered.
-          if (answer) recordLookupForVersion(db, collectionId, id, askedAt, query, { ...answer });
-        }
+        return refused(c, result.problems);
       }
       return c.json(card(c, id));
     } catch (err) {
@@ -149,41 +263,89 @@ export function catalogSendRoutes(getDb: () => Db | null, getClient: () => Catal
     }
   });
 
-  routes.post(`${BASE}/send`, write, async (c) => {
-    if (c.get('apiToken')) return c.json({ error: 'forbidden', ...say('server.catalogSend.browserOnly') }, 403);
-    if (!submitOn(c)) return c.json({ error: 'catalog_off', ...say('server.catalogSend.turnedOff') }, 409);
+  routes.post(`${BASE}/corrections/dismiss`, write, async (c) => {
     const id = productId(c);
-    const input = (await c.req.json().catch(() => null)) as {
-      sendId?: unknown;
-      sourceNote?: unknown;
-      displayName?: unknown;
-      agreeCc0?: unknown;
-    } | null;
-    if (typeof input?.sendId !== 'string' || !SEND_ID.test(input.sendId))
-      return c.json({ error: 'validation_failed', ...say('server.catalogSend.badSendId') }, 400);
-    const sourceNote = typeof input.sourceNote === 'string' && input.sourceNote.trim() ? input.sourceNote : null;
-    const db = c.get('db');
-    // Built (and checked) before anything is asked of the catalog.
-    const built = buildCatalogSubmission(db, c.get('collection').id, { productIds: [id], sourceNote });
+    const input = (await c.req.json().catch(() => null)) as { field?: unknown } | null;
+    if (typeof input?.field !== 'string')
+      return c.json({ error: 'validation_failed', fields: { field: ['required'] } }, 400);
+    dismissCorrection(c.get('db'), ctx(c), id, input.field);
+    return c.json(card(c, id));
+  });
+
+  // --- The bulk page (D4 S5) ---------------------------------------------------------------
+
+  const list = (c: Context<CollectionEnv>) => {
+    const submitter = getInstallSetting(c.get('db'), 'catalog.submitter');
+    return {
+      rows: catalogCandidates(c.get('db'), c.get('collection').id),
+      lookupOn: lookupOn(c),
+      submitOn: submitOn(c),
+      submitterName: submitter?.displayName ?? null,
+    };
+  };
+  const idsOf = (value: unknown, max: number): string[] | null =>
+    Array.isArray(value) &&
+    value.length >= 1 &&
+    value.length <= max &&
+    value.every((x) => typeof x === 'string' && x.length <= 60)
+      ? [...new Set(value as string[])]
+      : null;
+  const ownIds = (c: Context<CollectionEnv>, ids: string[]) => {
+    for (const id of ids) getProduct(c.get('db'), c.get('collection').id, id); // not_found otherwise
+    return ids;
+  };
+
+  routes.get(`${BULK}`, read, (c) => c.json(list(c)));
+
+  routes.post(`${BULK}/check`, write, async (c) => {
+    if (!lookupOn(c)) return lookupOff(c);
+    const input = (await c.req.json().catch(() => null)) as { productIds?: unknown } | null;
+    const ids = idsOf(input?.productIds, BULK_BATCH);
+    if (!ids) return c.json({ error: 'validation_failed', fields: { productIds: ['1 to 100 ids'] } }, 400);
+    ownIds(c, ids);
     try {
-      let submitter = getInstallSetting(db, 'catalog.submitter');
-      if (!submitter) {
-        const name = typeof input.displayName === 'string' ? input.displayName.trim() : '';
-        if (!name || name.length > 60 || input.agreeCc0 !== true)
-          return c.json({ error: 'needs_name', ...say('server.catalogSend.needsName') }, 400);
-        submitter = await firstKey(db, name);
-      }
-      if (!submitter) throw new Error('unreachable');
-      const answer = await getClient().submit(submitter.key, { sendId: input.sendId, items: built.batch.items });
-      if (!answer.ok) {
-        // The catalog's own words (English): nothing is marked as sent.
-        return c.json({ error: 'refused', ...say('server.catalogSend.refused'), problems: answer.problems }, 422);
-      }
-      markSentToCatalog(db, ctx(c), built, Object.fromEntries(answer.items.map((x) => [x.ref, x.id])));
-      return c.json(card(c, id));
+      const db = c.get('db');
+      const collectionId = c.get('collection').id;
+      await refreshStatuses(
+        c,
+        ids.flatMap((id) => waitingSubmissions(db, collectionId, id)),
+      );
+      await lookUp(c, ids);
+      return c.json(list(c));
     } catch (err) {
       return failed(c, err);
     }
+  });
+
+  routes.post(`${BULK}/send`, write, async (c) => {
+    const input = (await c.req.json().catch(() => null)) as (SendInput & { productIds?: unknown }) | null;
+    const stop = mayNotSend(c, input);
+    if (stop || !input) return stop ?? c.json({ error: 'validation_failed' }, 400);
+    const ids = idsOf(input.productIds, BULK_BATCH);
+    if (!ids) return c.json({ error: 'validation_failed', fields: { productIds: ['1 to 100 ids'] } }, 400);
+    ownIds(c, ids);
+    const built = buildCatalogSubmission(c.get('db'), c.get('collection').id, {
+      productIds: ids,
+      sourceNote: noteOf(input),
+    });
+    try {
+      const result = await sendBatch(c, input as SendInput & { sendId: string }, built);
+      if (result instanceof Response) return result;
+      if (result) return refused(c, result.problems);
+      return c.json(list(c));
+    } catch (err) {
+      return failed(c, err);
+    }
+  });
+
+  routes.post(`${BULK}/show-dismissed`, write, async (c) => {
+    const input = (await c.req.json().catch(() => null)) as { productIds?: unknown } | null;
+    // No ids: every dismissed product.
+    const ids = input?.productIds === undefined ? undefined : idsOf(input.productIds, BULK_BATCH);
+    if (ids === null) return c.json({ error: 'validation_failed', fields: { productIds: ['1 to 100 ids'] } }, 400);
+    if (ids) ownIds(c, ids);
+    showDismissedAgain(c.get('db'), ctx(c), ids);
+    return c.json(list(c));
   });
 
   routes.post(`${BASE}/link`, write, async (c) => {

@@ -1,4 +1,11 @@
 export {
+  type BuiltCorrection,
+  buildCorrection,
+  CORRECTABLE_FIELDS,
+  type CorrectionItem,
+  correctionsOffered,
+} from './catalog-correct.ts';
+export {
   type ApprovalField,
   type ApprovalOutcome,
   type CatalogFacts,
@@ -14,10 +21,13 @@ export {
 } from './catalog-facts.ts';
 export {
   answerCatalogOffer,
+  type CatalogCandidate,
   type CatalogCard,
   type CatalogOffer,
+  catalogCandidates,
   catalogCard,
   catalogLookupQuery,
+  followReplacement,
   linkToCatalogProduct,
   linkToLookupMatch,
   recordLookupForVersion,

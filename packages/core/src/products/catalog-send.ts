@@ -421,7 +421,7 @@ export function buildCatalogSubmission(db: Db, collectionId: string, input: unkn
 export function markSentToCatalog(
   db: Db,
   ctx: Context,
-  built: BuiltSubmission,
+  built: Pick<BuiltSubmission, 'refs' | 'sent'>,
   submissionIds: Record<string, string>,
   now = Date.now(),
 ): void {

@@ -1,0 +1,76 @@
+// @vitest-environment jsdom
+// Settings → Community catalog (D4 S5): products grouped by what the catalog said, checked 100 at
+// a time when asked, and the ticked ones sent in one batch.
+
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { CatalogBulk, type CatalogRow, groupOf } from '../src/components/CatalogBulk.tsx';
+import { renderApp } from './render.tsx';
+
+const json = (data: unknown, status = 200) =>
+  Promise.resolve(new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } }));
+
+const row = (n: number, extra: Partial<CatalogRow> = {}): CatalogRow => ({
+  productId: `p${n}`,
+  version: 1,
+  name: `Car ${String(n).padStart(3, '0')}`,
+  manufacturerId: null,
+  catalogNumber: `C-${n}`,
+  isPack: false,
+  state: 'none',
+  reviewNote: null,
+  lookup: null,
+  check: { ok: true, problems: [] },
+  ...extra,
+});
+
+describe('the community catalog bulk page', () => {
+  it('groups products by what the catalog said', () => {
+    expect(groupOf(row(1))).toBe('unchecked');
+    expect(groupOf(row(1, { lookup: { productId: null } }))).toBe('ready');
+    expect(groupOf(row(1, { lookup: { productId: 'c1' } }))).toBe('found');
+    expect(groupOf(row(1, { state: 'submitted' }))).toBe('sent');
+    expect(groupOf(row(1, { state: 'dismissed' }))).toBe('dismissed');
+    expect(groupOf(row(1, { check: { ok: false, problems: [] } }))).toBe('cantSend');
+    expect(groupOf(row(1, { state: 'rejected', lookup: { productId: null } }))).toBe('turnedDown');
+  });
+
+  it('checks 100 at a time, then sends the ticked ones with one send id', async () => {
+    let rows = Array.from({ length: 101 }, (_, n) => row(n));
+    const posts: { url: string; body: { productIds?: string[]; sendId?: string } }[] = [];
+    const view = () => ({ rows, lookupOn: true, submitOn: true, submitterName: 'Ada' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          const body = JSON.parse(String(init.body));
+          posts.push({ url, body });
+          if (url.endsWith('/check')) {
+            const ids = new Set(body.productIds as string[]);
+            rows = rows.map((r) => (ids.has(r.productId) ? { ...r, lookup: { productId: null } } : r));
+          }
+          if (url.endsWith('/send')) {
+            const ids = new Set(body.productIds as string[]);
+            rows = rows.map((r) => (ids.has(r.productId) ? { ...r, state: 'submitted' as const } : r));
+          }
+          return json(view());
+        }
+        if (url.includes('/catalog/products')) return json(view());
+        return json({ items: [] });
+      }),
+    );
+    renderApp(<CatalogBulk collectionId="c1" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Check the catalog' }));
+    await waitFor(() => expect(posts).toHaveLength(2));
+    expect(posts.map((p) => p.body.productIds?.length)).toEqual([100, 1]);
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Car 001/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Car 002/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send 2 selected' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(posts).toHaveLength(3));
+    expect(posts[2]?.url).toMatch(/\/catalog\/products\/send$/);
+    expect(posts[2]?.body.productIds).toEqual(['p1', 'p2']);
+    expect(await screen.findByText('Waiting for review')).toBeTruthy();
+  }, 30_000);
+});

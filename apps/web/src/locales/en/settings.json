@@ -336,7 +336,8 @@
     "trash": "Trash",
     "account": "Account",
     "admin": "Admin",
-    "about": "About"
+    "about": "About",
+    "catalog": "Community catalog"
   },
   "title": "Settings",
   "needName": "The collection needs a name.",
@@ -503,5 +504,52 @@
     "tailscaleTitle": "This phone is on your tailnet",
     "tailscale": "It can open RailTally at the computer's Tailscale name, with Tailscale's certificate: nothing to download or trust.",
     "openTailscale": "Open RailTally over Tailscale"
+  },
+  "catalogBulk": {
+    "intro": "Products you made yourself, and whether the community catalog has them. Nothing is checked or sent until you ask.",
+    "off": "Sending to the community catalog is turned off. An administrator can turn it on under Admin.",
+    "check": "Check the catalog",
+    "checking": "Checked {{done}} of {{total}}…",
+    "sendSelected_one": "Send {{count}} selected",
+    "sendSelected_other": "Send {{count}} selected",
+    "showAll": "Show all dismissed again",
+    "showSelected_one": "Show {{count}} selected again",
+    "showSelected_other": "Show {{count}} selected again",
+    "tooMany": "Send at most {{max}} at a time.",
+    "tickAll": "Tick all",
+    "pack": "A pack: its new pieces go with it.",
+    "link": "Link to the catalog's copy",
+    "failed": "That didn't work. Try again.",
+    "sent": "Sent. A person will review them.",
+    "sendTitle_one": "Send {{count}} product to the community catalog",
+    "sendTitle_other": "Send {{count}} products to the community catalog",
+    "sendIntro": "They go to catalog.railtally.app, an open product list anyone can use, in one batch. A person reviews them before they're published. Each item page shows exactly what goes.",
+    "neverSent": "Never sent: what you paid, values, notes, photos, locations, members, serial numbers, shops or road names you keep private.",
+    "sourceNote": "Where these facts come from (optional)",
+    "sourceNoteHint": "For the reviewer, for example \"From the boxes\".",
+    "displayName": "Name the reviewer sees",
+    "displayNameHint": "Asked once for this install. It isn't published with the products.",
+    "agreeCc0": "I agree to give these facts to everyone under CC0 (public domain).",
+    "refused": "The community catalog didn't take them",
+    "cancel": "Cancel",
+    "send": "Send",
+    "groups": {
+      "ready": "Not in the catalog",
+      "unchecked": "Not checked yet",
+      "found": "Already in the catalog",
+      "turnedDown": "Turned down",
+      "sent": "Waiting for review",
+      "cantSend": "Can't be sent yet",
+      "dismissed": "Dismissed"
+    },
+    "hints": {
+      "ready": "Tick the ones to send.",
+      "unchecked": "Check the catalog first, so nothing it already has is sent again.",
+      "found": "Link to the catalog's copy: anything that differs is offered once on the item page.",
+      "turnedDown": "Changed since? Then it can go again.",
+      "sent": "Check the catalog for answers.",
+      "cantSend": "Fix these on the product first.",
+      "dismissed": "You chose not to send these."
+    }
   }
 }

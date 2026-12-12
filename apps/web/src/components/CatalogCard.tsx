@@ -39,6 +39,8 @@ export interface CatalogCardView {
   check: { ok: boolean; problems: { productName: string; piece: boolean; message: Message }[] } | null;
   lookup: { productId: string | null; revision: number | null; similar: string[] } | null;
   offers: { field: string; mine: unknown; catalog: unknown }[];
+  /** On a copy: facts the person changed that can go as a correction. */
+  corrections: { field: string; mine: unknown; catalog: unknown }[];
   lookupOn: boolean;
   submitOn: boolean;
   submitterName: string | null;
@@ -101,6 +103,8 @@ export function CatalogCard({
   });
   const [busy, setBusy] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [correcting, setCorrecting] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
 
   // Opening the page asks the catalog once (§6.2): the answer to what was sent, or whether it
   // has this product (kept 7 days, so most visits ask nothing). Never in the background.
@@ -125,7 +129,11 @@ export function CatalogCard({
 
   const c = card.data;
   if (!c) return null;
-  const show = c.offers.length > 0 || (c.source === 'local' && (c.lookupOn || c.state !== 'none'));
+  const show =
+    c.offers.length > 0 ||
+    (c.source === 'local' && (c.lookupOn || c.state !== 'none')) ||
+    (c.source === 'community' &&
+      ((c.submitOn && c.corrections.length > 0) || c.state === 'submitted' || c.state === 'rejected'));
   if (!show || product.deletedAt) return null;
 
   const valueText = (field: string, value: unknown): string => {
@@ -175,7 +183,20 @@ export function CatalogCard({
         {c.state === 'approved' && c.reviewNote && (
           <Text size="sm">{t('catalogCard.reviewNote', { note: c.reviewNote })}</Text>
         )}
-        <Text size="sm">{t('catalogCard.offersIntro')}</Text>
+        {c.state === 'submitted' && (
+          <Group justify="space-between">
+            <Text size="sm">{t('catalogCard.correctionWaiting')}</Text>
+            {checkButton}
+          </Group>
+        )}
+        {c.state === 'rejected' && (
+          <Alert color="orange" variant="light">
+            {c.reviewNote
+              ? t('catalogCard.correctionRejectedNote', { note: c.reviewNote })
+              : t('catalogCard.correctionRejected')}
+          </Alert>
+        )}
+        {c.offers.length > 0 && <Text size="sm">{t('catalogCard.offersIntro')}</Text>}
         {c.offers.map((o) => (
           <Group key={o.field} justify="space-between" wrap="nowrap" align="flex-start">
             <div>
@@ -208,6 +229,60 @@ export function CatalogCard({
             )}
           </Group>
         ))}
+        {c.submitOn && c.corrections.length > 0 && (
+          <>
+            <Text size="sm">{t('catalogCard.correctionsIntro')}</Text>
+            {c.corrections.map((o) => (
+              <Group key={o.field} justify="space-between" wrap="nowrap" align="flex-start">
+                <div>
+                  {canEdit ? (
+                    <Checkbox
+                      label={t(`catalogCard.fields.${o.field}`, { defaultValue: o.field })}
+                      checked={picked.has(o.field)}
+                      onChange={(e) => {
+                        const on = e.currentTarget.checked;
+                        setPicked((p) => {
+                          const next = new Set(p);
+                          on ? next.add(o.field) : next.delete(o.field);
+                          return next;
+                        });
+                      }}
+                    />
+                  ) : (
+                    <Text size="sm" fw={500}>
+                      {t(`catalogCard.fields.${o.field}`, { defaultValue: o.field })}
+                    </Text>
+                  )}
+                  <Text size="sm">{t('catalogCard.yours', { value: valueText(o.field, o.mine) })}</Text>
+                  <Text size="sm" c="dimmed">
+                    {t('catalogCard.theirs', { value: valueText(o.field, o.catalog) })}
+                  </Text>
+                </div>
+                {canEdit && (
+                  <Button
+                    size="xs"
+                    variant="subtle"
+                    loading={busy === `dismiss:${o.field}`}
+                    onClick={() => act(`dismiss:${o.field}`, 'corrections/dismiss', { field: o.field })}
+                  >
+                    {t('catalogCard.dismissCorrection')}
+                  </Button>
+                )}
+              </Group>
+            ))}
+            {canEdit && (
+              <Group>
+                <Button
+                  size="xs"
+                  disabled={!c.corrections.some((o) => picked.has(o.field))}
+                  onClick={() => setCorrecting(true)}
+                >
+                  {t('catalogCard.suggest')}
+                </Button>
+              </Group>
+            )}
+          </>
+        )}
       </Stack>
     );
   } else if (c.withdrawnByCatalog) {
@@ -303,6 +378,23 @@ export function CatalogCard({
       >
         {body}
       </Card>
+      {correcting && (
+        <CorrectModal
+          path={path}
+          card={c}
+          fields={c.corrections.map((o) => o.field).filter((f) => picked.has(f))}
+          onClose={() => setCorrecting(false)}
+          onDone={async (next, replaced) => {
+            queryClient.setQueryData([collectionId, 'product', product.id, 'catalog'], next);
+            setCorrecting(false);
+            setPicked(new Set());
+            if (replaced) {
+              notifications.show({ color: 'yellow', message: replaced });
+              await queryClient.invalidateQueries({ queryKey: [collectionId, 'product', product.id] });
+            } else notifications.show({ color: 'green', message: t('catalogCard.correctionSent') });
+          }}
+        />
+      )}
       {sending && (
         <SendModal
           path={path}
@@ -496,6 +588,116 @@ function SendModal({
             loading={busy}
             disabled={!preview.data || (firstSend && (!displayName.trim() || !agree))}
           >
+            {t('catalogCard.sendButton')}
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}
+
+/** Suggest the ticked corrections: a source note, and the install's name on its first send. */
+function CorrectModal({
+  path,
+  card,
+  fields,
+  onClose,
+  onDone,
+}: {
+  path: string;
+  card: CatalogCardView;
+  fields: string[];
+  onClose: () => void;
+  onDone: (card: CatalogCardView, replaced: string | null) => void;
+}) {
+  const { t } = useTranslation(['items', 'common']);
+  // Kept for this dialog: trying again after a failed or timed-out send reuses it.
+  const [sendId] = useState(newSendId);
+  const [sourceNote, setSourceNote] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [agree, setAgree] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problems, setProblems] = useState<string[]>([]);
+  const firstSend = !card.submitterName;
+
+  const send = async () => {
+    setBusy(true);
+    setProblems([]);
+    try {
+      const next = await api<CatalogCardView>(`${path}/correct`, {
+        method: 'POST',
+        body: {
+          sendId,
+          fields,
+          sourceNote: sourceNote.trim() || null,
+          ...(firstSend ? { displayName: displayName.trim(), agreeCc0: agree } : {}),
+        },
+      });
+      onDone(next, null);
+    } catch (err) {
+      // The catalog merged the product into another: the copy now points there.
+      if (err instanceof ApiError && err.code === 'replaced') {
+        onDone(err.details as unknown as CatalogCardView, err.message);
+        return;
+      }
+      if (err instanceof ApiError && Array.isArray(err.details.problems)) {
+        setProblems(
+          (err.details.problems as { message?: unknown }[])
+            .map((p) => (typeof p.message === 'string' ? p.message : ''))
+            .filter(Boolean),
+        );
+      }
+      notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('catalogCard.failed') });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal opened onClose={onClose} title={t('catalogCard.suggestTitle')} size="lg">
+      <Stack gap="sm">
+        <Text size="sm">{t('catalogCard.suggestIntro')}</Text>
+        <Text size="sm">{fields.map((f) => t(`catalogCard.fields.${f}`, { defaultValue: f })).join(', ')}</Text>
+        <Textarea
+          label={t('catalogCard.sourceNote')}
+          description={t('catalogCard.sourceNoteHint')}
+          maxLength={500}
+          autosize
+          minRows={2}
+          value={sourceNote}
+          onChange={(e) => setSourceNote(e.currentTarget.value)}
+        />
+        {firstSend && (
+          <>
+            <TextInput
+              label={t('catalogCard.displayName')}
+              description={t('catalogCard.displayNameHint')}
+              maxLength={60}
+              required
+              value={displayName}
+              onChange={(e) => setDisplayName(e.currentTarget.value)}
+            />
+            <Checkbox
+              label={t('catalogCard.agreeCc0Full')}
+              checked={agree}
+              onChange={(e) => setAgree(e.currentTarget.checked)}
+            />
+          </>
+        )}
+        {problems.length > 0 && (
+          <Alert color="red" title={t('catalogCard.refused')}>
+            <List size="sm">
+              {problems.map((p) => (
+                <List.Item key={p}>{p}</List.Item>
+              ))}
+            </List>
+          </Alert>
+        )}
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>
+            {t('common:cancel')}
+          </Button>
+          <Button onClick={send} loading={busy} disabled={firstSend && (!displayName.trim() || !agree)}>
             {t('catalogCard.sendButton')}
           </Button>
         </Group>
