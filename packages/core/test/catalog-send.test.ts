@@ -274,7 +274,7 @@ describe('what is sent (the privacy filter)', () => {
   });
 
   it('sends a release by quarter as its year, which the catalog takes (never claiming more)', () => {
-    const { db, collectionId, product } = world();
+    const { db, ctx, collectionId, product } = world();
     const p = product({ release: { on: '2025-04-01', precision: 'quarter' } });
     expect(buildCatalogSubmission(db, collectionId, { productIds: [p.id] }).batch.items[0]?.facts.release).toEqual({
       label: null,
@@ -283,6 +283,12 @@ describe('what is sent (the privacy filter)', () => {
       msrpMinor: null,
       msrpCurrency: null,
     });
+    // Turned down, then moved to another quarter of the same year: what goes is the same, so no retry.
+    markSentToCatalog(db, ctx, buildCatalogSubmission(db, collectionId, { productIds: [p.id] }), { p1: 's' });
+    db.update(products).set({ catalogSendState: 'rejected' }).where(eq(products.id, p.id)).run();
+    const v = getProduct(db, collectionId, p.id).version;
+    updateProduct(db, ctx, p.id, { version: v, release: { on: '2025-07-01', precision: 'quarter' } });
+    expect(canSendToCatalog(db, collectionId, p.id).problems.map((x) => x.code)).toEqual(['rejected_unchanged']);
     const none = product({ catalogNumber: '9' });
     expect(
       buildCatalogSubmission(db, collectionId, { productIds: [none.id] }).batch.items[0]?.facts.release,
