@@ -3,6 +3,7 @@
 // every form posts back the session's CSRF token, cookies are HttpOnly + SameSite=Strict (and
 // Secure over HTTPS), and everything shown is escaped.
 
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { normalizeCode } from '@railtally/core/normalize';
@@ -21,11 +22,29 @@ import {
   startSession,
 } from './auth.ts';
 import { backupCatalog } from './backup.ts';
-import { type CatalogDb, LICENCES, type Licence, newId } from './db.ts';
+import { audit, type CatalogDb, LICENCES, type Licence, newId } from './db.ts';
 import { type ProductEdit, updateProduct, withdrawProduct } from './edit.ts';
 import { EXPORT_VERSION, writeExport } from './export.ts';
 import { getProduct, licenceOf, type Release } from './products.ts';
 import type { References, RefKind } from './references.ts';
+import {
+  approveAsExisting,
+  approveGroups,
+  type Decision,
+  EDIT_FIELDS,
+  label,
+  pendingCount,
+  publishWaiting,
+  type QueueBatch,
+  type ReviewEdits,
+  rejectGroups,
+  reviewBatch,
+  reviewQueue,
+  type SubmissionRow,
+  setKeyBlocked,
+  waitingEntries,
+} from './review.ts';
+import { type Facts, REF_FIELDS } from './submissions.ts';
 import { applyUpload, planUpload, type UploadOptions, type UploadPlan } from './upload.ts';
 
 export interface AdminOptions {
@@ -45,7 +64,7 @@ const PENDING_MAX_AGE = 60 * 60 * 1000;
 
 type Env = {
   Bindings: { incoming?: { socket?: { remoteAddress?: string } } };
-  Variables: { staff: Staff & { csrf: string } };
+  Variables: { staff: Staff & { csrf: string; waiting: number } };
 };
 
 // --- HTML ------------------------------------------------------------------------------
@@ -67,11 +86,21 @@ const MESSAGES: Record<string, string> = {
   withdrawnNoExport:
     'Product withdrawn, but the export could not be rewritten, so export downloads are off. Use Export now on the dashboard to bring them back.',
   password: 'Password changed. Your other sign-ins were signed out.',
+  decided: 'Decision saved. The installs see it the next time they ask.',
+  blocked: 'Key blocked: its sends are refused from now on.',
+  unblocked: 'Key unblocked.',
+  tokenRevoked: 'Token revoked.',
+  publishedWaiting: 'Product published.',
 };
 
-function page(title: string, staff: (Staff & { csrf: string }) | null, body: string, message?: string | null): string {
+function page(
+  title: string,
+  staff: (Staff & { csrf: string; waiting?: number }) | null,
+  body: string,
+  message?: string | null,
+): string {
   const nav = staff
-    ? `<nav><a href="/admin">Dashboard</a>${staff.role === 'maintainer' ? '<a href="/admin/upload">Upload</a><a href="/admin/uploads">Uploads</a>' : ''}<a href="/admin/products">Products</a><a href="/admin/password">Account</a>
+    ? `<nav><a href="/admin">Dashboard</a><a href="/admin/review">Review${staff.waiting ? ` (${staff.waiting})` : ''}</a>${staff.role === 'maintainer' ? '<a href="/admin/upload">Upload</a><a href="/admin/uploads">Uploads</a>' : ''}<a href="/admin/products">Products</a><a href="/admin/password">Account</a>
        <form method="post" action="/admin/logout" class="inline"><input type="hidden" name="csrf" value="${h(staff.csrf)}"><button class="link">Sign out (${h(staff.username)})</button></form></nav>`
     : '';
   const note =
@@ -98,6 +127,8 @@ function page(title: string, staff: (Staff & { csrf: string }) | null, body: str
   .muted { opacity: .7; } code { font-size: .9em; } .num { text-align: right; }
 </style></head><body>${nav}${note}${body}</body></html>`;
 }
+
+const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
 const csrfField = (staff: { csrf: string }) => `<input type="hidden" name="csrf" value="${h(staff.csrf)}">`;
 const date = (ms: number | null | undefined) => (ms ? new Date(ms).toISOString().slice(0, 16).replace('T', ' ') : '—');
@@ -169,6 +200,20 @@ export function adminRoutes(opts: AdminOptions) {
     return c.redirect('/admin', 303);
   });
 
+  // Home Assistant's question (§6.4): how many wait, and since when. A `pending:read` token, no
+  // session; nothing else is readable with it.
+  app.get('/admin/api/pending', (c) => {
+    const m = /^Bearer\s+(rta_[A-Za-z0-9_-]{20,})$/.exec(c.req.header('authorization') ?? '');
+    const row = m
+      ? (db()
+          .prepare("SELECT id FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL AND scope = 'pending:read'")
+          .get(hashToken(m[1] as string)) as { id: string } | undefined)
+      : undefined;
+    if (!row) return c.json({ error: 'A valid token is needed.' }, 401);
+    db().prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?').run(Date.now(), row.id);
+    return c.json(pendingCount(db()));
+  });
+
   // Everything else: a signed-in staff member, and the CSRF token on every form.
   app.use('/admin/*', async (c, next) => {
     const staff = sessionFor(db(), getCookie(c, COOKIE));
@@ -181,7 +226,7 @@ export function adminRoutes(opts: AdminOptions) {
           403,
         );
     }
-    c.set('staff', staff);
+    c.set('staff', { ...staff, waiting: pendingCount(db()).pending });
     await next();
   });
 
@@ -194,8 +239,10 @@ export function adminRoutes(opts: AdminOptions) {
     path === '/admin/uploads' ||
     path === '/admin/export' ||
     path === '/admin/backup' ||
+    path.startsWith('/admin/tokens') ||
+    path.startsWith('/admin/senders/') ||
     // Any id, even one holding an encoded "/" (the path here is decoded).
-    (path.startsWith('/admin/products/') && path.endsWith('/withdraw'));
+    (path.startsWith('/admin/products/') && (path.endsWith('/withdraw') || path.endsWith('/publish')));
   app.use('/admin/*', async (c, next) => {
     const staff = c.get('staff');
     if (staff.role !== 'maintainer' && maintainerOnly(c.req.path))
@@ -236,6 +283,7 @@ export function adminRoutes(opts: AdminOptions) {
         <table><tbody>
           <tr><th>Published products</th><td>${n("SELECT count(*) AS n FROM products WHERE status = 'published'")}</td></tr>
           <tr><th>Manufacturers</th><td>${n("SELECT count(DISTINCT manufacturer_key) AS n FROM products WHERE status = 'published'")}</td></tr>
+          <tr><th>Waiting for review</th><td><a href="/admin/review">${staff.waiting}</a></td></tr>
           <tr><th>Withdrawn</th><td>${n("SELECT count(*) AS n FROM products WHERE status = 'withdrawn'")}</td></tr>
           <tr><th>Last export</th><td>${h(lastExport)} UTC <span class="muted">(nightly; <a href="/exports/${EXPORT_VERSION}/manifest.json">manifest</a>)</span></td></tr>
           <tr><th>Last backup</th><td>${h(lastBackup)} UTC <span class="muted">(${backups.length} kept)</span></td></tr>
@@ -448,18 +496,142 @@ export function adminRoutes(opts: AdminOptions) {
     return c.redirect(`/admin/products/${encodeURIComponent(id)}?msg=withdrawn`, 303);
   });
 
+  // --- Review (§6.4) ---
+  app.get('/admin/review', (c) =>
+    c.html(page('Review', c.get('staff'), queuePage(reviewQueue(db()), makerName), c.req.query('msg'))),
+  );
+
+  const reviewer = (c: Context<Env>) => ({ id: c.get('staff').id, username: c.get('staff').username });
+  const batchPage_ = (c: Context<Env>, batchId: string, problems: string[] | null, status = 200) => {
+    const batch = reviewBatch(db(), batchId);
+    if (!batch) return c.redirect('/admin/review?msg=decided', 303);
+    return c.html(
+      page('Review', c.get('staff'), batchPage(db(), opts.refs, c.get('staff'), batch, problems, makerName)),
+      status as 200,
+    );
+  };
+  const decided = (c: Context<Env>, batchId: string, result: Decision) =>
+    result.ok
+      ? reviewBatch(db(), batchId)
+        ? c.redirect(`/admin/review/${encodeURIComponent(batchId)}?msg=decided`, 303)
+        : c.redirect('/admin/review?msg=decided', 303)
+      : batchPage_(c, batchId, result.problems, 400);
+
+  app.get('/admin/review/:batch', (c) => {
+    const batch = reviewBatch(db(), c.req.param('batch'));
+    if (!batch) return c.redirect('/admin/review', 303);
+    return c.html(
+      page(
+        'Review',
+        c.get('staff'),
+        batchPage(db(), opts.refs, c.get('staff'), batch, null, makerName),
+        c.req.query('msg'),
+      ),
+    );
+  });
+
+  app.post('/admin/review/:batch', async (c) => {
+    const batchId = c.req.param('batch');
+    const f = await c.req.parseBody();
+    const groups = Object.keys(f)
+      .filter((k) => k.startsWith('g:') && f[k] === 'on')
+      .map((k) => k.slice(2));
+    const note = String(f.note ?? '');
+    if (f.decision === 'reject') return decided(c, batchId, rejectGroups(db(), batchId, groups, reviewer(c), note));
+    const edits: Record<string, ReviewEdits> = {};
+    for (const [k, v] of Object.entries(f)) {
+      const m = /^e:([^:]+):(\w+)$/.exec(k);
+      if (!m || typeof v !== 'string' || !(EDIT_FIELDS as readonly string[]).includes(m[2] as string)) continue;
+      const id = m[1] as string;
+      edits[id] = { ...edits[id], [m[2] as string]: v };
+    }
+    return decided(c, batchId, approveGroups(db(), opts.refs, batchId, groups, reviewer(c), edits, note));
+  });
+
+  app.post('/admin/review/:batch/same', async (c) => {
+    const batchId = c.req.param('batch');
+    const f = await c.req.parseBody();
+    return decided(
+      c,
+      batchId,
+      approveAsExisting(db(), String(f.submission ?? ''), String(f.productId ?? ''), reviewer(c), String(f.note ?? '')),
+    );
+  });
+
+  // Blocking a key (maintainer only, above).
+  app.post('/admin/senders/:id/block', async (c) => {
+    const f = await c.req.parseBody();
+    const blocked = f.blocked === 'on';
+    if (!setKeyBlocked(db(), c.req.param('id'), blocked, String(f.note ?? ''), c.get('staff').username))
+      return c.notFound();
+    const back = String(f.back ?? '');
+    const to = /^\/admin\/review(\/[^?#]*)?$/.test(back) ? back : '/admin/review';
+    return c.redirect(`${to}?msg=${blocked ? 'blocked' : 'unblocked'}`, 303);
+  });
+
+  app.post('/admin/products/:id/publish', (c) => {
+    const id = c.req.param('id');
+    const result = publishWaiting(db(), id, c.get('staff').username);
+    if (!result.ok) {
+      const body = productPage(db(), opts.refs, c.get('staff'), id, result.problems, makerName);
+      return body ? c.html(page('Product', c.get('staff'), body), 400) : c.notFound();
+    }
+    return c.redirect(`/admin/products/${encodeURIComponent(id)}?msg=publishedWaiting`, 303);
+  });
+
+  // --- Tokens for programs (maintainer only, above): Home Assistant's pending:read ---
+  app.post('/admin/tokens', async (c) => {
+    const staff = c.get('staff');
+    const f = await c.req.parseBody();
+    const name = String(f.name ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 60);
+    if (!name) return c.html(page('Account', staff, passwordPage(db(), staff, 'Give the token a name.')), 400);
+    const token = `rta_${randomBytes(32).toString('base64url')}`;
+    const id = newId();
+    db()
+      .prepare(
+        "INSERT INTO api_tokens (id, account_id, name, token_hash, scope, created_at) VALUES (?, ?, ?, ?, 'pending:read', ?)",
+      )
+      .run(id, staff.id, name, hashToken(token), Date.now());
+    audit(db(), {
+      actor: staff.username,
+      action: 'api_token.create',
+      targetType: 'api_tokens',
+      targetId: id,
+      detail: { name },
+    });
+    return c.html(page('Account', staff, passwordPage(db(), staff, null, token)));
+  });
+  app.post('/admin/tokens/:id/revoke', (c) => {
+    const staff = c.get('staff');
+    const r = db()
+      .prepare('UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL')
+      .run(Date.now(), c.req.param('id'));
+    if (r.changes === 0) return c.notFound();
+    audit(db(), {
+      actor: staff.username,
+      action: 'api_token.revoke',
+      targetType: 'api_tokens',
+      targetId: c.req.param('id'),
+      detail: {},
+    });
+    return c.redirect('/admin/password?msg=tokenRevoked', 303);
+  });
+
   // --- Account ---
   app.get('/admin/password', (c) =>
-    c.html(page('Account', c.get('staff'), passwordPage(c.get('staff'), null), c.req.query('msg'))),
+    c.html(page('Account', c.get('staff'), passwordPage(db(), c.get('staff'), null), c.req.query('msg'))),
   );
   app.post('/admin/password', async (c) => {
     const staff = c.get('staff');
     const f = await c.req.parseBody();
     const next = String(f.next ?? '');
     if (next !== String(f.confirm ?? ''))
-      return c.html(page('Account', staff, passwordPage(staff, 'The new passwords don’t match.')), 400);
+      return c.html(page('Account', staff, passwordPage(db(), staff, 'The new passwords don’t match.')), 400);
     const problem = await changePassword(db(), staff, String(f.current ?? ''), next, getCookie(c, COOKIE) ?? '');
-    if (problem) return c.html(page('Account', staff, passwordPage(staff, problem)), 400);
+    if (problem) return c.html(page('Account', staff, passwordPage(db(), staff, problem)), 400);
     return c.redirect('/admin/password?msg=password', 303);
   });
 
@@ -658,6 +830,16 @@ function productPage(
     discontinued: row.discontinued === 1,
   };
   const withdrawn = row.status === 'withdrawn';
+  const waiting =
+    row.status === 'needs_reference'
+      ? `<div class="bad"><p>Not public yet: it waits for list entries the sender wrote${waitingEntries(db, id)
+          .map((u) => ` · ${h(u.field)}: “${h(u.text)}”`)
+          .join('')}. Add them to the seed lists, set them below (or leave them empty), then publish it.</p>${
+          staff.role === 'maintainer'
+            ? `<form method="post" action="/admin/products/${h(id)}/publish">${csrfField(staff)}<button>Publish</button></form>`
+            : ''
+        }</div>`
+      : '';
   const history = db
     .prepare(
       "SELECT at, actor, action, detail FROM audit_log WHERE target_type = 'products' AND target_id = ? ORDER BY at DESC LIMIT 50",
@@ -680,7 +862,7 @@ function productPage(
     .join('');
   return `<p><a href="/admin/products">← Products</a></p>
   <h1>${h(row.name)} <span class="muted">(${h(makerName(maker))} ${h(row.catalog_number)})</span></h1>
-  ${problems ? `<div class="bad">${problems.map((x) => `<p>${h(x)}</p>`).join('')}</div>` : ''}
+  ${problems ? `<div class="bad">${problems.map((x) => `<p>${h(x)}</p>`).join('')}</div>` : ''}${waiting}
   <table><tbody>
     <tr><th>Id</th><td><code>${h(id)}</code></td></tr>
     <tr><th>Status</th><td>${h(row.status)}${row.replaced_by ? ` → <a href="/admin/products/${h(row.replaced_by)}">${h(row.replaced_by)}</a>` : ''} · revision ${h(row.revision)}</td></tr>
@@ -725,7 +907,12 @@ function productPage(
   }`;
 }
 
-function passwordPage(staff: Staff & { csrf: string }, problem: string | null): string {
+function passwordPage(
+  db: CatalogDb,
+  staff: Staff & { csrf: string },
+  problem: string | null,
+  newToken?: string,
+): string {
   return `<h1>Account</h1><p>${h(staff.displayName)} (${h(staff.username)}, ${h(staff.role)})</p>
   ${problem ? `<p class="bad">${h(problem)}</p>` : ''}
   <h2>Change password</h2>
@@ -734,5 +921,249 @@ function passwordPage(staff: Staff & { csrf: string }, problem: string | null): 
     <label>New password <span class="hint">at least ${MIN_PASSWORD_LENGTH} characters</span><input type="password" name="next" autocomplete="new-password" required></label>
     <label>New password again<input type="password" name="confirm" autocomplete="new-password" required></label>
     <button>Change password</button>
+  </form>${staff.role === 'maintainer' ? tokensSection(db, staff, newToken) : ''}`;
+}
+
+// --- Review pages ----------------------------------------------------------------------------
+
+const FIELD_LABELS: Record<string, string> = {
+  category: 'Category',
+  manufacturerKey: 'Manufacturer',
+  catalogNumber: 'Catalog number',
+  name: 'Name',
+  productLineKey: 'Product line',
+  scaleKey: 'Scale',
+  roadNameKey: 'Road name',
+  carTypeKey: 'Car type',
+  prototypeModelKey: 'Prototype model',
+  trackSystemKey: 'Track system',
+  roadNumber: 'Road number',
+  reportingMark: 'Reporting mark',
+  paintScheme: 'Paint scheme',
+  piecesPerPack: 'Pieces per pack',
+  isKit: 'Kit',
+  attributes: 'Attributes',
+};
+const REF_KIND = new Map<string, RefKind>([...REF_FIELDS, ['manufacturerKey', 'manufacturer']]);
+
+/** A fact as text for the page: list keys by name. */
+function factText(refs: References, field: string, v: unknown): string {
+  if (v === null || v === undefined || v === '') return '—';
+  const kind = REF_KIND.get(field);
+  if (kind && typeof v === 'string') return refs.get(kind, v)?.name ?? v;
+  if (typeof v === 'boolean') return v ? 'yes' : 'no';
+  if (typeof v === 'object') return JSON.stringify(v) === '{}' ? '—' : JSON.stringify(v);
+  return String(v);
+}
+
+/** The value a reviewer's form field starts with. */
+function editValue(refs: References, field: string, v: unknown, maker: string): string {
+  const kind = REF_KIND.get(field);
+  if (kind && kind !== 'manufacturer') return refField(refs, kind, (v as string | null) ?? null, maker);
+  return v === null || v === undefined ? '' : String(v);
+}
+
+function queuePage(batches: QueueBatch[], makerName: (k: string) => string): string {
+  if (!batches.length) return '<h1>Review</h1><p class="muted">Nothing is waiting.</p>';
+  return `<h1>Review</h1><p class="muted">Oldest first. One row per send from one RailTally install.</p>
+  <table><thead><tr><th>Sent (UTC)</th><th>From</th><th>What</th><th class="num">Items</th></tr></thead><tbody>${batches
+    .map((b) => {
+      const rows = b.groups.flatMap((g) => g.submissions);
+      const makers = [
+        ...new Set(
+          rows.map((r) => (JSON.parse(r.data) as { manufacturerKey?: string }).manufacturerKey).filter(Boolean),
+        ),
+      ];
+      const creates = rows.filter((r) => r.kind === 'create').length;
+      const what = [
+        creates ? `${creates} new` : '',
+        rows.length - creates ? `${rows.length - creates} correction(s)` : '',
+        makers.length ? makers.map((m) => makerName(m as string)).join(', ') : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      const dupes = rows.filter((r) => r.duplicate_of).length;
+      return `<tr><td><a href="/admin/review/${h(encodeURIComponent(b.batchId))}">${h(date(b.createdAt))}</a></td>
+        <td>${h(b.from.displayName)} <span class="muted">(${b.from.approved} approved, ${b.from.rejected} rejected${b.from.blocked ? ', blocked' : ''})</span></td>
+        <td>${h(what)}${dupes ? ` <span class="muted">· ${dupes} probably already in the catalog</span>` : ''}</td><td class="num">${rows.length}</td></tr>`;
+    })
+    .join('')}</tbody></table>`;
+}
+
+function batchPage(
+  db: CatalogDb,
+  refs: References,
+  staff: Staff & { csrf: string },
+  batch: QueueBatch,
+  problems: string[] | null,
+  makerName: (k: string) => string,
+): string {
+  const action = `/admin/review/${h(encodeURIComponent(batch.batchId))}`;
+  const all = new Map(batch.groups.flatMap((g) => g.submissions).map((s) => [s.id, s]));
+  const groups = batch.groups
+    .map((g) => {
+      const pack = g.submissions.length > 1;
+      return `<fieldset style="margin:1rem 0;border:1px solid var(--line);border-radius:.3rem">
+        <legend><label class="hint" style="display:inline"><input type="checkbox" name="g:${h(g.groupId)}" checked> ${pack ? `Decide these ${g.submissions.length} together (a pack and the pieces sent with it)` : 'Include in this decision'}</label></legend>
+        ${g.submissions.map((s) => submissionBlock(db, refs, s, all, pack, action, makerName)).join('')}
+      </fieldset>`;
+    })
+    .join('');
+  const from = batch.from;
+  const block =
+    staff.role === 'maintainer'
+      ? `<form method="post" action="/admin/senders/${h(encodeURIComponent(from.id))}/block" class="inline">${csrfField(staff)}
+          <input type="hidden" name="back" value="/admin/review/${h(encodeURIComponent(batch.batchId))}">
+          ${from.blocked ? '<button class="secondary">Unblock this key</button>' : '<input type="hidden" name="blocked" value="on"><input type="text" name="note" maxlength="500" placeholder="Why (kept privately)"> <button class="secondary">Block this key</button>'}
+        </form>`
+      : '';
+  return `<p><a href="/admin/review">← Review</a></p>
+  <h1>Sent ${h(date(batch.createdAt))} UTC</h1>
+  <p>From <strong>${h(from.displayName)}</strong> · ${from.approved} approved, ${from.rejected} rejected${from.blocked ? ' · <strong>blocked</strong>' : ''}</p>
+  ${block}
+  ${problems ? `<div class="bad">${problems.map((x) => `<p>${h(x)}</p>`).join('')}<p>Nothing was decided.</p></div>` : ''}
+  <p class="muted">Untick what you'll decide later. The fields on the right are what will be published: change any before approving, and the sender is offered your changes. A list entry they wrote that isn't in the lists: pick one, or leave it empty and the product waits (not public) until you add the entry and publish it.</p>
+  <form method="post" action="${action}">${csrfField(staff)}
+    ${groups}
+    <label>Note for the sender <span class="hint">required to reject; shown in their RailTally</span><textarea name="note" rows="2" maxlength="1000"></textarea></label>
+    <button name="decision" value="approve">Approve the ticked</button>
+    <button name="decision" value="reject" class="secondary">Reject the ticked</button>
+  </form>`;
+}
+
+function submissionBlock(
+  db: CatalogDb,
+  refs: References,
+  s: SubmissionRow,
+  all: Map<string, SubmissionRow>,
+  inPack: boolean,
+  action: string,
+  makerName: (k: string) => string,
+): string {
+  const unlisted = JSON.parse(s.unlisted) as { field: string; text: string }[];
+  const wrote = (field: string) => unlisted.find((u) => u.field === field)?.text;
+  const input = (field: string, value: string) =>
+    field === 'category'
+      ? `<select name="e:${h(s.id)}:category">${CATEGORIES.map((cat) => `<option value="${cat}"${value === cat ? ' selected' : ''}>${h(cat.replace('_', ' '))}</option>`).join('')}</select>`
+      : `<input type="text" name="e:${h(s.id)}:${field}" value="${h(value)}">`;
+  const unlistedHint = (field: string) => {
+    const t = wrote(field);
+    return t ? `<br><span class="hint">they wrote “${h(t)}”, not in the lists</span>` : '';
+  };
+  const note = s.source_note ? `<p class="muted">Their source: ${h(s.source_note)}</p>` : '';
+  if (s.kind === 'create') {
+    const f = JSON.parse(s.data) as Omit<Facts, 'contents'> & {
+      contents: { productId?: string; submissionId?: string; quantity: number }[];
+    };
+    const maker = f.manufacturerKey;
+    const rows = EDIT_FIELDS.map(
+      (field) =>
+        `<tr><th>${h(FIELD_LABELS[field])}</th><td>${h(factText(refs, field, f[field]))}${unlistedHint(field)}</td><td>${input(field, editValue(refs, field, f[field], maker))}</td></tr>`,
+    ).join('');
+    const r = f.release;
+    const extra = [
+      ['Kit', f.isKit ? 'yes' : 'no'],
+      [
+        'Release',
+        r
+          ? [
+              r.label,
+              r.on && `${r.on} (${r.precision})`,
+              r.msrpMinor != null && `${(r.msrpMinor / 100).toFixed(2)} ${r.msrpCurrency}`,
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          : '—',
+      ],
+      [
+        'Barcodes',
+        f.identifiers.length ? f.identifiers.map((i) => `${i.kind.toUpperCase()} ${i.value}`).join(', ') : '—',
+      ],
+      ['Attributes', factText(refs, 'attributes', f.attributes)],
+    ]
+      .map(([k, v]) => `<tr><th>${h(k)}</th><td colspan="2">${h(v)}</td></tr>`)
+      .join('');
+    const contents = f.contents.length
+      ? `<tr><th>Holds</th><td colspan="2"><ul>${f.contents
+          .map((c) => {
+            if (c.productId)
+              return `<li>${c.quantity} × <a href="/admin/products/${h(c.productId)}">${h(c.productId)}</a></li>`;
+            const piece = c.submissionId ? all.get(c.submissionId) : undefined;
+            return `<li>${c.quantity} × ${piece ? `${h(label(piece))} <span class="muted">(sent with it)</span>` : '<span class="bad">a piece no longer waiting</span>'}</li>`;
+          })
+          .join('')}</ul></td></tr>`
+      : '';
+    const dupe = s.duplicate_of
+      ? `<p>Probably already in the catalog: <a href="/admin/products/${h(s.duplicate_of)}">${h(productName(db, s.duplicate_of))}</a></p>`
+      : '';
+    const same = inPack
+      ? ''
+      : `<p class="hint">Same as existing: <input type="text" name="same:${h(s.id)}" value="${h(s.duplicate_of)}" maxlength="60" placeholder="product id" style="max-width:20rem">
+         <button class="secondary" formaction="${action}/same" name="submission" value="${h(s.id)}">Approve as that product</button></p>`;
+    return `<h2>New: ${h(makerName(maker))} ${h(f.catalogNumber)} <span class="muted">${h(f.name)}</span></h2>${dupe}${note}
+      <table><thead><tr><th>Fact</th><th>Sent</th><th>Publish as</th></tr></thead><tbody>${rows}${extra}${contents}</tbody></table>${same}`;
+  }
+  const current = s.product_id ? getProduct(db, s.product_id) : null;
+  if (!current) return `<h2>Correction</h2><p class="bad">The product ${h(s.product_id)} is gone.</p>`;
+  const sent = (JSON.parse(s.data) as { changes: Record<string, { from: unknown; to: unknown }> }).changes;
+  const cur = current as unknown as Record<string, unknown>;
+  const moved = s.base_revision !== null && current.revision !== s.base_revision;
+  const rows = EDIT_FIELDS.map((field) => {
+    const c = sent[field];
+    const value = c ? c.to : cur[field];
+    const style = c ? ' style="background:#2e5e4718"' : '';
+    const then =
+      c && moved && JSON.stringify(c.from) !== JSON.stringify(cur[field])
+        ? `<br><span class="hint">was ${h(factText(refs, field, c.from))} when they sent it</span>`
+        : '';
+    return `<tr${style}><th>${h(FIELD_LABELS[field])}</th><td>${h(factText(refs, field, cur[field]))}${then}</td><td>${c ? h(factText(refs, field, c.to)) : ''}${unlistedHint(field)}</td><td>${input(field, editValue(refs, field, value, current.manufacturerKey))}</td></tr>`;
+  }).join('');
+  const others = Object.keys(sent)
+    .filter((k) => !(EDIT_FIELDS as readonly string[]).includes(k))
+    .map(
+      (k) =>
+        `<tr style="background:#2e5e4718"><th>${h(FIELD_LABELS[k] ?? k)}</th><td>${h(factText(refs, k, cur[k]))}</td><td>${h(factText(refs, k, sent[k]?.to))}</td><td class="muted">as suggested</td></tr>`,
+    )
+    .join('');
+  return `<h2>Correction: <a href="/admin/products/${h(current.id)}">${h(makerName(current.manufacturerKey))} ${h(current.catalogNumber)}</a> <span class="muted">${h(current.name)} · ${h(current.licence)}</span></h2>
+    ${moved ? `<p class="bad">The product changed since they sent this (revision ${h(s.base_revision)} then, ${h(current.revision)} now).</p>` : ''}${note}
+    <table><thead><tr><th>Fact</th><th>Now</th><th>Suggested</th><th>Publish as</th></tr></thead><tbody>${rows}${others}</tbody></table>`;
+}
+
+function productName(db: CatalogDb, id: string): string {
+  const p = getProduct(db, id);
+  return p ? `${p.catalogNumber} ${p.name}` : id;
+}
+
+function tokensSection(db: CatalogDb, staff: { csrf: string }, newToken?: string): string {
+  const tokens = db
+    .prepare('SELECT id, name, created_at, last_used_at, revoked_at FROM api_tokens ORDER BY created_at DESC')
+    .all() as {
+    id: string;
+    name: string;
+    created_at: number;
+    last_used_at: number | null;
+    revoked_at: number | null;
+  }[];
+  return `<h2>Tokens for programs</h2>
+  <p class="muted">A token reads how many submissions wait and since when (<code>GET /admin/api/pending</code> with <code>Authorization: Bearer &lt;token&gt;</code>), nothing else. For Home Assistant's notification.</p>
+  ${newToken ? `<p class="ok">Copy it now; it isn't shown again:<br><code>${h(newToken)}</code></p>` : ''}
+  ${
+    tokens.length
+      ? `<table><thead><tr><th>Name</th><th>Made (UTC)</th><th>Last used</th><th></th></tr></thead><tbody>${tokens
+          .map(
+            (t) =>
+              `<tr><td>${h(t.name)}</td><td>${h(date(t.created_at))}</td><td>${h(date(t.last_used_at))}</td><td>${
+                t.revoked_at
+                  ? `<span class="muted">revoked ${h(date(t.revoked_at))}</span>`
+                  : `<form method="post" action="/admin/tokens/${h(t.id)}/revoke" class="inline">${csrfField(staff)}<button class="link">Revoke</button></form>`
+              }</td></tr>`,
+          )
+          .join('')}</tbody></table>`
+      : ''
+  }
+  <form method="post" action="/admin/tokens">${csrfField(staff)}
+    <label>Name <span class="hint">what uses it</span><input type="text" name="name" maxlength="60" required></label>
+    <button class="secondary">Make a token</button>
   </form>`;
 }

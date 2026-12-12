@@ -88,7 +88,7 @@ export function authenticateKey(db: CatalogDb, header: string | undefined): Subm
 // --- What a batch holds -------------------------------------------------------------------------
 
 /** Product fields holding a built-in list key, and the list each comes from. */
-const REF_FIELDS = [
+export const REF_FIELDS = [
   ['productLineKey', 'product_line'],
   ['scaleKey', 'scale'],
   ['roadNameKey', 'road_name'],
@@ -96,7 +96,7 @@ const REF_FIELDS = [
   ['prototypeModelKey', 'prototype_model'],
   ['trackSystemKey', 'track_system'],
 ] as const satisfies readonly (readonly [string, RefKind])[];
-type RefField = (typeof REF_FIELDS)[number][0];
+export type RefField = (typeof REF_FIELDS)[number][0];
 const REF_FIELD_NAMES = REF_FIELDS.map(([f]) => f) as [RefField, ...RefField[]];
 
 const optText = (max: number) =>
@@ -169,16 +169,16 @@ const FactsInput = z.object({
     .max(200)
     .default([]),
 });
-type Facts = z.infer<typeof FactsInput>;
+export type Facts = z.infer<typeof FactsInput>;
 
 const UnlistedInput = z
   .array(z.object({ field: z.enum(REF_FIELD_NAMES), text: z.string().max(120) }))
   .max(REF_FIELDS.length)
   .default([]);
-type Unlisted = { field: RefField; text: string };
+export type Unlisted = { field: RefField; text: string };
 
 /** Facts a correction may change. Releases, barcodes and contents aren't corrected this way. */
-const UPDATE_FIELDS = [
+export const UPDATE_FIELDS = [
   'category',
   'manufacturerKey',
   'catalogNumber',
@@ -191,7 +191,7 @@ const UPDATE_FIELDS = [
   'isKit',
   'attributes',
 ] as const;
-type UpdateField = (typeof UPDATE_FIELDS)[number];
+export type UpdateField = (typeof UPDATE_FIELDS)[number];
 
 const ItemInput = z.discriminatedUnion('kind', [
   z.object({
@@ -233,7 +233,7 @@ export interface Problem {
  * list key the catalog doesn't know moves to `unlisted` (the maintainer adds it to the seed
  * lists, §4). Returns the facts as they would be stored.
  */
-function checkFacts(
+export function checkFacts(
   refs: References,
   given: Facts,
   givenUnlisted: Unlisted[],
@@ -289,7 +289,7 @@ function checkFacts(
 }
 
 /** A published product's facts, in the shape a correction changes. */
-function factsOf(p: CatalogProduct): Facts {
+export function factsOf(p: CatalogProduct): Facts {
   return {
     category: p.category,
     manufacturerKey: p.manufacturerKey,

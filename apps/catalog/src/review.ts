@@ -1,0 +1,642 @@
+// Deciding what RailTally installs sent (docs/community-catalog.md §6.4; D4 S2, 2026-12-12).
+// The queue lists sends (one batch from one install). Inside a send, a reviewer decides each
+// group: a pack and the new pieces sent with it are approved or rejected together. Before
+// approving they may correct any fact; what they changed is kept (`corrected`) so the install
+// can offer it as Apply / Keep mine, never apply it quietly (§6.2).
+//
+// - A new product is published as the community's: source `community`, CC0, no credit line.
+// - A correction changes an existing product and keeps its licence and credits (§10): approval
+//   never relicenses a manufacturer's data.
+// - "Same as existing" approves a new product as one the catalog already has: nothing is
+//   published, and the install links to that product instead.
+// - A new product with a list entry the catalog doesn't know yet (`unlisted`) is published as
+//   `needs_reference` (not public) until the maintainer adds the entry and publishes it (§4).
+// Every decision is in the audit log; its note goes back to the install.
+
+import { normalizeCatalogNumber, normalizeIdentifier, normalizeRoadNumber } from '@railtally/core/normalize';
+import { audit, type CatalogDb, newId, touchPacksHolding } from './db.ts';
+import { getProduct, getPublicProduct } from './products.ts';
+import type { References } from './references.ts';
+import {
+  checkFacts,
+  type Facts,
+  factsOf,
+  REF_FIELDS,
+  type RefField,
+  type Unlisted,
+  UPDATE_FIELDS,
+  type UpdateField,
+} from './submissions.ts';
+import { searchText } from './upload.ts';
+
+export interface Reviewer {
+  id: string;
+  username: string;
+}
+
+export interface SubmissionRow {
+  id: string;
+  batch_id: string;
+  group_id: string;
+  kind: 'create' | 'update';
+  product_id: string | null;
+  base_revision: number | null;
+  data: string;
+  unlisted: string;
+  source_note: string | null;
+  submitter_key_id: string;
+  status: string;
+  duplicate_of: string | null;
+  created_at: number;
+}
+
+export interface Sender {
+  id: string;
+  displayName: string;
+  approved: number;
+  rejected: number;
+  blocked: boolean;
+}
+
+/** One waiting send: who sent it, when, and its groups with what still waits in each. */
+export interface QueueBatch {
+  batchId: string;
+  createdAt: number;
+  from: Sender;
+  groups: { groupId: string; submissions: SubmissionRow[] }[];
+}
+
+/** Waiting sends, oldest first. */
+export function reviewQueue(db: CatalogDb, limit = 200): QueueBatch[] {
+  const batches = db
+    .prepare(
+      `SELECT batch_id, min(created_at) AS at FROM submissions WHERE status = 'pending'
+       GROUP BY batch_id ORDER BY at, batch_id LIMIT ?`,
+    )
+    .all(limit) as { batch_id: string }[];
+  return batches.flatMap((b) => {
+    const batch = reviewBatch(db, b.batch_id);
+    return batch ? [batch] : [];
+  });
+}
+
+/** A send with what still waits in it, or null when nothing does. */
+export function reviewBatch(db: CatalogDb, batchId: string): QueueBatch | null {
+  const rows = db
+    .prepare("SELECT * FROM submissions WHERE batch_id = ? AND status = 'pending' ORDER BY created_at, id")
+    .all(batchId) as SubmissionRow[];
+  const first = rows[0];
+  if (!first) return null;
+  const groups = new Map<string, SubmissionRow[]>();
+  for (const r of rows) groups.set(r.group_id, [...(groups.get(r.group_id) ?? []), r]);
+  return {
+    batchId,
+    createdAt: first.created_at,
+    from: senderOf(db, first.submitter_key_id),
+    groups: [...groups].map(([groupId, submissions]) => ({ groupId, submissions })),
+  };
+}
+
+export function senderOf(db: CatalogDb, keyId: string): Sender {
+  const key = db
+    .prepare('SELECT id, display_name, approved_count, rejected_count, blocked_at FROM submitter_keys WHERE id = ?')
+    .get(keyId) as {
+    id: string;
+    display_name: string;
+    approved_count: number;
+    rejected_count: number;
+    blocked_at: number | null;
+  };
+  return {
+    id: key.id,
+    displayName: key.display_name,
+    approved: key.approved_count,
+    rejected: key.rejected_count,
+    blocked: key.blocked_at !== null,
+  };
+}
+
+/** How many submissions wait, and since when (Home Assistant asks for this). */
+export function pendingCount(db: CatalogDb): { pending: number; oldestAt: number | null } {
+  const row = db
+    .prepare("SELECT count(*) AS n, min(created_at) AS oldest FROM submissions WHERE status = 'pending'")
+    .get() as { n: number; oldest: number | null };
+  return { pending: row.n, oldestAt: row.oldest };
+}
+
+// --- Corrections a reviewer types ---------------------------------------------------------------
+
+/** Facts a reviewer may correct on the Review page, as typed (empty = none). */
+export const EDIT_FIELDS = [
+  'category',
+  'name',
+  'catalogNumber',
+  'roadNumber',
+  'reportingMark',
+  'paintScheme',
+  'piecesPerPack',
+  ...REF_FIELDS.map(([f]) => f),
+] as const satisfies readonly UpdateField[];
+export type EditField = (typeof EDIT_FIELDS)[number];
+
+/** Per submission: the fields as the reviewer left them. A field not given stays as sent. */
+export type ReviewEdits = Partial<Record<EditField, string>>;
+
+const KIND_OF = new Map<string, (typeof REF_FIELDS)[number][1]>(REF_FIELDS);
+
+function applyEdits(
+  refs: References,
+  base: Facts,
+  baseUnlisted: Unlisted[],
+  edits: ReviewEdits | undefined,
+): { facts: Facts; unlisted: Unlisted[]; problems: string[] } {
+  const facts: Facts = { ...base };
+  let unlisted = [...baseUnlisted];
+  const problems: string[] = [];
+  for (const [field, raw] of Object.entries(edits ?? {}) as [EditField, string][]) {
+    const v = raw.trim();
+    const kind = KIND_OF.get(field);
+    if (kind) {
+      const f = field as RefField;
+      if (!v) {
+        facts[f] = null;
+        continue;
+      }
+      const found = refs.resolve(kind, v, facts.manufacturerKey);
+      if (!found) {
+        problems.push(`${field} "${v}" isn't in the built-in lists (or matches several; use its key)`);
+        continue;
+      }
+      facts[f] = found.key;
+      // A list entry picked for a field the install couldn't fill: resolved.
+      unlisted = unlisted.filter((u) => u.field !== f);
+    } else if (field === 'piecesPerPack') {
+      const n = Number(v || '1');
+      if (!Number.isInteger(n) || n < 1) problems.push('pieces per pack must be a whole number of 1 or more');
+      else facts.piecesPerPack = n;
+    } else if (field === 'name' || field === 'catalogNumber' || field === 'category') {
+      facts[field] = v;
+    } else {
+      facts[field] = v || null;
+    }
+  }
+  return { facts, unlisted, problems };
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** The facts the reviewer (or a later list fix) published differently from what was sent. */
+function correctedFields(
+  sent: Partial<Record<UpdateField, unknown>>,
+  published: Facts,
+): Record<string, { sent: unknown; published: unknown }> {
+  const out: Record<string, { sent: unknown; published: unknown }> = {};
+  for (const field of UPDATE_FIELDS)
+    if (!same(published[field], sent[field])) out[field] = { sent: sent[field] ?? null, published: published[field] };
+  return out;
+}
+
+// --- Decisions ----------------------------------------------------------------------------------
+
+export type Decision = { ok: true; decided: number } | { ok: false; problems: string[] };
+
+type Content = { productId?: string; submissionId?: string; quantity: number };
+
+interface Plan {
+  row: SubmissionRow;
+  facts: Facts;
+  /** A new product still waiting for a list entry: published as needs_reference. */
+  waiting: boolean;
+  corrected: Record<string, { sent: unknown; published: unknown }>;
+  /** Corrections: the fields that change on the product. */
+  changes?: Partial<Record<UpdateField, unknown>>;
+}
+
+function waitingGroups(db: CatalogDb, batchId: string, groupIds: string[]) {
+  const batch = reviewBatch(db, batchId);
+  if (!batch) return { batch: null, groups: [] };
+  const wanted = new Set(groupIds);
+  return { batch, groups: batch.groups.filter((g) => wanted.has(g.groupId)) };
+}
+
+/**
+ * Approves the chosen groups of a send, with the reviewer's corrections. All or nothing: any
+ * problem (a natural key now taken, a piece withdrawn meanwhile) refuses the whole decision.
+ */
+export function approveGroups(
+  db: CatalogDb,
+  refs: References,
+  batchId: string,
+  groupIds: string[],
+  reviewer: Reviewer,
+  edits: Record<string, ReviewEdits>,
+  note: string,
+  now = Date.now(),
+): Decision {
+  const { batch, groups } = waitingGroups(db, batchId, groupIds);
+  if (!batch || !groups.length) return { ok: false, problems: ['Nothing chosen is waiting any more.'] };
+  const problems: string[] = [];
+  const plans: Plan[] = [];
+  for (const g of groups) {
+    const made = g.submissions
+      .map((row) => planOne(db, refs, row, edits[row.id], (m) => problems.push(`${label(row)}: ${m}`)))
+      .filter((p): p is Plan => p !== null);
+    // A pack is never public while a piece of it isn't: the group waits together or not at all.
+    if (made.length > 1 && made.some((p) => p.waiting))
+      problems.push(
+        `${label(g.submissions[0] as SubmissionRow)}: a pack and its pieces can't wait for a list entry; pick one for every piece or leave it empty`,
+      );
+    checkContents(db, made, g.submissions, problems);
+    plans.push(...made);
+  }
+  // Two new products in this decision with the same natural key.
+  const keys = new Map<string, SubmissionRow>();
+  for (const p of plans.filter((x) => x.row.kind === 'create')) {
+    const k = naturalKey(p.facts);
+    const other = keys.get(k);
+    if (other) problems.push(`${label(p.row)}: the same catalog and road number as ${label(other)}`);
+    keys.set(k, p.row);
+  }
+  if (problems.length) return { ok: false, problems };
+
+  const trimmed = note.trim().slice(0, 1000) || null;
+  db.transaction(() => {
+    const made = new Map<string, string>();
+    for (const p of plans)
+      if (p.row.kind === 'create') made.set(p.row.id, insertProduct(db, refs, p.facts, p.waiting, now));
+    const insertContent = db.prepare(
+      'INSERT INTO product_contents (id, parent_id, child_id, quantity) VALUES (?, ?, ?, ?)',
+    );
+    for (const p of plans) {
+      if (p.row.kind !== 'create') continue;
+      for (const c of p.facts.contents as Content[]) {
+        const child = c.productId
+          ? (getPublicProduct(db, c.productId) as { id: string }).id
+          : (made.get(c.submissionId as string) as string);
+        insertContent.run(newId(), made.get(p.row.id), child, c.quantity);
+      }
+    }
+    const changed: string[] = [];
+    for (const p of plans) {
+      if (p.row.kind !== 'update' || !p.changes) continue;
+      updateFacts(db, refs, p.row.product_id as string, p.changes, now);
+      changed.push(p.row.product_id as string);
+    }
+    // Packs holding a corrected product change with it (§13 2026-12-11, T7).
+    touchPacksHolding(db, changed, now);
+    const decide = db.prepare(
+      `UPDATE submissions SET status = 'approved', reviewed_by = ?, reviewed_at = ?, review_note = ?, published_id = ?,
+         published_revision = ?, published = ?, corrected = ? WHERE id = ?`,
+    );
+    for (const p of plans) {
+      const productId = p.row.kind === 'create' ? (made.get(p.row.id) as string) : (p.row.product_id as string);
+      const published = getProduct(db, productId) as NonNullable<ReturnType<typeof getProduct>>;
+      decide.run(
+        reviewer.id,
+        now,
+        trimmed,
+        productId,
+        published.revision,
+        JSON.stringify(published),
+        JSON.stringify(p.corrected),
+        p.row.id,
+      );
+      audit(db, {
+        actor: reviewer.username,
+        action: p.row.kind === 'create' ? 'review.approve_new' : 'review.approve_correction',
+        targetType: 'products',
+        targetId: productId,
+        detail: { submission: p.row.id, corrected: Object.keys(p.corrected), waiting: p.waiting },
+      });
+    }
+    db.prepare('UPDATE submitter_keys SET approved_count = approved_count + ? WHERE id = ?').run(
+      plans.length,
+      batch.from.id,
+    );
+  })();
+  return { ok: true, decided: plans.length };
+}
+
+/** Checks one submission as the reviewer left it; null when it can't be approved. */
+function planOne(
+  db: CatalogDb,
+  refs: References,
+  row: SubmissionRow,
+  edits: ReviewEdits | undefined,
+  say: (message: string) => void,
+): Plan | null {
+  const sentUnlisted = JSON.parse(row.unlisted) as Unlisted[];
+  let failed = false;
+  const fail = (m: string) => {
+    failed = true;
+    say(m);
+  };
+  if (row.kind === 'create') {
+    const sent = JSON.parse(row.data) as Facts;
+    const edited = applyEdits(refs, sent, sentUnlisted, edits);
+    const checked = checkFacts(refs, edited.facts, edited.unlisted);
+    for (const m of [...edited.problems, ...checked.problems]) fail(m);
+    const clash = naturalKeyTaken(db, checked.facts, null);
+    if (clash) fail(`the catalog already has this catalog and road number (${clash}); use Same as existing`);
+    if (failed) return null;
+    return {
+      row,
+      facts: checked.facts,
+      waiting: checked.unlisted.length > 0,
+      corrected: correctedFields(sent, checked.facts),
+    };
+  }
+  const current = row.product_id ? getPublicProduct(db, row.product_id) : null;
+  if (!current || current === 'withdrawn' || current.id !== row.product_id) {
+    fail('the product was withdrawn or replaced since; reject this correction');
+    return null;
+  }
+  const sent = (JSON.parse(row.data) as { changes: Partial<Record<UpdateField, { from: unknown; to: unknown }>> })
+    .changes;
+  const now = factsOf(current);
+  // What the install meant: the values it sent, and the product as it is for the rest.
+  const meant: Facts = { ...now };
+  for (const [field, c] of Object.entries(sent) as [UpdateField, { to: unknown }][])
+    (meant as Record<string, unknown>)[field] = c.to;
+  const edited = applyEdits(refs, meant, sentUnlisted, edits);
+  const checked = checkFacts(refs, edited.facts, edited.unlisted);
+  for (const m of [...edited.problems, ...checked.problems]) fail(m);
+  // A correction can't wait: the product is public already. What isn't in the lists stays as it is.
+  const f = checked.facts;
+  for (const u of checked.unlisted) (f as Record<string, unknown>)[u.field] = now[u.field];
+  const clash = naturalKeyTaken(db, f, current.id);
+  if (clash) fail(`another product already has this catalog and road number (${clash})`);
+  const changes: Partial<Record<UpdateField, unknown>> = {};
+  for (const field of UPDATE_FIELDS) if (!same(f[field], now[field])) changes[field] = f[field];
+  if (!failed && Object.keys(changes).length === 0) fail('nothing would change; reject it instead');
+  if (failed) return null;
+  return { row, facts: f, waiting: false, corrected: correctedFields(meant, f), changes };
+}
+
+/** A pack's pieces: published products (still published) or members of this same group. */
+function checkContents(db: CatalogDb, plans: Plan[], members: SubmissionRow[], problems: string[]) {
+  const ids = new Set(members.map((s) => s.id));
+  for (const p of plans) {
+    if (p.row.kind !== 'create') continue;
+    const say = (m: string) => problems.push(`${label(p.row)}: ${m}`);
+    for (const c of p.facts.contents as Content[]) {
+      if (c.submissionId) {
+        const piece = plans.find((x) => x.row.id === c.submissionId);
+        if (!ids.has(c.submissionId) || !piece) say('a piece sent with it is no longer waiting with it');
+        else if (p.facts.category === 'track' && piece.facts.category !== 'track') say('a track pack holds only track');
+      } else if (c.productId) {
+        const piece = getPublicProduct(db, c.productId);
+        if (!piece || piece === 'withdrawn') say(`piece ${c.productId} is no longer in the catalog`);
+        else if (p.facts.category === 'track' && piece.category !== 'track') say('a track pack holds only track');
+      }
+    }
+  }
+}
+
+/** Rejects the chosen groups of a send; the note goes back to the install. */
+export function rejectGroups(
+  db: CatalogDb,
+  batchId: string,
+  groupIds: string[],
+  reviewer: Reviewer,
+  note: string,
+  now = Date.now(),
+): Decision {
+  const { batch, groups } = waitingGroups(db, batchId, groupIds);
+  if (!batch || !groups.length) return { ok: false, problems: ['Nothing chosen is waiting any more.'] };
+  const text = note.trim().slice(0, 1000);
+  if (!text) return { ok: false, problems: ['Say why, for the person who sent it.'] };
+  const rows = groups.flatMap((g) => g.submissions);
+  db.transaction(() => {
+    const decide = db.prepare(
+      "UPDATE submissions SET status = 'rejected', reviewed_by = ?, reviewed_at = ?, review_note = ? WHERE id = ?",
+    );
+    for (const row of rows) decide.run(reviewer.id, now, text, row.id);
+    db.prepare('UPDATE submitter_keys SET rejected_count = rejected_count + ? WHERE id = ?').run(
+      rows.length,
+      batch.from.id,
+    );
+    audit(db, {
+      actor: reviewer.username,
+      action: 'review.reject',
+      targetType: 'submissions',
+      targetId: batchId,
+      detail: { submissions: rows.map((s) => s.id), note: text },
+    });
+  })();
+  return { ok: true, decided: rows.length };
+}
+
+/**
+ * Approves a new product as one the catalog already has (a duplicate): nothing is published or
+ * changed, so that product's licence and credits stay as they are, and the install links to it.
+ * Only for a new product waiting on its own.
+ */
+export function approveAsExisting(
+  db: CatalogDb,
+  submissionId: string,
+  productId: string,
+  reviewer: Reviewer,
+  note: string,
+  now = Date.now(),
+): Decision {
+  const row = db.prepare("SELECT * FROM submissions WHERE id = ? AND status = 'pending'").get(submissionId) as
+    | SubmissionRow
+    | undefined;
+  if (!row) return { ok: false, problems: ['That submission isn’t waiting any more.'] };
+  const groupSize = (
+    db.prepare("SELECT count(*) AS n FROM submissions WHERE group_id = ? AND status = 'pending'").get(row.group_id) as {
+      n: number;
+    }
+  ).n;
+  if (row.kind !== 'create' || groupSize !== 1)
+    return { ok: false, problems: ['Same as existing is for a new product sent on its own.'] };
+  const existing = getPublicProduct(db, productId.trim());
+  if (!existing || existing === 'withdrawn') return { ok: false, problems: ['That product isn’t published.'] };
+  db.transaction(() => {
+    db.prepare(
+      `UPDATE submissions SET status = 'approved', reviewed_by = ?, reviewed_at = ?, review_note = ?, published_id = ?,
+         published_revision = ?, published = ?, corrected = ? WHERE id = ?`,
+    ).run(
+      reviewer.id,
+      now,
+      note.trim().slice(0, 1000) || 'Already in the catalog.',
+      existing.id,
+      existing.revision,
+      JSON.stringify(existing),
+      JSON.stringify(correctedFields(JSON.parse(row.data) as Facts, factsOf(existing))),
+      row.id,
+    );
+    db.prepare('UPDATE submitter_keys SET approved_count = approved_count + 1 WHERE id = ?').run(row.submitter_key_id);
+    audit(db, {
+      actor: reviewer.username,
+      action: 'review.same_as_existing',
+      targetType: 'products',
+      targetId: existing.id,
+      detail: { submission: row.id },
+    });
+  })();
+  return { ok: true, decided: 1 };
+}
+
+/** What the senders wrote for a product waiting for list entries (needs_reference). */
+export function waitingEntries(db: CatalogDb, productId: string): Unlisted[] {
+  const rows = db
+    .prepare("SELECT unlisted FROM submissions WHERE published_id = ? AND status = 'approved' AND kind = 'create'")
+    .all(productId) as { unlisted: string }[];
+  return rows.flatMap((r) => JSON.parse(r.unlisted) as Unlisted[]);
+}
+
+/**
+ * Publishes a product that waited for list entries, once the maintainer has added them and set
+ * them on the product (or decided to leave them empty). The approval's snapshot is taken again,
+ * so the install links to the product as it is now and is offered what changed (§6.2).
+ */
+export function publishWaiting(db: CatalogDb, productId: string, actor: string, now = Date.now()): Decision {
+  const row = db.prepare('SELECT status, revision FROM products WHERE id = ?').get(productId) as
+    | { status: string; revision: number }
+    | undefined;
+  if (row?.status !== 'needs_reference') return { ok: false, problems: ['That product isn’t waiting.'] };
+  db.transaction(() => {
+    db.prepare("UPDATE products SET status = 'published', revision = ?, updated_at = ? WHERE id = ?").run(
+      row.revision + 1,
+      now,
+      productId,
+    );
+    const published = getProduct(db, productId) as NonNullable<ReturnType<typeof getProduct>>;
+    const subs = db
+      .prepare("SELECT id, data FROM submissions WHERE published_id = ? AND status = 'approved' AND kind = 'create'")
+      .all(productId) as { id: string; data: string }[];
+    const update = db.prepare(
+      'UPDATE submissions SET published_revision = ?, published = ?, corrected = ? WHERE id = ?',
+    );
+    for (const s of subs)
+      update.run(
+        published.revision,
+        JSON.stringify(published),
+        JSON.stringify(correctedFields(JSON.parse(s.data) as Facts, factsOf(published))),
+        s.id,
+      );
+    audit(db, { actor, action: 'publish_waiting', targetType: 'products', targetId: productId, detail: {} });
+  })();
+  return { ok: true, decided: 1 };
+}
+
+/** Blocks or unblocks a submit key (maintainer only, enforced by the admin routes). */
+export function setKeyBlocked(db: CatalogDb, keyId: string, blocked: boolean, note: string, actor: string): boolean {
+  const text = note.trim().slice(0, 500) || null;
+  const r = db
+    .prepare('UPDATE submitter_keys SET blocked_at = ?, blocked_note = ? WHERE id = ?')
+    .run(blocked ? Date.now() : null, blocked ? text : null, keyId);
+  if (r.changes === 0) return false;
+  audit(db, {
+    actor,
+    action: blocked ? 'submitter_key.block' : 'submitter_key.unblock',
+    targetType: 'submitter_keys',
+    targetId: keyId,
+    detail: blocked && text ? { note: text } : {},
+  });
+  return true;
+}
+
+// --- Writing products ---------------------------------------------------------------------------
+
+/** How a submission is named in problems: its catalog number and name. */
+export function label(row: SubmissionRow): string {
+  const d = JSON.parse(row.data) as { name?: string; catalogNumber?: string };
+  return row.kind === 'create'
+    ? `${d.catalogNumber ?? ''} ${d.name ?? ''}`.trim()
+    : `correction to ${row.product_id ?? ''}`;
+}
+
+const naturalKey = (f: Facts) =>
+  [f.manufacturerKey, normalizeCatalogNumber(f.catalogNumber) ?? '', normalizeRoadNumber(f.roadNumber) ?? ''].join(
+    '\u0000',
+  );
+
+/** Another live product with this natural key, or null. */
+function naturalKeyTaken(db: CatalogDb, f: Facts, except: string | null): string | null {
+  const row = db
+    .prepare(
+      "SELECT id FROM products WHERE manufacturer_key = ? AND catalog_number_norm = ? AND road_number_norm = ? AND status <> 'withdrawn' AND id IS NOT ?",
+    )
+    .get(
+      f.manufacturerKey,
+      normalizeCatalogNumber(f.catalogNumber) ?? '',
+      normalizeRoadNumber(f.roadNumber) ?? '',
+      except,
+    ) as { id: string } | undefined;
+  return row?.id ?? null;
+}
+
+/** The product columns for these facts (not licence, source, releases or ids). */
+function columnsOf(refs: References, f: Facts) {
+  const cols = {
+    category: f.category,
+    manufacturer_key: f.manufacturerKey,
+    product_line_key: f.productLineKey,
+    catalog_number: f.catalogNumber,
+    catalog_number_norm: normalizeCatalogNumber(f.catalogNumber) ?? '',
+    scale_key: f.scaleKey,
+    name: f.name,
+    road_name_key: f.roadNameKey,
+    road_number: f.roadNumber,
+    road_number_norm: normalizeRoadNumber(f.roadNumber) ?? '',
+    reporting_mark: f.reportingMark,
+    paint_scheme: f.paintScheme,
+    car_type_key: f.carTypeKey,
+    prototype_model_key: f.prototypeModelKey,
+    track_system_key: f.trackSystemKey,
+    pieces_per_pack: f.piecesPerPack,
+    is_kit: f.isKit ? 1 : 0,
+    attributes: JSON.stringify(f.attributes),
+  };
+  return { ...cols, search_norm: searchText(cols, refs) };
+}
+
+/** A new community product: CC0, no credit line (§10). */
+function insertProduct(db: CatalogDb, refs: References, f: Facts, waiting: boolean, now: number): string {
+  const id = newId();
+  const cols = {
+    id,
+    ...columnsOf(refs, f),
+    status: waiting ? 'needs_reference' : 'published',
+    releases: JSON.stringify(f.release ? [{ ...f.release, licence: 'CC0-1.0', credit: null }] : []),
+    source: 'community',
+    licence: 'CC0-1.0',
+    credit: null,
+    created_at: now,
+    updated_at: now,
+  };
+  const keys = Object.keys(cols);
+  db.prepare(`INSERT INTO products (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`).run(
+    ...Object.values(cols),
+  );
+  const insertId = db.prepare(
+    'INSERT INTO product_identifiers (id, product_id, kind, value, value_norm) VALUES (?, ?, ?, ?, ?)',
+  );
+  for (const i of f.identifiers) {
+    const norm = normalizeIdentifier(i.kind, i.value);
+    if (norm) insertId.run(newId(), id, i.kind, i.value, norm);
+  }
+  return id;
+}
+
+/** A correction: the product's facts change; its licence, credits, source and releases stay (§10). */
+function updateFacts(
+  db: CatalogDb,
+  refs: References,
+  productId: string,
+  changes: Partial<Record<UpdateField, unknown>>,
+  now: number,
+): void {
+  const current = getProduct(db, productId);
+  if (!current) return;
+  const f = { ...factsOf(current), ...changes } as Facts;
+  const cols = { ...columnsOf(refs, f), revision: current.revision + 1, updated_at: now };
+  db.prepare(
+    `UPDATE products SET ${Object.keys(cols)
+      .map((k) => `${k} = ?`)
+      .join(', ')} WHERE id = ?`,
+  ).run(...Object.values(cols), productId);
+}

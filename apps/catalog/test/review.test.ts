@@ -1,0 +1,452 @@
+// Reviewing what RailTally installs sent (docs/community-catalog.md §6.4; D4 S2, 2026-12-12):
+// decisions per group, corrections before approving, licences, waiting for list entries, the
+// admin pages and Home Assistant's count.
+
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createCatalogApp } from '../src/app.ts';
+import { createStaff } from '../src/auth.ts';
+import { BUNDLED_SEED_DIR } from '../src/config.ts';
+import { type CatalogDb, openCatalog } from '../src/db.ts';
+import { getProduct, getPublicProduct } from '../src/products.ts';
+import { loadReferences } from '../src/references.ts';
+import {
+  approveAsExisting,
+  approveGroups,
+  pendingCount,
+  publishWaiting,
+  rejectGroups,
+  reviewBatch,
+  reviewQueue,
+} from '../src/review.ts';
+import { authenticateKey, createSubmitterKey, submissionStatus, submitBatch } from '../src/submissions.ts';
+import { applyUpload, planUpload } from '../src/upload.ts';
+
+const refs = loadReferences(BUNDLED_SEED_DIR);
+const dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+const csv = (rows: string[][]) => new TextEncoder().encode(rows.map((r) => r.join(',')).join('\n'));
+const who = { id: 'staff-1', username: 'maint' };
+
+/** A catalog with one Atlas hopper from Atlas (CC BY, credited) and a submit key. */
+function catalog() {
+  const db = openCatalog(':memory:');
+  const head = ['category', 'catalog_number', 'name', 'scale', 'road_name', 'road_number'];
+  applyUpload(
+    db,
+    refs,
+    planUpload(db, refs, csv([head, ['rolling_stock', '50005840', 'Covered hopper', 'N', 'CN', '378211']]), {
+      manufacturerKey: 'mfr:atlas',
+      licence: 'CC-BY-4.0',
+      credit: 'Data from Atlas',
+      permission: 'Test',
+      uploadedBy: 'tester',
+      fileName: 'test.csv',
+    }),
+  );
+  // The reviewer `who`: decisions point at a staff account.
+  db.prepare(
+    "INSERT INTO accounts (id, username, display_name, role, created_at) VALUES ('staff-1', 'reviewer', 'Reviewer', 'moderator', 0)",
+  ).run();
+  const hopper = (db.prepare("SELECT id FROM products WHERE catalog_number = '50005840'").get() as { id: string }).id;
+  const made = createSubmitterKey(db, { displayName: 'Tester', agreeCc0: true });
+  if (!made.ok) throw new Error(made.message);
+  const key = authenticateKey(db, `Bearer ${made.key}`);
+  if (!key) throw new Error('no key');
+  return { db, hopper, key: key.id, secret: made.key };
+}
+
+let sends = 0;
+const send = (db: CatalogDb, keyId: string, items: unknown[]) => {
+  const r = submitBatch(db, refs, keyId, { sendId: `review-${String(++sends).padStart(6, '0')}`, items });
+  if (!r.ok) throw new Error(JSON.stringify(r.problems));
+  return r;
+};
+const facts = (extra: Record<string, unknown> = {}) => ({
+  category: 'rolling_stock',
+  manufacturerKey: 'mfr:atlas',
+  catalogNumber: '50009999',
+  name: 'Covered hopper',
+  scaleKey: 'scale:n',
+  roadNameKey: 'road:cn',
+  roadNumber: '1001',
+  ...extra,
+});
+const groupsOf = (db: CatalogDb, batchId: string) => (reviewBatch(db, batchId)?.groups ?? []).map((g) => g.groupId);
+const idOf = (r: ReturnType<typeof send>, ref: string) => {
+  if (!r.ok) throw new Error('refused');
+  return (r.items.find((i) => i.ref === ref) as { id: string }).id;
+};
+
+describe('the review queue', () => {
+  it('lists sends oldest first, with their groups, and counts what waits', () => {
+    const { db, key } = catalog();
+    expect(pendingCount(db)).toEqual({ pending: 0, oldestAt: null });
+    const a = send(db, key, [
+      { kind: 'create', ref: 'p1', facts: facts({ catalogNumber: '1' }) },
+      { kind: 'create', ref: 'p2', facts: facts({ catalogNumber: '2' }) },
+    ]);
+    send(db, key, [{ kind: 'create', ref: 'p3', facts: facts({ catalogNumber: '3' }) }]);
+    const queue = reviewQueue(db);
+    expect(queue.map((b) => b.groups.length)).toEqual([2, 1]);
+    expect(queue[0]?.batchId).toBe(a.ok ? a.batchId : '');
+    expect(queue[0]?.from.displayName).toBe('Tester');
+    expect(pendingCount(db).pending).toBe(3);
+  });
+});
+
+describe('approving', () => {
+  it('publishes a new product as the community’s (CC0, no credit), with the reviewer’s corrections kept', () => {
+    const { db, key } = catalog();
+    const r = send(db, key, [
+      {
+        kind: 'create',
+        ref: 'a',
+        facts: facts({ identifiers: [{ kind: 'upc', value: '036000291452' }], release: { label: 'Run 1' } }),
+      },
+    ]);
+    const batchId = r.ok ? r.batchId : '';
+    const sub = idOf(r, 'a');
+    const done = approveGroups(
+      db,
+      refs,
+      batchId,
+      groupsOf(db, batchId),
+      who,
+      { [sub]: { name: 'Cylindrical covered hopper', roadNumber: '1001' } },
+      'Name as on the box.',
+    );
+    expect(done).toEqual({ ok: true, decided: 1 });
+    const [status] = submissionStatus(db, key, [sub]);
+    expect(status?.status).toBe('approved');
+    expect(status?.corrected).toEqual({
+      name: { sent: 'Covered hopper', published: 'Cylindrical covered hopper' },
+    });
+    const product = getPublicProduct(db, status?.publishedId as string);
+    if (!product || product === 'withdrawn') throw new Error('not published');
+    expect(product).toMatchObject({
+      source: 'community',
+      licence: 'CC0-1.0',
+      credit: null,
+      name: 'Cylindrical covered hopper',
+    });
+    expect(product.identifiers).toEqual([{ kind: 'upc', value: '036000291452' }]);
+    expect(product.releases[0]?.label).toBe('Run 1');
+    expect(status?.published).toMatchObject({ id: product.id, licence: 'CC0-1.0' });
+    expect(pendingCount(db).pending).toBe(0);
+    // The decision is in the audit log; the key's count goes up.
+    expect(db.prepare("SELECT count(*) AS n FROM audit_log WHERE action = 'review.approve_new'").get()).toEqual({
+      n: 1,
+    });
+    expect(db.prepare('SELECT approved_count FROM submitter_keys').get()).toEqual({ approved_count: 1 });
+  });
+
+  it('applies a correction and keeps the product’s licence and credit (never relicensed)', () => {
+    const { db, key, hopper } = catalog();
+    const r = send(db, key, [
+      { kind: 'update', ref: 'c', productId: hopper, baseRevision: 1, changes: { roadNumber: '378212' } },
+    ]);
+    const batchId = r.ok ? r.batchId : '';
+    expect(approveGroups(db, refs, batchId, groupsOf(db, batchId), who, {}, '').ok).toBe(true);
+    const p = getProduct(db, hopper);
+    expect(p).toMatchObject({
+      roadNumber: '378212',
+      source: 'manufacturer',
+      licence: 'CC-BY-4.0',
+      credit: 'Data from Atlas',
+      revision: 2,
+    });
+    const [status] = submissionStatus(db, key, [idOf(r, 'c')]);
+    expect(status?.corrected).toEqual({});
+    expect(status?.publishedRevision).toBe(2);
+  });
+
+  it('records what the reviewer changed on a correction, beside what was suggested', () => {
+    const { db, key, hopper } = catalog();
+    const r = send(db, key, [
+      { kind: 'update', ref: 'c', productId: hopper, baseRevision: 1, changes: { paintScheme: 'Noodle' } },
+    ]);
+    const batchId = r.ok ? r.batchId : '';
+    const sub = idOf(r, 'c');
+    expect(
+      approveGroups(db, refs, batchId, groupsOf(db, batchId), who, { [sub]: { paintScheme: 'Wet noodle' } }, '').ok,
+    ).toBe(true);
+    expect(submissionStatus(db, key, [sub])[0]?.corrected).toEqual({
+      paintScheme: { sent: 'Noodle', published: 'Wet noodle' },
+    });
+  });
+
+  it('decides only the ticked groups, and a pack only with its pieces', () => {
+    const { db, key } = catalog();
+    const r = send(db, key, [
+      { kind: 'create', ref: 'lone', facts: facts({ catalogNumber: 'L1' }) },
+      { kind: 'create', ref: 'piece', facts: facts({ catalogNumber: 'P1' }) },
+      {
+        kind: 'create',
+        ref: 'pack',
+        facts: facts({ catalogNumber: 'K1', roadNumber: null, contents: [{ ref: 'piece', quantity: 2 }] }),
+      },
+    ]);
+    const batchId = r.ok ? r.batchId : '';
+    const [pack, lone] = [idOf(r, 'pack'), idOf(r, 'lone')];
+    const groupOfPack = (db.prepare('SELECT group_id FROM submissions WHERE id = ?').get(pack) as { group_id: string })
+      .group_id;
+    expect(approveGroups(db, refs, batchId, [groupOfPack], who, {}, '')).toEqual({ ok: true, decided: 2 });
+    const packStatus = submissionStatus(db, key, [pack])[0];
+    const made = getProduct(db, packStatus?.publishedId as string);
+    expect(made?.contents).toMatchObject([{ quantity: 2 }]);
+    // The lone product still waits.
+    expect(submissionStatus(db, key, [lone])[0]?.status).toBe('pending');
+    expect(reviewBatch(db, batchId)?.groups).toHaveLength(1);
+  });
+
+  it('refuses the whole decision when one product clashes, and changes nothing', () => {
+    const { db, key } = catalog();
+    const r = send(db, key, [
+      { kind: 'create', ref: 'a', facts: facts({ catalogNumber: 'A1' }) },
+      { kind: 'create', ref: 'b', facts: facts({ catalogNumber: 'B1' }) },
+    ]);
+    const batchId = r.ok ? r.batchId : '';
+    const done = approveGroups(
+      db,
+      refs,
+      batchId,
+      groupsOf(db, batchId),
+      who,
+      { [idOf(r, 'b')]: { catalogNumber: '50005840', roadNumber: '378211' } },
+      '',
+    );
+    expect(done.ok).toBe(false);
+    if (!done.ok) expect(done.problems.join(' ')).toMatch(/already has this catalog and road number/);
+    expect(pendingCount(db).pending).toBe(2);
+    expect(db.prepare("SELECT count(*) AS n FROM products WHERE source = 'community'").get()).toEqual({ n: 0 });
+  });
+
+  it('refuses a correction to a product withdrawn since', () => {
+    const { db, key, hopper } = catalog();
+    const r = send(db, key, [
+      { kind: 'update', ref: 'c', productId: hopper, baseRevision: 1, changes: { roadNumber: '1' } },
+    ]);
+    db.prepare("UPDATE products SET status = 'withdrawn' WHERE id = ?").run(hopper);
+    const batchId = r.ok ? r.batchId : '';
+    const done = approveGroups(db, refs, batchId, groupsOf(db, batchId), who, {}, '');
+    expect(done.ok).toBe(false);
+  });
+});
+
+describe('waiting for a list entry', () => {
+  it('publishes a product with a made-up list entry as needs_reference, then for real once fixed', () => {
+    const { db, key } = catalog();
+    const r = send(db, key, [{ kind: 'create', ref: 'a', facts: facts({ roadNameKey: 'road:not-a-railroad' }) }]);
+    const batchId = r.ok ? r.batchId : '';
+    const sub = idOf(r, 'a');
+    expect(approveGroups(db, refs, batchId, groupsOf(db, batchId), who, {}, '').ok).toBe(true);
+    const row = db.prepare('SELECT published_id FROM submissions WHERE id = ?').get(sub) as { published_id: string };
+    expect(getProduct(db, row.published_id)?.status).toBe('needs_reference');
+    expect(getPublicProduct(db, row.published_id)).toBeNull();
+    expect(submissionStatus(db, key, [sub])[0]?.waitingForListEntry).toBe(true);
+    // The maintainer sets the entry (here: CN), then publishes it; the install is offered the change.
+    db.prepare("UPDATE products SET road_name_key = 'road:cn' WHERE id = ?").run(row.published_id);
+    expect(publishWaiting(db, row.published_id, 'maint').ok).toBe(true);
+    const status = submissionStatus(db, key, [sub])[0];
+    expect(status?.waitingForListEntry).toBe(false);
+    expect(status?.publishedRevision).toBe(2);
+    expect(status?.corrected).toEqual({ roadNameKey: { sent: null, published: 'road:cn' } });
+    expect(publishWaiting(db, row.published_id, 'maint').ok).toBe(false);
+  });
+
+  it('a list entry picked by the reviewer publishes at once', () => {
+    const { db, key } = catalog();
+    const r = send(db, key, [{ kind: 'create', ref: 'a', facts: facts({ roadNameKey: 'road:not-a-railroad' }) }]);
+    const batchId = r.ok ? r.batchId : '';
+    const sub = idOf(r, 'a');
+    expect(approveGroups(db, refs, batchId, groupsOf(db, batchId), who, { [sub]: { roadNameKey: 'CN' } }, '').ok).toBe(
+      true,
+    );
+    expect(submissionStatus(db, key, [sub])[0]?.publishedId).toBeTruthy();
+  });
+});
+
+describe('rejecting and duplicates', () => {
+  it('rejects with a note, which goes back to the install', () => {
+    const { db, key } = catalog();
+    const r = send(db, key, [{ kind: 'create', ref: 'a', facts: facts() }]);
+    const batchId = r.ok ? r.batchId : '';
+    expect(rejectGroups(db, batchId, groupsOf(db, batchId), who, '  ').ok).toBe(false);
+    expect(rejectGroups(db, batchId, groupsOf(db, batchId), who, 'A repaint, not as sold.').ok).toBe(true);
+    const [status] = submissionStatus(db, key, [idOf(r, 'a')]);
+    expect(status).toMatchObject({ status: 'rejected', reviewNote: 'A repaint, not as sold.' });
+    expect(db.prepare('SELECT rejected_count FROM submitter_keys').get()).toEqual({ rejected_count: 1 });
+  });
+
+  it('approves a duplicate as the product the catalog has, changing nothing on it', () => {
+    const { db, key, hopper } = catalog();
+    const r = send(db, key, [
+      { kind: 'create', ref: 'a', facts: facts({ catalogNumber: '050005840', roadNumber: '378211' }) },
+    ]);
+    const sub = idOf(r, 'a');
+    expect(approveAsExisting(db, sub, 'nope', who, '').ok).toBe(false);
+    expect(approveAsExisting(db, sub, hopper, who, '').ok).toBe(true);
+    const [status] = submissionStatus(db, key, [sub]);
+    expect(status).toMatchObject({ status: 'approved', publishedId: hopper, publishedRevision: 1 });
+    expect(status?.corrected).toMatchObject({ catalogNumber: { sent: '050005840', published: '50005840' } });
+    expect(getProduct(db, hopper)).toMatchObject({ revision: 1, licence: 'CC-BY-4.0' });
+  });
+});
+
+// --- The admin pages and Home Assistant's count ----------------------------------------------------
+
+async function setup() {
+  const dataDir = mkdtempSync(join(tmpdir(), 'rt-catalog-review-'));
+  dirs.push(dataDir);
+  const c = catalog();
+  const password = await createStaff(c.db, { username: 'Maint', displayName: 'Maintainer' });
+  const modPassword = await createStaff(c.db, { username: 'Mod', role: 'moderator' });
+  const app = createCatalogApp({
+    db: () => c.db,
+    admin: { refs, dataDir, backupsDir: join(dataDir, 'backups') },
+    exportsDir: join(dataDir, 'exports'),
+    publicUrl: 'http://catalog.test',
+    ratePerMinute: 1000,
+    clientAddress: () => 'peer',
+  });
+  const signIn = async (username: string, pass: string) => {
+    const res = await app.request('/admin/login', {
+      method: 'POST',
+      body: new URLSearchParams({ username, password: pass }),
+    });
+    return (res.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+  };
+  return { ...c, app, maint: await signIn('maint', password), mod: await signIn('mod', modPassword) };
+}
+const csrfOf = (html: string) => /name="csrf" value="([^"]+)"/.exec(html)?.[1] ?? '';
+
+describe('the Review pages', () => {
+  it('shows the queue and a send, and approves from the form with corrections', async () => {
+    const { db, app, key, mod } = await setup();
+    const r = send(db, key, [{ kind: 'create', ref: 'a', facts: facts({ name: '<b>Hopper</b>' }) }]);
+    const batchId = r.ok ? r.batchId : '';
+    const sub = idOf(r, 'a');
+    const queue = await (await app.request('/admin/review', { headers: { cookie: mod } })).text();
+    expect(queue).toContain('Review (1)');
+    expect(queue).toContain(`/admin/review/${batchId}`);
+    const page = await (await app.request(`/admin/review/${batchId}`, { headers: { cookie: mod } })).text();
+    expect(page).toContain('&lt;b&gt;Hopper&lt;/b&gt;');
+    expect(page).not.toContain('<b>Hopper</b>');
+    const group = /name="g:([^"]+)"/.exec(page)?.[1] as string;
+    const res = await app.request(`/admin/review/${batchId}`, {
+      method: 'POST',
+      headers: { cookie: mod },
+      body: new URLSearchParams({
+        csrf: csrfOf(page),
+        [`g:${group}`]: 'on',
+        [`e:${sub}:name`]: 'Hopper',
+        [`e:${sub}:roadNameKey`]: 'CN',
+        decision: 'approve',
+      }),
+    });
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('/admin/review?msg=decided');
+    const [status] = submissionStatus(db, key, [sub]);
+    expect(status?.corrected).toEqual({ name: { sent: '<b>Hopper</b>', published: 'Hopper' } });
+  });
+
+  it('shows the problems and decides nothing when a decision fails', async () => {
+    const { db, app, key, mod } = await setup();
+    const r = send(db, key, [{ kind: 'create', ref: 'a', facts: facts() }]);
+    const batchId = r.ok ? r.batchId : '';
+    const page = await (await app.request(`/admin/review/${batchId}`, { headers: { cookie: mod } })).text();
+    const group = /name="g:([^"]+)"/.exec(page)?.[1] as string;
+    const res = await app.request(`/admin/review/${batchId}`, {
+      method: 'POST',
+      headers: { cookie: mod },
+      body: new URLSearchParams({ csrf: csrfOf(page), [`g:${group}`]: 'on', decision: 'reject', note: '' }),
+    });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain('Say why');
+    expect(pendingCount(db).pending).toBe(1);
+  });
+
+  it('lets only the maintainer block a key, and a blocked key can’t send', async () => {
+    const { db, app, key, secret, maint, mod } = await setup();
+    const r = send(db, key, [{ kind: 'create', ref: 'a', facts: facts() }]);
+    const batchId = r.ok ? r.batchId : '';
+    const modPage = await (await app.request(`/admin/review/${batchId}`, { headers: { cookie: mod } })).text();
+    expect(modPage).not.toContain('Block this key');
+    const denied = await app.request(`/admin/senders/${key}/block`, {
+      method: 'POST',
+      headers: { cookie: mod },
+      body: new URLSearchParams({ csrf: csrfOf(modPage), blocked: 'on' }),
+    });
+    expect(denied.status).toBe(403);
+    const page = await (await app.request(`/admin/review/${batchId}`, { headers: { cookie: maint } })).text();
+    expect(page).toContain('Block this key');
+    const res = await app.request(`/admin/senders/${key}/block`, {
+      method: 'POST',
+      headers: { cookie: maint },
+      body: new URLSearchParams({ csrf: csrfOf(page), blocked: 'on', note: 'Spam', back: 'https://evil.test/' }),
+    });
+    expect(res.headers.get('location')).toBe('/admin/review?msg=blocked');
+    expect(authenticateKey(db, `Bearer ${secret}`)?.blocked).toBe(true);
+  });
+});
+
+describe('Home Assistant’s count', () => {
+  it('answers only to a live pending:read token, with the count and nothing else', async () => {
+    const { db, app, key, maint, mod } = await setup();
+    send(db, key, [{ kind: 'create', ref: 'a', facts: facts() }]);
+    expect((await app.request('/admin/api/pending')).status).toBe(401);
+    expect(
+      (await app.request('/admin/api/pending', { headers: { authorization: 'Bearer rta_notarealtokennotarealtoken' } }))
+        .status,
+    ).toBe(401);
+
+    // Only the maintainer makes tokens.
+    const modAccount = await (await app.request('/admin/password', { headers: { cookie: mod } })).text();
+    expect(modAccount).not.toContain('Tokens for programs');
+    const modTry = await app.request('/admin/tokens', {
+      method: 'POST',
+      headers: { cookie: mod },
+      body: new URLSearchParams({ csrf: csrfOf(modAccount), name: 'HA' }),
+    });
+    expect(modTry.status).toBe(403);
+
+    const account = await (await app.request('/admin/password', { headers: { cookie: maint } })).text();
+    const made = await (
+      await app.request('/admin/tokens', {
+        method: 'POST',
+        headers: { cookie: maint },
+        body: new URLSearchParams({ csrf: csrfOf(account), name: 'Home Assistant' }),
+      })
+    ).text();
+    const token = /<code>(rta_[A-Za-z0-9_-]+)<\/code>/.exec(made)?.[1] as string;
+    expect(token).toBeTruthy();
+    // Only its hash is stored.
+    expect(JSON.stringify(db.prepare('SELECT * FROM api_tokens').all())).not.toContain(token);
+
+    const res = await app.request('/admin/api/pending', { headers: { authorization: `Bearer ${token}` } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    const body = (await res.json()) as { pending: number; oldestAt: number | null };
+    expect(Object.keys(body).sort()).toEqual(['oldestAt', 'pending']);
+    expect(body.pending).toBe(1);
+    // The token opens nothing else.
+    expect(
+      (await app.request('/admin/review', { headers: { authorization: `Bearer ${token}` } })).headers.get('location'),
+    ).toBe('/admin/login');
+
+    const tokenId = (db.prepare('SELECT id FROM api_tokens').get() as { id: string }).id;
+    await app.request(`/admin/tokens/${tokenId}/revoke`, {
+      method: 'POST',
+      headers: { cookie: maint },
+      body: new URLSearchParams({ csrf: csrfOf(account) }),
+    });
+    expect((await app.request('/admin/api/pending', { headers: { authorization: `Bearer ${token}` } })).status).toBe(
+      401,
+    );
+  });
+});
