@@ -380,40 +380,55 @@ export function catalogLookupQuery(
   return { maker: facts.manufacturerKey, catalog: facts.catalogNumber, road: facts.roadNumber };
 }
 
+type LookupQuery = NonNullable<ReturnType<typeof catalogLookupQuery>>;
+
+const sameQuery = (a: unknown, b: LookupQuery | null) =>
+  !!a && !!b && JSON.stringify(a) === JSON.stringify({ maker: b.maker, catalog: b.catalog, road: b.road });
+
 /**
- * Keeps a lookup answer only when the product is still the version it was asked for: an edit
- * while the catalog was answering makes the answer stale (Codex review of ed9de69). Returns
- * whether it was kept.
+ * Keeps a lookup answer, with what was asked, only when the product is still the version it was
+ * asked for and would still be asked the same (a list merge can change its manufacturer's key
+ * without a new version). Returns whether it was kept (Codex reviews of ed9de69 and 80fa75e).
  */
 export function recordLookupForVersion(
   db: Db,
   collectionId: string,
   productId: string,
   askedAtVersion: number,
+  query: LookupQuery,
   answer: Record<string, unknown>,
   now = Date.now(),
 ): boolean {
   if (productRow(db, collectionId, productId).version !== askedAtVersion) return false;
-  recordCatalogLookup(db, collectionId, productId, answer, now);
+  if (!sameQuery(query, catalogLookupQuery(db, collectionId, productId))) return false;
+  const asked = { maker: query.maker, catalog: query.catalog, road: query.road };
+  recordCatalogLookup(db, collectionId, productId, { ...answer, asked }, now);
   return true;
 }
 
 /**
- * Link to the catalog's copy, from the card: only to the product the kept lookup found, and only
- * when the product is still the version the person saw (Codex review of ed9de69).
+ * Link to the catalog's copy, from the card: only to the product the kept lookup found (asked
+ * with what the product would be asked today), for the version the person saw. `requestedId` is
+ * the id the card offered; `catalogProduct` is the catalog's answer for it, which may be the
+ * product it was merged into since (the catalog follows replacements), and that one is linked.
  */
 export function linkToLookupMatch(
   db: Db,
   ctx: Context,
   productId: string,
   version: number,
+  requestedId: string,
   catalogProduct: unknown,
   now = Date.now(),
 ): void {
   const p = productRow(db, ctx.collectionId, productId);
   if (p.version !== version) throw new CoreError('version_conflict', msg('catalogLink.changed'));
-  const found = (freshCatalogLookup(p, now) as { productId?: unknown } | null)?.productId;
-  const id = (catalogProduct as { id?: unknown } | null)?.id;
-  if (!found || found !== id) throw new CoreError('validation_failed', msg('catalogLink.notTheMatch'));
+  const kept = freshCatalogLookup(p, now) as { productId?: unknown; asked?: unknown } | null;
+  if (
+    !kept?.productId ||
+    kept.productId !== requestedId ||
+    !sameQuery(kept.asked, catalogLookupQuery(db, ctx.collectionId, productId))
+  )
+    throw new CoreError('validation_failed', msg('catalogLink.notTheMatch'));
   linkToCatalogProduct(db, ctx, productId, catalogProduct, null, now);
 }

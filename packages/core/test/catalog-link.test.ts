@@ -137,17 +137,36 @@ describe('a lookup answer and Link, bound to the product as it was (Codex review
   it('keeps an answer only for the version asked, and links only to the product it found', () => {
     const { db, ctx, collectionId, product } = world();
     const p = product();
+    const query = { maker: 'mfr:atlas', catalog: '50005840', road: '378211' };
     const found = { productId: catalogHopper().id, revision: 3, similar: [] };
-    expect(recordLookupForVersion(db, collectionId, p.id, p.version + 1, found)).toBe(false);
+    expect(recordLookupForVersion(db, collectionId, p.id, p.version + 1, query, found)).toBe(false);
     expect(catalogCard(db, collectionId, p.id).lookup).toBeNull();
-    expect(recordLookupForVersion(db, collectionId, p.id, p.version, found)).toBe(true);
+    expect(recordLookupForVersion(db, collectionId, p.id, p.version, query, found)).toBe(true);
 
-    expect(() =>
-      linkToLookupMatch(db, ctx, p.id, p.version, catalogHopper({ id: '01a22ce3-0000-7000-8000-0000000000ff' })),
-    ).toThrow(/isn't the catalog product found/);
-    expect(() => linkToLookupMatch(db, ctx, p.id, p.version + 1, catalogHopper())).toThrow(/changed since/);
-    linkToLookupMatch(db, ctx, p.id, p.version, catalogHopper());
-    expect(getProduct(db, collectionId, p.id).source).toBe('community');
+    const otherId = '01a22ce3-0000-7000-8000-0000000000ff';
+    expect(() => linkToLookupMatch(db, ctx, p.id, p.version, otherId, catalogHopper({ id: otherId }))).toThrow(
+      /isn't the catalog product found/,
+    );
+    expect(() => linkToLookupMatch(db, ctx, p.id, p.version + 1, catalogHopper().id, catalogHopper())).toThrow(
+      /changed since/,
+    );
+    // The catalog merged the match into another product since: that one is linked.
+    linkToLookupMatch(db, ctx, p.id, p.version, catalogHopper().id, catalogHopper({ id: otherId }));
+    expect(getProduct(db, collectionId, p.id)).toMatchObject({ source: 'community', communityId: otherId });
+  });
+
+  it('forgets an answer asked with a manufacturer key the product no longer has (Codex review of 80fa75e)', () => {
+    const { db, ctx, collectionId, atlas, product } = world();
+    const p = product();
+    const query = { maker: 'mfr:atlas', catalog: '50005840', road: '378211' };
+    const found = { productId: catalogHopper().id, revision: 3, similar: [] };
+    expect(recordLookupForVersion(db, collectionId, p.id, p.version, query, found)).toBe(true);
+    // A list merge repoints the product without a new version.
+    db.$client.prepare('update manufacturers set global_key = ? where id = ?').run('mfr:atlas-model', atlas.id);
+    expect(() => linkToLookupMatch(db, ctx, p.id, p.version, catalogHopper().id, catalogHopper())).toThrow(
+      /isn't the catalog product found/,
+    );
+    expect(recordLookupForVersion(db, collectionId, p.id, p.version, query, found)).toBe(false);
   });
 });
 

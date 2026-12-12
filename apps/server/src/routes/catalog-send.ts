@@ -140,7 +140,7 @@ export function catalogSendRoutes(getDb: () => Db | null, getClient: () => Catal
           const askedAt = getProduct(db, collectionId, id).version;
           const [answer] = await getClient().lookup([query]);
           // Kept only if nobody changed the product while the catalog answered.
-          if (answer) recordLookupForVersion(db, collectionId, id, askedAt, { ...answer });
+          if (answer) recordLookupForVersion(db, collectionId, id, askedAt, query, { ...answer });
         }
       }
       return c.json(card(c, id));
@@ -195,7 +195,7 @@ export function catalogSendRoutes(getDb: () => Db | null, getClient: () => Catal
     try {
       const found = await getClient().get(input.catalogId);
       if (!found) return c.json({ error: 'not_found', ...say('server.catalog.notFound') }, 404);
-      linkToLookupMatch(c.get('db'), ctx(c), id, input.version, found);
+      linkToLookupMatch(c.get('db'), ctx(c), id, input.version, input.catalogId, found);
       return c.json(card(c, id));
     } catch (err) {
       return failed(c, err);

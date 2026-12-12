@@ -221,7 +221,12 @@ describe('sending from the item page', () => {
   it('check looks the product up, and Link to the catalog’s copy links it', async () => {
     const w = await world({ submit: false });
     const card = await body(w.send('POST', `${w.path}/check`));
-    expect(card.lookup).toEqual({ productId: published.id, revision: 1, similar: [] });
+    expect(card.lookup).toEqual({
+      productId: published.id,
+      revision: 1,
+      similar: [],
+      asked: { maker: 'mfr:test-atlas', catalog: '50005840', road: null },
+    });
     expect(w.calls[0]).toEqual({
       op: 'lookup',
       args: [[{ maker: 'mfr:test-atlas', catalog: '50005840', road: null }]],
