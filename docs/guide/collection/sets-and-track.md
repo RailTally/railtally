@@ -42,4 +42,4 @@ Click a track piece to open its panel and **record** what happened:
 - **Sold** with a price records a sale and shows the gain or loss, using what that track cost you per piece on average.
 - **Undo last entry** removes the most recent entry, one step at a time. Entries a set made (its track added, taken back when the set went to the trash or was given away, or a track line taken out of it) entries a sale made, and the packs an order brought can't be undone here: change the set, the sale or the order instead. Undo also refuses an entry that would leave part of a pack at today's pack size (after you changed the size): change the size back first, or record a count correction.
 
-Counts never go below zero, and sealed or opened packs move in whole packs.
+Counts never go below zero, and sealed or opened packs move in whole packs. A variety pack's own row counts packs; its total and its **for sale** badge say packs too, while other rows count pieces ("6 pcs for sale").

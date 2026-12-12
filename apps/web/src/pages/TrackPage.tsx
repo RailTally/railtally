@@ -167,11 +167,10 @@ export function TrackPage() {
                     {piecesText(l.totalPieces, l.piecesPerPack, false, l.varietyPack)}
                     {l.forSalePieces > 0 && (
                       <Badge ml={6} size="xs" color="brass" variant="light">
-                        {/* In the total's unit: packs for a variety pack (review of bdeb4c5). */}
-                        {t('forSale', {
-                          count: l.varietyPack
-                            ? Math.floor(l.forSalePieces / Math.max(l.piecesPerPack, 1))
-                            : l.forSalePieces,
+                        {/* With its unit, worded like the total (packs for a variety pack, reviews of
+                            bdeb4c5 and 84c8a2b). */}
+                        {t('forSaleAmount', {
+                          amount: piecesText(l.forSalePieces, l.piecesPerPack, false, l.varietyPack),
                         })}
                       </Badge>
                     )}

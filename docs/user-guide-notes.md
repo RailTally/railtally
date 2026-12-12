@@ -505,7 +505,8 @@ so it describes the app as it ships. Screenshots are taken then too.
     Saving counted track goes to the Track page. A picked catalog entry keeps its own pack size
     and contents.
 - **How:** Record: Bought (packs), Opened (packs → loose; a mixed variety pack fills each
-  contained piece's own lot), Installed, Took up, Sold. History lists every entry.
+  contained piece's own lot), Installed, Took up, Sold. History lists every entry. A variety
+  pack's row, total and for-sale badge read in packs; other rows count pieces ("6 pcs for sale").
 - **Undo last entry:** removes the most recently recorded entry (one step at a time), after an
   inline confirmation. Refused for pieces that came from a set (change the set), pieces sold
   on a sale (delete the sale; the pieces come back) or pieces an order brought (change the

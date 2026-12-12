@@ -39,6 +39,7 @@
   "unnamed": "Unnamed track",
   "perPack": "{{count}} per pack",
   "forSale": "{{count}} for sale",
+  "forSaleAmount": "{{amount}} for sale",
   "describe": "{{reason}} {{pieces}} on {{date}}",
   "undone": "Undone",
   "failed": "Failed",
