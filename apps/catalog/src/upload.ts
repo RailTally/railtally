@@ -590,6 +590,8 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
       for (const r of identifiers) insert.run(newId(), productId, r.kind, r.value, r.value_norm);
     };
     let withdrawnSince = 0;
+    /** Products this upload changed: the packs holding them change too (one walk, below). */
+    const changedIds: string[] = [];
     for (const row of plan.rows) {
       const f = row.fields;
       const existing = findExisting(db, options.manufacturerKey, f.catalog_number_norm, f.road_number_norm);
@@ -644,9 +646,10 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
           .join(', ')} WHERE id = ?`,
       ).run(...Object.values(cols), existing.id);
       setIdentifiers(existing.id, row.identifiers);
-      touchPacksHolding(db, existing.id, now);
+      changedIds.push(existing.id);
       updated++;
     }
+    touchPacksHolding(db, changedIds, now);
     // Contents last, once every product of the file is in (they name each other).
     const insertContent = db.prepare(
       'INSERT INTO product_contents (id, parent_id, child_id, quantity) VALUES (?, ?, ?, ?)',
