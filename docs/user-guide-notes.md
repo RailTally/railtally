@@ -226,7 +226,9 @@ and gets its notes and guide text when it is finished.
   signs you out on your other devices. You can't set a temporary password on your own account.
   A temporary password set while someone is signing in or changing their password wins: the
   old password no longer signs in, and their change is refused (since 0.6.1).
-  Passwords: at least 10 characters. Browser login only, never API tokens or Claude.
+  Passwords: 10 to 1024 characters, everywhere a password is made, including an account made
+  from an invite link (the invite page refuses longer ones since the release after 0.7.1).
+  Browser login only, never API tokens or Claude.
 - **Forgot password:** the sign-in page's **Forgot your password?** says to ask an administrator
   (RailTally never sends email). A locked-out administrator runs `reset-password <username>` on
   the server (`apps/server/README.md` → Accounts and forgotten passwords): it prints a temporary
