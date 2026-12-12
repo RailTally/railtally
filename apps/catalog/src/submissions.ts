@@ -211,12 +211,21 @@ const ItemInput = z.discriminatedUnion('kind', [
     sourceNote: optText(500),
   }),
 ]);
-const BatchInput = z.object({ items: z.array(ItemInput).min(1).max(MAX_BATCH) });
+const BatchInput = z.object({
+  /**
+   * Chosen by the install, new for every send and the same when it retries one: a send whose
+   * answer was lost is then never stored twice (Codex adversarial review of d9052b4).
+   */
+  sendId: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/),
+  items: z.array(ItemInput).min(1).max(MAX_BATCH),
+});
 
 export interface Problem {
   /** The install's own name for the item (`ref`), or null for the batch as a whole. */
   ref: string | null;
   message: string;
+  /** A correction to a product the catalog has since replaced: the product that replaced it. */
+  replacedBy?: string;
 }
 
 /**
@@ -376,7 +385,9 @@ export type BatchResult =
 /**
  * Checks and stores one batch from one key. All or nothing: any problem refuses the whole
  * batch with every problem listed. Pending submissions from the same key for the same product
- * (or natural key) are marked superseded, unless they belong to a larger group.
+ * (or natural key) are marked superseded, unless they belong to a larger group. The same send
+ * again (same `sendId`, same content) answers what it answered the first time and changes
+ * nothing; the same `sendId` with other content is refused.
  */
 export function submitBatch(
   db: CatalogDb,
@@ -394,7 +405,15 @@ export function submitBatch(
         .map((i) => ({ ref: null, message: `${i.path.join('.') || 'batch'}: ${i.message}` })),
     };
   }
-  const items = parsed.data.items;
+  const { sendId, items } = parsed.data;
+  const digest = sha256(JSON.stringify(parsed.data));
+  const earlier = db
+    .prepare('SELECT digest, result FROM submission_batches WHERE submitter_key_id = ? AND send_id = ?')
+    .get(keyId, sendId) as { digest: string; result: string } | undefined;
+  if (earlier) {
+    if (earlier.digest === digest) return JSON.parse(earlier.result) as BatchResult;
+    return { ok: false, problems: [{ ref: null, message: 'This send id was already used for another send.' }] };
+  }
   const problems: Problem[] = [];
   const refsSeen = new Set<string>();
   for (const item of items) {
@@ -480,6 +499,17 @@ export function submitBatch(
       const current = getPublicProduct(db, item.productId);
       if (!current || current === 'withdrawn') {
         say("that product isn't in the catalog (or was withdrawn)");
+        continue;
+      }
+      // Replacements are followed for reading, never for a correction: revisions are per product,
+      // so a change meant for one can't be queued against the one that replaced it (Codex
+      // adversarial review of d9052b4).
+      if (current.id !== item.productId) {
+        problems.push({
+          ref: item.ref,
+          message: 'the catalog replaced that product with another: check its facts and suggest the correction again',
+          replacedBy: current.id,
+        });
         continue;
       }
       if (item.baseRevision > current.revision) say("the revision it was based on is newer than the catalog's");
@@ -572,6 +602,10 @@ export function submitBatch(
   const batchId = newId();
   const out: { ref: string; id: string; groupId: string; duplicateOf: string | null }[] = [];
   db.transaction(() => {
+    // The send is recorded first (its submissions point at it); its answer is filled in below.
+    db.prepare(
+      "INSERT INTO submission_batches (id, submitter_key_id, send_id, digest, result, created_at) VALUES (?, ?, ?, ?, '{}', ?)",
+    ).run(batchId, keyId, sendId, digest, now);
     const insert = db.prepare(
       `INSERT INTO submissions (id, batch_id, group_id, kind, product_id, base_revision, manufacturer_key,
          catalog_number_norm, road_number_norm, data, unlisted, source_note, submitter_key_id, duplicate_of, created_at)
@@ -623,6 +657,8 @@ export function submitBatch(
       out.push({ ref: p.ref, id: p.id, groupId, duplicateOf: p.duplicateOf });
     }
     db.prepare('UPDATE submitter_keys SET last_used_at = ? WHERE id = ?').run(now, keyId);
+    const result: BatchResult = { ok: true, batchId, items: out };
+    db.prepare('UPDATE submission_batches SET result = ? WHERE id = ?').run(JSON.stringify(result), batchId);
     audit(db, {
       actor: `key:${keyId}`,
       action: 'submission.batch',

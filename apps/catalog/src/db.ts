@@ -251,9 +251,20 @@ export const MIGRATIONS: string[] = [
     blocked_note TEXT
   );
 
+  -- One row per send that was stored: a retry with the same send id gets the same answer.
+  CREATE TABLE submission_batches (
+    id TEXT PRIMARY KEY,
+    submitter_key_id TEXT NOT NULL REFERENCES submitter_keys(id),
+    send_id TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    result TEXT NOT NULL CHECK (json_valid(result)),
+    created_at INTEGER NOT NULL,
+    UNIQUE (submitter_key_id, send_id)
+  );
+
   CREATE TABLE submissions (
     id TEXT PRIMARY KEY,
-    batch_id TEXT NOT NULL,
+    batch_id TEXT NOT NULL REFERENCES submission_batches(id),
     group_id TEXT NOT NULL,
     kind TEXT NOT NULL CHECK (kind IN ('create', 'update')),
     product_id TEXT REFERENCES products(id),

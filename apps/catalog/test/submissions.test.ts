@@ -77,6 +77,8 @@ const create = (ref: string, extra: Record<string, unknown> = {}, more: Record<s
   facts: facts(extra),
   ...more,
 });
+let sends = 0;
+const sid = () => `send-${String(++sends).padStart(6, '0')}`;
 const problemsOf = (r: ReturnType<typeof submitBatch>) => (r.ok ? [] : r.problems.map((p) => `${p.ref}: ${p.message}`));
 
 describe('submit keys', () => {
@@ -101,6 +103,7 @@ describe('a batch from RailTally', () => {
     const { db } = catalog();
     const { id } = keyFor(db);
     const r = submitBatch(db, refs, id, {
+      sendId: sid(),
       items: [
         create('good'),
         create('nomaker', { manufacturerKey: 'mfr:my-own-shop' }),
@@ -120,6 +123,7 @@ describe('a batch from RailTally', () => {
     const { db } = catalog();
     const { id } = keyFor(db);
     const r = submitBatch(db, refs, id, {
+      sendId: sid(),
       items: [
         create(
           'a',
@@ -135,6 +139,7 @@ describe('a batch from RailTally', () => {
     // paintSchemeKey isn't a list field: the batch is refused before anything is checked.
     expect(r.ok).toBe(false);
     const ok = submitBatch(db, refs, id, {
+      sendId: sid(),
       items: [
         create(
           'a',
@@ -166,6 +171,7 @@ describe('a batch from RailTally', () => {
     const { db } = catalog();
     const { id } = keyFor(db);
     const r = submitBatch(db, refs, id, {
+      sendId: sid(),
       items: [
         create('a', { reportingMark: 'TOOLONGX' }),
         create('b', { identifiers: [{ kind: 'upc', value: '036000291453' }] }),
@@ -188,6 +194,7 @@ describe('a batch from RailTally', () => {
     const { id } = keyFor(db);
     const kato = { category: 'track', manufacturerKey: 'mfr:kato', roadNameKey: null, roadNumber: null };
     const r = submitBatch(db, refs, id, {
+      sendId: sid(),
       items: [
         create('pack', {
           ...kato,
@@ -220,6 +227,7 @@ describe('a batch from RailTally', () => {
     const { id } = keyFor(db);
     const kato = { category: 'track', manufacturerKey: 'mfr:kato', roadNameKey: null, roadNumber: null };
     const r = submitBatch(db, refs, id, {
+      sendId: sid(),
       items: [
         create('pack', {
           ...kato,
@@ -244,6 +252,7 @@ describe('a batch from RailTally', () => {
     const { db, hopper } = catalog();
     const { id } = keyFor(db);
     const r = submitBatch(db, refs, id, {
+      sendId: sid(),
       items: [
         create('same', { catalogNumber: '50005840', roadNumber: '378211' }),
         create('zeros', { catalogNumber: '050005840', roadNumber: '999' }),
@@ -259,16 +268,18 @@ describe('a batch from RailTally', () => {
     const { db, track } = catalog();
     const { id } = keyFor(db);
     const other = keyFor(db);
-    const first = submitBatch(db, refs, id, { items: [create('a')] });
-    const theirs = submitBatch(db, refs, other.id, { items: [create('a')] });
+    const first = submitBatch(db, refs, id, { sendId: sid(), items: [create('a')] });
+    const theirs = submitBatch(db, refs, other.id, { sendId: sid(), items: [create('a')] });
     const kato = { category: 'track', manufacturerKey: 'mfr:kato', roadNameKey: null, roadNumber: null };
     const grouped = submitBatch(db, refs, id, {
+      sendId: sid(),
       items: [
         create('pack', { ...kato, catalogNumber: '20-850', contents: [{ productId: track }, { ref: 'piece' }] }),
         create('piece', { ...kato, catalogNumber: '20-020' }),
       ],
     });
     submitBatch(db, refs, id, {
+      sendId: sid(),
       items: [create('a', { name: 'Covered hopper, corrected' }), create('p', { ...kato, catalogNumber: '20-020' })],
     });
     const status = (r: ReturnType<typeof submitBatch>, i = 0) =>
@@ -283,16 +294,19 @@ describe('a batch from RailTally', () => {
   it('refuses a key with too many submissions waiting', () => {
     const { db } = catalog();
     const { id } = keyFor(db);
-    const first = submitBatch(db, refs, id, { items: [create('a')] });
+    const first = submitBatch(db, refs, id, { sendId: sid(), items: [create('a')] });
     expect(first.ok).toBe(true);
+    db.prepare(
+      "INSERT INTO submission_batches (id, submitter_key_id, send_id, digest, result, created_at) VALUES ('b', ?, 'filler-send', '', '{}', 1)",
+    ).run(id);
     db.prepare(
       `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
        INSERT INTO submissions (id, batch_id, group_id, kind, manufacturer_key, catalog_number_norm, data, submitter_key_id, created_at)
        SELECT 'x' || i, 'b', 'g' || i, 'create', 'mfr:atlas', 'c' || i, '{}', ?, 1 FROM n`,
     ).run(MAX_PENDING_PER_KEY, id);
-    expect(problemsOf(submitBatch(db, refs, id, { items: [create('b', { catalogNumber: '3' })] }))).toEqual([
-      'null: Too many submissions are waiting for review. Try again later.',
-    ]);
+    expect(
+      problemsOf(submitBatch(db, refs, id, { sendId: sid(), items: [create('b', { catalogNumber: '3' })] })),
+    ).toEqual(['null: Too many submissions are waiting for review. Try again later.']);
   });
 });
 
@@ -301,6 +315,7 @@ describe('a correction from RailTally', () => {
     const { db, hopper } = catalog();
     const { id } = keyFor(db);
     const r = submitBatch(db, refs, id, {
+      sendId: sid(),
       items: [
         {
           kind: 'update',
@@ -326,6 +341,7 @@ describe('a correction from RailTally', () => {
     const { id } = keyFor(db);
     withdrawProduct(db, track, null, 'test', 'tester');
     const r = submitBatch(db, refs, id, {
+      sendId: sid(),
       items: [
         { kind: 'update', ref: 'maker', productId: hopper, baseRevision: 1, changes: { manufacturerKey: '' } },
         { kind: 'update', ref: 'number', productId: hopper, baseRevision: 1, changes: { catalogNumber: '' } },
@@ -356,7 +372,7 @@ describe('status answers', () => {
     const { db, hopper } = catalog();
     const mine = keyFor(db);
     const theirs = keyFor(db);
-    const r = submitBatch(db, refs, mine.id, { items: [create('a')] });
+    const r = submitBatch(db, refs, mine.id, { sendId: sid(), items: [create('a')] });
     if (!r.ok) throw new Error('refused');
     const sub = r.items[0]?.id as string;
     expect(submissionStatus(db, theirs.id, [sub])).toEqual([]);
@@ -371,7 +387,7 @@ describe('status answers', () => {
   it('gives no facts once the product, followed through its replacements, was withdrawn with none (review of 4a2e4e1)', () => {
     const { db, hopper, track } = catalog();
     const { id } = keyFor(db);
-    const r = submitBatch(db, refs, id, { items: [create('a')] });
+    const r = submitBatch(db, refs, id, { sendId: sid(), items: [create('a')] });
     if (!r.ok) throw new Error('refused');
     const sub = r.items[0]?.id as string;
     approve(db, sub, hopper);
@@ -386,7 +402,7 @@ describe('status answers', () => {
   it('says an approved product still waits for a built-in list entry', () => {
     const { db, hopper } = catalog();
     const { id } = keyFor(db);
-    const r = submitBatch(db, refs, id, { items: [create('a')] });
+    const r = submitBatch(db, refs, id, { sendId: sid(), items: [create('a')] });
     if (!r.ok) throw new Error('refused');
     const sub = r.items[0]?.id as string;
     approve(db, sub, hopper);
@@ -443,14 +459,14 @@ describe('the sending API', () => {
     const made = await app.request(post('/api/v1/submitter-keys', { displayName: 'Tester', agreeCc0: true }));
     expect(made.status).toBe(201);
     const { key } = await json(made);
-    expect((await app.request(post('/api/v1/submissions', { items: [create('a')] }))).status).toBe(401);
+    expect((await app.request(post('/api/v1/submissions', { sendId: sid(), items: [create('a')] }))).status).toBe(401);
     const auth = { authorization: `Bearer ${key}` };
     const refused = await app.request(
-      post('/api/v1/submissions', { items: [create('a', { catalogNumber: '' })] }, auth),
+      post('/api/v1/submissions', { sendId: sid(), items: [create('a', { catalogNumber: '' })] }, auth),
     );
     expect(refused.status).toBe(422);
     expect((await json(refused)).problems).toEqual([{ ref: 'a', message: 'a catalog number is required' }]);
-    const sent = await app.request(post('/api/v1/submissions', { items: [create('a')] }, auth));
+    const sent = await app.request(post('/api/v1/submissions', { sendId: sid(), items: [create('a')] }, auth));
     expect(sent.status).toBe(201);
     expect(sent.headers.get('cache-control')).toBe('no-store');
     const sub = (await json(sent)).items[0].id;
@@ -474,9 +490,64 @@ describe('the sending API', () => {
     const { key: secret } = await json(key('b'));
     const auth = { authorization: `Bearer ${secret}` };
     for (let i = 0; i < 10; i++)
-      expect((await app.request(post('/api/v1/submissions', { items: [create(`a${i}`)] }, auth))).status).toBe(201);
-    expect((await app.request(post('/api/v1/submissions', { items: [create('z')] }, auth))).status).toBe(429);
+      expect(
+        (await app.request(post('/api/v1/submissions', { sendId: sid(), items: [create(`a${i}`)] }, auth))).status,
+      ).toBe(201);
+    expect((await app.request(post('/api/v1/submissions', { sendId: sid(), items: [create('z')] }, auth))).status).toBe(
+      429,
+    );
     db.prepare('UPDATE submitter_keys SET blocked_at = 1').run();
     expect((await app.request(`/api/v1/submissions/x`, { headers: auth })).status).toBe(403);
+  });
+});
+
+describe('retries and replacements (Codex adversarial review of d9052b4)', () => {
+  it('the same send again answers the same and changes nothing, even after a newer one', () => {
+    const { db, track } = catalog();
+    const { id } = keyFor(db);
+    const kato = { category: 'track', manufacturerKey: 'mfr:kato', roadNameKey: null, roadNumber: null };
+    const pack = {
+      sendId: 'pack-send-1',
+      items: [
+        create('pack', { ...kato, catalogNumber: '20-850', contents: [{ productId: track }, { ref: 'piece' }] }),
+        create('piece', { ...kato, catalogNumber: '20-020' }),
+      ],
+    };
+    const first = submitBatch(db, refs, id, pack);
+    const old = { sendId: 'old-send-01', items: [create('a')] };
+    submitBatch(db, refs, id, old);
+    const newer = submitBatch(db, refs, id, { sendId: 'new-send-01', items: [create('a', { name: 'Corrected' })] });
+    const count = () => (db.prepare('SELECT count(*) AS n FROM submissions').get() as { n: number }).n;
+    const before = count();
+    expect(submitBatch(db, refs, id, pack)).toEqual(first);
+    // A late retry of the older send can't push the newer one aside.
+    submitBatch(db, refs, id, old);
+    expect(count()).toBe(before);
+    if (!newer.ok) throw new Error('refused');
+    expect(
+      (db.prepare('SELECT status FROM submissions WHERE id = ?').get(newer.items[0]?.id) as { status: string }).status,
+    ).toBe('pending');
+    expect(problemsOf(submitBatch(db, refs, id, { sendId: 'old-send-01', items: [create('b')] }))).toEqual([
+      'null: This send id was already used for another send.',
+    ]);
+    // Another key may use the same send id.
+    expect(submitBatch(db, refs, keyFor(db).id, old).ok).toBe(true);
+  });
+
+  it('refuses a correction to a product the catalog replaced, naming the replacement', () => {
+    const { db, hopper, track } = catalog();
+    const { id } = keyFor(db);
+    withdrawProduct(db, hopper, track, 'test', 'tester');
+    const r = submitBatch(db, refs, id, {
+      sendId: sid(),
+      items: [{ kind: 'update', ref: 'u', productId: hopper, baseRevision: 1, changes: { name: 'x' } }],
+    });
+    expect(r.ok ? [] : r.problems).toEqual([
+      {
+        ref: 'u',
+        message: 'the catalog replaced that product with another: check its facts and suggest the correction again',
+        replacedBy: track,
+      },
+    ]);
   });
 });
