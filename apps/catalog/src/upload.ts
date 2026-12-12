@@ -586,6 +586,7 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
     let created = 0;
     let updated = 0;
     const waitingUpdated: string[] = [];
+    const madeIds = new Set<string>();
     let unchanged = 0;
     const setIdentifiers = (productId: string, identifiers: ParsedRow['identifiers']) => {
       db.prepare('DELETE FROM product_identifiers WHERE product_id = ?').run(productId);
@@ -607,6 +608,7 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
       }
       if (!existing) {
         const id = newId();
+        madeIds.add(id);
         const cols = {
           id,
           ...f,
@@ -679,8 +681,26 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
       // Every piece is found first: if one went away since the dry run, the stored contents stay.
       const children = row.contents.map((c) => findByCatalog(db, options.manufacturerKey, c.catalogNorm));
       if (children.some((c) => c === null)) continue;
+      const links = (list: { child: unknown; quantity: number }[]) =>
+        list
+          .map((l) => `${String(l.child)}\u0000${l.quantity}`)
+          .sort()
+          .join('\n');
+      const before = db
+        .prepare('SELECT child_id AS child, quantity FROM product_contents WHERE parent_id = ?')
+        .all(parent.id) as { child: string; quantity: number }[];
+      const after = row.contents.map((c, i) => ({ child: children[i], quantity: c.quantity }));
       db.prepare('DELETE FROM product_contents WHERE parent_id = ?').run(parent.id);
       for (const [i, c] of row.contents.entries()) insertContent.run(newId(), parent.id, children[i], c.quantity);
+      // The same numbers can now point at other products (a piece this upload made public):
+      // a pack not otherwise changed gets a new revision so installs see it (Codex review of
+      // 645bf93), and so do the packs holding it.
+      if (links(before) !== links(after) && !changedIds.includes(parent.id) && !madeIds.has(parent.id)) {
+        db.prepare(
+          "UPDATE products SET revision = revision + 1, updated_at = ? WHERE id = ? AND status <> 'withdrawn'",
+        ).run(now, parent.id);
+        touchPacksHolding(db, parent.id, now);
+      }
     }
     for (const id of nowPublic) {
       retakeApprovalSnapshots(db, id);

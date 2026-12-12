@@ -377,6 +377,65 @@ describe('waiting for a list entry', () => {
     expect(getProduct(db, set.id)?.contents.map((c) => [c.catalogNumber, c.quantity])).toEqual([['50002222', 2]]);
   });
 
+  it('a pack whose piece becomes another product gets a new revision (Codex review of 645bf93)', () => {
+    const { db, key } = catalog();
+    const head = [
+      'category',
+      'catalog_number',
+      'name',
+      'scale',
+      'road_name',
+      'road_number',
+      'pieces_per_pack',
+      'contents',
+    ];
+    const opts = {
+      manufacturerKey: 'mfr:atlas',
+      licence: 'CC-BY-4.0' as const,
+      credit: 'Data from Atlas',
+      permission: 'Test',
+      uploadedBy: 'tester',
+      fileName: 'test.csv',
+    };
+    const packRow = ['rolling_stock', '50003333', 'Hopper set', 'N', '', '', '2', '50002222 x2'];
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        csv([head, packRow, ['rolling_stock', '50002222', 'Covered hopper', 'N', 'CN', '1001', '1', '']]),
+        opts,
+      ),
+    );
+    const set = db.prepare("SELECT id, revision FROM products WHERE catalog_number = '50003333'").get() as {
+      id: string;
+      revision: number;
+    };
+    // An install sends the unnumbered variant with a road the lists don't have: it waits.
+    const r = send(db, key, [
+      {
+        kind: 'create',
+        ref: 'a',
+        facts: facts({ catalogNumber: '50002222', roadNumber: null, roadNameKey: 'road:not-a-railroad' }),
+      },
+    ]);
+    const batchId = r.ok ? r.batchId : '';
+    approveGroups(db, refs, batchId, groupsOf(db, batchId), who, {}, '');
+    // The next file gives its road: it goes public, and the set's piece is now that product.
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        csv([head, packRow, ['rolling_stock', '50002222', 'Covered hopper', 'N', 'CN', '', '1', '']]),
+        opts,
+      ),
+    );
+    expect(getProduct(db, set.id)?.revision).toBeGreaterThan(set.revision);
+  });
+
   it('a list entry picked by the reviewer publishes at once', () => {
     const { db, key } = catalog();
     const r = send(db, key, [{ kind: 'create', ref: 'a', facts: facts({ roadNameKey: 'road:not-a-railroad' }) }]);
