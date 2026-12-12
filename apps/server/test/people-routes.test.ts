@@ -74,6 +74,24 @@ describe('invite links', () => {
     expect((await body(t.call('GET', `/api/invites/${token}`, undefined, ''))).problem).toBe('used');
   });
 
+  it('refuses a password longer than sign-in accepts, so nobody is locked out (TS-1)', async () => {
+    const t = await withOwner();
+    const made = await body(t.call('POST', `/api/collections/${t.collectionId}/invites`, { role: 'editor' }));
+    const token = String(made.link).split('/invite/')[1] as string;
+    const tooLong = 'x'.repeat(1025);
+    const refused = await t.call('POST', `/api/invites/${token}/accept`, { username: 'grace', password: tooLong }, '');
+    expect(refused.status).toBe(400);
+    expect((await body(refused)).error).toBe('long_password');
+    expect(t.db.select().from(schema.users).all()).toHaveLength(1);
+
+    // The longest allowed one works, and signs in afterwards.
+    const longest = 'y'.repeat(1024);
+    const joined = await t.call('POST', `/api/invites/${token}/accept`, { username: 'grace', password: longest }, '');
+    expect(joined.status).toBe(200);
+    const login = await t.call('POST', '/api/auth/login', { username: 'grace', password: longest }, '');
+    expect(login.status).toBe(200);
+  });
+
   it('leaves no account behind for the one who loses a race for the same link (Codex review #39)', async () => {
     const t = await withOwner();
     const made = await body(t.call('POST', `/api/collections/${t.collectionId}/invites`, { role: 'editor' }));

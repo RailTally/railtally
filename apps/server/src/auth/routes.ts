@@ -1227,6 +1227,13 @@ export function createAuth(deps: AuthDeps) {
             400,
           );
         }
+        // Sign-in refuses anything longer, so an account made with one could never sign in (TS-1).
+        if (password.length > MAX_PASSWORD_LENGTH) {
+          return c.json(
+            { error: 'long_password', ...say('server.routes.longPassword', { count: MAX_PASSWORD_LENGTH }) },
+            400,
+          );
+        }
         const displayName =
           typeof body.displayName === 'string' && body.displayName.trim()
             ? body.displayName.trim().slice(0, 80)
