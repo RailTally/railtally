@@ -33,7 +33,10 @@ At the top of a new order, **Choose PDF** and pick the shop's invoice or order c
 - The others are listed under **What you bought**: **New item** opens the New item dialog already filled in (type, name, maker, catalog number, scale, road name and number), **As set** opens the New set form filled in the same way, **As parts** adds a parts line, and the bin leaves the line out.
 - For a set, "5-Car" in its name starts one row of 5 cars: give them a name (and road numbers if you like) before adding it. A set you've entered before, with the same maker and catalog number, brings back its contents. Lines that look like sets or multi-packs show **As set** first.
 - A preorder deposit bill, where a big "discount" brings the bill down to the deposit, keeps the full prices, puts only a coupon in **Discount**, and records what you were charged as a deposit.
-- Picked the wrong PDF? Choose another: it replaces what the first one filled in, even if the new one can't be read. Anything you changed stays (a corrected charge only until the new invoice shows that charge), and so do items you already made from it. Kept amounts keep their currency: if the new seller bills in another, RailTally fills in only the seller, order number, date and status and asks you to sort the currency out first: clear the kept amounts, or set the order to the seller's currency and re-enter the kept amounts in it (changing the currency doesn't convert them). Then choose the PDF again; the note stays until you do.
+- Picked the wrong PDF? Choose another: it replaces what the first one filled in, even if the new one can't be read.
+  - Anything you changed stays (a corrected charge only until the new invoice shows that charge), and so do items you already made from it.
+  - Kept amounts keep their currency. If the new seller bills in another, RailTally fills in only the seller, order number, date and status, and asks you to sort the currency out first.
+  - To do that, clear the kept amounts, or set the order to the seller's currency and re-enter the kept amounts in it (changing the currency doesn't convert them). Then choose the PDF again. The note stays until you do.
 - Check everything before **Add order**. The PDF is attached under **Receipts and invoices** when you save.
 - Scans and phone photos have no text to read: fill those in yourself (the PDF is still attached).
 
@@ -43,7 +46,11 @@ At the top of a new order, **Choose PDF** and pick the shop's invoice or order c
 
 On a bad connection a payment is never recorded twice. If saving gets no answer, press **Add payment** again: if the first one had gone through, it isn't added a second time (any detail you changed meanwhile isn't applied, so edit the payment afterwards). If you changed the amount, date or kind, RailTally says a different payment was already recorded: check the order's payments; closing the dialog starts afresh. A deposit typed on the order form that gets no answer is sent once more by itself; if that fails too, the form names it so you can check the order page.
 
-On an order with more than one item, **For** says whether a payment is for the **whole order** or for **one item**, such as one preorder's deposit. Each item then shows what's still owed on it (the order's **Still owed** column, and the items list): its price minus its own payments, minus its share of the payments for the whole order. Once the order is paid, no item owes anything. A payment for one item stays with that item: to change a line to a different item, first edit the payment and set **For** to another item or the whole order (or delete it). Removing a line moves its payments to the whole order; to put another item in its place, save the removal first, then add the new item.
+On an order with more than one item, **For** says whether a payment is for the **whole order** or for **one item**, such as one preorder's deposit.
+
+- Each item then shows what's still owed on it (the order's **Still owed** column, and the items list): its price minus its own payments, minus its share of the payments for the whole order. Once the order is paid, no item owes anything.
+- A payment for one item stays with that item. To change a line to a different item, first edit the payment and set **For** to another item or the whole order (or delete it).
+- Removing a line moves its payments to the whole order. To put another item in its place, save the removal first, then add the new item.
 
 **Refunds:** record money a shop gave back as a **Refund** payment, with **For** set to the item it was for (a partial refund for a damaged car) or the whole order. A refund first covers anything you paid over the total; the rest lowers what the order cost. The order shows a **Refunded** column and **Cost after refunds**, and the item's cost and Reports → Spending use the lower amount. Leave the receipt's total as it is. On a sale, a refund you gave the buyer comes off your cash in hand.
 

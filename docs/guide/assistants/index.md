@@ -23,6 +23,14 @@ RailTally offers MCP in two ways:
 
 In the examples below, replace `railtally.example.com` with your own address and `rt_...` with your token. Keep the token out of shared or synced folders: it's a password for your collection.
 
+::: info Pick your assistant
+
+- [Claude Code](#claude-code), [Claude Desktop](#claude-desktop), [VS Code (GitHub Copilot)](#vs-code-github-copilot), [Cursor](#cursor) or [Gemini CLI](#gemini-cli).
+- Something else? See [Other clients](#other-clients).
+- Not sure it worked? See [Checking it works](#checking-it-works).
+- Want to know what an assistant can do? See [What Claude can and can't do](#what-claude-can-and-can-t-do).
+  :::
+
 ### Claude Code
 
 After you create a token, the **Claude Code** tab under **Connect Claude** shows this command with your address and token filled in. Run it in a terminal on the computer you use Claude Code on:

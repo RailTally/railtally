@@ -7,6 +7,14 @@ There are two ways to run RailTally. Both run the same RailTally, with the same 
 
 A collection can move from one to the other later with a [backup archive](../safety/#backups).
 
+::: info Pick your install
+
+- **A Windows PC, no server:** go to the [Windows app](#windows-app).
+- **A phone or another computer on your home network, with the Windows app:** go to [Phones and other computers](#phones-and-other-computers).
+- **Docker, a NAS, a home server or a cloud server:** go to the [Quick start](#quick-start).
+- **Already running RailTally:** go to [Updating](#updating).
+  :::
+
 ::: tip Just looking?
 Try the [public demo](https://railtally.app) first: you get your own copy of a sample collection, nothing to install.
 :::
@@ -19,7 +27,11 @@ Download `RailTally-Setup-<version>.exe` from the [latest release on GitHub](htt
 The installer isn't code-signed yet (signing costs money; a Microsoft Store version is planned). Windows may warn that it's an unrecognized app: choose **More info**, then **Run anyway**.
 :::
 
-The first start asks where to keep your collection: **Documents\RailTally** is suggested (a RailTally folder in your user folder instead, when OneDrive syncs Documents), or **Choose another folder…**. The folder must be on this computer: Dropbox, OneDrive, Google Drive, iCloud and network folders are refused, because a synced database can get damaged (copy backup archives there instead). Then [First run](./first-run) appears in the app's window, without the setup token. A password is optional: unless you tick **Ask for a password when RailTally opens**, the app opens straight to your collection.
+The first start asks where to keep your collection: **Documents\RailTally** is suggested (a RailTally folder in your user folder instead, when OneDrive syncs Documents), or **Choose another folder…**.
+
+- The folder must be on this computer. Dropbox, OneDrive, Google Drive, iCloud and network folders are refused, because a synced database can get damaged (copy backup archives there instead).
+- Then [First run](./first-run) appears in the app's window, without the setup token.
+- A password is optional. Unless you tick **Ask for a password when RailTally opens**, the app opens straight to your collection.
 
 ### Phones and other computers
 
@@ -35,7 +47,12 @@ The Windows app can let your phone and other computers on the same home network 
 
 The first time, Windows may ask whether to let **Node.js** (part of RailTally) use the network: tick **Private networks** and choose **Allow**. If you said no, allow it in Windows Security → Firewall & network protection → Allow an app through firewall.
 
-**Why a certificate?** Phones only allow the live camera, installing and the offline copy on a secure (HTTPS) address, and a secure address needs a certificate the phone trusts. There's no public name for your PC to get one for, so RailTally makes its own, once, and the phone trusts it. That certificate can only vouch for home network addresses (such as 192.168.x.x), never for a real website, so trusting it doesn't let anyone fake your bank's site. The setup page has you compare its fingerprint on the phone with the one Settings shows on your PC: they must match exactly, so nobody else on the network can slip in their own certificate. iPhones and computers show the fingerprint before you trust it; Android shows it only once it's installed, so check it straight away and remove it if it doesn't match. Don't want to install a certificate? [Tailscale](#with-tailscale-no-certificate-to-set-up) needs none.
+**Why a certificate?** Phones only allow the live camera, installing and the offline copy on a secure (HTTPS) address, and a secure address needs a certificate the phone trusts. There's no public name for your PC to get one for, so RailTally makes its own, once, and the phone trusts it.
+
+- That certificate can only vouch for home network addresses (such as 192.168.x.x), never for a real website, so trusting it doesn't let anyone fake your bank's site.
+- The setup page has you compare its fingerprint on the phone with the one Settings shows on your PC. They must match exactly, so nobody else on the network can slip in their own certificate.
+- iPhones and computers show the fingerprint before you trust it. Android shows it only once it's installed, so check it straight away and remove it if it doesn't match.
+- Don't want to install a certificate? [Tailscale](#with-tailscale-no-certificate-to-set-up) needs none.
 
 - Phones and other computers always sign in with a password, even when the app opens without one on your PC, so add a password first (Settings → Account).
 - Only the app on the PC can turn it on or off. It stays on (with the same address) until you turn it off.

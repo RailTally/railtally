@@ -14,7 +14,12 @@ When the order lists other things too, you get three choices:
 - **Take it off the order, keep the rest:** just this item's line comes off, and the order keeps everything else. The dialog shows the order's new total. Shipping, tax and discounts stay on the order, spread over what's left. If the order's total didn't add up before, it isn't changed: check it on the order afterwards. If you've already paid more than the new total, the dialog warns you that the order will show as overpaid; record a refund on the order if the shop gave money back.
 - **Move the whole order to the trash too.**
 
-The middle choice isn't available when track movements or a modification were recorded against the item's line on the order: edit the order instead. If the order changed while the dialog was open (someone edited it, or a payment changed whether it would be overpaid), nothing is moved and the dialog shows the order as it is now: check the new total and press **Move to trash** again. If the item moved to another order, the order's other lines went, or (with **Also move its order** ticked) the order gained lines, the dialog closes and says so, rather than doing something you didn't pick: open **Move to trash** again.
+The middle choice isn't available when track movements or a modification were recorded against the item's line on the order: edit the order instead.
+
+If something changed while the dialog was open, RailTally doesn't guess:
+
+- If the order was edited, or a payment changed whether it would be overpaid, nothing is moved. The dialog shows the order as it is now: check the new total and press **Move to trash** again.
+- If the item moved to another order, the order's other lines went, or (with **Also move its order** ticked) the order gained lines, the dialog closes and says so, rather than doing something you didn't pick. Open **Move to trash** again.
 
 Restoring the item later doesn't put it back on the order; add it to the order again if you need to. A set comes off its order with its pieces.
 
@@ -50,6 +55,11 @@ While files are missing, **Archive now** is refused with a message saying how ma
 
 ## Reset
 
-**Settings → Admin → Danger zone → Reset RailTally** deletes every collection, item, photo, receipt, list and account on the install and starts again at first-run setup. Choose whether to **keep backups** (an archive is saved first, so it can be undone) or delete them too. You type a phrase to confirm. Deleting backups too deletes only RailTally's own archives and database copies; anything else in those folders stays. If a file can't be moved (Windows sometimes keeps one locked), the reset stops with an error and nothing has changed: close whatever has the file open and reset again. A photo or file that was already missing from the attachments folder can't go into that archive: the reset still goes ahead, and the server log says how many were left out.
+**Settings → Admin → Danger zone → Reset RailTally** deletes every collection, item, photo, receipt, list and account on the install and starts again at first-run setup.
+
+- Choose whether to **keep backups** (an archive is saved first, so it can be undone) or delete them too. Deleting backups too deletes only RailTally's own archives and database copies; anything else in those folders stays.
+- You type a phrase to confirm.
+- If a file can't be moved (Windows sometimes keeps one locked), the reset stops with an error and nothing has changed. Close whatever has the file open and reset again.
+- A photo or file that was already missing from the attachments folder can't go into that archive. The reset still goes ahead, and the server log says how many were left out.
 
 Only administrators, signed in with a browser, can reset. It's never available to API tokens or Claude.

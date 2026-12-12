@@ -8,8 +8,12 @@ Already keep your trains in a spreadsheet? Bring it in from **.xlsx** or **.csv*
 
 1. Choose the file and pick the block of the sheet that holds your list (header row and columns).
 2. Match each column to a RailTally field. RailTally guesses from the headers.
-3. Check the preview: new list entries are listed, and car-type guesses are shown for checking. If your Category, Status or DCC columns use your own words ("Got it", "Shed", "Sound"), the preview lists the ones RailTally didn't understand, each with how many rows have it; each shows **Choose…** until you pick what it means, and the preview updates. Until then (and if you pick **Default**) those rows get the default category or status you chose for the import (DCC is left empty); picking it just settles the warning and is remembered with a saved mapping. **Show all** lists every value with what RailTally read it as, to correct a wrong guess.
-   Each row in the preview has an **Import** tick box. Untick a row to leave it out of this import (a duplicate, or a car you've since sold) without editing the spreadsheet; the counts and the lists above update to match. Tick it again to bring it back. A row with nothing to identify the item can't be ticked.
+3. Check the preview: new list entries are listed, and car-type guesses are shown for checking.
+   - If your Category, Status or DCC columns use your own words ("Got it", "Shed", "Sound"), the preview lists the ones RailTally didn't understand, each with how many rows have it.
+   - Each shows **Choose…** until you pick what it means, and the preview updates.
+   - Until then (and if you pick **Default**) those rows get the default category or status you chose for the import (DCC is left empty). Picking **Default** just settles the warning, and is remembered with a saved mapping.
+   - **Show all** lists every value with what RailTally read it as, to correct a wrong guess.
+     Each row in the preview has an **Import** tick box. Untick a row to leave it out of this import (a duplicate, or a car you've since sold) without editing the spreadsheet; the counts and the lists above update to match. Tick it again to bring it back. A row with nothing to identify the item can't be ticked.
 
    ![The import preview with one row unticked](/screenshots/import-preview.webp){.shot}
 
@@ -20,7 +24,11 @@ Dates Excel stores as dates come in right, including workbooks made on a Mac tha
 
 A row uses a catalog entry you already have (same maker and catalog number) only when exactly one fits its category and scale. If the same number exists in two scales and the row has no scale, the preview warns and a new entry is made: add a Scale column, or set the scale, to pick the right one. Pressing **Import** twice (or again after a lost connection) imports once.
 
-**Undo** (under Past imports) moves what that import created to the trash, except what you've used since: an item you've put on your own order or sold, or an imported preorder order you've recorded a payment on, say. The undo dialog lists what will stay, and why, before you confirm. Preorders an import added to an order that was already there come off that order again, with their deposits; the order itself stays. If you've paid for one of those items since (moving an imported deposit onto it counts), or the order changed (billed elsewhere, in the trash), that item stays and the dialog says why. A total you've typed in since that differs from what the lines add up to stays as you typed it.
+**Undo** (under Past imports) moves what that import created to the trash, except what you've used since: an item you've put on your own order or sold, or an imported preorder order you've recorded a payment on, say. The undo dialog lists what will stay, and why, before you confirm.
+
+- Preorders an import added to an order that was already there come off that order again, with their deposits. The order itself stays.
+- If you've paid for one of those items since (moving an imported deposit onto it counts), or the order changed (billed elsewhere, in the trash), that item stays and the dialog says why.
+- A total you've typed in since that differs from what the lines add up to stays as you typed it.
 
 Preorder rows with the same seller and order number go on one order. If you already have an open order with that seller and number (say you imported the locomotives sheet first), they're added to it; the preview says how many open orders that is. Order numbers match with punctuation, spaces and capitals aside.
 

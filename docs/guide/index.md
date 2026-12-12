@@ -1,4 +1,5 @@
 ---
+description: "The RailTally user guide: install it, add what you own, track orders and preorders, and take it to the train show."
 # Biome's Markdown formatter flattens this YAML, so biome.json leaves this file alone.
 layout: home
 

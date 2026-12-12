@@ -1,8 +1,9 @@
 # User guide notes (raw material for the docs site)
 
-Working notes for the public documentation at railtally.com (roadmap 5.6). **This is not the
-guide itself.** The guide is written just before the first public release, from these notes,
-so it describes the app as it ships. Screenshots are taken then too.
+Working notes for the public documentation at railtally.com/guide (roadmap 5.6). **This is not
+the guide itself.** The guide (VitePress, `docs/guide/`) is written from these notes and kept in
+step with them: a feature change updates its entry here and its guide page together. Screenshots
+come from `npm run screenshots`.
 
 ## How to keep this file
 
@@ -18,19 +19,25 @@ so it describes the app as it ships. Screenshots are taken then too.
   `apps/server/README.md`. Entries here point to it instead of copying it.
 - Generic examples only: no real people, sellers, addresses or details of any real install.
 
-## Planned outline for the docs site
+## Outline of the guide
 
-1. Getting started: install (Docker or the Windows app), first-run setup, signing in
-2. Your collection: items, categories, the item page, sets and packs, track
-3. Lists: road names, makers, scales, car types and sub-types, locations, merging
-4. Money: prices, orders, payments, preorders, wishlist, values, sales and gain
-5. Bringing data in and out: spreadsheet import, update by RailTally ID, bulk edit, CSV export
-6. At the train show: install on the phone, offline copy, show mode, quick purchases, barcodes
+The groups below are the guide's sidebar (`docs/guide/.vitepress/config.mts`), in order. Entries
+in this file are grouped by topic and don't follow the same order.
+
+1. Getting started: install (Windows app or Docker), first-run setup and signing in, finding your way around, collections, people and accounts
+2. Your collection: items, modifications, sets, packs and track, moving and giving away
+3. Lists: the built-in lists (road names, makers, scales, car types, locations, merging), the community catalog, metric or imperial
+4. Money: cost, orders and payments; preorders, wishlist, values and sales
+5. Bringing data in and out: spreadsheet import, update by RailTally ID, bulk edit, CSV export; JMRI DecoderPro and OperationsPro
+6. At the train show: phone install, offline copy, show mode, quick purchases, barcodes
 7. Reports: home dashboard, reports page, insurance export
-8. Claude and other AI assistants: API tokens, MCP, drafts
+8. Claude and other assistants: API tokens, MCP, drafts
 9. Safety: trash, history, backups and restore, reset
-10. Settings reference
-11. Running RailTally: configuration, reverse proxy, OIDC providers, updates
+10. Reference: settings, the public demo, single sign-on providers (for administrators), about and support
+
+Not in the guide on purpose: Language (hidden while English is the only language). Catalog
+sending (Settings → Community catalog, item-page card, suggest corrections) is still in progress
+and gets its notes and guide text when it is finished.
 
 ---
 
@@ -42,7 +49,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Where:** `RailTally-Setup-<version>.exe` on each GitHub release (railtally.com and the guide's Install page link to the latest): for this Windows user, the install folder can be changed, Start menu and desktop shortcuts, the RailTally logo as its icon. Not code-signed yet, so Windows may say "Windows protected your PC" (More info → Run anyway); a Microsoft Store listing is planned. Updating: run the new installer over the old one. Uninstalling (Settings → Apps) removes the program and never the collection's folder.
 - **How:** the first start asks where to keep your collection: **Documents\RailTally** is suggested (or RailTally in your user folder when Documents is synced by OneDrive), or **Choose another folder…**. Then the usual first-run setup appears in the window, without the setup token, however long it takes. The password is optional: unless **Ask for a password when RailTally opens** is ticked, the app opens straight to your collection from then on (Settings → Admin → Sign-in → Open without signing in; add a password later in Settings → Account).
 - **Rules and limits:** the folder must be on this computer: Dropbox, OneDrive, Google Drive, iCloud and network folders are refused, because a synced database can get damaged (copy archives there instead). Only this computer can reach it for now ("Serve to my network" comes later). Setup without the token works only in the app's own window: another browser or program on the computer that finds RailTally's port always needs the token (no 30-minute window), from `logs\server.log` in the app's settings folder (%APPDATA%\RailTally), and web pages can't reach it through a made-up address. One copy runs at a time; starting it again brings the window forward. Photos, PDFs and receipts open in another app window; other links that open a new tab (release notes, the guide) open in your web browser. If the server can't start, the app says why, names its log file, and offers to choose another folder. The account menu has no **Install on this device** there: it's already an installed program.
-- **Since:** the first release after 0.6.1 (the first one with the installer attached).
+- **Since:** 0.7.0 (the first release with the installer attached).
 - **Screenshots:** the folder question on first start; the setup page in the app window; the app window on Home.
 
 ### Phones and other computers (desktop app)
@@ -52,7 +59,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **How:** turn on **Serve to my network**. The section shows a QR code for the phone setup page (`http://<this PC's address>:47818/phone-setup`), other addresses this PC answers on (Ethernet, Tailscale…), the secure address the phone ends up on (`https://<address>:47819`), and the name and fingerprints (SHA-256, and the SHA-1 thumbprint Windows shows) of RailTally's certificate. On the phone, scan the code: the setup page downloads the certificate, has you compare its fingerprint on the phone with the one on the PC (before trusting it on iPhone and computers; on Android straight after installing, since Android shows it only then, removing it if it differs), shows how to trust it (iPhone/iPad, Android, computer; picked from the device), then opens RailTally on the secure address, where you sign in with your username and password and can add it to the home screen. The first time, Windows may ask whether Node.js (part of RailTally) may use the network: tick Private networks, Allow. The choice and the ports are kept: it comes back on when the app starts.
 - **Rules and limits:** devices on the network always sign in with a password, even when the app window opens without one; turning it on needs a password on your account first (Settings → Account) and password sign-in on. Only the app's own window can turn it on or off: a phone signed in as the administrator can't change it (the section is shown only in the app window). Only devices with a private address reach it: your home network, other home subnets and VPNs (WireGuard, Tailscale) work; connections from the internet (a router port forward) are refused; it's addressed by IP address only (a name pointing at the PC is refused). The setup port (plain HTTP) serves only the setup page and the certificate: other pages there move to the secure port, and signing in or anything else is refused, so passwords never cross plain HTTP; a session started over HTTPS gets a Secure cookie, so the phone never sends it to the setup port. Only private addresses are offered (the certificate can't name others). The setup page never shows the fingerprint itself: the one to compare with is on the PC's screen, which nobody on the network can change. RailTally makes its own certificate authority once per install (kept beside the database in `network-certificate/`, left out of backups, kept by a reset) and issues the PC a certificate for its current network addresses, renewed automatically when an address changes or a month before it runs out (good for 397 days). The authority can only vouch for private addresses and `.local` names. The installed phone app belongs to the address it was installed from: if the PC's address changes, install again (a fixed address in the router avoids it). Resetting RailTally, or restoring a backup where it was off, turns it off. Single sign-on doesn't work from the phone yet. Ports 47818 and 47819, or other free ones if those are taken. Docker installs don't have this: they already serve the network.
 - **Tailscale (step 3):** when Tailscale is installed on the PC (or the switch below is on), the section has a Tailscale part; while the switch is on, the page refreshes it every 15 seconds. With HTTPS certificates off for the tailnet it says how to turn them on (admin console → DNS); with them on, **Use Tailscale's certificate for <name>** (off by default; the switch says the tailnet name goes into public certificate logs) makes the secure port answer `https://<pc>.<tailnet>.ts.net:47819` with Tailscale's Let's Encrypt certificate (picked by the name the phone asks for; by IP address it's still RailTally's own), shown with its own QR code. Phones on the tailnet then need no certificate setup; the phone setup page, opened over a Tailscale address, offers that address. RailTally runs `tailscale cert` in the background when the switch goes on and at each start, tries again every minute until it works (Tailscale not connected yet, HTTPS off), and renews once a day; RailTally looks at Tailscale every minute: if it disconnects, HTTPS is turned off, the PC is renamed or Tailscale is uninstalled, the Tailscale address stops working until it's back (a single failed look changes nothing). The switch stays visible once on (with a note saying Tailscale isn't installed, if so), so it can always be turned off. Errors from Tailscale are shown as they come. The choice is kept.
-- **Since:** not released yet.
+- **Since:** 0.7.0.
 - **Screenshots:** the section turned on with the QR code (app window); the Tailscale part with its switch on and QR code; the phone setup page on an iPhone and on Android; the trust steps in iPhone Settings and Android Settings; the sign-in page on the phone's secure address; the Windows Firewall prompt.
 
 ### First-run setup and signing in
@@ -78,7 +85,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Settings:** see `apps/server/README.md` (Login, First-run setup). OIDC works with a client
   secret or as a public client without one (PKCE only, e.g. Pocket ID).
 - **Since:** 0.1.0 (setup window 0.1.1, off by default since 0.7.0; public OIDC clients and per-visitor limits 0.4.2;
-  several providers after 0.4.3; units and the currency guess 0.5.0)
+  several providers 0.4.4; units and the currency guess 0.5.0)
 - **Screenshots:** setup page; login page with the single sign-on button.
 
 ### Several sign-in providers and linked sign-ins
@@ -105,7 +112,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   and can always be removed. Browser login only, never API tokens or Claude.
 - **Settings:** `RAILTALLY_OIDC_PROVIDERS` plus `RAILTALLY_OIDC_<NAME>_*` per provider
   (`apps/server/README.md` → Several sign-in providers).
-- **Since:** after 0.4.3
+- **Since:** 0.4.4
 - **Screenshots:** login page with two provider buttons and the password form; Settings →
   Account → Ways to sign in with a password and Google; the "Linked" notice.
 
@@ -154,7 +161,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   picks their own first). Invite links ignore it: the person with the link makes their own account
   or signs in. API tokens and Claude are unaffected (they always use their token). Never on
   the demo.
-- **Since:** the release after 0.6.1
+- **Since:** 0.7.0
 - **Provider guide (2026-12-10):** step-by-step setup for Authentik 2026.11.0, Pocket ID 2.19.3 and
   Keycloak 26.8.2, each tested end to end (Test sign-in, turn on, sign in with the button), in
   the guide's "Single sign-on providers" page. An issuer URL typed without the trailing slash
@@ -176,7 +183,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Rules and limits:** Anyone signed in can create collections. Copied lists keep entries you
   deleted or merged as deleted/merged, so starter-list updates don't bring them back. Move items
   between collections with Move or give away.
-- **Since:** after 0.4.2
+- **Since:** 0.4.3
 - **Screenshots:** the New collection form; the header switcher.
 
 ### People, roles and invites
@@ -194,7 +201,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   People only see the collections they're in. New accounts aren't administrators (an
   administrator can make them one: see Accounts). Only administrators see the list of everyone
   with an account (since 0.5.1); other owners use invite links. Not with API tokens or Claude.
-- **Since:** after 0.4.2
+- **Since:** 0.4.3
 - **Screenshots:** Settings → People (owner view); the invite page signed out; the link box.
 
 ### Accounts and administrators
@@ -227,7 +234,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   no password at all (single sign-on only, or the Windows app's account that opened without
   signing in) is listed by id, and `reset-password --admin <id> <new username>` gives them a
   username and a temporary password.
-- **Since:** after 0.4.3
+- **Since:** 0.4.4
 - **Screenshots:** the sign-in page with Forgot your password? open; Settings → Admin → Accounts with two accounts; the Create an account box with
   the "Created…" notice; the Pick your own password screen; Settings → Account.
 
@@ -240,7 +247,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   Item page → Your copy → Owner. Settings → People → **Item owners** (add, rename, remove).
 - **Rules and limits:** Owner names are unique in a collection. Removing an owner gives their
   items back to the collection. Owners stay behind when items move to another collection.
-- **Since:** after 0.4.2
+- **Since:** 0.4.3
 - **Screenshots:** the Owner field; the Items list filtered by owner; the Item owners section.
 
 ### Layout and navigation
@@ -255,11 +262,11 @@ so it describes the app as it ships. Screenshots are taken then too.
   Sign out.
 - **Settings:** hide categories you don't collect (Settings → General); their items still
   show under All items.
-- **Amounts and dates in forms (after 0.5.6):** a money or date box holding something that
+- **Amounts and dates in forms (since 0.6.0):** a money or date box holding something that
   isn't an amount or a date is marked in red, and Save says "Fix the boxes marked in red
   first" instead of quietly saving the box's last good value. Every form with amount or date
   boxes does this.
-- **Time limits (after 0.5.6):** if the server doesn't answer, a request gives up after 2
+- **Time limits (since 0.6.0):** if the server doesn't answer, a request gives up after 2
   minutes, or 10 minutes for imports, moving items, transfers and uploads, with "The server
   didn't answer in time. It may still have done it: check before trying again." Backups,
   restores, Reset and give-away files have no limit (they can take long, and a give-away is
@@ -324,7 +331,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   back to preordered with Undo (since 0.6.1). Status changes go through Change status (with a
   date and note). Search with filters (category, location, tag...) looks through every match,
   not just the first 500 (since 0.6.1).
-- **Since:** 0.2.0 (car type column after 0.4.2)
+- **Since:** 0.2.0 (car type column 0.4.3)
 - **Screenshots:** items list; item form; search results.
 
 ### The item page
@@ -347,7 +354,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Rules and limits:** Undo asks for no reason or date; the history line says "Undone: put
   back the way it was before." It is on the item page only. Through the API it needs a token
   with full write access; draft-only tokens (Claude's) can't use it.
-- **Since:** 0.5.4 (not yet released)
+- **Since:** 0.5.4
 - **Screenshots:** item page with the Undo button above the history timeline.
 - **Back link:** the "← Locomotives" (or "← All items") link at the top goes back to the list
   you opened the item from, on the same tab (Preordered, Wishlist...), with its filters, search,
@@ -436,7 +443,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   Bringing a file in (since 0.5.1): its photos are processed like a fresh upload (location and
   camera details removed, new thumbnails, anything that isn't a photo or PDF left out), and a
   file that was damaged or edited by hand is refused as a whole, with nothing added. Every item
-  in it is checked like one typed in (after 0.5.6): amounts in whole cents with their currency,
+  in it is checked like one typed in (since 0.6.0): amounts in whole cents with their currency,
   real dates, values in range, track counts that never go below zero; road numbers and barcodes
   are matched the way RailTally works them out, whatever the file says. A refusal names the
   item (its place in the file) and the field.
@@ -446,7 +453,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   you get the same file and nothing is given away twice (it keeps a give-away's file for a day
   for this, in its tmp folder, and deletes it once your browser has it). Try again sends
   exactly what was sent before, even if the items list has changed since. Other files give up after 10 minutes.
-- **Since:** after 0.4.2
+- **Since:** 0.4.3
 - **Screenshots:** the Move or give away dialog; the "Can't do this yet" notice; the Import
   page card.
 
@@ -668,10 +675,10 @@ so it describes the app as it ships. Screenshots are taken then too.
   amounts or change the currency (and re-enter the kept amounts in it: changing the currency
   never converts amounts) and choose the PDF again. The note stays until a PDF is read
   again (once the currency is the seller's, it only says to choose the PDF again).
-  Add order waits while a PDF is being read (after 0.5.6).
-- **Payment amounts (after 0.5.6):** a payment must be more than zero; a $0 amount is refused.
+  Add order waits while a PDF is being read (since 0.6.0).
+- **Payment amounts (since 0.6.0):** a payment must be more than zero; a $0 amount is refused.
   A preorder with no deposit has no payments and shows its full price as still owed.
-- **Payments sent twice (after 0.5.6):** a payment or deposit is never recorded twice because
+- **Payments sent twice (since 0.6.0):** a payment or deposit is never recorded twice because
   its reply was lost on a bad connection. The order form sends a deposit with no answer once
   more by itself; in the payment dialog, pressing Add payment again after no answer is safe (the same
   request: details changed meanwhile aren't applied if the first had gone through; edit the
@@ -719,7 +726,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   "for <item>" on each such payment. Spreadsheet imports and the item form's deposit are
   recorded against their item automatically. A payment for a line removed from the order goes
   back to the whole order. Changing a line to a different item is refused while a payment is for
-  that line (after 0.5.6): edit the payment's **For** first (another item or the whole order), or
+  that line (since 0.6.0): edit the payment's **For** first (another item or the whole order), or
   delete it. So is removing a paid line and adding another item in the same save: save the
   removal on its own first. When the order is paid, no item owes anything.
 - **Rules and limits:** Shipping and tax are split across lines evenly or by price. The
@@ -874,7 +881,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   import is under way, so the steps have the whole page.
 - **How:** Pick the block of the sheet (header row and columns), match each column to a field
   (guessed from the header), check the preview (new list entries listed, car-type best guesses
-  shown for checking), apply. Since the release after 0.6.1 the preview also lists each
+  shown for checking), apply. Since 0.7.0 the preview also lists each
   different text in the Category, Status and DCC columns: the ones not understood first (with
   a row count), all of them with **Show all**; choosing what a text means re-runs the preview
   and is kept with a saved mapping. A not-understood text shows "Choose…": until chosen its
@@ -882,7 +889,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   "Default" (or "Leave empty" for DCC) does the same without the warning. **Remember these
   settings as** (under the preview) saves the columns, defaults and chosen meanings; the next
   sheet with the same headers is offered them. Import stays off while the preview is updating
-  or doesn't match the current choices (after 0.6.1). Each preview row has an **Import** tick
+  or doesn't match the current choices (since 0.7.1). Each preview row has an **Import** tick
   box (since 0.7.1): untick a row to leave it out of this import without editing the
   spreadsheet; the counts, total, new list entries and value choices update to match, and
   ticking it again brings it back. Unticked rows aren't kept with **Remember these settings
@@ -903,16 +910,16 @@ so it describes the app as it ships. Screenshots are taken then too.
   Date order** (since 0.5.1; called "Dates in spreadsheets" before 0.5.4, when it started
   covering form dates too): Automatic (the browser's language and region: en-GB
   reads day first, en-US month first), Month first, or Day first. Dates Excel stores as dates
-  are always right, including workbooks that count dates from 1904 (some made on a Mac; after
-  0.5.6 they're no longer four years early). Without a browser (API, Claude) Automatic means
+  are always right, including workbooks that count dates from 1904 (some made on a Mac; since
+  0.6.0 they're no longer four years early). Without a browser (API, Claude) Automatic means
   month first. A number Excel shows with leading zeros (a "0000" format: road number 0007) keeps
-  them (after 0.5.6), also when the format has more sections, such as "0000;[Red]-0000" (after
-  0.6.0). A workbook is read up to 10,000 rows × 200 columns in all (a sheet listed
+  them (since 0.6.0), also when the format has more sections, such as "0000;[Red]-0000" (since
+  0.6.1). A workbook is read up to 10,000 rows × 200 columns in all (a sheet listed
   twice counts once); larger ones are refused. A sheet (or CSV) with values past row 10,000 or
   column GR can still be looked at, but previewing or importing it is refused with a message
   to split it, so no rows are left out without a word (empty formatted cells out there don't
   count). A cell holds at most 32,767 characters, as in Excel (since 0.6.1). A "Date Paid" column is guessed as the date bought,
-  not the price (after 0.5.6).
+  not the price (since 0.6.0).
 - **Preorder rows:** map the expected price to **Cost paid (incl. shipping), or a preorder's
   expected price** and what you've paid so far to **Deposit paid (preorders)**. Each seller +
   order number becomes one open order; each row's deposit is recorded for its own item (since
@@ -984,8 +991,8 @@ so it describes the app as it ships. Screenshots are taken then too.
   install button, e.g. iPhone Safari: Share → Add to Home Screen).
 - **Updates:** when a new version is ready, "New version available" offers **Reload**. With
   RailTally open in several tabs, only the tab where you press Reload reloads; the others keep
-  what's on screen (a half-filled form) and show the same notice until you reload them (after
-  0.5.6).
+  what's on screen (a half-filled form) and show the same notice until you reload them (since
+  0.6.0).
 - **Since:** 0.4.0
 
 ### Prepare for show (offline copy)
@@ -1024,7 +1031,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 
 - **What:** Scan a box's barcode with the camera (or type the digits) to find what it is.
 - **Where:** the scanner window (show mode, Box barcode on an item, quick purchases).
-- **Take a photo of the barcode (not released yet):** a button in the scanner window opens the
+- **Take a photo of the barcode (0.7.0):** a button in the scanner window opens the
   phone's camera app (and **Choose a picture** the picture picker) and reads the barcode from the still photo, using
   the browser's own barcode reader where there is one, else the same zxing reader as the live
   scan (big photos are shrunk to 2000 px first). Works on a Docker install opened over plain `http://` (not the Windows app's setup port, which only serves the setup page) and when the camera
@@ -1035,7 +1042,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   scanned barcode becomes part of the catalog entry only after "This barcode is right" on the
   item page. The live camera needs HTTPS; the photo doesn't. Everything stays on your server
   (no outside lookups).
-- **Since:** 0.4.0 (photo: not released yet)
+- **Since:** 0.4.0 (photo: 0.7.0)
 - **Screenshots:** the scanner window on a phone over http, with the camera message and the
   Take a photo button.
 
@@ -1068,7 +1075,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   doesn't record it; defaults to your default scale). **Import**, then Undo from Past imports.
 - **Rules and limits:** Only the DCC address, decoder, DCC status and function labels are taken
   from JMRI for locos you have, and JMRI wins for those: a value you've filled in is replaced
-  by JMRI's (the whole function-label list too). After 0.6.0 the preview says how many filled-in
+  by JMRI's (the whole function-label list too). Since 0.6.1 the preview says how many filled-in
   values will be replaced, above the list; choose Skip for a loco to leave it as it is. Road
   name, number, maker and model are never changed. Pressing Import again (a double click, a
   lost reply) imports once, and an entry linked by an earlier import can't be added as new
@@ -1090,7 +1097,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   folder either, now or from older versions. A zip whose car or engine roster doesn't read as
   one (damaged, or the wrong file under that name) is refused, naming the file, for both
   **From JMRI** and **Back to JMRI**: fix or remove that file and zip the folder again.
-- **Since:** after 0.4.4
+- **Since:** 0.4.5
 - **Screenshots:** the preview with Linked, Matched, Needs your choice and New rows; the scale
   picker; Past imports with a JMRI roster line.
 
@@ -1113,7 +1120,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   It also goes after a day, or when you choose a fourth zip in the same collection (the three
   newest wait). If it's gone, the page asks you to choose the zip again (since 0.6.0). Any zip RailTally reads (JMRI, spreadsheets, items files) is refused if a file
   inside is named like a path outside the zip (`../`, `/`, a drive letter or a backslash), so an
-  export never copies such a name (after 0.5.6).
+  export never copies such a name (since 0.6.0).
   Only RailTally's
   own fields are written (road name, number, maker, prototype model), and only where JMRI's
   text doesn't already mean the same thing (an alias or reporting mark counts as the same).
@@ -1129,7 +1136,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   JMRI still has it; once you remove it from JMRI it's never offered again (since 0.5.1). Only
   owned locos are offered as new. Two JMRI entries with the same RailTally ID (a copied file)
   wait for you to choose instead of stopping the import.
-- **Since:** after 0.4.4
+- **Since:** 0.4.5
 - **Screenshots:** the Send changes to JMRI preview; READ-ME-FIRST.txt.
 
 ### JMRI OperationsPro import
@@ -1162,7 +1169,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   adds your cars and locos that JMRI doesn't have yet (no more typing them into OperationsPro).
 - **Where:** Import page → **JMRI** tab → OperationsPro cars and engines → **Back to JMRI** → Choose zip.
 - **How:** Zip the `operations` folder of your JMRI profile and choose it (one profile per zip:
-  a zip with two operations folders side by side is refused, after 0.5.6). The preview lists the
+  a zip with two operations folders side by side is refused, since 0.6.0). The preview lists the
   cars and engines that will change (road name, number, car type, model, length, weight, colour,
   built) and your cars and locos JMRI doesn't have, with tick boxes and Tick all (none ticked to
   start with). **Download zip**, then follow READ-ME-FIRST.txt: close JMRI, back up the
@@ -1200,7 +1207,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Foreign-currency orders (since 0.6.1):** each order is converted once and shared across
   its lines, so the Items, Parts and Expenses figures add up to what the order cost (converting
   each line on its own could lose or add a cent per line).
-- **Since:** 0.3.3 (HO and N); S, O, TT and narrow gauge after 0.4.3
+- **Since:** 0.3.3 (HO and N); S, O, TT and narrow gauge 0.4.4
 
 ### Insurance export
 
@@ -1426,7 +1433,7 @@ Account (change password), Admin (backups, online lookups, accounts, danger zone
 - **Where:** Settings → Admin → Online lookups → **Check for new RailTally releases** (off by default).
 - **How:** turn it on and save; the first check runs right away, then daily (a failed check is retried after six hours). The answer is remembered, so the notice survives restarts.
 - **Rules and limits:** sends nothing about the install (no version, id or account); GitHub only sees the server's address. Only plain x.y.z releases count (no pre-releases or drafts); only links to RailTally's own GitHub release pages are shown. Administrators only (signed in with a browser; API tokens can't read it). Never updates anything by itself. The demo install never checks. Needs the server to reach api.github.com.
-- **Since:** the release after 0.6.1.
+- **Since:** 0.7.0.
 - **Screenshots:** `online-lookups` (the Admin switches). Not yet: the sidebar notice with its tooltip (needs a server older than the latest release, and the screenshot install must not ask GitHub).
 
 ### Community catalog website
@@ -1440,8 +1447,8 @@ Account (change password), Admin (backups, online lookups, accounts, danger zone
 
 ### About and supporting RailTally
 
-- **What:** Settings → **About** shows the version, the licence (AGPL 3.0) with a link to the source code, a link to the third-party licences (`/third-party-notices.txt`, written by the web build from the packages its bundle uses; since 0.7.0, which also puts `THIRD-PARTY-NOTICES.txt` and `LICENSE.txt` in the Windows app's install folder and `LICENSE` plus `THIRD-PARTY-NOTICES.txt` for the server's packages in the Docker image's `/app`; the web notices open offline too once cached), the Wikidata credit, and a **Support RailTally** box with buttons for GitHub Sponsors and Ko-fi.
-- **Rules and limits:** the buttons open the donation pages in a new tab; nothing is sent anywhere until someone clicks. No pop-ups or reminders elsewhere in the app, and nothing changes whether or not someone donates.
+- **What:** Settings → **About** shows the version, the licence (AGPL 3.0) with a link to the source code, a link to the third-party licences (`/third-party-notices.txt`, written by the web build from the packages its bundle uses; since 0.7.0, which also puts `THIRD-PARTY-NOTICES.txt` and `LICENSE.txt` in the Windows app's install folder and `LICENSE` plus `THIRD-PARTY-NOTICES.txt` for the server's packages in the Docker image's `/app`; the web notices open offline too once cached), the Wikidata credit, and a **Support RailTally** box with a Ko-fi button. A GitHub Sponsors button is planned (the text and the code comment wait for the organization's Sponsors profile to be approved); until it exists, the guide mentions only Ko-fi.
+- **Rules and limits:** the button opens the donation page in a new tab; nothing is sent anywhere until someone clicks. No pop-ups or reminders elsewhere in the app, and nothing changes whether or not someone donates.
 - **Since:** 0.5.0.
 - **Screenshots:** the About tab.
 
