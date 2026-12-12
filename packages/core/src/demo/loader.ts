@@ -13,11 +13,11 @@ import { addModification } from '../items/modifications.ts';
 import { createItem } from '../items/service.ts';
 import { createSet } from '../items/sets.ts';
 import { addValuation } from '../items/valuations.ts';
-import { addPayment, createOrder, recordSale } from '../orders/service.ts';
+import { addPayment, buyTrackPieces, createOrder, recordSale } from '../orders/service.ts';
 import { createProduct } from '../products/service.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
 import { createReference, resolveReference } from '../reference/service.ts';
-import { openTrackPacks, recordTrackMovement } from '../track/service.ts';
+import { openTrackPacks, recordTrackMovement, trackLotFor } from '../track/service.ts';
 import {
   DEMO_ITEMS,
   DEMO_LOCATIONS,
@@ -217,40 +217,41 @@ export function loadDemoData(db: Db, ctx: Context, opts: { today?: string } = {}
       },
     });
 
-    // Track: bought by the pack, some opened, some laid on the layout.
+    // Track: bought by the pack on a complete order (the order adds the packs), some opened
+    // (a variety pack fills the pieces it holds, with its cost split by piece count), some laid.
     for (const tr of DEMO_TRACK) {
-      const manufacturerId = ref('manufacturer', tr.maker);
-      const product = createProduct(t, ctx, {
-        category: 'track',
-        name: tr.name,
-        manufacturerId,
-        catalogNumber: tr.catalog,
-        scaleId: scales[tr.scale],
-        trackSystemId: ref('track_system', tr.system),
-        piecesPerPack: tr.piecesPerPack,
-        msrp: USD(tr.msrp),
-      }).product;
-      const lot = createItem(t, ctx, {
-        productId: product.id,
-        trackingMode: 'lot',
-        status: 'owned',
-        acquisitionType: 'purchase',
+      const { lot } = trackLotFor(t, ctx, {
+        product: {
+          name: tr.name,
+          manufacturerId: ref('manufacturer', tr.maker),
+          catalogNumber: tr.catalog,
+          scaleId: scales[tr.scale],
+          trackSystemId: ref('track_system', tr.system),
+          piecesPerPack: tr.piecesPerPack,
+          msrp: USD(tr.msrp),
+        },
+        contents: tr.contents?.map((c) => ({
+          newPiece: { name: c.name, catalogNumber: c.catalog },
+          quantity: c.quantity,
+        })),
       });
       itemIds.set(tr.key, lot.id);
-      recordTrackMovement(t, ctx, lot.id, {
+      buyTrackPieces(t, ctx, lot.id, {
         occurredOn: ago(tr.daysAgo),
-        to: { bucket: 'sealed' },
         packs: tr.bought,
-        reason: 'purchase',
+        priceMinor: tr.paid,
+        retailerId: ref('retailer', tr.shop),
       });
       openTrackPacks(t, ctx, lot.id, { occurredOn: ago(tr.daysAgo - 10), packs: tr.opened });
-      recordTrackMovement(t, ctx, lot.id, {
-        occurredOn: ago(tr.daysAgo - 20),
-        from: { bucket: 'loose' },
-        to: { bucket: 'on_layout' },
-        pieces: tr.onLayout,
-        reason: 'install',
-      });
+      if (tr.onLayout > 0) {
+        recordTrackMovement(t, ctx, lot.id, {
+          occurredOn: ago(tr.daysAgo - 20),
+          from: { bucket: 'loose' },
+          to: { bucket: 'on_layout' },
+          pieces: tr.onLayout,
+          reason: 'install',
+        });
+      }
     }
 
     for (const m of DEMO_MODIFICATIONS) {
@@ -273,6 +274,11 @@ export function loadDemoData(db: Db, ctx: Context, opts: { today?: string } = {}
       shippingCostMinor: DEMO_SALE.shippingCost,
     });
 
-    return { items: itemIds.size, itemIds, orders: DEMO_ORDERS.length + 1, trackLots: DEMO_TRACK.length };
+    return {
+      items: itemIds.size,
+      itemIds,
+      orders: DEMO_ORDERS.length + 1 + DEMO_TRACK.length,
+      trackLots: DEMO_TRACK.length,
+    };
   });
 }

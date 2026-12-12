@@ -50,7 +50,8 @@ describe('demo collection', { timeout: 60_000 }, () => {
 
     // Every order balances: complete ones paid in full, the preorder has its deposit.
     const orders = listOrderSummaries(db, collectionId);
-    expect(orders.filter((o) => o.direction === 'purchase')).toHaveLength(9);
+    // Nine shop orders plus one per track purchase (the order brings the packs, T3/T4).
+    expect(orders.filter((o) => o.direction === 'purchase')).toHaveLength(13);
     const d = dashboard(db, collectionId);
     expect(d.preorders.count).toBe(2);
     expect(d.preorders.owedMinor).toBe(28999 + 2995 - 5000);
@@ -65,6 +66,12 @@ describe('demo collection', { timeout: 60_000 }, () => {
     // Track: three lots with pieces on the layout.
     const lots = listTrackLots(db, collectionId);
     expect(lots.length).toBeGreaterThanOrEqual(3);
+    const lot = (catalog: string) => lots.find((l) => l.catalogNumber === catalog);
+    expect(lot('KAT-20-000-D')?.buckets).toMatchObject({ sealed: 8, loose: 4, on_layout: 20 });
+    // Two of the three variety packs opened: their pieces are loose on their own lots.
+    expect(lot('KAT-20-091-D')?.buckets).toMatchObject({ sealed: 1, loose: 0 });
+    expect(lot('S45.5')?.buckets.loose).toBe(4);
+    expect(lot('S29')?.buckets.loose).toBe(8);
 
     // A few HO cars are deliberately light, so the underweight report has something to show.
     const light = underweightCars(db, collectionId);

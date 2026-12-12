@@ -72,7 +72,10 @@ export interface DemoTrack {
   name: string;
   piecesPerPack: number;
   msrp: number;
-  /** Packs bought, then opened, then pieces laid on the layout. */
+  /** A variety pack: what one pack holds (pieces are made by name). */
+  contents?: { name: string; catalog: string; quantity: number }[];
+  /** Packs bought on a complete order from `shop` for `paid`, then opened, then pieces laid. */
+  shop: string;
   bought: number;
   opened: number;
   onLayout: number;
@@ -874,6 +877,7 @@ export const DEMO_TRACK: DemoTrack[] = [
     name: 'Unitrack straight 248 mm',
     piecesPerPack: 4,
     msrp: 1150,
+    shop: 'Trainworld',
     bought: 8,
     opened: 6,
     onLayout: 20,
@@ -889,11 +893,32 @@ export const DEMO_TRACK: DemoTrack[] = [
     name: 'Unitrack curve R315 45°',
     piecesPerPack: 4,
     msrp: 1150,
+    shop: 'Trainworld',
     bought: 6,
     opened: 5,
     onLayout: 16,
     paid: 5700,
     daysAgo: 500,
+  },
+  {
+    key: 'track-unitrack-variety',
+    maker: 'Kato',
+    system: 'Kato Unitrack',
+    scale: 'N',
+    catalog: 'KAT-20-091-D',
+    name: 'Unitrack short straight variety pack',
+    piecesPerPack: 1,
+    msrp: 1800,
+    contents: [
+      { name: 'Unitrack straight 45.5 mm', catalog: 'S45.5', quantity: 2 },
+      { name: 'Unitrack straight 29 mm', catalog: 'S29', quantity: 4 },
+    ],
+    shop: 'Midwest Model Railroad',
+    bought: 3,
+    opened: 2,
+    onLayout: 0,
+    paid: 4200,
+    daysAgo: 460,
   },
   {
     key: 'track-flex',
@@ -904,6 +929,7 @@ export const DEMO_TRACK: DemoTrack[] = [
     name: 'Code 83 flex track, 3 ft',
     piecesPerPack: 5,
     msrp: 3495,
+    shop: 'Model Train Stuff',
     bought: 4,
     opened: 3,
     onLayout: 12,

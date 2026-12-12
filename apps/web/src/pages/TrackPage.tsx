@@ -41,6 +41,8 @@ interface LotSummary {
   name: string | null;
   catalogNumber: string | null;
   piecesPerPack: number;
+  /** Counted in whole packs (its entry lists what a pack holds). */
+  varietyPack: boolean;
   buckets: Record<Bucket, number>;
   forSalePieces: number;
   totalPieces: number;
@@ -63,6 +65,7 @@ interface LotView {
   /** A price paid typed before counted track lost its own price (§13 2026-12-11): shown read-only. */
   item: { pricePaidMinor: number | null; pricePaidCurrency: string | null; acquiredOn: string | null };
   piecesPerPack: number;
+  varietyPack: boolean;
   balance: { bucket: Bucket; flag: string; pieces: number; packs: number; extraPieces: number }[];
   totalPieces: number;
   movements: Movement[];
@@ -84,9 +87,10 @@ const REASON_LABELS = labelMap('track:reason', [
   'import',
 ]) as Record<string, string>;
 
-/** "8 pcs" or "2 packs" or "2 packs + 1" */
-export function piecesText(pieces: number, perPack: number, asPacks: boolean): string {
+/** "8 pcs" or "2 packs" or "2 packs + 1". A variety pack is always whole packs (one count = one pack). */
+export function piecesText(pieces: number, perPack: number, asPacks: boolean, varietyPack = false): string {
   if (pieces === 0) return '—';
+  if (varietyPack) return i18n.t('track:packs', { count: pieces });
   if (!asPacks || perPack <= 1) return i18n.t('track:pieces', { count: pieces });
   const packs = Math.floor(pieces / perPack);
   const extra = pieces % perPack;
@@ -153,11 +157,11 @@ export function TrackPage() {
                   </Table.Td>
                   {BUCKETS.map((b) => (
                     <Table.Td key={b}>
-                      {piecesText(l.buckets[b], l.piecesPerPack, b === 'sealed' || b === 'used_pack')}
+                      {piecesText(l.buckets[b], l.piecesPerPack, b === 'sealed' || b === 'used_pack', l.varietyPack)}
                     </Table.Td>
                   ))}
                   <Table.Td>
-                    {piecesText(l.totalPieces, 1, false)}
+                    {piecesText(l.totalPieces, 1, false, l.varietyPack)}
                     {l.forSalePieces > 0 && (
                       <Badge ml={6} size="xs" color="brass" variant="light">
                         {t('forSale', { count: l.forSalePieces })}
@@ -329,7 +333,9 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
                 <Text size="xs" c="dimmed">
                   {BUCKET_LABELS[b]}
                 </Text>
-                <Text fw={600}>{piecesText(pieces, ppp, b === 'sealed' || b === 'used_pack')}</Text>
+                <Text fw={600}>
+                  {piecesText(pieces, ppp, b === 'sealed' || b === 'used_pack', view.data.varietyPack)}
+                </Text>
               </Paper>
             );
           })}

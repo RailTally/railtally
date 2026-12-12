@@ -272,6 +272,15 @@ async function main() {
     await page.goto(c('/track'));
     await shoot(page, 'track');
 
+    // Counted track, the variety-pack shape (counted-track redesign T2, guide sets-and-track).
+    await page.goto(c('/items/new?category=track'));
+    await page.getByText('Variety pack', { exact: true }).click();
+    await page.getByLabel('Name', { exact: true }).fill('Unitrack short straight variety pack');
+    await page.getByLabel('New piece name, row 1').fill('Unitrack straight 29 mm');
+    await page.getByLabel('New piece catalog number, row 1').fill('S29');
+    await page.getByLabel('How many, row 1').fill('4');
+    await shoot(page, 'track-form-variety');
+
     await page.goto(c('/lists'));
     await shoot(page, 'lists');
 

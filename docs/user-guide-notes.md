@@ -561,7 +561,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   packs. Lots with no pieces left are left out of the insurance report.
 - **Since:** 0.2.0 (undo and selling with a price 0.4.2; listing only, the track form and
   buying on orders, the release after 0.7.0)
-- **Screenshots:** Track page; a lot panel with Record and History; Sold with price fields.
+- **Screenshots:** Track page (`track`: demo track bought on orders, with an opened Kato variety pack filling its S45.5 and S29 rows); the track form's Variety pack shape (`track-form-variety`); not yet: a lot panel with Record and History, Sold with price fields.
 
 ---
 

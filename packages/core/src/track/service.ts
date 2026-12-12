@@ -69,6 +69,8 @@ export interface BalanceRow {
 export interface TrackView {
   item: ItemView;
   piecesPerPack: number;
+  /** A variety pack (its entry lists contents): counted in whole packs, shown as packs. */
+  varietyPack: boolean;
   balance: BalanceRow[];
   totalPieces: number;
   movements: MovementRow[];
@@ -136,6 +138,7 @@ export function getTrackLot(db: Db, collectionId: string, itemId: string): Track
   return {
     item,
     piecesPerPack: ppp,
+    varietyPack: item.productId ? getProduct(db, collectionId, item.productId).contents.length > 0 : false,
     balance,
     totalPieces: balance.reduce((a, b) => a + b.pieces, 0),
     movements,
@@ -147,6 +150,7 @@ export interface TrackLotSummary {
   name: string | null;
   catalogNumber: string | null;
   piecesPerPack: number;
+  varietyPack: boolean;
   /** Pieces per bucket (all flags together). */
   buckets: Record<TrackBucket, number>;
   forSalePieces: number;
@@ -176,6 +180,7 @@ export function listTrackLots(db: Db, collectionId: string): TrackLotSummary[] {
         name: lot.name ?? product?.name ?? null,
         catalogNumber: product?.catalogNumberRaw ?? null,
         piecesPerPack: product?.piecesPerPack ?? 1,
+        varietyPack: (product?.contents.length ?? 0) > 0,
         buckets,
         forSalePieces: forSale,
         totalPieces: Object.values(buckets).reduce((a, b) => a + b, 0),
