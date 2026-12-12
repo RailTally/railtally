@@ -281,7 +281,7 @@ export function OrderFormPage() {
     // typed meanwhile, and take the filled-in form as the new starting point (Codex reviews of
     // 269dc10 and e40b172); after edits, leave what's there alone.
     if (!loaded || !fromItemRow) return;
-    if (opened !== null && snapshot !== opened) return;
+    if (opened !== null && (snapshot !== opened || guard.holdsInvalid())) return;
     if (opened !== null) setOpened(null);
     if (fromItemRow.acquiredOn) setOrderedOn(fromItemRow.acquiredOn);
     const minor =
@@ -317,6 +317,8 @@ export function OrderFormPage() {
     pendingDeposits,
     orderDeposit,
     createdHere,
+    totalTouched,
+    currencyTouched,
     // A chosen invoice PDF is uploaded on Save, even when it filled in nothing (Codex review of 77392e8).
     invoiceFile ? [invoiceFile.name, invoiceFile.size, invoiceFile.lastModified] : null,
   ]);

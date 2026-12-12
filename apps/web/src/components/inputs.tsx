@@ -32,7 +32,7 @@ type Report = (box: symbol, bad: boolean) => void;
 const InvalidInputs = createContext<Report | null>(null);
 export const InputGuard = InvalidInputs.Provider;
 
-export function useInputGuard(): Report & { blocked: () => boolean } {
+export function useInputGuard(): Report & { blocked: () => boolean; holdsInvalid: () => boolean } {
   const { t } = useTranslation();
   const bad = useRef(new Set<symbol>());
   const report = useCallback<Report>((box, isBad) => {
@@ -42,6 +42,8 @@ export function useInputGuard(): Report & { blocked: () => boolean } {
   return useMemo(
     () =>
       Object.assign(report, {
+        /** Whether any box holds text that isn't a valid value yet (no message). */
+        holdsInvalid: () => bad.current.size > 0,
         blocked: () => {
           if (bad.current.size === 0) return false;
           notifications.show({ color: 'red', message: t('input.fixMarked') });
