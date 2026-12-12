@@ -454,6 +454,40 @@ describe('fixes from the Codex adversarial review of 5814c27', () => {
     expect(submissionStatus(db, key, [sub])[0]).toMatchObject({ status: 'approved', publishedId: hopper });
   });
 
+  it('Leave it out wins over a value typed in the same field (Codex review of acffae4)', () => {
+    const { db, key, hopper } = catalog();
+    const r = send(db, key, [
+      { kind: 'create', ref: 'a', facts: facts({ roadNameKey: 'road:not-a-railroad' }) },
+      {
+        kind: 'update',
+        ref: 'c',
+        productId: hopper,
+        baseRevision: 1,
+        changes: { roadNumber: '378212', roadNameKey: 'road:not-a-railroad' },
+      },
+    ]);
+    const batchId = r.ok ? r.batchId : '';
+    const [a, c] = [idOf(r, 'a'), idOf(r, 'c')];
+    expect(
+      approveGroups(
+        db,
+        refs,
+        batchId,
+        groupsOf(db, batchId),
+        who,
+        {
+          [a]: { values: { roadNameKey: 'CN' }, leaveOut: ['roadNameKey'] },
+          [c]: { values: { roadNameKey: 'BNSF' }, leaveOut: ['roadNameKey'], revision: 1 },
+        },
+        '',
+      ).ok,
+    ).toBe(true);
+    const made = submissionStatus(db, key, [a])[0]?.publishedId as string;
+    expect(getProduct(db, made)?.roadNameKey).toBeNull();
+    // The correction keeps the product's own road name.
+    expect(getProduct(db, hopper)).toMatchObject({ roadNameKey: 'road:cn', roadNumber: '378212' });
+  });
+
   it('approves a pack once a made-up list entry is left out', () => {
     const { db, key } = catalog();
     const r = send(db, key, [

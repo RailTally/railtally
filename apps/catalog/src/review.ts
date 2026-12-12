@@ -164,7 +164,10 @@ function applyEdits(
   const facts: Facts = { ...base };
   let unlisted = [...baseUnlisted];
   const problems: string[] = [];
+  // Left out wins over anything typed in the same field (Codex review of acffae4).
+  const leave = new Set<string>(edits?.leaveOut ?? []);
   for (const [field, raw] of Object.entries(edits?.values ?? {}) as [EditField, string][]) {
+    if (leave.has(field)) continue;
     const v = raw.trim();
     const kind = KIND_OF.get(field);
     if (kind) {
@@ -193,7 +196,6 @@ function applyEdits(
   }
   // Left out: the fact stays empty and nothing waits for it (a pack can then be approved).
   for (const f of edits?.leaveOut ?? []) {
-    if (!unlisted.some((u) => u.field === f)) continue;
     facts[f] = null;
     unlisted = unlisted.filter((u) => u.field !== f);
   }
@@ -387,6 +389,7 @@ function planOne(
   // A correction can't wait: the product is public already. What isn't in the lists stays as it is.
   const f = checked.facts;
   for (const u of checked.unlisted) (f as Record<string, unknown>)[u.field] = now[u.field];
+  for (const field of edits?.leaveOut ?? []) (f as Record<string, unknown>)[field] = now[field];
   const clash = naturalKeyTaken(db, f, current.id);
   if (clash) fail(`another product already has this catalog and road number (${clash})`);
   const changes: Partial<Record<UpdateField, unknown>> = {};
