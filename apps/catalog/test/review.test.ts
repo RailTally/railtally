@@ -312,6 +312,39 @@ describe('waiting for a list entry', () => {
     expect(submissionStatus(db, key, [sub])[0]?.waitingForListEntry).toBe(false);
   });
 
+  it('the snapshot it publishes holds the contents the same upload gives (Codex adversarial review of 5315b80)', () => {
+    const { db, key } = catalog();
+    const r = send(db, key, [{ kind: 'create', ref: 'a', facts: facts({ roadNameKey: 'road:not-a-railroad' }) }]);
+    const batchId = r.ok ? r.batchId : '';
+    const sub = idOf(r, 'a');
+    approveGroups(db, refs, batchId, groupsOf(db, batchId), who, {}, '');
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        csv([
+          ['category', 'catalog_number', 'name', 'scale', 'road_name', 'road_number', 'pieces_per_pack', 'contents'],
+          ['rolling_stock', '50009999', 'Covered hopper set', 'N', 'CN', '1001', '2', '50001111 x2'],
+          ['rolling_stock', '50001111', 'Covered hopper piece', 'N', 'CN', '', '1', ''],
+        ]),
+        {
+          manufacturerKey: 'mfr:atlas',
+          licence: 'CC-BY-4.0',
+          credit: 'Data from Atlas',
+          permission: 'Test',
+          uploadedBy: 'tester',
+          fileName: 'test.csv',
+        },
+      ),
+    );
+    const status = submissionStatus(db, key, [sub])[0] as unknown as {
+      published: { contents: { catalogNumber: string; quantity: number }[] };
+    };
+    expect(status.published.contents.map((c) => [c.catalogNumber, c.quantity])).toEqual([['50001111', 2]]);
+  });
+
   it('a list entry picked by the reviewer publishes at once', () => {
     const { db, key } = catalog();
     const r = send(db, key, [{ kind: 'create', ref: 'a', facts: facts({ roadNameKey: 'road:not-a-railroad' }) }]);

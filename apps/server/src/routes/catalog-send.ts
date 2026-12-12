@@ -446,8 +446,17 @@ export function catalogKeyRoutes(getDb: () => Db | null, getClient: () => Catalo
       return c.json({ error: 'key_known', state: status.state, ...say('server.catalogSend.keyNotForgettable') }, 409);
     const user = c.get('user');
     const actor = { kind: 'user' as const, userId: user?.id ?? null };
-    const waitingReset = forgetCatalogSubmissions(db, actor);
-    setInstallSetting(db, 'catalog.submitter', null);
+    // Only the key that was checked: if another request forgot it and a send made a new key
+    // while the catalog answered, the new one and its waiting products stay (Codex adversarial
+    // review of 5315b80).
+    const waitingReset = db.transaction((tx) => {
+      const t = tx as unknown as Db;
+      if (getInstallSetting(t, 'catalog.submitter')?.key !== submitter.key) return null;
+      const n = forgetCatalogSubmissions(t, actor);
+      setInstallSetting(t, 'catalog.submitter', null);
+      return n;
+    });
+    if (waitingReset === null) return c.json({ forgotten: false, waitingReset: 0 });
     return c.json({ forgotten: true, waitingReset });
   });
   return routes;

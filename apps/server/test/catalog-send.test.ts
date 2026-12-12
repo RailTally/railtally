@@ -55,6 +55,7 @@ function fakeCatalog() {
   let statusAnswer: unknown[] = [];
   let keyGate: Promise<void> = Promise.resolve();
   let keyState: KeyStatus | Error = { state: 'ok', reference: 'RTK-0000ABCD' };
+  let keyStatusGate: Promise<void> = Promise.resolve();
   let lookupGate: Promise<void> = Promise.resolve();
   const client: CatalogClient = {
     async search() {
@@ -85,8 +86,10 @@ function fakeCatalog() {
     },
     async keyStatus(key) {
       calls.push({ op: 'keyStatus', args: [key] });
-      if (keyState instanceof Error) throw keyState;
-      return keyState;
+      const state = keyState;
+      await keyStatusGate;
+      if (state instanceof Error) throw state;
+      return state;
     },
   };
   return {
@@ -100,6 +103,9 @@ function fakeCatalog() {
     },
     answerKey: (a: KeyStatus | Error) => {
       keyState = a;
+    },
+    holdKeyStatus: (gate: Promise<void>) => {
+      keyStatusGate = gate;
     },
     holdKey: (gate: Promise<void>) => {
       keyGate = gate;
@@ -521,6 +527,21 @@ describe("the install's catalog key on Settings → Admin (Ben, 2026-12-12)", ()
     });
     expect(getInstallSetting(w.db, 'catalog.submitter')).toBeNull();
     expect((await body(w.send('GET', w.path))).state).toBe('none');
+  });
+
+  it('a late forget leaves a key made meanwhile alone (Codex adversarial review of 5315b80)', async () => {
+    const w = await world();
+    await w.send('POST', `${w.path}/send`, { sendId: 'send-00000201', displayName: 'Ada', agreeCc0: true });
+    w.answerKey({ state: 'unknown', reference: null });
+    let release = () => {};
+    w.holdKeyStatus(new Promise<void>((r) => (release = r)));
+    const late = adminCall(w, 'POST', '/api/admin/catalog-key/forget');
+    // Meanwhile another forget went through and a send made a new key and is waiting.
+    setInstallSetting(w.db, 'catalog.submitter', { key: 'rtk_newnewnewnewnewnewnewnew', displayName: 'Ada' });
+    release();
+    expect(await body(late)).toEqual({ forgotten: false, waitingReset: 0 });
+    expect(getInstallSetting(w.db, 'catalog.submitter')?.key).toBe('rtk_newnewnewnewnewnewnewnew');
+    expect((await body(w.send('GET', w.path))).state).toBe('submitted');
   });
 
   it('is for administrators with a browser login only', async () => {

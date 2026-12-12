@@ -656,13 +656,6 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
       updated++;
     }
     touchPacksHolding(db, changedIds, now);
-    // A product sent by an install that waited for list entries goes public once the
-    // manufacturer's file gives every entry it waited for (S2 gap, closed 2026-12-12).
-    for (const id of waitingUpdated) {
-      const product = db.prepare('SELECT * FROM products WHERE id = ?').get(id) as Record<string, unknown>;
-      const filled = waitingEntries(db, id).every(({ field }) => product[snakeCase(field)] != null);
-      if (filled) publishWaiting(db, id, options.uploadedBy, now);
-    }
     // Contents last, once every product of the file is in (they name each other).
     const insertContent = db.prepare(
       'INSERT INTO product_contents (id, parent_id, child_id, quantity) VALUES (?, ?, ?, ?)',
@@ -677,6 +670,15 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
       if (children.some((c) => c === null)) continue;
       db.prepare('DELETE FROM product_contents WHERE parent_id = ?').run(parent.id);
       for (const [i, c] of row.contents.entries()) insertContent.run(newId(), parent.id, children[i], c.quantity);
+    }
+    // A product sent by an install that waited for list entries goes public once the
+    // manufacturer's file gives every entry it waited for (S2 gap, closed 2026-12-12).
+    // After the contents are written: the approval's snapshot must hold them (Codex adversarial
+    // review of 5315b80).
+    for (const id of waitingUpdated) {
+      const product = db.prepare('SELECT * FROM products WHERE id = ?').get(id) as Record<string, unknown>;
+      const filled = waitingEntries(db, id).every(({ field }) => product[snakeCase(field)] != null);
+      if (filled) publishWaiting(db, id, options.uploadedBy, now);
     }
     const counts = {
       created,
