@@ -130,10 +130,17 @@ function linkedPiece(p: ProductRow): string | null {
   return p.source === 'community' && p.communityId && p.deletedAt === null ? p.communityId : null;
 }
 
-/** What `catalog_sent` keeps: the facts sent, and a pack's pieces as they were then. */
-export type SentRecord = CatalogFacts & { contents: { piece: string; quantity: number }[] };
+/** One product as it went: its facts and, for a pack, its pieces and quantities. */
+export type SentProduct = CatalogFacts & { contents: { piece: string; quantity: number }[] };
 
-function sentRecord(db: Db, collectionId: string, p: ProductRow, facts: CatalogFacts): SentRecord {
+/**
+ * What `catalog_sent` keeps. A pack also keeps every new piece sent with it, as it went then: a
+ * piece sent again on its own later overwrites the piece's own copy, not the pack's (Codex review
+ * of 9cd5dd1, from the S1 session).
+ */
+export type SentRecord = SentProduct & { pieces?: Record<string, SentProduct> };
+
+function sentProduct(db: Db, collectionId: string, p: ProductRow, facts: CatalogFacts): SentProduct {
   const contents = piecesOf(db, p.id).map((c) => {
     const catalogId = linkedPiece(productRow(db, collectionId, c.childProductId));
     return { piece: catalogId ? `catalog:${catalogId}` : `local:${c.childProductId}`, quantity: c.quantity };
@@ -141,24 +148,49 @@ function sentRecord(db: Db, collectionId: string, p: ProductRow, facts: CatalogF
   return { ...facts, contents };
 }
 
+/** Every new piece under a pack (any depth), as it is now; linked pieces go by catalog id. */
+function newPieces(db: Db, collectionId: string, rootId: string): Record<string, SentProduct> {
+  const out: Record<string, SentProduct> = {};
+  const visit = (id: string) => {
+    for (const c of piecesOf(db, id)) {
+      if (c.childProductId === rootId || out[c.childProductId]) continue;
+      const child = productRow(db, collectionId, c.childProductId);
+      if (linkedPiece(child)) continue;
+      out[child.id] = sentProduct(db, collectionId, child, productFacts(db, collectionId, child).facts);
+      visit(child.id);
+    }
+  };
+  visit(rootId);
+  return out;
+}
+
+function sentRecord(db: Db, collectionId: string, p: ProductRow, facts: CatalogFacts): SentRecord {
+  const pieces = newPieces(db, collectionId, p.id);
+  return { ...sentProduct(db, collectionId, p, facts), ...(Object.keys(pieces).length > 0 ? { pieces } : {}) };
+}
+
+function sameSent(a: SentProduct | undefined, b: SentProduct): boolean {
+  return (
+    a !== undefined &&
+    FACT_FIELDS.every((f) => sameFact(a, b, f)) &&
+    JSON.stringify(a.contents ?? []) === JSON.stringify(b.contents)
+  );
+}
+
 /**
- * True if the product, or a pack's composition or any new piece in it, differs from what was
- * last sent. A pack and its new pieces are reviewed together, so a change anywhere in the group
+ * True if the product, a pack's composition or any new piece sent with it differs from what was
+ * sent with it. A pack and its new pieces are reviewed together, so a change anywhere in the group
  * makes it worth sending again (Codex adversarial review of b801c93).
  */
-function changedSinceSent(db: Db, collectionId: string, id: string, seen = new Set<string>()): boolean {
-  if (seen.has(id)) return false;
-  seen.add(id);
+function changedSinceSent(db: Db, collectionId: string, id: string): boolean {
   const p = productRow(db, collectionId, id);
   if (!p.catalogSent) return true;
   const sent = p.catalogSent as unknown as SentRecord;
-  const now = sentRecord(db, collectionId, p, productFacts(db, collectionId, p).facts);
-  if (!FACT_FIELDS.every((f) => sameFact(sent, now, f))) return true;
-  if (JSON.stringify(sent.contents ?? []) !== JSON.stringify(now.contents)) return true;
-  return piecesOf(db, id).some((c) => {
-    const child = productRow(db, collectionId, c.childProductId);
-    return !linkedPiece(child) && changedSinceSent(db, collectionId, child.id, seen);
-  });
+  if (!sameSent(sent, sentProduct(db, collectionId, p, productFacts(db, collectionId, p).facts))) return true;
+  const was = sent.pieces ?? {};
+  const now = newPieces(db, collectionId, id);
+  if (Object.keys(was).sort().join() !== Object.keys(now).sort().join()) return true;
+  return Object.entries(now).some(([pieceId, piece]) => !sameSent(was[pieceId], piece));
 }
 
 /**
@@ -283,7 +315,12 @@ function toData(facts: CatalogFacts, contents: SubmissionData['contents']): Subm
     release: hasRelease
       ? {
           label: facts.releaseLabel,
-          on: facts.release?.on ?? null,
+          on: facts.release
+            ? facts.release.precision === 'quarter'
+              ? `${facts.release.on.slice(0, 4)}-01-01`
+              : facts.release.on
+            : null,
+          // A year date is its first day (the catalog copies it back into RailTally as it is).
           precision: facts.release?.precision === 'quarter' ? 'year' : (facts.release?.precision ?? null),
           msrpMinor: facts.msrp?.minor ?? null,
           msrpCurrency: facts.msrp?.currency ?? null,
@@ -300,7 +337,13 @@ function toData(facts: CatalogFacts, contents: SubmissionData['contents']): Subm
  */
 export function buildCatalogSubmission(db: Db, collectionId: string, input: unknown): BuiltSubmission {
   const { productIds, sourceNote } = parseInput(SubmissionInput, input);
-  const problems = [...new Set(productIds)].flatMap((id) => canSendToCatalog(db, collectionId, id).problems);
+  // A piece picked along with its pack goes with the pack's group and is checked there, so an
+  // unchanged piece of a rejected pack doesn't stop the pack's retry (Codex review of 9cd5dd1).
+  const picked = [...new Set(productIds)];
+  const insidePacks = new Set(picked.flatMap((id) => Object.keys(newPieces(db, collectionId, id))));
+  const problems = picked
+    .filter((id) => !insidePacks.has(id))
+    .flatMap((id) => canSendToCatalog(db, collectionId, id).problems);
   if (problems.length > 0) {
     throw new CoreError('validation_failed', msg('catalogSend.cannotSend'), { problems });
   }

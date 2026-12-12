@@ -278,7 +278,7 @@ describe('what is sent (the privacy filter)', () => {
     const p = product({ release: { on: '2025-04-01', precision: 'quarter' } });
     expect(buildCatalogSubmission(db, collectionId, { productIds: [p.id] }).batch.items[0]?.facts.release).toEqual({
       label: null,
-      on: '2025-04-01',
+      on: '2025-01-01',
       precision: 'year',
       msrpMinor: null,
       msrpCurrency: null,
@@ -361,10 +361,34 @@ describe('send state', () => {
     expect(codes(piece.id)).toEqual(['rejected_unchanged']);
     setProductContents(db, ctx, pack.id, [{ childProductId: piece.id, quantity: 2 }]);
     expect(codes(pack.id)).toEqual([]);
+    // Picking the unchanged piece as well doesn't stop the pack: it goes once, with the pack.
+    const retry = buildCatalogSubmission(db, collectionId, { productIds: [pack.id, piece.id] });
+    expect(retry.batch.items.map((i) => i.facts.name)).toEqual(['Hopper A', '2-pack']);
+    expect(() => buildCatalogSubmission(db, collectionId, { productIds: [piece.id] })).toThrow();
     setProductContents(db, ctx, pack.id, [{ childProductId: piece.id, quantity: 1 }]);
     expect(codes(pack.id)).toEqual(['rejected_unchanged']);
     // A fix to a new piece sent with it counts for the pack too.
     updateProduct(db, ctx, piece.id, { version: getProduct(db, collectionId, piece.id).version, name: 'Hopper B' });
+    expect(codes(pack.id)).toEqual([]);
+  });
+
+  it('keeps the pieces as they went with the pack, even after a piece is sent again on its own', () => {
+    const { db, ctx, collectionId, product } = world();
+    const piece = product({ name: 'Hopper A', catalogNumber: '50005841' });
+    const pack = product({ name: '2-pack', catalogNumber: '50005899', piecesPerPack: 2 });
+    setProductContents(db, ctx, pack.id, [{ childProductId: piece.id, quantity: 2 }]);
+    markSentToCatalog(db, ctx, buildCatalogSubmission(db, collectionId, { productIds: [pack.id] }), {
+      p1: 's-piece',
+      p2: 's-pack',
+    });
+    db.update(products).set({ catalogSendState: 'rejected' }).run();
+    // The piece is fixed and sent alone, and turned down too.
+    updateProduct(db, ctx, piece.id, { version: getProduct(db, collectionId, piece.id).version, name: 'Hopper B' });
+    markSentToCatalog(db, ctx, buildCatalogSubmission(db, collectionId, { productIds: [piece.id] }), { p1: 's-2' });
+    db.update(products).set({ catalogSendState: 'rejected' }).where(eq(products.id, piece.id)).run();
+    const codes = (id: string) => canSendToCatalog(db, collectionId, id).problems.map((x) => x.code);
+    expect(codes(piece.id)).toEqual(['rejected_unchanged']);
+    // The reviewer saw the pack with "Hopper A": with "Hopper B" it may go again.
     expect(codes(pack.id)).toEqual([]);
   });
 
