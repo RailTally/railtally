@@ -24,6 +24,7 @@ import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { ArchiveSchedule, parseInput } from '@railtally/core';
 import type { Db } from '@railtally/db';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -75,9 +76,11 @@ export function archiveRoutes(
   });
 
   routes.put('/api/admin/archives/schedule', admin, async (c) => {
-    const input = (await c.req.json().catch(() => null)) as { folder?: string | null } | null;
+    // The whole schedule is checked before the disk is touched: the probe below creates the
+    // folder, and a request refused for another field must not leave one behind (TS-3).
+    const input = parseInput(ArchiveSchedule, await c.req.json().catch(() => null));
     // Refused before anything is written: the probe below would create it (Antigravity review).
-    if (input?.folder && (await insideAttachments(input.folder, svc().attachmentsDir))) {
+    if (input.folder && (await insideAttachments(input.folder, svc().attachmentsDir))) {
       return c.json(
         {
           error: 'validation_failed',
@@ -88,7 +91,7 @@ export function archiveRoutes(
       );
     }
     // Check the folder can be written before accepting it.
-    if (input?.folder) {
+    if (input.folder) {
       const probe = path.join(path.resolve(input.folder), `.railtally-write-test-${Date.now()}`);
       try {
         await mkdir(path.dirname(probe), { recursive: true });

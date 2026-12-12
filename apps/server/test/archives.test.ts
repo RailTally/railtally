@@ -191,6 +191,12 @@ describe('archives', () => {
     const other = zipSync({ 'manifest.json': strToU8('{"app":"Other"}'), 'railtally.sqlite': strToU8('x') });
     expect((await upload(other)).status).toBe(400);
     expect((await upload(strToU8('not a zip'))).status).toBe(400);
+    // A manifest that isn't an object says so instead of crashing (TS-4).
+    for (const odd of ['null', '[]', '"RailTally"']) {
+      const res = await upload(zipSync({ 'manifest.json': strToU8(odd), 'railtally.sqlite': strToU8('x') }));
+      expect(res.status).toBe(400);
+      expect((await body(res)).message).toBe("That file isn't a RailTally archive.");
+    }
 
     // Newer version: an archive whose database has an extra migration recorded.
     const made = await body(t.call('POST', '/api/admin/archives'));
@@ -241,6 +247,29 @@ describe('archives', () => {
     });
     expect(unwritable.status).toBe(400);
     expect((await fetch(`${t.server.url}/api/admin/archives`)).status).toBe(401);
+  });
+
+  it('checks the whole schedule before touching the disk (TS-3)', async () => {
+    const t = await running();
+    const folder = join(t.config.dataDir, 'never-made');
+    const bogus = await t.call('PUT', '/api/admin/archives/schedule', {
+      mode: 'bogus',
+      everyDays: 1,
+      time: '03:00',
+      keep: 7,
+      folder,
+    });
+    expect(bogus.status).toBe(400);
+    expect(existsSync(folder)).toBe(false);
+    const notText = await t.call('PUT', '/api/admin/archives/schedule', {
+      mode: 'daily',
+      everyDays: 1,
+      time: '03:00',
+      keep: 7,
+      folder: 5,
+    });
+    expect(notText.status).toBe(400);
+    expect((await body(notText)).error).toBe('validation_failed');
   });
 });
 

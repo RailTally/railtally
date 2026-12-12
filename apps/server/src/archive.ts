@@ -17,6 +17,7 @@ import path from 'node:path';
 import { type MessageKey, type MessageParams, messageText } from '@railtally/core';
 import { type Db, openDatabase, pendingMigrations, runMigrations } from '@railtally/db';
 import { Unzip, UnzipInflate } from 'fflate';
+import { z } from 'zod';
 import { entriesEnd, ZipWriter } from './zip-writer.ts';
 
 /**
@@ -64,6 +65,20 @@ export interface Manifest {
   /** How many were left out (missing or damaged); `missingFiles` lists the first 10,000. */
   missingCount?: number;
 }
+
+/**
+ * An uploaded manifest is checked, not trusted (TS-4): `null` or `[]` is "not a RailTally
+ * archive" rather than a crash. Only `app` decides; a field of the wrong type falls back to a
+ * plain value, so an archive that restored before still restores and nothing odd reaches the UI.
+ */
+const ManifestFile = z.object({
+  app: z.literal('RailTally'),
+  version: z.string().max(100).catch(''),
+  createdAt: z.number().catch(0),
+  label: z.string().max(500).catch(''),
+  missingFiles: z.array(z.string()).optional().catch(undefined),
+  missingCount: z.number().int().nonnegative().optional().catch(undefined),
+});
 
 /** A manifest lists at most this many left-out files, so it stays well under the 1 MB a restore reads. */
 export const MANIFEST_LISTS_AT_MOST = 10_000;
@@ -485,13 +500,15 @@ export async function extractArchive(
   if (failed) throw new ArchiveError(checkFailure(failed.reason, 'server.archives.unreadable'));
   await checkOriginals(dest);
 
-  let manifest: Manifest;
+  let raw: unknown;
   try {
-    manifest = JSON.parse(await readFile(path.join(dest, 'manifest.json'), 'utf8')) as Manifest;
+    raw = JSON.parse(await readFile(path.join(dest, 'manifest.json'), 'utf8'));
   } catch {
     throw new ArchiveError('server.archives.noManifest');
   }
-  if (manifest.app !== 'RailTally') throw new ArchiveError('server.archives.notRailtally');
+  const read = ManifestFile.safeParse(raw);
+  if (!read.success) throw new ArchiveError('server.archives.notRailtally');
+  const manifest: Manifest = read.data;
   const dbFile = path.join(dest, 'railtally.sqlite');
   try {
     await stat(dbFile);
