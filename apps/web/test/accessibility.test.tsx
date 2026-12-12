@@ -78,6 +78,25 @@ describe('page titles', () => {
     await waitFor(() => expect(status.textContent).toBe('Order #4502218 · RailTally'), { timeout: 3000 });
   });
 
+  it('reads out a page change that keeps the same title', async () => {
+    renderApp(
+      <>
+        <RouteAnnouncer />
+        <Routes>
+          <Route path="/c/:collectionId/items" element={<Page title="All items" to="/c/two/items" />} />
+          <Route path="*" element={<Page title="Home" to="/c/one/items" />} />
+        </Routes>
+      </>,
+    );
+    fireEvent.click(screen.getByText('go /c/one/items'));
+    const status = screen.getByRole('status');
+    await waitFor(() => expect(status.textContent).toBe('All items · RailTally'));
+    // Another collection: the same page stays, with the same title (Codex review, 2026-12-12).
+    fireEvent.click(screen.getByText('go /c/two/items'));
+    expect(status.textContent).toBe('');
+    await waitFor(() => expect(status.textContent).toBe('All items · RailTally'));
+  });
+
   it('shows just RailTally while the page has no name yet', () => {
     renderApp(<Loading />);
     expect(document.title).toBe('RailTally');

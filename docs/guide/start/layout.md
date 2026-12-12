@@ -16,7 +16,7 @@ Installed on an iPhone, the tab bar sits above the home-indicator swipe bar. Mes
 
 ## Keyboard and screen readers
 
-- Each page has its own title in the browser tab ("Items · RailTally", an item's name, an order's number), and a screen reader reads it out when you move to another page.
+- Each page has its own title in the browser tab ("Items · RailTally", an item's name, an order's number), and a screen reader reads it out when you move to another page, once the item or order has loaded (a page still loading after 10 seconds is read as just "RailTally").
 - Press **Tab** once on a page for **Skip to main content**, which jumps past the header and the sidebar.
 - Boxes without a visible label (the Bulk edit grid, import columns, order lines) and the on/off choices have names a screen reader reads out.
 

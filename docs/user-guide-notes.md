@@ -266,7 +266,8 @@ and gets its notes and guide text when it is finished.
 - **Keyboard and screen readers (since the release after 0.7.1):** every page has its own
   browser-tab title ("Items · RailTally", an item's name, "Order #1234 · RailTally"), so tab
   lists and history tell pages apart, and a screen reader reads the new page's title after
-  moving to it. The first Tab press on a page shows **Skip to main content**, which jumps
+  moving to it (once an item or order has loaded; a page still loading after 10 seconds is
+  read as just "RailTally"). The first Tab press on a page shows **Skip to main content**, which jumps
   past the header and sidebar. Track lots open from the name in each row (a button, so
   Enter works too). Grid cells (Bulk edit), import column choices, order lines and the
   on/off choices have names a screen reader reads out. In dark mode the phone's browser bar

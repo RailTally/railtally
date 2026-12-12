@@ -8,6 +8,12 @@ import { useTranslation } from 'react-i18next';
 /** `named` is false while the page has no name of its own yet (still loading). */
 type Listener = (title: string, named: boolean) => void;
 const listeners = new Set<Listener>();
+let lastNamed = false;
+
+/** Whether the title set last was a page's own name (not the bare "RailTally" while loading). */
+export function pageTitleNamed(): boolean {
+  return lastNamed;
+}
 
 /** Calls `listener` whenever a page sets a new title. Returns the unsubscribe function. */
 export function onPageTitle(listener: Listener): () => void {
@@ -28,6 +34,7 @@ export function usePageTitle(page?: string | null) {
   const title = page ? t('pageTitle', { page }) : t('appName');
   useEffect(() => {
     document.title = title;
+    lastNamed = named;
     for (const listener of listeners) listener(title, named);
   }, [title, named]);
 }

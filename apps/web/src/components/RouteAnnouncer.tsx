@@ -10,7 +10,7 @@
 import { VisuallyHidden } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
-import { onPageTitle } from '../lib/page-title.ts';
+import { onPageTitle, pageTitleNamed } from '../lib/page-title.ts';
 
 /** How long a page's title must stay the same before it is read out. */
 export const ANNOUNCE_DELAY_MS = 500;
@@ -56,6 +56,10 @@ export function RouteAnnouncer() {
     setMessage('');
     clearTimeout(timer.current);
     clearTimeout(fallback.current);
+    // A page that stays mounted with the same title (All items in another collection) sets no
+    // new title: start the short wait now. A new page's title, set right after this, restarts it
+    // (named) or cancels it (still loading) through the listener above.
+    if (pageTitleNamed()) timer.current = setTimeout(announce, ANNOUNCE_DELAY_MS);
     fallback.current = setTimeout(announce, FALLBACK_MS);
   }, [pathname]);
 
