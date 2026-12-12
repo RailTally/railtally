@@ -51,6 +51,20 @@ It may seem odd, but add **intermodal containers** and **piggyback highway trail
 
 One page per item: **as delivered** next to **as it is now**, the category's details (weight, length, couplers, wheels, DCC and decoder…), what it cost, values, barcodes, photos and files, and its **history**: who changed what and when, field by field ("Location: Shelf A → Shelf B"), status changes, imports, photos and values.
 
+## The Community catalog card
+
+<!-- screenshot: catalog-card-waiting (the item page's Community catalog card with the Waiting for review badge) -->
+
+With the [community catalog](../lists/catalog) turned on, the item page has a **Community catalog** card for products you entered yourself, and for products copied from the catalog when there's something to choose or suggest. It isn't shown on drafts. The card says:
+
+- **Not checked yet**, **The community catalog doesn't have this product yet** or **The community catalog already has this product**. **Check the catalog** asks again.
+- **Link to the catalog's copy**, when the catalog has it. Facts it has differently come with **Use the catalog's** and **Keep mine**.
+- **Send to the community catalog** and **Don't send**, when an administrator has turned on sending. See [Send your products to the catalog](../lists/catalog#send-your-products-to-the-catalog).
+- **Waiting for review** after a send, then the answer.
+- On a product copied from the catalog, the facts you changed, with **Suggest these corrections** and **Don't suggest**.
+
+Viewers see the card without its buttons.
+
 ## Loads on cars
 
 ![A car's Loads card](/screenshots/item-loads.webp){.shot}

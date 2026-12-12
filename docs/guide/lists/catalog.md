@@ -1,6 +1,6 @@
 # Community catalog
 
-The community catalog at catalog.railtally.app is an open, shared list of model railroad products, built from manufacturers' own catalogs. RailTally can look products up in it while you add an item, and you can browse and search it in any web browser at [catalog.railtally.app](https://catalog.railtally.app).
+The community catalog at catalog.railtally.app is an open, shared list of model railroad products. It grows from manufacturers' own catalogs and from products collectors send from RailTally. RailTally can look products up in it while you add an item, you can [send it products it doesn't have yet](#send-your-products-to-the-catalog), and you can browse and search it in any web browser at [catalog.railtally.app](https://catalog.railtally.app).
 
 ## Turning it on
 
@@ -30,11 +30,84 @@ To put a product in your collection, use RailTally itself: **New item**, then **
 
 ## Privacy
 
-Only what you type is sent, through your RailTally server. The catalog never learns who asked, and nothing in your collection changes later unless you ask.
+When you look something up, only what you type is sent, through your RailTally server. The catalog never learns who asked, and nothing in your collection changes later unless you ask. Sending products is separate and only happens when you press Send: see below for what goes and what never does.
 
 ## Credits
 
 Products from a manufacturer's own data carry a credit line under the item's title: "From the community catalog · Product data from …". When a product's data came from more than one upload with different credit lines, all of them are shown.
+
+## Send your products to the catalog
+
+If you entered a product yourself and the catalog doesn't have it, you can send it, so other collectors can find it. A person reviews every product before it's published.
+
+### Turning sending on
+
+An administrator turns on **Settings → Admin → Online lookups → Let members send products to the community catalog**. It sits under **Look up products in the community catalog**, which must be on too. Both are off by default.
+
+Then anyone who can edit the collection can send, signed in with a browser. Viewers can't. Neither can API tokens or Claude: sending publishes outside your install.
+
+### Sending one product
+
+<!-- screenshot: catalog-card-not-found (the item page's Community catalog card with Send to the community catalog) -->
+
+1. Open the item page. The **Community catalog** card says whether the catalog has the product. It asks the catalog once when you open the page, or press **Check the catalog**.
+2. If it says **The community catalog doesn't have this product yet**, press **Send to the community catalog**.
+3. The window lists **What goes**. Check it, and fix the product first if something is wrong.
+4. Optionally say **Where these facts come from**, such as "From the box". It helps the reviewer.
+5. Press **Send**. The card shows **Waiting for review**.
+
+<!-- screenshot: catalog-send-dialog (the send window: What goes, what's never sent, the as-sold note, the first-send name and CC0 tick) -->
+
+The first time anyone on your install sends something, the window also asks for **Name the reviewer sees** and a tick to give the facts away under CC0 (public domain). The name is asked only once and is never published with the product.
+
+If the catalog already has the product, press **Link to the catalog's copy** instead. Facts the catalog has differently are listed one by one, with **Use the catalog's** and **Keep mine**. Nothing changes until you choose. Linking works with lookups on, even when sending isn't.
+
+Don't want to send a product? Press **Don't send** and the card stops asking. **Show again** undoes it.
+
+### What can be sent
+
+- A product you entered yourself, not one you copied from the catalog (for those, see [corrections](#suggesting-corrections)).
+- It needs a **manufacturer from RailTally's list** and a **catalog number**. A maker you typed in yourself can't be sent, because nobody else's collection would match it. The card says what's missing, and Send stays greyed out until it's fixed.
+- A set or pack takes its new pieces with it, and they're reviewed together. Each piece needs a listed maker and a catalog number too; the card says which piece is missing one.
+
+### What goes, and what never does
+
+What goes is the product **as it was sold**: category, maker, product line, catalog number, name, scale, the factory road name, number, reporting mark and paint, car type, model, track system, release, list price (MSRP), pieces per pack, kit, other details, and the barcodes saved on the product.
+
+**Never sent:** what you paid, values, the product's description, notes, photos, locations, members, serial numbers, shops and private sellers, or anything about your own item. Your repaints, new numbers and weathering stay in your RailTally.
+
+A road name you keep private is left blank, with its reporting mark and paint scheme. A road name you add as **Fictional / freelanced** is kept private. A product whose name mentions a private road name can't be sent.
+
+### After the review
+
+- **Approved:** your product is linked to the catalog's copy by itself. If the reviewer changed a fact, the card offers **Use the catalog's** or **Keep mine**. Anything you changed while you waited stays yours.
+- **Turned down:** the card shows the reviewer's note. Change the product, then press **Send again**.
+
+Opening the item page asks for the answer, or press **Check for an answer**. RailTally never asks the catalog in the background.
+
+### Suggesting corrections
+
+Found a mistake in a product you copied from the catalog? Fix it on the product with **Edit**. The card then lists what you changed, yours next to the catalog's. Tick the ones to send and press **Suggest these corrections**.
+
+- **Don't suggest** hides one change. A later, different change shows again.
+- Release, list price, barcodes and a pack's contents can't be corrected this way.
+- [Modifications](../collection/modifications) never count: they're about your item, not the product.
+
+### Sending many at once
+
+<!-- screenshot: catalog-bulk (Settings → Community catalog with its groups) -->
+
+**Settings → Community catalog** lists every product you entered yourself that the catalog hasn't approved, in groups: Not in the catalog, Not checked yet, Already in the catalog, Turned down, Waiting for review, Can't be sent yet and Dismissed.
+
+1. Press **Check the catalog**. It asks about up to 100 products at a time.
+2. Tick the products to send, or **Tick all** in a group.
+3. Press **Send N selected**. You can send up to 100 at a time.
+
+**Show all dismissed again** brings back the products you chose not to send.
+
+### If your install is blocked
+
+If the catalog has blocked your install, sends are refused with a message and a reference starting with **RTK-**. Email info@railtally.com and quote that reference. An administrator also sees it on [Settings → Admin](../settings#community-catalog-key).
 
 ## Sending your catalog (manufacturers)
 

@@ -38,6 +38,10 @@ Tokens for Claude and scripts. See [API tokens and MCP](./assistants/).
 
 Restore, delete forever, empty. See [Trash, backups and reset](./safety/).
 
+## Community catalog
+
+Shown to people who can edit, once an administrator has turned on both catalog switches under [Online lookups](#admin). It lists the products you entered yourself and whether the community catalog has them. Check them, send the ones it doesn't have, or link to its copy. See [Send your products to the catalog](./lists/catalog#sending-many-at-once).
+
 ## Account
 
 Your name and password (at least 10 characters), and the sign-ins linked to your account.
@@ -47,7 +51,8 @@ Your name and password (at least 10 characters), and the sign-ins linked to your
 Administrators only:
 
 - **Accounts:** create accounts, set temporary passwords, make administrators. See [Accounts and administrators](./start/people#accounts-and-administrators).
-- **Online lookups:** [road names on Wikidata](./lists/#looking-up-road-names-online), the [community catalog](./lists/catalog), and [checking for new releases](#checking-for-new-releases). All off by default; they apply to everyone on the install.
+- **Online lookups:** [road names on Wikidata](./lists/#looking-up-road-names-online), the [community catalog](./lists/catalog), [sending products to it](./lists/catalog#send-your-products-to-the-catalog), and [checking for new releases](#checking-for-new-releases). All off by default; they apply to everyone on the install.
+- **Community catalog key**, once someone has sent a product to the community catalog. See [below](#community-catalog-key).
 - **Phones and other devices** (Windows app only, in its own window): let phones and other computers on your home network open RailTally. See [Phones and other computers](./start/install#phones-and-other-computers).
 - **Backups** and the **Danger zone** (reset). See [Trash, backups and reset](./safety/).
 
@@ -61,6 +66,17 @@ Turn on **Settings → Admin → Online lookups → Check for new RailTally rele
 - **A new feature release** (0.7 → 0.8): change the image tag, as in [Moving to a new minor version](./start/install#moving-to-a-new-minor-version).
 
 Nothing about your install or collection is sent: GitHub only sees that your server's address asked. RailTally never downloads or installs anything by itself. Other people on the install never see the notice.
+
+### Community catalog key
+
+<!-- screenshot: catalog-key (Settings → Admin → Community catalog key with its RTK reference) -->
+
+The first time someone on your install sends a product to the [community catalog](./lists/catalog#send-your-products-to-the-catalog), the catalog gives your install its own key. The key stays on your server; nobody sees it. This box shows the name your install sends as and a reference starting with **RTK-**. The reference isn't the key: it's safe to quote.
+
+- **Blocked:** if the catalog has blocked your install, the box says so. To ask why or to get access back, email info@railtally.com and quote the reference.
+- **The catalog no longer knows this key:** this can happen if the catalog was reset or restored from an older copy. Press **Forget this install's catalog key** and confirm. Products waiting for review go back to not sent, so you can send them again. The next send gets a new key.
+
+A blocked key can't be forgotten, and RailTally never makes a new key by itself.
 
 ## About
 
