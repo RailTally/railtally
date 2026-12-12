@@ -161,4 +161,21 @@ describe('Wikidata client', () => {
     expect(searches.sort()).toEqual(['WM haswbstatement:P1471', 'haswbstatement:P1471=WM']);
     expect(urls.every((u) => u.hostname === 'www.wikidata.org')).toBe(true);
   });
+
+  it('reads an answer of an unexpected shape as nothing found, not a crash (TS-7)', async () => {
+    const reply = (data: unknown) =>
+      new Response(JSON.stringify(data), { headers: { 'content-type': 'application/json' } });
+    const odd = [
+      { query: { search: { title: 'Q1' } } },
+      { query: { search: [{ title: 5 }, null, 'Q2'] } },
+      {
+        query: { search: [{ title: 'Q1426035' }] },
+        entities: { Q1426035: { id: 'Q1426035', labels: { en: { value: 7 } } } },
+      },
+    ];
+    for (const answer of odd) {
+      const fakeFetch = (async () => reply(answer)) as unknown as typeof fetch;
+      await expect(createWikidataClient('9.9.9', fakeFetch).searchRoads('WM')).resolves.toEqual([]);
+    }
+  });
 });

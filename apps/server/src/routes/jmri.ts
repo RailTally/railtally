@@ -136,8 +136,23 @@ export function jmriRoutes(
     if (!bytes) throw new JmriFileError('The uploaded file is missing from storage. Upload it again.');
     const text = new TextDecoder().decode(bytes);
     // Uploads from before 0.5.7 were kept as the XML itself.
-    const roster: JmriRoster = a.mimeType === ROSTER_JSON ? (JSON.parse(text) as JmriRoster) : readJmriRoster(text);
+    const roster: JmriRoster = a.mimeType === ROSTER_JSON ? storedRoster(text) : readJmriRoster(text);
     return { attachment: a, roster };
+  };
+  /**
+   * Written by this server, but it can come back through a restore from another version: one
+   * that doesn't read as a roster asks for a new upload instead of failing deep in matching (TS-5).
+   */
+  const storedRoster = (text: string): JmriRoster => {
+    let value: unknown = null;
+    try {
+      value = JSON.parse(text);
+    } catch {}
+    const entries = (value as { entries?: unknown } | null)?.entries;
+    if (!Array.isArray(entries) || !entries.every((e) => e && typeof e === 'object')) {
+      throw new JmriFileError(T('server.jmri.storedRosterUnreadable'));
+    }
+    return value as JmriRoster;
   };
 
   const body = async (c: Context<CollectionEnv>) => {

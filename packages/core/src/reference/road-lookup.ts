@@ -53,12 +53,16 @@ export interface WdEntity {
   claims?: Record<string, WdSnak[] | undefined>;
 }
 
-const values = (e: WdEntity, prop: string): unknown[] =>
-  (e.claims?.[prop] ?? [])
-    .filter((c) => c.rank !== 'deprecated')
+// Wikidata is outside: a part that isn't the expected type is skipped, never trusted (TS-7).
+const values = (e: WdEntity, prop: string): unknown[] => {
+  const claims: unknown = e.claims?.[prop];
+  return (Array.isArray(claims) ? (claims as unknown[]) : [])
+    .filter((c): c is WdSnak => typeof c === 'object' && c !== null && (c as WdSnak).rank !== 'deprecated')
     .sort((a, z) => Number(z.rank === 'preferred') - Number(a.rank === 'preferred'))
     .map((c) => c.mainsnak?.datavalue?.value)
-    .filter((v) => v !== undefined);
+    .filter((v) => v !== undefined && v !== null);
+};
+const textOf = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
 const itemIds = (e: WdEntity, ...props: string[]) =>
   props
@@ -86,8 +90,8 @@ export function successorIds(entities: WdEntity[]): string[] {
 export function parseRoadCandidates(entities: WdEntity[], names: Record<string, string> = {}): RoadCandidate[] {
   const out: RoadCandidate[] = [];
   for (const e of entities) {
-    const name = e.labels?.en?.value?.trim();
-    if (!e.id || !name) continue;
+    const name = textOf(e.labels?.en?.value)?.trim();
+    if (typeof e.id !== 'string' || !e.id || !name) continue;
     const marks = [
       ...new Set(
         values(e, 'P1471')
@@ -98,7 +102,7 @@ export function parseRoadCandidates(entities: WdEntity[], names: Record<string, 
     out.push({
       qid: e.id,
       name,
-      description: e.descriptions?.en?.value ?? null,
+      description: textOf(e.descriptions?.en?.value),
       marks,
       country:
         itemIds(e, 'P17')

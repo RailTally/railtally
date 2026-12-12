@@ -1,7 +1,8 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createReference } from '@railtally/core';
+import { schema } from '@railtally/db';
 import { strFromU8, unzipSync, zipSync } from 'fflate';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FileStore } from '../src/files/store.ts';
@@ -66,6 +67,35 @@ describe('DecoderPro roster import routes', () => {
       const bad = await upload('cars.xml', new TextEncoder().encode('<operations-config/>'));
       expect(bad.status).toBe(415);
       expect((await body(bad)).message).toMatch(/doesn't look like a JMRI roster/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('asks for a new upload when a stored roster no longer reads as one (TS-5)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'railtally-jmri-'));
+    try {
+      const files = new FileStore(dir);
+      const t = await ownerApp({ files });
+      const form = new FormData();
+      form.set('file', new File([new Uint8Array(fixture('roster.xml'))], 'roster.xml'));
+      const up = await body(
+        t.app.request(`/api/collections/${t.collectionId}/jmri/roster/files`, {
+          method: 'POST',
+          headers: { cookie: t.cookie, origin: 'http://localhost:8080' },
+          body: form,
+        }),
+      );
+      const sha = (t.db.select().from(schema.attachments).all() as { id: string; sha256: string }[]).find(
+        (a) => a.id === up.fileId,
+      )?.sha256 as string;
+      // A stored upload from another version, say, or one that came back damaged in a restore.
+      for (const stored of ['{"kind":"index"}', 'null', 'not json']) {
+        writeFileSync(files.filePath(sha), stored);
+        const res = await t.send('POST', '/jmri/roster/plan', { fileId: up.fileId });
+        expect(res.status).toBe(415);
+        expect((await body(res)).message).toMatch(/Upload the roster again/);
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

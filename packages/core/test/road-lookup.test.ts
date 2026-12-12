@@ -119,3 +119,27 @@ describe('road name lookup', () => {
     expect(() => applyRoadLookup(db, ctx, usmc.id, usmc.version, pbr)).toThrow(/not looked up/);
   });
 });
+
+describe('reading an odd Wikidata answer (TS-7)', () => {
+  it('skips what is not the expected type instead of failing', () => {
+    const odd = {
+      id: 'Q1',
+      labels: { en: { value: 'Odd Railroad' } },
+      descriptions: { en: { value: 12 } },
+      claims: { P1471: 'WM', P17: [{ mainsnak: { datavalue: { value: null } } }], P571: [null] },
+    } as unknown as WdEntity;
+    expect(parseRoadCandidates([odd, { id: 'Q2', labels: { en: { value: 5 } } } as unknown as WdEntity])).toEqual([
+      {
+        qid: 'Q1',
+        name: 'Odd Railroad',
+        description: null,
+        marks: [],
+        country: null,
+        fromYear: null,
+        toYear: null,
+        successors: [],
+      },
+    ]);
+    expect(successorIds([{ id: 'Q3', claims: { P1366: [{ mainsnak: { datavalue: { value: null } } }] } }])).toEqual([]);
+  });
+});

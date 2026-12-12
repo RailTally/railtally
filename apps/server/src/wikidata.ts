@@ -48,7 +48,10 @@ export function createWikidataClient(version: string, fetchImpl: typeof fetch = 
   const withSuccessors = async (found: WdEntity[]): Promise<RoadCandidate[]> => {
     const next = await entities(successorIds(found).slice(0, 40), 'labels');
     const names = Object.fromEntries(
-      next.flatMap((e) => (e.id && e.labels?.en?.value ? [[e.id, e.labels.en.value]] : [])),
+      next.flatMap((e) => {
+        const label: unknown = e.labels?.en?.value;
+        return typeof e.id === 'string' && typeof label === 'string' && label ? [[e.id, label]] : [];
+      }),
     );
     return parseRoadCandidates(found, names);
   };
@@ -60,8 +63,12 @@ export function createWikidataClient(version: string, fetchImpl: typeof fetch = 
       srsearch: query,
       srnamespace: '0',
       srlimit: String(MAX_RESULTS),
-    })) as { query?: { search?: { title?: string }[] } };
-    return (json.query?.search ?? []).map((s) => s.title ?? '').filter((t) => /^Q\d+$/.test(t));
+    })) as { query?: { search?: unknown } };
+    // An outside answer: a part of an unexpected type is skipped (TS-7).
+    const found = json.query?.search;
+    return (Array.isArray(found) ? (found as unknown[]) : [])
+      .map((s) => (s as { title?: unknown } | null)?.title)
+      .filter((t): t is string => typeof t === 'string' && /^Q\d+$/.test(t));
   };
 
   return {
