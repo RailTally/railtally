@@ -394,7 +394,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   off its car if that car has been put on another car since (one level only).
 - **Move or give away:** if a load is put on one of the cars while the dialog is open, it says
   the loads changed: close it and open it again.
-- **Since:** the release after 0.7.0.
+- **Since:** 0.7.1.
 - **Screenshots:** a centerbeam flat's Loads card with a lumber load; the Change status dialog
   with the loads tick box; the Sell dialog's note about a load.
 
@@ -561,7 +561,7 @@ so it describes the app as it ships. Screenshots are taken then too.
 - **Rules and limits:** Counts never go below zero; sealed and opened packs move in whole
   packs. Lots with no pieces left are left out of the insurance report.
 - **Since:** 0.2.0 (undo and selling with a price 0.4.2; listing only, the track form and
-  buying on orders, the release after 0.7.0)
+  buying on orders, 0.7.1)
 - **Screenshots:** Track page (`track`: demo track bought on orders, with an opened Kato variety pack filling its S45.5 and S29 rows); the track form's Variety pack shape (`track-form-variety`); not yet: a lot panel with Record and History, Sold with price fields.
 
 ---
@@ -883,7 +883,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   settings as** (under the preview) saves the columns, defaults and chosen meanings; the next
   sheet with the same headers is offered them. Import stays off while the preview is updating
   or doesn't match the current choices (after 0.6.1). Each preview row has an **Import** tick
-  box (after 0.7.0): untick a row to leave it out of this import without editing the
+  box (since 0.7.1): untick a row to leave it out of this import without editing the
   spreadsheet; the counts, total, new list entries and value choices update to match, and
   ticking it again brings it back. Unticked rows aren't kept with **Remember these settings
   as** (they belong to that file), and a row with nothing to identify it stays unticked. Only
@@ -1282,7 +1282,7 @@ so it describes the app as it ships. Screenshots are taken then too.
   "Item"). Editing such an order keeps the item on it, shown as "(in the trash)" in the item
   picker; it saves as before (it used to refuse with "no such item"). An item in the trash can't
   be added to an order.
-- **Take it off the order, keep the rest (after 0.7.0):** when the order lists other things,
+- **Take it off the order, keep the rest (since 0.7.1):** when the order lists other things,
   Move to trash offers three choices: **Leave it on the order** (the default, as before),
   **Take it off the order, keep the rest**, and **Move the whole order to the trash too**. The
   middle one removes just this item's line, then trashes the item, all at once. The dialog shows
