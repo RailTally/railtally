@@ -1420,7 +1420,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 
 To collect when the guide is written: General (currency, units imperial/metric, condition
 scale, default scale, hidden categories, my regions), Lists & scales, People, API tokens, Trash,
-Account (change password), Admin (backups, online lookups, accounts, danger zone), About. Keep this list in sync as settings are added.
+Community catalog (editors, once both catalog switches are on), Account (change password), Admin (backups, online lookups, accounts, danger zone), About. Keep this list in sync as settings are added.
 
 ### Public demo (railtally.app)
 

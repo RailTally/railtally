@@ -27,7 +27,7 @@ const DESCRIPTIONS: Record<string, string> = {
     'Import a spreadsheet, update items by RailTally ID, edit many items at once and export to CSV.',
   'demo.md': 'Try RailTally in your browser with your own copy of a sample collection. Nothing to install.',
   'lists/catalog.md':
-    'The free community catalog of model railroad products: how to turn it on, search it and add products to your collection.',
+    'The free community catalog of model railroad products: how to turn it on, search it, add products to your collection and send it yours.',
   'lists/index.md':
     'The built-in lists of road names, makers, scales, car types and locations, and how to merge or tidy them.',
   'lists/units.md': 'Show lengths and weights in metric or imperial units, and how RailTally converts them.',
