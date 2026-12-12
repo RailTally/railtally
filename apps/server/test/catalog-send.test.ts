@@ -1,6 +1,13 @@
 // Sending one product to the community catalog from its item page (D4 S4).
 
-import { type CatalogProduct, createProduct, createReference } from '@railtally/core';
+import {
+  type CatalogProduct,
+  createProduct,
+  createReference,
+  setInstallSetting,
+  setProductContents,
+  updateProduct,
+} from '@railtally/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApiToken } from '../src/auth/api-tokens.ts';
 import { type CatalogClient, CatalogError, KeyRefusedError, type SubmitAnswer } from '../src/catalog-client.ts';
@@ -39,6 +46,8 @@ function fakeCatalog() {
   const calls: { op: string; args: unknown[] }[] = [];
   let submitAnswer: SubmitAnswer | Error = { ok: true, items: [{ ref: 'p1', id: 'sub-1' }] };
   let statusAnswer: unknown[] = [];
+  let keyGate: Promise<void> = Promise.resolve();
+  let lookupGate: Promise<void> = Promise.resolve();
   const client: CatalogClient = {
     async search() {
       return [];
@@ -49,10 +58,12 @@ function fakeCatalog() {
     },
     async lookup(items) {
       calls.push({ op: 'lookup', args: [items] });
+      await lookupGate;
       return items.map(() => ({ productId: published.id, revision: 1, similar: [] }));
     },
     async newKey(name) {
       calls.push({ op: 'newKey', args: [name] });
+      await keyGate;
       return KEY;
     },
     async submit(key, input) {
@@ -62,7 +73,7 @@ function fakeCatalog() {
     },
     async status(key, ids) {
       calls.push({ op: 'status', args: [key, ids] });
-      return statusAnswer;
+      return statusAnswer.filter((a) => ids.includes((a as { id: string }).id));
     },
   };
   return {
@@ -73,6 +84,12 @@ function fakeCatalog() {
     },
     answerStatus: (a: unknown[]) => {
       statusAnswer = a;
+    },
+    holdKey: (gate: Promise<void>) => {
+      keyGate = gate;
+    },
+    holdLookup: (gate: Promise<void>) => {
+      lookupGate = gate;
     },
   };
 }
@@ -209,9 +226,105 @@ describe('sending from the item page', () => {
       op: 'lookup',
       args: [[{ maker: 'mfr:test-atlas', catalog: '50005840', road: null }]],
     });
-    const linked = await body(w.send('POST', `${w.path}/link`, { catalogId: published.id }));
+    const version = (await body(w.send('GET', `/products/${w.product.id}`))).version;
+    const other = await w.send('POST', `${w.path}/link`, {
+      catalogId: '01a22ce3-0000-7000-8000-0000000000bb',
+      version,
+    });
+    expect(other.status).toBe(404);
+    const linked = await body(w.send('POST', `${w.path}/link`, { catalogId: published.id, version }));
     expect(linked).toMatchObject({ source: 'community', communityId: published.id });
     expect(linked.offers.map((o: { field: string }) => o.field)).toEqual(['name']);
+  });
+
+  it('two first sends at once share one key (Codex review of ed9de69)', async () => {
+    const w = await world();
+    const ctx = w.ctx;
+    const second = createProduct(w.db, ctx, {
+      category: 'rolling_stock',
+      name: 'Box car',
+      manufacturerId: w.product.manufacturerId,
+      catalogNumber: '50005999',
+    }).product;
+    let open = () => undefined as void;
+    w.holdKey(
+      new Promise<void>((r) => {
+        open = r;
+      }),
+    );
+    const a = w.send('POST', `${w.path}/send`, { sendId: 'send-0000000a', displayName: 'Ada', agreeCc0: true });
+    const b = w.send('POST', `/products/${second.id}/catalog/send`, {
+      sendId: 'send-0000000b',
+      displayName: 'Ada',
+      agreeCc0: true,
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    open();
+    expect((await a).status).toBe(200);
+    expect((await b).status).toBe(200);
+    expect(w.calls.filter((c) => c.op === 'newKey')).toHaveLength(1);
+  });
+
+  it('asks for a big pack’s answers 100 at a time', async () => {
+    const w = await world();
+    const ctx = w.ctx;
+    const pieces = Array.from(
+      { length: 101 },
+      (_, n) =>
+        createProduct(w.db, ctx, {
+          category: 'rolling_stock',
+          name: `Car ${n}`,
+          manufacturerId: w.product.manufacturerId,
+          catalogNumber: `P-${n}`,
+        }).product,
+    );
+    w.db.$client.prepare('update products set pieces_per_pack = 101 where id = ?').run(w.product.id);
+    setProductContents(
+      w.db,
+      ctx,
+      w.product.id,
+      pieces.map((p) => ({ childProductId: p.id, quantity: 1 })),
+    );
+    const mark = w.db.$client.prepare(
+      "update products set catalog_send_state = 'submitted', catalog_submission_id = ? where id = ?",
+    );
+    mark.run('sub-pack', w.product.id);
+    pieces.forEach((p, n) => {
+      mark.run(`sub-${n}`, p.id);
+    });
+    setInstallSetting(w.db, 'catalog.submitter', { key: KEY, displayName: 'Ada' });
+    w.answerStatus(
+      [...pieces.map((_, n) => `sub-${n}`), 'sub-pack'].map((id) => ({
+        id,
+        status: 'rejected',
+        reviewNote: 'No',
+        publishedId: null,
+        publishedRevision: null,
+        published: null,
+        corrected: null,
+        waitingForListEntry: false,
+        withdrawn: false,
+      })),
+    );
+    expect((await w.send('POST', `${w.path}/check`)).status).toBe(200);
+    const asked = w.calls.filter((c) => c.op === 'status').map((c) => (c.args[1] as string[]).length);
+    expect(asked).toEqual([100, 2]);
+    expect((await body(w.send('GET', `/products/${pieces[100]?.id}/catalog`))).state).toBe('rejected');
+  });
+
+  it('forgets a lookup answer when the product changed while it was asked (Codex review of ed9de69)', async () => {
+    const w = await world({ submit: false });
+    let open = () => undefined as void;
+    w.holdLookup(
+      new Promise<void>((r) => {
+        open = r;
+      }),
+    );
+    const checking = w.send('POST', `${w.path}/check`);
+    await new Promise((r) => setTimeout(r, 20));
+    updateProduct(w.db, w.ctx, w.product.id, { version: w.product.version, catalogNumber: '50005841' });
+    open();
+    expect((await body(checking)).lookup).toBeNull();
   });
 
   it('dismisses and shows again', async () => {

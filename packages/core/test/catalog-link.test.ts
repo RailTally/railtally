@@ -11,7 +11,9 @@ import {
   createReference,
   getProduct,
   linkToCatalogProduct,
+  linkToLookupMatch,
   markSentToCatalog,
+  recordLookupForVersion,
   recordSubmissionStatus,
   setProductContents,
   updateProduct,
@@ -128,6 +130,24 @@ describe('Link to the catalog’s copy', () => {
     linkToCatalogProduct(db, ctx, p.id, catalogHopper({ paintScheme: 'wet noodle' }));
     answerCatalogOffer(db, ctx, p.id, 'paintScheme', 'apply');
     expect(getProduct(db, collectionId, p.id).factoryPaintSchemeId).toBe(noodle.id);
+  });
+});
+
+describe('a lookup answer and Link, bound to the product as it was (Codex review of ed9de69)', () => {
+  it('keeps an answer only for the version asked, and links only to the product it found', () => {
+    const { db, ctx, collectionId, product } = world();
+    const p = product();
+    const found = { productId: catalogHopper().id, revision: 3, similar: [] };
+    expect(recordLookupForVersion(db, collectionId, p.id, p.version + 1, found)).toBe(false);
+    expect(catalogCard(db, collectionId, p.id).lookup).toBeNull();
+    expect(recordLookupForVersion(db, collectionId, p.id, p.version, found)).toBe(true);
+
+    expect(() =>
+      linkToLookupMatch(db, ctx, p.id, p.version, catalogHopper({ id: '01a22ce3-0000-7000-8000-0000000000ff' })),
+    ).toThrow(/isn't the catalog product found/);
+    expect(() => linkToLookupMatch(db, ctx, p.id, p.version + 1, catalogHopper())).toThrow(/changed since/);
+    linkToLookupMatch(db, ctx, p.id, p.version, catalogHopper());
+    expect(getProduct(db, collectionId, p.id).source).toBe('community');
   });
 });
 

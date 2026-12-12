@@ -262,7 +262,11 @@ export function CatalogCard({
         {canEdit && (
           <Group gap="xs">
             {found && (
-              <Button size="xs" loading={busy === 'link'} onClick={() => act('link', 'link', { catalogId: found })}>
+              <Button
+                size="xs"
+                loading={busy === 'link'}
+                onClick={() => act('link', 'link', { catalogId: found, version: product.version })}
+              >
                 {t('catalogCard.link')}
               </Button>
             )}

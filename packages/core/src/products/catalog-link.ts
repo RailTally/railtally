@@ -33,7 +33,14 @@ import {
   isFactField,
   sameFact,
 } from './catalog-facts.ts';
-import { canSendToCatalog, freshCatalogLookup, type SendCheck, type SentRecord, setSendState } from './catalog-send.ts';
+import {
+  canSendToCatalog,
+  freshCatalogLookup,
+  recordCatalogLookup,
+  type SendCheck,
+  type SentRecord,
+  setSendState,
+} from './catalog-send.ts';
 import { CatalogProductInput } from './community.ts';
 import { productFacts, productRow } from './product-facts.ts';
 import { addIdentifier, updateProduct } from './service.ts';
@@ -371,4 +378,42 @@ export function catalogLookupQuery(
   const { facts } = productFacts(db, collectionId, p);
   if (!facts.manufacturerKey || !facts.catalogNumber) return null;
   return { maker: facts.manufacturerKey, catalog: facts.catalogNumber, road: facts.roadNumber };
+}
+
+/**
+ * Keeps a lookup answer only when the product is still the version it was asked for: an edit
+ * while the catalog was answering makes the answer stale (Codex review of ed9de69). Returns
+ * whether it was kept.
+ */
+export function recordLookupForVersion(
+  db: Db,
+  collectionId: string,
+  productId: string,
+  askedAtVersion: number,
+  answer: Record<string, unknown>,
+  now = Date.now(),
+): boolean {
+  if (productRow(db, collectionId, productId).version !== askedAtVersion) return false;
+  recordCatalogLookup(db, collectionId, productId, answer, now);
+  return true;
+}
+
+/**
+ * Link to the catalog's copy, from the card: only to the product the kept lookup found, and only
+ * when the product is still the version the person saw (Codex review of ed9de69).
+ */
+export function linkToLookupMatch(
+  db: Db,
+  ctx: Context,
+  productId: string,
+  version: number,
+  catalogProduct: unknown,
+  now = Date.now(),
+): void {
+  const p = productRow(db, ctx.collectionId, productId);
+  if (p.version !== version) throw new CoreError('version_conflict', msg('catalogLink.changed'));
+  const found = (freshCatalogLookup(p, now) as { productId?: unknown } | null)?.productId;
+  const id = (catalogProduct as { id?: unknown } | null)?.id;
+  if (!found || found !== id) throw new CoreError('validation_failed', msg('catalogLink.notTheMatch'));
+  linkToCatalogProduct(db, ctx, productId, catalogProduct, null, now);
 }

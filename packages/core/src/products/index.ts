@@ -19,6 +19,8 @@ export {
   catalogCard,
   catalogLookupQuery,
   linkToCatalogProduct,
+  linkToLookupMatch,
+  recordLookupForVersion,
   recordSubmissionStatus,
   type StatusOutcome,
   SubmissionStatusInput,

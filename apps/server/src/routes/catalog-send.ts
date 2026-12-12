@@ -25,9 +25,9 @@ import {
   dismissCatalogSend,
   getInstallSetting,
   getProduct,
-  linkToCatalogProduct,
+  linkToLookupMatch,
   markSentToCatalog,
-  recordCatalogLookup,
+  recordLookupForVersion,
   recordSubmissionStatus,
   SubmissionStatusInput,
   setInstallSetting,
@@ -42,9 +42,27 @@ import { say } from '../say.ts';
 
 const BASE = '/api/collections/:collectionId/products/:productId/catalog';
 const SEND_ID = /^[A-Za-z0-9_-]{8,80}$/;
+/** The catalog's limit on ids per status request (§7.1). */
+const STATUS_BATCH = 100;
 
 export function catalogSendRoutes(getDb: () => Db | null, getClient: () => CatalogClient) {
   const routes = new Hono<CollectionEnv>();
+  // One key per install: two first sends at once share one request for it, so neither's
+  // submissions end up under a key that was then replaced (Codex review of ed9de69).
+  let keyRequest: Promise<{ key: string; displayName: string }> | null = null;
+  const firstKey = (db: Db, name: string) => {
+    keyRequest ??= (async () => {
+      try {
+        const saved = getInstallSetting(db, 'catalog.submitter');
+        if (saved) return saved;
+        const key = await getClient().newKey(name);
+        return setInstallSetting(db, 'catalog.submitter', { key, displayName: name }) ?? { key, displayName: name };
+      } finally {
+        keyRequest = null;
+      }
+    })();
+    return keyRequest;
+  };
   const read = requireCollection(getDb, 'read');
   const write = requireCollection(getDb, 'write');
 
@@ -94,10 +112,16 @@ export function catalogSendRoutes(getDb: () => Db | null, getClient: () => Catal
       const waiting = waitingSubmissions(db, collectionId, id);
       const key = getInstallSetting(db, 'catalog.submitter')?.key;
       if (key && waiting.length > 0) {
-        const answers = await getClient().status(
-          key,
-          waiting.map((w) => w.submissionId),
-        );
+        // The catalog takes at most 100 ids a request; a big pack's pieces go in several.
+        const answers: unknown[] = [];
+        for (let i = 0; i < waiting.length; i += STATUS_BATCH) {
+          answers.push(
+            ...(await getClient().status(
+              key,
+              waiting.slice(i, i + STATUS_BATCH).map((w) => w.submissionId),
+            )),
+          );
+        }
         for (const answer of answers) {
           // An answer RailTally can't read is left for the next check.
           const parsed = SubmissionStatusInput.safeParse(answer);
@@ -113,8 +137,10 @@ export function catalogSendRoutes(getDb: () => Db | null, getClient: () => Catal
       if (now.source === 'local' && ['none', 'rejected', 'dismissed'].includes(now.state)) {
         const query = catalogLookupQuery(db, collectionId, id);
         if (query) {
+          const askedAt = getProduct(db, collectionId, id).version;
           const [answer] = await getClient().lookup([query]);
-          if (answer) recordCatalogLookup(db, collectionId, id, { ...answer });
+          // Kept only if nobody changed the product while the catalog answered.
+          if (answer) recordLookupForVersion(db, collectionId, id, askedAt, { ...answer });
         }
       }
       return c.json(card(c, id));
@@ -145,8 +171,7 @@ export function catalogSendRoutes(getDb: () => Db | null, getClient: () => Catal
         const name = typeof input.displayName === 'string' ? input.displayName.trim() : '';
         if (!name || name.length > 60 || input.agreeCc0 !== true)
           return c.json({ error: 'needs_name', ...say('server.catalogSend.needsName') }, 400);
-        const key = await getClient().newKey(name);
-        submitter = setInstallSetting(db, 'catalog.submitter', { key, displayName: name });
+        submitter = await firstKey(db, name);
       }
       if (!submitter) throw new Error('unreachable');
       const answer = await getClient().submit(submitter.key, { sendId: input.sendId, items: built.batch.items });
@@ -164,13 +189,13 @@ export function catalogSendRoutes(getDb: () => Db | null, getClient: () => Catal
   routes.post(`${BASE}/link`, write, async (c) => {
     if (!lookupOn(c)) return lookupOff(c);
     const id = productId(c);
-    const input = (await c.req.json().catch(() => null)) as { catalogId?: unknown } | null;
-    if (typeof input?.catalogId !== 'string' || input.catalogId.length > 60)
-      return c.json({ error: 'validation_failed', fields: { catalogId: ['required'] } }, 400);
+    const input = (await c.req.json().catch(() => null)) as { catalogId?: unknown; version?: unknown } | null;
+    if (typeof input?.catalogId !== 'string' || input.catalogId.length > 60 || typeof input.version !== 'number')
+      return c.json({ error: 'validation_failed', fields: { catalogId: ['required'], version: ['required'] } }, 400);
     try {
       const found = await getClient().get(input.catalogId);
       if (!found) return c.json({ error: 'not_found', ...say('server.catalog.notFound') }, 404);
-      linkToCatalogProduct(c.get('db'), ctx(c), id, found);
+      linkToLookupMatch(c.get('db'), ctx(c), id, input.version, found);
       return c.json(card(c, id));
     } catch (err) {
       return failed(c, err);
