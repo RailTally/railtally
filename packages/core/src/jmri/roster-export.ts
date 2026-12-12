@@ -13,6 +13,7 @@
 
 import type { Db } from '@railtally/db';
 import { externalRefs, itemLocomotive, items, products, roadNames } from '@railtally/db/schema';
+import { GONE_STATUSES } from '@railtally/shared';
 import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
@@ -111,7 +112,7 @@ interface LocoRow {
  * entry is still in the roster. Only owned locos are ever added to JMRI, so a loco removed
  * from JMRI after it was sold doesn't come back.
  */
-const SYNCED_STATUSES = ['owned', 'preordered', 'sold', 'traded', 'given_away', 'lost', 'disposed'] as const;
+const SYNCED_STATUSES = ['owned', 'preordered', ...GONE_STATUSES] as const;
 
 function syncedLocos(db: Db, collectionId: string): LocoRow[] {
   return db

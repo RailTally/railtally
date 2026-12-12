@@ -24,7 +24,7 @@ import {
   orderLines,
   orders,
 } from '@railtally/db/schema';
-import type { CATEGORIES, ItemStatus } from '@railtally/shared';
+import { type CATEGORIES, GONE_STATUSES, type ItemStatus } from '@railtally/shared';
 import { and, asc, desc, eq, inArray, isNull, ne, or, type SQL } from 'drizzle-orm';
 import { writeAudit } from '../audit.ts';
 import { type Context, checkReferenceLinks, checkVersion } from '../common.ts';
@@ -90,7 +90,7 @@ const DETAIL_KEYS = Object.keys(DETAIL_TABLES) as DetailKey[];
 const ROAD_EDITABLE: readonly ItemStatus[] = ['draft', 'wishlist', 'preordered'];
 const ROAD_FIELDS = ['currentRoadNameId', 'currentRoadNumber', 'currentReportingMark', 'currentPaintSchemeId'] as const;
 
-const GONE: readonly ItemStatus[] = ['sold', 'traded', 'given_away', 'lost', 'disposed'];
+const GONE: readonly ItemStatus[] = GONE_STATUSES;
 
 const ROAD_COLUMNS = new Set([
   'current_road_name_id',

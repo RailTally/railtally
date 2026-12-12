@@ -9,7 +9,7 @@ import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { parseAmountMinor, parseNumberText } from '../amount.ts';
 import { messageText as T } from '../messages.ts';
 import { normalizeCatalogNumber, normalizeCode, normalizeName } from '../normalize.ts';
-import { minorDigits, roundHalfEven } from '../orders/cost.ts';
+import { majorToMinor, minorDigits } from '../orders/cost.ts';
 import { findPossibleDuplicates } from '../products/service.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
 import { guessReference, resolveReference } from '../reference/service.ts';
@@ -333,7 +333,7 @@ export function planImport(
     if (v === null) return null;
     // Text goes through the shared reader: "24,99", "€49.95", "12.50 USD" (L2 review C2).
     if (typeof v !== 'number') return parseAmountMinor(String(v), digits, { round: true }) ?? undefined;
-    return Number.isFinite(v) ? roundHalfEven(v * 10 ** digits) : undefined;
+    return Number.isFinite(v) ? majorToMinor(v, digits) : undefined;
   };
 
   const productKeys = new Set<string>();

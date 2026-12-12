@@ -32,6 +32,8 @@ import {
   factsFromCatalogProduct,
   factValue,
   isFactField,
+  KEY_FIELDS,
+  type KeyField,
   sameFact,
 } from './catalog-facts.ts';
 import {
@@ -305,7 +307,7 @@ export function answerCatalogOffer(
   });
 }
 
-const KEY_TARGETS: Partial<Record<FactField, [string, ReferenceKind]>> = {
+const KEY_TARGETS: Record<KeyField, [string, ReferenceKind]> = {
   manufacturerKey: ['manufacturerId', 'manufacturer'],
   productLineKey: ['productLineId', 'product_line'],
   scaleKey: ['scaleId', 'scale'],
@@ -314,6 +316,7 @@ const KEY_TARGETS: Partial<Record<FactField, [string, ReferenceKind]>> = {
   prototypeModelKey: ['prototypeModelId', 'prototype_model'],
   trackSystemKey: ['trackSystemId', 'track_system'],
 };
+const isKeyField = (field: FactField): field is KeyField => (KEY_FIELDS as readonly string[]).includes(field);
 
 /** Writes the catalog's value of one fact into the product, through the normal product save. */
 function applyCatalogFact(db: Db, ctx: Context, p: ProductRow, field: FactField): void {
@@ -334,10 +337,9 @@ function applyCatalogFact(db: Db, ctx: Context, p: ProductRow, field: FactField)
     }
     return;
   }
-  const target = KEY_TARGETS[field];
   let patch: Record<string, unknown>;
-  if (target) {
-    const [column, kind] = target;
+  if (isKeyField(field)) {
+    const [column, kind] = KEY_TARGETS[field];
     const key = value as string | null;
     const found = key ? entryId(kind, (r) => r.globalKey === key) : null;
     if (key && !found) throw missing(key);
@@ -375,8 +377,11 @@ function applyCatalogFact(db: Db, ctx: Context, p: ProductRow, field: FactField)
         patch = { msrp: m ? { amountMinor: m.minor, currency: m.currency } : null };
         break;
       }
-      default:
+      default: {
+        // A new fact field stops the build here until "Apply" knows where it goes (TS-10).
+        const _exhaustive: never = field;
         throw new CoreError('validation_failed', msg('catalogSend.notAFact'));
+      }
     }
   }
   updateProduct(db, ctx, p.id, { version: p.version, ...patch });

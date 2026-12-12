@@ -96,6 +96,14 @@ export const DETAILS_FOR_CATEGORY: Record<
   accessory: [],
 };
 
+/**
+ * Whether a category has car/engine details (wheels, couplers, capacity...). The one rule for the
+ * spreadsheet import, the Ops and CSV exports and what can carry a load (TS-9).
+ */
+export function hasEquipmentDetails(category: string): boolean {
+  return (DETAILS_FOR_CATEGORY[category as keyof typeof DETAILS_FOR_CATEGORY] ?? []).includes('equipment');
+}
+
 /** Reference links inside detail records. */
 export const DETAIL_LINKS: Record<string, Record<string, ReferenceKind>> = {
   equipment: {

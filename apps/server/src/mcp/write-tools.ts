@@ -13,6 +13,7 @@ import {
   getOrder,
   listItemSummaries,
   listOrderSummaries,
+  majorToMinor,
   minorDigits,
   suggestEta,
   updateItem,
@@ -139,7 +140,7 @@ export function registerWriteTools(server: McpServer, db: Db, ctx: Context): voi
         // Prices are in the collection's currency, in its own minor units (no cents for yen).
         const currency = baseCurrencyOf(db, ctx.collectionId);
         const digits = minorDigits(currency);
-        const minorOf = (n: number) => Math.round(n * 10 ** digits);
+        const minorOf = (n: number) => majorToMinor(n, digits);
         // All or nothing (L2 review E3): a failure halfway used to leave some drafts made, and
         // Claude retrying the whole list then made duplicates.
         const made = db.transaction((tx) => {

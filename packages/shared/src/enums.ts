@@ -99,6 +99,17 @@ export const ITEM_STATUSES = [
 ] as const;
 /** Statuses that count as "in the collection" for totals and insurance. */
 export const HELD_STATUSES = ['owned'] as const;
+/**
+ * Statuses of an item that has left the collection. The one list for status changes, mounts,
+ * pack costs and the JMRI export, so a new status can't be missed in one of them (TS-8).
+ */
+export const GONE_STATUSES = [
+  'sold',
+  'traded',
+  'given_away',
+  'lost',
+  'disposed',
+] as const satisfies readonly ItemStatus[];
 export const DRAFT_SOURCES = ['quick_add', 'mcp', 'import'] as const;
 export const ACQUISITION_TYPES = ['purchase', 'gift', 'trade', 'inherited', 'built', 'found', 'unknown'] as const;
 export const COST_STATUSES = ['paid', 'gift', 'free', 'unknown', 'estimated'] as const;

@@ -6,8 +6,9 @@
 
 import type { Db } from '@railtally/db';
 import { items } from '@railtally/db/schema';
-import type { CATEGORIES } from '@railtally/shared';
+import { CATEGORIES, GONE_STATUSES } from '@railtally/shared';
 import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { hasEquipmentDetails } from './schemas.ts';
 import { carriedItemIds, getItem, type ItemRow } from './service.ts';
 import { type ItemSummary, summarizeItems } from './summaries.ts';
 
@@ -26,10 +27,11 @@ export interface ItemMounts {
   carrying: MountSummary[];
 }
 
-const HOSTS: readonly Category[] = ['rolling_stock', 'locomotive'];
+/** What can carry a load: anything with car/engine details. */
+const HOSTS: readonly Category[] = CATEGORIES.filter(hasEquipmentDetails);
 /** What's offered as a load: loads (accessories), containers and trailers, road vehicles, loose decoders. */
 const LOADS: readonly Category[] = ['accessory', 'rolling_stock', 'vehicle', 'electronics'];
-const GONE = ['sold', 'traded', 'given_away', 'lost', 'disposed'] as const;
+const GONE: readonly string[] = GONE_STATUSES;
 const MAX_CANDIDATES = 1000;
 
 function summaries(db: Db, collectionId: string, rows: ItemRow[]): MountSummary[] {
@@ -67,7 +69,7 @@ export function getItemMounts(db: Db, collectionId: string, itemId: string): Ite
  */
 export function mountCandidates(db: Db, collectionId: string, itemId: string, side: 'cars' | 'loads'): MountSummary[] {
   const item = getItem(db, collectionId, itemId);
-  const usable = item.deletedAt === null && item.role !== 'pack' && !(GONE as readonly string[]).includes(item.status);
+  const usable = item.deletedAt === null && item.role !== 'pack' && !GONE.includes(item.status);
   if (!usable) return [];
   const carries = carriedItemIds(db, collectionId, itemId).length > 0;
   if (side === 'cars' && carries) return [];
@@ -88,7 +90,7 @@ export function mountCandidates(db: Db, collectionId: string, itemId: string, si
     )
     .orderBy(asc(items.createdAt))
     .all()
-    .filter((r) => !(GONE as readonly string[]).includes(r.status));
+    .filter((r) => !GONE.includes(r.status));
   // A load must carry nothing itself (one level only).
   const hosting = new Set(
     rows.length

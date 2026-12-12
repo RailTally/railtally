@@ -12,6 +12,7 @@ import {
   CoreError,
   getItem,
   getSettings,
+  hasEquipmentDetails,
   insuranceReport,
   isReferenceKind,
   itemCost,
@@ -92,11 +93,10 @@ export function exportRoutes(getDb: () => Db | null, getFiles: () => FileStore |
       (s) => {
         const i = full.get(s.id);
         const cost = itemCost(db, collectionId, s.id);
-        const eq = (
-          s.category === 'rolling_stock' || s.category === 'locomotive'
-            ? (getItem(db, collectionId, s.id).equipment ?? {})
-            : {}
-        ) as Record<string, unknown>;
+        const eq = (hasEquipmentDetails(s.category) ? (getItem(db, collectionId, s.id).equipment ?? {}) : {}) as Record<
+          string,
+          unknown
+        >;
         return [
           s.displayName,
           s.category,

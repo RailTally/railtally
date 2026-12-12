@@ -20,6 +20,7 @@ import type { Db } from '@railtally/db';
 import { itemEquipment, items, products, roadNames } from '@railtally/db/schema';
 import { and, eq, isNull, ne } from 'drizzle-orm';
 import { CoreError } from '../errors.ts';
+import { hasEquipmentDetails } from '../items/schemas.ts';
 import { msg, messageText as T } from '../messages.ts';
 import { normalizeName, normalizeRoadNumber } from '../normalize.ts';
 import { getReference, resolveReference } from '../reference/service.ts';
@@ -135,7 +136,7 @@ function equipmentItems(db: Db, collectionId: string): ItemRow[] {
     .leftJoin(itemEquipment, eq(itemEquipment.itemId, items.id))
     .where(and(eq(items.collectionId, collectionId), ne(items.role, 'pack'), isNull(items.deletedAt)))
     .all()
-    .filter((r) => r.category === 'rolling_stock' || r.category === 'locomotive');
+    .filter((r) => hasEquipmentDetails(r.category));
 }
 
 /** Road name as JMRI writes it: the reporting mark when there is one. */

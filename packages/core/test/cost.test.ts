@@ -7,6 +7,7 @@ import {
   createPack,
   findRate,
   itemCost,
+  majorToMinor,
   minorDigits,
   roundHalfEven,
   setCostWeights,
@@ -112,5 +113,15 @@ describe('item cost', () => {
     // A gift can still have modification costs on top.
     addModification(db, ctx, [gift.id], { kind: 'repair', cost: { amountMinor: 700, currency: 'USD' } });
     expect(itemCost(db, collectionId, gift.id).totalMinor).toBe(700);
+  });
+});
+
+describe('majorToMinor (TS-11)', () => {
+  it('turns major units into minor units, half to even, with the currency digits', () => {
+    expect(majorToMinor(0.125, 2)).toBe(12);
+    expect(majorToMinor(0.135, 2)).toBe(14);
+    expect(majorToMinor(45.99, 2)).toBe(4599);
+    expect(majorToMinor(1500.5, 0)).toBe(1500);
+    expect(majorToMinor(1.2345, 3)).toBe(1234);
   });
 });

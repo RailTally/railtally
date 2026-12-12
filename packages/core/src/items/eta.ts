@@ -13,7 +13,7 @@ export type EtaTiming = 'upcoming' | 'due' | 'late';
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /** The last day of the expected period, YYYY-MM-DD. */
-export function etaPeriodEnd(on: string, precision: DatePrecision | string | null): string {
+export function etaPeriodEnd(on: string, precision: DatePrecision | null): string {
   const [y, m] = on.split('-').map(Number) as [number, number];
   const lastDay = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
   switch (precision) {
@@ -25,16 +25,18 @@ export function etaPeriodEnd(on: string, precision: DatePrecision | string | nul
     }
     case 'month':
       return `${y}-${pad(m)}-${pad(lastDay(y, m))}`;
-    default:
+    case 'day':
+    case null:
       return on;
+    default: {
+      // A new precision in DATE_PRECISIONS stops the build here until it has a period end (TS-10).
+      const _exhaustive: never = precision;
+      return on;
+    }
   }
 }
 
-export function etaTiming(
-  on: string | null,
-  precision: DatePrecision | string | null,
-  today: string,
-): EtaTiming | null {
+export function etaTiming(on: string | null, precision: DatePrecision | null, today: string): EtaTiming | null {
   if (!on) return null;
   if (today > etaPeriodEnd(on, precision)) return 'late';
   if (today >= on) return 'due';

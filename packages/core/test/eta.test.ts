@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { etaLabel, etaPeriodEnd, etaTiming, parseRoughDate } from '../src/index.ts';
 
 describe('expected dates', () => {
+  it('takes only the precisions there are, so a new one has to be handled (TS-10)', () => {
+    // @ts-expect-error: not a date precision; a new one in DATE_PRECISIONS fails the build until etaPeriodEnd knows it
+    expect(etaPeriodEnd('2027-03-01', 'week')).toBe('2027-03-01');
+  });
+
   it('knows where a rough period ends', () => {
     expect(etaPeriodEnd('2027-04-01', 'quarter')).toBe('2027-06-30');
     expect(etaPeriodEnd('2026-12-01', 'month')).toBe('2026-12-31');

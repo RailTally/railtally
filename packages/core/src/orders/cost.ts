@@ -25,6 +25,7 @@ import {
   payments,
   trackMovements,
 } from '@railtally/db/schema';
+import { GONE_STATUSES } from '@railtally/shared';
 import { and, asc, desc, eq, inArray, isNull, lte, ne, notInArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { splitByWeights } from '../common.ts';
@@ -77,6 +78,15 @@ export function roundHalfEven(x: number): number {
   if (diff > 0.5 + eps) return floor + 1;
   if (diff < 0.5 - eps) return floor;
   return floor % 2 === 0 ? floor : floor + 1;
+}
+
+/**
+ * A price given as a plain number in major units (12.5 dollars) as integer minor units, with
+ * `digits` from `minorDigits` (1250 cents). Half to even, so the spreadsheet import, Claude's
+ * drafts and draft orders all round 0.125 the same way (TS-11).
+ */
+export function majorToMinor(major: number, digits: number): number {
+  return roundHalfEven(major * 10 ** digits);
 }
 
 /** Converts minor units of `from` into minor units of `to` at `rate` (to per one from, major units). */
@@ -334,6 +344,12 @@ export function itemCost(db: Db, collectionId: string, itemId: string): ItemCost
  * it (their modifications). A departed item's own modifications never come off the pack: they
  * were never part of its price. Null when any needed cost is unknown.
  */
+/**
+ * Gone statuses other than sold, on purpose: a child sold on its own is found by its own sale
+ * (above), and one marked sold by this very sale of the pack is still part of what is sold.
+ */
+const GONE_WITHOUT_A_SALE: readonly string[] = GONE_STATUSES.filter((s) => s !== 'sold');
+
 export function packCostAtSale(db: Db, collectionId: string, packId: string, saleOrderId: string): number | null {
   const total = itemCost(db, collectionId, packId).totalMinor;
   if (total === null) return null;
@@ -364,7 +380,7 @@ export function packCostAtSale(db: Db, collectionId: string, packId: string, sal
         ),
       )
       .get();
-    const goneOtherwise = ['traded', 'given_away', 'lost', 'disposed'].includes(child.status);
+    const goneOtherwise = GONE_WITHOUT_A_SALE.includes(child.status);
     const cost = itemCost(db, collectionId, child.id);
     if (ownSale || goneOtherwise) {
       // Bought on its own order: its price was never in the pack's.

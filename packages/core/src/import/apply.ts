@@ -40,6 +40,7 @@ import { and, desc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
+import { hasEquipmentDetails } from '../items/schemas.ts';
 import { createItem, deleteItem } from '../items/service.ts';
 import { restoreJmriOpsImport } from '../jmri/ops-import.ts';
 import { restoreJmriRosterImport } from '../jmri/roster-import.ts';
@@ -226,23 +227,22 @@ export function applyImport(
         products.set(r.productKey, productId);
         record('product', productId, r.row);
       }
-      const equipment =
-        r.category === 'rolling_stock' || r.category === 'locomotive'
-          ? Object.fromEntries(
-              Object.entries({
-                carTypeId: r.category === 'rolling_stock' ? pick('car_type', r.carType, r.row) : null,
-                axleLengthId: pick('axle_length', r.axleLength, r.row),
-                wheelTypeId: pick('wheel_type', r.wheelType, r.row),
-                wheelDiameterIn: r.wheelDiameter,
-                resistorWheels: r.resistorWheels,
-                capacity: r.capacity,
-                capacityUnit: r.capacity !== null ? 'lb' : null,
-                weightG: r.weightG,
-                lengthScaleFt: r.lengthScaleFt,
-                couplerTypeId: pick('coupler_type', r.couplerType, r.row),
-              }).filter(([, v]) => v !== null),
-            )
-          : undefined;
+      const equipment = hasEquipmentDetails(r.category)
+        ? Object.fromEntries(
+            Object.entries({
+              carTypeId: r.category === 'rolling_stock' ? pick('car_type', r.carType, r.row) : null,
+              axleLengthId: pick('axle_length', r.axleLength, r.row),
+              wheelTypeId: pick('wheel_type', r.wheelType, r.row),
+              wheelDiameterIn: r.wheelDiameter,
+              resistorWheels: r.resistorWheels,
+              capacity: r.capacity,
+              capacityUnit: r.capacity !== null ? 'lb' : null,
+              weightG: r.weightG,
+              lengthScaleFt: r.lengthScaleFt,
+              couplerTypeId: pick('coupler_type', r.couplerType, r.row),
+            }).filter(([, v]) => v !== null),
+          )
+        : undefined;
       const item = createItem(t, ctx, {
         productId,
         status: r.status,

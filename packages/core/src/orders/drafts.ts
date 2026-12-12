@@ -25,7 +25,7 @@ import { msg, messageText as T } from '../messages.ts';
 import { normalizeCode } from '../normalize.ts';
 import { resolveReference } from '../reference/service.ts';
 import { currencyCode, isoDate, parseInput, text } from '../validation.ts';
-import { minorDigits, roundHalfEven } from './cost.ts';
+import { majorToMinor, minorDigits } from './cost.ts';
 import { baseCurrencyOf, createOrder, deleteOrder, getOrder, type OrderView, updateOrder } from './service.ts';
 
 const price = z.number().min(0).max(1_000_000);
@@ -70,7 +70,7 @@ export function createDraftOrder(db: Db, ctx: Context, input: unknown): DraftOrd
   const d = parseInput(DraftOrderInput, input);
   const currency = d.currency ?? baseCurrencyOf(db, ctx.collectionId);
   const digits = minorDigits(currency);
-  const minor = (n: number | undefined) => (n === undefined ? 0 : roundHalfEven(n * 10 ** digits));
+  const minor = (n: number | undefined) => (n === undefined ? 0 : majorToMinor(n, digits));
   const warnings: string[] = [];
   const unmatched: DraftOrderResult['unmatched'] = { makers: [], roadNames: [] };
 

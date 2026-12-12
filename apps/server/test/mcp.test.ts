@@ -178,6 +178,20 @@ describe('MCP write tools (always drafts)', () => {
     expect(refused === null || refused.isError).toBe(true);
   });
 
+  it('rounds a price the way the spreadsheet import does (TS-11)', async () => {
+    const t = await world();
+    const { call } = await connect(t, tokenFor(t, 'write:draft'));
+    const r = await call('create_draft_items', {
+      items: [
+        { category: 'locomotive', name: 'GP38-2', pricePaid: 0.125 },
+        { category: 'locomotive', name: 'SD40-2', intent: 'wishlist', maxPrice: 0.135 },
+      ],
+    });
+    // Half to even: 12.5 cents is 12, 13.5 cents is 14 (Math.round made the first 13).
+    expect((await body(t.send('GET', `/items/${r.created[0].itemId}`))).pricePaidMinor).toBe(12);
+    expect((await body(t.send('GET', `/items/${r.created[1].itemId}`))).wishlistMaxPriceMinor).toBe(14);
+  });
+
   it('adds a list of drafts all or nothing, so a retry never makes duplicates (L2 review E3)', async () => {
     const t = await world();
     const { call } = await connect(t, tokenFor(t, 'write:draft'));
