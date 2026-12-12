@@ -1,18 +1,21 @@
 // Tells screen-reader users which page they are on after moving to another one (WD-1). A single
 // page app doesn't reload, so without this nothing is read out when the screen changes.
 //
-// After the address changes it waits a moment for the new page to set its title (a detail page
-// may first show "Order · RailTally" and then the order's own name once it has loaded), then reads
-// the title out once through a polite live region. The very first page isn't announced: the
-// screen reader already reads the page title when the app opens.
+// After the address changes it waits for the new page to set a title of its own (a detail page
+// shows just "RailTally" until its item or order has loaded, however long that takes), lets it
+// settle for a moment, then reads it out once through a polite live region. A page that never
+// names itself is read out after FALLBACK_MS with whatever the title is then. The very first page
+// isn't announced: the screen reader already reads the page title when the app opens.
 
 import { VisuallyHidden } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import { onPageTitle } from '../lib/page-title.ts';
 
-/** How long to wait for the page's final title before reading it out. */
+/** How long a page's title must stay the same before it is read out. */
 export const ANNOUNCE_DELAY_MS = 500;
+/** The longest wait for a page to name itself. */
+export const FALLBACK_MS = 10_000;
 
 export function RouteAnnouncer() {
   const { pathname } = useLocation();
@@ -20,21 +23,24 @@ export function RouteAnnouncer() {
   const first = useRef(true);
   const pending = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const fallback = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const schedule = () => {
+  const announce = () => {
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      pending.current = false;
-      setMessage(document.title);
-    }, ANNOUNCE_DELAY_MS);
+    clearTimeout(fallback.current);
+    pending.current = false;
+    setMessage(document.title);
   };
 
-  // A title set while a page change is pending restarts the wait, so only the last one is read.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: schedule only touches refs and state setters
+  // A page's own title (re)starts the short wait, so only the last one is read; a title without
+  // a name (still loading) cancels it and keeps waiting.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: announce only touches refs and a state setter
   useEffect(
     () =>
-      onPageTitle(() => {
-        if (pending.current) schedule();
+      onPageTitle((_title, named) => {
+        if (!pending.current) return;
+        clearTimeout(timer.current);
+        if (named) timer.current = setTimeout(announce, ANNOUNCE_DELAY_MS);
       }),
     [],
   );
@@ -48,10 +54,18 @@ export function RouteAnnouncer() {
     pending.current = true;
     // Cleared first, so moving to a page with the same title is read out again.
     setMessage('');
-    schedule();
+    clearTimeout(timer.current);
+    clearTimeout(fallback.current);
+    fallback.current = setTimeout(announce, FALLBACK_MS);
   }, [pathname]);
 
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      clearTimeout(fallback.current);
+    },
+    [],
+  );
 
   return (
     <VisuallyHidden role="status" aria-live="polite" aria-atomic="true">

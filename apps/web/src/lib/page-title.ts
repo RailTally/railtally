@@ -5,7 +5,8 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
-type Listener = (title: string) => void;
+/** `named` is false while the page has no name of its own yet (still loading). */
+type Listener = (title: string, named: boolean) => void;
 const listeners = new Set<Listener>();
 
 /** Calls `listener` whenever a page sets a new title. Returns the unsubscribe function. */
@@ -23,9 +24,10 @@ export function onPageTitle(listener: Listener): () => void {
  */
 export function usePageTitle(page?: string | null) {
   const { t } = useTranslation('shell');
+  const named = Boolean(page);
   const title = page ? t('pageTitle', { page }) : t('appName');
   useEffect(() => {
     document.title = title;
-    for (const listener of listeners) listener(title);
-  }, [title]);
+    for (const listener of listeners) listener(title, named);
+  }, [title, named]);
 }

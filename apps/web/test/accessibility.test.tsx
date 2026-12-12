@@ -5,6 +5,7 @@
 
 import { notifications } from '@mantine/notifications';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { useEffect, useState } from 'react';
 import { Link, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { Toasts } from '../src/components/AppChrome.tsx';
@@ -18,6 +19,17 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 
 
 function Loading() {
   usePageTitle(null);
+  return null;
+}
+
+/** A detail page whose name arrives after a slow request. */
+function SlowPage() {
+  const [name, setName] = useState<string | null>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => setName('Order #4502218'), 900);
+    return () => clearTimeout(timer);
+  }, []);
+  usePageTitle(name);
   return null;
 }
 
@@ -45,6 +57,25 @@ describe('page titles', () => {
     fireEvent.click(screen.getByText('go /orders'));
     expect(document.title).toBe('Orders · RailTally');
     await waitFor(() => expect(status.textContent).toBe('Orders · RailTally'));
+  });
+
+  it('waits for a slow page to name itself before reading it out', async () => {
+    renderApp(
+      <>
+        <RouteAnnouncer />
+        <Routes>
+          <Route path="/" element={<Page title="Orders" to="/orders/1" />} />
+          <Route path="/orders/1" element={<SlowPage />} />
+        </Routes>
+      </>,
+    );
+    const status = screen.getByRole('status');
+    fireEvent.click(screen.getByText('go /orders/1'));
+    expect(document.title).toBe('RailTally');
+    // Past the short wait, still loading: nothing read out yet (Codex review, 2026-12-12).
+    await new Promise((r) => setTimeout(r, 700));
+    expect(status.textContent).toBe('');
+    await waitFor(() => expect(status.textContent).toBe('Order #4502218 · RailTally'), { timeout: 3000 });
   });
 
   it('shows just RailTally while the page has no name yet', () => {

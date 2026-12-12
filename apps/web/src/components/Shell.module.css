@@ -16,11 +16,6 @@
   transform: none;
 }
 
-/* The skip link moves focus here; the page itself needs no focus ring. */
-.main:focus {
-  outline: none;
-}
-
 /* Phones: Mantine already lifts the tab bar above the iPhone home indicator; the page's bottom
    padding has to make the same room, or the last line hides behind the tab bar (WD-2). */
 .main {
