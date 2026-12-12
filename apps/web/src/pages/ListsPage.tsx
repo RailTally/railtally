@@ -36,6 +36,7 @@ import { useParams, useSearchParams } from 'react-router';
 import { MergeModal, RETAILER_KINDS, RefEntryModal, ROAD_KINDS } from '../components/RefEntryModal.tsx';
 import { tKey } from '../i18n/index.ts';
 import { ApiError, api, inCollection } from '../lib/api.ts';
+import { usePageTitle } from '../lib/page-title.ts';
 import { type RefRow, refMatches, useReferenceList } from '../lib/queries.ts';
 
 /** A list kind; its names read the current language (labels.json `listKind`, `listKindOne`). */
@@ -84,6 +85,7 @@ const ROAD_GROUPS: Record<string, string[]> = {
 export function ListsPage() {
   const { collectionId = '' } = useParams();
   const { t } = useTranslation(['lists', 'common']);
+  usePageTitle(t('page.title'));
   const [params, setParams] = useSearchParams();
   const current = ALL_KINDS.find((k) => k.kind === params.get('kind')) ?? ALL_KINDS[0];
   const kind = current?.kind ?? 'manufacturer';
@@ -189,6 +191,7 @@ export function ListsPage() {
           <Group justify="space-between">
             <TextInput
               placeholder={t('page.search', { list: current?.label.toLowerCase() })}
+              aria-label={t('page.search', { list: current?.label.toLowerCase() })}
               leftSection={<IconSearch size={16} />}
               value={q}
               onChange={(e) => setQ(e.currentTarget.value)}

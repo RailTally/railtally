@@ -47,7 +47,7 @@ export function DangerZone() {
 
   return (
     <Paper withBorder p="md" radius="md" style={{ borderColor: 'var(--mantine-color-red-6)' }}>
-      <Title order={4} c="red.7" mb={4}>
+      <Title order={4} c="red" mb={4}>
         {t('danger.title')}
       </Title>
       <Text size="sm" c="dimmed" mb="sm">

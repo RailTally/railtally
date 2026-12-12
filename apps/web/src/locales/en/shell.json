@@ -37,5 +37,9 @@
   "light": "Light",
   "dark": "Dark",
   "system": "System",
-  "newCollectionDemo": "Not in the demo"
+  "newCollectionDemo": "Not in the demo",
+  "appName": "RailTally",
+  "pageTitle": "{{page}} · RailTally",
+  "skipToMain": "Skip to main content",
+  "appearanceChoice": "Colour scheme"
 }

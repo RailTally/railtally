@@ -21,6 +21,7 @@ import { type FormEvent, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { LogoMark } from '../components/Logo.tsx';
 import { ApiError, api } from '../lib/api.ts';
+import { usePageTitle } from '../lib/page-title.ts';
 
 interface InviteInfo {
   collectionName: string;
@@ -37,6 +38,7 @@ const ROLE_KEY = { editor: 'invite.roleEditor', viewer: 'invite.roleViewer' } as
 
 export function InvitePage() {
   const { t } = useTranslation(['auth', 'common']);
+  usePageTitle(t('invite.title'));
   const token = window.location.pathname.split('/invite/')[1]?.split(/[/?#]/)[0] ?? '';
   const info = useQuery({
     queryKey: ['invite', token],
@@ -132,6 +134,7 @@ export function InvitePage() {
                     <form onSubmit={submit} noValidate>
                       <Stack gap="sm">
                         <SegmentedControl
+                          aria-label={t('invite.accountChoice')}
                           value={tab}
                           onChange={(v) => setTab(v as 'create' | 'signin')}
                           data={[

@@ -12,6 +12,14 @@
 
 A tab bar along the bottom: **Home · Items · Add · Show · More**. More opens big buttons for the categories and tools. Turn the phone sideways and you get the sidebar instead.
 
+Installed on an iPhone, the tab bar sits above the home-indicator swipe bar. Messages such as "Saved" show at the top of the screen on a phone, so they never cover the tab bar or a save button.
+
+## Keyboard and screen readers
+
+- Each page has its own title in the browser tab ("Items · RailTally", an item's name, an order's number), and a screen reader reads it out when you move to another page.
+- Press **Tab** once on a page for **Skip to main content**, which jumps past the header and the sidebar.
+- Boxes without a visible label (the Bulk edit grid, import columns, order lines) and the on/off choices have names a screen reader reads out.
+
 ## Categories you don't collect
 
 Hide them in **Settings → General → Categories** and they leave the sidebar; their items still show under All items.

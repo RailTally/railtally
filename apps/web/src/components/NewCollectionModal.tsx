@@ -80,6 +80,7 @@ export function NewCollectionModal({
           data-autofocus
         />
         <SegmentedControl
+          aria-label={t('newCollection.kindLabel')}
           value={kind}
           onChange={(v) => setKind(v as 'personal' | 'club')}
           data={[
@@ -112,6 +113,7 @@ export function NewCollectionModal({
             {t('newCollection.lists')}
           </Text>
           <SegmentedControl
+            aria-label={t('newCollection.lists')}
             value={lists}
             onChange={(v) => setLists(v as 'starter' | 'copy')}
             data={[

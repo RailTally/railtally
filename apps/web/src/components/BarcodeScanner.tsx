@@ -298,7 +298,7 @@ export function BarcodeScanner({
           </FileButton>
         </Group>
         {photoNote && (
-          <Text size="sm" c="orange.8" role="status">
+          <Text size="sm" c="orange" role="status">
             {photoNote}
           </Text>
         )}

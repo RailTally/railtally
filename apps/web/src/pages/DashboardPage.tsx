@@ -24,6 +24,7 @@ import { api, inCollection } from '../lib/api.ts';
 import { fuzzyDateLabel } from '../lib/items.ts';
 import { CATEGORY_PLURALS, STATUS_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
+import { usePageTitle } from '../lib/page-title.ts';
 import type { Category, Status } from '../lib/queries.ts';
 
 interface ValueRow {
@@ -94,6 +95,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 export function DashboardPage() {
   const { collectionId = '' } = useParams();
   const { t } = useTranslation('dashboard');
+  usePageTitle(t('title'));
   const d = useQuery({
     queryKey: [collectionId, 'dashboard'],
     queryFn: () => api<Dashboard>(inCollection(collectionId, '/dashboard')),
@@ -218,7 +220,7 @@ export function DashboardPage() {
                 // Same colours as the list: past due red, due now orange (decided 2026-11-27).
                 <Text size="xs" fw={600}>
                   {preorders.late > 0 && (
-                    <Text span inherit c="red.7">
+                    <Text span inherit c="red">
                       {t('pastDue', { count: preorders.late })}
                     </Text>
                   )}
@@ -228,7 +230,7 @@ export function DashboardPage() {
                     </Text>
                   )}
                   {preorders.due > 0 && (
-                    <Text span inherit c="orange.7">
+                    <Text span inherit c="orange">
                       {t('dueNow', { count: preorders.due })}
                     </Text>
                   )}
@@ -260,7 +262,7 @@ export function DashboardPage() {
                   <div style={{ textAlign: 'right', flexShrink: 0 }}>
                     <Text
                       size="sm"
-                      c={p.timing === 'late' ? 'red.7' : p.timing === 'due' ? 'orange.7' : undefined}
+                      c={p.timing === 'late' ? 'red' : p.timing === 'due' ? 'orange' : undefined}
                       fw={p.timing === 'late' || p.timing === 'due' ? 600 : undefined}
                     >
                       {p.etaOn ? fuzzyDateLabel(p.etaOn, p.etaPrecision ?? 'month') : t('noDate')}

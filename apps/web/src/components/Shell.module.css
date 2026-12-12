@@ -1,3 +1,32 @@
+/* "Skip to main content": off screen until a keyboard user tabs to it (WD-16). */
+.skipLink {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 1000;
+  padding: 8px 12px;
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+  font-weight: 600;
+  transform: translateY(-200%);
+}
+
+.skipLink:focus {
+  transform: none;
+}
+
+/* The skip link moves focus here; the page itself needs no focus ring. */
+.main:focus {
+  outline: none;
+}
+
+/* Phones: Mantine already lifts the tab bar above the iPhone home indicator; the page's bottom
+   padding has to make the same room, or the last line hides behind the tab bar (WD-2). */
+.main {
+  padding-bottom: calc(var(--app-shell-footer-offset, 0rem) + env(safe-area-inset-bottom) + var(--app-shell-padding));
+}
+
 .link {
   display: flex;
   align-items: center;

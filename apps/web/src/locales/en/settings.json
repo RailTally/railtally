@@ -108,6 +108,7 @@
     "metric": "Metric (g, mm, m)"
   },
   "newCollection": {
+    "kindLabel": "Kind of collection",
     "needName": "Give it a name",
     "created": "Created \"{{name}}\". You're its owner.",
     "failed": "Could not create it.",
@@ -463,6 +464,7 @@
     "items_one": "{{count}} item",
     "items_other": "{{count}} items",
     "rename": "Rename {{name}}",
+    "newName": "New name for {{name}}",
     "remove": "Remove {{name}}",
     "removed": "{{name}} removed.",
     "removedReturned_one": "{{name}} removed; {{count}} item now belongs to the collection.",
@@ -485,6 +487,7 @@
   "demoDisabled": "Not available in the demo",
   "demoDisabledNote": "Greyed-out tabs are part of RailTally but aren't available in the demo.",
   "phoneSetup": {
+    "deviceLabel": "Your device",
     "title": "Set up this phone",
     "intro": "Do this once on each phone. RailTally on your computer has its own certificate, and the phone must trust it before it opens RailTally on its secure address. Without that, the camera, installing RailTally and the offline copy for shows don't work. Keep the computer's Settings screen open: you'll compare a code from it.",
     "step1": "Step 1: Download RailTally's certificate",

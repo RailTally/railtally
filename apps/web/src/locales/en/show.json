@@ -36,6 +36,7 @@
     "refused": "The server said no ({{status}})."
   },
   "mode": {
+    "sectionLabel": "Show mode section",
     "title": "Show mode",
     "offlineFrom": "Offline copy from {{when}}",
     "live": "Live copy (not saved on this device)",
@@ -86,6 +87,7 @@
     "partOfSet": "Part of a set"
   },
   "purchase": {
+    "priceModeLabel": "How the price is given",
     "offlineNote": "Names can't be looked up without signal: maker and road are matched to your lists when this syncs. It arrives as a draft to check at home.",
     "optional": " Every field is optional.",
     "shareOfTotal": "share of the total",

@@ -135,6 +135,7 @@ export function ItemOwnersSection({ collectionId, canEdit }: { collectionId: str
                     {editing?.id === o.id ? (
                       <TextInput
                         size="xs"
+                        aria-label={t('owners.newName', { name: o.name })}
                         value={editing.name}
                         onChange={(e) => setEditing({ ...editing, name: e.currentTarget.value })}
                         onKeyDown={(e) => {

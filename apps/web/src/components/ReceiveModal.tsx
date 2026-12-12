@@ -173,6 +173,7 @@ export function ReceiveModal({
                     {t('receive.billedHow')}
                   </Text>
                   <SegmentedControl
+                    aria-label={t('receive.billedHow')}
                     value={billing}
                     onChange={(v) => setBilling(v as Billing)}
                     data={[

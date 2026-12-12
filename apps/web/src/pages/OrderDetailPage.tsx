@@ -48,6 +48,7 @@ import {
   type PaymentKind,
   useOrder,
 } from '../lib/orders.ts';
+import { usePageTitle } from '../lib/page-title.ts';
 import { type ItemSummary, useItemSummaries, useReferenceList } from '../lib/queries.ts';
 import { uuidv7 } from '../lib/uuid.ts';
 import { roadLabel } from './ItemsPage.tsx';
@@ -72,6 +73,24 @@ export function OrderDetailPage() {
   const [dialog, setDialog] = useState<'payment' | 'delete' | 'bill' | null>(null);
   const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
 
+  // The order's number when it has one, else the heading's shop and date.
+  const titleOrder = order.data;
+  const titleShop = retailers.data?.find((r) => r.id === titleOrder?.retailerId)?.name;
+  const titleSale = titleOrder?.direction === 'sale';
+  usePageTitle(
+    !titleOrder
+      ? null
+      : titleOrder.orderNumber
+        ? t(titleSale ? 'detail.salePageTitleNumber' : 'detail.orderNumber', { number: titleOrder.orderNumber })
+        : t('detail.pageTitleDated', {
+            what: titleSale
+              ? titleShop
+                ? t('detail.saleTo', { name: titleShop })
+                : t('detail.sale')
+              : (titleShop ?? t('detail.order')),
+            date: orderDate(titleOrder.orderedOn),
+          }),
+  );
   if (order.isError) return <Text c="red">{order.error.message}</Text>;
   if (!order.data) return <Loader />;
   const o = order.data;
@@ -133,7 +152,7 @@ export function OrderDetailPage() {
         {t('detail.unknown')}
       </Text>
     ) : (
-      <Text span size="sm" fw={600} c={minor < 0 ? 'red.7' : 'green.8'}>
+      <Text span size="sm" fw={600} c={minor < 0 ? 'red' : 'green'}>
         {minor < 0 ? '−' : '+'}
         {formatMoney(Math.abs(minor), o.baseCurrency)}
       </Text>
@@ -305,7 +324,7 @@ export function OrderDetailPage() {
                 ) : (
                   <>
                     {showRefunds && (
-                      <Table.Td ta="right" c="green.8">
+                      <Table.Td ta="right" c="green">
                         {l.refundMinor ? `−${money(l.refundMinor)}` : '—'}
                       </Table.Td>
                     )}
@@ -316,7 +335,7 @@ export function OrderDetailPage() {
                     {showOwed && (
                       <>
                         <Table.Td ta="right">{money(l.paidMinor)}</Table.Td>
-                        <Table.Td ta="right" c={l.balanceDueMinor > 0 ? 'red.7' : undefined}>
+                        <Table.Td ta="right" c={l.balanceDueMinor > 0 ? 'red' : undefined}>
                           {money(l.balanceDueMinor)}
                         </Table.Td>
                       </>
@@ -457,7 +476,7 @@ export function OrderDetailPage() {
                 )}
               </Text>
               <Group gap={4} wrap="nowrap">
-                <Text size="sm" c={p.kind === 'refund' ? 'green.8' : undefined}>
+                <Text size="sm" c={p.kind === 'refund' ? 'green' : undefined}>
                   {p.kind === 'refund' ? '−' : ''}
                   {formatMoney(p.amountMinor, p.currency)}
                 </Text>
@@ -493,7 +512,7 @@ export function OrderDetailPage() {
           )}
           <Group justify="space-between" mt="xs">
             <Text fw={600}>{t('detail.balance')}</Text>
-            <Text fw={600} c={o.balanceDueMinor > 0 ? 'red.7' : undefined}>
+            <Text fw={600} c={o.balanceDueMinor > 0 ? 'red' : undefined}>
               {o.balanceDueMinor < 0
                 ? t('detail.overpaid', { amount: money(-o.balanceDueMinor) })
                 : money(o.balanceDueMinor)}

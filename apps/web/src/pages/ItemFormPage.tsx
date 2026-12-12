@@ -64,6 +64,7 @@ import {
 } from '../lib/items.ts';
 import { categoryOptions, STATUS_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
+import { usePageTitle } from '../lib/page-title.ts';
 import { type Category, type Status, useReferenceList, useSettings } from '../lib/queries.ts';
 import { useUnits } from '../lib/units.ts';
 
@@ -209,6 +210,8 @@ export function ItemFormPage() {
   const { collectionId = '', itemId } = useParams();
   const [search] = useSearchParams();
   const editing = Boolean(itemId);
+  const { t } = useTranslation('items');
+  usePageTitle(editing ? t('form.editTitle') : t('form.addTitle'));
   const settings = useSettings(collectionId);
   const item = useQuery({
     queryKey: [collectionId, 'item', itemId],

@@ -22,6 +22,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LogoMark } from '../components/Logo.tsx';
 import { api } from '../lib/api.ts';
+import { usePageTitle } from '../lib/page-title.ts';
 
 interface PhoneSetupInfo {
   /** RailTally on this computer's secure port, at the address this phone used. */
@@ -54,6 +55,7 @@ function guessDevice(): Device {
 
 export function PhoneSetupPage() {
   const { t } = useTranslation('settings');
+  usePageTitle(t('phoneSetup.title'));
   const [device, setDevice] = useState<Device>(guessDevice);
   const q = useQuery({
     queryKey: ['phone-setup'],
@@ -111,6 +113,7 @@ export function PhoneSetupPage() {
         <Stack gap="xs">
           <Title order={4}>{t('phoneSetup.step2')}</Title>
           <SegmentedControl
+            aria-label={t('phoneSetup.deviceLabel')}
             value={device}
             onChange={(v) => setDevice(v as Device)}
             data={[

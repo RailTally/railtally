@@ -11,6 +11,7 @@ import { useParams } from 'react-router';
 import { MergeModal, RefEntryModal } from '../components/RefEntryModal.tsx';
 import { labelMap } from '../i18n/index.ts';
 import { ApiError, api, inCollection } from '../lib/api.ts';
+import { usePageTitle } from '../lib/page-title.ts';
 import { type RefRow, useReferenceList } from '../lib/queries.ts';
 
 const KIND_LABEL = labelMap('labels:locationKindShort', [
@@ -36,6 +37,7 @@ export function buildTree(rows: { id: string; parentId?: unknown }[]): Map<strin
 export function LocationsPage() {
   const { collectionId = '' } = useParams();
   const { t } = useTranslation('lists');
+  usePageTitle(t('locations.title'));
   const queryClient = useQueryClient();
   const list = useReferenceList(collectionId, 'location', { hidden: true });
   const [editing, setEditing] = useState<{ entry: RefRow | null; parentId?: string } | null>(null);

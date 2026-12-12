@@ -34,6 +34,7 @@ import {
   orderDate,
   useOrderSummaries,
 } from '../lib/orders.ts';
+import { usePageTitle } from '../lib/page-title.ts';
 
 const PAGE_SIZE = 50;
 
@@ -75,6 +76,7 @@ function compare(a: string | number, b: string | number): number {
 export function OrdersPage() {
   const { collectionId = '' } = useParams();
   const { t } = useTranslation('orders');
+  usePageTitle(t('list.title'));
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const owing = params.get('owing') === '1';
@@ -180,6 +182,7 @@ export function OrdersPage() {
       <Group>
         <TextInput
           placeholder={t('list.search')}
+          aria-label={t('list.search')}
           leftSection={<IconSearch size={16} />}
           value={search}
           onChange={(e) => {
@@ -261,7 +264,7 @@ export function OrdersPage() {
                           {formatMoney(o.netProceedsMinor, o.currency)}
                         </Text>
                       ) : o.status !== 'cancelled' && o.balanceDueMinor > 0 ? (
-                        <Text span fw={600} c="red.7">
+                        <Text span fw={600} c="red">
                           {formatMoney(o.balanceDueMinor, o.currency)}
                         </Text>
                       ) : o.balanceDueMinor < 0 ? (

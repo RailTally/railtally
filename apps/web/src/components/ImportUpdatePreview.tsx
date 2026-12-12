@@ -102,7 +102,7 @@ export function ImportUpdatePreview({ plan }: { plan: UpdatePlan }) {
                         </Text>
                       ))}
                       {r.warnings.map((w) => (
-                        <Text key={w} size="xs" c="brass.8">
+                        <Text key={w} size="xs" c="brass">
                           {w}
                         </Text>
                       ))}

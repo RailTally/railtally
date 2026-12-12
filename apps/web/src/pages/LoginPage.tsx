@@ -24,10 +24,12 @@ import { DemoStartCard } from '../components/Demo.tsx';
 import { LogoMark } from '../components/Logo.tsx';
 import { ApiError, api } from '../lib/api.ts';
 import type { AuthStatus } from '../lib/auth.ts';
+import { usePageTitle } from '../lib/page-title.ts';
 
 export function LoginPage({ status, error }: { status: AuthStatus | null; error: Error | null }) {
   const queryClient = useQueryClient();
   const { t } = useTranslation(['auth', 'common']);
+  usePageTitle(t('login.title'));
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);

@@ -343,6 +343,7 @@ function ShowToken({ token, onDone }: { token: string; onDone: () => void }) {
             {t('tokens.connect')}
           </Text>
           <SegmentedControl
+            aria-label={t('tokens.connect')}
             size="xs"
             value={client}
             onChange={(v) => setClient(v as 'code' | 'desktop')}

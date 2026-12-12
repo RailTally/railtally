@@ -343,6 +343,7 @@ function CaptionModal({
           value={text}
           onChange={(e) => setText(e.currentTarget.value)}
           placeholder={t('files.captionPlaceholder')}
+          aria-label={t('files.caption')}
           data-autofocus
         />
         <Group justify="flex-end">

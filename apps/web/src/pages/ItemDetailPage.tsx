@@ -84,6 +84,7 @@ import { CATEGORY_LABELS, CATEGORY_PLURALS, CATEGORY_SLUGS, STATUS_COLORS, STATU
 import { RESTORE_STATE, recalledList, viewSearchFor } from '../lib/list-return.ts';
 import { formatMoney } from '../lib/money.ts';
 import { useOrder } from '../lib/orders.ts';
+import { usePageTitle } from '../lib/page-title.ts';
 import { type Status, useReferenceList, useSettings } from '../lib/queries.ts';
 import { showMeasure, useUnits } from '../lib/units.ts';
 
@@ -186,6 +187,11 @@ export function ItemDetailPage() {
   const mounts = useItemMounts(collectionId, itemId);
   const [mountPick, setMountPick] = useState<'cars' | 'loads' | null>(null);
 
+  // The item's own name, or its product's once that has loaded.
+  const named = item.data && (!item.data.productId || product.data);
+  usePageTitle(
+    item.data && named ? (item.data.name ?? product.data?.name ?? t(`detail.unnamed.${item.data.category}`)) : null,
+  );
   if (item.isError) return <Text c="red">{item.error.message}</Text>;
   if (!item.data || !settings.data) return <Loader />;
   const i = item.data;
@@ -538,7 +544,7 @@ export function ItemDetailPage() {
                     {t('detail.noCost')}
                   </Text>
                 ) : (
-                  <Text span size="sm" fw={600} c={sale.data.gainMinor < 0 ? 'red.7' : 'green.8'}>
+                  <Text span size="sm" fw={600} c={sale.data.gainMinor < 0 ? 'red' : 'green'}>
                     {sale.data.gainMinor < 0 ? '−' : '+'}
                     {formatMoney(Math.abs(sale.data.gainMinor), sale.data.baseCurrency)}
                   </Text>

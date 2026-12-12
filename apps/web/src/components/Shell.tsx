@@ -142,6 +142,18 @@ export function Shell({ user }: { user: User }) {
       padding="md"
       classNames={{ footer: classes.footer, main: classes.main }}
     >
+      {/* Keyboard users jump past the header and the sidebar's links (WD-16). */}
+      {/* biome-ignore lint/a11y/useValidAnchor: a skip link is an in-page link; the click only moves focus without adding #main-content to the address */}
+      <a
+        href="#main-content"
+        className={classes.skipLink}
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById('main-content')?.focus();
+        }}
+      >
+        {t('skipToMain')}
+      </a>
       <AppShell.Header px="md">
         <Group h="100%" justify="space-between" wrap="nowrap">
           {/* The collection's home: the dashboard. */}
@@ -262,7 +274,7 @@ export function Shell({ user }: { user: User }) {
         )}
       </AppShell.Navbar>
 
-      <AppShell.Main>
+      <AppShell.Main id="main-content" tabIndex={-1}>
         <AppStatus />
         <DemoBanner />
         <Outlet />
@@ -389,6 +401,7 @@ function AppearanceSwitch() {
       fullWidth
       mx="xs"
       mb={4}
+      aria-label={t('appearanceChoice')}
       value={colorScheme}
       onChange={(v) => setColorScheme(v as MantineColorScheme)}
       data={[

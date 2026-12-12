@@ -91,6 +91,7 @@
   "boughtFrom": "Bought from",
   "pricePaid": "Price paid",
   "buyAs": {
+    "label": "Bought as",
     "packs": "Sealed packs",
     "loose": "Loose pieces"
   },

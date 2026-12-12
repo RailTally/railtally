@@ -76,7 +76,8 @@ export function ImportPreviewRows({
           </Table.Thead>
           <Table.Tbody>
             {rows.map((r) => (
-              <Table.Tr key={r.row} style={{ opacity: r.skip ? 0.5 : 1 }}>
+              // Skipped rows in the readable grey, not faded (WD-21): their reason must stay legible.
+              <Table.Tr key={r.row} data-skipped={r.skip ? true : undefined} c={r.skip ? 'dimmed' : undefined}>
                 <Table.Td>
                   <Checkbox
                     aria-label={t('page.includeRow', { row: r.row })}
@@ -106,7 +107,7 @@ export function ImportPreviewRows({
                       {t('page.skippedBadge')}
                     </Badge>
                   )}
-                  <Text size="xs" c={r.skip ? 'dimmed' : 'brass.8'}>
+                  <Text size="xs" c={r.skip ? 'dimmed' : 'brass'}>
                     {r.skip ?? r.warnings.join(' ')}
                   </Text>
                 </Table.Td>

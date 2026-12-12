@@ -54,6 +54,7 @@ import {
 } from '../lib/labels.ts';
 import { rememberList, restoredListState } from '../lib/list-return.ts';
 import { formatMoney } from '../lib/money.ts';
+import { usePageTitle } from '../lib/page-title.ts';
 import {
   type Category,
   type ItemSummary,
@@ -153,6 +154,7 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'bas
 export function ItemsPage({ category }: { category?: Category } = {}) {
   const { collectionId = '' } = useParams();
   const { t } = useTranslation(['items', 'common']);
+  usePageTitle(category ? CATEGORY_PLURALS[category] : t('list.allItems'));
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const view = STATUS_VIEWS.find((v) => v.value === params.get('view')) ?? STATUS_VIEWS[0];
@@ -503,7 +505,11 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
                 ))}
               </Table.Tr>
             </Table.Thead>
-            <Table.Tbody style={{ opacity: items.isPlaceholderData ? 0.6 : 1 }}>
+            {/* While the next page loads: the readable grey, not faded (WD-21). */}
+            <Table.Tbody
+              c={items.isPlaceholderData ? 'dimmed' : undefined}
+              aria-busy={items.isPlaceholderData || undefined}
+            >
               {pageRows.map((i) => (
                 <Table.Tr
                   key={i.id}
@@ -681,7 +687,7 @@ function cell(key: string, i: ItemSummary) {
             <Text
               span
               size="sm"
-              c={i.etaTiming === 'late' ? 'red.7' : i.etaTiming === 'due' ? 'orange.7' : undefined}
+              c={i.etaTiming === 'late' ? 'red' : i.etaTiming === 'due' ? 'orange' : undefined}
               fw={i.etaTiming === 'late' || i.etaTiming === 'due' ? 600 : undefined}
               title={
                 i.etaTiming === 'late'

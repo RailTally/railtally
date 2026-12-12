@@ -52,6 +52,12 @@ export const pageColors = {
   dark: { body: dark[7], dimmed: dark[2] },
 } as const;
 
+/**
+ * The browser bar on phones (`theme-color`): the logo green in light mode, the page in dark
+ * mode. public/color-scheme.js and index.html repeat these two values (a test checks).
+ */
+export const themeColors = { light: rtgreen[7], dark: pageColors.dark.body } as const;
+
 export const theme = createTheme({
   primaryColor: 'rtgreen',
   primaryShade: { light: 7, dark: 4 },
@@ -77,7 +83,17 @@ export const theme = createTheme({
  * grey and its light-mode red (`c="red"`, field errors) are too pale, so dimmed uses the
  * other faces' muted grey and red text the darkest red in light mode. Dark mode's red text
  * (red 4) already passes; field errors there move from red 8 to red 5.
+ *
+ * Warning, money and highlight text (Batch B, 2026-12-12): pages write `c="orange"`,
+ * `c="green"` and `c="brass"`, never a fixed shade, so each mode picks a readable one here.
+ * Light mode needs darker shades than Mantine's (its orange 9 and green 9 are about 4.1:1);
+ * dark mode keeps Mantine's own (shade 4, well above 4.5:1), written out so the test sees them.
  */
+export const textColors = {
+  light: { orange: '#b8400c', green: '#24753a', brass: brass[8] },
+  dark: { orange: 'var(--mantine-color-orange-4)', green: 'var(--mantine-color-green-4)', brass: brass[4] },
+} as const;
+
 export const cssVariables: CSSVariablesResolver = () => ({
   variables: { '--rt-logo-rail': brass[5] },
   light: {
@@ -85,6 +101,9 @@ export const cssVariables: CSSVariablesResolver = () => ({
     '--mantine-color-dimmed': pageColors.light.dimmed,
     '--mantine-color-red-text': 'var(--mantine-color-red-9)',
     '--mantine-color-error': 'var(--mantine-color-red-9)',
+    '--mantine-color-orange-text': textColors.light.orange,
+    '--mantine-color-green-text': textColors.light.green,
+    '--mantine-color-brass-text': textColors.light.brass,
     '--rt-logo-tie': rtgreen[7],
     '--rt-logo-tally': rtgreen[9],
   },
@@ -92,6 +111,9 @@ export const cssVariables: CSSVariablesResolver = () => ({
     '--mantine-color-body': pageColors.dark.body,
     '--mantine-color-dimmed': pageColors.dark.dimmed,
     '--mantine-color-error': 'var(--mantine-color-red-5)',
+    '--mantine-color-orange-text': textColors.dark.orange,
+    '--mantine-color-green-text': textColors.dark.green,
+    '--mantine-color-brass-text': textColors.dark.brass,
     '--mantine-primary-color-contrast': '#0e1a14',
     '--rt-logo-tie': rtgreen[6],
     '--rt-logo-tally': rtgreen[2],

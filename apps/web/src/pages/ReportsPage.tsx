@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { api, inCollection } from '../lib/api.ts';
 import { formatMoney } from '../lib/money.ts';
+import { usePageTitle } from '../lib/page-title.ts';
 import { useUnits } from '../lib/units.ts';
 
 interface ReportItem {
@@ -69,6 +70,7 @@ interface SpendingReport {
 export function ReportsPage() {
   const { collectionId = '' } = useParams();
   const { t } = useTranslation('reports');
+  usePageTitle(t('title'));
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') ?? 'duplicates';
   const link = (id: string) => `/c/${collectionId}/items/${id}`;
@@ -344,7 +346,7 @@ function Spending({ collectionId }: { collectionId: string }) {
         </Text>
       )}
       {r.leftOut > 0 && (
-        <Text size="sm" c="orange.7">
+        <Text size="sm" c="orange">
           {t('spending.leftOut', { count: r.leftOut, currency: r.baseCurrency })}
         </Text>
       )}

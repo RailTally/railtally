@@ -47,6 +47,7 @@ import { ApiError, api, inCollection } from '../lib/api.ts';
 import { useAuthStatus, useCollections } from '../lib/auth.ts';
 import { browserDateExample } from '../lib/dates.ts';
 import { CATEGORY_PLURALS, REGION_LABELS } from '../lib/labels.ts';
+import { usePageTitle } from '../lib/page-title.ts';
 import { type Category, type CollectionSettings, useReferenceList, useSettings } from '../lib/queries.ts';
 
 const CURRENCIES = (() => {
@@ -89,6 +90,7 @@ export function changedSwitches(loaded: InstallSwitches, now: InstallSwitches): 
 export function SettingsPage() {
   const { collectionId = '' } = useParams();
   const { t } = useTranslation('settings');
+  usePageTitle(t('title'));
   const settings = useSettings(collectionId);
   const collections = useCollections(true);
   const role = collections.data?.find((c) => c.id === collectionId)?.role;
@@ -330,6 +332,7 @@ function SettingsForm({
               {t('collection.units')}
             </Text>
             <SegmentedControl
+              aria-label={t('collection.units')}
               value={c.units}
               onChange={(v) => setC({ ...c, units: v as CollectionFields['units'] })}
               disabled={!isOwner}
@@ -420,6 +423,7 @@ function SettingsForm({
               {t('display.condition')}
             </Text>
             <SegmentedControl
+              aria-label={t('display.condition')}
               value={p['display.condition_scale']}
               onChange={(v) => setPref('display.condition_scale', v as Prefs['display.condition_scale'])}
               disabled={!canEdit}
@@ -510,7 +514,11 @@ function SettingsForm({
           shadow="md"
           p="sm"
           radius="md"
-          style={{ position: 'sticky', bottom: 'calc(var(--app-shell-footer-offset, 0rem) + 12px)', zIndex: 5 }}
+          style={{
+            position: 'sticky',
+            bottom: 'calc(var(--app-shell-footer-offset, 0rem) + env(safe-area-inset-bottom) + 12px)',
+            zIndex: 5,
+          }}
         >
           <Group justify="space-between">
             <Text size="sm">{t('unsaved')}</Text>

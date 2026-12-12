@@ -137,6 +137,7 @@ export function TrackShapeFields(props: {
         {t('form.track.howCounted')}
       </Text>
       <SegmentedControl
+        aria-label={t('form.track.howCounted')}
         value={value.kind}
         onChange={(v) =>
           onChange({

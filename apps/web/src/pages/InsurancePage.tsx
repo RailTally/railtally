@@ -28,6 +28,7 @@ import { labelMap } from '../i18n/index.ts';
 import { api, inCollection } from '../lib/api.ts';
 import { CATEGORY_PLURALS, categoryOptions } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
+import { usePageTitle } from '../lib/page-title.ts';
 
 type Values = 'replacement' | 'actual_cash' | 'both';
 type Kind = 'replacement' | 'actual_cash';
@@ -57,6 +58,7 @@ const CATEGORY_LABELS: Record<string, string> = CATEGORY_PLURALS;
 export function InsurancePage() {
   const { collectionId = '' } = useParams();
   const { t } = useTranslation('insurance');
+  usePageTitle(t('title'));
   const [values, setValues] = useState<Values>('replacement');
   const [preordered, setPreordered] = useState(false);
   const [category, setCategory] = useState<string | null>(null);
@@ -95,6 +97,7 @@ export function InsurancePage() {
               {t('valueToReport')}
             </Text>
             <SegmentedControl
+              aria-label={t('valueToReport')}
               value={values}
               onChange={(v) => setValues(v as Values)}
               data={[

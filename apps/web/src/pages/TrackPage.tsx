@@ -3,6 +3,7 @@
 // come from the movement ledger in core; this screen only records movements.
 
 import {
+  Anchor,
   Badge,
   Button,
   Drawer,
@@ -32,6 +33,7 @@ import { ApiError, api, inCollection } from '../lib/api.ts';
 import { todayLocal } from '../lib/dates.ts';
 import { STATUS_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
+import { usePageTitle } from '../lib/page-title.ts';
 import { useItemSummaries, useSettings } from '../lib/queries.ts';
 
 type Bucket = 'sealed' | 'used_pack' | 'loose' | 'on_layout';
@@ -103,6 +105,7 @@ export function piecesText(pieces: number, perPack: number, asPacks: boolean, va
 export function TrackPage() {
   const { collectionId = '' } = useParams();
   const { t } = useTranslation('track');
+  usePageTitle(t('title'));
   const [open, setOpen] = useState<LotSummary | null>(null);
   const lots = useQuery({
     queryKey: [collectionId, 'track'],
@@ -149,9 +152,20 @@ export function TrackPage() {
               {lots.data.map((l) => (
                 <Table.Tr key={l.itemId} onClick={() => setOpen(l)} style={{ cursor: 'pointer' }}>
                   <Table.Td>
-                    <Text size="sm" fw={500}>
+                    {/* A real button, so the lot opens by keyboard too (WD-6); the row click stays. */}
+                    <Anchor
+                      component="button"
+                      type="button"
+                      size="sm"
+                      fw={500}
+                      ta="left"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setOpen(l);
+                      }}
+                    >
                       {l.name ?? t('unnamed')}
-                    </Text>
+                    </Anchor>
                     <Text size="xs" c="dimmed">
                       {[l.catalogNumber, l.piecesPerPack > 1 ? t('perPack', { count: l.piecesPerPack }) : null]
                         .filter(Boolean)
@@ -361,6 +375,7 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
               {t('record')}
             </Text>
             <SegmentedControl
+              aria-label={t('record')}
               size="xs"
               fullWidth
               value={action}
@@ -386,6 +401,7 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
             {action === 'buy' && (
               <>
                 <SegmentedControl
+                  aria-label={t('buyAs.label')}
                   size="xs"
                   value={buyLoose ? 'loose' : 'packs'}
                   onChange={(v) => setBuyLoose(v === 'loose')}

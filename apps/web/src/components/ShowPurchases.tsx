@@ -283,6 +283,7 @@ export function QuickAddModal({
             />
           </Group>
           <SegmentedControl
+            aria-label={t('purchase.priceModeLabel')}
             fullWidth
             value={priceMode}
             onChange={(v) => setPriceMode(v as 'each' | 'total')}
@@ -396,7 +397,7 @@ export function QuickAddModal({
                   }
                 />
                 {r.fromBox && (
-                  <Text size="xs" c="brass.8">
+                  <Text size="xs" c="brass">
                     {t('purchase.fromBox')}
                   </Text>
                 )}

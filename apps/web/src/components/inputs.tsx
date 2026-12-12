@@ -98,7 +98,12 @@ export function MoneyInput({
   return (
     <TextInput
       inputMode="decimal"
-      rightSection={<span style={{ fontSize: 11, opacity: 0.6 }}>{currency}</span>}
+      // The currency is the only cue for which money a box means: readable size and grey (WD-22).
+      rightSection={
+        <span style={{ fontSize: 'var(--mantine-font-size-xs)', color: 'var(--mantine-color-dimmed)' }}>
+          {currency}
+        </span>
+      }
       rightSectionWidth={44}
       value={text}
       error={error ?? outsideError}

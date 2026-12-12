@@ -155,7 +155,7 @@ export function RoadLookup({
                   <Text size="xs">{t('lookup.mergedInto', { names: c.successors.map((s) => s.name).join(', ') })}</Text>
                 )}
                 {c.inYourList && c.inYourList.id !== entry.id && (
-                  <Text size="xs" c="brass.8">
+                  <Text size="xs" c="brass">
                     {t('lookup.already', { name: c.inYourList.name })}
                   </Text>
                 )}

@@ -44,6 +44,7 @@ import { ApiError, api, apiUpload, inCollection, LONG_TIMEOUT_MS } from '../lib/
 import { browserDateOrder } from '../lib/dates.ts';
 import { categoryOptions, STATUS_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
+import { usePageTitle } from '../lib/page-title.ts';
 import { type Category, useReferenceList, useSettings } from '../lib/queries.ts';
 import { uuidv7 } from '../lib/uuid.ts';
 import { LIST_GROUPS } from './ListsPage.tsx';
@@ -163,6 +164,7 @@ type ImportTab = (typeof TABS)[number];
 export function ImportPage() {
   const { collectionId = '' } = useParams();
   const { t } = useTranslation(['import', 'common']);
+  usePageTitle(t('page.title'));
   const queryClient = useQueryClient();
   // Which kind of file (?tab=railtally / jmri), so other pages and the guide can link straight to it.
   const [searchParams, setSearchParams] = useSearchParams();
@@ -635,6 +637,7 @@ export function ImportPage() {
               {mapping && (
                 <Stack gap="sm">
                   <SegmentedControl
+                    aria-label={t('page.modeLabel')}
                     value={mapping.mode ?? 'create'}
                     onChange={(v) =>
                       // Unticking rows is only for importing new items.
@@ -697,6 +700,7 @@ export function ImportPage() {
                           <Table.Td>
                             <Select
                               size="xs"
+                              aria-label={t('page.importAsLabel', { column: String(h.header ?? '') || h.col })}
                               data={FIELD_OPTIONS}
                               value={mapping.columns[h.col]?.field ?? 'ignore'}
                               allowDeselect={false}
@@ -1127,6 +1131,7 @@ function NewEntry({
       <Select
         size="xs"
         w={200}
+        aria-label={t('page.newEntryLabel', { name: entry.name })}
         searchable
         data={[
           { value: 'new', label: t('page.addNewOption') },

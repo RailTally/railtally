@@ -148,6 +148,9 @@
     "entry": "Entry",
     "isNew": "{{name}} (new)",
     "addNewOption": "Add new",
+    "newEntryLabel": "Match “{{name}}” to",
+    "importAsLabel": "Import column {{column}} as",
+    "modeLabel": "What this import does",
     "keptType": {
       "item": "Item",
       "order": "Order",

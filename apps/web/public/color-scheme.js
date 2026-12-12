@@ -9,6 +9,9 @@ try {
         ? 'dark'
         : 'light';
   document.documentElement.setAttribute('data-mantine-color-scheme', scheme);
+  // The phone's browser bar follows too (themeColors in src/theme.ts; the app keeps it in step).
+  const bar = document.querySelector('meta[name="theme-color"]');
+  if (bar) bar.setAttribute('content', scheme === 'dark' ? '#121614' : '#2e5e47');
 } catch (_) {
   // Storage blocked (private mode etc.): Mantine falls back to the system setting.
 }

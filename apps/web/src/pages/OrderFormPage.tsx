@@ -53,6 +53,7 @@ import {
 } from '../lib/invoice-fill.ts';
 import { currencyOptions, formatMoney } from '../lib/money.ts';
 import { ORDER_STATUS_LABELS, type OrderStatus, type OrderView, useOrder } from '../lib/orders.ts';
+import { usePageTitle } from '../lib/page-title.ts';
 import { pdfTextItems } from '../lib/pdf-text.ts';
 import { useItemSummaries, useReferenceList, useSettings } from '../lib/queries.ts';
 import { uuidv7 } from '../lib/uuid.ts';
@@ -213,6 +214,7 @@ export function OrderFormPage() {
   const cur = currency ?? base;
   const foreign = cur !== base;
   const isSale = existing.data?.direction === 'sale';
+  usePageTitle(isSale ? t('form.editSale') : editing ? t('form.editOrder') : t('form.newOrder'));
   const spendOn = settings.data?.settings['spend_tracking.enabled'] ?? false;
 
   // Fill the form once: from the order when editing, or with ?item= when starting from an item.
@@ -845,7 +847,7 @@ export function OrderFormPage() {
             {isSale ? t('form.whatSold') : t('form.whatBought')}
           </Title>
           <Stack gap="xs">
-            {lines.map((l) => (
+            {lines.map((l, n) => (
               <Group key={l.key} align="flex-start" wrap="nowrap" gap="xs">
                 {l.kind === 'item' && isSale ? (
                   <Text size="sm" style={{ flex: 1 }} pt={6}>
@@ -857,12 +859,14 @@ export function OrderFormPage() {
                       collectionId={collectionId}
                       kind="expense_category"
                       placeholder={t('form.category')}
+                      aria-label={t('form.lineCategory', { n: n + 1 })}
                       value={l.expenseCategoryId}
                       onChange={(v) => setLine(l.key, { expenseCategoryId: v })}
                       w={{ base: 120, sm: 180 }}
                     />
                     <TextInput
                       placeholder={t('form.expensePlaceholder')}
+                      aria-label={t('form.lineExpense', { n: n + 1 })}
                       value={l.description}
                       onChange={(e) => setLine(l.key, { description: e.currentTarget.value })}
                       error={errors[`line-${l.key}`]}
@@ -873,6 +877,7 @@ export function OrderFormPage() {
                   <Group gap="xs" style={{ flex: 1 }} wrap="nowrap" align="flex-start">
                     <Select
                       placeholder={t('form.pickItemPlaceholder')}
+                      aria-label={t('form.lineItem', { n: n + 1 })}
                       searchable
                       limit={50}
                       nothingFoundMessage={t('form.noSuchItem')}
@@ -905,6 +910,7 @@ export function OrderFormPage() {
                   <Group gap="xs" style={{ flex: 1 }} wrap="nowrap" align="flex-start">
                     <TextInput
                       placeholder={t('form.partsPlaceholder')}
+                      aria-label={t('form.lineParts', { n: n + 1 })}
                       value={l.description}
                       onChange={(e) => setLine(l.key, { description: e.currentTarget.value })}
                       error={errors[`line-${l.key}`]}

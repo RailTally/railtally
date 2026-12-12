@@ -230,6 +230,7 @@ export function TransferModal({
     <Modal opened={opened} onClose={close} title={t('transfer.title', { what })} size="lg">
       <Stack>
         <SegmentedControl
+          aria-label={t('transfer.destinationLabel')}
           value={destination}
           onChange={(v) => {
             setDestination(v as Destination);

@@ -47,6 +47,7 @@ import {
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { todayLocal } from '../lib/dates.ts';
 import { CATEGORY_LABELS, STATUS_LABELS } from '../lib/labels.ts';
+import { usePageTitle } from '../lib/page-title.ts';
 import { type Category, useSettings } from '../lib/queries.ts';
 
 interface SavedSet {
@@ -58,6 +59,7 @@ interface SavedSet {
 export function NewSetPage() {
   const { collectionId = '' } = useParams();
   const { t } = useTranslation('items');
+  usePageTitle(t('newSet.title'));
   const navigate = useNavigate();
   return (
     <Stack maw={900} gap="md" pb={96}>
@@ -324,6 +326,7 @@ function SetFormFields({
           <Stack gap="sm">
             <Title order={4}>{order ? t('newSet.status') : t('newSet.statusPrice')}</Title>
             <SegmentedControl
+              aria-label={t('newSet.status')}
               data={[
                 { value: 'owned', label: STATUS_LABELS.owned },
                 { value: 'preordered', label: STATUS_LABELS.preordered },

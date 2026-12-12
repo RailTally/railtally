@@ -42,6 +42,7 @@ import { fuzzyDateLabel } from '../lib/items.ts';
 import { CATEGORY_LABELS, STATUS_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
 import { fetchShowSnapshot, getOfflinePhoto, type ShowItem } from '../lib/offline.ts';
+import { usePageTitle } from '../lib/page-title.ts';
 import { ownedWarning, type ShowResult, scanShow, searchShow, wishlistItems } from '../lib/show-search.ts';
 
 type Section = 'search' | 'wishlist' | 'bought';
@@ -49,6 +50,7 @@ type Section = 'search' | 'wishlist' | 'bought';
 export function ShowModePage() {
   const { collectionId = '' } = useParams();
   const { t } = useTranslation('show');
+  usePageTitle(t('mode.title'));
   const copy = useOfflineCopy(collectionId);
   const { online } = useNetwork();
   // No copy on this device: borrow a live one for this visit (online only).
@@ -137,6 +139,7 @@ export function ShowModePage() {
             </Group>
           </Group>
           <SegmentedControl
+            aria-label={t('mode.sectionLabel')}
             fullWidth
             size="md"
             value={section}
@@ -158,6 +161,7 @@ export function ShowModePage() {
               type="search"
               autoFocus
               placeholder={t('mode.searchPlaceholder')}
+              aria-label={t('mode.searchPlaceholder')}
               leftSection={<IconSearch size={22} />}
               rightSectionWidth={56}
               rightSection={

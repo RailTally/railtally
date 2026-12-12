@@ -423,6 +423,7 @@ export function QuickItemModal({
           )}
           {!lot && (
             <SegmentedControl
+              aria-label={t('form.status')}
               data={[
                 { value: 'owned', label: STATUS_LABELS.owned },
                 { value: 'preordered', label: STATUS_LABELS.preordered },

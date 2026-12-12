@@ -3,6 +3,7 @@ import { CATEGORIES } from '@railtally/shared';
 import { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { PickPasswordPage } from './components/Account.tsx';
+import { RouteAnnouncer } from './components/RouteAnnouncer.tsx';
 import { Shell } from './components/Shell.tsx';
 import { applyLanguage } from './i18n/index.ts';
 import { lastCollection, useAuthStatus, useCollections } from './lib/auth.ts';
@@ -62,6 +63,7 @@ export function App() {
   return (
     <BrowserRouter>
       <LanguageSync />
+      <RouteAnnouncer />
       <Routes>
         <Route path="/" element={<Home />} />
         {/* Show mode is full screen, outside the app shell (3.3). */}

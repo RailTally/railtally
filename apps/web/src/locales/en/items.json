@@ -117,7 +117,9 @@
     "location": "Location",
     "condition": "Condition",
     "unnamed": "Unnamed item",
-    "saved": "Saved"
+    "saved": "Saved",
+    "cellLabel": "{{column}}, {{item}}",
+    "weightUnit": "Weight unit"
   },
   "detail": {
     "field": {
@@ -531,6 +533,7 @@
     "button": "Mark arrived"
   },
   "transfer": {
+    "destinationLabel": "Where to send it",
     "include": {
       "photos": "Photos and files",
       "details": "Details and condition (weight, couplers, DCC, condition, notes, location, tags…)",

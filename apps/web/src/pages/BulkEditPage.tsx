@@ -29,6 +29,7 @@ import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { ApiError, api, apiAllPages, inCollection } from '../lib/api.ts';
 import { conditionOptions } from '../lib/condition.ts';
 import { CATEGORY_LABELS, STATUS_VIEWS } from '../lib/labels.ts';
+import { usePageTitle } from '../lib/page-title.ts';
 import { type ItemSummary, useReferenceList, useSettings } from '../lib/queries.ts';
 
 interface BulkRow extends ItemSummary {
@@ -62,6 +63,7 @@ function moveDown(e: KeyboardEvent<HTMLElement>) {
 
 export function BulkEditPage() {
   const { t } = useTranslation('items');
+  usePageTitle(t('bulk.title'));
   const { collectionId = '' } = useParams();
   const [params] = useSearchParams();
   const queryClient = useQueryClient();
@@ -143,6 +145,19 @@ export function BulkEditPage() {
   const condition = conditionOptions(scale).map((o) => ({ value: String(o.value), label: o.label }));
 
   if (list.isError) return <Text c="red">{list.error.message}</Text>;
+  // Each grid cell is read out as "<column>, <item>" (WD-9): the cells have no visible label.
+  const columnNames: Record<string, string> = {
+    weight: t('bulk.weight', { unit: unit === 'oz' ? t('bulk.oz') : t('bulk.g') }),
+    length: t('bulk.length', { unit: metric ? t('bulk.lengthM') : t('bulk.lengthFt') }),
+    type: t('bulk.carType'),
+    sub: t('bulk.subType'),
+    coupler: t('bulk.couplers'),
+    wheels: t('bulk.wheels'),
+    wheeldia: t('bulk.wheelIn'),
+    axle: t('bulk.axle'),
+    location: t('bulk.location'),
+    condition: t('bulk.condition'),
+  };
   return (
     <Stack gap="sm" pb="xl">
       <Anchor component={Link} to={backTo} size="sm">
@@ -165,6 +180,7 @@ export function BulkEditPage() {
           <Text size="sm">{t('bulk.weightIn')}</Text>
           <SegmentedControl
             size="xs"
+            aria-label={t('bulk.weightUnit')}
             value={unit}
             onChange={(v) => chooseUnit(v as Unit)}
             data={[
@@ -210,6 +226,9 @@ export function BulkEditPage() {
                     : unit === 'oz'
                       ? Math.round((eq.weightG / GRAMS_PER_OZ) * 100) / 100
                       : eq.weightG;
+                const rowName = r.displayName ?? r.productName ?? t('bulk.unnamed');
+                const cellLabel = (col: string) =>
+                  t('bulk.cellLabel', { column: columnNames[col] ?? col, item: rowName });
                 const select = (
                   col: string,
                   data: { value: string; label: string }[],
@@ -228,6 +247,7 @@ export function BulkEditPage() {
                     comboboxProps={{ withinPortal: true }}
                     data-col={col}
                     data-row={String(i)}
+                    aria-label={cellLabel(col)}
                   />
                 );
                 // A list cell that can add a new entry by typing it (decided 2026-11-27).
@@ -246,6 +266,7 @@ export function BulkEditPage() {
                     comboboxProps={{ withinPortal: true }}
                     data-col={col}
                     data-row={String(i)}
+                    aria-label={cellLabel(col)}
                   />
                 );
                 const refSelectTyped = (
@@ -264,6 +285,7 @@ export function BulkEditPage() {
                     comboboxProps={{ withinPortal: true }}
                     data-col={col}
                     data-row={String(i)}
+                    aria-label={cellLabel(col)}
                   />
                 );
                 return (
@@ -281,6 +303,7 @@ export function BulkEditPage() {
                         <NumberCell
                           col="weight"
                           row={i}
+                          label={cellLabel('weight')}
                           shown={weightShown === '' ? null : weightShown}
                           decimals={unit === 'oz' ? 2 : 1}
                           onSave={(n) => {
@@ -301,6 +324,7 @@ export function BulkEditPage() {
                         <NumberCell
                           col="length"
                           row={i}
+                          label={cellLabel('length')}
                           shown={eq.lengthScaleFt == null ? null : length.toDisplay(eq.lengthScaleFt)}
                           decimals={length.decimals}
                           onSave={(n) => {
@@ -341,6 +365,7 @@ export function BulkEditPage() {
                         <NumberCell
                           col="wheeldia"
                           row={i}
+                          label={cellLabel('wheeldia')}
                           shown={eq.wheelDiameterIn}
                           decimals={0}
                           onSave={(d) => {
@@ -392,12 +417,15 @@ export function BulkEditPage() {
 function NumberCell({
   col,
   row,
+  label,
   shown,
   decimals,
   onSave,
 }: {
   col: string;
   row: number;
+  /** Read out by screen readers: the column and the item. */
+  label: string;
   shown: number | null;
   decimals: number;
   onSave: (value: number | null) => void;
@@ -419,6 +447,7 @@ function NumberCell({
       onChange={(v) => setText(String(v))}
       data-col={col}
       data-row={String(row)}
+      aria-label={label}
       onKeyDown={moveDown}
       onFocus={(e) => {
         focused.current = true;
