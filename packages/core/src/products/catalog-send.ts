@@ -400,6 +400,7 @@ export function buildCatalogSubmission(db: Db, collectionId: string, input: unkn
         ? { productId: catalogId, quantity: c.quantity }
         : { ref: refOf.get(c.childProductId) as string, quantity: c.quantity };
     });
+    if (!cache.has(id)) cache.set(id, sentProduct(db, collectionId, p, facts)); // facts read once
     sent[id] = sentRecord(db, collectionId, p, cache);
     if (left.length > 0) withheld[id] = left;
     out.push({
