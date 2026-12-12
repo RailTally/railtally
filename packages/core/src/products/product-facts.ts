@@ -26,7 +26,7 @@ type ProductRow = typeof products.$inferSelect;
 
 export interface ProductFacts {
   facts: CatalogFacts;
-  /** Fields left blank on purpose (a road name kept private, and its paint with it). */
+  /** Fields left blank on purpose (a road name kept private, and its mark and paint with it). */
   withheld: FactField[];
   /** The private road name's words, to check the product's name for them. */
   privateRoad: { name: string; reportingMark: string | null } | null;
@@ -80,6 +80,13 @@ export function productFacts(db: Db, collectionId: string, productOrId: string |
       if (!road.globalKey) unlisted.roadNameKey = road.name;
     }
   }
+  // The mark as lettered goes with the road: a private road's own mark, or any mark it carries,
+  // stays here (Codex adversarial review of b801c93).
+  let reportingMark = p.factoryReportingMark ?? null;
+  if (privateRoad && reportingMark) {
+    withheld.push('reportingMark');
+    reportingMark = null;
+  }
   let paintScheme: string | null = null;
   if (p.factoryPaintSchemeId) {
     if (privateRoad)
@@ -106,7 +113,7 @@ export function productFacts(db: Db, collectionId: string, productOrId: string |
     name: p.name,
     roadNameKey,
     roadNumber: cleanText(p.factoryRoadNumber),
-    reportingMark: p.factoryReportingMark ?? null,
+    reportingMark,
     paintScheme,
     carTypeKey: keys.carTypeKey ?? null,
     prototypeModelKey: keys.prototypeModelKey ?? null,

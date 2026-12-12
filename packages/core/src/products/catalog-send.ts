@@ -103,7 +103,7 @@ function ownProblems(db: Db, collectionId: string, p: ProductRow, piece: boolean
       add('manufacturer_not_listed', msg('catalogSend.manufacturerNotListed', { name: maker.name }));
   }
   if (!normalizeCatalogNumber(p.catalogNumberRaw)) add('no_catalog_number', msg('catalogSend.noCatalogNumber'));
-  const { facts, privateRoad } = productFacts(db, collectionId, p);
+  const { privateRoad } = productFacts(db, collectionId, p);
   if (privateRoad) {
     const name = words(p.name);
     if (
@@ -111,12 +111,6 @@ function ownProblems(db: Db, collectionId: string, p: ProductRow, piece: boolean
       (privateRoad.reportingMark && containsWords(name, words(privateRoad.reportingMark)))
     ) {
       add('private_road_in_name', msg('catalogSend.privateRoadInName', { road: privateRoad.name }));
-    }
-  }
-  if (p.catalogSendState === 'rejected' && p.catalogSent) {
-    const sent = p.catalogSent as unknown as CatalogFacts;
-    if (FACT_FIELDS.every((f) => sameFact(sent, facts, f))) {
-      add('rejected_unchanged', msg('catalogSend.rejectedUnchanged'));
     }
   }
   return out;
@@ -136,6 +130,37 @@ function linkedPiece(p: ProductRow): string | null {
   return p.source === 'community' && p.communityId && p.deletedAt === null ? p.communityId : null;
 }
 
+/** What `catalog_sent` keeps: the facts sent, and a pack's pieces as they were then. */
+export type SentRecord = CatalogFacts & { contents: { piece: string; quantity: number }[] };
+
+function sentRecord(db: Db, collectionId: string, p: ProductRow, facts: CatalogFacts): SentRecord {
+  const contents = piecesOf(db, p.id).map((c) => {
+    const catalogId = linkedPiece(productRow(db, collectionId, c.childProductId));
+    return { piece: catalogId ? `catalog:${catalogId}` : `local:${c.childProductId}`, quantity: c.quantity };
+  });
+  return { ...facts, contents };
+}
+
+/**
+ * True if the product, or a pack's composition or any new piece in it, differs from what was
+ * last sent. A pack and its new pieces are reviewed together, so a change anywhere in the group
+ * makes it worth sending again (Codex adversarial review of b801c93).
+ */
+function changedSinceSent(db: Db, collectionId: string, id: string, seen = new Set<string>()): boolean {
+  if (seen.has(id)) return false;
+  seen.add(id);
+  const p = productRow(db, collectionId, id);
+  if (!p.catalogSent) return true;
+  const sent = p.catalogSent as unknown as SentRecord;
+  const now = sentRecord(db, collectionId, p, productFacts(db, collectionId, p).facts);
+  if (!FACT_FIELDS.every((f) => sameFact(sent, now, f))) return true;
+  if (JSON.stringify(sent.contents ?? []) !== JSON.stringify(now.contents)) return true;
+  return piecesOf(db, id).some((c) => {
+    const child = productRow(db, collectionId, c.childProductId);
+    return !linkedPiece(child) && changedSinceSent(db, collectionId, child.id, seen);
+  });
+}
+
 /**
  * Whether a product can be sent, and if not, every reason (its own and its pieces'). Worked out
  * locally from the rules above: nothing asks the catalog.
@@ -152,6 +177,20 @@ export function canSendToCatalog(db: Db, collectionId: string, productId: string
     for (const c of piecesOf(db, id)) visit(c.childProductId, true);
   };
   visit(productId, false);
+  const root = productRow(db, collectionId, productId);
+  if (
+    root.source === 'local' &&
+    root.catalogSendState === 'rejected' &&
+    !changedSinceSent(db, collectionId, productId)
+  ) {
+    problems.push({
+      code: 'rejected_unchanged',
+      productId,
+      productName: root.name,
+      piece: false,
+      message: msg('catalogSend.rejectedUnchanged'),
+    });
+  }
   return { ok: problems.length === 0, problems };
 }
 
@@ -165,7 +204,10 @@ export interface SubmissionRelease {
   msrpCurrency: string | null;
 }
 
-/** One product in the catalog's own shape (`*_key`s), as `POST /api/v1/submissions` takes it. */
+/**
+ * One product in the catalog's own shape (`*_key`s), as `POST /api/v1/submissions` takes it
+ * (`items[].facts` in apps/catalog/src/submissions.ts).
+ */
 export interface SubmissionData {
   category: CatalogFacts['category'];
   manufacturerKey: string;
@@ -183,33 +225,33 @@ export interface SubmissionData {
   piecesPerPack: number;
   isKit: boolean;
   attributes: Record<string, unknown>;
-  releases: SubmissionRelease[];
+  /** The catalog takes day, month or year; a quarter goes as its year (never claim more). */
+  release: SubmissionRelease | null;
   identifiers: { kind: string; value: string }[];
-  /** A pack's pieces: a catalog id, or `ref` of another product in the same batch and group. */
+  /** A pack's pieces: a catalog id, or the `ref` of a new piece in the same batch (the catalog groups them). */
   contents: ({ productId: string; quantity: number } | { ref: string; quantity: number })[];
 }
 
-export interface SubmissionProduct {
+export interface SubmissionItem {
+  kind: 'create';
   /** Names the product inside this batch only ("p1"); never a RailTally id. */
   ref: string;
-  /** A pack and the new pieces sent with it share one ("g1"); null for a product on its own. */
-  groupId: string | null;
-  data: SubmissionData;
+  facts: SubmissionData;
   unlisted: { field: KeyField; text: string }[];
+  sourceNote: string | null;
 }
 
 /** What goes over the wire: no RailTally ids, no key (the client adds the key as a header). */
 export interface CatalogSubmissionBatch {
-  sourceNote: string | null;
-  products: SubmissionProduct[];
+  items: SubmissionItem[];
 }
 
 export interface BuiltSubmission {
   batch: CatalogSubmissionBatch;
   /** Stays here: which product each `ref` is. */
   refs: Record<string, string>;
-  /** Stays here: the facts sent, per product id, to keep as `catalog_sent`. */
-  sent: Record<string, CatalogFacts>;
+  /** Stays here: what was sent, per product id, to keep as `catalog_sent`. */
+  sent: Record<string, SentRecord>;
   /** For the send screen: fields left blank on purpose, per product id. */
   withheld: Record<string, FactField[]>;
 }
@@ -238,17 +280,15 @@ function toData(facts: CatalogFacts, contents: SubmissionData['contents']): Subm
     piecesPerPack: facts.piecesPerPack,
     isKit: facts.isKit,
     attributes: facts.attributes,
-    releases: hasRelease
-      ? [
-          {
-            label: facts.releaseLabel,
-            on: facts.release?.on ?? null,
-            precision: facts.release?.precision ?? null,
-            msrpMinor: facts.msrp?.minor ?? null,
-            msrpCurrency: facts.msrp?.currency ?? null,
-          },
-        ]
-      : [],
+    release: hasRelease
+      ? {
+          label: facts.releaseLabel,
+          on: facts.release?.on ?? null,
+          precision: facts.release?.precision === 'quarter' ? 'year' : (facts.release?.precision ?? null),
+          msrpMinor: facts.msrp?.minor ?? null,
+          msrpCurrency: facts.msrp?.currency ?? null,
+        }
+      : null,
     identifiers: facts.identifiers,
     contents,
   };
@@ -268,7 +308,6 @@ export function buildCatalogSubmission(db: Db, collectionId: string, input: unkn
   // Every product to send, pieces before the packs that hold them.
   const order: string[] = [];
   const rows = new Map<string, ProductRow>();
-  const parentOf = new Map<string, string[]>();
   const visit = (id: string) => {
     if (rows.has(id)) return;
     const p = productRow(db, collectionId, id);
@@ -276,22 +315,11 @@ export function buildCatalogSubmission(db: Db, collectionId: string, input: unkn
     for (const c of piecesOf(db, id)) {
       const child = productRow(db, collectionId, c.childProductId);
       if (linkedPiece(child)) continue;
-      parentOf.set(c.childProductId, [...(parentOf.get(c.childProductId) ?? []), id]);
       visit(c.childProductId);
     }
     order.push(id);
   };
   for (const id of productIds) visit(id);
-
-  // Groups: a pack with its new pieces; a piece in two packs joins them into one group.
-  const root = new Map<string, string>(order.map((id) => [id, id]));
-  const find = (id: string): string => {
-    let r = id;
-    while (root.get(r) !== r) r = root.get(r) as string;
-    return r;
-  };
-  for (const [child, parents] of parentOf) for (const parent of parents) root.set(find(child), find(parent));
-  const grouped = new Set([...parentOf.keys(), ...[...parentOf.values()].flat()]);
 
   const refs: Record<string, string> = {};
   const refOf = new Map<string, string>();
@@ -299,17 +327,9 @@ export function buildCatalogSubmission(db: Db, collectionId: string, input: unkn
     refOf.set(id, `p${i + 1}`);
     refs[`p${i + 1}`] = id;
   });
-  const groupIds = new Map<string, string>();
-  const groupOf = (id: string): string | null => {
-    if (!grouped.has(id)) return null;
-    const r = find(id);
-    if (!groupIds.has(r)) groupIds.set(r, `g${groupIds.size + 1}`);
-    return groupIds.get(r) as string;
-  };
-
-  const sent: Record<string, CatalogFacts> = {};
+  const sent: Record<string, SentRecord> = {};
   const withheld: Record<string, FactField[]> = {};
-  const out: SubmissionProduct[] = [];
+  const out: SubmissionItem[] = [];
   for (const id of order) {
     const p = rows.get(id) as ProductRow;
     const { facts, withheld: left } = productFacts(db, collectionId, p);
@@ -319,16 +339,17 @@ export function buildCatalogSubmission(db: Db, collectionId: string, input: unkn
         ? { productId: catalogId, quantity: c.quantity }
         : { ref: refOf.get(c.childProductId) as string, quantity: c.quantity };
     });
-    sent[id] = facts;
+    sent[id] = sentRecord(db, collectionId, p, facts);
     if (left.length > 0) withheld[id] = left;
     out.push({
+      kind: 'create',
       ref: refOf.get(id) as string,
-      groupId: groupOf(id),
-      data: toData(facts, contents),
+      facts: toData(facts, contents),
       unlisted: Object.entries(facts.unlisted).map(([field, t]) => ({ field: field as KeyField, text: t as string })),
+      sourceNote: sourceNote ?? null,
     });
   }
-  return { batch: { sourceNote: sourceNote ?? null, products: out }, refs, sent, withheld };
+  return { batch: { items: out }, refs, sent, withheld };
 }
 
 /**
@@ -350,7 +371,7 @@ export function markSentToCatalog(
       const before = productRow(t, ctx.collectionId, productId);
       setSendState(t, ctx, before, 'submitted', now, {
         catalogSubmissionId: submissionId,
-        catalogSent: { ...(built.sent[productId] as CatalogFacts) },
+        catalogSent: { ...(built.sent[productId] as SentRecord) },
         catalogReviewNote: null,
       });
     }

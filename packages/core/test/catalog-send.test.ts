@@ -196,13 +196,13 @@ describe('what is sent (the privacy filter)', () => {
 
     const built = buildCatalogSubmission(db, collectionId, { productIds: [p.id], sourceNote: 'the box' });
     expect(built.batch).toEqual({
-      sourceNote: 'the box',
-      products: [
+      items: [
         {
+          kind: 'create',
           ref: 'p1',
-          groupId: null,
           unlisted: [],
-          data: {
+          sourceNote: 'the box',
+          facts: {
             category: 'rolling_stock',
             manufacturerKey: 'mfr:atlas',
             productLineKey: null,
@@ -219,9 +219,7 @@ describe('what is sent (the privacy filter)', () => {
             piecesPerPack: 1,
             isKit: false,
             attributes: { length_scale_ft: 54 },
-            releases: [
-              { label: 'Release 2', on: '2026-10-01', precision: 'month', msrpMinor: 2995, msrpCurrency: 'USD' },
-            ],
+            release: { label: 'Release 2', on: '2026-10-01', precision: 'month', msrpMinor: 2995, msrpCurrency: 'USD' },
             // Normalized the way the catalog matches barcodes (GTIN-14).
             identifiers: [{ kind: 'upc', value: '00036000291452' }],
             contents: [],
@@ -249,23 +247,46 @@ describe('what is sent (the privacy filter)', () => {
     expect(built.sent[p.id]).toMatchObject({ roadNameKey: 'road:cn', catalogNumber: '50005840' });
   });
 
-  it('leaves a private road name blank (and its paint), and sends made-up entries as unlisted text', () => {
+  it('leaves a private road name blank (and its mark and paint), and sends made-up entries as unlisted text', () => {
     const { db, collectionId, product, valley, ownRoad, jenny, stripes } = world();
-    const secret = product({ factoryRoadNameId: valley.id, factoryPaintSchemeId: stripes.id, carTypeId: jenny.id });
+    // A plain name, with the private road's mark typed in as the lettered mark (Codex adversarial review).
+    const secret = product({
+      factoryRoadNameId: valley.id,
+      factoryReportingMark: 'WVLY',
+      factoryPaintSchemeId: stripes.id,
+      carTypeId: jenny.id,
+    });
     const built = buildCatalogSubmission(db, collectionId, { productIds: [secret.id] });
-    const sent = built.batch.products[0];
-    expect(sent?.data.roadNameKey).toBeNull();
-    expect(sent?.data.paintScheme).toBeNull();
-    expect(sent?.data.carTypeKey).toBeNull();
+    const sent = built.batch.items[0];
+    expect(sent?.facts.roadNameKey).toBeNull();
+    expect(sent?.facts.reportingMark).toBeNull();
+    expect(sent?.facts.paintScheme).toBeNull();
+    expect(sent?.facts.carTypeKey).toBeNull();
     expect(sent?.unlisted).toEqual([{ field: 'carTypeKey', text: 'Ore jenny' }]);
     expect(JSON.stringify(built.batch)).not.toMatch(/Willow|WVLY/);
-    expect(built.withheld).toEqual({ [secret.id]: ['roadNameKey', 'paintScheme'] });
+    expect(built.withheld).toEqual({ [secret.id]: ['roadNameKey', 'reportingMark', 'paintScheme'] });
 
     const own = product({ factoryRoadNameId: ownRoad.id, factoryPaintSchemeId: stripes.id });
-    const second = buildCatalogSubmission(db, collectionId, { productIds: [own.id] }).batch.products[0];
+    const second = buildCatalogSubmission(db, collectionId, { productIds: [own.id] }).batch.items[0];
     expect(second?.unlisted).toEqual([{ field: 'roadNameKey', text: 'Pine Ridge Short Line' }]);
     // Shared road, so its paint goes, as text (the catalog keeps paint as text).
-    expect(second?.data.paintScheme).toBe('Willow Valley stripes');
+    expect(second?.facts.paintScheme).toBe('Willow Valley stripes');
+  });
+
+  it('sends a release by quarter as its year, which the catalog takes (never claiming more)', () => {
+    const { db, collectionId, product } = world();
+    const p = product({ release: { on: '2025-04-01', precision: 'quarter' } });
+    expect(buildCatalogSubmission(db, collectionId, { productIds: [p.id] }).batch.items[0]?.facts.release).toEqual({
+      label: null,
+      on: '2025-04-01',
+      precision: 'year',
+      msrpMinor: null,
+      msrpCurrency: null,
+    });
+    const none = product({ catalogNumber: '9' });
+    expect(
+      buildCatalogSubmission(db, collectionId, { productIds: [none.id] }).batch.items[0]?.facts.release,
+    ).toBeNull();
   });
 
   it('refuses the whole batch when one product cannot go', () => {
@@ -294,17 +315,14 @@ describe('what is sent (the privacy filter)', () => {
     const alone = product({ name: 'Single', catalogNumber: '50005850' });
     // A piece picked as well as its pack is sent once.
     const built = buildCatalogSubmission(db, collectionId, { productIds: [pack.id, a.id, alone.id] });
-    const byName = Object.fromEntries(built.batch.products.map((p) => [p.data.name, p]));
-    expect(built.batch.products.map((p) => p.data.name)).toEqual(['Hopper A', 'Hopper B', '3-pack', 'Single']);
-    expect(byName['3-pack']?.data.contents).toEqual([
+    const byName = Object.fromEntries(built.batch.items.map((p) => [p.facts.name, p]));
+    expect(built.batch.items.map((p) => p.facts.name)).toEqual(['Hopper A', 'Hopper B', '3-pack', 'Single']);
+    expect(byName['3-pack']?.facts.contents).toEqual([
       { ref: byName['Hopper A']?.ref, quantity: 1 },
       { productId: catalogHopper.id, quantity: 1 },
       { ref: byName['Hopper B']?.ref, quantity: 1 },
     ]);
-    expect(new Set([byName['3-pack']?.groupId, byName['Hopper A']?.groupId, byName['Hopper B']?.groupId])).toEqual(
-      new Set(['g1']),
-    );
-    expect(byName.Single?.groupId).toBeNull();
+    expect(byName.Single?.facts.contents).toEqual([]);
   });
 });
 
@@ -328,6 +346,26 @@ describe('send state', () => {
     expect(canSendToCatalog(db, collectionId, p.id).problems.map((x) => x.code)).toEqual(['rejected_unchanged']);
     updateProduct(db, ctx, p.id, { version: row.version, factoryRoadNumber: '378212' });
     expect(canSendToCatalog(db, collectionId, p.id).ok).toBe(true);
+  });
+
+  it('lets a rejected pack go again when only its pieces or their quantities changed', () => {
+    const { db, ctx, collectionId, product } = world();
+    const piece = product({ name: 'Hopper A', catalogNumber: '50005841' });
+    const pack = product({ name: '2-pack', catalogNumber: '50005899', piecesPerPack: 2 });
+    setProductContents(db, ctx, pack.id, [{ childProductId: piece.id, quantity: 1 }]);
+    const built = buildCatalogSubmission(db, collectionId, { productIds: [pack.id] });
+    markSentToCatalog(db, ctx, built, { p1: 's-piece', p2: 's-pack' });
+    db.update(products).set({ catalogSendState: 'rejected' }).run();
+    const codes = (id: string) => canSendToCatalog(db, collectionId, id).problems.map((x) => x.code);
+    expect(codes(pack.id)).toEqual(['rejected_unchanged']);
+    expect(codes(piece.id)).toEqual(['rejected_unchanged']);
+    setProductContents(db, ctx, pack.id, [{ childProductId: piece.id, quantity: 2 }]);
+    expect(codes(pack.id)).toEqual([]);
+    setProductContents(db, ctx, pack.id, [{ childProductId: piece.id, quantity: 1 }]);
+    expect(codes(pack.id)).toEqual(['rejected_unchanged']);
+    // A fix to a new piece sent with it counts for the pack too.
+    updateProduct(db, ctx, piece.id, { version: getProduct(db, collectionId, piece.id).version, name: 'Hopper B' });
+    expect(codes(pack.id)).toEqual([]);
   });
 
   it('dismisses a product, refuses to dismiss one waiting or copied, and shows dismissed ones again', () => {
