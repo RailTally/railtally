@@ -3,12 +3,13 @@
 // into the collection (or reuses the copy) and hands it back to the item form like any existing
 // product. Only offered when an administrator has turned on Community catalog.
 
-import { Alert, Badge, Button, Group, Loader, Modal, Paper, Stack, Text, TextInput } from '@mantine/core';
+import { Alert, Badge, Button, Group, Modal, Paper, Stack, Text, TextInput } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import type { ProductView } from '../lib/items.ts';
+import { Loading } from './Loading.tsx';
 
 interface CatalogHit {
   id: string;
@@ -106,7 +107,7 @@ export function CatalogSearch({
           </Group>
         </form>
         {error && <Alert color="red">{error}</Alert>}
-        {busy && !hits && <Loader size="sm" />}
+        {busy && !hits && <Loading size="sm" />}
         {hits && hits.length === 0 && (
           <Text size="sm" c="dimmed">
             {t('catalog.none')}

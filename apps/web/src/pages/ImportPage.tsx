@@ -8,7 +8,6 @@ import {
   Button,
   FileButton,
   Group,
-  Loader,
   Modal,
   NumberInput,
   Paper,
@@ -38,6 +37,7 @@ import { JmriOpsExport } from '../components/JmriOpsExport.tsx';
 import { JmriOpsImport } from '../components/JmriOpsImport.tsx';
 import { JmriRosterExport } from '../components/JmriRosterExport.tsx';
 import { JmriRosterImport } from '../components/JmriRosterImport.tsx';
+import { Loading } from '../components/Loading.tsx';
 import { RefEntryModal } from '../components/RefEntryModal.tsx';
 import i18n, { labelMap, tKey } from '../i18n/index.ts';
 import { ApiError, api, apiUpload, inCollection, LONG_TIMEOUT_MS } from '../lib/api.ts';
@@ -611,7 +611,7 @@ export function ImportPage() {
                   <Text size="sm" c="dimmed">
                     {t('page.blockHint')}
                   </Text>
-                  {grid.isPending ? <Loader /> : mapping && <Grid rows={rows} mapping={mapping} />}
+                  {grid.isPending ? <Loading /> : mapping && <Grid rows={rows} mapping={mapping} />}
                   <Group justify="space-between">
                     <Button variant="default" onClick={reset}>
                       {t('page.startOver')}
@@ -1161,7 +1161,7 @@ function UndoKeptList({ collectionId, batchId }: { collectionId: string; batchId
     queryKey: [collectionId, 'imports', batchId, 'undo-preview'],
     queryFn: () => api<{ kept: UndoKept[] }>(inCollection(collectionId, `/imports/${batchId}/undo-preview`)),
   });
-  if (preview.isPending) return <Loader size="sm" />;
+  if (preview.isPending) return <Loading size="sm" />;
   const kept = preview.data?.kept ?? [];
   if (kept.length === 0) {
     return (

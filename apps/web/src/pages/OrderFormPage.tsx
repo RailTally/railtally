@@ -18,7 +18,6 @@ import {
   Checkbox,
   FileButton,
   Group,
-  Loader,
   Modal,
   NumberInput,
   Paper,
@@ -39,8 +38,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { DayInput, InputGuard, type Money, MoneyInput, useInputGuard } from '../components/inputs.tsx';
+import { LoadError } from '../components/LoadError.tsx';
+import { Loading } from '../components/Loading.tsx';
 import { type QuickItemInitial, QuickItemModal } from '../components/QuickItemModal.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
+import { useJumpToFirstError, useUnsavedChanges } from '../components/UnsavedChanges.tsx';
 import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
 import { browserDateOrder, todayLocal } from '../lib/dates.ts';
 import {
@@ -125,6 +127,7 @@ export function OrderFormPage() {
   /** Items the New item dialog just made: shown on their line before the item list refreshes. */
   const [justMade, setJustMade] = useState<Map<string, { label: string; lot: boolean }>>(new Map());
   const [leaving, setLeaving] = useState(false);
+  const [prefilled, setPrefilled] = useState(false);
   const [toTrash, setToTrash] = useState<string[]>([]);
   const [trashing, setTrashing] = useState(false);
   const [retailerId, setRetailerId] = useState<string | null>(null);
@@ -282,7 +285,42 @@ export function OrderFormPage() {
       setLines((ls) =>
         ls.map((l) => (l.itemId === fromItemRow.id && l.totalMinor == null ? { ...l, totalMinor: minor } : l)),
       );
+    setPrefilled(true);
   }, [loaded, fromItemRow?.id]);
+
+  // Unsaved changes (WD-7): everything the form sends, compared with how it looked once filled
+  // in (after the order loaded, or after ?item= filled in the item's price and date).
+  const snapshot = JSON.stringify([
+    retailerId,
+    orderNumber,
+    orderedOn,
+    status,
+    currency,
+    lines,
+    shipping,
+    tax,
+    fees,
+    discount,
+    allocation,
+    postage,
+    netReceived,
+    total,
+    totalBase,
+    notes,
+    pendingDeposits,
+    orderDeposit,
+    createdHere,
+  ]);
+  const [opened, setOpened] = useState<string | null>(null);
+  const filledIn = loaded && (!fromItem || prefilled || (items.isFetched && !fromItemRow));
+  useEffect(() => {
+    if (filledIn && opened === null) setOpened(snapshot);
+  }, [filledIn, opened, snapshot]);
+  const unsaved = useUnsavedChanges(opened !== null && snapshot !== opened);
+  const firstError = useJumpToFirstError();
+  useEffect(() => {
+    if (Object.keys(errors).length > 0) firstError.jump();
+  }, [errors, firstError.jump]);
 
   // With spend tracking off, expense lines aren't shown but stay on the order (sent back
   // unchanged on save), so they still count towards the subtotal and total.
@@ -350,8 +388,8 @@ export function OrderFormPage() {
     [items.data, existing.data, justMade, t],
   );
 
-  if (editing && existing.isError) return <Text c="red">{existing.error.message}</Text>;
-  if (!loaded) return <Loader />;
+  if (editing && existing.isError) return <LoadError error={existing.error} retry={() => existing.refetch()} />;
+  if (!loaded) return <Loading />;
 
   const setLine = (key: string, patch: Partial<LineState>) =>
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -560,6 +598,7 @@ export function OrderFormPage() {
       return;
     }
     notifications.show({ message: t('form.leave.trashed', { count: toTrash.length }) });
+    unsaved.allowLeave();
     navigate('..', { relative: 'path' });
   };
 
@@ -720,12 +759,14 @@ export function OrderFormPage() {
       message: isSale ? t('form.saleSaved') : editing ? t('form.orderSaved') : t('form.orderAdded'),
     });
     setBusy(false);
+    unsaved.allowLeave();
     navigate(editing ? '..' : `../${saved.id}`, { relative: 'path' });
   };
 
   return (
     <InputGuard value={guard}>
-      <Stack maw={900}>
+      <Stack maw={900} ref={firstError.ref}>
+        {unsaved.prompt}
         <Anchor component={Link} to=".." relative="path" size="sm">
           {isSale ? t('form.backSale') : editing ? t('form.backOrder') : t('form.backOrders')}
         </Anchor>
@@ -1170,7 +1211,7 @@ export function OrderFormPage() {
 
         <Group justify="flex-end">
           {createdHere.length === 0 ? (
-            <Button variant="default" component={Link} to=".." relative="path">
+            <Button variant="default" component={Link} to=".." relative="path" onClick={unsaved.allowLeave}>
               {t('form.cancel')}
             </Button>
           ) : (
@@ -1296,7 +1337,14 @@ export function OrderFormPage() {
               {t('form.leave.stay')}
             </Button>
             <Group gap="xs">
-              <Button variant="default" disabled={trashing} onClick={() => navigate('..', { relative: 'path' })}>
+              <Button
+                variant="default"
+                disabled={trashing}
+                onClick={() => {
+                  unsaved.allowLeave();
+                  navigate('..', { relative: 'path' });
+                }}
+              >
                 {t('form.leave.keepAll')}
               </Button>
               <Button color="red" loading={trashing} disabled={toTrash.length === 0} onClick={leaveAndTrash}>

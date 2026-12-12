@@ -248,7 +248,8 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   new name to add it). Items list → **Owner** column and filter ("The collection" or a person).
   Item page → Your copy → Owner. Settings → People → **Item owners** (add, rename, remove).
 - **Rules and limits:** Owner names are unique in a collection. Removing an owner gives their
-  items back to the collection. Owners stay behind when items move to another collection.
+  items back to the collection (it asks first, since the release after 0.7.1). Owners stay
+  behind when items move to another collection.
 - **Since:** 0.4.3
 - **Screenshots:** the Owner field; the Items list filtered by owner; the Item owners section.
 
@@ -272,6 +273,23 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   Enter works too). Grid cells (Bulk edit), import column choices, order lines and the
   on/off choices have names a screen reader reads out. In dark mode the phone's browser bar
   turns dark too.
+- **Forms, deletes and load errors (since the release after 0.7.1):** the item form and the
+  order form ask "Leave without saving?" (Keep editing / Leave without saving) before a
+  change of page would throw away what you typed: a link, the sidebar or tab bar, the
+  browser's back button or a swipe back. Closing or reloading the tab gets the browser's own
+  "Leave site?" question. Saving, Cancel and a form you haven't changed never ask (an order
+  form opened from an item counts its filled-in price and date as unchanged). After a failed
+  save the page jumps to the first box marked in red and puts the cursor in it. On phones, a
+  box you move to scrolls clear of the tab bar and the Settings save bar.
+  Leave (a collection), Remove (a person), removing an item owner, deleting a value and
+  removing a photo or file now ask first; each says what happens (leaving needs a new invite
+  to come back; an owner's items go back to the collection; a removed file is deleted when
+  nothing else uses it).
+  A page whose item, order or list can't be loaded says "This couldn't be loaded" with the
+  reason ("Could not reach RailTally." when the server can't be reached) and **Try again**,
+  which asks again without reloading the app; a failed item or order page's tab is titled
+  "Couldn't load". Screen readers read the message out, and every loading spinner is read as
+  "Loading…".
 - **Account menu:** Light / Dark / System appearance (per device), Install on this device,
   Sign out.
 - **Settings:** hide categories you don't collect (Settings → General); their items still

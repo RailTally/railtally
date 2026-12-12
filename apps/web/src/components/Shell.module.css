@@ -22,6 +22,14 @@
   padding-bottom: calc(var(--app-shell-footer-offset, 0rem) + env(safe-area-inset-bottom) + var(--app-shell-padding));
 }
 
+/* Phones: a field that gets focus (typing, Tab, or the jump to the first error) scrolls clear
+   of the tab bar (60px) and the Settings save bar that sits on it, not behind them (batch C). */
+@media (max-width: 47.99em) {
+  :global(html) {
+    scroll-padding-bottom: calc(60px + env(safe-area-inset-bottom) + 72px);
+  }
+}
+
 .link {
   display: flex;
   align-items: center;

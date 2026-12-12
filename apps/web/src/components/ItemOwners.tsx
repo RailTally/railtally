@@ -21,6 +21,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api, inCollection } from '../lib/api.ts';
+import { ConfirmModal } from './ConfirmModal.tsx';
 
 export interface ItemOwner {
   id: string;
@@ -106,6 +107,12 @@ export function ItemOwnersSection({ collectionId, canEdit }: { collectionId: str
   const owners = useItemOwners(collectionId);
   const [name, setName] = useState('');
   const [editing, setEditing] = useState<{ id: string; name: string; version: number } | null>(null);
+  const [confirming, setConfirming] = useState<{
+    title: string;
+    body: string;
+    label: string;
+    run: () => unknown;
+  } | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: [collectionId] });
   const call = async (fn: () => Promise<unknown>, done?: string) => {
     try {
@@ -119,6 +126,14 @@ export function ItemOwnersSection({ collectionId, canEdit }: { collectionId: str
   const list = owners.data ?? [];
   return (
     <Paper withBorder p="md" radius="md">
+      <ConfirmModal
+        opened={!!confirming}
+        title={confirming?.title ?? ''}
+        body={confirming?.body ?? ''}
+        confirmLabel={confirming?.label ?? ''}
+        onConfirm={() => confirming?.run()}
+        onClose={() => setConfirming(null)}
+      />
       <Stack gap="sm">
         <div>
           <Title order={4}>{t('owners.title')}</Title>
@@ -178,16 +193,22 @@ export function ItemOwnersSection({ collectionId, canEdit }: { collectionId: str
                           color="red"
                           aria-label={t('owners.remove', { name: o.name })}
                           onClick={() =>
-                            call(async () => {
-                              const r = await api<{ itemsReturned: number }>(
-                                inCollection(collectionId, `/owners/${o.id}`),
-                                { method: 'DELETE' },
-                              );
-                              notifications.show({
-                                message: r.itemsReturned
-                                  ? t('owners.removedReturned', { name: o.name, count: r.itemsReturned })
-                                  : t('owners.removed', { name: o.name }),
-                              });
+                            setConfirming({
+                              title: t('owners.removeTitle', { name: o.name }),
+                              body: t('owners.removeBody', { name: o.name, count: o.itemCount }),
+                              label: t('common:remove'),
+                              run: () =>
+                                call(async () => {
+                                  const r = await api<{ itemsReturned: number }>(
+                                    inCollection(collectionId, `/owners/${o.id}`),
+                                    { method: 'DELETE' },
+                                  );
+                                  notifications.show({
+                                    message: r.itemsReturned
+                                      ? t('owners.removedReturned', { name: o.name, count: r.itemsReturned })
+                                      : t('owners.removed', { name: o.name }),
+                                  });
+                                }),
                             })
                           }
                         >

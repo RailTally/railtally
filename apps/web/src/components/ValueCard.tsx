@@ -12,6 +12,7 @@ import { ApiError, api, inCollection } from '../lib/api.ts';
 import { todayLocal } from '../lib/dates.ts';
 import { fuzzyDateLabel } from '../lib/items.ts';
 import { formatMoney } from '../lib/money.ts';
+import { ConfirmModal } from './ConfirmModal.tsx';
 import { Card } from './Facts.tsx';
 import { DayInput, InputGuard, type Money, MoneyInput, useInputGuard } from './inputs.tsx';
 
@@ -62,6 +63,7 @@ export function ValueCard({
   });
   const [adding, setAdding] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [removing, setRemoving] = useState<Valuation | null>(null);
   const rows = list.data ?? [];
   // Newest first from the server, so the first of each kind is the current one.
   const current = KINDS.map((k) => rows.find((r) => r.kind === k)).filter((r): r is Valuation => !!r);
@@ -102,7 +104,7 @@ export function ValueCard({
           variant="subtle"
           color="gray"
           aria-label={t('value.remove')}
-          onClick={() => remove(v)}
+          onClick={() => setRemoving(v)}
         >
           <IconX size={14} />
         </Button>
@@ -121,6 +123,14 @@ export function ValueCard({
         )
       }
     >
+      <ConfirmModal
+        opened={!!removing}
+        title={t('value.removeTitle')}
+        body={t('value.removeBody', { kind: removing ? VALUATION_KIND_LABELS[removing.kind] : '' })}
+        confirmLabel={t('common:delete')}
+        onConfirm={() => removing && remove(removing)}
+        onClose={() => setRemoving(null)}
+      />
       {current.length === 0 ? (
         <Text size="sm" c="dimmed">
           {t('value.none')}

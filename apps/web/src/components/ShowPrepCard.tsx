@@ -3,7 +3,7 @@
 // downloaded and asks whether to include photos. Works offline too (it reads the copy
 // from the device). The daily quiet refresh lives in useOfflineRefresh (Shell).
 
-import { Alert, Button, Group, Loader, Modal, Paper, Progress, Stack, Switch, Text, Title } from '@mantine/core';
+import { Alert, Button, Group, Modal, Paper, Progress, Stack, Switch, Text, Title } from '@mantine/core';
 import { useNetwork } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { IconArrowRight, IconCloudDownload, IconInfoCircle } from '@tabler/icons-react';
@@ -24,6 +24,7 @@ import {
   type ShowSnapshot,
   TYPICAL_THUMB_BYTES,
 } from '../lib/offline.ts';
+import { Loading } from './Loading.tsx';
 import { useOutbox } from './ShowPurchases.tsx';
 
 export const offlineKey = (collectionId: string) => ['offline-copy', collectionId];
@@ -77,7 +78,7 @@ export function ShowPrepCard({ collectionId }: { collectionId: string }) {
         <div style={{ flex: '1 1 260px' }}>
           <Title order={5}>{t('prep.title')}</Title>
           {copy.isLoading ? (
-            <Loader size="xs" />
+            <Loading size="xs" />
           ) : c ? (
             <Text size="sm">
               {t('prep.hasCopy', {
@@ -209,7 +210,7 @@ function PrepareWizard({
             {error}
           </Text>
         )}
-        {!snapshot && !error && <Loader size="sm" />}
+        {!snapshot && !error && <Loading size="sm" />}
         {snapshot && (
           <>
             <Text size="sm">{t('prep.copies', { owned: counts[0], preordered: counts[1], wishlist: counts[2] })}</Text>

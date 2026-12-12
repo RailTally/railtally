@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError, api } from '../lib/api.ts';
 import { useAuthStatus } from '../lib/auth.ts';
 import { ROLE_LABELS } from '../lib/labels.ts';
+import { ConfirmModal } from './ConfirmModal.tsx';
 
 type Role = 'owner' | 'editor' | 'viewer';
 
@@ -47,6 +48,12 @@ export function People({ collectionId }: { collectionId: string }) {
   const [newLink, setNewLink] = useState<string | null>(null);
   const [addId, setAddId] = useState<string | null>(null);
   const [addRole, setAddRole] = useState<Role>('editor');
+  const [confirming, setConfirming] = useState<{
+    title: string;
+    body: string;
+    label: string;
+    run: () => unknown;
+  } | null>(null);
 
   const call = async (fn: () => Promise<unknown>, done?: string) => {
     try {
@@ -66,6 +73,14 @@ export function People({ collectionId }: { collectionId: string }) {
 
   return (
     <Stack gap="md">
+      <ConfirmModal
+        opened={!!confirming}
+        title={confirming?.title ?? ''}
+        body={confirming?.body ?? ''}
+        confirmLabel={confirming?.label ?? ''}
+        onConfirm={() => confirming?.run()}
+        onClose={() => setConfirming(null)}
+      />
       <Paper withBorder p="md" radius="md">
         <Stack gap="sm">
           <Title order={4}>{t('people.title')}</Title>
@@ -116,9 +131,15 @@ export function People({ collectionId }: { collectionId: string }) {
                         variant="subtle"
                         color="red"
                         onClick={() =>
-                          call(async () => {
-                            await api(`${base}/people/${m.userId}`, { method: 'DELETE' });
-                            window.location.assign('/');
+                          setConfirming({
+                            title: t('people.leaveTitle'),
+                            body: t('people.leaveBody'),
+                            label: t('people.leave'),
+                            run: () =>
+                              call(async () => {
+                                await api(`${base}/people/${m.userId}`, { method: 'DELETE' });
+                                window.location.assign('/');
+                              }),
                           })
                         }
                       >
@@ -131,10 +152,16 @@ export function People({ collectionId }: { collectionId: string }) {
                           variant="subtle"
                           color="red"
                           onClick={() =>
-                            call(
-                              () => api(`${base}/people/${m.userId}`, { method: 'DELETE' }),
-                              t('people.removed', { name: m.displayName }),
-                            )
+                            setConfirming({
+                              title: t('people.removeTitle', { name: m.displayName }),
+                              body: t('people.removeBody', { name: m.displayName }),
+                              label: t('people.remove'),
+                              run: () =>
+                                call(
+                                  () => api(`${base}/people/${m.userId}`, { method: 'DELETE' }),
+                                  t('people.removed', { name: m.displayName }),
+                                ),
+                            })
                           }
                         >
                           {t('people.remove')}

@@ -13,7 +13,6 @@ import {
   Button,
   Group,
   Image,
-  Loader,
   Paper,
   SegmentedControl,
   Stack,
@@ -36,6 +35,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { BarcodeScanner } from '../components/BarcodeScanner.tsx';
+import { Loading } from '../components/Loading.tsx';
 import { useOfflineCopy } from '../components/ShowPrepCard.tsx';
 import { BoughtItModal, outboxAsItems, PurchasesList, QuickAddModal, useOutbox } from '../components/ShowPurchases.tsx';
 import { fuzzyDateLabel } from '../lib/items.ts';
@@ -193,7 +193,7 @@ export function ShowModePage() {
           <PurchasesList collectionId={collectionId} entries={outbox.entries} onSync={outbox.sync} />
         ) : !snapshot ? (
           copy.isLoading || live.isLoading ? (
-            <Loader />
+            <Loading />
           ) : (
             <Alert color="brass" icon={<IconAlertTriangle size={18} />}>
               {t('mode.noCopy')}

@@ -38,6 +38,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { fileUrl } from '../components/Attachments.tsx';
 import { useItemOwners } from '../components/ItemOwners.tsx';
+import { LoadError } from '../components/LoadError.tsx';
 import { ReceiveModal } from '../components/ReceiveModal.tsx';
 import { SellModal } from '../components/SellModal.tsx';
 import { TransferModal } from '../components/TransferModal.tsx';
@@ -419,7 +420,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
         </Text>
       )}
 
-      {items.isError && <Text c="red">{items.error.message}</Text>}
+      {items.isError && <LoadError error={items.error} retry={() => items.refetch()} />}
 
       {items.data && rows.length === 0 ? (
         <EmptyState filtered={filtered} view={viewKey} />

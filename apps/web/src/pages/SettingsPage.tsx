@@ -7,7 +7,6 @@ import {
   Button,
   Checkbox,
   Group,
-  Loader,
   Modal,
   MultiSelect,
   Paper,
@@ -39,6 +38,7 @@ import { CatalogKeySection } from '../components/CatalogKeySection.tsx';
 import { DangerZone } from '../components/DangerZone.tsx';
 import { useDemoSandbox } from '../components/Demo.tsx';
 import { ItemOwnersSection } from '../components/ItemOwners.tsx';
+import { Loading } from '../components/Loading.tsx';
 import { NetworkSection } from '../components/NetworkSection.tsx';
 import { People } from '../components/People.tsx';
 import { SignInSettings } from '../components/SignInSettings.tsx';
@@ -121,7 +121,7 @@ export function SettingsPage() {
   const tab = tabs.some((x) => x.value === params.get('tab') && !x.disabled)
     ? (params.get('tab') as string)
     : 'general';
-  if (!settings.data || !role || (isAdmin && !backups.data)) return <Loader />;
+  if (!settings.data || !role || (isAdmin && !backups.data)) return <Loading />;
   return (
     <Stack gap="md" maw={760} pb={96}>
       <Title order={2}>{t('title')}</Title>

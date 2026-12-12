@@ -20,6 +20,20 @@ Installed on an iPhone, the tab bar sits above the home-indicator swipe bar. Mes
 - Press **Tab** once on a page for **Skip to main content**, which jumps past the header and the sidebar.
 - Boxes without a visible label (the Bulk edit grid, import columns, order lines) and the on/off choices have names a screen reader reads out.
 
+## Leaving a form you haven't saved
+
+The item form and the order form ask **Leave without saving?** before another page would throw away what you typed, whether you tapped a link, the tab bar or the browser's back button. **Keep editing** takes you back to the form as you left it. Closing or reloading the tab gets the browser's own question instead. Saving, **Cancel** and a form you haven't changed never ask.
+
+If **Save** finds a problem, the page jumps to the first box marked in red and puts the cursor there, even when it's screens above the button.
+
+## Deletes ask first
+
+Leaving a collection, removing a person or an item owner, deleting a value and removing a photo or file each ask before they happen, and say what follows.
+
+## When a page won't load
+
+Instead of a bare error you get **This couldn't be loaded** with the reason, and **Try again**, which asks the server again without reloading the whole app. "Could not reach RailTally." means the server didn't answer at all: check your connection or that the server is running.
+
 ## Categories you don't collect
 
 Hide them in **Settings → General → Categories** and they leave the sidebar; their items still show under All items.

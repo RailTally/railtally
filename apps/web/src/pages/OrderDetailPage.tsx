@@ -9,7 +9,6 @@ import {
   Button,
   FileButton,
   Group,
-  Loader,
   Menu,
   Modal,
   ScrollArea,
@@ -31,6 +30,8 @@ import { type AttachmentLink, Attachments, fileUrl } from '../components/Attachm
 import { BillItemsModal } from '../components/BillItemsModal.tsx';
 import { Card, Fact } from '../components/Facts.tsx';
 import { DayInput, InputGuard, type Money, MoneyInput, useInputGuard } from '../components/inputs.tsx';
+import { LoadError } from '../components/LoadError.tsx';
+import { Loading } from '../components/Loading.tsx';
 import i18n from '../i18n/index.ts';
 import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
 import { useCollections } from '../lib/auth.ts';
@@ -62,7 +63,7 @@ export function itemLabel(i: ItemSummary | undefined): string {
 
 export function OrderDetailPage() {
   const { collectionId = '', orderId = '' } = useParams();
-  const { t } = useTranslation('orders');
+  const { t } = useTranslation(['orders', 'common']);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const order = useOrder(collectionId, orderId);
@@ -78,21 +79,23 @@ export function OrderDetailPage() {
   const titleShop = retailers.data?.find((r) => r.id === titleOrder?.retailerId)?.name;
   const titleSale = titleOrder?.direction === 'sale';
   usePageTitle(
-    !titleOrder
-      ? null
-      : titleOrder.orderNumber
-        ? t(titleSale ? 'detail.salePageTitleNumber' : 'detail.orderNumber', { number: titleOrder.orderNumber })
-        : t('detail.pageTitleDated', {
-            what: titleSale
-              ? titleShop
-                ? t('detail.saleTo', { name: titleShop })
-                : t('detail.sale')
-              : (titleShop ?? t('detail.order')),
-            date: orderDate(titleOrder.orderedOn),
-          }),
+    order.isError
+      ? t('common:loadFailed.pageTitle')
+      : !titleOrder
+        ? null
+        : titleOrder.orderNumber
+          ? t(titleSale ? 'detail.salePageTitleNumber' : 'detail.orderNumber', { number: titleOrder.orderNumber })
+          : t('detail.pageTitleDated', {
+              what: titleSale
+                ? titleShop
+                  ? t('detail.saleTo', { name: titleShop })
+                  : t('detail.sale')
+                : (titleShop ?? t('detail.order')),
+              date: orderDate(titleOrder.orderedOn),
+            }),
   );
-  if (order.isError) return <Text c="red">{order.error.message}</Text>;
-  if (!order.data) return <Loader />;
+  if (order.isError) return <LoadError error={order.error} retry={() => order.refetch()} />;
+  if (!order.data) return <Loading />;
   const o = order.data;
   const canEdit = role !== 'viewer' && !o.deletedAt;
   const retailer = retailers.data?.find((r) => r.id === o.retailerId)?.name;

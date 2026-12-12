@@ -12,6 +12,17 @@
   "yes": "Yes",
   "no": "No",
   "unreachable": "Could not reach RailTally.",
+  "unsaved": {
+    "title": "Leave without saving?",
+    "body": "Your changes on this page haven't been saved. If you leave now, they're lost.",
+    "stay": "Keep editing",
+    "leave": "Leave without saving"
+  },
+  "loadFailed": {
+    "title": "This couldn't be loaded",
+    "retry": "Try again",
+    "pageTitle": "Couldn't load"
+  },
   "notFound": {
     "title": "Not found",
     "page": "That page doesn't exist.",

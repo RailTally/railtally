@@ -4,22 +4,11 @@
 // where the camera, installing RailTally and the offline copy for shows work. Shown signed in or
 // not; opened on the secure address, it says the phone is ready.
 
-import {
-  Alert,
-  Anchor,
-  Button,
-  Center,
-  List,
-  Loader,
-  Paper,
-  SegmentedControl,
-  Stack,
-  Text,
-  Title,
-} from '@mantine/core';
+import { Alert, Anchor, Button, Center, List, Paper, SegmentedControl, Stack, Text, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Loading } from '../components/Loading.tsx';
 import { LogoMark } from '../components/Logo.tsx';
 import { api } from '../lib/api.ts';
 import { usePageTitle } from '../lib/page-title.ts';
@@ -67,7 +56,7 @@ export function PhoneSetupPage() {
   if (q.isPending) {
     content = (
       <Center>
-        <Loader />
+        <Loading />
       </Center>
     );
   } else if (!q.data) {

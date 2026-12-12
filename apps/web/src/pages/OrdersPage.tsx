@@ -8,7 +8,6 @@ import {
   Badge,
   Button,
   Group,
-  Loader,
   Pagination,
   ScrollArea,
   Stack,
@@ -25,6 +24,8 @@ import { IconChevronDown, IconChevronUp, IconPlus, IconSearch, IconSelector } fr
 import { useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { LoadError } from '../components/LoadError.tsx';
+import { Loading } from '../components/Loading.tsx';
 import { useCollections } from '../lib/auth.ts';
 import { formatMoney, minorDigits } from '../lib/money.ts';
 import {
@@ -214,9 +215,9 @@ export function OrdersPage() {
       )}
 
       {orders.isPending ? (
-        <Loader />
+        <Loading />
       ) : orders.isError ? (
-        <Text c="red">{orders.error.message}</Text>
+        <LoadError error={orders.error} retry={() => orders.refetch()} />
       ) : rows.length === 0 ? (
         <Text c="dimmed">{sales ? t('list.noSales') : orders.data?.length ? t('list.noMatch') : t('list.none')}</Text>
       ) : (

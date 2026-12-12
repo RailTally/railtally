@@ -28,6 +28,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
 import { formatBytes } from '../lib/offline.ts';
+import { ConfirmModal } from './ConfirmModal.tsx';
 
 export interface AttachmentLink {
   id: string;
@@ -87,6 +88,7 @@ export function Attachments({
   const [uploading, setUploading] = useState(0);
   const [viewing, setViewing] = useState<AttachmentLink | null>(null);
   const [captioning, setCaptioning] = useState<AttachmentLink | null>(null);
+  const [removing, setRemoving] = useState<AttachmentLink | null>(null);
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: key });
     await queryClient.invalidateQueries({ queryKey: [collectionId, 'items'] });
@@ -142,6 +144,14 @@ export function Attachments({
   const heading = title ?? (receipts ? t('files.receipts') : t('files.photos'));
   return (
     <Paper withBorder={!bare} p={bare ? 0 : 'md'} radius="md">
+      <ConfirmModal
+        opened={!!removing}
+        title={t('files.removeTitle')}
+        body={t('files.removeBody')}
+        confirmLabel={t('files.remove')}
+        onConfirm={() => removing && remove(removing)}
+        onClose={() => setRemoving(null)}
+      />
       <Group justify="space-between" mb="xs">
         {bare ? (
           <Text size="sm" fw={500}>
@@ -217,7 +227,7 @@ export function Attachments({
                   {l.caption ?? l.attachment.originalFilename ?? t('files.file')}
                 </Group>
               </Anchor>
-              {canEdit && <LinkMenu link={l} onCaption={() => setCaptioning(l)} onRemove={() => remove(l)} />}
+              {canEdit && <LinkMenu link={l} onCaption={() => setCaptioning(l)} onRemove={() => setRemoving(l)} />}
             </Group>
           ))}
         </Stack>
@@ -266,7 +276,7 @@ export function Attachments({
                     variant="default"
                     color="red"
                     leftSection={<IconTrash size={14} />}
-                    onClick={() => remove(viewing)}
+                    onClick={() => setRemoving(viewing)}
                   >
                     {t('files.remove')}
                   </Button>

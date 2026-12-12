@@ -1,23 +1,12 @@
 // The collection's home page (roadmap 2.11, decided 2026-11-26): what the collection is
 // worth by category, preorders still to come with what is owed, and recent activity.
 
-import {
-  Alert,
-  Anchor,
-  Badge,
-  Button,
-  Group,
-  Loader,
-  Paper,
-  SimpleGrid,
-  Stack,
-  Table,
-  Text,
-  Title,
-} from '@mantine/core';
+import { Alert, Anchor, Badge, Button, Group, Paper, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
+import { LoadError } from '../components/LoadError.tsx';
+import { Loading } from '../components/Loading.tsx';
 import { ShowPrepCard } from '../components/ShowPrepCard.tsx';
 import i18n from '../i18n/index.ts';
 import { api, inCollection } from '../lib/api.ts';
@@ -106,7 +95,7 @@ export function DashboardPage() {
       <Stack maw={1000} gap="md" pb="xl">
         <Title order={2}>{t('title')}</Title>
         <ShowPrepCard collectionId={collectionId} />
-        {d.isError ? <Text c="red">{d.error.message}</Text> : <Loader />}
+        {d.isError ? <LoadError error={d.error} retry={() => d.refetch()} /> : <Loading />}
       </Stack>
     );
   }

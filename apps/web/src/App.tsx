@@ -1,8 +1,9 @@
-import { Center, Loader } from '@mantine/core';
+import { Center } from '@mantine/core';
 import { CATEGORIES } from '@railtally/shared';
 import { useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider } from 'react-router';
 import { PickPasswordPage } from './components/Account.tsx';
+import { Loading } from './components/Loading.tsx';
 import { RouteAnnouncer } from './components/RouteAnnouncer.tsx';
 import { Shell } from './components/Shell.tsx';
 import { applyLanguage } from './i18n/index.ts';
@@ -60,15 +61,39 @@ export function App() {
     Boolean(status.data?.openedAs) && (window.location.pathname === '/login' || Boolean(status.data?.pendingLink));
   if (!status.data?.user || switching) return <LoginPage status={status.data ?? null} error={status.error} />;
   if (status.data.user.mustChangePassword) return <PickPasswordPage user={status.data.user} />;
+  return <RouterProvider router={appRouter()} />;
+}
+
+/** `/` opens the collection used last on this browser, or the first one. */
+function Home() {
+  const collections = useCollections(true);
+  if (collections.isPending) return <FullScreenLoader />;
+  const list = collections.data ?? [];
+  const pick = list.find((c) => c.id === lastCollection()) ?? list[0];
+  if (!pick) return <NotFoundPage message="You're not a member of any collection yet." />;
+  return <Navigate to={`/c/${pick.id}`} replace />;
+}
+
+export function FullScreenLoader() {
   return (
-    <BrowserRouter>
-      <LanguageSync />
-      <RouteAnnouncer />
-      <Routes>
+    <Center h="100vh">
+      <Loading />
+    </Center>
+  );
+}
+
+// A data router (not <BrowserRouter>), so forms can warn before an in-app page change or the
+// back button throws away unsaved changes (useBlocker; web design audit WD-7, 2026-12-12).
+// Made once, the first time a signed-in person gets past the checks in App.
+let router: ReturnType<typeof createBrowserRouter> | null = null;
+function appRouter() {
+  router ??= createBrowserRouter(
+    createRoutesFromElements(
+      <Route element={<Root />}>
         <Route path="/" element={<Home />} />
         {/* Show mode is full screen, outside the app shell (3.3). */}
         <Route path="/c/:collectionId/show" element={<ShowModePage />} />
-        <Route path="/c/:collectionId" element={<Shell user={status.data.user} />}>
+        <Route path="/c/:collectionId" element={<ShellRoute />}>
           <Route index element={<DashboardPage />} />
           <Route path="items" element={<ItemsPage />} />
           {CATEGORIES.filter((c) => c !== 'track').map((c) => (
@@ -93,25 +118,25 @@ export function App() {
           <Route path="*" element={<NotFoundPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
-      </Routes>
-    </BrowserRouter>
+      </Route>,
+    ),
   );
+  return router;
 }
 
-/** `/` opens the collection used last on this browser, or the first one. */
-function Home() {
-  const collections = useCollections(true);
-  if (collections.isPending) return <FullScreenLoader />;
-  const list = collections.data ?? [];
-  const pick = list.find((c) => c.id === lastCollection()) ?? list[0];
-  if (!pick) return <NotFoundPage message="You're not a member of any collection yet." />;
-  return <Navigate to={`/c/${pick.id}`} replace />;
-}
-
-export function FullScreenLoader() {
+/** Everything every page has: the language follows the person's choice, page changes are read out. */
+function Root() {
   return (
-    <Center h="100vh">
-      <Loader />
-    </Center>
+    <>
+      <LanguageSync />
+      <RouteAnnouncer />
+      <Outlet />
+    </>
   );
+}
+
+/** The app shell, with the signed-in person (App shows the router only once there is one). */
+function ShellRoute() {
+  const user = useAuthStatus().data?.user;
+  return user ? <Shell user={user} /> : null;
 }

@@ -9,7 +9,6 @@ import {
   Button,
   Checkbox,
   Group,
-  Loader,
   Menu,
   Modal,
   Paper,
@@ -55,6 +54,8 @@ import {
   MoneyInput,
   useInputGuard,
 } from '../components/inputs.tsx';
+import { LoadError } from '../components/LoadError.tsx';
+import { Loading } from '../components/Loading.tsx';
 import { ReceiveModal } from '../components/ReceiveModal.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { SellModal } from '../components/SellModal.tsx';
@@ -190,10 +191,14 @@ export function ItemDetailPage() {
   // The item's own name, or its product's once that has loaded.
   const named = item.data && (!item.data.productId || product.data);
   usePageTitle(
-    item.data && named ? (item.data.name ?? product.data?.name ?? t(`detail.unnamed.${item.data.category}`)) : null,
+    item.isError
+      ? t('common:loadFailed.pageTitle')
+      : item.data && named
+        ? (item.data.name ?? product.data?.name ?? t(`detail.unnamed.${item.data.category}`))
+        : null,
   );
-  if (item.isError) return <Text c="red">{item.error.message}</Text>;
-  if (!item.data || !settings.data) return <Loader />;
+  if (item.isError) return <LoadError error={item.error} retry={() => item.refetch()} />;
+  if (!item.data || !settings.data) return <Loading />;
   const i = item.data;
   const p = product.data;
   const scaleSetting = settings.data.settings['display.condition_scale'];
@@ -512,7 +517,7 @@ export function ItemDetailPage() {
               )}
             </>
           ) : (
-            <Loader size="sm" />
+            <Loading size="sm" />
           )}
         </Card>
       </SimpleGrid>

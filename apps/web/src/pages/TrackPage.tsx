@@ -8,7 +8,6 @@ import {
   Button,
   Drawer,
   Group,
-  Loader,
   NumberInput,
   Paper,
   ScrollArea,
@@ -27,6 +26,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { InputGuard, MoneyInput, useInputGuard } from '../components/inputs.tsx';
+import { Loading } from '../components/Loading.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import i18n, { labelMap } from '../i18n/index.ts';
 import { ApiError, api, inCollection } from '../lib/api.ts';
@@ -127,7 +127,7 @@ export function TrackPage() {
       <Text c="dimmed" size="sm">
         {t('intro')}
       </Text>
-      {lots.isPending && <Loader />}
+      {lots.isPending && <Loading />}
       {lots.data && lots.data.length === 0 && (
         <Stack align="center" py="xl" gap={6}>
           <Text fw={500}>{t('none')}</Text>
@@ -342,7 +342,7 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
     }
   };
 
-  if (!view.data) return <Loader />;
+  if (!view.data) return <Loading />;
   return (
     <InputGuard value={guard}>
       <Stack>

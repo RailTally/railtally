@@ -7,7 +7,6 @@
 import {
   Anchor,
   Group,
-  Loader,
   NumberInput,
   ScrollArea,
   SegmentedControl,
@@ -25,6 +24,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
+import { LoadError } from '../components/LoadError.tsx';
+import { Loading } from '../components/Loading.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { ApiError, api, apiAllPages, inCollection } from '../lib/api.ts';
 import { conditionOptions } from '../lib/condition.ts';
@@ -144,7 +145,7 @@ export function BulkEditPage() {
   const backTo = `/c/${collectionId}/items?${params}`;
   const condition = conditionOptions(scale).map((o) => ({ value: String(o.value), label: o.label }));
 
-  if (list.isError) return <Text c="red">{list.error.message}</Text>;
+  if (list.isError) return <LoadError error={list.error} retry={() => list.refetch()} />;
   // Each grid cell is read out as "<column>, <item>" (WD-9): the cells have no visible label.
   const columnNames: Record<string, string> = {
     weight: t('bulk.weight', { unit: unit === 'oz' ? t('bulk.oz') : t('bulk.g') }),
@@ -191,7 +192,7 @@ export function BulkEditPage() {
         </Group>
       </Group>
       {list.isLoading ? (
-        <Loader />
+        <Loading />
       ) : (
         <ScrollArea type="auto">
           <Table striped highlightOnHover style={{ minWidth: 1300 }} verticalSpacing={4}>

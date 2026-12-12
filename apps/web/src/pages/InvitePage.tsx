@@ -7,7 +7,6 @@ import {
   Button,
   Center,
   Divider,
-  Loader,
   Paper,
   PasswordInput,
   SegmentedControl,
@@ -19,6 +18,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import { Loading } from '../components/Loading.tsx';
 import { LogoMark } from '../components/Logo.tsx';
 import { ApiError, api } from '../lib/api.ts';
 import { usePageTitle } from '../lib/page-title.ts';
@@ -93,7 +93,7 @@ export function InvitePage() {
               {i ? t('invite.join', { name: i.collectionName }) : t('invite.title')}
             </Title>
           </Stack>
-          {info.isPending && <Loader mx="auto" />}
+          {info.isPending && <Loading mx="auto" />}
           {info.isError && <Alert color="red">{t('invite.invalid')}</Alert>}
           {i?.problem && <Alert color="orange">{t(`invite.${i.problem}`)}</Alert>}
           {i && !i.problem && (

@@ -13,7 +13,6 @@ import {
   Checkbox,
   Divider,
   Group,
-  Loader,
   NumberInput,
   Paper,
   Select,
@@ -27,7 +26,7 @@ import {
 import { notifications } from '@mantine/notifications';
 import { IconWorldSearch } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { CarTypePicker } from '../components/CarTypePicker.tsx';
@@ -42,6 +41,8 @@ import {
   MoneyInput,
   useInputGuard,
 } from '../components/inputs.tsx';
+import { LoadError } from '../components/LoadError.tsx';
+import { Loading } from '../components/Loading.tsx';
 import { ReferenceMultiSelect, ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import {
   contentsBody,
@@ -51,6 +52,7 @@ import {
   trackShapeErrors,
   trackShapeOf,
 } from '../components/TrackShapeFields.tsx';
+import { useJumpToFirstError, useUnsavedChanges } from '../components/UnsavedChanges.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import {
   DETAILS_FOR_CATEGORY,
@@ -233,8 +235,8 @@ export function ItemFormPage() {
 
   const ready =
     settings.data && (!editing || (item.data && purchase.isSuccess && (!item.data.productId || product.data)));
-  if (item.isError) return <Text c="red">{item.error.message}</Text>;
-  if (!ready) return <Loader />;
+  if (item.isError) return <LoadError error={item.error} retry={() => item.refetch()} />;
+  if (!ready) return <Loading />;
   return (
     <ItemForm
       key={`${itemId ?? 'new'}-${item.data?.version ?? 0}-${purchase.data?.lineTotalMinor ?? ''}`}
@@ -343,6 +345,14 @@ function ItemForm(props: {
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const tags = useReferenceList(collectionId, 'tag');
+  // Unsaved changes: everything the form sends, compared with how it opened (WD-7).
+  const snapshot = JSON.stringify([p, f, d, linked?.id ?? null, price, shape, pre]);
+  const [opened] = useState(snapshot);
+  const unsaved = useUnsavedChanges(snapshot !== opened);
+  const firstError = useJumpToFirstError();
+  useEffect(() => {
+    if (Object.keys(errors).length > 0 || Object.keys(shapeErrors).length > 0) firstError.jump();
+  }, [errors, shapeErrors, firstError.jump]);
   const trackSystems = useReferenceList(collectionId, 'track_system');
   const roadNames = useReferenceList(collectionId, 'road_name');
   const roadMarkOf = (id: string | null) =>
@@ -509,8 +519,12 @@ function ItemForm(props: {
         // Counted track lives on the Track page, where its purchases and counts are recorded.
         if (lot) {
           await queryClient.invalidateQueries({ queryKey: [collectionId, 'track'] });
+          unsaved.allowLeave();
           navigate(`/c/${collectionId}/track`);
-        } else navigate(`${itemsPath}/${created.id}`);
+        } else {
+          unsaved.allowLeave();
+          navigate(`${itemsPath}/${created.id}`);
+        }
         return;
       }
 
@@ -575,6 +589,7 @@ function ItemForm(props: {
       await savePreorderOrder(item.id);
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
       notifications.show({ message: t('form.saved') });
+      unsaved.allowLeave();
       navigate(`${itemsPath}/${item.id}`);
     } catch (err) {
       fail(err);
@@ -597,10 +612,16 @@ function ItemForm(props: {
 
   return (
     <InputGuard value={guard}>
-      <Stack maw={860} gap="md" pb="xl">
+      <Stack maw={860} gap="md" pb="xl" ref={firstError.ref}>
+        {unsaved.prompt}
         <Group justify="space-between">
           <Title order={2}>{item ? t('form.editTitle') : t('form.addTitle')}</Title>
-          <Anchor component={Link} to={item ? `${itemsPath}/${item.id}` : itemsPath} size="sm">
+          <Anchor
+            component={Link}
+            to={item ? `${itemsPath}/${item.id}` : itemsPath}
+            size="sm"
+            onClick={unsaved.allowLeave}
+          >
             {t('form.cancel')}
           </Anchor>
         </Group>
@@ -1143,7 +1164,12 @@ function ItemForm(props: {
 
         <Divider />
         <Group justify="flex-end">
-          <Button variant="default" component={Link} to={item ? `${itemsPath}/${item.id}` : itemsPath}>
+          <Button
+            variant="default"
+            component={Link}
+            to={item ? `${itemsPath}/${item.id}` : itemsPath}
+            onClick={unsaved.allowLeave}
+          >
             {t('form.cancel')}
           </Button>
           <Button onClick={save} loading={busy}>

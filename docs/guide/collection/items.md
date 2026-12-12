@@ -79,7 +79,7 @@ A load bought on its own, such as a lumber load for a centerbeam flat, can be li
 
 ## Photos and files
 
-Add several photos or PDFs at once; on a phone you can take them with the camera. Pick the main photo, add captions, open one full size. RailTally removes location data (GPS) from every photo it stores.
+Add several photos or PDFs at once; on a phone you can take them with the camera. Pick the main photo, add captions, open one full size. Removing a photo or file asks first; the file itself is deleted once nothing else uses it. RailTally removes location data (GPS) from every photo it stores.
 
 ## Changing status
 

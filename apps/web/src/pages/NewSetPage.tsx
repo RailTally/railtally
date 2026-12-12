@@ -13,7 +13,6 @@ import {
   Anchor,
   Button,
   Group,
-  Loader,
   NumberInput,
   Paper,
   SegmentedControl,
@@ -36,6 +35,7 @@ import {
   MoneyInput,
   useInputGuard,
 } from '../components/inputs.tsx';
+import { Loading } from '../components/Loading.tsx';
 import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import {
   newSetRow as newRow,
@@ -120,7 +120,7 @@ export function SetForm({
   onCancel: () => void;
 }) {
   const settings = useSettings(collectionId);
-  if (!settings.data) return <Loader />;
+  if (!settings.data) return <Loading />;
   return (
     <SetFormFields
       collectionId={collectionId}

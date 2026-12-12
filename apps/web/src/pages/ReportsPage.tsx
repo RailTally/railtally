@@ -2,11 +2,12 @@
 // underweight cars (NMRA RP-20.1) and the wheelset planner; every row links to the item.
 // Spending (2026-12-04): what the hobby cost per year, from core spendingReport.
 
-import { Anchor, Badge, Loader, Paper, Select, Stack, Table, Tabs, Text, Title } from '@mantine/core';
+import { Anchor, Badge, Paper, Select, Stack, Table, Tabs, Text, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
+import { Loading } from '../components/Loading.tsx';
 import { api, inCollection } from '../lib/api.ts';
 import { formatMoney } from '../lib/money.ts';
 import { usePageTitle } from '../lib/page-title.ts';
@@ -109,7 +110,7 @@ function Duplicates({ collectionId, link }: { collectionId: string; link: (id: s
     queryKey: [collectionId, 'reports', 'duplicates'],
     queryFn: () => api<{ groups: DuplicateGroup[] }>(inCollection(collectionId, '/reports/duplicates')),
   });
-  if (!q.data) return <Loader />;
+  if (!q.data) return <Loading />;
   return (
     <Stack gap="sm">
       <Text size="sm" c="dimmed">
@@ -155,7 +156,7 @@ function Weights({
   });
   const units = useUnits(collectionId);
   const { t } = useTranslation('reports');
-  if (!q.data) return <Loader />;
+  if (!q.data) return <Loading />;
   const r = q.data;
   const metric = units.system === 'metric';
   // Core gives both; each is rounded from the exact value, so 20 g never shows as 20.1 g.
@@ -226,7 +227,7 @@ function Wheelsets({
       api<{ groups: WheelsetGroup[]; unknownWheels: number }>(inCollection(collectionId, '/reports/wheelsets')),
   });
   const { t } = useTranslation('reports');
-  if (!q.data) return <Loader />;
+  if (!q.data) return <Loading />;
   const { groups, unknownWheels } = q.data;
   return (
     <Stack gap="sm">
@@ -274,7 +275,7 @@ function Spending({ collectionId }: { collectionId: string }) {
     queryKey: [collectionId, 'reports', 'spending'],
     queryFn: () => api<SpendingReport>(inCollection(collectionId, '/reports/spending')),
   });
-  if (!q.data) return <Loader />;
+  if (!q.data) return <Loading />;
   const r = q.data;
   const money = (minor: number) => formatMoney(minor, r.baseCurrency);
   const all = r.allTime;

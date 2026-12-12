@@ -6,7 +6,7 @@ import { Notifications, notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { MemoryRouter } from 'react-router';
+import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, vi } from 'vitest';
 import '../src/i18n/index.ts';
 import { theme } from '../src/theme.ts';
@@ -52,13 +52,14 @@ afterEach(() => {
   notifications.clean();
 });
 
-export function renderApp(ui: ReactNode) {
+/** A data router like the app's (`initialPath` is where it starts), so useBlocker works. */
+export function renderApp(ui: ReactNode, initialPath = '/') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <MantineProvider theme={theme}>
       <Notifications />
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter>{ui}</MemoryRouter>
+        <RouterProvider router={createMemoryRouter([{ path: '*', element: ui }], { initialEntries: [initialPath] })} />
       </QueryClientProvider>
     </MantineProvider>,
   );

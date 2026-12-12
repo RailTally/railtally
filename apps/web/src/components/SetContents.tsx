@@ -10,7 +10,6 @@ import {
   Button,
   Checkbox,
   Group,
-  Loader,
   Modal,
   NumberInput,
   Paper,
@@ -28,6 +27,7 @@ import { Link } from 'react-router';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { CATEGORY_LABELS, STATUS_COLORS, STATUS_LABELS } from '../lib/labels.ts';
 import type { Category, Status } from '../lib/queries.ts';
+import { Loading } from './Loading.tsx';
 import { newSetRow, rowsToContents, type SetRow, SetRowsEditor } from './SetRows.tsx';
 
 interface SetView {
@@ -69,7 +69,7 @@ export function SetContents({
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Removing | null>(null);
   const [busy, setBusy] = useState(false);
-  if (!set.data) return <Loader />;
+  if (!set.data) return <Loading />;
   const { pieces, track, trackAdded } = set.data;
   const totalWeight = pieces.reduce((a, p) => a + (editing?.[p.itemId] ?? p.costWeight), 0);
 
