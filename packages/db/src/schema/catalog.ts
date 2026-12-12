@@ -1,6 +1,6 @@
 // §4 Catalog — what manufacturers made
 
-import { CATEGORIES, DATE_PRECISIONS, IDENTIFIER_KINDS, PRODUCT_SOURCES } from '@railtally/shared';
+import { CATALOG_SEND_STATES, CATEGORIES, DATE_PRECISIONS, IDENTIFIER_KINDS, PRODUCT_SOURCES } from '@railtally/shared';
 import { sql } from 'drizzle-orm';
 import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { collections, standardColumns } from './accounts.ts';
@@ -62,6 +62,22 @@ export const products = sqliteTable(
     localOverrides: json<string[]>()
       .notNull()
       .$defaultFn(() => []),
+    /**
+     * The catalog's facts as last taken into this product (catalog shape, core
+     * `CatalogFacts`), so a local change can be told from a change back (local_overrides).
+     */
+    communityFacts: json<JsonObject>(),
+    // Sending to the community catalog (docs/community-catalog.md §6.2)
+    catalogSendState: text({ enum: CATALOG_SEND_STATES }).notNull().default('none'),
+    catalogSendStateAt: integer(),
+    catalogSubmissionId: text(),
+    /** A copy of what was sent, for the three-way compare after approval. */
+    catalogSent: json<JsonObject>(),
+    /** The reviewer's note that came back (a rejection's reason, what was corrected). */
+    catalogReviewNote: text(),
+    /** The last lookup answer and when it was asked: kept 7 days, forgotten when the product is saved. */
+    catalogLookup: json<JsonObject>(),
+    catalogLookupAt: integer(),
   },
   (t) => [
     ...autoChecks('products', t),
@@ -121,6 +137,26 @@ export const productContents = sqliteTable(
     rule('product_contents', 'not_self', sql`${t.parentProductId} <> ${t.childProductId}`),
     rule('product_contents', 'quantity', sql`${t.quantity} >= 1`),
   ],
+);
+
+/** Suggested corrections the person dismissed, per product, field and value (§6.2). */
+export const catalogDismissedCorrections = sqliteTable(
+  'catalog_dismissed_corrections',
+  {
+    id: id(),
+    collectionId: text()
+      .notNull()
+      .references(() => collections.id),
+    productId: text()
+      .notNull()
+      .references(() => products.id),
+    /** A `CatalogFacts` field name (`roadNumber`, `roadNameKey`). */
+    field: text().notNull(),
+    /** The dismissed local value, JSON-encoded, so a later different value prompts again. */
+    value: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('catalog_dismissed_corrections_uq').on(t.productId, t.field, t.value)],
 );
 
 // Series: schema hook only; no UI until the community phase.

@@ -21,6 +21,7 @@ import type { ReferenceKind } from '../reference/registry.ts';
 import { getReference } from '../reference/service.ts';
 import { reindexProductItems } from '../search.ts';
 import { fuzzyDate, PRODUCT_ATTRIBUTES, parseInput, reportingMark, requiredText, text } from '../validation.ts';
+import { trackOverrides } from './product-facts.ts';
 
 export type ProductRow = typeof products.$inferSelect;
 export type IdentifierRow = typeof productIdentifiers.$inferSelect;
@@ -316,12 +317,22 @@ export function createProduct(db: Db, ctx: Context, input: unknown): { product: 
   return { product: getProduct(db, ctx.collectionId, row.id), warnings: duplicateWarnings(db, row) };
 }
 
+/**
+ * Saves a product. On a product copied from the community catalog, a changed catalog fact is
+ * recorded in `local_overrides` (and taken out again when it goes back to the catalog's value);
+ * any save forgets the last catalog lookup answer (docs/community-catalog.md §6.2).
+ */
 export function updateProduct(
   db: Db,
   ctx: Context,
   productId: string,
   input: unknown,
 ): { product: ProductView; warnings: Warning[] } {
+  const { warnings } = trackOverrides(db, ctx, productId, (t) => saveProduct(t, ctx, productId, input));
+  return { product: getProduct(db, ctx.collectionId, productId), warnings };
+}
+
+function saveProduct(db: Db, ctx: Context, productId: string, input: unknown): { warnings: Warning[] } {
   const { version, contents, ...patch } = parseInput(UpdateProduct, input);
   const before = getLiveProduct(db, ctx.collectionId, productId);
   checkVersion(before.version, version);
@@ -376,7 +387,7 @@ export function updateProduct(
   const after = db.transaction((tx) => {
     const updated = tx
       .update(products)
-      .set({ ...columns, version: before.version + 1 })
+      .set({ ...columns, catalogLookup: null, catalogLookupAt: null, version: before.version + 1 })
       .where(eq(products.id, productId))
       .returning()
       .get();
@@ -410,7 +421,7 @@ export function updateProduct(
     return updated;
   });
   reindexProductItems(db, productId);
-  return { product: getProduct(db, ctx.collectionId, productId), warnings: duplicateWarnings(db, after) };
+  return { warnings: duplicateWarnings(db, after) };
 }
 
 export function deleteProduct(db: Db, ctx: Context, productId: string): void {
@@ -458,6 +469,15 @@ export const IdentifierInput = z.strictObject({
 });
 
 export function addIdentifier(
+  db: Db,
+  ctx: Context,
+  productId: string,
+  input: unknown,
+): { identifier: IdentifierRow; warnings: Warning[] } {
+  return trackOverrides(db, ctx, productId, (t) => insertIdentifier(t, ctx, productId, input));
+}
+
+function insertIdentifier(
   db: Db,
   ctx: Context,
   productId: string,
@@ -531,6 +551,10 @@ export function addIdentifier(
 }
 
 export function removeIdentifier(db: Db, ctx: Context, productId: string, identifierId: string): void {
+  trackOverrides(db, ctx, productId, (t) => deleteIdentifier(t, ctx, productId, identifierId));
+}
+
+function deleteIdentifier(db: Db, ctx: Context, productId: string, identifierId: string): void {
   getLiveProduct(db, ctx.collectionId, productId);
   const row = db
     .select()

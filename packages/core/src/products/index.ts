@@ -1,4 +1,39 @@
+export {
+  type ApprovalField,
+  type ApprovalOutcome,
+  type CatalogFacts,
+  compareAfterApproval,
+  FACT_FIELDS,
+  type FactField,
+  factsFromCatalogProduct,
+  isFactField,
+  KEY_FIELDS,
+  type KeyField,
+  nextOverrides,
+  sameFact,
+} from './catalog-facts.ts';
+export {
+  type BuiltSubmission,
+  buildCatalogSubmission,
+  CATALOG_LOOKUP_TTL_MS,
+  type CatalogSubmissionBatch,
+  canSendToCatalog,
+  dismissCatalogSend,
+  dismissCorrection,
+  freshCatalogLookup,
+  markSentToCatalog,
+  recordCatalogLookup,
+  type SendCheck,
+  type SendProblem,
+  type SendProblemCode,
+  type SubmissionData,
+  type SubmissionProduct,
+  type SuggestedCorrection,
+  showDismissedAgain,
+  suggestedCorrections,
+} from './catalog-send.ts';
 export { type CatalogProduct, CatalogProductInput, findCommunityProduct, useCatalogProduct } from './community.ts';
+export { type ProductFacts, productFacts } from './product-facts.ts';
 export {
   addIdentifier,
   createProduct,

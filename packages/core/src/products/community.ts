@@ -18,6 +18,7 @@ import type { Context } from '../common.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
 import { listReference } from '../reference/service.ts';
 import { parseInput } from '../validation.ts';
+import { factsFromCatalogProduct } from './catalog-facts.ts';
 import { addIdentifier, createProduct, getProduct, type ProductView, setProductContents } from './service.ts';
 
 const key = z.string().max(120).nullable();
@@ -179,6 +180,8 @@ function copyOne(db: Db, ctx: Context, c: CatalogProduct): string {
         communityRevision: c.revision,
         communityLicence: c.licence,
         communityCredit: c.credit, // shown whatever the licence (a thank-you for CC0)
+        // What the catalog said, so a later local change can be told from a change back.
+        communityFacts: { ...factsFromCatalogProduct(c) },
       })
       .where(eq(products.id, product.id))
       .run();

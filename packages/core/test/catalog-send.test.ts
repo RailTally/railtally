@@ -1,0 +1,522 @@
+import { products } from '@railtally/db/schema';
+import { eq } from 'drizzle-orm';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  addIdentifier,
+  addModification,
+  buildCatalogSubmission,
+  type CatalogFacts,
+  type CatalogProduct,
+  canSendToCatalog,
+  compareAfterApproval,
+  createItem,
+  createProduct,
+  createReference,
+  deleteProduct,
+  dismissCatalogSend,
+  dismissCorrection,
+  freshCatalogLookup,
+  getProduct,
+  markSentToCatalog,
+  productFacts,
+  recordCatalogLookup,
+  setProductContents,
+  showDismissedAgain,
+  suggestedCorrections,
+  updateProduct,
+  useCatalogProduct,
+} from '../src/index.ts';
+import { closeAll, setup } from './helpers.ts';
+
+afterEach(closeAll);
+
+const TABLE = {
+  manufacturer: 'manufacturers',
+  road_name: 'road_names',
+  car_type: 'reference_values',
+  paint_scheme: 'reference_values',
+  scale: 'scales',
+} as const;
+
+function world() {
+  const s = setup();
+  const { db, ctx } = s;
+  const keyed = (kind: keyof typeof TABLE, input: Record<string, unknown>, globalKey: string | null) => {
+    const row = createReference(db, ctx, kind, input);
+    if (globalKey) db.$client.prepare(`update ${TABLE[kind]} set global_key = ? where id = ?`).run(globalKey, row.id);
+    return row;
+  };
+  const atlas = keyed('manufacturer', { name: 'Atlas' }, 'mfr:atlas');
+  const backyard = keyed('manufacturer', { name: 'Backyard Works' }, null);
+  const cn = keyed('road_name', { name: 'Canadian National', reportingMark: 'CN', kind: 'class1' }, 'road:cn');
+  const valley = keyed('road_name', { name: 'Willow Valley', reportingMark: 'WVLY', kind: 'class1' }, null);
+  db.$client.prepare('update road_names set share_with_community = 0 where id = ?').run(valley.id);
+  const ownRoad = keyed('road_name', { name: 'Pine Ridge Short Line', kind: 'class1' }, null);
+  const hopper = keyed('car_type', { name: 'Covered hopper' }, 'car_type:covered-hopper');
+  const jenny = keyed('car_type', { name: 'Ore jenny' }, null);
+  const stripes = keyed('paint_scheme', { name: 'Willow Valley stripes' }, null);
+  const product = (input: Record<string, unknown>) =>
+    createProduct(db, ctx, {
+      category: 'rolling_stock',
+      name: 'Covered hopper',
+      manufacturerId: atlas.id,
+      catalogNumber: '50005840',
+      ...input,
+    }).product;
+  return { ...s, atlas, backyard, cn, valley, ownRoad, hopper, jenny, stripes, product };
+}
+
+const catalogHopper: CatalogProduct = {
+  id: '01a22ce3-0000-7000-8000-000000000001',
+  revision: 2,
+  category: 'rolling_stock',
+  manufacturerKey: 'mfr:atlas',
+  productLineKey: null,
+  catalogNumber: '50005840',
+  scaleKey: null,
+  name: 'Cylindrical covered hopper',
+  roadNameKey: 'road:cn',
+  roadNumber: '378211',
+  reportingMark: null,
+  carTypeKey: 'car_type:covered-hopper',
+  prototypeModelKey: null,
+  trackSystemKey: null,
+  piecesPerPack: 1,
+  isKit: false,
+  releases: [{ label: 'Release 2', on: '2026-10-01', precision: 'month', msrpMinor: 2995, msrpCurrency: 'USD' }],
+  identifiers: [{ kind: 'upc', value: '036000291452' }],
+  contents: [],
+  licence: 'CC-BY-4.0',
+  credit: 'Product data from Atlas, CC BY 4.0',
+};
+
+describe('what can be sent to the community catalog', () => {
+  it('takes a product the collection made, with a listed manufacturer and a catalog number', () => {
+    const { db, collectionId, product } = world();
+    const p = product({});
+    expect(canSendToCatalog(db, collectionId, p.id)).toEqual({ ok: true, problems: [] });
+  });
+
+  it('gives every reason it cannot, as translatable messages', () => {
+    const { db, collectionId, product, backyard } = world();
+    const codes = (id: string) => canSendToCatalog(db, collectionId, id).problems.map((p) => p.code);
+    expect(codes(product({ manufacturerId: null, catalogNumber: null }).id)).toEqual([
+      'no_manufacturer',
+      'no_catalog_number',
+    ]);
+    // Punctuation alone is no catalog number.
+    expect(codes(product({ catalogNumber: ' - ' }).id)).toEqual(['no_catalog_number']);
+    const homemade = canSendToCatalog(db, collectionId, product({ manufacturerId: backyard.id }).id);
+    expect(homemade.ok).toBe(false);
+    expect(homemade.problems[0]).toMatchObject({
+      code: 'manufacturer_not_listed',
+      piece: false,
+      message: { key: 'catalogSend.manufacturerNotListed', params: { name: 'Backyard Works' } },
+    });
+    expect(homemade.problems[0]?.message.text).toContain('Backyard Works');
+  });
+
+  it('refuses a trashed product and one copied from the catalog', () => {
+    const { db, ctx, collectionId, product } = world();
+    const p = product({});
+    deleteProduct(db, ctx, p.id);
+    expect(canSendToCatalog(db, collectionId, p.id).problems.map((x) => x.code)).toEqual(['in_trash']);
+    const copy = useCatalogProduct(db, ctx, catalogHopper);
+    expect(canSendToCatalog(db, collectionId, copy.id).problems.map((x) => x.code)).toEqual(['from_catalog']);
+  });
+
+  it('checks every piece of a pack, and says which piece stops it', () => {
+    const { db, ctx, collectionId, product } = world();
+    const good = product({ catalogNumber: '50005841' });
+    const bad = product({ name: 'Mystery car', catalogNumber: null });
+    const linked = useCatalogProduct(db, ctx, catalogHopper);
+    const pack = product({ name: '3-pack', catalogNumber: '50005899', piecesPerPack: 3 });
+    setProductContents(db, ctx, pack.id, [
+      { childProductId: good.id },
+      { childProductId: bad.id },
+      { childProductId: linked.id },
+    ]);
+    const check = canSendToCatalog(db, collectionId, pack.id);
+    expect(check.ok).toBe(false);
+    // The piece copied from the catalog goes by its catalog id: no problem there.
+    expect(check.problems).toEqual([
+      expect.objectContaining({
+        code: 'no_catalog_number',
+        productId: bad.id,
+        productName: 'Mystery car',
+        piece: true,
+      }),
+    ]);
+  });
+
+  it('refuses a road name kept private when the product name gives it away', () => {
+    const { db, collectionId, product, valley } = world();
+    const p = product({ name: 'Covered hopper, Willow Valley 101', factoryRoadNameId: valley.id });
+    expect(canSendToCatalog(db, collectionId, p.id).problems).toEqual([
+      expect.objectContaining({
+        code: 'private_road_in_name',
+        message: expect.objectContaining({ params: { road: 'Willow Valley' } }),
+      }),
+    ]);
+    const byMark = product({ name: 'WVLY hopper', factoryRoadNameId: valley.id });
+    expect(canSendToCatalog(db, collectionId, byMark.id).problems.map((x) => x.code)).toEqual(['private_road_in_name']);
+    // Words, not letters: "Willowy" is not "Willow Valley".
+    const fine = product({ name: 'Covered hopper 101', factoryRoadNameId: valley.id });
+    expect(canSendToCatalog(db, collectionId, fine.id).ok).toBe(true);
+  });
+});
+
+describe('what is sent (the privacy filter)', () => {
+  it('sends the factory facts by global key and nothing of the owner’s own', () => {
+    const { db, ctx, collectionId, product, cn, hopper } = world();
+    const shop = createReference(db, ctx, 'retailer', { name: 'Corner Hobby Shop', kind: 'store' });
+    const location = createReference(db, ctx, 'location', { name: 'Basement shelf 3', kind: 'room' });
+    const p = product({
+      description: 'My own words about it',
+      factoryRoadNameId: cn.id,
+      factoryRoadNumber: '378211',
+      carTypeId: hopper.id,
+      releaseLabel: 'Release 2',
+      release: { on: '2026-10-01', precision: 'month' },
+      msrp: { amountMinor: 2995, currency: 'USD' },
+      attributes: { length_scale_ft: 54 },
+    });
+    addIdentifier(db, ctx, p.id, { kind: 'upc', value: '036000291452' });
+    addIdentifier(db, ctx, p.id, { kind: 'retailer_sku', value: 'CHS-777' });
+    addIdentifier(db, ctx, p.id, { kind: 'mfr_sku', value: 'SKU-FROM-SHOP', retailerId: shop.id });
+    createItem(db, ctx, {
+      category: 'rolling_stock',
+      productId: p.id,
+      pricePaid: { amountMinor: 1999, currency: 'USD' },
+      serialNumber: 'SER-123456',
+      notes: 'Bought from my neighbour',
+      locationId: location.id,
+      boxBarcode: '012345678905',
+    });
+
+    const built = buildCatalogSubmission(db, collectionId, { productIds: [p.id], sourceNote: 'the box' });
+    expect(built.batch).toEqual({
+      sourceNote: 'the box',
+      products: [
+        {
+          ref: 'p1',
+          groupId: null,
+          unlisted: [],
+          data: {
+            category: 'rolling_stock',
+            manufacturerKey: 'mfr:atlas',
+            productLineKey: null,
+            catalogNumber: '50005840',
+            scaleKey: null,
+            name: 'Covered hopper',
+            roadNameKey: 'road:cn',
+            roadNumber: '378211',
+            reportingMark: null,
+            paintScheme: null,
+            carTypeKey: 'car_type:covered-hopper',
+            prototypeModelKey: null,
+            trackSystemKey: null,
+            piecesPerPack: 1,
+            isKit: false,
+            attributes: { length_scale_ft: 54 },
+            releases: [
+              { label: 'Release 2', on: '2026-10-01', precision: 'month', msrpMinor: 2995, msrpCurrency: 'USD' },
+            ],
+            // Normalized the way the catalog matches barcodes (GTIN-14).
+            identifiers: [{ kind: 'upc', value: '00036000291452' }],
+            contents: [],
+          },
+        },
+      ],
+    });
+    const wire = JSON.stringify(built.batch);
+    for (const secret of [
+      'My own words',
+      'CHS-777',
+      'SKU-FROM-SHOP',
+      'Corner Hobby',
+      '1999',
+      'SER-123456',
+      'neighbour',
+      'Basement',
+      '012345678905',
+      p.id,
+      collectionId,
+    ]) {
+      expect(wire).not.toContain(secret);
+    }
+    expect(built.refs).toEqual({ p1: p.id });
+    expect(built.sent[p.id]).toMatchObject({ roadNameKey: 'road:cn', catalogNumber: '50005840' });
+  });
+
+  it('leaves a private road name blank (and its paint), and sends made-up entries as unlisted text', () => {
+    const { db, collectionId, product, valley, ownRoad, jenny, stripes } = world();
+    const secret = product({ factoryRoadNameId: valley.id, factoryPaintSchemeId: stripes.id, carTypeId: jenny.id });
+    const built = buildCatalogSubmission(db, collectionId, { productIds: [secret.id] });
+    const sent = built.batch.products[0];
+    expect(sent?.data.roadNameKey).toBeNull();
+    expect(sent?.data.paintScheme).toBeNull();
+    expect(sent?.data.carTypeKey).toBeNull();
+    expect(sent?.unlisted).toEqual([{ field: 'carTypeKey', text: 'Ore jenny' }]);
+    expect(JSON.stringify(built.batch)).not.toMatch(/Willow|WVLY/);
+    expect(built.withheld).toEqual({ [secret.id]: ['roadNameKey', 'paintScheme'] });
+
+    const own = product({ factoryRoadNameId: ownRoad.id, factoryPaintSchemeId: stripes.id });
+    const second = buildCatalogSubmission(db, collectionId, { productIds: [own.id] }).batch.products[0];
+    expect(second?.unlisted).toEqual([{ field: 'roadNameKey', text: 'Pine Ridge Short Line' }]);
+    // Shared road, so its paint goes, as text (the catalog keeps paint as text).
+    expect(second?.data.paintScheme).toBe('Willow Valley stripes');
+  });
+
+  it('refuses the whole batch when one product cannot go', () => {
+    const { db, collectionId, product } = world();
+    const ok = product({});
+    const bad = product({ catalogNumber: null });
+    expect(() => buildCatalogSubmission(db, collectionId, { productIds: [ok.id, bad.id] })).toThrow(
+      expect.objectContaining({
+        code: 'validation_failed',
+        details: expect.objectContaining({ problems: [expect.objectContaining({ productId: bad.id })] }),
+      }),
+    );
+  });
+
+  it('sends a pack with its new pieces as one group, pieces first, linked pieces by catalog id', () => {
+    const { db, ctx, collectionId, product } = world();
+    const a = product({ name: 'Hopper A', catalogNumber: '50005841' });
+    const b = product({ name: 'Hopper B', catalogNumber: '50005842' });
+    const linked = useCatalogProduct(db, ctx, catalogHopper);
+    const pack = product({ name: '3-pack', catalogNumber: '50005899', piecesPerPack: 3 });
+    setProductContents(db, ctx, pack.id, [
+      { childProductId: a.id },
+      { childProductId: linked.id },
+      { childProductId: b.id, quantity: 1 },
+    ]);
+    const alone = product({ name: 'Single', catalogNumber: '50005850' });
+    // A piece picked as well as its pack is sent once.
+    const built = buildCatalogSubmission(db, collectionId, { productIds: [pack.id, a.id, alone.id] });
+    const byName = Object.fromEntries(built.batch.products.map((p) => [p.data.name, p]));
+    expect(built.batch.products.map((p) => p.data.name)).toEqual(['Hopper A', 'Hopper B', '3-pack', 'Single']);
+    expect(byName['3-pack']?.data.contents).toEqual([
+      { ref: byName['Hopper A']?.ref, quantity: 1 },
+      { productId: catalogHopper.id, quantity: 1 },
+      { ref: byName['Hopper B']?.ref, quantity: 1 },
+    ]);
+    expect(new Set([byName['3-pack']?.groupId, byName['Hopper A']?.groupId, byName['Hopper B']?.groupId])).toEqual(
+      new Set(['g1']),
+    );
+    expect(byName.Single?.groupId).toBeNull();
+  });
+});
+
+describe('send state', () => {
+  it('waits for review once sent, and a rejected product goes again only after a change', () => {
+    const { db, ctx, collectionId, product } = world();
+    const p = product({});
+    const built = buildCatalogSubmission(db, collectionId, { productIds: [p.id] });
+    markSentToCatalog(db, ctx, built, { p1: 'sub-1' }, 1000);
+    const row = getProduct(db, collectionId, p.id);
+    expect(row).toMatchObject({
+      catalogSendState: 'submitted',
+      catalogSendStateAt: 1000,
+      catalogSubmissionId: 'sub-1',
+      catalogSent: built.sent[p.id],
+      version: p.version, // not a change to the product itself
+    });
+    expect(canSendToCatalog(db, collectionId, p.id).problems.map((x) => x.code)).toEqual(['waiting_for_review']);
+
+    db.update(products).set({ catalogSendState: 'rejected' }).where(eq(products.id, p.id)).run();
+    expect(canSendToCatalog(db, collectionId, p.id).problems.map((x) => x.code)).toEqual(['rejected_unchanged']);
+    updateProduct(db, ctx, p.id, { version: row.version, factoryRoadNumber: '378212' });
+    expect(canSendToCatalog(db, collectionId, p.id).ok).toBe(true);
+  });
+
+  it('dismisses a product, refuses to dismiss one waiting or copied, and shows dismissed ones again', () => {
+    const { db, ctx, collectionId, product } = world();
+    const a = product({ catalogNumber: '1' });
+    const b = product({ catalogNumber: '2' });
+    const c = product({ catalogNumber: '3' });
+    dismissCatalogSend(db, ctx, a.id);
+    dismissCatalogSend(db, ctx, b.id);
+    expect(getProduct(db, collectionId, a.id).catalogSendState).toBe('dismissed');
+    // Dismissing only stops the asking: it can still be sent on purpose.
+    expect(canSendToCatalog(db, collectionId, a.id).ok).toBe(true);
+    expect(() => dismissCatalogSend(db, ctx, a.id)).toThrow(expect.objectContaining({ code: 'validation_failed' }));
+    markSentToCatalog(db, ctx, buildCatalogSubmission(db, collectionId, { productIds: [c.id] }), { p1: 's' });
+    expect(() => dismissCatalogSend(db, ctx, c.id)).toThrow(expect.objectContaining({ code: 'validation_failed' }));
+    const copy = useCatalogProduct(db, ctx, catalogHopper);
+    expect(() => dismissCatalogSend(db, ctx, copy.id)).toThrow(expect.objectContaining({ code: 'validation_failed' }));
+
+    expect(showDismissedAgain(db, ctx, [a.id])).toBe(1);
+    expect(getProduct(db, collectionId, a.id).catalogSendState).toBe('none');
+    expect(getProduct(db, collectionId, b.id).catalogSendState).toBe('dismissed');
+    expect(showDismissedAgain(db, ctx)).toBe(1);
+    expect(getProduct(db, collectionId, b.id).catalogSendState).toBe('none');
+    expect(showDismissedAgain(db, ctx, [])).toBe(0);
+  });
+
+  it('keeps a lookup answer for 7 days and forgets it when the product is saved', () => {
+    const { db, ctx, collectionId, product } = world();
+    const p = product({});
+    recordCatalogLookup(db, collectionId, p.id, { found: false }, 10_000);
+    const row = getProduct(db, collectionId, p.id);
+    expect(row.version).toBe(p.version);
+    expect(freshCatalogLookup(row, 10_000 + 6 * 86_400_000)).toEqual({ found: false });
+    expect(freshCatalogLookup(row, 10_000 + 7 * 86_400_000)).toBeNull();
+    updateProduct(db, ctx, p.id, { version: row.version, name: 'Covered hopper, CN' });
+    expect(getProduct(db, collectionId, p.id)).toMatchObject({ catalogLookup: null, catalogLookupAt: null });
+  });
+});
+
+describe('local_overrides on a product copied from the catalog', () => {
+  it('records a changed catalog fact and takes it out when the value goes back', () => {
+    const { db, ctx, collectionId } = world();
+    const copy = useCatalogProduct(db, ctx, catalogHopper);
+    // The copy itself (barcodes included) is in step with the catalog.
+    expect(copy.localOverrides).toEqual([]);
+    const changed = updateProduct(db, ctx, copy.id, { version: copy.version, factoryRoadNumber: '378212' }).product;
+    expect(changed.localOverrides).toEqual(['roadNumber']);
+    const more = updateProduct(db, ctx, copy.id, {
+      version: changed.version,
+      name: 'My name for it',
+      description: 'Not a catalog fact',
+    }).product;
+    expect(more.localOverrides).toEqual(['name', 'roadNumber']);
+    const back = updateProduct(db, ctx, copy.id, { version: more.version, factoryRoadNumber: '378211' }).product;
+    expect(back.localOverrides).toEqual(['name']);
+    addIdentifier(db, ctx, copy.id, { kind: 'ean', value: '4006381333931' });
+    expect(getProduct(db, collectionId, copy.id).localOverrides).toEqual(['identifiers', 'name']);
+  });
+
+  it('never counts a change made through a modification', () => {
+    const { db, ctx, collectionId, cn } = world();
+    const copy = useCatalogProduct(db, ctx, catalogHopper);
+    const item = createItem(db, ctx, {
+      category: 'rolling_stock',
+      productId: copy.id,
+      currentRoadNameId: cn.id,
+      currentRoadNumber: '378211',
+    });
+    addModification(db, ctx, [item.id], { kind: 'renumber', changes: { currentRoadNumber: '5000' } });
+    expect(getProduct(db, collectionId, copy.id).localOverrides).toEqual([]);
+  });
+
+  it('can only add overrides on a copy made before the catalog’s facts were kept', () => {
+    const { db, ctx, collectionId } = world();
+    const copy = useCatalogProduct(db, ctx, catalogHopper);
+    db.update(products).set({ communityFacts: null }).where(eq(products.id, copy.id)).run();
+    const v = getProduct(db, collectionId, copy.id).version;
+    const changed = updateProduct(db, ctx, copy.id, { version: v, factoryRoadNumber: '1' }).product;
+    const back = updateProduct(db, ctx, copy.id, { version: changed.version, factoryRoadNumber: '378211' }).product;
+    expect(back.localOverrides).toEqual(['roadNumber']);
+    expect(suggestedCorrections(db, collectionId, copy.id)).toEqual([]);
+  });
+
+  it('leaves a product the collection made alone', () => {
+    const { db, ctx, product } = world();
+    const p = product({});
+    expect(updateProduct(db, ctx, p.id, { version: p.version, name: 'Renamed' }).product.localOverrides).toEqual([]);
+  });
+});
+
+describe('suggested corrections and their dismissal', () => {
+  it('offers changed facts, remembers a dismissal per field and value, and never offers clearing the maker', () => {
+    const { db, ctx, collectionId } = world();
+    const copy = useCatalogProduct(db, ctx, catalogHopper);
+    let v = updateProduct(db, ctx, copy.id, { version: copy.version, factoryRoadNumber: '1243' }).product.version;
+    expect(suggestedCorrections(db, collectionId, copy.id)).toEqual([
+      { field: 'roadNumber', catalog: '378211', mine: '1243' },
+    ]);
+    dismissCorrection(db, ctx, copy.id, 'roadNumber');
+    dismissCorrection(db, ctx, copy.id, 'roadNumber'); // twice is fine
+    expect(suggestedCorrections(db, collectionId, copy.id)).toEqual([]);
+    v = updateProduct(db, ctx, copy.id, { version: v, factoryRoadNumber: '1244' }).product.version;
+    expect(suggestedCorrections(db, collectionId, copy.id)).toEqual([
+      { field: 'roadNumber', catalog: '378211', mine: '1244' },
+    ]);
+    updateProduct(db, ctx, copy.id, { version: v, manufacturerId: null, catalogNumber: null });
+    expect(suggestedCorrections(db, collectionId, copy.id).map((c) => c.field)).toEqual(['roadNumber']);
+  });
+
+  it('refuses to dismiss what isn’t a fact, or on a product the collection made', () => {
+    const { db, ctx, product } = world();
+    const copy = useCatalogProduct(db, ctx, catalogHopper);
+    expect(() => dismissCorrection(db, ctx, copy.id, 'description')).toThrow(
+      expect.objectContaining({ code: 'validation_failed' }),
+    );
+    expect(() => dismissCorrection(db, ctx, product({}).id, 'name')).toThrow(
+      expect.objectContaining({ code: 'validation_failed' }),
+    );
+  });
+});
+
+describe('after approval: sent / now / published', () => {
+  const base = (over: Partial<CatalogFacts> = {}): CatalogFacts => ({
+    category: 'rolling_stock',
+    manufacturerKey: 'mfr:atlas',
+    productLineKey: null,
+    catalogNumber: '50005840',
+    scaleKey: 'scale:n',
+    name: 'Covered hopper',
+    roadNameKey: 'road:cn',
+    roadNumber: '378211',
+    reportingMark: null,
+    paintScheme: null,
+    carTypeKey: null,
+    prototypeModelKey: null,
+    trackSystemKey: null,
+    piecesPerPack: 1,
+    isKit: false,
+    releaseLabel: null,
+    release: null,
+    msrp: { minor: 2995, currency: 'USD' },
+    attributes: { length_scale_ft: 54 },
+    identifiers: [],
+    unlisted: {},
+    ...over,
+  });
+
+  it('tells in step, the reviewer’s change, the person’s change and both apart', () => {
+    const sent = base({ carTypeKey: null, unlisted: { carTypeKey: 'Ore jenny' } });
+    const now = base({
+      name: 'Covered hopper (mine)', // changed here after sending
+      roadNumber: '378212', // changed here and by the reviewer
+      carTypeKey: null,
+      unlisted: { carTypeKey: 'Ore jenny' },
+      attributes: { length_scale_ft: 54 },
+    });
+    const published = base({
+      roadNumber: '378213',
+      scaleKey: 'scale:n',
+      carTypeKey: 'car_type:ore-car', // the maintainer added the entry
+      msrp: { currency: 'USD', minor: 2995 }, // same value, keys in another order
+    });
+    expect(compareAfterApproval(sent, now, published).map((f) => [f.field, f.outcome])).toEqual([
+      ['name', 'local_changed'],
+      ['roadNumber', 'both_changed'],
+      ['carTypeKey', 'reviewer_changed'],
+    ]);
+    expect(compareAfterApproval(sent, now, published)[2]).toMatchObject({
+      sent: { unlisted: 'Ore jenny' },
+      published: 'car_type:ore-car',
+    });
+  });
+
+  it('counts a field the reviewer says they corrected, unless the product already holds the result', () => {
+    const sent = base();
+    const now = base({ name: 'Other' });
+    const published = base();
+    expect(compareAfterApproval(sent, now, published, ['name'])).toEqual([
+      expect.objectContaining({ field: 'name', outcome: 'both_changed' }),
+    ]);
+    expect(compareAfterApproval(sent, sent, published, ['name'])).toEqual([]);
+  });
+
+  it('reads the facts of a product the same way it reads them for sending', () => {
+    const { db, ctx, collectionId } = world();
+    const copy = useCatalogProduct(db, ctx, catalogHopper);
+    const now = productFacts(db, collectionId, copy.id).facts;
+    expect(
+      compareAfterApproval(now, now, getProduct(db, collectionId, copy.id).communityFacts as unknown as CatalogFacts),
+    ).toEqual([]);
+  });
+});

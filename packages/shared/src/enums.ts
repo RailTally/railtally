@@ -79,6 +79,9 @@ export const REFERENCE_LIST_KEYS = [
 // --- Catalog ------------------------------------------------------------
 export const PRODUCT_SOURCES = ['local', 'community'] as const;
 export const IDENTIFIER_KINDS = ['upc', 'ean', 'jan', 'mfr_sku', 'retailer_sku'] as const;
+/** Where a product the collection made stands with the community catalog (data-model §13 2026-12-11). */
+export const CATALOG_SEND_STATES = ['none', 'dismissed', 'submitted', 'approved', 'rejected'] as const;
+export type CatalogSendState = (typeof CATALOG_SEND_STATES)[number];
 
 // --- Holdings -----------------------------------------------------------
 export const TRACKING_MODES = ['unit', 'lot'] as const;

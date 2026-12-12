@@ -335,6 +335,21 @@
     "sameCatalogNumber": "Another product from this manufacturer has the same catalog number.",
     "sharedBarcode": "Other products carry this same code."
   },
+  "catalogSend": {
+    "inTrash": "This product is in the trash.",
+    "fromCatalog": "This product came from the community catalog. Suggest a correction instead.",
+    "waitingForReview": "This product was sent and is waiting for review.",
+    "alreadyApproved": "The community catalog already approved this product.",
+    "rejectedUnchanged": "The community catalog turned this down. Change it before sending it again.",
+    "noManufacturer": "Pick the manufacturer first.",
+    "manufacturerNotListed": "{{name}} isn't on RailTally's list of manufacturers, so the catalog can't match it to anyone else's.",
+    "noCatalogNumber": "Add the catalog number first.",
+    "privateRoadInName": "The name mentions {{road}}, a road name you keep private.",
+    "cannotSend": "Some of these products can't be sent to the community catalog.",
+    "cantDismiss": "Only a product you made yourself that isn't waiting for review can be dismissed.",
+    "notAFact": "That isn't one of the catalog's facts.",
+    "notFromCatalog": "Only a product copied from the community catalog has corrections to dismiss."
+  },
   "reference": {
     "entryCannotMergedInto": "An entry cannot be merged into itself.",
     "productLinesMergedWithin": "Product lines can only be merged within one manufacturer.",

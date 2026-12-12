@@ -228,6 +228,61 @@ describe('runMigrations', () => {
     expect(sql.prepare('select order_line_id as l from payments').get()).toEqual({ l: 'ol1' });
   });
 
+  it('adds the catalog send state to products, none for every one, keeping what points at them (0034, data-model §13 2026-12-11)', () => {
+    const dir = tempDir();
+    const db = openTracked(join(dir, 'railtally.sqlite'));
+    migrateAllButNewest(db, '0034_catalog_send_state');
+    const sql = db.$client;
+    sql
+      .prepare(
+        "insert into collections (id, name, base_currency, created_at, updated_at) values ('c1', 'Trains', 'USD', 0, 0)",
+      )
+      .run();
+    sql
+      .prepare(
+        "insert into products (id, collection_id, created_at, updated_at, category, name, attributes, local_overrides, source, community_id) values ('p1', 'c1', 0, 0, 'rolling_stock', 'Boxcar', '{}', '[\"roadNumber\"]', 'community', 'cat-1'), ('p2', 'c1', 0, 0, 'rolling_stock', 'Pack', '{}', '[]', 'local', null)",
+      )
+      .run();
+    sql
+      .prepare(
+        "insert into product_contents (id, collection_id, parent_product_id, child_product_id) values ('pc1', 'c1', 'p2', 'p1')",
+      )
+      .run();
+    sql
+      .prepare(
+        "insert into product_identifiers (id, collection_id, product_id, kind, value, value_norm, created_at) values ('pi1', 'c1', 'p1', 'upc', '123', '123', 0)",
+      )
+      .run();
+    runMigrations(db, { backupDir: join(dir, 'backups') });
+    expect(
+      sql
+        .prepare(
+          'select id, source, local_overrides as o, catalog_send_state as s, catalog_sent as sent, catalog_lookup as l, community_facts as f from products order by id',
+        )
+        .all(),
+    ).toEqual([
+      { id: 'p1', source: 'community', o: '["roadNumber"]', s: 'none', sent: null, l: null, f: null },
+      { id: 'p2', source: 'local', o: '[]', s: 'none', sent: null, l: null, f: null },
+    ]);
+    expect(sql.prepare('select child_product_id as c from product_contents').get()).toEqual({ c: 'p1' });
+    expect(sql.prepare('select product_id as p from product_identifiers').get()).toEqual({ p: 'p1' });
+    expect(() => sql.prepare("update products set catalog_send_state = 'maybe' where id = 'p1'").run()).toThrow(
+      /CHECK/,
+    );
+    sql
+      .prepare(
+        "insert into catalog_dismissed_corrections (id, collection_id, product_id, field, value, created_at) values ('d1', 'c1', 'p1', 'roadNumber', '\"1243\"', 0)",
+      )
+      .run();
+    expect(() =>
+      sql
+        .prepare(
+          "insert into catalog_dismissed_corrections (id, collection_id, product_id, field, value, created_at) values ('d2', 'c1', 'p1', 'roadNumber', '\"1243\"', 0)",
+        )
+        .run(),
+    ).toThrow(/UNIQUE/);
+  });
+
   it('adds scenery, vehicle and figure, and offers accessory makers for them (0025, data-model §13 2026-12-09)', () => {
     const dir = tempDir();
     const db = openTracked(join(dir, 'railtally.sqlite'));

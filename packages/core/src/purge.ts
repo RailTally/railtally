@@ -61,6 +61,7 @@ const RULES: Record<string, Rule> = {
   'track_movements.order_line_id': 'null',
   // products
   'attachment_links.product_id': 'cascade',
+  'catalog_dismissed_corrections.product_id': 'cascade',
   'product_contents.parent_product_id': 'cascade',
   'product_identifiers.product_id': 'cascade',
   'series_entries.product_id': 'cascade',

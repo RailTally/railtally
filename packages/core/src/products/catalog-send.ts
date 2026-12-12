@@ -1,0 +1,516 @@
+// Sending products and corrections to the community catalog (docs/community-catalog.md §6.2,
+// data-model §13 2026-12-11). What can be sent, what is sent (with the privacy filter in
+// product-facts.ts), the send state, dismissals and the cached lookup answer. Nothing here calls
+// the network: the server's catalog client sends what `buildCatalogSubmission` makes and reports
+// back with `markSentToCatalog`. Browser-safe: no Node imports.
+//
+// Rules (maintainer, 2026-12-11):
+//  - Only a product the collection made itself (`source = local`) can be sent; a copy from the
+//    catalog sends corrections instead.
+//  - A manufacturer from the seed lists (one with a `global_key`) and a catalog number are
+//    required, on the product and on every piece of a pack sent with it.
+//  - A pack's pieces go as catalog ids when they're linked, else as new products in the same
+//    batch, all in one group (approved or rejected together).
+
+import type { Db } from '@railtally/db';
+import { catalogDismissedCorrections, productContents, products } from '@railtally/db/schema';
+import { and, asc, eq, inArray } from 'drizzle-orm';
+import { z } from 'zod';
+import { writeAudit } from '../audit.ts';
+import type { Context } from '../common.ts';
+import { CoreError } from '../errors.ts';
+import { type Message, msg } from '../messages.ts';
+import { normalizeCatalogNumber } from '../normalize.ts';
+import { getReference } from '../reference/service.ts';
+import { parseInput, text } from '../validation.ts';
+import {
+  type CatalogFacts,
+  encodeFactValue,
+  FACT_FIELDS,
+  type FactField,
+  factValue,
+  isFactField,
+  type KeyField,
+  sameFact,
+} from './catalog-facts.ts';
+import { productFacts, productRow } from './product-facts.ts';
+
+type ProductRow = typeof products.$inferSelect;
+
+/** How long a lookup answer is trusted (§6.2: kept 7 days, forgotten when the product is saved). */
+export const CATALOG_LOOKUP_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+// --- What can be sent -----------------------------------------------------------------
+
+export type SendProblemCode =
+  | 'in_trash'
+  | 'from_catalog'
+  | 'waiting_for_review'
+  | 'already_approved'
+  | 'rejected_unchanged'
+  | 'no_manufacturer'
+  | 'manufacturer_not_listed'
+  | 'no_catalog_number'
+  | 'private_road_in_name';
+
+export interface SendProblem {
+  code: SendProblemCode;
+  productId: string;
+  productName: string;
+  /** True when the problem is on a piece of the pack, not the product asked about. */
+  piece: boolean;
+  message: Message;
+}
+
+export interface SendCheck {
+  ok: boolean;
+  problems: SendProblem[];
+}
+
+/** Lower-case words, accents folded: "Chemin de fer" → ["chemin", "de", "fer"]. */
+function words(value: string): string[] {
+  return value
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+}
+
+function containsWords(haystack: string[], needle: string[]): boolean {
+  if (needle.length === 0) return false;
+  for (let i = 0; i + needle.length <= haystack.length; i++) {
+    if (needle.every((w, j) => haystack[i + j] === w)) return true;
+  }
+  return false;
+}
+
+function ownProblems(db: Db, collectionId: string, p: ProductRow, piece: boolean): SendProblem[] {
+  const out: SendProblem[] = [];
+  const add = (code: SendProblemCode, message: Message) =>
+    out.push({ code, productId: p.id, productName: p.name, piece, message });
+  if (p.deletedAt !== null) add('in_trash', msg('catalogSend.inTrash'));
+  if (p.source !== 'local') {
+    add('from_catalog', msg('catalogSend.fromCatalog'));
+    return out;
+  }
+  if (p.catalogSendState === 'submitted') add('waiting_for_review', msg('catalogSend.waitingForReview'));
+  if (p.catalogSendState === 'approved') add('already_approved', msg('catalogSend.alreadyApproved'));
+  if (!p.manufacturerId) add('no_manufacturer', msg('catalogSend.noManufacturer'));
+  else {
+    const maker = getReference(db, collectionId, 'manufacturer', p.manufacturerId);
+    if (!maker.globalKey)
+      add('manufacturer_not_listed', msg('catalogSend.manufacturerNotListed', { name: maker.name }));
+  }
+  if (!normalizeCatalogNumber(p.catalogNumberRaw)) add('no_catalog_number', msg('catalogSend.noCatalogNumber'));
+  const { facts, privateRoad } = productFacts(db, collectionId, p);
+  if (privateRoad) {
+    const name = words(p.name);
+    if (
+      containsWords(name, words(privateRoad.name)) ||
+      (privateRoad.reportingMark && containsWords(name, words(privateRoad.reportingMark)))
+    ) {
+      add('private_road_in_name', msg('catalogSend.privateRoadInName', { road: privateRoad.name }));
+    }
+  }
+  if (p.catalogSendState === 'rejected' && p.catalogSent) {
+    const sent = p.catalogSent as unknown as CatalogFacts;
+    if (FACT_FIELDS.every((f) => sameFact(sent, facts, f))) {
+      add('rejected_unchanged', msg('catalogSend.rejectedUnchanged'));
+    }
+  }
+  return out;
+}
+
+function piecesOf(db: Db, productId: string): { childProductId: string; quantity: number }[] {
+  return db
+    .select({ childProductId: productContents.childProductId, quantity: productContents.quantity })
+    .from(productContents)
+    .where(eq(productContents.parentProductId, productId))
+    .orderBy(asc(productContents.position))
+    .all();
+}
+
+/** A piece the catalog already has: it goes by its catalog id. */
+function linkedPiece(p: ProductRow): string | null {
+  return p.source === 'community' && p.communityId && p.deletedAt === null ? p.communityId : null;
+}
+
+/**
+ * Whether a product can be sent, and if not, every reason (its own and its pieces'). Worked out
+ * locally from the rules above: nothing asks the catalog.
+ */
+export function canSendToCatalog(db: Db, collectionId: string, productId: string): SendCheck {
+  const problems: SendProblem[] = [];
+  const seen = new Set<string>();
+  const visit = (id: string, piece: boolean) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    const p = productRow(db, collectionId, id);
+    if (piece && linkedPiece(p)) return;
+    problems.push(...ownProblems(db, collectionId, p, piece));
+    for (const c of piecesOf(db, id)) visit(c.childProductId, true);
+  };
+  visit(productId, false);
+  return { ok: problems.length === 0, problems };
+}
+
+// --- What is sent -----------------------------------------------------------------------
+
+export interface SubmissionRelease {
+  label: string | null;
+  on: string | null;
+  precision: string | null;
+  msrpMinor: number | null;
+  msrpCurrency: string | null;
+}
+
+/** One product in the catalog's own shape (`*_key`s), as `POST /api/v1/submissions` takes it. */
+export interface SubmissionData {
+  category: CatalogFacts['category'];
+  manufacturerKey: string;
+  productLineKey: string | null;
+  catalogNumber: string;
+  scaleKey: string | null;
+  name: string;
+  roadNameKey: string | null;
+  roadNumber: string | null;
+  reportingMark: string | null;
+  paintScheme: string | null;
+  carTypeKey: string | null;
+  prototypeModelKey: string | null;
+  trackSystemKey: string | null;
+  piecesPerPack: number;
+  isKit: boolean;
+  attributes: Record<string, unknown>;
+  releases: SubmissionRelease[];
+  identifiers: { kind: string; value: string }[];
+  /** A pack's pieces: a catalog id, or `ref` of another product in the same batch and group. */
+  contents: ({ productId: string; quantity: number } | { ref: string; quantity: number })[];
+}
+
+export interface SubmissionProduct {
+  /** Names the product inside this batch only ("p1"); never a RailTally id. */
+  ref: string;
+  /** A pack and the new pieces sent with it share one ("g1"); null for a product on its own. */
+  groupId: string | null;
+  data: SubmissionData;
+  unlisted: { field: KeyField; text: string }[];
+}
+
+/** What goes over the wire: no RailTally ids, no key (the client adds the key as a header). */
+export interface CatalogSubmissionBatch {
+  sourceNote: string | null;
+  products: SubmissionProduct[];
+}
+
+export interface BuiltSubmission {
+  batch: CatalogSubmissionBatch;
+  /** Stays here: which product each `ref` is. */
+  refs: Record<string, string>;
+  /** Stays here: the facts sent, per product id, to keep as `catalog_sent`. */
+  sent: Record<string, CatalogFacts>;
+  /** For the send screen: fields left blank on purpose, per product id. */
+  withheld: Record<string, FactField[]>;
+}
+
+const SubmissionInput = z.strictObject({
+  productIds: z.array(z.string().min(1).max(60)).min(1).max(100),
+  sourceNote: text(500).nullable().optional(),
+});
+
+function toData(facts: CatalogFacts, contents: SubmissionData['contents']): SubmissionData {
+  const hasRelease = facts.releaseLabel !== null || facts.release !== null || facts.msrp !== null;
+  return {
+    category: facts.category,
+    manufacturerKey: facts.manufacturerKey as string, // checked by canSendToCatalog
+    productLineKey: facts.productLineKey,
+    catalogNumber: facts.catalogNumber as string,
+    scaleKey: facts.scaleKey,
+    name: facts.name,
+    roadNameKey: facts.roadNameKey,
+    roadNumber: facts.roadNumber,
+    reportingMark: facts.reportingMark,
+    paintScheme: facts.paintScheme,
+    carTypeKey: facts.carTypeKey,
+    prototypeModelKey: facts.prototypeModelKey,
+    trackSystemKey: facts.trackSystemKey,
+    piecesPerPack: facts.piecesPerPack,
+    isKit: facts.isKit,
+    attributes: facts.attributes,
+    releases: hasRelease
+      ? [
+          {
+            label: facts.releaseLabel,
+            on: facts.release?.on ?? null,
+            precision: facts.release?.precision ?? null,
+            msrpMinor: facts.msrp?.minor ?? null,
+            msrpCurrency: facts.msrp?.currency ?? null,
+          },
+        ]
+      : [],
+    identifiers: facts.identifiers,
+    contents,
+  };
+}
+
+/**
+ * Builds one batch from the products picked (with the new pieces their packs need). Refuses the
+ * whole batch, listing every reason, if any of them can't be sent.
+ */
+export function buildCatalogSubmission(db: Db, collectionId: string, input: unknown): BuiltSubmission {
+  const { productIds, sourceNote } = parseInput(SubmissionInput, input);
+  const problems = [...new Set(productIds)].flatMap((id) => canSendToCatalog(db, collectionId, id).problems);
+  if (problems.length > 0) {
+    throw new CoreError('validation_failed', msg('catalogSend.cannotSend'), { problems });
+  }
+
+  // Every product to send, pieces before the packs that hold them.
+  const order: string[] = [];
+  const rows = new Map<string, ProductRow>();
+  const parentOf = new Map<string, string[]>();
+  const visit = (id: string) => {
+    if (rows.has(id)) return;
+    const p = productRow(db, collectionId, id);
+    rows.set(id, p);
+    for (const c of piecesOf(db, id)) {
+      const child = productRow(db, collectionId, c.childProductId);
+      if (linkedPiece(child)) continue;
+      parentOf.set(c.childProductId, [...(parentOf.get(c.childProductId) ?? []), id]);
+      visit(c.childProductId);
+    }
+    order.push(id);
+  };
+  for (const id of productIds) visit(id);
+
+  // Groups: a pack with its new pieces; a piece in two packs joins them into one group.
+  const root = new Map<string, string>(order.map((id) => [id, id]));
+  const find = (id: string): string => {
+    let r = id;
+    while (root.get(r) !== r) r = root.get(r) as string;
+    return r;
+  };
+  for (const [child, parents] of parentOf) for (const parent of parents) root.set(find(child), find(parent));
+  const grouped = new Set([...parentOf.keys(), ...[...parentOf.values()].flat()]);
+
+  const refs: Record<string, string> = {};
+  const refOf = new Map<string, string>();
+  order.forEach((id, i) => {
+    refOf.set(id, `p${i + 1}`);
+    refs[`p${i + 1}`] = id;
+  });
+  const groupIds = new Map<string, string>();
+  const groupOf = (id: string): string | null => {
+    if (!grouped.has(id)) return null;
+    const r = find(id);
+    if (!groupIds.has(r)) groupIds.set(r, `g${groupIds.size + 1}`);
+    return groupIds.get(r) as string;
+  };
+
+  const sent: Record<string, CatalogFacts> = {};
+  const withheld: Record<string, FactField[]> = {};
+  const out: SubmissionProduct[] = [];
+  for (const id of order) {
+    const p = rows.get(id) as ProductRow;
+    const { facts, withheld: left } = productFacts(db, collectionId, p);
+    const contents: SubmissionData['contents'] = piecesOf(db, id).map((c) => {
+      const catalogId = linkedPiece(productRow(db, collectionId, c.childProductId));
+      return catalogId
+        ? { productId: catalogId, quantity: c.quantity }
+        : { ref: refOf.get(c.childProductId) as string, quantity: c.quantity };
+    });
+    sent[id] = facts;
+    if (left.length > 0) withheld[id] = left;
+    out.push({
+      ref: refOf.get(id) as string,
+      groupId: groupOf(id),
+      data: toData(facts, contents),
+      unlisted: Object.entries(facts.unlisted).map(([field, t]) => ({ field: field as KeyField, text: t as string })),
+    });
+  }
+  return { batch: { sourceNote: sourceNote ?? null, products: out }, refs, sent, withheld };
+}
+
+/**
+ * Records a batch the catalog accepted: each product waits for review, with a copy of what was
+ * sent. `submissionIds` maps the batch's `ref`s to the catalog's submission ids.
+ */
+export function markSentToCatalog(
+  db: Db,
+  ctx: Context,
+  built: BuiltSubmission,
+  submissionIds: Record<string, string>,
+  now = Date.now(),
+): void {
+  db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    for (const [ref, productId] of Object.entries(built.refs)) {
+      const submissionId = submissionIds[ref];
+      if (!submissionId) continue;
+      const before = productRow(t, ctx.collectionId, productId);
+      setSendState(t, ctx, before, 'submitted', now, {
+        catalogSubmissionId: submissionId,
+        catalogSent: { ...(built.sent[productId] as CatalogFacts) },
+        catalogReviewNote: null,
+      });
+    }
+  });
+}
+
+// --- Send state and dismissals ----------------------------------------------------------
+
+/**
+ * Send state and the cache aren't the product's facts: changing them doesn't bump its version,
+ * so an edit form open beside the card still saves.
+ */
+function setSendState(
+  db: Db,
+  ctx: Context,
+  before: ProductRow,
+  state: ProductRow['catalogSendState'],
+  now: number,
+  extra: Partial<typeof products.$inferInsert> = {},
+): void {
+  db.update(products)
+    .set({ catalogSendState: state, catalogSendStateAt: now, ...extra })
+    .where(eq(products.id, before.id))
+    .run();
+  writeAudit(db, {
+    collectionId: ctx.collectionId,
+    actor: ctx.actor,
+    action: 'update',
+    targetType: 'products',
+    targetId: before.id,
+    changes: { catalogSendState: [before.catalogSendState, state] },
+  });
+}
+
+/**
+ * "Dismiss" on a product that isn't in the catalog: the item page and bulk page stop asking.
+ * Only for a product the collection made itself that isn't waiting for review or approved.
+ */
+export function dismissCatalogSend(db: Db, ctx: Context, productId: string, now = Date.now()): void {
+  const p = productRow(db, ctx.collectionId, productId);
+  if (p.deletedAt !== null || p.source !== 'local' || !['none', 'rejected'].includes(p.catalogSendState)) {
+    throw new CoreError('validation_failed', msg('catalogSend.cantDismiss'), { state: p.catalogSendState });
+  }
+  db.transaction((tx) => setSendState(tx as unknown as Db, ctx, p, 'dismissed', now));
+}
+
+/** "Show dismissed again": the products given, or every dismissed one. Returns how many. */
+export function showDismissedAgain(db: Db, ctx: Context, productIds?: string[], now = Date.now()): number {
+  const where = [eq(products.collectionId, ctx.collectionId), eq(products.catalogSendState, 'dismissed')];
+  if (productIds) where.push(inArray(products.id, productIds.length > 0 ? productIds : ['']));
+  const rows = db
+    .select()
+    .from(products)
+    .where(and(...where))
+    .all();
+  db.transaction((tx) => {
+    for (const p of rows) setSendState(tx as unknown as Db, ctx, p, 'none', now);
+  });
+  return rows.length;
+}
+
+// --- Corrections on a product copied from the catalog -----------------------------------
+
+export interface SuggestedCorrection {
+  field: FactField;
+  /** The catalog's value, as the product was copied. */
+  catalog: unknown;
+  /** The product's value now. */
+  mine: unknown;
+}
+
+function dismissedValues(db: Db, productId: string): Set<string> {
+  return new Set(
+    db
+      .select({ field: catalogDismissedCorrections.field, value: catalogDismissedCorrections.value })
+      .from(catalogDismissedCorrections)
+      .where(eq(catalogDismissedCorrections.productId, productId))
+      .all()
+      .map((r) => `${r.field}\u0000${r.value}`),
+  );
+}
+
+/**
+ * What the item page offers as "Suggest this correction": catalog facts the person changed on a
+ * product copied from the catalog (its `local_overrides`), except a value they dismissed for that
+ * field, and never clearing the manufacturer or the catalog number (the catalog refuses that).
+ * Nothing for a copy made before the catalog's facts were kept: the old value isn't known.
+ */
+export function suggestedCorrections(db: Db, collectionId: string, productId: string): SuggestedCorrection[] {
+  const p = productRow(db, collectionId, productId);
+  if (p.source !== 'community' || p.deletedAt !== null || !p.communityFacts) return [];
+  const catalog = p.communityFacts as unknown as CatalogFacts;
+  const { facts } = productFacts(db, collectionId, p);
+  const dismissed = dismissedValues(db, productId);
+  const out: SuggestedCorrection[] = [];
+  for (const field of FACT_FIELDS) {
+    if (!p.localOverrides.includes(field) || sameFact(facts, catalog, field)) continue;
+    const mine = factValue(facts, field);
+    if ((field === 'manufacturerKey' || field === 'catalogNumber') && mine === null) continue;
+    if (dismissed.has(`${field}\u0000${encodeFactValue(mine)}`)) continue;
+    out.push({ field, catalog: factValue(catalog, field), mine });
+  }
+  return out;
+}
+
+/**
+ * "Dismiss" on a suggested correction: remembered for this field and its value now, so a later,
+ * different change to the same field is offered again.
+ */
+export function dismissCorrection(db: Db, ctx: Context, productId: string, field: string): void {
+  if (!isFactField(field)) {
+    throw new CoreError('validation_failed', msg('catalogSend.notAFact'), { fields: { field: ['unknown'] } });
+  }
+  const p = productRow(db, ctx.collectionId, productId);
+  if (p.source !== 'community') throw new CoreError('validation_failed', msg('catalogSend.notFromCatalog'));
+  const value = encodeFactValue(factValue(productFacts(db, ctx.collectionId, p).facts, field));
+  db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const inserted = t
+      .insert(catalogDismissedCorrections)
+      .values({ collectionId: ctx.collectionId, productId, field, value })
+      .onConflictDoNothing()
+      .returning()
+      .get();
+    if (inserted) {
+      writeAudit(t, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'update',
+        targetType: 'products',
+        targetId: productId,
+        changes: { [`dismissedCorrection.${field}`]: [null, value] },
+      });
+    }
+  });
+}
+
+// --- The lookup answer cache ------------------------------------------------------------
+
+/** Keeps the catalog's answer for this product (a cache: no version bump, no audit). */
+export function recordCatalogLookup(
+  db: Db,
+  collectionId: string,
+  productId: string,
+  answer: Record<string, unknown>,
+  now = Date.now(),
+): void {
+  productRow(db, collectionId, productId);
+  db.update(products)
+    .set({ catalogLookup: answer, catalogLookupAt: now })
+    .where(and(eq(products.id, productId), eq(products.collectionId, collectionId)))
+    .run();
+}
+
+/** The kept answer while it's under 7 days old, else null (ask again). */
+export function freshCatalogLookup(
+  p: Pick<ProductRow, 'catalogLookup' | 'catalogLookupAt'>,
+  now = Date.now(),
+): Record<string, unknown> | null {
+  if (!p.catalogLookup || p.catalogLookupAt === null) return null;
+  const age = now - p.catalogLookupAt;
+  return age >= 0 && age < CATALOG_LOOKUP_TTL_MS ? p.catalogLookup : null;
+}
