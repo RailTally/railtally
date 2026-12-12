@@ -277,9 +277,12 @@ export function OrderFormPage() {
   const [opened, setOpened] = useState<string | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: run once when the item row arrives
   useEffect(() => {
-    // Arriving after the form was already shown (it was offline): leave what's there alone,
-    // so nothing typed meanwhile is overwritten (Codex review of 269dc10).
-    if (!loaded || !fromItemRow || opened !== null) return;
+    // Arriving after the form was already shown (it was offline): fill in only if nothing was
+    // typed meanwhile, and take the filled-in form as the new starting point (Codex reviews of
+    // 269dc10 and e40b172); after edits, leave what's there alone.
+    if (!loaded || !fromItemRow) return;
+    if (opened !== null && snapshot !== opened) return;
+    if (opened !== null) setOpened(null);
     if (fromItemRow.acquiredOn) setOrderedOn(fromItemRow.acquiredOn);
     const minor =
       fromItemRow.pricePaidMinor != null && fromItemRow.pricePaidCurrency === (currency ?? base)
