@@ -163,6 +163,8 @@ describe('a lookup answer and Link, bound to the product as it was (Codex review
     expect(recordLookupForVersion(db, collectionId, p.id, p.version, query, found)).toBe(true);
     // A list merge repoints the product without a new version.
     db.$client.prepare('update manufacturers set global_key = ? where id = ?').run('mfr:atlas-model', atlas.id);
+    // The card doesn't offer it either, so the page asks again.
+    expect(catalogCard(db, collectionId, p.id).lookup).toBeNull();
     expect(() => linkToLookupMatch(db, ctx, p.id, p.version, catalogHopper().id, catalogHopper())).toThrow(
       /isn't the catalog product found/,
     );

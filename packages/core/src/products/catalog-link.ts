@@ -340,7 +340,10 @@ export interface CatalogCard {
 
 export function catalogCard(db: Db, collectionId: string, productId: string, now = Date.now()): CatalogCard {
   const p = productRow(db, collectionId, productId);
-  const lookup = freshCatalogLookup(p, now) as CatalogCard['lookup'];
+  // Only an answer asked with what the product would be asked today (an older one, or one from
+  // before a list merge, can't be linked: the card asks again instead; Codex review of bdb157a).
+  const kept = freshCatalogLookup(p, now) as (CatalogCard['lookup'] & { asked?: unknown }) | null;
+  const lookup = kept && sameQuery(kept.asked, catalogLookupQuery(db, collectionId, productId)) ? kept : null;
   const offers: CatalogOffer[] = [];
   const catalog = p.communityFacts as CatalogFacts | null;
   if (p.source === 'community' && catalog && p.catalogOffers?.length) {
