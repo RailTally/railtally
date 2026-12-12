@@ -225,11 +225,13 @@ function changedSinceSent(db: Db, collectionId: string, id: string): boolean {
 export function canSendToCatalog(db: Db, collectionId: string, productId: string): SendCheck {
   const problems: SendProblem[] = [];
   const seen = new Set<string>();
+  let pieceCount = 0;
   const visit = (id: string, piece: boolean) => {
     if (seen.has(id)) return;
     seen.add(id);
     const p = productRow(db, collectionId, id);
     if (piece && linkedPiece(p)) return;
+    if (piece) pieceCount++; // a new piece goes in the batch with the pack
     problems.push(...ownProblems(db, collectionId, p, piece));
     for (const c of piecesOf(db, id)) visit(c.childProductId, true);
   };
@@ -237,7 +239,7 @@ export function canSendToCatalog(db: Db, collectionId: string, productId: string
   const root = productRow(db, collectionId, productId);
   // A pack whose new pieces alone pass the catalog's batch limit can never go (Codex review of
   // 8827996); a combination of products that passes it is refused when the batch is built.
-  const pieceCount = Object.keys(newPieces(db, collectionId, productId)).length;
+  // Counted on the walk above, not walked again (Codex review of e57b00a).
   if (pieceCount + 1 > MAX_BATCH_ITEMS) {
     problems.push({
       code: 'too_many_pieces',
