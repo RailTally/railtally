@@ -54,7 +54,8 @@ export type SendProblemCode =
   | 'no_manufacturer'
   | 'manufacturer_not_listed'
   | 'no_catalog_number'
-  | 'private_road_in_name';
+  | 'private_road_in_name'
+  | 'too_many_pieces';
 
 export interface SendProblem {
   code: SendProblemCode;
@@ -234,6 +235,18 @@ export function canSendToCatalog(db: Db, collectionId: string, productId: string
   };
   visit(productId, false);
   const root = productRow(db, collectionId, productId);
+  // A pack whose new pieces alone pass the catalog's batch limit can never go (Codex review of
+  // 8827996); a combination of products that passes it is refused when the batch is built.
+  const pieceCount = Object.keys(newPieces(db, collectionId, productId)).length;
+  if (pieceCount + 1 > MAX_BATCH_ITEMS) {
+    problems.push({
+      code: 'too_many_pieces',
+      productId,
+      productName: root.name,
+      piece: false,
+      message: msg('catalogSend.tooManyPieces', { count: pieceCount, max: MAX_BATCH_ITEMS - 1 }),
+    });
+  }
   if (
     root.source === 'local' &&
     root.catalogSendState === 'rejected' &&

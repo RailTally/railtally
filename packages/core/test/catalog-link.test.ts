@@ -7,6 +7,7 @@ import {
   buildCatalogSubmission,
   buildCorrection,
   type CatalogProduct,
+  canSendToCatalog,
   catalogCandidates,
   catalogCard,
   correctionsOffered,
@@ -419,6 +420,8 @@ describe('review fixes for S5 (Codex adversarial review of 0a9a55c)', () => {
       pack.id,
       pieces.map((id) => ({ childProductId: id, quantity: 1 })),
     );
-    expect(() => buildCatalogSubmission(w.db, w.collectionId, { productIds: [pack.id] })).toThrow(/at most 200/);
+    // Said up front (Codex review of 8827996), and refused when built.
+    expect(canSendToCatalog(w.db, w.collectionId, pack.id).problems.map((p) => p.code)).toEqual(['too_many_pieces']);
+    expect(() => buildCatalogSubmission(w.db, w.collectionId, { productIds: [pack.id] })).toThrow();
   });
 });

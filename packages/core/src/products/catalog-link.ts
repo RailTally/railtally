@@ -202,18 +202,25 @@ export function recordSubmissionStatus(
   // same catalog product, or the same product sent again): this one will never be reviewed, so
   // the product can be sent or corrected again (Codex adversarial review of 0a9a55c).
   if (s.status === 'superseded') {
-    setSendState(db, ctx, p, 'none', now, { catalogSubmissionId: null, catalogReviewNote: null });
+    // The state and its audit entry together (Codex review of 8827996).
+    db.transaction((tx) =>
+      setSendState(tx as unknown as Db, ctx, p, 'none', now, { catalogSubmissionId: null, catalogReviewNote: null }),
+    );
     return 'superseded';
   }
   if (s.status === 'rejected') {
-    setSendState(db, ctx, p, 'rejected', now, { catalogReviewNote: s.reviewNote });
+    db.transaction((tx) =>
+      setSendState(tx as unknown as Db, ctx, p, 'rejected', now, { catalogReviewNote: s.reviewNote }),
+    );
     return 'rejected';
   }
   // Approved, but the product (followed through its replacements) was withdrawn with no
   // replacement: no facts come with it, so the product stays as it is (the collection's own,
   // or a copy still pointing to the catalog product it had).
   if (s.withdrawn) {
-    setSendState(db, ctx, p, 'approved', now, { catalogReviewNote: s.reviewNote });
+    db.transaction((tx) =>
+      setSendState(tx as unknown as Db, ctx, p, 'approved', now, { catalogReviewNote: s.reviewNote }),
+    );
     return 'withdrawn';
   }
   if (s.waitingForListEntry || !s.published) return 'waiting_for_list_entry';
