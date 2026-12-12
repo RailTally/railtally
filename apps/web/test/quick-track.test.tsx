@@ -92,7 +92,14 @@ describe('New track on an order', () => {
     expect(screen.queryByText('Preordered')).toBeNull();
     fireEvent.change(screen.getByLabelText('Pieces per pack'), { target: { value: '4' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add to order' }));
-    await waitFor(() => expect(created).toHaveBeenCalledWith('lot1', { depositMinor: null, lot: true, created: true }));
+    await waitFor(() =>
+      expect(created).toHaveBeenCalledWith('lot1', {
+        depositMinor: null,
+        lot: true,
+        created: true,
+        label: 'Unitrack 248mm straight · 20-000',
+      }),
+    );
     // One request: the entry and its lot are made together.
     expect(posts).toHaveLength(1);
     expect(posts[0]).toMatchObject({
@@ -134,7 +141,12 @@ describe('New track on an order', () => {
     expect((screen.getByRole('radio', { name: 'Variety pack' }) as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Add to order' }));
     await waitFor(() =>
-      expect(created).toHaveBeenCalledWith('lot1', { depositMinor: null, lot: true, created: false }),
+      expect(created).toHaveBeenCalledWith('lot1', {
+        depositMinor: null,
+        lot: true,
+        created: false,
+        label: 'Unitrack 248mm straight · 20-000',
+      }),
     );
     expect(posts[0]?.body).toEqual({ productId: 'p9' });
   });

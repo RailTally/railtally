@@ -132,4 +132,64 @@ describe('order form: counted track', () => {
     expect(trackLineFields({ kind: 'item' }, true)).toEqual({});
     expect(trackLineFields({ kind: 'expense', arrivesLoose: true }, true)).toEqual({});
   });
+
+  it('new track from a PDF line gets its Packs box before the item list catches up (T6)', async () => {
+    let itemCalls = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const json = (body: unknown) =>
+          new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+        if (init?.method === 'POST' && url.endsWith('/track/lots')) return json({ lot: { id: 'lot9' }, created: true });
+        if (url.endsWith('/settings'))
+          return json({
+            collection: { id: 'c1', name: 'T', baseCurrency: 'USD', units: 'imperial', kind: 'personal' },
+            settings: {},
+          });
+        // The first list is empty; the refresh after the dialog never answers.
+        if (url.includes('/items?') && itemCalls++ === 0) return json({ items: [], more: false });
+        if (url.includes('/products?')) return json({ items: [] });
+        if (url.includes('/reference/')) return json({ items: [] });
+        return new Promise<Response>(() => undefined);
+      }),
+    );
+    renderApp(<OrderFormPage />);
+    await screen.findByLabelText('Order #');
+    pdf.read.mockResolvedValueOnce([{}]);
+    pdf.parse.mockReturnValueOnce(
+      invoice({
+        lines: [
+          {
+            text: 'Kato 20-020 Unitrack 124mm straight (4 pcs)',
+            name: '124mm straight',
+            sku: null,
+            maker: null,
+            catalogNumber: '20-020',
+            reportingMark: null,
+            roadNumber: null,
+            scale: null,
+            quantity: 3,
+            unitPriceMinor: 900,
+            lineTotalMinor: 2700,
+            preorder: false,
+            locomotive: false,
+            setPieces: null,
+          } as unknown as ParsedInvoice['lines'][number],
+        ],
+      }),
+    );
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [new File(['%PDF'], 'kato.pdf', { type: 'application/pdf' })] } });
+    });
+    await screen.findByText(/124mm straight/);
+    // The invoice line's own New item button (the other one adds a blank line).
+    const buttons = screen.getAllByRole('button', { name: 'New item' });
+    fireEvent.click(buttons[0] as HTMLElement);
+    // It reads like track, so the dialog starts as Track and asks how it's counted.
+    expect(await screen.findByText("How it's counted")).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Add to order' }));
+    const packs = (await screen.findByLabelText('Packs')) as HTMLInputElement;
+    expect(packs.value).toBe('3');
+  });
 });

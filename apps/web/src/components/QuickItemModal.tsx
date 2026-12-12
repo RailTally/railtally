@@ -74,7 +74,10 @@ export function QuickItemModal({
    * track, whose order line counts packs. created: false for a lot that was already there (an
    * order that is cancelled must not trash it).
    */
-  onCreated: (itemId: string, extra: { depositMinor: number | null; lot: boolean; created: boolean }) => void;
+  onCreated: (
+    itemId: string,
+    extra: { depositMinor: number | null; lot: boolean; created: boolean; label: string },
+  ) => void;
 }) {
   const { t } = useTranslation(['items', 'common']);
   const guard = useInputGuard();
@@ -157,6 +160,8 @@ export function QuickItemModal({
 
   const save = async () => {
     if (guard.blocked()) return;
+    // What the order line shows until its item list has caught up (review of 1908eec).
+    const label = [picked?.name ?? name.trim(), catalogNumber.trim()].filter(Boolean).join(' · ');
     // A reply that comes after the dialog was closed must not fill the next one (review of d9b6df3).
     const mine = session.current;
     const gone = () => session.current !== mine;
@@ -225,7 +230,7 @@ export function QuickItemModal({
               },
         });
         reset();
-        onCreated(made.lot.id, { depositMinor: null, lot: true, created: made.created });
+        onCreated(made.lot.id, { depositMinor: null, lot: true, created: made.created, label });
         // Lists refresh in the background: the order has its line already (review of 068f46d).
         for (const key of ['items', 'track', 'products'])
           void queryClient.invalidateQueries({ queryKey: [collectionId, key] });
@@ -254,7 +259,7 @@ export function QuickItemModal({
       });
       const depositMinor = status === 'preordered' && deposit ? deposit.amountMinor : null;
       reset();
-      onCreated(created.id, { depositMinor, lot: false, created: true });
+      onCreated(created.id, { depositMinor, lot: false, created: true, label });
       void queryClient.invalidateQueries({ queryKey: [collectionId, 'items'] });
     } catch (err) {
       if (!gone()) setError(err instanceof ApiError ? err.message : t('quick.addFailed'));

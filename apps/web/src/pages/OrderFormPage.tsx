@@ -121,6 +121,8 @@ export function OrderFormPage() {
   // Items and sets made from this page. They are saved as soon as they're made, so leaving
   // without saving the order asks whether to keep them.
   const [createdHere, setCreatedHere] = useState<string[]>([]);
+  /** Items the New item dialog just made: shown on their line before the item list refreshes. */
+  const [justMade, setJustMade] = useState<Map<string, { label: string; lot: boolean }>>(new Map());
   const [leaving, setLeaving] = useState(false);
   const [toTrash, setToTrash] = useState<string[]>([]);
   const [trashing, setTrashing] = useState(false);
@@ -309,7 +311,10 @@ export function OrderFormPage() {
     const order = [p.retailerName, p.orderNumber && `#${p.orderNumber}`].filter(Boolean).join(' ');
     return order ? t('form.billsPreorder', { order }) : t('form.billsPreorderUnnamed');
   };
-  const isLot = (itemId: string | null) => items.data?.find((i) => i.id === itemId)?.trackingMode === 'lot';
+  const isLot = (itemId: string | null) => {
+    const it = items.data?.find((i) => i.id === itemId);
+    return it ? it.trackingMode === 'lot' : itemId !== null && justMade.get(itemId)?.lot === true;
+  };
   const usedItems = new Set(lines.map((l) => l.itemId).filter(Boolean));
   const itemOptions = useMemo(
     () => [
@@ -324,8 +329,11 @@ export function OrderFormPage() {
           value: l.itemId as string,
           label: t('form.itemInTrash', { name: l.itemName ?? t('form.item') }),
         })),
+      ...[...justMade]
+        .filter(([id]) => !items.data?.some((i) => i.id === id))
+        .map(([id, m]) => ({ value: id, label: m.label || t('form.item') })),
     ],
-    [items.data, existing.data, t],
+    [items.data, existing.data, justMade, t],
   );
 
   if (editing && existing.isError) return <Text c="red">{existing.error.message}</Text>;
@@ -1174,7 +1182,8 @@ export function OrderFormPage() {
             setQuickAddFor(null);
             setFromInvoice(null);
           }}
-          onCreated={(itemId, { depositMinor, lot, created }) => {
+          onCreated={(itemId, { depositMinor, lot, created, label }) => {
+            setJustMade((m) => new Map(m).set(itemId, { label, lot }));
             // A lot that was already there holds track from before: Cancel never offers to trash it.
             if (created) setCreatedHere((ids) => [...ids, itemId]);
             if (depositMinor) setPendingDeposits((d) => ({ ...d, [itemId]: depositMinor }));
@@ -1248,7 +1257,11 @@ export function OrderFormPage() {
             {createdHere.map((id) => (
               <Checkbox
                 key={id}
-                label={itemLabel(items.data?.find((i) => i.id === id))}
+                label={(() => {
+                  const it = items.data?.find((i) => i.id === id);
+                  // Before the list has refreshed, the name the New item dialog gave it.
+                  return it ? itemLabel(it) : justMade.get(id)?.label || itemLabel(undefined);
+                })()}
                 checked={toTrash.includes(id)}
                 onChange={(e) => {
                   const on = e.currentTarget.checked;
