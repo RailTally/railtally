@@ -12,7 +12,7 @@ A collection can move from one to the other later with a [backup archive](../saf
 - **A Windows PC, no server:** go to the [Windows app](#windows-app).
 - **A phone or another computer on your home network, with the Windows app:** go to [Phones and other computers](#phones-and-other-computers).
 - **Docker, a NAS, a home server or a cloud server:** go to the [Quick start](#quick-start).
-- **Already running RailTally:** go to [Updating](#updating).
+- **Already running RailTally:** Windows app users download the new installer and run it over the old one (see [Windows app](#windows-app)). Docker users go to [Updating](#updating).
   :::
 
 ::: tip Just looking?
