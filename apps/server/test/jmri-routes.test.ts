@@ -93,7 +93,12 @@ describe('DecoderPro roster import routes', () => {
       // An entry with a field of the wrong type, too: it would fail deep in matching (Codex review).
       const real = JSON.parse(readFileSync(files.filePath(sha), 'utf8'));
       const badEntry = JSON.stringify({ ...real, entries: [{ ...real.entries[0], functionLabels: null }] });
-      for (const stored of ['{"kind":"index"}', 'null', 'not json', badEntry]) {
+      // And a number JSON can't hold (1e400 reads as Infinity) (Codex review).
+      const huge = JSON.stringify({ ...real, entries: [{ ...real.entries[0], extra: { n: 0 } }] }).replace(
+        '"n":0',
+        '"n":1e400',
+      );
+      for (const stored of ['{"kind":"index"}', 'null', 'not json', badEntry, huge]) {
         writeFileSync(files.filePath(sha), stored);
         const res = await t.send('POST', '/jmri/roster/plan', { fileId: up.fileId });
         expect(res.status).toBe(415);

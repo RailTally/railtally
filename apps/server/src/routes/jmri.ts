@@ -63,7 +63,7 @@ function isExtraValue(value: unknown): value is JmriExtraValue {
   const left: unknown[] = [value];
   while (left.length) {
     const v = left.pop();
-    if (v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') continue;
+    if (v === null || typeof v === 'string' || typeof v === 'boolean' || Number.isFinite(v)) continue;
     if (Array.isArray(v)) for (const x of v) left.push(x);
     else if (typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype)
       for (const x of Object.values(v)) left.push(x);
