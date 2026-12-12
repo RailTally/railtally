@@ -1,0 +1,374 @@
+// Linking a product to the community catalog, and the facts that wait for Apply / Keep mine
+// (docs/community-catalog.md §6.2, D4 S4, 2026-12-12). Nothing here calls the network: the server
+// asks the catalog and passes its answers in.
+//
+// Two ways a product the collection made itself becomes the catalog's copy:
+//  - **Link to the catalog's copy**: the catalog already has the product. Every fact that differs
+//    is kept as the person's (`local_overrides`) and offered once: use the catalog's, or keep mine.
+//  - **Approved**: what was sent was approved. The product links to the approved snapshot (its
+//    licence and credits, never assumed CC0). What was sent, what the product holds now and what
+//    was published are compared per fact: a fact the reviewer changed is offered as Apply / Keep
+//    mine; a fact the person changed after sending stays theirs (an override, offered later as a
+//    correction). Nothing in the collection changes without the person's say-so.
+// Browser-safe: no Node imports.
+
+import type { Db } from '@railtally/db';
+import { productContents, products } from '@railtally/db/schema';
+import { eq } from 'drizzle-orm';
+import { z } from 'zod';
+import { writeAudit } from '../audit.ts';
+import type { Context } from '../common.ts';
+import { CoreError } from '../errors.ts';
+import { msg } from '../messages.ts';
+import type { ReferenceKind } from '../reference/registry.ts';
+import { listReference } from '../reference/service.ts';
+import { parseInput } from '../validation.ts';
+import {
+  type CatalogFacts,
+  compareAfterApproval,
+  FACT_FIELDS,
+  type FactField,
+  factsFromCatalogProduct,
+  factValue,
+  isFactField,
+  sameFact,
+} from './catalog-facts.ts';
+import { canSendToCatalog, freshCatalogLookup, type SendCheck, type SentRecord, setSendState } from './catalog-send.ts';
+import { CatalogProductInput } from './community.ts';
+import { productFacts, productRow } from './product-facts.ts';
+import { addIdentifier, updateProduct } from './service.ts';
+
+type ProductRow = typeof products.$inferSelect;
+
+// --- Linking ----------------------------------------------------------------------------
+
+/**
+ * Makes a product the collection made itself into the catalog's copy of `catalogProduct`. `sent`
+ * and `corrected` come with an approval: then only what the reviewer changed is offered. Without
+ * them (Link to the catalog's copy), every fact that differs is offered.
+ */
+export function linkToCatalogProduct(
+  db: Db,
+  ctx: Context,
+  productId: string,
+  catalogProduct: unknown,
+  approval: { sent: SentRecord | null; corrected: string[]; reviewNote: string | null } | null = null,
+  now = Date.now(),
+): void {
+  const c = parseInput(CatalogProductInput, catalogProduct);
+  db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const before = productRow(t, ctx.collectionId, productId);
+    if (before.deletedAt !== null) throw new CoreError('validation_failed', msg('catalogLink.inTrash'));
+    if (before.source !== 'local') throw new CoreError('validation_failed', msg('catalogLink.alreadyLinked'));
+    const published = factsFromCatalogProduct(c);
+    const mine = productFacts(t, ctx.collectionId, before).facts;
+    const differs = FACT_FIELDS.filter((f) => !sameFact(mine, published, f));
+    const offers = approval
+      ? approval.sent
+        ? compareAfterApproval(approval.sent, mine, published, approval.corrected)
+            .filter((x) => x.outcome === 'reviewer_changed' || x.outcome === 'both_changed')
+            .map((x) => x.field)
+        : differs
+      : differs;
+    t.update(products)
+      .set({
+        source: 'community',
+        // A fact of the product changed (where it comes from): an edit form opened before is stale.
+        version: before.version + 1,
+        communityId: c.id,
+        communityRevision: c.revision,
+        communityLicence: c.licence,
+        communityCredit: c.credit,
+        communityFacts: { ...published },
+        // Every fact that differs stays the person's until they take the catalog's.
+        localOverrides: [...differs].sort(),
+        catalogOffers: offers.length > 0 ? offers : null,
+        catalogLookup: null,
+        catalogLookupAt: null,
+        ...(approval ? { catalogReviewNote: approval.reviewNote } : {}),
+      })
+      .where(eq(products.id, productId))
+      .run();
+    writeAudit(t, {
+      collectionId: ctx.collectionId,
+      actor: ctx.actor,
+      action: 'update',
+      targetType: 'products',
+      targetId: productId,
+      changes: { source: ['local', 'community'], communityId: [null, c.id], localOverrides: [[], differs] },
+    });
+    const after = productRow(t, ctx.collectionId, productId);
+    setSendState(t, ctx, after, approval ? 'approved' : 'none', now);
+  });
+}
+
+// --- After review -----------------------------------------------------------------------
+
+/** One submission's status, as `GET /api/v1/submissions/:id` answers it (§7.1). */
+export const SubmissionStatusInput = z.object({
+  id: z.string().min(1).max(60),
+  status: z.enum(['pending', 'approved', 'rejected', 'superseded']),
+  reviewNote: z.string().max(1000).nullable(),
+  publishedId: z.string().max(60).nullable(),
+  publishedRevision: z.number().int().positive().nullable(),
+  published: z.unknown().nullable(),
+  corrected: z.record(z.string(), z.unknown()).nullable(),
+  waitingForListEntry: z.boolean(),
+  withdrawn: z.boolean(),
+});
+
+export type StatusOutcome = 'pending' | 'waiting_for_list_entry' | 'rejected' | 'linked' | 'withdrawn' | 'ignored';
+
+/**
+ * Takes a submission's status into the product that was sent. Only a product still waiting for
+ * that submission changes: an older answer, or one for a product sent again since, is ignored.
+ */
+export function recordSubmissionStatus(
+  db: Db,
+  ctx: Context,
+  productId: string,
+  answer: unknown,
+  now = Date.now(),
+): StatusOutcome {
+  const s = parseInput(SubmissionStatusInput, answer);
+  const p = productRow(db, ctx.collectionId, productId);
+  if (p.catalogSendState !== 'submitted' || p.catalogSubmissionId !== s.id || p.source !== 'local') return 'ignored';
+  if (p.deletedAt !== null) return 'ignored';
+  if (s.status === 'pending' || s.status === 'superseded') return 'pending';
+  if (s.status === 'rejected') {
+    setSendState(db, ctx, p, 'rejected', now, { catalogReviewNote: s.reviewNote });
+    return 'rejected';
+  }
+  // Approved, but the product (followed through its replacements) was withdrawn with no
+  // replacement: no facts come with it, so the product stays the collection's own.
+  if (s.withdrawn) {
+    setSendState(db, ctx, p, 'approved', now, { catalogReviewNote: s.reviewNote });
+    return 'withdrawn';
+  }
+  if (s.waitingForListEntry || !s.published) return 'waiting_for_list_entry';
+  linkToCatalogProduct(
+    db,
+    ctx,
+    productId,
+    s.published,
+    {
+      sent: (p.catalogSent as SentRecord | null) ?? null,
+      corrected: Object.keys(s.corrected ?? {}),
+      reviewNote: s.reviewNote,
+    },
+    now,
+  );
+  return 'linked';
+}
+
+/** The products whose submissions may have an answer: this one and the new pieces sent with it. */
+export function waitingSubmissions(
+  db: Db,
+  collectionId: string,
+  productId: string,
+): { productId: string; submissionId: string }[] {
+  const out: { productId: string; submissionId: string }[] = [];
+  const seen = new Set<string>();
+  const visit = (id: string) => {
+    if (seen.has(id) || seen.size > 200) return;
+    seen.add(id);
+    const p = productRow(db, collectionId, id);
+    if (p.catalogSendState === 'submitted' && p.catalogSubmissionId && p.source === 'local')
+      out.push({ productId: id, submissionId: p.catalogSubmissionId });
+    for (const child of childIds(db, id)) visit(child);
+  };
+  visit(productId);
+  return out;
+}
+
+function childIds(db: Db, productId: string): string[] {
+  return db
+    .select({ id: productContents.childProductId })
+    .from(productContents)
+    .where(eq(productContents.parentProductId, productId))
+    .all()
+    .map((r) => r.id);
+}
+
+// --- Apply / Keep mine -------------------------------------------------------------------
+
+/**
+ * Answers one waiting fact: `apply` takes the catalog's value (the override goes), `keep` keeps
+ * the person's (the override stays, so "Check for updates" never takes it for the catalog's).
+ */
+export function answerCatalogOffer(
+  db: Db,
+  ctx: Context,
+  productId: string,
+  field: string,
+  choice: 'apply' | 'keep',
+): void {
+  if (!isFactField(field)) throw new CoreError('validation_failed', msg('catalogSend.notAFact'));
+  db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const p = productRow(t, ctx.collectionId, productId);
+    const offers = p.catalogOffers ?? [];
+    if (p.source !== 'community' || !offers.includes(field))
+      throw new CoreError('validation_failed', msg('catalogLink.notOffered'));
+    if (choice === 'apply') applyCatalogFact(t, ctx, p, field);
+    const left = offers.filter((f) => f !== field);
+    t.update(products)
+      .set({ catalogOffers: left.length > 0 ? left : null })
+      .where(eq(products.id, productId))
+      .run();
+    writeAudit(t, {
+      collectionId: ctx.collectionId,
+      actor: ctx.actor,
+      action: 'update',
+      targetType: 'products',
+      targetId: productId,
+      changes: { catalogOffers: [offers, left] },
+    });
+  });
+}
+
+const KEY_TARGETS: Partial<Record<FactField, [string, ReferenceKind]>> = {
+  manufacturerKey: ['manufacturerId', 'manufacturer'],
+  productLineKey: ['productLineId', 'product_line'],
+  scaleKey: ['scaleId', 'scale'],
+  roadNameKey: ['factoryRoadNameId', 'road_name'],
+  carTypeKey: ['carTypeId', 'car_type'],
+  prototypeModelKey: ['prototypeModelId', 'prototype_model'],
+  trackSystemKey: ['trackSystemId', 'track_system'],
+};
+
+/** Writes the catalog's value of one fact into the product, through the normal product save. */
+function applyCatalogFact(db: Db, ctx: Context, p: ProductRow, field: FactField): void {
+  const catalog = p.communityFacts as CatalogFacts | null;
+  if (!catalog) throw new CoreError('validation_failed', msg('catalogLink.notOffered'));
+  const value = catalog[field as keyof CatalogFacts];
+  const missing = (name: string) =>
+    new CoreError('validation_failed', msg('catalogLink.noListEntry', { name }), { field });
+  const entryId = (kind: ReferenceKind, match: (r: { globalKey: string | null; name: string }) => boolean) =>
+    listReference(db, ctx.collectionId, kind, { includeHidden: true }).find(match)?.id ?? null;
+
+  if (field === 'identifiers') {
+    // The catalog's barcodes the product doesn't have yet are added; none are taken away.
+    const mine = productFacts(db, ctx.collectionId, p).facts.identifiers;
+    for (const ident of catalog.identifiers) {
+      if (mine.some((m) => m.kind === ident.kind && m.value === ident.value)) continue;
+      addIdentifier(db, ctx, p.id, { kind: ident.kind, value: ident.value });
+    }
+    return;
+  }
+  const target = KEY_TARGETS[field];
+  let patch: Record<string, unknown>;
+  if (target) {
+    const [column, kind] = target;
+    const key = value as string | null;
+    const found = key ? entryId(kind, (r) => r.globalKey === key) : null;
+    if (key && !found) throw missing(key);
+    patch = { [column]: found };
+  } else {
+    switch (field) {
+      case 'catalogNumber':
+      case 'name':
+      case 'category':
+      case 'piecesPerPack':
+      case 'isKit':
+      case 'releaseLabel':
+      case 'attributes':
+        patch = { [field]: value };
+        break;
+      case 'roadNumber':
+        patch = { factoryRoadNumber: value };
+        break;
+      case 'reportingMark':
+        patch = { factoryReportingMark: value };
+        break;
+      case 'paintScheme': {
+        // The catalog keeps paint as text: the collection's entry of that name.
+        const name = value as string | null;
+        const found = name ? entryId('paint_scheme', (r) => r.name.toLowerCase() === name.toLowerCase()) : null;
+        if (name && !found) throw missing(name);
+        patch = { factoryPaintSchemeId: found };
+        break;
+      }
+      case 'release':
+        patch = { release: value };
+        break;
+      case 'msrp': {
+        const m = value as CatalogFacts['msrp'];
+        patch = { msrp: m ? { amountMinor: m.minor, currency: m.currency } : null };
+        break;
+      }
+      default:
+        throw new CoreError('validation_failed', msg('catalogSend.notAFact'));
+    }
+  }
+  updateProduct(db, ctx, p.id, { version: p.version, ...patch });
+}
+
+// --- What the item page shows -------------------------------------------------------------
+
+export interface CatalogOffer {
+  field: FactField;
+  /** The product's value and the catalog's, in the catalog's shape (list entries by global key). */
+  mine: unknown;
+  catalog: unknown;
+}
+
+export interface CatalogCard {
+  productId: string;
+  source: ProductRow['source'];
+  communityId: string | null;
+  state: ProductRow['catalogSendState'];
+  stateAt: number | null;
+  reviewNote: string | null;
+  /** Approved, but the catalog withdrew the product with no replacement: it stays the collection's own. */
+  withdrawnByCatalog: boolean;
+  /** Can it be sent now, and if not why (only for a product the collection made itself). */
+  check: SendCheck | null;
+  /** The kept lookup answer while fresh: the catalog's product with the same maker, number and road. */
+  lookup: { productId: string | null; revision: number | null; similar: string[] } | null;
+  /** Facts waiting for Apply / Keep mine. */
+  offers: CatalogOffer[];
+}
+
+export function catalogCard(db: Db, collectionId: string, productId: string, now = Date.now()): CatalogCard {
+  const p = productRow(db, collectionId, productId);
+  const lookup = freshCatalogLookup(p, now) as CatalogCard['lookup'];
+  const offers: CatalogOffer[] = [];
+  const catalog = p.communityFacts as CatalogFacts | null;
+  if (p.source === 'community' && catalog && p.catalogOffers?.length) {
+    const mine = productFacts(db, collectionId, p).facts;
+    for (const field of p.catalogOffers) {
+      if (!isFactField(field)) continue;
+      offers.push({ field, mine: factValue(mine, field), catalog: factValue(catalog, field) });
+    }
+  }
+  return {
+    productId,
+    source: p.source,
+    communityId: p.communityId,
+    state: p.catalogSendState,
+    stateAt: p.catalogSendStateAt,
+    reviewNote: p.catalogReviewNote,
+    withdrawnByCatalog: p.source === 'local' && p.catalogSendState === 'approved',
+    check: p.source === 'local' && p.deletedAt === null ? canSendToCatalog(db, collectionId, productId) : null,
+    lookup,
+    offers,
+  };
+}
+
+/**
+ * What to ask the catalog's lookup for one product (manufacturer key, catalog number, road
+ * number), or null when it can't be asked (no listed manufacturer or no catalog number). The road
+ * number goes only when its road name may be shared, the same filter as sending.
+ */
+export function catalogLookupQuery(
+  db: Db,
+  collectionId: string,
+  productId: string,
+): { maker: string; catalog: string; road: string | null } | null {
+  const p = productRow(db, collectionId, productId);
+  const { facts } = productFacts(db, collectionId, p);
+  if (!facts.manufacturerKey || !facts.catalogNumber) return null;
+  return { maker: facts.manufacturerKey, catalog: facts.catalogNumber, road: facts.roadNumber };
+}

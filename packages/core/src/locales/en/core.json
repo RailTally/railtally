@@ -350,6 +350,12 @@
     "notAFact": "That isn't one of the catalog's facts.",
     "notFromCatalog": "Only a product copied from the community catalog has corrections to dismiss."
   },
+  "catalogLink": {
+    "inTrash": "This product is in the trash.",
+    "alreadyLinked": "This product is already linked to the community catalog.",
+    "notOffered": "That fact isn't waiting for a choice any more.",
+    "noListEntry": "Your lists have no entry for {{name}}, so the catalog's value can't be used. Add it, then try again."
+  },
   "reference": {
     "entryCannotMergedInto": "An entry cannot be merged into itself.",
     "productLinesMergedWithin": "Product lines can only be merged within one manufacturer.",
@@ -930,6 +936,14 @@
       "turnedOff": "Community catalog lookups are turned off. An administrator can turn them on in Settings → Admin.",
       "typeSomething": "Type a catalog number, scan a barcode or type at least 2 letters.",
       "notFound": "That product isn't in the community catalog any more."
+    },
+    "catalogSend": {
+      "turnedOff": "Sending to the community catalog is turned off. An administrator can turn it on in Settings → Admin.",
+      "browserOnly": "Sending to the community catalog needs a browser sign-in, not an API token.",
+      "needsName": "Give a display name and agree to CC0 before the first send.",
+      "keyRefused": "The community catalog no longer takes this install's submissions. Ask its maintainer why.",
+      "refused": "The community catalog didn't take this send. Nothing was marked as sent.",
+      "badSendId": "This send has no valid send id."
     }
   }
 }

@@ -78,6 +78,11 @@ export const products = sqliteTable(
     /** The last lookup answer and when it was asked: kept 7 days, forgotten when the product is saved. */
     catalogLookup: json<JsonObject>(),
     catalogLookupAt: integer(),
+    /**
+     * Catalog facts waiting for Apply / Keep mine (`CatalogFacts` field names): after linking to
+     * the catalog's copy, or what a reviewer corrected before approving (§6.2). Null = none.
+     */
+    catalogOffers: json<string[]>(),
   },
   (t) => [
     ...autoChecks('products', t),

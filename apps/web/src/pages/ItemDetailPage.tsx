@@ -43,6 +43,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Attachments } from '../components/Attachments.tsx';
 import { BoxBarcode } from '../components/BoxBarcode.tsx';
+import { CatalogCard } from '../components/CatalogCard.tsx';
 import { Card, Fact } from '../components/Facts.tsx';
 import { ItemMounts, mountActions, useItemMounts } from '../components/ItemMounts.tsx';
 import { useItemOwners } from '../components/ItemOwners.tsx';
@@ -558,6 +559,16 @@ export function ItemDetailPage() {
           productBarcodes={p?.identifiers ?? []}
           canEdit={role !== 'viewer' && !i.deletedAt}
           onChanged={refresh}
+        />
+      )}
+
+      {p && i.status !== 'draft' && (
+        <CatalogCard
+          collectionId={collectionId}
+          item={i}
+          product={p}
+          canEdit={role !== 'viewer' && !i.deletedAt}
+          roadName={road}
         />
       )}
 

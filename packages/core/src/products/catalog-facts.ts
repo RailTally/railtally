@@ -117,8 +117,9 @@ export const SENT_IDENTIFIER_KINDS = ['upc', 'ean', 'jan', 'mfr_sku'] as const;
 
 /**
  * A catalog product's facts, as RailTally copies them (`useCatalogProduct`): the newest release
- * gives the release and MSRP. The catalog's answer as read today has no paint or attributes, and
- * a copy leaves them empty, so they count as empty here too.
+ * gives the release and MSRP. Paint and attributes are taken when the answer has them (D4 S4: an
+ * approval's snapshot must compare them); a copy doesn't write them, and answers before D4 didn't
+ * carry them, so then they count as empty.
  */
 export function factsFromCatalogProduct(c: CatalogProduct): CatalogFacts {
   const latest = [...c.releases].sort((a, b) => (a.on ?? '').localeCompare(b.on ?? '')).pop() ?? null;
@@ -138,7 +139,7 @@ export function factsFromCatalogProduct(c: CatalogProduct): CatalogFacts {
     roadNameKey: c.roadNameKey,
     roadNumber: c.roadNumber,
     reportingMark: c.reportingMark,
-    paintScheme: null,
+    paintScheme: c.paintScheme ?? null,
     carTypeKey: c.carTypeKey,
     prototypeModelKey: c.prototypeModelKey,
     trackSystemKey: c.category === 'track' ? c.trackSystemKey : null,
@@ -150,7 +151,7 @@ export function factsFromCatalogProduct(c: CatalogProduct): CatalogFacts {
       latest?.msrpMinor != null && latest.msrpCurrency
         ? { minor: latest.msrpMinor, currency: latest.msrpCurrency }
         : null,
-    attributes: {},
+    attributes: c.attributes ?? {},
     identifiers: sortIdentifiers(identifiers),
     unlisted: {},
   };

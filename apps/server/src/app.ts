@@ -30,6 +30,7 @@ import type { NetworkServe } from './network.ts';
 import { archiveRoutes } from './routes/archives.ts';
 import { attachmentRoutes } from './routes/attachments.ts';
 import { catalogRoutes } from './routes/catalog.ts';
+import { catalogSendRoutes } from './routes/catalog-send.ts';
 import { clientOpRoutes } from './routes/client-ops.ts';
 import { exportRoutes } from './routes/exports.ts';
 import { historyRoutes } from './routes/history.ts';
@@ -264,6 +265,10 @@ export function createApp(deps: AppDeps) {
   app.route(
     '/',
     catalogRoutes(deps.getDb ?? (() => null), () => catalog),
+  );
+  app.route(
+    '/',
+    catalogSendRoutes(deps.getDb ?? (() => null), () => catalog),
   );
   app.route(
     '/',

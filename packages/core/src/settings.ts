@@ -190,6 +190,25 @@ const INSTALL_DEFS = {
   /** Allow looking products up in the community catalog. Sends the typed text out, so off until an admin opts in. */
   'catalog.lookup': { schema: z.boolean(), default: false },
   /**
+   * Allow members who can edit to send products to the community catalog (docs/community-catalog.md
+   * §6.2). Needs `catalog.lookup` too. Publishes outside the install, so off until an admin opts in.
+   */
+  'catalog.submit': { schema: z.boolean(), default: false },
+  /**
+   * The install's submit key, made on the first send (the only identifier ever sent to the
+   * catalog), and the display name the reviewer sees. Never shown on a screen, sent anywhere but
+   * the catalog, or written to a log. Written by the server, not by people.
+   */
+  'catalog.submitter': {
+    schema: z
+      .strictObject({
+        key: z.string().regex(/^rtk_[A-Za-z0-9_-]{20,100}$/),
+        displayName: z.string().min(1).max(60),
+      })
+      .nullable(),
+    default: null as { key: string; displayName: string } | null,
+  },
+  /**
    * Check GitHub once a day for a newer RailTally release (5.8b). Only reveals that an install
    * exists at this address, but still off until an admin opts in. Never updates anything.
    */

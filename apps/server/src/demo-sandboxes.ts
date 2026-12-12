@@ -409,6 +409,8 @@ export function allowed(method: string, path: string, collectionId: string): boo
   if (/^(invites|people)(\/|$)/.test(rest)) return false;
   // Moving items out, and items files (they carry photos straight into storage).
   if (/^items\/transfer(-check|-export|-import)?(\/|$)/.test(rest)) return false;
+  // The community catalog is a real public service: a demo visitor never sends, links or asks.
+  if (/^products\/[^/]+\/catalog\/(send|check|link)$/.test(rest)) return false;
   // Every route that stores an uploaded file counts against DEMO_MAX_FILES.
   if (method === 'POST' && DEMO_UPLOAD_ROUTES.has(rest)) return 'files';
   return true;

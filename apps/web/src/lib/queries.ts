@@ -146,7 +146,13 @@ export interface CollectionSettings {
     'import.date_order': 'auto' | 'mdy' | 'dmy';
   };
   /** Install-wide switches (only administrators change them). */
-  install: { onlineLookup: boolean; catalogLookup: boolean; updateCheck: boolean };
+  install: {
+    onlineLookup: boolean;
+    catalogLookup: boolean;
+    /** As stored: sending also needs catalogLookup. */
+    catalogSubmit: boolean;
+    updateCheck: boolean;
+  };
 }
 
 /** The signed-in person's own preferences (they follow the account to every device). */

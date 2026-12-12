@@ -41,6 +41,7 @@ describe('road name lookup routes', () => {
     expect((await body(send('GET', '/settings'))).install).toEqual({
       onlineLookup: false,
       catalogLookup: false,
+      catalogSubmit: false,
       updateCheck: false,
     });
     const refused = await send('GET', '/road-lookup?q=Patapsco');
@@ -57,12 +58,19 @@ describe('road name lookup routes', () => {
     expect(await body(admin('PUT', { onlineLookup: true }))).toEqual({
       onlineLookup: true,
       catalogLookup: false,
+      catalogSubmit: false,
       updateCheck: false,
     });
-    expect(await body(admin('GET'))).toEqual({ onlineLookup: true, catalogLookup: false, updateCheck: false });
+    expect(await body(admin('GET'))).toEqual({
+      onlineLookup: true,
+      catalogLookup: false,
+      catalogSubmit: false,
+      updateCheck: false,
+    });
     expect((await body(send('GET', '/settings'))).install).toEqual({
       onlineLookup: true,
       catalogLookup: false,
+      catalogSubmit: false,
       updateCheck: false,
     });
 

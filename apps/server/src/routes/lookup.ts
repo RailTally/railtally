@@ -93,6 +93,7 @@ export function adminSettingsRoutes(getDb: () => Db | null, getUpdates: () => Up
   const current = () => ({
     onlineLookup: getInstallSetting(db(), 'lookup.online'),
     catalogLookup: getInstallSetting(db(), 'catalog.lookup'),
+    catalogSubmit: getInstallSetting(db(), 'catalog.submit'),
     updateCheck: getInstallSetting(db(), 'update.check'),
   });
   routes.get('/api/admin/settings', admin, (c) => c.json(current()));
@@ -106,6 +107,7 @@ export function adminSettingsRoutes(getDb: () => Db | null, getUpdates: () => Up
     const input = (await c.req.json().catch(() => null)) as {
       onlineLookup?: unknown;
       catalogLookup?: unknown;
+      catalogSubmit?: unknown;
       updateCheck?: unknown;
     } | null;
     const bad = (v: unknown) => v !== undefined && typeof v !== 'boolean';
@@ -113,19 +115,29 @@ export function adminSettingsRoutes(getDb: () => Db | null, getUpdates: () => Up
       !input ||
       bad(input.onlineLookup) ||
       bad(input.catalogLookup) ||
+      bad(input.catalogSubmit) ||
       bad(input.updateCheck) ||
-      (input.onlineLookup === undefined && input.catalogLookup === undefined && input.updateCheck === undefined)
+      (input.onlineLookup === undefined &&
+        input.catalogLookup === undefined &&
+        input.catalogSubmit === undefined &&
+        input.updateCheck === undefined)
     ) {
       return c.json(
         {
           error: 'validation_failed',
-          fields: { onlineLookup: ['true or false'], catalogLookup: ['true or false'], updateCheck: ['true or false'] },
+          fields: {
+            onlineLookup: ['true or false'],
+            catalogLookup: ['true or false'],
+            catalogSubmit: ['true or false'],
+            updateCheck: ['true or false'],
+          },
         },
         400,
       );
     }
     if (typeof input.onlineLookup === 'boolean') setInstallSetting(db(), 'lookup.online', input.onlineLookup);
     if (typeof input.catalogLookup === 'boolean') setInstallSetting(db(), 'catalog.lookup', input.catalogLookup);
+    if (typeof input.catalogSubmit === 'boolean') setInstallSetting(db(), 'catalog.submit', input.catalogSubmit);
     if (typeof input.updateCheck === 'boolean') {
       const was = getInstallSetting(db(), 'update.check');
       setInstallSetting(db(), 'update.check', input.updateCheck);

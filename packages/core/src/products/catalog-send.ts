@@ -446,7 +446,7 @@ export function markSentToCatalog(
  * Send state and the cache aren't the product's facts: changing them doesn't bump its version,
  * so an edit form open beside the card still saves.
  */
-function setSendState(
+export function setSendState(
   db: Db,
   ctx: Context,
   before: ProductRow,

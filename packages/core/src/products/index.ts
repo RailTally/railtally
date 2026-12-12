@@ -13,6 +13,18 @@ export {
   sameFact,
 } from './catalog-facts.ts';
 export {
+  answerCatalogOffer,
+  type CatalogCard,
+  type CatalogOffer,
+  catalogCard,
+  catalogLookupQuery,
+  linkToCatalogProduct,
+  recordSubmissionStatus,
+  type StatusOutcome,
+  SubmissionStatusInput,
+  waitingSubmissions,
+} from './catalog-link.ts';
+export {
   type BuiltSubmission,
   buildCatalogSubmission,
   CATALOG_LOOKUP_TTL_MS,

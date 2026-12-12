@@ -70,7 +70,12 @@ type Prefs = CollectionSettings['settings'];
 const changedKeys = <T extends object>(a: T, b: T) =>
   (Object.keys(a) as (keyof T)[]).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
 
-type InstallSwitches = { onlineLookup: boolean; catalogLookup: boolean; updateCheck: boolean };
+type InstallSwitches = {
+  onlineLookup: boolean;
+  catalogLookup: boolean;
+  catalogSubmit: boolean;
+  updateCheck: boolean;
+};
 
 /** The install-wide switches that differ from what the form loaded. */
 export function changedSwitches(loaded: InstallSwitches, now: InstallSwitches): Partial<InstallSwitches> {
@@ -138,7 +143,7 @@ export function SettingsPage() {
       )}
       <SettingsForm
         tab={tab}
-        key={`${settings.data.collection.version}-${JSON.stringify(settings.data.settings)}-${JSON.stringify(backups.data?.schedule ?? null)}-${settings.data.install.onlineLookup}-${settings.data.install.catalogLookup}-${settings.data.install.updateCheck}`}
+        key={`${settings.data.collection.version}-${JSON.stringify(settings.data.settings)}-${JSON.stringify(backups.data?.schedule ?? null)}-${settings.data.install.onlineLookup}-${settings.data.install.catalogLookup}-${settings.data.install.catalogSubmit}-${settings.data.install.updateCheck}`}
         collectionId={collectionId}
         data={settings.data}
         backups={isAdmin ? (backups.data ?? null) : null}
@@ -210,6 +215,7 @@ function SettingsForm({
   const [schedule, setSchedule] = useState<Schedule | null>(backups?.schedule ?? null);
   const [lookup, setLookup] = useState(data.install.onlineLookup);
   const [catalogLookup, setCatalogLookup] = useState(data.install.catalogLookup);
+  const [catalogSubmit, setCatalogSubmit] = useState(data.install.catalogSubmit);
   const [updateCheck, setUpdateCheck] = useState(data.install.updateCheck);
   const [busy, setBusy] = useState(false);
   const setPref = <K extends keyof Prefs>(k: K, v: Prefs[K]) =>
@@ -232,6 +238,7 @@ function SettingsForm({
     Boolean(backups) &&
     (lookup !== data.install.onlineLookup ||
       catalogLookup !== data.install.catalogLookup ||
+      catalogSubmit !== data.install.catalogSubmit ||
       updateCheck !== data.install.updateCheck);
   const dirty = cChanged.length + pChanged.length > 0 || scheduleChanged || lookupChanged;
   const scaleOptions = (scales.data ?? []).map((x) => ({ value: x.id, label: x.name }));
@@ -259,7 +266,7 @@ function SettingsForm({
         // put it back (Codex adversarial review 2026-12-10).
         await api('/api/admin/settings', {
           method: 'PUT',
-          body: changedSwitches(data.install, { onlineLookup: lookup, catalogLookup, updateCheck }),
+          body: changedSwitches(data.install, { onlineLookup: lookup, catalogLookup, catalogSubmit, updateCheck }),
         });
         await queryClient.invalidateQueries({ queryKey: ['admin-update'] });
       }
@@ -471,6 +478,14 @@ function SettingsForm({
                 onChange={(e) => setCatalogLookup(e.currentTarget.checked)}
               />
               <Switch
+                ml="xl"
+                label={t('lookup.submitLabel')}
+                description={t('lookup.submitHint')}
+                checked={catalogSubmit && catalogLookup}
+                disabled={!catalogLookup}
+                onChange={(e) => setCatalogSubmit(e.currentTarget.checked)}
+              />
+              <Switch
                 label={t('lookup.updateLabel')}
                 description={t('lookup.updateHint')}
                 checked={updateCheck}
@@ -500,6 +515,7 @@ function SettingsForm({
                   setSchedule(backups?.schedule ?? null);
                   setLookup(data.install.onlineLookup);
                   setCatalogLookup(data.install.catalogLookup);
+                  setCatalogSubmit(data.install.catalogSubmit);
                   setUpdateCheck(data.install.updateCheck);
                 }}
               >

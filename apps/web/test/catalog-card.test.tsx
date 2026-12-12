@@ -1,0 +1,140 @@
+// @vitest-environment jsdom
+// The community catalog card on the item page (D4 S4): the first send asks for a name and CC0,
+// keeps one send id for retries, and says what goes; Apply / Keep mine sends the choice.
+
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { CatalogCard, type CatalogCardView } from '../src/components/CatalogCard.tsx';
+import type { ItemView, ProductView } from '../src/lib/items.ts';
+import { renderApp } from './render.tsx';
+
+const json = (data: unknown, status = 200) =>
+  Promise.resolve(new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } }));
+
+const CARD: CatalogCardView = {
+  productId: 'p1',
+  source: 'local',
+  communityId: null,
+  state: 'none',
+  stateAt: null,
+  reviewNote: null,
+  withdrawnByCatalog: false,
+  check: { ok: true, problems: [] },
+  lookup: { productId: null, revision: null, similar: [] },
+  offers: [],
+  lookupOn: true,
+  submitOn: true,
+  submitterName: null,
+};
+
+const product = {
+  id: 'p1',
+  version: 1,
+  category: 'rolling_stock',
+  name: 'Covered hopper',
+  factoryRoadNameId: 'r1',
+  factoryRoadNumber: '378211',
+  deletedAt: null,
+} as unknown as ProductView;
+const item = { id: 'i1', deliveredRoadNameId: 'r1', deliveredRoadNumber: '378299' } as unknown as ItemView;
+
+const PREVIEW = {
+  items: [{ ref: 'p1', facts: { name: 'Covered hopper', catalogNumber: '50005840', roadNameKey: null } }],
+  refs: { p1: 'p1' },
+  withheld: { p1: ['roadNameKey'] },
+};
+
+function render(card: CatalogCardView, onPost: (url: string, body: unknown) => Promise<Response>) {
+  const fetch = vi.fn((url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') return onPost(url, JSON.parse(String(init.body ?? '{}')));
+    if (url.endsWith('/catalog')) return json(card);
+    if (url.endsWith('/catalog/preview')) return json(PREVIEW);
+    return json({ items: [] });
+  });
+  vi.stubGlobal('fetch', fetch);
+  renderApp(
+    <CatalogCard
+      collectionId="c1"
+      item={item}
+      product={product}
+      canEdit
+      roadName={(id) => (id === 'r1' ? 'Canadian National' : null)}
+    />,
+  );
+  return fetch;
+}
+
+describe('the community catalog card', () => {
+  it('first send asks for a name and CC0, shows what goes, and keeps the send id on a retry', async () => {
+    const sent: { sendId: string; displayName?: string; agreeCc0?: boolean }[] = [];
+    let fail = true;
+    render(CARD, (_url, body) => {
+      sent.push(body as (typeof sent)[number]);
+      if (fail) {
+        fail = false;
+        return json({ error: 'catalog_failed', message: 'The community catalog could not be reached.' }, 502);
+      }
+      return json({ ...CARD, state: 'submitted', submitterName: 'Ada' });
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to the community catalog' }));
+    expect(await screen.findByText(/Left blank on purpose: Road name/)).toBeTruthy();
+    expect(
+      screen.getByText(/arrived as Canadian National 378299, but the product says Canadian National 378211/),
+    ).toBeTruthy();
+
+    const send = screen.getByRole('button', { name: 'Send' });
+    expect((send as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(/Name the reviewer sees/), { target: { value: 'Ada' } });
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(send);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ displayName: 'Ada', agreeCc0: true });
+
+    await waitFor(() =>
+      expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]?.sendId).toBe(sent[0]?.sendId);
+    expect(await screen.findByText('Sent. Waiting for a person to review it.')).toBeTruthy();
+  });
+
+  it('offers a fact the catalog has differently, and sends Apply', async () => {
+    const posts: { url: string; body: unknown }[] = [];
+    render(
+      {
+        ...CARD,
+        source: 'community',
+        state: 'approved',
+        offers: [{ field: 'name', mine: 'Hopper', catalog: 'Covered hopper' }],
+      },
+      (url, body) => {
+        posts.push({ url, body });
+        return json({ ...CARD, source: 'community', state: 'approved', offers: [] });
+      },
+    );
+    expect(await screen.findByText('Catalog: Covered hopper')).toBeTruthy();
+    expect(screen.getByText('Yours: Hopper')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: "Use the catalog's" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]?.url).toMatch(/\/products\/p1\/catalog\/offers$/);
+    expect(posts[0]?.body).toEqual({ field: 'name', choice: 'apply' });
+  });
+
+  it('offers Link when the catalog already has it, instead of Send', async () => {
+    render({ ...CARD, lookup: { productId: 'cat-1', revision: 1, similar: [] } }, () => json(CARD));
+    expect(await screen.findByRole('button', { name: "Link to the catalog's copy" })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Send to the community catalog' })).toBeNull();
+  });
+
+  it('asks the catalog once when the page opens and nothing is known yet', async () => {
+    const posts: string[] = [];
+    render({ ...CARD, lookup: null }, (url) => {
+      posts.push(url);
+      return json({ ...CARD, lookup: { productId: null, revision: null, similar: [] } });
+    });
+    expect(await screen.findByText("The community catalog doesn't have this product yet.")).toBeTruthy();
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatch(/\/catalog\/check$/);
+  });
+});

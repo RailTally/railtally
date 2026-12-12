@@ -30,9 +30,26 @@ const product: CatalogProduct = {
   credit: null,
 };
 
+/** Sending isn't used by these tests (catalog-send.test.ts covers it). */
+const notSending = {
+  async lookup() {
+    return [];
+  },
+  async newKey(): Promise<string> {
+    throw new CatalogError('not in this test');
+  },
+  async submit(): Promise<never> {
+    throw new CatalogError('not in this test');
+  },
+  async status() {
+    return [];
+  },
+};
+
 function fakeCatalog(opts: { fail?: boolean } = {}): CatalogClient & { searches: unknown[] } {
   const searches: unknown[] = [];
   return {
+    ...notSending,
     searches,
     async search(input) {
       if (opts.fail) throw new CatalogError('The community catalog could not be reached.');
@@ -61,7 +78,12 @@ describe('community catalog lookups', () => {
       headers: { ...ORIGIN, cookie: t.cookie, 'content-type': 'application/json' },
       body: JSON.stringify({ catalogLookup: true }),
     });
-    expect(await body(on)).toEqual({ onlineLookup: false, catalogLookup: true, updateCheck: false });
+    expect(await body(on)).toEqual({
+      onlineLookup: false,
+      catalogLookup: true,
+      catalogSubmit: false,
+      updateCheck: false,
+    });
     expect((await t.send('GET', '/catalog/search?catalog=5840')).status).toBe(200);
   });
 
@@ -154,6 +176,7 @@ describe('using a community pack (§13 2026-12-11, T7)', () => {
     };
     const asked: string[] = [];
     const catalog: CatalogClient = {
+      ...notSending,
       async search() {
         return [pack];
       },
@@ -187,6 +210,7 @@ describe('using a community pack (§13 2026-12-11, T7)', () => {
     const broken = { ...pack, id: '01a22ce3-0000-7000-8000-0000000003ff', pieces: [null, { id: piece.id }] };
     const asked: string[] = [];
     const catalog: CatalogClient = {
+      ...notSending,
       async search() {
         return [pack];
       },

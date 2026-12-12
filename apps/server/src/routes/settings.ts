@@ -28,6 +28,8 @@ export function settingsRoutes(getDb: () => Db | null, onRegionsChanged?: (db: D
       install: {
         onlineLookup: getInstallSetting(c.get('db'), 'lookup.online'),
         catalogLookup: getInstallSetting(c.get('db'), 'catalog.lookup'),
+        // As stored: sending also needs catalogLookup on (docs/community-catalog.md §6.2).
+        catalogSubmit: getInstallSetting(c.get('db'), 'catalog.submit'),
         updateCheck: getInstallSetting(c.get('db'), 'update.check'),
       },
     });

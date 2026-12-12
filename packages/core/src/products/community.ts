@@ -36,6 +36,13 @@ export const CatalogProductInput = z.object({
   roadNameKey: key,
   roadNumber: z.string().max(40).nullable(),
   reportingMark: z.string().max(6).nullable(),
+  /**
+   * The catalog keeps paint as text, and a product's attributes; answers before D4 didn't read
+   * them. Kept so an approval's snapshot compares them too (§6.2, D4 S4); a copy doesn't write
+   * paint (it would need a list entry).
+   */
+  paintScheme: z.string().max(120).nullable().optional(),
+  attributes: z.record(z.string().max(60), z.unknown()).optional(),
   carTypeKey: key,
   prototypeModelKey: key,
   trackSystemKey: key,
