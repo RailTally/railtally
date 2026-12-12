@@ -181,7 +181,7 @@ The way community facts get in (maintainer, 2026-12-11): none of the manufacture
 
 **After review.** RailTally asks for the result (`GET /api/v1/submissions/:id`, with the key) of anything still waiting when the item page or the bulk page is opened.
 
-- **Approved:** the product is linked automatically (maintainer, 2026-12-11): `source = community`, `community_id`, `community_revision`, licence CC0. If the reviewer corrected anything before approving (`corrected`), the item page offers each correction, **Apply** or **Keep mine** (kept fields go into `local_overrides`). Nothing in the collection changes without the person's say-so.
+- **Approved:** the product is linked automatically (maintainer, 2026-12-11): `source = community`, `community_id`, `community_revision`, and the licence and credits the catalog sends for the published product (never assumed CC0: a correction to a manufacturer's CC BY product stays CC BY, §10). RailTally keeps a copy of what it sent with the send state, so linking compares three versions of each fact: what was sent, what the product holds now, and what was published. A fact the reviewer changed (`corrected`, or published differently from what was sent) is offered as **Apply** or **Keep mine**. A fact the person changed after sending stays theirs: it goes into `local_overrides` and is offered as **Suggest this correction**. Changed by both: offered as Apply / Keep mine. Kept fields go into `local_overrides`, so "Check for updates" never takes them for the catalog's. Nothing in the collection changes without the person's say-so.
 - **Rejected:** the reviewer's note is shown; the product stays the collection's own and can be sent again after changing it.
 
 ### 6.3 The web form (dropped 2026-12-11)
@@ -196,7 +196,7 @@ The **Review** page in `/admin` (maintainer and moderators):
 - **Updates show a diff** against the current revision. If the product changed since the submission was made, the reviewer sees both.
 - **Duplicate check** on every submission: same natural key, or same maker and a catalog number that differs only in punctuation or leading zeros, or same barcode. Shown as "probably the same as…" with a one-click "merge into it".
 - **Corrections before approving:** the reviewer can change a submission's facts before approving it. What was changed is kept (`corrected`) so the install can offer it (§6.2). A submission with `unlisted` entries is published as `needs_reference` until the seed lists have them (§4).
-- **Approved community facts** are published as `source = community`, licence CC0, no credit line. Each decision is in the audit log, and its note goes back to the install.
+- **Licence on approval** (Codex adversarial review of 3cf3da5): a new product made only from community facts is published as `source = community`, licence CC0, no credit line. A correction or a duplicate merged into an existing product keeps that product's licence and every credit it needs (§10: community corrections to a CC BY product stay CC BY; a merge keeps the stricter licence), so approval can never relicense manufacturer data. Each decision is in the audit log, and its note goes back to the install.
 - **Keys:** each batch shows its key's display name and counts; the maintainer can block a key.
 - **Telling the maintainer something is waiting** (2026-12-11): the dashboard shows "Waiting for review (N)". For a phone notification, Home Assistant at the maintainer's home asks `GET /admin/api/pending` every 10 minutes with a `pending:read` token and pushes a notification when the number goes up. The answer is `{ pending, oldestAt }` only: no facts, no names. The catalog never calls out, so nothing on the server can reach the home network (the same direction as backups, §3). Setting up the sensor and the automation is done in Home Assistant, not in this repository.
 - **Trusted keys** (phase 4): after, say, 50 approved submissions and no rejections, a maintainer can let a key's corrections publish straight away. Off until the volume needs it.
@@ -318,7 +318,7 @@ Later decisions (2026-12-11, sending from RailTally, §6.2 and §6.4):
 12. **Manufacturer and catalog number are required** to send (a maker from the seed lists), for every product and every piece of a pack, checked by RailTally and again by the catalog.
 13. **Any editor may send,** signed in through the browser; never API tokens or MCP. Off until an instance administrator turns on sending.
 14. **Packs and sets are included,** with their new pieces in the same batch, approved or rejected together.
-15. **Approved means linked:** the product links to the catalog copy automatically; anything the reviewer corrected is offered as Apply / Keep mine, never applied quietly. Home Assistant tells the maintainer something is waiting by asking the catalog for a count (the catalog never calls out).
+15. **Approved means linked:** the product links to the catalog copy automatically, taking the licence and credits the catalog sends; anything the reviewer corrected is offered as Apply / Keep mine, never applied quietly, and edits made while waiting for review stay the person's (overrides). Home Assistant tells the maintainer something is waiting by asking the catalog for a count (the catalog never calls out).
 
 ## 13. Reference: how FilaMan does it (researched 2026-11-30)
 
