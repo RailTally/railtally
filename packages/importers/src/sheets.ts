@@ -8,6 +8,7 @@
 // Browser-safe (no Node APIs), so the desktop app or a future in-browser preview can use it.
 
 import { parseCsv } from '@railtally/core';
+import { decodeEntities } from './xml.ts';
 import { unzipLimited, ZipTooLargeError } from './zip.ts';
 
 export type CellValue = string | number | boolean | null;
@@ -57,22 +58,7 @@ export function columnLetters(index: number): string {
 }
 
 const decoder = new TextDecoder();
-const decodeXml = (s: string) =>
-  s
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, d: string) => codePoint(Number(d)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => codePoint(Number.parseInt(h, 16)))
-    .replace(/&amp;/g, '&');
-
-/** A character reference that isn't a real character (past U+10FFFF, a lone surrogate) reads as � (Codex review #16). */
-function codePoint(n: number): string {
-  return Number.isInteger(n) && n >= 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff)
-    ? String.fromCodePoint(n)
-    : '�';
-}
+const decodeXml = decodeEntities;
 
 /**
  * Each <tag ...>body</tag> (or <tag .../>) in `xml`, in order, in one pass. A lazy regex

@@ -8,6 +8,7 @@
 
 import { strFromU8 } from 'fflate';
 import { JmriFileError } from './jmri-roster.ts';
+import { decodeEntities } from './xml.ts';
 import { unzipLimited, ZipTooLargeError } from './zip.ts';
 
 /** The key/value pair holding the RailTally item ID (data-model §12). */
@@ -126,13 +127,8 @@ function locomotives(text: string): Map<string, { start: number; tagEnd: number;
   return out;
 }
 
-export const decodeXmlAttr = (s: string) =>
-  s
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&');
+/** An attribute's value as the reader sees it: the same decoder (TS-2). */
+export const decodeXmlAttr = (s: string) => decodeEntities(s);
 
 /** Indentation of the line `index` sits on. */
 export function xmlIndentAt(xml: string, index: number): string {

@@ -17,11 +17,24 @@ export class XmlError extends Error {
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 
+/** A character reference that isn't a real character (past U+10FFFF, a lone surrogate) reads as � (Codex review #16). */
+function codePoint(n: number): string {
+  return Number.isInteger(n) && n >= 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff)
+    ? String.fromCodePoint(n)
+    : '\ufffd';
+}
+
+/**
+ * XML's five named entities and numeric character references, in one pass (so "&amp;lt;" is the
+ * text "&lt;"). The one decoder for the roster reader, the roster and Ops writers and the
+ * spreadsheet reader (TS-2). Any other name is left as written: `Object.hasOwn`, so
+ * "&constructor;" isn't looked up on the object's prototype.
+ */
 export function decodeEntities(s: string): string {
-  return s.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (whole, ref: string) => {
-    if (ref.startsWith('#x')) return String.fromCodePoint(Number.parseInt(ref.slice(2), 16));
-    if (ref.startsWith('#')) return String.fromCodePoint(Number.parseInt(ref.slice(1), 10));
-    return ENTITIES[ref] ?? whole;
+  return s.replace(/&(#[xX][0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (whole, ref: string) => {
+    if (ref.startsWith('#x') || ref.startsWith('#X')) return codePoint(Number.parseInt(ref.slice(2), 16));
+    if (ref.startsWith('#')) return codePoint(Number.parseInt(ref.slice(1), 10));
+    return Object.hasOwn(ENTITIES, ref) ? (ENTITIES[ref] as string) : whole;
   });
 }
 
