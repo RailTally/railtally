@@ -53,7 +53,7 @@ One page per item: **as delivered** next to **as it is now**, the category's det
 
 ## The Community catalog card
 
-<!-- screenshot: catalog-card-waiting (the item page's Community catalog card with the Waiting for review badge) -->
+![The item page's Community catalog card after sending, with the Waiting for review badge and Check for an answer](/screenshots/catalog-card-waiting.webp){.shot}
 
 With the [community catalog](../lists/catalog) turned on, the item page has a **Community catalog** card for products you entered yourself, and for products copied from the catalog when there's something to choose or suggest. It isn't shown on drafts. The card says:
 

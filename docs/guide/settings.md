@@ -69,7 +69,7 @@ Nothing about your install or collection is sent: GitHub only sees that your ser
 
 ### Community catalog key
 
-<!-- screenshot: catalog-key (Settings → Admin → Community catalog key with its RTK reference) -->
+![Settings → Admin → Community catalog key, showing the install's name and its RTK reference](/screenshots/catalog-key.webp){.shot}
 
 The first time someone on your install sends a product to the [community catalog](./lists/catalog#send-your-products-to-the-catalog), the catalog gives your install its own key. The key stays on your server; nobody sees it. This box shows the name your install sends as and a reference starting with **RTK-**. The reference isn't the key: it's safe to quote.
 

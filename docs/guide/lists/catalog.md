@@ -50,7 +50,7 @@ Then anyone who can edit the collection can send, signed in with a browser. View
 
 ### Sending one product
 
-<!-- screenshot: catalog-card-not-found (the item page's Community catalog card with Send to the community catalog) -->
+![The item page's Community catalog card: the catalog doesn't have this product yet, with Send to the community catalog, Check the catalog and Don't send](/screenshots/catalog-card-not-found.webp){.shot}
 
 1. Open the item page. The **Community catalog** card says whether the catalog has the product. It asks the catalog once when you open the page, or press **Check the catalog**.
 2. If it says **The community catalog doesn't have this product yet**, press **Send to the community catalog**.
@@ -60,7 +60,7 @@ Then anyone who can edit the collection can send, signed in with a browser. View
 
 If sending fails or takes too long, press **Send** again in the same window without changing anything: it can't arrive twice. Closing the window and starting over makes a separate send.
 
-<!-- screenshot: catalog-send-dialog (the send window: What goes, what's never sent, the as-sold note, the first-send name and CC0 tick) -->
+![The Send to the community catalog window: what goes, what's never sent, the as-sold note, where the facts come from, the name the reviewer sees and the CC0 tick](/screenshots/catalog-send-dialog.webp){.shot}
 
 The first time anyone on your install sends something, the window also asks for **Name the reviewer sees** and a tick to give the facts away under CC0 (public domain). The name is asked only once and is never published with the product.
 
@@ -105,7 +105,7 @@ While a correction waits for review, the card offers nothing more.
 
 ### Sending many at once
 
-<!-- screenshot: catalog-bulk (Settings → Community catalog with its groups) -->
+![Settings → Community catalog with products grouped into Not in the catalog, Not checked yet, Already in the catalog and Can't be sent yet](/screenshots/catalog-bulk.webp){.shot}
 
 **Settings → Community catalog** lists every product you entered yourself that the catalog hasn't approved, in groups: Not in the catalog, Not checked yet, Already in the catalog, Turned down, Waiting for review, Can't be sent yet and Dismissed.
 

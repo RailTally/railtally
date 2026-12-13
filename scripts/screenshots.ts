@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import PDFDocument from 'pdfkit';
-import { chromium, type Page } from 'playwright';
+import { chromium, type Page, type Route } from 'playwright';
 import sharp from 'sharp';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -40,6 +40,8 @@ const env = {
   RAILTALLY_DATA_DIR: dataDir,
   RAILTALLY_PORT: String(PORT),
   RAILTALLY_SETUP_WINDOW_MINUTES: '30',
+  // Never the real community catalog: a closed local port (its answers are made up in the page).
+  RAILTALLY_CATALOG_URL: 'http://127.0.0.1:9',
 };
 // A one-off password for this throwaway install; never printed or kept.
 const password = randomBytes(18).toString('base64url');
@@ -56,6 +58,19 @@ async function waitForHealthy(): Promise<void> {
   }
   throw new Error('The server did not become healthy.');
 }
+
+/** Scrolls an element to the middle of the window (no DOM library in this file, hence the cast). */
+const CENTRE = (el: unknown) =>
+  (el as { scrollIntoView(o: { block: string }): void }).scrollIntoView({ block: 'center' });
+
+/** The default archive folder is inside this throwaway install's temp path, which names the local
+ * user: show the Docker image's path instead. (A string: no DOM library in this file.) */
+const MASK_FOLDER = `
+  for (const input of document.querySelectorAll('input')) {
+    if (input.placeholder.includes('railtally-shots')) input.placeholder = '/data/archives';
+    if (input.value.includes('railtally-shots')) input.value = '/data/archives';
+  }
+`;
 
 async function shoot(page: Page, name: string, opts: { fullPage?: boolean; width?: number } = {}) {
   await page.waitForLoadState('networkidle');
@@ -267,7 +282,99 @@ async function main() {
     await page.getByText('SAMPLE-3011').first().waitFor();
     await shoot(page, 'catalog-search');
     await page.unroute('**/catalog/search**');
-    await api('/admin/settings', { method: 'PUT', body: { catalogLookup: false } });
+    // Sending to the community catalog. Nothing reaches catalog.railtally.app: the routes that
+    // would ask it are answered here (the card's state, the bulk page's answers, the key), and the
+    // rest (the send window's What goes list) is this install's own.
+    await api('/admin/settings', { method: 'PUT', body: { catalogSubmit: true } });
+    await page.route('**/api/admin/catalog-key', (route) =>
+      route.fulfill({ json: { displayName: 'Sample Club', state: 'ok', reference: 'RTK-0a1b2c3d' } }),
+    );
+    let cardState: Record<string, unknown> = {};
+    const cardFix = async (route: Route) => {
+      const res = await route.fetch({
+        method: 'GET',
+        url: route
+          .request()
+          .url()
+          .replace(/\/check$/, ''),
+      });
+      const real = (await res.json()) as Record<string, unknown>;
+      await route.fulfill({ json: { ...real, check: { ok: true, problems: [] }, ...cardState } });
+    };
+    await page.route(/\/products\/[^/]+\/catalog(\/check)?$/, cardFix);
+    if (withPhoto) {
+      cardState = { state: 'none', lookup: { productId: null, revision: null, similar: [] } };
+      await page.goto(c(`/items/${withPhoto.id}`));
+      const notFound = page.getByText("The community catalog doesn't have this product yet.");
+      await notFound.waitFor();
+      await notFound.evaluate(CENTRE);
+      await shoot(page, 'catalog-card-not-found');
+
+      await page.getByRole('button', { name: 'Send to the community catalog' }).click();
+      await page.getByText('What goes', { exact: true }).waitFor();
+      await page.getByLabel('Where these facts come from (optional)').fill('From the box');
+      await page.getByLabel('Name the reviewer sees').fill('Sample Club');
+      // Taller, so the whole window fits with its Send button.
+      await page.setViewportSize({ width: 1360, height: 1180 });
+      await shoot(page, 'catalog-send-dialog');
+      await page.setViewportSize({ width: 1360, height: 860 });
+      await page.keyboard.press('Escape');
+
+      cardState = { state: 'submitted', stateAt: Date.now(), lookup: null, submitterName: 'Sample Club' };
+      await page.reload();
+      const waiting = page.getByText('Sent. Waiting for a person to review it.');
+      await waiting.waitFor();
+      await waiting.evaluate(CENTRE);
+      await shoot(page, 'catalog-card-waiting');
+    }
+    await page.unroute(/\/products\/[^/]+\/catalog(\/check)?$/, cardFix);
+
+    // Settings → Community catalog with a few of each group (answers made up, rows real).
+    await page.route(/\/catalog\/products$/, async (route) => {
+      const res = await route.fetch();
+      const real = (await res.json()) as { rows: Record<string, unknown>[] };
+      const ok = { ok: true, problems: [] };
+      const plan: [Record<string, unknown>, number][] = [
+        [{ lookup: { productId: null }, check: ok }, 3],
+        [{ lookup: null, check: ok }, 2],
+        [{ lookup: { productId: 'sample-catalog-1' }, check: ok }, 1],
+      ];
+      const rows: Record<string, unknown>[] = [];
+      let i = 0;
+      for (const [patch, n] of plan)
+        for (let k = 0; k < n && i < real.rows.length; k++) rows.push({ ...real.rows[i++], state: 'none', ...patch });
+      const blocked = real.rows[i];
+      if (blocked)
+        rows.push({
+          ...blocked,
+          state: 'none',
+          lookup: null,
+          check: {
+            ok: false,
+            problems: [
+              { productName: blocked.name, piece: false, message: { message: 'Add the catalog number first.' } },
+            ],
+          },
+        });
+      await route.fulfill({ json: { ...real, rows, submitterName: 'Sample Club' } });
+    });
+    await page.goto(c('/settings?tab=catalog'));
+    await page.getByRole('button', { name: 'Check the catalog' }).waitFor();
+    const ticks = page.getByRole('checkbox');
+    await ticks.nth(0).check();
+    await ticks.nth(1).check();
+    await shoot(page, 'catalog-bulk', { fullPage: true });
+    await page.unroute(/\/catalog\/products$/);
+
+    // Settings → Admin → Community catalog key (the key's answer is made up above).
+    await page.goto(c('/settings?tab=admin'));
+    const keyRef = page.getByText('RTK-0a1b2c3d');
+    await keyRef.waitFor();
+    await keyRef.evaluate(CENTRE);
+    await page.evaluate(MASK_FOLDER);
+    await shoot(page, 'catalog-key');
+    // Off again: with them on, item pages ask the real catalog about each product.
+    await api('/admin/settings', { method: 'PUT', body: { catalogLookup: false, catalogSubmit: false } });
 
     await page.goto(c('/track'));
     await shoot(page, 'track');
@@ -361,15 +468,7 @@ async function main() {
 
     await page.goto(c('/settings?tab=admin'));
     await page.getByText('Automatic archives').first().scrollIntoViewIfNeeded();
-    // The default folder is inside this throwaway install's temp path (which names the local
-    // user); show the Docker image's path instead. (A string, because this file is type-checked
-    // without the DOM library.)
-    await page.evaluate(`
-      for (const input of document.querySelectorAll('input')) {
-        if (input.placeholder.includes('railtally-shots')) input.placeholder = '/data/archives';
-        if (input.value.includes('railtally-shots')) input.value = '/data/archives';
-      }
-    `);
+    await page.evaluate(MASK_FOLDER);
     await shoot(page, 'backups');
 
     // Settings → Admin → Sign-in with made-up single sign-on details, saved but not tested.
@@ -402,11 +501,17 @@ async function main() {
 
     // Settings → Admin → Online lookups, with the update check switch (left off: turning it on
     // here would ask GitHub from this throwaway install).
+    // Both catalog switches on for this shot only, to show the indented send switch.
+    await api('/admin/settings', { method: 'PUT', body: { catalogLookup: true, catalogSubmit: true } });
+    await page.reload();
+    await page.getByText('Online lookups').first().waitFor();
     await page.evaluate(`
       [...document.querySelectorAll('h4')].find((h) => h.textContent === 'Online lookups').scrollIntoView({ block: 'start' });
       window.scrollBy(0, -90);
     `);
     await shoot(page, 'online-lookups');
+    await api('/admin/settings', { method: 'PUT', body: { catalogLookup: false, catalogSubmit: false } });
+    await page.unroute('**/api/admin/catalog-key');
 
     // Spreadsheet import: the sanitized test workbook, up to the table step.
     await page.goto(c('/import'));
