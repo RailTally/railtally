@@ -3,7 +3,7 @@
 // import. Matched locos get their DCC details from JMRI; new ones are added as owned items in
 // the scale picked here. CVs are never read. Undo is in Past imports, like any import.
 
-import { Alert, Badge, Button, FileButton, Group, Modal, Paper, Select, Stack, Text, Title } from '@mantine/core';
+import { Alert, Badge, Button, Group, Modal, Paper, Select, Stack, Text, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -12,6 +12,7 @@ import i18n, { labelMap } from '../i18n/index.ts';
 import { ApiError, api, apiUpload, inCollection, LONG_TIMEOUT_MS } from '../lib/api.ts';
 import { useReferenceList, useSettings } from '../lib/queries.ts';
 import { uuidv7 } from '../lib/uuid.ts';
+import { FileButton } from './FileButton.tsx';
 
 type Choice = 'skip' | 'new' | { itemId: string };
 

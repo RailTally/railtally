@@ -627,7 +627,6 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
                 return t('list.count', { count: n });
               })()
             : t('common:loading')}
-          {rows.length >= 1000 && t('list.first1000')}
           {savedOrder && (
             <Button variant="subtle" color="gray" size="compact-xs" ml="xs" onClick={() => saveOrder(null)}>
               {t('list.resetColumns')}

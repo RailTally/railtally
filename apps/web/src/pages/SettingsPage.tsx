@@ -38,6 +38,7 @@ import { CatalogKeySection } from '../components/CatalogKeySection.tsx';
 import { DangerZone } from '../components/DangerZone.tsx';
 import { useDemoSandbox } from '../components/Demo.tsx';
 import { ItemOwnersSection } from '../components/ItemOwners.tsx';
+import { LoadError } from '../components/LoadError.tsx';
 import { Loading } from '../components/Loading.tsx';
 import { NetworkSection } from '../components/NetworkSection.tsx';
 import { People } from '../components/People.tsx';
@@ -124,6 +125,16 @@ export function SettingsPage() {
   const tab = tabs.some((x) => x.value === params.get('tab') && !x.disabled)
     ? (params.get('tab') as string)
     : 'general';
+  // A failed request shows why with Try again, never an endless spinner (pre-beta review).
+  const failed = settings.error ?? collections.error ?? (isAdmin ? backups.error : null);
+  if (failed) {
+    return (
+      <LoadError
+        error={failed}
+        retry={() => Promise.all([settings.refetch(), collections.refetch(), ...(isAdmin ? [backups.refetch()] : [])])}
+      />
+    );
+  }
   if (!settings.data || !role || (isAdmin && !backups.data)) return <Loading />;
   return (
     <Stack gap="md" pb={96}>
@@ -653,6 +664,7 @@ function TrashSection({
           ))}
         </Alert>
       )}
+      {trash.error && <LoadError error={trash.error} retry={() => trash.refetch()} />}
       {trash.data && count === 0 && (
         <Text size="sm" c="dimmed">
           {t('trash.isEmpty')}

@@ -5,7 +5,6 @@ import {
   Alert,
   Anchor,
   Button,
-  FileButton,
   Group,
   Modal,
   NumberInput,
@@ -24,6 +23,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '../i18n/index.ts';
 import { ApiError, api, errorMessage } from '../lib/api.ts';
+import { FileButton } from './FileButton.tsx';
 import { MissingFilesPanel } from './MissingFilesPanel.tsx';
 
 export interface Schedule {

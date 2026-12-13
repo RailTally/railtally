@@ -8,7 +8,6 @@ import {
   Anchor,
   Badge,
   Button,
-  FileButton,
   Group,
   Image,
   Menu,
@@ -29,6 +28,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
 import { formatBytes } from '../lib/offline.ts';
 import { ConfirmModal } from './ConfirmModal.tsx';
+import { FileButton } from './FileButton.tsx';
 
 export interface AttachmentLink {
   id: string;

@@ -72,7 +72,6 @@
     "lot": "Lot",
     "count_one": "{{count}} item",
     "count_other": "{{count}} items",
-    "first1000": " (showing the first 1000; narrow the search to see more)",
     "resetColumns": "Reset column order",
     "noMatch": "No items match",
     "emptyView": {

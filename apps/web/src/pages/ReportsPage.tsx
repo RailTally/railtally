@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
+import { LoadError } from '../components/LoadError.tsx';
 import { Loading } from '../components/Loading.tsx';
 import { api, inCollection } from '../lib/api.ts';
 import { formatMoney } from '../lib/money.ts';
@@ -110,6 +111,7 @@ function Duplicates({ collectionId, link }: { collectionId: string; link: (id: s
     queryKey: [collectionId, 'reports', 'duplicates'],
     queryFn: () => api<{ groups: DuplicateGroup[] }>(inCollection(collectionId, '/reports/duplicates')),
   });
+  if (q.error) return <LoadError error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <Loading />;
   return (
     <Stack gap="sm">
@@ -156,6 +158,7 @@ function Weights({
   });
   const units = useUnits(collectionId);
   const { t } = useTranslation('reports');
+  if (q.error) return <LoadError error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <Loading />;
   const r = q.data;
   const metric = units.system === 'metric';
@@ -227,6 +230,7 @@ function Wheelsets({
       api<{ groups: WheelsetGroup[]; unknownWheels: number }>(inCollection(collectionId, '/reports/wheelsets')),
   });
   const { t } = useTranslation('reports');
+  if (q.error) return <LoadError error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <Loading />;
   const { groups, unknownWheels } = q.data;
   return (
@@ -275,6 +279,7 @@ function Spending({ collectionId }: { collectionId: string }) {
     queryKey: [collectionId, 'reports', 'spending'],
     queryFn: () => api<SpendingReport>(inCollection(collectionId, '/reports/spending')),
   });
+  if (q.error) return <LoadError error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <Loading />;
   const r = q.data;
   const money = (minor: number) => formatMoney(minor, r.baseCurrency);

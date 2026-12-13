@@ -6,7 +6,6 @@ import {
   Alert,
   Badge,
   Button,
-  FileButton,
   Group,
   Modal,
   NumberInput,
@@ -30,6 +29,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
+import { FileButton } from '../components/FileButton.tsx';
 import { type ListValue, ListValues } from '../components/ImportListValues.tsx';
 import { ImportPreviewRows, type PreviewRow } from '../components/ImportPreviewRows.tsx';
 import { ImportUpdatePreview, type UpdatePlan } from '../components/ImportUpdatePreview.tsx';

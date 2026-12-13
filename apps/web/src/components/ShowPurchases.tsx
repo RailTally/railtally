@@ -9,7 +9,6 @@ import {
   Alert,
   Badge,
   Button,
-  FileButton,
   Group,
   Modal,
   NumberInput,
@@ -53,6 +52,7 @@ import type { Category } from '../lib/queries.ts';
 import { scanShow } from '../lib/show-search.ts';
 import { uuidv7 } from '../lib/uuid.ts';
 import { BarcodeScanner } from './BarcodeScanner.tsx';
+import { FileButton } from './FileButton.tsx';
 import { InputGuard, type Money, MoneyInput, useInputGuard } from './inputs.tsx';
 
 export const outboxKey = (collectionId: string) => ['outbox', collectionId];

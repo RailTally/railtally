@@ -3,13 +3,14 @@
 // ways to get them back (from an archive, or a file you still have) or let them go, and to
 // archive without them meanwhile.
 
-import { Alert, Button, FileButton, Group, Modal, Stack, Table, Text } from '@mantine/core';
+import { Alert, Button, Group, Modal, Stack, Table, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, errorMessage } from '../lib/api.ts';
+import { FileButton } from './FileButton.tsx';
 
 export interface MissingFile {
   attachmentId: string;

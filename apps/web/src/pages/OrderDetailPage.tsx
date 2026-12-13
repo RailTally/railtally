@@ -7,7 +7,6 @@ import {
   Anchor,
   Badge,
   Button,
-  FileButton,
   Group,
   Menu,
   Modal,
@@ -29,6 +28,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { type AttachmentLink, Attachments, fileUrl } from '../components/Attachments.tsx';
 import { BillItemsModal } from '../components/BillItemsModal.tsx';
 import { Card, Fact } from '../components/Facts.tsx';
+import { FileButton } from '../components/FileButton.tsx';
 import { DayInput, InputGuard, type Money, MoneyInput, useInputGuard } from '../components/inputs.tsx';
 import { LoadError } from '../components/LoadError.tsx';
 import { Loading } from '../components/Loading.tsx';

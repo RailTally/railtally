@@ -16,7 +16,6 @@ import {
   Anchor,
   Button,
   Checkbox,
-  FileButton,
   Group,
   Modal,
   NumberInput,
@@ -37,6 +36,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { FileButton } from '../components/FileButton.tsx';
 import { DayInput, InputGuard, type Money, MoneyInput, useInputGuard } from '../components/inputs.tsx';
 import { LoadError } from '../components/LoadError.tsx';
 import { Loading } from '../components/Loading.tsx';

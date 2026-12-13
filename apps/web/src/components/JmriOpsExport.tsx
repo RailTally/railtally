@@ -3,11 +3,12 @@
 // would change on your cars and engines and which owned cars JMRI doesn't have, then downloads
 // a zip of updated copies to copy into JMRI with JMRI closed. RailTally never writes into JMRI.
 
-import { Alert, Button, Checkbox, FileButton, Group, List, Modal, Paper, Stack, Text, Title } from '@mantine/core';
+import { Alert, Button, Checkbox, Group, List, Modal, Paper, Stack, Text, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api, apiUpload, inCollection } from '../lib/api.ts';
+import { FileButton } from './FileButton.tsx';
 
 interface Plan {
   updates: {
