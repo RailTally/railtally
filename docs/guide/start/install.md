@@ -90,7 +90,7 @@ Single sign-on doesn't work from the phone yet: sign in there with a password.
 **New to Docker?** Install it first: [Docker Desktop](https://docs.docker.com/get-started/get-docker/) for Windows and Mac, or [Docker Engine](https://docs.docker.com/engine/install/) for a Linux server. You don't need to download RailTally itself: the command below fetches it. Run it in a terminal (PowerShell on Windows, Terminal on Mac):
 
 ```sh
-docker run -d --name railtally -p 8080:8080 -v railtally-data:/data --restart unless-stopped ghcr.io/railtally/railtally:latest
+docker run -d --pull=always --name railtally -p 8080:8080 -v railtally-data:/data --restart unless-stopped ghcr.io/railtally/railtally:latest
 ```
 
 Then open `http://localhost:8080` in a browser (or `http://<your server>:8080` from another computer) and follow [First run](./first-run). The setup page asks for a one-time setup token: run `docker logs railtally` and copy it from the line that says first-run setup token.
