@@ -1,4 +1,4 @@
-import { Center } from '@mantine/core';
+import { Center, Container } from '@mantine/core';
 import { CATEGORIES } from '@railtally/shared';
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,6 +12,7 @@ import {
   useLocation,
 } from 'react-router';
 import { PickPasswordPage } from './components/Account.tsx';
+import { LoadError } from './components/LoadError.tsx';
 import { Loading } from './components/Loading.tsx';
 import { RouteAnnouncer } from './components/RouteAnnouncer.tsx';
 import { RouteError } from './components/RouteError.tsx';
@@ -84,7 +85,15 @@ function Home() {
   const { t } = useTranslation('shell');
   const collections = useCollections(true);
   if (collections.isPending) return <FullScreenLoader />;
-  const list = collections.data ?? [];
+  // A failed request isn't "no collections" (pre-beta review): say why, with Try again.
+  if (!collections.data) {
+    return (
+      <Container size="sm" py="xl">
+        <LoadError error={collections.error} retry={() => collections.refetch()} />
+      </Container>
+    );
+  }
+  const list = collections.data;
   const pick = list.find((c) => c.id === lastCollection()) ?? list[0];
   if (!pick) return <NotFoundPage message={t('noCollections')} />;
   return <Navigate to={`/c/${pick.id}`} replace />;
