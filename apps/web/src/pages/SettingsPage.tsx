@@ -105,16 +105,19 @@ export function SettingsPage() {
   // admin screens. Those tabs show greyed out (decided 2026-11-30), so visitors see they exist.
   const demo = Boolean(useDemoSandbox());
   const tabs: { value: string; label: string; disabled?: boolean }[] = [
+    // The tabs everyone has come first, in a fixed order; the ones that appear only when switched
+    // on or for administrators go after them, so turning one on never shifts the others (Ben,
+    // 2026-12-12).
     { value: 'general', label: t('tabs.general') },
     { value: 'lists', label: t('tabs.lists') },
+    { value: 'trash', label: t('tabs.trash') },
     { value: 'people', label: t('tabs.people'), disabled: demo },
     { value: 'tokens', label: t('tabs.tokens'), disabled: demo },
-    { value: 'trash', label: t('tabs.trash') },
+    { value: 'account', label: t('tabs.account'), disabled: demo },
     // Sending to the community catalog (D4 S5): editors, once an administrator turned it on.
     ...(settings.data?.install.catalogLookup && settings.data.install.catalogSubmit && role && role !== 'viewer'
       ? [{ value: 'catalog', label: t('tabs.catalog'), disabled: demo }]
       : []),
-    { value: 'account', label: t('tabs.account'), disabled: demo },
     ...(isAdmin || demo ? [{ value: 'admin', label: t('tabs.admin'), disabled: demo }] : []),
     { value: 'about', label: t('tabs.about') },
   ];
