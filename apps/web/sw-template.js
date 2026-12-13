@@ -25,27 +25,56 @@ self.addEventListener('install', (event) => {
   );
 });
 
+// The versions that have taken over, oldest first, so clean-up deletes only older ones and
+// never a newer version installing at the same moment (Codex review of the automatic updates).
+const META = 'railtally-meta';
+const ORDER = '/shell-versions';
+const SHELL = 'railtally-shell-';
+
+async function versionOrder() {
+  const hit = await caches.match(ORDER, { cacheName: META });
+  const list = hit ? await hit.json().catch(() => []) : [];
+  return Array.isArray(list) ? list.filter((k) => typeof k === 'string') : [];
+}
+async function saveOrder(list) {
+  const meta = await caches.open(META);
+  await meta.put(ORDER, new Response(JSON.stringify(list), { headers: { 'content-type': 'application/json' } }));
+}
+
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    (async () => {
+      const order = await versionOrder();
+      // Shell caches from before this list existed are older too, unless a newer version is
+      // already installing (its cache may be among them).
+      if (!self.registration?.installing && !self.registration?.waiting) {
+        for (const k of await caches.keys())
+          if (k.startsWith(SHELL) && k !== CACHE && !order.includes(k)) order.unshift(k);
+      }
+      await saveOrder([...order.filter((k) => k !== CACHE), CACHE]);
+      await self.clients.claim();
+    })(),
+  );
 });
 
-// Older versions' files are dropped only when no tab can still need them: a page that loaded on
-// this version says CLEAN_OLD, and it goes ahead when that page is the only RailTally window and
-// no newer version is on its way. Not at activation: a tab may still decide to stay on the
-// version before (it stays when someone started typing as it switched), and its lazily loaded
-// pages need the old files (Codex review #38; Codex review of the automatic updates).
+// Older versions' files are dropped only when no tab can still need them: a page running this
+// version says CLEAN_OLD (with its main script, which names its build), and it goes ahead when
+// that page is the only RailTally window. Not at activation: a tab may stay on the version
+// before (it stays when someone started typing as it switched), and its lazily loaded pages need
+// the old files (Codex review #38; Codex reviews of the automatic updates).
 self.addEventListener('message', (event) => {
   if (event.data === 'SKIP_WAITING') self.skipWaiting();
-  if (event.data === 'CLEAN_OLD') {
+  const data = event.data;
+  if (data && typeof data === 'object' && data.type === 'CLEAN_OLD' && PRECACHE.includes(data.entry)) {
     event.waitUntil(
       (async () => {
-        if (self.registration?.installing || self.registration?.waiting) return;
         const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
         if (windows.length > 1) return;
-        const keys = await caches.keys();
-        await Promise.all(
-          keys.filter((k) => k.startsWith('railtally-shell-') && k !== CACHE).map((k) => caches.delete(k)),
-        );
+        const order = await versionOrder();
+        const here = order.indexOf(CACHE);
+        if (here <= 0) return;
+        await Promise.all(order.slice(0, here).map((k) => caches.delete(k)));
+        await saveOrder(order.slice(here));
       })(),
     );
   }

@@ -11,7 +11,7 @@ const source = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url
 
 type Handler = (event: Record<string, unknown>) => void;
 
-function load(opts: { online: boolean; cachedKeys?: string[]; windows?: number }) {
+function load(opts: { online: boolean; cachedKeys?: string[]; windows?: number; order?: string[] }) {
   const handlers = new Map<string, Handler>();
   const stored = new Map<string, Response>([
     ['/index.html', new Response('<shell>')],
@@ -29,12 +29,25 @@ function load(opts: { online: boolean; cachedKeys?: string[]; windows?: number }
       matchAll: vi.fn(async () => Array.from({ length: opts.windows ?? 1 }, () => ({}))),
     },
   };
+  let keys = [...(opts.cachedKeys ?? [])];
+  const meta = new Map<string, string>(); // the railtally-meta cache: path -> body
+  if (opts.order) meta.set('/shell-versions', JSON.stringify(opts.order));
   const caches = {
-    open: async () => ({ addAll: async (reqs: Request[]) => added.push(...reqs.map((r) => new URL(r.url).pathname)) }),
-    keys: async () => opts.cachedKeys ?? [],
-    delete: async (k: string) => deleted.push(k),
-    match: async (req: Request | string) => {
+    open: async (name: string) => {
+      if (!keys.includes(name)) keys.push(name);
+      return {
+        addAll: async (reqs: Request[]) => added.push(...reqs.map((r) => new URL(r.url).pathname)),
+        put: async (p: string, res: Response) => meta.set(p, await res.text()),
+      };
+    },
+    keys: async () => keys,
+    delete: async (k: string) => {
+      deleted.push(k);
+      keys = keys.filter((x) => x !== k);
+    },
+    match: async (req: Request | string, o?: { cacheName?: string }) => {
       const p = typeof req === 'string' ? req : new URL(req.url).pathname;
+      if (o?.cacheName === 'railtally-meta') return meta.has(p) ? new Response(meta.get(p)) : undefined;
       return stored.get(p);
     },
   };
@@ -57,46 +70,62 @@ function load(opts: { online: boolean; cachedKeys?: string[]; windows?: number }
     handlers.get('fetch')?.({ request: req, respondWith: (p: Promise<Response>) => (responded = p) });
     return responded ? await (responded as Promise<Response>) : null;
   };
-  return { handlers, self, added, deleted, fetch, request };
+  const order = () => JSON.parse(meta.get('/shell-versions') ?? '[]') as string[];
+  return { handlers, self, added, deleted, fetch, request, order };
 }
 
 describe('service worker', () => {
+  const clean = (entry = '/assets/app.js') => ({ type: 'CLEAN_OLD', entry });
+  const run = async (sw: ReturnType<typeof load>, type: string, data?: unknown) => {
+    let pending: Promise<unknown> = Promise.resolve();
+    sw.handlers.get(type)?.({ data, waitUntil: (p: Promise<unknown>) => (pending = p) });
+    await pending;
+  };
+
   it('caches the shell on install, and keeps older versions when it takes over', async () => {
     const sw = load({ online: true, cachedKeys: ['railtally-shell-v1', 'railtally-shell-v2', 'other'] });
-    let pending: Promise<unknown> = Promise.resolve();
-    sw.handlers.get('install')?.({ waitUntil: (p: Promise<unknown>) => (pending = p) });
-    await pending;
+    await run(sw, 'install');
     expect(sw.added).toEqual(['/index.html', '/assets/app.js']);
-    sw.handlers.get('activate')?.({ waitUntil: (p: Promise<unknown>) => (pending = p) });
-    await pending;
+    await run(sw, 'activate');
     // A tab may stay on the version before (someone typed as it switched): its files stay.
     expect(sw.deleted).toEqual([]);
     expect(sw.self.clients.claim).toHaveBeenCalled();
+    expect(sw.order()).toEqual(['railtally-shell-v1', 'railtally-shell-v2']);
   });
 
   it('drops older versions once a page on this version is the only tab', async () => {
     const sw = load({ online: true, cachedKeys: ['railtally-shell-v1', 'railtally-shell-v2', 'other'] });
-    let pending: Promise<unknown> = Promise.resolve();
-    sw.handlers.get('message')?.({ data: 'CLEAN_OLD', waitUntil: (p: Promise<unknown>) => (pending = p) });
-    await pending;
+    await run(sw, 'activate');
+    await run(sw, 'message', clean());
     expect(sw.deleted).toEqual(['railtally-shell-v1']);
+    expect(sw.order()).toEqual(['railtally-shell-v2']);
   });
 
   it('keeps older versions while other tabs may still run them (Codex review #38)', async () => {
     const sw = load({ online: true, cachedKeys: ['railtally-shell-v1', 'railtally-shell-v2'], windows: 2 });
-    let pending: Promise<unknown> = Promise.resolve();
-    sw.handlers.get('message')?.({ data: 'CLEAN_OLD', waitUntil: (p: Promise<unknown>) => (pending = p) });
-    await pending;
+    await run(sw, 'activate');
+    await run(sw, 'message', clean());
     expect(sw.deleted).toEqual([]);
   });
 
-  it('keeps them while a newer version is on its way', async () => {
+  it('cleans nothing for a page still on another build', async () => {
     const sw = load({ online: true, cachedKeys: ['railtally-shell-v1', 'railtally-shell-v2'] });
-    (sw.self as Record<string, unknown>).registration = { installing: {}, waiting: null };
-    let pending: Promise<unknown> = Promise.resolve();
-    sw.handlers.get('message')?.({ data: 'CLEAN_OLD', waitUntil: (p: Promise<unknown>) => (pending = p) });
-    await pending;
+    await run(sw, 'activate');
+    await run(sw, 'message', clean('/assets/app-old.js'));
     expect(sw.deleted).toEqual([]);
+  });
+
+  it('never deletes a newer version installing at the same time', async () => {
+    // v3 is installing: it isn't in the order list (it hasn't taken over), so it stays.
+    const sw = load({
+      online: true,
+      cachedKeys: ['railtally-shell-v1', 'railtally-shell-v2', 'railtally-shell-v3'],
+      order: ['railtally-shell-v1', 'railtally-shell-v2'],
+    });
+    (sw.self as Record<string, unknown>).registration = { installing: {}, waiting: null };
+    await run(sw, 'activate');
+    await run(sw, 'message', clean());
+    expect(sw.deleted).toEqual(['railtally-shell-v1']);
   });
 
   it('opens pages from the network, and from the cached shell when offline', async () => {

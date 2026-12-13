@@ -183,9 +183,12 @@ export function startPwa(): void {
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') check();
       });
-      // This page runs the version in charge: older versions' files may go if no other tab
-      // needs them (the worker checks).
-      navigator.serviceWorker.controller?.postMessage('CLEAN_OLD');
+      // Older versions' files may go if no other tab needs them. The page names its build by
+      // its main script; the worker cleans only when that is its own build and this is the only
+      // tab. Not from a page that stayed on the version before.
+      const entry = document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src;
+      if (entry && !replaced)
+        navigator.serviceWorker.controller?.postMessage({ type: 'CLEAN_OLD', entry: new URL(entry).pathname });
     } catch {
       // No service worker (private window, blocked): the app still works online.
     }
