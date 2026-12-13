@@ -188,5 +188,9 @@ export function readJmriRoster(text: string): JmriRoster {
 /** JMRI roster IDs are unique; if a file repeats one anyway, the first wins. */
 function dedupe(entries: JmriRosterEntry[]): JmriRosterEntry[] {
   const seen = new Set<string>();
-  return entries.filter((e) => (seen.has(e.id) ? false : (seen.add(e.id), true)));
+  return entries.filter((e) => {
+    if (seen.has(e.id)) return false;
+    seen.add(e.id);
+    return true;
+  });
 }

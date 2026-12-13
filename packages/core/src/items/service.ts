@@ -223,7 +223,7 @@ function checkDetailsAllowed(category: Category, details: Partial<Record<DetailK
 function checkItemLinks(
   db: Db,
   ctx: Context,
-  itemId: string | null,
+  _itemId: string | null,
   fields: Record<string, unknown>,
   details: Partial<Record<DetailKey, Record<string, unknown>>>,
   tagIds: string[] | undefined,

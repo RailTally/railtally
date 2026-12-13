@@ -8,7 +8,7 @@
 //
 // Staff use the admin web interface at /admin (phase 1.5); the first account is made here.
 
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { createCatalogApp } from './app.ts';

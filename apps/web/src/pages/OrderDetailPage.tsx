@@ -233,9 +233,9 @@ export function OrderDetailPage() {
         .map((w) => (
           <Alert key={w.code} color="brass" variant="light">
             {w.message}
-            {w.expected != null && w.actual != null && (
-              <>{t('detail.calculated', { expected: money(w.expected), actual: money(w.actual) })}</>
-            )}
+            {w.expected != null &&
+              w.actual != null &&
+              t('detail.calculated', { expected: money(w.expected), actual: money(w.actual) })}
           </Alert>
         ))}
 

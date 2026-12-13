@@ -70,7 +70,7 @@ export async function giveAdminPasswordCommand(
   opts: { passwordsOn?: boolean } = {},
 ): Promise<string> {
   const account = listAllAccounts(db).find((a) => a.id === accountId);
-  if (!account || !account.isInstanceAdmin || account.disabledAt !== null) {
+  if (!account?.isInstanceAdmin || account.disabledAt !== null) {
     throw new ConfigError(`No active administrator has the id "${accountId}". Run reset-password to list them.`);
   }
   if (account.username) {

@@ -29,7 +29,7 @@ import {
   users,
   valuations,
 } from '@railtally/db/schema';
-import { ATTACHMENT_TAGS } from '@railtally/shared';
+import { ATTACHMENT_TAGS, ITEM_STATUSES } from '@railtally/shared';
 import { and, eq, inArray } from 'drizzle-orm';
 import { messageMap, messageText as T } from '../messages.ts';
 import { scaleLengthUnit, weightUnit } from '../units.ts';
@@ -46,28 +46,8 @@ export interface HistoryEntry {
   lines: string[];
 }
 
-const STATUS = messageMap('history.status', [
-  'draft',
-  'wishlist',
-  'preordered',
-  'owned',
-  'sold',
-  'traded',
-  'given_away',
-  'lost',
-  'disposed',
-]) as Record<string, string>;
-const STATUS_LOWER = messageMap('history.statusLower', [
-  'draft',
-  'wishlist',
-  'preordered',
-  'owned',
-  'sold',
-  'traded',
-  'given_away',
-  'lost',
-  'disposed',
-]) as Record<string, string>;
+const STATUS = messageMap('history.status', ITEM_STATUSES) as Record<string, string>;
+const STATUS_LOWER = messageMap('history.statusLower', ITEM_STATUSES) as Record<string, string>;
 
 const VALUE_KINDS = messageMap('history.valueKind', ['replacement', 'actual_cash', 'market', 'appraisal']) as Record<
   string,

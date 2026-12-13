@@ -115,7 +115,9 @@ describe('a catalog product whose data needs many credits (Codex adversarial rev
   });
 });
 
-describe('a community pack brings what it holds (§13 2026-12-11, T7)', () => {
+// Loading the whole bundled seed takes a few seconds on a busy machine: same limit as the first
+// group above.
+describe('a community pack brings what it holds (§13 2026-12-11, T7)', { timeout: 60_000 }, () => {
   const track = (
     id: string,
     catalogNumber: string,

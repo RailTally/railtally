@@ -283,6 +283,7 @@ describe('sending from the item page', () => {
       manufacturerId: w.product.manufacturerId,
       catalogNumber: '50005999',
     }).product;
+    // biome-ignore lint/suspicious/noConfusingVoidType: replaced by a Promise resolver, which returns void
     let open = () => undefined as void;
     w.holdKey(
       new Promise<void>((r) => {
@@ -351,6 +352,7 @@ describe('sending from the item page', () => {
 
   it('forgets a lookup answer when the product changed while it was asked (Codex review of ed9de69)', async () => {
     const w = await world({ submit: false });
+    // biome-ignore lint/suspicious/noConfusingVoidType: replaced by a Promise resolver, which returns void
     let open = () => undefined as void;
     w.holdLookup(
       new Promise<void>((r) => {

@@ -205,6 +205,7 @@ async function main() {
         perMachine: false,
         allowToChangeInstallationDirectory: true,
         deleteAppDataOnUninstall: false,
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: electron-builder's own ${version} and ${ext} placeholders
         artifactName: 'RailTally-Setup-${version}.${ext}',
         installerIcon: join(stage, 'icon.ico'),
         uninstallerIcon: join(stage, 'icon.ico'),

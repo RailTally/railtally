@@ -144,7 +144,7 @@ export function withdrawProduct(
     const target = db.prepare('SELECT status FROM products WHERE id = ?').get(replacedBy) as
       | { status: string }
       | undefined;
-    if (!target || target.status !== 'published')
+    if (target?.status !== 'published')
       return { ok: false, problem: 'The replacement must be a published product (paste its id).' };
   }
   db.transaction(() => {

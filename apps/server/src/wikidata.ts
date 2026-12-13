@@ -6,7 +6,15 @@
 // have a reporting mark (haswbstatement:P1471), plus an exact search by mark when the text
 // looks like one, then wbgetentities for the details and the successors' names.
 
-import { messageText, parseRoadCandidates, type RoadCandidate, successorIds, type WdEntity } from '@railtally/core';
+import {
+  type MessageKey,
+  type MessageParams,
+  messageText,
+  parseRoadCandidates,
+  type RoadCandidate,
+  successorIds,
+  type WdEntity,
+} from '@railtally/core';
 
 const API = 'https://www.wikidata.org/w/api.php';
 const TIMEOUT_MS = 8000;
@@ -17,8 +25,16 @@ export interface WikidataClient {
   getRoad(qid: string): Promise<RoadCandidate | null>;
 }
 
+/** A failed Wikidata request, with a message key so the screen can translate it. */
 export class LookupError extends Error {
   override name = 'LookupError';
+  readonly key: MessageKey;
+  readonly params: MessageParams;
+  constructor(key: MessageKey, params: MessageParams = {}) {
+    super(messageText(key, params));
+    this.key = key;
+    this.params = params;
+  }
 }
 
 export function createWikidataClient(version: string, fetchImpl: typeof fetch = fetch): WikidataClient {
@@ -31,12 +47,12 @@ export function createWikidataClient(version: string, fetchImpl: typeof fetch = 
     try {
       res = await fetchImpl(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch {
-      throw new LookupError('Wikidata did not answer. Check that this server can reach the internet.');
+      throw new LookupError('server.lookup.wikidataNoAnswer');
     }
-    if (!res.ok) throw new LookupError(`Wikidata answered with an error (${res.status}). Try again later.`);
+    if (!res.ok) throw new LookupError('server.lookup.wikidataError', { status: res.status });
     // A body that isn't a JSON object is a broken answer too, not a crash (TS-7, Codex review).
     const json: unknown = await res.json().catch(() => null);
-    if (!json || typeof json !== 'object') throw new LookupError(messageText('server.lookup.wikidataUnreadable'));
+    if (!json || typeof json !== 'object') throw new LookupError('server.lookup.wikidataUnreadable');
     return json;
   };
 

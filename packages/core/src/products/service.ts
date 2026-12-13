@@ -9,7 +9,7 @@
 import type { Db } from '@railtally/db';
 import { items, orderLines, productContents, productIdentifiers, products, trackMovements } from '@railtally/db/schema';
 import { CATEGORIES, type Category, IDENTIFIER_KINDS } from '@railtally/shared';
-import { and, asc, eq, inArray, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, or, type SQL } from 'drizzle-orm';
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
@@ -705,7 +705,7 @@ export function setProductContents(
 type Contents = z.infer<typeof ContentsInput>;
 
 /** No product twice, none in itself, no loops. Returns the children's categories. */
-function checkContents(db: Db, ctx: Context, category: string, productId: string, contents: Contents): string[] {
+function checkContents(db: Db, ctx: Context, _category: string, productId: string, contents: Contents): string[] {
   const childIds = contents.flatMap((c) => (c.childProductId ? [c.childProductId] : []));
   const newKeys = contents.flatMap((c) => (c.newPiece ? [pieceKey(c.newPiece)] : []));
   if (new Set(childIds).size !== childIds.length || new Set(newKeys).size !== newKeys.length) {

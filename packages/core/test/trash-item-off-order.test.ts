@@ -108,7 +108,7 @@ describe('trashing an item off its order', () => {
   });
 
   it('leaves a total that already disagreed with the lines as typed', () => {
-    const { db, ctx, a, order } = world({ totalMinor: 9500 });
+    const { db, ctx, a } = world({ totalMinor: 9500 });
     expect(previewItemLineRemoval(db, ctx.collectionId, a.id)).toMatchObject({
       totalFollows: false,
       totalAfterMinor: 9500,

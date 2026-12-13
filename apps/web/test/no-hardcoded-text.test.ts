@@ -12,7 +12,8 @@ const SRC = join(import.meta.dirname, '..', 'src');
 /** Words that are the same in every language. */
 const ALLOWED = new Set(['RailTally', 'JMRI', 'DecoderPro', 'MCP', 'CSV', 'PDF', 'ZIP', 'DCC', 'OK']);
 
-const TEXT_PROPS = /\b(label|placeholder|description|title|aria-label|alt|nothingFoundMessage|confirmLabel)="([^"]*)"/g;
+const TEXT_PROPS =
+  /\b(label|placeholder|description|title|aria-label|alt|nothingFoundMessage|confirmLabel|message|body)="([^"]*)"/g;
 /** Text right before a closing tag: `>Save</Button>`. */
 const BEFORE_CLOSE = />([^<>{}]*)<\//g;
 /** A JSX child on a line of its own, between a tag above and a tag or {…} below. */

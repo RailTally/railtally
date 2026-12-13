@@ -22,7 +22,7 @@ function fakeWikidata(fail = false) {
   const client: WikidataClient = {
     async searchRoads(text) {
       asked.push(text);
-      if (fail) throw new LookupError('Wikidata did not answer.');
+      if (fail) throw new LookupError('server.lookup.wikidataNoAnswer');
       return [PBR];
     },
     async getRoad(qid) {
@@ -117,7 +117,7 @@ describe('road name lookup routes', () => {
     setInstallSetting(db, 'lookup.online', true);
     const res = await send('GET', '/road-lookup?q=Patapsco');
     expect(res.status).toBe(502);
-    expect(await res.json()).toMatchObject({ error: 'lookup_failed' });
+    expect(await res.json()).toMatchObject({ error: 'lookup_failed', messageKey: 'server.lookup.wikidataNoAnswer' });
   });
 });
 

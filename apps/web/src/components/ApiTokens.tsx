@@ -304,6 +304,7 @@ function ShowToken({ token, onDone }: { token: string; onDone: () => void }) {
             'mcp-remote',
             mcpUrl,
             '--header',
+            // biome-ignore lint/suspicious/noTemplateCurlyInString: mcp-remote fills in ${AUTH_HEADER} from env itself
             'Authorization:${AUTH_HEADER}',
             ...(plainHttp ? ['--allow-http'] : []),
           ],

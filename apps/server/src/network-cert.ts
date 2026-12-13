@@ -161,7 +161,7 @@ export function issueServerCertificate(
   const ips = [...new Set(addresses.filter(permittedAddress))];
   const caCert = pki.certificateFromPem(authority.certPem);
   const caKey = pki.privateKeyFromPem(authority.keyPem);
-  const { key, publicKey, pem } = newKeys();
+  const { publicKey, pem } = newKeys();
   const cert = pki.createCertificate();
   cert.publicKey = publicKey;
   cert.serialNumber = serial();

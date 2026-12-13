@@ -699,6 +699,8 @@
     "lookup": {
       "onlineLookupsTurnedOff": "Online lookups are turned off. The administrator can turn them on in Settings.",
       "wikidataHasSuchRailroad": "Wikidata has no such railroad.",
+      "wikidataNoAnswer": "Wikidata did not answer. Check that this server can reach the internet.",
+      "wikidataError": "Wikidata answered with an error ({{status}}). Try again later.",
       "wikidataUnreadable": "Wikidata's answer couldn't be read. Try again later."
     },
     "orders": {

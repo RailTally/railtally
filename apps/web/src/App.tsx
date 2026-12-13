@@ -1,6 +1,7 @@
 import { Center } from '@mantine/core';
 import { CATEGORIES } from '@railtally/shared';
 import { lazy, Suspense, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider } from 'react-router';
 import { PickPasswordPage } from './components/Account.tsx';
 import { Loading } from './components/Loading.tsx';
@@ -71,11 +72,12 @@ export function App() {
 
 /** `/` opens the collection used last on this browser, or the first one. */
 function Home() {
+  const { t } = useTranslation('shell');
   const collections = useCollections(true);
   if (collections.isPending) return <FullScreenLoader />;
   const list = collections.data ?? [];
   const pick = list.find((c) => c.id === lastCollection()) ?? list[0];
-  if (!pick) return <NotFoundPage message="You're not a member of any collection yet." />;
+  if (!pick) return <NotFoundPage message={t('noCollections')} />;
   return <Navigate to={`/c/${pick.id}`} replace />;
 }
 

@@ -10,6 +10,7 @@
     "settings": "Settings"
   },
   "notMember": "That collection doesn't exist, or you're not a member.",
+  "noCollections": "You're not a member of any collection yet.",
   "homeLink": "RailTally home",
   "newItem": "New item",
   "collection": "Collection",

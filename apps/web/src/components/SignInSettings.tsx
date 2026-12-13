@@ -284,8 +284,7 @@ function SsoForm({
     publicClient !== sso.publicClient;
   const dirty = detailsChanged || (sso !== null && name.trim() !== sso.name);
   // The saved secret only carries over for the same client at the same provider.
-  const secretKept =
-    sso !== null && sso.hasSecret && issuerOf(issuer) === issuerOf(sso.issuer) && clientId.trim() === sso.clientId;
+  const secretKept = sso?.hasSecret && issuerOf(issuer) === issuerOf(sso.issuer) && clientId.trim() === sso.clientId;
   const complete =
     name.trim() !== '' &&
     issuer.trim() !== '' &&

@@ -74,7 +74,7 @@ describe('restore: the moment of the swap', () => {
   });
 
   it('leaves everything as it was when reading the ways in fails', async () => {
-    const t = await setUp((db) => {
+    const t = await setUp((_db) => {
       // A database that can't be read: readAccess throws inside beforeClose.
       const broken = openDatabase(':memory:');
       broken.$client.close();

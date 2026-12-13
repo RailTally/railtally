@@ -32,7 +32,7 @@ export function lookupRoutes(getDb: () => Db | null, getClient: () => WikidataCl
           409,
         );
   const failed = (c: Context<CollectionEnv>, err: unknown) => {
-    if (err instanceof LookupError) return c.json({ error: 'lookup_failed', message: err.message }, 502);
+    if (err instanceof LookupError) return c.json({ error: 'lookup_failed', ...say(err.key, err.params) }, 502);
     throw err;
   };
 
