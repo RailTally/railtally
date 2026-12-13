@@ -2,7 +2,7 @@
   "clientOps": {
     "operationIdWasAlready": "That operation id was already used for something else.",
     "requestIdInvalid": "The request id must be a UUID.",
-    "requestReused": "That request was already sent with different details. Reload the page and try again.",
+    "requestReused": "That was already saved the first time (the answer didn't get back), so it isn't saved again with the new details. Open the saved one and change it there.",
     "addedAtShow": "Added at a show (quick add).",
     "showPurchase": "Show purchase",
     "boughtFrom": "Bought from: {{seller}}",

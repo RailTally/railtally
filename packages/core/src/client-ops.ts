@@ -339,7 +339,13 @@ export function onceByRequest<T>(
     if (done) {
       const kept = done.result as { fingerprint?: unknown; response?: unknown };
       if (done.opKind !== kind || kept.fingerprint !== request.fingerprint) {
-        throw new CoreError('validation_failed', msg('clientOps.requestReused'));
+        // The first one was saved (its reply was lost, then the details changed): say which
+        // record it made, so the page can open it rather than make another (Codex review of W12).
+        const first = (kept.response as { id?: unknown } | null)?.id;
+        throw new CoreError('validation_failed', msg('clientOps.requestReused'), {
+          alreadySaved: true,
+          ...(typeof first === 'string' ? { firstId: first } : {}),
+        });
       }
       return kept.response as T;
     }
@@ -371,10 +377,22 @@ export function transferFileImportedAt(db: Db, collectionId: string, fileHash: s
   return row?.at ?? null;
 }
 
-/** Runs an items-file import and notes the file, in one transaction (see transferFileImportedAt). */
-export function importTransferFileOnce<T>(db: Db, ctx: Context, fileHash: string, run: (db: Db) => T): T {
+/**
+ * Runs an items-file import and notes the file, in one transaction (see transferFileImportedAt).
+ * The repeat check is in the same transaction, so two uploads of one file at once can't both
+ * go in unasked (Codex review of W12): `again` is the person's "Import again".
+ */
+export function importTransferFileOnce<T>(
+  db: Db,
+  ctx: Context,
+  fileHash: string,
+  again: boolean,
+  run: (db: Db) => T,
+): { result: T } | { importedAt: number } {
   return db.transaction((tx) => {
     const t = tx as unknown as Db;
+    const before = transferFileImportedAt(t, ctx.collectionId, fileHash);
+    if (before !== null && !again) return { importedAt: before };
     const result = run(t);
     const key = `transfer-file:${fileHash}`;
     t.delete(clientOps)
@@ -389,6 +407,6 @@ export function importTransferFileOnce<T>(db: Db, ctx: Context, fileHash: string
         appliedAt: Date.now(),
       })
       .run();
-    return result;
+    return { result };
   });
 }

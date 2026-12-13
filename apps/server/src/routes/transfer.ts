@@ -391,10 +391,17 @@ export function transferRoutes(
           });
         }
         try {
-          const result = importTransferFileOnce(c.get('db'), ctx(c), fileHash, (db) =>
+          const done = importTransferFileOnce(c.get('db'), ctx(c), fileHash, form?.again === 'true', (db) =>
             applyTransferPackage(db, ctx(c), pkg, (sha) => stored.get(sha) ?? null),
           );
-          return c.json({ ...result, photos: stored.size }, 201);
+          // Another upload of the same file got in first, while this one's photos were processed.
+          if ('importedAt' in done) {
+            return c.json(
+              { error: 'already_imported', importedAt: done.importedAt, ...say('server.transfer.alreadyImported') },
+              409,
+            );
+          }
+          return c.json({ ...done.result, photos: stored.size }, 201);
         } catch (err) {
           // A value the database refuses (unknown status, broken link...) means the file was
           // damaged or edited by hand. Nothing was saved: it all runs in one transaction.

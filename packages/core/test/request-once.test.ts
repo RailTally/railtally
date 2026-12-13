@@ -2,7 +2,7 @@
 // first result instead of recording it twice; the same id with other details is refused.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { CoreError, createOrder, listOrderSummaries, onceByRequest } from '../src/index.ts';
+import { CoreError, createOrder, importTransferFileOnce, listOrderSummaries, onceByRequest } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
 afterEach(closeAll);
@@ -35,6 +35,29 @@ describe('onceByRequest', () => {
     ).toThrow(CoreError);
     expect(() => onceByRequest(db, ctx, { id: 'nope', fingerprint: 'abc' }, 'order', () => 1)).toThrow(CoreError);
     expect(listOrderSummaries(db, collectionId, {})).toHaveLength(1);
+  });
+
+  it('names the first order when a changed retry is refused, so the page can open it', () => {
+    const { db, ctx } = setup();
+    const first = onceByRequest(db, ctx, { id: ID, fingerprint: 'abc' }, 'order', (d) => createOrder(d, ctx, order));
+    try {
+      onceByRequest(db, ctx, { id: ID, fingerprint: 'changed' }, 'order', (d) => createOrder(d, ctx, order));
+      expect.unreachable();
+    } catch (err) {
+      expect((err as CoreError).details).toMatchObject({ alreadySaved: true, firstId: first.id });
+    }
+  });
+
+  it('checks an items file inside the import, so two uploads at once add it only once', () => {
+    const { db, ctx } = setup();
+    let runs = 0;
+    const run = () => ++runs;
+    // Both uploads passed the early check while their photos were processed; the second to
+    // reach the database finds the first one's note.
+    expect(importTransferFileOnce(db, ctx, 'hash', false, run)).toEqual({ result: 1 });
+    expect(importTransferFileOnce(db, ctx, 'hash', false, run)).toEqual({ importedAt: expect.any(Number) });
+    expect(runs).toBe(1);
+    expect(importTransferFileOnce(db, ctx, 'hash', true, run)).toEqual({ result: 2 });
   });
 
   it('keeps nothing when the write fails, so a corrected retry goes through', () => {

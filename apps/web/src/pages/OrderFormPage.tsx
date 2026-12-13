@@ -724,6 +724,14 @@ export function OrderFormPage() {
           color: 'red',
           message: err.code === 'version_conflict' ? t('form.conflict') : err.message,
         });
+        // The first Save went through (its reply was lost) and the details changed since: open
+        // that order rather than leave a form whose next Save could add another (W12 review).
+        const first = err.details.firstId;
+        if (!editing && err.details.alreadySaved === true && typeof first === 'string') {
+          setBusy(false);
+          navigate(`../${first}`, { relative: 'path' });
+          return;
+        }
       } else {
         notifications.show({ color: 'red', message: t('form.saveFailed') });
       }

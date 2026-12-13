@@ -45,7 +45,7 @@ At the top of a new order, **Choose PDF** and pick the shop's invoice or order c
 
 **+ Payment** records a deposit, payment, balance, refund or adjustment with its date, amount and method. The amount must be more than zero: a preorder with no deposit simply has no payments yet, and shows its full price as still owed.
 
-On a bad connection an order, a sale or a track purchase is never recorded twice either: if saving gets no answer, press the button again; if the first one went through, you get that one. If you changed something in between, RailTally says the request was already sent with different details: reload the page and check.
+On a bad connection an order, a sale or a track purchase is never recorded twice either: if saving gets no answer, press the button again; if the first one went through, you get that one. If you changed something in between, RailTally says the first one was already saved and doesn't save it again; a new order opens the saved one, where you can make the change. (After reloading the page, check the orders list before entering it again.)
 
 On a bad connection a payment is never recorded twice. If saving gets no answer, press **Add payment** again: if the first one had gone through, it isn't added a second time (any detail you changed meanwhile isn't applied, so edit the payment afterwards). If you changed the amount, date or kind, RailTally says a different payment was already recorded: check the order's payments; closing the dialog starts afresh. A deposit typed on the order form that gets no answer is sent once more by itself; if that fails too, the form names it so you can check the order page.
 
