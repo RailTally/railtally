@@ -325,7 +325,7 @@ API (admin, browser session only): `GET /api/admin/archives`, `PUT /api/admin/ar
 
 ## Trash and history
 
-`GET trash` lists everything deleted (items, products, orders, reference entries), newest first; `POST trash/restore { type, id }` brings one back. `GET audit?targetType=items&targetId=…&before=&limit=` is the change history, newest first.
+`GET trash` lists everything deleted (items, products, orders, reference entries), newest first; `POST trash/restore { type, id }` brings one back. `GET audit?targetType=items&targetId=…&before=&beforeId=&limit=` is the change history, newest first; to get the next page, pass the last entry's `occurredAt` as `before` and its `id` as `beforeId` (entries made in the same millisecond aren't skipped).
 
 ## Login examples
 

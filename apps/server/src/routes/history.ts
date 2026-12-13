@@ -72,6 +72,7 @@ export function historyRoutes(getDb: () => Db | null, getStore: () => FileStore 
         targetType: c.req.query('targetType'),
         targetId: c.req.query('targetId'),
         before: num(c.req.query('before')),
+        beforeId: c.req.query('beforeId')?.slice(0, 60) || undefined,
         limit: num(c.req.query('limit')),
       }),
     }),

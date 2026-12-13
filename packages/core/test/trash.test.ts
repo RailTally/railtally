@@ -85,4 +85,23 @@ describe('audit history', () => {
     const oldest = history.at(-1)?.occurredAt ?? 0;
     expect(listAudit(db, ctx.collectionId, { targetId: p.id, before: oldest })).toEqual([]);
   });
+
+  it('pages on time and id, so entries in the same millisecond are not skipped', () => {
+    const { db, ctx } = setup();
+    // A pack writes several entries at once; force them all into one millisecond.
+    createPack(db, ctx, { name: 'Lot', children: [{ category: 'rolling_stock', quantity: 3 }] });
+    db.$client.prepare('UPDATE audit_log SET occurred_at = 1000').run();
+    const all = listAudit(db, ctx.collectionId);
+    expect(all.length).toBeGreaterThan(2);
+
+    const seen: string[] = [];
+    let page = listAudit(db, ctx.collectionId, { limit: 2 });
+    while (page.length > 0) {
+      seen.push(...page.map((r) => r.id));
+      const last = page.at(-1);
+      if (!last) break;
+      page = listAudit(db, ctx.collectionId, { limit: 2, before: last.occurredAt, beforeId: last.id });
+    }
+    expect(seen).toEqual(all.map((r) => r.id));
+  });
 });
