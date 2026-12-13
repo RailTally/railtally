@@ -3,7 +3,7 @@
 // add a button for https://github.com/sponsors/RailTally with IconHeart and `about.sponsors`).
 // Quiet on purpose: no pop-ups or reminders anywhere else.
 
-import { Anchor, Button, CopyButton, Group, Paper, Stack, Text, Title } from '@mantine/core';
+import { Anchor, Button, CopyButton, Group, Paper, Stack, Text, Textarea, Title } from '@mantine/core';
 import { IconBug, IconCheck, IconCoffee, IconCopy } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
@@ -74,18 +74,31 @@ export function AboutSection() {
             >
               {t('about.reportOpen')}
             </Button>
-            <CopyButton value={details}>
-              {({ copied, copy }) => (
-                <Button
-                  variant="default"
-                  onClick={copy}
-                  leftSection={copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
-                >
-                  {copied ? t('about.reportCopied') : t('about.reportCopy')}
-                </Button>
-              )}
-            </CopyButton>
+            {/* Browsers allow copying only on a secure address (https or this computer). */}
+            {window.isSecureContext && navigator.clipboard && (
+              <CopyButton value={details}>
+                {({ copied, copy }) => (
+                  <Button
+                    variant="default"
+                    onClick={copy}
+                    leftSection={copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
+                  >
+                    {copied ? t('about.reportCopied') : t('about.reportCopy')}
+                  </Button>
+                )}
+              </CopyButton>
+            )}
           </Group>
+          {/* Also readable and selectable by hand: over plain http, or when copying is refused. */}
+          <Textarea
+            label={t('about.reportDetails')}
+            value={details}
+            readOnly
+            autosize
+            minRows={3}
+            onFocus={(e) => e.currentTarget.select()}
+            styles={{ input: { fontFamily: 'var(--mantine-font-family-monospace)', fontSize: 12 } }}
+          />
         </Stack>
       </Paper>
       <Paper withBorder p="md" radius="md">

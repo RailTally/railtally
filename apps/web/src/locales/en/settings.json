@@ -495,6 +495,7 @@
     "reportOpen": "Open a bug report",
     "reportCopy": "Copy details for a bug report",
     "reportCopied": "Copied",
+    "reportDetails": "Details for a bug report",
     "details": {
       "version": "RailTally version: {{version}}",
       "runsAs": "Runs as: {{how}}",
