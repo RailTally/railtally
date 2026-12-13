@@ -304,3 +304,91 @@ export function applyClientOp(db: Db, ctx: Context, input: unknown): ClientOpRes
     return { ...result, replayed: false, appliedAt };
   });
 }
+
+/** A request the browser may send again after a lost reply: its id, and a hash of what it asked. */
+export interface OnceRequest {
+  id: string;
+  fingerprint: string;
+}
+
+const REQUEST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Runs a write once per request id (W12, Codex review of ac40968): a retry after a lost reply
+ * (an order, a sale, a priced Bought) gets the first answer instead of recording it twice. The
+ * id and the answer are kept in `client_ops`, beside show purchases, in the same transaction as
+ * the write. The same id with other details is refused, never quietly taken as done. No id:
+ * just runs.
+ */
+export function onceByRequest<T>(
+  db: Db,
+  ctx: Context,
+  request: OnceRequest | undefined,
+  kind: string,
+  run: (db: Db) => T,
+): T {
+  if (!request) return run(db);
+  if (!REQUEST_ID.test(request.id)) throw new CoreError('validation_failed', msg('clientOps.requestIdInvalid'));
+  return db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const done = t
+      .select()
+      .from(clientOps)
+      .where(and(eq(clientOps.collectionId, ctx.collectionId), eq(clientOps.clientOpId, request.id)))
+      .get();
+    if (done) {
+      const kept = done.result as { fingerprint?: unknown; response?: unknown };
+      if (done.opKind !== kind || kept.fingerprint !== request.fingerprint) {
+        throw new CoreError('validation_failed', msg('clientOps.requestReused'));
+      }
+      return kept.response as T;
+    }
+    const response = run(t);
+    t.insert(clientOps)
+      .values({
+        collectionId: ctx.collectionId,
+        clientOpId: request.id,
+        opKind: kind,
+        result: { fingerprint: request.fingerprint, response } as unknown as Record<string, unknown>,
+        appliedAt: Date.now(),
+      })
+      .run();
+    return response;
+  });
+}
+
+/**
+ * Importing a "Move or give away" items file: when this collection last took the same file
+ * (by the hash of its package.json), or null. The same file twice would add every item twice;
+ * the import page asks first (W12, Codex review of W3). Kept in `client_ops` too.
+ */
+export function transferFileImportedAt(db: Db, collectionId: string, fileHash: string): number | null {
+  const row = db
+    .select({ at: clientOps.appliedAt })
+    .from(clientOps)
+    .where(and(eq(clientOps.collectionId, collectionId), eq(clientOps.clientOpId, `transfer-file:${fileHash}`)))
+    .get();
+  return row?.at ?? null;
+}
+
+/** Runs an items-file import and notes the file, in one transaction (see transferFileImportedAt). */
+export function importTransferFileOnce<T>(db: Db, ctx: Context, fileHash: string, run: (db: Db) => T): T {
+  return db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const result = run(t);
+    const key = `transfer-file:${fileHash}`;
+    t.delete(clientOps)
+      .where(and(eq(clientOps.collectionId, ctx.collectionId), eq(clientOps.clientOpId, key)))
+      .run();
+    t.insert(clientOps)
+      .values({
+        collectionId: ctx.collectionId,
+        clientOpId: key,
+        opKind: 'transfer_file',
+        result: {},
+        appliedAt: Date.now(),
+      })
+      .run();
+    return result;
+  });
+}

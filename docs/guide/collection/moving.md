@@ -18,3 +18,5 @@ What happens to your lists and entries in the other collection:
 A give-away file has no time limit, because the give-away is recorded before the file arrives. If it takes more than 20 seconds, a notice offers **Stop waiting**. If no file arrives, press **Try again**: if RailTally had finished, you get the same file, and nothing is given away twice.
 
 To bring a file in: **Import → Another RailTally** tab. Every item in the file is checked like one you typed in (amounts, dates, track counts and so on). If anything doesn't pass, nothing is added, and the message names the item by its place in the file and the field. A file listing one item twice, or a set's piece before its set, is refused the same way (RailTally never writes one like that).
+
+Bringing in a file this collection already took asks first, with the date it came in: importing it again adds every item a second time. **Import again** goes ahead (the first copies went to the trash, say); **Cancel** leaves it.

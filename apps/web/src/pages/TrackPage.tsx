@@ -22,7 +22,7 @@ import {
 import { notifications } from '@mantine/notifications';
 import { IconPlus } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { InputGuard, MoneyInput, useInputGuard } from '../components/inputs.tsx';
@@ -35,6 +35,7 @@ import { STATUS_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
 import { usePageTitle } from '../lib/page-title.ts';
 import { useItemSummaries, useSettings } from '../lib/queries.ts';
+import { uuidv7 } from '../lib/uuid.ts';
 
 type Bucket = 'sealed' | 'used_pack' | 'loose' | 'on_layout';
 
@@ -224,6 +225,8 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
   const [day, setDay] = useState(todayLocal());
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  /** One id per action until it's recorded: a retry after a lost reply doesn't count it twice (W12). */
+  const requestId = useRef(uuidv7());
   const [undoOpen, setUndoOpen] = useState(false);
   // Selling with a price makes a sale order (decided 2026-11-27); without one it only counts.
   const settings = useSettings(collectionId);
@@ -318,8 +321,9 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
     try {
       const result = await api<{ lines?: { gainMinor: number | null }[] }>(
         inCollection(collectionId, `/items/${lot.itemId}/track/${path}`),
-        { method: 'POST', body },
+        { method: 'POST', body, requestId: requestId.current },
       );
+      requestId.current = uuidv7(); // the next action is a new one
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'track'] });
       if (sale || purchase) await queryClient.invalidateQueries({ queryKey: [collectionId, 'orders'] });
       const gain = sale ? result.lines?.[0]?.gainMinor : undefined;

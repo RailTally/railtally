@@ -13,6 +13,7 @@ import {
   buyTrackPieces,
   getTrackLot,
   listTrackLots,
+  onceByRequest,
   openTrackPacks,
   recordTrackMovement,
   sellTrackPieces,
@@ -22,6 +23,7 @@ import {
 import type { Db } from '@railtally/db';
 import { type Context, Hono } from 'hono';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
+import { onceRequest } from '../request-once.ts';
 
 const BASE = '/api/collections/:collectionId/items/:id/track';
 
@@ -39,18 +41,26 @@ export function trackRoutes(getDb: () => Db | null) {
     c.json(trackLotFor(c.get('db'), ctx(c), await body(c)), 201),
   );
   routes.get(BASE, read, (c) => c.json(getTrackLot(c.get('db'), c.get('collection').id, c.req.param('id'))));
-  routes.post(`${BASE}/movements`, write, async (c) =>
-    c.json(recordTrackMovement(c.get('db'), ctx(c), c.req.param('id'), await body(c)), 201),
-  );
-  routes.post(`${BASE}/open`, write, async (c) =>
-    c.json({ lots: openTrackPacks(c.get('db'), ctx(c), c.req.param('id'), await body(c)) }, 201),
-  );
-  routes.post(`${BASE}/sell`, write, async (c) =>
-    c.json(sellTrackPieces(c.get('db'), ctx(c), c.req.param('id'), await body(c)), 201),
-  );
-  routes.post(`${BASE}/buy`, write, async (c) =>
-    c.json(buyTrackPieces(c.get('db'), ctx(c), c.req.param('id'), await body(c)), 201),
-  );
+  routes.post(`${BASE}/movements`, write, async (c) => {
+    const b = await body(c);
+    const run = (db: Db) => recordTrackMovement(db, ctx(c), c.req.param('id'), b);
+    return c.json(onceByRequest(c.get('db'), ctx(c), onceRequest(c, b), 'track_movements', run), 201);
+  });
+  routes.post(`${BASE}/open`, write, async (c) => {
+    const b = await body(c);
+    const run = (db: Db) => ({ lots: openTrackPacks(db, ctx(c), c.req.param('id'), b) });
+    return c.json(onceByRequest(c.get('db'), ctx(c), onceRequest(c, b), 'track_open', run), 201);
+  });
+  routes.post(`${BASE}/sell`, write, async (c) => {
+    const b = await body(c);
+    const run = (db: Db) => sellTrackPieces(db, ctx(c), c.req.param('id'), b);
+    return c.json(onceByRequest(c.get('db'), ctx(c), onceRequest(c, b), 'track_sell', run), 201);
+  });
+  routes.post(`${BASE}/buy`, write, async (c) => {
+    const b = await body(c);
+    const run = (db: Db) => buyTrackPieces(db, ctx(c), c.req.param('id'), b);
+    return c.json(onceByRequest(c.get('db'), ctx(c), onceRequest(c, b), 'track_buy', run), 201);
+  });
   routes.post(`${BASE}/undo`, write, (c) => c.json(undoLastMovement(c.get('db'), ctx(c), c.req.param('id'))));
   return routes;
 }

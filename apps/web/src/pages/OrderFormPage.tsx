@@ -184,6 +184,8 @@ export function OrderFormPage() {
   linesNow.current = lines;
   /** The currency of amounts kept when another PDF was chosen (null: none kept). */
   const keptCurrency = useRef<string | null>(null);
+  /** One id per new order until it saves: a retry after a lost reply doesn't add it twice (W12). */
+  const requestId = useRef(uuidv7());
   /**
    * The form's currency as it is now, for reading a PDF: reading takes a while, the currency can
    * change meanwhile, and undoing the last PDF resets it (Codex review of W8).
@@ -704,7 +706,11 @@ export function OrderFormPage() {
             method: 'PATCH',
             body: { ...body, version: loadedFrom?.version },
           })
-        : await api<OrderView>(inCollection(collectionId, '/orders'), { method: 'POST', body });
+        : await api<OrderView>(inCollection(collectionId, '/orders'), {
+            method: 'POST',
+            body,
+            requestId: requestId.current,
+          });
     } catch (err) {
       if (err instanceof ApiError) {
         const fieldErrs: Record<string, string> = {};

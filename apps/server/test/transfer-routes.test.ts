@@ -31,9 +31,10 @@ async function twoCollections() {
       },
       body: payload === undefined ? undefined : JSON.stringify(payload),
     });
-  const importZip = (collectionId: string, zip: Uint8Array) => {
+  const importZip = (collectionId: string, zip: Uint8Array, again = false) => {
     const form = new FormData();
     form.set('file', new File([new Uint8Array(zip)], 'railtally-items.zip'));
+    if (again) form.set('again', 'true');
     return t.app.request(`/api/collections/${collectionId}/items/transfer-import`, {
       method: 'POST',
       headers: { cookie: t.cookie, origin: 'http://localhost:8080' },
@@ -78,6 +79,22 @@ describe('transfer routes', () => {
     expect(
       (await t.send('POST', '/items/transfer', { targetCollectionId: 'nope', itemIds: [car.id], mode: 'move' })).status,
     ).toBe(404);
+  });
+
+  it('asks before importing the same items file twice (W12, Codex review of W3)', async () => {
+    const t = await twoCollections();
+    const car = await body(t.send('POST', '/items', { category: 'rolling_stock', name: 'Boxcar', status: 'owned' }));
+    const exported = await t.send('POST', '/items/transfer-export', { itemIds: [car.id], mode: 'copy' });
+    const file = new Uint8Array(await exported.arrayBuffer());
+    expect((await t.importZip(t.club.id, file)).status).toBe(201);
+    const repeat = await t.importZip(t.club.id, file);
+    expect(repeat.status).toBe(409);
+    expect(await body(repeat)).toMatchObject({ error: 'already_imported', importedAt: expect.any(Number) });
+    const count = async () => (await body(t.sendTo(t.club.id, 'GET', '/items?view=summary'))).items.length;
+    expect(await count()).toBe(1);
+    // Asked again on purpose: it goes in, and another collection can take it as usual.
+    expect((await t.importZip(t.club.id, file, true)).status).toBe(201);
+    expect(await count()).toBe(2);
   });
 
   it('exports a file with photos and imports it into another collection', async () => {

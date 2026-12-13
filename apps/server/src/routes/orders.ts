@@ -21,6 +21,7 @@ import {
   getOrder,
   listOrderSummaries,
   listOrders,
+  onceByRequest,
   recordSale,
   removePayment,
   restoreOrder,
@@ -31,6 +32,7 @@ import type { Db } from '@railtally/db';
 import { ORDER_DIRECTIONS, ORDER_STATUSES } from '@railtally/shared';
 import { type Context, Hono } from 'hono';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
+import { onceRequest } from '../request-once.ts';
 import { say } from '../say.ts';
 
 const BASE = '/api/collections/:collectionId/orders';
@@ -59,8 +61,21 @@ export function orderRoutes(getDb: () => Db | null) {
       }),
     });
   });
-  routes.post(BASE, write, async (c) => c.json(createOrder(c.get('db'), ctx(c), await body(c)), 201));
-  routes.post(`${BASE}/sales`, write, async (c) => c.json(recordSale(c.get('db'), ctx(c), await body(c)), 201));
+  // A retry with the same Idempotency-Key (its reply was lost) gets the first answer (W12).
+  routes.post(BASE, write, async (c) => {
+    const b = await body(c);
+    return c.json(
+      onceByRequest(c.get('db'), ctx(c), onceRequest(c, b), 'order', (db) => createOrder(db, ctx(c), b)),
+      201,
+    );
+  });
+  routes.post(`${BASE}/sales`, write, async (c) => {
+    const b = await body(c);
+    return c.json(
+      onceByRequest(c.get('db'), ctx(c), onceRequest(c, b), 'sale', (db) => recordSale(db, ctx(c), b)),
+      201,
+    );
+  });
   routes.get(`${BASE}/:id`, read, (c) => c.json(getOrder(c.get('db'), c.get('collection').id, c.req.param('id'))));
   routes.patch(`${BASE}/:id`, write, async (c) =>
     c.json(updateOrder(c.get('db'), ctx(c), c.req.param('id'), await body(c))),

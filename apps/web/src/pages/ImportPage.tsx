@@ -1196,12 +1196,16 @@ function ItemsFileImport({ collectionId }: { collectionId: string }) {
   const { t } = useTranslation('import');
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
-  const upload = async (file: File | null) => {
+  /** The file already imported here, waiting for "Import again" (W12). */
+  const [repeat, setRepeat] = useState<{ file: File; importedAt: number } | null>(null);
+  const upload = async (file: File | null, again = false) => {
     if (!file) return;
     setBusy(true);
+    setRepeat(null);
     try {
       const form = new FormData();
       form.set('file', file);
+      if (again) form.set('again', 'true');
       const r = await apiUpload<{ itemIds: string[]; createdReferences: number; photos: number }>(
         inCollection(collectionId, '/items/transfer-import'),
         form,
@@ -1215,6 +1219,11 @@ function ItemsFileImport({ collectionId }: { collectionId: string }) {
         }),
       });
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'already_imported') {
+        const at = err.details.importedAt;
+        setRepeat({ file, importedAt: typeof at === 'number' ? at : Date.now() });
+        return;
+      }
       notifications.show({
         color: 'red',
         message: err instanceof ApiError ? err.message : t('page.fileFailed'),
@@ -1226,6 +1235,21 @@ function ItemsFileImport({ collectionId }: { collectionId: string }) {
   return (
     <Paper withBorder p="lg" radius="md">
       <Stack align="center" gap="sm" ta="center">
+        {repeat && (
+          <Alert color="yellow" title={t('page.fileRepeatTitle')} ta="left" w="100%">
+            <Stack gap="xs">
+              <Text size="sm">{t('page.fileRepeatText', { date: new Date(repeat.importedAt).toLocaleString() })}</Text>
+              <Group gap="xs">
+                <Button size="xs" color="yellow" onClick={() => upload(repeat.file, true)} loading={busy}>
+                  {t('page.fileRepeatAgain')}
+                </Button>
+                <Button size="xs" variant="default" onClick={() => setRepeat(null)}>
+                  {t('page.fileRepeatCancel')}
+                </Button>
+              </Group>
+            </Stack>
+          </Alert>
+        )}
         <IconFileZip size={40} stroke={1.3} />
         <Text>{t('page.fileTitle')}</Text>
         <Text size="sm" c="dimmed" maw={560}>

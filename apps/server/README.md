@@ -283,6 +283,8 @@ Seed data from `seed-data/` loads into the first collection at setup and updates
 
 ## Products and items
 
+**Repeats:** `POST /orders`, `POST /orders/sales` and `POST items/:id/track/{buy,sell,movements,open}` take an `Idempotency-Key: <uuid>` header. Sent again with the same key (its reply was lost), the first answer comes back and nothing is recorded twice; the same key with a different body is refused (400). Without the header they behave as before.
+
 Products are what a manufacturer made; items are the things you have (or want, or had). Both live under `/api/collections/:collectionId/`, with the same list / create / get / `PATCH {version, …}` / `DELETE` / `POST …/:id/restore` shape as reference lists. The route files (`src/routes/products.ts`, `src/routes/items.ts`) list every route at the top.
 
 | Route                           |                                                                                                                                                                                       |

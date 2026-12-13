@@ -75,14 +75,25 @@ async function fetchJson(
 
 export async function api<T>(
   path: string,
-  init: { method?: string; body?: unknown; timeoutMs?: number | null } = {},
+  init: {
+    method?: string;
+    body?: unknown;
+    timeoutMs?: number | null;
+    /**
+     * Sent as Idempotency-Key: the same id on a retry (the reply was lost) gets the first answer
+     * instead of a second record (W12). Keep one per form until it saves.
+     */
+    requestId?: string;
+  } = {},
 ): Promise<T> {
+  const headers: Record<string, string> = init.body === undefined ? {} : { 'content-type': 'application/json' };
+  if (init.requestId) headers['idempotency-key'] = init.requestId;
   const { res, data } = await fetchJson(
     path,
     {
       method: init.method ?? 'GET',
       credentials: 'same-origin',
-      headers: init.body === undefined ? {} : { 'content-type': 'application/json' },
+      headers,
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
     },
     init.timeoutMs === undefined ? DEFAULT_TIMEOUT_MS : init.timeoutMs,

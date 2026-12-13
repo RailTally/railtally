@@ -112,4 +112,24 @@ describe('order routes', () => {
       (await t.send('POST', `/items/${b.id}/trash-off-order`, { ...confirm, orderVersion: after.version })).status,
     ).toBe(400);
   });
+
+  it('answers a repeat of an order or a sale with the first one, by its Idempotency-Key (W12)', async () => {
+    const { send, cookie } = await ownerApp();
+    const order = {
+      orderedOn: '2026-12-01',
+      currency: 'USD',
+      lines: [{ kind: 'parts', description: 'Trucks', quantity: 2, unitPriceMinor: 900 }],
+    };
+    const key = { cookie, 'idempotency-key': '01900000-0000-7000-8000-0000000000b2' };
+    const first = await body(send('POST', '/orders', order, key));
+    const again = await body(send('POST', '/orders', order, key));
+    expect(again.id).toBe(first.id);
+    // Other details under the same key: refused, nothing recorded.
+    const other = await send('POST', '/orders', { ...order, orderedOn: '2026-12-02' }, key);
+    expect(other.status).toBe(400);
+    // Without a key, two posts are two orders, as before.
+    await body(send('POST', '/orders', order));
+    const all = await body(send('GET', '/orders'));
+    expect((all.orders ?? all.items ?? all).length).toBe(2);
+  });
 });

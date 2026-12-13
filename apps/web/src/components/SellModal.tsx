@@ -6,7 +6,7 @@
 
 import { Alert, Button, Group, Modal, SimpleGrid, Stack, Text } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { ApiError, api, inCollection } from '../lib/api.ts';
@@ -14,6 +14,7 @@ import { todayLocal } from '../lib/dates.ts';
 import { formatMoney } from '../lib/money.ts';
 import type { OrderView } from '../lib/orders.ts';
 import { useReferenceList } from '../lib/queries.ts';
+import { uuidv7 } from '../lib/uuid.ts';
 import { DayInput, InputGuard, type Money, MoneyInput, useInputGuard } from './inputs.tsx';
 import { ReferenceSelect } from './ReferenceSelect.tsx';
 
@@ -45,6 +46,8 @@ export function SellModal({
   const [postage, setPostage] = useState<number | null>(null);
   const [net, setNet] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  /** One id per sale until it's recorded: a retry after a lost reply doesn't sell twice (W12). */
+  const requestId = useRef(uuidv7());
   const [error, setError] = useState<string | null>(null);
 
   // Start each item at its asking price, when it has one.
@@ -89,6 +92,7 @@ export function SellModal({
     try {
       const sale = await api<OrderView>(inCollection(collectionId, '/orders/sales'), {
         method: 'POST',
+        requestId: requestId.current,
         body: {
           retailerId,
           orderedOn,
@@ -101,6 +105,7 @@ export function SellModal({
           loadIds: loads.map((l) => l.id),
         },
       });
+      requestId.current = uuidv7(); // the next sale is a new one
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
       onClose();
       navigate(`/c/${collectionId}/orders/${sale.id}`);

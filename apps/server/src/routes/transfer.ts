@@ -26,6 +26,7 @@ import {
   buildTransferPackage,
   getItem,
   giveAwayRecorded,
+  importTransferFileOnce,
   isLoadsChanged,
   loadsLeftBehind,
   markGivenAway,
@@ -33,6 +34,7 @@ import {
   type TransferFile,
   type TransferInclude,
   type TransferPackage,
+  transferFileImportedAt,
   transferItems,
   transferProblems,
   transferSelection,
@@ -347,6 +349,15 @@ export function transferRoutes(
       } catch {
         return notItemsFile();
       }
+      // The same file again would add every item twice: say so first, unless asked again (W12).
+      const fileHash = createHash('sha256').update(json).digest('hex');
+      const before = transferFileImportedAt(c.get('db'), c.get('collection').id, fileHash);
+      if (before !== null && form?.again !== 'true') {
+        return c.json(
+          { error: 'already_imported', importedAt: before, ...say('server.transfer.alreadyImported') },
+          409,
+        );
+      }
       // Each photo goes through the same processing as an upload: only real photos and PDFs,
       // metadata (EXIF/GPS) stripped, a fresh thumbnail. What the file says about a photo
       // (type, size, "metadata stripped") is never used. Only files whose bytes match their
@@ -380,7 +391,9 @@ export function transferRoutes(
           });
         }
         try {
-          const result = applyTransferPackage(c.get('db'), ctx(c), pkg, (sha) => stored.get(sha) ?? null);
+          const result = importTransferFileOnce(c.get('db'), ctx(c), fileHash, (db) =>
+            applyTransferPackage(db, ctx(c), pkg, (sha) => stored.get(sha) ?? null),
+          );
           return c.json({ ...result, photos: stored.size }, 201);
         } catch (err) {
           // A value the database refuses (unknown status, broken link...) means the file was

@@ -817,6 +817,12 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   under "What did it cost you in USD?"; item costs use the card amount. Pick a currency
   yourself and the shop no longer changes it. Editing an existing order never switches it.
   Since: 0.5.0.
+- **Repeats (from the release after 0.8.0):** a new order, a sale (Sell) and the track actions
+  (Bought, sell, install/remove, open) send a request id kept until they save; pressing the
+  button again after a lost reply gets the first answer instead of a second record. Another
+  details under the same id are refused ("already sent with different details", reload). An
+  items file imported a second time into the same collection asks first (Import again /
+  Cancel), with the date of the first import.
 - **Since:** 0.3.0
 - **Screenshots:** order page with lines and payments.
 
