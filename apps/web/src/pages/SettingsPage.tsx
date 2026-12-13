@@ -125,8 +125,14 @@ export function SettingsPage() {
   const tab = tabs.some((x) => x.value === params.get('tab') && !x.disabled)
     ? (params.get('tab') as string)
     : 'general';
-  // A failed request shows why with Try again, never an endless spinner (pre-beta review).
-  const failed = settings.error ?? collections.error ?? (isAdmin ? backups.error : null);
+  // A failed first load shows why with Try again, never an endless spinner (pre-beta review).
+  // Only while the data is missing: a failed background refresh keeps the page (and any
+  // unsaved edits) on screen with the data it already has.
+  const failed =
+    (!settings.data && settings.error) ||
+    (!collections.data && collections.error) ||
+    (isAdmin && !backups.data && backups.error) ||
+    null;
   if (failed) {
     return (
       <LoadError
@@ -664,7 +670,7 @@ function TrashSection({
           ))}
         </Alert>
       )}
-      {trash.error && <LoadError error={trash.error} retry={() => trash.refetch()} />}
+      {!trash.data && trash.error && <LoadError error={trash.error} retry={() => trash.refetch()} />}
       {trash.data && count === 0 && (
         <Text size="sm" c="dimmed">
           {t('trash.isEmpty')}
