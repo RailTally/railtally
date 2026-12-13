@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +8,7 @@ import {
   freePort,
   PREFERRED_PORT,
   readSettings,
+  rotateLog,
   suggestedFolder,
   text,
   writeSettings,
@@ -79,5 +80,20 @@ describe('screen text', () => {
     expect(text('folder.unsafe', { path: 'X:\\', reason: 'why' })).toBe(
       "RailTally can't keep its database in X:\\: why.",
     );
+  });
+});
+
+describe('rotateLog', () => {
+  it('keeps a small log, and moves a big one to .old (replacing the older copy)', () => {
+    const file = join(temp(), 'server.log');
+    rotateLog(file, 10); // no log yet: nothing happens
+    writeFileSync(file, 'short');
+    rotateLog(file, 10);
+    expect(readFileSync(file, 'utf8')).toBe('short');
+    writeFileSync(`${file}.old`, 'oldest');
+    writeFileSync(file, 'a longer log text');
+    rotateLog(file, 10);
+    expect(existsSync(file)).toBe(false);
+    expect(readFileSync(`${file}.old`, 'utf8')).toBe('a longer log text');
   });
 });

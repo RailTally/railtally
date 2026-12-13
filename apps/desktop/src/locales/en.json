@@ -20,5 +20,11 @@
     "database": "Opening the database failed.",
     "unknown": "Unknown error."
   },
-  "loading": "Starting RailTally…"
+  "loading": "Starting RailTally…",
+  "menu": {
+    "help": "Help",
+    "openLogs": "Open the log folder",
+    "openData": "Open the collection's folder",
+    "logsNote": "The log can show your collection's folder path and, before first-run setup is done, a setup token. Check it before you share it."
+  }
 }

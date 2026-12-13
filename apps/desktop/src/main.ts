@@ -8,8 +8,17 @@ import { randomBytes } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, dialog, shell } from 'electron';
-import { folderProblem, freePort, readSettings, suggestedFolder, text, writeSettings } from './settings.ts';
+import { app, BrowserWindow, dialog, Menu, shell } from 'electron';
+import {
+  folderProblem,
+  freePort,
+  LOG_LIMIT,
+  readSettings,
+  rotateLog,
+  suggestedFolder,
+  text,
+  writeSettings,
+} from './settings.ts';
 
 const SETTINGS_FILE = join(app.getPath('userData'), 'desktop.json');
 const LOG_DIR = join(app.getPath('userData'), 'logs');
@@ -94,6 +103,7 @@ async function start(): Promise<void> {
       await startServer(dataDir, port);
     }
     writeSettings(SETTINGS_FILE, { dataDir, port });
+    setMenu(dataDir);
     const url = `http://127.0.0.1:${port}`;
     // The setup key goes only to RailTally's exact address (port included), never anywhere else.
     window.webContents.session.webRequest.onBeforeSendHeaders((details, callback) => {
@@ -173,7 +183,17 @@ class PortTaken extends Error {}
 async function startServer(dataDir: string, port: number): Promise<void> {
   const url = `http://127.0.0.1:${port}`;
   mkdirSync(LOG_DIR, { recursive: true });
-  const log = (chunk: Buffer | string) => appendFileSync(LOG_FILE, chunk);
+  rotateLog(LOG_FILE);
+  // Checked again now and then while running, so a chatty server can't fill the disk.
+  let written = 0;
+  const log = (chunk: Buffer | string) => {
+    appendFileSync(LOG_FILE, chunk);
+    written += chunk.length;
+    if (written > LOG_LIMIT / 10) {
+      written = 0;
+      rotateLog(LOG_FILE);
+    }
+  };
   log(`\n--- ${new Date().toISOString()} starting RailTally (data: ${dataDir}) ---\n`);
 
   const child = fork(SERVER_ENTRY, [], {
@@ -217,8 +237,9 @@ async function startServer(dataDir: string, port: number): Promise<void> {
     child.once('exit', (code) => {
       if (server === child) server = null;
       if (!quitting) reject(new Error(text('start.stopped', { code: String(code) })));
-      if (!quitting && window && !window.isDestroyed() && window.webContents.getURL().startsWith(url)) {
-        // Stopped after it was running: say so instead of leaving a dead window.
+      // Stopped after it was running: say so instead of leaving a dead window, whatever page the
+      // window shows (a sign-in provider's page too: pre-beta review 2026-12-10).
+      if (!quitting && serverReady && server === null && window && !window.isDestroyed()) {
         dialog.showErrorBox(
           text('start.failedTitle'),
           text('start.failedDetail', { message: text('start.stopped', { code: String(code) }), log: LOG_FILE }),
@@ -305,6 +326,38 @@ function originOf(url: string): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * The window's menu (Alt shows it): Electron's usual File, Edit, View and Window menus, plus Help
+ * with the log and collection folders, for bug reports and backups (pre-beta review 2026-12-10).
+ */
+function setMenu(dataDir: string): void {
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      { role: 'fileMenu' },
+      { role: 'editMenu' },
+      { role: 'viewMenu' },
+      { role: 'windowMenu' },
+      {
+        label: text('menu.help'),
+        submenu: [
+          {
+            label: text('menu.openLogs'),
+            click: async () => {
+              await dialog.showMessageBox({
+                type: 'info',
+                title: text('menu.openLogs'),
+                message: text('menu.logsNote'),
+              });
+              await shell.openPath(LOG_DIR);
+            },
+          },
+          { label: text('menu.openData'), click: () => void shell.openPath(dataDir) },
+        ],
+      },
+    ]),
+  );
 }
 
 function loadingPage(): string {

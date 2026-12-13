@@ -3,7 +3,7 @@
 // never in userData: the Microsoft Store version deletes that folder when the app is uninstalled.
 // No Electron imports here, so the rules can be tested with plain Node.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 // Only the folder check: the window process must not load the whole server (native modules).
@@ -80,6 +80,22 @@ type Leaf<T, P extends string = ''> = {
 }[keyof T & string];
 
 /** The desktop shell's own few screen texts (apps/desktop/src/locales/en.json). */
+/** The server log's size limit: past it, the log becomes `<name>.old` (one old copy kept). */
+export const LOG_LIMIT = 5 * 1024 * 1024;
+
+/**
+ * Keeps the log from growing without end (pre-beta review 2026-12-10): once it passes `limit`
+ * bytes it's renamed to `<file>.old`, replacing the previous old copy, and a new log starts.
+ */
+export function rotateLog(file: string, limit = LOG_LIMIT): void {
+  try {
+    if (statSync(file).size <= limit) return;
+  } catch {
+    return; // no log yet
+  }
+  renameSync(file, `${file}.old`);
+}
+
 export function text(key: Leaf<Strings>, values: Record<string, string> = {}): string {
   let node: unknown = en;
   for (const part of key.split('.')) node = (node as Record<string, unknown>)[part];
