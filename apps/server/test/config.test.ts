@@ -1,7 +1,7 @@
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ConfigError, loadConfig } from '../src/config.ts';
-import { unsafeLocationReason } from '../src/db-location.ts';
+import { realLocation, unsafeLocationReason } from '../src/db-location.ts';
 
 describe('loadConfig', () => {
   it('uses safe defaults', () => {
@@ -75,15 +75,23 @@ describe('unsafeLocationReason', () => {
   });
 
   it('rejects mapped network drives and more sync folders (pre-beta review 2026-12-10)', () => {
-    const mappedDrives = new Map([['Z', '\\\\nas\\trains']]);
-    expect(unsafeLocationReason({ path: 'z:\\RailTally', platform: 'win32', mappedDrives })).toMatch(
-      /mapped network drive.*nas/,
-    );
-    expect(unsafeLocationReason({ path: 'C:\\RailTally', platform: 'win32', mappedDrives })).toBeNull();
+    const at = (path: string, realPath: string) => unsafeLocationReason({ path, platform: 'win32', realPath });
+    expect(at('Z:\\RailTally', '\\\\nas\\trains\\RailTally')).toMatch(/network drive.*nas/);
+    expect(at('C:\\RailTally', 'C:\\RailTally')).toBeNull();
+    expect(at('C:\\RailTally', '\\\\?\\C:\\RailTally')).toBeNull(); // a long local path
     expect(win('C:\\Users\\someone\\SynologyDrive\\RailTally')).toMatch(/SynologyDrive/);
-    expect(win('C:\\Users\\someone\\Box\\RailTally')).toMatch(/Box/);
-    expect(win('C:\\Users\\someone\\MEGA\\RailTally')).toMatch(/MEGA/);
+    expect(win('C:\\Users\\someone\\Box Sync\\RailTally')).toMatch(/Box Sync/);
     expect(win('C:\\Users\\someone\\OneDrive – Persönlich\\RailTally')).toMatch(/cloud-sync/);
+  });
+
+  it('keeps collections in ordinary folders named Box or MEGA (Codex review of W9)', () => {
+    expect(win('D:\\Projects\\Box\\RailTally')).toBeNull();
+    expect(win('D:\\MEGA\\RailTally')).toBeNull();
+  });
+
+  it('finds where a path really is, from the nearest folder that exists', () => {
+    const here = realLocation(join(process.cwd(), 'not-made-yet', 'deeper'));
+    expect(here?.endsWith(join('not-made-yet', 'deeper'))).toBe(true);
   });
 
   it('does not flag folders that merely contain those words', () => {

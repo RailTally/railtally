@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 // Only the folder check: the window process must not load the whole server (native modules).
-import { mappedNetworkDrives, unsafeLocationReason } from '@railtally/server/db-location';
+import { realLocation, unsafeLocationReason } from '@railtally/server/db-location';
 import en from './locales/en.json' with { type: 'json' };
 
 export interface DesktopSettings {
@@ -58,9 +58,9 @@ export function suggestedFolder(documents: string, home: string, platform: NodeJ
 export function folderProblem(
   path: string,
   platform: NodeJS.Platform,
-  mappedDrives: ReadonlyMap<string, string> = mappedNetworkDrives(),
+  realPath: string | undefined = realLocation(path),
 ): string | null {
-  const reason = unsafeLocationReason({ path, platform, mappedDrives });
+  const reason = unsafeLocationReason({ path, platform, realPath });
   return reason ? text('folder.unsafe', { path, reason }) : null;
 }
 
