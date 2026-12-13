@@ -58,9 +58,12 @@ export function suggestedFolder(documents: string, home: string, platform: NodeJ
 export function folderProblem(
   path: string,
   platform: NodeJS.Platform,
-  realPath: string | undefined = realLocation(path),
+  realPath?: () => string | undefined,
 ): string | null {
-  const reason = unsafeLocationReason({ path, platform, realPath });
+  // The text alone first: an obvious share is refused without touching it (it may be offline).
+  const reason =
+    unsafeLocationReason({ path, platform }) ??
+    unsafeLocationReason({ path, platform, realPath: (realPath ?? (() => realLocation(path)))() });
   return reason ? text('folder.unsafe', { path, reason }) : null;
 }
 

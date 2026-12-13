@@ -50,19 +50,37 @@ export function realLocation(path: string): string | undefined {
   try {
     return realpathSync.native(probe) + rest;
   } catch {
-    return undefined;
+    // Can't resolve this far (a folder on a share it may not read): the drive itself, below.
   }
+  // A drive letter's root resolves even when a folder on it doesn't (Codex review of 177ae42).
+  const drive = /^[A-Za-z]:/.exec(path)?.[0];
+  if (drive) {
+    try {
+      const root = realpathSync.native(`${drive}\\`);
+      if (UNC.test(root)) return root.replace(/\\$/, '') + path.slice(drive.length);
+    } catch {
+      // No such drive: making the folder fails on its own.
+    }
+  }
+  return undefined;
 }
+
+/** A \\\\server\\share (or //server/share) path; \\\\?\\C:\\ is a local long path, not one. */
+const UNC = /^(?:\\\\|\/\/)(?!\?\\[A-Za-z]:)/;
+
+/**
+ * Box Drive and MEGA put their folder straight in your user folder (C:\\Users\\you\\Box); a
+ * folder with that plain name anywhere else is just a folder (Codex reviews of W9).
+ */
+const HOME_SYNC_ROOT = /^(?:[A-Za-z]:[\\/]+Users|\/home|\/Users)[\\/]+[^\\/]+[\\/]+(box|mega)(?:[\\/]|$)/i;
 
 /** Pure decision: returns why a location is unsafe, or null if it looks fine. */
 export function unsafeLocationReason({ path, platform, fsType, realPath }: LocationInput): string | null {
   if (/^(\\\\|\/\/)/.test(path)) return 'it is a network share (UNC path)';
-  // \\?\C:\... is a local long path, not a share.
-  if (realPath && /^(\\\\|\/\/)/.test(realPath) && !/^\\\\\?\\[A-Za-z]:/.test(realPath)) {
-    return `it is on a network drive (${realPath})`;
-  }
+  if (realPath && UNC.test(realPath)) return `it is on a network drive (${realPath})`;
 
-  const cloud = path.split(/[\\/]+/).find((segment) => CLOUD_SYNC_FOLDER.test(segment));
+  const cloud =
+    path.split(/[\\/]+/).find((segment) => CLOUD_SYNC_FOLDER.test(segment)) ?? HOME_SYNC_ROOT.exec(path)?.[1];
   if (cloud) return `it is inside a cloud-sync folder ("${cloud}")`;
 
   if (platform === 'linux' && fsType !== undefined) {
@@ -74,7 +92,10 @@ export function unsafeLocationReason({ path, platform, fsType, realPath }: Locat
 
 /** Creates the data folder if needed and throws if it is somewhere SQLite can't be trusted. */
 export function assertSafeDatabaseLocation(dir: string): void {
-  // The path alone first, so no folder is made on a share or in a sync folder (pre-beta review).
+  // The path alone first, so no folder is made on a share or in a sync folder (pre-beta review);
+  // the disk is asked only after the text alone passes, so an offline share can't stall it.
+  const byText = unsafeLocationReason({ path: dir, platform: process.platform });
+  if (byText) throw unsafe(dir, byText);
   const byPath = unsafeLocationReason({ path: dir, platform: process.platform, realPath: realLocation(dir) });
   if (byPath) throw unsafe(dir, byPath);
   mkdirSync(dir, { recursive: true });

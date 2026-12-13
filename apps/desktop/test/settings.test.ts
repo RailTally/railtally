@@ -37,8 +37,8 @@ describe('the data folder', () => {
   it('refuses synced and network folders, in words for the person', () => {
     expect(folderProblem('C:\\Users\\ada\\Dropbox\\Trains', 'win32')).toContain('cloud-sync folder');
     expect(folderProblem('\\\\nas\\share\\RailTally', 'win32')).toContain('network share');
-    expect(folderProblem('D:\\RailTally', 'win32', 'D:\\RailTally')).toBeNull();
-    expect(folderProblem('Z:\\RailTally', 'win32', '\\\\nas\\share\\RailTally')).toContain('network drive');
+    expect(folderProblem('D:\\RailTally', 'win32', () => 'D:\\RailTally')).toBeNull();
+    expect(folderProblem('Z:\\RailTally', 'win32', () => '\\\\nas\\share\\RailTally')).toContain('network drive');
   });
 });
 
