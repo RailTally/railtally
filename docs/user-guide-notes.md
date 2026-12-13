@@ -290,6 +290,8 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   which asks again without reloading the app; a failed item or order page's tab is titled
   "Couldn't load". Screen readers read the message out, and every loading spinner is read as
   "Loading…".
+- **Look (since the release after 0.7.1):** buttons, boxes and badges have the same rounder
+  corners as railtally.com, the community catalog and this guide.
 - **Speed (since the release after 0.7.1):** the first download is smaller: pages most
   visits don't open (Settings, Import, Reports, Track, Show mode, the forms, order and item
   pages…) load the first time they're opened, with a spinner under the header meanwhile;
