@@ -227,7 +227,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   A temporary password set while someone is signing in or changing their password wins: the
   old password no longer signs in, and their change is refused (since 0.6.1).
   Passwords: 10 to 1024 characters, everywhere a password is made, including an account made
-  from an invite link (the invite page refuses longer ones since the release after 0.7.1).
+  from an invite link (the invite page refuses longer ones since 0.8.0).
   Browser login only, never API tokens or Claude.
 - **Forgot password:** the sign-in page's **Forgot your password?** says to ask an administrator
   (RailTally never sends email). A locked-out administrator runs `reset-password <username>` on
@@ -248,7 +248,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   new name to add it). Items list → **Owner** column and filter ("The collection" or a person).
   Item page → Your copy → Owner. Settings → People → **Item owners** (add, rename, remove).
 - **Rules and limits:** Owner names are unique in a collection. Removing an owner gives their
-  items back to the collection (it asks first, since the release after 0.7.1). Owners stay
+  items back to the collection (it asks first, since 0.8.0). Owners stay
   behind when items move to another collection.
 - **Since:** 0.4.3
 - **Screenshots:** the Owner field; the Items list filtered by owner; the Item owners section.
@@ -264,7 +264,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   save bar sit above the home-indicator swipe bar. On phones, messages ("Saved", "Failed")
   appear at the top of the screen, so they never cover the tab bar or a save bar; on wider
   screens they stay bottom right.
-- **Keyboard and screen readers (since the release after 0.7.1):** every page has its own
+- **Keyboard and screen readers (since 0.8.0):** every page has its own
   browser-tab title ("Items · RailTally", an item's name, "Order #1234 · RailTally"), so tab
   lists and history tell pages apart, and a screen reader reads the new page's title after
   moving to it (once an item or order has loaded; a page still loading after 10 seconds is
@@ -273,7 +273,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   Enter works too). Grid cells (Bulk edit), import column choices, order lines and the
   on/off choices have names a screen reader reads out. In dark mode the phone's browser bar
   turns dark too.
-- **Forms, deletes and load errors (since the release after 0.7.1):** the item form and the
+- **Forms, deletes and load errors (since 0.8.0):** the item form and the
   order form ask "Leave without saving?" (Keep editing / Leave without saving) before a
   change of page would throw away what you typed: a link, the sidebar or tab bar, the
   browser's back button or a swipe back. Closing or reloading the tab gets the browser's own
@@ -290,34 +290,34 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   which asks again without reloading the app; a failed item or order page's tab is titled
   "Couldn't load". Screen readers read the message out, and every loading spinner is read as
   "Loading…".
-- **Look (since the release after 0.7.1):** buttons, boxes and badges have the same rounder
+- **Look (since 0.8.0):** buttons, boxes and badges have the same rounder
   corners as railtally.com, the community catalog and this guide.
-- **Lists and page width (since the release after 0.7.1):** All items and Orders say which
+- **Lists and page width (since 0.8.0):** All items and Orders say which
   rows are shown ("Showing rows 51–69 of 69"; a set is one row) and offer 25, 50, 100 or 200
   rows per page, remembered on the device for both lists (default 50). Home, Insurance,
   Reports, Locations, Import, Settings and the item page use the full width of the window like
   the lists (the Settings tabs fit on one row); forms keep their narrower width. The show card's
   buttons sit level with its text. Screenshots: `items` shows the pager when the list is longer
   than a page.
-- **Community catalog messages (since the release after 0.7.1):** when the catalog can't answer,
+- **Community catalog messages (since 0.8.0):** when the catalog can't answer,
   RailTally says why in plain words (can't be reached, busy, can't do this yet while the catalog
   waits for an update, or "had a problem (error N)") instead of "answered 404". "Can't be sent
   yet" lists each product's reason (for a pack, which piece and why). Settings → Community
   catalog lists only products one of your items uses (a set's pieces too): a product left
   behind when its items went, such as an earlier entry of the same set, isn't listed.
-- **Product number (since the release after 0.7.1):** what screens used to call "Catalog
+- **Product number (since 0.8.0):** what screens used to call "Catalog
   number" (the manufacturer's number for a product, as on the box) is now **Product number**,
   so nobody takes it for a number in RailTally's community catalog. The New item form says so
   under the field. Import still recognises "Catalog #" and similar column headers, and the
   item CSV export keeps its "Catalog number" column, so files made before still match.
-- **New makers and set pieces in the community catalog (since the release after 0.7.1):** a
+- **New makers and set pieces in the community catalog (since 0.8.0):** a
   maker that isn't on RailTally's list no longer stops Send: it goes as a suggestion (the Send
   window says so), the reviewer adds it, and after approval Apply on the maker offer links your own
   entry for that maker to the catalog's. A piece only sold in a set (the coaches of a 5-car set) gets **No product
   number of its own** on the item form (item page shows "Only sold in a set"); it then goes with
   its set without a number, and can't be sent on its own. Screenshots: the item form with the
   tick, the Send window with a suggested maker.
-- **Speed (since the release after 0.7.1):** the first download is smaller: pages most
+- **Speed (since 0.8.0):** the first download is smaller: pages most
   visits don't open (Settings, Import, Reports, Track, Show mode, the forms, order and item
   pages…) load the first time they're opened, with a spinner under the header meanwhile;
   installed copies still have every page offline. The libraries the app is built on sit in
@@ -1058,7 +1058,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   install button, e.g. iPhone Safari: Share → Add to Home Screen).
 - **Updates:** a new version is taken by itself when nothing can be lost: right after RailTally
   opens, before you type, click or scroll, or the next time you move to another page while no
-  form has unsaved changes (since the release after 0.7.1). Until then "New version available"
+  form has unsaved changes (since 0.8.0). Until then "New version available"
   offers **Reload**. A tab you're using (a half-filled form) keeps what's on screen; with
   several tabs open, the untouched ones follow (since 0.6.0, automatic since the release after
   0.7.1).
@@ -1496,7 +1496,7 @@ release after 0.7.1). Keep this list in sync as settings are added.
 - **Where:** an administrator turns it on in **Settings → Admin → Online lookups → Look up products in the community catalog** (off by default). Then **Add item** shows **Find in the community catalog** above the product fields.
 - **How:** pick a result and the form uses it like an existing product (Don't use it undoes that). The product is copied into your collection; picking it again later reuses that copy. Names come out as your lists call them. A set or pack brings its contents: each piece the catalog has is copied too (or its copy reused); in a track pack, a piece the catalog lists only by name becomes a new piece (counted-track redesign, T7).
 - **Rules and limits:** only what you type is sent, through your RailTally server; the catalog doesn't learn who asked. Products from a manufacturer's own data show a credit line under the item's title, whatever the licence ("From the community catalog · Product data from …"); data from several uploads shows every credit it needs (since 0.6.1). Nothing in your collection changes later unless you ask (catalog update checks come later).
-- **With lookups on (since the release after 0.7.1):** the item page of a product you made yourself gets a **Community catalog** card that says whether the catalog has it, and **Link to the catalog's copy** when it does (see the next entry). Opening that page (as someone who can edit) can ask the catalog by itself, sending the product's maker, catalog number and road number, so "only what you type" holds for the add-item search, not for this check. Sending products needs a second switch.
+- **With lookups on (since 0.8.0):** the item page of a product you made yourself gets a **Community catalog** card that says whether the catalog has it, and **Link to the catalog's copy** when it does (see the next entry). Opening that page (as someone who can edit) can ask the catalog by itself, sending the product's maker, catalog number and road number, so "only what you type" holds for the add-item search, not for this check. Sending products needs a second switch.
 - **Since:** 0.5.0.
 - **Screenshots:** the Admin switch; the catalog search window with results; the item page with the credit line.
 
@@ -1535,7 +1535,7 @@ release after 0.7.1). Keep this list in sync as settings are added.
 - **Blocked installs and the key:** Settings → Admin → **Community catalog key** shows the name the install sends as and its reference, **RTK-** and 8 characters (not the key itself). If the catalog has blocked the install, it says "This install has been blocked from the RailTally community catalog. To regain access or for more information, email info@railtally.com and quote reference RTK-…", and sends are refused with the same message. If the catalog no longer knows the key (it was reset or restored from an older copy), the box says so and offers **Forget this install's catalog key**: confirm, and products waiting for review under the old key go back to not sent; the next send gets a new key. A blocked key can't be forgotten. RailTally never makes a new key by itself.
 - **Rules and limits:** never in the background: the catalog is asked only when an editor opens an item page that needs an answer (whether the catalog has the product, or a waiting send's answer, which can link an approved product right away), when an administrator opens Settings → Admin on an install with a key (the key check, which runs again when they come back to that browser tab after a while), or when someone presses a button. Asking whether the catalog has a product sends its maker, catalog number and road number (the road number goes even when the road name is private), without the key. The answer (found or not) is kept for 7 days and forgotten when the product is saved. At most 100 products per send from the bulk page, and at most 200 counting packs' new pieces (the send is refused before anything goes, with the count). A send that fails or times out: press **Send** again in the same window without changing anything, and it can't arrive twice (the catalog may have taken the first try). If you changed the note meanwhile, change it back first: the catalog refuses a retry that differs. Closing the window and sending again is a separate send, which can leave two copies waiting for review. If the catalog refuses a send, its reasons are shown and nothing is marked as sent. Sending needs the server to reach catalog.railtally.app.
 - **Settings:** turn them on and press **Save settings**. `catalog.lookup` (Look up products in the community catalog) and `catalog.submit` (Let members send products to the community catalog), both install-wide, off by default, administrators only.
-- **Since:** the release after 0.7.1.
+- **Since:** 0.8.0.
 - **Screenshots (taken 2026-12-12, catalog answers made up in `scripts/screenshots.ts`):** `online-lookups` now shows both catalog switches on; `catalog-card-not-found`, `catalog-send-dialog`, `catalog-card-waiting`, `catalog-bulk`, `catalog-key`. Not taken (optional): `catalog-card-offers` (an approved product with Use the catalog's / Keep mine) and `catalog-corrections` (a copy with changed facts ticked).
 
 ### Checking for new releases
