@@ -73,9 +73,12 @@ function closeFinder(xml: string, close: string): (from: number) => number {
   ];
   return (from) => {
     let pos = from;
+    let end = -2;
     for (;;) {
       for (const k of skips) if (k.at !== -1 && k.at < pos) k.at = xml.indexOf(k.open, pos);
-      const end = xml.indexOf(close, pos);
+      // Searched again only once a skipped section has passed it: many comments in one cell
+      // mustn't rescan the same stretch each time (Codex review of c53de56).
+      if (end < pos) end = xml.indexOf(close, pos);
       if (end < 0) return end;
       // Whichever starts first, CDATA or comment, before the closing tag.
       let first: (typeof skips)[number] | null = null;

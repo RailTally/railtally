@@ -60,6 +60,24 @@ describe('reading the sanitized workbook', () => {
     ]);
   });
 
+  it('reads a cell with many comments in linear time (Codex review of c53de56)', () => {
+    const comments = '<!-- x -->'.repeat(50_000);
+    const xlsx = zipSync({
+      'xl/workbook.xml': strToU8(
+        '<workbook xmlns:r="r"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>',
+      ),
+      'xl/_rels/workbook.xml.rels': strToU8(
+        '<Relationships><Relationship Id="rId1" Target="worksheets/a.xml"/></Relationships>',
+      ),
+      'xl/worksheets/a.xml': strToU8(
+        `<worksheet><sheetData><row r="1"><c r="A1" t="str">${comments}<v>ok</v></c></row>${' '.repeat(2_000_000)}</sheetData></worksheet>`,
+      ),
+    });
+    const started = performance.now();
+    expect(readXlsx(xlsx)[0]?.rows).toEqual([['ok']]);
+    expect(performance.now() - started).toBeLessThan(3000);
+  });
+
   it('lists every sheet with its cells', () => {
     expect(sheets.map((s) => s.name)).toContain('Locomotives');
     expect(sheets.map((s) => s.name)).toContain('Rolling Stock');
