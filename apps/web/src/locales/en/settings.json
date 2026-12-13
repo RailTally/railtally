@@ -497,7 +497,7 @@
     "sponsors": "GitHub Sponsors",
     "kofi": "Ko-fi",
     "reportTitle": "Report a problem",
-    "reportText": "Found a bug? Open a report on GitHub and paste in the details below, so we know which version and setup you use. They hold nothing about your collection. No GitHub account? Email us instead: the email opens with the details already in it, and nothing is sent until you press Send.",
+    "reportText": "Found a bug? Open a report on GitHub and paste in the details below, so we know which version and setup you use. They hold nothing about your collection. No GitHub account? Email us instead: the email opens with the details already in it, and nothing is sent until you press Send. If no email program opens (say you use Gmail or Outlook.com in a browser), write to info@railtally.com there and paste the details in.",
     "reportOpen": "Open a bug report",
     "reportEmail": "Email info@railtally.com",
     "emailSubject": "RailTally problem report",

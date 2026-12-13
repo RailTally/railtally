@@ -320,7 +320,8 @@ function keepLinksSafe(win: BrowserWindow): void {
         },
       };
     }
-    if (/^https?:\/\//i.test(target) || isReportEmail(target)) void shell.openExternal(target);
+    if (/^https?:\/\//i.test(target)) void shell.openExternal(target);
+    else if (isReportEmail(target)) openReportEmail(win, target);
     return { action: 'deny' };
   });
   win.webContents.on('did-create-window', (child) => keepLinksSafe(child));
@@ -328,9 +329,22 @@ function keepLinksSafe(win: BrowserWindow): void {
     if (/^https?:\/\//i.test(target)) return;
     event.preventDefault();
     // Report a problem by email: opens the person's email program; nothing is sent by itself.
-    if (isReportEmail(target)) void shell.openExternal(target);
+    if (isReportEmail(target)) openReportEmail(win, target);
   });
   win.webContents.on('will-attach-webview', (event) => event.preventDefault());
+}
+
+/** Opens the report email in the person's email program, or says how to send it without one. */
+function openReportEmail(win: BrowserWindow, url: string): void {
+  shell.openExternal(url).catch(() => {
+    if (win.isDestroyed()) return;
+    void dialog.showMessageBox(win, {
+      type: 'info',
+      title: text('email.failedTitle'),
+      message: text('email.failed'),
+      detail: text('email.failedDetail'),
+    });
+  });
 }
 
 function originOf(url: string): string | null {

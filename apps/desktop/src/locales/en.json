@@ -21,6 +21,11 @@
     "unknown": "Unknown error."
   },
   "loading": "Starting RailTally…",
+  "email": {
+    "failedTitle": "No email program opened",
+    "failed": "Windows couldn't open an email program.",
+    "failedDetail": "Using email in a browser (Gmail, Outlook.com…)? Write to info@railtally.com there, and copy the details from Settings → About → Details for a bug report into the message."
+  },
   "menu": {
     "help": "Help",
     "openLogs": "Open the log folder",

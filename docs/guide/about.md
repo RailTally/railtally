@@ -11,7 +11,7 @@ If RailTally helps you keep track of your trains, you can chip in on [Ko-fi](htt
 ## Getting help and helping out
 
 - Found a bug? **Settings → About → Report a problem** opens the bug form on GitHub. Below it, **Details for a bug report** shows the RailTally version, whether it's the Windows app or a server, your browser, screen size and language, ready to paste into the form: **Copy details for a bug report** copies them (on a secure address, `https://` or on this computer; over plain `http://` from another computer, select the text in the box and copy it yourself). Nothing about your collection, your account or your server's address is in it, and nothing is sent until you paste it yourself.
-- No GitHub account? **Email info@railtally.com**, next to it, opens your email program with a new message to RailTally: a few questions to answer (what happened, what you expected, the steps) and the same details already filled in. Nothing is sent until you press Send, and you can attach screenshots there.
+- No GitHub account? **Email info@railtally.com**, next to it, opens your email program with a new message to RailTally: a few questions to answer (what happened, what you expected, the steps) and the same details already filled in. Nothing is sent until you press Send, and you can attach screenshots there. If no email program opens (you use Gmail or Outlook.com in a browser, say), write to info@railtally.com there and paste in the details from the box.
 - Have an idea? Open an issue on GitHub.
 - Security problems: see SECURITY.md in the repository (private reporting).
 - Want to add road names, makers or car types to the starter lists? There's an issue form for seed data, and CONTRIBUTING.md explains how changes are made.
