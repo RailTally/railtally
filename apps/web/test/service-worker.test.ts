@@ -125,7 +125,19 @@ describe('service worker', () => {
     (sw.self as Record<string, unknown>).registration = { installing: {}, waiting: null };
     await run(sw, 'activate');
     await run(sw, 'message', clean());
-    expect(sw.deleted).toEqual(['railtally-shell-v1']);
+    expect(sw.deleted).toEqual([]);
+    expect(sw.order()).not.toContain('railtally-shell-v3');
+  });
+
+  it('keeps an older version a rollback is installing (its cache name is reused)', async () => {
+    const sw = load({
+      online: true,
+      cachedKeys: ['railtally-shell-v1', 'railtally-shell-v2'],
+      order: ['railtally-shell-v1', 'railtally-shell-v2'],
+    });
+    (sw.self as Record<string, unknown>).registration = { installing: {}, waiting: null };
+    await run(sw, 'message', clean());
+    expect(sw.deleted).toEqual([]);
   });
 
   it('opens pages from the network, and from the cached shell when offline', async () => {

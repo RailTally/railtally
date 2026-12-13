@@ -68,9 +68,14 @@ self.addEventListener('message', (event) => {
   if (data && typeof data === 'object' && data.type === 'CLEAN_OLD' && PRECACHE.includes(data.entry)) {
     event.waitUntil(
       (async () => {
+        // A worker on its way may reuse an older version's cache (a rollback to a build still
+        // kept): wait for it to take over first.
+        const updating = () => self.registration?.installing || self.registration?.waiting;
+        if (updating()) return;
         const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
         if (windows.length > 1) return;
         const order = await versionOrder();
+        if (updating()) return;
         const here = order.indexOf(CACHE);
         if (here <= 0) return;
         await Promise.all(order.slice(0, here).map((k) => caches.delete(k)));
