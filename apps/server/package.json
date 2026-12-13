@@ -17,6 +17,8 @@
     "@railtally/core": "*",
     "@railtally/db": "*",
     "@railtally/importers": "*",
+    "@railtally/shared": "*",
+    "drizzle-orm": "0.45.4",
     "fflate": "0.8.3",
     "heic-decode": "2.1.0",
     "hono": "4.13.20",
