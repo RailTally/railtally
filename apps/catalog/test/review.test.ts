@@ -925,4 +925,47 @@ describe('blocked installs and their reference', () => {
     expect(res.headers.get('location')).toBe('/admin/senders?msg=unblocked');
     expect(authenticateKey(db, `Bearer ${secret}`)?.blocked).toBe(false);
   });
+
+  it('lists every contributor, a page at a time, and blocks one with nothing waiting (Ben, 2026-12-13)', async () => {
+    const { db, app, key, secret, maint, mod } = await setup();
+    expect((await app.request('/admin/senders?show=all', { headers: { cookie: mod } })).status).toBe(403);
+    // 55 more keys, older than the test's own: two pages.
+    for (let i = 0; i < 55; i++) createSubmitterKey(db, { displayName: `Modeller ${i}_x`, agreeCc0: true }, 1000 + i);
+    const first = await (await app.request('/admin/senders?show=all', { headers: { cookie: maint } })).text();
+    expect(first).toContain(keyReference(key));
+    expect(first).toContain('Older →');
+    expect(first).not.toContain('← Newer');
+    expect(first.match(/<tr><td><code>/g)?.length).toBe(50);
+    const second = await (await app.request('/admin/senders?show=all&page=2', { headers: { cookie: maint } })).text();
+    expect(second.match(/<tr><td><code>/g)?.length).toBe(6);
+    expect(second).toContain('← Newer');
+    // A name search, with LIKE's wildcards taken as typed.
+    const found = await (
+      await app.request('/admin/senders?show=all&q=Modeller%2012_', { headers: { cookie: maint } })
+    ).text();
+    expect(found.match(/<tr><td><code>/g)?.length).toBe(1);
+    const literal = await (await app.request('/admin/senders?show=all&q=%25', { headers: { cookie: maint } })).text();
+    expect(literal).toContain('No contributor has that name.');
+
+    // Block the test's key from the list: back to the same view.
+    const res = await app.request(`/admin/senders/${key}/block`, {
+      method: 'POST',
+      headers: { cookie: maint },
+      body: new URLSearchParams({
+        csrf: csrfOf(first),
+        blocked: 'on',
+        note: 'Spam',
+        back: '/admin/senders?show=all&page=2',
+      }),
+    });
+    expect(res.headers.get('location')).toBe('/admin/senders?show=all&page=2&msg=blocked');
+    expect(authenticateKey(db, `Bearer ${secret}`)?.blocked).toBe(true);
+    // Anywhere else is not a place to go back to.
+    const elsewhere = await app.request(`/admin/senders/${key}/block`, {
+      method: 'POST',
+      headers: { cookie: maint },
+      body: new URLSearchParams({ csrf: csrfOf(first), back: '/admin/senders?show=all&next=//evil.test' }),
+    });
+    expect(elsewhere.headers.get('location')).toBe('/admin/review?msg=unblocked');
+  });
 });

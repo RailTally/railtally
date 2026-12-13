@@ -598,17 +598,27 @@ export interface SenderRow extends Sender {
   blockedNote: string | null;
 }
 
+/** How many contributors one page of "All contributors" shows. */
+export const SENDERS_PAGE = 50;
+
+export interface SenderQuery {
+  /** The reference a blocked install quotes (RTK-…): that key, blocked or not. */
+  reference?: string;
+  /** Every key, not only blocked ones (Ben, 2026-12-13: block someone with nothing waiting). */
+  all?: boolean;
+  /** With `all`: names containing this, any case. */
+  name?: string;
+  /** With `all`: which page, from 1. */
+  page?: number;
+}
+
 /**
- * The Senders page: every blocked key, or the key a reference names (blocked or not), so the
- * maintainer can find the install that wrote and unblock it.
+ * The Senders page: every blocked key; every key, most recently used first, a page at a time;
+ * or the key a reference names. So the maintainer can block anyone, and find and unblock the
+ * install that wrote.
  */
-export function listSenders(db: CatalogDb, reference?: string): SenderRow[] {
-  const rows = db
-    .prepare(
-      `SELECT id, display_name, approved_count, rejected_count, created_at, last_used_at, blocked_at, blocked_note
-         FROM submitter_keys ${reference ? '' : 'WHERE blocked_at IS NOT NULL'} ORDER BY blocked_at DESC, created_at DESC`,
-    )
-    .all() as {
+export function listSenders(db: CatalogDb, q: SenderQuery = {}): { rows: SenderRow[]; more: boolean } {
+  type Row = {
     id: string;
     display_name: string;
     approved_count: number;
@@ -617,13 +627,43 @@ export function listSenders(db: CatalogDb, reference?: string): SenderRow[] {
     last_used_at: number | null;
     blocked_at: number | null;
     blocked_note: string | null;
-  }[];
-  const wanted = reference
+  };
+  const cols = 'id, display_name, approved_count, rejected_count, created_at, last_used_at, blocked_at, blocked_note';
+  let rows: Row[];
+  let more = false;
+  const wanted = q.reference
     ?.trim()
     .toUpperCase()
     .replace(/^(RTK-?)?/, 'RTK-');
-  return rows
-    .map((r) => ({
+  if (wanted) {
+    rows = (db.prepare(`SELECT ${cols} FROM submitter_keys`).all() as Row[]).filter(
+      (r) => keyReference(r.id) === wanted,
+    );
+  } else if (q.all) {
+    const page = Math.max(1, Math.min(100_000, Math.floor(q.page ?? 1)));
+    const name = (q.name ?? '').trim().slice(0, 100);
+    // LIKE with its own wildcards escaped: a name is matched as typed.
+    const like = `%${name.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+    rows = db
+      .prepare(
+        `SELECT ${cols} FROM submitter_keys
+          WHERE ? = '' OR display_name LIKE ? ESCAPE '\\'
+          ORDER BY COALESCE(last_used_at, created_at) DESC, id
+          LIMIT ? OFFSET ?`,
+      )
+      .all(name, like, SENDERS_PAGE + 1, (page - 1) * SENDERS_PAGE) as Row[];
+    more = rows.length > SENDERS_PAGE;
+    rows = rows.slice(0, SENDERS_PAGE);
+  } else {
+    rows = db
+      .prepare(
+        `SELECT ${cols} FROM submitter_keys WHERE blocked_at IS NOT NULL ORDER BY blocked_at DESC, created_at DESC`,
+      )
+      .all() as Row[];
+  }
+  return {
+    more,
+    rows: rows.map((r) => ({
       id: r.id,
       reference: keyReference(r.id),
       displayName: r.display_name,
@@ -634,8 +674,8 @@ export function listSenders(db: CatalogDb, reference?: string): SenderRow[] {
       lastUsedAt: r.last_used_at,
       blockedAt: r.blocked_at,
       blockedNote: r.blocked_note,
-    }))
-    .filter((r) => !wanted || r.reference === wanted);
+    })),
+  };
 }
 
 /** Blocks or unblocks a submit key (maintainer only, enforced by the admin routes). */

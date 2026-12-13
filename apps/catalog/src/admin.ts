@@ -585,23 +585,48 @@ export function adminRoutes(opts: AdminOptions) {
     if (!setKeyBlocked(db(), c.req.param('id'), blocked, String(f.note ?? ''), c.get('staff').username))
       return c.notFound();
     const back = String(f.back ?? '');
-    const to = /^\/admin\/(review(\/[^?#]*)?|senders)$/.test(back) ? back : '/admin/review';
-    return c.redirect(`${to}?msg=${blocked ? 'blocked' : 'unblocked'}`, 303);
+    // Back to the page it came from: a review page, or a Senders view (its own query only).
+    const sendersView = /^\/admin\/senders\?show=all(&q=[^&#]{0,300})?(&page=\d{1,6})?$/.test(back);
+    const to = /^\/admin\/(review(\/[^?#]*)?|senders)$/.test(back) || sendersView ? back : '/admin/review';
+    return c.redirect(`${to}${to.includes('?') ? '&' : '?'}msg=${blocked ? 'blocked' : 'unblocked'}`, 303);
   });
 
-  // Blocked senders, and finding one by the reference a blocked install quotes (maintainer only).
+  // Senders (maintainer only): blocked keys, every contributor (to block anyone, Ben 2026-12-13),
+  // and finding one by the reference a blocked install quotes.
   app.get('/admin/senders', (c) => {
     const staff = c.get('staff');
     const ref = (c.req.query('ref') ?? '').slice(0, 20);
-    const rows = listSenders(db(), ref || undefined);
+    const all = !ref && c.req.query('show') === 'all';
+    const name = all ? (c.req.query('q') ?? '').slice(0, 100) : '';
+    const pageNo = all ? Math.max(1, Math.min(100_000, Number.parseInt(c.req.query('page') ?? '1', 10) || 1)) : 1;
+    const { rows, more } = listSenders(db(), { reference: ref || undefined, all, name, page: pageNo });
     const msg = c.req.query('msg');
+    // Where Block / Unblock comes back to: this same view.
+    const here = all
+      ? `/admin/senders?${new URLSearchParams({ show: 'all', ...(name ? { q: name } : {}), ...(pageNo > 1 ? { page: String(pageNo) } : {}) })}`
+      : '/admin/senders';
+    const pageLink = (n: number, text: string) =>
+      `<a href="/admin/senders?${h(String(new URLSearchParams({ show: 'all', ...(name ? { q: name } : {}), page: String(n) })))}">${text}</a>`;
+    const tabs = `<p>${all ? '<a href="/admin/senders">Blocked</a> · <strong>All contributors</strong>' : '<strong>Blocked</strong> · <a href="/admin/senders?show=all">All contributors</a>'}</p>`;
+    const search = all
+      ? `<form method="get" action="/admin/senders"><input type="hidden" name="show" value="all"><input type="text" name="q" value="${h(name)}" maxlength="100" placeholder="Name"> <button class="secondary">Search</button>${name ? ' <a href="/admin/senders?show=all">Show everyone</a>' : ''}</form>`
+      : `<p class="muted">A blocked install shows its reference (RTK-…) on its Settings → Admin page and is asked to email info@railtally.com quoting it. Look it up here.</p>
+      <form method="get" action="/admin/senders"><input type="text" name="ref" value="${h(ref)}" maxlength="20" placeholder="RTK-3F9A21C0"> <button class="secondary">Find</button>${ref ? ' <a href="/admin/senders">Show all blocked</a>' : ''}</form>`;
+    const empty = ref
+      ? 'No key has that reference.'
+      : all
+        ? name
+          ? 'No contributor has that name.'
+          : 'No contributors yet.'
+        : 'No blocked keys.';
     const body = `<h1>Senders</h1>
       ${msg === 'unblocked' ? '<p class="good">Unblocked.</p>' : msg === 'blocked' ? '<p class="good">Blocked.</p>' : ''}
-      <p class="muted">A blocked install shows its reference (RTK-…) on its Settings → Admin page and is asked to email info@railtally.com quoting it. Look it up here.</p>
-      <form method="get" action="/admin/senders"><input type="text" name="ref" value="${h(ref)}" maxlength="20" placeholder="RTK-3F9A21C0"> <button class="secondary">Find</button>${ref ? ' <a href="/admin/senders">Show all blocked</a>' : ''}</form>
+      ${tabs}
+      ${all ? '<p class="muted">Every install that asked for a submit key, most recently used first. Names are what the contributor typed and may repeat; the reference tells installs apart.</p>' : ''}
+      ${search}
       ${
         rows.length === 0
-          ? `<p>${ref ? 'No key has that reference.' : 'No blocked keys.'}</p>`
+          ? `<p>${empty}</p>`
           : `<table><thead><tr><th>Reference</th><th>Name</th><th>Approved / rejected</th><th>Made</th><th>Last used</th><th>Blocked</th><th></th></tr></thead><tbody>
         ${rows
           .map(
@@ -611,13 +636,14 @@ export function adminRoutes(opts: AdminOptions) {
               <td>${h(date(r.createdAt))}</td><td>${h(date(r.lastUsedAt))}</td>
               <td>${r.blocked ? `${h(date(r.blockedAt))}${r.blockedNote ? `<br><span class="muted">${h(r.blockedNote)}</span>` : ''}` : 'No'}</td>
               <td><form method="post" action="/admin/senders/${h(encodeURIComponent(r.id))}/block" class="inline">${csrfField(staff)}
-                <input type="hidden" name="back" value="/admin/senders">
-                ${r.blocked ? '<button class="secondary">Unblock</button>' : '<input type="hidden" name="blocked" value="on"><input type="text" name="note" maxlength="500" placeholder="Why (kept privately)"> <button class="secondary">Block</button>'}
+                <input type="hidden" name="back" value="${h(here)}">
+                ${r.blocked ? '<button class="secondary">Unblock</button>' : `<input type="hidden" name="blocked" value="on"><input type="text" name="note" maxlength="500" placeholder="Why (kept privately)" aria-label="Why block ${h(r.displayName)} (kept privately)"> <button class="secondary">Block</button>`}
               </form></td></tr>`,
           )
           .join('')}
         </tbody></table>`
-      }`;
+      }
+      ${all && (pageNo > 1 || more) ? `<p>${pageNo > 1 ? pageLink(pageNo - 1, '← Newer') : ''}${pageNo > 1 && more ? ' · ' : ''}${more ? pageLink(pageNo + 1, 'Older →') : ''}</p>` : ''}`;
     return c.html(page('Senders', staff, body));
   });
 
