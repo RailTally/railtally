@@ -41,7 +41,7 @@ afterEach(() => {
 
 describe('updates with several tabs open', () => {
   it('another tab switching over leaves this one alone until its Reload is pressed', async () => {
-    const sw = fakeServiceWorker({});
+    const sw = fakeServiceWorker({ postMessage: vi.fn() });
     const { pwa, reload } = await start({ touched: true });
     sw.dispatchEvent(new Event('controllerchange'));
     expect(reload).not.toHaveBeenCalled();
@@ -51,7 +51,7 @@ describe('updates with several tabs open', () => {
 
   it('the tab that pressed Reload reloads once the new version takes over', async () => {
     const waiting = { postMessage: vi.fn() };
-    const sw = fakeServiceWorker({}, waiting);
+    const sw = fakeServiceWorker({ postMessage: vi.fn() }, waiting);
     const { pwa, reload } = await start({ touched: true });
     pwa.applyUpdate();
     expect(waiting.postMessage).toHaveBeenCalledWith('SKIP_WAITING');
@@ -76,7 +76,7 @@ describe('updates with several tabs open', () => {
 describe('taking a new version by itself', () => {
   it('takes it right away when the page was just opened and nothing was typed or clicked', async () => {
     const waiting = { postMessage: vi.fn() };
-    const sw = fakeServiceWorker({}, waiting);
+    const sw = fakeServiceWorker({ postMessage: vi.fn() }, waiting);
     const { reload } = await start();
     expect(waiting.postMessage).toHaveBeenCalledWith('SKIP_WAITING');
     sw.dispatchEvent(new Event('controllerchange'));
@@ -85,7 +85,7 @@ describe('taking a new version by itself', () => {
 
   it('waits once someone has typed, and takes it on the next move to another page', async () => {
     const waiting = { postMessage: vi.fn() };
-    fakeServiceWorker({}, waiting);
+    fakeServiceWorker({ postMessage: vi.fn() }, waiting);
     const { pwa } = await start({ touched: true });
     expect(waiting.postMessage).not.toHaveBeenCalled();
     pwa.updateOnNavigation();
@@ -94,7 +94,7 @@ describe('taking a new version by itself', () => {
 
   it('never while a form has unsaved changes', async () => {
     const waiting = { postMessage: vi.fn() };
-    fakeServiceWorker({}, waiting);
+    fakeServiceWorker({ postMessage: vi.fn() }, waiting);
     vi.resetModules();
     const pwa = await import('../src/lib/pwa.ts');
     pwa.pageControl.reload = vi.fn();
@@ -111,7 +111,7 @@ describe('taking a new version by itself', () => {
   });
 
   it('an untouched tab follows another tab that switched over', async () => {
-    const sw = fakeServiceWorker({});
+    const sw = fakeServiceWorker({ postMessage: vi.fn() });
     const { reload } = await start();
     sw.dispatchEvent(new Event('controllerchange'));
     expect(reload).toHaveBeenCalledTimes(1);
@@ -119,7 +119,7 @@ describe('taking a new version by itself', () => {
 
   it('stays put if someone starts typing while the new version is taking over', async () => {
     const waiting = { postMessage: vi.fn() };
-    const sw = fakeServiceWorker({}, waiting);
+    const sw = fakeServiceWorker({ postMessage: vi.fn() }, waiting);
     const { pwa, reload } = await start();
     expect(waiting.postMessage).toHaveBeenCalledWith('SKIP_WAITING'); // asked automatically
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' })); // typing meanwhile
@@ -133,7 +133,7 @@ describe('taking a new version by itself', () => {
 
   it('stays put if a form got unsaved changes while the new version was taking over', async () => {
     const waiting = { postMessage: vi.fn() };
-    const sw = fakeServiceWorker({}, waiting);
+    const sw = fakeServiceWorker({ postMessage: vi.fn() }, waiting);
     const { pwa, reload } = await start();
     pwa.noteUnsavedForm(1);
     sw.dispatchEvent(new Event('controllerchange'));

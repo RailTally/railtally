@@ -183,6 +183,9 @@ export function startPwa(): void {
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') check();
       });
+      // This page runs the version in charge: older versions' files may go if no other tab
+      // needs them (the worker checks).
+      navigator.serviceWorker.controller?.postMessage('CLEAN_OLD');
     } catch {
       // No service worker (private window, blocked): the app still works online.
     }

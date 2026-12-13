@@ -7,8 +7,8 @@
 //    login proxy's redirect passes straight through); offline, the cached shell is used.
 //  - /api, /auth, /setup, /healthz and /mcp are never touched: data stays live. Offline
 //    data is batch B (Prepare for show).
-//  - A new version waits until the app says "Reload" (it posts SKIP_WAITING), so nothing
-//    changes under someone mid-edit.
+//  - A new version waits until the app says so (it posts SKIP_WAITING): on Reload, or by itself
+//    when nothing on screen can be lost (lib/pwa.ts).
 
 const VERSION = '__VERSION__';
 const PRECACHE = __PRECACHE__;
@@ -26,26 +26,29 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    (async () => {
-      // Only the tab that pressed Reload reloads; other open tabs keep running the version
-      // before, lazily loaded files included (barcode scanner, PDF reader). So older caches
-      // stay while other tabs are open, and go at an update with only one tab open (Codex
-      // review #38).
-      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      if (windows.length <= 1) {
+  event.waitUntil(self.clients.claim());
+});
+
+// Older versions' files are dropped only when no tab can still need them: a page that loaded on
+// this version says CLEAN_OLD, and it goes ahead when that page is the only RailTally window and
+// no newer version is on its way. Not at activation: a tab may still decide to stay on the
+// version before (it stays when someone started typing as it switched), and its lazily loaded
+// pages need the old files (Codex review #38; Codex review of the automatic updates).
+self.addEventListener('message', (event) => {
+  if (event.data === 'SKIP_WAITING') self.skipWaiting();
+  if (event.data === 'CLEAN_OLD') {
+    event.waitUntil(
+      (async () => {
+        if (self.registration?.installing || self.registration?.waiting) return;
+        const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        if (windows.length > 1) return;
         const keys = await caches.keys();
         await Promise.all(
           keys.filter((k) => k.startsWith('railtally-shell-') && k !== CACHE).map((k) => caches.delete(k)),
         );
-      }
-      await self.clients.claim();
-    })(),
-  );
-});
-
-self.addEventListener('message', (event) => {
-  if (event.data === 'SKIP_WAITING') self.skipWaiting();
+      })(),
+    );
+  }
 });
 
 self.addEventListener('fetch', (event) => {

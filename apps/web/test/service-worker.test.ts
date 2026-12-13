@@ -61,7 +61,7 @@ function load(opts: { online: boolean; cachedKeys?: string[]; windows?: number }
 }
 
 describe('service worker', () => {
-  it('caches the shell on install and drops old versions on activate', async () => {
+  it('caches the shell on install, and keeps older versions when it takes over', async () => {
     const sw = load({ online: true, cachedKeys: ['railtally-shell-v1', 'railtally-shell-v2', 'other'] });
     let pending: Promise<unknown> = Promise.resolve();
     sw.handlers.get('install')?.({ waitUntil: (p: Promise<unknown>) => (pending = p) });
@@ -69,16 +69,34 @@ describe('service worker', () => {
     expect(sw.added).toEqual(['/index.html', '/assets/app.js']);
     sw.handlers.get('activate')?.({ waitUntil: (p: Promise<unknown>) => (pending = p) });
     await pending;
+    // A tab may stay on the version before (someone typed as it switched): its files stay.
+    expect(sw.deleted).toEqual([]);
+    expect(sw.self.clients.claim).toHaveBeenCalled();
+  });
+
+  it('drops older versions once a page on this version is the only tab', async () => {
+    const sw = load({ online: true, cachedKeys: ['railtally-shell-v1', 'railtally-shell-v2', 'other'] });
+    let pending: Promise<unknown> = Promise.resolve();
+    sw.handlers.get('message')?.({ data: 'CLEAN_OLD', waitUntil: (p: Promise<unknown>) => (pending = p) });
+    await pending;
     expect(sw.deleted).toEqual(['railtally-shell-v1']);
   });
 
-  it('keeps the older version while other tabs still run it (Codex review #38)', async () => {
+  it('keeps older versions while other tabs may still run them (Codex review #38)', async () => {
     const sw = load({ online: true, cachedKeys: ['railtally-shell-v1', 'railtally-shell-v2'], windows: 2 });
     let pending: Promise<unknown> = Promise.resolve();
-    sw.handlers.get('activate')?.({ waitUntil: (p: Promise<unknown>) => (pending = p) });
+    sw.handlers.get('message')?.({ data: 'CLEAN_OLD', waitUntil: (p: Promise<unknown>) => (pending = p) });
     await pending;
     expect(sw.deleted).toEqual([]);
-    expect(sw.self.clients.claim).toHaveBeenCalled();
+  });
+
+  it('keeps them while a newer version is on its way', async () => {
+    const sw = load({ online: true, cachedKeys: ['railtally-shell-v1', 'railtally-shell-v2'] });
+    (sw.self as Record<string, unknown>).registration = { installing: {}, waiting: null };
+    let pending: Promise<unknown> = Promise.resolve();
+    sw.handlers.get('message')?.({ data: 'CLEAN_OLD', waitUntil: (p: Promise<unknown>) => (pending = p) });
+    await pending;
+    expect(sw.deleted).toEqual([]);
   });
 
   it('opens pages from the network, and from the cached shell when offline', async () => {
