@@ -146,8 +146,20 @@ Ask the assistant something only your collection knows, such as "how many items 
 
 ## What Claude can and can't do
 
-- **Read:** search, "do I own this?", stats, preorders (with late and due), lists and reports.
+- **Read:** search, "do I own this?", stats, preorders (with late and due), lists and reports. With [community catalog lookups](../lists/catalog) turned on, Claude can also look products up in the community catalog: "what is Atlas 50005840?" (see [The community catalog](#the-community-catalog) below).
 - **Draft:** turn a receipt or order email into a draft order (up to 500 items in one order), add draft items, fix its own drafts, and [suggest new preorder dates](../money/preorders#suggested-dates-from-claude).
 - **Everything Claude makes is a draft or a suggestion**, even with a Full write token. You approve or discard drafts in RailTally: **Home → Drafts to review**, from a browser login only. A draft order's status can't be changed in its Edit form: use Approve or Discard on the order's page.
 - Claude never adds to your catalog. A draft item uses a catalog entry you already have with the same maker and product number; otherwise the maker and product number are in the draft's notes, and you pick or add the catalog entry when you review it.
 - Claude can never approve, change approved items, delete, import, archive or reset.
+
+### The community catalog
+
+When an administrator has turned on **Community catalog** lookups (**Settings → Lists → Community catalog**, or on the first-run setup page), Claude gets one more tool for looking things up in the shared [community catalog](../lists/catalog), and its drafts use the catalog too:
+
+- **Looking up:** Claude can search the catalog by product number, barcode or words and tells you what it found: maker, name, road name and number, scale, release dates and list prices. Whether you own it is still answered from your own collection.
+- **Drafts:** when Claude adds draft items or drafts an order, each one with a maker and product number is matched to the catalog. It's only used when there's exactly one match, or when Claude picked the product in the catalog first. The catalog fills in what the receipt left out (name, road name, road number).
+  - If your catalog already has that product (copied from the community catalog before), the draft uses it.
+  - Otherwise the draft's notes name the catalog product. When you review the draft, open **Edit**, choose **Find in the community catalog** and pick it: the item then uses the catalog's details.
+- What Claude looks up (product numbers, barcodes, words) is sent to the community catalog, the same as when you search it yourself. Nothing about your collection goes with it.
+- Claude can't send anything **to** the community catalog: sending is only from a browser login.
+- Turned off, Claude doesn't see the lookup tool and drafts are made from what you gave it.

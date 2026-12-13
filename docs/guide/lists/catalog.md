@@ -16,6 +16,10 @@ It's **off by default**, because it's the one feature that reaches outside your 
 
 The product is copied into your collection; picking it again later reuses that copy. A set or a track variety pack brings what it holds: its pieces are copied too (or your copies of them reused) and listed in its contents. Names come out the way your lists call them.
 
+An item that has no catalog entry yet, such as a draft Claude made or one added in show mode, gets the same button on its **Edit** page. Picking a product there makes the item use it.
+
+With lookups on, [Claude](../assistants/#the-community-catalog) can look products up in the community catalog too, and its draft items are matched to it.
+
 ## Browsing the website
 
 You don't need RailTally to look around [catalog.railtally.app](https://catalog.railtally.app). It has no sign-in and no cookies, and it doesn't track you.
@@ -30,7 +34,7 @@ To put a product in your collection, use RailTally itself: **New item**, then **
 
 ## Privacy
 
-When you search while adding an item, only what you type is sent, through your RailTally server. With lookups on, opening the item page of a product you entered yourself can also ask whether the catalog has it: that sends the product's maker, product number and road number (even when its road name is one you keep private), and nothing else. For searches and these checks, the catalog never learns who asked.
+When you search while adding an item, only what you type is sent, through your RailTally server. The same goes for what Claude looks up, and for the maker and product number of the drafts it makes. With lookups on, opening the item page of a product you entered yourself can also ask whether the catalog has it: that sends the product's maker, product number and road number (even when its road name is one you keep private), and nothing else. For searches and these checks, the catalog never learns who asked.
 
 Sending products is separate and only happens when you press Send: see below for what goes and what never does. An install that has sent something has its own key. It goes with its sends and with asking for their answers (opening an item page that waits for review asks by itself), and when an administrator opens Settings → Admin, which checks the key (again when they come back to that tab after a while). It never goes with searches. An approved product is linked by itself when its answer comes in; anything the reviewer changed waits for your choice.
 

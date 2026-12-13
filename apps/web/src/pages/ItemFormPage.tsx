@@ -367,7 +367,9 @@ function ItemForm(props: {
 
   const category = p.category;
   const sections = DETAILS_FOR_CATEGORY[category];
-  const productLocked = !item && linked !== null;
+  // A new item, or one with no product yet (a draft from show mode or Claude), may pick one.
+  const canPickProduct = !item || !item.productId;
+  const productLocked = canPickProduct && linked !== null;
   const roadEditable = roadFieldsEditable(item);
 
   // New item: offer an existing product with the same maker + catalog number.
@@ -564,6 +566,9 @@ function ItemForm(props: {
             body: { version: product.version, ...changed },
           });
         }
+      } else if (linked) {
+        // Picked in the community catalog: the item takes that product (its name stood in for one).
+        productId = linked.id;
       } else if (hasProductInfo || lot) {
         productId = (
           await api<{ product: ProductView }>(inCollection(collectionId, '/products'), {
@@ -574,7 +579,9 @@ function ItemForm(props: {
         if (lot && shape.kind === 'variety') await saveContents(productId, shape.contents);
       }
       const changedItem = itemBody((k) => !same(f[k], initialI[k]));
-      if (!product && !hasProductInfo && !same(p.productName, initialP.productName)) {
+      // Linking: its own name stood in for a product's; now only "your name" stays.
+      if (!product && linked) changedItem.name = blankToNull(f.name);
+      else if (!product && !hasProductInfo && !same(p.productName, initialP.productName)) {
         changedItem.name = blankToNull(p.productName);
       }
       const patch = {
@@ -645,7 +652,7 @@ function ItemForm(props: {
               </Stack>
             </Alert>
           )}
-          {!item && !linked && settings.data?.install.catalogLookup && (
+          {canPickProduct && !linked && settings.data?.install.catalogLookup && (
             <Group justify="flex-end">
               <Button
                 size="xs"

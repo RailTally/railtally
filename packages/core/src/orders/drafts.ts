@@ -23,6 +23,7 @@ import { CoreError } from '../errors.ts';
 import { changeItemStatus, deleteItem, getItem } from '../items/service.ts';
 import { msg, messageText as T } from '../messages.ts';
 import { normalizeCode } from '../normalize.ts';
+import type { CatalogProduct } from '../products/community.ts';
 import { resolveReference } from '../reference/service.ts';
 import { currencyCode, isoDate, parseInput, text } from '../validation.ts';
 import { majorToMinor, minorDigits } from './cost.ts';
@@ -76,7 +77,16 @@ export interface DraftOrderResult {
   warnings: string[];
 }
 
-export function createDraftOrder(db: Db, ctx: Context, input: unknown): DraftOrderResult {
+/**
+ * `catalogs` (MCP): per line, in order, the community catalog product it leans on, if any
+ * (products/catalog-draft.ts).
+ */
+export function createDraftOrder(
+  db: Db,
+  ctx: Context,
+  input: unknown,
+  catalogs: readonly (CatalogProduct | null)[] = [],
+): DraftOrderResult {
   const d = parseInput(DraftOrderInput, input);
   const currency = d.currency ?? baseCurrencyOf(db, ctx.collectionId);
   const digits = minorDigits(currency);
@@ -101,14 +111,14 @@ export function createDraftOrder(db: Db, ctx: Context, input: unknown): DraftOrd
     const t = tx as unknown as Db;
     const itemIds: string[] = [];
     const lines: { kind: 'item'; itemId: string; quantity: number; unitPriceMinor: number }[] = [];
-    for (const line of d.lines) {
+    for (const [index, line] of d.lines.entries()) {
       const { quantity, unitPrice, ...fields } = line;
       for (let n = 0; n < quantity; n++) {
         const made = createDraftItemFromText(
           t,
           ctx,
           { ...fields, boughtOn: d.orderedOn, price: null, seller: null },
-          { source: 'mcp', header: T('orders.draftItemHeader') },
+          { source: 'mcp', header: T('orders.draftItemHeader'), catalog: catalogs[index] ?? null },
         );
         if (!made.itemId) continue;
         itemIds.push(made.itemId);

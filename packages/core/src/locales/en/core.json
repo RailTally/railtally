@@ -16,7 +16,9 @@
     "boughtWithOthers_one": "Bought with {{count}} other item at the same time.",
     "boughtWithOthers_other": "Bought with {{count}} other items at the same time.",
     "boughtAtShow": "Bought at a show",
-    "boughtAtShowQuick": "Bought at a show (quick add)."
+    "boughtAtShowQuick": "Bought at a show (quick add).",
+    "catalogLinkLater": "In the community catalog: {{maker}} {{catalogNumber}}, {{name}} (catalog id {{id}}). To use the catalog's details, open the item's Edit page and choose Find in the community catalog before you approve it.",
+    "catalogCopyUsed": "Matched to the community catalog product already in your collection."
   },
   "collections": {
     "suchCollectionCopyLists": "No such collection to copy lists from."

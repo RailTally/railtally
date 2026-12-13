@@ -233,7 +233,11 @@ export function createApp(deps: AppDeps) {
   app.route('/', auth.routes);
   // Data routes check collection membership, role and token scope themselves (access.ts).
   // MCP (read-only tools): API tokens only, never a cookie session (mcp/http.ts).
-  app.route('/', mcpRoutes(deps.getDb ?? (() => null), version));
+  const catalog = deps.catalog ?? catalogClient(deps.catalogUrl ?? 'https://catalog.railtally.app');
+  app.route(
+    '/',
+    mcpRoutes(deps.getDb ?? (() => null), version, () => catalog),
+  );
   app.route('/', referenceRoutes(deps.getDb ?? (() => null)));
   app.route('/', productRoutes(deps.getDb ?? (() => null)));
   // Before the item routes, so /items/transfer… isn't read as an item id.
@@ -261,7 +265,6 @@ export function createApp(deps: AppDeps) {
     '/',
     lookupRoutes(deps.getDb ?? (() => null), () => wikidata),
   );
-  const catalog = deps.catalog ?? catalogClient(deps.catalogUrl ?? 'https://catalog.railtally.app');
   app.route(
     '/',
     catalogRoutes(deps.getDb ?? (() => null), () => catalog),

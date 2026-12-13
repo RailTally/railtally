@@ -6,6 +6,14 @@ export {
   correctionsOffered,
 } from './catalog-correct.ts';
 export {
+  type CatalogDraftPlan,
+  collectionNameForKey,
+  makerKeyFor,
+  pickCatalogMatch,
+  planCatalogDraft,
+  type TypedDraftFields,
+} from './catalog-draft.ts';
+export {
   type ApprovalField,
   type ApprovalOutcome,
   type CatalogFacts,

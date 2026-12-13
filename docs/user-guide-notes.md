@@ -1359,6 +1359,31 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   the status locked as Draft, and no token can approve or discard one by editing or deleting
   it (since 0.6.1; before, changing the status in Edit made the order
   live while its items stayed drafts).
+- **Community catalog (from the release after 0.8.0):** only while an administrator has
+  community catalog lookups on (the same switch as Find in the community catalog).
+  - **Lookup:** a read tool, `lookup_catalog`, searches the catalog by product number,
+    barcode or words (optionally one maker). It returns maker, name, road name and number,
+    scale, releases with list prices, barcodes, licence and credit, and whether the collection
+    already has a copy. Turned off, the tool isn't offered at all.
+  - **Drafts:** `create_draft_items` and `create_draft_order` lines take an optional
+    `catalogProductId` from the lookup. Without one, a row with a maker (from the shared
+    lists) and a product number is matched to the catalog, used only when exactly one
+    product matches, or one with the typed road number. One search per maker + number, at
+    most 20 per call. The catalog fills only what Claude left blank.
+  - **Claude still never adds a catalog entry:** a product the collection already copied from
+    the community catalog is used as the draft's catalog entry; otherwise the draft's notes
+    name the catalog product, and the person links it on the item's Edit page with Find in
+    the community catalog.
+  - **Failures:** a catalog that doesn't answer, or a product that's gone, never stops the
+    drafts: they're made from what Claude gave, and Claude is told why.
+  - **Never:** sending to the catalog through Claude; it stays browser-only.
+  - **Edit page:** an item with no catalog entry (a draft from Claude or show mode) now has Find
+    in the community catalog on its Edit page too. Picking a product links the item to it, and
+    the name that stood in for a catalog entry is dropped (its "your name" stays). The product
+    must be the item's category.
+  - **Privacy:** what Claude looks up, and the maker and product number of its drafts, go to
+    the catalog through RailTally, as with a search typed in the app.
+  - **Screenshots:** none new (the Edit page button looks like the New item one).
 - **How to connect:** `apps/server/README.md` → MCP (HTTP at `/mcp` with a token, or stdio for
   local installs). Per-client setup (Claude Code, Claude Desktop local and via mcp-remote,
   VS Code, Cursor, Gemini CLI) and troubleshooting are on the guide's assistants page. Web
@@ -1542,6 +1567,7 @@ release after 0.7.1). Keep this list in sync as settings are added.
 - **How:** pick a result and the form uses it like an existing product (Don't use it undoes that). The product is copied into your collection; picking it again later reuses that copy. Names come out as your lists call them. A set or pack brings its contents: each piece the catalog has is copied too (or its copy reused); in a track pack, a piece the catalog lists only by name becomes a new piece (counted-track redesign, T7).
 - **Rules and limits:** only what you type is sent, through your RailTally server; the catalog doesn't learn who asked. Products from a manufacturer's own data show a credit line under the item's title, whatever the licence ("From the community catalog · Product data from …"); data from several uploads shows every credit it needs (since 0.6.1). Nothing in your collection changes later unless you ask (catalog update checks come later).
 - **With lookups on (since 0.8.0):** the item page of a product you made yourself gets a **Community catalog** card that says whether the catalog has it, and **Link to the catalog's copy** when it does (see the next entry). Opening that page (as someone who can edit) can ask the catalog by itself, sending the product's maker, catalog number and road number, so "only what you type" holds for the add-item search, not for this check. Sending products needs a second switch.
+- **On the Edit page (from the release after 0.8.0):** an item with no catalog entry yet (a draft from Claude or show mode) shows **Find in the community catalog** on its Edit page too; picking a product makes the item use it. Claude can look the catalog up and match its drafts to it (section 8, MCP).
 - **Since:** 0.5.0.
 - **Screenshots:** the Admin switch; the catalog search window with results; the item page with the credit line.
 

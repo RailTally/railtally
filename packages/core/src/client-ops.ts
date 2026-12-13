@@ -29,6 +29,8 @@ import { defaultSetWeight } from './items/sets.ts';
 import { messageText, msg } from './messages.ts';
 import { normalizeCatalogNumber, normalizeCode } from './normalize.ts';
 import { minorDigits } from './orders/cost.ts';
+import { planCatalogDraft } from './products/catalog-draft.ts';
+import type { CatalogProduct } from './products/community.ts';
 import { createProduct, findPossibleDuplicates, getProduct } from './products/service.ts';
 import { resolveReference } from './reference/service.ts';
 import { isoDate, parseInput, text } from './validation.ts';
@@ -114,15 +116,22 @@ export type DraftItemInput = z.infer<typeof QuickAdd>;
 /**
  * Makes one draft item from typed text: maker and road matched to the lists (unmatched names
  * go in the notes), a product when the maker matched. Shared by show-mode quick add and the
- * MCP write tools (decided 2026-11-27).
+ * MCP write tools (decided 2026-11-27). With `catalog` (a community catalog product, MCP only):
+ * the collection's copy of it is the draft's product, or its facts fill the blanks and a note
+ * names it for linking when approving (products/catalog-draft.ts).
  */
 export function createDraftItemFromText(
   db: Db,
   ctx: Context,
   d: DraftItemInput,
-  opts: { source: 'quick_add' | 'mcp'; header: string; extraNotes?: string[] },
+  opts: { source: 'quick_add' | 'mcp'; header: string; extraNotes?: string[]; catalog?: CatalogProduct | null },
 ): Omit<ClientOpResult, 'replayed' | 'appliedAt'> {
-  return quickAdd(db, ctx, d, opts.extraNotes ?? [], opts);
+  if (!opts.catalog) return quickAdd(db, ctx, d, opts.extraNotes ?? [], opts);
+  const plan = planCatalogDraft(db, ctx.collectionId, d, opts.catalog);
+  const link = plan.linkLater
+    ? [messageText('clientOps.catalogLinkLater', plan.linkLater)]
+    : [messageText('clientOps.catalogCopyUsed')];
+  return quickAdd(db, ctx, { ...d, ...plan.fields }, [...link, ...(opts.extraNotes ?? [])], opts, plan.productId);
 }
 
 function quickAdd(
@@ -134,6 +143,8 @@ function quickAdd(
     source: 'quick_add',
     header: messageText('clientOps.addedAtShow'),
   },
+  /** The collection's copy of a community catalog product (createDraftItemFromText). */
+  catalogCopyId: string | null = null,
 ): Omit<ClientOpResult, 'replayed' | 'appliedAt'> {
   const unmatched: ClientOpResult['unmatched'] = {};
   const makerId = d.maker ? (resolveReference(db, ctx.collectionId, 'manufacturer', d.maker)?.id ?? null) : null;
@@ -147,8 +158,8 @@ function quickAdd(
   // catalog data made before the user approves anything (rule 11, Codex review #11), so the
   // maker and catalog number go in the draft's notes instead.
   const mayCreateProduct = opts.source !== 'mcp';
-  let productId: string | null = null;
-  if (makerId) {
+  let productId: string | null = catalogCopyId;
+  if (makerId && !productId) {
     if (d.catalogNumber) {
       for (const pid of findPossibleDuplicates(
         db,

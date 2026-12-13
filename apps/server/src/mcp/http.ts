@@ -12,9 +12,14 @@ import type { Db } from '@railtally/db';
 import { Hono } from 'hono';
 import { membershipsFor } from '../auth/api-tokens.ts';
 import type { AuthEnv } from '../auth/routes.ts';
+import type { CatalogClient } from '../catalog-client.ts';
 import { createMcpServer } from './tools.ts';
 
-export function mcpRoutes(getDb: () => Db | null, version: string) {
+export function mcpRoutes(
+  getDb: () => Db | null,
+  version: string,
+  getCatalog: () => CatalogClient | undefined = () => undefined,
+) {
   const routes = new Hono<AuthEnv>();
   routes.all('/mcp', async (c) => {
     const db = getDb();
@@ -43,7 +48,13 @@ export function mcpRoutes(getDb: () => Db | null, version: string) {
           actor: { kind: 'token' as const, userId: user.id, tokenId: token.tokenId },
         }
       : undefined;
-    const server = createMcpServer({ db, collectionId: token.collectionId, version, writer });
+    const server = createMcpServer({
+      db,
+      collectionId: token.collectionId,
+      version,
+      writer,
+      catalog: getCatalog(),
+    });
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

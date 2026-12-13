@@ -21,6 +21,8 @@ import {
 import type { Db } from '@railtally/db';
 import { CATEGORIES } from '@railtally/shared';
 import { z } from 'zod';
+import type { CatalogClient } from '../catalog-client.ts';
+import { catalogForDrafts, catalogUse } from './catalog-tools.ts';
 
 const WRITES = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
 const READS = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
@@ -48,10 +50,21 @@ const itemFields = {
   catalogNumber: z.string().max(80).optional().describe("The maker's catalog / part number"),
   roadName: z.string().max(200).optional().describe('Railroad name or reporting mark, e.g. "Norfolk Southern" or "NS"'),
   roadNumber: z.string().max(40).optional().describe('Road number as lettered; keep leading zeros'),
+  catalogProductId: z
+    .string()
+    .max(60)
+    .optional()
+    .describe(
+      'From lookup_catalog: the community catalog product this is. Fills what you leave out. Without it, ' +
+        'maker + catalog number (+ road number) is matched to the catalog when lookups are on.',
+    ),
 };
 
-/** Registers the write tools. `ctx` acts as the token (audited as such). */
-export function registerWriteTools(server: McpServer, db: Db, ctx: Context): void {
+/**
+ * Registers the write tools. `ctx` acts as the token (audited as such). With `catalog`, drafts lean
+ * on the community catalog while lookups are on (catalog-tools.ts).
+ */
+export function registerWriteTools(server: McpServer, db: Db, ctx: Context, catalog?: CatalogClient): void {
   server.registerTool(
     'create_draft_order',
     {
@@ -61,8 +74,10 @@ export function registerWriteTools(server: McpServer, db: Db, ctx: Context): voi
         'in RailTally: retailer, order number, date, one line per thing bought (quantity and unit price), ' +
         'shipping, tax, discount and total. Each line becomes a draft item; makers and road names are matched ' +
         "to the user's lists, and anything not matched is reported back and kept in notes. Nothing counts " +
-        "until the user approves it in RailTally. Afterwards tell the user what was created, what didn't " +
-        'match, and to open the order in RailTally, attach the receipt file there, check it and approve it.',
+        'until the user approves it in RailTally. When community catalog lookups are on, lines are matched to ' +
+        'the catalog (or give catalogProductId from lookup_catalog). Afterwards tell the user what was ' +
+        "created, what didn't match, and to open the order in RailTally, attach the receipt file there, " +
+        'check it and approve it.',
       inputSchema: {
         retailer: z.string().max(200).optional().describe('Store name, e.g. "Midwest Model Railroad"'),
         orderNumber: z.string().max(80).optional(),
@@ -89,9 +104,15 @@ export function registerWriteTools(server: McpServer, db: Db, ctx: Context): voi
       },
       annotations: WRITES,
     },
-    (args) => {
+    async (args) => {
       try {
-        const r = createDraftOrder(db, ctx, args);
+        const found = await catalogForDrafts(db, ctx.collectionId, catalog, args.lines);
+        const lines = args.lines.map(({ catalogProductId: _picked, ...line }) => line);
+        const r = createDraftOrder(db, ctx, { ...args, lines }, found.products);
+        const fromCatalog = args.lines.flatMap((l, n) => {
+          const use = catalogUse(db, ctx.collectionId, found.products[n] ?? null, found.how[n] ?? null);
+          return use ? [{ line: n + 1, name: l.name ?? found.products[n]?.name ?? null, ...use }] : [];
+        });
         return text({
           draftOrderId: r.order.id,
           status: 'draft (waiting for the user to approve it in RailTally)',
@@ -99,6 +120,8 @@ export function registerWriteTools(server: McpServer, db: Db, ctx: Context): voi
           total: { minor: r.order.totalMinor, currency: r.order.currency },
           notMatched: r.unmatched,
           warnings: r.warnings,
+          ...(fromCatalog.length ? { communityCatalog: fromCatalog } : {}),
+          ...(found.notes.length ? { catalogNotes: found.notes } : {}),
           next: 'Ask the user to open Orders in RailTally, attach the receipt file to this draft, check it and approve.',
         });
       } catch (err) {
@@ -114,7 +137,9 @@ export function registerWriteTools(server: McpServer, db: Db, ctx: Context): voi
       description:
         'Adds items as DRAFTS for the user to approve in RailTally, e.g. "add these 5 cars I bought" or "put an ' +
         'Atlas GP38-2 on my wishlist". Say what each is meant to be (owned, preordered or wishlist): the user ' +
-        'sees it when approving. For a whole receipt use create_draft_order instead.',
+        'sees it when approving. When community catalog lookups are on, each is matched to the catalog by ' +
+        'maker + catalog number, or give catalogProductId from lookup_catalog. For a whole receipt use ' +
+        'create_draft_order instead.',
       inputSchema: {
         items: z
           .array(
@@ -135,8 +160,9 @@ export function registerWriteTools(server: McpServer, db: Db, ctx: Context): voi
       },
       annotations: WRITES,
     },
-    ({ items }) => {
+    async ({ items }) => {
       try {
+        const found = await catalogForDrafts(db, ctx.collectionId, catalog, items);
         // Prices are in the collection's currency, in its own minor units (no cents for yen).
         const currency = baseCurrencyOf(db, ctx.collectionId);
         const digits = minorDigits(currency);
@@ -145,8 +171,8 @@ export function registerWriteTools(server: McpServer, db: Db, ctx: Context): voi
         // Claude retrying the whole list then made duplicates.
         const made = db.transaction((tx) => {
           const t = tx as unknown as typeof db;
-          return items.map((i) => {
-            const { intent = 'owned', pricePaid, maxPrice, boughtOn, seller, ...fields } = i;
+          return items.map((i, n) => {
+            const { intent = 'owned', pricePaid, maxPrice, boughtOn, seller, catalogProductId: _picked, ...fields } = i;
             const r = createDraftItemFromText(
               t,
               ctx,
@@ -157,7 +183,11 @@ export function registerWriteTools(server: McpServer, db: Db, ctx: Context): voi
                 boughtOn: boughtOn ?? null,
                 seller: seller ?? null,
               },
-              { source: 'mcp', header: `Added by Claude. Meant to be: ${intent}.` },
+              {
+                source: 'mcp',
+                header: `Added by Claude. Meant to be: ${intent}.`,
+                catalog: found.products[n] ?? null,
+              },
             );
             if (r.itemId && intent === 'wishlist' && maxPrice !== undefined) {
               const item = getItem(t, ctx.collectionId, r.itemId);
@@ -169,11 +199,18 @@ export function registerWriteTools(server: McpServer, db: Db, ctx: Context): voi
                 { draftOnly: true },
               );
             }
-            return { itemId: r.itemId, intent, notMatched: r.unmatched ?? null };
+            const use = catalogUse(t, ctx.collectionId, found.products[n] ?? null, found.how[n] ?? null);
+            return {
+              itemId: r.itemId,
+              intent,
+              notMatched: r.unmatched ?? null,
+              ...(use ? { communityCatalog: use } : {}),
+            };
           });
         });
         return text({
           created: made,
+          ...(found.notes.length ? { catalogNotes: found.notes } : {}),
           next: 'They are drafts: the user approves each in RailTally (Items > Drafts) as owned, preordered or wishlist.',
         });
       } catch (err) {

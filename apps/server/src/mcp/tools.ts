@@ -24,6 +24,8 @@ import {
 import type { Db } from '@railtally/db';
 import { CATEGORIES, ITEM_STATUSES, ROAD_NAME_KINDS } from '@railtally/shared';
 import { z } from 'zod';
+import type { CatalogClient } from '../catalog-client.ts';
+import { catalogOn, registerCatalogTool } from './catalog-tools.ts';
 import { registerWriteTools } from './write-tools.ts';
 
 /** Annotations every tool carries: it only reads, and only from this RailTally. */
@@ -45,6 +47,8 @@ export interface McpScope {
   version: string;
   /** Given for tokens that may write: the write tools act as this (always drafts). */
   writer?: Context;
+  /** The community catalog (HTTP only): lookup_catalog, and drafts lean on it while lookups are on. */
+  catalog?: CatalogClient;
 }
 
 /** Money as a person reads it, e.g. "$1,234.56"; null when there is no amount. */
@@ -93,7 +97,7 @@ function referenceRow(r: RefRow) {
 
 const OWNERSHIP_ORDER = ['owned', 'preordered', 'wishlist'] as const;
 
-export function createMcpServer({ db, collectionId, version, writer }: McpScope): McpServer {
+export function createMcpServer({ db, collectionId, version, writer, catalog }: McpScope): McpServer {
   const server = new McpServer(
     { name: 'railtally', version },
     {
@@ -299,6 +303,8 @@ export function createMcpServer({ db, collectionId, version, writer }: McpScope)
     },
   );
 
-  if (writer) registerWriteTools(server, db, writer);
+  // Listed only while lookups are on (each request makes its own server, so it follows the switch).
+  if (catalog && catalogOn(db)) registerCatalogTool(server, db, collectionId, catalog);
+  if (writer) registerWriteTools(server, db, writer, catalog);
   return server;
 }
