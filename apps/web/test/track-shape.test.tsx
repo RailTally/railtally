@@ -90,7 +90,7 @@ describe('how track is counted', () => {
     expect(seen).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'variety' }));
     expect(screen.getAllByLabelText(/^How many, row/)).toHaveLength(2);
     fireEvent.change(screen.getByLabelText('New piece name, row 1'), { target: { value: '45mm straight' } });
-    fireEvent.change(screen.getByLabelText('New piece catalog number, row 1'), { target: { value: 'S45.5' } });
+    fireEvent.change(screen.getByLabelText('New piece product number, row 1'), { target: { value: 'S45.5' } });
     const last = seen.mock.calls.at(-1)?.[0] as TrackShape;
     expect(last.contents[0]).toMatchObject({ productId: null, newName: '45mm straight', newCatalogNumber: 'S45.5' });
     fireEvent.click(screen.getByLabelText('Remove row 2'));

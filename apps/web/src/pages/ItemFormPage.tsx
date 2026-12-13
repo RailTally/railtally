@@ -707,6 +707,7 @@ function ItemForm(props: {
               )}
               <TextInput
                 label={t('form.catalogNumber')}
+                description={t('form.productNumberHint')}
                 placeholder={t('form.catalogPlaceholder')}
                 value={p.catalogNumber}
                 onChange={(e) => setPf('catalogNumber', e.currentTarget.value)}

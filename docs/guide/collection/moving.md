@@ -10,7 +10,7 @@ Move items to another collection (a club collection you're also in, say), or giv
 What happens to your lists and entries in the other collection:
 
 - Makers, road names, car types and locations are matched by name and added there if missing. One that was merged into another there counts as the one it was merged into.
-- Catalog entries are matched by maker and catalog number (or name) for the same kind of item. A number the maker also used for something else gets its own entry.
+- Catalog entries are matched by maker and product number (or name) for the same kind of item. A number the maker also used for something else gets its own entry.
 - Orders and receipts stay behind. A price from an order travels as the item's own price.
 - A set moves whole.
 - Track that came out of an opened variety pack keeps its share of the pack's cost only if you move the pack and every piece that came out of it together. Move just some, and those pieces' cost is unknown there.

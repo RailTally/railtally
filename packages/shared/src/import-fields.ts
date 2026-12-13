@@ -12,7 +12,7 @@ export const IMPORT_FIELDS = {
   category: { label: 'Category', type: 'enum' },
   status: { label: 'Status', type: 'enum' },
   manufacturer: { label: 'Manufacturer', type: 'ref', kind: 'manufacturer' },
-  catalogNumber: { label: 'Catalog number', type: 'text' },
+  catalogNumber: { label: 'Product number', type: 'text' },
   scale: { label: 'Scale', type: 'ref', kind: 'scale' },
   productName: { label: 'Name / model', type: 'text' },
   carType: { label: 'Car type', type: 'ref', kind: 'car_type' },
@@ -54,7 +54,7 @@ export const ENUM_VALUES = {
 const HINTS: [RegExp, ImportField][] = [
   [/railtally\s*id/, 'railtallyId'],
   [/^(manufacturer|manufacture|maker|brand|mfr)$/, 'manufacturer'],
-  [/(catalog|model|part|item|stock|sku)\s*(number|no|#)|^cat\s*#?$/, 'catalogNumber'],
+  [/(catalog|product|model|part|item|stock|sku)\s*(number|no|#)|^cat\s*#?$/, 'catalogNumber'],
   [/^(engine model|model|description|name|item|title)$/, 'productName'],
   [/^scale$|^gauge$/, 'scale'],
   [/car type|^type$/, 'carType'],

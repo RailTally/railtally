@@ -98,7 +98,7 @@ describe('the community catalog bulk page', () => {
     expect(screen.getByText(/Coach: Maker B isn't/)).toBeTruthy();
     expect(keyWarnings.mock.calls.some((c) => String(c[0]).includes('same key'))).toBe(false);
     keyWarnings.mockRestore();
-    expect(screen.getByText('Coach: Add the catalog number first.')).toBeTruthy();
+    expect(screen.getByText('Coach: Add the product number first.')).toBeTruthy();
     expect(screen.queryByText(/undefined/)).toBeNull();
   });
 

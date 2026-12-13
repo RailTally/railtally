@@ -11,8 +11,8 @@ It's **off by default**, because it's the one feature that reaches outside your 
 ![Searching the community catalog](/screenshots/catalog-search.webp){.shot}
 
 1. **New item**, then **Find in the community catalog** above the product fields.
-2. Type a catalog number, the digits of a barcode, or a few words.
-3. Pick the product. Its maker, catalog number, scale, railroad, road number, car type, release and MSRP fill in. **Don't use it** undoes that.
+2. Type a product number, the digits of a barcode, or a few words.
+3. Pick the product. Its maker, product number, scale, railroad, road number, car type, release and MSRP fill in. **Don't use it** undoes that.
 
 The product is copied into your collection; picking it again later reuses that copy. A set or a track variety pack brings what it holds: its pieces are copied too (or your copies of them reused) and listed in its contents. Names come out the way your lists call them.
 
@@ -21,7 +21,7 @@ The product is copied into your collection; picking it again later reuses that c
 You don't need RailTally to look around [catalog.railtally.app](https://catalog.railtally.app). It has no sign-in and no cookies, and it doesn't track you.
 
 - **The home page** shows the catalog in numbers (products, manufacturers, railroads and scales), a tile for each kind of product, a tag for every scale and manufacturer, and the newest products. Click a tile, a scale or a manufacturer to list its products.
-- **Search** is on its own page. Type a catalog number, the digits of a box barcode, or a few words. Then narrow the list by scale or manufacturer.
+- **Search** is on its own page. Type a product number, the digits of a box barcode, or a few words. Then narrow the list by scale or manufacturer.
 - **Searching by maker:** put a manufacturer's name among the words, such as "Walthers hopper" or "micro trains boxcar". That maker's matching products come first.
 - **A search shows the first 50 results.** Add more words or pick a scale or maker to narrow it.
 - **A product page** shows its details, its releases and list prices, its barcodes, and the licence its data is shared under.
@@ -30,7 +30,7 @@ To put a product in your collection, use RailTally itself: **New item**, then **
 
 ## Privacy
 
-When you search while adding an item, only what you type is sent, through your RailTally server. With lookups on, opening the item page of a product you entered yourself can also ask whether the catalog has it: that sends the product's maker, catalog number and road number (even when its road name is one you keep private), and nothing else. For searches and these checks, the catalog never learns who asked.
+When you search while adding an item, only what you type is sent, through your RailTally server. With lookups on, opening the item page of a product you entered yourself can also ask whether the catalog has it: that sends the product's maker, product number and road number (even when its road name is one you keep private), and nothing else. For searches and these checks, the catalog never learns who asked.
 
 Sending products is separate and only happens when you press Send: see below for what goes and what never does. An install that has sent something has its own key. It goes with its sends and with asking for their answers (opening an item page that waits for review asks by itself), and when an administrator opens Settings → Admin, which checks the key (again when they come back to that tab after a while). It never goes with searches. An approved product is linked by itself when its answer comes in; anything the reviewer changed waits for your choice.
 
@@ -71,12 +71,12 @@ Don't want to send a product? Press **Don't send** and the card stops asking. **
 ### What can be sent
 
 - A product you entered yourself, not one you copied from the catalog (for those, see [corrections](#suggesting-corrections)).
-- It needs a **manufacturer from RailTally's list** and a **catalog number**. A maker you typed in yourself can't be sent, because nobody else's collection would match it. The card says what's missing, and Send stays greyed out until it's fixed.
-- A set or pack takes its new pieces with it, and they're reviewed together. Each piece needs a listed maker and a catalog number too; the card says which piece is missing one. A pack can bring at most 199 new pieces at a time: link some pieces to the catalog first.
+- It needs a **manufacturer from RailTally's list** and a **product number**. A maker you typed in yourself can't be sent, because nobody else's collection would match it. The card says what's missing, and Send stays greyed out until it's fixed.
+- A set or pack takes its new pieces with it, and they're reviewed together. Each piece needs a listed maker and a product number too; the card says which piece is missing one. A pack can bring at most 199 new pieces at a time: link some pieces to the catalog first.
 
 ### What goes, and what never does
 
-What goes is the product **as it was sold**: category, maker, product line, catalog number, name, scale, the factory road name, number, reporting mark and paint, car type, model, track system, release, list price (MSRP), pieces per pack, kit, other details, and the product's UPC, EAN and JAN barcodes and manufacturer's numbers.
+What goes is the product **as it was sold**: category, maker, product line, product number, name, scale, the factory road name, number, reporting mark and paint, car type, model, track system, release, list price (MSRP), pieces per pack, kit, other details, and the product's UPC, EAN and JAN barcodes and manufacturer's numbers.
 
 **Never sent:** what you paid, values, the product's description, notes, photos, locations, members, serial numbers, shops and private sellers, a shop's own codes (or a barcode noted with the shop it came from), box barcodes you haven't confirmed with **This barcode is right**, or anything about your own item. Your repaints, new numbers and weathering stay in your RailTally.
 
@@ -117,7 +117,7 @@ You can send up to 100 products at a time, and up to 200 counting the new pieces
 
 **Show all dismissed again** brings back the products you chose not to send.
 
-**Can't be sent yet** says what to fix under each product, such as "Add the catalog number first" or a maker that isn't on RailTally's list. For a pack it names the piece. Fix it on the product and it moves to the other groups.
+**Can't be sent yet** says what to fix under each product, such as "Add the product number first" or a maker that isn't on RailTally's list. For a pack it names the piece. Fix it on the product and it moves to the other groups.
 
 If the catalog can't answer, the message says why: it can't be reached, it's busy, or it can't do this yet because it's waiting for an update. Try again later.
 
@@ -127,4 +127,4 @@ If the catalog has blocked your install, sends are refused with a message and a 
 
 ## Sending your catalog (manufacturers)
 
-Manufacturers can send their product list as any Excel or CSV file to info@railtally.com; there's no template to fill in. The useful facts are catalog number, product name, scale, type of product, railroad and road number, car type or locomotive model, release date, MSRP with currency, and barcodes, plus which licence the data can be shared under (CC BY 4.0, which credits you wherever the data goes, or CC0 if you prefer; either way the catalog credits you).
+Manufacturers can send their product list as any Excel or CSV file to info@railtally.com; there's no template to fill in. The useful facts are product number, product name, scale, type of product, railroad and road number, car type or locomotive model, release date, MSRP with currency, and barcodes, plus which licence the data can be shared under (CC BY 4.0, which credits you wherever the data goes, or CC0 if you prefer; either way the catalog credits you).
