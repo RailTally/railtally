@@ -967,6 +967,7 @@
       "turnedOff": "Community catalog lookups are turned off. An administrator can turn them on in Settings → Admin.",
       "typeSomething": "Type a product number, scan a barcode or type at least 2 letters.",
       "notFound": "That product isn't in the community catalog any more.",
+      "otherCategory": "That product is a different kind of thing than this item, so the item can't use it.",
       "unreachable": "The community catalog couldn't be reached. Check that this server can reach the internet, or try again later.",
       "busy": "The community catalog is busy. Try again in a minute.",
       "unreadable": "The community catalog's answer couldn't be read. Updating RailTally may fix this.",

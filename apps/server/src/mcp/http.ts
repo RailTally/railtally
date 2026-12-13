@@ -10,7 +10,7 @@
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import type { Db } from '@railtally/db';
 import { Hono } from 'hono';
-import { membershipsFor } from '../auth/api-tokens.ts';
+import { membershipsFor, tokenScopesNow } from '../auth/api-tokens.ts';
 import type { AuthEnv } from '../auth/routes.ts';
 import type { CatalogClient } from '../catalog-client.ts';
 import { createMcpServer } from './tools.ts';
@@ -54,6 +54,8 @@ export function mcpRoutes(
       version,
       writer,
       catalog: getCatalog(),
+      // Drafts that waited on the catalog check the token again before writing (Codex review).
+      mayStillDraft: () => tokenScopesNow(db, token.tokenId)?.includes('write:draft') ?? false,
     });
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,

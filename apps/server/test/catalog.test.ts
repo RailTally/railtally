@@ -1,4 +1,5 @@
 import type { CatalogProduct } from '@railtally/core';
+import { schema } from '@railtally/db';
 import { CATEGORIES } from '@railtally/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type CatalogClient, CatalogError, catalogClient } from '../src/catalog-client.ts';
@@ -111,6 +112,24 @@ describe('community catalog lookups', () => {
 
     expect((await t.send('POST', '/catalog/use', { id: 'gone' })).status).toBe(404);
     expect((await t.send('GET', '/catalog/search')).status).toBe(400);
+  });
+
+  it('keeps to one category when asked, and refuses another before copying (Codex review)', async () => {
+    const t = await ownerApp({ catalog: fakeCatalog() });
+    await t.app.request('/api/admin/settings', {
+      method: 'PUT',
+      headers: { ...ORIGIN, cookie: t.cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ catalogLookup: true }),
+    });
+    expect((await body(t.send('GET', '/catalog/search?catalog=5840&category=locomotive'))).items).toEqual([]);
+    expect((await body(t.send('GET', '/catalog/search?catalog=5840&category=rolling_stock'))).items).toHaveLength(1);
+    expect((await t.send('GET', '/catalog/search?catalog=5840&category=meadow')).status).toBe(400);
+    const refused = await t.send('POST', '/catalog/use', { id: product.id, category: 'locomotive' });
+    expect(refused.status).toBe(400);
+    expect((await body(refused)).message).toMatch(/different kind/);
+    expect(t.db.select().from(schema.products).all()).toHaveLength(0);
+    const ok = await t.send('POST', '/catalog/use', { id: product.id, category: 'rolling_stock' });
+    expect(ok.status).toBe(200);
   });
 
   it('reports a catalog that can’t be reached', async () => {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // An item with no product yet (a draft from Claude or show mode) can be linked to a community
-// catalog product on its Edit page (Ben, 2026-12-13): the item takes that product, and the name
-// that stood in for one is dropped.
+// catalog product on its Edit page (Ben, 2026-12-13): the item takes that product, keeps its own
+// name, and only products of its category are offered (Codex review of 80d9398).
 
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
@@ -56,6 +56,8 @@ const PRODUCT = {
 describe('Find in the community catalog on an item without a product', () => {
   it('links the item to the product picked', async () => {
     const patches: Record<string, unknown>[] = [];
+    const asked: string[] = [];
+    const used: unknown[] = [];
     vi.stubGlobal(
       'fetch',
       vi.fn((url: string, init?: RequestInit) => {
@@ -63,8 +65,14 @@ describe('Find in the community catalog on an item without a product', () => {
           patches.push(JSON.parse(String(init.body)));
           return json({ ...ITEM, version: 4, productId: 'p9' });
         }
-        if (init?.method === 'POST' && url.includes('/catalog/use')) return json({ product: PRODUCT });
-        if (url.includes('/catalog/search')) return json({ items: [HIT] });
+        if (init?.method === 'POST' && url.includes('/catalog/use')) {
+          used.push(JSON.parse(String(init.body)));
+          return json({ product: PRODUCT });
+        }
+        if (url.includes('/catalog/search')) {
+          asked.push(url);
+          return json({ items: [HIT] });
+        }
         if (url.endsWith('/items/i1')) return json(ITEM);
         if (url.endsWith('/items/i1/purchase')) return json({ purchase: null });
         if (url.includes('/settings'))
@@ -91,6 +99,8 @@ describe('Find in the community catalog on an item without a product', () => {
     await screen.findByRole('button', { name: /Don't use|Don’t use/ });
     fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(patches).toHaveLength(1));
-    expect(patches[0]).toMatchObject({ version: 3, productId: 'p9', name: null });
+    expect(patches[0]).toMatchObject({ version: 3, productId: 'p9', name: 'Hopper' });
+    expect(asked[0]).toContain('category=rolling_stock');
+    expect(used).toEqual([{ id: 'cat-1', category: 'rolling_stock' }]);
   });
 });

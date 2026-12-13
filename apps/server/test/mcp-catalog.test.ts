@@ -8,7 +8,7 @@ import { type CatalogProduct, setInstallSetting } from '@railtally/core';
 import { schema } from '@railtally/db';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createApiToken } from '../src/auth/api-tokens.ts';
+import { createApiToken, revokeApiToken } from '../src/auth/api-tokens.ts';
 import { type CatalogClient, CatalogError } from '../src/catalog-client.ts';
 import { MAX_AUTO_SEARCHES, MCP_CATALOG_TOOL_NAMES } from '../src/mcp/catalog-tools.ts';
 import { body, ownerApp, runCleanups } from './helpers.ts';
@@ -266,6 +266,31 @@ describe('drafts lean on the catalog', () => {
     });
     expect(r2.catalogNotes[0]).toMatch(/No product gone/);
     expect(r2.created[0].communityCatalog).toBeUndefined();
+  });
+
+  it('makes nothing when the token is revoked while the catalog answers (Codex review)', async () => {
+    const holder: { revoke?: () => void } = {};
+    const slow: CatalogClient = {
+      ...fakeCatalog().client,
+      async get(id) {
+        holder.revoke?.();
+        return id === base.id ? base : null;
+      },
+    };
+    const t = await world(slow);
+    const { call } = await connect(t);
+    const tokenId = t.db.select().from(schema.apiTokens).all()[0]?.id as string;
+    holder.revoke = () => revokeApiToken(t.db, t.userId, tokenId);
+    const before = t.db.select().from(schema.items).all().length;
+    const r = await call('create_draft_items', { items: [{ catalogProductId: base.id }] });
+    expect(r.isError).toBe(true);
+    expect(r.message).toMatch(/can no longer make drafts/);
+    const order = await call('create_draft_order', {
+      orderedOn: '2026-12-01',
+      lines: [{ catalogProductId: base.id }],
+    }).catch(() => ({ isError: true }));
+    expect(order.isError).toBe(true);
+    expect(t.db.select().from(schema.items).all()).toHaveLength(before);
   });
 
   it(`checks at most ${MAX_AUTO_SEARCHES} catalog numbers on its own`, async () => {

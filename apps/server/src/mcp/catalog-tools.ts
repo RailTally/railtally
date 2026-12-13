@@ -25,7 +25,7 @@ const fail = (message: string) => ({ isError: true, content: [{ type: 'text' as 
 
 export const TURNED_OFF =
   'Community catalog lookups are turned off for this RailTally. An administrator can turn them on in ' +
-  'Settings > Lists > Community catalog.';
+  'Settings > Admin > Online lookups.';
 
 /** Offered only while catalog lookups are on. */
 export const MCP_CATALOG_TOOL_NAMES = ['lookup_catalog'] as const;

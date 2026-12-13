@@ -142,6 +142,27 @@ export function revokeApiToken(db: Db, userId: string, tokenId: string): { colle
 }
 
 /** Checks a presented token. Null for anything wrong: unknown, revoked, expired, owner disabled or removed. */
+/**
+ * What a token may do right now, by its id: null once it's revoked or expired, its owner is
+ * disabled or no longer a member. Asked again before a write that waited on the network.
+ */
+export function tokenScopesNow(db: Db, tokenId: string): TokenScope[] | null {
+  const row = db
+    .select({ token: apiTokens, user: users, role: memberships.role })
+    .from(apiTokens)
+    .innerJoin(users, eq(users.id, apiTokens.userId))
+    .innerJoin(
+      memberships,
+      and(eq(memberships.userId, apiTokens.userId), eq(memberships.collectionId, apiTokens.collectionId)),
+    )
+    .where(eq(apiTokens.id, tokenId))
+    .get();
+  if (!row || row.token.revokedAt !== null || row.user.disabledAt !== null) return null;
+  if (row.token.expiresAt !== null && row.token.expiresAt <= Date.now()) return null;
+  const allowed = scopesForLevel(maxLevelForRole(row.role));
+  return row.token.scopes.filter((s) => allowed.includes(s));
+}
+
 export function authenticateApiToken(db: Db, token: string): { user: AuthUser; access: TokenAccess } | null {
   if (!token.startsWith(TOKEN_PREFIX) || token.length > 200) return null;
   const row = db

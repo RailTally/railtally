@@ -49,6 +49,8 @@ export interface McpScope {
   writer?: Context;
   /** The community catalog (HTTP only): lookup_catalog, and drafts lean on it while lookups are on. */
   catalog?: CatalogClient;
+  /** Whether the token may still make drafts (asked again after waiting on the catalog). */
+  mayStillDraft?: () => boolean;
 }
 
 /** Money as a person reads it, e.g. "$1,234.56"; null when there is no amount. */
@@ -97,7 +99,14 @@ function referenceRow(r: RefRow) {
 
 const OWNERSHIP_ORDER = ['owned', 'preordered', 'wishlist'] as const;
 
-export function createMcpServer({ db, collectionId, version, writer, catalog }: McpScope): McpServer {
+export function createMcpServer({
+  db,
+  collectionId,
+  version,
+  writer,
+  catalog,
+  mayStillDraft = () => true,
+}: McpScope): McpServer {
   const server = new McpServer(
     { name: 'railtally', version },
     {
@@ -305,6 +314,6 @@ export function createMcpServer({ db, collectionId, version, writer, catalog }: 
 
   // Listed only while lookups are on (each request makes its own server, so it follows the switch).
   if (catalog && catalogOn(db)) registerCatalogTool(server, db, collectionId, catalog);
-  if (writer) registerWriteTools(server, db, writer, catalog);
+  if (writer) registerWriteTools(server, db, writer, catalog, mayStillDraft);
   return server;
 }

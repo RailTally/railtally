@@ -27,11 +27,14 @@ interface CatalogHit {
 export function CatalogSearch({
   collectionId,
   initial,
+  category,
   onClose,
   onPick,
 }: {
   collectionId: string;
   initial: string;
+  /** Only products of this category (an item's Edit page: its category can't change). */
+  category?: string | undefined;
   onClose: () => void;
   onPick: (product: ProductView) => void;
 }) {
@@ -42,6 +45,7 @@ export function CatalogSearch({
   const [using, setUsing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const only = category ? `&category=${encodeURIComponent(category)}` : '';
   const search = async (e?: FormEvent) => {
     e?.preventDefault();
     const text = query.trim();
@@ -52,12 +56,12 @@ export function CatalogSearch({
     const param = /^\d{8,14}$/.test(text) ? 'barcode' : /^[\w.-]+$/.test(text) && /\d/.test(text) ? 'catalog' : 'q';
     try {
       const res = await api<{ items: CatalogHit[] }>(
-        inCollection(collectionId, `/catalog/search?${param}=${encodeURIComponent(text)}`),
+        inCollection(collectionId, `/catalog/search?${param}=${encodeURIComponent(text)}${only}`),
       );
       // A catalog-number search that finds nothing tries the words too.
       if (!res.items.length && param === 'catalog') {
         const words = await api<{ items: CatalogHit[] }>(
-          inCollection(collectionId, `/catalog/search?q=${encodeURIComponent(text)}`),
+          inCollection(collectionId, `/catalog/search?q=${encodeURIComponent(text)}${only}`),
         );
         setHits(words.items);
       } else setHits(res.items);
@@ -74,7 +78,7 @@ export function CatalogSearch({
     try {
       const res = await api<{ product: ProductView }>(inCollection(collectionId, '/catalog/use'), {
         method: 'POST',
-        body: { id: hit.id },
+        body: { id: hit.id, ...(category ? { category } : {}) },
       });
       onPick(res.product);
       onClose();

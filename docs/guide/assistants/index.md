@@ -154,7 +154,7 @@ Ask the assistant something only your collection knows, such as "how many items 
 
 ### The community catalog
 
-When an administrator has turned on **Community catalog** lookups (**Settings → Lists → Community catalog**, or on the first-run setup page), Claude gets one more tool for looking things up in the shared [community catalog](../lists/catalog), and its drafts use the catalog too:
+When an administrator has turned on **Community catalog** lookups (**Settings → Admin → Online lookups**, or on the first-run setup page), Claude gets one more tool for looking things up in the shared [community catalog](../lists/catalog), and its drafts use the catalog too:
 
 - **Looking up:** Claude can search the catalog by product number, barcode or words and tells you what it found: maker, name, road name and number, scale, release dates and list prices. Whether you own it is still answered from your own collection.
 - **Drafts:** when Claude adds draft items or drafts an order, each one with a maker and product number is matched to the catalog. It's only used when there's exactly one match, or when Claude picked the product in the catalog first. The catalog fills in what the receipt left out (name, road name, road number).

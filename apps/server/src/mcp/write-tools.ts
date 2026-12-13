@@ -64,7 +64,14 @@ const itemFields = {
  * Registers the write tools. `ctx` acts as the token (audited as such). With `catalog`, drafts lean
  * on the community catalog while lookups are on (catalog-tools.ts).
  */
-export function registerWriteTools(server: McpServer, db: Db, ctx: Context, catalog?: CatalogClient): void {
+export function registerWriteTools(
+  server: McpServer,
+  db: Db,
+  ctx: Context,
+  catalog?: CatalogClient,
+  mayStillDraft: () => boolean = () => true,
+): void {
+  const REVOKED = 'This token can no longer make drafts (revoked, expired or its access changed); nothing was made.';
   server.registerTool(
     'create_draft_order',
     {
@@ -108,6 +115,8 @@ export function registerWriteTools(server: McpServer, db: Db, ctx: Context, cata
       try {
         const found = await catalogForDrafts(db, ctx.collectionId, catalog, args.lines);
         const lines = args.lines.map(({ catalogProductId: _picked, ...line }) => line);
+        // Checked again after waiting on the catalog, with nothing awaited before the write.
+        if (!mayStillDraft()) return fail(REVOKED);
         const r = createDraftOrder(db, ctx, { ...args, lines }, found.products);
         const fromCatalog = args.lines.flatMap((l, n) => {
           const use = catalogUse(db, ctx.collectionId, found.products[n] ?? null, found.how[n] ?? null);
@@ -163,6 +172,7 @@ export function registerWriteTools(server: McpServer, db: Db, ctx: Context, cata
     async ({ items }) => {
       try {
         const found = await catalogForDrafts(db, ctx.collectionId, catalog, items);
+        if (!mayStillDraft()) return fail(REVOKED);
         // Prices are in the collection's currency, in its own minor units (no cents for yen).
         const currency = baseCurrencyOf(db, ctx.collectionId);
         const digits = minorDigits(currency);

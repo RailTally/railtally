@@ -3,7 +3,8 @@
 //
 //   GET  /api/collections/:collectionId/catalog/search?catalog=|barcode=|q=
 //        -> { items: [catalog product + names in this collection + localProductId] }
-//   POST /api/collections/:collectionId/catalog/use  { id }  -> { product }  (copied, or the copy it has)
+//   POST /api/collections/:collectionId/catalog/use  { id, category? }  -> { product }  (copied, or the copy it has)
+//   (`category` on both: only that category, for an item's Edit page; refused before copying)
 
 import {
   type CatalogProduct,
@@ -15,6 +16,7 @@ import {
   useCatalogProduct,
 } from '@railtally/core';
 import type { Db } from '@railtally/db';
+import { CATEGORIES } from '@railtally/shared';
 import { type Context, Hono } from 'hono';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
 import { type CatalogClient, CatalogError } from '../catalog-client.ts';
@@ -44,11 +46,16 @@ export function catalogRoutes(getDb: () => Db | null, getClient: () => CatalogCl
       barcode: c.req.query('barcode')?.slice(0, 40),
       q: c.req.query('q')?.slice(0, 200),
     };
+    // Only this category (an item's Edit page: its category can't change).
+    const category = c.req.query('category');
+    if (category !== undefined && !(CATEGORIES as readonly string[]).includes(category)) {
+      return c.json({ error: 'validation_failed', fields: { category: ['unknown category'] } }, 400);
+    }
     if (!input.catalog?.trim() && !input.barcode?.trim() && !(input.q && input.q.trim().length >= 2)) {
       return c.json({ error: 'validation_failed', ...say('server.catalog.typeSomething') }, 400);
     }
     try {
-      const found = await getClient().search(input);
+      const found = (await getClient().search(input)).filter((p) => !category || p.category === category);
       const db = c.get('db');
       const collectionId = c.get('collection').id;
       // Names as this collection calls them, for showing the results.
@@ -83,13 +90,20 @@ export function catalogRoutes(getDb: () => Db | null, getClient: () => CatalogCl
   routes.post(`${BASE}/catalog/use`, write, async (c) => {
     const stop = off(c);
     if (stop) return stop;
-    const input = (await c.req.json().catch(() => null)) as { id?: unknown } | null;
+    const input = (await c.req.json().catch(() => null)) as { id?: unknown; category?: unknown } | null;
     if (typeof input?.id !== 'string' || input.id.length > 60) {
       return c.json({ error: 'validation_failed', fields: { id: ['required'] } }, 400);
+    }
+    if (input.category !== undefined && !(CATEGORIES as readonly string[]).includes(String(input.category))) {
+      return c.json({ error: 'validation_failed', fields: { category: ['unknown category'] } }, 400);
     }
     try {
       const found = await getClient().get(input.id);
       if (!found) return c.json({ error: 'not_found', ...say('server.catalog.notFound') }, 404);
+      // Refused before anything is copied (Codex review of 80d9398).
+      if (input.category !== undefined && found.category !== input.category) {
+        return c.json({ error: 'validation_failed', ...say('server.catalog.otherCategory') }, 400);
+      }
       // A set or pack brings what it holds: fetch those catalog products too (T7), unless this
       // one was copied before (then its copy is used as it is).
       const pieces: unknown[] = [];

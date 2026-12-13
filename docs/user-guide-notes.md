@@ -1374,13 +1374,16 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
     the community catalog is used as the draft's catalog entry; otherwise the draft's notes
     name the catalog product, and the person links it on the item's Edit page with Find in
     the community catalog.
+  - **Revoked meanwhile:** the token is checked again after the catalog answers; revoked or
+    no longer allowed to draft, nothing is made.
   - **Failures:** a catalog that doesn't answer, or a product that's gone, never stops the
     drafts: they're made from what Claude gave, and Claude is told why.
   - **Never:** sending to the catalog through Claude; it stays browser-only.
   - **Edit page:** an item with no catalog entry (a draft from Claude or show mode) now has Find
-    in the community catalog on its Edit page too. Picking a product links the item to it, and
-    the name that stood in for a catalog entry is dropped (its "your name" stays). The product
-    must be the item's category.
+    in the community catalog on its Edit page too. Picking a product links the item to it; the
+    item's own name moves to "your name" (clear it there to show the product's name). Only
+    products of the item's category are listed, and another category is refused before
+    anything is copied.
   - **Privacy:** what Claude looks up, and the maker and product number of its drafts, go to
     the catalog through RailTally, as with a search typed in the app.
   - **Screenshots:** none new (the Edit page button looks like the New item one).

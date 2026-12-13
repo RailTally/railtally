@@ -389,6 +389,8 @@ function ItemForm(props: {
 
   const pickProduct = (prod: ProductView) => {
     setLinked(prod);
+    // An item without a product keeps its own name as "your name" (clear it to use the product's).
+    if (item && !item.productId && item.name) setIf('name', item.name);
     setP(productFieldsFrom(prod, null, null));
     if (prod.category === 'track') setShape((s) => trackShapeOf(prod, s.kind === 'single' ? 'unit' : 'lot'));
   };
@@ -579,7 +581,7 @@ function ItemForm(props: {
         if (lot && shape.kind === 'variety') await saveContents(productId, shape.contents);
       }
       const changedItem = itemBody((k) => !same(f[k], initialI[k]));
-      // Linking: its own name stood in for a product's; now only "your name" stays.
+      // Linking: the item's own name moved to "your name" (pickProduct); cleared there, it goes.
       if (!product && linked) changedItem.name = blankToNull(f.name);
       else if (!product && !hasProductInfo && !same(p.productName, initialP.productName)) {
         changedItem.name = blankToNull(p.productName);
@@ -668,6 +670,7 @@ function ItemForm(props: {
             <CatalogSearch
               collectionId={collectionId}
               initial={p.catalogNumber}
+              category={item ? item.category : undefined}
               onClose={() => setCatalogOpen(false)}
               onPick={pickProduct}
             />
