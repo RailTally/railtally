@@ -21,8 +21,12 @@ let waiting: ServiceWorker | null = null;
 let replaced = false;
 // This tab pressed Reload, so it reloads when the new version takes over.
 let asked = false;
-// Someone has typed or clicked since this page opened: not a moment to reload under them.
-let touched = false;
+// How many times someone has typed, clicked or scrolled since this page opened.
+let interactions = 0;
+// An automatic switch in progress: the interaction count when it was asked for. If it changed
+// by the time the new version takes over, the page stays and offers Reload (Codex review of
+// 3be7925: activation is asynchronous and someone may start typing meanwhile).
+let autoAt: number | null = null;
 // Forms with unsaved changes open right now (useUnsavedChanges reports them).
 let unsavedForms = 0;
 const listeners = new Set<() => void>();
@@ -74,14 +78,26 @@ export function noteUnsavedForm(change: 1 | -1): void {
 }
 
 /** Nothing on screen can be lost: the page is untouched and no form holds changes. */
-const untouched = () => !touched && unsavedForms === 0;
+const untouched = () => interactions === 0 && unsavedForms === 0;
+
+/** Switches to the waiting version without a click: rechecked before the page reloads. */
+function applyAutomatically(): void {
+  if (asked) return; // Reload was pressed: that wins
+  autoAt = interactions;
+  if (!waiting) {
+    autoAt = null;
+    pageControl.reload(); // already taken over from another tab (checked just now)
+    return;
+  }
+  waiting.postMessage('SKIP_WAITING');
+}
 
 /**
  * Called when the app moves to another page: a waiting version is taken now, unless a form
  * holds unsaved changes (the new page then loads from the new version).
  */
 export function updateOnNavigation(): void {
-  if ((waiting !== null || replaced) && unsavedForms === 0) applyUpdate();
+  if ((waiting !== null || replaced) && unsavedForms === 0) applyAutomatically();
 }
 
 /** Switches to the waiting version; the page reloads when it takes over. */
@@ -108,10 +124,10 @@ export function startPwa(): void {
   // Only built apps have a service worker (Vite's dev server has no sw.js).
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
   const touch = () => {
-    touched = true;
+    interactions++;
   };
   for (const type of ['keydown', 'pointerdown', 'input', 'wheel'])
-    window.addEventListener(type, touch, { capture: true, once: true });
+    window.addEventListener(type, touch, { capture: true, passive: true });
   let reloading = false;
   // The first install also takes over open tabs (clients.claim); that is not a new version.
   let hadController = navigator.serviceWorker.controller !== null;
@@ -122,12 +138,20 @@ export function startPwa(): void {
     }
     // Only the tab that pressed Reload reloads: another tab may hold a half-filled form
     // (Codex review #38). The others show the notice and reload when their user is ready.
+    // An automatic switch reloads only if nothing happened since it was asked for.
+    if (!asked && autoAt !== null && autoAt === interactions && unsavedForms === 0) {
+      if (reloading) return;
+      reloading = true;
+      pageControl.reload();
+      return;
+    }
     if (!asked) {
+      autoAt = null;
       waiting = null;
       replaced = true;
       notify();
       // Nothing to lose here (untouched since it opened): follow the other tab now.
-      if (untouched()) applyUpdate();
+      if (untouched()) applyAutomatically();
       return;
     }
     if (reloading) return;
@@ -143,7 +167,7 @@ export function startPwa(): void {
           waiting = w;
           notify();
           // Found before anyone typed or clicked (usually right after opening): take it now.
-          if (untouched()) applyUpdate();
+          if (untouched()) applyAutomatically();
         }
       };
       offer(reg.waiting);

@@ -116,4 +116,28 @@ describe('taking a new version by itself', () => {
     sw.dispatchEvent(new Event('controllerchange'));
     expect(reload).toHaveBeenCalledTimes(1);
   });
+
+  it('stays put if someone starts typing while the new version is taking over', async () => {
+    const waiting = { postMessage: vi.fn() };
+    const sw = fakeServiceWorker({}, waiting);
+    const { pwa, reload } = await start();
+    expect(waiting.postMessage).toHaveBeenCalledWith('SKIP_WAITING'); // asked automatically
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' })); // typing meanwhile
+    sw.dispatchEvent(new Event('controllerchange'));
+    expect(reload).not.toHaveBeenCalled();
+    const { renderHook } = await import('@testing-library/react');
+    const seen: boolean[] = [];
+    renderHook(() => seen.push(pwa.useUpdateWaiting()));
+    expect(seen.at(-1)).toBe(true); // the Reload notice instead
+  });
+
+  it('stays put if a form got unsaved changes while the new version was taking over', async () => {
+    const waiting = { postMessage: vi.fn() };
+    const sw = fakeServiceWorker({}, waiting);
+    const { pwa, reload } = await start();
+    pwa.noteUnsavedForm(1);
+    sw.dispatchEvent(new Event('controllerchange'));
+    expect(reload).not.toHaveBeenCalled();
+    pwa.noteUnsavedForm(-1);
+  });
 });
