@@ -570,6 +570,8 @@ export function createAuth(deps: AuthDeps) {
         demo: !!deps.demo,
         // Saved with the account, so a setup can't end with no password and no way in.
         openWithoutSignIn,
+        // The demo keeps its own settings.
+        ...(deps.demo ? {} : { catalog: { lookup: body.catalogLookup === true, submit: body.catalogSubmit === true } }),
       });
     } catch (err) {
       if (err instanceof SetupAlreadyDoneError) return c.json({ error: 'setup_already_done' }, 409);
@@ -592,11 +594,6 @@ export function createAuth(deps: AuthDeps) {
         { collectionId: result.collection.id, actor: { kind: 'user', userId: result.user.id } },
         { 'regions.mine': body.regions },
       );
-    }
-    // The demo keeps its own settings; elsewhere only a tick turns these on (never off: they start off).
-    if (!deps.demo && body.catalogLookup === true) {
-      setInstallSetting(db, 'catalog.lookup', true);
-      if (body.catalogSubmit === true) setInstallSetting(db, 'catalog.submit', true);
     }
     try {
       deps.onCollectionCreated?.(db, result.collection.id);

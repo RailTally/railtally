@@ -98,6 +98,22 @@ describe('first-run setup with a local password', () => {
     expect((await testApp().app.request('/api/setup', json(setupBody({ catalogLookup: 'yes' })))).status).toBe(400);
   });
 
+  it('saves the catalog choices with the account: if one fails, setup can be tried again', async () => {
+    const { app, db } = testApp();
+    // Fail the second catalog write only (Codex adversarial review of 1e7c1ae).
+    db.$client.exec(`create temp trigger fail_submit before insert on settings when new.key = 'catalog.submit'
+      begin select raise(abort, 'disk trouble'); end`);
+    const failed = await app.request('/api/setup', json(setupBody({ catalogLookup: true, catalogSubmit: true })));
+    expect(failed.status).toBe(500);
+    expect(db.select().from(schema.users).all()).toEqual([]);
+    expect(getInstallSetting(db, 'catalog.lookup')).toBe(false);
+
+    db.$client.exec('drop trigger fail_submit');
+    const res = await app.request('/api/setup', json(setupBody({ catalogLookup: true, catalogSubmit: true })));
+    expect(res.status).toBe(201);
+    expect(getInstallSetting(db, 'catalog.submit')).toBe(true);
+  });
+
   it('saves metric units picked at setup (imperial when not given)', async () => {
     const metric = testApp();
     const res = await metric.app.request('/api/setup', json(setupBody({ baseCurrency: 'EUR', units: 'metric' })));

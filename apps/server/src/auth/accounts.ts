@@ -104,6 +104,11 @@ export interface InitialSetup {
   demo?: boolean;
   /** Desktop app: open without signing in as this new administrator (signin.open_as, scope app). */
   openWithoutSignIn?: boolean;
+  /**
+   * Community catalog switches ticked at setup (catalog.lookup / catalog.submit). Only turn them
+   * on; sending only with lookups. Saved with the account, so setup never ends half-chosen.
+   */
+  catalog?: { lookup: boolean; submit: boolean };
 }
 
 /**
@@ -136,6 +141,10 @@ export function createInitialSetup(db: Db, input: InitialSetup) {
     tx.insert(memberships).values({ collectionId: collection.id, userId: user.id, role: 'owner' }).run();
     if (input.openWithoutSignIn) {
       setInstallSetting(tx as unknown as Db, 'signin.open_as', { userId: user.id, scope: 'app' });
+    }
+    if (input.catalog?.lookup) {
+      setInstallSetting(tx as unknown as Db, 'catalog.lookup', true);
+      if (input.catalog.submit) setInstallSetting(tx as unknown as Db, 'catalog.submit', true);
     }
     return { user: toAuthUser(user), collection: { id: collection.id, name: collection.name } };
   });
