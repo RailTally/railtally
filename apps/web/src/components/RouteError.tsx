@@ -44,12 +44,15 @@ function noteReload(): boolean {
 export function RouteError() {
   const error = useRouteError();
   // Reload at most once a minute, so a file that's really gone doesn't reload forever.
-  const [reloading, setReloading] = useState(() => isMissingFile(error) && Date.now() - lastReload() > 60_000);
+  // Worked out for each error: one boundary serves every page, so Back can bring a new error
+  // to the same mounted RouteError (Codex review of 1a6576c).
+  const [noStorageFor, setNoStorageFor] = useState<unknown>(null);
+  const reloading = isMissingFile(error) && Date.now() - lastReload() > 60_000 && noStorageFor !== error;
   useEffect(() => {
     if (!reloading) return;
     if (noteReload()) page.reload();
-    else setReloading(false);
-  }, [reloading]);
+    else setNoStorageFor(error);
+  }, [reloading, error]);
   if (reloading) return null;
   return (
     <Center p="xl">
