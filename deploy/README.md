@@ -23,11 +23,15 @@ On a fresh Ubuntu 24.04 (or Debian 12) VPS, as root, then as your own user:
    ```sh
    sudo mkdir -p /etc/systemd/journald.conf.d
    printf '[Journal]\nMaxRetentionSec=7day\nMaxFileSec=1day\nSystemMaxUse=1G\n' | sudo tee /etc/systemd/journald.conf.d/railtally.conf
-   echo 'if $programname startswith "railtally-public" then stop' | sudo tee /etc/rsyslog.d/10-railtally-containers.conf
-   sudo systemctl restart systemd-journald rsyslog
+   sudo systemctl restart systemd-journald
+   # Only where rsyslog is installed (Ubuntu has it; a plain Debian 12 doesn't):
+   if [ -d /etc/rsyslog.d ]; then
+     echo 'if $programname startswith "railtally-public" then stop' | sudo tee /etc/rsyslog.d/10-railtally-containers.conf
+     sudo systemctl restart rsyslog
+   fi
    ```
 
-   Check: `systemd-analyze cat-config systemd/journald.conf | grep MaxRetention` says 7day, and after a minute `sudo grep -c railtally-public /var/log/syslog` stops growing.
+   Check: `systemd-analyze cat-config systemd/journald.conf | grep MaxRetention` says 7day, and (with rsyslog) after a minute `sudo grep -c railtally-public /var/log/syslog` stops growing.
 
 ## 2. DNS (once)
 
