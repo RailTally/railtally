@@ -5,7 +5,7 @@
 // error screen.
 
 import { Center } from '@mantine/core';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouteError } from 'react-router';
 import { LoadError } from './LoadError.tsx';
 
@@ -22,15 +22,33 @@ export function isMissingFile(error: unknown): boolean {
   );
 }
 
+/** When the last automatic reload happened (0 = never, or storage is blocked). */
+function lastReload(): number {
+  try {
+    return Number(sessionStorage.getItem(RELOADED) ?? 0);
+  } catch {
+    return 0;
+  }
+}
+
+/** Notes this reload; false when storage is blocked (then no automatic reload, Codex review of 3f2351e). */
+function noteReload(): boolean {
+  try {
+    sessionStorage.setItem(RELOADED, String(Date.now()));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function RouteError() {
   const error = useRouteError();
   // Reload at most once a minute, so a file that's really gone doesn't reload forever.
-  const last = Number(sessionStorage.getItem(RELOADED) ?? 0);
-  const reloading = isMissingFile(error) && Date.now() - last > 60_000;
+  const [reloading, setReloading] = useState(() => isMissingFile(error) && Date.now() - lastReload() > 60_000);
   useEffect(() => {
     if (!reloading) return;
-    sessionStorage.setItem(RELOADED, String(Date.now()));
-    page.reload();
+    if (noteReload()) page.reload();
+    else setReloading(false);
   }, [reloading]);
   if (reloading) return null;
   return (

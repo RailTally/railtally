@@ -61,4 +61,19 @@ describe('RouteError', () => {
     expect(reload).not.toHaveBeenCalled();
     expect(screen.getByText('Try again')).toBeTruthy();
   });
+
+  it('shows the error with Try again when the browser blocks storage', () => {
+    const reload = vi.fn();
+    vi.spyOn(page, 'reload').mockImplementation(reload);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    renderFailing(new TypeError('Failed to fetch dynamically imported module: /assets/TrackPage-x.js'));
+    expect(reload).not.toHaveBeenCalled();
+    expect(screen.getByText('Try again')).toBeTruthy();
+  });
 });
