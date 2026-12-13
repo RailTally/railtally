@@ -42,7 +42,7 @@ export interface CatalogCardView {
     problems: { productId: string; code: string; productName: string; piece: boolean; message: CoreMessage }[];
   } | null;
   lookup: { productId: string | null; revision: number | null; similar: string[] } | null;
-  offers: { field: string; mine: unknown; catalog: unknown }[];
+  offers: { field: string; mine: unknown; catalog: unknown; linksEntry?: string }[];
   /** On a copy: facts the person changed that can go as a correction. */
   corrections: { field: string; mine: unknown; catalog: unknown }[];
   /** Corrections hidden by Don't suggest (Show dismissed corrections brings them back). */
@@ -223,6 +223,11 @@ export function CatalogCard({
               <Text size="sm" c="dimmed">
                 {t('catalogCard.yours', { value: valueText(o.field, o.mine) })}
               </Text>
+              {o.linksEntry && (
+                <Text size="sm" c="dimmed">
+                  {t('catalogCard.linksEntry', { name: o.linksEntry })}
+                </Text>
+              )}
             </div>
             {canEdit && (
               <Group gap="xs" wrap="nowrap">

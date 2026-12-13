@@ -22,7 +22,7 @@ import { CoreError } from '../errors.ts';
 import { msg } from '../messages.ts';
 import { sqlTableName } from '../reference/foreign-keys.ts';
 import { kindDef, type ReferenceKind } from '../reference/registry.ts';
-import { getReference, listReference } from '../reference/service.ts';
+import { listReference } from '../reference/service.ts';
 import { parseInput } from '../validation.ts';
 import { correctionsOffered } from './catalog-correct.ts';
 import {
@@ -47,7 +47,7 @@ import {
   setSendState,
 } from './catalog-send.ts';
 import { CatalogProductInput } from './community.ts';
-import { productFacts, productRow } from './product-facts.ts';
+import { productFacts, productRow, trackOverridesOf } from './product-facts.ts';
 import { addIdentifier, updateProduct } from './service.ts';
 
 type ProductRow = typeof products.$inferSelect;
@@ -114,7 +114,6 @@ function takeCatalogCopy(
         : approval !== null || (replacing !== null && before.communityId === replacing);
     if (!allowed) throw new CoreError('validation_failed', msg('catalogLink.alreadyLinked'));
     const published = factsFromCatalogProduct(c);
-    if (approval?.sent) adoptListedKeys(t, ctx, before, approval.sent, published, now);
     const mine = productFacts(t, ctx.collectionId, before).facts;
     const differs = FACT_FIELDS.filter((f) => !sameFact(mine, published, f));
     const offers = approval
@@ -159,46 +158,6 @@ function takeCatalogCopy(
     const after = productRow(t, ctx.collectionId, productId);
     setSendState(t, ctx, after, approval ? 'approved' : 'none', now);
   });
-}
-
-/**
- * An entry the person made up (a new maker, say) was sent by name, and the catalog published it
- * under a list key: the collection's own entry takes that key, so it is the listed one from now on
- * and nothing is offered for it (Ben, 2026-12-12). Only when the product still uses that entry,
- * it still has no key and the same name, and no other entry of the collection has the key.
- */
-function adoptListedKeys(
-  t: Db,
-  ctx: Context,
-  p: ProductRow,
-  sent: SentRecord,
-  published: CatalogFacts,
-  now: number,
-): void {
-  for (const field of KEY_FIELDS) {
-    const text = (sent.unlisted as Partial<Record<KeyField, string>> | undefined)?.[field];
-    const key = published[field];
-    if (!text || typeof key !== 'string') continue;
-    const [column, kind] = KEY_TARGETS[field];
-    const entryId = (p as unknown as Record<string, string | null>)[column];
-    if (!entryId) continue;
-    const entry = getReference(t, ctx.collectionId, kind, entryId);
-    if (entry.globalKey || entry.name.trim().toLowerCase() !== text.trim().toLowerCase()) continue;
-    if (listReference(t, ctx.collectionId, kind).some((r) => r.globalKey === key)) continue;
-    const table = kindDef(kind).table;
-    t.update(table)
-      .set({ globalKey: key, version: entry.version + 1, updatedAt: now })
-      .where(eq(table.id, entryId))
-      .run();
-    writeAudit(t, {
-      collectionId: ctx.collectionId,
-      actor: ctx.actor,
-      action: 'update',
-      targetType: sqlTableName(table),
-      targetId: entryId,
-      changes: { globalKey: [null, key] },
-    });
-  }
 }
 
 // --- After review -----------------------------------------------------------------------
@@ -349,7 +308,15 @@ export function answerCatalogOffer(
   });
 }
 
-const KEY_TARGETS: Record<KeyField, [string, ReferenceKind]> = {
+type KeyColumn =
+  | 'manufacturerId'
+  | 'productLineId'
+  | 'scaleId'
+  | 'factoryRoadNameId'
+  | 'carTypeId'
+  | 'prototypeModelId'
+  | 'trackSystemId';
+const KEY_TARGETS: Record<KeyField, [KeyColumn, ReferenceKind]> = {
   manufacturerKey: ['manufacturerId', 'manufacturer'],
   productLineKey: ['productLineId', 'product_line'],
   scaleKey: ['scaleId', 'scale'],
@@ -359,6 +326,36 @@ const KEY_TARGETS: Record<KeyField, [string, ReferenceKind]> = {
   trackSystemKey: ['trackSystemId', 'track_system'],
 };
 const isKeyField = (field: FactField): field is KeyField => (KEY_FIELDS as readonly string[]).includes(field);
+
+/**
+ * An entry the person made up (a new maker, say) went to the catalog by name, and the catalog
+ * published it under a list key the collection has no entry for: Apply gives the product's own
+ * entry that key, so it is the listed one from now on (Ben, 2026-12-12). Never by itself on
+ * approval (the reviewer may have picked another maker: Codex adversarial review of fa556a9):
+ * the card names the entry first. Only while the entry has no key, still has the name that was
+ * sent, and no other entry of the collection has the key.
+ */
+function entryToLink(
+  db: Db,
+  collectionId: string,
+  p: ProductRow,
+  field: FactField,
+): { id: string; name: string; version: number; kind: ReferenceKind } | null {
+  if (!isKeyField(field)) return null;
+  const key = (p.communityFacts as CatalogFacts | null)?.[field];
+  const text = ((p.catalogSent as SentRecord | null)?.unlisted as Partial<Record<KeyField, string>> | undefined)?.[
+    field
+  ];
+  if (typeof key !== 'string' || !key || !text) return null;
+  const [column, kind] = KEY_TARGETS[field];
+  const entryId = p[column];
+  if (!entryId) return null;
+  const all = listReference(db, collectionId, kind, { includeHidden: true });
+  if (all.some((r) => r.globalKey === key)) return null;
+  const entry = all.find((r) => r.id === entryId);
+  if (!entry || entry.globalKey || entry.name.trim().toLowerCase() !== text.trim().toLowerCase()) return null;
+  return { id: entry.id, name: entry.name, version: entry.version, kind };
+}
 
 /** Writes the catalog's value of one fact into the product, through the normal product save. */
 function applyCatalogFact(db: Db, ctx: Context, p: ProductRow, field: FactField): void {
@@ -384,7 +381,33 @@ function applyCatalogFact(db: Db, ctx: Context, p: ProductRow, field: FactField)
     const [column, kind] = KEY_TARGETS[field];
     const key = value as string | null;
     const found = key ? entryId(kind, (r) => r.globalKey === key) : null;
-    if (key && !found) throw missing(key);
+    if (key && !found) {
+      const own = entryToLink(db, ctx.collectionId, p, field);
+      if (!own) throw missing(key);
+      const table = kindDef(own.kind).table;
+      // Every copy using the entry now has the catalog's value: their kept-mine marks follow.
+      const using = db
+        .select({ id: products.id })
+        .from(products)
+        .where(and(eq(products.collectionId, ctx.collectionId), eq(products[column], own.id)))
+        .all()
+        .map((r) => r.id);
+      trackOverridesOf(db, ctx, using, (t) => {
+        t.update(table)
+          .set({ globalKey: key, version: own.version + 1, updatedAt: Date.now() })
+          .where(eq(table.id, own.id))
+          .run();
+      });
+      writeAudit(db, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'update',
+        targetType: sqlTableName(table),
+        targetId: own.id,
+        changes: { globalKey: [null, key] },
+      });
+      return;
+    }
     patch = { [column]: found };
   } else {
     switch (field) {
@@ -440,6 +463,8 @@ export interface CatalogOffer {
   /** The product's value and the catalog's, in the catalog's shape (list entries by global key). */
   mine: unknown;
   catalog: unknown;
+  /** Apply gives this list entry of the collection's (one it suggested) the catalog's key. */
+  linksEntry?: string;
 }
 
 export interface CatalogCard {
@@ -483,7 +508,13 @@ export function catalogCard(db: Db, collectionId: string, productId: string, now
     const mine = productFacts(db, collectionId, p).facts;
     for (const field of p.catalogOffers) {
       if (!isFactField(field)) continue;
-      offers.push({ field, mine: factValue(mine, field), catalog: factValue(catalog, field) });
+      const own = entryToLink(db, collectionId, p, field);
+      offers.push({
+        field,
+        mine: factValue(mine, field),
+        catalog: factValue(catalog, field),
+        ...(own ? { linksEntry: own.name } : {}),
+      });
     }
   }
   return {

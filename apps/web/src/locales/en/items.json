@@ -776,6 +776,7 @@
     "sendTitle": "Send to the community catalog",
     "sendIntro": "The product goes to catalog.railtally.app, an open product list anyone can use. A person reviews it before it's published.",
     "whatGoes": "What goes",
+    "linksEntry": "You suggested this one. Apply links your list entry “{{name}}” to the catalog's, for every product that uses it.",
     "suggested": "Not on the catalog's lists yet, so it goes as a suggestion for the reviewer to add: {{entries}}.",
     "leftBlank": "Left blank on purpose: {{fields}} (a road name you keep private).",
     "withPieces_one": "The new piece in this pack goes with it, reviewed together.",

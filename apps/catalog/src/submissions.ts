@@ -554,6 +554,10 @@ export function submitBatch(
       for (const [field, value] of Object.entries(item.changes) as [UpdateField, unknown][]) {
         (merged as Record<string, unknown>)[field] = value;
       }
+      // A maker suggested by name replaces the product's for the check; the product keeps its own
+      // until the reviewer picks one (Codex adversarial review of fa556a9).
+      const suggestsMaker = item.unlisted.some((u) => u.field === 'manufacturerKey');
+      if (suggestsMaker) merged.manufacturerKey = '';
       const remade = FactsInput.safeParse(merged);
       if (!remade.success) {
         say(`a changed value isn't valid: ${remade.error.issues[0]?.path.join('.') ?? ''}`);
@@ -571,7 +575,7 @@ export function submitBatch(
       }
       if (Object.keys(changes).length === 0 && checked.unlisted.length === 0)
         say('nothing to change: the catalog already has these values');
-      const maker = checked.facts.manufacturerKey;
+      const maker = suggestsMaker ? current.manufacturerKey : checked.facts.manufacturerKey;
       const catalogNorm = normalizeCatalogNumber(checked.facts.catalogNumber) ?? '';
       const roadNorm = normalizeRoadNumber(checked.facts.roadNumber) ?? '';
       const keyChanged = maker !== current.manufacturerKey || 'catalogNumber' in changes || 'roadNumber' in changes;

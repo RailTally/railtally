@@ -410,6 +410,8 @@ function planOne(
   const meant: Facts = { ...now };
   for (const [field, c] of Object.entries(sent) as [UpdateField, { to: unknown }][])
     (meant as Record<string, unknown>)[field] = c.to;
+  // A maker suggested by name: the reviewer picks it, or the product keeps its own (below).
+  if (sentUnlisted.some((u) => u.field === 'manufacturerKey')) meant.manufacturerKey = '';
   const edited = applyEdits(refs, meant, sentUnlisted, edits);
   const checked = checkFacts(refs, edited.facts, edited.unlisted);
   for (const m of [...edited.problems, ...checked.problems]) fail(m);

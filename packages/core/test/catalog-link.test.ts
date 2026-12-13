@@ -204,7 +204,7 @@ describe('after review', () => {
     ...extra,
   });
 
-  it('a suggested maker takes the key the catalog listed it under, and nothing is offered for it (2026-12-12)', () => {
+  it('a suggested maker: Apply links the entry to the key the catalog listed it under (2026-12-12)', () => {
     const w = world();
     const jackson = w.keyed('manufacturer', { name: 'Jackson Railcar' }, null);
     const p = sent(w, { manufacturerId: jackson.id, catalogNumber: 'N601019' });
@@ -212,7 +212,15 @@ describe('after review', () => {
     expect(recordSubmissionStatus(w.db, w.ctx, p.id, answer({ published, corrected: { manufacturerKey: {} } }))).toBe(
       'linked',
     );
+    // Not by itself: the reviewer may have picked another maker (Codex review of fa556a9).
+    expect(getReference(w.db, w.collectionId, 'manufacturer', jackson.id).globalKey).toBeNull();
+    const offer = catalogCard(w.db, w.collectionId, p.id).offers.find((o) => o.field === 'manufacturerKey');
+    expect(offer).toMatchObject({ catalog: 'mfr:jackson-railcar', linksEntry: 'Jackson Railcar' });
+    answerCatalogOffer(w.db, w.ctx, p.id, 'manufacturerKey', 'apply');
     expect(getReference(w.db, w.collectionId, 'manufacturer', jackson.id).globalKey).toBe('mfr:jackson-railcar');
+    const after = getProduct(w.db, w.collectionId, p.id);
+    expect(after.manufacturerId).toBe(jackson.id);
+    expect(after.localOverrides).not.toContain('manufacturerKey');
     expect(catalogCard(w.db, w.collectionId, p.id).offers.map((o) => o.field)).not.toContain('manufacturerKey');
   });
 

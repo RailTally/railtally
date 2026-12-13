@@ -514,6 +514,39 @@ describe('suggested makers and pieces only sold in a set (Ben, 2026-12-12)', () 
     expect(status?.corrected).toHaveProperty('manufacturerKey');
   });
 
+  it('a correction can suggest a new maker: the reviewer picks it, or the product keeps its own', () => {
+    const { db, key, hopper } = catalog();
+    const correction = (ref: string) => ({
+      kind: 'update',
+      ref,
+      productId: hopper,
+      baseRevision: 1,
+      changes: { roadNumber: '378299' },
+      unlisted: [{ field: 'manufacturerKey', text: 'Jackson Railcar' }],
+    });
+    const r = send(db, key, [correction('c')]);
+    expect(r.ok).toBe(true);
+    const batchId = r.ok ? r.batchId : '';
+    const sub = idOf(r, 'c');
+    const ok = approveGroups(
+      db,
+      refs,
+      batchId,
+      groupsOf(db, batchId),
+      who,
+      { [sub]: { values: { manufacturerKey: 'mfr:kato' }, revision: 1 } },
+      '',
+    );
+    expect(ok.ok ? [] : ok.problems).toEqual([]);
+    expect(getProduct(db, hopper)).toMatchObject({ manufacturerKey: 'mfr:kato', roadNumber: '378299' });
+
+    // Not picked: approved with the rest, and the product keeps the maker it has.
+    const again = send(db, key, [{ ...correction('d'), baseRevision: 2, changes: { roadNumber: '378300' } }]);
+    const batch2 = again.ok ? again.batchId : '';
+    expect(approveGroups(db, refs, batch2, groupsOf(db, batch2), who, {}, '').ok).toBe(true);
+    expect(getProduct(db, hopper)).toMatchObject({ manufacturerKey: 'mfr:kato', roadNumber: '378300' });
+  });
+
   it('publishes a set whose pieces have no numbers of their own, two of them alike', () => {
     const { db, key } = catalog();
     const piece = (ref: string, roadNumber: string | null) => ({
