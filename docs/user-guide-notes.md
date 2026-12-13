@@ -1107,7 +1107,8 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   refreshed copy lists show purchases still waiting for approval, as owned; a purchase from a
   scanned barcode counts when scanning (a second copy warns), without adding it to the product;
   one discarded at home drops out once a copy made after the server had it lacks it (by the
-  server's clock; purchases sent before this release wait until the copy has them). Waiting purchases are kept per address:
+  server's clock; purchases sent before this release wait until the copy has them, or go with
+  Clear synced as before). Waiting purchases are kept per address:
   the guide explains keeping a fixed address for the Windows app's computer.
 - **Since:** 0.4.0
 - **Screenshots:** the "Purchases not sent yet" box when signing out.

@@ -61,21 +61,29 @@ const decoder = new TextDecoder();
 const decodeXml = decodeEntities;
 
 /**
- * Finds `close` from a position on, skipping CDATA sections: a cell's CDATA can hold "</c>"
- * as text (Codex reviews of W8). Calls must come with rising positions, as the scans make them;
- * where the next CDATA starts is remembered, so a whole scan stays linear.
+ * Finds `close` from a position on, skipping CDATA sections and comments: a cell's CDATA can
+ * hold "</c>" as text, a comment can hold "<![CDATA[" or "</c>" (Codex reviews of W8). Calls
+ * must come with rising positions, as the scans make them; where the next of each starts is
+ * remembered, so a whole scan stays linear.
  */
 function closeFinder(xml: string, close: string): (from: number) => number {
-  let cdata = -2; // not looked up yet; -1: none left
+  const skips = [
+    { open: '<![CDATA[', end: ']]>', at: -2 }, // -2: not looked up yet; -1: none left
+    { open: '<!--', end: '-->', at: -2 },
+  ];
   return (from) => {
     let pos = from;
     for (;;) {
-      if (cdata !== -1 && cdata < pos) cdata = xml.indexOf('<![CDATA[', pos);
+      for (const k of skips) if (k.at !== -1 && k.at < pos) k.at = xml.indexOf(k.open, pos);
       const end = xml.indexOf(close, pos);
-      if (end < 0 || cdata === -1 || cdata > end) return end;
-      const after = xml.indexOf(']]>', cdata + 9);
-      if (after < 0) return -1; // an unclosed CDATA: nothing after it can close
-      pos = after + 3;
+      if (end < 0) return end;
+      // Whichever starts first, CDATA or comment, before the closing tag.
+      let first: (typeof skips)[number] | null = null;
+      for (const k of skips) if (k.at !== -1 && k.at < end && (!first || k.at < first.at)) first = k;
+      if (!first) return end;
+      const after = xml.indexOf(first.end, first.at + first.open.length);
+      if (after < 0) return -1; // unclosed: nothing after it can close
+      pos = after + first.end.length;
     }
   };
 }

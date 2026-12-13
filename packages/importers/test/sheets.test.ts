@@ -51,12 +51,12 @@ describe('reading the sanitized workbook', () => {
         '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="str"><v><![CDATA[x<y]]></v></c></row></sheetData></worksheet>',
       ),
       'xl/worksheets/b.xml': strToU8(
-        '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>1</v></c><c r="B1" t="inlineStr"><is><t><![CDATA[&amp;]]></t></is></c><c r="C1" t="inlineStr"><is><t><![CDATA[a</t></c>b]]></t></is></c><c r="D1" t="str"><v><![CDATA[</v>]]></v></c></row></sheetData></worksheet>',
+        '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>1</v></c><c r="B1" t="inlineStr"><is><t><![CDATA[&amp;]]></t></is></c><c r="C1" t="inlineStr"><is><t><![CDATA[a</t></c>b]]></t></is></c><c r="D1" t="str"><v><![CDATA[</v>]]></v></c><c r="E1" t="str"><!-- a note: <![CDATA[ and </c> --><v>after</v></c></row></sheetData></worksheet>',
       ),
     });
     expect(readXlsx(xlsx).map((s) => s.rows)).toEqual([
       [['Fish & <Chips></si>', 'x<y']],
-      [['a & b', '&amp;', 'a</t></c>b', '</v>']],
+      [['a & b', '&amp;', 'a</t></c>b', '</v>', 'after']],
     ]);
   });
 

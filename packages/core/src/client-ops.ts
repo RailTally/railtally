@@ -80,6 +80,11 @@ export interface ClientOpResult {
   itemIds?: string[];
   /** True when this op had already been applied (a retry). */
   replayed: boolean;
+  /**
+   * When the op was first applied (server clock), the same on every retry: the phone tells from
+   * it whether a show copy should have the item (Codex reviews of the W7 fixes).
+   */
+  appliedAt: number;
   /** Why nothing changed, when nothing did. */
   skipped?: 'not_on_wishlist';
   /** Typed names that didn't match a list entry (kept in the item's notes). */
@@ -116,7 +121,7 @@ export function createDraftItemFromText(
   ctx: Context,
   d: DraftItemInput,
   opts: { source: 'quick_add' | 'mcp'; header: string; extraNotes?: string[] },
-): Omit<ClientOpResult, 'replayed'> {
+): Omit<ClientOpResult, 'replayed' | 'appliedAt'> {
   return quickAdd(db, ctx, d, opts.extraNotes ?? [], opts);
 }
 
@@ -129,7 +134,7 @@ function quickAdd(
     source: 'quick_add',
     header: messageText('clientOps.addedAtShow'),
   },
-): Omit<ClientOpResult, 'replayed'> {
+): Omit<ClientOpResult, 'replayed' | 'appliedAt'> {
   const unmatched: ClientOpResult['unmatched'] = {};
   const makerId = d.maker ? (resolveReference(db, ctx.collectionId, 'manufacturer', d.maker)?.id ?? null) : null;
   if (d.maker && !makerId) unmatched.maker = d.maker;
@@ -198,7 +203,11 @@ function lotPrice(m: { amountMinor: number; currency: string }): string {
   return `${(m.amountMinor / 10 ** digits).toFixed(digits)} ${m.currency}`;
 }
 
-function quickAddLot(db: Db, ctx: Context, d: z.infer<typeof QuickAddLot>): Omit<ClientOpResult, 'replayed'> {
+function quickAddLot(
+  db: Db,
+  ctx: Context,
+  d: z.infer<typeof QuickAddLot>,
+): Omit<ClientOpResult, 'replayed' | 'appliedAt'> {
   const n = d.items.length;
   const weights = d.items.map((r) => r.costWeight ?? defaultSetWeight(r.category ?? 'rolling_stock'));
   const even = weights.every((w) => w === weights[0]);
@@ -225,7 +234,11 @@ function quickAddLot(db: Db, ctx: Context, d: z.infer<typeof QuickAddLot>): Omit
   return { itemId: ids[0] ?? null, itemIds: ids, ...(Object.keys(unmatched).length ? { unmatched } : {}) };
 }
 
-function wishlistBought(db: Db, ctx: Context, d: z.infer<typeof WishlistBought>): Omit<ClientOpResult, 'replayed'> {
+function wishlistBought(
+  db: Db,
+  ctx: Context,
+  d: z.infer<typeof WishlistBought>,
+): Omit<ClientOpResult, 'replayed' | 'appliedAt'> {
   const before = getItem(db, ctx.collectionId, d.itemId);
   if (before.deletedAt !== null || before.status !== 'wishlist')
     return { itemId: before.id, skipped: 'not_on_wishlist' };
@@ -266,8 +279,13 @@ export function applyClientOp(db: Db, ctx: Context, input: unknown): ClientOpRes
           clientOpId: op.clientOpId,
         });
       }
-      return { ...(done.result as unknown as Omit<ClientOpResult, 'replayed'>), replayed: true };
+      return {
+        ...(done.result as unknown as Omit<ClientOpResult, 'replayed' | 'appliedAt'>),
+        replayed: true,
+        appliedAt: done.appliedAt,
+      };
     }
+    const appliedAt = Date.now();
     const result =
       op.kind === 'quick_add'
         ? quickAdd(t, ctx, op.data)
@@ -280,9 +298,9 @@ export function applyClientOp(db: Db, ctx: Context, input: unknown): ClientOpRes
         clientOpId: op.clientOpId,
         opKind: op.kind,
         result: result as unknown as Record<string, unknown>,
-        appliedAt: Date.now(),
+        appliedAt,
       })
       .run();
-    return { ...result, replayed: false };
+    return { ...result, replayed: false, appliedAt };
   });
 }

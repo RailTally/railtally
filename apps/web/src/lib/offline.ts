@@ -328,7 +328,8 @@ export async function clearSynced(collectionId: string, userId: string | null, i
   const synced = (await listOutbox(collectionId, userId)).filter((e) => e.state === 'synced');
   await withStore('outbox', 'readwrite', async (s) => {
     for (const e of synced) {
-      if (inDeviceCopy(e, inCopy)) await done(s.delete(e.clientOpId));
+      // One sent before servers said when (no serverAt) could never be settled: it goes, as before.
+      if (inDeviceCopy(e, inCopy) || e.serverAt === undefined) await done(s.delete(e.clientOpId));
       else if (!e.hidden) await done(s.put({ ...e, hidden: true }));
     }
   });

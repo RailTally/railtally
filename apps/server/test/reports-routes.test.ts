@@ -66,6 +66,8 @@ describe('show snapshot and outbox routes', () => {
     const replay = (await again.json()) as { replayed: boolean; serverAt: number };
     expect(replay.replayed).toBe(true);
     expect(replay.serverAt).toBeGreaterThan(snap.generatedAt - 1);
+    // A retry says when it was first applied, not when the retry came.
+    expect(replay.serverAt).toBe(((await first.json()) as { serverAt: number }).serverAt);
     const drafts = await body(send('GET', '/items?status=draft'));
     expect(drafts.items ?? drafts).toHaveLength(1);
   });
