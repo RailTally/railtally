@@ -20,6 +20,7 @@ An item that has no catalog entry yet, such as a draft Claude made or one added 
 
 - Only products of the item's kind (locomotive, rolling stock, …) are listed, because an item's kind can't change.
 - The item's own name moves to **Your name**, so it still shows. To show the product's name instead, clear **Your name** before you save.
+- **Don't use it** puts the item's own name back in **Name**. If you change it there and then pick a product again, your changed name is the one that moves to **Your name**.
 
 With lookups on, [Claude](../assistants/#the-community-catalog) can look products up in the community catalog too, and its draft items are matched to it.
 
