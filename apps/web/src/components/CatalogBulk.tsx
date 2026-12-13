@@ -34,7 +34,10 @@ export interface CatalogRow {
   state: 'none' | 'dismissed' | 'submitted' | 'approved' | 'rejected';
   reviewNote: string | null;
   lookup: { productId: string | null } | null;
-  check: { ok: boolean; problems: { productName: string; piece: boolean; message: CoreMessage }[] };
+  check: {
+    ok: boolean;
+    problems: { productId: string; code: string; productName: string; piece: boolean; message: CoreMessage }[];
+  };
 }
 
 interface BulkView {
@@ -234,7 +237,7 @@ export function CatalogBulk({ collectionId }: { collectionId: string }) {
                       )}
                       {g === 'cantSend' &&
                         r.check.problems.map((p) => (
-                          <Text size="xs" c="dimmed" key={`${p.productName}:${p.message.key}`}>
+                          <Text size="xs" c="dimmed" key={`${p.productId}:${p.code}`}>
                             {p.piece ? `${p.productName}: ${coreMessageText(p.message)}` : coreMessageText(p.message)}
                           </Text>
                         ))}

@@ -37,7 +37,10 @@ export interface CatalogCardView {
   stateAt: number | null;
   reviewNote: string | null;
   withdrawnByCatalog: boolean;
-  check: { ok: boolean; problems: { productName: string; piece: boolean; message: CoreMessage }[] } | null;
+  check: {
+    ok: boolean;
+    problems: { productId: string; code: string; productName: string; piece: boolean; message: CoreMessage }[];
+  } | null;
   lookup: { productId: string | null; revision: number | null; similar: string[] } | null;
   offers: { field: string; mine: unknown; catalog: unknown }[];
   /** On a copy: facts the person changed that can go as a correction. */
@@ -348,7 +351,7 @@ export function CatalogCard({
         {c.check && !c.check.ok && c.submitOn && !found && (
           <List size="sm">
             {c.check.problems.map((p) => (
-              <List.Item key={`${p.productName}:${p.message.key}`}>
+              <List.Item key={`${p.productId}:${p.code}`}>
                 {p.piece ? `${p.productName}: ${coreMessageText(p.message)}` : coreMessageText(p.message)}
               </List.Item>
             ))}

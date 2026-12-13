@@ -43,6 +43,8 @@ describe('the community catalog bulk page', () => {
           ok: false,
           problems: [
             {
+              productId: 'p1',
+              code: 'manufacturer_not_listed',
               productName: 'Car 001',
               piece: false,
               message: problem('catalogSend.manufacturerNotListed', 'x', { name: 'Jackson Railcar' }),
@@ -54,7 +56,30 @@ describe('the community catalog bulk page', () => {
         isPack: true,
         check: {
           ok: false,
-          problems: [{ productName: 'Coach', piece: true, message: problem('catalogSend.noCatalogNumber', 'x') }],
+          // Two pieces with the same name and problem: each keeps its own line (Codex review of d7de53a).
+          problems: [
+            {
+              productId: 'piece-a',
+              code: 'manufacturer_not_listed',
+              productName: 'Coach',
+              piece: true,
+              message: problem('catalogSend.manufacturerNotListed', 'x', { name: 'Maker A' }),
+            },
+            {
+              productId: 'piece-b',
+              code: 'manufacturer_not_listed',
+              productName: 'Coach',
+              piece: true,
+              message: problem('catalogSend.manufacturerNotListed', 'x', { name: 'Maker B' }),
+            },
+            {
+              productId: 'piece-b',
+              code: 'no_catalog_number',
+              productName: 'Coach',
+              piece: true,
+              message: problem('catalogSend.noCatalogNumber', 'x'),
+            },
+          ],
         },
       }),
     ];
@@ -66,8 +91,13 @@ describe('the community catalog bulk page', () => {
           : json({ items: [] }),
       ),
     );
+    const keyWarnings = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     renderApp(<CatalogBulk collectionId="c1" />);
     expect(await screen.findByText(/Jackson Railcar isn't on RailTally's list of manufacturers/)).toBeTruthy();
+    expect(screen.getByText(/Coach: Maker A isn't/)).toBeTruthy();
+    expect(screen.getByText(/Coach: Maker B isn't/)).toBeTruthy();
+    expect(keyWarnings.mock.calls.some((c) => String(c[0]).includes('same key'))).toBe(false);
+    keyWarnings.mockRestore();
     expect(screen.getByText('Coach: Add the catalog number first.')).toBeTruthy();
     expect(screen.queryByText(/undefined/)).toBeNull();
   });
