@@ -13,10 +13,10 @@ Include what you found, how to reproduce it, and the version (shown at the botto
 
 ## Supported versions
 
-Fixes go into the latest release only. RailTally is in beta: please keep your install up to date (the Docker image tag `0.7` picks up patch releases automatically).
+Fixes go into the latest release only. RailTally is in beta: please keep your install up to date (a Docker image tag such as `0.8` picks up patch releases when you pull; the Windows app updates by running the new installer).
 
 ## Scope
 
-In scope: the RailTally server, web app, MCP endpoint, importers, and the Docker image.
+In scope: the RailTally server, web app, MCP endpoint, importers, the Docker image, and the Windows app (its installer, its window, and Serve to my network with its certificate).
 
 Out of scope: problems that need an attacker who already controls the server or its data folder, and problems in your reverse proxy, identity provider or network setup. Findings from automated scanners are welcome, but please check that they actually apply.

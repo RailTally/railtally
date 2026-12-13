@@ -81,4 +81,4 @@ A blocked key can't be forgotten, and RailTally never makes a new key by itself.
 
 ## About
 
-The version, licence, credits, and how to [support RailTally](./about).
+The version, licence, credits, **Report a problem** (the bug form on GitHub, and a button that copies your version and setup for it), and how to [support RailTally](./about).

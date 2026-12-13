@@ -10,6 +10,7 @@ If RailTally helps you keep track of your trains, you can chip in on [Ko-fi](htt
 
 ## Getting help and helping out
 
-- Found a bug or have an idea? Open an issue on GitHub.
+- Found a bug? **Settings → About → Report a problem** opens the bug form on GitHub. **Copy details for a bug report** copies the RailTally version, whether it's the Windows app or a server, your browser, screen size and language, ready to paste into the form. Nothing about your collection, your account or your server's address is in it, and nothing is sent until you paste it yourself.
+- Have an idea? Open an issue on GitHub.
 - Security problems: see SECURITY.md in the repository (private reporting).
 - Want to add road names, makers or car types to the starter lists? There's an issue form for seed data, and CONTRIBUTING.md explains how changes are made.

@@ -489,7 +489,22 @@
     "supportTitle": "Support RailTally",
     "supportText": "RailTally is free and has no ads or tracking. If it helps you keep track of your trains, you can chip in to keep it rolling. Every bit is appreciated, and nothing in the app changes either way.",
     "sponsors": "GitHub Sponsors",
-    "kofi": "Ko-fi"
+    "kofi": "Ko-fi",
+    "reportTitle": "Report a problem",
+    "reportText": "Found a bug? Open a report on GitHub and paste in the details below, so we know which version and setup you use. They hold nothing about your collection.",
+    "reportOpen": "Open a bug report",
+    "reportCopy": "Copy details for a bug report",
+    "reportCopied": "Copied",
+    "details": {
+      "version": "RailTally version: {{version}}",
+      "runsAs": "Runs as: {{how}}",
+      "windowsApp": "Windows app",
+      "server": "Server (Docker or Node.js)",
+      "browser": "Browser: {{agent}}",
+      "screen": "Screen: {{width}} × {{height}}{{installed}}",
+      "installed": ", installed app",
+      "language": "Language: {{language}}"
+    }
   },
   "demoDisabled": "Not available in the demo",
   "demoDisabledNote": "Greyed-out tabs are part of RailTally but aren't available in the demo.",

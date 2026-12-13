@@ -37,6 +37,7 @@ body:
       label: How do you run RailTally?
       options:
         - Docker
+        - Windows app
         - Other
     validations:
       required: true
@@ -44,6 +45,7 @@ body:
     id: browser
     attributes:
       label: Browser and device
+      description: Settings → About → Copy details for a bug report gives the version, setup and browser in one go.
       placeholder: "Firefox on Windows, Safari on iPhone (installed app)…"
   - type: textarea
     id: logs
