@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy: RailTally</title>
+<meta name="description" content="What the RailTally demo (railtally.app), the community catalog (catalog.railtally.app) and railtally.com record about visitors, and for how long.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://railtally.com/privacy.html">
+<style>
+  :root {
+    --green: #2e5e47; --green-soft: #ecf5f0; --brass: #d9a531; --brass-soft: #fdf7e8;
+    --text: #1f2a24; --muted: #5b6760; --bg: #fafaf8; --card: #ffffff; --line: #e3e6e1;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --green: #6fb08f; --green-soft: #17342a; --brass: #e8b845; --brass-soft: #2a2414;
+      --text: #e6ebe7; --muted: #a3ada6; --bg: #121614; --card: #1a1f1c; --line: #2b322e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); }
+  a { color: var(--green); }
+  .wrap { max-width: 64rem; margin: 0 auto; padding: 0 1rem; }
+  header { padding: 1.25rem 0; }
+  .brand { display: flex; align-items: center; gap: .6rem; font-weight: 700; font-size: 1.2rem; text-decoration: none; color: var(--text); }
+  .brand img { width: 2rem; height: 2rem; }
+  .hero { padding-top: 3rem; padding-bottom: 2.5rem; }
+  .hero h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.15; margin: 0 0 1rem; letter-spacing: -.01em; }
+  .hero p { font-size: 1.15rem; color: var(--muted); max-width: 42rem; margin: 0 0 1.5rem; }
+  .badge { display: inline-block; font-size: .85rem; font-weight: 600; padding: .2rem .7rem; border-radius: 999px; background: var(--brass-soft); color: var(--text); border: 1px solid var(--brass); margin-bottom: 1rem; }
+  .hero-art { display: block; width: 100%; height: auto; aspect-ratio: 1600 / 905; margin-top: 2.25rem; border-radius: .9rem; border: 1px solid var(--line); background: var(--green-soft); }
+  .buttons { display: flex; flex-wrap: wrap; gap: .75rem; }
+  .button { display: inline-block; padding: .7rem 1.2rem; border-radius: .5rem; font-weight: 600; text-decoration: none; }
+  .button.primary { background: var(--green); color: #fff; }
+  @media (prefers-color-scheme: dark) { .button.primary { color: #10231a; } }
+  .button.secondary { border: 1px solid var(--line); color: var(--text); background: var(--card); }
+  h2 { font-size: 1.6rem; margin: 0 0 1.25rem; }
+  section { padding: 2.5rem 0; border-top: 1px solid var(--line); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: .75rem; padding: 1.1rem 1.2rem; }
+  .card h3 { margin: 0 0 .35rem; font-size: 1.05rem; }
+  .card p { margin: 0; color: var(--muted); font-size: .97rem; }
+  .card h3::before { content: ""; display: inline-block; width: .55rem; height: .55rem; border-radius: 2px; background: var(--brass); margin-right: .55rem; vertical-align: .1rem; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 2rem; }
+  ul.plain { padding-left: 1.2rem; margin: 0; }
+  ul.plain li { margin: .3rem 0; }
+  .note { color: var(--muted); font-size: .95rem; }
+  code { font-size: .92em; background: var(--green-soft); padding: .1rem .35rem; border-radius: .3rem; }
+  pre { background: var(--card); border: 1px solid var(--line); border-radius: .6rem; padding: .9rem 1rem; overflow-x: auto; margin: 0 0 1rem; line-height: 1.45; }
+  pre code { background: none; padding: 0; font-size: .9rem; }
+  .links { display: flex; flex-wrap: wrap; gap: 0 .6rem; margin-inline: -.3rem; }
+  .links a { display: inline-block; padding: .4rem .3rem; }
+  footer { padding: 2rem 0 3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .92rem; }
+  footer p { margin: .3rem 0; }
+  #install h3 { font-size: 1.15rem; margin: 1.75rem 0 .5rem; }
+  main.page { padding: 2rem 0 3rem; }
+  main.page .wrap { max-width: 46rem; }
+  main.page h1 { font-size: clamp(1.8rem, 4vw, 2.4rem); line-height: 1.2; margin: 0 0 .5rem; }
+  main.page h2 { font-size: 1.3rem; margin: 2.25rem 0 .6rem; }
+  main.page p, main.page li { max-width: 42rem; }
+</style>
+</head>
+<body>
+<header class="wrap">
+  <a class="brand" href="/"><img src="favicon.svg" alt="" width="32" height="32"> RailTally</a>
+</header>
+
+<main class="page">
+  <div class="wrap">
+    <h1>Privacy</h1>
+    <p class="note">Last changed: 13 December 2026</p>
+
+    <p>RailTally is free software you run yourself, on your own PC or server. Your collection lives there, not with us. This page covers the few things the RailTally project runs on the internet: the demo at <strong>railtally.app</strong>, the community catalog at <strong>catalog.railtally.app</strong>, and this website, <strong>railtally.com</strong>.</p>
+    <p>In short: no accounts for visitors, no analytics, no advertising, no tracking cookies, and no log of the pages you visit (except briefly during an attack, below). Nothing is sold or shared.</p>
+
+    <h2>The demo (railtally.app)</h2>
+    <ul class="plain">
+      <li><strong>Your sandbox.</strong> "Try the demo" gives you a private, temporary copy of RailTally with sample data. Whatever you type or upload stays in that sandbox. Nobody else can see it, and it isn't read or kept by us. It is deleted after 2 hours without use, and after 24 hours at the most.</li>
+      <li><strong>One cookie.</strong> A sign-in cookie connects your browser to your sandbox. It does nothing else and stops working when the sandbox is deleted.</li>
+      <li><strong>Your address, briefly.</strong> To stop one visitor from starting hundreds of sandboxes, the server counts the sandboxes started from each internet address. That count is kept in memory only, never written to disk, and forgotten after an hour.</li>
+      <li><strong>Visit counts.</strong> When a sandbox starts, the server looks up roughly where the address is (country and state or province, never the city) and adds one to that day's count. The address itself is not stored. The counts only tell us whether the demo is used and roughly where. Location data by <a href="https://db-ip.com">DB-IP</a> (CC BY 4.0).</li>
+      <li>Please don't put real personal details or photos of anything private in the demo. It's for trying RailTally out.</li>
+    </ul>
+
+    <h2>The community catalog (catalog.railtally.app)</h2>
+    <ul class="plain">
+      <li><strong>Looking things up.</strong> Searching the catalog, from its web pages or from a RailTally install, sends only what you typed or scanned. Lookups are off in RailTally until an administrator turns them on. No cookies, no installation id, and no record of what was searched. To limit abuse, the server counts requests per internet address for one minute, in memory only.</li>
+      <li><strong>Sending facts to the catalog</strong> (only if you choose to, from RailTally). The first time, you type a display name and agree that what you send is public domain (CC0). Your install then gets a key. The catalog keeps:
+        <ul class="plain">
+          <li>your display name, which only the catalog's reviewers see; it is never published or exported;</li>
+          <li>a scrambled form (hash) of the key, when it was made and last used, and how many sends were approved or turned down;</li>
+          <li>the product facts you sent, and whether they were approved.</li>
+        </ul>
+        RailTally never sends prices you paid, values, locations, notes, serial numbers, sellers or anything about the people in your collection. Approved facts are published without your name in the catalog and its nightly public export.</li>
+      <li><strong>Staff.</strong> The people who review submissions sign in with a username and password. Their actions are logged so changes can be traced.</li>
+    </ul>
+
+    <h2>railtally.com and the user guide</h2>
+    <p>This website and the guide are plain pages hosted on GitHub Pages. They set no cookies and contain no analytics or outside scripts. GitHub, as the host, may log visitors' addresses for security; see <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>.</p>
+
+    <h2>Server logs, backups and where things are</h2>
+    <ul class="plain">
+      <li>The demo and the catalog run on a rented server in the United States. Normally nothing there keeps a log of the pages people visit.</li>
+      <li><strong>Error log.</strong> The server keeps an error log, and everything in it is deleted after 7 days. When a request fails (a connection drops halfway, for example), the entry for it includes the visitor's internet address. The demo and the catalog add only their own events to it (started, nightly backup done, errors), without addresses.</li>
+      <li><strong>During an attack.</strong> If a site is being flooded, we may turn on a full request log for a while to find the addresses doing it: the address, time and page of every request. It's turned off again when things are calm, and it's deleted after 7 days like the other logs. Addresses that are blocked stay in the server's settings while the block lasts.</li>
+      <li><strong>Firewall and sign-in logs.</strong> Like any server, it records the addresses of connections its firewall turns away and of attempts to sign in to the server itself. Ordinary visits to the sites aren't in these logs. They are kept for 4 weeks.</li>
+      <li><strong>Backups.</strong> The catalog's database is backed up every night: 14 copies on the server and 30 on a privately owned backup server in the United States, with an encrypted off-site copy (Backblaze B2) that keeps older versions for up to 90 days. So a display name that is removed can stay in those backups for up to about 4 months before it is gone. Logs and demo sandboxes are never backed up.</li>
+    </ul>
+
+    <h2>RailTally on your own computer</h2>
+    <p>The app you install sends nothing anywhere until an administrator turns something on. Each of these is a separate switch, off to begin with: a daily check with GitHub for a new version, catalog lookups, and Wikidata road name lookups. "Report a problem" only opens a GitHub page; you see the text there before you post it.</p>
+
+    <h2>Questions, or removing your name</h2>
+    <p>Write to <a href="mailto:info@railtally.com">info@railtally.com</a>. If you sent facts to the catalog and want your display name removed or your key turned off, say so and include the display name. Approved facts stay in the catalog, since they're public domain and carry no name.</p>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p class="links"><a href="https://railtally.app">Demo</a> <a href="/guide/">Guide</a> <a href="https://catalog.railtally.app">Community catalog</a> <a href="https://github.com/RailTally/railtally">GitHub</a> <a href="https://ko-fi.com/railtally">Ko-fi</a> <a href="/privacy.html">Privacy</a></p>
+    <p>RailTally · Free and open source (GNU AGPL 3.0) · Questions: <a href="mailto:info@railtally.com">info@railtally.com</a></p>
+    <p>The RailTally name and logo are trademarks and aren't covered by the AGPL: see the <a href="https://github.com/RailTally/railtally/blob/main/BRANDING.md">branding policy</a>.</p>
+  </div>
+</footer>
+</body>
+</html>

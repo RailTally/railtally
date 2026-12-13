@@ -182,7 +182,7 @@ Every 5 minutes is plenty; one check a minute is far below the per-address limit
 
 Most trouble is one address or a few hammering a site. Work down this list and stop when it's calm.
 
-1. **See what's happening.** `docker stats` shows which container is busy, and `docker compose logs --since 30m demo catalog caddy` shows errors. Nothing logs visitors' requests by default (privacy). To see which addresses are hammering, turn on Caddy's access log for a while: add a line `log` to the `(common)` block in the Caddyfile, reload (command in step 3), and read `docker compose logs -f caddy` (the `client_ip` field). Remove the line again afterwards.
+1. **See what's happening.** `docker stats` shows which container is busy, and `docker compose logs --since 30m demo catalog caddy` shows errors. Nothing logs visitors' requests by default (privacy). To see which addresses are hammering, turn on Caddy's access log for a while: add a line `log` to the `(common)` block in the Caddyfile, reload (command in step 3), and read `docker compose logs -f caddy` (the `client_ip` field). Remove the line again afterwards. This is the "attack" exception on the privacy page: every request's address, time and page, kept with the other logs for 7 days.
 2. **Tighten the limits.** In `.env`, for example:
 
    ```sh
@@ -237,5 +237,7 @@ docker compose logs -f caddy      # certificate problems show here (DNS not poin
 docker compose logs -f demo
 docker compose logs -f catalog
 ```
+
+The containers log to the system journal (`compose.yaml`), so `journalctl` sees them too. The privacy page (railtally.com/privacy.html) promises these logs go within 7 days: Caddy's error lines carry the visitor's address. Keep `MaxRetentionSec=7day` in `/etc/systemd/journald.conf` (with `SystemMaxUse=1G`), and change the privacy page in the same change if that ever changes. The firewall (`/var/log/ufw.log`) and SSH (`/var/log/auth.log`) logs keep addresses of blocked and sign-in attempts for 4 weeks (Ubuntu's logrotate default); the page says so too.
 
 The demo never opens first-run setup and doesn't need an administrator. Its limits (sandboxes at once, idle time, maximum age, new sandboxes per visitor per hour) are in `.env`.

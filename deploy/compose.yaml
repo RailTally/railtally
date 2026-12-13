@@ -10,9 +10,19 @@
 
 name: railtally-public
 
+# Container logs go to the system journal, which keeps them 7 days (README, "Logs"): Caddy's
+# error lines carry the visitor's address, and the privacy page promises they go within a week.
+# Docker's default keeps them, unrotated, until the container is recreated.
+x-logging: &logging
+  logging:
+    driver: journald
+    options:
+      tag: "{{.Name}}"
+
 services:
   caddy:
     image: caddy:2.10-alpine
+    <<: *logging
     restart: unless-stopped
     ports:
       - "80:80"
@@ -33,6 +43,7 @@ services:
   # RailTally in demo mode: every visitor gets a private, temporary sandbox.
   demo:
     image: ghcr.io/railtally/railtally:${RAILTALLY_VERSION:?set RAILTALLY_VERSION in .env}
+    <<: *logging
     restart: unless-stopped
     environment:
       RAILTALLY_DEMO: "true"
@@ -53,6 +64,7 @@ services:
   # The community product catalog (public search API, nightly export, /admin).
   catalog:
     image: ghcr.io/railtally/railtally-catalog:${RAILTALLY_VERSION:?set RAILTALLY_VERSION in .env}
+    <<: *logging
     restart: unless-stopped
     environment:
       CATALOG_PUBLIC_URL: https://catalog.railtally.app
