@@ -286,7 +286,8 @@ export function checkFacts(
       unlisted.push({ field, text: key });
       continue;
     }
-    if (entry.manufacturer && entry.manufacturer !== facts.manufacturerKey)
+    // A maker suggested by name is checked against its lines once the reviewer picks it.
+    if (entry.manufacturer && facts.manufacturerKey && entry.manufacturer !== facts.manufacturerKey)
       problems.push(`${field} "${key}" belongs to another manufacturer`);
   }
   const seen = new Set<string>();

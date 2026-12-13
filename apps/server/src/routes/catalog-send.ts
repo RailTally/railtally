@@ -396,10 +396,17 @@ export function catalogSendRoutes(getDb: () => Db | null, getClient: () => Catal
 
   routes.post(`${BASE}/offers`, write, async (c) => {
     const id = productId(c);
-    const input = (await c.req.json().catch(() => null)) as { field?: unknown; choice?: unknown } | null;
+    const input = (await c.req.json().catch(() => null)) as {
+      field?: unknown;
+      choice?: unknown;
+      link?: { entryId?: unknown; key?: unknown };
+    } | null;
     if (typeof input?.field !== 'string' || (input.choice !== 'apply' && input.choice !== 'keep'))
       return c.json({ error: 'validation_failed', fields: { field: ['required'], choice: ['apply or keep'] } }, 400);
-    answerCatalogOffer(c.get('db'), ctx(c), id, input.field, input.choice);
+    const l = input.link;
+    const link =
+      l && typeof l.entryId === 'string' && typeof l.key === 'string' ? { entryId: l.entryId, key: l.key } : undefined;
+    answerCatalogOffer(c.get('db'), ctx(c), id, input.field, input.choice, link);
     return c.json(card(c, id));
   });
 

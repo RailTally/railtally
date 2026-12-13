@@ -14,6 +14,7 @@ import {
   createItem,
   createProduct,
   createReference,
+  deleteProduct,
   dismissCorrection,
   followReplacement,
   forgetCatalogSubmissions,
@@ -215,12 +216,29 @@ describe('after review', () => {
     // Not by itself: the reviewer may have picked another maker (Codex review of fa556a9).
     expect(getReference(w.db, w.collectionId, 'manufacturer', jackson.id).globalKey).toBeNull();
     const offer = catalogCard(w.db, w.collectionId, p.id).offers.find((o) => o.field === 'manufacturerKey');
-    expect(offer).toMatchObject({ catalog: 'mfr:jackson-railcar', linksEntry: 'Jackson Railcar' });
-    answerCatalogOffer(w.db, w.ctx, p.id, 'manufacturerKey', 'apply');
+    expect(offer).toMatchObject({
+      catalog: 'mfr:jackson-railcar',
+      linksEntry: { id: jackson.id, name: 'Jackson Railcar', key: 'mfr:jackson-railcar' },
+    });
+    // Only the entry and key the card showed.
+    expect(() =>
+      answerCatalogOffer(w.db, w.ctx, p.id, 'manufacturerKey', 'apply', { entryId: jackson.id, key: 'mfr:atlas' }),
+    ).toThrow(expect.objectContaining({ code: 'validation_failed' }));
+    expect(() => answerCatalogOffer(w.db, w.ctx, p.id, 'manufacturerKey', 'apply')).toThrow();
+    expect(getReference(w.db, w.collectionId, 'manufacturer', jackson.id).globalKey).toBeNull();
+    answerCatalogOffer(w.db, w.ctx, p.id, 'manufacturerKey', 'apply', {
+      entryId: jackson.id,
+      key: 'mfr:jackson-railcar',
+    });
     expect(getReference(w.db, w.collectionId, 'manufacturer', jackson.id).globalKey).toBe('mfr:jackson-railcar');
     const after = getProduct(w.db, w.collectionId, p.id);
     expect(after.manufacturerId).toBe(jackson.id);
     expect(after.localOverrides).not.toContain('manufacturerKey');
+    // A trashed product answers no offer (it could reach a shared list entry).
+    const other = sent(w, { manufacturerId: jackson.id, catalogNumber: 'N601020' });
+    recordSubmissionStatus(w.db, w.ctx, other.id, answer({ published: catalogHopper({ name: 'Renamed' }) }));
+    deleteProduct(w.db, w.ctx, other.id);
+    expect(() => answerCatalogOffer(w.db, w.ctx, other.id, 'name', 'apply')).toThrow(/trash/);
     expect(catalogCard(w.db, w.collectionId, p.id).offers.map((o) => o.field)).not.toContain('manufacturerKey');
   });
 

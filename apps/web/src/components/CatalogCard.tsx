@@ -42,7 +42,7 @@ export interface CatalogCardView {
     problems: { productId: string; code: string; productName: string; piece: boolean; message: CoreMessage }[];
   } | null;
   lookup: { productId: string | null; revision: number | null; similar: string[] } | null;
-  offers: { field: string; mine: unknown; catalog: unknown; linksEntry?: string }[];
+  offers: { field: string; mine: unknown; catalog: unknown; linksEntry?: { id: string; name: string; key: string } }[];
   /** On a copy: facts the person changed that can go as a correction. */
   corrections: { field: string; mine: unknown; catalog: unknown }[];
   /** Corrections hidden by Don't suggest (Show dismissed corrections brings them back). */
@@ -225,7 +225,7 @@ export function CatalogCard({
               </Text>
               {o.linksEntry && (
                 <Text size="sm" c="dimmed">
-                  {t('catalogCard.linksEntry', { name: o.linksEntry })}
+                  {t('catalogCard.linksEntry', { name: o.linksEntry.name })}
                 </Text>
               )}
             </div>
@@ -234,7 +234,13 @@ export function CatalogCard({
                 <Button
                   size="xs"
                   loading={busy === `apply:${o.field}`}
-                  onClick={() => act(`apply:${o.field}`, 'offers', { field: o.field, choice: 'apply' })}
+                  onClick={() =>
+                    act(`apply:${o.field}`, 'offers', {
+                      field: o.field,
+                      choice: 'apply',
+                      ...(o.linksEntry ? { link: { entryId: o.linksEntry.id, key: o.linksEntry.key } } : {}),
+                    })
+                  }
                 >
                   {t('catalogCard.apply')}
                 </Button>

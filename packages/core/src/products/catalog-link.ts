@@ -283,15 +283,18 @@ export function answerCatalogOffer(
   productId: string,
   field: string,
   choice: 'apply' | 'keep',
+  /** For an offer that links a list entry: the entry and key the card showed (both must still hold). */
+  link?: { entryId: string; key: string },
 ): void {
   if (!isFactField(field)) throw new CoreError('validation_failed', msg('catalogSend.notAFact'));
   db.transaction((tx) => {
     const t = tx as unknown as Db;
     const p = productRow(t, ctx.collectionId, productId);
     const offers = p.catalogOffers ?? [];
+    if (p.deletedAt !== null) throw new CoreError('validation_failed', msg('catalogLink.inTrash'));
     if (p.source !== 'community' || !offers.includes(field))
       throw new CoreError('validation_failed', msg('catalogLink.notOffered'));
-    if (choice === 'apply') applyCatalogFact(t, ctx, p, field);
+    if (choice === 'apply') applyCatalogFact(t, ctx, p, field, link);
     const left = offers.filter((f) => f !== field);
     t.update(products)
       .set({ catalogOffers: left.length > 0 ? left : null })
@@ -358,7 +361,13 @@ function entryToLink(
 }
 
 /** Writes the catalog's value of one fact into the product, through the normal product save. */
-function applyCatalogFact(db: Db, ctx: Context, p: ProductRow, field: FactField): void {
+function applyCatalogFact(
+  db: Db,
+  ctx: Context,
+  p: ProductRow,
+  field: FactField,
+  link?: { entryId: string; key: string },
+): void {
   const catalog = p.communityFacts as CatalogFacts | null;
   if (!catalog) throw new CoreError('validation_failed', msg('catalogLink.notOffered'));
   const value = catalog[field as keyof CatalogFacts];
@@ -384,6 +393,10 @@ function applyCatalogFact(db: Db, ctx: Context, p: ProductRow, field: FactField)
     if (key && !found) {
       const own = entryToLink(db, ctx.collectionId, p, field);
       if (!own) throw missing(key);
+      // Only the entry and key the card named (an answer that came in since changes them: Codex
+      // review of the review fix).
+      if (link?.entryId !== own.id || link.key !== key)
+        throw new CoreError('validation_failed', msg('catalogLink.offerChanged'), { field });
       const table = kindDef(own.kind).table;
       // Every copy using the entry now has the catalog's value: their kept-mine marks follow.
       const using = db
@@ -464,7 +477,7 @@ export interface CatalogOffer {
   mine: unknown;
   catalog: unknown;
   /** Apply gives this list entry of the collection's (one it suggested) the catalog's key. */
-  linksEntry?: string;
+  linksEntry?: { id: string; name: string; key: string };
 }
 
 export interface CatalogCard {
@@ -513,7 +526,7 @@ export function catalogCard(db: Db, collectionId: string, productId: string, now
         field,
         mine: factValue(mine, field),
         catalog: factValue(catalog, field),
-        ...(own ? { linksEntry: own.name } : {}),
+        ...(own ? { linksEntry: { id: own.id, name: own.name, key: catalog[field as KeyField] as string } } : {}),
       });
     }
   }

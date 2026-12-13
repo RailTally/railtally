@@ -255,6 +255,12 @@ describe('a batch from RailTally', () => {
       sendId: sid(),
       items: [
         create('a', { manufacturerKey: '' }, { unlisted: [{ field: 'manufacturerKey', text: 'Jackson Railcar' }] }),
+        // Its line is checked against the maker the reviewer picks, not refused now.
+        create(
+          'b',
+          { manufacturerKey: '', productLineKey: 'line:atlas-master', catalogNumber: 'X2' },
+          { unlisted: [{ field: 'manufacturerKey', text: 'Jackson Railcar' }] },
+        ),
       ],
     });
     expect(problemsOf(suggested)).toEqual([]);
