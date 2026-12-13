@@ -18,11 +18,13 @@ import {
   TextInput,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
+import type { Category } from '@railtally/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import type { ItemView, ProductView } from '../lib/items.ts';
+import { CATEGORY_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
 import { useReferenceList } from '../lib/queries.ts';
 import { Card } from './Facts.tsx';
@@ -152,7 +154,9 @@ export function CatalogCard({
       // The currency's own decimals: ¥1,234 is 1234 minor units, not 12.34 (2026-12-12).
       return formatMoney(m.minor, m.currency);
     }
-    if (field === 'release' && typeof value === 'object') return String((value as { on: string }).on);
+    if (field === 'category' && typeof value === 'string') return CATEGORY_LABELS[value as Category] ?? value;
+    if (field === 'release' && typeof value === 'object')
+      return (value as { on: string | null }).on ?? t('catalogCard.empty');
     if (field === 'identifiers' && Array.isArray(value))
       return (
         value.map((x: { kind: string; value: string }) => `${x.kind} ${x.value}`).join(', ') || t('catalogCard.empty')
@@ -520,6 +524,10 @@ function SendModal({
               {Object.entries(facts)
                 .filter(([k, v]) => k !== 'unlisted' && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0))
                 .filter(([k, v]) => !(k === 'attributes' && v && typeof v === 'object' && Object.keys(v).length === 0))
+                // A release date the product doesn't have goes as { on: null }: nothing to show.
+                .filter(
+                  ([k, v]) => !(k === 'release' && v && typeof v === 'object' && (v as { on: unknown }).on == null),
+                )
                 .map(([k, v]) => (
                   <Text size="sm" key={k}>
                     <Text span c="dimmed">

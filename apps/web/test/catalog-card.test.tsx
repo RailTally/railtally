@@ -101,6 +101,21 @@ describe('the community catalog card', () => {
     expect(await screen.findByText('Sent. Waiting for a person to review it.')).toBeTruthy();
   });
 
+  it('names the category in What goes, and leaves out a release date the product does not have', async () => {
+    const preview = {
+      ...PREVIEW,
+      items: [{ ref: 'p1', facts: { category: 'rolling_stock', name: 'Covered hopper', release: { on: null } } }],
+    };
+    const fetch = render(CARD, () => json(CARD));
+    fetch.mockImplementation((url: string) =>
+      url.endsWith('/catalog/preview') ? json(preview) : url.endsWith('/catalog') ? json(CARD) : json({ items: [] }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to the community catalog' }));
+    expect(await screen.findByText('Rolling stock')).toBeTruthy();
+    expect(screen.queryByText('rolling_stock')).toBeNull();
+    expect(screen.queryByText(/Release date/)).toBeNull();
+  });
+
   it('offers a fact the catalog has differently, and sends Apply', async () => {
     const posts: { url: string; body: unknown }[] = [];
     render(
