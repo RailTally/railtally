@@ -81,7 +81,8 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   (the account is named "Owner" unless you give a name); the page says when RailTally failed to
   start instead of "still starting"; the Docker hints say to use your container's name if it
   isn't `railtally`; the data folder check also refuses mapped network drives (Z: and the like)
-  and Synology Drive, Box Sync, MEGAsync, Tresorit, Proton Drive and Creative Cloud folders,
+  and Synology Drive, Box Sync, MEGAsync, Tresorit, Proton Drive and Creative Cloud folders (not
+  plain Box or MEGA folders: those names are too common to refuse a working collection by),
   before making the folder (a mapped drive is told by where Windows says it really is).
   Identities without an account get "not invited"; accounts are never matched by email.
   Failed local logins are rate limited (10 per 15 minutes per visitor; behind a reverse proxy

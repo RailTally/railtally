@@ -68,19 +68,12 @@ export function realLocation(path: string): string | undefined {
 /** A \\\\server\\share (or //server/share) path; \\\\?\\C:\\ is a local long path, not one. */
 const UNC = /^(?:\\\\|\/\/)(?!\?\\[A-Za-z]:)/;
 
-/**
- * Box Drive and MEGA put their folder straight in your user folder (C:\\Users\\you\\Box); a
- * folder with that plain name anywhere else is just a folder (Codex reviews of W9).
- */
-const HOME_SYNC_ROOT = /^(?:[A-Za-z]:[\\/]+Users|\/home|\/Users)[\\/]+[^\\/]+[\\/]+(box|mega)(?:[\\/]|$)/i;
-
 /** Pure decision: returns why a location is unsafe, or null if it looks fine. */
 export function unsafeLocationReason({ path, platform, fsType, realPath }: LocationInput): string | null {
   if (/^(\\\\|\/\/)/.test(path)) return 'it is a network share (UNC path)';
   if (realPath && UNC.test(realPath)) return `it is on a network drive (${realPath})`;
 
-  const cloud =
-    path.split(/[\\/]+/).find((segment) => CLOUD_SYNC_FOLDER.test(segment)) ?? HOME_SYNC_ROOT.exec(path)?.[1];
+  const cloud = path.split(/[\\/]+/).find((segment) => CLOUD_SYNC_FOLDER.test(segment));
   if (cloud) return `it is inside a cloud-sync folder ("${cloud}")`;
 
   if (platform === 'linux' && fsType !== undefined) {

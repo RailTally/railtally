@@ -84,12 +84,9 @@ describe('unsafeLocationReason', () => {
     expect(win('C:\\Users\\someone\\OneDrive – Persönlich\\RailTally')).toMatch(/cloud-sync/);
   });
 
-  it('keeps collections in ordinary folders named Box or MEGA, not in the apps own folders (Codex reviews of W9)', () => {
+  it('keeps collections in folders named Box or MEGA: a name alone could refuse one that works (Codex reviews of W9)', () => {
     expect(win('D:\\Projects\\Box\\RailTally')).toBeNull();
-    expect(win('D:\\MEGA\\RailTally')).toBeNull();
-    expect(win('C:\\Users\\someone\\Box\\RailTally')).toMatch(/cloud-sync.*Box/);
-    expect(win('C:\\Users\\someone\\MEGA')).toMatch(/MEGA/);
-    expect(linux('/home/someone/Box/trains', 0xef53)).toMatch(/Box/);
+    expect(win('C:\\Users\\someone\\MEGA\\RailTally')).toBeNull();
   });
 
   it('finds where a path really is, from the nearest folder that exists', () => {
