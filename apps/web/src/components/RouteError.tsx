@@ -50,7 +50,7 @@ export function RouteError() {
   const decide = (e: unknown) => isMissingFile(e) && Date.now() - lastReload() > 60_000;
   const [decision, setDecision] = useState(() => ({ error, reload: decide(error) }));
   let current = decision;
-  if (decision.error !== error) {
+  if (!Object.is(decision.error, error)) {
     current = { error, reload: decide(error) };
     setDecision(current);
   }
