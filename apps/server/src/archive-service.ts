@@ -438,10 +438,13 @@ export interface ArchiveHooks {
 export function createArchiveService(h: ArchiveHooks): ArchiveService {
   let busy = false;
   /**
-   * The last scheduled failure, also kept here: saving it can fail too when the archive failed
-   * because the disk is full (Codex review of W5). undefined = nothing new since start.
+   * The last scheduled attempt, also kept here: saving it can fail too when the archive failed
+   * because the disk is full (Codex reviews of W5). Tied to the database it belongs to, so a
+   * restore or reset (a new database) reads its own stored values again.
    */
-  let failureNow: { at: number; message: string } | null | undefined;
+  let attempt: { db: Db; at: number; failure: { at: number; message: string } | null } | null = null;
+  const current = () => (attempt && attempt.db === h.getDb() ? attempt : null);
+  const lastRun = () => Math.max(getInstallSetting(db(), 'archive.last_run'), current()?.at ?? 0);
   const store = new FileStore(h.attachmentsDir);
   const db = () => {
     const d = h.getDb();
@@ -695,9 +698,11 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
     pathOf: (name) => archivePath(folder(), name),
     schedule: () => getInstallSetting(db(), 'archive.schedule'),
     setSchedule: (value) => setInstallSetting(db(), 'archive.schedule', value),
-    nextRun: () =>
-      nextArchiveDue(getInstallSetting(db(), 'archive.schedule'), getInstallSetting(db(), 'archive.last_run')),
-    lastFailure: () => (failureNow !== undefined ? failureNow : getInstallSetting(db(), 'archive.last_failure')),
+    nextRun: () => nextArchiveDue(getInstallSetting(db(), 'archive.schedule'), lastRun()),
+    lastFailure: () => {
+      const known = current();
+      return known ? known.failure : getInstallSetting(db(), 'archive.last_failure');
+    },
 
     restore: (zipPath, opts = {}) =>
       exclusive(async () => {
@@ -894,12 +899,12 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
     tick: async (now = Date.now()) => {
       if (busy || !h.getDb()) return null;
       const schedule = getInstallSetting(db(), 'archive.schedule');
-      const due = nextArchiveDue(schedule, getInstallSetting(db(), 'archive.last_run'), now);
+      const due = nextArchiveDue(schedule, lastRun(), now);
       if (due === null || due > now) return null;
       try {
         const info = await service.create('scheduled');
+        attempt = { db: db(), at: now, failure: null };
         setInstallSetting(db(), 'archive.last_run', now);
-        failureNow = null;
         setInstallSetting(db(), 'archive.last_failure', null);
         // An archive missing some files never pushes out older ones: one of those may hold the
         // last copy of a missing file (Codex adversarial review of 0287f2e).
@@ -923,10 +928,11 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
         // Count it as a run so a broken folder doesn't retry every few minutes; the log and
         // Settings → Backups say why, and the next attempt is at the next scheduled time.
         const message = (err instanceof Error ? err.message : String(err)).slice(0, 500);
-        failureNow = { at: now, message };
+        const failure = { at: now, message };
+        attempt = { db: db(), at: now, failure };
         try {
           setInstallSetting(db(), 'archive.last_run', now);
-          setInstallSetting(db(), 'archive.last_failure', failureNow);
+          setInstallSetting(db(), 'archive.last_failure', failure);
         } catch (saveErr) {
           // A full disk: the notice still shows from memory until the server restarts.
           h.log.error("Couldn't save the failed archive's status", saveErr);

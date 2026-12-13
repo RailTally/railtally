@@ -382,6 +382,7 @@ describe('scheduled archives', () => {
     const config = tempConfig();
     const db = openDatabase(config.dbPath);
     runMigrations(db, { backupDir: null });
+    let current = db;
     cleanups.push(() => {
       db.$client.close();
     });
@@ -392,7 +393,7 @@ describe('scheduled archives', () => {
       backupDir: config.backupDir,
       version: 'test',
       log: silentLogger,
-      getDb: () => db,
+      getDb: () => current,
       reopen: async (swap) => swap(),
       afterReset: () => undefined,
     });
@@ -423,6 +424,18 @@ describe('scheduled archives', () => {
       spy.mockRestore();
     }
     expect(svc.lastFailure()).toMatchObject({ at: start + 2 * day });
+    // And it waits for the next scheduled time rather than retrying every few minutes.
+    expect(svc.nextRun()).toBeGreaterThan(start + 2 * day + 60 * 60 * 1000);
+    expect(await svc.tick(start + 2 * day + 10 * 60 * 1000)).toBeNull();
+
+    // After a restore or reset (another database), that database's own status counts.
+    const other = openDatabase(tempConfig().dbPath);
+    runMigrations(other, { backupDir: null });
+    cleanups.push(() => {
+      other.$client.close();
+    });
+    current = other;
+    expect(svc.lastFailure()).toBeNull();
   }, 20_000);
 });
 
