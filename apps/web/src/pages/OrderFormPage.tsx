@@ -184,6 +184,12 @@ export function OrderFormPage() {
   linesNow.current = lines;
   /** The currency of amounts kept when another PDF was chosen (null: none kept). */
   const keptCurrency = useRef<string | null>(null);
+  /**
+   * The form's currency as it is now, for reading a PDF: reading takes a while, the currency can
+   * change meanwhile, and undoing the last PDF resets it (Codex review of W8).
+   */
+  const currencyNow = useRef({ currency, touched: currencyTouched });
+  currencyNow.current = { currency, touched: currencyTouched };
   /** What the last invoice put in the order's own fields, to take back out the same way. */
   const invoiceFields = useRef<{
     orderNumber?: string;
@@ -447,7 +453,10 @@ export function OrderFormPage() {
       (!taxGoes && tax != null) ||
       (!feesGoes && fees != null) ||
       (!discountGoes && discount != null);
-    if (same(was.currency, currency) && !currencyTouched && !amountLeft) setCurrency(null);
+    if (same(was.currency, currency) && !currencyTouched && !amountLeft) {
+      setCurrency(null);
+      currencyNow.current = { currency: null, touched: false };
+    }
     keptCurrency.current = amountLeft ? (currency ?? base) : null;
     invoiceFields.current = {};
     setOrderDeposit(null);
@@ -480,17 +489,18 @@ export function OrderFormPage() {
       const clash = keptCurrency.current !== null && shopCurrency !== null && shopCurrency !== keptCurrency.current;
       // The amounts go into the order's currency: one without decimals (JPY) reads the invoice's
       // whole amounts instead (pre-beta review 2026-12-10).
+      const now = currencyNow.current;
       const amountsIn =
-        keptCurrency.current ?? (shopId && !currencyTouched ? (shopCurrency ?? base) : (currency ?? base));
+        keptCurrency.current ?? (shopId && !now.touched ? (shopCurrency ?? base) : (now.currency ?? base));
       const decimals = minorDigits(amountsIn);
-      if (decimals !== 2) parsed = parseInvoice(textLines, { dateOrder, decimals });
+      if (decimals !== 2) parsed = parseInvoice(textLines, { dateOrder, decimals, currency: amountsIn });
       const filled: typeof invoiceFields.current = {
         orderNumber: parsed.orderNumber || undefined,
         orderedOn: parsed.orderedOn || undefined,
         status: parsed.status || undefined,
         retailerId: shopId || undefined,
         // Amounts kept from before stay in their currency.
-        currency: shopId && !currencyTouched && keptCurrency.current === null ? (shopCurrency ?? base) : undefined,
+        currency: shopId && !now.touched && keptCurrency.current === null ? (shopCurrency ?? base) : undefined,
       };
       if (!clash) {
         filled.total = parsed.totalMinor ?? undefined;

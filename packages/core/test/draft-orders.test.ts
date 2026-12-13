@@ -104,4 +104,19 @@ describe("Claude's drafts never create catalog products (rule 11, Codex review #
     expect(getItem(w.db, w.collectionId, again.itemIds[0] as string).productId).toBe(known.id);
     expect(listProducts(w.db, w.collectionId)).toHaveLength(1);
   });
+
+  it('refuses one that would make more than 500 items, before making any (pre-beta review 2026-12-10)', () => {
+    const w = world();
+    const many = { ...receipt, lines: Array.from({ length: 6 }, (_, i) => ({ name: `Car ${i}`, quantity: 100 })) };
+    let refused: unknown;
+    try {
+      createDraftOrder(w.db, w.ctx, many);
+    } catch (err) {
+      refused = err;
+    }
+    expect(refused).toMatchObject({ details: { fields: { lines: [expect.stringMatching(/at most 500 items/)] } } });
+    expect(listOrderSummaries(w.db, w.collectionId, {})).toHaveLength(0);
+    const fine = { ...receipt, lines: Array.from({ length: 5 }, (_, i) => ({ name: `Car ${i}`, quantity: 100 })) };
+    expect(createDraftOrder(w.db, w.ctx, fine).itemIds).toHaveLength(500);
+  });
 });

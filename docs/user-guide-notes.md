@@ -734,8 +734,9 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   Discount, and records the amount charged as a deposit ("Don't record it" undoes that). Nothing
   is saved until **Add order**; the PDF is then attached under Receipts and invoices.
   From the release after 0.8.0, an order in a currency without decimals (Japanese yen) reads the
-  invoice's whole amounts ("¥4,180", "4,180 JPY", "4180円"; one alone counts only with its
-  currency sign or code, so quantities aren't taken for money); before, a yen invoice filled no
+  invoice's whole amounts ("¥4,180", "4,180 JPY", "4180円"; one alone counts only with a
+  currency sign or the order's own currency code, so quantities and part numbers like "KAT 1234"
+  aren't taken for money; the currency is the order's when the PDF has been read); before, a yen invoice filled no
   amounts. Currencies with 3 decimals aren't read: fill those in yourself.
   Choosing another PDF (the wrong one first, say) replaces what the first one filled in, even if
   the new one can't be read: its seller, order number, date, status, amounts, matched lines and
@@ -971,7 +972,11 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   you've used since (an item you put on your own order or sold, a catalog entry your own items
   use, an imported preorder order you added your own items to); the undo dialog lists what will
   stay and why before you confirm. "Clear undone imports" tidies the history.
-- **Rules and limits:** numbers from Excel are read the way Excel shows them (15 significant
+- **Rules and limits:** from the release after 0.8.0, a value the item or order would refuse
+  (negative cost or deposit, wheel diameter outside 10–60 in, capacity, weight or length out of
+  range) is left empty with a warning in the preview instead of failing the import at the end;
+  text in CDATA sections and sheets listed with `../` paths are read.
+  Numbers from Excel are read the way Excel shows them (15 significant
   digits), so a formula result like a sum of prices never shows as 457.17999999999995.
   Prices and numbers typed as text are read the same way everywhere in RailTally (since 0.5.1):
   "24,99" and "1.234,56" (decimal comma), "1'234.50", and a currency sign or code ("€49.95",
@@ -1100,7 +1105,8 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   From the release after 0.8.0: synced purchases stay in the show search until the offline copy
   has their items, also after Clear synced (they used to drop out until the next refresh); a
   refreshed copy lists show purchases still waiting for approval, as owned; a purchase from a
-  scanned barcode counts when scanning (a second copy warns), without adding it to the product. Waiting purchases are kept per address:
+  scanned barcode counts when scanning (a second copy warns), without adding it to the product;
+  one discarded at home drops out once a copy made well after it was sent lacks it. Waiting purchases are kept per address:
   the guide explains keeping a fixed address for the Windows app's computer.
 - **Since:** 0.4.0
 - **Screenshots:** the "Purchases not sent yet" box when signing out.
@@ -1325,6 +1331,8 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   but never add one: otherwise the maker and catalog number go in the draft's notes, and you
   pick or add the catalog entry when you review it (since 0.6.0;
   before, a new catalog entry was made straight away).
+  From the release after 0.8.0 a draft order makes at most 500 items (the quantities added up):
+  Claude is told to split a bigger one.
   A draft order leaves draft only through Approve or Discard on its page: its Edit form shows
   the status locked as Draft, and no token can approve or discard one by editing or deleting
   it (since 0.6.1; before, changing the status in Edit made the order

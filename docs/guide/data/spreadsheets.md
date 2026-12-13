@@ -20,6 +20,8 @@ Already keep your trains in a spreadsheet? Bring it in from **.xlsx** or **.csv*
 4. Optionally fill in **Remember these settings as** under the preview: next time you import a sheet with the same headers, RailTally offers these settings (columns, defaults and the meanings you chose). Naming them doesn't need a new preview. Unticked rows aren't remembered: they belong to that file. If you change anything in the preview, wait for it to update: **Import** stays off until the preview matches your choices.
 5. Press **Import**.
 
+A value RailTally can't take (a negative cost or deposit, a wheel diameter outside 10–60 inches, a capacity, weight or length out of range) is left empty with a warning on its row in the preview, and the rest of the row imports.
+
 Dates Excel stores as dates come in right, including workbooks made on a Mac that count dates from 1904. Numbers Excel shows with leading zeros (road number 0007) keep them. A workbook can hold up to 10,000 rows × 200 columns in all. A sheet with data beyond row 10,000 or column GR can be looked at, but RailTally won't import it rather than leave rows out: split it into smaller sheets.
 
 A row uses a catalog entry you already have (same maker and product number) only when exactly one fits its category and scale. If the same number exists in two scales and the row has no scale, the preview warns and a new entry is made: add a Scale column, or set the scale, to pick the right one. Pressing **Import** twice (or again after a lost connection) imports once.

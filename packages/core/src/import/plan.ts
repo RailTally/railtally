@@ -7,6 +7,7 @@ import { collections, orders, products } from '@railtally/db/schema';
 import type { CATEGORIES } from '@railtally/shared';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { parseAmountMinor, parseNumberText } from '../amount.ts';
+import { EquipmentInput } from '../items/schemas.ts';
 import { messageText as T } from '../messages.ts';
 import { normalizeCatalogNumber, normalizeCode, normalizeName } from '../normalize.ts';
 import { majorToMinor, minorDigits } from '../orders/cost.ts';
@@ -138,6 +139,9 @@ export const colLetters = (index: number) => {
 };
 
 /** Excel serial date (1900 system) → YYYY-MM-DD. */
+/** The largest amount an order accepts (minor units), as in orders/service.ts. */
+const MAX_IMPORT_AMOUNT = 1_000_000_000_000;
+
 export function excelDate(serial: number): string | null {
   if (!Number.isFinite(serial) || serial < 1 || serial > 2_958_465) return null;
   return new Date(Math.round((serial - 25569) * 86_400_000)).toISOString().slice(0, 10);
@@ -508,9 +512,17 @@ export function planImport(
       }
       return n;
     };
-    const costMinor = toMinor(cell('cost'));
+    // A negative or huge amount would pass here and fail at Import (pre-beta review 2026-12-10).
+    const amountOf = (f: 'cost' | 'deposit'): number | null | undefined => {
+      const minor = toMinor(cell(f));
+      if (minor === null || minor === undefined) return minor;
+      if (minor >= 0 && minor <= MAX_IMPORT_AMOUNT) return minor;
+      warnings.push(T('import.outOfRange', { field: IMPORT_FIELDS[f].label, text: String(cell(f)) }));
+      return null;
+    };
+    const costMinor = amountOf('cost');
     if (costMinor === undefined) warnings.push(T('import.costNotAmount', { text: String(cell('cost')) }));
-    const depositMinor = toMinor(cell('deposit'));
+    const depositMinor = amountOf('deposit');
     const dateOf = (f: 'eta' | 'acquiredOn'): string | null => {
       const raw = cell(f);
       if (raw === null) return null;
@@ -534,7 +546,18 @@ export function planImport(
     const ounces = numberOf('weightOz');
     const weightG = grams ?? (ounces === null ? null : ouncesToGrams(ounces));
     const metres = numberOf('lengthScaleM');
-    const lengthScaleFt = numberOf('lengthScaleFt') ?? (metres === null ? null : metresToFeet(metres));
+    const feet = numberOf('lengthScaleFt');
+    const lengthScaleFt = feet ?? (metres === null ? null : metresToFeet(metres));
+    /** A number the item itself would refuse is left empty with a warning, not failed at Import. */
+    const allowed = (
+      f: keyof typeof IMPORT_FIELDS,
+      key: 'wheelDiameterIn' | 'capacity' | 'weightG' | 'lengthScaleFt',
+      v: number | null,
+    ): number | null => {
+      if (v === null || EquipmentInput.shape[key].safeParse(v).success) return v;
+      warnings.push(T('import.outOfRange', { field: IMPORT_FIELDS[f].label, text: String(cell(f) ?? v) }));
+      return null;
+    };
     const couplerText = asText(cell('couplerType'));
     const couplerType =
       couplerText && category !== 'track'
@@ -589,12 +612,24 @@ export function planImport(
       reportingMark: letteredMark,
       dccStatus: category === 'locomotive' ? enumOf('dccStatus') : null,
       axleLength,
-      wheelDiameter: wheelDiameter === null ? null : Math.round(wheelDiameter),
+      wheelDiameter: allowed(
+        'wheelDiameter',
+        'wheelDiameterIn',
+        wheelDiameter === null ? null : Math.round(wheelDiameter),
+      ),
       wheelType,
       resistorWheels: resistorText ? /^(y|yes|true|1|x)$/i.test(resistorText) : null,
-      capacity: capacity === null ? null : Math.round(capacity),
-      weightG: weightG !== null && weightG > 0 ? weightG : null,
-      lengthScaleFt: lengthScaleFt !== null && lengthScaleFt > 0 ? lengthScaleFt : null,
+      capacity: allowed('capacity', 'capacity', capacity === null ? null : Math.round(capacity)),
+      weightG: allowed(
+        grams === null ? 'weightOz' : 'weightG',
+        'weightG',
+        weightG !== null && weightG > 0 ? weightG : null,
+      ),
+      lengthScaleFt: allowed(
+        feet === null && metres !== null ? 'lengthScaleM' : 'lengthScaleFt',
+        'lengthScaleFt',
+        lengthScaleFt !== null && lengthScaleFt > 0 ? lengthScaleFt : null,
+      ),
       couplerType,
       location,
       serialNumber: asText(cell('serialNumber')),

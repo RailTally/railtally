@@ -178,7 +178,7 @@ describe('invoice rules', () => {
     // Whole amounts count only with a currency, so quantities and part numbers stay out.
     expect([
       moneyCell('¥4,180', 0),
-      moneyCell('4,180 JPY', 0),
+      moneyCell('4,180 JPY', 0, 'JPY'),
       moneyCell('4180円', 0),
       moneyCell('¥1,000.00', 0),
     ]).toEqual([4180, 4180, 4180, 1000]);
@@ -188,20 +188,27 @@ describe('invoice rules', () => {
       null,
       -500,
     ]);
+    // Three capital letters are a part number unless they're the order's currency.
+    expect([moneyCell('KAT 1234', 0, 'JPY'), moneyCell('ABC123', 0, 'JPY'), moneyCell('4,180 JPY', 0)]).toEqual([
+      null,
+      null,
+      null,
+    ]);
     // In the usual 2-decimal reading a yen amount isn't an amount at all (never a wrong one),
     // and a currency with 3 decimals isn't read.
     expect([moneyCell('¥4,180'), moneyCell('KWD 12.345', 3)]).toEqual([null, null]);
     const parsed = parseInvoice(
       [
         row(10, ['Item', 10], ['Qty', 200], ['Price', 260], ['Total', 320]),
-        row(20, ['Kato 20-150 Straight track', 10], ['2', 200], ['¥1,200', 260], ['¥2,400', 320]),
+        row(20, ['Kato 20-150 Straight track', 10], ['KAT 1234', 120], ['2', 200], ['¥1,200', 260], ['¥2,400', 320]),
         row(30, ['Subtotal', 250], ['¥2,400', 320]),
         row(40, ['Shipping', 250], ['¥1,800', 320]),
         row(50, ['Total', 260], ['¥4,200', 320]),
       ],
-      { decimals: 0 },
+      { decimals: 0, currency: 'JPY' },
     );
     expect(parsed.lines[0]).toMatchObject({ quantity: 2, unitPriceMinor: 1200, lineTotalMinor: 2400 });
+    expect(JSON.stringify(parsed.lines[0])).toContain('KAT 1234');
     expect(parsed).toMatchObject({ shippingMinor: 1800, totalMinor: 4200 });
   });
 

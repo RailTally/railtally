@@ -36,6 +36,27 @@ describe('reading the sanitized workbook', () => {
     expect(readXlsx(xlsx)[0]?.rows).toEqual([['東海道', 'keep']]);
   });
 
+  it('reads CDATA text and sheet paths with ../ or from the root (pre-beta review 2026-12-10)', () => {
+    const xlsx = zipSync({
+      'xl/workbook.xml': strToU8(
+        '<workbook xmlns:r="r"><sheets><sheet name="A" sheetId="1" r:id="rId1"/><sheet name="B" sheetId="2" r:id="rId2"/></sheets></workbook>',
+      ),
+      'xl/_rels/workbook.xml.rels': strToU8(
+        '<Relationships><Relationship Id="rId1" Target="../xl/./worksheets/a.xml"/><Relationship Id="rId2" Target="/xl/worksheets/b.xml"/></Relationships>',
+      ),
+      'xl/sharedStrings.xml': strToU8(
+        '<sst><si><t><![CDATA[Fish & <Chips>]]></t></si><si><t xml:space="preserve">a &amp; <![CDATA[b]]></t></si></sst>',
+      ),
+      'xl/worksheets/a.xml': strToU8(
+        '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="str"><v><![CDATA[x<y]]></v></c></row></sheetData></worksheet>',
+      ),
+      'xl/worksheets/b.xml': strToU8(
+        '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>1</v></c><c r="B1" t="inlineStr"><is><t><![CDATA[&amp;]]></t></is></c></row></sheetData></worksheet>',
+      ),
+    });
+    expect(readXlsx(xlsx).map((s) => s.rows)).toEqual([[['Fish & <Chips>', 'x<y']], [['a & b', '&amp;']]]);
+  });
+
   it('lists every sheet with its cells', () => {
     expect(sheets.map((s) => s.name)).toContain('Locomotives');
     expect(sheets.map((s) => s.name)).toContain('Rolling Stock');

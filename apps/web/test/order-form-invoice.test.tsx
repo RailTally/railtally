@@ -161,6 +161,28 @@ describe('order form: another invoice PDF', () => {
     expect((screen.getByLabelText('Tax') as HTMLInputElement).value).toBe('');
   });
 
+  it('reads the amounts in the currency the order has when reading finishes (Codex review of W8)', async () => {
+    renderApp(<OrderFormPage />);
+    const currency = (await screen.findByRole('combobox', { name: 'Currency' })) as HTMLInputElement;
+    let finish: (v: unknown[]) => void = () => undefined;
+    pdf.read.mockReturnValueOnce(new Promise((r) => (finish = r)));
+    pdf.parse.mockReturnValue(invoice({ totalMinor: 4200 }));
+    await choose('yen.pdf');
+    // The currency changes to yen while the PDF is still being read.
+    Element.prototype.scrollIntoView ??= () => undefined;
+    fireEvent.click(currency);
+    fireEvent.change(currency, { target: { value: 'JPY' } });
+    fireEvent.click(await screen.findByRole('option', { name: /^JPY/, hidden: true }));
+    await waitFor(() => expect(currency.value).toContain('JPY'));
+    await act(async () => finish([{}]));
+    await waitFor(() =>
+      expect(pdf.parse).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ decimals: 0, currency: 'JPY' }),
+      ),
+    );
+  });
+
   it('holds Add order while a PDF is being read', async () => {
     renderApp(<OrderFormPage />);
     await screen.findByLabelText('Order #');

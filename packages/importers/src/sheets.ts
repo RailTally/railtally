@@ -239,8 +239,40 @@ function readStyles(xml: string | null): NumberStyle[] {
  * All <t> text inside a fragment (handles rich text runs). Phonetic guides (<rPh>, the
  * furigana Excel keeps for Japanese text) aren't part of what the cell shows (L2 review C10).
  */
-const textOf = (xml: string) =>
-  decodeXml([...withoutElements(xml, 'rPh').matchAll(/<t(?:\s[^>]*)?>([^<]*)<\/t>/g)].map((m) => m[1]).join(''));
+/**
+ * An element's text: entities decoded, CDATA sections taken as written (some tools write cells
+ * as <t><![CDATA[...]]></t>: pre-beta review 2026-12-10). Linear: CDATA is found with indexOf.
+ */
+export function xmlText(body: string): string {
+  let out = '';
+  let pos = 0;
+  for (;;) {
+    const start = body.indexOf('<![CDATA[', pos);
+    if (start < 0) break;
+    const end = body.indexOf(']]>', start + 9);
+    if (end < 0) break;
+    out += decodeXml(body.slice(pos, start)) + body.slice(start + 9, end);
+    pos = end + 3;
+  }
+  return out + decodeXml(body.slice(pos));
+}
+
+const textOf = (xml: string) => {
+  let text = '';
+  for (const t of xmlElements(withoutElements(xml, 'rPh'), 't')) text += xmlText(t.body);
+  return text;
+};
+
+/** A relationship target as a path in the zip: relative to xl/ ("worksheets/a.xml", "../x"), or from the root ("/xl/..."). */
+export function zipPath(target: string, base = 'xl/'): string {
+  const parts = (target.startsWith('/') ? target.slice(1) : base + target).split('/');
+  const out: string[] = [];
+  for (const p of parts) {
+    if (p === '..') out.pop();
+    else if (p !== '.' && p !== '') out.push(p);
+  }
+  return out.join('/');
+}
 
 /**
  * A number as Excel shows it: rounded to 15 significant digits. Formula results are cached with
@@ -272,7 +304,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
   for (const { attrs } of xmlElements(rels, 'Relationship')) {
     const id = /\bId="([^"]+)"/.exec(attrs)?.[1];
     const target = /\bTarget="([^"]+)"/.exec(attrs)?.[1];
-    if (id && target) targets.set(id, target.startsWith('/') ? target.slice(1) : `xl/${target}`);
+    if (id && target) targets.set(id, zipPath(decodeXml(target)));
   }
   // Workbooks made on a Mac may count dates from 1904 (Codex review #28).
   const date1904 = /\bdate1904="(1|true)"/.test(xmlElements(workbook, 'workbookPr').next().value?.attrs ?? '');
@@ -327,7 +359,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
               : type === 's'
                 ? raw !== '' && (shared[Number(raw)] ?? '').trim() !== ''
                 : type === 'str'
-                  ? decodeXml(raw).trim() !== ''
+                  ? xmlText(raw).trim() !== ''
                   : raw !== '';
         if (held) cutOff = true;
         continue;
@@ -338,7 +370,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
       if (type === 'inlineStr') value = textOf(body);
       else if (v === undefined) value = null;
       else if (type === 's') value = shared[Number(v)] ?? null;
-      else if (type === 'str') value = decodeXml(v);
+      else if (type === 'str') value = xmlText(v);
       else if (type === 'b') value = v === '1';
       else if (type === 'e') value = null;
       else if (Number.isFinite(Number(v))) {
@@ -350,7 +382,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
         else if (sec && Number.isInteger(n) && n >= 0 && zeroWidth(sec) > 0) {
           value = String(n).padStart(zeroWidth(sec), '0');
         } else value = n;
-      } else value = decodeXml(v);
+      } else value = xmlText(v);
       if (typeof value === 'string' && value.length > MAX_TEXT)
         throw new SpreadsheetError('That workbook is too large to read.');
       if (typeof value === 'string' && value.trim() === '') value = null;

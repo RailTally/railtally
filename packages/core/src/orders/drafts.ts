@@ -42,20 +42,30 @@ const DraftLine = z.strictObject({
   unitPrice: price.default(0),
 });
 
-const DraftOrderInput = z.strictObject({
-  retailer: text(200).nullable().optional(),
-  orderNumber: text(80).nullable().optional(),
-  orderedOn: isoDate,
-  /** Defaults to the collection's currency. */
-  currency: currencyCode.optional(),
-  lines: z.array(DraftLine).min(1).max(200),
-  shipping: price.optional(),
-  tax: price.optional(),
-  discount: price.optional(),
-  /** What was charged in all; computed from the lines, shipping, tax and discount when left out. */
-  total: price.optional(),
-  notes: text(2000).nullable().optional(),
-});
+/** The most items one draft order may make. */
+export const MAX_DRAFT_PIECES = 500;
+
+const DraftOrderInput = z
+  .strictObject({
+    retailer: text(200).nullable().optional(),
+    orderNumber: text(80).nullable().optional(),
+    orderedOn: isoDate,
+    /** Defaults to the collection's currency. */
+    currency: currencyCode.optional(),
+    lines: z.array(DraftLine).min(1).max(200),
+    shipping: price.optional(),
+    tax: price.optional(),
+    discount: price.optional(),
+    /** What was charged in all; computed from the lines, shipping, tax and discount when left out. */
+    total: price.optional(),
+    notes: text(2000).nullable().optional(),
+  })
+  // Each one of a quantity becomes its own item and order line: 200 lines of 100 would be 20,000
+  // drafts, past what an order holds (1000 lines). Refused up front (pre-beta review 2026-12-10).
+  .refine((d) => d.lines.reduce((n, l) => n + l.quantity, 0) <= MAX_DRAFT_PIECES, {
+    message: T('orders.draftTooManyPieces', { max: MAX_DRAFT_PIECES }),
+    path: ['lines'],
+  });
 
 export interface DraftOrderResult {
   order: OrderView;

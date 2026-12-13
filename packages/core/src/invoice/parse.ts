@@ -71,18 +71,24 @@ const MONEY = /^[-−(]?\s*(?:[A-Z]{3}\s?)?[\p{Sc}]?\s?[-−]?\d{1,3}(?:[,.' ]?\
 /** A whole amount ("¥4,180", "4,180 JPY", "4180円"), for currencies without decimals. */
 const WHOLE_MONEY =
   /^[-−(]?\s*(?:[A-Z]{3}\s?)?[\p{Sc}]?\s?[-−]?\d{1,3}(?:[,.' ]?\d{3})*(?:[.,]00)?\)?(?:\s?(?:[A-Z]{3}|円))?$/u;
-/** A whole number alone could be a quantity or a code: it counts as money only with a currency. */
-const HAS_CURRENCY = /[\p{Sc}円]|(?<![A-Za-z])[A-Z]{3}(?![A-Za-z])/u;
+/**
+ * A whole number alone could be a quantity or a code: it counts as money only with a currency
+ * sign, or the order's own currency code ("KAT 1234" is a part number, not 1234 KAT: Codex review).
+ */
+function hasCurrency(t: string, currency: string | undefined): boolean {
+  if (/[\p{Sc}円]/u.test(t)) return true;
+  return !!currency && /^[A-Z]{3}$/.test(currency) && new RegExp(`(?<![A-Za-z])${currency}(?![A-Za-z])`).test(t);
+}
 
 /**
  * An amount printed on the invoice, in minor units; null if the cell isn't one. `decimals` is
  * the order currency's (2 for USD/EUR, 0 for JPY: pre-beta review 2026-12-10). Other counts
  * (3, as KWD) aren't read: no amount is filled rather than a wrong one.
  */
-export function moneyCell(text: string, decimals = 2): number | null {
+export function moneyCell(text: string, decimals = 2, currency?: string): number | null {
   const t = text.trim();
   if (decimals === 0) {
-    if (!WHOLE_MONEY.test(t) || !HAS_CURRENCY.test(t)) return null;
+    if (!WHOLE_MONEY.test(t) || !hasCurrency(t, currency)) return null;
     const negative = /^[-−(]|[\p{Sc}\s][-−]/u.test(t);
     const minor = Number(t.replace(/[.,]00\b(?!\d)/, '').replace(/\D/g, ''));
     return negative ? -minor : minor;
@@ -308,10 +314,10 @@ const joinSku = (a: string, b: string) => (a.endsWith('-') ? a + b : `${a} ${b}`
 /** Reads an invoice's lines of text (see the top of this file). */
 export function parseInvoice(
   lines: TextLine[],
-  /** `decimals`: the order currency's decimal places (default 2); see moneyCell. */
-  opts: { dateOrder?: 'mdy' | 'dmy'; decimals?: number } = {},
+  /** `decimals` and `currency`: the order currency's (default 2 decimals); see moneyCell. */
+  opts: { dateOrder?: 'mdy' | 'dmy'; decimals?: number; currency?: string } = {},
 ): ParsedInvoice {
-  const money = (text: string) => moneyCell(text, opts.decimals ?? 2);
+  const money = (text: string) => moneyCell(text, opts.decimals ?? 2, opts.currency);
   const text = lines.map((l) => l.cells.map((c) => c.text).join('  ')).join('\n');
   let cols: { x: number; kind: Column }[] | null = null;
   let inTable = false;
