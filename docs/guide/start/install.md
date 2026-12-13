@@ -90,20 +90,20 @@ Single sign-on doesn't work from the phone yet: sign in there with a password.
 **New to Docker?** Install it first: [Docker Desktop](https://docs.docker.com/get-started/get-docker/) for Windows and Mac, or [Docker Engine](https://docs.docker.com/engine/install/) for a Linux server. You don't need to download RailTally itself: the command below fetches it. Run it in a terminal (PowerShell on Windows, Terminal on Mac):
 
 ```sh
-docker run -d --name railtally -p 8080:8080 -v railtally-data:/data --restart unless-stopped ghcr.io/railtally/railtally:0.7
+docker run -d --name railtally -p 8080:8080 -v railtally-data:/data --restart unless-stopped ghcr.io/railtally/railtally:latest
 ```
 
 Then open `http://localhost:8080` in a browser (or `http://<your server>:8080` from another computer) and follow [First run](./first-run). The setup page asks for a one-time setup token: run `docker logs railtally` and copy it from the line that says first-run setup token.
 
 - **`-v railtally-data:/data`** keeps your collection (the database, photos, receipts and backups) in a Docker volume, so it survives updates. Keep it on the server's own disk: RailTally refuses network shares and cloud-sync folders, because the database can be damaged on them.
-- **`:0.7`** follows bug-fix releases of 0.7. A new minor version (0.8) may change things, so you move to it on purpose.
+- **`:latest`** is always the newest release, so each update brings you the newest version. To choose when you move to a new minor version instead, use a version tag such as `:0.8` (see [Moving to a new minor version](#moving-to-a-new-minor-version)).
 
 ## With Docker Compose
 
 ```yaml
 services:
   railtally:
-    image: ghcr.io/railtally/railtally:0.7
+    image: ghcr.io/railtally/railtally:latest
     restart: unless-stopped
     ports:
       - "8080:8080"
@@ -134,19 +134,19 @@ docker compose pull
 docker compose up -d
 ```
 
-`pull` downloads the newest release of the version in your file (`:0.7` gets the newest 0.7.x), and `up -d` replaces the container only if the version changed. Your settings stay in the file, so nothing else is needed. If you change settings now and then, Compose is the easier way to run RailTally.
+`pull` downloads the newest release for the tag in your file (`:latest` gets the newest release; a version tag such as `:0.8` gets the newest 0.8.x), and `up -d` replaces the container only if the version changed. Your settings stay in the file, so nothing else is needed. If you change settings now and then, Compose is the easier way to run RailTally.
 
 ### With docker run
 
 A container never switches to a newer version on its own, even after a restart, so you download the new version, remove the old container and start a new one:
 
 ```sh
-docker pull ghcr.io/railtally/railtally:0.7
+docker pull ghcr.io/railtally/railtally:latest
 docker stop railtally
 docker rm railtally
 ```
 
-(Use the tag in your own command: still on `:0.6`? See [Moving to a new minor version](#moving-to-a-new-minor-version) first.)
+(Use the tag in your own command. On a version tag such as `:0.7`? See [Moving to a new minor version](#moving-to-a-new-minor-version).)
 
 Then run **your own** `docker run` command again, exactly as you first started RailTally: the same port, the same `-v` volume or folder, and every `-e` setting you added. If you used the quick start above unchanged, that's the quick start command. `docker run` reuses the version you just pulled instead of downloading it again.
 
@@ -158,4 +158,4 @@ If the new container gets a different `-v`, it starts with an empty collection a
 
 To hear about new releases without watching GitHub, an administrator can turn on [Check for new RailTally releases](../settings#checking-for-new-releases).
 
-A tag such as `:0.7` follows bug-fix releases of 0.7 (0.7.1, 0.7.2…) and never moves to the next minor version on its own. To move up (from `:0.6` to `:0.7`, say), read the new version's release notes, then change `0.6` to `0.7` in your `compose.yaml` or `docker run` command, keeping the same volume and settings, and update as above. Later versions work the same way (`0.7` → `0.8`).
+With `:latest`, updating as above already moves you to each new version; read its release notes first. A version tag such as `:0.7` follows bug-fix releases of 0.7 (0.7.1, 0.7.2…) and never moves to the next minor version on its own. To move up (from `:0.7` to `:0.8`, for example), read the new version's release notes, then change `0.7` to `0.8` in your `compose.yaml` or `docker run` command, keeping the same volume and settings, and update as above. Later versions work the same way (`0.8` → `0.9`). Or switch the tag to `:latest` and stop changing it.

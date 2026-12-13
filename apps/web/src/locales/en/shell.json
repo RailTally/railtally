@@ -26,8 +26,8 @@
   "version": "RailTally {{version}}",
   "update": {
     "available": "{{version}} is available",
-    "patchHint": "A bug-fix release. Docker images tagged :{{minor}} get it the next time they're pulled. Opens the release notes.",
-    "minorHint": "A new feature release. To get it, change the Docker image tag to :{{minor}} (read the release notes first). Opens the release notes.",
+    "patchHint": "A bug-fix release. Docker images tagged :latest or :{{minor}} get it the next time they're pulled. Opens the release notes.",
+    "minorHint": "A new feature release (read the release notes first). Docker images tagged :latest get it the next time they're pulled; with a version tag, change it to :{{minor}}. Opens the release notes.",
     "desktopHint": "To update, download RailTally-Setup-{{version}}.exe (Windows 10 or 11, 64-bit x64) from the release page and run it. Your data folder stays as it is. Opens the release page."
   },
   "items": "Items",

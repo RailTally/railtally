@@ -62,8 +62,8 @@ Administrators only:
 
 Turn on **Settings → Admin → Online lookups → Check for new RailTally releases** and save. From then on the server asks GitHub once a day for the latest RailTally release (the first time right away). When there's a newer one, administrators see **0.7.1 is available** under the version at the bottom of the sidebar (in **More** on a phone). Click it to open the release notes; hover over it to see what kind of release it is:
 
-- **A bug-fix release** (0.7.0 → 0.7.1): a Docker image tagged `:0.7` gets it the next time you [update](./start/install#updating).
-- **A new feature release** (0.7 → 0.8): change the image tag, as in [Moving to a new minor version](./start/install#moving-to-a-new-minor-version).
+- **A bug-fix release** (0.7.0 → 0.7.1): a Docker image tagged `:latest` or `:0.7` gets it the next time you [update](./start/install#updating).
+- **A new feature release** (0.7 → 0.8): with `:latest`, just [update](./start/install#updating); with a version tag, change it as in [Moving to a new minor version](./start/install#moving-to-a-new-minor-version).
 - **In the Windows app**, either kind: download the new `RailTally-Setup-<version>.exe` from the release page and run it; your collection's folder stays as it is.
 
 Nothing about your install or collection is sent: GitHub only sees that your server's address asked. RailTally never downloads or installs anything by itself. Other people on the install never see the notice.
