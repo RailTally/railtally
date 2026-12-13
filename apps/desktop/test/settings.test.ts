@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -95,5 +95,18 @@ describe('rotateLog', () => {
     rotateLog(file, 10);
     expect(existsSync(file)).toBe(false);
     expect(readFileSync(`${file}.old`, 'utf8')).toBe('a longer log text');
+  });
+
+  it('never throws when the log cannot be moved, and says to stop writing once it is far too big', () => {
+    const dir = temp();
+    const file = join(dir, 'server.log');
+    // A folder where the old copy goes makes the rename fail, like a file held open on Windows.
+    mkdirSync(`${file}.old`);
+    writeFileSync(`${file}.old/keep`, 'x');
+    writeFileSync(file, '0123456789ab'); // 12 bytes: over 10, under 20
+    expect(rotateLog(file, 10)).toBe(true);
+    writeFileSync(file, '0123456789012345678901234'); // 25 bytes: over twice the limit
+    expect(rotateLog(file, 10)).toBe(false);
+    expect(readFileSync(file, 'utf8')).toHaveLength(25);
   });
 });

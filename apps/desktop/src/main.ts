@@ -183,15 +183,21 @@ class PortTaken extends Error {}
 async function startServer(dataDir: string, port: number): Promise<void> {
   const url = `http://127.0.0.1:${port}`;
   mkdirSync(LOG_DIR, { recursive: true });
-  rotateLog(LOG_FILE);
-  // Checked again now and then while running, so a chatty server can't fill the disk.
+  // Checked again now and then while running, so a chatty server can't fill the disk. Trouble
+  // with the log (a file held open, a full disk) never stops RailTally: the line is dropped.
+  let writable = rotateLog(LOG_FILE);
   let written = 0;
   const log = (chunk: Buffer | string) => {
-    appendFileSync(LOG_FILE, chunk);
     written += chunk.length;
     if (written > LOG_LIMIT / 10) {
       written = 0;
-      rotateLog(LOG_FILE);
+      writable = rotateLog(LOG_FILE);
+    }
+    if (!writable) return;
+    try {
+      appendFileSync(LOG_FILE, chunk);
+    } catch {
+      // dropped
     }
   };
   log(`\n--- ${new Date().toISOString()} starting RailTally (data: ${dataDir}) ---\n`);

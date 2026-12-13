@@ -86,14 +86,24 @@ export const LOG_LIMIT = 5 * 1024 * 1024;
 /**
  * Keeps the log from growing without end (pre-beta review 2026-12-10): once it passes `limit`
  * bytes it's renamed to `<file>.old`, replacing the previous old copy, and a new log starts.
+ * Never throws: Windows refuses the rename while another program holds either file open (the
+ * Help menu opens them). Returns whether the log may still be written to: false when it's past
+ * twice the limit and couldn't be moved, so the caller stops writing until a later try works.
  */
-export function rotateLog(file: string, limit = LOG_LIMIT): void {
+export function rotateLog(file: string, limit = LOG_LIMIT): boolean {
+  let size: number;
   try {
-    if (statSync(file).size <= limit) return;
+    size = statSync(file).size;
   } catch {
-    return; // no log yet
+    return true; // no log yet
   }
-  renameSync(file, `${file}.old`);
+  if (size <= limit) return true;
+  try {
+    renameSync(file, `${file}.old`);
+    return true;
+  } catch {
+    return size <= limit * 2;
+  }
 }
 
 export function text(key: Leaf<Strings>, values: Record<string, string> = {}): string {
