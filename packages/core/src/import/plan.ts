@@ -620,15 +620,11 @@ export function planImport(
       wheelType,
       resistorWheels: resistorText ? /^(y|yes|true|1|x)$/i.test(resistorText) : null,
       capacity: allowed('capacity', 'capacity', capacity === null ? null : Math.round(capacity)),
-      weightG: allowed(
-        grams === null ? 'weightOz' : 'weightG',
-        'weightG',
-        weightG !== null && weightG > 0 ? weightG : null,
-      ),
+      weightG: allowed(grams === null ? 'weightOz' : 'weightG', 'weightG', weightG),
       lengthScaleFt: allowed(
         feet === null && metres !== null ? 'lengthScaleM' : 'lengthScaleFt',
         'lengthScaleFt',
-        lengthScaleFt !== null && lengthScaleFt > 0 ? lengthScaleFt : null,
+        lengthScaleFt,
       ),
       couplerType,
       location,

@@ -14,6 +14,7 @@ const sheet = {
     ['Boxcar', 'owned', -12.5, null, 100, 70, 40],
     ['Hopper', 'preordered', 30, -5, 33, 20_000_000, 0.5],
     ['Tank car', 'owned', 20, null, 36, 10_000, 200_000],
+    ['Flatcar', 'owned', 15, null, 33, 50, 0],
   ],
 };
 const mapping = {
@@ -42,8 +43,11 @@ describe('import values out of range', () => {
     expect(boxcar?.warnings.join(' ')).toMatch(/100/);
     expect(hopper).toMatchObject({ costMinor: 3000, depositMinor: null, wheelDiameter: 33, capacity: null });
     expect(tank).toMatchObject({ costMinor: 2000, wheelDiameter: 36, capacity: 10_000, weightG: null });
+    // Zero is out of range too, and says so.
+    expect(plan.rows[3]).toMatchObject({ weightG: null });
+    expect(plan.rows[3]?.warnings.join(' ')).toMatch(/Weight.*outside/);
 
     applyImport(db, ctx, { sheet, mapping, sourceKind: 'csv' });
-    expect(listItems(db, collectionId, {}).length).toBe(3);
+    expect(listItems(db, collectionId, {}).length).toBe(4);
   });
 });

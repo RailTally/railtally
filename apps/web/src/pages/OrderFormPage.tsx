@@ -486,10 +486,13 @@ export function OrderFormPage() {
       const shopCurrency = typeof shop?.defaultCurrency === 'string' ? shop.defaultCurrency : null;
       // Amounts kept from the last PDF are in one currency and this seller bills in another: an
       // order holds one currency, so this PDF's amounts and lines wait until that's sorted out.
+      const now = currencyNow.current;
+      // Kept amounts are in the form's currency, which may have changed while the PDF was read
+      // (changing it doesn't convert them): they're in the one shown now (Codex review of W8).
+      if (keptCurrency.current !== null) keptCurrency.current = now.currency ?? base;
       const clash = keptCurrency.current !== null && shopCurrency !== null && shopCurrency !== keptCurrency.current;
       // The amounts go into the order's currency: one without decimals (JPY) reads the invoice's
       // whole amounts instead (pre-beta review 2026-12-10).
-      const now = currencyNow.current;
       const amountsIn =
         keptCurrency.current ?? (shopId && !now.touched ? (shopCurrency ?? base) : (now.currency ?? base));
       const decimals = minorDigits(amountsIn);

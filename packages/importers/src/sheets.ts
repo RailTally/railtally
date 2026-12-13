@@ -61,6 +61,26 @@ const decoder = new TextDecoder();
 const decodeXml = decodeEntities;
 
 /**
+ * Finds `close` from a position on, skipping CDATA sections: a cell's CDATA can hold "</c>"
+ * as text (Codex reviews of W8). Calls must come with rising positions, as the scans make them;
+ * where the next CDATA starts is remembered, so a whole scan stays linear.
+ */
+function closeFinder(xml: string, close: string): (from: number) => number {
+  let cdata = -2; // not looked up yet; -1: none left
+  return (from) => {
+    let pos = from;
+    for (;;) {
+      if (cdata !== -1 && cdata < pos) cdata = xml.indexOf('<![CDATA[', pos);
+      const end = xml.indexOf(close, pos);
+      if (end < 0 || cdata === -1 || cdata > end) return end;
+      const after = xml.indexOf(']]>', cdata + 9);
+      if (after < 0) return -1; // an unclosed CDATA: nothing after it can close
+      pos = after + 3;
+    }
+  };
+}
+
+/**
  * Each <tag ...>body</tag> (or <tag .../>) in `xml`, in order, in one pass. A lazy regex
  * (`<c\b...>([\s\S]*?)</c>`) rescans the rest of the file for every opening tag that is never
  * closed, which took minutes on a few MB of hostile XML (adversarial review 2026-12-09 #8).
@@ -69,6 +89,7 @@ const decodeXml = decodeEntities;
 export function* xmlElements(xml: string, tag: string): Generator<{ attrs: string; body: string }> {
   const open = `<${tag}`;
   const close = `</${tag}>`;
+  const closing = closeFinder(xml, close);
   let pos = 0;
   for (;;) {
     const lt = xml.indexOf(open, pos);
@@ -86,7 +107,7 @@ export function* xmlElements(xml: string, tag: string): Generator<{ attrs: strin
       pos = gt + 1;
       continue;
     }
-    const end = xml.indexOf(close, gt);
+    const end = closing(gt);
     if (end < 0) return;
     yield { attrs: xml.slice(lt + open.length, gt), body: xml.slice(gt + 1, end) };
     pos = end + close.length;
@@ -97,6 +118,7 @@ export function* xmlElements(xml: string, tag: string): Generator<{ attrs: strin
 function withoutElements(xml: string, tag: string): string {
   const open = `<${tag}`;
   const close = `</${tag}>`;
+  const closing = closeFinder(xml, close);
   let out = '';
   let pos = 0;
   let from = 0;
@@ -114,7 +136,7 @@ function withoutElements(xml: string, tag: string): string {
     if (gt < 0) break;
     let end = gt + 1;
     if (xml[gt - 1] !== '/') {
-      const c = xml.indexOf(close, gt);
+      const c = closing(gt);
       if (c < 0) break;
       end = c + close.length;
     }

@@ -16,7 +16,9 @@ export function clientOpRoutes(getDb: () => Db | null) {
   routes.post(`${BASE}/client-ops`, write, async (c) => {
     const body = await c.req.json().catch(() => null);
     const result = applyClientOp(c.get('db'), { collectionId: c.get('collection').id, actor: actorFor(c.var) }, body);
-    return c.json(result, result.replayed ? 200 : 201);
+    // The server's clock when the item exists, so the phone can tell whether a show copy made
+    // later should have it, whatever the phone's own clock says (Codex review of the W7 fixes).
+    return c.json({ ...result, serverAt: Date.now() }, result.replayed ? 200 : 201);
   });
   return routes;
 }

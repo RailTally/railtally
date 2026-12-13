@@ -45,16 +45,19 @@ describe('reading the sanitized workbook', () => {
         '<Relationships><Relationship Id="rId1" Target="../xl/./worksheets/a.xml"/><Relationship Id="rId2" Target="/xl/worksheets/b.xml"/></Relationships>',
       ),
       'xl/sharedStrings.xml': strToU8(
-        '<sst><si><t><![CDATA[Fish & <Chips>]]></t></si><si><t xml:space="preserve">a &amp; <![CDATA[b]]></t></si></sst>',
+        '<sst><si><t><![CDATA[Fish & <Chips></si>]]></t></si><si><t xml:space="preserve">a &amp; <![CDATA[b]]></t></si></sst>',
       ),
       'xl/worksheets/a.xml': strToU8(
         '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="str"><v><![CDATA[x<y]]></v></c></row></sheetData></worksheet>',
       ),
       'xl/worksheets/b.xml': strToU8(
-        '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>1</v></c><c r="B1" t="inlineStr"><is><t><![CDATA[&amp;]]></t></is></c></row></sheetData></worksheet>',
+        '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>1</v></c><c r="B1" t="inlineStr"><is><t><![CDATA[&amp;]]></t></is></c><c r="C1" t="inlineStr"><is><t><![CDATA[a</t></c>b]]></t></is></c><c r="D1" t="str"><v><![CDATA[</v>]]></v></c></row></sheetData></worksheet>',
       ),
     });
-    expect(readXlsx(xlsx).map((s) => s.rows)).toEqual([[['Fish & <Chips>', 'x<y']], [['a & b', '&amp;']]]);
+    expect(readXlsx(xlsx).map((s) => s.rows)).toEqual([
+      [['Fish & <Chips></si>', 'x<y']],
+      [['a & b', '&amp;', 'a</t></c>b', '</v>']],
+    ]);
   });
 
   it('lists every sheet with its cells', () => {

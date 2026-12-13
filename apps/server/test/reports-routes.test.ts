@@ -63,7 +63,9 @@ describe('show snapshot and outbox routes', () => {
     expect(first.status).toBe(201);
     const again = await send('POST', '/client-ops', op);
     expect(again.status).toBe(200);
-    expect(((await again.json()) as { replayed: boolean }).replayed).toBe(true);
+    const replay = (await again.json()) as { replayed: boolean; serverAt: number };
+    expect(replay.replayed).toBe(true);
+    expect(replay.serverAt).toBeGreaterThan(snap.generatedAt - 1);
     const drafts = await body(send('GET', '/items?status=draft'));
     expect(drafts.items ?? drafts).toHaveLength(1);
   });

@@ -245,8 +245,8 @@ export type OutboxEntry = {
   /** Who added it; only they send it. Missing on entries made before 0.5.1. */
   userId?: string | null;
   createdAt: number;
-  /** When the server took it (this device's clock); older entries don't have it. */
-  sentAt?: number;
+  /** The server's clock when it had the item (its reply); older entries don't have it. */
+  serverAt?: number;
   /** waiting: not sent yet; photo: sent, photo still to upload; synced: done. */
   state: 'waiting' | 'photo' | 'synced';
   itemId?: string | null;
@@ -308,19 +308,16 @@ export function entryItemIds(e: OutboxEntry): string[] {
 /** What a sent purchase is checked against: the device copy's item ids and when it was made. */
 export type DeviceCopy = { ids: ReadonlySet<string>; generatedAt: number | null };
 
-/** Allowance for the phone's clock being behind the server's. */
-const CLOCK_MARGIN_MS = 10 * 60 * 1000;
-
 /**
  * Whether the device copy has caught up with this sent entry: it lists everything the entry
- * made, or it was made well after the entry was sent and still doesn't (approved and sold, or
+ * made, or it was made after the server had them and still doesn't (approved and sold, or
  * discarded at home: show purchases waiting for approval are in the copy, so it isn't missing
  * because it's a draft; Codex review of the W7 fix).
  */
 export function inDeviceCopy(e: OutboxEntry, copy: DeviceCopy): boolean {
   if (entryItemIds(e).every((id) => copy.ids.has(id))) return true;
-  const sent = e.sentAt ?? e.createdAt;
-  return copy.generatedAt !== null && copy.generatedAt > sent + CLOCK_MARGIN_MS;
+  // Both times are the server's. An entry sent before servers said when waits for its items.
+  return e.serverAt !== undefined && copy.generatedAt !== null && copy.generatedAt > e.serverAt;
 }
 
 /**
@@ -385,6 +382,7 @@ export function syncOutbox(collectionId: string, userId: string | null): Promise
             })) as {
               itemId?: string;
               itemIds?: string[];
+              serverAt?: number;
               message?: string;
             };
             if (!res.ok) {
@@ -396,7 +394,7 @@ export function syncOutbox(collectionId: string, userId: string | null): Promise
             }
             entry.itemId = body.itemId ?? null;
             entry.itemIds = body.itemIds ?? (body.itemId ? [body.itemId] : []);
-            entry.sentAt = Date.now();
+            if (typeof body.serverAt === 'number') entry.serverAt = body.serverAt;
             entry.error = null;
             entry.state = entry.photo && entry.itemId ? 'photo' : 'synced';
             await putEntry(entry);
