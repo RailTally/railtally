@@ -109,6 +109,8 @@ const Search = z.object({
   barcode: z.string().max(40).optional(),
   q: z.string().max(200).optional(),
   scale: z.string().max(40).optional(),
+  /** Only this category (an item's Edit page in RailTally, 2026-12-13). */
+  category: z.string().max(40).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
 });
 

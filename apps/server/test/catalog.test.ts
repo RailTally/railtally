@@ -1,6 +1,7 @@
 import type { CatalogProduct } from '@railtally/core';
 import { schema } from '@railtally/db';
 import { CATEGORIES } from '@railtally/shared';
+import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type CatalogClient, CatalogError, catalogClient } from '../src/catalog-client.ts';
 import { body, ownerApp, runCleanups } from './helpers.ts';
@@ -115,21 +116,27 @@ describe('community catalog lookups', () => {
   });
 
   it('keeps to one category when asked, and refuses another before copying (Codex review)', async () => {
-    const t = await ownerApp({ catalog: fakeCatalog() });
+    const catalog = fakeCatalog();
+    const t = await ownerApp({ catalog });
     await t.app.request('/api/admin/settings', {
       method: 'PUT',
       headers: { ...ORIGIN, cookie: t.cookie, 'content-type': 'application/json' },
       body: JSON.stringify({ catalogLookup: true }),
     });
     expect((await body(t.send('GET', '/catalog/search?catalog=5840&category=locomotive'))).items).toEqual([]);
+    expect(catalog.searches.at(-1)).toMatchObject({ category: 'locomotive' });
     expect((await body(t.send('GET', '/catalog/search?catalog=5840&category=rolling_stock'))).items).toHaveLength(1);
     expect((await t.send('GET', '/catalog/search?catalog=5840&category=meadow')).status).toBe(400);
     const refused = await t.send('POST', '/catalog/use', { id: product.id, category: 'locomotive' });
     expect(refused.status).toBe(400);
     expect((await body(refused)).message).toMatch(/different kind/);
     expect(t.db.select().from(schema.products).all()).toHaveLength(0);
-    const ok = await t.send('POST', '/catalog/use', { id: product.id, category: 'rolling_stock' });
-    expect(ok.status).toBe(200);
+    const ok = await body(t.send('POST', '/catalog/use', { id: product.id, category: 'rolling_stock' }));
+    // A copy recategorised since is judged as it is now, not as the catalog has it.
+    t.db.update(schema.products).set({ category: 'locomotive' }).where(eq(schema.products.id, ok.product.id)).run();
+    const stale = await t.send('POST', '/catalog/use', { id: product.id, category: 'rolling_stock' });
+    expect(stale.status).toBe(400);
+    expect((await t.send('POST', '/catalog/use', { id: product.id, category: 'locomotive' })).status).toBe(200);
   });
 
   it('reports a catalog that can’t be reached', async () => {

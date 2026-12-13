@@ -251,7 +251,7 @@ export interface SearchInput {
   barcode?: string;
   q?: string;
   scale?: string;
-  /** Used by the public search page (not part of the API yet). */
+  /** The public search page, and the API since 2026-12-13. */
   category?: string;
   limit?: number;
 }

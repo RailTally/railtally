@@ -16,7 +16,10 @@ It's **off by default**, because it's the one feature that reaches outside your 
 
 The product is copied into your collection; picking it again later reuses that copy. A set or a track variety pack brings what it holds: its pieces are copied too (or your copies of them reused) and listed in its contents. Names come out the way your lists call them.
 
-An item that has no catalog entry yet, such as a draft Claude made or one added in show mode, gets the same button on its **Edit** page. Picking a product there makes the item use it.
+An item that has no catalog entry yet, such as a draft Claude made or one added in show mode, gets the same button on its **Edit** page. Picking a product there makes the item use it:
+
+- Only products of the item's kind (locomotive, rolling stock, …) are listed, because an item's kind can't change.
+- The item's own name moves to **Your name**, so it still shows. To show the product's name instead, clear **Your name** before you save.
 
 With lookups on, [Claude](../assistants/#the-community-catalog) can look products up in the community catalog too, and its draft items are matched to it.
 

@@ -389,8 +389,9 @@ function ItemForm(props: {
 
   const pickProduct = (prod: ProductView) => {
     setLinked(prod);
-    // An item without a product keeps its own name as "your name" (clear it to use the product's).
-    if (item && !item.productId && item.name) setIf('name', item.name);
+    // An item without a product keeps its own name, as typed in the form now, as "your name"
+    // (clear it there to use the product's).
+    if (item && !item.productId && p.productName.trim()) setIf('name', p.productName);
     setP(productFieldsFrom(prod, null, null));
     if (prod.category === 'track') setShape((s) => trackShapeOf(prod, s.kind === 'single' ? 'unit' : 'lot'));
   };

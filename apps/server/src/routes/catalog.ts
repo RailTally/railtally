@@ -55,7 +55,11 @@ export function catalogRoutes(getDb: () => Db | null, getClient: () => CatalogCl
       return c.json({ error: 'validation_failed', ...say('server.catalog.typeSomething') }, 400);
     }
     try {
-      const found = (await getClient().search(input)).filter((p) => !category || p.category === category);
+      // The catalog filters by category before its limit; an older catalog ignores it, so the
+      // answers are filtered here too (Codex review of 96327cd).
+      const found = (await getClient().search({ ...input, ...(category ? { category } : {}) })).filter(
+        (p) => !category || p.category === category,
+      );
       const db = c.get('db');
       const collectionId = c.get('collection').id;
       // Names as this collection calls them, for showing the results.
@@ -100,8 +104,13 @@ export function catalogRoutes(getDb: () => Db | null, getClient: () => CatalogCl
     try {
       const found = await getClient().get(input.id);
       if (!found) return c.json({ error: 'not_found', ...say('server.catalog.notFound') }, 404);
-      // Refused before anything is copied (Codex review of 80d9398).
-      if (input.category !== undefined && found.category !== input.category) {
+      // Refused before fetching pieces when the catalog's own differs (Codex review of 80d9398);
+      // core checks the product it would actually return (a copy may have been recategorised).
+      if (
+        input.category !== undefined &&
+        found.category !== input.category &&
+        !findCommunityProduct(c.get('db'), c.get('collection').id, found.id)
+      ) {
         return c.json({ error: 'validation_failed', ...say('server.catalog.otherCategory') }, 400);
       }
       // A set or pack brings what it holds: fetch those catalog products too (T7), unless this
@@ -128,6 +137,7 @@ export function catalogRoutes(getDb: () => Db | null, getClient: () => CatalogCl
         { collectionId: c.get('collection').id, actor: actorFor(c.var) },
         found,
         pieces,
+        input.category !== undefined ? { category: String(input.category) } : {},
       );
       return c.json({ product });
     } catch (err) {

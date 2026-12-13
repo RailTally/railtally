@@ -368,6 +368,8 @@ describe('catalog web service', () => {
     // A newer install says what it knows and gets the real categories.
     const all = { 'x-railtally-categories': CATEGORIES.join(',') };
     expect(await categories('/api/v1/products?catalog=ZQ', all)).toEqual(['figure', 'scenery', 'vehicle']);
+    // One category only (an item's Edit page in RailTally, 2026-12-13).
+    expect(await categories('/api/v1/products?catalog=ZQ&category=scenery', all)).toEqual(['scenery']);
     // Knowing only some of them: the rest still read as accessories.
     const some = { 'x-railtally-categories': 'locomotive, scenery ,accessory' };
     expect(await categories('/api/v1/products?catalog=ZQ', some)).toEqual(['accessory', 'accessory', 'scenery']);

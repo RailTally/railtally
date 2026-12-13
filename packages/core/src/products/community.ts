@@ -15,6 +15,8 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
+import { CoreError } from '../errors.ts';
+import { msg } from '../messages.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
 import { listReference } from '../reference/service.ts';
 import { parseInput } from '../validation.ts';
@@ -109,12 +111,25 @@ export function findCommunityProduct(db: Db, collectionId: string, communityId: 
  * pack brings what it holds (§13 2026-12-11, T7): `pieces` are the catalog products its contents
  * name, fetched by the caller; each is copied too (or its copy reused) and listed in the new
  * product's contents. A piece the catalog didn't send is left out, except in a track pack, where
- * it becomes a new piece by its name. Everything is copied in one transaction.
+ * it becomes a new piece by its name. Everything is copied in one transaction. With `category`
+ * (an item's Edit page), a product of another category is refused before anything is copied,
+ * judged on what would be returned: the collection's copy when it has one (it may have been
+ * recategorised), else the catalog's.
  */
-export function useCatalogProduct(db: Db, ctx: Context, input: unknown, pieces: unknown[] = []): ProductView {
+export function useCatalogProduct(
+  db: Db,
+  ctx: Context,
+  input: unknown,
+  pieces: unknown[] = [],
+  opts: { category?: string } = {},
+): ProductView {
   const c = parseInput(CatalogProductInput, input);
   const existing = findCommunityProduct(db, ctx.collectionId, c.id);
-  if (existing) return getProduct(db, ctx.collectionId, existing);
+  const copy = existing ? getProduct(db, ctx.collectionId, existing) : null;
+  if (opts.category !== undefined && (copy?.category ?? c.category) !== opts.category) {
+    throw new CoreError('validation_failed', msg('catalogLink.otherCategory'), { category: opts.category });
+  }
+  if (copy) return copy;
   const fetched = pieces.map((p) => parseInput(CatalogProductInput, p));
   return db.transaction((tx) => {
     const t = tx as unknown as Db;

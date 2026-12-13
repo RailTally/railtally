@@ -67,9 +67,11 @@ export interface LookupAnswer {
 }
 
 export interface CatalogSearch {
-  catalog?: string;
-  barcode?: string;
-  q?: string;
+  catalog?: string | undefined;
+  barcode?: string | undefined;
+  q?: string | undefined;
+  /** Only this category (a catalog before 2026-12-13 ignores it). */
+  category?: string | undefined;
 }
 
 export interface CatalogClient {
@@ -224,6 +226,7 @@ export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch):
       if (input.catalog?.trim()) params.set('catalog', input.catalog.trim());
       if (input.barcode?.trim()) params.set('barcode', input.barcode.trim());
       if (input.q?.trim()) params.set('q', input.q.trim());
+      if (input.category) params.set('category', input.category);
       params.set('limit', '25');
       const parsed = SearchAnswer.safeParse(await call(`/api/v1/products?${params}`));
       if (!parsed.success) throw new CatalogError('server.catalog.unreadable');

@@ -365,6 +365,7 @@
     "notOffered": "Pick facts this page offers as corrections. Reload it and try again."
   },
   "catalogLink": {
+    "otherCategory": "That product is a different kind of thing than this item, so the item can't use it.",
     "inTrash": "This product is in the trash.",
     "alreadyLinked": "This product is already linked to the community catalog.",
     "notOffered": "That fact isn't waiting for a choice any more.",

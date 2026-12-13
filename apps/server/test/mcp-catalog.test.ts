@@ -92,13 +92,14 @@ async function world(catalog: CatalogClient, on = true) {
 }
 
 async function connect(t: Awaited<ReturnType<typeof world>>, level: 'read' | 'write:draft' | 'write' = 'write:draft') {
-  const token = createApiToken(t.db, {
+  const made = createApiToken(t.db, {
     userId: t.userId,
     collectionId: t.collectionId,
     name: 'Claude',
     level,
     expiresInDays: null,
-  }).token;
+  });
+  const token = made.token;
   const client = new Client({ name: 'test', version: '1.0.0' });
   const transport = new StreamableHTTPClientTransport(new URL('http://localhost:8080/mcp'), {
     requestInit: { headers: { authorization: `Bearer ${token}` } },
@@ -117,7 +118,7 @@ async function connect(t: Awaited<ReturnType<typeof world>>, level: 'read' | 'wr
     }
     return { ...(parsed as object), isError: res.isError ?? false };
   };
-  return { client, call };
+  return { client, call, tokenId: made.summary.id };
 }
 
 describe('lookup_catalog', () => {
@@ -278,19 +279,23 @@ describe('drafts lean on the catalog', () => {
       },
     };
     const t = await world(slow);
-    const { call } = await connect(t);
-    const tokenId = t.db.select().from(schema.apiTokens).all()[0]?.id as string;
-    holder.revoke = () => revokeApiToken(t.db, t.userId, tokenId);
     const before = t.db.select().from(schema.items).all().length;
-    const r = await call('create_draft_items', { items: [{ catalogProductId: base.id }] });
+    const first = await connect(t);
+    holder.revoke = () => revokeApiToken(t.db, t.userId, first.tokenId);
+    const r = await first.call('create_draft_items', { items: [{ catalogProductId: base.id }] });
     expect(r.isError).toBe(true);
     expect(r.message).toMatch(/can no longer make drafts/);
-    const order = await call('create_draft_order', {
+    // A fresh token, revoked while its draft order waits on the catalog.
+    const second = await connect(t);
+    holder.revoke = () => revokeApiToken(t.db, t.userId, second.tokenId);
+    const order = await second.call('create_draft_order', {
       orderedOn: '2026-12-01',
       lines: [{ catalogProductId: base.id }],
-    }).catch(() => ({ isError: true }));
+    });
     expect(order.isError).toBe(true);
+    expect(order.message).toMatch(/can no longer make drafts/);
     expect(t.db.select().from(schema.items).all()).toHaveLength(before);
+    expect(t.db.select().from(schema.orders).all()).toHaveLength(0);
   });
 
   it(`checks at most ${MAX_AUTO_SEARCHES} catalog numbers on its own`, async () => {
