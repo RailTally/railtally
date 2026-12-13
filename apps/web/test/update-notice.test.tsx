@@ -41,8 +41,25 @@ describe('the update notice', () => {
     const link = await screen.findByRole('link', { name: '0.7.0 is available' });
     // The tooltip sits on the row around the link.
     fireEvent.mouseEnter(link.parentElement as HTMLElement);
-    expect(await screen.findByText(/RailTally-Setup-0\.7\.0\.exe/)).toBeTruthy();
+    expect(await screen.findByRole('tooltip')).toBeTruthy();
+    expect(screen.getAllByText(/RailTally-Setup-0\.7\.0\.exe/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Docker/)).toBeNull();
+  });
+
+  it('gives keyboard and screen reader users the hint too', async () => {
+    answer({
+      enabled: true,
+      current: '0.6.1',
+      latest: { version: '0.7.0', url: URL, kind: 'minor' },
+      checkedAt: 1,
+      checking: false,
+    });
+    renderApp(<UpdateNotice isAdmin desktopApp />);
+    const link = await screen.findByRole('link', { name: '0.7.0 is available' });
+    const described = document.getElementById(link.getAttribute('aria-describedby') ?? '');
+    expect(described?.textContent).toMatch(/RailTally-Setup-0\.7\.0\.exe/);
+    fireEvent.focus(link);
+    expect(await screen.findByRole('tooltip')).toBeTruthy();
   });
 
   it('shows nothing when no newer release is known', async () => {

@@ -21,7 +21,7 @@ Try the [public demo](https://railtally.app) first: you get your own copy of a s
 
 ## Windows app
 
-Download `RailTally-Setup-<version>.exe` from the [latest release on GitHub](https://github.com/RailTally/railtally/releases/latest) (Windows 10 or 11, 64-bit x64; there's no Arm build yet) and run it. It installs for your Windows user only, with Start menu and desktop shortcuts; you can change the install folder. To update later, download the new installer and run it over the old one: your collection's folder stays as it is.
+Download `RailTally-Setup-<version>.exe` from the [latest release on GitHub](https://github.com/RailTally/railtally/releases/latest) (Windows 10 or 11, 64-bit x64; there's no Arm build yet) and run it. It installs for your Windows user only, with Start menu and desktop shortcuts; you can change the install folder.
 
 To check the download, compare its SHA-256 with the one in the release notes (and in the `.sha256` file beside it): in PowerShell, `Get-FileHash .\RailTally-Setup-<version>.exe`.
 
@@ -80,7 +80,7 @@ Good to know:
 Single sign-on doesn't work from the phone yet: sign in there with a password.
 :::
 
-**Updating:** download the new installer and run it over the old one. Your collection stays in its folder, and RailTally backs it up before changing it for the new version. An administrator can turn on [Check for new RailTally releases](../settings#checking-for-new-releases) to hear about new versions; in the Windows app, ignore the notice's Docker image tag hint and run the new installer.
+**Updating:** download the new installer and run it over the old one. Your collection stays in its folder, and RailTally backs it up before changing it for the new version. An administrator can turn on [Check for new RailTally releases](../settings#checking-for-new-releases) to hear about new versions (in the Windows app, the notice says which installer to download).
 
 **Uninstalling** (Windows Settings → Apps) removes the program and never your collection's folder.
 

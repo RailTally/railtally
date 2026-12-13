@@ -1,6 +1,7 @@
-import { Anchor, Group, Tooltip } from '@mantine/core';
+import { Anchor, Group, Tooltip, VisuallyHidden } from '@mantine/core';
 import { IconArrowUpCircle } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../lib/api.ts';
 
@@ -46,6 +47,7 @@ export function UpdateNotice({
 }) {
   const { t } = useTranslation('shell');
   const latest = useUpdateStatus(isAdmin).data?.latest;
+  const hintId = useId();
   if (!isAdmin || !latest) return null;
   const minor = latest.version.split('.').slice(0, 2).join('.');
   const hint = desktopApp
@@ -54,12 +56,14 @@ export function UpdateNotice({
       ? t('update.patchHint', { minor })
       : t('update.minorHint', { minor });
   return (
-    <Tooltip label={hint} multiline w={240} withArrow>
+    // Keyboard users get the hint on focus too, and screen readers as the link's description.
+    <Tooltip label={hint} multiline w={240} withArrow events={{ hover: true, focus: true, touch: true }}>
       <Group gap={4} wrap="nowrap" px="sm" pb={4} justify={centered ? 'center' : undefined}>
         <IconArrowUpCircle size={14} stroke={1.6} color="var(--mantine-color-anchor)" />
-        <Anchor href={latest.url} target="_blank" rel="noopener noreferrer" size="xs">
+        <Anchor href={latest.url} target="_blank" rel="noopener noreferrer" size="xs" aria-describedby={hintId}>
           {t('update.available', { version: latest.version })}
         </Anchor>
+        <VisuallyHidden id={hintId}>{hint}</VisuallyHidden>
       </Group>
     </Tooltip>
   );
