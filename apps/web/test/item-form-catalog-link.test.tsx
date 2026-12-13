@@ -98,6 +98,10 @@ describe('Find in the community catalog on an item without a product', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Use this' }));
     // Don't use it, then pick again: the item's own name stays, not the dropped product's.
     fireEvent.click(await screen.findByRole('button', { name: /Don't use|Don’t use/ }));
+    // Its own name is back in Name, and an edit there counts for the next pick.
+    const name = screen.getAllByLabelText(/^Name/)[0] as HTMLInputElement;
+    expect(name.value).toBe('Hopper');
+    fireEvent.change(name, { target: { value: 'Grain hopper' } });
     fireEvent.click(await screen.findByRole('button', { name: 'Find in the community catalog' }));
     fireEvent.change(await screen.findByLabelText('Product number, barcode or words'), {
       target: { value: '50005840' },
@@ -107,7 +111,7 @@ describe('Find in the community catalog on an item without a product', () => {
     await screen.findByRole('button', { name: /Don't use|Don’t use/ });
     fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(patches).toHaveLength(1));
-    expect(patches[0]).toMatchObject({ version: 3, productId: 'p9', name: 'Hopper' });
+    expect(patches[0]).toMatchObject({ version: 3, productId: 'p9', name: 'Grain hopper' });
     expect(asked[0]).toContain('category=rolling_stock');
     expect(used).toEqual([
       { id: 'cat-1', category: 'rolling_stock' },

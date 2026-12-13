@@ -391,10 +391,10 @@ function ItemForm(props: {
   const [ownName, setOwnName] = useState<string | null>(null);
   const pickProduct = (prod: ProductView) => {
     setLinked(prod);
-    // It moves to "your name" (clear it there to use the product's); picking again after
-    // Don't use it keeps the same one, not the dropped product's (Codex review).
+    // It moves to "your name" (clear it there to use the product's). Picking another while one
+    // is picked keeps the item's own name, not the dropped product's (Codex reviews).
     if (item && !item.productId) {
-      const own = ownName ?? p.productName;
+      const own = linked !== null && ownName !== null ? ownName : p.productName;
       setOwnName(own);
       setIf('name', own.trim() ? own : '');
     }
@@ -408,6 +408,8 @@ function ItemForm(props: {
     if (item && !item.productId && ownName !== null) {
       setPf('productName', ownName);
       setIf('name', '');
+      // Whatever is typed in Name from here is the item's own name for the next pick.
+      setOwnName(null);
     }
   };
 
