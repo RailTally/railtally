@@ -1,8 +1,16 @@
 import { Center } from '@mantine/core';
 import { CATEGORIES } from '@railtally/shared';
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider } from 'react-router';
+import {
+  createBrowserRouter,
+  createRoutesFromElements,
+  Navigate,
+  Outlet,
+  Route,
+  RouterProvider,
+  useLocation,
+} from 'react-router';
 import { PickPasswordPage } from './components/Account.tsx';
 import { Loading } from './components/Loading.tsx';
 import { RouteAnnouncer } from './components/RouteAnnouncer.tsx';
@@ -11,6 +19,7 @@ import { Shell } from './components/Shell.tsx';
 import { applyLanguage } from './i18n/index.ts';
 import { lastCollection, useAuthStatus, useCollections } from './lib/auth.ts';
 import { CATEGORY_SLUGS } from './lib/labels.ts';
+import { updateOnNavigation } from './lib/pwa.ts';
 import { usePreferences } from './lib/queries.ts';
 import { DashboardPage } from './pages/DashboardPage.tsx';
 import { InvitePage } from './pages/InvitePage.tsx';
@@ -132,9 +141,22 @@ function appRouter() {
 }
 
 /** Everything every page has: the language follows the person's choice, page changes are read out. */
+/** Moving to another page is a safe moment to take a waiting new version (lib/pwa.ts). */
+function UpdateOnNavigation() {
+  const { pathname } = useLocation();
+  const last = useRef(pathname);
+  useEffect(() => {
+    if (last.current === pathname) return; // the first page, not a move
+    last.current = pathname;
+    updateOnNavigation();
+  }, [pathname]);
+  return null;
+}
+
 function Root() {
   return (
     <>
+      <UpdateOnNavigation />
       <LanguageSync />
       <RouteAnnouncer />
       <Suspense fallback={<FullScreenLoader />}>

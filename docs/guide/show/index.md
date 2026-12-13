@@ -6,7 +6,7 @@ RailTally works on a phone at a train show, even where there's no signal.
 
 **Account menu → Install on this device.** RailTally then opens from a home-screen icon like an app. Where the browser has no install button (iPhone Safari), it shows the steps: Share → Add to Home Screen.
 
-When a new version is ready, **New version available** offers **Reload**. With RailTally open in several tabs, only the one where you press it reloads; the others keep what you were typing and show the same notice.
+When a new version is ready, RailTally moves to it by itself: straight away if you've only just opened it, otherwise the next time you go to another page. It never does this while a form has changes you haven't saved. Until then, **New version available** offers **Reload** if you want it now.
 
 ## Prepare for the show
 

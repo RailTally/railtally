@@ -1,6 +1,8 @@
-// Installable app (roadmap 3.1, decided 2026-11-27): registers the service worker, offers a
-// "New version available - Reload" notice instead of updating under someone, and keeps the
-// browser's install prompt so the account menu can offer "Install on this device".
+// Installable app (roadmap 3.1, decided 2026-11-27): registers the service worker, keeps the
+// browser's install prompt so the account menu can offer "Install on this device", and moves to
+// a new version by itself when that can't lose anything (Ben, 2026-12-12): right after the page
+// opens, before anyone has typed or clicked, or on the next move to another page while no form
+// has unsaved changes. Otherwise it offers "New version available - Reload".
 
 import { useSyncExternalStore } from 'react';
 
@@ -19,6 +21,10 @@ let waiting: ServiceWorker | null = null;
 let replaced = false;
 // This tab pressed Reload, so it reloads when the new version takes over.
 let asked = false;
+// Someone has typed or clicked since this page opened: not a moment to reload under them.
+let touched = false;
+// Forms with unsaved changes open right now (useUnsavedChanges reports them).
+let unsavedForms = 0;
 const listeners = new Set<() => void>();
 const notify = () => {
   for (const l of listeners) l();
@@ -62,6 +68,22 @@ export async function promptInstall(): Promise<boolean> {
   return outcome === 'accepted';
 }
 
+/** A form with unsaved changes opened (+1) or closed / was saved (-1). */
+export function noteUnsavedForm(change: 1 | -1): void {
+  unsavedForms = Math.max(0, unsavedForms + change);
+}
+
+/** Nothing on screen can be lost: the page is untouched and no form holds changes. */
+const untouched = () => !touched && unsavedForms === 0;
+
+/**
+ * Called when the app moves to another page: a waiting version is taken now, unless a form
+ * holds unsaved changes (the new page then loads from the new version).
+ */
+export function updateOnNavigation(): void {
+  if ((waiting !== null || replaced) && unsavedForms === 0) applyUpdate();
+}
+
 /** Switches to the waiting version; the page reloads when it takes over. */
 export function applyUpdate(): void {
   if (!waiting) {
@@ -85,6 +107,11 @@ export function startPwa(): void {
 
   // Only built apps have a service worker (Vite's dev server has no sw.js).
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+  const touch = () => {
+    touched = true;
+  };
+  for (const type of ['keydown', 'pointerdown', 'input', 'wheel'])
+    window.addEventListener(type, touch, { capture: true, once: true });
   let reloading = false;
   // The first install also takes over open tabs (clients.claim); that is not a new version.
   let hadController = navigator.serviceWorker.controller !== null;
@@ -99,6 +126,8 @@ export function startPwa(): void {
       waiting = null;
       replaced = true;
       notify();
+      // Nothing to lose here (untouched since it opened): follow the other tab now.
+      if (untouched()) applyUpdate();
       return;
     }
     if (reloading) return;
@@ -113,6 +142,8 @@ export function startPwa(): void {
         if (w && navigator.serviceWorker.controller) {
           waiting = w;
           notify();
+          // Found before anyone typed or clicked (usually right after opening): take it now.
+          if (untouched()) applyUpdate();
         }
       };
       offer(reg.waiting);

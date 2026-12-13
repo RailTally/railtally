@@ -1042,10 +1042,12 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   prepared.
 - **Where:** Account menu → Install on this device (shows the steps where the browser has no
   install button, e.g. iPhone Safari: Share → Add to Home Screen).
-- **Updates:** when a new version is ready, "New version available" offers **Reload**. With
-  RailTally open in several tabs, only the tab where you press Reload reloads; the others keep
-  what's on screen (a half-filled form) and show the same notice until you reload them (since
-  0.6.0).
+- **Updates:** a new version is taken by itself when nothing can be lost: right after RailTally
+  opens, before you type, click or scroll, or the next time you move to another page while no
+  form has unsaved changes (since the release after 0.7.1). Until then "New version available"
+  offers **Reload**. A tab you're using (a half-filled form) keeps what's on screen; with
+  several tabs open, the untouched ones follow (since 0.6.0, automatic since the release after
+  0.7.1).
 - **Since:** 0.4.0
 
 ### Prepare for show (offline copy)

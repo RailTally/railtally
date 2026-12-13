@@ -11,6 +11,7 @@ import { Button, Group, Modal, Stack, Text } from '@mantine/core';
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useBlocker } from 'react-router';
+import { noteUnsavedForm } from '../lib/pwa.ts';
 
 export function useUnsavedChanges(dirty: boolean) {
   const { t } = useTranslation('common');
@@ -21,6 +22,12 @@ export function useUnsavedChanges(dirty: boolean) {
       !allowed.current &&
       (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search),
   );
+  // A new version waits rather than reloading under this form (lib/pwa.ts).
+  useEffect(() => {
+    if (!dirty) return;
+    noteUnsavedForm(1);
+    return () => noteUnsavedForm(-1);
+  }, [dirty]);
   useEffect(() => {
     if (!dirty) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
