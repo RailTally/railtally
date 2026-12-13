@@ -63,7 +63,9 @@ describe('unsaved changes', () => {
         <Route path="/elsewhere" element={<p>elsewhere page</p>} />
       </Routes>,
     );
-    fireEvent.change(screen.getByLabelText('Price'), { target: { value: '12.3.4' } });
+    fireEvent.change(screen.getByLabelText('Price'), { target: { value: 'abc' } });
+    // Not an amount: the form's price stays empty, only the guard knows.
+    expect(await screen.findByText(/amount/i)).toBeTruthy();
     fireEvent.click(screen.getByText('go elsewhere'));
     expect(await screen.findByText('Leave without saving?')).toBeTruthy();
   });
