@@ -9,7 +9,7 @@
 
 import type { Db } from '@railtally/db';
 import { auditLog, items, orders, products } from '@railtally/db/schema';
-import { and, desc, eq, isNotNull, lt, or, type SQL } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, lt, type SQL, sql } from 'drizzle-orm';
 import type { Context } from './common.ts';
 import { CoreError } from './errors.ts';
 import { restoreItem } from './items/service.ts';
@@ -118,11 +118,10 @@ export function listAudit(db: Db, collectionId: string, opts: AuditListOptions =
   if (opts.targetId) where.push(eq(auditLog.targetId, opts.targetId));
   if (opts.before !== undefined) {
     const older = lt(auditLog.occurredAt, opts.before);
-    // Same order as the list: time, then id, both newest first.
+    // Same order as the list: time, then id, both newest first. A row-value comparison keeps
+    // SQLite's seek on the time index (an OR of two conditions made deep pages rescan newer rows).
     where.push(
-      opts.beforeId
-        ? (or(older, and(eq(auditLog.occurredAt, opts.before), lt(auditLog.id, opts.beforeId))) as SQL)
-        : older,
+      opts.beforeId ? sql`(${auditLog.occurredAt}, ${auditLog.id}) < (${opts.before}, ${opts.beforeId})` : older,
     );
   }
   return db
