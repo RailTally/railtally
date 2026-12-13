@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { addIdentifier, createItem, createProduct, createReference, showSnapshot } from '../src/index.ts';
+import {
+  addIdentifier,
+  applyClientOp,
+  createDraftItemFromText,
+  createItem,
+  createProduct,
+  createReference,
+  showSnapshot,
+} from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
 afterEach(closeAll);
@@ -35,5 +43,23 @@ describe('show snapshot', () => {
     });
     expect(loco?.catalogNumberNorm).toBeTruthy();
     expect(snap.items.find((i) => i.name === 'Boxcar')).toMatchObject({ wishlistMaxPriceMinor: 2500 });
+  });
+
+  it('has show purchases waiting for approval, counted as owned, with their scanned box barcode', () => {
+    const t = setup();
+    const op = applyClientOp(t.db, t.ctx, {
+      clientOpId: '01890000-0000-7000-8000-000000000001',
+      kind: 'quick_add',
+      data: { name: 'Bought at the show', barcode: '012345678905' },
+    });
+    // A draft from Claude isn't a purchase: left out.
+    createDraftItemFromText(t.db, t.ctx, { name: 'Maybe from Claude' }, { source: 'mcp', header: 'MCP' });
+    const snap = showSnapshot(t.db, t.collectionId);
+    expect(snap.items.map((i) => i.name)).toEqual(['Bought at the show']);
+    expect(snap.items[0]).toMatchObject({
+      id: op.itemId,
+      status: 'owned',
+      barcodes: [expect.stringMatching(/^0*12345678905$/)],
+    });
   });
 });

@@ -30,18 +30,26 @@ import {
   IconPlus,
   IconSearch,
 } from '@tabler/icons-react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { BarcodeScanner } from '../components/BarcodeScanner.tsx';
 import { Loading } from '../components/Loading.tsx';
 import { useOfflineCopy } from '../components/ShowPrepCard.tsx';
-import { BoughtItModal, outboxAsItems, PurchasesList, QuickAddModal, useOutbox } from '../components/ShowPurchases.tsx';
+import {
+  BoughtItModal,
+  outboxAsItems,
+  outboxKey,
+  PurchasesList,
+  QuickAddModal,
+  useOutbox,
+} from '../components/ShowPurchases.tsx';
+import { useAuthStatus } from '../lib/auth.ts';
 import { fuzzyDateLabel } from '../lib/items.ts';
 import { CATEGORY_LABELS, STATUS_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
-import { fetchShowSnapshot, getOfflinePhoto, type ShowItem } from '../lib/offline.ts';
+import { fetchShowSnapshot, getOfflinePhoto, pruneCleared, type ShowItem } from '../lib/offline.ts';
 import { usePageTitle } from '../lib/page-title.ts';
 import { ownedWarning, type ShowResult, scanShow, searchShow, wishlistItems } from '../lib/show-search.ts';
 
@@ -69,13 +77,20 @@ export function ShowModePage() {
   const [addBarcode, setAddBarcode] = useState<string | null>(null);
   const [buying, setBuying] = useState<ShowItem | null>(null);
   // Purchases typed today count in search too, so buying a second one warns.
+  const inCopy = useMemo(() => new Set((snapshot?.items ?? []).map((i) => i.id)), [snapshot]);
   const items = useMemo(
-    () => [
-      ...(snapshot?.items ?? []),
-      ...outboxAsItems(outbox.entries, new Set((snapshot?.items ?? []).map((i) => i.id))),
-    ],
-    [snapshot, outbox.entries],
+    () => [...(snapshot?.items ?? []), ...outboxAsItems(outbox.entries, inCopy)],
+    [snapshot, outbox.entries, inCopy],
   );
+  // Purchases cleared from the list go for good once the copy has them.
+  const queryClient = useQueryClient();
+  const userId = useAuthStatus().data?.user?.id ?? null;
+  useEffect(() => {
+    if (!snapshot) return;
+    void pruneCleared(collectionId, userId, inCopy).then((n) => {
+      if (n) void queryClient.invalidateQueries({ queryKey: outboxKey(collectionId) });
+    });
+  }, [snapshot, inCopy, collectionId, userId, queryClient]);
   const results = useMemo(() => searchShow(items, query), [items, query]);
   const wishlist = useMemo(() => wishlistItems(items), [items]);
   const boughtIds = useMemo(
@@ -193,7 +208,7 @@ export function ShowModePage() {
 
       <Stack gap="sm" maw={760} mx="auto" p="md" pb={80}>
         {section === 'bought' ? (
-          <PurchasesList collectionId={collectionId} entries={outbox.entries} onSync={outbox.sync} />
+          <PurchasesList collectionId={collectionId} entries={outbox.entries} inCopy={inCopy} onSync={outbox.sync} />
         ) : !snapshot ? (
           copy.isLoading || live.isLoading ? (
             <Loading />

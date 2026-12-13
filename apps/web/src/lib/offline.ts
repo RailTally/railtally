@@ -254,6 +254,11 @@ export type OutboxEntry = {
   photo?: Blob | null;
   /** For lists: what the person typed or the wishlist item's name. */
   label: string;
+  /**
+   * Cleared from the purchases list, but kept for show search until the device copy has its
+   * items, so a second copy still warns (pre-beta review 2026-12-10).
+   */
+  hidden?: boolean;
 } & (
   | { kind: 'quick_add'; data: QuickAddData }
   | { kind: 'quick_add_lot'; data: QuickAddLotData }
@@ -293,12 +298,48 @@ export function addToOutbox(entry: OutboxEntry): Promise<unknown> {
   return putEntry(entry);
 }
 
-/** Removes the purchases that have been sent (the list of synced ones is just a receipt). */
-export async function clearSynced(collectionId: string, userId: string | null): Promise<void> {
+/** The items an entry made (none before it synced). */
+export function entryItemIds(e: OutboxEntry): string[] {
+  return e.itemIds ?? (e.itemId ? [e.itemId] : []);
+}
+
+/** Whether the device copy already lists everything this synced entry made. */
+export function inDeviceCopy(e: OutboxEntry, inCopy: ReadonlySet<string>): boolean {
+  return entryItemIds(e).every((id) => inCopy.has(id));
+}
+
+/**
+ * Takes the sent purchases off the list (it's just a receipt). One whose items the device copy
+ * doesn't have yet is only hidden: it stays in show search until a refreshed copy has them.
+ */
+export async function clearSynced(
+  collectionId: string,
+  userId: string | null,
+  inCopy: ReadonlySet<string>,
+): Promise<void> {
   const synced = (await listOutbox(collectionId, userId)).filter((e) => e.state === 'synced');
   await withStore('outbox', 'readwrite', async (s) => {
-    for (const e of synced) await done(s.delete(e.clientOpId));
+    for (const e of synced) {
+      if (inDeviceCopy(e, inCopy)) await done(s.delete(e.clientOpId));
+      else if (!e.hidden) await done(s.put({ ...e, hidden: true }));
+    }
   });
+}
+
+/** Deletes hidden purchases the device copy now has. Returns how many went. */
+export async function pruneCleared(
+  collectionId: string,
+  userId: string | null,
+  inCopy: ReadonlySet<string>,
+): Promise<number> {
+  const gone = (await listOutbox(collectionId, userId)).filter(
+    (e) => e.hidden && e.state === 'synced' && inDeviceCopy(e, inCopy),
+  );
+  if (gone.length === 0) return 0;
+  await withStore('outbox', 'readwrite', async (s) => {
+    for (const e of gone) await done(s.delete(e.clientOpId));
+  });
+  return gone.length;
 }
 
 /** One send at a time per collection. */

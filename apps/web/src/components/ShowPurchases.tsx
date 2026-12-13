@@ -42,7 +42,9 @@ import { formatMoney } from '../lib/money.ts';
 import {
   addToOutbox,
   clearSynced,
+  entryItemIds,
   formatBytes,
+  inDeviceCopy,
   listOutbox,
   type OutboxEntry,
   type ShowItem,
@@ -565,13 +567,17 @@ export function BoughtItModal({
 /** What was bought at the show, and whether it has synced. */
 export function PurchasesList({
   collectionId,
-  entries,
+  entries: all,
+  inCopy,
   onSync,
 }: {
   collectionId: string;
   entries: OutboxEntry[];
+  /** Item ids the device copy has: Clear synced keeps the others for search. */
+  inCopy: ReadonlySet<string>;
   onSync: () => Promise<{ sent: number; failed: number }>;
 }) {
+  const entries = all.filter((e) => !e.hidden);
   const { t } = useTranslation('show');
   const userId = useAuthStatus().data?.user?.id ?? null;
   const queryClient = useQueryClient();
@@ -608,7 +614,7 @@ export function PurchasesList({
               variant="subtle"
               color="gray"
               onClick={async () => {
-                await clearSynced(collectionId, userId);
+                await clearSynced(collectionId, userId, inCopy);
                 await queryClient.invalidateQueries({ queryKey: outboxKey(collectionId) });
               }}
             >
@@ -653,11 +659,9 @@ export function PurchasesList({
  * drop out of an offline search in between (pre-beta review 2026-12-10).
  */
 export function outboxAsItems(entries: OutboxEntry[], inCopy: ReadonlySet<string> = new Set()): ShowItem[] {
-  const pending = entries.filter((e) => {
-    if (e.state !== 'synced') return true;
-    const ids = e.itemIds ?? (e.itemId ? [e.itemId] : []);
-    return ids.length > 0 && !ids.every((id) => inCopy.has(id));
-  });
+  const pending = entries.filter(
+    (e) => e.state !== 'synced' || (entryItemIds(e).length > 0 && !inDeviceCopy(e, inCopy)),
+  );
   return pending.flatMap((e) => {
     const rows = e.kind === 'quick_add' ? [e.data] : e.kind === 'quick_add_lot' ? e.data.items : [];
     return rows.map((d, n) => {
