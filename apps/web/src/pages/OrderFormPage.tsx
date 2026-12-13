@@ -728,7 +728,10 @@ export function OrderFormPage() {
         // that order rather than leave a form whose next Save could add another (W12 review).
         const first = err.details.firstId;
         if (!editing && err.details.alreadySaved === true && typeof first === 'string') {
+          // The message above says the new details weren't saved; the form's "discard changes?"
+          // prompt would only hold the person on a form that can't save (review of 9ad77f0).
           setBusy(false);
+          unsaved.allowLeave();
           navigate(`../${first}`, { relative: 'path' });
           return;
         }
