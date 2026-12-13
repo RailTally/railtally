@@ -335,7 +335,10 @@ export async function startServer(config: Config, options: StartOptions = {}): P
     purgeTimer = setInterval(() => db && purgeExpiredSessions(db), SESSION_PURGE_INTERVAL);
     purgeTimer.unref();
     if (archivesScheduled(config)) {
-      archiveTimer = setInterval(() => void archives.tick(), ARCHIVE_CHECK_INTERVAL);
+      archiveTimer = setInterval(
+        () => void archives.tick().catch((err) => log.error('Scheduled archive check failed', err)),
+        ARCHIVE_CHECK_INTERVAL,
+      );
       archiveTimer.unref();
     }
     if (demo) {

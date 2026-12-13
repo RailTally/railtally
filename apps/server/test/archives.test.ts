@@ -409,6 +409,20 @@ describe('scheduled archives', () => {
     setInstallSetting(db, 'archive.schedule', { mode: 'daily', everyDays: 1, time: '00:00', keep: 2, folder: null });
     expect(await svc.tick(start + day)).not.toBeNull();
     expect(svc.lastFailure()).toBeNull();
+
+    // A full disk: saving the status fails too, but the notice still shows (from memory).
+    setInstallSetting(db, 'archive.schedule', { mode: 'daily', everyDays: 1, time: '00:00', keep: 2, folder: blocked });
+    const core = await import('@railtally/core');
+    const spy = vi.spyOn(core, 'setInstallSetting').mockImplementation(() => {
+      throw new Error('SQLITE_FULL');
+    });
+    try {
+      expect(await svc.tick(start + 2 * day)).toBeNull();
+      expect(spy).toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(svc.lastFailure()).toMatchObject({ at: start + 2 * day });
   }, 20_000);
 });
 

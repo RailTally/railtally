@@ -12,16 +12,19 @@ How to update: [the Windows app](../start/install#windows-app) (run the new inst
 
 A newer version may change the database in ways an older one doesn't understand, so an older RailTally refuses to open it ("This database was updated by a newer version of RailTally") rather than damage it. To go back:
 
-1. Install the older version again (the old installer, or the old Docker image tag).
-2. Restore an archive made **with that older version**, from before the update: **Settings → Admin → Backups**. If the older version won't start because of the newer database, start it with an empty data folder, go through setup, then restore the archive (or move the newer data folder aside and put the pre-update copy from the backups folder in its place as `railtally.sqlite`).
+1. Make sure you have an archive made **with that older version**, from before the update (an automatic one counts). An archive keeps the database and its photos and receipts together, which is why going back uses one.
+2. Stop RailTally, and move the current data folder aside (rename it; don't delete it until you're sure).
+3. Install the older version again (the old installer, or the old Docker image tag) with a new, empty data folder, go through setup, and restore the archive: **Settings → Admin → Backups → Restore from a file…**.
 
-Anything you entered after that archive was made isn't in it.
+Anything you entered after that archive was made isn't in it; it's still in the folder you moved aside, for the newer version.
+
+The database copy taken before an update (in the backups folder) is a last resort for when an update leaves a database that won't open. Don't swap it in by hand while photos and receipts have been added since: [report it](../about#getting-help-and-helping-out) first.
 
 ## If RailTally won't start
 
 - **The Windows app** says so and names its log: press **Alt** in the window for **Help → Open the log folder**.
 - **Docker:** `docker logs railtally` (or the name you gave the container), and the `/healthz` address says `starting`, `ready` or `failed`.
-- **A database that won't open after an update:** the log names the copy taken before the update. Put the matching older version back and use that copy, or restore an archive as above, then [report it](../about#getting-help-and-helping-out) with the log (check it for paths and passwords first).
+- **A database that won't open after an update:** the log names the copy taken before the update. Restore an archive as above, and [report it](../about#getting-help-and-helping-out) with the log (check it for paths and passwords first).
 - **Automatic archives that fail** show on **Settings → Admin → Backups** in red, with the reason and when, until one works again.
 
 ## During the beta

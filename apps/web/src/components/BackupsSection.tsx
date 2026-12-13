@@ -133,7 +133,7 @@ export function BackupsSection({
 
         {data.lastFailure && (
           <Alert color="red" role="alert" title={t('backups.failedTitle')}>
-            {t('backups.failedText', {
+            {t(data.schedule.mode === 'off' ? 'backups.failedTextOff' : 'backups.failedText', {
               when: new Date(data.lastFailure.at).toLocaleString(),
               message: data.lastFailure.message,
             })}

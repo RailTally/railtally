@@ -437,6 +437,11 @@ export interface ArchiveHooks {
 
 export function createArchiveService(h: ArchiveHooks): ArchiveService {
   let busy = false;
+  /**
+   * The last scheduled failure, also kept here: saving it can fail too when the archive failed
+   * because the disk is full (Codex review of W5). undefined = nothing new since start.
+   */
+  let failureNow: { at: number; message: string } | null | undefined;
   const store = new FileStore(h.attachmentsDir);
   const db = () => {
     const d = h.getDb();
@@ -692,7 +697,7 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
     setSchedule: (value) => setInstallSetting(db(), 'archive.schedule', value),
     nextRun: () =>
       nextArchiveDue(getInstallSetting(db(), 'archive.schedule'), getInstallSetting(db(), 'archive.last_run')),
-    lastFailure: () => getInstallSetting(db(), 'archive.last_failure'),
+    lastFailure: () => (failureNow !== undefined ? failureNow : getInstallSetting(db(), 'archive.last_failure')),
 
     restore: (zipPath, opts = {}) =>
       exclusive(async () => {
@@ -894,10 +899,20 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
       try {
         const info = await service.create('scheduled');
         setInstallSetting(db(), 'archive.last_run', now);
+        failureNow = null;
         setInstallSetting(db(), 'archive.last_failure', null);
         // An archive missing some files never pushes out older ones: one of those may hold the
         // last copy of a missing file (Codex adversarial review of 0287f2e).
-        const removed = info.missingFiles ? [] : await pruneArchives(folder(), 'scheduled', schedule.keep);
+        // Clearing out old archives failing (one open in another program) isn't a failed backup:
+        // the new archive is written. The log says so; the next run tries again.
+        let removed: string[] = [];
+        if (!info.missingFiles) {
+          try {
+            removed = await pruneArchives(folder(), 'scheduled', schedule.keep);
+          } catch (err) {
+            h.log.error("Couldn't remove older scheduled archives", err);
+          }
+        }
         if (info.missingFiles) h.log.info('Older scheduled archives kept while files are missing');
         h.log.info(
           `Scheduled archive written: ${info.name}${removed.length ? ` (removed ${removed.length} old)` : ''}`,
@@ -907,9 +922,15 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
         h.log.error('Scheduled archive failed', err);
         // Count it as a run so a broken folder doesn't retry every few minutes; the log and
         // Settings → Backups say why, and the next attempt is at the next scheduled time.
-        setInstallSetting(db(), 'archive.last_run', now);
         const message = (err instanceof Error ? err.message : String(err)).slice(0, 500);
-        setInstallSetting(db(), 'archive.last_failure', { at: now, message });
+        failureNow = { at: now, message };
+        try {
+          setInstallSetting(db(), 'archive.last_run', now);
+          setInstallSetting(db(), 'archive.last_failure', failureNow);
+        } catch (saveErr) {
+          // A full disk: the notice still shows from memory until the server restarts.
+          h.log.error("Couldn't save the failed archive's status", saveErr);
+        }
         return null;
       }
     },

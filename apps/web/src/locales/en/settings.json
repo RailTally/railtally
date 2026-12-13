@@ -171,6 +171,7 @@
     "none": "No archive yet. Make one with Archive now, or turn on automatic archives.",
     "failedTitle": "The last automatic archive failed",
     "failedText": "On {{when}}: {{message}}. RailTally tries again at the next scheduled time; Archive now tries straight away. This notice goes once an automatic archive works.",
+    "failedTextOff": "On {{when}}: {{message}}. Automatic archives are off now, so nothing tries again by itself: use Archive now, or turn them back on. This notice goes once an automatic archive works.",
     "soon": "within the next few minutes",
     "archiveNow": "Archive now",
     "restoreFile": "Restore from a file…",
