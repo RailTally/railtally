@@ -586,7 +586,7 @@ export function adminRoutes(opts: AdminOptions) {
       return c.notFound();
     const back = String(f.back ?? '');
     // Back to the page it came from: a review page, or a Senders view (its own query only).
-    const sendersView = /^\/admin\/senders\?show=all(&q=[^&#]{0,300})?(&page=\d{1,6})?$/.test(back);
+    const sendersView = /^\/admin\/senders\?show=all(&q=[^&#]{0,300})?(&after=[0-9a-f-]{1,60})?$/.test(back);
     const to = /^\/admin\/(review(\/[^?#]*)?|senders)$/.test(back) || sendersView ? back : '/admin/review';
     return c.redirect(`${to}${to.includes('?') ? '&' : '?'}msg=${blocked ? 'blocked' : 'unblocked'}`, 303);
   });
@@ -598,15 +598,16 @@ export function adminRoutes(opts: AdminOptions) {
     const ref = (c.req.query('ref') ?? '').slice(0, 20);
     const all = !ref && c.req.query('show') === 'all';
     const name = all ? (c.req.query('q') ?? '').slice(0, 100) : '';
-    const pageNo = all ? Math.max(1, Math.min(100_000, Number.parseInt(c.req.query('page') ?? '1', 10) || 1)) : 1;
-    const { rows, more } = listSenders(db(), { reference: ref || undefined, all, name, page: pageNo });
+    const afterQ = all ? (c.req.query('after') ?? '') : '';
+    const after = /^[0-9a-f-]{1,60}$/.test(afterQ) ? afterQ : '';
+    const { rows, more } = listSenders(db(), { reference: ref || undefined, all, name, after: after || undefined });
     const msg = c.req.query('msg');
     // Where Block / Unblock comes back to: this same view.
     const here = all
-      ? `/admin/senders?${new URLSearchParams({ show: 'all', ...(name ? { q: name } : {}), ...(pageNo > 1 ? { page: String(pageNo) } : {}) })}`
+      ? `/admin/senders?${new URLSearchParams({ show: 'all', ...(name ? { q: name } : {}), ...(after ? { after } : {}) })}`
       : '/admin/senders';
-    const pageLink = (n: number, text: string) =>
-      `<a href="/admin/senders?${h(String(new URLSearchParams({ show: 'all', ...(name ? { q: name } : {}), page: String(n) })))}">${text}</a>`;
+    const pageLink = (from: string | null, text: string) =>
+      `<a href="/admin/senders?${h(String(new URLSearchParams({ show: 'all', ...(name ? { q: name } : {}), ...(from ? { after: from } : {}) })))}">${text}</a>`;
     const tabs = `<p>${all ? '<a href="/admin/senders">Blocked</a> · <strong>All contributors</strong>' : '<strong>Blocked</strong> · <a href="/admin/senders?show=all">All contributors</a>'}</p>`;
     const search = all
       ? `<form method="get" action="/admin/senders"><input type="hidden" name="show" value="all"><input type="text" name="q" value="${h(name)}" maxlength="100" placeholder="Name"> <button class="secondary">Search</button>${name ? ' <a href="/admin/senders?show=all">Show everyone</a>' : ''}</form>`
@@ -622,7 +623,7 @@ export function adminRoutes(opts: AdminOptions) {
     const body = `<h1>Senders</h1>
       ${msg === 'unblocked' ? '<p class="good">Unblocked.</p>' : msg === 'blocked' ? '<p class="good">Blocked.</p>' : ''}
       ${tabs}
-      ${all ? '<p class="muted">Every install that asked for a submit key, most recently used first. Names are what the contributor typed and may repeat; the reference tells installs apart.</p>' : ''}
+      ${all ? '<p class="muted">Every install that asked for a submit key, newest first. Names are what the contributor typed and may repeat; the reference tells installs apart.</p>' : ''}
       ${search}
       ${
         rows.length === 0
@@ -643,7 +644,7 @@ export function adminRoutes(opts: AdminOptions) {
           .join('')}
         </tbody></table>`
       }
-      ${all && (pageNo > 1 || more) ? `<p>${pageNo > 1 ? pageLink(pageNo - 1, '← Newer') : ''}${pageNo > 1 && more ? ' · ' : ''}${more ? pageLink(pageNo + 1, 'Older →') : ''}</p>` : ''}`;
+      ${all && (after || more) ? `<p>${after ? pageLink(null, '← Back to the newest') : ''}${after && more ? ' · ' : ''}${more ? pageLink(rows.at(-1)?.id ?? null, 'Older →') : ''}</p>` : ''}`;
     return c.html(page('Senders', staff, body));
   });
 

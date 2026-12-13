@@ -929,16 +929,21 @@ describe('blocked installs and their reference', () => {
   it('lists every contributor, a page at a time, and blocks one with nothing waiting (Ben, 2026-12-13)', async () => {
     const { db, app, key, secret, maint, mod } = await setup();
     expect((await app.request('/admin/senders?show=all', { headers: { cookie: mod } })).status).toBe(403);
-    // 55 more keys, older than the test's own: two pages.
-    for (let i = 0; i < 55; i++) createSubmitterKey(db, { displayName: `Modeller ${i}_x`, agreeCc0: true }, 1000 + i);
+    // 55 more keys, newer than the test's own: two pages, newest first.
+    for (let i = 0; i < 55; i++) createSubmitterKey(db, { displayName: `Modeller ${i}_x`, agreeCc0: true });
     const first = await (await app.request('/admin/senders?show=all', { headers: { cookie: maint } })).text();
-    expect(first).toContain(keyReference(key));
-    expect(first).toContain('Older →');
-    expect(first).not.toContain('← Newer');
     expect(first.match(/<tr><td><code>/g)?.length).toBe(50);
-    const second = await (await app.request('/admin/senders?show=all&page=2', { headers: { cookie: maint } })).text();
+    expect(first).not.toContain(keyReference(key));
+    expect(first).not.toContain('Back to the newest');
+    const older = /href="(\/admin\/senders\?show=all&amp;after=[^"]+)">Older/.exec(first)?.[1]?.replace(/&amp;/g, '&');
+    expect(older).toBeDefined();
+    // The oldest key sends meanwhile: it stays on its page, never slips past (Codex review of 7a56eb3).
+    db.prepare('UPDATE submitter_keys SET last_used_at = ? WHERE id = ?').run(Date.now() + 60_000, key);
+    const second = await (await app.request(older ?? '', { headers: { cookie: maint } })).text();
     expect(second.match(/<tr><td><code>/g)?.length).toBe(6);
-    expect(second).toContain('← Newer');
+    expect(second).toContain(keyReference(key));
+    expect(second).toContain('Back to the newest');
+    expect(second).not.toContain('Older →');
     // A name search, with LIKE's wildcards taken as typed.
     const found = await (
       await app.request('/admin/senders?show=all&q=Modeller%2012_', { headers: { cookie: maint } })
@@ -955,10 +960,10 @@ describe('blocked installs and their reference', () => {
         csrf: csrfOf(first),
         blocked: 'on',
         note: 'Spam',
-        back: '/admin/senders?show=all&page=2',
+        back: older ?? '',
       }),
     });
-    expect(res.headers.get('location')).toBe('/admin/senders?show=all&page=2&msg=blocked');
+    expect(res.headers.get('location')).toBe(`${older}&msg=blocked`);
     expect(authenticateKey(db, `Bearer ${secret}`)?.blocked).toBe(true);
     // Anywhere else is not a place to go back to.
     const elsewhere = await app.request(`/admin/senders/${key}/block`, {

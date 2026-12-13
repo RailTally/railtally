@@ -608,12 +608,14 @@ export interface SenderQuery {
   all?: boolean;
   /** With `all`: names containing this, any case. */
   name?: string;
-  /** With `all`: which page, from 1. */
-  page?: number;
+  /** With `all`: the next page starts after this key (the last one shown). */
+  after?: string;
 }
 
 /**
- * The Senders page: every blocked key; every key, most recently used first, a page at a time;
+ * The Senders page: every blocked key; every key, newest first, a page at a time (by id, which
+ * never changes and follows the time it was made, so a contributor sending meanwhile can't slip
+ * past a page: Codex adversarial review of 7a56eb3);
  * or the key a reference names. So the maintainer can block anyone, and find and unblock the
  * install that wrote.
  */
@@ -640,18 +642,17 @@ export function listSenders(db: CatalogDb, q: SenderQuery = {}): { rows: SenderR
       (r) => keyReference(r.id) === wanted,
     );
   } else if (q.all) {
-    const page = Math.max(1, Math.min(100_000, Math.floor(q.page ?? 1)));
     const name = (q.name ?? '').trim().slice(0, 100);
     // LIKE with its own wildcards escaped: a name is matched as typed.
     const like = `%${name.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
     rows = db
       .prepare(
         `SELECT ${cols} FROM submitter_keys
-          WHERE ? = '' OR display_name LIKE ? ESCAPE '\\'
-          ORDER BY COALESCE(last_used_at, created_at) DESC, id
-          LIMIT ? OFFSET ?`,
+          WHERE (? = '' OR display_name LIKE ? ESCAPE '\\') AND (? = '' OR id < ?)
+          ORDER BY id DESC
+          LIMIT ?`,
       )
-      .all(name, like, SENDERS_PAGE + 1, (page - 1) * SENDERS_PAGE) as Row[];
+      .all(name, like, q.after ?? '', q.after ?? '', SENDERS_PAGE + 1) as Row[];
     more = rows.length > SENDERS_PAGE;
     rows = rows.slice(0, SENDERS_PAGE);
   } else {
