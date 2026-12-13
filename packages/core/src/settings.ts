@@ -185,6 +185,14 @@ const INSTALL_DEFS = {
   },
   /** When the last scheduled archive ran (epoch ms). Written by the server, not by people. */
   'archive.last_run': { schema: z.number().int().nonnegative(), default: 0 },
+  /**
+   * The last scheduled archive that failed, shown on Settings → Backups until one succeeds
+   * (pre-beta review 2026-12-10). Written by the server, not by people.
+   */
+  'archive.last_failure': {
+    schema: z.object({ at: z.number().int().nonnegative(), message: z.string().max(500) }).nullable(),
+    default: null as { at: number; message: string } | null,
+  },
   /** Allow looking road names up on Wikidata. Sends the typed name out, so off until an admin opts in. */
   'lookup.online': { schema: z.boolean(), default: false },
   /** Allow looking products up in the community catalog. Sends the typed text out, so off until an admin opts in. */

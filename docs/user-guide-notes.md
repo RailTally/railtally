@@ -1397,6 +1397,12 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   it up to date and checks it) and refuses an archive that wouldn't open; if the restored
   database still won't open, the previous one is put back and nothing changes. An uploaded
   archive may be at most 20 GB, counted as it arrives (since 0.6.0).
+  From the release after 0.8.0: under the schedule, when the newest archive was made (orange
+  "No archive yet" when there's none); a scheduled archive that fails leaves a red notice at the
+  top (when, and the reason, up to 500 characters) until a scheduled one works again
+  (`archive.last_failure`, install setting); a new guide page, Safety → Updating, going back and
+  recovering (pre-update copies, going back to an older version, won't start, the beta upgrade
+  promise). Screenshot to take: backups with the failure notice (optional).
   An archive holds only the files the database refers to; anything else left in the
   attachments folder stays out (since 0.6.0). If a file the database
   lists is missing from the attachments folder, an archive made by hand is refused with a

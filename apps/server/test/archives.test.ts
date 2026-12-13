@@ -374,6 +374,42 @@ describe('scheduled archives', () => {
     setInstallSetting(db, 'archive.schedule', { mode: 'off', everyDays: 1, time: '00:00', keep: 2, folder: null });
     expect(await svc.tick(start + 10 * day)).toBeNull();
   }, 20_000);
+
+  it('remembers a failed scheduled archive for Settings → Backups, until one works', async () => {
+    const { createArchiveService } = await import('../src/archive-service.ts');
+    const { openDatabase, runMigrations } = await import('@railtally/db');
+    const { setInstallSetting } = await import('@railtally/core');
+    const config = tempConfig();
+    const db = openDatabase(config.dbPath);
+    runMigrations(db, { backupDir: null });
+    cleanups.push(() => {
+      db.$client.close();
+    });
+    const svc = createArchiveService({
+      dataDir: config.dataDir,
+      dbPath: config.dbPath,
+      attachmentsDir: config.attachmentsDir,
+      backupDir: config.backupDir,
+      version: 'test',
+      log: silentLogger,
+      getDb: () => db,
+      reopen: async (swap) => swap(),
+      afterReset: () => undefined,
+    });
+    // A file where the archive folder should be: writing there fails.
+    const blocked = join(config.dataDir, 'not-a-folder');
+    writeFileSync(blocked, 'x');
+    setInstallSetting(db, 'archive.schedule', { mode: 'daily', everyDays: 1, time: '00:00', keep: 2, folder: blocked });
+    const day = 24 * 60 * 60 * 1000;
+    const start = new Date('2026-12-01T12:00:00').getTime();
+    expect(svc.lastFailure()).toBeNull();
+    expect(await svc.tick(start)).toBeNull();
+    expect(svc.lastFailure()).toMatchObject({ at: start });
+    expect(svc.lastFailure()?.message).toBeTruthy();
+    setInstallSetting(db, 'archive.schedule', { mode: 'daily', everyDays: 1, time: '00:00', keep: 2, folder: null });
+    expect(await svc.tick(start + day)).not.toBeNull();
+    expect(svc.lastFailure()).toBeNull();
+  }, 20_000);
 });
 
 describe('restore safety (Codex review #1, #17)', () => {

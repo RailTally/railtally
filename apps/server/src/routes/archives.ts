@@ -68,6 +68,7 @@ export function archiveRoutes(
         folder: svc().folder(),
         schedule: svc().schedule(),
         nextRun: svc().nextRun(),
+        lastFailure: svc().lastFailure(),
         archives: await svc().list(),
       });
     } catch (err) {

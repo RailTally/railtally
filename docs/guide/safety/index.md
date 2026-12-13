@@ -32,6 +32,7 @@ An **archive** is one .zip with every collection and account on the install, plu
 **Settings → Admin → Backups** (administrators only):
 
 - **Automatic archives:** every day at 03:00 by default, keeping the newest 7. Change how often, the time, how many to keep and the folder. Pointing the folder at a NAS or USB drive keeps a copy off the machine.
+- Under the schedule: when the newest archive was made (or that there's none yet). If an automatic archive fails (the folder is gone, the disk is full), a red notice at the top says when and why, until one works again; the next try is at the next scheduled time, or press **Archive now**. Before updating or going back to an older version, see [Updating, going back and recovering](./updates).
 - **Archive now**, **Download**, and **Restore**: from the list, or **Restore from a file…**.
 - A restore replaces everything on the install. The current state is archived first ("Before a restore"), so you can go back.
 - RailTally checks the archive before replacing anything. An archive whose database is damaged, or that this version can't bring up to date, is refused and your data stays as it was. If the restored database still won't open, your previous data is put back. If the computer loses power or RailTally stops in the middle of a restore, it sorts it out the next time it starts: a restore that hadn't finished, or whose database won't open, is undone; a finished one is kept.

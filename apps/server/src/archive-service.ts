@@ -397,6 +397,8 @@ export interface ArchiveService {
   schedule(): ArchiveScheduleValue;
   setSchedule(value: unknown): ArchiveScheduleValue;
   nextRun(): number | null;
+  /** The last scheduled archive that failed, until the next one succeeds. */
+  lastFailure(): { at: number; message: string } | null;
   /** Runs a scheduled archive if one is due. Called by a timer; exposed for tests. */
   tick(now?: number): Promise<ArchiveInfo | null>;
 }
@@ -690,6 +692,7 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
     setSchedule: (value) => setInstallSetting(db(), 'archive.schedule', value),
     nextRun: () =>
       nextArchiveDue(getInstallSetting(db(), 'archive.schedule'), getInstallSetting(db(), 'archive.last_run')),
+    lastFailure: () => getInstallSetting(db(), 'archive.last_failure'),
 
     restore: (zipPath, opts = {}) =>
       exclusive(async () => {
@@ -891,6 +894,7 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
       try {
         const info = await service.create('scheduled');
         setInstallSetting(db(), 'archive.last_run', now);
+        setInstallSetting(db(), 'archive.last_failure', null);
         // An archive missing some files never pushes out older ones: one of those may hold the
         // last copy of a missing file (Codex adversarial review of 0287f2e).
         const removed = info.missingFiles ? [] : await pruneArchives(folder(), 'scheduled', schedule.keep);
@@ -901,9 +905,11 @@ export function createArchiveService(h: ArchiveHooks): ArchiveService {
         return info;
       } catch (err) {
         h.log.error('Scheduled archive failed', err);
-        // Count it as a run so a broken folder doesn't retry every few minutes; the log says why,
-        // and the next attempt is at the next scheduled time.
+        // Count it as a run so a broken folder doesn't retry every few minutes; the log and
+        // Settings → Backups say why, and the next attempt is at the next scheduled time.
         setInstallSetting(db(), 'archive.last_run', now);
+        const message = (err instanceof Error ? err.message : String(err)).slice(0, 500);
+        setInstallSetting(db(), 'archive.last_failure', { at: now, message });
         return null;
       }
     },

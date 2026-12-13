@@ -39,6 +39,8 @@ const DESCRIPTIONS: Record<string, string> = {
     'The home page, the reports page and the insurance export, to see what you own and what it is worth.',
   'safety/index.md':
     'The trash, item history, backups, restoring and starting over, and how RailTally protects your data.',
+  'safety/updates.md':
+    'What RailTally copies before an update, how to go back to an older version, and what to do if it will not start.',
   'settings.md': 'What each tab in RailTally Settings does, for everyone and for administrators.',
   'show/index.md':
     'Take RailTally to a train show: install it on your phone, work offline, scan barcodes and record quick purchases.',
@@ -149,7 +151,13 @@ export default defineConfig({
       { text: 'At the train show', items: [{ text: 'Phone, show mode and barcodes', link: '/show/' }] },
       { text: 'Reports', items: [{ text: 'Home, reports and insurance', link: '/reports/' }] },
       { text: 'Claude and other assistants', items: [{ text: 'API tokens and MCP', link: '/assistants/' }] },
-      { text: 'Safety', items: [{ text: 'Trash, backups and reset', link: '/safety/' }] },
+      {
+        text: 'Safety',
+        items: [
+          { text: 'Trash, backups and reset', link: '/safety/' },
+          { text: 'Updating, going back and recovering', link: '/safety/updates' },
+        ],
+      },
       {
         text: 'Reference',
         items: [

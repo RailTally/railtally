@@ -44,6 +44,8 @@ export interface BackupsData {
   folder: string;
   schedule: Schedule;
   nextRun: number | null;
+  /** The last scheduled archive that failed, until one succeeds. */
+  lastFailure?: { at: number; message: string } | null;
   archives: ArchiveInfo[];
 }
 
@@ -129,6 +131,15 @@ export function BackupsSection({
           </Text>
         </div>
 
+        {data.lastFailure && (
+          <Alert color="red" role="alert" title={t('backups.failedTitle')}>
+            {t('backups.failedText', {
+              when: new Date(data.lastFailure.at).toLocaleString(),
+              message: data.lastFailure.message,
+            })}
+          </Alert>
+        )}
+
         <MissingFilesPanel />
 
         <Group grow align="flex-start">
@@ -178,6 +189,20 @@ export function BackupsSection({
           value={schedule.folder ?? ''}
           onChange={(e) => onSchedule({ ...schedule, folder: e.currentTarget.value.trim() || null })}
         />
+        {(() => {
+          // Whether a backup exists at all, and how old the newest is, at a glance.
+          const newest = data.archives.reduce<ArchiveInfo | null>(
+            (best, a) => (!best || a.createdAt > best.createdAt ? a : best),
+            null,
+          );
+          return (
+            <Text size="xs" c={newest ? 'dimmed' : 'orange'}>
+              {newest
+                ? t('backups.last', { when: new Date(newest.createdAt).toLocaleString(), kind: kind(newest.name) })
+                : t('backups.none')}
+            </Text>
+          );
+        })()}
         {data.nextRun && schedule.mode !== 'off' && (
           <Text size="xs" c="dimmed">
             {t('backups.next', {
