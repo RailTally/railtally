@@ -19,4 +19,25 @@ describe('About', () => {
     const link = await screen.findByRole('link', { name: 'their licences' });
     expect(link.getAttribute('href')).toBe('/third-party-notices.txt');
   });
+
+  it('offers an email to RailTally with the questions and setup details, for people without GitHub', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ version: '0.8.1' }), { headers: { 'content-type': 'application/json' } }),
+      ),
+    );
+    renderApp(<AboutSection />);
+    await screen.findByText('RailTally version: 0.8.1', { exact: false });
+    const href = screen.getByRole('link', { name: 'Email info@railtally.com' }).getAttribute('href') ?? '';
+    const url = new URL(href);
+    expect(url.protocol).toBe('mailto:');
+    expect(url.pathname).toBe('info@railtally.com');
+    expect(url.searchParams.get('subject')).toBe('RailTally problem report');
+    const body = url.searchParams.get('body') ?? '';
+    expect(body).toContain('What happened?');
+    expect(body).toContain('RailTally version: 0.8.1');
+    expect(body).toContain('Runs as: Server');
+  });
 });

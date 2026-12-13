@@ -87,6 +87,21 @@ type Leaf<T, P extends string = ''> = {
 }[keyof T & string];
 
 /** The desktop shell's own few screen texts (apps/desktop/src/locales/en.json). */
+/**
+ * The one non-web link the window hands to Windows: an email to RailTally's own address
+ * (Settings → About → Report a problem). Any other mailto:, file: or custom link stays blocked.
+ */
+export function isReportEmail(url: string): boolean {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'mailto:' || decodeURIComponent(u.pathname).toLowerCase() !== 'info@railtally.com') return false;
+    // Only a subject and a body: no other recipients slipped in through the query.
+    return [...u.searchParams.keys()].every((k) => k.toLowerCase() === 'subject' || k.toLowerCase() === 'body');
+  } catch {
+    return false;
+  }
+}
+
 /** The server log's size limit: past it, the log becomes `<name>.old` (one old copy kept). */
 export const LOG_LIMIT = 5 * 1024 * 1024;
 

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   folderProblem,
   freePort,
+  isReportEmail,
   PREFERRED_PORT,
   readSettings,
   rotateLog,
@@ -109,5 +110,18 @@ describe('rotateLog', () => {
     writeFileSync(file, '0123456789012345678901234'); // 25 bytes: over twice the limit
     expect(rotateLog(file, 10)).toBe(false);
     expect(readFileSync(file, 'utf8')).toHaveLength(25);
+  });
+});
+
+describe('isReportEmail', () => {
+  it('lets only an email to RailTally through, with its subject and body', () => {
+    expect(isReportEmail('mailto:info@railtally.com?subject=Hi&body=Details')).toBe(true);
+    expect(isReportEmail('mailto:INFO@RailTally.com')).toBe(true);
+    expect(isReportEmail('mailto:someone@example.com?subject=Hi')).toBe(false);
+    expect(isReportEmail('mailto:info@railtally.com,someone@example.com')).toBe(false);
+    expect(isReportEmail('mailto:info@railtally.com?cc=someone@example.com')).toBe(false);
+    expect(isReportEmail('mailto:info@railtally.com?subject=Hi&BCC=someone@example.com')).toBe(false);
+    expect(isReportEmail('file:///C:/Windows/notepad.exe')).toBe(false);
+    expect(isReportEmail('not a url')).toBe(false);
   });
 });

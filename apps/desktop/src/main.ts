@@ -12,6 +12,7 @@ import { app, BrowserWindow, dialog, Menu, shell } from 'electron';
 import {
   folderProblem,
   freePort,
+  isReportEmail,
   LOG_LIMIT,
   readSettings,
   rotateLog,
@@ -319,12 +320,15 @@ function keepLinksSafe(win: BrowserWindow): void {
         },
       };
     }
-    if (/^https?:\/\//i.test(target)) void shell.openExternal(target);
+    if (/^https?:\/\//i.test(target) || isReportEmail(target)) void shell.openExternal(target);
     return { action: 'deny' };
   });
   win.webContents.on('did-create-window', (child) => keepLinksSafe(child));
   win.webContents.on('will-navigate', (event, target) => {
-    if (!/^https?:\/\//i.test(target)) event.preventDefault();
+    if (/^https?:\/\//i.test(target)) return;
+    event.preventDefault();
+    // Report a problem by email: opens the person's email program; nothing is sent by itself.
+    if (isReportEmail(target)) void shell.openExternal(target);
   });
   win.webContents.on('will-attach-webview', (event) => event.preventDefault());
 }

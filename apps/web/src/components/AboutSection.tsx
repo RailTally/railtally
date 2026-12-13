@@ -4,7 +4,7 @@
 // Quiet on purpose: no pop-ups or reminders anywhere else.
 
 import { Anchor, Button, CopyButton, Group, Paper, Stack, Text, Textarea, Title } from '@mantine/core';
-import { IconBug, IconCheck, IconCoffee, IconCopy } from '@tabler/icons-react';
+import { IconBug, IconCheck, IconCoffee, IconCopy, IconMail } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { api } from '../lib/api.ts';
@@ -14,6 +14,13 @@ const KOFI_URL = 'https://ko-fi.com/railtally';
 const SOURCE_URL = 'https://github.com/RailTally/railtally';
 const LICENSE_URL = 'https://www.gnu.org/licenses/agpl-3.0.html';
 const BUG_URL = 'https://github.com/RailTally/railtally/issues/new?template=bug_report.yml';
+/** For people without a GitHub account (Ben, 2026-12-13). The Windows app opens only this address. */
+const REPORT_EMAIL = 'info@railtally.com';
+
+/** An email to RailTally with the questions and the setup details filled in; the person sends it. */
+export function reportEmailUrl(subject: string, body: string): string {
+  return `mailto:${REPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
 /** Written into dist by the build (vite.config.ts), so it matches this version's bundle. */
 const NOTICES_URL = '/third-party-notices.txt';
 
@@ -73,6 +80,15 @@ export function AboutSection() {
               leftSection={<IconBug size={16} />}
             >
               {t('about.reportOpen')}
+            </Button>
+            {/* No target: a mailto opened in a new tab leaves an empty tab behind in some browsers. */}
+            <Button
+              component="a"
+              href={reportEmailUrl(t('about.emailSubject'), `${t('about.emailBody')}\n\n${details}`)}
+              variant="light"
+              leftSection={<IconMail size={16} />}
+            >
+              {t('about.reportEmail')}
             </Button>
             {/* Browsers allow copying only on a secure address (https or this computer). */}
             {window.isSecureContext && navigator.clipboard && (
