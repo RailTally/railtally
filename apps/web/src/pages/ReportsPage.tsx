@@ -78,7 +78,7 @@ export function ReportsPage() {
   const road = (i: ReportItem) => [i.road, i.roadNumber].filter(Boolean).join(' ');
 
   return (
-    <Stack maw={960} gap="md" pb="xl">
+    <Stack gap="md" pb="xl">
       <Title order={2}>{t('title')}</Title>
       <Tabs value={tab} onChange={(v) => v && setParams({ tab: v }, { replace: true })}>
         <Tabs.List>

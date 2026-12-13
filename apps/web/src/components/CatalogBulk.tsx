@@ -21,10 +21,8 @@ import { notifications } from '@mantine/notifications';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiError, api, inCollection } from '../lib/api.ts';
+import { ApiError, api, type CoreMessage, coreMessageText, inCollection } from '../lib/api.ts';
 import { useReferenceList } from '../lib/queries.ts';
-
-type Message = { message: string };
 
 export interface CatalogRow {
   productId: string;
@@ -36,7 +34,7 @@ export interface CatalogRow {
   state: 'none' | 'dismissed' | 'submitted' | 'approved' | 'rejected';
   reviewNote: string | null;
   lookup: { productId: string | null } | null;
-  check: { ok: boolean; problems: { productName: string; piece: boolean; message: Message }[] };
+  check: { ok: boolean; problems: { productName: string; piece: boolean; message: CoreMessage }[] };
 }
 
 interface BulkView {
@@ -236,8 +234,8 @@ export function CatalogBulk({ collectionId }: { collectionId: string }) {
                       )}
                       {g === 'cantSend' &&
                         r.check.problems.map((p) => (
-                          <Text size="xs" c="dimmed" key={`${p.productName}:${p.message.message}`}>
-                            {p.piece ? `${p.productName}: ${p.message.message}` : p.message.message}
+                          <Text size="xs" c="dimmed" key={`${p.productName}:${p.message.key}`}>
+                            {p.piece ? `${p.productName}: ${coreMessageText(p.message)}` : coreMessageText(p.message)}
                           </Text>
                         ))}
                     </div>
@@ -320,8 +318,8 @@ function SendSelected({
             .map((p) =>
               typeof p.message === 'string'
                 ? p.message
-                : typeof (p.message as Message | undefined)?.message === 'string'
-                  ? (p.message as Message).message
+                : typeof (p.message as CoreMessage | undefined)?.text === 'string'
+                  ? coreMessageText(p.message as CoreMessage)
                   : '',
             )
             .filter(Boolean),

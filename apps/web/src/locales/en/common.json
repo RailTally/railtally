@@ -8,6 +8,12 @@
   "remove": "Remove",
   "back": "Back",
   "loading": "Loading…",
+  "pager": {
+    "showing": "Showing rows {{from}}–{{to}} of {{total}}",
+    "perPage": "Rows per page",
+    "size_one": "{{count}} per page",
+    "size_other": "{{count}} per page"
+  },
   "none": "—",
   "yes": "Yes",
   "no": "No",

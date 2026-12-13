@@ -74,7 +74,7 @@ export function ShowPrepCard({ collectionId }: { collectionId: string }) {
 
   return (
     <Paper withBorder p="md" radius="md">
-      <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
+      <Group justify="space-between" align="center" wrap="wrap" gap="sm">
         <div style={{ flex: '1 1 260px' }}>
           <Title order={5}>{t('prep.title')}</Title>
           {copy.isLoading ? (

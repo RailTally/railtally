@@ -117,6 +117,10 @@ You can send up to 100 products at a time, and up to 200 counting the new pieces
 
 **Show all dismissed again** brings back the products you chose not to send.
 
+**Can't be sent yet** says what to fix under each product, such as "Add the catalog number first" or a maker that isn't on RailTally's list. For a pack it names the piece. Fix it on the product and it moves to the other groups.
+
+If the catalog can't answer, the message says why: it can't be reached, it's busy, or it can't do this yet because it's waiting for an update. Try again later.
+
 ### If your install is blocked
 
 If the catalog has blocked your install, sends are refused with a message and a reference starting with **RTK-**. Email info@railtally.com and quote that reference. An administrator also sees it on [Settings → Admin](../settings#community-catalog-key).

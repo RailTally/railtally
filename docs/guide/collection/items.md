@@ -31,6 +31,7 @@ It may seem odd, but add **intermodal containers** and **piggyback highway trail
   - **Drag the column headers** to put them in your order. It needs a mouse or trackpad: phone browsers mostly can't drag table headers.
   - The order is saved with your account, for each tab (Owned, Preordered and so on), so it is the same on every device. Everyone has their own.
   - "Reset column order" puts it back. Click a header to sort.
+- **Pages:** below the list, "Showing rows 1–50 of 69" says which rows you see; a set counts as one row. Pick 25, 50, 100 or 200 rows per page there. The choice is remembered on this device and used by the Orders list too.
 
 ## Adding an item
 

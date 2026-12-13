@@ -92,7 +92,7 @@ export function DashboardPage() {
   // The show card reads this device's offline copy, so it shows even when the server can't be reached.
   if (d.isError || !d.data) {
     return (
-      <Stack maw={1000} gap="md" pb="xl">
+      <Stack gap="md" pb="xl">
         <Title order={2}>{t('title')}</Title>
         <ShowPrepCard collectionId={collectionId} />
         {d.isError ? <LoadError error={d.error} retry={() => d.refetch()} /> : <Loading />}
@@ -104,7 +104,7 @@ export function DashboardPage() {
   const item = (id: string) => `/c/${collectionId}/items/${id}`;
 
   return (
-    <Stack maw={1000} gap="md" pb="xl">
+    <Stack gap="md" pb="xl">
       <Title order={2}>{t('title')}</Title>
       <SimpleGrid cols={{ base: 1, sm: 3 }}>
         <Stat

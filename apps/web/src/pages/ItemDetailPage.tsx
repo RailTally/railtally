@@ -240,7 +240,7 @@ export function ItemDetailPage() {
       : { to: categoryPath + viewSearchFor(i.status), restore: false, label: CATEGORY_PLURALS[i.category] };
 
   return (
-    <Stack maw={960} gap="md" pb="xl">
+    <Stack gap="md" pb="xl">
       <Anchor component={Link} to={back.to} state={back.restore ? RESTORE_STATE : undefined} size="sm">
         ← {back.label}
       </Anchor>

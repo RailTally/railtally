@@ -292,6 +292,17 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   "Loading…".
 - **Look (since the release after 0.7.1):** buttons, boxes and badges have the same rounder
   corners as railtally.com, the community catalog and this guide.
+- **Lists and page width (since the release after 0.7.1):** All items and Orders say which
+  rows are shown ("Showing rows 51–69 of 69"; a set is one row) and offer 25, 50, 100 or 200
+  rows per page, remembered on the device for both lists (default 50). Home, Insurance,
+  Reports, Locations, Import, Settings and the item page use the full width of the window like
+  the lists (the Settings tabs fit on one row); forms keep their narrower width. The show card's
+  buttons sit level with its text. Screenshots: `items` shows the pager when the list is longer
+  than a page.
+- **Community catalog messages (since the release after 0.7.1):** when the catalog can't answer,
+  RailTally says why in plain words (can't be reached, busy, can't do this yet while the catalog
+  waits for an update, or "had a problem (error N)") instead of "answered 404". "Can't be sent
+  yet" lists each product's reason (for a pack, which piece and why).
 - **Speed (since the release after 0.7.1):** the first download is smaller: pages most
   visits don't open (Settings, Import, Reports, Track, Show mode, the forms, order and item
   pages…) load the first time they're opened, with a spinner under the header meanwhile;

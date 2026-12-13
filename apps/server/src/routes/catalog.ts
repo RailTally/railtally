@@ -32,7 +32,7 @@ export function catalogRoutes(getDb: () => Db | null, getClient: () => CatalogCl
       ? null
       : c.json({ error: 'catalog_off', ...say('server.catalog.turnedOff') }, 409);
   const failed = (c: Context<CollectionEnv>, err: unknown) => {
-    if (err instanceof CatalogError) return c.json({ error: 'catalog_failed', message: err.message }, 502);
+    if (err instanceof CatalogError) return c.json({ error: 'catalog_failed', ...say(err.key, err.params) }, 502);
     throw err;
   };
 

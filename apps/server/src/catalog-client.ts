@@ -4,11 +4,26 @@
 // this build knows: no installation id, no version, no account. Answers are checked before
 // anything uses them.
 
-import { CatalogProductInput } from '@railtally/core';
+import { CatalogProductInput, type MessageKey, type MessageParams, messageText } from '@railtally/core';
 import { CATEGORIES } from '@railtally/shared';
 import { z } from 'zod';
 
-export class CatalogError extends Error {}
+/** A catalog failure, with a message key so the route's answer can be translated (server.catalog.*). */
+export class CatalogError extends Error {
+  readonly key: MessageKey;
+  readonly params: MessageParams;
+  constructor(key: MessageKey, params: MessageParams = {}) {
+    super(messageText(key, params));
+    this.key = key;
+    this.params = params;
+  }
+}
+
+/** An unexpected status: 404/405 mean the catalog doesn't offer this (yet): an older catalog. */
+const statusError = (status: number) =>
+  status === 404 || status === 405
+    ? new CatalogError('server.catalog.notOffered')
+    : new CatalogError('server.catalog.failed', { status });
 /** The catalog refused the install's submit key (blocked, or unknown after a catalog reset). */
 /**
  * The catalog refused the install's key: `unknown` (401: it doesn't know it, so the install may
@@ -19,7 +34,7 @@ export class KeyRefusedError extends CatalogError {
   readonly reason: 'unknown' | 'blocked';
   readonly reference: string | null;
   constructor(reason: 'unknown' | 'blocked', reference: string | null) {
-    super('The community catalog no longer takes this install’s submissions.');
+    super('server.catalogSend.keyRefused');
     this.reason = reason;
     this.reference = reference;
   }
@@ -117,17 +132,17 @@ export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch):
         signal: AbortSignal.timeout(8000),
       });
     } catch {
-      throw new CatalogError('The community catalog could not be reached.');
+      throw new CatalogError('server.catalog.unreachable');
     }
     // 410: withdrawn with no replacement; the catalog no longer shows its facts.
     if (res.status === 404 || res.status === 410) return null;
-    if (res.status === 429) throw new CatalogError('The community catalog is busy. Try again in a minute.');
-    if (!res.ok) throw new CatalogError(`The community catalog answered ${res.status}.`);
+    if (res.status === 429) throw new CatalogError('server.catalog.busy');
+    if (!res.ok) throw statusError(res.status);
     return res.json().catch(() => {
-      throw new CatalogError('The community catalog sent an answer RailTally cannot read.');
+      throw new CatalogError('server.catalog.unreadable');
     });
   };
-  const unreadable = () => new CatalogError('The community catalog sent an answer RailTally cannot read.');
+  const unreadable = () => new CatalogError('server.catalog.unreadable');
   /** A POST with a JSON body (and the submit key when given); the answer's status and body. */
   const post = async (path: string, body: unknown, key?: string): Promise<{ status: number; body: unknown }> => {
     let res: Response;
@@ -144,9 +159,9 @@ export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch):
         signal: AbortSignal.timeout(15000),
       });
     } catch {
-      throw new CatalogError('The community catalog could not be reached.');
+      throw new CatalogError('server.catalog.unreachable');
     }
-    if (res.status === 429) throw new CatalogError('The community catalog is busy. Try again in a minute.');
+    if (res.status === 429) throw new CatalogError('server.catalog.busy');
     const answer = await res.json().catch(() => null);
     if (key && res.status === 401) throw new KeyRefusedError('unknown', null);
     if (key && res.status === 403) throw new KeyRefusedError('blocked', referenceIn(answer));
@@ -155,14 +170,14 @@ export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch):
   return {
     async lookup(items) {
       const { status, body } = await post('/api/v1/lookup', { items });
-      if (status !== 200) throw new CatalogError(`The community catalog answered ${status}.`);
+      if (status !== 200) throw statusError(status);
       const parsed = LookupAnswerInput.safeParse(body);
       if (!parsed.success || parsed.data.results.length !== items.length) throw unreadable();
       return parsed.data.results;
     },
     async newKey(displayName) {
       const { status, body } = await post('/api/v1/submitter-keys', { displayName, agreeCc0: true });
-      if (status !== 201) throw new CatalogError(`The community catalog answered ${status}.`);
+      if (status !== 201) throw statusError(status);
       const parsed = KeyAnswer.safeParse(body);
       if (!parsed.success) throw unreadable();
       return parsed.data.key;
@@ -179,7 +194,7 @@ export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch):
         if (!parsed.success) throw unreadable();
         return { ok: false, problems: parsed.data.problems };
       }
-      throw new CatalogError(`The community catalog answered ${status}.`);
+      throw statusError(status);
     },
     async keyStatus(key) {
       let res: Response;
@@ -189,17 +204,17 @@ export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch):
           signal: AbortSignal.timeout(8000),
         });
       } catch {
-        throw new CatalogError('The community catalog could not be reached.');
+        throw new CatalogError('server.catalog.unreachable');
       }
       const answer = await res.json().catch(() => null);
       if (res.status === 200) return { state: 'ok', reference: referenceIn(answer) };
       if (res.status === 401) return { state: 'unknown', reference: null };
       if (res.status === 403) return { state: 'blocked', reference: referenceIn(answer) };
-      throw new CatalogError(`The community catalog answered ${res.status}.`);
+      throw statusError(res.status);
     },
     async status(key, ids) {
       const { status, body } = await post('/api/v1/submissions/status', { ids }, key);
-      if (status !== 200) throw new CatalogError(`The community catalog answered ${status}.`);
+      if (status !== 200) throw statusError(status);
       const parsed = StatusAnswer.safeParse(body);
       if (!parsed.success) throw unreadable();
       return parsed.data.submissions;
@@ -211,22 +226,21 @@ export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch):
       if (input.q?.trim()) params.set('q', input.q.trim());
       params.set('limit', '25');
       const parsed = SearchAnswer.safeParse(await call(`/api/v1/products?${params}`));
-      if (!parsed.success) throw new CatalogError('The community catalog sent an answer RailTally cannot read.');
+      if (!parsed.success) throw new CatalogError('server.catalog.unreadable');
       // One product this build can't read (a newer catalog field or value) is left out rather
       // than failing the whole search; only an answer with nothing readable is an error.
       const products = parsed.data.products.flatMap((p) => {
         const one = CatalogProductInput.passthrough().safeParse(p);
         return one.success ? [one.data] : [];
       });
-      if (products.length === 0 && parsed.data.products.length > 0)
-        throw new CatalogError('The community catalog sent an answer RailTally cannot read.');
+      if (products.length === 0 && parsed.data.products.length > 0) throw new CatalogError('server.catalog.unreadable');
       return products;
     },
     async get(id) {
       const body = await call(`/api/v1/products/${encodeURIComponent(id)}`);
       if (body === null) return null;
       const parsed = CatalogProductInput.passthrough().safeParse(body);
-      if (!parsed.success) throw new CatalogError('The community catalog sent an answer RailTally cannot read.');
+      if (!parsed.success) throw new CatalogError('server.catalog.unreadable');
       return parsed.data;
     },
   };

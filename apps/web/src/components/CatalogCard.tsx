@@ -22,14 +22,12 @@ import type { Category } from '@railtally/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiError, api, inCollection } from '../lib/api.ts';
+import { ApiError, api, type CoreMessage, coreMessageText, inCollection } from '../lib/api.ts';
 import type { ItemView, ProductView } from '../lib/items.ts';
 import { CATEGORY_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
 import { useReferenceList } from '../lib/queries.ts';
 import { Card } from './Facts.tsx';
-
-type Message = { message: string; messageKey?: string; params?: Record<string, unknown> };
 
 export interface CatalogCardView {
   productId: string;
@@ -39,7 +37,7 @@ export interface CatalogCardView {
   stateAt: number | null;
   reviewNote: string | null;
   withdrawnByCatalog: boolean;
-  check: { ok: boolean; problems: { productName: string; piece: boolean; message: Message }[] } | null;
+  check: { ok: boolean; problems: { productName: string; piece: boolean; message: CoreMessage }[] } | null;
   lookup: { productId: string | null; revision: number | null; similar: string[] } | null;
   offers: { field: string; mine: unknown; catalog: unknown }[];
   /** On a copy: facts the person changed that can go as a correction. */
@@ -350,8 +348,8 @@ export function CatalogCard({
         {c.check && !c.check.ok && c.submitOn && !found && (
           <List size="sm">
             {c.check.problems.map((p) => (
-              <List.Item key={`${p.productName}:${p.message.messageKey ?? p.message.message}`}>
-                {p.piece ? `${p.productName}: ${p.message.message}` : p.message.message}
+              <List.Item key={`${p.productName}:${p.message.key}`}>
+                {p.piece ? `${p.productName}: ${coreMessageText(p.message)}` : coreMessageText(p.message)}
               </List.Item>
             ))}
           </List>

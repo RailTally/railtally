@@ -12,7 +12,6 @@ import {
   Group,
   Image,
   Menu,
-  Pagination,
   ScrollArea,
   Select,
   Stack,
@@ -38,6 +37,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { fileUrl } from '../components/Attachments.tsx';
 import { useItemOwners } from '../components/ItemOwners.tsx';
+import { clampPage, ListPager, usePageSize } from '../components/ListPager.tsx';
 import { LoadError } from '../components/LoadError.tsx';
 import { ReceiveModal } from '../components/ReceiveModal.tsx';
 import { SellModal } from '../components/SellModal.tsx';
@@ -58,8 +58,6 @@ import {
   useSavePreferences,
   useSettings,
 } from '../lib/queries.ts';
-
-const PAGE_SIZE = 50;
 
 interface Column {
   key: string;
@@ -159,6 +157,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
   const [restored] = useState(() => restoredListState(location.pathname, location.search, location.state));
   const [sort, setSort] = useState<{ key: string; desc: boolean } | null>(restored.sort);
   const [page, setPage] = useState(restored.page);
+  const [pageSize, setPageSize] = usePageSize();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [receiving, setReceiving] = useState(false);
   const viewKey = view?.value ?? 'owned';
@@ -250,7 +249,8 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
     const sorted = [...list].sort((a, b) => collator.compare(col.value(a), col.value(b)));
     return sort.desc ? sorted.reverse() : sorted;
   }, [items.data, sort, viewKey, columns]);
-  const pageRows = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const shownPage = clampPage(page, rows.length, pageSize);
+  const pageRows = rows.slice((shownPage - 1) * pageSize, shownPage * pageSize);
   const filtered = Boolean(debounced || params.get('category') || params.get('location') || params.get('tag'));
 
   const toggleSort = (key: string) =>
@@ -634,9 +634,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
             </Button>
           )}
         </Text>
-        {rows.length > PAGE_SIZE && (
-          <Pagination total={Math.ceil(rows.length / PAGE_SIZE)} value={page} onChange={setPage} size="sm" />
-        )}
+        <ListPager total={rows.length} page={shownPage} pageSize={pageSize} onPage={setPage} onPageSize={setPageSize} />
       </Group>
     </Stack>
   );

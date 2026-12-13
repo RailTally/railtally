@@ -82,7 +82,7 @@ export function InsurancePage() {
     : 0;
 
   return (
-    <Stack maw={860} gap="md" pb="xl">
+    <Stack gap="md" pb="xl">
       <div>
         <Title order={2}>{t('title')}</Title>
         <Text c="dimmed" size="sm">

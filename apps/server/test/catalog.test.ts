@@ -36,16 +36,16 @@ const notSending = {
     return [];
   },
   async newKey(): Promise<string> {
-    throw new CatalogError('not in this test');
+    throw new CatalogError('server.catalog.failed', { status: 500 });
   },
   async submit(): Promise<never> {
-    throw new CatalogError('not in this test');
+    throw new CatalogError('server.catalog.failed', { status: 500 });
   },
   async status() {
     return [];
   },
   async keyStatus(): Promise<never> {
-    throw new CatalogError('not in this test');
+    throw new CatalogError('server.catalog.failed', { status: 500 });
   },
 };
 
@@ -55,12 +55,12 @@ function fakeCatalog(opts: { fail?: boolean } = {}): CatalogClient & { searches:
     ...notSending,
     searches,
     async search(input) {
-      if (opts.fail) throw new CatalogError('The community catalog could not be reached.');
+      if (opts.fail) throw new CatalogError('server.catalog.unreachable');
       searches.push(input);
       return [product];
     },
     async get(id) {
-      if (opts.fail) throw new CatalogError('The community catalog could not be reached.');
+      if (opts.fail) throw new CatalogError('server.catalog.unreachable');
       return id === product.id ? product : null;
     },
   };
@@ -122,7 +122,7 @@ describe('community catalog lookups', () => {
     });
     const res = await t.send('GET', '/catalog/search?q=hopper');
     expect(res.status).toBe(502);
-    expect((await body(res)).message).toMatch(/could not be reached/);
+    expect((await body(res)).message).toMatch(/couldn't be reached/);
   });
 });
 
@@ -142,7 +142,7 @@ describe('catalog client', () => {
     expect(calls[0]?.headers['x-railtally-categories']).toBe(CATEGORIES.join(','));
 
     const bad = catalogClient('https://catalog.example', fake({ products: [{ id: 1 }] }));
-    await expect(bad.search({ q: 'x' })).rejects.toThrow(/cannot read/);
+    await expect(bad.search({ q: 'x' })).rejects.toThrow(/couldn't be read/);
     // One product it can't read (a category from a newer catalog) is left out, not the search.
     const mixed = catalogClient(
       'https://catalog.example',
@@ -151,12 +151,22 @@ describe('catalog client', () => {
     expect((await mixed.search({ q: 'x' })).map((p) => p.id)).toEqual([product.id]);
     await expect(
       catalogClient('https://catalog.example', fake({ products: 'nope' })).search({ q: 'x' }),
-    ).rejects.toThrow(/cannot read/);
+    ).rejects.toThrow(/couldn't be read/);
     expect(await catalogClient('https://catalog.example', fake({ products: [] })).search({ q: 'x' })).toEqual([]);
     const missing = catalogClient('https://catalog.example', fake({ error: 'not_found' }, 404));
     expect(await missing.get('nope')).toBeNull();
     const busy = catalogClient('https://catalog.example', fake({}, 429));
     await expect(busy.search({ q: 'x' })).rejects.toThrow(/busy/);
+    // A catalog without the lookup (an older version) says so in plain words, with a message key.
+    const older = catalogClient('https://catalog.example', fake({ error: 'not_found' }, 404));
+    const notOffered = await older.lookup([{ maker: 'atlas', catalog: '1', road: null }]).catch((e) => e);
+    expect(notOffered).toBeInstanceOf(CatalogError);
+    expect(notOffered.key).toBe('server.catalog.notOffered');
+    expect(notOffered.message).toMatch(/can't do this yet/);
+    const broken = await catalogClient('https://catalog.example', fake({}, 500))
+      .lookup([{ maker: 'atlas', catalog: '1', road: null }])
+      .catch((e) => e);
+    expect(broken.message).toBe('The community catalog had a problem (error 500). Try again later.');
   });
 });
 

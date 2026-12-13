@@ -123,7 +123,7 @@ export function SettingsPage() {
     : 'general';
   if (!settings.data || !role || (isAdmin && !backups.data)) return <Loading />;
   return (
-    <Stack gap="md" maw={760} pb={96}>
+    <Stack gap="md" pb={96}>
       <Title order={2}>{t('title')}</Title>
       <Tabs value={tab} onChange={(v) => v && setParams({ tab: v }, { replace: true })}>
         <Tabs.List>

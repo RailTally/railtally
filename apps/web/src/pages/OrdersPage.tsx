@@ -8,7 +8,6 @@ import {
   Badge,
   Button,
   Group,
-  Pagination,
   ScrollArea,
   Stack,
   Switch,
@@ -24,6 +23,7 @@ import { IconChevronDown, IconChevronUp, IconPlus, IconSearch, IconSelector } fr
 import { useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { clampPage, ListPager, usePageSize } from '../components/ListPager.tsx';
 import { LoadError } from '../components/LoadError.tsx';
 import { Loading } from '../components/Loading.tsx';
 import { useCollections } from '../lib/auth.ts';
@@ -36,8 +36,6 @@ import {
   useOrderSummaries,
 } from '../lib/orders.ts';
 import { usePageTitle } from '../lib/page-title.ts';
-
-const PAGE_SIZE = 50;
 
 type SortKey = 'date' | 'party' | 'number' | 'items' | 'total' | 'money' | 'status';
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -86,6 +84,7 @@ export function OrdersPage() {
   const [search, setSearch] = useState('');
   const [q] = useDebouncedValue(search.trim().toLowerCase(), 200);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = usePageSize();
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean } | null>(null);
   const orders = useOrderSummaries(collectionId);
   const role = useCollections(true).data?.find((c) => c.id === collectionId)?.role;
@@ -154,8 +153,8 @@ export function OrdersPage() {
     return [...byCurrency].map(([currency, minor]) => formatMoney(minor, currency)).join(' + ');
   }, [orders.data]);
 
-  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  const shown = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const shownPage = clampPage(page, rows.length, pageSize);
+  const shown = rows.slice((shownPage - 1) * pageSize, shownPage * pageSize);
 
   return (
     <Stack>
@@ -288,7 +287,13 @@ export function OrdersPage() {
               </Table.Tbody>
             </Table>
           </ScrollArea>
-          {pages > 1 && <Pagination value={page} onChange={setPage} total={pages} />}
+          <ListPager
+            total={rows.length}
+            page={shownPage}
+            pageSize={pageSize}
+            onPage={setPage}
+            onPageSize={setPageSize}
+          />
         </>
       )}
     </Stack>

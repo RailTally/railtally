@@ -118,6 +118,18 @@ export async function apiAllPages<T extends { id: string }>(path: string, params
   return [...rows.values()];
 }
 
+/** A core message as the server sends it inside data (not as an error body): key, values, English. */
+export interface CoreMessage {
+  key: string;
+  params?: Record<string, unknown>;
+  text: string;
+}
+
+/** A core message in the reader's language (core.json), or its English when the key is unknown. */
+export function coreMessageText(m: CoreMessage): string {
+  return tKey(`core:${m.key}`, { ...(m.params ?? {}), defaultValue: m.text });
+}
+
 const FRIENDLY = ['unauthenticated', 'forbidden', 'not_found', 'starting', 'invalid_credentials', 'too_many_attempts'];
 
 /**

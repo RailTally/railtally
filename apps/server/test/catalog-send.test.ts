@@ -221,7 +221,7 @@ describe('sending from the item page', () => {
     expect(blocked.message).toContain('info@railtally.com');
     expect(blocked.message).toContain('RTK-0000ABCD');
 
-    w.answerSubmit(new CatalogError('The community catalog could not be reached.'));
+    w.answerSubmit(new CatalogError('server.catalog.unreachable'));
     expect((await w.send('POST', `${w.path}/send`, { sendId: 'send-00000005' })).status).toBe(502);
   });
 
@@ -520,7 +520,7 @@ describe("the install's catalog key on Settings → Admin (Ben, 2026-12-12)", ()
     expect(refused.status).toBe(409);
     expect((await body(refused)).error).toBe('key_known');
     // Nor while the catalog can't be asked.
-    w.answerKey(new CatalogError('The community catalog could not be reached.'));
+    w.answerKey(new CatalogError('server.catalog.unreachable'));
     expect((await adminCall(w, 'POST', '/api/admin/catalog-key/forget')).status).toBe(409);
     expect(getInstallSetting(w.db, 'catalog.submitter')?.displayName).toBe('Ada');
     expect((await body(w.send('GET', w.path))).state).toBe('submitted');

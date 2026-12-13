@@ -444,7 +444,7 @@ export function ImportPage() {
   };
 
   return (
-    <Stack gap="md" maw={1100} pb="xl">
+    <Stack gap="md" pb="xl">
       <Title order={2}>{t('page.title')}</Title>
       <Tabs
         value={tab}

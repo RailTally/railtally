@@ -121,7 +121,7 @@ export function LocationsPage() {
 
   const top = (tree.get('') ?? []).map((id) => byId.get(id)).filter((r): r is RefRow => Boolean(r));
   return (
-    <Stack gap="sm" maw={760}>
+    <Stack gap="sm">
       <Group justify="space-between">
         <Title order={2}>{t('locations.title')}</Title>
         <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing({ entry: null })}>

@@ -99,7 +99,7 @@ export function catalogSendRoutes(getDb: () => Db | null, getClient: () => Catal
           : { error: 'key_refused', ...say('server.catalogSend.keyRefused') },
         409,
       );
-    if (err instanceof CatalogError) return c.json({ error: 'catalog_failed', message: err.message }, 502);
+    if (err instanceof CatalogError) return c.json({ error: 'catalog_failed', ...say(err.key, err.params) }, 502);
     throw err;
   };
   const card = (c: Context<CollectionEnv>, id: string) => {

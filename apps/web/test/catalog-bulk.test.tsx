@@ -35,6 +35,43 @@ describe('the community catalog bulk page', () => {
     expect(groupOf(row(1, { state: 'rejected', lookup: { productId: null } }))).toBe('turnedDown');
   });
 
+  it('says why a product or a pack piece can’t be sent, in words (not undefined)', async () => {
+    const problem = (key: string, text: string, params = {}) => ({ key, params, text });
+    const rows = [
+      row(1, {
+        check: {
+          ok: false,
+          problems: [
+            {
+              productName: 'Car 001',
+              piece: false,
+              message: problem('catalogSend.manufacturerNotListed', 'x', { name: 'Jackson Railcar' }),
+            },
+          ],
+        },
+      }),
+      row(2, {
+        isPack: true,
+        check: {
+          ok: false,
+          problems: [{ productName: 'Coach', piece: true, message: problem('catalogSend.noCatalogNumber', 'x') }],
+        },
+      }),
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        url.includes('/catalog/products')
+          ? json({ rows, lookupOn: true, submitOn: true, submitterName: null })
+          : json({ items: [] }),
+      ),
+    );
+    renderApp(<CatalogBulk collectionId="c1" />);
+    expect(await screen.findByText(/Jackson Railcar isn't on RailTally's list of manufacturers/)).toBeTruthy();
+    expect(screen.getByText('Coach: Add the catalog number first.')).toBeTruthy();
+    expect(screen.queryByText(/undefined/)).toBeNull();
+  });
+
   it('checks 100 at a time, then sends the ticked ones with one send id', async () => {
     let rows = Array.from({ length: 101 }, (_, n) => row(n));
     const posts: { url: string; body: { productIds?: string[]; sendId?: string } }[] = [];
