@@ -32,16 +32,24 @@ type Report = (box: symbol, bad: boolean) => void;
 const InvalidInputs = createContext<Report | null>(null);
 export const InputGuard = InvalidInputs.Provider;
 
-export function useInputGuard(): Report & { blocked: () => boolean; holdsInvalid: () => boolean } {
+export function useInputGuard(): Report & {
+  blocked: () => boolean;
+  holdsInvalid: () => boolean;
+  /** Same as holdsInvalid(), as state, so a form re-renders when it changes (unsaved check). */
+  invalid: boolean;
+} {
   const { t } = useTranslation();
   const bad = useRef(new Set<symbol>());
+  const [invalid, setInvalid] = useState(false);
   const report = useCallback<Report>((box, isBad) => {
     if (isBad) bad.current.add(box);
     else bad.current.delete(box);
+    setInvalid(bad.current.size > 0);
   }, []);
   return useMemo(
     () =>
       Object.assign(report, {
+        invalid,
         /** Whether any box holds text that isn't a valid value yet (no message). */
         holdsInvalid: () => bad.current.size > 0,
         blocked: () => {
@@ -50,7 +58,7 @@ export function useInputGuard(): Report & { blocked: () => boolean; holdsInvalid
           return true;
         },
       }),
-    [report, t],
+    [report, t, invalid],
   );
 }
 

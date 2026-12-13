@@ -330,7 +330,7 @@ export function OrderFormPage() {
   useEffect(() => {
     if (filledIn && opened === null) setOpened(snapshot);
   }, [filledIn, opened, snapshot]);
-  const unsaved = useUnsavedChanges(opened !== null && snapshot !== opened);
+  const unsaved = useUnsavedChanges(opened !== null && (snapshot !== opened || guard.invalid));
   const firstError = useJumpToFirstError();
   useEffect(() => {
     if (Object.keys(errors).length > 0) firstError.jump();

@@ -350,7 +350,7 @@ function ItemForm(props: {
   // Unsaved changes: everything the form sends, compared with how it opened (WD-7).
   const snapshot = JSON.stringify([p, f, d, linked?.id ?? null, price, shape, pre]);
   const [opened] = useState(snapshot);
-  const unsaved = useUnsavedChanges(snapshot !== opened);
+  const unsaved = useUnsavedChanges(snapshot !== opened || guard.invalid);
   const firstError = useJumpToFirstError();
   useEffect(() => {
     if (Object.keys(errors).length > 0 || Object.keys(shapeErrors).length > 0) firstError.jump();

@@ -8,6 +8,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { Link, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
+import { InputGuard, type Money, MoneyInput, useInputGuard } from '../src/components/inputs.tsx';
 import { LoadError } from '../src/components/LoadError.tsx';
 import { useJumpToFirstError, useUnsavedChanges } from '../src/components/UnsavedChanges.tsx';
 import { ValueCard } from '../src/components/ValueCard.tsx';
@@ -41,7 +42,32 @@ function renderForm() {
   );
 }
 
+function PriceForm() {
+  const [price, setPrice] = useState<Money | null>(null);
+  const guard = useInputGuard();
+  const unsaved = useUnsavedChanges(price !== null || guard.invalid);
+  return (
+    <InputGuard value={guard}>
+      {unsaved.prompt}
+      <MoneyInput label="Price" currency="USD" value={price} onChange={setPrice} />
+      <Link to="/elsewhere">go elsewhere</Link>
+    </InputGuard>
+  );
+}
+
 describe('unsaved changes', () => {
+  it('counts a half-typed amount on its own as unsaved (it never reaches the form)', async () => {
+    renderApp(
+      <Routes>
+        <Route path="/" element={<PriceForm />} />
+        <Route path="/elsewhere" element={<p>elsewhere page</p>} />
+      </Routes>,
+    );
+    fireEvent.change(screen.getByLabelText('Price'), { target: { value: '12.3.4' } });
+    fireEvent.click(screen.getByText('go elsewhere'));
+    expect(await screen.findByText('Leave without saving?')).toBeTruthy();
+  });
+
   it('lets an unchanged form go without asking', async () => {
     renderForm();
     fireEvent.click(screen.getByText('go elsewhere'));
