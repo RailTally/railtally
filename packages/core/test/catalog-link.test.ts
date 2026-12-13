@@ -18,6 +18,7 @@ import {
   followReplacement,
   forgetCatalogSubmissions,
   getProduct,
+  getReference,
   linkToCatalogProduct,
   linkToLookupMatch,
   markSentToCatalog,
@@ -201,6 +202,18 @@ describe('after review', () => {
     waitingForListEntry: false,
     withdrawn: false,
     ...extra,
+  });
+
+  it('a suggested maker takes the key the catalog listed it under, and nothing is offered for it (2026-12-12)', () => {
+    const w = world();
+    const jackson = w.keyed('manufacturer', { name: 'Jackson Railcar' }, null);
+    const p = sent(w, { manufacturerId: jackson.id, catalogNumber: 'N601019' });
+    const published = catalogHopper({ manufacturerKey: 'mfr:jackson-railcar', catalogNumber: 'N601019' });
+    expect(recordSubmissionStatus(w.db, w.ctx, p.id, answer({ published, corrected: { manufacturerKey: {} } }))).toBe(
+      'linked',
+    );
+    expect(getReference(w.db, w.collectionId, 'manufacturer', jackson.id).globalKey).toBe('mfr:jackson-railcar');
+    expect(catalogCard(w.db, w.collectionId, p.id).offers.map((o) => o.field)).not.toContain('manufacturerKey');
   });
 
   it('links an approved product to the snapshot, offering only what the reviewer changed', () => {

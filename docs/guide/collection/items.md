@@ -37,7 +37,7 @@ It may seem odd, but add **intermodal containers** and **piggyback highway trail
 
 ![The item form](/screenshots/item-form.webp){.shot}
 
-**New item** in the header (or **Add** on a phone). The top part describes the product: category, maker, product number (the manufacturer's own number for it, as on the box), scale, road name and number as delivered. If you already have that product (same maker and product number), RailTally offers to use it. The lower part is your copy: status, condition, box, location, how you got it and what you paid.
+**New item** in the header (or **Add** on a phone). The top part describes the product: category, maker, product number (the manufacturer's own number for it, as on the box; for a piece only sold in a set, tick **No product number of its own** instead), scale, road name and number as delivered. If you already have that product (same maker and product number), RailTally offers to use it. The lower part is your copy: status, condition, box, location, how you got it and what you paid.
 
 - Every list field (maker, road name, scale, car type, couplers, location, tags…) suggests entries as you type, and offers **Add "what you typed"** when there's no match, so you never have to leave the form.
 - Road numbers keep their leading zeros.

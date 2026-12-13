@@ -48,6 +48,8 @@ export const CatalogProductInput = z.object({
   trackSystemKey: key,
   piecesPerPack: z.number().int().min(1).max(10_000),
   isKit: z.boolean(),
+  /** A set's piece sold only in the set (2026-12-12); answers before that don't have it. */
+  inSetOnly: z.boolean().optional(),
   releases: z
     .array(
       z.object({
@@ -163,7 +165,7 @@ function copyOne(db: Db, ctx: Context, c: CatalogProduct): string {
       name: c.name,
       manufacturerId,
       productLineId: idFor('product_line', c.productLineKey),
-      catalogNumber: c.catalogNumber,
+      catalogNumber: c.catalogNumber || null,
       scaleId: idFor('scale', c.scaleKey),
       prototypeModelId: idFor('prototype_model', c.prototypeModelKey),
       carTypeId: idFor('car_type', c.carTypeKey),
@@ -179,6 +181,7 @@ function copyOne(db: Db, ctx: Context, c: CatalogProduct): string {
           : null,
       piecesPerPack: c.piecesPerPack,
       isKit: c.isKit,
+      soldOnlyInSet: c.inSetOnly ?? false,
     });
     t.update(products)
       .set({

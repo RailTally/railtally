@@ -112,7 +112,7 @@ describe('a batch from RailTally', () => {
       ],
     });
     expect(problemsOf(r)).toEqual([
-      'nomaker: a manufacturer from the built-in lists is required',
+      'nomaker: a manufacturer from the built-in lists, or the name of a new one, is required',
       'nonumber: a catalog number is required',
       'noname: a name is required',
     ]);
@@ -248,6 +248,32 @@ describe('a batch from RailTally', () => {
     ]);
   });
 
+  it('takes a suggested manufacturer by name, and a set piece with no number only with its set (2026-12-12)', () => {
+    const { db } = catalog();
+    const { id } = keyFor(db);
+    const suggested = submitBatch(db, refs, id, {
+      sendId: sid(),
+      items: [
+        create('a', { manufacturerKey: '' }, { unlisted: [{ field: 'manufacturerKey', text: 'Jackson Railcar' }] }),
+      ],
+    });
+    expect(problemsOf(suggested)).toEqual([]);
+    const r = submitBatch(db, refs, id, {
+      sendId: sid(),
+      items: [
+        create('alone', { catalogNumber: '', inSetOnly: true }),
+        create('numbered', { catalogNumber: '123', inSetOnly: true }),
+        create('both', { manufacturerKey: 'mfr:atlas' }, { unlisted: [{ field: 'manufacturerKey', text: 'Atlas' }] }),
+        create('set', { catalogNumber: '10764', contents: [{ ref: 'numbered' }] }),
+      ],
+    });
+    expect(problemsOf(r)).toEqual([
+      'numbered: a piece sold only in a set has no catalog number of its own',
+      'both: manufacturerKey is given both as a list entry and as text',
+      'alone: a piece sold only in a set is sent with the set that holds it',
+    ]);
+  });
+
   it('marks probable duplicates: same natural key, leading zeros, a shared barcode', () => {
     const { db, hopper } = catalog();
     const { id } = keyFor(db);
@@ -351,7 +377,7 @@ describe('a correction from RailTally', () => {
       ],
     });
     expect(problemsOf(r)).toEqual([
-      'maker: a manufacturer from the built-in lists is required',
+      'maker: a manufacturer from the built-in lists, or the name of a new one, is required',
       'number: a catalog number is required',
       'same: nothing to change: the catalog already has these values',
       "newer: the revision it was based on is newer than the catalog's",

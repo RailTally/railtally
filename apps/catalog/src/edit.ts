@@ -59,7 +59,10 @@ export function updateProduct(
   if (!(CATEGORIES as readonly string[]).includes(category)) problems.push('Pick a category.');
   const catalogNumber = input.catalogNumber.trim();
   const catalogNorm = normalizeCatalogNumber(catalogNumber);
-  if (!catalogNorm) problems.push('A catalog number is needed.');
+  // A set's piece sold only in the set has none of its own (Ben, 2026-12-12).
+  const inSetOnly = row.in_set_only === 1;
+  if (inSetOnly && catalogNorm) problems.push('This piece is only sold in a set: it has no catalog number of its own.');
+  if (!inSetOnly && !catalogNorm) problems.push('A catalog number is needed.');
   const name = input.name.trim();
   if (!name) problems.push('A name is needed.');
   if (name.length > 200) problems.push('The name is too long (200 characters at most).');
@@ -90,11 +93,13 @@ export function updateProduct(
   };
   if (problems.length) return { ok: false, problems };
 
-  const clash = db
-    .prepare(
-      "SELECT id, name FROM products WHERE manufacturer_key = ? AND catalog_number_norm = ? AND road_number_norm = ? AND status <> 'withdrawn' AND id <> ?",
-    )
-    .get(maker, next.catalog_number_norm, next.road_number_norm, id) as { id: string; name: string } | undefined;
+  const clash = !next.catalog_number_norm
+    ? undefined
+    : (db
+        .prepare(
+          "SELECT id, name FROM products WHERE manufacturer_key = ? AND catalog_number_norm = ? AND road_number_norm = ? AND status <> 'withdrawn' AND id <> ?",
+        )
+        .get(maker, next.catalog_number_norm, next.road_number_norm, id) as { id: string; name: string } | undefined);
   if (clash) {
     return {
       ok: false,

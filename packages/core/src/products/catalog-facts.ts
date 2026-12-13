@@ -27,6 +27,8 @@ export interface CatalogFacts {
   trackSystemKey: string | null;
   piecesPerPack: number;
   isKit: boolean;
+  /** A set's piece sold only in the set: no number of its own (Ben, 2026-12-12). */
+  inSetOnly: boolean;
   releaseLabel: string | null;
   release: { on: string; precision: string } | null;
   msrp: { minor: number; currency: string } | null;
@@ -57,6 +59,7 @@ export const FACT_FIELDS = [
   'trackSystemKey',
   'piecesPerPack',
   'isKit',
+  'inSetOnly',
   'releaseLabel',
   'release',
   'msrp',
@@ -133,7 +136,8 @@ export function factsFromCatalogProduct(c: CatalogProduct): CatalogFacts {
     category: c.category,
     manufacturerKey: c.manufacturerKey,
     productLineKey: c.productLineKey,
-    catalogNumber: c.catalogNumber,
+    // A piece sold only in a set has an empty number in the catalog: none here.
+    catalogNumber: c.catalogNumber || null,
     scaleKey: c.scaleKey,
     name: c.name,
     roadNameKey: c.roadNameKey,
@@ -145,6 +149,7 @@ export function factsFromCatalogProduct(c: CatalogProduct): CatalogFacts {
     trackSystemKey: c.category === 'track' ? c.trackSystemKey : null,
     piecesPerPack: c.piecesPerPack,
     isKit: c.isKit,
+    inSetOnly: c.inSetOnly ?? false,
     releaseLabel: latest?.label ?? null,
     release: latest?.on && latest.precision ? { on: latest.on, precision: latest.precision } : null,
     msrp:

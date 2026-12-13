@@ -53,7 +53,10 @@ export interface CatalogProduct {
   category: string;
   manufacturerKey: string;
   productLineKey: string | null;
+  /** Empty for a set's piece sold only in the set (`inSetOnly`). */
   catalogNumber: string;
+  /** A piece sold only in a set: no number of its own (Ben, 2026-12-12). */
+  inSetOnly: boolean;
   scaleKey: string | null;
   name: string;
   roadNameKey: string | null;
@@ -111,6 +114,7 @@ interface ProductRow {
   track_system_key: string | null;
   pieces_per_pack: number;
   is_kit: number;
+  in_set_only: number;
   discontinued: number;
   attributes: string;
   releases: string;
@@ -182,6 +186,7 @@ export function toProducts(db: CatalogDb, rows: ProductRow[]): CatalogProduct[] 
       manufacturerKey: r.manufacturer_key,
       productLineKey: r.product_line_key,
       catalogNumber: r.catalog_number,
+      inSetOnly: r.in_set_only === 1,
       scaleKey: r.scale_key,
       name: r.name,
       roadNameKey: r.road_name_key,

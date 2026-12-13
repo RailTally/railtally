@@ -71,8 +71,9 @@ Don't want to send a product? Press **Don't send** and the card stops asking. **
 ### What can be sent
 
 - A product you entered yourself, not one you copied from the catalog (for those, see [corrections](#suggesting-corrections)).
-- It needs a **manufacturer from RailTally's list** and a **product number**. A maker you typed in yourself can't be sent, because nobody else's collection would match it. The card says what's missing, and Send stays greyed out until it's fixed.
-- A set or pack takes its new pieces with it, and they're reviewed together. Each piece needs a listed maker and a product number too; the card says which piece is missing one. A pack can bring at most 199 new pieces at a time: link some pieces to the catalog first.
+- It needs a **manufacturer** and a **product number**. The card says what's missing, and Send stays greyed out until it's fixed.
+- A maker that isn't on RailTally's list yet (one you typed in yourself) goes along as a suggestion: the Send window says so. The reviewer adds the maker to the list, and when the product is approved, your own entry for that maker becomes the listed one.
+- A set or pack takes its new pieces with it, and they're reviewed together. Each piece needs a maker and a product number too; the card says which piece is missing one. A piece that's only sold in the set (the coaches of a 5-car set, say) has no number of its own: tick **No product number of its own** on it (item page → Edit), and it goes with its set. It can't be sent on its own. A pack can bring at most 199 new pieces at a time: link some pieces to the catalog first.
 
 ### What goes, and what never does
 

@@ -257,7 +257,7 @@ export function ItemDetailPage() {
             {[
               isSet ? t('detail.set') : CATEGORY_LABELS[i.category],
               maker(p?.manufacturerId),
-              p?.catalogNumberRaw,
+              p?.soldOnlyInSet ? t('detail.onlyInASet') : p?.catalogNumberRaw,
               scale(p?.scaleId),
             ]
               .filter(Boolean)

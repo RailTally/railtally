@@ -477,6 +477,78 @@ describe('waiting for a list entry', () => {
   });
 });
 
+describe('suggested makers and pieces only sold in a set (Ben, 2026-12-12)', () => {
+  it('a suggested manufacturer waits until the reviewer picks a listed one', () => {
+    const { db, key } = catalog();
+    const r = send(db, key, [
+      {
+        kind: 'create',
+        ref: 'a',
+        facts: facts({ manufacturerKey: '', catalogNumber: 'N601019' }),
+        unlisted: [{ field: 'manufacturerKey', text: 'Jackson Railcar' }],
+      },
+    ]);
+    const batchId = r.ok ? r.batchId : '';
+    const sub = idOf(r, 'a');
+    expect(
+      (db.prepare('SELECT manufacturer_key FROM submissions WHERE id = ?').get(sub) as { manufacturer_key: string })
+        .manufacturer_key,
+    ).toBe('new:jackson railcar');
+    const refused = approveGroups(db, refs, batchId, groupsOf(db, batchId), who, {}, '');
+    expect(refused.ok ? [] : refused.problems.join(' ')).toMatch(
+      /pick the manufacturer: they suggested “Jackson Railcar”/,
+    );
+    // Once listed, the reviewer types it (here an existing maker stands in for the new one).
+    const ok = approveGroups(
+      db,
+      refs,
+      batchId,
+      groupsOf(db, batchId),
+      who,
+      { [sub]: { values: { manufacturerKey: 'mfr:atlas' } } },
+      '',
+    );
+    expect(ok.ok).toBe(true);
+    const status = submissionStatus(db, key, [sub])[0];
+    expect((status?.published as { manufacturerKey?: string } | null)?.manufacturerKey).toBe('mfr:atlas');
+    expect(status?.corrected).toHaveProperty('manufacturerKey');
+  });
+
+  it('publishes a set whose pieces have no numbers of their own, two of them alike', () => {
+    const { db, key } = catalog();
+    const piece = (ref: string, roadNumber: string | null) => ({
+      kind: 'create',
+      ref,
+      facts: facts({ catalogNumber: '', inSetOnly: true, name: 'Coach', roadNumber }),
+    });
+    const r = send(db, key, [
+      piece('c1', null),
+      piece('c2', null),
+      {
+        kind: 'create',
+        ref: 'set',
+        facts: facts({
+          catalogNumber: '10764',
+          name: '5-car set',
+          roadNumber: null,
+          contents: [
+            { ref: 'c1', quantity: 2 },
+            { ref: 'c2', quantity: 1 },
+          ],
+        }),
+      },
+    ]);
+    const batchId = r.ok ? r.batchId : '';
+    expect(approveGroups(db, refs, batchId, groupsOf(db, batchId), who, {}, '').ok).toBe(true);
+    const published = submissionStatus(db, key, [idOf(r, 'c1'), idOf(r, 'c2')]).map((x) => x.publishedId as string);
+    const products = published.map((id) => getProduct(db, id));
+    expect(products.map((p) => [p?.catalogNumber, p?.inSetOnly])).toEqual([
+      ['', true],
+      ['', true],
+    ]);
+  });
+});
+
 describe('rejecting and duplicates', () => {
   it('rejects with a note, which goes back to the install', () => {
     const { db, key } = catalog();

@@ -98,7 +98,7 @@ describe('what can be sent to the community catalog', () => {
   });
 
   it('gives every reason it cannot, as translatable messages', () => {
-    const { db, collectionId, product, backyard } = world();
+    const { db, collectionId, product } = world();
     const codes = (id: string) => canSendToCatalog(db, collectionId, id).problems.map((p) => p.code);
     expect(codes(product({ manufacturerId: null, catalogNumber: null }).id)).toEqual([
       'no_manufacturer',
@@ -106,14 +106,48 @@ describe('what can be sent to the community catalog', () => {
     ]);
     // Punctuation alone is no catalog number.
     expect(codes(product({ catalogNumber: ' - ' }).id)).toEqual(['no_catalog_number']);
-    const homemade = canSendToCatalog(db, collectionId, product({ manufacturerId: backyard.id }).id);
-    expect(homemade.ok).toBe(false);
-    expect(homemade.problems[0]).toMatchObject({
-      code: 'manufacturer_not_listed',
-      piece: false,
-      message: { key: 'catalogSend.manufacturerNotListed', params: { name: 'Backyard Works' } },
-    });
-    expect(homemade.problems[0]?.message.text).toContain('Backyard Works');
+    expect(codes(product({ catalogNumber: null }).id)).toEqual(['no_catalog_number']);
+  });
+
+  it('sends a maker not on the list by name, for the reviewer to add (Ben, 2026-12-12)', () => {
+    const { db, collectionId, product, backyard } = world();
+    const homemade = product({ manufacturerId: backyard.id });
+    expect(canSendToCatalog(db, collectionId, homemade.id).ok).toBe(true);
+    const item = buildCatalogSubmission(db, collectionId, { productIds: [homemade.id] }).batch.items[0];
+    expect(item?.facts.manufacturerKey).toBe('');
+    expect(item?.unlisted).toContainEqual({ field: 'manufacturerKey', text: 'Backyard Works' });
+  });
+
+  it('a piece only sold in a set goes with its set, without a number (Ben, 2026-12-12)', () => {
+    const { db, ctx, collectionId, product } = world();
+    const coach = product({ name: 'Coach', catalogNumber: null, soldOnlyInSet: true, factoryRoadNumber: null });
+    const plain = product({ name: 'Plain car', catalogNumber: null, factoryRoadNumber: null });
+    const set = product({ name: '5-car set', catalogNumber: '10764', factoryRoadNumber: null });
+    setProductContents(db, ctx, set.id, [{ childProductId: coach.id, quantity: 3 }, { childProductId: plain.id }]);
+    expect(canSendToCatalog(db, collectionId, coach.id).problems).toEqual([
+      expect.objectContaining({
+        code: 'only_in_a_set',
+        message: expect.objectContaining({ key: 'catalogSend.onlyInASet' }),
+      }),
+    ]);
+    expect(canSendToCatalog(db, collectionId, set.id).problems).toEqual([
+      expect.objectContaining({
+        code: 'no_catalog_number',
+        productId: plain.id,
+        message: expect.objectContaining({ key: 'catalogSend.noCatalogNumberPiece' }),
+      }),
+    ]);
+    setProductContents(db, ctx, set.id, [{ childProductId: coach.id, quantity: 3 }]);
+    const built = buildCatalogSubmission(db, collectionId, { productIds: [set.id] });
+    const piece = built.batch.items.find((i) => i.facts.name === 'Coach');
+    expect(piece?.facts).toMatchObject({ catalogNumber: '', inSetOnly: true });
+  });
+
+  it('refuses a number on a piece only sold in a set', () => {
+    const { product } = world();
+    expect(() => product({ catalogNumber: '123', soldOnlyInSet: true })).toThrow(
+      expect.objectContaining({ code: 'validation_failed' }),
+    );
   });
 
   it('refuses a trashed product and one copied from the catalog', () => {
@@ -218,6 +252,7 @@ describe('what is sent (the privacy filter)', () => {
             trackSystemKey: null,
             piecesPerPack: 1,
             isKit: false,
+            inSetOnly: false,
             attributes: { length_scale_ft: 54 },
             release: { label: 'Release 2', on: '2026-10-01', precision: 'month', msrpMinor: 2995, msrpCurrency: 'USD' },
             // Normalized the way the catalog matches barcodes (GTIN-14).
@@ -534,6 +569,7 @@ describe('after approval: sent / now / published', () => {
     trackSystemKey: null,
     piecesPerPack: 1,
     isKit: false,
+    inSetOnly: false,
     releaseLabel: null,
     release: null,
     msrp: { minor: 2995, currency: 'USD' },

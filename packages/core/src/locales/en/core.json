@@ -333,6 +333,7 @@
     "varietyPackHoldsTrack": "A variety pack of track holds only track pieces.",
     "piecesPerPackSplitsPacks": "That pack size would split packs you already have sealed or opened. Open them first, or pick a size they divide into.",
     "sameCatalogNumber": "Another product from this manufacturer has the same product number.",
+    "soldOnlyInSetHasNumber": "A piece only sold in a set has no product number of its own: clear the number, or untick No product number of its own.",
     "sharedBarcode": "Other products carry this same code."
   },
   "catalogSend": {
@@ -344,6 +345,8 @@
     "noManufacturer": "Pick the manufacturer first.",
     "manufacturerNotListed": "{{name}} isn't on RailTally's list of manufacturers, so the catalog can't match it to anyone else's.",
     "noCatalogNumber": "Add the product number first.",
+    "noCatalogNumberPiece": "Add the product number first. If this piece is only sold in the set, tick No product number of its own on it instead.",
+    "onlyInASet": "It's only sold in a set: send the set it comes in, and it goes along.",
     "privateRoadInName": "The name mentions {{road}}, a road name you keep private.",
     "cannotSend": "Some of these products can't be sent to the community catalog.",
     "tooManyPieces": "This pack has {{count}} new pieces; the community catalog takes a pack with at most {{max}} at a time. Link some pieces to the catalog first.",

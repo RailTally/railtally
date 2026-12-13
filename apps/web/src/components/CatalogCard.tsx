@@ -53,7 +53,12 @@ export interface CatalogCardView {
 }
 
 interface Preview {
-  items: { ref: string; facts?: Record<string, unknown>; contents?: unknown[] }[];
+  items: {
+    ref: string;
+    facts?: Record<string, unknown>;
+    contents?: unknown[];
+    unlisted?: { field: string; text: string }[];
+  }[];
   refs: Record<string, string>;
   withheld: Record<string, string[]>;
 }
@@ -508,6 +513,8 @@ function SendModal({
 
   const mine = preview.data?.items.find((x) => preview.data?.refs[x.ref] === product.id);
   const facts = mine?.facts ?? {};
+  // List entries the catalog doesn't have yet (a new maker): suggested for a reviewer to add.
+  const suggested = mine?.unlisted ?? [];
   const withheld = preview.data?.withheld[product.id] ?? [];
   const others = (preview.data?.items.length ?? 1) - 1;
 
@@ -524,6 +531,8 @@ function SendModal({
             <Stack gap={2}>
               {Object.entries(facts)
                 .filter(([k, v]) => k !== 'unlisted' && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0))
+                // Only said when it applies: "Only sold in a set: Yes".
+                .filter(([k, v]) => !(k === 'inSetOnly' && v === false))
                 .filter(([k, v]) => !(k === 'attributes' && v && typeof v === 'object' && Object.keys(v).length === 0))
                 // A release date the product doesn't have goes as { on: null }: nothing to show.
                 .filter(
@@ -538,6 +547,15 @@ function SendModal({
                   </Text>
                 ))}
             </Stack>
+            {suggested.length > 0 && (
+              <Text size="sm">
+                {t('catalogCard.suggested', {
+                  entries: suggested
+                    .map((u) => `${t(`catalogCard.fields.${u.field}`, { defaultValue: u.field })}: ${u.text}`)
+                    .join(', '),
+                })}
+              </Text>
+            )}
             {withheld.length > 0 && (
               <Text size="sm" c="dimmed">
                 {t('catalogCard.leftBlank', {

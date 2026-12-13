@@ -5,8 +5,11 @@
 //
 // Rules checked here, whatever the install sends (so an older or changed install can't get
 // around them):
-// - every product, and every piece of a pack, has a manufacturer from the built-in lists and a
-//   catalog number (Ben, 2026-12-11: no queue of "boxcar" that can't be tied to a maker);
+// - every product, and every piece of a pack, has a manufacturer and a catalog number (Ben,
+//   2026-12-11: no queue of "boxcar" that can't be tied to a maker). The manufacturer is one from
+//   the built-in lists, or a new one the install names (`unlisted`): the reviewer picks it once
+//   the maintainer has added it (Ben, 2026-12-12). A set's piece sold only in the set
+//   (`inSetOnly`) has no number, and goes only with a pack in the same batch (Ben, 2026-12-12);
 // - list entries are seed keys; one the catalog doesn't know goes to `unlisted` for the
 //   maintainer (§4), never into a product field;
 // - a batch is all or nothing: one problem refuses it, with every problem listed, so the install
@@ -160,6 +163,8 @@ const FactsInput = z.object({
   paintScheme: optText(120),
   piecesPerPack: z.number().int().min(1).max(10_000).default(1),
   isKit: z.boolean().default(false),
+  /** A set's piece sold only in the set: no number of its own (Ben, 2026-12-12). */
+  inSetOnly: z.boolean().default(false),
   attributes: z.record(z.string().max(60), z.unknown()).default({}),
   release: ReleaseInput.nullish().transform((v) => v ?? null),
   identifiers: z
@@ -179,11 +184,21 @@ const FactsInput = z.object({
 });
 export type Facts = z.infer<typeof FactsInput>;
 
+/** A list entry the install names as text: a seed list field, or a manufacturer to suggest. */
+export type UnlistedField = RefField | 'manufacturerKey';
 const UnlistedInput = z
-  .array(z.object({ field: z.enum(REF_FIELD_NAMES), text: z.string().max(120) }))
-  .max(REF_FIELDS.length)
+  .array(z.object({ field: z.enum([...REF_FIELD_NAMES, 'manufacturerKey']), text: z.string().max(120) }))
+  .max(REF_FIELDS.length + 1)
   .default([]);
-export type Unlisted = { field: RefField; text: string };
+export type Unlisted = { field: UnlistedField; text: string };
+
+/**
+ * The manufacturer a submission waits under while the maker is a suggested new one: kept in the
+ * submissions table's natural key only, so two suggestions under different names never meet.
+ */
+export function suggestedMakerKey(text: string): string {
+  return `new:${clean(text).toLowerCase()}`;
+}
 
 /** Facts a correction may change. Releases, barcodes and contents aren't corrected this way. */
 export const UPDATE_FIELDS = [
@@ -251,9 +266,16 @@ export function checkFacts(
   const unlisted: Unlisted[] = givenUnlisted.map((u) => ({ field: u.field, text: clean(u.text) }));
   if (!(CATEGORIES as readonly string[]).includes(facts.category))
     problems.push(`category "${facts.category}" isn't one of ${CATEGORIES.join(', ')}`);
-  if (!refs.get('manufacturer', facts.manufacturerKey))
-    problems.push('a manufacturer from the built-in lists is required');
-  if (!normalizeCatalogNumber(facts.catalogNumber)) problems.push('a catalog number is required');
+  // A suggested maker comes as text with no key; the reviewer picks it once it's listed.
+  const suggested = unlisted.some((u) => u.field === 'manufacturerKey');
+  if (suggested && facts.manufacturerKey) problems.push('manufacturerKey is given both as a list entry and as text');
+  else if (!suggested && !refs.get('manufacturer', facts.manufacturerKey))
+    problems.push('a manufacturer from the built-in lists, or the name of a new one, is required');
+  if (facts.inSetOnly) {
+    if (normalizeCatalogNumber(facts.catalogNumber))
+      problems.push('a piece sold only in a set has no catalog number of its own');
+    facts.catalogNumber = '';
+  } else if (!normalizeCatalogNumber(facts.catalogNumber)) problems.push('a catalog number is required');
   if (!facts.name) problems.push('a name is required');
   for (const [field, kind] of REF_FIELDS) {
     const key = facts[field];
@@ -271,7 +293,8 @@ export function checkFacts(
   for (const u of unlisted) {
     if (!u.text) problems.push(`${u.field} is empty`);
     else if (seen.has(u.field)) problems.push(`${u.field} is given twice`);
-    else if (facts[u.field] !== null) problems.push(`${u.field} is given both as a list entry and as text`);
+    else if (u.field !== 'manufacturerKey' && facts[u.field] !== null)
+      problems.push(`${u.field} is given both as a list entry and as text`);
     seen.add(u.field);
   }
   if (facts.reportingMark) {
@@ -314,6 +337,7 @@ export function factsOf(p: CatalogProduct): Facts {
     paintScheme: p.paintScheme,
     piecesPerPack: p.piecesPerPack,
     isKit: p.isKit,
+    inSetOnly: p.inSetOnly,
     attributes: p.attributes,
     release: null,
     identifiers: [],
@@ -481,21 +505,25 @@ export function submitBatch(
       }
       if (f.category === 'track' && f.contents.length > 0 && f.piecesPerPack !== 1)
         say('a track pack with contents has 1 piece per pack (its pieces are in contents)');
-      const maker = f.manufacturerKey;
+      const makerText = checked.unlisted.find((u) => u.field === 'manufacturerKey')?.text;
+      const maker = makerText ? suggestedMakerKey(makerText) : f.manufacturerKey;
       const catalogNorm = normalizeCatalogNumber(f.catalogNumber) ?? '';
       const roadNorm = normalizeRoadNumber(f.roadNumber) ?? '';
       const barcodes = f.identifiers
         .filter((i) => i.kind !== 'mfr_sku')
         .map((i) => normalizeBarcode(i.value))
         .filter((v): v is string => !!v);
+      const id = newId();
       prepared.push({
         ref: item.ref,
-        id: newId(),
+        id,
         kind: 'create',
         productId: null,
         baseRevision: null,
         maker,
-        catalogNorm,
+        // A piece with no number of its own waits under its own id: the table needs a number, and
+        // it is never superseded or matched on its own (it always waits with its pack).
+        catalogNorm: f.inSetOnly ? `in-set:${id}` : catalogNorm,
         roadNorm,
         data: { ...f, contents: contents.map((c, i) => ({ ...c, quantity: quantities[i] })) },
         unlisted: checked.unlisted,
@@ -537,7 +565,7 @@ export function submitBatch(
       const changes: Partial<Record<UpdateField, { from: unknown; to: unknown }>> = {};
       for (const field of Object.keys(item.changes) as UpdateField[]) {
         // A list entry given as text is carried by `unlisted`, not as a cleared field.
-        if (textFields.has(field as RefField)) continue;
+        if (textFields.has(field as RefField | 'manufacturerKey')) continue;
         const to = checked.facts[field];
         if (!same(to, before[field])) changes[field] = { from: before[field], to };
       }
@@ -578,6 +606,12 @@ export function submitBatch(
     return loop;
   };
   for (const p of prepared) if (visit(p.ref)) problems.push({ ref: p.ref, message: 'packs hold each other' });
+
+  // A piece sold only in a set goes with a pack in this batch that holds it.
+  const held = new Set(prepared.flatMap((p) => p.holds));
+  for (const item of items)
+    if (item.kind === 'create' && item.facts.inSetOnly && !held.has(item.ref))
+      problems.push({ ref: item.ref, message: 'a piece sold only in a set is sent with the set that holds it' });
 
   const pending = (
     db

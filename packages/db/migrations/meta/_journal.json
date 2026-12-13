@@ -253,6 +253,13 @@
       "when": 1797082962291,
       "tag": "0035_catalog_offers",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1797130600727,
+      "tag": "0036_chubby_grey_gargoyle",
+      "breakpoints": true
     }
   ]
 }

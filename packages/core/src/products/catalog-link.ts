@@ -20,8 +20,9 @@ import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { msg } from '../messages.ts';
-import type { ReferenceKind } from '../reference/registry.ts';
-import { listReference } from '../reference/service.ts';
+import { sqlTableName } from '../reference/foreign-keys.ts';
+import { kindDef, type ReferenceKind } from '../reference/registry.ts';
+import { getReference, listReference } from '../reference/service.ts';
 import { parseInput } from '../validation.ts';
 import { correctionsOffered } from './catalog-correct.ts';
 import {
@@ -113,6 +114,7 @@ function takeCatalogCopy(
         : approval !== null || (replacing !== null && before.communityId === replacing);
     if (!allowed) throw new CoreError('validation_failed', msg('catalogLink.alreadyLinked'));
     const published = factsFromCatalogProduct(c);
+    if (approval?.sent) adoptListedKeys(t, ctx, before, approval.sent, published, now);
     const mine = productFacts(t, ctx.collectionId, before).facts;
     const differs = FACT_FIELDS.filter((f) => !sameFact(mine, published, f));
     const offers = approval
@@ -157,6 +159,46 @@ function takeCatalogCopy(
     const after = productRow(t, ctx.collectionId, productId);
     setSendState(t, ctx, after, approval ? 'approved' : 'none', now);
   });
+}
+
+/**
+ * An entry the person made up (a new maker, say) was sent by name, and the catalog published it
+ * under a list key: the collection's own entry takes that key, so it is the listed one from now on
+ * and nothing is offered for it (Ben, 2026-12-12). Only when the product still uses that entry,
+ * it still has no key and the same name, and no other entry of the collection has the key.
+ */
+function adoptListedKeys(
+  t: Db,
+  ctx: Context,
+  p: ProductRow,
+  sent: SentRecord,
+  published: CatalogFacts,
+  now: number,
+): void {
+  for (const field of KEY_FIELDS) {
+    const text = (sent.unlisted as Partial<Record<KeyField, string>> | undefined)?.[field];
+    const key = published[field];
+    if (!text || typeof key !== 'string') continue;
+    const [column, kind] = KEY_TARGETS[field];
+    const entryId = (p as unknown as Record<string, string | null>)[column];
+    if (!entryId) continue;
+    const entry = getReference(t, ctx.collectionId, kind, entryId);
+    if (entry.globalKey || entry.name.trim().toLowerCase() !== text.trim().toLowerCase()) continue;
+    if (listReference(t, ctx.collectionId, kind).some((r) => r.globalKey === key)) continue;
+    const table = kindDef(kind).table;
+    t.update(table)
+      .set({ globalKey: key, version: entry.version + 1, updatedAt: now })
+      .where(eq(table.id, entryId))
+      .run();
+    writeAudit(t, {
+      collectionId: ctx.collectionId,
+      actor: ctx.actor,
+      action: 'update',
+      targetType: sqlTableName(table),
+      targetId: entryId,
+      changes: { globalKey: [null, key] },
+    });
+  }
 }
 
 // --- After review -----------------------------------------------------------------------
@@ -354,6 +396,10 @@ function applyCatalogFact(db: Db, ctx: Context, p: ProductRow, field: FactField)
       case 'releaseLabel':
       case 'attributes':
         patch = { [field]: value };
+        break;
+      case 'inSetOnly':
+        // The number goes with it: a piece only sold in a set has none of its own.
+        patch = value ? { soldOnlyInSet: true, catalogNumber: null } : { soldOnlyInSet: false };
         break;
       case 'roadNumber':
         patch = { factoryRoadNumber: value };

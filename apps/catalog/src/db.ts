@@ -307,6 +307,16 @@ export const MIGRATIONS: string[] = [
     revoked_at INTEGER
   );
   `,
+  // 6: a set's piece sold only in the set has no number of its own (Ben, 2026-12-12). It is
+  // flagged, its number stays empty, and the natural key leaves numberless products out (the
+  // reviewer spots duplicates among them; nothing can look them up by number anyway).
+  `
+  ALTER TABLE products ADD COLUMN in_set_only INTEGER NOT NULL DEFAULT 0 CHECK (in_set_only IN (0, 1));
+  DROP INDEX products_natural_uq;
+  CREATE UNIQUE INDEX products_natural_uq
+    ON products (manufacturer_key, catalog_number_norm, road_number_norm)
+    WHERE status <> 'withdrawn' AND catalog_number_norm <> '';
+  `,
 ];
 
 /**

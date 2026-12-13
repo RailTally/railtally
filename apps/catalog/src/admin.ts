@@ -1100,6 +1100,8 @@ function submissionBlock(
       : `<input type="text" name="e:${h(s.id)}:${field}" value="${h(value)}">`;
   const unlistedHint = (field: string) => {
     const t = wrote(field);
+    if (t && field === 'manufacturerKey')
+      return `<br><span class="hint">they suggest a new manufacturer, “${h(t)}”: add it to the built-in lists if it's real, then type it here</span>`;
     return t
       ? `<br><span class="hint">they wrote “${h(t)}”, not in the lists</span><br><label class="hint" style="display:inline"><input type="checkbox" name="leave:${h(s.id)}:${field}"> Leave it out</label>`
       : '';
@@ -1110,6 +1112,7 @@ function submissionBlock(
       contents: { productId?: string; submissionId?: string; quantity: number }[];
     };
     const maker = f.manufacturerKey;
+    const makerShown = maker ? makerName(maker) : `${wrote('manufacturerKey') ?? ''} (suggested)`;
     const rows = EDIT_FIELDS.map(
       (field) =>
         `<tr><th>${h(FIELD_LABELS[field])}</th><td>${h(factText(refs, field, f[field]))}${unlistedHint(field)}</td><td>${input(field, editValue(refs, field, f[field], maker))}</td></tr>`,
@@ -1117,6 +1120,7 @@ function submissionBlock(
     const r = f.release;
     const extra = [
       ['Kit', f.isKit ? 'yes' : 'no'],
+      ['Only sold in a set', f.inSetOnly ? 'yes: no catalog number of its own' : 'no'],
       [
         'Release',
         r
@@ -1154,7 +1158,7 @@ function submissionBlock(
       ? ''
       : `<p class="hint">Same as existing: <input type="text" name="same:${h(s.id)}" value="${h(s.duplicate_of)}" maxlength="60" placeholder="product id" style="max-width:20rem">
          <button class="secondary" formaction="${action}/same" name="submission" value="${h(s.id)}">Approve as that product</button></p>`;
-    return `<h2>New: ${h(makerName(maker))} ${h(f.catalogNumber)} <span class="muted">${h(f.name)}</span></h2>${dupe}${note}
+    return `<h2>New: ${h(makerShown)} ${h(f.catalogNumber)} <span class="muted">${h(f.name)}</span></h2>${dupe}${note}
       <table><thead><tr><th>Fact</th><th>Sent</th><th>Publish as</th></tr></thead><tbody>${rows}${extra}${contents}</tbody></table>${same}`;
   }
   const current = s.product_id ? getProduct(db, s.product_id) : null;

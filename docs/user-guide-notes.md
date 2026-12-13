@@ -310,6 +310,13 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   so nobody takes it for a number in RailTally's community catalog. The New item form says so
   under the field. Import still recognises "Catalog #" and similar column headers, and the
   item CSV export keeps its "Catalog number" column, so files made before still match.
+- **New makers and set pieces in the community catalog (since the release after 0.7.1):** a
+  maker that isn't on RailTally's list no longer stops Send: it goes as a suggestion (the Send
+  window says so), the reviewer adds it, and on approval your own entry for that maker becomes
+  the listed one. A piece only sold in a set (the coaches of a 5-car set) gets **No product
+  number of its own** on the item form (item page shows "Only sold in a set"); it then goes with
+  its set without a number, and can't be sent on its own. Screenshots: the item form with the
+  tick, the Send window with a suggested maker.
 - **Speed (since the release after 0.7.1):** the first download is smaller: pages most
   visits don't open (Settings, Import, Reports, Track, Show mode, the forms, order and item
   pages…) load the first time they're opened, with a spinner under the header meanwhile;

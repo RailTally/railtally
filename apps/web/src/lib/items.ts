@@ -18,6 +18,8 @@ export interface ProductView {
   factoryReportingMark: string | null;
   factoryPaintSchemeId: string | null;
   piecesPerPack: number;
+  /** A set's piece sold only in the set: no product number of its own (2026-12-12). */
+  soldOnlyInSet?: boolean;
   deletedAt: number | null;
   identifiers?: { kind: string; value: string }[];
   /** What a pack, set or variety pack holds (the product's own page and form). */

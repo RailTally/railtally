@@ -21,7 +21,6 @@ import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { type Message, msg } from '../messages.ts';
 import { normalizeCatalogNumber } from '../normalize.ts';
-import { getReference } from '../reference/service.ts';
 import { parseInput, text } from '../validation.ts';
 import {
   type CatalogFacts,
@@ -52,8 +51,9 @@ export type SendProblemCode =
   | 'already_approved'
   | 'rejected_unchanged'
   | 'no_manufacturer'
-  | 'manufacturer_not_listed'
+  | 'manufacturer_not_listed' // no longer raised (2026-12-12); kept for answers stored before
   | 'no_catalog_number'
+  | 'only_in_a_set'
   | 'private_road_in_name'
   | 'too_many_pieces';
 
@@ -100,13 +100,15 @@ function ownProblems(db: Db, collectionId: string, p: ProductRow, piece: boolean
   }
   if (p.catalogSendState === 'submitted') add('waiting_for_review', msg('catalogSend.waitingForReview'));
   if (p.catalogSendState === 'approved') add('already_approved', msg('catalogSend.alreadyApproved'));
+  // A maker not on RailTally's list goes by name, suggested for the reviewer to add (Ben,
+  // 2026-12-12: nobody can know every manufacturer from the start).
   if (!p.manufacturerId) add('no_manufacturer', msg('catalogSend.noManufacturer'));
-  else {
-    const maker = getReference(db, collectionId, 'manufacturer', p.manufacturerId);
-    if (!maker.globalKey)
-      add('manufacturer_not_listed', msg('catalogSend.manufacturerNotListed', { name: maker.name }));
+  // A piece sold only in a set has no number of its own and goes only with its set (2026-12-12).
+  if (p.soldOnlyInSet) {
+    if (!piece) add('only_in_a_set', msg('catalogSend.onlyInASet'));
+  } else if (!normalizeCatalogNumber(p.catalogNumberRaw)) {
+    add('no_catalog_number', msg(piece ? 'catalogSend.noCatalogNumberPiece' : 'catalogSend.noCatalogNumber'));
   }
-  if (!normalizeCatalogNumber(p.catalogNumberRaw)) add('no_catalog_number', msg('catalogSend.noCatalogNumber'));
   const { privateRoad } = productFacts(db, collectionId, p);
   if (privateRoad) {
     const name = words(p.name);
@@ -295,6 +297,7 @@ export interface SubmissionData {
   trackSystemKey: string | null;
   piecesPerPack: number;
   isKit: boolean;
+  inSetOnly: boolean;
   attributes: Record<string, unknown>;
   /** The catalog takes day, month or year; a quarter goes as its year (never claim more). */
   release: SubmissionRelease | null;
@@ -337,9 +340,11 @@ function toData(given: CatalogFacts, contents: SubmissionData['contents']): Subm
   const hasRelease = facts.releaseLabel !== null || facts.release !== null || facts.msrp !== null;
   return {
     category: facts.category,
-    manufacturerKey: facts.manufacturerKey as string, // checked by canSendToCatalog
+    // A maker not on the catalog's lists goes by name (`unlisted`) for the reviewer to add.
+    manufacturerKey: facts.manufacturerKey ?? '',
     productLineKey: facts.productLineKey,
-    catalogNumber: facts.catalogNumber as string,
+    // Empty only for a piece sold only in a set (checked by canSendToCatalog).
+    catalogNumber: facts.catalogNumber ?? '',
     scaleKey: facts.scaleKey,
     name: facts.name,
     roadNameKey: facts.roadNameKey,
@@ -351,6 +356,7 @@ function toData(given: CatalogFacts, contents: SubmissionData['contents']): Subm
     trackSystemKey: facts.trackSystemKey,
     piecesPerPack: facts.piecesPerPack,
     isKit: facts.isKit,
+    inSetOnly: facts.inSetOnly,
     attributes: facts.attributes,
     release: hasRelease
       ? {

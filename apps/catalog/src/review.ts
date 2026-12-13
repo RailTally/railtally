@@ -133,6 +133,8 @@ export function pendingCount(db: CatalogDb): { pending: number; oldestAt: number
 /** Facts a reviewer may correct on the Review page, as typed (empty = none). */
 export const EDIT_FIELDS = [
   'category',
+  // A suggested new manufacturer is picked here once the maintainer has listed it (2026-12-12).
+  'manufacturerKey',
   'name',
   'catalogNumber',
   'roadNumber',
@@ -157,7 +159,10 @@ export interface ReviewEdits {
   revision?: number;
 }
 
-const KIND_OF = new Map<string, (typeof REF_FIELDS)[number][1]>(REF_FIELDS);
+const KIND_OF = new Map<string, (typeof REF_FIELDS)[number][1] | 'manufacturer'>([
+  ...REF_FIELDS,
+  ['manufacturerKey', 'manufacturer'],
+]);
 
 function applyEdits(
   refs: References,
@@ -174,7 +179,17 @@ function applyEdits(
     if (leave.has(field)) continue;
     const v = raw.trim();
     const kind = KIND_OF.get(field);
-    if (kind) {
+    if (kind === 'manufacturer') {
+      // Empty keeps what was sent: a manufacturer is never cleared.
+      if (!v) continue;
+      const found = refs.resolve('manufacturer', v);
+      if (!found) {
+        problems.push(`manufacturer "${v}" isn't in the built-in lists (or matches several; use its key)`);
+        continue;
+      }
+      facts.manufacturerKey = found.key;
+      unlisted = unlisted.filter((u) => u.field !== 'manufacturerKey');
+    } else if (kind) {
       const f = field as RefField;
       if (!v) {
         facts[f] = null;
@@ -192,6 +207,8 @@ function applyEdits(
       const n = Number(v || '1');
       if (!Number.isInteger(n) || n < 1) problems.push('pieces per pack must be a whole number of 1 or more');
       else facts.piecesPerPack = n;
+    } else if (field === 'manufacturerKey') {
+      // Handled above (its kind is 'manufacturer'); here only for the types.
     } else if (field === 'name' || field === 'catalogNumber' || field === 'category') {
       facts[field] = v;
     } else {
@@ -274,7 +291,7 @@ export function approveGroups(
   }
   // Two new products in this decision with the same natural key.
   const keys = new Map<string, SubmissionRow>();
-  for (const p of plans.filter((x) => x.row.kind === 'create')) {
+  for (const p of plans.filter((x) => x.row.kind === 'create' && !x.facts.inSetOnly)) {
     const k = naturalKey(p.facts);
     const other = keys.get(k);
     if (other) problems.push(`${label(p.row)}: the same catalog and road number as ${label(other)}`);
@@ -359,6 +376,12 @@ function planOne(
     const edited = applyEdits(refs, sent, sentUnlisted, edits);
     const checked = checkFacts(refs, edited.facts, edited.unlisted);
     for (const m of [...edited.problems, ...checked.problems]) fail(m);
+    // A suggested maker can't wait like other list entries: the product's natural key needs it.
+    const makerText = checked.unlisted.find((u) => u.field === 'manufacturerKey')?.text;
+    if (makerText)
+      fail(
+        `pick the manufacturer: they suggested “${makerText}”, which isn't in the built-in lists (add it first if it's new)`,
+      );
     const clash = naturalKeyTaken(db, checked.facts, null);
     if (clash) fail(`the catalog already has this catalog and road number (${clash}); use Same as existing`);
     if (failed) return null;
@@ -630,6 +653,7 @@ export function setKeyBlocked(db: CatalogDb, keyId: string, blocked: boolean, no
 
 /** How a submission is named in problems: its catalog number and name. */
 export function label(row: SubmissionRow): string {
+  // A piece sold only in a set has an empty number: its name says which it is.
   const d = JSON.parse(row.data) as { name?: string; catalogNumber?: string };
   return row.kind === 'create'
     ? `${d.catalogNumber ?? ''} ${d.name ?? ''}`.trim()
@@ -641,8 +665,9 @@ const naturalKey = (f: Facts) =>
     '\u0000',
   );
 
-/** Another live product with this natural key, or null. */
+/** Another live product with this natural key, or null. Numberless pieces have none. */
 function naturalKeyTaken(db: CatalogDb, f: Facts, except: string | null): string | null {
+  if (!normalizeCatalogNumber(f.catalogNumber)) return null;
   const row = db
     .prepare(
       "SELECT id FROM products WHERE manufacturer_key = ? AND catalog_number_norm = ? AND road_number_norm = ? AND status <> 'withdrawn' AND id IS NOT ?",
@@ -676,6 +701,7 @@ function columnsOf(refs: References, f: Facts) {
     track_system_key: f.trackSystemKey,
     pieces_per_pack: f.piecesPerPack,
     is_kit: f.isKit ? 1 : 0,
+    in_set_only: f.inSetOnly ? 1 : 0,
     attributes: JSON.stringify(f.attributes),
   };
   return { ...cols, search_norm: searchText(cols, refs) };

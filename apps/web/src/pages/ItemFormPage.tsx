@@ -75,6 +75,7 @@ interface ProductFields {
   manufacturerId: string | null;
   productLineId: string | null;
   catalogNumber: string;
+  soldOnlyInSet: boolean;
   productName: string;
   scaleId: string | null;
   trackSystemId: string | null;
@@ -124,6 +125,7 @@ function productFieldsFrom(p: ProductView | null, item: ItemView | null, default
     manufacturerId: p?.manufacturerId ?? null,
     productLineId: p?.productLineId ?? null,
     catalogNumber: p?.catalogNumberRaw ?? '',
+    soldOnlyInSet: p?.soldOnlyInSet ?? false,
     productName: p?.name ?? (item && !p ? (item.name ?? '') : ''),
     scaleId: p ? p.scaleId : defaultScale,
     trackSystemId: p?.trackSystemId ?? null,
@@ -403,7 +405,8 @@ function ItemForm(props: {
     name: p.productName.trim() || f.name.trim(),
     manufacturerId: p.manufacturerId,
     productLineId: p.productLineId,
-    catalogNumber: blankToNull(p.catalogNumber),
+    catalogNumber: p.soldOnlyInSet ? null : blankToNull(p.catalogNumber),
+    soldOnlyInSet: p.soldOnlyInSet,
     scaleId: p.scaleId,
     trackSystemId: p.category === 'track' ? p.trackSystemId : null,
     factoryRoadNameId: p.factoryRoadNameId,
@@ -538,6 +541,7 @@ function ItemForm(props: {
           manufacturerId: product.manufacturerId,
           productLineId: product.productLineId,
           catalogNumber: product.catalogNumberRaw,
+          soldOnlyInSet: product.soldOnlyInSet ?? false,
           scaleId: product.scaleId,
           trackSystemId: product.trackSystemId,
           factoryRoadNameId: product.factoryRoadNameId,
@@ -709,9 +713,17 @@ function ItemForm(props: {
                 label={t('form.catalogNumber')}
                 description={t('form.productNumberHint')}
                 placeholder={t('form.catalogPlaceholder')}
-                value={p.catalogNumber}
+                value={p.soldOnlyInSet ? '' : p.catalogNumber}
+                disabled={p.soldOnlyInSet}
                 onChange={(e) => setPf('catalogNumber', e.currentTarget.value)}
                 error={errors.catalogNumber}
+              />
+              {/* A set's piece sold only in the set, such as its coaches (Ben, 2026-12-12). */}
+              <Checkbox
+                label={t('form.soldOnlyInSet')}
+                description={t('form.soldOnlyInSetHint')}
+                checked={p.soldOnlyInSet}
+                onChange={(e) => setPf('soldOnlyInSet', e.currentTarget.checked)}
               />
               {ref('scale', t('form.scale'), p.scaleId, (v) => setPf('scaleId', v))}
               {category === 'track' &&

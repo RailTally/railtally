@@ -120,6 +120,7 @@ export function productFacts(db: Db, collectionId: string, productOrId: string |
     trackSystemKey: keys.trackSystemKey ?? null,
     piecesPerPack: p.piecesPerPack,
     isKit: p.isKit,
+    inSetOnly: p.soldOnlyInSet,
     releaseLabel: cleanText(p.releaseLabel),
     release: p.releaseOn && p.releasePrecision ? { on: p.releaseOn, precision: p.releasePrecision } : null,
     msrp: p.msrpMinor != null && p.msrpCurrency ? { minor: p.msrpMinor, currency: p.msrpCurrency } : null,

@@ -75,8 +75,19 @@ const FIELDS = {
   msrp: money.nullable(),
   piecesPerPack: z.number().int().min(1).max(10_000),
   isKit: z.boolean(),
+  /** A set's piece sold only in the set: no product number of its own (Ben, 2026-12-12). */
+  soldOnlyInSet: z.boolean(),
   attributes: z.record(z.string(), z.unknown()),
 };
+
+/** A piece sold only in a set has no product number of its own: one or the other. */
+function checkOwnNumber(soldOnlyInSet: boolean, catalogNumber: string | null | undefined): void {
+  if (soldOnlyInSet && normalizeCatalogNumber(catalogNumber ?? null)) {
+    throw new CoreError('validation_failed', msg('products.soldOnlyInSetHasNumber'), {
+      fields: { catalogNumber: [messageText('products.soldOnlyInSetHasNumber')] },
+    });
+  }
+}
 
 /**
  * What a pack holds: existing products, or (in a track variety pack) new pieces created in the
@@ -291,6 +302,7 @@ export function createProduct(db: Db, ctx: Context, input: unknown): { product: 
   const data = parseInput(CreateProduct, input);
   const attributes = checkAttributes(data.category, data.attributes);
   checkProductLinks(db, ctx, data, data.manufacturerId ?? null);
+  checkOwnNumber(data.soldOnlyInSet ?? false, data.catalogNumber);
   const row = db.transaction((tx) => {
     const inserted = tx
       .insert(products)
@@ -338,6 +350,10 @@ function saveProduct(db: Db, ctx: Context, productId: string, input: unknown): {
   checkVersion(before.version, version);
   const category = patch.category ?? before.category;
   const piecesPerPack = patch.piecesPerPack ?? before.piecesPerPack;
+  checkOwnNumber(
+    patch.soldOnlyInSet ?? before.soldOnlyInSet,
+    patch.catalogNumber !== undefined ? patch.catalogNumber : before.catalogNumberRaw,
+  );
   const columns = toColumns(patch);
   if (patch.attributes !== undefined || patch.category !== undefined) {
     columns.attributes = checkAttributes(category, patch.attributes ?? before.attributes);

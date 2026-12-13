@@ -401,7 +401,7 @@ export function productPage(p: CatalogProduct, names: Names, publicUrl: string):
     value ? `<dt>${h(label)}</dt><dd>${raw ? value : h(value)}</dd>` : '';
   const facts = [
     row('Manufacturer', `<a href="${h(q({ maker: p.manufacturerKey }))}">${h(maker)}</a>`, true),
-    row('Catalog number', p.catalogNumber),
+    row('Catalog number', p.inSetOnly ? 'None of its own: only sold in a set' : p.catalogNumber),
     row('Product line', names.of('product_line', p.productLineKey)),
     row(
       'Scale',
@@ -440,14 +440,14 @@ export function productPage(p: CatalogProduct, names: Names, publicUrl: string):
         ? 'Public domain (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>)'
         : h(p.licence);
   const body = `
-<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Catalog</a><span aria-hidden="true">›</span><a href="${h(q({ maker: p.manufacturerKey }))}">${h(maker)}</a><span aria-hidden="true">›</span><span aria-current="page">${h(p.catalogNumber)}</span></nav>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Catalog</a><span aria-hidden="true">›</span><a href="${h(q({ maker: p.manufacturerKey }))}">${h(maker)}</a><span aria-hidden="true">›</span><span aria-current="page">${h(p.catalogNumber || p.name)}</span></nav>
 ${p.status === 'withdrawn' ? '<p class="notice">This product was withdrawn from the catalog.</p>' : ''}
 <h1>${h(p.name)}</h1>
 <p class="lead"><span class="tag">${h(CATEGORY_ONE[p.category] ?? p.category)}</span>${productLine(p, names)}${p.discontinued ? ' <span class="tag brass">Discontinued</span>' : ''}</p>
 <div class="cols">
   <section class="card" style="margin-top:0"><h2>Details</h2><dl class="facts-table">${facts}</dl></section>
   <div style="display:grid;gap:1rem;align-content:start">
-    <section class="card accent-green" style="margin-top:0"><h3>In RailTally</h3><p>With the community catalog turned on, type <code>${h(p.catalogNumber)}</code> under <b>Add item → Find in the community catalog</b> to add this product to your collection. Your own weathering, repaints or DCC installs go there as modifications: the catalog keeps the model as it was sold.</p><p><a href="${LINKS.website}">What's RailTally?</a></p></section>
+    <section class="card accent-green" style="margin-top:0"><h3>In RailTally</h3><p>With the community catalog turned on, type <code>${h(p.catalogNumber || p.name)}</code> under <b>Add item → Find in the community catalog</b> to add this product to your collection. Your own weathering, repaints or DCC installs go there as modifications: the catalog keeps the model as it was sold.</p><p><a href="${LINKS.website}">What's RailTally?</a></p></section>
     <section class="card" style="margin-top:0"><h3>Data</h3>${p.credit ? `<p><b>${h(p.credit)}</b></p>` : ''}<p>Source: ${p.source === 'manufacturer' ? 'the manufacturer' : 'the community'}. Licence: ${licence}.</p><p>Updated ${h(day(p.updatedAt))} (revision ${p.revision}).</p></section>
   </div>
 </div>

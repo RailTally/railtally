@@ -426,6 +426,7 @@ export function cleanProduct(srcId: string, p: Row): CleanProduct {
       msrp: amount(p.msrpMinor, p.msrpCurrency),
       piecesPerPack: opt(p.piecesPerPack),
       isKit: opt(p.isKit),
+      soldOnlyInSet: opt(p.soldOnlyInSet),
       attributes: opt(p.attributes),
     },
     `products.${srcId}`,
