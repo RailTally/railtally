@@ -148,7 +148,7 @@ docker rm railtally
 
 (Use the tag in your own command. On a version tag such as `:0.7`? See [Moving to a new minor version](#moving-to-a-new-minor-version).)
 
-Then run **your own** `docker run` command again, exactly as you first started RailTally: the same port, the same `-v` volume or folder, and every `-e` setting you added. If you used the quick start above unchanged, that's the quick start command. `docker run` reuses the version you just pulled instead of downloading it again.
+Then run **your own** `docker run` command again, exactly as you first started RailTally: the same port, the same `-v` volume or folder, and every `-e` setting you added. If you used the quick start above, that's the quick start command without `--pull=always`: leave it out here, so `docker run` uses the version you just pulled instead of downloading it again (and still starts if GitHub's image registry is unreachable by then).
 
 ::: warning Use the same volume and settings
 If the new container gets a different `-v`, it starts with an empty collection and shows the setup page. Your data is still in the old volume or folder: remove the new container and start it again with the right `-v`. If you leave out an `-e` setting (your public address or single sign-on, for example), that setting is simply missing until you add it back.
