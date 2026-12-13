@@ -28,6 +28,7 @@ mfr:greenmax,Greenmax,Green Max,JP,locomotive|rolling_stock|structure
 mfr:hornby,Hornby,,GB,locomotive|rolling_stock|structure|track|electronics
 mfr:ihc,IHC,International Hobby Corp,US,locomotive|rolling_stock
 mfr:intermountain,InterMountain Railway,InterMountain,US,locomotive|rolling_stock
+mfr:jackson-railcar,Jackson Railcar,,,rolling_stock|structure|scenery|accessory
 mfr:jouef,Jouef,,FR,locomotive|rolling_stock
 mfr:kadee,Kadee,,US,rolling_stock|accessory
 mfr:kato,Kato,Kato USA,JP,locomotive|rolling_stock|structure|track|electronics
