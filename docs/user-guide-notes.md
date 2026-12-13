@@ -1093,6 +1093,10 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 - **Rules and limits:** Purchases are sent only while the person who added them is signed in
   (since 0.5.1), so a shared phone or tablet never sends one person's purchases under another's
   account. Signing out with purchases not sent yet asks first, then deletes them from the device.
+  From the release after 0.8.0: synced purchases stay in the show search until the offline copy
+  has their items (they used to drop out until the next refresh), and a purchase from a scanned
+  barcode counts when scanning (a second copy warns). Waiting purchases are kept per address:
+  the guide explains keeping a fixed address for the Windows app's computer.
 - **Since:** 0.4.0
 - **Screenshots:** the "Purchases not sent yet" box when signing out.
 

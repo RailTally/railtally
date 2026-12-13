@@ -24,6 +24,10 @@ The **Show** tab on the phone (or **Open show mode** on the Home card) is a full
 
 Purchases sync as **drafts** when you're back online (never twice), and you approve them at home: Home → Drafts to review.
 
+Purchases you've added stay in the show search until the offline copy has them, also after they've synced, so a second copy still warns. A purchase made from a scanned barcode counts for scanning too.
+
+Waiting purchases belong to the address the phone opened RailTally on. If that address changes before they're sent (the computer running the Windows app got a new address from the router, say), the phone opens RailTally fresh at the new address and the waiting purchases stay behind at the old one. To keep them: before leaving for the show, give that computer a fixed address in your router (often called a DHCP reservation) so it doesn't change; if it already did, put it back on the old address, open RailTally at that address on the phone and let them sync. **Purchases** in show mode lists anything still waiting.
+
 Purchases are sent only while the person who added them is signed in. **Signing out** deletes the offline copy, its photos and any purchases still waiting from the device; if some haven't been sent yet, RailTally asks first.
 
 ## Scanning barcodes

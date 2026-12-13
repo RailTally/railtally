@@ -21,7 +21,7 @@ import {
 } from '@mantine/core';
 import { useNetwork } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { normalizeCode, normalizeName } from '@railtally/core/normalize';
+import { normalizeBarcode, normalizeCode, normalizeName } from '@railtally/core/normalize';
 import {
   IconBarcode,
   IconCamera,
@@ -647,9 +647,18 @@ export function PurchasesList({
   );
 }
 
-/** Purchases typed today, as search results, so a second one warns too. */
-export function outboxAsItems(entries: OutboxEntry[]): ShowItem[] {
-  return entries.flatMap((e) => {
+/**
+ * Purchases typed today, as search results, so a second one warns too: those still waiting, and
+ * synced ones whose items the device copy doesn't have yet (it refreshes later), so they don't
+ * drop out of an offline search in between (pre-beta review 2026-12-10).
+ */
+export function outboxAsItems(entries: OutboxEntry[], inCopy: ReadonlySet<string> = new Set()): ShowItem[] {
+  const pending = entries.filter((e) => {
+    if (e.state !== 'synced') return true;
+    const ids = e.itemIds ?? (e.itemId ? [e.itemId] : []);
+    return ids.length > 0 && !ids.every((id) => inCopy.has(id));
+  });
+  return pending.flatMap((e) => {
     const rows = e.kind === 'quick_add' ? [e.data] : e.kind === 'quick_add_lot' ? e.data.items : [];
     return rows.map((d, n) => {
       const name = d.name ?? (e.kind === 'quick_add' ? e.label : i18n.t('show:purchase.showPurchase'));
@@ -675,7 +684,8 @@ export function outboxAsItems(entries: OutboxEntry[]): ShowItem[] {
         wishlistCurrency: null,
         wishlistPriority: null,
         photoId: null,
-        barcodes: [],
+        // A scanned box counts too, so scanning a second copy warns (pre-beta review).
+        barcodes: d.barcode ? [normalizeBarcode(d.barcode)].filter((b): b is string => Boolean(b)) : [],
         boughtToday: true,
       };
     });
