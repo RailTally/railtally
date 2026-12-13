@@ -205,6 +205,12 @@ const SetupBody = z.object({
    * it opens without signing in, and the password is optional.
    */
   askPassword: z.boolean().optional(),
+  /**
+   * Opt in to the community catalog at setup (the same install switches as Settings → Admin →
+   * Online lookups, both off unless ticked). Sending needs lookups on, so it's ignored without.
+   */
+  catalogLookup: z.boolean().optional(),
+  catalogSubmit: z.boolean().optional(),
 });
 
 /** A single sign-on round trip in progress: which provider, and whether it links to an account. */
@@ -586,6 +592,11 @@ export function createAuth(deps: AuthDeps) {
         { collectionId: result.collection.id, actor: { kind: 'user', userId: result.user.id } },
         { 'regions.mine': body.regions },
       );
+    }
+    // The demo keeps its own settings; elsewhere only a tick turns these on (never off: they start off).
+    if (!deps.demo && body.catalogLookup === true) {
+      setInstallSetting(db, 'catalog.lookup', true);
+      if (body.catalogSubmit === true) setInstallSetting(db, 'catalog.submit', true);
     }
     try {
       deps.onCollectionCreated?.(db, result.collection.id);

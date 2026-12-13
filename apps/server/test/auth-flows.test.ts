@@ -1,4 +1,4 @@
-import { getSettings } from '@railtally/core';
+import { getInstallSetting, getSettings } from '@railtally/core';
 import { schema } from '@railtally/db';
 import { REGIONS } from '@railtally/shared';
 import { eq } from 'drizzle-orm';
@@ -64,6 +64,38 @@ describe('first-run setup with a local password', () => {
     expect(regionsAtSeed).toEqual(['uk_ireland', 'japan']);
     const { collection } = await body(res);
     expect(getSettings(db, collection.id)['regions.mine']).toEqual(['uk_ireland', 'japan']);
+  });
+
+  it('turns the community catalog on only when ticked at setup, and sending only with lookups', async () => {
+    const page = await (await testApp().app.request('/setup')).text();
+    expect(page).toContain('name="catalogLookup"');
+    expect(page).toContain('name="catalogSubmit"');
+
+    const both = testApp();
+    expect(
+      (await both.app.request('/api/setup', json(setupBody({ catalogLookup: true, catalogSubmit: true })))).status,
+    ).toBe(201);
+    expect(getInstallSetting(both.db, 'catalog.lookup')).toBe(true);
+    expect(getInstallSetting(both.db, 'catalog.submit')).toBe(true);
+    // Opting in never makes a submit key: that waits for the first send.
+    expect(getInstallSetting(both.db, 'catalog.submitter')).toBeNull();
+
+    const lookupOnly = testApp();
+    await lookupOnly.app.request('/api/setup', json(setupBody({ catalogLookup: true })));
+    expect(getInstallSetting(lookupOnly.db, 'catalog.lookup')).toBe(true);
+    expect(getInstallSetting(lookupOnly.db, 'catalog.submit')).toBe(false);
+
+    const sendWithoutLookup = testApp();
+    await sendWithoutLookup.app.request('/api/setup', json(setupBody({ catalogLookup: false, catalogSubmit: true })));
+    expect(getInstallSetting(sendWithoutLookup.db, 'catalog.lookup')).toBe(false);
+    expect(getInstallSetting(sendWithoutLookup.db, 'catalog.submit')).toBe(false);
+
+    const none = testApp();
+    await none.app.request('/api/setup', json(setupBody()));
+    expect(getInstallSetting(none.db, 'catalog.lookup')).toBe(false);
+    expect(getInstallSetting(none.db, 'catalog.submit')).toBe(false);
+
+    expect((await testApp().app.request('/api/setup', json(setupBody({ catalogLookup: 'yes' })))).status).toBe(400);
   });
 
   it('saves metric units picked at setup (imperial when not given)', async () => {

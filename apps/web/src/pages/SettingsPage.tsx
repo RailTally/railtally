@@ -81,6 +81,18 @@ type InstallSwitches = {
   updateCheck: boolean;
 };
 
+/**
+ * Whether the form turns sending off (either switch) on an install that has already sent to
+ * the catalog: then Settings says what was sent stays there under CC0.
+ */
+export function sendingTurnedOff(
+  saved: Pick<CollectionSettings['install'], 'catalogLookup' | 'catalogSubmit' | 'catalogSent'>,
+  lookup: boolean,
+  submit: boolean,
+): boolean {
+  return saved.catalogSent && saved.catalogLookup && saved.catalogSubmit && !(lookup && submit);
+}
+
 /** The install-wide switches that differ from what the form loaded. */
 export function changedSwitches(loaded: InstallSwitches, now: InstallSwitches): Partial<InstallSwitches> {
   return Object.fromEntries(
@@ -517,6 +529,11 @@ function SettingsForm({
                 disabled={!catalogLookup}
                 onChange={(e) => setCatalogSubmit(e.currentTarget.checked)}
               />
+              {sendingTurnedOff(data.install, catalogLookup, catalogSubmit) && (
+                <Text ml="xl" size="sm" c="dimmed">
+                  {t('lookup.submitOffNote')}
+                </Text>
+              )}
               <Switch
                 label={t('lookup.updateLabel')}
                 description={t('lookup.updateHint')}

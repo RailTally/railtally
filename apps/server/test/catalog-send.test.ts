@@ -152,7 +152,10 @@ describe('sending from the item page', () => {
     expect(await body(w.send('GET', w.path))).toMatchObject({ lookupOn: true, submitOn: false, state: 'none' });
     const res = await w.send('POST', `${w.path}/send`, { sendId: 'send-00000001' });
     expect(res.status).toBe(409);
-    expect((await body(w.send('GET', '/settings'))).install.catalogSubmit).toBe(false);
+    expect((await body(w.send('GET', '/settings'))).install).toMatchObject({
+      catalogSubmit: false,
+      catalogSent: false,
+    });
   });
 
   it('first send makes the key with a name and CC0, sends only the facts, and marks it sent', async () => {
@@ -177,6 +180,10 @@ describe('sending from the item page', () => {
     expect(card).toMatchObject({ state: 'submitted', submitterName: 'Ada' });
     expect(JSON.stringify(card)).not.toContain(KEY);
     expect(w.calls.map((c) => c.op)).toEqual(['newKey', 'submit']);
+    // Settings learns only that a key exists (for the turning-off note), never the key.
+    const settings = await body(w.send('GET', '/settings'));
+    expect(settings.install.catalogSent).toBe(true);
+    expect(JSON.stringify(settings)).not.toContain(KEY);
     const [key, payload] = (w.calls[1]?.args ?? []) as [string, { sendId: string; items: { sourceNote: string }[] }];
     expect(key).toBe(KEY);
     expect(payload.sendId).toBe('send-00000001');

@@ -30,6 +30,8 @@ export function settingsRoutes(getDb: () => Db | null, onRegionsChanged?: (db: D
         catalogLookup: getInstallSetting(c.get('db'), 'catalog.lookup'),
         // As stored: sending also needs catalogLookup on (docs/community-catalog.md §6.2).
         catalogSubmit: getInstallSetting(c.get('db'), 'catalog.submit'),
+        // Whether this install has a submit key (made on its first send): only yes or no, never the key.
+        catalogSent: getInstallSetting(c.get('db'), 'catalog.submitter') !== null,
         updateCheck: getInstallSetting(c.get('db'), 'update.check'),
       },
     });

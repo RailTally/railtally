@@ -43,6 +43,8 @@ export const SETUP_PAGE = `<!doctype html>
   .regions { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0 1rem; }
   label.check { font-weight: 400; margin-top: .35rem; display: flex; gap: .5rem; align-items: center; }
   label.check input { width: auto; margin: 0; }
+  .indent { margin-left: 1.75rem; }
+  p.indent { margin-top: .1rem; }
 </style>
 </head>
 <body>
@@ -103,6 +105,15 @@ export const SETUP_PAGE = `<!doctype html>
     <div class="regions">
     ${REGION_BOXES}
     </div>
+  </fieldset>
+
+  <fieldset class="box" id="catalog">
+    <legend><strong>${h('catalog')}</strong></legend>
+    <p class="muted">${h('catalogHint')}</p>
+    <label class="check"><input type="checkbox" name="catalogLookup" value="1"> ${h('catalogLookup')}</label>
+    <p class="muted indent">${h('catalogLookupHint')}</p>
+    <label class="check indent"><input type="checkbox" name="catalogSubmit" value="1" disabled> ${h('catalogSubmit')}</label>
+    <p class="muted indent">${h('catalogSubmitHint')}</p>
   </fieldset>
 
   <p id="error" class="error" hidden></p>
@@ -230,6 +241,15 @@ export const SETUP_PAGE = `<!doctype html>
   const langRegion = ((navigator.language || '').split(/[-_]/)[1] || '').toUpperCase();
   form.elements.units.value = ['US', 'LR', 'MM'].includes(langRegion) ? 'imperial' : 'metric';
 
+  // Sending needs lookups on (as in Settings → Admin): greyed out and unticked until then.
+  const catalogBoxes = () => {
+    const on = form.elements.catalogLookup.checked;
+    form.elements.catalogSubmit.disabled = !on;
+    if (!on) form.elements.catalogSubmit.checked = false;
+  };
+  form.elements.catalogLookup.addEventListener('change', catalogBoxes);
+  catalogBoxes();
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(form));
@@ -239,7 +259,9 @@ export const SETUP_PAGE = `<!doctype html>
       $('error').hidden = false;
       return;
     }
-    const body = { method, collectionName: data.collectionName, baseCurrency: data.baseCurrency.toUpperCase(), units: data.units, regions };
+    const catalogLookup = form.elements.catalogLookup.checked;
+    const body = { method, collectionName: data.collectionName, baseCurrency: data.baseCurrency.toUpperCase(), units: data.units, regions,
+      catalogLookup, catalogSubmit: catalogLookup && form.elements.catalogSubmit.checked };
     if (data.setupToken && data.setupToken.trim()) body.setupToken = data.setupToken.trim();
     if (data.displayName) body.displayName = data.displayName;
     if (method === 'local') { body.username = data.username; body.password = data.password; }

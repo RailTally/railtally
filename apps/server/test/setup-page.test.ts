@@ -17,4 +17,10 @@ describe('setup page', () => {
     expect(script()).toContain('"pickRegion":"Pick at least one region you model."');
     expect(SETUP_PAGE).not.toContain('${');
   });
+
+  it('offers the community catalog unticked, with sending greyed out until lookups are ticked', () => {
+    expect(SETUP_PAGE).toContain('<input type="checkbox" name="catalogLookup" value="1">');
+    expect(SETUP_PAGE).toContain('<input type="checkbox" name="catalogSubmit" value="1" disabled>');
+    expect(SETUP_PAGE).toContain('Let members send products to the community catalog');
+  });
 });

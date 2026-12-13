@@ -7,7 +7,8 @@ The first visit opens the setup page. It creates the **administrator account** a
 1. Sign in the way your server is set up: a username and password, single sign-on (for example Authelia, Authentik, Pocket ID or Google), or your reverse proxy's login.
 2. Name the collection and pick its **currency** and **units** (metric or imperial). The page guesses both from your time zone and browser language; you can change them now or later in Settings.
 3. Pick the **regions you model**. RailTally loads the built-in railroads and locomotive models for those regions. You can add more later.
-4. When the page says **Setup is complete**, press **Open RailTally** to go to your new collection.
+4. Optionally, turn on the [community catalog](../lists/catalog): tick **Look up products in the community catalog** to find products by number, barcode or name when adding an item, and **Let members send products to the community catalog** to let people send it products it doesn't have yet. Both stay off unless you tick them; you can change them later in **Settings → Admin → Online lookups**.
+5. When the page says **Setup is complete**, press **Open RailTally** to go to your new collection.
 
 ::: info Setup token
 So nobody else can claim a fresh install, setup asks for a one-time **setup token** that RailTally prints in its log when it starts with no users. For Docker, run `docker logs railtally` and copy it from the line that says first-run setup token. Restarting RailTally makes a new one. (On a network only you use, an administrator can instead open setup without a token for a few minutes after each start: `RAILTALLY_SETUP_WINDOW_MINUTES`, see the server README.)

@@ -42,6 +42,7 @@ describe('road name lookup routes', () => {
       onlineLookup: false,
       catalogLookup: false,
       catalogSubmit: false,
+      catalogSent: false,
       updateCheck: false,
     });
     const refused = await send('GET', '/road-lookup?q=Patapsco');
@@ -71,6 +72,7 @@ describe('road name lookup routes', () => {
       onlineLookup: true,
       catalogLookup: false,
       catalogSubmit: false,
+      catalogSent: false,
       updateCheck: false,
     });
 

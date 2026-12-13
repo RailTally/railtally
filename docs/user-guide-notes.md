@@ -71,7 +71,13 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   trusted header from a reverse proxy), then name the collection and pick its currency and
   units. When it says Setup is complete, **Open RailTally** goes to the collection. The page guesses the currency from your time zone (pounds in the UK, euros in the
   euro countries, yen in Japan...) and the units from your browser language (imperial in the
-  US, metric elsewhere); both are easy to change, then and later in Settings.
+  US, metric elsewhere); both are easy to change, then and later in Settings. From the release
+  after 0.8.0, a **Community catalog (optional)** box at the end offers the same two switches as
+  Settings → Admin → Online lookups: **Look up products in the community catalog** and, indented
+  under it and greyed out until that one is ticked, **Let members send products to the community
+  catalog**. Both start unticked. Ticking them only turns the switches on: nothing is sent, and
+  no catalog key is made, until someone looks a product up or presses Send (the first send still
+  asks for the reviewer name and the CC0 tick). The demo install ignores them.
 - **Rules and limits:** Setup needs the one-time setup token printed in the server log (for
   Docker, `docker logs railtally`; a new one at each restart). Since 0.7.0; before
   that it needed no token for 30 minutes after a start, which let whoever reached a fresh NAS or
@@ -1543,7 +1549,8 @@ release after 0.7.1). Keep this list in sync as settings are added.
 
 - **What:** send products you entered yourself to the community catalog (catalog.railtally.app), so other collectors can find them; suggest corrections to products you copied from it. A person (the catalog's maintainer) reviews every send before anything is published. This is now the main way the catalog grows: no manufacturer has sent a catalog yet.
 - **Where:**
-  - Turning it on: **Settings → Admin → Online lookups → Let members send products to the community catalog** (indented under **Look up products in the community catalog**, greyed out until that one is on). Off by default; an administrator turns it on for the whole install.
+  - Turning it on: **Settings → Admin → Online lookups → Let members send products to the community catalog** (indented under **Look up products in the community catalog**, greyed out until that one is on). Off by default; an administrator turns it on for the whole install, or ticks both on the first-run setup page (from the release after 0.8.0).
+  - Turning it off (from the release after 0.8.0): on an install that has sent before, unticking either switch shows a note under them until you save: new sends stop, but what was already sent stays in the catalog (it was given under CC0, which can't be taken back), and anything still waiting for review may still be published. The install keeps its key, so turning sending back on carries on under the same name.
   - One product at a time: the **Community catalog** card on the item page (sets and packs too; not on drafts).
   - Many at once: **Settings → Community catalog**, a tab that appears once both switches are on, for members who can edit.
   - The install's key: **Settings → Admin → Community catalog key**, for administrators, once something has been sent.

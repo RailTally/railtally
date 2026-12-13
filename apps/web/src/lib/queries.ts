@@ -151,6 +151,8 @@ export interface CollectionSettings {
     catalogLookup: boolean;
     /** As stored: sending also needs catalogLookup. */
     catalogSubmit: boolean;
+    /** This install has sent to the catalog before (it has a submit key). */
+    catalogSent: boolean;
     updateCheck: boolean;
   };
 }

@@ -923,6 +923,12 @@
       "metric": "Metric (grams, millimetres, scale metres)",
       "regions": "Regions you model",
       "regionsHint": "RailTally loads built-in railways and locomotive models for these regions. You can add more later in Settings.",
+      "catalog": "Community catalog (optional)",
+      "catalogHint": "catalog.railtally.app is an open, shared list of model railroad products. Both are off unless you tick them, and you can change them later in Settings → Admin → Online lookups.",
+      "catalogLookup": "Look up products in the community catalog",
+      "catalogLookupHint": "When adding an item, find the product by its number, barcode or name and fill in its details. What you type is sent to the catalog; nothing else is, and it keeps no record of who asked. Needs this server to reach the internet.",
+      "catalogSubmit": "Let members send products to the community catalog",
+      "catalogSubmitHint": "Members who can edit can send products the catalog doesn't have yet. Only the product's factory facts go (never prices, values, notes, photos or locations), given to everyone under CC0; a person reviews each one. Nothing is sent until someone presses Send.",
       "submit": "Create administrator",
       "js": {
         "passwordHintOptional": "(optional: at least 10 characters if you set one)",
