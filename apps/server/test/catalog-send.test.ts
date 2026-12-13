@@ -2,6 +2,7 @@
 
 import {
   type CatalogProduct,
+  createItem,
   createProduct,
   createReference,
   getInstallSetting,
@@ -459,6 +460,8 @@ describe('corrections and the bulk page (D4 S5)', () => {
       manufacturerId: w.product.manufacturerId,
       catalogNumber: '50005999',
     }).product;
+    // The bulk page lists only products an item uses (Ben, 2026-12-12).
+    for (const p of [w.product, other]) createItem(w.db, ctx, { productId: p.id });
     const listed = await body(w.send('GET', '/catalog/products'));
     expect(listed.rows.map((r: { productId: string }) => r.productId).sort()).toEqual([w.product.id, other.id].sort());
     const checked = await body(w.send('POST', '/catalog/products/check', { productIds: [w.product.id, other.id] }));
@@ -487,6 +490,7 @@ describe('corrections and the bulk page (D4 S5)', () => {
 
   it('shows dismissed products again, all or the ticked ones', async () => {
     const w = await world();
+    createItem(w.db, w.ctx, { productId: w.product.id });
     await w.send('POST', `${w.path}/dismiss`);
     const back = await body(w.send('POST', '/catalog/products/show-dismissed', {}));
     expect(back.rows[0].state).toBe('none');

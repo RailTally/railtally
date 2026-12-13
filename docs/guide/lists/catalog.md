@@ -107,7 +107,7 @@ While a correction waits for review, the card offers nothing more.
 
 ![Settings → Community catalog with products grouped into Not in the catalog, Not checked yet, Already in the catalog and Can't be sent yet](/screenshots/catalog-bulk.webp){.shot}
 
-**Settings → Community catalog** lists every product you entered yourself that the catalog hasn't approved, in groups: Not in the catalog, Not checked yet, Already in the catalog, Turned down, Waiting for review, Can't be sent yet and Dismissed.
+**Settings → Community catalog** lists every product you entered yourself that the catalog hasn't approved and that one of your items uses (a set's pieces too), in groups: Not in the catalog, Not checked yet, Already in the catalog, Turned down, Waiting for review, Can't be sent yet and Dismissed.
 
 1. Press **Check the catalog**. It asks about up to 100 products at a time.
 2. Tick the products to send, or **Tick all** in a group.

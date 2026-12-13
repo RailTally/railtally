@@ -178,7 +178,7 @@ The way community facts get in (maintainer, 2026-12-11): none of the manufacture
 - **Already there:** **Link to the catalog's copy** makes the product `source = community` with its `community_id` and `community_revision`. Facts that differ are shown once, per field: use the catalog's, or keep mine (kept fields go into `local_overrides`).
 - **Sent:** the page shows "Waiting for review", then the result.
 
-**The bulk page** (Settings → Community catalog, for editors): every product that could be sent, checked in batches and grouped as not in the catalog, already there (link), sent, dismissed. Tick some and **Send selected**: one batch. **Show dismissed again** brings back all dismissed products, or the selected ones.
+**The bulk page** (Settings → Community catalog, for editors): every product that could be sent and that something in the collection uses (an item not in the trash, or a piece of a pack one uses; a product left behind when its items went isn't listed, Ben 2026-12-12), checked in batches and grouped as not in the catalog, already there (link), sent, dismissed. Tick some and **Send selected**: one batch. **Show dismissed again** brings back all dismissed products, or the selected ones.
 
 **Dismissing** is remembered on the product, so the page stops asking. A dismissed correction is remembered per field and value: dismissing "road number 1234 → 1243" doesn't hide a later, different change.
 

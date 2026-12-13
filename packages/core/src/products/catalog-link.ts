@@ -13,7 +13,7 @@
 // Browser-safe: no Node imports.
 
 import type { Db } from '@railtally/db';
-import { productContents, products } from '@railtally/db/schema';
+import { items, productContents, products } from '@railtally/db/schema';
 import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
@@ -545,22 +545,53 @@ export interface CatalogCandidate {
 }
 
 /**
+ * The products something in the collection uses: an item not in the trash, or a piece of a pack
+ * that one uses. A product left behind when its items went (an earlier entry of the same set)
+ * isn't on the bulk page: nobody could find where it came from (Ben, 2026-12-12).
+ */
+function productsInUse(db: Db, collectionId: string): Set<string> {
+  const used = new Set(
+    db
+      .select({ id: items.productId })
+      .from(items)
+      .where(and(eq(items.collectionId, collectionId), isNull(items.deletedAt)))
+      .all()
+      .flatMap((r) => (r.id ? [r.id] : [])),
+  );
+  const contents = db
+    .select({ parent: productContents.parentProductId, child: productContents.childProductId })
+    .from(productContents)
+    .where(eq(productContents.collectionId, collectionId))
+    .all();
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const c of contents)
+      if (used.has(c.parent) && !used.has(c.child)) {
+        used.add(c.child);
+        grew = true;
+      }
+  }
+  return used;
+}
+
+/**
  * Every product the collection made itself that the bulk page lists (§6.2 "The bulk page"):
- * not in the trash, not approved. Worked out locally; nothing asks the catalog.
+ * used by an item (or a piece of a pack one uses), not in the trash, not approved. Worked out
+ * locally; nothing asks the catalog.
  */
 export function catalogCandidates(db: Db, collectionId: string, now = Date.now()): CatalogCandidate[] {
+  const inUse = productsInUse(db, collectionId);
   const rows = db
     .select()
     .from(products)
     .where(and(eq(products.collectionId, collectionId), eq(products.source, 'local'), isNull(products.deletedAt)))
     .all()
-    .filter((p) => p.catalogSendState !== 'approved');
+    .filter((p) => p.catalogSendState !== 'approved' && inUse.has(p.id));
   const packs = new Set(
     db
       .select({ id: productContents.parentProductId })
       .from(productContents)
-      .innerJoin(products, eq(products.id, productContents.parentProductId))
-      .where(eq(products.collectionId, collectionId))
+      .where(eq(productContents.collectionId, collectionId))
       .all()
       .map((r) => r.id),
   );

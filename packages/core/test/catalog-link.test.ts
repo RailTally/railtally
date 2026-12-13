@@ -11,6 +11,7 @@ import {
   catalogCandidates,
   catalogCard,
   correctionsOffered,
+  createItem,
   createProduct,
   createReference,
   dismissCorrection,
@@ -377,11 +378,31 @@ describe('the bulk page list (D4 S5)', () => {
     const b = w.product({ name: 'B boxcar', catalogNumber: null });
     const c = w.product({ name: 'C linked' });
     linkToCatalogProduct(w.db, w.ctx, c.id, catalogHopper());
+    for (const p of [a, b, c]) createItem(w.db, w.ctx, { productId: p.id });
     const rows = catalogCandidates(w.db, w.collectionId);
     expect(rows.map((r) => [r.productId, r.check.ok])).toEqual([
       [a.id, true],
       [b.id, false],
     ]);
+  });
+
+  it('leaves out products nothing uses, but keeps the pieces of a pack an item uses', () => {
+    const w = world();
+    const leftover = w.product({ name: 'Leftover set', catalogNumber: '10330', factoryRoadNumber: null });
+    const trashedOnly = w.product({ name: 'Trashed one', catalogNumber: 'T-1' });
+    const piece = w.product({ name: 'Coach', catalogNumber: 'C-1', factoryRoadNumber: null });
+    const pack = w.product({ name: 'Set', catalogNumber: '10764', piecesPerPack: 1, factoryRoadNumber: null });
+    w.db.$client
+      .prepare(
+        'insert into product_contents (id, collection_id, parent_product_id, child_product_id, quantity, position) values (?, ?, ?, ?, 1, 0)',
+      )
+      .run('01a22ce3-0000-7000-8000-00000000c0c0', w.collectionId, pack.id, piece.id);
+    createItem(w.db, w.ctx, { productId: pack.id });
+    const gone = createItem(w.db, w.ctx, { productId: trashedOnly.id });
+    w.db.$client.prepare('update items set deleted_at = 1 where id = ?').run(gone.id);
+    const names = catalogCandidates(w.db, w.collectionId).map((r) => r.name);
+    expect(names).toEqual(['Coach', 'Set']);
+    expect(names).not.toContain(leftover.name);
   });
 });
 

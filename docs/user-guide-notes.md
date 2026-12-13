@@ -302,7 +302,9 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 - **Community catalog messages (since the release after 0.7.1):** when the catalog can't answer,
   RailTally says why in plain words (can't be reached, busy, can't do this yet while the catalog
   waits for an update, or "had a problem (error N)") instead of "answered 404". "Can't be sent
-  yet" lists each product's reason (for a pack, which piece and why).
+  yet" lists each product's reason (for a pack, which piece and why). Settings → Community
+  catalog lists only products one of your items uses (a set's pieces too): a product left
+  behind when its items went, such as an earlier entry of the same set, isn't listed.
 - **Speed (since the release after 0.7.1):** the first download is smaller: pages most
   visits don't open (Settings, Import, Reports, Track, Show mode, the forms, order and item
   pages…) load the first time they're opened, with a spinner under the header meanwhile;
