@@ -35,7 +35,7 @@ In **Settings → Admin → Accounts** an administrator can:
 - **Set a temporary password** for someone who forgot theirs (it signs them out everywhere). Until they pick their own, they can't link another way to sign in.
 - Make someone an **administrator**, or not.
 
-Everyone can change their name and password in **Settings → Account**. Passwords need 10 to 1024 characters, also when you make an account from an invite link.
+Everyone can change their password in **Settings → Account**. The name is set when the account is made (from the invite, the first sign-in through single sign-on, or by an administrator) and can't be changed afterwards. Passwords need 10 to 1024 characters, also when you make an account from an invite link.
 
 ## Sign-in settings
 

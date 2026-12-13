@@ -139,21 +139,21 @@ It adds about 55 items (mixed HO and N, modern era) with orders, preorders, valu
 
 ### Endpoints
 
-| Route                                      |                                                                                                                                                              |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /api/auth/status`                     | Setup needed? Enabled methods, current user, pending identity                                                                                                |
-| `POST /api/setup`                          | First run only                                                                                                                                               |
-| `POST /api/auth/login`                     | `{ username, password }`. 10 failures per IP or username in 15 min → 429                                                                                     |
-| `POST /api/auth/logout`                    | Ends the session                                                                                                                                             |
-| `GET /api/me`                              | Current user, or 401                                                                                                                                         |
-| `GET` / `PATCH /api/me/preferences`        | Your own display preferences (items list column order); browser login only, not tokens                                                                       |
-| `GET /auth/oidc/login?returnTo=/path`      | Starts OIDC (PKCE + state + nonce). `returnTo` must be a same-site path.                                                                                     |
-| `GET /auth/oidc/callback`                  | Redirect URI to register: `<PUBLIC_URL>/auth/oidc/callback`                                                                                                  |
-| `GET /auth/oidc/<name>/login`, `/callback` | The same for a named provider (`RAILTALLY_OIDC_PROVIDERS`); register `<PUBLIC_URL>/auth/oidc/<name>/callback`                                                |
-| `GET /api/me/sign-in-methods`              | Your ways to sign in, providers you can still link, whether you can add a password. Browser login only                                                       |
-| `POST /api/me/sign-in-methods/oidc/<name>` | Starts linking a provider (`default` for the unnamed one): `{ returnTo }` → `{ redirectTo }`; you come back to `returnTo?linked=ok\|already\|in_use\|failed` |
-| `POST /api/me/sign-in-methods/password`    | `{ username, password }`: adds a password to an account without one                                                                                          |
-| `DELETE /api/me/sign-in-methods/<id>`      | Removes one, as long as one that works is left; signs you out on your other devices                                                                          |
+| Route                                      |                                                                                                                                                                       |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/auth/status`                     | Setup needed? Enabled methods, current user, pending identity                                                                                                         |
+| `POST /api/setup`                          | First run only                                                                                                                                                        |
+| `POST /api/auth/login`                     | `{ username, password }`. 10 failures from one IP address in 15 min → 429 (counted per IP only, so one person can't lock someone else out by guessing their username) |
+| `POST /api/auth/logout`                    | Ends the session                                                                                                                                                      |
+| `GET /api/me`                              | Current user, or 401                                                                                                                                                  |
+| `GET` / `PATCH /api/me/preferences`        | Your own display preferences (items list column order); browser login only, not tokens                                                                                |
+| `GET /auth/oidc/login?returnTo=/path`      | Starts OIDC (PKCE + state + nonce). `returnTo` must be a same-site path.                                                                                              |
+| `GET /auth/oidc/callback`                  | Redirect URI to register: `<PUBLIC_URL>/auth/oidc/callback`                                                                                                           |
+| `GET /auth/oidc/<name>/login`, `/callback` | The same for a named provider (`RAILTALLY_OIDC_PROVIDERS`); register `<PUBLIC_URL>/auth/oidc/<name>/callback`                                                         |
+| `GET /api/me/sign-in-methods`              | Your ways to sign in, providers you can still link, whether you can add a password. Browser login only                                                                |
+| `POST /api/me/sign-in-methods/oidc/<name>` | Starts linking a provider (`default` for the unnamed one): `{ returnTo }` → `{ redirectTo }`; you come back to `returnTo?linked=ok\|already\|in_use\|failed`          |
+| `POST /api/me/sign-in-methods/password`    | `{ username, password }`: adds a password to an account without one                                                                                                   |
+| `DELETE /api/me/sign-in-methods/<id>`      | Removes one, as long as one that works is left; signs you out on your other devices                                                                                   |
 
 Everything else under `/api` requires a logged-in user. `/healthz` and `/api/version` are public.
 
