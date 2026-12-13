@@ -187,10 +187,14 @@ async function startServer(dataDir: string, port: number): Promise<void> {
   // with the log (a file held open, a full disk) never stops RailTally: the line is dropped.
   let writable = rotateLog(LOG_FILE);
   let written = 0;
+  let triedAt = Date.now();
   const log = (chunk: Buffer | string) => {
     written += chunk.length;
-    if (written > LOG_LIMIT / 10) {
+    // While paused (the log couldn't be moved), try again every few seconds, so logging comes
+    // back soon after the program holding the file lets go of it.
+    if (written > LOG_LIMIT / 10 || (!writable && Date.now() - triedAt > 5000)) {
       written = 0;
+      triedAt = Date.now();
       writable = rotateLog(LOG_FILE);
     }
     if (!writable) return;
