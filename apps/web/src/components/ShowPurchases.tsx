@@ -42,6 +42,7 @@ import { formatMoney } from '../lib/money.ts';
 import {
   addToOutbox,
   clearSynced,
+  type DeviceCopy,
   entryItemIds,
   formatBytes,
   inDeviceCopy,
@@ -573,8 +574,8 @@ export function PurchasesList({
 }: {
   collectionId: string;
   entries: OutboxEntry[];
-  /** Item ids the device copy has: Clear synced keeps the others for search. */
-  inCopy: ReadonlySet<string>;
+  /** What the device copy has: Clear synced keeps the others for search. */
+  inCopy: DeviceCopy;
   onSync: () => Promise<{ sent: number; failed: number }>;
 }) {
   const entries = all.filter((e) => !e.hidden);
@@ -658,7 +659,10 @@ export function PurchasesList({
  * synced ones whose items the device copy doesn't have yet (it refreshes later), so they don't
  * drop out of an offline search in between (pre-beta review 2026-12-10).
  */
-export function outboxAsItems(entries: OutboxEntry[], inCopy: ReadonlySet<string> = new Set()): ShowItem[] {
+export function outboxAsItems(
+  entries: OutboxEntry[],
+  inCopy: DeviceCopy = { ids: new Set(), generatedAt: null },
+): ShowItem[] {
   const pending = entries.filter(
     (e) => e.state !== 'synced' || (entryItemIds(e).length > 0 && !inDeviceCopy(e, inCopy)),
   );

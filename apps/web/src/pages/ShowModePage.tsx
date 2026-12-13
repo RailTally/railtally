@@ -77,7 +77,10 @@ export function ShowModePage() {
   const [addBarcode, setAddBarcode] = useState<string | null>(null);
   const [buying, setBuying] = useState<ShowItem | null>(null);
   // Purchases typed today count in search too, so buying a second one warns.
-  const inCopy = useMemo(() => new Set((snapshot?.items ?? []).map((i) => i.id)), [snapshot]);
+  const inCopy = useMemo(
+    () => ({ ids: new Set((snapshot?.items ?? []).map((i) => i.id)), generatedAt: snapshot?.generatedAt ?? null }),
+    [snapshot],
+  );
   const items = useMemo(
     () => [...(snapshot?.items ?? []), ...outboxAsItems(outbox.entries, inCopy)],
     [snapshot, outbox.entries, inCopy],

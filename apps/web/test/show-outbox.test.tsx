@@ -22,10 +22,19 @@ const entry = (over: Partial<OutboxEntry>): OutboxEntry =>
 
 describe('outboxAsItems', () => {
   it('keeps a synced purchase until the device copy has its item', () => {
-    const synced = entry({ state: 'synced', itemId: 'item-1' });
+    const synced = entry({ state: 'synced', itemId: 'item-1', sentAt: 1_000_000 });
     expect(outboxAsItems([synced])).toHaveLength(1);
-    expect(outboxAsItems([synced], new Set(['item-1']))).toHaveLength(0);
+    expect(outboxAsItems([synced], { ids: new Set(['item-1']), generatedAt: 900_000 })).toHaveLength(0);
+    // A copy made before it was sent (or just after, within the clock allowance) can't have it.
+    expect(outboxAsItems([synced], { ids: new Set(), generatedAt: 1_000_000 + 60_000 })).toHaveLength(1);
     expect(outboxAsItems([entry({})])).toHaveLength(1);
+  });
+
+  it('lets a purchase go once a copy made well after it was sent still lacks it (discarded at home)', () => {
+    const synced = entry({ state: 'synced', itemId: 'item-1', sentAt: 1_000_000, hidden: true });
+    expect(outboxAsItems([synced], { ids: new Set(), generatedAt: 1_000_000 + 60 * 60_000 })).toHaveLength(0);
+    // A purchase still waiting to be sent always counts.
+    expect(outboxAsItems([entry({})], { ids: new Set(), generatedAt: 1e12 })).toHaveLength(1);
   });
 
   it('carries the scanned barcode, so scanning a second copy finds the first', () => {

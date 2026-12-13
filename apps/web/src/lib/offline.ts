@@ -245,6 +245,8 @@ export type OutboxEntry = {
   /** Who added it; only they send it. Missing on entries made before 0.5.1. */
   userId?: string | null;
   createdAt: number;
+  /** When the server took it (this device's clock); older entries don't have it. */
+  sentAt?: number;
   /** waiting: not sent yet; photo: sent, photo still to upload; synced: done. */
   state: 'waiting' | 'photo' | 'synced';
   itemId?: string | null;
@@ -303,20 +305,29 @@ export function entryItemIds(e: OutboxEntry): string[] {
   return e.itemIds ?? (e.itemId ? [e.itemId] : []);
 }
 
-/** Whether the device copy already lists everything this synced entry made. */
-export function inDeviceCopy(e: OutboxEntry, inCopy: ReadonlySet<string>): boolean {
-  return entryItemIds(e).every((id) => inCopy.has(id));
+/** What a sent purchase is checked against: the device copy's item ids and when it was made. */
+export type DeviceCopy = { ids: ReadonlySet<string>; generatedAt: number | null };
+
+/** Allowance for the phone's clock being behind the server's. */
+const CLOCK_MARGIN_MS = 10 * 60 * 1000;
+
+/**
+ * Whether the device copy has caught up with this sent entry: it lists everything the entry
+ * made, or it was made well after the entry was sent and still doesn't (approved and sold, or
+ * discarded at home: show purchases waiting for approval are in the copy, so it isn't missing
+ * because it's a draft; Codex review of the W7 fix).
+ */
+export function inDeviceCopy(e: OutboxEntry, copy: DeviceCopy): boolean {
+  if (entryItemIds(e).every((id) => copy.ids.has(id))) return true;
+  const sent = e.sentAt ?? e.createdAt;
+  return copy.generatedAt !== null && copy.generatedAt > sent + CLOCK_MARGIN_MS;
 }
 
 /**
  * Takes the sent purchases off the list (it's just a receipt). One whose items the device copy
  * doesn't have yet is only hidden: it stays in show search until a refreshed copy has them.
  */
-export async function clearSynced(
-  collectionId: string,
-  userId: string | null,
-  inCopy: ReadonlySet<string>,
-): Promise<void> {
+export async function clearSynced(collectionId: string, userId: string | null, inCopy: DeviceCopy): Promise<void> {
   const synced = (await listOutbox(collectionId, userId)).filter((e) => e.state === 'synced');
   await withStore('outbox', 'readwrite', async (s) => {
     for (const e of synced) {
@@ -327,11 +338,7 @@ export async function clearSynced(
 }
 
 /** Deletes hidden purchases the device copy now has. Returns how many went. */
-export async function pruneCleared(
-  collectionId: string,
-  userId: string | null,
-  inCopy: ReadonlySet<string>,
-): Promise<number> {
+export async function pruneCleared(collectionId: string, userId: string | null, inCopy: DeviceCopy): Promise<number> {
   const gone = (await listOutbox(collectionId, userId)).filter(
     (e) => e.hidden && e.state === 'synced' && inDeviceCopy(e, inCopy),
   );
@@ -389,6 +396,7 @@ export function syncOutbox(collectionId: string, userId: string | null): Promise
             }
             entry.itemId = body.itemId ?? null;
             entry.itemIds = body.itemIds ?? (body.itemId ? [body.itemId] : []);
+            entry.sentAt = Date.now();
             entry.error = null;
             entry.state = entry.photo && entry.itemId ? 'photo' : 'synced';
             await putEntry(entry);
