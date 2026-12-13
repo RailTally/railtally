@@ -370,9 +370,18 @@ describe('catalog web service', () => {
     expect(await categories('/api/v1/products?catalog=ZQ', all)).toEqual(['figure', 'scenery', 'vehicle']);
     // One category only (an item's Edit page in RailTally, 2026-12-13).
     expect(await categories('/api/v1/products?catalog=ZQ&category=scenery', all)).toEqual(['scenery']);
+    // As the client sees them: an older install's accessories take in what it doesn't know.
+    expect(await categories('/api/v1/products?catalog=ZQ&category=accessory')).toEqual([
+      'accessory',
+      'accessory',
+      'accessory',
+    ]);
+    expect(await categories('/api/v1/products?catalog=ZQ&category=accessory', all)).toEqual([]);
+    expect(await categories('/api/v1/products?catalog=ZQ&category=scenery')).toEqual([]);
     // Knowing only some of them: the rest still read as accessories.
     const some = { 'x-railtally-categories': 'locomotive, scenery ,accessory' };
     expect(await categories('/api/v1/products?catalog=ZQ', some)).toEqual(['accessory', 'accessory', 'scenery']);
+    expect(await categories('/api/v1/products?catalog=ZQ&category=scenery', some)).toEqual(['scenery']);
     const id = (await json(a.request('/api/v1/products?catalog=ZQ-V1', { headers: all }))).products[0].id;
     expect(await categories(`/api/v1/products/${id}`)).toEqual(['accessory']);
     expect(await categories(`/api/v1/products/${id}`, all)).toEqual(['vehicle']);

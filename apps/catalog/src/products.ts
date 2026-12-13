@@ -251,8 +251,10 @@ export interface SearchInput {
   barcode?: string;
   q?: string;
   scale?: string;
-  /** The public search page, and the API since 2026-12-13. */
+  /** Used by the public search page. */
   category?: string;
+  /** Any of these stored categories (the API's `category=`, mapped as the client sees them). */
+  categories?: string[];
   limit?: number;
 }
 
@@ -289,6 +291,10 @@ export function searchProducts(db: CatalogDb, input: SearchInput): CatalogProduc
   if (input.category) {
     where.push('p.category = ?');
     params.push(input.category);
+  }
+  if (input.categories) {
+    where.push(`p.category IN (${input.categories.map(() => '?').join(', ') || 'NULL'})`);
+    params.push(...input.categories);
   }
   const q = input.q?.trim();
   if (q) {

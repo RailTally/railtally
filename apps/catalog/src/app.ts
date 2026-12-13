@@ -20,6 +20,7 @@ import {
   type CatalogProduct,
   changesSince,
   getPublicProduct,
+  type SearchInput,
   searchProducts,
   searchWithMakerWords,
 } from './products.ts';
@@ -94,13 +95,28 @@ export const CATEGORIES_HEADER = 'x-railtally-categories';
 
 /** A product as this client can read it: an unknown category is shown as `accessory`. */
 export function forClient(product: CatalogProduct, header: string | undefined): CatalogProduct {
-  const known = header
+  return knownCategories(header).includes(product.category) ? product : { ...product, category: 'accessory' };
+}
+
+/** The categories the asking install says it knows (RailTally 0.6 says nothing: the first six). */
+function knownCategories(header: string | undefined): readonly string[] {
+  return header
     ? header
         .split(',')
         .map((v) => v.trim())
         .filter(Boolean)
     : LEGACY_CATEGORIES;
-  return known.includes(product.category) ? product : { ...product, category: 'accessory' };
+}
+
+/**
+ * The stored categories a client's `category=` asks for, as it sees them: its `accessory` takes in
+ * every category it doesn't know; a category it doesn't know matches nothing (Codex review).
+ */
+export function storedCategoriesFor(category: string, header: string | undefined): string[] {
+  const known = knownCategories(header);
+  if (!known.includes(category)) return [];
+  if (category !== 'accessory') return [category];
+  return ['accessory', ...CATEGORIES.filter((c) => !known.includes(c))];
 }
 
 const Search = z.object({
@@ -196,11 +212,15 @@ export function createCatalogApp(opts: AppOptions) {
     if (!input.catalog?.trim() && !input.barcode?.trim() && !input.q?.trim()) {
       return c.json({ error: 'validation_failed', message: 'Give a catalog number, a barcode or search words.' }, 400);
     }
-    // Search words may name a maker ("kato unitrack"): that narrows to the maker, plain matches follow.
-    const products = input.q?.trim()
-      ? searchWithMakerWords(opts.db(), input, makerKey)
-      : searchProducts(opts.db(), input);
     const header = c.req.header(CATEGORIES_HEADER);
+    // One category, as this client sees categories, filtered before the limit.
+    const { category, ...rest } = input;
+    const search: SearchInput = category ? { ...rest, categories: storedCategoriesFor(category, header) } : rest;
+    if (search.categories?.length === 0) return c.json({ products: [] });
+    // Search words may name a maker ("kato unitrack"): that narrows to the maker, plain matches follow.
+    const products = search.q?.trim()
+      ? searchWithMakerWords(opts.db(), search, makerKey)
+      : searchProducts(opts.db(), search);
     return c.json({ products: products.map((p) => forClient(p, header)) });
   });
 

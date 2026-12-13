@@ -387,13 +387,28 @@ function ItemForm(props: {
     enabled: !item && !linked && Boolean(p.manufacturerId) && p.catalogNumber.trim().length >= 2,
   });
 
+  // An item without a product: its own name, as typed before a catalog product was picked.
+  const [ownName, setOwnName] = useState<string | null>(null);
   const pickProduct = (prod: ProductView) => {
     setLinked(prod);
-    // An item without a product keeps its own name, as typed in the form now, as "your name"
-    // (clear it there to use the product's).
-    if (item && !item.productId && p.productName.trim()) setIf('name', p.productName);
+    // It moves to "your name" (clear it there to use the product's); picking again after
+    // Don't use it keeps the same one, not the dropped product's (Codex review).
+    if (item && !item.productId) {
+      const own = ownName ?? p.productName;
+      setOwnName(own);
+      setIf('name', own.trim() ? own : '');
+    }
     setP(productFieldsFrom(prod, null, null));
     if (prod.category === 'track') setShape((s) => trackShapeOf(prod, s.kind === 'single' ? 'unit' : 'lot'));
+  };
+
+  const dropProduct = () => {
+    setLinked(null);
+    // An item without a product gets its own name back as its name.
+    if (item && !item.productId && ownName !== null) {
+      setPf('productName', ownName);
+      setIf('name', '');
+    }
   };
 
   const fail = (err: unknown) => {
@@ -680,7 +695,7 @@ function ItemForm(props: {
             <Alert color="rtgreen">
               <Group justify="space-between">
                 <Text size="sm">{t('form.usingEntry', { name: linked?.name ?? '' })}</Text>
-                <Button size="xs" variant="subtle" onClick={() => setLinked(null)}>
+                <Button size="xs" variant="subtle" onClick={dropProduct}>
                   {t('form.dontUse')}
                 </Button>
               </Group>
