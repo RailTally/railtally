@@ -440,7 +440,7 @@ function ItemCard({
         {withPhotos && (
           <Box w={72} h={54} style={{ flexShrink: 0 }}>
             {photo ? (
-              <Image src={photo} w={72} h={54} radius="sm" fit="cover" alt="" />
+              <Image src={photo} w={72} h={54} radius="sm" fit="cover" alt="" loading="lazy" />
             ) : (
               <Box
                 w={72}

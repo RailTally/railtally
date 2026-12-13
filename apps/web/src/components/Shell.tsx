@@ -53,7 +53,7 @@ import {
   type TablerIcon,
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router';
 import { api } from '../lib/api.ts';
@@ -65,6 +65,7 @@ import { NotFoundPage } from '../pages/NotFoundPage.tsx';
 import { AppStatus, InstallHelp } from './AppStatus.tsx';
 import { DemoBanner, useDemoSandbox } from './Demo.tsx';
 import { IconBoxcar } from './icons.ts';
+import { Loading } from './Loading.tsx';
 import { LogoMark } from './Logo.tsx';
 import { NewCollectionModal } from './NewCollectionModal.tsx';
 import classes from './Shell.module.css';
@@ -277,7 +278,10 @@ export function Shell({ user }: { user: User }) {
       <AppShell.Main id="main-content" tabIndex={-1}>
         <AppStatus />
         <DemoBanner />
-        <Outlet />
+        {/* A page loading its own file (App.tsx) keeps the header and sidebar on screen. */}
+        <Suspense fallback={<Loading />}>
+          <Outlet />
+        </Suspense>
       </AppShell.Main>
       <InstallHelp opened={installHelp} onClose={() => setInstallHelp(false)} />
       <NewCollectionModal

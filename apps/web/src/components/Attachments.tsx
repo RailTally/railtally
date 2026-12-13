@@ -191,6 +191,7 @@ export function Attachments({
                 w="100%"
               >
                 <Image
+                  loading="lazy"
                   src={fileUrl(collectionId, l.attachment.id, l.attachment.hasThumbnail)}
                   alt={l.caption ?? ''}
                   radius="sm"

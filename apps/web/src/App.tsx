@@ -1,36 +1,41 @@
 import { Center } from '@mantine/core';
 import { CATEGORIES } from '@railtally/shared';
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider } from 'react-router';
 import { PickPasswordPage } from './components/Account.tsx';
 import { Loading } from './components/Loading.tsx';
 import { RouteAnnouncer } from './components/RouteAnnouncer.tsx';
+import { RouteError } from './components/RouteError.tsx';
 import { Shell } from './components/Shell.tsx';
 import { applyLanguage } from './i18n/index.ts';
 import { lastCollection, useAuthStatus, useCollections } from './lib/auth.ts';
 import { CATEGORY_SLUGS } from './lib/labels.ts';
 import { usePreferences } from './lib/queries.ts';
-import { BulkEditPage } from './pages/BulkEditPage.tsx';
 import { DashboardPage } from './pages/DashboardPage.tsx';
-import { ImportPage } from './pages/ImportPage.tsx';
-import { InsurancePage } from './pages/InsurancePage.tsx';
 import { InvitePage } from './pages/InvitePage.tsx';
-import { ItemDetailPage } from './pages/ItemDetailPage.tsx';
-import { ItemFormPage } from './pages/ItemFormPage.tsx';
 import { ItemsPage } from './pages/ItemsPage.tsx';
-import { ListsPage } from './pages/ListsPage.tsx';
-import { LocationsPage } from './pages/LocationsPage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
-import { NewSetPage } from './pages/NewSetPage.tsx';
 import { NotFoundPage } from './pages/NotFoundPage.tsx';
-import { OrderDetailPage } from './pages/OrderDetailPage.tsx';
-import { OrderFormPage } from './pages/OrderFormPage.tsx';
-import { OrdersPage } from './pages/OrdersPage.tsx';
 import { PhoneSetupPage } from './pages/PhoneSetupPage.tsx';
-import { ReportsPage } from './pages/ReportsPage.tsx';
-import { SettingsPage } from './pages/SettingsPage.tsx';
-import { ShowModePage } from './pages/ShowModePage.tsx';
-import { TrackPage } from './pages/TrackPage.tsx';
+
+// Pages most visits don't open load on first use, so a phone reads less script before the
+// first screen (React audit RP-1, 2026-12-12). The service worker still precaches every file,
+// so they open offline too. Home and the item lists stay in the first download.
+const BulkEditPage = lazy(() => import('./pages/BulkEditPage.tsx').then((m) => ({ default: m.BulkEditPage })));
+const ImportPage = lazy(() => import('./pages/ImportPage.tsx').then((m) => ({ default: m.ImportPage })));
+const InsurancePage = lazy(() => import('./pages/InsurancePage.tsx').then((m) => ({ default: m.InsurancePage })));
+const ItemDetailPage = lazy(() => import('./pages/ItemDetailPage.tsx').then((m) => ({ default: m.ItemDetailPage })));
+const ItemFormPage = lazy(() => import('./pages/ItemFormPage.tsx').then((m) => ({ default: m.ItemFormPage })));
+const ListsPage = lazy(() => import('./pages/ListsPage.tsx').then((m) => ({ default: m.ListsPage })));
+const LocationsPage = lazy(() => import('./pages/LocationsPage.tsx').then((m) => ({ default: m.LocationsPage })));
+const NewSetPage = lazy(() => import('./pages/NewSetPage.tsx').then((m) => ({ default: m.NewSetPage })));
+const OrderDetailPage = lazy(() => import('./pages/OrderDetailPage.tsx').then((m) => ({ default: m.OrderDetailPage })));
+const OrderFormPage = lazy(() => import('./pages/OrderFormPage.tsx').then((m) => ({ default: m.OrderFormPage })));
+const OrdersPage = lazy(() => import('./pages/OrdersPage.tsx').then((m) => ({ default: m.OrdersPage })));
+const ReportsPage = lazy(() => import('./pages/ReportsPage.tsx').then((m) => ({ default: m.ReportsPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage.tsx').then((m) => ({ default: m.SettingsPage })));
+const ShowModePage = lazy(() => import('./pages/ShowModePage.tsx').then((m) => ({ default: m.ShowModePage })));
+const TrackPage = lazy(() => import('./pages/TrackPage.tsx').then((m) => ({ default: m.TrackPage })));
 
 /** Follows the signed-in person's language choice (Settings → Account). */
 function LanguageSync() {
@@ -89,7 +94,7 @@ let router: ReturnType<typeof createBrowserRouter> | null = null;
 function appRouter() {
   router ??= createBrowserRouter(
     createRoutesFromElements(
-      <Route element={<Root />}>
+      <Route element={<Root />} errorElement={<RouteError />}>
         <Route path="/" element={<Home />} />
         {/* Show mode is full screen, outside the app shell (3.3). */}
         <Route path="/c/:collectionId/show" element={<ShowModePage />} />
@@ -130,7 +135,9 @@ function Root() {
     <>
       <LanguageSync />
       <RouteAnnouncer />
-      <Outlet />
+      <Suspense fallback={<FullScreenLoader />}>
+        <Outlet />
+      </Suspense>
     </>
   );
 }

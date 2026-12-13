@@ -290,6 +290,14 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   which asks again without reloading the app; a failed item or order page's tab is titled
   "Couldn't load". Screen readers read the message out, and every loading spinner is read as
   "Loading…".
+- **Speed (since the release after 0.7.1):** the first download is smaller: pages most
+  visits don't open (Settings, Import, Reports, Track, Show mode, the forms, order and item
+  pages…) load the first time they're opened, with a spinner under the header meanwhile;
+  installed copies still have every page offline. The libraries the app is built on sit in
+  their own file, so an update mostly downloads only RailTally's own code again. Photo
+  thumbnails load as they scroll into view. A tab left open while the server was updated
+  reloads by itself when it opens a page the update replaced (at most once a minute; after
+  that, "This couldn't be loaded" with Try again).
 - **Account menu:** Light / Dark / System appearance (per device), Install on this device,
   Sign out.
 - **Settings:** hide categories you don't collect (Settings → General); their items still

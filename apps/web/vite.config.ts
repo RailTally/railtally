@@ -73,7 +73,27 @@ function notices(): Plugin {
 
 export default defineConfig({
   plugins: [react(), notices(), serviceWorker()],
-  build: { outDir: 'dist', emptyOutDir: true, sourcemap: true, chunkSizeWarningLimit: 900 },
+  build: {
+    outDir: 'dist',
+    emptyOutDir: true,
+    sourcemap: true,
+    chunkSizeWarningLimit: 900,
+    rolldownOptions: {
+      output: {
+        // The libraries every page uses, in their own file: an app update that leaves them
+        // alone keeps that file's name, so browsers keep their copy (React audit RP-10).
+        // pdf.js and the barcode reader stay separate: they load only when needed.
+        advancedChunks: {
+          groups: [
+            {
+              name: 'vendor',
+              test: /node_modules[\\/](react|react-dom|scheduler|react-router|@mantine|@tanstack|i18next|react-i18next|@tabler|@floating-ui|dayjs|clsx)[\\/]/,
+            },
+          ],
+        },
+      },
+    },
+  },
   server: {
     proxy: {
       '/api': server,

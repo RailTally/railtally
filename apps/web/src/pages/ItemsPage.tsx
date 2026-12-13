@@ -45,14 +45,7 @@ import { TransferModal } from '../components/TransferModal.tsx';
 import i18n from '../i18n/index.ts';
 import { useCollections } from '../lib/auth.ts';
 import { fuzzyDateLabel, PRIORITY_LABELS } from '../lib/items.ts';
-import {
-  CATEGORY_LABELS,
-  CATEGORY_PLURALS,
-  categoryOptions,
-  STATUS_COLORS,
-  STATUS_LABELS,
-  STATUS_VIEWS,
-} from '../lib/labels.ts';
+import { CATEGORY_PLURALS, categoryOptions, STATUS_COLORS, STATUS_LABELS, STATUS_VIEWS } from '../lib/labels.ts';
 import { rememberList, restoredListState } from '../lib/list-return.ts';
 import { formatMoney } from '../lib/money.ts';
 import { usePageTitle } from '../lib/page-title.ts';
@@ -170,7 +163,11 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
   const [receiving, setReceiving] = useState(false);
   const viewKey = view?.value ?? 'owned';
   const owners = useItemOwners(collectionId);
-  const defaultColumns = columnsFor(viewKey, category, (owners.data ?? []).length > 0);
+  const withOwner = (owners.data ?? []).length > 0;
+  // Kept between renders, so the sorted rows below aren't re-sorted on every keypress or
+  // ticked box (React audit RP-3). `t` changes with the language, which renames the columns.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: t is there for the language
+  const defaultColumns = useMemo(() => columnsFor(viewKey, category, withOwner), [viewKey, category, withOwner, t]);
   const preferences = usePreferences();
   const savePreferences = useSavePreferences();
   const allOrders = preferences.data?.['items.column_order'] ?? {};
@@ -181,7 +178,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
     else delete next[viewKey];
     savePreferences({ 'items.column_order': next });
   };
-  const columns = applyOrder(defaultColumns, savedOrder);
+  const columns = useMemo(() => applyOrder(defaultColumns, savedOrder), [defaultColumns, savedOrder]);
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [overKey, setOverKey] = useState<string | null>(null);
   const moveColumn = (from: string, to: string) => {
@@ -537,6 +534,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
                   <Table.Td py={4}>
                     {i.primaryPhotoId ? (
                       <Image
+                        loading="lazy"
                         src={fileUrl(collectionId, i.primaryPhotoId, true)}
                         alt=""
                         w={40}
