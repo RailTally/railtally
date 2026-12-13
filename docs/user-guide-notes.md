@@ -77,6 +77,12 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   that it needed no token for 30 minutes after a start, which let whoever reached a fresh NAS or
   cloud install first claim it. `RAILTALLY_SETUP_WINDOW_MINUTES` brings that window back for
   trusted networks. The Windows app's own window needs no token.
+  From the release after 0.8.0: the Windows app takes an empty username when no password is set
+  (the account is named "Owner" unless you give a name); the page says when RailTally failed to
+  start instead of "still starting"; the Docker hints say to use your container's name if it
+  isn't `railtally`; the data folder check also refuses mapped network drives (Z: and the like)
+  and Synology Drive, Box, MEGA, Tresorit, Proton Drive and Creative Cloud folders, before
+  making the folder.
   Identities without an account get "not invited"; accounts are never matched by email.
   Failed local logins are rate limited (10 per 15 minutes per visitor; behind a reverse proxy
   set `RAILTALLY_TRUSTED_PROXIES` so each visitor is counted separately). Only the visitor's

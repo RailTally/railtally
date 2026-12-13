@@ -43,6 +43,22 @@ describe('desktop app', () => {
     expect(me.status).toBe(200);
   });
 
+  it('takes an empty username when there is no password, named Owner (pre-beta review 2026-12-10)', async () => {
+    const d = desktop();
+    const res = await d.app.request('/api/setup', json({ ...SETUP, username: '' }, d.inWindow));
+    expect(res.status).toBe(201);
+    expect((await d.status(d.inWindow)).user.displayName).toBe('Owner');
+  });
+
+  it('still wants a username with a password', async () => {
+    const d = desktop();
+    const res = await d.app.request(
+      '/api/setup',
+      json({ ...SETUP, username: '', askPassword: true, password: 'a long enough password' }, d.inWindow),
+    );
+    expect((await body(res)).error).toBe('invalid_username');
+  });
+
   it('"Ask for a password" makes the password required and keeps sign-in on', async () => {
     const d = desktop();
     const weak = await d.app.request('/api/setup', json({ ...SETUP, askPassword: true }, d.inWindow));

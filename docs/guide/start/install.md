@@ -31,7 +31,7 @@ The installer isn't code-signed yet (signing costs money; a Microsoft Store vers
 
 The first start asks where to keep your collection: **Documents\RailTally** is suggested (a RailTally folder in your user folder instead, when OneDrive syncs Documents), or **Choose another folder…**.
 
-- The folder must be on this computer. Dropbox, OneDrive, Google Drive, iCloud and network folders are refused, because a synced database can get damaged (copy backup archives there instead).
+- The folder must be on this computer. Dropbox, OneDrive, Google Drive, iCloud, Box, MEGA, Synology Drive and other synced folders, network folders and mapped network drives (Z: and the like) are refused, because a synced database can get damaged (copy backup archives there instead).
 - Then [First run](./first-run) appears in the app's window, without the setup token.
 - A password is optional. Unless you tick **Ask for a password when RailTally opens**, the app opens straight to your collection.
 - Press **Alt** to show the window's menu. **Help → Open the log folder** opens the server's log (useful for a bug report: it can show your collection's folder path, and a setup token before first run is done, so check it before sharing). **Help → Open the collection's folder** opens where your collection is kept. The log keeps itself under about 5 MB, with one older copy (`server.log.old`).

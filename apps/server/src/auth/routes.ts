@@ -524,11 +524,13 @@ export function createAuth(deps: AuthDeps) {
     const openWithoutSignIn = desktopWindow(c) && body.askPassword !== true;
     if (body.method === 'local') {
       const username = normalizeUsername(body.username ?? '');
-      if (!username) return c.json({ error: 'invalid_username' }, 400);
       if (openWithoutSignIn && !body.password) {
-        // No password for now: one can be added later in Settings → Account.
+        // No password for now: one can be added later in Settings → Account. The username
+        // isn't stored then, so an empty one is fine (pre-beta review 2026-12-10).
         identity = null;
+        if ((body.username ?? '').trim() && !username) return c.json({ error: 'invalid_username' }, 400);
       } else {
+        if (!username) return c.json({ error: 'invalid_username' }, 400);
         if ((body.password ?? '').length < MIN_PASSWORD_LENGTH) {
           return c.json({ error: 'weak_password', minLength: MIN_PASSWORD_LENGTH }, 400);
         }
@@ -539,7 +541,7 @@ export function createAuth(deps: AuthDeps) {
           passwordHash: await hashPassword(body.password ?? ''),
         };
       }
-      displayName ??= username;
+      displayName ??= username || messageText('server.accounts.ownerName');
     } else {
       const ext = body.method === 'oidc' ? pendingSetups.take(getCookie(c, PENDING)) : c.get('headerIdentity');
       if (!ext || ext.provider !== body.method) {

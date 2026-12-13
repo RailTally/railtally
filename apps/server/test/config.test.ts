@@ -74,6 +74,18 @@ describe('unsafeLocationReason', () => {
     expect(linux('/home/someone/Nextcloud/railtally', 0xef53)).toMatch(/Nextcloud/);
   });
 
+  it('rejects mapped network drives and more sync folders (pre-beta review 2026-12-10)', () => {
+    const mappedDrives = new Map([['Z', '\\\\nas\\trains']]);
+    expect(unsafeLocationReason({ path: 'z:\\RailTally', platform: 'win32', mappedDrives })).toMatch(
+      /mapped network drive.*nas/,
+    );
+    expect(unsafeLocationReason({ path: 'C:\\RailTally', platform: 'win32', mappedDrives })).toBeNull();
+    expect(win('C:\\Users\\someone\\SynologyDrive\\RailTally')).toMatch(/SynologyDrive/);
+    expect(win('C:\\Users\\someone\\Box\\RailTally')).toMatch(/Box/);
+    expect(win('C:\\Users\\someone\\MEGA\\RailTally')).toMatch(/MEGA/);
+    expect(win('C:\\Users\\someone\\OneDrive – Persönlich\\RailTally')).toMatch(/cloud-sync/);
+  });
+
   it('does not flag folders that merely contain those words', () => {
     expect(win('C:\\Projects\\dropbox-export-tool\\data')).toBeNull();
   });

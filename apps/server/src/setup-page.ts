@@ -80,7 +80,7 @@ export const SETUP_PAGE = `<!doctype html>
   </div>
 
   <div id="local-fields" hidden>
-    <label>${h('username')} <input name="username" autocomplete="username"></label>
+    <label>${h('username')} <span class="muted" id="username-hint" hidden>${h('optional')}</span> <input name="username" autocomplete="username"></label>
     <label>${h('password')} <span class="muted" id="password-hint">${h('passwordHint')}</span>
       <input name="password" type="password" autocomplete="new-password"></label>
     <div id="desktop-ask" hidden>
@@ -125,7 +125,13 @@ export const SETUP_PAGE = `<!doctype html>
   const res = await fetch('/api/auth/status');
   const status = await res.json();
   $('loading').hidden = true;
-  if (!res.ok) { $('done').hidden = false; $('done-who').textContent = say('starting'); return; }
+  if (!res.ok) {
+    // Still starting, or failed to start for good: /healthz says which (pre-beta review).
+    const health = await fetch('/healthz').then((r) => r.json()).catch(() => null);
+    $('done').hidden = false;
+    $('done-who').textContent = say(health && health.status === 'failed' ? 'startFailed' : 'starting');
+    return;
+  }
   if (!status.setupRequired) {
     $('done').hidden = false;
     $('done-who').textContent = status.user ? say('signedInAs', { name: status.user.displayName }) : say('signInToContinue');
@@ -140,6 +146,8 @@ export const SETUP_PAGE = `<!doctype html>
     $('desktop-ask').hidden = false;
     const hint = () => {
       $('password-hint').textContent = form.elements.askPassword.checked ? say('passwordHintRequired') : say('passwordHintOptional');
+      // With no password the username isn't used yet (it's asked for when one is added).
+      $('username-hint').hidden = form.elements.askPassword.checked;
     };
     form.elements.askPassword.addEventListener('change', hint);
     hint();
