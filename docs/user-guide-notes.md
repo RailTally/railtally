@@ -1460,8 +1460,11 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 ## 10. Settings reference
 
 To collect when the guide is written: General (currency, units imperial/metric, condition
-scale, default scale, hidden categories, my regions), Lists & scales, People, API tokens, Trash,
-Community catalog (editors, once both catalog switches are on), Account (change password), Admin (backups, online lookups, accounts, danger zone), About. Keep this list in sync as settings are added.
+scale, default scale, hidden categories, my regions), Lists & scales, Trash, People, API tokens,
+Account (change password), About, then the tabs that appear only for some: Community catalog
+(editors, once both catalog switches are on) and Admin (backups, online lookups, accounts,
+danger zone). The optional tabs come last so turning one on never moves the others (since the
+release after 0.7.1). Keep this list in sync as settings are added.
 
 ### Public demo (railtally.app)
 

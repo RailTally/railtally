@@ -1,6 +1,6 @@
 # Settings
 
-**Account menu → Settings.** One **Save settings** button saves the whole page. The tab you're on is in the address, so a link or a reload keeps it.
+**Account menu → Settings.** One **Save settings** button saves the whole page. The tab you're on is in the address, so a link or a reload keeps it. The tabs everyone has come first (General, Lists & scales, Trash, People, API tokens, Account, About); **Community catalog** and **Admin**, which only some people see, come after them.
 
 ## General
 
