@@ -18,6 +18,16 @@ On a fresh Ubuntu 24.04 (or Debian 12) VPS, as root, then as your own user:
 2. **Firewall:** `ufw allow OpenSSH && ufw allow 80/tcp && ufw allow 443 && ufw enable`. (Docker publishes only Caddy's ports; the demo and catalog aren't published, so ufw's usual Docker caveat doesn't open anything else.)
 3. **Automatic security updates:** `apt install unattended-upgrades && dpkg-reconfigure -plow unattended-upgrades`.
 4. **Docker** from Docker's own repository (Engine + Compose plugin): https://docs.docker.com/engine/install/ubuntu/ , then add your user to the `docker` group and log in again.
+5. **Logs kept 7 days** (the privacy page promises it: Caddy's error lines carry visitors' addresses). The containers log to the system journal (`compose.yaml`); keep it 7 days, and stop Ubuntu copying their lines into `/var/log/syslog` (kept about 5 weeks):
+
+   ```sh
+   sudo mkdir -p /etc/systemd/journald.conf.d
+   printf '[Journal]\nMaxRetentionSec=7day\nMaxFileSec=1day\nSystemMaxUse=1G\n' | sudo tee /etc/systemd/journald.conf.d/railtally.conf
+   echo 'if $programname startswith "railtally-public" then stop' | sudo tee /etc/rsyslog.d/10-railtally-containers.conf
+   sudo systemctl restart systemd-journald rsyslog
+   ```
+
+   Check: `systemd-analyze cat-config systemd/journald.conf | grep MaxRetention` says 7day, and after a minute `sudo grep -c railtally-public /var/log/syslog` stops growing.
 
 ## 2. DNS (once)
 
@@ -238,6 +248,6 @@ docker compose logs -f demo
 docker compose logs -f catalog
 ```
 
-The containers log to the system journal (`compose.yaml`), so `journalctl` sees them too. The privacy page (railtally.com/privacy.html) promises these logs go within 7 days: Caddy's error lines carry the visitor's address. Keep `MaxRetentionSec=7day` in `/etc/systemd/journald.conf` (with `SystemMaxUse=1G`), and change the privacy page in the same change if that ever changes. The firewall (`/var/log/ufw.log`) and SSH (`/var/log/auth.log`) logs keep addresses of blocked and sign-in attempts for 4 weeks (Ubuntu's logrotate default); the page says so too.
+The containers log to the system journal (`compose.yaml`), so `journalctl` sees them too. The privacy page (railtally.com/privacy.html) promises these logs go within 7 days: Caddy's error lines carry the visitor's address. That holds only with setup step 5 (journal kept 7 days, no copy in `/var/log/syslog`); change the privacy page in the same change if that ever changes. The page also states the catalog backup retention (`RESTIC_KEEP` and `KEEP_FILES` in `homelab/catalog-backup-pull.sh`, the B2 lifecycle): keep them in step. The firewall (`/var/log/ufw.log`) and SSH (`/var/log/auth.log`) logs keep addresses of blocked and sign-in attempts for 4 weeks (Ubuntu's logrotate default); the page says so too.
 
 The demo never opens first-run setup and doesn't need an administrator. Its limits (sandboxes at once, idle time, maximum age, new sandboxes per visitor per hour) are in `.env`.
