@@ -68,9 +68,26 @@ export interface ParsedInvoice {
 
 const MONEY = /^[-−(]?\s*(?:[A-Z]{3}\s?)?[\p{Sc}]?\s?[-−]?\d{1,3}(?:[,.' ]?\d{3})*[.,]\d{2}\)?(?:\s?[A-Z]{3})?$/u;
 
-/** An amount printed on the invoice, in minor units (2 decimals); null if the cell isn't one. */
-export function moneyCell(text: string): number | null {
+/** A whole amount ("¥4,180", "4,180 JPY", "4180円"), for currencies without decimals. */
+const WHOLE_MONEY =
+  /^[-−(]?\s*(?:[A-Z]{3}\s?)?[\p{Sc}]?\s?[-−]?\d{1,3}(?:[,.' ]?\d{3})*(?:[.,]00)?\)?(?:\s?(?:[A-Z]{3}|円))?$/u;
+/** A whole number alone could be a quantity or a code: it counts as money only with a currency. */
+const HAS_CURRENCY = /[\p{Sc}円]|(?<![A-Za-z])[A-Z]{3}(?![A-Za-z])/u;
+
+/**
+ * An amount printed on the invoice, in minor units; null if the cell isn't one. `decimals` is
+ * the order currency's (2 for USD/EUR, 0 for JPY: pre-beta review 2026-12-10). Other counts
+ * (3, as KWD) aren't read: no amount is filled rather than a wrong one.
+ */
+export function moneyCell(text: string, decimals = 2): number | null {
   const t = text.trim();
+  if (decimals === 0) {
+    if (!WHOLE_MONEY.test(t) || !HAS_CURRENCY.test(t)) return null;
+    const negative = /^[-−(]|[\p{Sc}\s][-−]/u.test(t);
+    const minor = Number(t.replace(/[.,]00\b(?!\d)/, '').replace(/\D/g, ''));
+    return negative ? -minor : minor;
+  }
+  if (decimals !== 2) return null;
   if (!MONEY.test(t)) return null;
   // The sign can come before the currency symbol ("-$14.00"), which the amount reader doesn't take.
   const negative = /^[-−(]|[\p{Sc}\s][-−]/u.test(t);
@@ -289,7 +306,12 @@ function columnOf(cols: { x: number; kind: Column }[] | null, cell: TextCell): C
 const joinSku = (a: string, b: string) => (a.endsWith('-') ? a + b : `${a} ${b}`);
 
 /** Reads an invoice's lines of text (see the top of this file). */
-export function parseInvoice(lines: TextLine[], opts: { dateOrder?: 'mdy' | 'dmy' } = {}): ParsedInvoice {
+export function parseInvoice(
+  lines: TextLine[],
+  /** `decimals`: the order currency's decimal places (default 2); see moneyCell. */
+  opts: { dateOrder?: 'mdy' | 'dmy'; decimals?: number } = {},
+): ParsedInvoice {
+  const money = (text: string) => moneyCell(text, opts.decimals ?? 2);
   const text = lines.map((l) => l.cells.map((c) => c.text).join('  ')).join('\n');
   let cols: { x: number; kind: Column }[] | null = null;
   let inTable = false;
@@ -309,7 +331,7 @@ export function parseInvoice(lines: TextLine[], opts: { dateOrder?: 'mdy' | 'dmy
     }
     // Totals: a label and an amount on one line.
     const label = line.cells.map((c) => totalsLabel(c.text)).find((k) => k !== null) ?? null;
-    const amounts = line.cells.map((c) => moneyCell(c.text)).filter((a): a is number => a !== null);
+    const amounts = line.cells.map((c) => money(c.text)).filter((a): a is number => a !== null);
     if (label && amounts.length > 0) {
       const seenTotal = totals.has('total');
       if (!seenTotal) {
@@ -329,7 +351,7 @@ export function parseInvoice(lines: TextLine[], opts: { dateOrder?: 'mdy' | 'dmy
       current = { name: [], sku: [], qty, amounts };
       items.push(current);
       for (const c of kept) {
-        if (moneyCell(c.text) !== null || c === qtyCell) continue;
+        if (money(c.text) !== null || c === qtyCell) continue;
         (columnOf(cols, c) === 'sku' ? current.sku : current.name).push(c.text);
       }
     } else if (current) {

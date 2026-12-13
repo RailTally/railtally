@@ -174,6 +174,37 @@ describe('invoice rules', () => {
     expect(parsed).toMatchObject({ discountMinor: 599, totalMinor: 5386, depositMinor: null, status: null });
   });
 
+  it('reads yen invoices when the order is in a currency without decimals', () => {
+    // Whole amounts count only with a currency, so quantities and part numbers stay out.
+    expect([
+      moneyCell('¥4,180', 0),
+      moneyCell('4,180 JPY', 0),
+      moneyCell('4180円', 0),
+      moneyCell('¥1,000.00', 0),
+    ]).toEqual([4180, 4180, 4180, 1000]);
+    expect([moneyCell('3', 0), moneyCell('20-150', 0), moneyCell('2024', 0), moneyCell('-¥500', 0)]).toEqual([
+      null,
+      null,
+      null,
+      -500,
+    ]);
+    // In the usual 2-decimal reading a yen amount isn't an amount at all (never a wrong one),
+    // and a currency with 3 decimals isn't read.
+    expect([moneyCell('¥4,180'), moneyCell('KWD 12.345', 3)]).toEqual([null, null]);
+    const parsed = parseInvoice(
+      [
+        row(10, ['Item', 10], ['Qty', 200], ['Price', 260], ['Total', 320]),
+        row(20, ['Kato 20-150 Straight track', 10], ['2', 200], ['¥1,200', 260], ['¥2,400', 320]),
+        row(30, ['Subtotal', 250], ['¥2,400', 320]),
+        row(40, ['Shipping', 250], ['¥1,800', 320]),
+        row(50, ['Total', 260], ['¥4,200', 320]),
+      ],
+      { decimals: 0 },
+    );
+    expect(parsed.lines[0]).toMatchObject({ quantity: 2, unitPriceMinor: 1200, lineTotalMinor: 2400 });
+    expect(parsed).toMatchObject({ shippingMinor: 1800, totalMinor: 4200 });
+  });
+
   it('warns when the lines miss the subtotal, or none are found', () => {
     const missing = parseInvoice([
       row(10, ['Product', 10], ['Qty', 200], ['Price', 260]),

@@ -53,7 +53,7 @@ import {
   matchRetailer,
   matchRoadName,
 } from '../lib/invoice-fill.ts';
-import { currencyOptions, formatMoney } from '../lib/money.ts';
+import { currencyOptions, formatMoney, minorDigits } from '../lib/money.ts';
 import { ORDER_STATUS_LABELS, type OrderStatus, type OrderView, useOrder } from '../lib/orders.ts';
 import { usePageTitle } from '../lib/page-title.ts';
 import { pdfTextItems } from '../lib/pdf-text.ts';
@@ -469,15 +469,21 @@ export function OrderFormPage() {
         return;
       }
       const pref = settings.data?.settings['import.date_order'] ?? 'auto';
-      const parsed = parseInvoice(groupTextLines(textItems), {
-        dateOrder: pref === 'auto' ? browserDateOrder() : pref,
-      });
+      const dateOrder = pref === 'auto' ? browserDateOrder() : pref;
+      const textLines = groupTextLines(textItems);
+      let parsed = parseInvoice(textLines, { dateOrder });
       const shopId = matchRetailer(retailers.data, parsed.text);
       const shop = shopId ? retailers.data?.find((r) => r.id === shopId) : undefined;
       const shopCurrency = typeof shop?.defaultCurrency === 'string' ? shop.defaultCurrency : null;
       // Amounts kept from the last PDF are in one currency and this seller bills in another: an
       // order holds one currency, so this PDF's amounts and lines wait until that's sorted out.
       const clash = keptCurrency.current !== null && shopCurrency !== null && shopCurrency !== keptCurrency.current;
+      // The amounts go into the order's currency: one without decimals (JPY) reads the invoice's
+      // whole amounts instead (pre-beta review 2026-12-10).
+      const amountsIn =
+        keptCurrency.current ?? (shopId && !currencyTouched ? (shopCurrency ?? base) : (currency ?? base));
+      const decimals = minorDigits(amountsIn);
+      if (decimals !== 2) parsed = parseInvoice(textLines, { dateOrder, decimals });
       const filled: typeof invoiceFields.current = {
         orderNumber: parsed.orderNumber || undefined,
         orderedOn: parsed.orderedOn || undefined,

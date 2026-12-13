@@ -733,6 +733,10 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   deposit, as Midwest Model Railroad does) keeps the full prices, puts only the coupon in
   Discount, and records the amount charged as a deposit ("Don't record it" undoes that). Nothing
   is saved until **Add order**; the PDF is then attached under Receipts and invoices.
+  From the release after 0.8.0, an order in a currency without decimals (Japanese yen) reads the
+  invoice's whole amounts ("¥4,180", "4,180 JPY", "4180円"; one alone counts only with its
+  currency sign or code, so quantities aren't taken for money); before, a yen invoice filled no
+  amounts. Currencies with 3 decimals aren't read: fill those in yourself.
   Choosing another PDF (the wrong one first, say) replaces what the first one filled in, even if
   the new one can't be read: its seller, order number, date, status, amounts, matched lines and
   As parts lines go unless you changed them (a charge you corrected stays unless the new invoice

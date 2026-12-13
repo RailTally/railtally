@@ -39,6 +39,7 @@ At the top of a new order, **Choose PDF** and pick the shop's invoice or order c
   - To do that, clear the kept amounts, or set the order to the seller's currency and re-enter the kept amounts in it (changing the currency doesn't convert them). Then choose the PDF again. The note stays until you do.
 - Check everything before **Add order**. The PDF is attached under **Receipts and invoices** when you save.
 - Scans and phone photos have no text to read: fill those in yourself (the PDF is still attached).
+- Yen invoices: when the order is in yen (the seller's currency, or the one you picked), the whole amounts are read ("¥4,180" or "4,180 JPY"). Amounts in a currency with 3 decimals aren't read.
 
 ## Payments
 
