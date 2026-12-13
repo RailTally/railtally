@@ -163,5 +163,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The installer's SHA-256, as a file beside it and in the notes, so people can check
+          # the download (pre-beta review 2026-12-10). The notes text goes above GitHub's own.
+          exe="RailTally-Setup-${GITHUB_REF_NAME#v}.exe"
+          (cd desktop && sha256sum "$exe" > "$exe.sha256")
+          sum="$(cut -d' ' -f1 "desktop/$exe.sha256")"
           gh release create "$GITHUB_REF_NAME" --generate-notes --title "RailTally $GITHUB_REF_NAME" \
-            "desktop/RailTally-Setup-${GITHUB_REF_NAME#v}.exe"
+            --notes "**Windows app:** \`$exe\` (Windows 10 or 11, 64-bit x64). SHA-256: \`$sum\`" \
+            "desktop/$exe" "desktop/$exe.sha256"

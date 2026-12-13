@@ -21,7 +21,9 @@ Try the [public demo](https://railtally.app) first: you get your own copy of a s
 
 ## Windows app
 
-Download `RailTally-Setup-<version>.exe` from the [latest release on GitHub](https://github.com/RailTally/railtally/releases/latest) (Windows 10 or 11, 64-bit) and run it. It installs for your Windows user only, with Start menu and desktop shortcuts; you can change the install folder.
+Download `RailTally-Setup-<version>.exe` from the [latest release on GitHub](https://github.com/RailTally/railtally/releases/latest) (Windows 10 or 11, 64-bit x64; there's no Arm build yet) and run it. It installs for your Windows user only, with Start menu and desktop shortcuts; you can change the install folder. To update later, download the new installer and run it over the old one: your collection's folder stays as it is.
+
+To check the download, compare its SHA-256 with the one in the release notes (and in the `.sha256` file beside it): in PowerShell, `Get-FileHash .\RailTally-Setup-<version>.exe`.
 
 ::: warning "Windows protected your PC"
 The installer isn't code-signed yet (signing costs money; a Microsoft Store version is planned). Windows may warn that it's an unrecognized app: choose **More info**, then **Run anyway**.

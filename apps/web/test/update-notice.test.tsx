@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Update check (5.8b): administrators see "x.y.z is available" under the version in the sidebar.
 
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { UpdateNotice, type UpdateStatus } from '../src/components/UpdateNotice.tsx';
 import { renderApp } from './render.tsx';
@@ -27,6 +27,22 @@ describe('the update notice', () => {
     const link = await screen.findByRole('link', { name: '0.7.0 is available' });
     expect(link.getAttribute('href')).toBe(URL);
     expect(link.getAttribute('target')).toBe('_blank');
+  });
+
+  it('tells the Windows app to run the new installer, not change a Docker tag', async () => {
+    answer({
+      enabled: true,
+      current: '0.6.1',
+      latest: { version: '0.7.0', url: URL, kind: 'minor' },
+      checkedAt: 1,
+      checking: false,
+    });
+    renderApp(<UpdateNotice isAdmin desktopApp />);
+    const link = await screen.findByRole('link', { name: '0.7.0 is available' });
+    // The tooltip sits on the row around the link.
+    fireEvent.mouseEnter(link.parentElement as HTMLElement);
+    expect(await screen.findByText(/RailTally-Setup-0\.7\.0\.exe/)).toBeTruthy();
+    expect(screen.queryByText(/Docker/)).toBeNull();
   });
 
   it('shows nothing when no newer release is known', async () => {

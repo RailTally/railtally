@@ -270,7 +270,7 @@ export function Shell({ user }: { user: User }) {
             <Text size="xs" c="dimmed" px="sm" pt={4} pb={4}>
               {t('version', { version })}
             </Text>
-            <UpdateNotice isAdmin={Boolean(user.isInstanceAdmin)} />
+            <UpdateNotice isAdmin={Boolean(user.isInstanceAdmin)} desktopApp={desktopApp} />
           </AppShell.Section>
         )}
       </AppShell.Navbar>
@@ -366,7 +366,7 @@ export function Shell({ user }: { user: User }) {
             <Text size="xs" c="dimmed" ta="center" mt="md">
               {t('version', { version })}
             </Text>
-            <UpdateNotice isAdmin={Boolean(user.isInstanceAdmin)} centered />
+            <UpdateNotice isAdmin={Boolean(user.isInstanceAdmin)} desktopApp={desktopApp} centered />
           </>
         )}
       </Drawer>

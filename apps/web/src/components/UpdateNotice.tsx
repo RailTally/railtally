@@ -34,18 +34,27 @@ export function useUpdateStatus(isAdmin: boolean) {
 }
 
 /** "0.7.0 is available", under the version in the sidebar, for administrators only. */
-export function UpdateNotice({ isAdmin, centered }: { isAdmin: boolean; centered?: boolean }) {
+export function UpdateNotice({
+  isAdmin,
+  desktopApp,
+  centered,
+}: {
+  isAdmin: boolean;
+  /** The Windows app updates with the new installer, not a Docker tag (pre-beta review). */
+  desktopApp?: boolean;
+  centered?: boolean;
+}) {
   const { t } = useTranslation('shell');
   const latest = useUpdateStatus(isAdmin).data?.latest;
   if (!isAdmin || !latest) return null;
   const minor = latest.version.split('.').slice(0, 2).join('.');
+  const hint = desktopApp
+    ? t('update.desktopHint', { version: latest.version })
+    : latest.kind === 'patch'
+      ? t('update.patchHint', { minor })
+      : t('update.minorHint', { minor });
   return (
-    <Tooltip
-      label={latest.kind === 'patch' ? t('update.patchHint', { minor }) : t('update.minorHint', { minor })}
-      multiline
-      w={240}
-      withArrow
-    >
+    <Tooltip label={hint} multiline w={240} withArrow>
       <Group gap={4} wrap="nowrap" px="sm" pb={4} justify={centered ? 'center' : undefined}>
         <IconArrowUpCircle size={14} stroke={1.6} color="var(--mantine-color-anchor)" />
         <Anchor href={latest.url} target="_blank" rel="noopener noreferrer" size="xs">
