@@ -545,6 +545,16 @@ describe('suggested makers and pieces only sold in a set (Ben, 2026-12-12)', () 
     const batch2 = again.ok ? again.batchId : '';
     expect(approveGroups(db, refs, batch2, groupsOf(db, batch2), who, {}, '').ok).toBe(true);
     expect(getProduct(db, hopper)).toMatchObject({ manufacturerKey: 'mfr:kato', roadNumber: '378300' });
+
+    // Not picked, with a line of another maker: refused, never published as a mismatch.
+    const line = send(db, key, [
+      { ...correction('e'), baseRevision: 3, changes: { productLineKey: 'line:atlas-master' } },
+    ]);
+    expect(line.ok).toBe(true);
+    const batch3 = line.ok ? line.batchId : '';
+    const refused = approveGroups(db, refs, batch3, groupsOf(db, batch3), who, {}, '');
+    expect(refused.ok ? [] : refused.problems.join(' ')).toMatch(/belongs to another manufacturer/);
+    expect(getProduct(db, hopper)?.productLineKey ?? null).toBeNull();
   });
 
   it('publishes a set whose pieces have no numbers of their own, two of them alike', () => {

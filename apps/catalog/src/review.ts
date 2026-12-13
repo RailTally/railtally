@@ -419,6 +419,10 @@ function planOne(
   const f = checked.facts;
   for (const u of checked.unlisted) (f as Record<string, unknown>)[u.field] = now[u.field];
   for (const field of edits?.leaveOut ?? []) (f as Record<string, unknown>)[field] = now[field];
+  // Checked again as it would be published: a maker kept from before must still own its line
+  // (Codex review of the line fix).
+  if (checked.unlisted.length > 0 || (edits?.leaveOut ?? []).length > 0)
+    for (const m of checkFacts(refs, { ...f }, []).problems) fail(m);
   const clash = naturalKeyTaken(db, f, current.id);
   if (clash) fail(`another product already has this catalog and road number (${clash})`);
   const changes: Partial<Record<UpdateField, unknown>> = {};
