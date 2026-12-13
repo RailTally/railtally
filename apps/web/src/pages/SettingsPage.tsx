@@ -114,12 +114,12 @@ export function SettingsPage() {
     { value: 'people', label: t('tabs.people'), disabled: demo },
     { value: 'tokens', label: t('tabs.tokens'), disabled: demo },
     { value: 'account', label: t('tabs.account'), disabled: demo },
+    { value: 'about', label: t('tabs.about') },
     // Sending to the community catalog (D4 S5): editors, once an administrator turned it on.
     ...(settings.data?.install.catalogLookup && settings.data.install.catalogSubmit && role && role !== 'viewer'
       ? [{ value: 'catalog', label: t('tabs.catalog'), disabled: demo }]
       : []),
     ...(isAdmin || demo ? [{ value: 'admin', label: t('tabs.admin'), disabled: demo }] : []),
-    { value: 'about', label: t('tabs.about') },
   ];
   const tab = tabs.some((x) => x.value === params.get('tab') && !x.disabled)
     ? (params.get('tab') as string)
