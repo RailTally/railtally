@@ -1,5 +1,6 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { createItem } from '@railtally/core';
 import { schema } from '@railtally/db';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -205,6 +206,24 @@ describe('MCP write tools (always drafts)', () => {
     expect(r === null || r.isError).toBe(true);
     expect((await call('list_drafts')).items).toHaveLength(before);
   });
+
+  it('gives get_preorders details past the first 1000 preorders (L2 leftover)', async () => {
+    const t = await world();
+    const ctx = { collectionId: t.collectionId, actor: { kind: 'system' as const } };
+    // 1000 newer preorders due later: the world's own preorder is listed first but sits on page 2.
+    t.db.transaction((tx) => {
+      for (let i = 0; i < 1000; i++)
+        createItem(tx as unknown as typeof t.db, ctx, {
+          category: 'rolling_stock',
+          name: `Later ${i}`,
+          status: 'preordered',
+          eta: { on: '2030-01-01', precision: 'year' },
+        });
+    });
+    const { call } = await connect(t, tokenFor(t, 'read'));
+    const pre = await call('get_preorders', { limit: 1 });
+    expect(pre.preorders[0]).toMatchObject({ itemId: t.pre.id, catalogNumber: '20 003 456' });
+  }, 60_000);
 
   it('suggests a new preorder date that the user accepts in the app, never through a token', async () => {
     const t = await world();

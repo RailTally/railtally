@@ -218,9 +218,14 @@ export function createMcpServer({ db, collectionId, version, writer }: McpScope)
     },
     ({ limit }) => {
       const d = dashboard(db, collectionId, { preorders: limit ?? 100, activity: 0 });
-      const details = new Map(
-        listItemSummaries(db, collectionId, { status: ['preordered'], limit: 1000 }).map((s) => [s.id, s]),
-      );
+      // Details for the preorders listed, from every page: not just the first 1000 (L2 leftover).
+      const wanted = new Set(d.preorders.next.map((p) => p.itemId));
+      const details = new Map<string, ReturnType<typeof listItemSummaries>[number]>();
+      for (let offset = 0; details.size < wanted.size; offset += 1000) {
+        const page = listItemSummaries(db, collectionId, { status: ['preordered'], limit: 1000, offset });
+        for (const s of page) if (wanted.has(s.id)) details.set(s.id, s);
+        if (page.length < 1000) break;
+      }
       return text({
         count: d.preorders.count,
         late: d.preorders.late,
