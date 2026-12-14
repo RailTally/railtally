@@ -55,12 +55,23 @@ export const TEMPLATE_COLUMNS = [
   'contents',
 ] as const;
 
+export const UPLOAD_SOURCES = ['manufacturer', 'community'] as const;
+export type UploadSource = (typeof UPLOAD_SOURCES)[number];
+
 export interface UploadOptions {
   manufacturerKey: string;
   licence: Licence;
   /**
+   * Who made the list: the manufacturer (their own list, the default) or the community (a list
+   * the catalog's people put together from boxes and notes, Ben 2026-12-14). A community upload
+   * is CC0, like every community fact (docs/community-catalog.md §10), and never replaces a
+   * manufacturer's product credited to someone else.
+   */
+  source?: UploadSource;
+  /**
    * The thank-you shown with every product from this upload, whatever the licence (Ben,
-   * 2026-12-02). Empty = "Product data from <maker>". For CC BY it is also the required credit.
+   * 2026-12-02). Empty = "Product data from <maker>" for a manufacturer's list, none for the
+   * community's. For CC BY it is also the required credit.
    */
   credit?: string | null;
   /** Who agreed to the licence, when and how (kept privately). */
@@ -155,9 +166,14 @@ const digitsOf = (currency: string) => {
 /** Reads and checks the file; writes nothing. */
 export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, given: UploadOptions): UploadPlan {
   const makerRef = refs.get('manufacturer', given.manufacturerKey);
+  const source: UploadSource = given.source ?? 'manufacturer';
   // Every manufacturer upload credits its maker, CC0 included (docs/community-catalog.md §10).
-  const credit = given.credit?.trim().slice(0, 300) || (makerRef ? `Product data from ${makerRef.name}` : null);
-  const options: UploadOptions = { ...given, credit };
+  // A community list isn't the maker's, so it has only the credit typed for it.
+  const credit =
+    given.credit?.trim().slice(0, 300) ||
+    (makerRef && source === 'manufacturer' ? `Product data from ${makerRef.name}` : null);
+  const licence: Licence = source === 'community' ? 'CC0-1.0' : given.licence;
+  const options: UploadOptions = { ...given, source, licence, credit };
   const plan: UploadPlan = { options, new: [], changed: [], unchanged: [], problems: [], rows: [] };
   if (!makerRef) {
     plan.problems.push({
@@ -332,6 +348,16 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
       const gone = findWithdrawn(db, maker, fields.catalog_number_norm, fields.road_number_norm);
       if (gone) problems.push(withdrawnProblem(gone));
     }
+    // A community list never replaces a manufacturer's own data (or relicenses it as CC0). The
+    // one exception is a list uploaded before with the same credit: the same people fixing how
+    // they labelled their own list (Ben, 2026-12-14: Kato track went in as the manufacturer's).
+    if (!problems.length && options.source === 'community') {
+      const held = findExisting(db, maker, fields.catalog_number_norm, fields.road_number_norm);
+      if (held && held.source === 'manufacturer' && held.credit !== (options.credit ?? null))
+        problems.push(
+          `already in the catalog from the manufacturer's own list (${held.credit ?? 'no credit line'}), which a community list doesn't replace`,
+        );
+    }
 
     if (problems.length) {
       plan.problems.push({ line, message: problems.join('; ') });
@@ -482,7 +508,8 @@ function diff(
   if (existing.licence !== options.licence) changes.licence = [existing.licence, options.licence];
   const credit = options.credit ?? null;
   if (existing.credit !== credit) changes.credit = [existing.credit, credit];
-  if (existing.source !== 'manufacturer') changes.source = [existing.source, 'manufacturer'];
+  const source = options.source ?? 'manufacturer';
+  if (existing.source !== source) changes.source = [existing.source, source];
   const before = (
     db.prepare('SELECT kind, value_norm FROM product_identifiers WHERE product_id = ?').all(existing.id) as {
       kind: string;
@@ -614,7 +641,7 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
           ...f,
           manufacturer_key: options.manufacturerKey,
           releases: JSON.stringify(row.release ? [row.release] : []),
-          source: 'manufacturer',
+          source: options.source ?? 'manufacturer',
           licence: options.licence,
           credit,
           upload_id: uploadId,
@@ -639,7 +666,7 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
       const cols = {
         ...f,
         releases: JSON.stringify(releases),
-        source: 'manufacturer',
+        source: options.source ?? 'manufacturer',
         licence: options.licence,
         credit,
         upload_id: uploadId,

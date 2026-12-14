@@ -120,6 +120,37 @@ describe('catalog admin interface', () => {
     expect(history).toContain('Test: emailed permission');
   });
 
+  it('upload: a list we put together publishes as community, CC0 (Ben 2026-12-14)', async () => {
+    const { app, db, password } = await setup();
+    const { cookie } = await signIn(app, password);
+    const page = await (await app.request('/admin/upload', { headers: { cookie } })).text();
+    expect(page).toContain('name="source" value="community"');
+    const { csrf } = await pageWithCsrf(app, cookie, '/admin/upload');
+    const form = new FormData();
+    form.set('csrf', csrf);
+    form.set('file', new File([CSV], 'atlas.csv', { type: 'text/csv' }));
+    form.set('maker', 'mfr:atlas');
+    form.set('source', 'community');
+    form.set('licence', 'CC-BY-4.0');
+    form.set('credit', 'RailTally');
+    form.set('permission', 'Compiled from our own boxes');
+    const html = await (await app.request('/admin/upload', { method: 'POST', headers: { cookie }, body: form })).text();
+    expect(html).toContain('Community list · CC0-1.0 · RailTally');
+    const action = /action="(\/admin\/upload\/[^"]+\/publish)"/.exec(html)?.[1] ?? '';
+    expect((await post(app, cookie, action, { csrf })).status).toBe(303);
+    expect(searchProducts(db, { catalog: '50005840' })[0]).toMatchObject({
+      licence: 'CC0-1.0',
+      source: 'community',
+      credit: 'RailTally',
+    });
+
+    form.set('source', 'somebody');
+    form.set('csrf', (await pageWithCsrf(app, cookie, '/admin/upload')).csrf);
+    const bad = await app.request('/admin/upload', { method: 'POST', headers: { cookie }, body: form });
+    expect(bad.status).toBe(400);
+    expect(await bad.text()).toContain('Pick whose list it is.');
+  });
+
   it('a file that fails the re-check on Publish says why, and is cleared (L2 review F2)', async () => {
     const { app, password, dataDir } = await setup();
     const { cookie } = await signIn(app, password);

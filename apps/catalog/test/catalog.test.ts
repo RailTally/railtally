@@ -321,6 +321,98 @@ describe('manufacturer upload', () => {
   });
 });
 
+describe('a list we put together (community upload, Ben 2026-12-14)', () => {
+  const head = ['category', 'catalog_number', 'name', 'scale'];
+  const kato = (name = 'Straight Track S248') =>
+    csv([head, ['track', '20-000', name, 'N'], ['track', '20-010', 'Straight Track S186', 'N']]);
+  const sourceOf = (db: ReturnType<typeof openCatalog>, n: string) =>
+    db.prepare('SELECT source, licence, credit, revision FROM products WHERE catalog_number = ?').get(n);
+
+  it('publishes as community, always CC0, with only the credit typed for it', () => {
+    const db = openCatalog(':memory:');
+    const plan = planUpload(
+      db,
+      refs,
+      kato(),
+      options({ manufacturerKey: 'mfr:kato', source: 'community', licence: 'CC-BY-4.0', credit: 'RailTally' }),
+    );
+    expect(plan.options).toMatchObject({ source: 'community', licence: 'CC0-1.0', credit: 'RailTally' });
+    applyUpload(db, refs, plan);
+    expect(sourceOf(db, '20-000')).toEqual({
+      source: 'community',
+      licence: 'CC0-1.0',
+      credit: 'RailTally',
+      revision: 1,
+    });
+
+    // No "Product data from Kato": the list isn't Kato's.
+    const blank = openCatalog(':memory:');
+    applyUpload(
+      blank,
+      refs,
+      planUpload(blank, refs, kato(), options({ manufacturerKey: 'mfr:kato', source: 'community' })),
+    );
+    expect(sourceOf(blank, '20-000')).toMatchObject({ source: 'community', credit: null });
+  });
+
+  it("relabels the same people's own list, but never replaces a manufacturer's", () => {
+    const db = openCatalog(':memory:');
+    const asMaker = (credit: string | null) =>
+      options({ manufacturerKey: 'mfr:kato', licence: 'CC-BY-4.0', credit, source: 'manufacturer' });
+    applyUpload(db, refs, planUpload(db, refs, kato(), asMaker('RailTally')));
+    expect(sourceOf(db, '20-000')).toMatchObject({ source: 'manufacturer', licence: 'CC-BY-4.0' });
+
+    // Uploaded as the manufacturer's by mistake: the same credit fixes the label and licence.
+    const fix = planUpload(
+      db,
+      refs,
+      kato(),
+      options({ manufacturerKey: 'mfr:kato', source: 'community', credit: 'RailTally' }),
+    );
+    expect(fix.problems).toEqual([]);
+    expect(fix.changed[0]?.changes).toMatchObject({
+      source: ['manufacturer', 'community'],
+      licence: ['CC-BY-4.0', 'CC0-1.0'],
+    });
+    applyUpload(db, refs, fix);
+    expect(sourceOf(db, '20-000')).toEqual({
+      source: 'community',
+      licence: 'CC0-1.0',
+      credit: 'RailTally',
+      revision: 2,
+    });
+
+    // A manufacturer's own list (another credit) is left alone.
+    const other = openCatalog(':memory:');
+    applyUpload(other, refs, planUpload(other, refs, kato(), asMaker(null)));
+    const refused = planUpload(
+      other,
+      refs,
+      kato('Renamed'),
+      options({ manufacturerKey: 'mfr:kato', source: 'community' }),
+    );
+    expect(refused.rows).toEqual([]);
+    expect(refused.problems.map((p) => p.message)).toEqual([
+      "already in the catalog from the manufacturer's own list (Product data from Kato), which a community list doesn't replace",
+      "already in the catalog from the manufacturer's own list (Product data from Kato), which a community list doesn't replace",
+    ]);
+    expect(sourceOf(other, '20-000')).toMatchObject({ source: 'manufacturer', revision: 1 });
+  });
+
+  it("a manufacturer's own list takes over a community product", () => {
+    const db = openCatalog(':memory:');
+    applyUpload(db, refs, planUpload(db, refs, kato(), options({ manufacturerKey: 'mfr:kato', source: 'community' })));
+    const plan = planUpload(db, refs, kato(), options({ manufacturerKey: 'mfr:kato', licence: 'CC-BY-4.0' }));
+    expect(plan.changed[0]?.changes).toMatchObject({ source: ['community', 'manufacturer'] });
+    applyUpload(db, refs, plan);
+    expect(sourceOf(db, '20-000')).toMatchObject({
+      source: 'manufacturer',
+      licence: 'CC-BY-4.0',
+      credit: 'Product data from Kato',
+    });
+  });
+});
+
 describe('upload template', () => {
   it('its example row is skipped if left in', () => {
     const db = openCatalog(':memory:');

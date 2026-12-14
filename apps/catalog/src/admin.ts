@@ -46,7 +46,14 @@ import {
   waitingEntries,
 } from './review.ts';
 import { type Facts, REF_FIELDS, type RefField } from './submissions.ts';
-import { applyUpload, planUpload, type UploadOptions, type UploadPlan } from './upload.ts';
+import {
+  applyUpload,
+  planUpload,
+  UPLOAD_SOURCES,
+  type UploadOptions,
+  type UploadPlan,
+  type UploadSource,
+} from './upload.ts';
 
 export interface AdminOptions {
   db: () => CatalogDb;
@@ -322,19 +329,26 @@ export function adminRoutes(opts: AdminOptions) {
     const form = await c.req.parseBody();
     const file = form.file;
     const values = Object.fromEntries(
-      ['maker', 'licence', 'credit', 'permission', 'currency'].map((k) => [k, String(form[k] ?? '')]),
+      ['maker', 'source', 'licence', 'credit', 'permission', 'currency'].map((k) => [k, String(form[k] ?? '')]),
     );
     const again = (problem: string) =>
       c.html(page('Upload', staff, uploadForm(staff, opts.refs, problem, values)), 400);
     if (!(file instanceof File) || file.size === 0) return again('Choose a spreadsheet (.xlsx or .csv).');
     if (file.size > MAX_UPLOAD_BYTES) return again('That file is larger than 20 MB. Split it into smaller files.');
     if (!opts.refs.get('manufacturer', values.maker as string)) return again('Pick the manufacturer.');
-    if (!(LICENCES as readonly string[]).includes(values.licence as string) || values.licence === 'ODbL-1.0')
+    const source = (values.source || 'manufacturer') as UploadSource;
+    if (!(UPLOAD_SOURCES as readonly string[]).includes(source)) return again('Pick whose list it is.');
+    // A community list is always CC0 (planUpload sets it), so its licence choice doesn't matter.
+    if (
+      source === 'manufacturer' &&
+      (!(LICENCES as readonly string[]).includes(values.licence as string) || values.licence === 'ODbL-1.0')
+    )
       return again('Pick CC0 or CC BY.');
     if (!values.permission?.trim()) return again('Note who gave permission, when and how.');
     const options: UploadOptions = {
       manufacturerKey: values.maker as string,
-      licence: values.licence as Licence,
+      source,
+      licence: (source === 'community' ? 'CC0-1.0' : values.licence) as Licence,
       credit: values.credit?.trim() || null,
       permission: (values.permission as string).trim().slice(0, 1000),
       uploadedBy: staff.username,
@@ -784,16 +798,20 @@ function uploadForm(
     .map((m) => `<option value="${h(m.key)}"${values.maker === m.key ? ' selected' : ''}>${h(m.name)}</option>`)
     .join('');
   const licence = values.licence || 'CC-BY-4.0';
+  const source = values.source || 'manufacturer';
   return `<h1>Upload a catalog</h1>${problem ? `<p class="bad">${h(problem)}</p>` : ''}
   <p class="muted">One manufacturer per file. Columns as in the <a href="/template.csv">template</a>; <code>category</code>, <code>catalog_number</code> and <code>name</code> are required. You'll see a dry run before anything is published.</p>
   <form method="post" action="/admin/upload" enctype="multipart/form-data">${csrfField(staff)}
     <label>Spreadsheet <span class="hint">.xlsx or .csv, up to 20 MB</span><input type="file" name="file" accept=".xlsx,.csv" required></label>
     <label>Manufacturer <span class="hint">must be in seed-data/manufacturers.csv</span><select name="maker" required><option value="">Pick one…</option>${makers}</select></label>
-    <label>Licence</label>
+    <label>Whose list</label>
+    <label class="hint"><input type="radio" name="source" value="manufacturer"${source === 'manufacturer' ? ' checked' : ''}> The manufacturer's own list (shown as "Source: the manufacturer")</label>
+    <label class="hint"><input type="radio" name="source" value="community"${source === 'community' ? ' checked' : ''}> A list we put together from boxes and notes (shown as "Source: the community", always CC0)</label>
+    <label>Licence <span class="hint">for the manufacturer's own list</span></label>
     <label class="hint"><input type="radio" name="licence" value="CC-BY-4.0"${licence === 'CC-BY-4.0' ? ' checked' : ''}> CC BY 4.0 (anyone sharing the data must credit the maker; the default)</label>
     <label class="hint"><input type="radio" name="licence" value="CC0-1.0"${licence === 'CC0-1.0' ? ' checked' : ''}> CC0 1.0 (public domain, if the maker prefers it)</label>
-    <label>Credit line <span class="hint">shown with every product, whatever the licence; leave empty for "Product data from &lt;maker&gt;"</span><input type="text" name="credit" maxlength="300" value="${h(values.credit)}"></label>
-    <label>Permission <span class="hint">who agreed, when and how (kept privately)</span><input type="text" name="permission" maxlength="1000" required value="${h(values.permission)}"></label>
+    <label>Credit line <span class="hint">shown with every product, whatever the licence; leave empty for "Product data from &lt;maker&gt;" (a community list then has none)</span><input type="text" name="credit" maxlength="300" value="${h(values.credit)}"></label>
+    <label>Permission <span class="hint">who agreed, when and how; for a list we put together, where the facts came from (kept privately)</span><input type="text" name="permission" maxlength="1000" required value="${h(values.permission)}"></label>
     <label>Currency for MSRP <span class="hint">when a row has none; default USD</span><input type="text" name="currency" maxlength="3" value="${h(values.currency)}"></label>
     <button>Check the file (dry run)</button>
   </form>`;
@@ -817,7 +835,7 @@ function dryRunPage(staff: { csrf: string }, id: string, plan: UploadPlan, maker
       )
       .join('');
   return `<h1>Dry run: ${h(makerName(o.manufacturerKey))}</h1>
-  <p>${h(o.fileName)} · ${h(o.licence)}${o.credit ? ` · ${h(o.credit)}` : ''}</p>
+  <p>${h(o.fileName)} · ${o.source === 'community' ? 'Community list' : 'Manufacturer’s list'} · ${h(o.licence)}${o.credit ? ` · ${h(o.credit)}` : ''}</p>
   <p><strong>${plan.new.length}</strong> new · <strong>${plan.changed.length}</strong> changed · <strong>${plan.unchanged.length}</strong> unchanged · <strong>${plan.problems.length}</strong> problem(s). Nothing has been written yet.</p>
   ${
     fatal

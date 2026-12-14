@@ -1,7 +1,7 @@
 // The catalog service's entry point (apps/catalog/README.md):
 //
 //   node apps/catalog/src/main.ts serve                       the web service + nightly export/backup
-//   node apps/catalog/src/main.ts upload <file> --maker <key> --licence CC-BY-4.0 --permission "<who, when, how>" [--apply]
+//   node apps/catalog/src/main.ts upload <file> --maker <key> --licence CC-BY-4.0 [--source community] --permission "<who, when, how>" [--apply]
 //   node apps/catalog/src/main.ts export | backup | template
 //   node apps/catalog/src/main.ts create-admin <username> [--name "<display name>"]
 //   node apps/catalog/src/main.ts reset-admin-password <username>
@@ -19,7 +19,7 @@ import { type CatalogDb, LICENCES, type Licence, openCatalog } from './db.ts';
 import { EXPORT_VERSION, exportIsCurrent, withdrawnCount, writeExport } from './export.ts';
 import { proxyMatcher, visitorAddress } from './proxies.ts';
 import { loadReferences } from './references.ts';
-import { applyUpload, planUpload, templateCsv } from './upload.ts';
+import { applyUpload, planUpload, templateCsv, UPLOAD_SOURCES, type UploadSource } from './upload.ts';
 
 function args(argv: string[]) {
   const flags: Record<string, string | true> = {};
@@ -85,11 +85,14 @@ function runUpload(config: CatalogConfig, argv: string[]) {
   const { flags, rest } = args(argv);
   const file = rest[0];
   const usage =
-    'Usage: upload <file.xlsx|file.csv> --maker <key or name> --licence CC-BY-4.0|CC0-1.0 --permission "<who agreed, when, how>" [--credit "<credit line>"] [--currency USD] [--by <your name>] [--apply]';
+    'Usage: upload <file.xlsx|file.csv> --maker <key or name> --licence CC-BY-4.0|CC0-1.0 [--source manufacturer|community] --permission "<who agreed, when, how>" [--credit "<credit line>"] [--currency USD] [--by <your name>] [--apply]';
   if (!file || typeof flags.maker !== 'string' || typeof flags.permission !== 'string') throw new Error(usage);
   const licence = (typeof flags.licence === 'string' ? flags.licence : 'CC-BY-4.0') as Licence;
   if (!(LICENCES as readonly string[]).includes(licence))
     throw new Error(`Licence must be one of ${LICENCES.join(', ')}.`);
+  const source = (typeof flags.source === 'string' ? flags.source : 'manufacturer') as UploadSource;
+  if (!(UPLOAD_SOURCES as readonly string[]).includes(source))
+    throw new Error(`Source must be one of ${UPLOAD_SOURCES.join(', ')}.`);
   const refs = loadReferences(config.seedDir);
   const maker = refs.resolve('manufacturer', flags.maker);
   if (!maker) throw new Error(`No manufacturer "${flags.maker}" in seed-data/manufacturers.csv.`);
@@ -97,6 +100,7 @@ function runUpload(config: CatalogConfig, argv: string[]) {
   try {
     const plan = planUpload(db, refs, new Uint8Array(readFileSync(file)), {
       manufacturerKey: maker.key,
+      source,
       licence,
       credit: typeof flags.credit === 'string' ? flags.credit : null,
       permission: flags.permission,
@@ -105,7 +109,7 @@ function runUpload(config: CatalogConfig, argv: string[]) {
       currency: typeof flags.currency === 'string' ? flags.currency : undefined,
     });
     console.log(
-      `${maker.name} (${maker.key}), ${licence}: ${plan.new.length} new, ${plan.changed.length} changed, ${plan.unchanged.length} unchanged, ${plan.problems.length} problem(s).`,
+      `${maker.name} (${maker.key}), ${source} list, ${plan.options.licence}: ${plan.new.length} new, ${plan.changed.length} changed, ${plan.unchanged.length} unchanged, ${plan.problems.length} problem(s).`,
     );
     for (const p of plan.problems.slice(0, 30)) console.log(`  line ${p.line}: ${p.message}`);
     if (plan.problems.length > 30) console.log(`  … and ${plan.problems.length - 30} more`);
