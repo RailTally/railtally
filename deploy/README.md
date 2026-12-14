@@ -156,11 +156,13 @@ On the machine that keeps the copies (Linux with `rsync`, `restic` and `git`):
    ```sh
    docker compose stop catalog
    docker run --rm -v railtally-public_catalog-data:/data -v "$PWD":/r alpine \
-     sh -c 'cp /data/catalog.sqlite /data/catalog-before-restore.sqlite; rm -f /data/catalog.sqlite-wal /data/catalog.sqlite-shm; cp /r/<backup file> /data/catalog.sqlite; chown 1000:1000 /data/catalog.sqlite'
+     sh -c 'cp /data/catalog.sqlite /data/catalog-before-restore.sqlite; [ -f /data/catalog.sqlite-wal ] && cp /data/catalog.sqlite-wal /data/catalog-before-restore.sqlite-wal; rm -f /data/catalog.sqlite-wal /data/catalog.sqlite-shm; cp /r/<backup file> /data/catalog.sqlite; chown 1000:1000 /data/catalog.sqlite'
    docker compose start catalog
    ```
 
-   The old `-wal`/`-shm` files must go, or SQLite would replay stale changes onto the restored copy; `1000` is the `node` user the catalog runs as. Check `/admin`, then delete the backup file from `deploy/`.
+   The old `-wal`/`-shm` files must go, or SQLite would replay stale changes onto the restored copy; `1000` is the `node` user the catalog runs as. The copy kept as `catalog-before-restore.sqlite` takes its `-wal` along: recent changes can still be in that file even after the catalog stops (the 2026-12-14 restore test found 900 KB there and a 4 KB main file). To go back, put both back under the catalog's names the same way. Check `/admin`, then delete the backup file from `deploy/`.
+
+   Tested 2026-12-14: the 03:08 UTC backup restored from the Backblaze B2 repository on the home machine (`restic restore <snapshot> --target /tmp/catalog-restore --include '*<backup file>'`, with the env file's settings and the B2 repository as `RESTIC_REPOSITORY`), checked with `PRAGMA integrity_check`, copied to the server (same SHA-256) and swapped in as above; the catalog started healthy on it.
 
 ## Demo visit counts
 
