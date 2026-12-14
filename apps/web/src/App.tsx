@@ -44,6 +44,8 @@ const OrderDetailPage = lazy(() => import('./pages/OrderDetailPage.tsx').then((m
 const OrderFormPage = lazy(() => import('./pages/OrderFormPage.tsx').then((m) => ({ default: m.OrderFormPage })));
 const OrdersPage = lazy(() => import('./pages/OrdersPage.tsx').then((m) => ({ default: m.OrdersPage })));
 const ReportsPage = lazy(() => import('./pages/ReportsPage.tsx').then((m) => ({ default: m.ReportsPage })));
+const SeriesDetailPage = lazy(() => import('./pages/SeriesPage.tsx').then((m) => ({ default: m.SeriesDetailPage })));
+const SeriesListPage = lazy(() => import('./pages/SeriesPage.tsx').then((m) => ({ default: m.SeriesListPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage.tsx').then((m) => ({ default: m.SettingsPage })));
 const ShowModePage = lazy(() => import('./pages/ShowModePage.tsx').then((m) => ({ default: m.ShowModePage })));
 const TrackPage = lazy(() => import('./pages/TrackPage.tsx').then((m) => ({ default: m.TrackPage })));
@@ -136,6 +138,8 @@ function appRouter() {
           <Route path="orders/:orderId/edit" element={<OrderFormPage key="edit" />} />
           <Route path="lists" element={<ListsPage />} />
           <Route path="locations" element={<LocationsPage />} />
+          <Route path="series" element={<SeriesListPage />} />
+          <Route path="series/:seriesId" element={<SeriesDetailPage key="series" />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="import" element={<ImportPage />} />
           <Route path="insurance" element={<InsurancePage />} />

@@ -593,7 +593,16 @@ interface TrashEntry {
   childCount?: number;
 }
 
-const TRASH_TYPES = ['item', 'product', 'order', 'road_name', 'manufacturer', 'location'] as const;
+const TRASH_TYPES = [
+  'item',
+  'product',
+  'order',
+  'road_name',
+  'manufacturer',
+  'location',
+  'series',
+  'series_entry',
+] as const;
 const TYPE_LABELS = labelMap('settings:trash.type', TRASH_TYPES) as Record<string, string>;
 
 interface PurgeResult {

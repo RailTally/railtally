@@ -8,8 +8,8 @@
 //  - listAudit reads the change history, for one record or the whole collection.
 
 import type { Db } from '@railtally/db';
-import { auditLog, items, orders, products } from '@railtally/db/schema';
-import { and, desc, eq, isNotNull, lt, type SQL, sql } from 'drizzle-orm';
+import { auditLog, items, orders, products, series, seriesEntries } from '@railtally/db/schema';
+import { and, desc, eq, isNotNull, isNull, lt, type SQL, sql } from 'drizzle-orm';
 import type { Context } from './common.ts';
 import { CoreError } from './errors.ts';
 import { restoreItem } from './items/service.ts';
@@ -18,8 +18,9 @@ import { restoreOrder } from './orders/service.ts';
 import { restoreProduct } from './products/service.ts';
 import { isReferenceKind, REFERENCE_KINDS } from './reference/registry.ts';
 import { listTrashedReference, restoreReference } from './reference/service.ts';
+import { entryName, restoreSeriesEntry } from './series/service.ts';
 
-export type TrashType = 'item' | 'product' | 'order' | (typeof REFERENCE_KINDS)[number];
+export type TrashType = 'item' | 'product' | 'order' | 'series_entry' | (typeof REFERENCE_KINDS)[number];
 
 export interface TrashEntry {
   type: TrashType;
@@ -78,6 +79,35 @@ export function listTrash(db: Db, collectionId: string): TrashEntry[] {
     out.push({ type: 'order', id: o.id, name: o.number ?? o.on, deletedAt: o.deletedAt as number });
   }
 
+  // A series place on its own ("#14 Ohio (State Cars)"); a trashed series is listed as the
+  // series, and its places go with it.
+  for (const e of db
+    .select({
+      id: seriesEntries.id,
+      number: seriesEntries.number,
+      label: seriesEntries.label,
+      seriesName: series.name,
+      deletedAt: seriesEntries.deletedAt,
+    })
+    .from(seriesEntries)
+    .innerJoin(series, eq(series.id, seriesEntries.seriesId))
+    .where(
+      and(
+        eq(seriesEntries.collectionId, collectionId),
+        isNotNull(seriesEntries.deletedAt),
+        isNull(series.deletedAt),
+        isNull(series.mergedIntoId),
+      ),
+    )
+    .all()) {
+    out.push({
+      type: 'series_entry',
+      id: e.id,
+      name: `${entryName(e)} (${e.seriesName})`,
+      deletedAt: e.deletedAt as number,
+    });
+  }
+
   for (const kind of REFERENCE_KINDS) {
     for (const r of listTrashedReference(db, collectionId, kind)) {
       out.push({ type: kind, id: r.id, name: r.name, deletedAt: r.deletedAt as number });
@@ -90,6 +120,7 @@ export function restoreFromTrash(db: Db, ctx: Context, type: string, id: string)
   if (type === 'item') return restoreItem(db, ctx, id);
   if (type === 'product') return restoreProduct(db, ctx, id);
   if (type === 'order') return restoreOrder(db, ctx, id);
+  if (type === 'series_entry') return restoreSeriesEntry(db, ctx, id);
   if (isReferenceKind(type)) return restoreReference(db, ctx, type, id);
   throw new CoreError('validation_failed', msg('trash.unknownType', { type }), {
     fields: { type: ['unknown type'] },

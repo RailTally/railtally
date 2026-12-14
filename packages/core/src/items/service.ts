@@ -23,6 +23,8 @@ import {
   modifications,
   orderLines,
   orders,
+  seriesEntries,
+  seriesEntryProducts,
 } from '@railtally/db/schema';
 import { type CATEGORIES, GONE_STATUSES, type ItemStatus } from '@railtally/shared';
 import { and, asc, desc, eq, inArray, isNull, ne, or, type SQL } from 'drizzle-orm';
@@ -392,6 +394,8 @@ export interface ItemListOptions {
   productId?: string;
   locationId?: string;
   tagId?: string;
+  /** Items whose catalog entry is in a live entry of this series (Series page, SR3). */
+  seriesId?: string;
   /** An item owner's id, or 'collection' for items with no owner (decided 2026-11-28). */
   ownerMemberId?: string;
   /** Search text (words and codes); results come back best match first. */
@@ -420,6 +424,23 @@ export function listItems(db: Db, collectionId: string, opts: ItemListOptions = 
       .map((r) => r.itemId);
     if (tagged.length === 0) return [];
     where.push(inArray(items.id, tagged));
+  }
+  if (opts.seriesId) {
+    const linked = db
+      .select({ productId: seriesEntryProducts.productId })
+      .from(seriesEntryProducts)
+      .innerJoin(seriesEntries, eq(seriesEntries.id, seriesEntryProducts.entryId))
+      .where(
+        and(
+          eq(seriesEntryProducts.collectionId, collectionId),
+          eq(seriesEntryProducts.seriesId, opts.seriesId),
+          isNull(seriesEntries.deletedAt),
+        ),
+      )
+      .all()
+      .map((r) => r.productId);
+    if (linked.length === 0) return [];
+    where.push(inArray(items.productId, linked));
   }
   const limit = Math.min(opts.limit ?? 200, 1000);
   const offset = opts.offset ?? 0;

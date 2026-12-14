@@ -142,6 +142,7 @@ function tableOf(type: TrashType): string {
   if (type === 'item') return 'items';
   if (type === 'product') return 'products';
   if (type === 'order') return 'orders';
+  if (type === 'series_entry') return 'series_entries';
   return getTableConfig(kindDef(type).table).name;
 }
 

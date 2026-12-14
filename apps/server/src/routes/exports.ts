@@ -1,7 +1,7 @@
 // CSV exports (roadmap 1.30). Each list screen's "Export CSV" calls one of these with the
 // same filters it shows. Readable by any member (viewers included) and read-scope tokens.
 //
-//   GET /api/collections/:collectionId/export/items.csv            ?status=&category=&locationId=&tagId=&q=
+//   GET /api/collections/:collectionId/export/items.csv            ?status=&category=&locationId=&tagId=&seriesId=&q=
 //   GET /api/collections/:collectionId/export/reference/:kind.csv
 //   GET /api/collections/:collectionId/export/orders.csv
 //   GET /api/collections/:collectionId/export/insurance-summary         same query; counts + totals (JSON)
@@ -78,6 +78,7 @@ export function exportRoutes(getDb: () => Db | null, getFiles: () => FileStore |
         : undefined,
       locationId: c.req.query('locationId'),
       tagId: c.req.query('tagId'),
+      seriesId: c.req.query('seriesId'),
       q: c.req.query('q'),
     };
     const scale = getSettings(db, collectionId)['display.condition_scale'];

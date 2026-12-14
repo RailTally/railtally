@@ -18,6 +18,7 @@ import labels from '../locales/en/labels.json';
 import lists from '../locales/en/lists.json';
 import orders from '../locales/en/orders.json';
 import reports from '../locales/en/reports.json';
+import series from '../locales/en/series.json';
 import settings from '../locales/en/settings.json';
 import shell from '../locales/en/shell.json';
 import show from '../locales/en/show.json';
@@ -35,6 +36,7 @@ export const resources = {
     jmri,
     insurance,
     reports,
+    series,
     lists,
     track,
     orders,

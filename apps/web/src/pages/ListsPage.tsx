@@ -70,7 +70,7 @@ export const LIST_GROUPS = [
     'electronics_role',
     'track_system',
   ]),
-  group('other', ['tag', 'packaging_type', 'retailer', 'expense_category']),
+  group('other', ['tag', 'series', 'packaging_type', 'retailer', 'expense_category']),
 ];
 
 const ALL_KINDS = LIST_GROUPS.flatMap((g) => g.kinds);

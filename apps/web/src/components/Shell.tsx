@@ -39,6 +39,7 @@ import {
   IconHomeStats,
   IconLayoutGrid,
   IconList,
+  IconListNumbers,
   IconLogout,
   IconMapPin,
   IconPlus,
@@ -89,6 +90,7 @@ export const CATEGORY_ICONS: Record<Category, TablerIcon> = {
 const TOOLS = [
   { to: 'show', icon: IconBuildingStore },
   { to: 'orders', icon: IconReceipt },
+  { to: 'series', icon: IconListNumbers },
   { to: 'insurance', icon: IconShieldCheck },
   { to: 'reports', icon: IconChartBar },
   { to: 'lists', icon: IconList },

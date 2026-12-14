@@ -663,6 +663,39 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 
 ---
 
+### Series checklists
+
+- **What:** a maker's numbered list (Micro-Trains state cars, president cars) as a checklist.
+  The series holds only the list; which places you have is worked out from your items every
+  time (data-model §4 `series`).
+- **Where:** **Series** in the menu (after Orders); a series' own page; Lists → Series; the item
+  page ("#14 of State Cars", linked); the item list's **Series** filter (shown once a series
+  exists; also passed to Bulk edit and Export CSV).
+- **How:** New series (name, manufacturer, description; rename, hide, merge, trash as a list).
+  On a series: **Paste a list** (one place per line: `14 Ohio`, `#15 Louisiana`, `16. Indiana`,
+  number-tab-name; no number = unnumbered place; a letters-only number needs `#` or a tab:
+  `#DC District of Columbia`; preview of what's added and what's left out before adding; a
+  **Special run** switch + note applies to the whole paste). ⋯ → **Add a place**, Edit series,
+  Merge, Move to trash. Click a place: edit number, name, Special run + note; its catalog
+  entries ("you own 2") with an unlink button; your copies linked to their items; **Add a car
+  you have** (searches your items, links that car's catalog entry); **Move place to trash**.
+  **Show the cars** opens All items filtered to the series. **Not yet owned / Have / Extras**
+  narrow the grid.
+- **Rules and limits:** a place is Have (an owned copy), On order (preordered, none owned),
+  Wanted (wishlist only) or Missing. Copies beyond the first are extras. Sold/traded/lost and
+  trashed items don't count. Specials are counted on their own line and never make the main run
+  look unfinished. A catalog entry fills one place per series (refused, naming the place); it can
+  be in several series. A rerun is another catalog entry in the same place. Paste skips a place
+  the series has (same number, or unnumbered with the same name) and lines repeated in the paste.
+  Number up to 20 characters, name up to 120. **Paid for the cars you own** adds the owned
+  copies' cost in the collection's currency; unknown costs are left out and counted. A trashed
+  place is in Settings → Trash as **Series place** ("#14 Ohio (State Cars)"), restores with its
+  cars, and can be deleted forever (its links go with it). Viewers see the page but can't edit.
+- **Since:** the release after 0.8.0 (roadmap 6.3 SR3).
+- **Screenshots:** the Series page with one series; a series' grid (have, on order, wanted,
+  missing, a special, an extra); a place's dialog with two releases; the Paste a list dialog with
+  its preview.
+
 ## 3. Lists
 
 ### Reference lists (road names, makers, scales, car types, locations...)
@@ -1076,8 +1109,8 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   place stays (shown in the undo dialog as **Series place**, with why) when it was edited or given
   another car since, or its catalog entry stays (a catalog entry the import made stays when it
   is in another series place after undo, for example one you put in a second series by hand). A series the import made stays while places in it
-  stay. Headers "Series" and "Series #", "Series No", "Series Number" are guessed. There is no
-  Series page yet, so the result shows only through the import's preview and undo for now.
+  stay. Headers "Series" and "Series #", "Series No", "Series Number" are guessed. The result
+  shows on the Series page (see Series checklists).
   Screenshots: none new.
 - **Safe retries (since 0.6.1):** pressing Import again after a lost reply (or a double click)
   doesn't import twice: each preview has its own id and the second press gets the first

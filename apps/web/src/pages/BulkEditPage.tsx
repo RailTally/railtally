@@ -76,6 +76,7 @@ export function BulkEditPage() {
     ['category', 'category'],
     ['locationId', 'location'],
     ['tagId', 'tag'],
+    ['seriesId', 'series'],
     ['q', 'q'],
   ] as const) {
     const v = params.get(p);

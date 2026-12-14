@@ -225,11 +225,13 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
     category: category ?? params.get('category') ?? undefined,
     locationId: params.get('location') ?? undefined,
     tagId: params.get('tag') ?? undefined,
+    seriesId: params.get('series') ?? undefined,
     ownerMemberId: params.get('owner') ?? undefined,
     q: debounced,
   });
   const locations = useReferenceList(collectionId, 'location');
   const tags = useReferenceList(collectionId, 'tag');
+  const seriesList = useReferenceList(collectionId, 'series');
 
   const rows = useMemo(() => {
     let list = items.data ?? [];
@@ -251,7 +253,9 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
   }, [items.data, sort, viewKey, columns]);
   const shownPage = clampPage(page, rows.length, pageSize);
   const pageRows = rows.slice((shownPage - 1) * pageSize, shownPage * pageSize);
-  const filtered = Boolean(debounced || params.get('category') || params.get('location') || params.get('tag'));
+  const filtered = Boolean(
+    debounced || params.get('category') || params.get('location') || params.get('tag') || params.get('series'),
+  );
 
   const toggleSort = (key: string) =>
     setSort((s) => (s?.key !== key ? { key, desc: false } : s.desc ? null : { key, desc: true }));
@@ -272,6 +276,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
                   category: category ?? params.get('category') ?? '',
                   location: params.get('location') ?? '',
                   tag: params.get('tag') ?? '',
+                  series: params.get('series') ?? '',
                   q: debounced,
                 }).filter(([, v]) => v),
               )}`}
@@ -289,6 +294,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
                 category: category ?? params.get('category') ?? '',
                 locationId: params.get('location') ?? '',
                 tagId: params.get('tag') ?? '',
+                seriesId: params.get('series') ?? '',
                 q: debounced,
               }).filter(([, v]) => v),
             )}`}
@@ -392,6 +398,18 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
           w={150}
           aria-label={t('list.tag')}
         />
+        {((seriesList.data ?? []).length > 0 || params.get('series')) && (
+          <Select
+            placeholder={t('list.anySeries')}
+            data={(seriesList.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
+            value={params.get('series')}
+            onChange={(v) => set('series', v)}
+            clearable
+            searchable
+            w={170}
+            aria-label={t('list.series')}
+          />
+        )}
       </Group>
 
       {canSelect && selected.size > 0 && (

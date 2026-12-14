@@ -44,6 +44,7 @@ import { orderRoutes } from './routes/orders.ts';
 import { productRoutes } from './routes/products.ts';
 import { referenceRoutes } from './routes/reference.ts';
 import { reportRoutes } from './routes/reports.ts';
+import { seriesRoutes } from './routes/series.ts';
 import { settingsRoutes } from './routes/settings.ts';
 import { signInSettingsRoutes } from './routes/sign-in-settings.ts';
 import { trackRoutes } from './routes/track.ts';
@@ -240,6 +241,7 @@ export function createApp(deps: AppDeps) {
   );
   app.route('/', referenceRoutes(deps.getDb ?? (() => null)));
   app.route('/', productRoutes(deps.getDb ?? (() => null)));
+  app.route('/', seriesRoutes(deps.getDb ?? (() => null)));
   // Before the item routes, so /items/transfer… isn't read as an item id.
   app.route(
     '/',

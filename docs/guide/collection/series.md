@@ -1,0 +1,39 @@
+# Series checklists
+
+A series is a maker's numbered list: Micro-Trains' state cars (#1 Delaware, #2 Pennsylvania …), the president cars, a yearly Christmas car. RailTally keeps the list, and works out from your items which places you have, have on order, want or are still missing. Nothing about what you own is stored on the series, so it never falls out of step with your collection.
+
+## The Series page
+
+Open **Series** in the menu. Each series shows how far along you are: **3 of 12** for the main run, with how many are on order, wanted, missing and how many extra copies you have.
+
+Open a series to see its places as a grid, each coloured by what you have:
+
+- **Have**: you own at least one copy.
+- **On order**: a copy is preordered and you don't own one yet.
+- **Wanted**: a copy is on your wishlist.
+- **Missing**: none of these.
+
+Copies beyond the first are **extras** ("1 extra"). Sold, traded and lost cars, and cars in the trash, don't count. Above the grid, **Paid for the cars you own** adds up what the owned copies cost, as [What an item cost you](../money/orders#what-an-item-cost-you) works it out; a car whose cost isn't known is left out and counted under it. **Show the cars** opens your item list filtered to the series, and the **Series** filter on the item list does the same from there. **Not yet owned**, **Have** and **Extras** narrow the grid.
+
+## Adding a series and its places
+
+- **New series** on the Series page, or Lists → Series. A series has a name, an optional manufacturer and a description; it can be renamed, hidden, merged and moved to the trash like other lists.
+- **Paste a list** adds many places at once, one per line: `14 Ohio`, `#15 Louisiana`, `16. Indiana`, or a number, a tab and the name (as copied from a spreadsheet). A line without a number adds an unnumbered place (the locomotive of a series, say). A number made only of letters needs a `#` in front or a tab after it: `#DC District of Columbia`. Places the series already has (the same number, or an unnumbered place with the same name) are left as they are, so you can paste the maker's whole list; the dialog says what it will add and what it leaves out before you add.
+- **Add a place** in the ⋯ menu adds one.
+- The **Series** and **Series #** columns of a [spreadsheet import](../data/spreadsheets#series) add places and put your cars in them in one go.
+
+## A place and its cars
+
+Click a place to edit its number, name and kind, see the catalog entries in it and your copies of them, and add a car:
+
+- **Add a car you have** searches your items by name or number and puts that car's catalog entry in the place. Every copy of that catalog entry counts toward the place, not just the one you picked.
+- A **rerun** (another product number for the same car) goes in the same place as another catalog entry. The place still counts once; each catalog entry shows how many of it you own.
+- One catalog entry can fill only one place in a series. Putting it in a second place is refused and names the place it's in. It can be in places of different series (a car in both "State Cars" and a regional series).
+- The unlink button takes a catalog entry off the place; your items aren't changed.
+- **Move place to trash** removes a place; it's listed in Settings → Trash as a **Series place** and can be restored there with its cars.
+
+The item page shows the places its catalog entry fills, such as **#14 of State Cars**, with a link to the series.
+
+## Special runs
+
+Some cars belong with a series without being part of the main run: the territory cars that came with the state cars but were sold only to N Scale Collector Society members, or a convention car. Mark such a place as a **Special run**, with a note saying why ("NCS members only"). Specials are counted on their own line (**Specials 0 of 2**), so a missing special never makes a finished main run look unfinished, and they keep their place in the grid with a **Special** badge. When you paste a list, the **Special run** switch applies to every place in that paste.

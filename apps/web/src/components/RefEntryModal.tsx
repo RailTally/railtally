@@ -89,6 +89,10 @@ export const KIND_FIELDS: Record<string, Field[]> = {
     { key: 'kind', label: 'kind', type: 'select', options: LOCATION_KINDS, required: true },
     { key: 'parentId', label: 'inside', type: 'parent' },
   ],
+  series: [
+    { key: 'manufacturerId', label: 'manufacturer', type: 'manufacturer' },
+    { key: 'description', label: 'description', type: 'text' },
+  ],
   // One level of sub-types (decided 2026-11-27): 50' boxcar under Boxcar.
   car_type: [{ key: 'parentId', label: 'subTypeOf', type: 'parent' }],
 };

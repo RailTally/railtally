@@ -49,7 +49,8 @@
       "kind": "Kind",
       "reportingMark": "Reporting mark",
       "inside": "Inside",
-      "subTypeOf": "Sub-type of"
+      "subTypeOf": "Sub-type of",
+      "description": "Description"
     },
     "needName": "Enter a name",
     "editTitle": "Edit {{kind}}",

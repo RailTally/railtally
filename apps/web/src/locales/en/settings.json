@@ -435,7 +435,9 @@
       "order": "Order",
       "road_name": "Road name",
       "manufacturer": "Manufacturer",
-      "location": "Location"
+      "location": "Location",
+      "series": "Series",
+      "series_entry": "Series place"
     },
     "restored": "Restored \"{{name}}\"",
     "anItem": "item",

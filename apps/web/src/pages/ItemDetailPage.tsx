@@ -127,6 +127,17 @@ export function ItemDetailPage() {
     queryFn: () => api<ProductView>(inCollection(collectionId, `/products/${item.data?.productId}`)),
     enabled: Boolean(item.data?.productId),
   });
+  // "#14 of State Cars": the places its catalog entry fills (series checklists, SR3).
+  const inSeries = useQuery({
+    queryKey: [collectionId, 'reference', 'series', 'of-product', item.data?.productId],
+    queryFn: async () =>
+      (
+        await api<{ series: { seriesId: string; seriesName: string; number: string | null; label: string }[] }>(
+          inCollection(collectionId, `/products/${item.data?.productId}/series`),
+        )
+      ).series,
+    enabled: Boolean(item.data?.productId),
+  });
   const history = useQuery({
     queryKey: [collectionId, 'item', itemId, 'history'],
     queryFn: () =>
@@ -278,6 +289,15 @@ export function ItemDetailPage() {
               </Anchor>
             </Text>
           )}
+          {(inSeries.data ?? []).map((s) => (
+            <Text size="sm" key={s.seriesId}>
+              <Anchor component={Link} to={`/c/${collectionId}/series/${s.seriesId}`}>
+                {s.number
+                  ? t('detail.inSeries', { number: s.number, series: s.seriesName })
+                  : t('detail.inSeriesUnnumbered', { label: s.label, series: s.seriesName })}
+              </Anchor>
+            </Text>
+          ))}
         </div>
         {!i.deletedAt && (
           <Group gap="xs">
