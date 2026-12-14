@@ -792,22 +792,32 @@ function seriesUndoOf(
   plan: UndoPlan,
 ): SeriesUndoPlan {
   const keptProducts = new Set(plan.kept.filter((k) => k.type === 'product').map((k) => k.id));
-  const series = planSeriesUndo(db, rows, batch.appliedAt ?? 0, keptProducts);
   // A catalog entry still in a series after undo (put in another one by hand since, or kept in
   // its place) stays too: trashing it would leave that place pointing at the trash, and a purge
-  // would take the link with it (Codex adversarial review of e3dea9e).
-  const removing = new Set(series.removeLinks.map(([id]) => id));
-  const stillLinked = new Set(
-    plan.trashProducts.length
+  // would take the link with it (Codex adversarial review of e3dea9e). A kept catalog entry
+  // keeps the places the import gave it as well, so plan again until nothing more stays
+  // (Codex review of b11aa46).
+  const stillLinked = new Set<string>();
+  let series = planSeriesUndo(db, rows, batch.appliedAt ?? 0, keptProducts);
+  for (;;) {
+    const removing = new Set(series.removeLinks.map(([id]) => id));
+    const candidates = plan.trashProducts.filter((id) => !stillLinked.has(id));
+    const more = candidates.length
       ? db
           .select({ id: seriesEntryProducts.id, productId: seriesEntryProducts.productId })
           .from(seriesEntryProducts)
-          .where(inArray(seriesEntryProducts.productId, plan.trashProducts))
+          .where(inArray(seriesEntryProducts.productId, candidates))
           .all()
           .filter((l) => !removing.has(l.id))
           .map((l) => l.productId)
-      : [],
-  );
+      : [];
+    if (!more.length) break;
+    for (const id of more) {
+      stillLinked.add(id);
+      keptProducts.add(id);
+    }
+    series = planSeriesUndo(db, rows, batch.appliedAt ?? 0, keptProducts);
+  }
   if (stillLinked.size) {
     const names = new Map(
       db

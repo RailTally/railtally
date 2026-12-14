@@ -1068,7 +1068,8 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   share one place, so a rerun on its own row joins the original. Without a Series #, the place is
   the unnumbered one with the car's name. The link belongs to the catalog entry, so every copy you
   own counts: the preview says how many cars go into a series, how many places are new, and how
-  many of them are catalog entries you already had (with the owned copies that join). Warnings: a
+  many of those links go to catalog entries you already had (one catalog entry in two series
+  counts twice), and how many owned copies count toward a series because of them (each once). Warnings: a
   Series # with no Series; a Series # over 20 characters; a car already in another place of that
   series (it stays there, nothing is moved); the same car given two places in the sheet (the first
   wins). Undo removes the places and links the import made and nothing that was there before; a

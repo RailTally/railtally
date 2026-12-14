@@ -46,7 +46,7 @@ A **Product line** column (`Master`, `Rivet Counter`) sets the catalog entry's p
 
 A **Series** column (`State Cars`) and a **Series #** column (`14`, `#14`, `DC`) put each car in a numbered series, like Micro-Trains' state cars. A series or number that doesn't exist yet is made; a new number is named after the row's **Name**. Rows with the same Series # share one place, so a rerun on its own row counts as another release of that car, not a new place.
 
-The place belongs to the catalog entry, so every copy you own counts toward it. The preview says how many cars go into a series and how many catalog entries you already had join (with the copies you own). A car that's already at another number in that series stays there, with a warning; the import never moves one. **Undo** takes out what the import added, and keeps a place you've edited or added another car to since.
+The place belongs to the catalog entry, so every copy you own counts toward it. The preview says how many cars go into a series, how many of those go to catalog entries you already had, and how many copies you own count toward the series as a result. A car that's already at another number in that series stays there, with a warning; the import never moves one. **Undo** takes out what the import added, and keeps a place you've edited or added another car to since.
 
 ## Changing many items from a spreadsheet
 

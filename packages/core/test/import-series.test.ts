@@ -193,10 +193,15 @@ describe('undoing a series import', () => {
     linkSeriesProduct(db, ctx, fav.id, productId);
     expect(previewUndoImport(db, collectionId, batch.id).kept).toMatchObject([
       { type: 'product', id: productId, name: 'Ohio' },
+      { type: 'series_entry', name: '#14 Ohio' },
     ]);
     undoImport(db, ctx, batch.id);
     expect(getProduct(db, collectionId, productId).deletedAt).toBeNull();
     expect(listSeriesEntries(db, collectionId, favourites.id)[0]?.productIds).toEqual([productId]);
+    // It keeps the place the import gave it, too.
+    expect(listSeriesEntries(db, collectionId, states1?.id as string)).toMatchObject([
+      { number: '14', productIds: [productId] },
+    ]);
   });
 });
 
