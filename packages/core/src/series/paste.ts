@@ -3,7 +3,7 @@
 //
 //   14 Ohio            number 14, label Ohio
 //   #14 Ohio           the same ("#" is dropped)
-//   14. Ohio / 14 - Ohio / 14: Ohio
+//   14. Ohio / 14 - Ohio / 14: Ohio   (14-A Ohio keeps 14-A as the number)
 //   DC<tab>District of Columbia   a tab always ends the number, so letters work too
 //   #DC District of Columbia      so does a leading "#"
 //   Ohio               no number: an unnumbered entry
@@ -46,7 +46,8 @@ function split(raw: string): { number: string | null; label: string } {
   }
   const hashed = /^(#\s*)+/.exec(raw);
   const rest = hashed ? raw.slice(hashed[0].length) : raw;
-  const word = /^[^\s.:)\-–—]+/.exec(rest)?.[0] ?? '';
+  // A hyphen inside the number belongs to it ("14-A"); one at its end is a separator ("17- Ohio").
+  const word = (/^[^\s.:)]+/.exec(rest)?.[0] ?? '').replace(/[-–—]+$/, '');
   if (word && (hashed || /\d/.test(word))) {
     return { number: word, label: rest.slice(word.length).replace(AFTER_NUMBER, '').trim() };
   }

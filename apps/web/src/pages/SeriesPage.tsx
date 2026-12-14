@@ -591,6 +591,9 @@ function EntryModal({
   const [label, setLabel] = useState(e?.label ?? '');
   const [special, setSpecial] = useState(e?.kind === 'special');
   const [note, setNote] = useState(e?.note ?? '');
+  // The version the form's values came from: a refetch while it's open mustn't let Save
+  // overwrite someone else's newer change with these older values (Codex review of b1c7657).
+  const [version] = useState(e?.version);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: [collectionId] });
@@ -624,7 +627,7 @@ function EntryModal({
       e
         ? api(inCollection(collectionId, `/series-entries/${e.id}`), {
             method: 'PATCH',
-            body: { ...values, version: e.version },
+            body: { ...values, version },
           })
         : api(inCollection(collectionId, `/series/${seriesId}/entries`), { method: 'POST', body: values }),
     );

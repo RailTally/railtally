@@ -23,6 +23,7 @@ import {
   modifications,
   orderLines,
   orders,
+  series,
   seriesEntries,
   seriesEntryProducts,
 } from '@railtally/db/schema';
@@ -430,11 +431,15 @@ export function listItems(db: Db, collectionId: string, opts: ItemListOptions = 
       .select({ productId: seriesEntryProducts.productId })
       .from(seriesEntryProducts)
       .innerJoin(seriesEntries, eq(seriesEntries.id, seriesEntryProducts.entryId))
+      // A series in the trash or merged away lists nothing (Codex review of b1c7657).
+      .innerJoin(series, eq(series.id, seriesEntryProducts.seriesId))
       .where(
         and(
           eq(seriesEntryProducts.collectionId, collectionId),
           eq(seriesEntryProducts.seriesId, opts.seriesId),
           isNull(seriesEntries.deletedAt),
+          isNull(series.deletedAt),
+          isNull(series.mergedIntoId),
         ),
       )
       .all()

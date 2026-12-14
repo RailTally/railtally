@@ -7,6 +7,7 @@ import {
   createReference,
   createSeriesEntry,
   deleteItem,
+  deleteReference,
   deleteSeriesEntry,
   linkSeriesProduct,
   listItems,
@@ -14,6 +15,7 @@ import {
   listSeriesOverview,
   parseSeriesPaste,
   pasteSeriesEntries,
+  restoreReference,
   seriesDetail,
   setItemPrice,
 } from '../src/index.ts';
@@ -43,6 +45,8 @@ describe('parseSeriesPaste', () => {
         '14A Ohio rerun',
         'DC\tDistrict of Columbia',
         '#T1 Guam',
+        '#14-A Ohio variant',
+        '17- Mississippi again',
         'New York',
         '',
         '   ',
@@ -59,11 +63,13 @@ describe('parseSeriesPaste', () => {
       ['14A', 'Ohio rerun'],
       ['DC', 'District of Columbia'],
       ['T1', 'Guam'],
+      ['14-A', 'Ohio variant'],
+      ['17', 'Mississippi again'],
       [null, 'New York'],
     ]);
     expect(problems.map((p) => [p.line, p.reason])).toEqual([
-      [12, 'label_missing'],
-      [13, 'number_too_long'],
+      [14, 'label_missing'],
+      [15, 'number_too_long'],
     ]);
   });
 });
@@ -147,6 +153,11 @@ describe('series overview and detail', () => {
         .sort(),
     ).toEqual([i1.id, i2.id].sort());
     deleteSeriesEntry(db, ctx, la.id);
+    expect(listItems(db, collectionId, { seriesId: states.id }).map((i) => i.id)).toEqual([i1.id]);
+    // A series in the trash lists nothing; restored, it lists its cars again.
+    deleteReference(db, ctx, 'series', states.id);
+    expect(listItems(db, collectionId, { seriesId: states.id })).toEqual([]);
+    restoreReference(db, ctx, 'series', states.id);
     expect(listItems(db, collectionId, { seriesId: states.id }).map((i) => i.id)).toEqual([i1.id]);
     const empty = createReference(db, ctx, 'series', { name: 'Presidents' });
     expect(listItems(db, collectionId, { seriesId: empty.id })).toEqual([]);

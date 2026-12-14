@@ -2,7 +2,8 @@
 // The series page (roadmap 6.3 SR3): the grid shows each place's state, specials and extras,
 // and the filter narrows it.
 
-import { fireEvent, screen } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { SeriesDetailPage } from '../src/pages/SeriesPage.tsx';
@@ -83,5 +84,50 @@ describe('series page', () => {
     fireEvent.click(screen.getByText('Not yet owned'));
     expect(screen.queryByRole('button', { name: '#14 Ohio: Have' })).toBeNull();
     expect(screen.getByRole('button', { name: '#15 Louisiana: On order' })).toBeTruthy();
+  });
+
+  it('saves a place with the version its form was filled from, even after a refetch', async () => {
+    let served = DETAIL;
+    const patches: unknown[] = [];
+    const json = (body: unknown) =>
+      Promise.resolve(new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (init?.method === 'PATCH') {
+          patches.push(JSON.parse(String(init.body)));
+          return json({});
+        }
+        return url.endsWith('/series/s1') ? json(served) : new Promise(() => undefined);
+      }),
+    );
+    renderApp(
+      <Routes>
+        <Route path="/c/:collectionId/series/:seriesId" element={<SeriesDetailPage />} />
+      </Routes>,
+      '/c/c1/series/s1',
+    );
+    fireEvent.click(await screen.findByRole('button', { name: '#14 Ohio: Have' }));
+    const name = await screen.findByLabelText(/^Name/);
+    // Someone else renames the place; the page refetches while the dialog is open.
+    const [first, ...rest] = DETAIL.entries;
+    if (!first) throw new Error('no entries');
+    served = {
+      ...DETAIL,
+      entries: [
+        { ...first, entry: { ...first.entry, label: 'Ohio (theirs)', version: 2 } },
+        ...rest,
+      ] as typeof DETAIL.entries,
+    };
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await screen.findByText('#14 Ohio (theirs)');
+    fireEvent.change(name, { target: { value: 'Ohio (mine)' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    // The server refuses version 1 as stale instead of taking these values over theirs.
+    expect(patches[0]).toMatchObject({ label: 'Ohio (mine)', version: 1 });
   });
 });
