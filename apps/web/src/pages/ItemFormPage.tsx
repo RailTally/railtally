@@ -329,6 +329,9 @@ function ItemForm(props: {
     number: firstPlace?.number ?? '',
   };
   const [sc, setSc] = useState<SeriesChoice>(initialSeries);
+  // What the form opened with: a later refetch of the places must not change what counts as
+  // "the user changed the series" (an untouched box never writes).
+  const [seriesBaseline] = useState<SeriesChoice>(initialSeries);
   const otherPlaces = props.places?.slice(1) ?? [];
   const purchase = props.purchase;
   const priceCurrency = purchase?.currency ?? item?.pricePaidCurrency ?? currency;
@@ -541,22 +544,39 @@ function ItemForm(props: {
 
   const wantsSeries = !lot && sc.on;
   /**
-   * The series place, after the catalog entry and item are saved. Only what changed is sent;
-   * a car given another catalog entry leaves the old one's places alone (they're that entry's).
+   * The series place, after the catalog entry and item are saved. Only a change the user made is
+   * sent; a car given another catalog entry leaves the old one's places alone (they're that
+   * entry's). The new place is set before the old one is taken away, so a refused move keeps the
+   * car where it was. The item is already saved by then, so a refusal is reported, not thrown:
+   * pressing Save again would add the item a second time.
    */
   const saveSeries = async (productId: string | null, before: string | null) => {
-    if (!productId || props.places === null) return;
-    const sameProduct = productId === before;
-    const was = sameProduct ? initialSeries : { on: false, seriesId: null, number: '' };
+    if (!productId || props.places === null || lot) return;
+    const was = productId === before ? seriesBaseline : { on: false, seriesId: null, number: '' };
     const want = wantsSeries && sc.seriesId ? sc.seriesId : null;
-    if (was.on && was.seriesId && was.seriesId !== want) {
-      await api(inCollection(collectionId, `/products/${productId}/series/${was.seriesId}`), { method: 'DELETE' });
-    }
-    if (want && (want !== was.seriesId || seriesNumber(sc.number) !== seriesNumber(was.number))) {
-      await api(inCollection(collectionId, `/products/${productId}/series/${want}`), {
-        method: 'PUT',
-        // A new place is named after the catalog entry ("#14 Ohio"), as the import does.
-        body: { number: seriesNumber(sc.number) || null },
+    const wasId = was.on ? was.seriesId : null;
+    const untouched =
+      sc.on === seriesBaseline.on &&
+      sc.seriesId === seriesBaseline.seriesId &&
+      seriesNumber(sc.number) === seriesNumber(seriesBaseline.number);
+    if (untouched && productId === before) return;
+    try {
+      if (want && (want !== wasId || seriesNumber(sc.number) !== seriesNumber(was.number))) {
+        await api(inCollection(collectionId, `/products/${productId}/series/${want}`), {
+          method: 'PUT',
+          // A new place is named after the catalog entry ("#14 Ohio"), as the import does.
+          body: { number: seriesNumber(sc.number) || null },
+        });
+      }
+      if (wasId && wasId !== want) {
+        await api(inCollection(collectionId, `/products/${productId}/series/${wasId}`), { method: 'DELETE' });
+      }
+    } catch (err) {
+      notifications.show({
+        color: 'red',
+        message: t('form.seriesNotSaved', {
+          reason: err instanceof ApiError ? err.message : t('form.saveFailed'),
+        }),
       });
     }
   };

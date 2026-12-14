@@ -49,7 +49,7 @@ const PLACES = [
   { seriesId: 's2', seriesName: 'Ohio Cars', entryId: 'e3', number: '3', label: 'Ohio' },
 ];
 
-function serve(placesStatus = 200) {
+function serve(placesStatus = 200, opts: { putStatus?: number; item?: Record<string, unknown> } = {}) {
   const calls: { method: string; url: string; body: unknown }[] = [];
   vi.stubGlobal(
     'fetch',
@@ -59,13 +59,19 @@ function serve(placesStatus = 200) {
         const body = init?.body ? JSON.parse(String(init.body)) : null;
         calls.push({ method, url, body });
         if (method === 'DELETE') return Promise.resolve(new Response(null, { status: 204 }));
-        if (url.includes('/series/')) return json({ entry: {}, created: false, movedFrom: null });
+        if (url.includes('/series/'))
+          return opts.putStatus
+            ? json(
+                { error: { message: 'That car is in #13 Ohio, which is in the trash.', fields: {} } },
+                opts.putStatus,
+              )
+            : json({ entry: {}, created: false, movedFrom: null });
         if (url.includes('/products/p1')) return json({ product: { ...PRODUCT, version: 3 }, warnings: [] });
         return json({ ...ITEM, version: 4 });
       }
       if (url.endsWith('/products/p1/series'))
         return placesStatus === 200 ? json({ series: PLACES }) : json({ error: 'boom' }, placesStatus);
-      if (url.endsWith('/items/i1')) return json(ITEM);
+      if (url.endsWith('/items/i1')) return json({ ...ITEM, ...opts.item });
       if (url.endsWith('/products/p1')) return json(PRODUCT);
       if (url.endsWith('/items/i1/purchase')) return json({ purchase: null });
       if (url.includes('/settings'))
@@ -89,7 +95,7 @@ function open() {
   );
 }
 
-const seriesCalls = (calls: { url: string }[]) => calls.filter((c) => c.url.includes('/series/'));
+const seriesCalls = (calls: { method: string; url: string }[]) => calls.filter((c) => c.url.includes('/series/'));
 
 describe('Part of a series? on the Edit page', () => {
   it('starts from the current place and moves the car to a new number', async () => {
@@ -124,6 +130,37 @@ describe('Part of a series? on the Edit page', () => {
     expect(screen.queryByLabelText(/Part of a series\?/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(calls.length).toBeGreaterThan(0));
+    expect(seriesCalls(calls)).toEqual([]);
+  });
+
+  it('keeps the item saved and says so when the series place is refused', async () => {
+    const calls = serve(200, { putStatus: 400 });
+    open();
+    fireEvent.change(await screen.findByLabelText('Number in the series'), { target: { value: '15' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
+    expect(await screen.findByText(/The item is saved, but its series place wasn't/)).toBeTruthy();
+    // The refused move leaves the car where it was: nothing is taken off State Cars.
+    expect(seriesCalls(calls).map((c) => c.method)).toEqual(['PUT']);
+  });
+
+  it('never touches series when nothing about them was changed', async () => {
+    const calls = serve();
+    open();
+    fireEvent.change(await screen.findByLabelText('Road number (as made)'), { target: { value: '701' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect(calls.length).toBeGreaterThan(0));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(seriesCalls(calls)).toEqual([]);
+  });
+
+  it('leaves the series places of a lot alone (the form has no tick box for lots)', async () => {
+    const calls = serve(200, { item: { trackingMode: 'lot', quantity: 4 } });
+    open();
+    fireEvent.change((await screen.findAllByLabelText('Notes'))[0] as HTMLElement, { target: { value: 'x' } });
+    expect(screen.queryByLabelText(/Part of a series\?/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect(calls.length).toBeGreaterThan(0));
+    await new Promise((r) => setTimeout(r, 50));
     expect(seriesCalls(calls)).toEqual([]);
   });
 });

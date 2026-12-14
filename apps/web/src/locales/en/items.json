@@ -446,7 +446,8 @@
     "seriesNumberHint": "As printed: 14, 14A, DC. Leave empty for a car without a number. A new number adds the place.",
     "seriesNumberPlaceholder": "14",
     "seriesPick": "Pick a series, or untick Part of a series?",
-    "alsoInSeries": "Also in: {{places}}. Change those on the Series page."
+    "alsoInSeries": "Also in: {{places}}. Change those on the Series page.",
+    "seriesNotSaved": "The item is saved, but its series place wasn't: {{reason}}"
   },
   "carType": {
     "label": "Car type",
