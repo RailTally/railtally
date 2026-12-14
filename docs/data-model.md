@@ -447,14 +447,22 @@ Name unique per collection, like the other lists; merge, hide and trash work as 
 | `note`        | TEXT null     | Why it's special: "NCS members only", "Convention car"                                                    |
 |               |               | Unique (`series_id`, `number_norm`) where `number` is set and the entry isn't trashed                     |
 
-**`series_entry_products`** (new, replaces `series_entries.product_id`): `entry_id`,
-`series_id` (copied from the entry, so the rule below can be a unique index), `product_id`.
-Primary key (`entry_id`, `product_id`); **unique (`series_id`, `product_id`)**: a catalog entry
-is in at most **one** entry of a series, so one car can never fill two places in the same
-checklist. An entry can have **several catalog entries** (the first Ohio car and its rerun), and
-a catalog entry can be in entries of **different** series (a car in both "State Cars" and a
-"Great Lakes" series). Every write path goes through core, which says which entry a car is
-already in instead of failing at the index.
+**`series_entry_products`** (new, replaces `series_entries.product_id`):
+
+| Column                | Type    | Notes                                                                                                                       |
+| --------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `id`, `collection_id` |         | Its own UUIDv7, a new one each time a link is made: an import's undo removes the link it made, never one re-added by hand   |
+| `entry_id`            | FK      | (`entry_id`, `series_id`) → `series_entries` (`id`, `series_id`), a composite key, so the two can't disagree                |
+| `series_id`           | FK      | The entry's series, copied so the rule below can be a unique index                                                          |
+| `product_id`          | FK      |                                                                                                                             |
+| `created_at`          | INTEGER |                                                                                                                             |
+|                       |         | Unique (`entry_id`, `product_id`); **unique (`series_id`, `product_id`)**; `series_entries` gets unique (`id`, `series_id`) |
+
+A catalog entry is in at most **one** entry of a series, so one car can never fill two places in
+the same checklist. An entry can have **several catalog entries** (the first Ohio car and its
+rerun), and a catalog entry can be in entries of **different** series (a car in both "State
+Cars" and a "Great Lakes" series). Every write path goes through core, which says which entry a
+car is already in instead of failing at the index.
 
 The link is on the **catalog entry**, not the item: every copy of that car is in the series, and
 the link can go to the community catalog with the product. The add-item tick box sets it on the
@@ -503,6 +511,10 @@ For each entry, from the items whose product is linked to it (trashed items left
   entry. If the two catalog entries sit in **different** entries of one series (#14 and #15),
   the merge is refused and says which, until one link is removed: merging must never make one
   car fill two places.
+- Merging two **series** is its own step in core, not the generic repointing of foreign keys:
+  in one transaction it moves the entries and updates their links' `series_id` together (the
+  composite key refuses anything else), and it's refused, saying which, when both series have
+  an entry with the same number or the same car in two entries.
 - Import: **Series** and **Series #** columns through plan/apply/undo. A row with a Series # but
   no Series gets a warning. The link belongs to the **catalog entry**, so it reaches every copy
   of that car, not only the imported row:
