@@ -47,6 +47,9 @@ describe('parseSeriesPaste', () => {
         '#T1 Guam',
         '#14-A Ohio variant',
         '17- Mississippi again',
+        '18–Illinois again',
+        '19—Alabama',
+        '20-Maine',
         'New York',
         '',
         '   ',
@@ -65,11 +68,14 @@ describe('parseSeriesPaste', () => {
       ['T1', 'Guam'],
       ['14-A', 'Ohio variant'],
       ['17', 'Mississippi again'],
+      ['18', 'Illinois again'],
+      ['19', 'Alabama'],
+      ['20', 'Maine'],
       [null, 'New York'],
     ]);
     expect(problems.map((p) => [p.line, p.reason])).toEqual([
-      [14, 'label_missing'],
-      [15, 'number_too_long'],
+      [17, 'label_missing'],
+      [18, 'number_too_long'],
     ]);
   });
 });

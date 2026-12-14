@@ -673,7 +673,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   exists; also passed to Bulk edit and Export CSV).
 - **How:** New series (name, manufacturer, description; rename, hide, merge, trash as a list).
   On a series: **Paste a list** (one place per line: `14 Ohio`, `#15 Louisiana`, `16. Indiana`,
-  number-tab-name; no number = unnumbered place; a letters-only number needs `#` or a tab:
+  number-tab-name, `17–Mississippi`; a hyphen inside the number stays when a name follows (`14-A Ohio` = 14-A, `14-Ohio` = 14); no number = unnumbered place; a letters-only number needs `#` or a tab:
   `#DC District of Columbia`; preview of what's added and what's left out before adding; a
   **Special run** switch + note applies to the whole paste). ⋯ → **Add a place**, Edit series,
   Merge, Move to trash. Click a place: edit number, name, Special run + note; its catalog
