@@ -146,7 +146,7 @@ Ask the assistant something only your collection knows, such as "how many items 
 
 ## What Claude can and can't do
 
-- **Read:** search, "do I own this?", stats, preorders (with late and due), lists and reports. With [community catalog lookups](../lists/catalog) turned on, Claude can also look products up in the community catalog: "what is Atlas 50005840?" (see [The community catalog](#the-community-catalog) below).
+- **Read:** search, "do I own this?", stats, preorders (with late and due), lists, reports and [series checklists](../collection/series#asking-claude) ("which state cars am I missing?"). With [community catalog lookups](../lists/catalog) turned on, Claude can also look products up in the community catalog: "what is Atlas 50005840?" (see [The community catalog](#the-community-catalog) below).
 - **Draft:** turn a receipt or order email into a draft order (up to 500 items in one order), add draft items, fix its own drafts, and [suggest new preorder dates](../money/preorders#suggested-dates-from-claude).
 - **Everything Claude makes is a draft or a suggestion**, even with a Full write token. You approve or discard drafts in RailTally: **Home → Drafts to review**, from a browser login only. A draft order's status can't be changed in its Edit form: use Approve or Discard on the order's page.
 - Claude never adds to your catalog. A draft item uses a catalog entry you already have with the same maker and product number; otherwise the maker and product number are in the draft's notes, and you pick or add the catalog entry when you review it.

@@ -26,6 +26,7 @@ import { CATEGORIES, ITEM_STATUSES, ROAD_NAME_KINDS } from '@railtally/shared';
 import { z } from 'zod';
 import type { CatalogClient } from '../catalog-client.ts';
 import { catalogOn, registerCatalogTool } from './catalog-tools.ts';
+import { registerSeriesTool } from './series-tools.ts';
 import { registerWriteTools } from './write-tools.ts';
 
 /** Annotations every tool carries: it only reads, and only from this RailTally. */
@@ -39,6 +40,7 @@ export const MCP_TOOL_NAMES = [
   'get_preorders',
   'list_reference',
   'get_report',
+  'get_series',
 ] as const;
 
 export interface McpScope {
@@ -311,6 +313,8 @@ export function createMcpServer({
       return text(wheelsetPlanner(db, collectionId));
     },
   );
+
+  registerSeriesTool(server, db, collectionId);
 
   // Listed only while lookups are on (each request makes its own server, so it follows the switch).
   if (catalog && catalogOn(db)) registerCatalogTool(server, db, collectionId, catalog);

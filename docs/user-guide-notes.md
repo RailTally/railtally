@@ -700,10 +700,14 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   copies' cost in the collection's currency; unknown costs are left out and counted. A trashed
   place is in Settings → Trash as **Series place** ("#14 Ohio (State Cars)"), restores with its
   cars, and can be deleted forever (its links go with it). Viewers see the page but can't edit.
-- **Since:** the release after 0.8.0 (roadmap 6.3 SR3; item form SR4).
-- **Screenshots:** the Series page with one series; a series' grid (have, on order, wanted,
-  missing, a special, an extra); a place's dialog with two releases; the Paste a list dialog with
-  its preview.
+- **Claude (SR5):** the read-only MCP tool `get_series`: every series with its progress, or one
+  series place by place (state, extras, catalog entries with owned / preordered / wishlist
+  counts, total paid), optionally only some states ("missing"). A name, part of one or an id
+  picks the series; several matches are listed for Claude to choose. Hidden series only on ask.
+- **Since:** the release after 0.8.0 (roadmap 6.3 SR3; item form SR4; Claude SR5).
+- **Screenshots:** the Series page with one series (`series`); a series' grid with have, on
+  order, wanted, missing, specials and extras (`series-page`); a place's dialog with a first
+  release and a rerun (`series-place`); the Paste a list dialog with its preview (`series-paste`).
 
 ## 3. Lists
 
