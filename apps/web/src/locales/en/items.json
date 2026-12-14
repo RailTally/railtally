@@ -447,7 +447,8 @@
     "seriesNumberPlaceholder": "14",
     "seriesPick": "Pick a series, or untick Part of a series?",
     "alsoInSeries": "Also in: {{places}}. Change those on the Series page.",
-    "seriesNotSaved": "The item is saved, but its series place wasn't: {{reason}}"
+    "seriesNotSaved": "The item is saved, but its series place wasn't: {{reason}}",
+    "seriesOldNotRemoved": "The item and its new series place are saved, but it couldn't be taken out of the old series. Take it off there on the Series page."
   },
   "carType": {
     "label": "Car type",

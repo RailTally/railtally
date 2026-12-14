@@ -560,6 +560,7 @@ function ItemForm(props: {
       sc.seriesId === seriesBaseline.seriesId &&
       seriesNumber(sc.number) === seriesNumber(seriesBaseline.number);
     if (untouched && productId === before) return;
+    let stage: 'new' | 'old' = 'new';
     try {
       if (want && (want !== wasId || seriesNumber(sc.number) !== seriesNumber(was.number))) {
         await api(inCollection(collectionId, `/products/${productId}/series/${want}`), {
@@ -569,9 +570,15 @@ function ItemForm(props: {
         });
       }
       if (wasId && wasId !== want) {
+        stage = 'old';
         await api(inCollection(collectionId, `/products/${productId}/series/${wasId}`), { method: 'DELETE' });
       }
     } catch (err) {
+      if (stage === 'old' && want) {
+        // The new place is set; only taking it out of the old series failed.
+        notifications.show({ color: 'red', message: t('form.seriesOldNotRemoved') });
+        return;
+      }
       notifications.show({
         color: 'red',
         message: t('form.seriesNotSaved', {

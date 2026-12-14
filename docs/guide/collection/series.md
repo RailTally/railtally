@@ -48,3 +48,4 @@ New item and an item's **Edit** page have a **Part of a series?** tick box (not 
 - Changing the number moves the car to the new place; the old place stays, as missing or with its other cars. Unticking takes the car out of the series the same way.
 - The form changes one series. If the catalog entry is in others too, the form lists them under **Also in**; change those on the Series page.
 - A car whose place is in the trash can't be moved by the form: restore the place, or take the car off it, first.
+- If the series place can't be set (that trashed place, say), the item is still saved and a message says why. Fix the place from the item's **Edit** page or the Series page; don't add the item again.

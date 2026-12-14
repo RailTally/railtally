@@ -687,6 +687,9 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   moves the car (the old place stays); unticking takes it out. Ticking makes a catalog entry
   when the car has none. The form edits one series; others are listed under **Also in**. A car
   whose place is in the trash can't be moved from the form (restore it or unlink first).
+  A refused place never undoes the item's save: the item is kept and a message says the
+  series place wasn't set (or, on a move between series, that the old one is still there).
+  Nothing is written for series unless the user changed them, and never for lots.
 - **Rules and limits:** a place is Have (an owned copy), On order (preordered, none owned),
   Wanted (wishlist only) or Missing. Copies beyond the first are extras. Sold/traded/lost and
   trashed items don't count. Specials are counted on their own line and never make the main run
