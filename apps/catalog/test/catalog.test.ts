@@ -990,6 +990,41 @@ describe('a column left out of an upload keeps what each product has (Ben 2026-1
       });
     });
 
+    it('Publish skips a pack under new terms that names a piece staying private, and goes on', () => {
+      const db = openCatalog(':memory:');
+      const head = ['category', 'catalog_number', 'name', 'contents'];
+      const other = { ...byKato, credit: 'Someone else' };
+      applyUpload(
+        db,
+        refs,
+        planUpload(
+          db,
+          refs,
+          csv([head, ['track', '20-010', 'Straight Track S186', ''], ['track', '20-860', 'Track Set', '20-010 x4']]),
+          byKato,
+        ),
+      );
+      applyUpload(db, refs, planUpload(db, refs, csv([head, ['track', '20-020', 'Straight Track S124', '']]), other));
+      // Waiting for a list entry: not public, and an unchanged row doesn't publish it.
+      db.prepare("UPDATE products SET status = 'needs_reference' WHERE catalog_number = '20-020'").run();
+      const plan = planUpload(
+        db,
+        refs,
+        csv([
+          head,
+          ['track', '20-860', 'Track Set', '20-020 x2'],
+          ['track', '20-020', 'Straight Track S124', ''],
+          ['track', '20-030', 'Straight Track S62', ''],
+        ]),
+        other,
+      );
+      expect(plan.problems).toEqual([]);
+      expect(applyUpload(db, refs, plan)).toMatchObject({ created: 1, skipped: 1 });
+      expect(db.prepare("SELECT credit FROM products WHERE catalog_number = '20-860'").get()).toEqual({
+        credit: 'Data from Kato',
+      });
+    });
+
     it('Publish refuses a pack under new terms whose new contents can no longer be written', () => {
       const db = openCatalog(':memory:');
       const head = ['category', 'catalog_number', 'name', 'contents'];

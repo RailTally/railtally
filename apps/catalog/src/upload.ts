@@ -812,16 +812,22 @@ function otherTermsProblem(kept: { columns: string[]; terms: string }): string {
  * found (stored, or a row of this upload that will be written) and a track pack's pieces all
  * track as the catalog will be (Codex review of f364beb). Used before a pack takes new terms.
  */
-function contentsWillApply(db: CatalogDb, plan: UploadPlan, row: ParsedRow): boolean {
+function contentsWillApply(db: CatalogDb, plan: UploadPlan, row: ParsedRow, byNorm: Map<string, ParsedRow[]>): boolean {
   if (!row.contents) return true;
   const maker = plan.options.manufacturerKey;
   return row.contents.every((c) => {
-    const rows = plan.rows.filter((r) => {
-      if (r.fields.catalog_number_norm !== c.catalogNorm) return false;
+    const rows = (byNorm.get(c.catalogNorm) ?? []).filter((r) => {
       const held = findExisting(db, maker, r.fields.catalog_number_norm, r.fields.road_number_norm);
-      return held
-        ? mayReplace(held, plan.options)
-        : !findWithdrawn(db, maker, r.fields.catalog_number_norm, r.fields.road_number_norm);
+      if (!held) return !findWithdrawn(db, maker, r.fields.catalog_number_norm, r.fields.road_number_norm);
+      if (!mayReplace(held, plan.options)) return false;
+      // A product waiting for list entries goes public only if this row changes it and gives
+      // every entry it waits for (Codex review of 1f3c6da).
+      if (held.status !== 'needs_reference') return true;
+      const after = (key: string) => (key in r.fields ? (r.fields as Record<string, unknown>)[key] : held[key]);
+      return (
+        Object.keys(diff(db, held, r, plan.options)).length > 0 &&
+        waitingEntries(db, held.id).every(({ field }) => after(snakeCase(field)) != null)
+      );
     });
     const replaced = new Set(rows.map((r) => r.fields.road_number_norm));
     const stored = db
@@ -931,6 +937,19 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
     const refusedSince = new Set<string>();
     /** Packs taking new terms with new contents: their contents must be written (see below). */
     const newTerms = new Set<string>();
+    let byNormCache: Map<string, ParsedRow[]> | undefined;
+    /** The file's rows by catalog number, made once when first needed. */
+    const rowsByNorm = () => {
+      if (!byNormCache) {
+        byNormCache = new Map();
+        for (const r of plan.rows) {
+          const list = byNormCache.get(r.fields.catalog_number_norm);
+          if (list) list.push(r);
+          else byNormCache.set(r.fields.catalog_number_norm, [r]);
+        }
+      }
+      return byNormCache;
+    };
     /** Products this upload changed: the packs holding them change too (one walk, below). */
     const changedIds: string[] = [];
     for (const row of plan.rows) {
@@ -949,7 +968,9 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
         existing &&
         (!mayReplace(existing, options) ||
           keptUnderOtherTerms(db, existing, row, options).columns.length ||
-          (!contentsWillApply(db, plan, row) && keepsContentsUnderOtherTerms(db, existing, row, options)))
+          (row.contents &&
+            keepsContentsUnderOtherTerms(db, existing, row, options) &&
+            !contentsWillApply(db, plan, row, rowsByNorm())))
       ) {
         refusedSince.add(f.catalog_number_norm + '\u0000' + f.road_number_norm);
         continue;
