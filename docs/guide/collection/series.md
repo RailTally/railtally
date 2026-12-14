@@ -20,6 +20,7 @@ Copies beyond the first are **extras** ("1 extra"). Sold, traded and lost cars, 
 - **New series** on the Series page, or Lists → Series. A series has a name, an optional manufacturer and a description; it can be renamed, hidden, merged and moved to the trash like other lists.
 - **Paste a list** adds many places at once, one per line: `14 Ohio`, `#15 Louisiana`, `16. Indiana`, `17–Mississippi`, or a number, a tab and the name (as copied from a spreadsheet). A line without a number adds an unnumbered place (the locomotive of a series, say). A number made only of letters needs a `#` in front or a tab after it: `#DC District of Columbia`. A hyphen inside a number stays part of it when a name follows: `14-A Ohio` is place 14-A, while `14-Ohio` is place 14. Places the series already has (the same number, or an unnumbered place with the same name) are left as they are, so you can paste the maker's whole list; the dialog says what it will add and what it leaves out before you add.
 - **Add a place** in the ⋯ menu adds one.
+- **Part of a series?** on the [item form](./items#adding-an-item), when you add a car or edit one: pick the series and type its number there. A new number adds the place, named after the catalog entry.
 - The **Series** and **Series #** columns of a [spreadsheet import](../data/spreadsheets#series) add places and put your cars in them in one go.
 
 ## A place and its cars
@@ -37,3 +38,13 @@ The item page shows the places its catalog entry fills, such as **#14 of State C
 ## Special runs
 
 Some cars belong with a series without being part of the main run: the territory cars that came with the state cars but were sold only to N Scale Collector Society members, or a convention car. Mark such a place as a **Special run**, with a note saying why ("NCS members only"). Specials are counted on their own line (**Specials 0 of 2**), so a missing special never makes a finished main run look unfinished, and they keep their place in the grid with a **Special** badge. When you paste a list, the **Special run** switch applies to every place in that paste.
+
+## From the item form
+
+New item and an item's **Edit** page have a **Part of a series?** tick box (not for a lot of identical items). Tick it, pick the series (or type a new one) and type the car's number as printed: `14`, `14A`, `DC`. Leave the number empty for a car without one; it gets an unnumbered place named like the catalog entry.
+
+- The place belongs to the catalog entry, not just this copy, so every copy of it counts, and ticking the box on a car without a catalog entry makes one.
+- A number the series doesn't have yet adds the place. A number it has puts the car there, next to any rerun already in it.
+- Changing the number moves the car to the new place; the old place stays, as missing or with its other cars. Unticking takes the car out of the series the same way.
+- The form changes one series. If the catalog entry is in others too, the form lists them under **Also in**; change those on the Series page.
+- A car whose place is in the trash can't be moved by the form: restore the place, or take the car off it, first.

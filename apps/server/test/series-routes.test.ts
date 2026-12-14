@@ -45,4 +45,22 @@ describe('series routes', () => {
     expect((await send('DELETE', `/series-entries/${ohio.id}`)).status).toBe(204);
     expect((await send('POST', `/series-entries/${ohio.id}/restore`)).status).toBe(200);
   });
+
+  it('puts a car at a number from the item form and takes it out again', async () => {
+    const { send } = await ownerApp();
+    const states = await body(send('POST', '/reference/series', { name: 'State Cars' }));
+    const { product } = await body(send('POST', '/products', { category: 'rolling_stock', name: 'Ohio' }));
+    const placed = await send('PUT', `/products/${product.id}/series/${states.id}`, { number: '14' });
+    expect(placed.status).toBe(200);
+    expect(await body(placed)).toMatchObject({
+      created: true,
+      movedFrom: null,
+      entry: { number: '14', label: 'Ohio' },
+    });
+    const moved = await body(send('PUT', `/products/${product.id}/series/${states.id}`, { number: '15' }));
+    expect(moved).toMatchObject({ created: true, movedFrom: '#14 Ohio' });
+    expect((await send('PUT', `/products/${product.id}/series/${states.id}`, { bogus: 1 })).status).toBe(400);
+    expect((await send('DELETE', `/products/${product.id}/series/${states.id}`)).status).toBe(204);
+    expect((await body(send('GET', `/products/${product.id}/series`))).series).toEqual([]);
+  });
 });

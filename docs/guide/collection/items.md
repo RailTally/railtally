@@ -44,6 +44,7 @@ It may seem odd, but add **intermodal containers** and **piggyback highway trail
 - **Price paid** is there from the start: type it and **Price is** switches to Paid. Pick Gift or Free instead when it cost nothing.
 - With **Preordered**, the form hides what a preorder doesn't have yet (condition, location, price paid…) and asks for the **expected price**, **deposit paid**, seller and order number instead. See [Preorders](../money/preorders).
 - Dates you only roughly know (acquired, expected) can be **known to** an exact day, a month, a quarter ("Q2 2027") or a year.
+- **Part of a series?** puts the car at its number in a numbered series, such as Micro-Trains' state cars. See [Series checklists](./series#from-the-item-form).
 - With the [community catalog](../lists/catalog) turned on, **Find in the community catalog** fills the product details from a product number, barcode or search.
 
 ## The item page

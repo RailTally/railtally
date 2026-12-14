@@ -113,6 +113,25 @@ interface ItemFields {
 
 type Details = Record<'equipment' | 'locomotive' | 'structure' | 'electronics', Record<string, unknown>>;
 
+/** A place the item's catalog entry fills ("#14 of State Cars"). */
+interface SeriesPlace {
+  seriesId: string;
+  seriesName: string;
+  entryId: string;
+  number: string | null;
+  label: string;
+}
+
+/** The form's "Part of a series?": which series, at which number (empty = unnumbered). */
+interface SeriesChoice {
+  on: boolean;
+  seriesId: string | null;
+  number: string;
+}
+
+/** "#14" and "14" are the same place. */
+const seriesNumber = (n: string) => n.replace(/^(#\s*)+/, '').trim();
+
 const money = (minor: number | null, currency: string | null): Money | null =>
   minor == null || !currency ? null : { amountMinor: minor, currency };
 const fuzzy = (on: string | null, precision: FuzzyDate['precision'] | null): FuzzyDate | null =>
@@ -235,8 +254,18 @@ export function ItemFormPage() {
     enabled: editing,
   });
 
+  // The series places its catalog entry fills, for "Part of a series?" (SR4).
+  const places = useQuery({
+    queryKey: [collectionId, 'reference', 'series', 'of-product', item.data?.productId],
+    queryFn: async () =>
+      (await api<{ series: SeriesPlace[] }>(inCollection(collectionId, `/products/${item.data?.productId}/series`)))
+        .series ?? [],
+    enabled: Boolean(item.data?.productId),
+  });
+
   const ready =
-    settings.data && (!editing || (item.data && purchase.isSuccess && (!item.data.productId || product.data)));
+    settings.data &&
+    (!editing || (item.data && purchase.isSuccess && (!item.data.productId || (product.data && !places.isPending))));
   if (item.isError) return <LoadError error={item.error} retry={() => item.refetch()} />;
   if (!ready) return <Loading />;
   return (
@@ -246,6 +275,8 @@ export function ItemFormPage() {
       item={item.data ?? null}
       purchase={purchase.data ?? null}
       product={product.data ?? null}
+      // Places that couldn't be read hide the tick box rather than show "not in a series".
+      places={places.isError ? null : (places.data ?? [])}
       currency={settings.data.collection.baseCurrency}
       conditionScale={settings.data.settings['display.condition_scale']}
       defaultScale={settings.data.settings['items.default_scale_id']}
@@ -261,6 +292,8 @@ function ItemForm(props: {
   item: ItemView | null;
   purchase: ItemPurchase | null;
   product: ProductView | null;
+  /** null when they couldn't be loaded: the form then leaves series alone. */
+  places: SeriesPlace[] | null;
   currency: string;
   conditionScale: 'plain' | 'collector';
   defaultScale: string | null;
@@ -288,6 +321,15 @@ function ItemForm(props: {
   const [f, setF] = useState(initialI);
   const [d, setD] = useState(initialD);
   const [linked, setLinked] = useState<ProductView | null>(product);
+  // Part of a series? The form edits one place; a car in several series shows the others.
+  const firstPlace = props.places?.[0];
+  const initialSeries: SeriesChoice = {
+    on: Boolean(firstPlace),
+    seriesId: firstPlace?.seriesId ?? null,
+    number: firstPlace?.number ?? '',
+  };
+  const [sc, setSc] = useState<SeriesChoice>(initialSeries);
+  const otherPlaces = props.places?.slice(1) ?? [];
   const purchase = props.purchase;
   const priceCurrency = purchase?.currency ?? item?.pricePaidCurrency ?? currency;
   const initialPrice: Money | null = purchase
@@ -348,7 +390,7 @@ function ItemForm(props: {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const tags = useReferenceList(collectionId, 'tag');
   // Unsaved changes: everything the form sends, compared with how it opened (WD-7).
-  const snapshot = JSON.stringify([p, f, d, linked?.id ?? null, price, shape, pre]);
+  const snapshot = JSON.stringify([p, f, d, linked?.id ?? null, price, shape, pre, sc]);
   const [opened] = useState(snapshot);
   const unsaved = useUnsavedChanges(snapshot !== opened || guard.invalid);
   const firstError = useJumpToFirstError();
@@ -497,6 +539,28 @@ function ItemForm(props: {
     return out;
   };
 
+  const wantsSeries = !lot && sc.on;
+  /**
+   * The series place, after the catalog entry and item are saved. Only what changed is sent;
+   * a car given another catalog entry leaves the old one's places alone (they're that entry's).
+   */
+  const saveSeries = async (productId: string | null, before: string | null) => {
+    if (!productId || props.places === null) return;
+    const sameProduct = productId === before;
+    const was = sameProduct ? initialSeries : { on: false, seriesId: null, number: '' };
+    const want = wantsSeries && sc.seriesId ? sc.seriesId : null;
+    if (was.on && was.seriesId && was.seriesId !== want) {
+      await api(inCollection(collectionId, `/products/${productId}/series/${was.seriesId}`), { method: 'DELETE' });
+    }
+    if (want && (want !== was.seriesId || seriesNumber(sc.number) !== seriesNumber(was.number))) {
+      await api(inCollection(collectionId, `/products/${productId}/series/${want}`), {
+        method: 'PUT',
+        // A new place is named after the catalog entry ("#14 Ohio"), as the import does.
+        body: { number: seriesNumber(sc.number) || null },
+      });
+    }
+  };
+
   const save = async () => {
     if (guard.blocked()) return;
     setErrors({});
@@ -509,6 +573,10 @@ function ItemForm(props: {
       setErrors({ preorderPrice: t('form.preorderNeedsPrice') });
       return;
     }
+    if (wantsSeries && !sc.seriesId) {
+      setErrors({ series: t('form.seriesPick') });
+      return;
+    }
     const trackProblems = lot && !productLocked ? trackShapeErrors(shape) : {};
     setShapeErrors(trackProblems);
     if (Object.keys(trackProblems).length > 0) return;
@@ -517,7 +585,8 @@ function ItemForm(props: {
       if (!item) {
         let productId = linked?.id ?? null;
         // Counted track always gets a product: it holds the pieces per pack (and contents).
-        if (!productId && (hasProductInfo || lot)) {
+        // A series place belongs to a catalog entry, so ticking one makes the entry (SR4).
+        if (!productId && (hasProductInfo || lot || wantsSeries)) {
           productId = (
             await api<{ product: ProductView }>(inCollection(collectionId, '/products'), {
               method: 'POST',
@@ -539,7 +608,9 @@ function ItemForm(props: {
         });
         await savePrice(created.id);
         await savePreorderOrder(created.id);
+        await saveSeries(productId, null);
         await queryClient.invalidateQueries({ queryKey: [collectionId, 'items'] });
+        await queryClient.invalidateQueries({ queryKey: [collectionId, 'reference', 'series'] });
         notifications.show({ message: t('form.added') });
         // Counted track lives on the Track page, where its purchases and counts are recorded.
         if (lot) {
@@ -592,7 +663,7 @@ function ItemForm(props: {
       } else if (linked) {
         // Picked in the community catalog: the item takes that product (its name stood in for one).
         productId = linked.id;
-      } else if (hasProductInfo || lot) {
+      } else if (hasProductInfo || lot || wantsSeries) {
         productId = (
           await api<{ product: ProductView }>(inCollection(collectionId, '/products'), {
             method: 'POST',
@@ -621,6 +692,7 @@ function ItemForm(props: {
       // After the item's own changes: a price kept on the item bumps its version.
       await savePrice(item.id);
       await savePreorderOrder(item.id);
+      await saveSeries(productId, item.productId);
       await queryClient.invalidateQueries({ queryKey: [collectionId] });
       notifications.show({ message: t('form.saved') });
       unsaved.allowLeave();
@@ -797,6 +869,47 @@ function ItemForm(props: {
               )}
             </SimpleGrid>
           </fieldset>
+          {!lot && props.places !== null && (
+            <Stack gap="xs">
+              <Checkbox
+                label={t('form.partOfSeries')}
+                description={t('form.partOfSeriesHint')}
+                checked={sc.on}
+                onChange={(e) => {
+                  const on = e.currentTarget.checked;
+                  setSc((s) => ({ ...s, on }));
+                }}
+              />
+              {sc.on && (
+                <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+                  {ref('series', t('form.series'), sc.seriesId, (v) => setSc((s) => ({ ...s, seriesId: v })), {
+                    error: errors.series,
+                    placeholder: t('form.seriesPlaceholder'),
+                  })}
+                  <TextInput
+                    label={t('form.seriesNumber')}
+                    description={t('form.seriesNumberHint')}
+                    placeholder={t('form.seriesNumberPlaceholder')}
+                    value={sc.number}
+                    maxLength={20}
+                    onChange={(e) => {
+                      const number = e.currentTarget.value;
+                      setSc((s) => ({ ...s, number }));
+                    }}
+                  />
+                </SimpleGrid>
+              )}
+              {otherPlaces.length > 0 && (
+                <Text size="xs" c="dimmed">
+                  {t('form.alsoInSeries', {
+                    places: otherPlaces
+                      .map((pl) => (pl.number ? `#${pl.number} ${pl.seriesName}` : `${pl.label} (${pl.seriesName})`))
+                      .join(', '),
+                  })}
+                </Text>
+              )}
+            </Stack>
+          )}
           {category === 'track' && (!item || lot) && (
             <TrackShapeFields
               collectionId={collectionId}

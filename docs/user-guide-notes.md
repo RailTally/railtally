@@ -681,6 +681,12 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   you have** (searches your items, links that car's catalog entry); **Move place to trash**.
   **Show the cars** opens All items filtered to the series. **Not yet owned / Have / Extras**
   narrow the grid.
+- **Item form (SR4):** New item and Edit item have **Part of a series?** (not for lots): series
+  (pick or add) + number as printed (empty = unnumbered place named like the catalog entry). A
+  new number adds the place; a number the series has puts the car there. Changing the number
+  moves the car (the old place stays); unticking takes it out. Ticking makes a catalog entry
+  when the car has none. The form edits one series; others are listed under **Also in**. A car
+  whose place is in the trash can't be moved from the form (restore it or unlink first).
 - **Rules and limits:** a place is Have (an owned copy), On order (preordered, none owned),
   Wanted (wishlist only) or Missing. Copies beyond the first are extras. Sold/traded/lost and
   trashed items don't count. Specials are counted on their own line and never make the main run
@@ -691,7 +697,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   copies' cost in the collection's currency; unknown costs are left out and counted. A trashed
   place is in Settings → Trash as **Series place** ("#14 Ohio (State Cars)"), restores with its
   cars, and can be deleted forever (its links go with it). Viewers see the page but can't edit.
-- **Since:** the release after 0.8.0 (roadmap 6.3 SR3).
+- **Since:** the release after 0.8.0 (roadmap 6.3 SR3; item form SR4).
 - **Screenshots:** the Series page with one series; a series' grid (have, on order, wanted,
   missing, a special, an extra); a place's dialog with two releases; the Paste a list dialog with
   its preview.

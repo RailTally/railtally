@@ -192,3 +192,46 @@ describe('a trashed series place', () => {
     expect(() => linkSeriesProduct(db, ctx, again.id, p)).not.toThrow();
   });
 });
+
+describe('a car placed from the item form', () => {
+  it('makes the place when the number is new, joins one that exists, and moves between places', async () => {
+    const { setProductSeriesPlace, removeProductFromSeries } = await import('../src/index.ts');
+    const { db, ctx, collectionId, states, product } = world();
+    const ohio = product('Ohio');
+    const placed = setProductSeriesPlace(db, ctx, ohio, states.id, { number: '#14' });
+    expect(placed).toMatchObject({ created: true, movedFrom: null });
+    expect(placed.entry).toMatchObject({ number: '14', label: 'Ohio' });
+    // The same again changes nothing.
+    expect(setProductSeriesPlace(db, ctx, ohio, states.id, { number: '14' }).created).toBe(false);
+    // A rerun joins the existing place.
+    const rerun = product('Ohio rerun');
+    expect(setProductSeriesPlace(db, ctx, rerun, states.id, { number: '14' })).toMatchObject({ created: false });
+    expect(listSeriesEntries(db, collectionId, states.id)[0]?.productIds).toEqual([ohio, rerun]);
+    // Given another number, the car moves, and its old place stays.
+    const moved = setProductSeriesPlace(db, ctx, rerun, states.id, { number: '15', label: 'Louisiana' });
+    expect(moved).toMatchObject({ created: true, movedFrom: '#14 Ohio' });
+    expect(listSeriesEntries(db, collectionId, states.id).map((e) => [e.number, e.label, e.productIds])).toEqual([
+      ['14', 'Ohio', [ohio]],
+      ['15', 'Louisiana', [rerun]],
+    ]);
+    // No number: an unnumbered place named like the car, found again by that name.
+    const loco = product('Locomotive');
+    expect(setProductSeriesPlace(db, ctx, loco, states.id, {}).entry).toMatchObject({
+      number: null,
+      label: 'Locomotive',
+    });
+    removeProductFromSeries(db, ctx, loco, states.id);
+    expect(setProductSeriesPlace(db, ctx, loco, states.id, { number: '' }).created).toBe(false);
+    removeProductFromSeries(db, ctx, ohio, states.id);
+    expect(listSeriesEntries(db, collectionId, states.id).find((e) => e.number === '14')?.productIds).toEqual([]);
+  });
+
+  it('refuses to move a car out of a place in the trash', async () => {
+    const { setProductSeriesPlace } = await import('../src/index.ts');
+    const { db, ctx, states, product } = world();
+    const ohio = product('Ohio');
+    const place = setProductSeriesPlace(db, ctx, ohio, states.id, { number: '14' });
+    deleteSeriesEntry(db, ctx, place.entry.id);
+    expect(() => setProductSeriesPlace(db, ctx, ohio, states.id, { number: '15' })).toThrow(/in the trash/);
+  });
+});

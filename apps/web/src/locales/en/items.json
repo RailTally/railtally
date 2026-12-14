@@ -437,7 +437,16 @@
     "preorderNeedsPrice": "Add the expected price, so the deposit and seller have an order to go on.",
     "preorderOnOrder": "Price and deposit are on",
     "preorderOrderNumber": "order #{{number}}",
-    "preorderOrderDate": "the order of {{date}}"
+    "preorderOrderDate": "the order of {{date}}",
+    "partOfSeries": "Part of a series?",
+    "partOfSeriesHint": "A numbered series such as Micro-Trains' state cars. Every copy of this catalog entry counts toward that place on the Series page.",
+    "series": "Series",
+    "seriesPlaceholder": "Pick or type a new series",
+    "seriesNumber": "Number in the series",
+    "seriesNumberHint": "As printed: 14, 14A, DC. Leave empty for a car without a number. A new number adds the place.",
+    "seriesNumberPlaceholder": "14",
+    "seriesPick": "Pick a series, or untick Part of a series?",
+    "alsoInSeries": "Also in: {{places}}. Change those on the Series page."
   },
   "carType": {
     "label": "Car type",

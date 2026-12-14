@@ -12,6 +12,8 @@
 //   POST   /api/collections/:collectionId/series-entries/:entryId/products    { productId } -> { linkId }
 //   DELETE /api/collections/:collectionId/series-entries/:entryId/products/:productId
 //   GET    /api/collections/:collectionId/products/:productId/series          -> { series } ("#14 of State Cars")
+//   PUT    /api/collections/:collectionId/products/:productId/series/:seriesId { number?, label? } -> { entry, created, movedFrom }
+//   DELETE /api/collections/:collectionId/products/:productId/series/:seriesId  takes the car out of that series
 
 import {
   createSeriesEntry,
@@ -19,9 +21,11 @@ import {
   linkSeriesProduct,
   listSeriesOverview,
   pasteSeriesEntries,
+  removeProductFromSeries,
   restoreSeriesEntry,
   seriesDetail,
   seriesOfProduct,
+  setProductSeriesPlace,
   unlinkSeriesProduct,
   updateSeriesEntry,
 } from '@railtally/core';
@@ -69,9 +73,19 @@ export function seriesRoutes(getDb: () => Db | null) {
     return c.body(null, 204);
   });
 
-  routes.get('/api/collections/:collectionId/products/:productId/series', read, (c) =>
+  const OF = '/api/collections/:collectionId/products/:productId/series';
+  routes.get(OF, read, (c) =>
     c.json({ series: seriesOfProduct(c.get('db'), c.get('collection').id, c.req.param('productId')) }),
   );
+  routes.put(`${OF}/:seriesId`, write, async (c) =>
+    c.json(
+      setProductSeriesPlace(c.get('db'), ctx(c), c.req.param('productId'), c.req.param('seriesId'), await body(c)),
+    ),
+  );
+  routes.delete(`${OF}/:seriesId`, write, (c) => {
+    removeProductFromSeries(c.get('db'), ctx(c), c.req.param('productId'), c.req.param('seriesId'));
+    return c.body(null, 204);
+  });
 
   return routes;
 }
