@@ -64,7 +64,9 @@ const RULES: Record<string, Rule> = {
   'catalog_dismissed_corrections.product_id': 'cascade',
   'product_contents.parent_product_id': 'cascade',
   'product_identifiers.product_id': 'cascade',
-  'series_entries.product_id': 'cascade',
+  'series_entry_products.product_id': 'cascade',
+  // a series takes its entries (and, by the database's own cascade, their links)
+  'series_entries.series_id': 'cascade',
   // list entries: a merged-away entry only redirects to its winner; succession links are its own
   'scales.merged_into_id': 'cascade',
   'manufacturers.merged_into_id': 'cascade',

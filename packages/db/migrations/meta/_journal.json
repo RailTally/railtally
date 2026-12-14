@@ -260,6 +260,20 @@
       "when": 1797130600727,
       "tag": "0036_chubby_grey_gargoyle",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1797278184053,
+      "tag": "0037_series_checklists",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1797278188319,
+      "tag": "0038_series_drop_product_id",
+      "breakpoints": true
     }
   ]
 }

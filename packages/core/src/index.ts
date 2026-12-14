@@ -22,6 +22,7 @@ export * from './reference/index.ts';
 export * from './reports.ts';
 export * from './search.ts';
 export * from './seed/index.ts';
+export * from './series/index.ts';
 export * from './settings.ts';
 export * from './show.ts';
 export * from './spending.ts';

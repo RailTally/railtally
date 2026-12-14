@@ -10,6 +10,7 @@ import {
   retailers,
   roadNames,
   scales,
+  series,
 } from '@railtally/db/schema';
 import {
   CATEGORIES,
@@ -23,7 +24,15 @@ import {
 import { z } from 'zod';
 import { currencyCode, isoCountry, REFERENCE_ATTRIBUTES, text, year } from '../validation.ts';
 
-export const TABLE_KINDS = ['scale', 'manufacturer', 'product_line', 'road_name', 'retailer', 'location'] as const;
+export const TABLE_KINDS = [
+  'scale',
+  'manufacturer',
+  'product_line',
+  'road_name',
+  'retailer',
+  'location',
+  'series',
+] as const;
 export type TableKind = (typeof TABLE_KINDS)[number];
 export type ReferenceKind = TableKind | ReferenceListKey;
 export const REFERENCE_KINDS: readonly ReferenceKind[] = [...TABLE_KINDS, ...REFERENCE_LIST_KEYS];
@@ -35,6 +44,7 @@ export type ReferenceTable =
   | typeof roadNames
   | typeof retailers
   | typeof locations
+  | typeof series
   | typeof referenceValues;
 
 /**
@@ -147,6 +157,19 @@ const TABLE_DEFS: Record<TableKind, Omit<KindDef, 'kind'>> = {
     }),
     requiredOnCreate: ['kind'],
     links: { parentId: 'location' },
+  },
+  // A maker's series (state cars); its entries and links live in series_entries /
+  // series_entry_products, handled by core series/ (data-model §4 `series`).
+  series: {
+    table: series,
+    uniqueScope: 'collection',
+    keyPrefix: 'series',
+    fields: z.strictObject({
+      manufacturerId: z.string().min(1).nullable(),
+      description: text(2000).nullable(),
+    }),
+    requiredOnCreate: [],
+    links: { manufacturerId: 'manufacturer' },
   },
 };
 

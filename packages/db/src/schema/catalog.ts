@@ -1,8 +1,15 @@
 // §4 Catalog — what manufacturers made
 
-import { CATALOG_SEND_STATES, CATEGORIES, DATE_PRECISIONS, IDENTIFIER_KINDS, PRODUCT_SOURCES } from '@railtally/shared';
+import {
+  CATALOG_SEND_STATES,
+  CATEGORIES,
+  DATE_PRECISIONS,
+  IDENTIFIER_KINDS,
+  PRODUCT_SOURCES,
+  SERIES_ENTRY_KINDS,
+} from '@railtally/shared';
 import { sql } from 'drizzle-orm';
-import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { foreignKey, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { collections, standardColumns } from './accounts.ts';
 import {
   autoChecks,
@@ -166,7 +173,8 @@ export const catalogDismissedCorrections = sqliteTable(
   (t) => [uniqueIndex('catalog_dismissed_corrections_uq').on(t.productId, t.field, t.value)],
 );
 
-// Series: schema hook only; no UI until the community phase.
+// Series checklists (data-model §4 `series`, decided 2026-12-14): the list a maker issued. What
+// you own is worked out from items (core series/), never stored here.
 export const series = sqliteTable(
   'series',
   {
@@ -182,16 +190,63 @@ export const series = sqliteTable(
 export const seriesEntries = sqliteTable(
   'series_entries',
   {
+    ...standardColumns(),
+    seriesId: text()
+      .notNull()
+      .references(() => series.id),
+    /** Sort order, apart from the number so "14A" or an unnumbered car sits where it belongs. */
+    position: integer().notNull(),
+    /** As printed: "14", "14A", "07", "DC". Text, leading zeros kept. */
+    number: text(),
+    numberNorm: text(),
+    /** "Ohio", "Abraham Lincoln". */
+    label: text().notNull(),
+    kind: text({ enum: SERIES_ENTRY_KINDS }).notNull().default('regular'),
+    /** Why it's special: "NCS members only". */
+    note: text(),
+  },
+  (t) => [
+    ...autoChecks('series_entries', t),
+    index('series_entries_series_idx').on(t.seriesId, t.position),
+    // The target of series_entry_products' composite key.
+    uniqueIndex('series_entries_id_series_uq').on(t.id, t.seriesId),
+    uniqueIndex('series_entries_number_uq')
+      .on(t.seriesId, t.numberNorm)
+      .where(sql`${t.numberNorm} is not null and ${t.deletedAt} is null`),
+  ],
+);
+
+/**
+ * Which catalog entries are a series entry (reruns: several per entry). A catalog entry is in at
+ * most one entry of a series (unique series + product), so one car never fills two places. The
+ * composite key keeps `series_id` equal to the entry's and carries it along when a series merge
+ * moves the entry (the one ON UPDATE CASCADE in the schema); deleting an entry takes its links.
+ * Each link has its own id, new each time one is made, so an import's undo removes only its own.
+ */
+export const seriesEntryProducts = sqliteTable(
+  'series_entry_products',
+  {
     id: id(),
     collectionId: text()
       .notNull()
       .references(() => collections.id),
-    seriesId: text()
+    entryId: text().notNull(),
+    seriesId: text().notNull(),
+    productId: text()
       .notNull()
-      .references(() => series.id),
-    position: integer().notNull(),
-    label: text().notNull(),
-    productId: text().references(() => products.id),
+      .references(() => products.id),
+    createdAt: createdAt(),
   },
-  (t) => [index('series_entries_series_idx').on(t.seriesId, t.position)],
+  (t) => [
+    foreignKey({
+      name: 'series_entry_products_entry_fk',
+      columns: [t.entryId, t.seriesId],
+      foreignColumns: [seriesEntries.id, seriesEntries.seriesId],
+    })
+      .onUpdate('cascade')
+      .onDelete('cascade'),
+    uniqueIndex('series_entry_products_entry_product_uq').on(t.entryId, t.productId),
+    uniqueIndex('series_entry_products_series_product_uq').on(t.seriesId, t.productId),
+    index('series_entry_products_product_idx').on(t.productId),
+  ],
 );

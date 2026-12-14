@@ -95,6 +95,41 @@ describe('runMigrations', () => {
     );
   });
 
+  it('keeps series links when 0038 rebuilds series_entries, and their key cascades (data-model §4 series)', () => {
+    const dir = tempDir();
+    const db = openTracked(join(dir, 'railtally.sqlite'));
+    migrateAllButNewest(db, '0038_series_drop_product_id');
+    const sql = db.$client;
+    const run = (q: string) => sql.prepare(q).run();
+    run(
+      "insert into collections (id, name, base_currency, created_at, updated_at) values ('c1', 'Trains', 'USD', 0, 0)",
+    );
+    run(
+      "insert into products (id, collection_id, created_at, updated_at, category, name, attributes, local_overrides) values ('p1', 'c1', 0, 0, 'rolling_stock', 'Ohio', '{}', '{}')",
+    );
+    for (const s of ['s1', 's2']) {
+      run(
+        `insert into series (id, collection_id, created_at, updated_at, name, name_norm, aliases) values ('${s}', 'c1', 0, 0, '${s}', '${s}', '[]')`,
+      );
+    }
+    run(
+      "insert into series_entries (id, collection_id, created_at, updated_at, series_id, position, number, number_norm, label) values ('e1', 'c1', 0, 0, 's1', 14, '14', '14', 'Ohio')",
+    );
+    run(
+      "insert into series_entry_products (id, collection_id, entry_id, series_id, product_id, created_at) values ('l1', 'c1', 'e1', 's1', 'p1', 0)",
+    );
+    runMigrations(db, { backupDir: join(dir, 'backups') });
+    expect(sql.pragma('foreign_key_check')).toEqual([]);
+    // Moving the entry to another series carries its link along (ON UPDATE CASCADE).
+    run("update series_entries set series_id = 's2' where id = 'e1'");
+    expect(sql.prepare("select series_id as s from series_entry_products where id = 'l1'").get()).toEqual({ s: 's2' });
+    // A link can't claim a series its entry isn't in.
+    expect(() => run("update series_entry_products set series_id = 's1' where id = 'l1'")).toThrow(/FOREIGN KEY/);
+    // Deleting the entry takes its link.
+    run("delete from series_entries where id = 'e1'");
+    expect(sql.prepare('select count(*) as n from series_entry_products').get()).toEqual({ n: 0 });
+  });
+
   it('indexes attachments by file on an existing database (0026, data-model §13 2026-12-09)', () => {
     const dir = tempDir();
     const db = openTracked(join(dir, 'railtally.sqlite'));

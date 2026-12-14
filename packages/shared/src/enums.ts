@@ -80,6 +80,9 @@ export const REFERENCE_LIST_KEYS = [
 export const PRODUCT_SOURCES = ['local', 'community'] as const;
 export const IDENTIFIER_KINDS = ['upc', 'ean', 'jan', 'mfr_sku', 'retailer_sku'] as const;
 /** Where a product the collection made stands with the community catalog (data-model §13 2026-12-11). */
+/** A series entry: the main run, or a special run counted apart (members-only cars; data-model §4 series). */
+export const SERIES_ENTRY_KINDS = ['regular', 'special'] as const;
+export type SeriesEntryKind = (typeof SERIES_ENTRY_KINDS)[number];
 export const CATALOG_SEND_STATES = ['none', 'dismissed', 'submitted', 'approved', 'rejected'] as const;
 export type CatalogSendState = (typeof CATALOG_SEND_STATES)[number];
 

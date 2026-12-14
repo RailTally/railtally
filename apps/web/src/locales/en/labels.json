@@ -210,7 +210,8 @@
     "packaging_type": "Packaging",
     "retailer": "Sellers and shops",
     "expense_category": "Expense categories",
-    "location": "Locations"
+    "location": "Locations",
+    "series": "Series"
   },
   "listKindOne": {
     "manufacturer": "Manufacturer",
@@ -230,7 +231,8 @@
     "packaging_type": "Packaging type",
     "retailer": "Seller",
     "expense_category": "Expense category",
-    "location": "Location"
+    "location": "Location",
+    "series": "Series"
   },
   "listKindLower": {
     "manufacturer": "manufacturer",
@@ -250,7 +252,8 @@
     "packaging_type": "packaging type",
     "retailer": "seller",
     "expense_category": "expense category",
-    "location": "location"
+    "location": "location",
+    "series": "series"
   },
   "retailerKind": {
     "store": "Hobby shop",
