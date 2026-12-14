@@ -8,6 +8,8 @@ import {
   getItem,
   getProduct,
   itemHistory,
+  listModifications,
+  removeModification,
   searchItems,
   updateProduct,
 } from '../src/index.ts';
@@ -69,6 +71,22 @@ describe('correcting a catalog entry road number', () => {
     expect(getItem(w.db, w.collectionId, item.id)).toMatchObject({
       deliveredRoadNumber: '701',
       currentRoadNumber: '9476',
+    });
+  });
+
+  it('removing a renumbering after the fix puts back the corrected number, not the typo', () => {
+    const w = world();
+    const item = w.add();
+    const [mod] = addModification(w.db, w.ctx, [item.id], { kind: 'renumber', changes: { currentRoadNumber: '9476' } });
+    updateProduct(w.db, w.ctx, w.product.id, { version: w.product.version, factoryRoadNumber: '701' });
+    expect(listModifications(w.db, w.collectionId, item.id)[0]?.changes).toEqual([
+      { field: 'current_road_number', before: '701', after: '9476' },
+    ]);
+    removeModification(w.db, w.ctx, mod?.id ?? '');
+    expect(getItem(w.db, w.collectionId, item.id)).toMatchObject({
+      deliveredRoadNumber: '701',
+      currentRoadNumber: '701',
+      currentRoadNumberNorm: '701',
     });
   });
 

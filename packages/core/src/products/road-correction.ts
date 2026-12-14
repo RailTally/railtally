@@ -13,9 +13,13 @@
 //
 // Trashed items get it too, so a restore doesn't bring the typo back. Each item's history
 // gets an entry saying it came from the catalog entry.
+//
+// The item's modifications that recorded the old value (a renumbering from 9475 to 9476) get
+// it corrected too, so removing that renumbering later puts back 701, not the typo (Codex
+// review of 8cb5ce8).
 
 import type { Db } from '@railtally/db';
-import { items, type products } from '@railtally/db/schema';
+import { items, modifications, type products } from '@railtally/db/schema';
 import { and, eq } from 'drizzle-orm';
 import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
@@ -25,9 +29,24 @@ type ProductRow = typeof products.$inferSelect;
 type ItemRow = typeof items.$inferSelect;
 
 const FIELDS = [
-  { factory: 'factoryRoadNameId', delivered: 'deliveredRoadNameId', current: 'currentRoadNameId' },
-  { factory: 'factoryRoadNumber', delivered: 'deliveredRoadNumber', current: 'currentRoadNumber' },
-  { factory: 'factoryReportingMark', delivered: 'deliveredReportingMark', current: 'currentReportingMark' },
+  {
+    factory: 'factoryRoadNameId',
+    delivered: 'deliveredRoadNameId',
+    current: 'currentRoadNameId',
+    modField: 'current_road_name_id',
+  },
+  {
+    factory: 'factoryRoadNumber',
+    delivered: 'deliveredRoadNumber',
+    current: 'currentRoadNumber',
+    modField: 'current_road_number',
+  },
+  {
+    factory: 'factoryReportingMark',
+    delivered: 'deliveredReportingMark',
+    current: 'currentReportingMark',
+    modField: 'current_reporting_mark',
+  },
 ] as const;
 
 const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? null) === (b ?? null);
@@ -48,12 +67,15 @@ export function carryRoadCorrection(db: Db, ctx: Context, before: ProductRow, af
   for (const item of rows) {
     const set: Partial<ItemRow> = {};
     const changes: Record<string, [unknown, unknown]> = {};
+    /** Modification change fields whose recorded old value is corrected: field -> [old, new]. */
+    const inMods = new Map<string, [string | null, string | null]>();
     for (const f of fixed) {
       const old = before[f.factory];
       const value = after[f.factory] ?? null;
       if (!same(item[f.delivered], old)) continue;
       set[f.delivered] = value;
       changes[f.delivered] = [item[f.delivered] ?? null, value];
+      inMods.set(f.modField, [old ?? null, value]);
       if (same(item[f.current], old)) {
         set[f.current] = value;
         changes[f.current] = [item[f.current] ?? null, value];
@@ -76,7 +98,45 @@ export function carryRoadCorrection(db: Db, ctx: Context, before: ProductRow, af
       // The marker tells the item's history this came from the catalog entry.
       changes: { ...changes, fromProduct: [null, before.id] },
     });
+    if (inMods.size > 0) correctModifications(db, ctx, item.id, before.id, inMods);
     changed.push(item.id);
   }
   return changed;
+}
+
+/** The item's modifications (removed ones too: they can be restored) that recorded the old value. */
+function correctModifications(
+  db: Db,
+  ctx: Context,
+  itemId: string,
+  productId: string,
+  fields: Map<string, [string | null, string | null]>,
+): void {
+  const mods = db.select().from(modifications).where(eq(modifications.itemId, itemId)).all();
+  for (const mod of mods) {
+    let touched = false;
+    const next = mod.changes.map((c) => {
+      const fix = fields.get(c.field);
+      if (!fix) return c;
+      const [old, value] = fix;
+      const out = { ...c };
+      if ((c.before ?? null) === old) out.before = value;
+      if ((c.after ?? null) === old) out.after = value;
+      if (out.before !== c.before || out.after !== c.after) touched = true;
+      return out;
+    });
+    if (!touched) continue;
+    db.update(modifications)
+      .set({ changes: next, version: mod.version + 1, updatedAt: Date.now() })
+      .where(eq(modifications.id, mod.id))
+      .run();
+    writeAudit(db, {
+      collectionId: ctx.collectionId,
+      actor: ctx.actor,
+      action: 'update',
+      targetType: 'modifications',
+      targetId: mod.id,
+      changes: { changes: [mod.changes, next], fromProduct: [null, productId] },
+    });
+  }
 }
