@@ -391,21 +391,51 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
   });
   // A track pack holds only track, as the catalog will be after Publish: the rows that survive,
   // plus stored products they don't replace (a manufacturer's product this list may not replace
-  // stays as it is). Repeated until nothing more drops (Codex reviews of 10d8d6f, 0b0f1d3).
+  // stays as it is). This and the missing-contents check repeat together until neither drops a
+  // row (Codex reviews of 10d8d6f, 0b0f1d3, 8c39b02).
+  const storedVariants = new Map<string, { category: string; road_number_norm: string }[]>();
+  const stored = (norm: string) => {
+    let list = storedVariants.get(norm);
+    if (!list) {
+      list = db
+        .prepare(
+          "SELECT category, road_number_norm FROM products WHERE manufacturer_key = ? AND catalog_number_norm = ? AND status = 'published'",
+        )
+        .all(maker, norm) as { category: string; road_number_norm: string }[];
+      storedVariants.set(norm, list);
+    }
+    return list;
+  };
   for (;;) {
+    const byNorm = new Map<string, ParsedRow[]>();
+    for (const r of plan.rows) {
+      const list = byNorm.get(r.fields.catalog_number_norm);
+      if (list) list.push(r);
+      else byNorm.set(r.fields.catalog_number_norm, [r]);
+    }
+    const trackAfter = new Map<string, boolean>();
+    const isTrackAfter = (norm: string) => {
+      let ok = trackAfter.get(norm);
+      if (ok === undefined) {
+        const rows = byNorm.get(norm) ?? [];
+        const replaced = new Set(rows.map((r) => r.fields.road_number_norm));
+        ok =
+          rows.every((r) => r.fields.category === 'track') &&
+          stored(norm).every((p) => replaced.has(p.road_number_norm) || p.category === 'track');
+        trackAfter.set(norm, ok);
+      }
+      return ok;
+    };
     const bad = plan.rows.filter(
-      (r) =>
-        r.fields.category === 'track' &&
-        (r.contents ?? []).some(
-          (c) => ![...categoriesAfter(db, maker, plan, c.catalogNorm)].every((x) => x === 'track'),
-        ),
+      (r) => r.fields.category === 'track' && (r.contents ?? []).some((c) => !isTrackAfter(c.catalogNorm)),
     );
-    if (bad.length === 0) break;
     for (const r of bad)
       plan.problems.push({ line: r.line, message: "contents name a product that won't be track after this upload" });
     dropLines(plan, new Set(bad.map((r) => r.line)));
+    const before = plan.rows.length;
+    dropRowsWithMissingContents(db, maker, plan);
+    if (bad.length === 0 && plan.rows.length === before) break;
   }
-  dropRowsWithMissingContents(db, maker, plan);
   // Publish relabels only what the dry run showed and kept (Codex review of 0b0f1d3).
   if (options.source === 'community' && options.relabel) {
     const shown = new Set([...plan.changed, ...plan.unchanged].map((e) => e.productId));
@@ -416,20 +446,6 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
     };
   }
   return plan;
-}
-
-/** A catalog number's categories once this plan is published (rows kept + stored ones they leave). */
-function categoriesAfter(db: CatalogDb, maker: string, plan: UploadPlan, norm: string): Set<string> {
-  const rows = plan.rows.filter((r) => r.fields.catalog_number_norm === norm);
-  const cats = new Set(rows.map((r) => r.fields.category));
-  const replaced = new Set(rows.map((r) => r.fields.road_number_norm));
-  const stored = db
-    .prepare(
-      "SELECT category, road_number_norm FROM products WHERE manufacturer_key = ? AND catalog_number_norm = ? AND status = 'published'",
-    )
-    .all(maker, norm) as { category: string; road_number_norm: string }[];
-  for (const p of stored) if (!replaced.has(p.road_number_norm)) cats.add(p.category);
-  return cats;
 }
 
 /** Takes rows out of every list of the plan (their problems are already listed). */

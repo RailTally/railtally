@@ -514,6 +514,24 @@ describe('a list we put together (community upload, Ben 2026-12-14)', () => {
     expect(Object.keys(plan.options.relabelOnly ?? {})).toEqual([ids('20-010')]);
   });
 
+  it('a pack whose piece is left out falls back to the stored piece, and is checked again (Codex review of 8c39b02)', () => {
+    const db = openCatalog(':memory:');
+    const asOurs = options({ manufacturerKey: 'mfr:kato', source: 'community' });
+    applyUpload(db, refs, planUpload(db, refs, csv([head, ['accessory', '24-818', 'Joiner', 'N']]), asOurs));
+    const plan = planUpload(
+      db,
+      refs,
+      csv([
+        [...head, 'pieces_per_pack', 'contents'],
+        ['track', '20-000', 'Pack', 'N', '1', '24-818 x2'],
+        ['track', '24-818', 'Joiner', 'N', '1', 'S99 x1'],
+      ]),
+      asOurs,
+    );
+    expect(plan.rows).toEqual([]);
+    expect(plan.problems.map((p) => p.line).sort()).toEqual([2, 3]);
+  });
+
   it('a pack counts the categories left after Publish (Codex review of 0b0f1d3)', () => {
     const db = openCatalog(':memory:');
     // One number, two road numbers: the manufacturer's is track; ours is fixed from accessory.
