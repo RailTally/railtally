@@ -61,7 +61,8 @@ describe('series entries', () => {
     // A leading "#" is dropped from the number and still sorts by it.
     const mass = createSeriesEntry(db, ctx, states.id, { number: '#9', label: 'Massachusetts' });
     expect(mass.number).toBe('9');
-    expect(listSeriesEntries(db, collectionId, states.id).map((e) => e.number)).toEqual(['1', '9', '14', 'DC']);
+    expect(createSeriesEntry(db, ctx, states.id, { number: '## 10', label: 'Maryland' }).number).toBe('10');
+    expect(listSeriesEntries(db, collectionId, states.id).map((e) => e.number)).toEqual(['1', '9', '10', '14', 'DC']);
   });
 
   it('can be edited, trashed and restored; restoring is refused while its number is taken', () => {
@@ -184,7 +185,7 @@ describe('merging two series', () => {
     const p = product('Utah');
     linkSeriesProduct(db, ctx, createSeriesEntry(db, ctx, states.id, { number: '45', label: 'Utah' }).id, p);
     linkSeriesProduct(db, ctx, createSeriesEntry(db, ctx, copy.id, { number: '46', label: 'Utah?' }).id, p);
-    expect(() => mergeReference(db, ctx, 'series', copy.id, states.id)).toThrow(/#45 Utah \/ #46 Utah\?/);
+    expect(() => mergeReference(db, ctx, 'series', copy.id, states.id)).toThrow(/Utah: #45 Utah \/ #46 Utah\?/);
   });
 });
 

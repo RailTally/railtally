@@ -45,7 +45,7 @@ const ENTRY_FIELDS = ['number', 'label', 'kind', 'note', 'position'];
 
 /** The number as printed, without a leading "#" ("#14" → "14"): entryName adds it back. */
 function cleanNumber(value: string | null | undefined): string | null {
-  const n = (value ?? '').replace(/^#\s*/, '').trim();
+  const n = (value ?? '').replace(/^(#\s*)+/, '').trim();
   return n === '' ? null : n;
 }
 
@@ -490,9 +490,27 @@ export function assertSeriesMergeable(db: Db, loserId: string, winnerId: string)
     if (!e) return '?';
     return e.deletedAt === null ? entryName(e) : T('series.inTrash', { entry: entryName(e) });
   };
-  const shared = linksOf(loserId)
-    .filter((l) => winnerByProduct.has(l.productId))
-    .map((l) => `${label(winnerByProduct.get(l.productId) as string)} / ${label(l.entryId)}`);
+  const sharedLinks = linksOf(loserId).filter((l) => winnerByProduct.has(l.productId));
+  const names = new Map(
+    sharedLinks.length
+      ? db
+          .select({ id: products.id, name: products.name, number: products.catalogNumberRaw })
+          .from(products)
+          .where(
+            inArray(
+              products.id,
+              sharedLinks.slice(0, 5).map((l) => l.productId),
+            ),
+          )
+          .all()
+          .map((p) => [p.id, p.number ? `${p.name} (${p.number})` : p.name])
+      : [],
+  );
+  // 'Ohio rerun (8501) in #14 Ohio / #14 Ohio (in the trash)': which car, and both places.
+  const shared = sharedLinks.map(
+    (l) =>
+      `${names.get(l.productId) ?? '?'}: ${label(winnerByProduct.get(l.productId) as string)} / ${label(l.entryId)}`,
+  );
   if (shared.length) {
     throw new CoreError('merge_invalid', msg('series.mergeSameCar', { entries: shared.slice(0, 5).join(', ') }));
   }
