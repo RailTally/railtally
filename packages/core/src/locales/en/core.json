@@ -92,6 +92,8 @@
     "costZero": "Cost is 0: imported as a gift.",
     "productLineNoMaker": "Product line \"{{line}}\" needs a manufacturer, left empty.",
     "tooManyTags": "More than {{count}} tags: the rest are left off.",
+    "nameTooLong": "{{field}}: a name longer than {{max}} characters can't be added to your lists, left empty.",
+    "productLineConflict": "Product line \"{{line}}\" differs from \"{{kept}}\" on row {{row}} for the same catalog entry: \"{{kept}}\" is used.",
     "update": {
       "notForCategory": "{{field}}: not used for a {{category}}, left alone.",
       "notForPack": "{{field}}: a set or pack has no details of its own (the items in it do), left alone.",

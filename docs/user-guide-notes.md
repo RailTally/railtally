@@ -1055,7 +1055,10 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   empty and tag the series instead of adding a road name per car. A **Product line** column
   ("Master", "State Cars") sets the catalog entry's product line, and wins over a line split
   off the product number ("Master 40004747"); it needs a Manufacturer, otherwise it's left
-  empty with a warning. Both only for new items: a catalog entry you already have keeps its
+  empty with a warning. Rows that are the same new catalog entry share one line: the first row
+  that names one decides, and a different line on a later row gets a warning. A new tag, line
+  or other list entry longer than 120 characters is left empty with a warning (the rest of the
+  row imports). Both only for new items: a catalog entry you already have keeps its
   line, and **Update existing items** leaves tags and lines alone. Headers "Tags", "Labels",
   "Keywords" and "Product line", "Line" are guessed. Screenshots: none new.
 - **Safe retries (since 0.6.1):** pressing Import again after a lost reply (or a double click)

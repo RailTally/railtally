@@ -9,7 +9,7 @@ import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { parseAmountMinor, parseNumberText } from '../amount.ts';
 import { EquipmentInput } from '../items/schemas.ts';
 import { messageText as T } from '../messages.ts';
-import { normalizeCatalogNumber, normalizeCode, normalizeName } from '../normalize.ts';
+import { cleanText, normalizeCatalogNumber, normalizeCode, normalizeName } from '../normalize.ts';
 import { majorToMinor, minorDigits } from '../orders/cost.ts';
 import { findPossibleDuplicates } from '../products/service.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
@@ -166,6 +166,9 @@ export function splitProductLine(value: string): { line: string | null; number: 
   const m = /^([A-Za-z][A-Za-z.&'-]*(?:\s+[A-Za-z][A-Za-z.&'-]*)?)\s+([A-Za-z]?\d[\w\-./ ]*)$/.exec(value.trim());
   return m?.[1] && m[2] ? { line: m[1], number: m[2].trim() } : { line: null, number: value.trim() };
 }
+
+/** A list entry's name is at most this long (reference/service.ts). */
+const NAME_MAX = 120;
 
 /** An item holds at most this many tags (items/schemas.ts). */
 const MAX_TAGS = 50;
@@ -333,6 +336,17 @@ export function planImport(
     }
     return byNorm.get(normalizeName(raw) ?? '') ?? raw;
   };
+  // The row being planned's warnings, for resolveRef (set at the start of each row).
+  let rowWarnings: string[] = [];
+  /**
+   * A new list entry's name the list would refuse (longer than NAME_MAX once tidied) is left
+   * empty with a warning, instead of failing the whole import at apply (Codex review 2026-12-14).
+   */
+  const nameFits = (field: ImportField, raw: string): boolean => {
+    if ((cleanText(raw)?.length ?? 0) <= NAME_MAX) return true;
+    rowWarnings.push(T('import.nameTooLong', { field: IMPORT_FIELDS[field].label, max: NAME_MAX }));
+    return false;
+  };
   const guessed = new Map<string, ImportPlan['guessedReferences'][number]>();
   // Kinds whose cells are often descriptions with the type inside ("Kaolin Tank Car").
   const GUESSABLE: ReferenceKind[] = ['car_type'];
@@ -359,6 +373,7 @@ export function planImport(
         return { id: guess.id };
       }
     }
+    if (!nameFits(field, raw)) return null;
     const refKey = `${kind}:${normalizeName(raw)}`;
     if (collecting && !newRefs.has(refKey)) newRefs.set(refKey, { kind, name: raw, raw, field });
     return { new: raw };
@@ -414,6 +429,7 @@ export function planImport(
     };
     const valuesOf = (f: ImportField) => ownedValues.get(f);
     const warnings: string[] = [];
+    rowWarnings = warnings;
     const enumOf = (f: ListField): string | null => {
       const raw = asText(cell(f));
       if (!raw) return null;
@@ -447,8 +463,8 @@ export function planImport(
     }
     // A Product line column wins over a line split off the product number (2026-12-14).
     const lineText = asText(cell('productLine'));
-    if (lineText) productLine = lineText;
     if (lineText && !makerText) warnings.push(T('import.productLineNoMaker', { line: lineText }));
+    else if (lineText) productLine = lineText;
     // Scale: the row's Scale column, else the import's default. New scales need a ratio and
     // gauge, so an unknown scale name is left empty with a warning instead of being added.
     let scaleId = mapping.defaults.scaleId ?? null;
@@ -487,6 +503,8 @@ export function planImport(
           if (byName && mark && mark.toUpperCase() !== String(found.reportingMark ?? '').toUpperCase()) {
             letteredMark = mark.toUpperCase();
           }
+        } else if (!nameFits('roadName', name)) {
+          roadName = null;
         } else {
           if (collecting)
             newRefs.set(`road_name:${normalizeName(name)}`, {
@@ -616,6 +634,12 @@ export function planImport(
       tags.push(tag);
     }
 
+    const productLineId =
+      productLine && manufacturer && 'id' in manufacturer
+        ? (resolveReference(db, collectionId, 'product_line', productLine, manufacturer.id)?.id ?? null)
+        : null;
+    if (productLine && !productLineId && !nameFits('productLine', productLine)) productLine = null;
+
     const makerKey = manufacturer
       ? 'id' in manufacturer
         ? manufacturer.id
@@ -647,10 +671,7 @@ export function planImport(
       status,
       manufacturer,
       productLine,
-      productLineId:
-        productLine && manufacturer && 'id' in manufacturer
-          ? (resolveReference(db, collectionId, 'product_line', productLine, manufacturer.id)?.id ?? null)
-          : null,
+      productLineId,
       catalogNumber: catalog,
       scaleId,
       productName: productName || 'Unnamed',
@@ -693,6 +714,27 @@ export function planImport(
 
   collecting = true;
   const live = rows.filter((r) => !r.skip);
+  // Rows that are one new catalog entry share its product line: the first row that names one
+  // decides, wherever it is in the sheet; a different line later on is reported (Codex review
+  // 2026-12-14: a blank first row used to drop the line).
+  const lineFrom = new Map<string, PlannedRow>();
+  for (const r of live) {
+    if (r.existingProductId || !r.productLine) continue;
+    const first = lineFrom.get(r.productKey);
+    if (!first) lineFrom.set(r.productKey, r);
+    else if (normalizeName(first.productLine) !== normalizeName(r.productLine)) {
+      r.warnings.push(
+        T('import.productLineConflict', { line: r.productLine, kept: first.productLine ?? '', row: first.row }),
+      );
+    }
+  }
+  for (const r of live) {
+    const first = r.existingProductId ? undefined : lineFrom.get(r.productKey);
+    if (first) {
+      r.productLine = first.productLine;
+      r.productLineId = first.productLineId;
+    }
+  }
   // Only preorders become orders; other rows keep their cost on the item (decided 2026-11-26).
   const groups = new Map<string, PlannedRow>();
   for (const r of live) {

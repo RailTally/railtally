@@ -140,3 +140,52 @@ describe('a choice made in the import preview', () => {
     ]);
   });
 });
+
+describe('import review fixes (Codex 2026-12-14)', () => {
+  const base = {
+    headerRow: 1,
+    firstColumn: 'A',
+    lastColumn: 'D',
+    defaults: { category: 'rolling_stock', status: 'owned' },
+    columns: {
+      A: { field: 'manufacturer' },
+      B: { field: 'catalogNumber' },
+      C: { field: 'productLine' },
+      D: { field: 'tags' },
+    },
+  };
+
+  it('a product line on a later row of the same catalog entry is kept; a different one is reported', () => {
+    const { db, ctx, collectionId } = setup();
+    const rows = [
+      ['Maker', 'Number', 'Line', 'Tags'],
+      ['Zeta Models', '100', null, null],
+      ['Zeta Models', '100', 'State Cars', null],
+      ['Zeta Models', '100', 'Other Line', null],
+    ];
+    const plan = planImport(db, collectionId, { name: 'S', rows }, base);
+    expect(plan.rows.map((r) => r.productLine)).toEqual(['State Cars', 'State Cars', 'State Cars']);
+    expect(plan.rows[2]?.warnings.join(' ')).toContain('Other Line');
+    applyImport(db, ctx, { sheet: { name: 'S', rows }, mapping: base, sourceKind: 'csv' });
+    const [item] = listItems(db, collectionId);
+    const product = getProduct(db, collectionId, item?.productId as string);
+    expect(getReference(db, collectionId, 'product_line', product.productLineId as string).name).toBe('State Cars');
+  });
+
+  it('a name too long for the lists is left empty with a warning instead of failing the import', () => {
+    const { db, ctx, collectionId } = setup();
+    const long = 'x'.repeat(121);
+    const rows = [
+      ['Maker', 'Number', 'Line', 'Tags'],
+      ['Zeta Models', '100', long, `Fine; ${long}`],
+      ['Zeta Models', '200', null, null],
+    ];
+    const plan = planImport(db, collectionId, { name: 'S', rows }, base);
+    expect(plan.rows[0]?.productLine).toBeNull();
+    expect(plan.rows[0]?.tags).toEqual([{ new: 'Fine' }]);
+    expect(plan.rows[0]?.warnings.filter((w) => w.includes('120'))).toHaveLength(2);
+    expect(plan.newReferences.map((r) => r.name)).not.toContain(long);
+    applyImport(db, ctx, { sheet: { name: 'S', rows }, mapping: base, sourceKind: 'csv' });
+    expect(listItems(db, collectionId)).toHaveLength(2);
+  });
+});
