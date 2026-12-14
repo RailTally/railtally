@@ -585,6 +585,143 @@ describe('a list we put together (community upload, Ben 2026-12-14)', () => {
   });
 });
 
+describe('a column left out of an upload keeps what each product has (Ben 2026-12-14)', () => {
+  const full = [
+    'category',
+    'catalog_number',
+    'name',
+    'scale',
+    'track_system',
+    'pieces_per_pack',
+    'reporting_mark',
+    'is_kit',
+    'jan',
+    'upc',
+  ];
+  const stored = (db: ReturnType<typeof openCatalog>) => ({
+    product: db
+      .prepare(
+        'SELECT scale_key, track_system_key, pieces_per_pack, reporting_mark, is_kit, revision FROM products WHERE catalog_number = ?',
+      )
+      .get('20-000'),
+    codes: (
+      db
+        .prepare(
+          "SELECT kind || ':' || value AS c FROM product_identifiers WHERE product_id = (SELECT id FROM products WHERE catalog_number = '20-000') ORDER BY kind",
+        )
+        .all() as { c: string }[]
+    ).map((r) => r.c),
+  });
+  const first = () => {
+    const db = openCatalog(':memory:');
+    const plan = planUpload(
+      db,
+      refs,
+      csv([
+        full,
+        [
+          'track',
+          '20-000',
+          'Straight Track S248',
+          'N',
+          'Kato Unitrack',
+          '4',
+          'KATX',
+          'yes',
+          '4006381333931',
+          '036000291452',
+        ],
+      ]),
+      options({ manufacturerKey: 'mfr:kato' }),
+    );
+    expect(plan.problems).toEqual([]);
+    applyUpload(db, refs, plan);
+    return db;
+  };
+
+  it('a file with only the required columns changes nothing', () => {
+    const db = first();
+    const before = stored(db);
+    expect(before.codes).toEqual(['jan:4006381333931', 'upc:036000291452']);
+    const plan = planUpload(
+      db,
+      refs,
+      csv([
+        ['category', 'catalog_number', 'name'],
+        ['track', '20-000', 'Straight Track S248'],
+      ]),
+      options({ manufacturerKey: 'mfr:kato' }),
+    );
+    expect(plan.unchanged).toHaveLength(1);
+    applyUpload(db, refs, plan);
+    expect(stored(db)).toEqual(before);
+  });
+
+  it('a barcode column replaces only its own kind; an empty cell clears it', () => {
+    const db = first();
+    const head = ['category', 'catalog_number', 'name', 'jan'];
+    // Same JAN: unchanged, and the UPC (no column) stays.
+    expect(
+      planUpload(
+        db,
+        refs,
+        csv([head, ['track', '20-000', 'Straight Track S248', '4006381333931']]),
+        options({ manufacturerKey: 'mfr:kato' }),
+      ).unchanged,
+    ).toHaveLength(1);
+    // The JAN column is there and empty: the JAN goes, the UPC stays.
+    const plan = planUpload(
+      db,
+      refs,
+      csv([head, ['track', '20-000', 'Straight Track S248', '']]),
+      options({ manufacturerKey: 'mfr:kato' }),
+    );
+    expect(plan.changed[0]?.changes).toEqual({ identifiers: [['jan:04006381333931'], []] }); // stored as GTIN-14
+    applyUpload(db, refs, plan);
+    expect(stored(db).codes).toEqual(['upc:036000291452']);
+  });
+
+  it('a column that is there and empty clears that field, and only that one', () => {
+    const db = first();
+    const plan = planUpload(
+      db,
+      refs,
+      csv([
+        ['category', 'catalog_number', 'name', 'reporting_mark'],
+        ['track', '20-000', 'Straight Track S248', ''],
+      ]),
+      options({ manufacturerKey: 'mfr:kato' }),
+    );
+    expect(plan.changed[0]?.changes).toEqual({ reporting_mark: ['KATX', null] });
+    applyUpload(db, refs, plan);
+    expect(stored(db).product).toEqual({
+      scale_key: 'scale:n',
+      track_system_key: expect.stringContaining('kato'),
+      pieces_per_pack: 4,
+      reporting_mark: null,
+      is_kit: 1,
+      revision: 2,
+    });
+  });
+
+  it('a variety pack without a pieces column is checked with its stored pack size', () => {
+    const db = first();
+    const plan = planUpload(
+      db,
+      refs,
+      csv([
+        ['category', 'catalog_number', 'name', 'contents'],
+        ['track', '20-000', 'Straight Track S248', '20-010 x2'],
+        ['track', '20-010', 'Straight Track S186', ''],
+      ]),
+      options({ manufacturerKey: 'mfr:kato' }),
+    );
+    expect(plan.problems.map((p) => [p.line, p.message])).toEqual([
+      [2, 'a track pack with contents has 1 piece per pack (its pieces are in contents)'],
+    ]);
+  });
+});
+
 describe('upload template', () => {
   it('its example row is skipped if left in', () => {
     const db = openCatalog(':memory:');

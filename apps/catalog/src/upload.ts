@@ -102,23 +102,27 @@ interface ParsedRow {
     category: string;
     catalog_number: string;
     catalog_number_norm: string;
-    scale_key: string | null;
     name: string;
-    road_name_key: string | null;
     road_number: string | null;
     road_number_norm: string;
-    reporting_mark: string | null;
-    paint_scheme: string | null;
-    car_type_key: string | null;
-    prototype_model_key: string | null;
-    product_line_key: string | null;
-    track_system_key: string | null;
-    pieces_per_pack: number;
-    is_kit: number;
-    discontinued: number;
+    // The rest are left out when the file has no such column: a product keeps what it has
+    // (Ben, 2026-12-14: nothing is deleted unless its column is there and empty).
+    scale_key?: string | null;
+    road_name_key?: string | null;
+    reporting_mark?: string | null;
+    paint_scheme?: string | null;
+    car_type_key?: string | null;
+    prototype_model_key?: string | null;
+    product_line_key?: string | null;
+    track_system_key?: string | null;
+    pieces_per_pack?: number;
+    is_kit?: number;
+    discontinued?: number;
   };
   release: Release | null;
   identifiers: { kind: string; value: string; value_norm: string }[];
+  /** The barcode and code kinds the file has columns for: only those are replaced. */
+  identifierKinds: string[];
   /** What it holds, by this maker's catalog numbers; undefined when the file has no such column. */
   contents?: { catalogNorm: string; quantity: number }[];
 }
@@ -211,6 +215,8 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
   const maker = options.manufacturerKey;
   const seen = new Map<string, number>();
   const hasContents = columns.includes('contents');
+  /** Whether the file has this column: a column left out keeps what each product has. */
+  const has = (col: string) => columns.includes(col);
   /** Each catalog number in the file → the categories its rows give (for contents checks). */
   const inFile = new Map<string, Set<string>>();
   /** Products the dry run relabels, with the revision it saw. */
@@ -288,7 +294,8 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
         : null;
 
     const identifiers: ParsedRow['identifiers'] = [];
-    for (const kind of IDENTIFIER_KINDS) {
+    const identifierKinds = IDENTIFIER_KINDS.filter((k) => has(k));
+    for (const kind of identifierKinds) {
       for (const value of (text(get(kind)) ?? '')
         .split(/[|,;]/)
         .map((v) => v.trim())
@@ -327,7 +334,12 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
         contents.push({ catalogNorm: norm, quantity });
       }
       // A variety pack is counted in whole packs: 1 "piece" each, as in RailTally.
-      if (category === 'track' && contents.length > 0 && pieces !== 1)
+      const piecesAfter = has('pieces_per_pack')
+        ? pieces
+        : ((findExisting(db, maker, catalogNorm ?? '', normalizeRoadNumber(roadNumber) ?? '')?.pieces_per_pack as
+            | number
+            | undefined) ?? 1);
+      if (category === 'track' && contents.length > 0 && piecesAfter !== 1)
         problems.push('a track pack with contents has 1 piece per pack (its pieces are in contents)');
     }
 
@@ -335,20 +347,20 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
       category,
       catalog_number: catalogNumber ?? '',
       catalog_number_norm: catalogNorm ?? '',
-      scale_key: ref('scale', 'scale'),
       name: name ?? '',
-      road_name_key: ref('road_name', 'road_name'),
       road_number: roadNumber,
       road_number_norm: normalizeRoadNumber(roadNumber) ?? '',
-      reporting_mark: mark,
-      paint_scheme: text(get('paint_scheme')),
-      car_type_key: ref('car_type', 'car_type'),
-      prototype_model_key: ref('prototype_model', 'prototype_model'),
-      product_line_key: ref('product_line', 'product_line'),
-      track_system_key: ref('track_system', 'track_system'),
-      pieces_per_pack: Number.isInteger(pieces) && pieces >= 1 ? pieces : 1,
-      is_kit: yes(get('is_kit') ?? undefined) ? 1 : 0,
-      discontinued: yes(get('discontinued') ?? undefined) ? 1 : 0,
+      ...(has('scale') ? { scale_key: ref('scale', 'scale') } : {}),
+      ...(has('road_name') ? { road_name_key: ref('road_name', 'road_name') } : {}),
+      ...(has('reporting_mark') ? { reporting_mark: mark } : {}),
+      ...(has('paint_scheme') ? { paint_scheme: text(get('paint_scheme')) } : {}),
+      ...(has('car_type') ? { car_type_key: ref('car_type', 'car_type') } : {}),
+      ...(has('prototype_model') ? { prototype_model_key: ref('prototype_model', 'prototype_model') } : {}),
+      ...(has('product_line') ? { product_line_key: ref('product_line', 'product_line') } : {}),
+      ...(has('track_system') ? { track_system_key: ref('track_system', 'track_system') } : {}),
+      ...(has('pieces_per_pack') ? { pieces_per_pack: Number.isInteger(pieces) && pieces >= 1 ? pieces : 1 } : {}),
+      ...(has('is_kit') ? { is_kit: yes(get('is_kit') ?? undefined) ? 1 : 0 } : {}),
+      ...(has('discontinued') ? { discontinued: yes(get('discontinued') ?? undefined) ? 1 : 0 } : {}),
     };
 
     const naturalKey = `${fields.catalog_number_norm}|${fields.road_number_norm}`;
@@ -376,7 +388,7 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
       plan.problems.push({ line, message: problems.join('; ') });
       return;
     }
-    plan.rows.push({ line, fields, release, identifiers, ...(contents ? { contents } : {}) });
+    plan.rows.push({ line, fields, release, identifiers, identifierKinds, ...(contents ? { contents } : {}) });
 
     const entry: PlanEntry = { line, catalogNumber: fields.catalog_number, roadNumber, name: fields.name };
     const existing = findExisting(db, maker, fields.catalog_number_norm, fields.road_number_norm);
@@ -384,7 +396,7 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
       plan.new.push(entry);
       return;
     }
-    const changes = diff(db, existing, fields, release, identifiers, options, contents);
+    const changes = diff(db, existing, fields, release, identifiers, identifierKinds, options, contents);
     entry.productId = existing.id;
     if (Object.keys(changes).length) plan.changed.push({ ...entry, changes });
     else plan.unchanged.push(entry);
@@ -581,6 +593,7 @@ function diff(
   fields: ParsedRow['fields'],
   release: Release | null,
   identifiers: ParsedRow['identifiers'],
+  identifierKinds: readonly string[],
   options: UploadOptions,
   contents?: ParsedRow['contents'],
 ): Record<string, [unknown, unknown]> {
@@ -598,12 +611,14 @@ function diff(
   if (existing.credit !== credit) changes.credit = [existing.credit, credit];
   const source = options.source ?? 'manufacturer';
   if (existing.source !== source) changes.source = [existing.source, source];
+  // Only the kinds the file has columns for (a left-out column keeps its codes).
   const before = (
     db.prepare('SELECT kind, value_norm FROM product_identifiers WHERE product_id = ?').all(existing.id) as {
       kind: string;
       value_norm: string;
     }[]
   )
+    .filter((r) => identifierKinds.includes(r.kind))
     .map((r) => `${r.kind}:${r.value_norm}`)
     .sort();
   const now = identifiers.map((r) => `${r.kind}:${r.value_norm}`).sort();
@@ -703,8 +718,10 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
     const waitingUpdated: string[] = [];
     const madeIds = new Set<string>();
     let unchanged = 0;
-    const setIdentifiers = (productId: string, identifiers: ParsedRow['identifiers']) => {
-      db.prepare('DELETE FROM product_identifiers WHERE product_id = ?').run(productId);
+    const setIdentifiers = (productId: string, identifiers: ParsedRow['identifiers'], kinds: readonly string[]) => {
+      // Only the kinds the file has columns for: the others keep their stored codes.
+      const drop = db.prepare('DELETE FROM product_identifiers WHERE product_id = ? AND kind = ?');
+      for (const kind of kinds) drop.run(productId, kind);
       const insert = db.prepare(
         'INSERT INTO product_identifiers (id, product_id, kind, value, value_norm) VALUES (?, ?, ?, ?, ?)',
       );
@@ -747,11 +764,11 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
         db.prepare(`INSERT INTO products (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`).run(
           ...Object.values(cols),
         );
-        setIdentifiers(id, row.identifiers);
+        setIdentifiers(id, row.identifiers, row.identifierKinds);
         created++;
         continue;
       }
-      const changes = diff(db, existing, f, row.release, row.identifiers, options, row.contents);
+      const changes = diff(db, existing, f, row.release, row.identifiers, row.identifierKinds, options, row.contents);
       if (!Object.keys(changes).length) {
         unchanged++;
         continue;
@@ -764,7 +781,16 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
         licence: options.licence,
         credit,
         upload_id: uploadId,
-        search_norm: searchText(f, refs),
+        // Left-out columns keep their stored values, so the search text uses those.
+        search_norm: searchText(
+          {
+            road_name_key: existing.road_name_key as string | null,
+            reporting_mark: existing.reporting_mark as string | null,
+            paint_scheme: existing.paint_scheme as string | null,
+            ...f,
+          },
+          refs,
+        ),
         revision: existing.revision + 1,
         updated_at: now,
       };
@@ -773,7 +799,7 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
           .map((k) => `${k} = ?`)
           .join(', ')} WHERE id = ?`,
       ).run(...Object.values(cols), existing.id);
-      setIdentifiers(existing.id, row.identifiers);
+      setIdentifiers(existing.id, row.identifiers, row.identifierKinds);
       changedIds.push(existing.id);
       if (existing.status === 'needs_reference') waitingUpdated.push(existing.id);
       updated++;
