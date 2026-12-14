@@ -44,7 +44,7 @@ export type SeriesEntryInput = z.input<typeof EntryInput>;
 const ENTRY_FIELDS = ['number', 'label', 'kind', 'note', 'position'];
 
 /** The number as printed, without a leading "#" ("#14" → "14"): entryName adds it back. */
-function cleanNumber(value: string | null | undefined): string | null {
+export function cleanSeriesNumber(value: string | null | undefined): string | null {
   const n = (value ?? '').replace(/^(#\s*)+/, '').trim();
   return n === '' ? null : n;
 }
@@ -112,7 +112,7 @@ export function createSeriesEntry(db: Db, ctx: Context, seriesId: string, input:
 function createSeriesEntryTx(db: Db, ctx: Context, seriesId: string, input: unknown): SeriesEntryRow {
   const data = parseInput(EntryInput, input);
   liveSeries(db, ctx.collectionId, seriesId);
-  const number = cleanNumber(data.number);
+  const number = cleanSeriesNumber(data.number);
   const numberNorm = normalizeSeriesNumber(number);
   const clash = numberTaken(db, seriesId, numberNorm);
   if (clash) throw new CoreError('name_taken', msg('series.numberTaken', { entry: entryName(clash) }));
@@ -157,7 +157,7 @@ function updateSeriesEntryTx(db: Db, ctx: Context, entryId: string, input: unkno
   if (patch.note !== undefined) values.note = patch.note ?? null;
   if (patch.position !== undefined) values.position = patch.position;
   if (patch.number !== undefined) {
-    values.number = cleanNumber(patch.number);
+    values.number = cleanSeriesNumber(patch.number);
     values.numberNorm = normalizeSeriesNumber(values.number);
     const clash = numberTaken(db, before.seriesId, values.numberNorm, entryId);
     if (clash) throw new CoreError('name_taken', msg('series.numberTaken', { entry: entryName(clash) }));

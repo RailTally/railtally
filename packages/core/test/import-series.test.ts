@@ -7,6 +7,7 @@ import {
   createProduct,
   createReference,
   createSeriesEntry,
+  getProduct,
   linkSeriesProduct,
   listReference,
   listSeriesEntries,
@@ -176,5 +177,56 @@ describe('undoing a series import', () => {
     const after = listSeriesEntries(db, collectionId, seriesId);
     expect(after.map((e) => e.label).sort()).toEqual(['Iowa', 'Ohio!', 'Utah']);
     expect(after.find((e) => e.label === 'Iowa')?.productIds).toEqual([iowaCar]);
+  });
+
+  it('keeps a catalog entry it made once you put it in another series by hand', () => {
+    const { db, ctx, collectionId } = setup();
+    const { batch } = applyImport(db, ctx, {
+      sheet: states([['Micro-Trains', '101', 'Ohio', 'State Cars', '14']]),
+      mapping,
+      sourceKind: 'csv',
+    });
+    const [states1] = listReference(db, collectionId, 'series');
+    const productId = listSeriesEntries(db, collectionId, states1?.id as string)[0]?.productIds[0] as string;
+    const favourites = createReference(db, ctx, 'series', { name: 'Favourites' });
+    const fav = createSeriesEntry(db, ctx, favourites.id, { number: '1', label: 'Ohio' });
+    linkSeriesProduct(db, ctx, fav.id, productId);
+    expect(previewUndoImport(db, collectionId, batch.id).kept).toMatchObject([
+      { type: 'product', id: productId, name: 'Ohio' },
+    ]);
+    undoImport(db, ctx, batch.id);
+    expect(getProduct(db, collectionId, productId).deletedAt).toBeNull();
+    expect(listSeriesEntries(db, collectionId, favourites.id)[0]?.productIds).toEqual([productId]);
+  });
+});
+
+describe('preview counts', () => {
+  it('match what apply does: a bare "#" is no number, and one car can join two series', () => {
+    const { db, ctx, collectionId } = setup();
+    const mtl = createReference(db, ctx, 'manufacturer', { name: 'Micro-Trains' });
+    createReference(db, ctx, 'series', { name: 'State Cars' });
+    createReference(db, ctx, 'series', { name: 'Favourites' });
+    createProduct(db, ctx, { category: 'rolling_stock', name: 'Ohio', manufacturerId: mtl.id, catalogNumber: '101' });
+    const s = states([
+      ['Micro-Trains', '200', 'Iowa', 'State Cars', '#'],
+      ['Micro-Trains', '201', 'Iowa', 'State Cars', null],
+      ['Micro-Trains', '101', 'Ohio', 'State Cars', '14'],
+      ['Micro-Trains', '101', 'Ohio', 'Favourites', '1'],
+    ]);
+    const plan = planImport(db, collectionId, s, mapping);
+    expect(plan.series).toMatchObject({ newEntries: 3, links: 4, linksToExisting: 2 });
+    applyImport(db, ctx, { sheet: s, mapping, sourceKind: 'csv' });
+    const byName = new Map(listReference(db, collectionId, 'series').map((r) => [r.name, r.id]));
+    expect(
+      listSeriesEntries(db, collectionId, byName.get('State Cars') as string).map((e) => [
+        e.number,
+        e.label,
+        e.productIds.length,
+      ]),
+    ).toEqual([
+      [null, 'Iowa', 2],
+      ['14', 'Ohio', 1],
+    ]);
+    expect(listSeriesEntries(db, collectionId, byName.get('Favourites') as string)).toHaveLength(1);
   });
 });

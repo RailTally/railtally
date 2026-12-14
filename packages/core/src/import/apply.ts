@@ -33,6 +33,7 @@ import {
   payments,
   productContents,
   products,
+  seriesEntryProducts,
   setTrackLines,
   trackMovements,
 } from '@railtally/db/schema';
@@ -791,7 +792,37 @@ function seriesUndoOf(
   plan: UndoPlan,
 ): SeriesUndoPlan {
   const keptProducts = new Set(plan.kept.filter((k) => k.type === 'product').map((k) => k.id));
-  return planSeriesUndo(db, rows, batch.appliedAt ?? 0, keptProducts);
+  const series = planSeriesUndo(db, rows, batch.appliedAt ?? 0, keptProducts);
+  // A catalog entry still in a series after undo (put in another one by hand since, or kept in
+  // its place) stays too: trashing it would leave that place pointing at the trash, and a purge
+  // would take the link with it (Codex adversarial review of e3dea9e).
+  const removing = new Set(series.removeLinks.map(([id]) => id));
+  const stillLinked = new Set(
+    plan.trashProducts.length
+      ? db
+          .select({ id: seriesEntryProducts.id, productId: seriesEntryProducts.productId })
+          .from(seriesEntryProducts)
+          .where(inArray(seriesEntryProducts.productId, plan.trashProducts))
+          .all()
+          .filter((l) => !removing.has(l.id))
+          .map((l) => l.productId)
+      : [],
+  );
+  if (stillLinked.size) {
+    const names = new Map(
+      db
+        .select({ id: products.id, name: products.name })
+        .from(products)
+        .where(inArray(products.id, [...stillLinked]))
+        .all()
+        .map((p) => [p.id, p.name]),
+    );
+    plan.trashProducts = plan.trashProducts.filter((id) => !stillLinked.has(id));
+    for (const id of stillLinked) {
+      plan.kept.push({ type: 'product', id, name: names.get(id) ?? null, reason: T('import.kept.inSeries') });
+    }
+  }
+  return series;
 }
 
 /** What undoing this import would leave in place, and why (shown before you confirm). */
@@ -810,9 +841,9 @@ export function previewUndoImport(db: Db, collectionId: string, batchId: string)
     return { kept: previewUndoUpdate(db, collectionId, batch) };
   const rows = createdRows(db, batch);
   const plan = planUndo(db, rows, batch);
-  return {
-    kept: [...plan.kept, ...seriesUndoOf(db, rows, batch, plan).kept, ...jmriChangedKept(db, collectionId, batch)],
-  };
+  // seriesUndoOf can add to plan.kept, so it runs first.
+  const series = seriesUndoOf(db, rows, batch, plan);
+  return { kept: [...plan.kept, ...series.kept, ...jmriChangedKept(db, collectionId, batch)] };
 }
 
 /** JMRI imports: items whose fields were changed since (Undo leaves those fields alone). */

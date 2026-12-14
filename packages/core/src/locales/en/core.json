@@ -110,6 +110,7 @@
       "seriesEdited": "Series place edited since the import.",
       "seriesCarAdded": "Another car was put in this series place since the import.",
       "seriesCarKept": "Its catalog entry stays, so it keeps its place in the series.",
+      "inSeries": "In a series place that stays.",
       "soldSince": "You sold it on a sale made since.",
       "paidSince": "A payment for it was recorded since.",
       "orderPaidSince": "A payment on it was recorded since.",

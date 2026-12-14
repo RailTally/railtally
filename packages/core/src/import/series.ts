@@ -33,9 +33,9 @@ export interface SeriesImportSummary {
   newEntries: number;
   /** Cars (catalog entries) it puts in a series. */
   links: number;
-  /** Of those, catalog entries you already had: every copy you own joins too. */
+  /** Of those, links to catalog entries you already had: every copy you own joins too. */
   linksToExisting: number;
-  /** Owned items of those existing catalog entries. */
+  /** Owned items of those existing catalog entries, each counted once. */
   ownedJoining: number;
 }
 
@@ -82,6 +82,7 @@ export function planSeriesRows(db: Db, collectionId: string, live: PlannedRow[])
   const newEntries = new Set<string>();
   const existingProducts = new Set<string>();
   let links = 0;
+  let linksToExisting = 0;
   for (const r of live) {
     if (!r.series) continue;
     if (r.seriesNumber && r.seriesNumber.length > NUMBER_MAX) {
@@ -113,7 +114,11 @@ export function planSeriesRows(db: Db, collectionId: string, live: PlannedRow[])
     if (!before) {
       target.set(car, { entry: place, row: r.row });
       links++;
-      if (r.existingProductId) existingProducts.add(r.existingProductId);
+      // Counted per series (one catalog entry can join two); owned copies once per catalog entry.
+      if (r.existingProductId) {
+        linksToExisting++;
+        existingProducts.add(r.existingProductId);
+      }
     }
   }
   const ids = [...existingProducts];
@@ -133,7 +138,7 @@ export function planSeriesRows(db: Db, collectionId: string, live: PlannedRow[])
         )
         .get()?.n ?? 0;
   }
-  return { newEntries: newEntries.size, links, linksToExisting: existingProducts.size, ownedJoining };
+  return { newEntries: newEntries.size, links, linksToExisting, ownedJoining };
 }
 
 /** Carries out the rows' series places (applyImport, inside its transaction). */

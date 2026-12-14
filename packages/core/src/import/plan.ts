@@ -14,6 +14,7 @@ import { majorToMinor, minorDigits } from '../orders/cost.ts';
 import { findPossibleDuplicates } from '../products/service.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
 import { guessReference, resolveReference } from '../reference/service.ts';
+import { cleanSeriesNumber } from '../series/service.ts';
 import { getSettings } from '../settings.ts';
 import { GRAMS_PER_OZ, M_PER_FT } from '../units.ts';
 import { parseInput } from '../validation.ts';
@@ -637,7 +638,8 @@ export function planImport(
     const location = locationText ? resolveRef('location', 'location', locationText, valuesOf('location')) : null;
     const seriesText = asText(cell('series'));
     const seriesPick = seriesText ? resolveRef('series', 'series', seriesText, valuesOf('series')) : null;
-    const seriesNumber = asText(cell('seriesNumber'));
+    // Cleaned as the entry will store it, so preview and apply agree (a bare "#" is no number).
+    const seriesNumber = cleanSeriesNumber(asText(cell('seriesNumber')));
     if (seriesNumber && !seriesText) warnings.push(T('import.seriesNumberNoSeries', { number: seriesNumber }));
     const tags: Exclude<RefPick, null>[] = [];
     const tagIds = new Set<string>();
