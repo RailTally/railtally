@@ -928,6 +928,68 @@ describe('a column left out of an upload keeps what each product has (Ben 2026-1
       );
     });
 
+    it('a release sent again unchanged keeps its own terms and is not a problem', () => {
+      const db = openCatalog(':memory:');
+      const releaseHead = ['category', 'catalog_number', 'name', 'release_label', 'release_date', 'msrp'];
+      applyUpload(
+        db,
+        refs,
+        planUpload(
+          db,
+          refs,
+          csv([releaseHead, ['track', '20-000', 'Straight Track S248', 'Run 1', '2024-05', '27.95']]),
+          byKato,
+        ),
+      );
+      // The product moves to a new credit line; the release keeps the old one.
+      const usa = { ...byKato, credit: 'Kato USA' };
+      applyUpload(
+        db,
+        refs,
+        planUpload(
+          db,
+          refs,
+          csv([
+            ['category', 'catalog_number', 'name'],
+            ['track', '20-000', 'Straight Track S248'],
+          ]),
+          usa,
+        ),
+      );
+      const again = csv([
+        ['category', 'catalog_number', 'name', 'release_label', 'release_date'],
+        ['track', '20-000', 'Straight Track S248', 'Run 1', '2024-05'],
+      ]);
+      const plan = planUpload(db, refs, again, usa);
+      expect([plan.problems, plan.unchanged.length]).toEqual([[], 1]);
+    });
+
+    it('a pack under new terms may name a piece listed later in the same file', () => {
+      const db = openCatalog(':memory:');
+      const head = ['category', 'catalog_number', 'name', 'contents'];
+      applyUpload(
+        db,
+        refs,
+        planUpload(
+          db,
+          refs,
+          csv([head, ['track', '20-010', 'Straight Track S186', ''], ['track', '20-860', 'Track Set', '20-010 x4']]),
+          byKato,
+        ),
+      );
+      const plan = planUpload(
+        db,
+        refs,
+        csv([head, ['track', '20-860', 'Track Set', '20-020 x2'], ['track', '20-020', 'Straight Track S124', '']]),
+        { ...byKato, credit: 'Someone else' },
+      );
+      expect(plan.problems).toEqual([]);
+      expect(applyUpload(db, refs, plan)).toMatchObject({ created: 1, updated: 1, skipped: 0 });
+      expect(db.prepare("SELECT credit FROM products WHERE catalog_number = '20-860'").get()).toEqual({
+        credit: 'Someone else',
+      });
+    });
+
     it('Publish refuses a pack under new terms whose new contents can no longer be written', () => {
       const db = openCatalog(':memory:');
       const head = ['category', 'catalog_number', 'name', 'contents'];

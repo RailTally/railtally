@@ -627,6 +627,13 @@ function storedReleases(existing: ExistingRow): Release[] {
 const matchedRelease = (existing: Release[], release: Release) =>
   existing.findIndex((r) => (release.label ? r.label === release.label : r.on === release.on && !r.label));
 
+/** A stored release updated by a release row: columns the file leaves out keep their values. */
+const patchedRelease = (held: Release, release: Release, columns: ParsedRow['releaseColumns']): Release => ({
+  ...release,
+  ...(columns.date ? {} : { on: held.on, precision: held.precision }),
+  ...(columns.msrp ? {} : { msrpMinor: held.msrpMinor, msrpCurrency: held.msrpCurrency }),
+});
+
 /**
  * The releases after this upload: a new release is added, an identical one isn't repeated. The
  * same release with corrected details (same label, or same date when unlabelled) is updated; a
@@ -642,11 +649,7 @@ function mergedReleases(
   const i = matchedRelease(existing, release);
   const held = existing[i];
   if (held) {
-    const next: Release = {
-      ...release,
-      ...(columns.date ? {} : { on: held.on, precision: held.precision }),
-      ...(columns.msrp ? {} : { msrpMinor: held.msrpMinor, msrpCurrency: held.msrpCurrency }),
-    };
+    const next = patchedRelease(held, release, columns);
     if (sameRelease(held, next)) return existing;
     return existing.map((r, j) => (j === i ? next : r));
   }
@@ -781,7 +784,12 @@ function keptUnderOtherTerms(
   if (row.release) {
     const releases = storedReleases(existing);
     const held = releases[matchedRelease(releases, row.release)];
-    if (held && other(held.licence, held.credit)) {
+    // An identical release is kept as it is, with its own terms (Codex review of f364beb).
+    if (
+      held &&
+      other(held.licence, held.credit) &&
+      !sameRelease(held, patchedRelease(held, row.release, row.releaseColumns))
+    ) {
       const columns: string[] = [];
       if (!row.releaseColumns.date && held.on !== null) columns.push('release_date');
       if (!row.releaseColumns.msrp && held.msrpMinor !== null) columns.push('msrp');
@@ -791,8 +799,43 @@ function keptUnderOtherTerms(
   return none;
 }
 
+/** Whether the stored contents would go on under other terms if this row's weren't written. */
+const keepsContentsUnderOtherTerms = (db: CatalogDb, existing: ExistingRow, row: ParsedRow, options: UploadOptions) =>
+  keptUnderOtherTerms(db, existing, { ...row, contents: undefined }, options).columns.includes('contents');
+
 function otherTermsProblem(kept: { columns: string[]; terms: string }): string {
   return `published before under other terms (${kept.terms}): a list under new terms must include every column this product has data in (missing: ${kept.columns.join(', ')})`;
+}
+
+/**
+ * Whether this row's contents will be written once Publish's first pass is done: every piece
+ * found (stored, or a row of this upload that will be written) and a track pack's pieces all
+ * track as the catalog will be (Codex review of f364beb). Used before a pack takes new terms.
+ */
+function contentsWillApply(db: CatalogDb, plan: UploadPlan, row: ParsedRow): boolean {
+  if (!row.contents) return true;
+  const maker = plan.options.manufacturerKey;
+  return row.contents.every((c) => {
+    const rows = plan.rows.filter((r) => {
+      if (r.fields.catalog_number_norm !== c.catalogNorm) return false;
+      const held = findExisting(db, maker, r.fields.catalog_number_norm, r.fields.road_number_norm);
+      return held
+        ? mayReplace(held, plan.options)
+        : !findWithdrawn(db, maker, r.fields.catalog_number_norm, r.fields.road_number_norm);
+    });
+    const replaced = new Set(rows.map((r) => r.fields.road_number_norm));
+    const stored = db
+      .prepare(
+        "SELECT category, road_number_norm FROM products WHERE manufacturer_key = ? AND catalog_number_norm = ? AND status = 'published'",
+      )
+      .all(maker, c.catalogNorm) as { category: string; road_number_norm: string }[];
+    if (rows.length === 0 && stored.length === 0) return false;
+    return (
+      row.fields.category !== 'track' ||
+      (rows.every((r) => r.fields.category === 'track') &&
+        stored.every((p) => replaced.has(p.road_number_norm) || p.category === 'track'))
+    );
+  });
 }
 
 /**
@@ -886,6 +929,8 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
     };
     let withdrawnSince = 0;
     const refusedSince = new Set<string>();
+    /** Packs taking new terms with new contents: their contents must be written (see below). */
+    const newTerms = new Set<string>();
     /** Products this upload changed: the packs holding them change too (one walk, below). */
     const changedIds: string[] = [];
     for (const row of plan.rows) {
@@ -904,12 +949,13 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
         existing &&
         (!mayReplace(existing, options) ||
           keptUnderOtherTerms(db, existing, row, options).columns.length ||
-          (!contentsApply(db, options.manufacturerKey, row) &&
-            keptUnderOtherTerms(db, existing, { ...row, contents: undefined }, options).columns.includes('contents')))
+          (!contentsWillApply(db, plan, row) && keepsContentsUnderOtherTerms(db, existing, row, options)))
       ) {
         refusedSince.add(f.catalog_number_norm + '\u0000' + f.road_number_norm);
         continue;
       }
+      if (existing && row.contents && keepsContentsUnderOtherTerms(db, existing, row, options))
+        newTerms.add(existing.id);
       if (!existing) {
         const id = newId();
         madeIds.add(id);
@@ -994,7 +1040,13 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
       // Every piece is found first: if one went away since the dry run, the stored contents stay.
       // As written now: a piece kept from a manufacturer's list since the dry run may not be
       // track, and a track pack keeps its stored contents then (Codex review of 0b0f1d3).
-      if (!contentsApply(db, options.manufacturerKey, row)) continue;
+      if (!contentsApply(db, options.manufacturerKey, row)) {
+        // Checked before the pack took new terms; if the catalog moved under us anyway, stop
+        // rather than leave its old contents under the new terms.
+        if (newTerms.has(parent.id))
+          throw new Error('The catalog changed while publishing. Nothing was written: run the dry run again.');
+        continue;
+      }
       const children = row.contents.map((c) => findByCatalog(db, options.manufacturerKey, c.catalogNorm));
       const links = (list: { child: unknown; quantity: number }[]) =>
         list
