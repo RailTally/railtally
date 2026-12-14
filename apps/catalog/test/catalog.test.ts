@@ -362,12 +362,23 @@ describe('a list we put together (community upload, Ben 2026-12-14)', () => {
     applyUpload(db, refs, planUpload(db, refs, kato(), asMaker('RailTally')));
     expect(sourceOf(db, '20-000')).toMatchObject({ source: 'manufacturer', licence: 'CC-BY-4.0' });
 
-    // Uploaded as the manufacturer's by mistake: the same credit fixes the label and licence.
-    const fix = planUpload(
+    // The same credit alone isn't enough: relabelling is ticked on purpose (Codex adversarial
+    // review of 0d2125d).
+    const unticked = planUpload(
       db,
       refs,
       kato(),
       options({ manufacturerKey: 'mfr:kato', source: 'community', credit: 'RailTally' }),
+    );
+    expect(unticked.rows).toEqual([]);
+    expect(unticked.problems).toHaveLength(2);
+
+    // Uploaded as the manufacturer's by mistake: relabel with the same credit.
+    const fix = planUpload(
+      db,
+      refs,
+      kato(),
+      options({ manufacturerKey: 'mfr:kato', source: 'community', credit: 'RailTally', relabel: true }),
     );
     expect(fix.problems).toEqual([]);
     expect(fix.changed[0]?.changes).toMatchObject({
@@ -397,6 +408,23 @@ describe('a list we put together (community upload, Ben 2026-12-14)', () => {
       "already in the catalog from the manufacturer's own list (Product data from Kato), which a community list doesn't replace",
     ]);
     expect(sourceOf(other, '20-000')).toMatchObject({ source: 'manufacturer', revision: 1 });
+  });
+
+  it("Publish rechecks: a manufacturer's list published since the dry run stays (Codex adversarial review of 0d2125d)", () => {
+    const db = openCatalog(':memory:');
+    const pack = csv([
+      [...head, 'pieces_per_pack', 'contents'],
+      ['track', '20-000', 'Ours', 'N', '1', '20-010 x2'],
+      ['track', '20-010', 'Straight Track S186', 'N', '4', ''],
+    ]);
+    const ours = planUpload(db, refs, pack, options({ manufacturerKey: 'mfr:kato', source: 'community' }));
+    expect(ours.new).toHaveLength(2);
+    // Meanwhile Kato's own list goes in.
+    applyUpload(db, refs, planUpload(db, refs, kato(), options({ manufacturerKey: 'mfr:kato', licence: 'CC-BY-4.0' })));
+    const result = applyUpload(db, refs, ours);
+    expect(result).toMatchObject({ created: 0, updated: 0, skipped: 2 });
+    expect(sourceOf(db, '20-000')).toMatchObject({ source: 'manufacturer', licence: 'CC-BY-4.0', revision: 1 });
+    expect(db.prepare('SELECT count(*) AS n FROM product_contents').get()).toEqual({ n: 0 });
   });
 
   it("a manufacturer's own list takes over a community product", () => {

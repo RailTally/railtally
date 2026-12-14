@@ -329,7 +329,10 @@ export function adminRoutes(opts: AdminOptions) {
     const form = await c.req.parseBody();
     const file = form.file;
     const values = Object.fromEntries(
-      ['maker', 'source', 'licence', 'credit', 'permission', 'currency'].map((k) => [k, String(form[k] ?? '')]),
+      ['maker', 'source', 'relabel', 'licence', 'credit', 'permission', 'currency'].map((k) => [
+        k,
+        String(form[k] ?? ''),
+      ]),
     );
     const again = (problem: string) =>
       c.html(page('Upload', staff, uploadForm(staff, opts.refs, problem, values)), 400);
@@ -348,6 +351,7 @@ export function adminRoutes(opts: AdminOptions) {
     const options: UploadOptions = {
       manufacturerKey: values.maker as string,
       source,
+      relabel: source === 'community' && values.relabel === 'yes',
       licence: (source === 'community' ? 'CC0-1.0' : values.licence) as Licence,
       credit: values.credit?.trim() || null,
       permission: (values.permission as string).trim().slice(0, 1000),
@@ -807,6 +811,7 @@ function uploadForm(
     <label>Whose list</label>
     <label class="hint"><input type="radio" name="source" value="manufacturer"${source === 'manufacturer' ? ' checked' : ''}> The manufacturer's own list (shown as "Source: the manufacturer")</label>
     <label class="hint"><input type="radio" name="source" value="community"${source === 'community' ? ' checked' : ''}> A list we put together from boxes and notes (shown as "Source: the community", always CC0)</label>
+    <label class="hint"><input type="checkbox" name="relabel" value="yes"${values.relabel === 'yes' ? ' checked' : ''}> Our own list, uploaded before as the manufacturer's by mistake: relabel the products that carry this same credit line</label>
     <label>Licence <span class="hint">for the manufacturer's own list</span></label>
     <label class="hint"><input type="radio" name="licence" value="CC-BY-4.0"${licence === 'CC-BY-4.0' ? ' checked' : ''}> CC BY 4.0 (anyone sharing the data must credit the maker; the default)</label>
     <label class="hint"><input type="radio" name="licence" value="CC0-1.0"${licence === 'CC0-1.0' ? ' checked' : ''}> CC0 1.0 (public domain, if the maker prefers it)</label>
@@ -835,7 +840,7 @@ function dryRunPage(staff: { csrf: string }, id: string, plan: UploadPlan, maker
       )
       .join('');
   return `<h1>Dry run: ${h(makerName(o.manufacturerKey))}</h1>
-  <p>${h(o.fileName)} · ${o.source === 'community' ? 'Community list' : 'Manufacturer’s list'} · ${h(o.licence)}${o.credit ? ` · ${h(o.credit)}` : ''}</p>
+  <p>${h(o.fileName)} · ${o.source === 'community' ? (o.relabel ? 'Community list (relabelling our earlier upload)' : 'Community list') : 'Manufacturer’s list'} · ${h(o.licence)}${o.credit ? ` · ${h(o.credit)}` : ''}</p>
   <p><strong>${plan.new.length}</strong> new · <strong>${plan.changed.length}</strong> changed · <strong>${plan.unchanged.length}</strong> unchanged · <strong>${plan.problems.length}</strong> problem(s). Nothing has been written yet.</p>
   ${
     fatal

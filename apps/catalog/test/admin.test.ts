@@ -125,6 +125,7 @@ describe('catalog admin interface', () => {
     const { cookie } = await signIn(app, password);
     const page = await (await app.request('/admin/upload', { headers: { cookie } })).text();
     expect(page).toContain('name="source" value="community"');
+    expect(page).toContain('name="relabel" value="yes"');
     const { csrf } = await pageWithCsrf(app, cookie, '/admin/upload');
     const form = new FormData();
     form.set('csrf', csrf);

@@ -85,7 +85,7 @@ function runUpload(config: CatalogConfig, argv: string[]) {
   const { flags, rest } = args(argv);
   const file = rest[0];
   const usage =
-    'Usage: upload <file.xlsx|file.csv> --maker <key or name> --licence CC-BY-4.0|CC0-1.0 [--source manufacturer|community] --permission "<who agreed, when, how>" [--credit "<credit line>"] [--currency USD] [--by <your name>] [--apply]';
+    'Usage: upload <file.xlsx|file.csv> --maker <key or name> --licence CC-BY-4.0|CC0-1.0 [--source manufacturer|community [--relabel]] --permission "<who agreed, when, how>" [--credit "<credit line>"] [--currency USD] [--by <your name>] [--apply]';
   if (!file || typeof flags.maker !== 'string' || typeof flags.permission !== 'string') throw new Error(usage);
   const licence = (typeof flags.licence === 'string' ? flags.licence : 'CC-BY-4.0') as Licence;
   if (!(LICENCES as readonly string[]).includes(licence))
@@ -101,6 +101,7 @@ function runUpload(config: CatalogConfig, argv: string[]) {
     const plan = planUpload(db, refs, new Uint8Array(readFileSync(file)), {
       manufacturerKey: maker.key,
       source,
+      relabel: source === 'community' && flags.relabel === true,
       licence,
       credit: typeof flags.credit === 'string' ? flags.credit : null,
       permission: flags.permission,

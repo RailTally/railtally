@@ -69,6 +69,13 @@ export interface UploadOptions {
    */
   source?: UploadSource;
   /**
+   * A community upload relabelling rows we uploaded before as the manufacturer's by mistake. Only
+   * a product carrying the same credit line is relabelled, and only when this is ticked: a
+   * matching credit alone never relicenses manufacturer data (Codex adversarial review of
+   * 0d2125d).
+   */
+  relabel?: boolean;
+  /**
    * The thank-you shown with every product from this upload, whatever the licence (Ben,
    * 2026-12-02). Empty = "Product data from <maker>" for a manufacturer's list, none for the
    * community's. For CC BY it is also the required credit.
@@ -348,12 +355,9 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
       const gone = findWithdrawn(db, maker, fields.catalog_number_norm, fields.road_number_norm);
       if (gone) problems.push(withdrawnProblem(gone));
     }
-    // A community list never replaces a manufacturer's own data (or relicenses it as CC0). The
-    // one exception is a list uploaded before with the same credit: the same people fixing how
-    // they labelled their own list (Ben, 2026-12-14: Kato track went in as the manufacturer's).
-    if (!problems.length && options.source === 'community') {
+    if (!problems.length) {
       const held = findExisting(db, maker, fields.catalog_number_norm, fields.road_number_norm);
-      if (held && held.source === 'manufacturer' && held.credit !== (options.credit ?? null))
+      if (held && !mayReplace(held, options))
         problems.push(
           `already in the catalog from the manufacturer's own list (${held.credit ?? 'no credit line'}), which a community list doesn't replace`,
         );
@@ -438,6 +442,17 @@ interface ExistingRow extends Record<string, unknown> {
 }
 
 const snakeCase = (field: string) => field.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+
+/**
+ * A community list never replaces a manufacturer's own data (or relicenses it as CC0). The one
+ * exception is our own list uploaded before as the manufacturer's by mistake, relabelled on
+ * purpose (`relabel`) with the same credit line (Ben, 2026-12-14: the Kato track went in as the
+ * manufacturer's). Checked in the dry run and again inside Publish's transaction.
+ */
+function mayReplace(held: ExistingRow, options: UploadOptions): boolean {
+  if (options.source !== 'community' || held.source !== 'manufacturer') return true;
+  return options.relabel === true && !!options.credit && held.credit === options.credit;
+}
 
 function findExisting(db: CatalogDb, maker: string, catalogNorm: string, roadNorm: string): ExistingRow | null {
   return (
@@ -623,6 +638,7 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
       for (const r of identifiers) insert.run(newId(), productId, r.kind, r.value, r.value_norm);
     };
     let withdrawnSince = 0;
+    const refusedSince = new Set<string>();
     /** Products this upload changed: the packs holding them change too (one walk, below). */
     const changedIds: string[] = [];
     for (const row of plan.rows) {
@@ -631,6 +647,11 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
       // Withdrawn between the dry run and now: still left out.
       if (!existing && findWithdrawn(db, options.manufacturerKey, f.catalog_number_norm, f.road_number_norm)) {
         withdrawnSince++;
+        continue;
+      }
+      // A manufacturer's list published since the dry run: a community list leaves it alone.
+      if (existing && !mayReplace(existing, options)) {
+        refusedSince.add(f.catalog_number_norm + '\u0000' + f.road_number_norm);
         continue;
       }
       if (!existing) {
@@ -702,6 +723,7 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
     for (const row of plan.rows) {
       if (!row.contents) continue;
       const f = row.fields;
+      if (refusedSince.has(f.catalog_number_norm + '\u0000' + f.road_number_norm)) continue;
       const parent = findExisting(db, options.manufacturerKey, f.catalog_number_norm, f.road_number_norm);
       if (!parent) continue; // withdrawn meanwhile
       // Every piece is found first: if one went away since the dry run, the stored contents stay.
@@ -749,7 +771,7 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
       created,
       updated,
       unchanged,
-      problems: plan.problems.filter((p) => p.line > 1).length + withdrawnSince,
+      problems: plan.problems.filter((p) => p.line > 1).length + withdrawnSince + refusedSince.size,
     };
     db.prepare('UPDATE uploads SET counts = ?, applied_at = ? WHERE id = ?').run(JSON.stringify(counts), now, uploadId);
     audit(db, {
