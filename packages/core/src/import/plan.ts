@@ -26,6 +26,7 @@ import {
   type ImportMappingConfig,
   ownValues,
 } from './mapping.ts';
+import { planSeriesRows, type SeriesImportSummary } from './series.ts';
 
 type Category = (typeof CATEGORIES)[number];
 
@@ -81,6 +82,11 @@ export interface PlannedRow {
   notes: string | null;
   /** The Tags column's tags (comma or semicolon separated), each an existing or new tag. */
   tags: Exclude<RefPick, null>[];
+  /** The Series column: the series this car joins (with seriesNumber, its place). */
+  series: RefPick;
+  seriesNumber: string | null;
+  /** False when the row's car stays out of the series (already elsewhere in it; a warning says). */
+  seriesLink: boolean;
   warnings: string[];
 }
 
@@ -122,6 +128,11 @@ export interface ImportPlan {
   };
   /** Sum of the cost column over imported rows, for comparing with the sheet's own total. */
   totalCostMinor: number;
+  /**
+   * The Series columns: places the import adds to series, cars it puts in them, how many of
+   * those are catalog entries you already had, and how many owned cars that brings along.
+   */
+  series: SeriesImportSummary;
 }
 
 export const colIndex = (letters: string) => {
@@ -624,6 +635,10 @@ export function planImport(
         : null;
     const locationText = asText(cell('location'));
     const location = locationText ? resolveRef('location', 'location', locationText, valuesOf('location')) : null;
+    const seriesText = asText(cell('series'));
+    const seriesPick = seriesText ? resolveRef('series', 'series', seriesText, valuesOf('series')) : null;
+    const seriesNumber = asText(cell('seriesNumber'));
+    if (seriesNumber && !seriesText) warnings.push(T('import.seriesNumberNoSeries', { number: seriesNumber }));
     const tags: Exclude<RefPick, null>[] = [];
     const tagIds = new Set<string>();
     for (const raw of splitTags(asText(cell('tags')))) {
@@ -719,12 +734,16 @@ export function planImport(
       orderNumber: asText(cell('orderNumber')),
       notes: [asText(cell('notes')), measuredAxle].filter(Boolean).join('\n') || null,
       tags,
+      series: seriesPick,
+      seriesNumber: seriesPick ? seriesNumber : null,
+      seriesLink: seriesPick !== null,
       warnings,
     });
   }
 
   collecting = true;
   const live = rows.filter((r) => !r.skip);
+  const seriesSummary = planSeriesRows(db, collectionId, live);
   // Rows that are one new catalog entry share its product line: the first row that names one
   // decides, wherever it is in the sheet; a different line later on is reported (Codex review
   // 2026-12-14: a blank first row used to drop the line).
@@ -773,6 +792,7 @@ export function planImport(
       joinedOrders: joining,
     },
     totalCostMinor: live.reduce((a, r) => a + (r.costMinor ?? 0), 0),
+    series: seriesSummary,
   };
 }
 

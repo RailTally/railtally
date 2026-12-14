@@ -43,6 +43,9 @@ export const IMPORT_FIELDS = {
   notes: { label: 'Notes', type: 'text' },
   /** One or more tags, separated by commas or semicolons ("State cars; Display"). */
   tags: { label: 'Tags', type: 'ref', kind: 'tag' },
+  /** The series the car is part of ("State Cars"); with Series #, its place in it. */
+  series: { label: 'Series', type: 'ref', kind: 'series' },
+  seriesNumber: { label: 'Series #', type: 'text' },
 } as const;
 
 export type ImportField = keyof typeof IMPORT_FIELDS;
@@ -92,6 +95,8 @@ const HINTS: [RegExp, ImportField][] = [
   [/notes?|comments?|remarks/, 'notes'],
   [/^category$|^kind$/, 'category'],
   [/^(tags?|labels?|keywords?)$/, 'tags'],
+  [/^series\s*(#|no|num|number)$/, 'seriesNumber'],
+  [/^series$/, 'series'],
   [/^status$/, 'status'],
 ];
 

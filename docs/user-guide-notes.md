@@ -1061,6 +1061,22 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   row imports). Both only for new items: a catalog entry you already have keeps its
   line, and **Update existing items** leaves tags and lines alone. Headers "Tags", "Labels",
   "Keywords" and "Product line", "Line" are guessed. Screenshots: none new.
+- **Series and Series # columns (since the release after 0.8.0; roadmap 6.3 SR2):** a
+  **Series** column ("State Cars") puts the row's catalog entry in that series, and **Series #**
+  ("14", "#14", "DC") gives its place. A missing series is made (listed with the other new
+  entries); a missing place is made and named after the row's Name. Rows with the same Series #
+  share one place, so a rerun on its own row joins the original. Without a Series #, the place is
+  the unnumbered one with the car's name. The link belongs to the catalog entry, so every copy you
+  own counts: the preview says how many cars go into a series, how many places are new, and how
+  many of them are catalog entries you already had (with the owned copies that join). Warnings: a
+  Series # with no Series; a Series # over 20 characters; a car already in another place of that
+  series (it stays there, nothing is moved); the same car given two places in the sheet (the first
+  wins). Undo removes the places and links the import made and nothing that was there before; a
+  place stays (shown in the undo dialog as **Series place**, with why) when it was edited or given
+  another car since, or its catalog entry stays. A series the import made stays while places in it
+  stay. Headers "Series" and "Series #", "Series No", "Series Number" are guessed. There is no
+  Series page yet, so the result shows only through the import's preview and undo for now.
+  Screenshots: none new.
 - **Safe retries (since 0.6.1):** pressing Import again after a lost reply (or a double click)
   doesn't import twice: each preview has its own id and the second press gets the first
   import back. Previewing again starts a new one.

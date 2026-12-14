@@ -92,6 +92,10 @@
     "costZero": "Cost is 0: imported as a gift.",
     "productLineNoMaker": "Product line \"{{line}}\" needs a manufacturer, left empty.",
     "tooManyTags": "More than {{count}} tags: the rest are left off.",
+    "seriesNumberNoSeries": "Series # \"{{number}}\" has no Series on this row, left out.",
+    "seriesNumberTooLong": "Series #: longer than {{max}} characters, the car is left out of the series.",
+    "seriesAlreadyIn": "Series: this car is already {{entry}} in that series and stays there.",
+    "seriesTwoPlaces": "Series: the same car is in another place on row {{row}}; only that one is used.",
     "nameTooLong": "{{field}}: a name longer than {{max}} characters can't be added to your lists, left empty.",
     "productLineConflict": "Product line \"{{line}}\" differs from \"{{kept}}\" on row {{row}} for the same catalog entry: \"{{kept}}\" is used.",
     "update": {
@@ -103,6 +107,9 @@
       "dateNotUnderstood": "Date bought \"{{text}}\" not understood, left alone."
     },
     "kept": {
+      "seriesEdited": "Series place edited since the import.",
+      "seriesCarAdded": "Another car was put in this series place since the import.",
+      "seriesCarKept": "Its catalog entry stays, so it keeps its place in the series.",
       "soldSince": "You sold it on a sale made since.",
       "paidSince": "A payment for it was recorded since.",
       "orderPaidSince": "A payment on it was recorded since.",

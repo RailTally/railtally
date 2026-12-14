@@ -85,6 +85,8 @@ interface Plan {
   /** Each different text in the Category, Status and DCC columns and what it's read as. */
   listValues?: ListValue[];
   rows: PreviewRow[];
+  /** The Series columns: places added, cars put in series, existing catalog entries and owned cars joining. */
+  series?: { newEntries: number; links: number; linksToExisting: number; ownedJoining: number };
 }
 
 interface Batch {
@@ -760,6 +762,13 @@ export function ImportPage() {
                       {t('page.joinedOrders', { count: plan.counts.joinedOrders })}
                     </Text>
                   )}
+                  {(plan.series?.links ?? 0) > 0 && (
+                    <Text size="sm" c="dimmed">
+                      {t('page.seriesLinks', { count: plan.series?.links, entries: plan.series?.newEntries })}
+                      {(plan.series?.linksToExisting ?? 0) > 0 &&
+                        ` ${t('page.seriesExisting', { count: plan.series?.linksToExisting, owned: plan.series?.ownedJoining })}`}
+                    </Text>
+                  )}
                   {(plan.listValues?.length ?? 0) > 0 && (
                     <ListValues
                       values={plan.listValues ?? []}
@@ -1146,13 +1155,18 @@ function NewEntry({
 }
 
 interface UndoKept {
-  type: 'item' | 'order' | 'product';
+  type: 'item' | 'order' | 'product' | 'series_entry';
   id: string;
   name: string | null;
   reason: string;
 }
 
-const KEPT_TYPE: Record<UndoKept['type'], string> = labelMap('import:page.keptType', ['item', 'order', 'product']);
+const KEPT_TYPE: Record<UndoKept['type'], string> = labelMap('import:page.keptType', [
+  'item',
+  'order',
+  'product',
+  'series_entry',
+]);
 
 /** What undo will leave in place because it was used since the import, and why. */
 function UndoKeptList({ collectionId, batchId }: { collectionId: string; batchId: string }) {

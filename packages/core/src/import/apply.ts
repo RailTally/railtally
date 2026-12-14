@@ -63,6 +63,7 @@ import { reindexItems } from '../search.ts';
 import { type CellValue, headerFingerprint, type ImportMappingConfig } from './mapping.ts';
 import { type ImportPlan, openOrderFor, orderGroupKey, planImport, type RefPick } from './plan.ts';
 import { type ApplyRequest, replayedImport } from './request.ts';
+import { applySeriesRows, planSeriesUndo, type SeriesUndoPlan, undoSeriesRows } from './series.ts';
 import { changedSinceKept, jmriChangedSince } from './undo-guard.ts';
 import { previewUndoUpdate, undoUpdate } from './update.ts';
 
@@ -201,6 +202,7 @@ export function applyImport(
     // 2. Products (one per maker + catalog number), then items.
     const products = new Map<string, string>();
     const itemByRow = new Map<number, string>();
+    const productByRow = new Map<number, string>();
     for (const r of live) {
       const manufacturerId = pick('manufacturer', r.manufacturer, r.row);
       const roadNameId = pick('road_name', r.roadName, r.row);
@@ -268,8 +270,12 @@ export function applyImport(
         ...(r.tags.length ? { tagIds: r.tags.map((tag) => pick('tag', tag, r.row) as string) } : {}),
       });
       itemByRow.set(r.row, item.id);
+      productByRow.set(r.row, productId);
       record('item', item.id, r.row);
     }
+
+    // 2b. Series places (the Series / Series # columns).
+    applySeriesRows(t, ctx, live, productByRow, (p, row) => pick('series', p, row), record);
 
     // 3. Orders: one per seller + order number for preorders.
     /** Orders this import joined, and which of their totals it moved (undo moves those back). */
@@ -487,7 +493,7 @@ export function clearImportHistory(db: Db, ctx: Context): { cleared: number } {
 }
 
 export interface UndoKept {
-  type: 'item' | 'order' | 'product';
+  type: 'item' | 'order' | 'product' | 'series_entry';
   id: string;
   name: string | null;
   reason: string;
@@ -777,6 +783,17 @@ function planUndo(
   };
 }
 
+/** The series places undo removes and keeps; a catalog entry undo keeps keeps its places. */
+function seriesUndoOf(
+  db: Db,
+  rows: (typeof importBatchRows.$inferSelect)[],
+  batch: Pick<BatchRow, 'appliedAt'>,
+  plan: UndoPlan,
+): SeriesUndoPlan {
+  const keptProducts = new Set(plan.kept.filter((k) => k.type === 'product').map((k) => k.id));
+  return planSeriesUndo(db, rows, batch.appliedAt ?? 0, keptProducts);
+}
+
 /** What undoing this import would leave in place, and why (shown before you confirm). */
 /** The records an import made (a JMRI roster import also lists items it only updated). */
 function createdRows(db: Db, batch: BatchRow) {
@@ -791,8 +808,10 @@ export function previewUndoImport(db: Db, collectionId: string, batchId: string)
   const batch = getImportBatch(db, collectionId, batchId);
   if ((batch.summary as { mode?: string }).mode === 'update')
     return { kept: previewUndoUpdate(db, collectionId, batch) };
+  const rows = createdRows(db, batch);
+  const plan = planUndo(db, rows, batch);
   return {
-    kept: [...planUndo(db, createdRows(db, batch), batch).kept, ...jmriChangedKept(db, collectionId, batch)],
+    kept: [...plan.kept, ...seriesUndoOf(db, rows, batch, plan).kept, ...jmriChangedKept(db, collectionId, batch)],
   };
 }
 
@@ -822,8 +841,9 @@ export function undoImport(
   const mode = (batch.summary as { mode?: string }).mode;
   const rows = createdRows(db, batch);
   const plan = planUndo(db, rows, batch);
+  const seriesPlan = seriesUndoOf(db, rows, batch, plan);
   // Records that stay count as "outside the import" when deciding which list entries can go.
-  const keptIds = new Set(plan.kept.map((k) => k.id));
+  const keptIds = new Set([...plan.kept, ...seriesPlan.kept].map((k) => k.id));
   const keptItemIds = new Set(plan.kept.filter((k) => k.type === 'item').map((k) => k.id));
   const changedKept = jmriChangedKept(db, ctx.collectionId, batch);
   const ids = rows.map((r) => r.targetId).filter((id) => !keptIds.has(id));
@@ -893,6 +913,8 @@ export function undoImport(
       const moved = joinedOrders[orderId] ?? { total: false, subtotal: false };
       ignoreGone(() => removeOrderLines(t, ctx, orderId, lineList, moved));
     }
+    // Series places first: links, then the entries left with none.
+    removed += undoSeriesRows(t, ctx, seriesPlan);
     for (const id of plan.trashOrders) ignoreGone(() => deleteOrder(t, ctx, id));
     for (const id of plan.trashItems) ignoreGone(() => deleteItem(t, ctx, id));
     for (const id of plan.trashProducts) ignoreGone(() => deleteProduct(t, ctx, id));
@@ -911,5 +933,5 @@ export function undoImport(
       .where(eq(importBatches.id, batchId))
       .run();
   });
-  return { removed, keptReferences, kept: [...plan.kept, ...changedKept] };
+  return { removed, keptReferences, kept: [...plan.kept, ...seriesPlan.kept, ...changedKept] };
 }

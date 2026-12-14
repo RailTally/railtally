@@ -74,6 +74,10 @@
     "orders": "Orders",
     "joinedOrders_one": "Preorders also go on {{count}} open order you already have with the same seller and order number.",
     "joinedOrders_other": "Preorders also go on {{count}} open orders you already have with the same seller and order number.",
+    "seriesLinks_one": "{{count}} car goes into a series ({{entries}} new places).",
+    "seriesLinks_other": "{{count}} cars go into a series ({{entries}} new places).",
+    "seriesExisting_one": "{{count}} of them is a catalog entry you already had: the {{owned}} you own join too.",
+    "seriesExisting_other": "{{count}} of them are catalog entries you already had: the {{owned}} you own join too.",
     "skipped": "Skipped rows",
     "totalCost": "Total cost",
     "listUnknown_one": "{{count}} value RailTally didn't understand",
@@ -154,7 +158,8 @@
     "keptType": {
       "item": "Item",
       "order": "Order",
-      "product": "Catalog entry"
+      "product": "Catalog entry",
+      "series_entry": "Series place"
     },
     "nothingUsed": "Nothing from this import has been used since, so all of it goes.",
     "willStay": "{{count}} will stay",
