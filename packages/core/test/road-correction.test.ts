@@ -90,6 +90,26 @@ describe('correcting a catalog entry road number', () => {
     });
   });
 
+  it('keeps a deliberate renumbering back to the old number', () => {
+    const w = world();
+    const item = w.add();
+    const renumber = (n: string) =>
+      addModification(w.db, w.ctx, [item.id], { kind: 'renumber', changes: { currentRoadNumber: n } })[0];
+    renumber('9476');
+    renumber('9475');
+    const last = renumber('9477');
+    updateProduct(w.db, w.ctx, w.product.id, { version: w.product.version, factoryRoadNumber: '701' });
+    expect(listModifications(w.db, w.collectionId, item.id).flatMap((m) => m.changes)).toEqual(
+      expect.arrayContaining([
+        { field: 'current_road_number', before: '701', after: '9476' },
+        { field: 'current_road_number', before: '9476', after: '9475' },
+        { field: 'current_road_number', before: '9475', after: '9477' },
+      ]),
+    );
+    removeModification(w.db, w.ctx, last?.id ?? '');
+    expect(getItem(w.db, w.collectionId, item.id).currentRoadNumber).toBe('9475');
+  });
+
   it('leaves an item typed in with its own delivered values alone', () => {
     const w = world();
     const used = w.add({ deliveredRoadNumber: '700', currentRoadNumber: '700' });

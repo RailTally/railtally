@@ -7,20 +7,22 @@
 //
 //  - delivered: when it still equals the product's old value (a used item typed in with its
 //    own delivered values keeps them);
-//  - current: only when it and delivered both still equal the old value, so an item that was
-//    renumbered or relettered keeps its own. This is a correction of what was copied, not a
+//  - current: only when it and delivered both still equal the old value and no modification
+//    ever changed that field, so an item that was renumbered or relettered keeps its own (even
+//    one renumbered back to the old number on purpose). This is a correction of what was copied, not a
 //    change to the model, so it is not a modification (rule 8 is about real changes).
 //
 // Trashed items get it too, so a restore doesn't bring the typo back. Each item's history
 // gets an entry saying it came from the catalog entry.
 //
-// The item's modifications that recorded the old value (a renumbering from 9475 to 9476) get
-// it corrected too, so removing that renumbering later puts back 701, not the typo (Codex
-// review of 8cb5ce8).
+// The item's first modification of that field recorded the copied value as its "before" (a
+// renumbering from 9475 to 9476): that one value is corrected too, so removing the renumbering
+// later puts back 701, not the typo (Codex review of 8cb5ce8). Later modifications' values
+// are deliberate and stay as they are, even when one reused the old number (review of 4d24c0b).
 
 import type { Db } from '@railtally/db';
 import { items, modifications, type products } from '@railtally/db/schema';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { normalizeRoadNumber } from '../normalize.ts';
@@ -65,20 +67,33 @@ export function carryRoadCorrection(db: Db, ctx: Context, before: ProductRow, af
     .all();
   const changed: string[] = [];
   for (const item of rows) {
+    // Oldest first: the first one to change a field recorded the copied value as "before".
+    const mods = db
+      .select()
+      .from(modifications)
+      .where(and(eq(modifications.itemId, item.id), isNull(modifications.deletedAt)))
+      .all()
+      .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
     const set: Partial<ItemRow> = {};
     const changes: Record<string, [unknown, unknown]> = {};
-    /** Modification change fields whose recorded old value is corrected: field -> [old, new]. */
-    const inMods = new Map<string, [string | null, string | null]>();
+    /** Modification id -> change field -> the corrected "before". */
+    const modFixes = new Map<string, Map<string, string | null>>();
     for (const f of fixed) {
       const old = before[f.factory];
       const value = after[f.factory] ?? null;
       if (!same(item[f.delivered], old)) continue;
       set[f.delivered] = value;
       changes[f.delivered] = [item[f.delivered] ?? null, value];
-      inMods.set(f.modField, [old ?? null, value]);
-      if (same(item[f.current], old)) {
-        set[f.current] = value;
-        changes[f.current] = [item[f.current] ?? null, value];
+      const first = mods.find((m) => m.changes.some((c) => c.field === f.modField));
+      if (!first) {
+        if (same(item[f.current], old)) {
+          set[f.current] = value;
+          changes[f.current] = [item[f.current] ?? null, value];
+        }
+      } else if (first.changes.some((c) => c.field === f.modField && same(c.before as string | null, old))) {
+        const fixes = modFixes.get(first.id) ?? new Map<string, string | null>();
+        fixes.set(f.modField, value);
+        modFixes.set(first.id, fixes);
       }
     }
     if (Object.keys(changes).length === 0) continue;
@@ -98,45 +113,24 @@ export function carryRoadCorrection(db: Db, ctx: Context, before: ProductRow, af
       // The marker tells the item's history this came from the catalog entry.
       changes: { ...changes, fromProduct: [null, before.id] },
     });
-    if (inMods.size > 0) correctModifications(db, ctx, item.id, before.id, inMods);
+    for (const mod of mods) {
+      const fixes = modFixes.get(mod.id);
+      if (!fixes) continue;
+      const next = mod.changes.map((c) => (fixes.has(c.field) ? { ...c, before: fixes.get(c.field) ?? null } : c));
+      db.update(modifications)
+        .set({ changes: next, version: mod.version + 1, updatedAt: Date.now() })
+        .where(eq(modifications.id, mod.id))
+        .run();
+      writeAudit(db, {
+        collectionId: ctx.collectionId,
+        actor: ctx.actor,
+        action: 'update',
+        targetType: 'modifications',
+        targetId: mod.id,
+        changes: { changes: [mod.changes, next], fromProduct: [null, before.id] },
+      });
+    }
     changed.push(item.id);
   }
   return changed;
-}
-
-/** The item's modifications (removed ones too: they can be restored) that recorded the old value. */
-function correctModifications(
-  db: Db,
-  ctx: Context,
-  itemId: string,
-  productId: string,
-  fields: Map<string, [string | null, string | null]>,
-): void {
-  const mods = db.select().from(modifications).where(eq(modifications.itemId, itemId)).all();
-  for (const mod of mods) {
-    let touched = false;
-    const next = mod.changes.map((c) => {
-      const fix = fields.get(c.field);
-      if (!fix) return c;
-      const [old, value] = fix;
-      const out = { ...c };
-      if ((c.before ?? null) === old) out.before = value;
-      if ((c.after ?? null) === old) out.after = value;
-      if (out.before !== c.before || out.after !== c.after) touched = true;
-      return out;
-    });
-    if (!touched) continue;
-    db.update(modifications)
-      .set({ changes: next, version: mod.version + 1, updatedAt: Date.now() })
-      .where(eq(modifications.id, mod.id))
-      .run();
-    writeAudit(db, {
-      collectionId: ctx.collectionId,
-      actor: ctx.actor,
-      action: 'update',
-      targetType: 'modifications',
-      targetId: mod.id,
-      changes: { changes: [mod.changes, next], fromProduct: [null, productId] },
-    });
-  }
 }
