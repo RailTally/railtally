@@ -721,6 +721,50 @@ describe('a column left out of an upload keeps what each product has (Ben 2026-1
     ]);
   });
 
+  it('a kept link is checked by the product it points at, not others with its catalog number', () => {
+    const db = openCatalog(':memory:');
+    const kato = options({ manufacturerKey: 'mfr:kato' });
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        csv([
+          ['category', 'catalog_number', 'name', 'contents'],
+          ['track', '20-010', 'Straight Track S186', ''],
+          ['track', '20-860', 'Track Set', '20-010 x4'],
+        ]),
+        kato,
+      ),
+    );
+    // A freight car later shares the number under a road number (another product).
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        csv([
+          ['category', 'catalog_number', 'name', 'road_number'],
+          ['rolling_stock', '20-010', 'Boxcar', '1234'],
+        ]),
+        kato,
+      ),
+    );
+    const plan = planUpload(
+      db,
+      refs,
+      csv([
+        ['category', 'catalog_number', 'name'],
+        ['track', '20-860', 'Track Set Renamed'],
+      ]),
+      kato,
+    );
+    expect(plan.problems).toEqual([]);
+    expect({ n: plan.new.length, c: plan.changed.length, u: plan.unchanged.length }).toEqual({ n: 0, c: 1, u: 0 });
+  });
+
   it('a stored variety pack keeps its 1-piece rule when the contents column is left out', () => {
     const db = openCatalog(':memory:');
     const kato = options({ manufacturerKey: 'mfr:kato' });
@@ -855,6 +899,63 @@ describe('a column left out of an upload keeps what each product has (Ben 2026-1
       expect(db.prepare("SELECT scale_key, licence FROM products WHERE catalog_number = '20-000'").get()).toEqual({
         scale_key: 'scale:n',
         licence: 'CC-BY-4.0',
+      });
+    });
+
+    it('a release row under new terms must bring the date and price that release has', () => {
+      const db = openCatalog(':memory:');
+      const releaseHead = ['category', 'catalog_number', 'name', 'release_label', 'release_date', 'msrp'];
+      applyUpload(
+        db,
+        refs,
+        planUpload(
+          db,
+          refs,
+          csv([releaseHead, ['track', '20-000', 'Straight Track S248', 'Run 1', '2024-05', '27.95']]),
+          byKato,
+        ),
+      );
+      const short = csv([
+        ['category', 'catalog_number', 'name', 'release_label', 'release_date'],
+        ['track', '20-000', 'Straight Track S248', 'Run 1', '2024-06'],
+      ]);
+      // Same terms: fine. A new credit line: the price would go on under it.
+      expect(planUpload(db, refs, short, byKato).problems).toEqual([]);
+      expect(planUpload(db, refs, short, { ...byKato, credit: 'Someone else' }).problems.map((p) => p.message)).toEqual(
+        [
+          'published before under other terms (CC-BY-4.0, credit "Data from Kato"): a list under new terms must include every column this product has data in (missing: msrp)',
+        ],
+      );
+    });
+
+    it('Publish refuses a pack under new terms whose new contents can no longer be written', () => {
+      const db = openCatalog(':memory:');
+      const head = ['category', 'catalog_number', 'name', 'contents'];
+      applyUpload(
+        db,
+        refs,
+        planUpload(
+          db,
+          refs,
+          csv([
+            head,
+            ['track', '20-010', 'Straight Track S186', ''],
+            ['track', '20-020', 'Straight Track S124', ''],
+            ['track', '20-860', 'Track Set', '20-010 x4'],
+          ]),
+          byKato,
+        ),
+      );
+      const plan = planUpload(db, refs, csv([head, ['track', '20-860', 'Track Set', '20-020 x2']]), {
+        ...byKato,
+        credit: 'Someone else',
+      });
+      expect(plan.problems).toEqual([]);
+      const piece = db.prepare("SELECT id FROM products WHERE catalog_number = '20-020'").get() as { id: string };
+      expect(withdrawProduct(db, piece.id, null, 'Gone', 'tester')).toEqual({ ok: true });
+      expect(applyUpload(db, refs, plan).skipped).toBe(1);
+      expect(db.prepare("SELECT credit FROM products WHERE catalog_number = '20-860'").get()).toEqual({
+        credit: 'Data from Kato',
       });
     });
 
