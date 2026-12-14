@@ -22,6 +22,7 @@ import { getReference } from '../reference/service.ts';
 import { reindexProductItems } from '../search.ts';
 import { fuzzyDate, PRODUCT_ATTRIBUTES, parseInput, reportingMark, requiredText, text } from '../validation.ts';
 import { trackOverrides } from './product-facts.ts';
+import { carryRoadCorrection } from './road-correction.ts';
 
 export type ProductRow = typeof products.$inferSelect;
 export type IdentifierRow = typeof productIdentifiers.$inferSelect;
@@ -339,12 +340,19 @@ export function updateProduct(
   ctx: Context,
   productId: string,
   input: unknown,
-): { product: ProductView; warnings: Warning[] } {
-  const { warnings } = trackOverrides(db, ctx, productId, (t) => saveProduct(t, ctx, productId, input));
-  return { product: getProduct(db, ctx.collectionId, productId), warnings };
+): { product: ProductView; warnings: Warning[]; correctedItemIds: string[] } {
+  const { warnings, correctedItemIds } = trackOverrides(db, ctx, productId, (t) =>
+    saveProduct(t, ctx, productId, input),
+  );
+  return { product: getProduct(db, ctx.collectionId, productId), warnings, correctedItemIds };
 }
 
-function saveProduct(db: Db, ctx: Context, productId: string, input: unknown): { warnings: Warning[] } {
+function saveProduct(
+  db: Db,
+  ctx: Context,
+  productId: string,
+  input: unknown,
+): { warnings: Warning[]; correctedItemIds: string[] } {
   const { version, contents, ...patch } = parseInput(UpdateProduct, input);
   const before = getLiveProduct(db, ctx.collectionId, productId);
   checkVersion(before.version, version);
@@ -400,6 +408,7 @@ function saveProduct(db: Db, ctx: Context, productId: string, input: unknown): {
       throw new CoreError('validation_failed', msg('products.varietyPackHoldsTrack'));
     }
   }
+  let correctedItemIds: string[] = [];
   const after = db.transaction((tx) => {
     const updated = tx
       .update(products)
@@ -408,6 +417,8 @@ function saveProduct(db: Db, ctx: Context, productId: string, input: unknown): {
       .returning()
       .get();
     if (resolved) writeContents(tx as unknown as Db, ctx, productId, resolved);
+    // A corrected road name/number/mark reaches the items still showing the old one.
+    correctedItemIds = carryRoadCorrection(tx as unknown as Db, ctx, before, updated);
     for (const f of orderTrackFixes) {
       tx.update(trackMovements).set({ pieces: f.to }).where(eq(trackMovements.id, f.id)).run();
       writeAudit(tx as unknown as Db, {
@@ -437,7 +448,7 @@ function saveProduct(db: Db, ctx: Context, productId: string, input: unknown): {
     return updated;
   });
   reindexProductItems(db, productId);
-  return { warnings: duplicateWarnings(db, after) };
+  return { warnings: duplicateWarnings(db, after), correctedItemIds };
 }
 
 export function deleteProduct(db: Db, ctx: Context, productId: string): void {

@@ -411,6 +411,16 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   back to preordered with Undo (since 0.6.1). Status changes go through Change status (with a
   date and note). Search with filters (category, location, tag...) looks through every match,
   not just the first 500 (since 0.6.1).
+- **Correcting the catalog entry's road name, number or mark (since the release after 0.8.0,
+  W20):** the "What is it?" part of the Edit page is the catalog entry, shared by every item
+  that uses it. Fixing its road name, road number or reporting mark (say the road number was
+  typed as the product number) now carries the fix to those items: "As delivered" changes when
+  it still shows the old value, and "As it is now" changes only when it still shows the old
+  value too, so an item you renumbered or relettered keeps its own. An item typed in with its
+  own delivered values (bought used) is left alone. Items in the trash get the fix too. Each
+  item's History shows "Corrected from the catalog entry" with the before and after. This is a
+  correction, not a modification, so nothing appears under Modifications. Applying the
+  community catalog's road number to your copy works the same way.
 - **Since:** 0.2.0 (car type column 0.4.3)
 - **Screenshots:** items list; item form; search results.
 

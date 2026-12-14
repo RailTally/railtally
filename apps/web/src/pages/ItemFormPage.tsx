@@ -555,6 +555,8 @@ function ItemForm(props: {
 
       // Editing: the catalog entry first (if it changed), then the item.
       let productId = item.productId;
+      // A corrected road name/number reaches this item too (W20): its version goes up with it.
+      let itemVersion = item.version;
       if (product) {
         const body = productBody();
         const prev: Record<string, unknown> = {
@@ -581,10 +583,11 @@ function ItemForm(props: {
         if (variety && contentsChanged(product)) changed.contents = contentsBody(shape.contents);
         else if (lot && !variety && (product.contents ?? []).length > 0) changed.contents = [];
         if (Object.keys(changed).length) {
-          await api(inCollection(collectionId, `/products/${product.id}`), {
-            method: 'PATCH',
-            body: { version: product.version, ...changed },
-          });
+          const saved = await api<{ correctedItemIds?: string[] }>(
+            inCollection(collectionId, `/products/${product.id}`),
+            { method: 'PATCH', body: { version: product.version, ...changed } },
+          );
+          if (saved.correctedItemIds?.includes(item.id)) itemVersion += 1;
         }
       } else if (linked) {
         // Picked in the community catalog: the item takes that product (its name stood in for one).
@@ -612,7 +615,7 @@ function ItemForm(props: {
       if (Object.keys(patch).length) {
         await api(inCollection(collectionId, `/items/${item.id}`), {
           method: 'PATCH',
-          body: { version: item.version, ...patch },
+          body: { version: itemVersion, ...patch },
         });
       }
       // After the item's own changes: a price kept on the item bumps its version.

@@ -95,3 +95,7 @@ Moved the wrong item? Above the item's **History**, **Undo: put back to Preorder
 ::: tip As delivered stays as delivered
 Once an item is owned, its current road name, number and paint change only through a [modification](./modifications) (a repaint, a renumbering…), so both "as delivered" and "as it is now" stay accurate. If a modification changed them, that stays so even after Undo puts the item back to preordered.
 :::
+
+### Fixing a road number typed wrong in the catalog entry
+
+The **What is it?** part of the Edit page is the catalog entry, shared by every item that uses it. If its road name, road number or reporting mark was wrong (the product number typed as the road number, say), correct it there. The fix carries to your items that still show the old value, in both **As delivered** and **As it is now**. An item you renumbered or relettered keeps its own number or name, and one you entered with its own delivered values (bought used) is left alone. Each item's **History** shows "Corrected from the catalog entry" with the before and after.

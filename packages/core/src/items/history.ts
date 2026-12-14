@@ -469,7 +469,9 @@ export function itemHistory(db: Db, collectionId: string, itemId: string): Histo
         ? batch.file
           ? T('history.updatedFromFile', { file: batch.file })
           : T('history.updatedFromSpreadsheet')
-        : T('history.edited'),
+        : a.changes.fromProduct
+          ? T('history.correctedFromProduct')
+          : T('history.edited'),
       lines,
     });
   }
