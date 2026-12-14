@@ -720,6 +720,167 @@ describe('a column left out of an upload keeps what each product has (Ben 2026-1
       [2, 'a track pack with contents has 1 piece per pack (its pieces are in contents)'],
     ]);
   });
+
+  it('a stored variety pack keeps its 1-piece rule when the contents column is left out', () => {
+    const db = openCatalog(':memory:');
+    const kato = options({ manufacturerKey: 'mfr:kato' });
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        csv([
+          ['category', 'catalog_number', 'name', 'contents'],
+          ['track', '20-010', 'Straight Track S186', ''],
+          ['track', '20-860', 'Track Set', '20-010 x4'],
+        ]),
+        kato,
+      ),
+    );
+    const plan = planUpload(
+      db,
+      refs,
+      csv([
+        ['category', 'catalog_number', 'name', 'pieces_per_pack'],
+        ['track', '20-860', 'Track Set', '4'],
+      ]),
+      kato,
+    );
+    expect(plan.problems.map((p) => p.message)).toEqual([
+      'a track pack with contents has 1 piece per pack (its pieces are in contents)',
+    ]);
+  });
+
+  it('a release row without date or price columns keeps the stored date and price', () => {
+    const db = openCatalog(':memory:');
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        csv([
+          ['category', 'catalog_number', 'name', 'release_label', 'release_date', 'msrp'],
+          ['track', '20-000', 'Straight Track S248', 'Run 1', '2024-05', '27.95'],
+        ]),
+        options({ manufacturerKey: 'mfr:kato' }),
+      ),
+    );
+    const plan = planUpload(
+      db,
+      refs,
+      csv([
+        ['category', 'catalog_number', 'name', 'release_label', 'release_date'],
+        ['track', '20-000', 'Straight Track S248', 'Run 1', '2024-06'],
+      ]),
+      options({ manufacturerKey: 'mfr:kato' }),
+    );
+    applyUpload(db, refs, plan);
+    const row = db.prepare("SELECT releases FROM products WHERE catalog_number = '20-000'").get() as {
+      releases: string;
+    };
+    expect(
+      (JSON.parse(row.releases) as { label: string; on: string; msrpMinor: number; msrpCurrency: string }[]).map(
+        (r) => [r.label, r.on, r.msrpMinor, r.msrpCurrency],
+      ),
+    ).toEqual([['Run 1', '2024-06-01', 2795, 'USD']]);
+  });
+
+  describe('a list under other terms must bring every column the product has data in', () => {
+    const byKato = options({ manufacturerKey: 'mfr:kato', licence: 'CC-BY-4.0', credit: 'Data from Kato' });
+    const published = () => {
+      const db = openCatalog(':memory:');
+      applyUpload(
+        db,
+        refs,
+        planUpload(
+          db,
+          refs,
+          csv([
+            ['category', 'catalog_number', 'name', 'scale', 'jan'],
+            ['track', '20-000', 'Straight Track S248', 'N', '4006381333931'],
+          ]),
+          byKato,
+        ),
+      );
+      return db;
+    };
+    const partial = csv([
+      ['category', 'catalog_number', 'name'],
+      ['track', '20-000', 'Straight Track S248'],
+    ]);
+
+    it('the same terms may leave columns out', () => {
+      const db = published();
+      expect(planUpload(db, refs, partial, byKato).unchanged).toHaveLength(1);
+    });
+
+    it('a new credit line or licence may not, and Publish checks again', () => {
+      const db = published();
+      const plan = planUpload(db, refs, partial, { ...byKato, credit: 'Someone else' });
+      expect(plan.problems.map((p) => p.message)).toEqual([
+        'published before under other terms (CC-BY-4.0, credit "Data from Kato"): a list under new terms must include every column this product has data in (missing: scale, jan)',
+      ]);
+      // Dry run under the old terms, terms changed by another upload before Publish.
+      const early = planUpload(db, refs, partial, { ...byKato, licence: 'CC0-1.0', credit: undefined });
+      expect(early.problems).toHaveLength(1);
+      const full = csv([
+        ['category', 'catalog_number', 'name', 'scale', 'jan'],
+        ['track', '20-000', 'Straight Track S248', 'N', ''],
+      ]);
+      const ok = planUpload(db, refs, full, { ...byKato, credit: 'Someone else' });
+      expect(ok.problems).toEqual([]);
+      expect(applyUpload(db, refs, ok).updated).toBe(1);
+    });
+
+    it('a public-domain product may go on under any terms', () => {
+      const db = openCatalog(':memory:');
+      applyUpload(
+        db,
+        refs,
+        planUpload(
+          db,
+          refs,
+          csv([
+            ['category', 'catalog_number', 'name', 'scale'],
+            ['track', '20-000', 'Straight Track S248', 'N'],
+          ]),
+          options({ manufacturerKey: 'mfr:kato' }),
+        ),
+      );
+      const plan = planUpload(db, refs, partial, byKato);
+      expect(plan.problems).toEqual([]);
+      applyUpload(db, refs, plan);
+      expect(db.prepare("SELECT scale_key, licence FROM products WHERE catalog_number = '20-000'").get()).toEqual({
+        scale_key: 'scale:n',
+        licence: 'CC-BY-4.0',
+      });
+    });
+
+    it('Publish refuses a row whose product changed terms after the dry run', () => {
+      const db = published();
+      const plan = planUpload(db, refs, partial, byKato);
+      expect(plan.problems).toEqual([]);
+      // Another list under a new credit line goes in first, with every column.
+      applyUpload(
+        db,
+        refs,
+        planUpload(
+          db,
+          refs,
+          csv([
+            ['category', 'catalog_number', 'name', 'scale', 'jan'],
+            ['track', '20-000', 'Straight Track S248', 'N', '4006381333931'],
+          ]),
+          { ...byKato, credit: 'Kato USA' },
+        ),
+      );
+      // The dry run's terms (credit "Data from Kato") now differ from the product's.
+      const result = applyUpload(db, refs, plan);
+      expect([result.updated, result.skipped]).toEqual([0, 1]);
+    });
+  });
 });
 
 describe('upload template', () => {

@@ -123,6 +123,10 @@ interface ParsedRow {
   identifiers: { kind: string; value: string; value_norm: string }[];
   /** The barcode and code kinds the file has columns for: only those are replaced. */
   identifierKinds: string[];
+  /** Whether the file has release date / price columns: a matched release keeps the others. */
+  releaseColumns: { date: boolean; msrp: boolean };
+  /** Without a contents column: the stored pieces it keeps (catalog numbers), for the checks. */
+  keptContents?: string[];
   /** What it holds, by this maker's catalog numbers; undefined when the file has no such column. */
   contents?: { catalogNorm: string; quantity: number }[];
 }
@@ -342,6 +346,19 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
       if (category === 'track' && contents.length > 0 && piecesAfter !== 1)
         problems.push('a track pack with contents has 1 piece per pack (its pieces are in contents)');
     }
+    // No contents column: the stored pieces stay, so the same rules hold against them (Codex
+    // adversarial review of 086178a).
+    let keptContents: string[] | undefined;
+    if (!hasContents && catalogNorm) {
+      const held = findExisting(db, maker, catalogNorm, normalizeRoadNumber(roadNumber) ?? '');
+      const kept = held ? storedContentPieces(db, held.id) : [];
+      if (held && kept.length > 0) {
+        keptContents = kept.flatMap((k) => (k.norm ? [k.norm] : []));
+        const piecesAfter = has('pieces_per_pack') ? pieces : (held.pieces_per_pack as number);
+        if (category === 'track' && piecesAfter !== 1)
+          problems.push('a track pack with contents has 1 piece per pack (its pieces are in contents)');
+      }
+    }
 
     const fields: ParsedRow['fields'] = {
       category,
@@ -388,7 +405,23 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
       plan.problems.push({ line, message: problems.join('; ') });
       return;
     }
-    plan.rows.push({ line, fields, release, identifiers, identifierKinds, ...(contents ? { contents } : {}) });
+    const row: ParsedRow = {
+      line,
+      fields,
+      release,
+      identifiers,
+      identifierKinds,
+      releaseColumns: { date: has('release_date'), msrp: has('msrp') },
+      ...(contents ? { contents } : {}),
+      ...(keptContents ? { keptContents } : {}),
+    };
+    const otherTerms = findExisting(db, maker, fields.catalog_number_norm, fields.road_number_norm);
+    const missing = otherTerms ? keptUnderOtherTerms(db, otherTerms, row, options) : [];
+    if (missing.length) {
+      plan.problems.push({ line, message: otherTermsProblem(otherTerms as ExistingRow, missing) });
+      return;
+    }
+    plan.rows.push(row);
 
     const entry: PlanEntry = { line, catalogNumber: fields.catalog_number, roadNumber, name: fields.name };
     const existing = findExisting(db, maker, fields.catalog_number_norm, fields.road_number_norm);
@@ -396,7 +429,7 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
       plan.new.push(entry);
       return;
     }
-    const changes = diff(db, existing, fields, release, identifiers, identifierKinds, options, contents);
+    const changes = diff(db, existing, row, options);
     entry.productId = existing.id;
     if (Object.keys(changes).length) plan.changed.push({ ...entry, changes });
     else plan.unchanged.push(entry);
@@ -439,7 +472,9 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
       return ok;
     };
     const bad = plan.rows.filter(
-      (r) => r.fields.category === 'track' && (r.contents ?? []).some((c) => !isTrackAfter(c.catalogNorm)),
+      (r) =>
+        r.fields.category === 'track' &&
+        (r.contents?.map((c) => c.catalogNorm) ?? r.keptContents ?? []).some((norm) => !isTrackAfter(norm)),
     );
     for (const r of bad)
       plan.problems.push({ line: r.line, message: "contents name a product that won't be track after this upload" });
@@ -578,25 +613,40 @@ function storedReleases(existing: ExistingRow): Release[] {
   }));
 }
 
-/** The releases after this upload: a new release is added, an identical one isn't repeated. */
-function mergedReleases(existing: Release[], release: Release | null): Release[] {
-  if (!release || existing.some((r) => sameRelease(r, release))) return existing;
-  // The same release with corrected details (same label, or same date when unlabelled) replaces it.
+/**
+ * The releases after this upload: a new release is added, an identical one isn't repeated. The
+ * same release with corrected details (same label, or same date when unlabelled) is updated; a
+ * date or price column left out of the file keeps what that release has (Codex adversarial
+ * review of 086178a).
+ */
+function mergedReleases(
+  existing: Release[],
+  release: Release | null,
+  columns: ParsedRow['releaseColumns'] = { date: true, msrp: true },
+): Release[] {
+  if (!release) return existing;
   const i = existing.findIndex((r) => (release.label ? r.label === release.label : r.on === release.on && !r.label));
-  if (i >= 0) return existing.map((r, j) => (j === i ? release : r));
+  const held = existing[i];
+  if (held) {
+    const next: Release = {
+      ...release,
+      ...(columns.date ? {} : { on: held.on, precision: held.precision }),
+      ...(columns.msrp ? {} : { msrpMinor: held.msrpMinor, msrpCurrency: held.msrpCurrency }),
+    };
+    if (sameRelease(held, next)) return existing;
+    return existing.map((r, j) => (j === i ? next : r));
+  }
+  if (existing.some((r) => sameRelease(r, release))) return existing;
   return [...existing, release];
 }
 
 function diff(
   db: CatalogDb,
   existing: ExistingRow,
-  fields: ParsedRow['fields'],
-  release: Release | null,
-  identifiers: ParsedRow['identifiers'],
-  identifierKinds: readonly string[],
+  row: ParsedRow,
   options: UploadOptions,
-  contents?: ParsedRow['contents'],
 ): Record<string, [unknown, unknown]> {
+  const { fields, release, identifiers, identifierKinds, contents } = row;
   const changes: Record<string, [unknown, unknown]> = {};
   for (const [key, value] of Object.entries(fields)) {
     if (existing[key] !== value) changes[key] = [existing[key], value];
@@ -604,7 +654,7 @@ function diff(
   // Compared with the stored releases' terms filled in, so an unchanged sheet leaves products
   // stored before releases kept their terms unchanged (Antigravity review of 97f46d0).
   const releases = storedReleases(existing);
-  const after = mergedReleases(releases, release);
+  const after = mergedReleases(releases, release, row.releaseColumns);
   if (JSON.stringify(after) !== JSON.stringify(releases)) changes.releases = [releases, after];
   if (existing.licence !== options.licence) changes.licence = [existing.licence, options.licence];
   const credit = options.credit ?? null;
@@ -649,6 +699,60 @@ function storedContents(db: CatalogDb, productId: string): string[] {
     )
     .all(productId) as { norm: string | null; name: string | null; quantity: number }[];
   return rows.map((r) => `${r.norm ?? r.name ?? ''} x${r.quantity}`).sort();
+}
+
+/** A product's stored pieces: the catalog number of each linked product (null for a described one). */
+function storedContentPieces(db: CatalogDb, productId: string): { norm: string | null }[] {
+  return db
+    .prepare(
+      'SELECT p.catalog_number_norm AS norm FROM product_contents c LEFT JOIN products p ON p.id = c.child_id WHERE c.parent_id = ?',
+    )
+    .all(productId) as { norm: string | null }[];
+}
+
+/** The optional product columns, by file column, with the value that counts as empty. */
+const OPTIONAL_FIELDS: [column: string, key: keyof ParsedRow['fields'], empty: unknown][] = [
+  ['scale', 'scale_key', null],
+  ['road_name', 'road_name_key', null],
+  ['reporting_mark', 'reporting_mark', null],
+  ['paint_scheme', 'paint_scheme', null],
+  ['car_type', 'car_type_key', null],
+  ['prototype_model', 'prototype_model_key', null],
+  ['product_line', 'product_line_key', null],
+  ['track_system', 'track_system_key', null],
+  ['pieces_per_pack', 'pieces_per_pack', 1],
+  ['is_kit', 'is_kit', 0],
+  ['discontinued', 'discontinued', 0],
+];
+
+/**
+ * Columns this row leaves out that would keep facts published under other terms. A left-out
+ * column keeps what the product has, but the product's licence and credit are the new list's, so
+ * facts given under another licence or credit line would be passed on under the wrong ones (Codex
+ * adversarial review of 086178a). Public-domain facts (CC0) may go on under any terms, and a
+ * relabel is our own data. Releases keep their own terms, so release columns don't count.
+ */
+function keptUnderOtherTerms(db: CatalogDb, existing: ExistingRow, row: ParsedRow, options: UploadOptions): string[] {
+  if (existing.licence === 'CC0-1.0' || relabels(existing, options)) return [];
+  if (existing.licence === options.licence && (existing.credit ?? null) === (options.credit ?? null)) return [];
+  const missing = OPTIONAL_FIELDS.filter(
+    ([, key, empty]) => !(key in row.fields) && existing[key] !== empty && existing[key] !== undefined,
+  ).map(([column]) => column);
+  const kinds = new Set(
+    (
+      db.prepare('SELECT DISTINCT kind FROM product_identifiers WHERE product_id = ?').all(existing.id) as {
+        kind: string;
+      }[]
+    ).map((r) => r.kind),
+  );
+  for (const kind of IDENTIFIER_KINDS) if (kinds.has(kind) && !row.identifierKinds.includes(kind)) missing.push(kind);
+  if (!row.contents && storedContentPieces(db, existing.id).length) missing.push('contents');
+  return missing;
+}
+
+function otherTermsProblem(existing: ExistingRow, missing: string[]): string {
+  const terms = `${existing.licence}${existing.credit ? `, credit "${existing.credit}"` : ''}`;
+  return `published before under other terms (${terms}): a list under new terms must include every column this product has data in (missing: ${missing.join(', ')})`;
 }
 
 /** This maker's live product with that catalog number: the one without a road number first. */
@@ -740,7 +844,8 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
         continue;
       }
       // A manufacturer's list published since the dry run: a community list leaves it alone.
-      if (existing && !mayReplace(existing, options)) {
+      // Terms changed since the dry run so that left-out columns would keep facts under other terms.
+      if (existing && (!mayReplace(existing, options) || keptUnderOtherTerms(db, existing, row, options).length)) {
         refusedSince.add(f.catalog_number_norm + '\u0000' + f.road_number_norm);
         continue;
       }
@@ -768,12 +873,12 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
         created++;
         continue;
       }
-      const changes = diff(db, existing, f, row.release, row.identifiers, row.identifierKinds, options, row.contents);
+      const changes = diff(db, existing, row, options);
       if (!Object.keys(changes).length) {
         unchanged++;
         continue;
       }
-      const releases = mergedReleases(storedReleases(existing), row.release);
+      const releases = mergedReleases(storedReleases(existing), row.release, row.releaseColumns);
       const cols = {
         ...f,
         releases: JSON.stringify(releases),
