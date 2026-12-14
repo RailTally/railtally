@@ -448,9 +448,13 @@ Name unique per collection, like the other lists; merge, hide and trash work as 
 |               |               | Unique (`series_id`, `number_norm`) where `number` is set and the entry isn't trashed                     |
 
 **`series_entry_products`** (new, replaces `series_entries.product_id`): `entry_id`,
-`product_id`, primary key on both. An entry can have **several catalog entries** (the first Ohio
-car and its rerun). A catalog entry normally belongs to one entry, but nothing forbids two (a car
-in both "State Cars" and a "Great Lakes" series).
+`series_id` (copied from the entry, so the rule below can be a unique index), `product_id`.
+Primary key (`entry_id`, `product_id`); **unique (`series_id`, `product_id`)**: a catalog entry
+is in at most **one** entry of a series, so one car can never fill two places in the same
+checklist. An entry can have **several catalog entries** (the first Ohio car and its rerun), and
+a catalog entry can be in entries of **different** series (a car in both "State Cars" and a
+"Great Lakes" series). Every write path goes through core, which says which entry a car is
+already in instead of failing at the index.
 
 The link is on the **catalog entry**, not the item: every copy of that car is in the series, and
 the link can go to the community catalog with the product. The add-item tick box sets it on the
@@ -495,10 +499,24 @@ For each entry, from the items whose product is linked to it (trashed items left
   kind in `reference/registry.ts`.
 - Merging two catalog entries moves their series links; `series_entry_products` joins
   `item_tags` and `road_name_successions` as a table where the loser's duplicate rows may be
-  deleted (CLAUDE.md, reference merge).
-- Import: **Series** and **Series #** columns through plan/apply/undo, like tags. A row with a
-  Series # but no Series gets a warning. Update existing items could set them too, since they're
-  not lettering.
+  deleted (CLAUDE.md, reference merge). A loser row is a duplicate only when it names the same
+  entry. If the two catalog entries sit in **different** entries of one series (#14 and #15),
+  the merge is refused and says which, until one link is removed: merging must never make one
+  car fill two places.
+- Import: **Series** and **Series #** columns through plan/apply/undo. A row with a Series # but
+  no Series gets a warning. The link belongs to the **catalog entry**, so it reaches every copy
+  of that car, not only the imported row:
+  - The preview lists the series and entries it will add, and the links it will add to catalog
+    entries you already had ("links 3 existing catalog entries: 5 cars you already own join
+    State Cars").
+  - A row whose catalog entry is already in another entry of that series is left as it is, with
+    a warning naming that entry; it never moves a link.
+  - The batch records each series, entry and link it **created** (`import_batch_rows`). Undo
+    removes exactly those, newest first, and nothing that was there before the import. A link
+    stays (and the undo dialog says why) when it was confirmed since, for example the entry was
+    edited or another car was added to it by hand; a series or entry stays while anything that
+    stays links to it. Everything in the same transaction as the rest of the undo.
+  - Update existing items could set them too (they're not lettering), with the same rules.
 - Add-item and Edit forms: the **Part of a series?** tick box with series and number.
 - Community catalog (later): series and entries as catalog facts, sent and copied like products.
 - Claude (MCP): a read tool for a series' progress ("which state cars am I missing?"); no
