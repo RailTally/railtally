@@ -812,7 +812,13 @@ function otherTermsProblem(kept: { columns: string[]; terms: string }): string {
  * found (stored, or a row of this upload that will be written) and a track pack's pieces all
  * track as the catalog will be (Codex review of f364beb). Used before a pack takes new terms.
  */
-function contentsWillApply(db: CatalogDb, plan: UploadPlan, row: ParsedRow, byNorm: Map<string, ParsedRow[]>): boolean {
+function contentsWillApply(
+  db: CatalogDb,
+  plan: UploadPlan,
+  row: ParsedRow,
+  byNorm: Map<string, ParsedRow[]>,
+  queued: readonly string[] = [],
+): boolean {
   if (!row.contents) return true;
   const maker = plan.options.manufacturerKey;
   return row.contents.every((c) => {
@@ -823,6 +829,9 @@ function contentsWillApply(db: CatalogDb, plan: UploadPlan, row: ParsedRow, byNo
       // A product waiting for list entries goes public only if this row changes it and gives
       // every entry it waits for (Codex review of 1f3c6da).
       if (held.status !== 'needs_reference') return true;
+      // Already written by this Publish (listed earlier in the file): its stored fields are final.
+      if (queued.includes(held.id))
+        return waitingEntries(db, held.id).every(({ field }) => held[snakeCase(field)] != null);
       const after = (key: string) => (key in r.fields ? (r.fields as Record<string, unknown>)[key] : held[key]);
       return (
         Object.keys(diff(db, held, r, plan.options)).length > 0 &&
@@ -970,7 +979,7 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
           keptUnderOtherTerms(db, existing, row, options).columns.length ||
           (row.contents &&
             keepsContentsUnderOtherTerms(db, existing, row, options) &&
-            !contentsWillApply(db, plan, row, rowsByNorm())))
+            !contentsWillApply(db, plan, row, rowsByNorm(), waitingUpdated)))
       ) {
         refusedSince.add(f.catalog_number_norm + '\u0000' + f.road_number_norm);
         continue;

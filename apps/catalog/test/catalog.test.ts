@@ -1025,6 +1025,43 @@ describe('a column left out of an upload keeps what each product has (Ben 2026-1
       });
     });
 
+    it('a waiting piece this Publish makes public counts, listed before the pack', () => {
+      const db = openCatalog(':memory:');
+      const head = ['category', 'catalog_number', 'name', 'contents'];
+      const other = { ...byKato, credit: 'Someone else' };
+      applyUpload(
+        db,
+        refs,
+        planUpload(
+          db,
+          refs,
+          csv([
+            head,
+            ['track', '20-010', 'Straight Track S186', ''],
+            ['track', '20-020', 'Straight Track S124', ''],
+            ['track', '20-860', 'Track Set', '20-010 x4'],
+          ]),
+          byKato,
+        ),
+      );
+      db.prepare("UPDATE products SET status = 'needs_reference' WHERE catalog_number = '20-020'").run();
+      const plan = planUpload(
+        db,
+        refs,
+        csv([head, ['track', '20-020', 'Straight Track S124', ''], ['track', '20-860', 'Track Set', '20-020 x2']]),
+        other,
+      );
+      expect(plan.problems).toEqual([]);
+      expect(applyUpload(db, refs, plan)).toMatchObject({ updated: 2, skipped: 0 });
+      expect(
+        db
+          .prepare(
+            "SELECT p.credit, c.quantity, k.status FROM products p JOIN product_contents c ON c.parent_id = p.id JOIN products k ON k.id = c.child_id WHERE p.catalog_number = '20-860'",
+          )
+          .all(),
+      ).toEqual([{ credit: 'Someone else', quantity: 2, status: 'published' }]);
+    });
+
     it('Publish refuses a pack under new terms whose new contents can no longer be written', () => {
       const db = openCatalog(':memory:');
       const head = ['category', 'catalog_number', 'name', 'contents'];
