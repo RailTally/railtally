@@ -13,6 +13,8 @@ export const IMPORT_FIELDS = {
   status: { label: 'Status', type: 'enum' },
   manufacturer: { label: 'Manufacturer', type: 'ref', kind: 'manufacturer' },
   catalogNumber: { label: 'Product number', type: 'text' },
+  /** A maker's product line ("Master", "Rivet Counter"); needs a Manufacturer column. */
+  productLine: { label: 'Product line', type: 'text' },
   scale: { label: 'Scale', type: 'ref', kind: 'scale' },
   productName: { label: 'Name / model', type: 'text' },
   carType: { label: 'Car type', type: 'ref', kind: 'car_type' },
@@ -39,6 +41,8 @@ export const IMPORT_FIELDS = {
   vendor: { label: 'Seller', type: 'ref', kind: 'retailer' },
   orderNumber: { label: 'Order number', type: 'text' },
   notes: { label: 'Notes', type: 'text' },
+  /** One or more tags, separated by commas or semicolons ("State cars; Display"). */
+  tags: { label: 'Tags', type: 'ref', kind: 'tag' },
 } as const;
 
 export type ImportField = keyof typeof IMPORT_FIELDS;
@@ -54,6 +58,7 @@ export const ENUM_VALUES = {
 const HINTS: [RegExp, ImportField][] = [
   [/railtally\s*id/, 'railtallyId'],
   [/^(manufacturer|manufacture|maker|brand|mfr)$/, 'manufacturer'],
+  [/^(product\s*)?line$/, 'productLine'],
   [/(catalog|product|model|part|item|stock|sku)\s*(number|no|#)|^cat\s*#?$/, 'catalogNumber'],
   [/^(engine model|model|description|name|item|title)$/, 'productName'],
   [/^scale$|^gauge$/, 'scale'],
@@ -86,6 +91,7 @@ const HINTS: [RegExp, ImportField][] = [
   [/order\s*(number|no|#)/, 'orderNumber'],
   [/notes?|comments?|remarks/, 'notes'],
   [/^category$|^kind$/, 'category'],
+  [/^(tags?|labels?|keywords?)$/, 'tags'],
   [/^status$/, 'status'],
 ];
 

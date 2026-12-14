@@ -90,6 +90,8 @@
     "skippedByYou": "Left out: unticked in the preview.",
     "noCost": "No cost: the item will show its cost as unknown.",
     "costZero": "Cost is 0: imported as a gift.",
+    "productLineNoMaker": "Product line \"{{line}}\" needs a manufacturer, left empty.",
+    "tooManyTags": "More than {{count}} tags: the rest are left off.",
     "update": {
       "notForCategory": "{{field}}: not used for a {{category}}, left alone.",
       "notForPack": "{{field}}: a set or pack has no details of its own (the items in it do), left alone.",

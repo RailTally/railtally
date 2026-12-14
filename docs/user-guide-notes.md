@@ -1046,6 +1046,18 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   number in HO and N, say) and the row has no scale, none is picked: a new entry is made and the
   row's warning says so; map a Scale column or set the scale to choose. Within one sheet, the
   same number in two scales makes two entries.
+- **Tags and Product line columns (since the release after 0.8.0):** a **Tags** column puts
+  tags on each item: several in one cell separated by commas, semicolons or line breaks ("State
+  cars; Display"), each tag once however it's spelled, at most 50 per item (a warning says the
+  rest were left off). New tags are listed with the other new entries; picking an existing tag
+  for one spelling covers the other spellings of it too (this holds for every list column). Meant for
+  themed series with no railroad (Micro-Trains state cars, president cars): leave the road name
+  empty and tag the series instead of adding a road name per car. A **Product line** column
+  ("Master", "State Cars") sets the catalog entry's product line, and wins over a line split
+  off the product number ("Master 40004747"); it needs a Manufacturer, otherwise it's left
+  empty with a warning. Both only for new items: a catalog entry you already have keeps its
+  line, and **Update existing items** leaves tags and lines alone. Headers "Tags", "Labels",
+  "Keywords" and "Product line", "Line" are guessed. Screenshots: none new.
 - **Safe retries (since 0.6.1):** pressing Import again after a lost reply (or a double click)
   doesn't import twice: each preview has its own id and the second press gets the first
   import back. Previewing again starts a new one.

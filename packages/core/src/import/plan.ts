@@ -79,6 +79,8 @@ export interface PlannedRow {
   vendor: RefPick;
   orderNumber: string | null;
   notes: string | null;
+  /** The Tags column's tags (comma or semicolon separated), each an existing or new tag. */
+  tags: Exclude<RefPick, null>[];
   warnings: string[];
 }
 
@@ -163,6 +165,18 @@ export function splitReportingMark(value: string): { name: string; mark: string 
 export function splitProductLine(value: string): { line: string | null; number: string } {
   const m = /^([A-Za-z][A-Za-z.&'-]*(?:\s+[A-Za-z][A-Za-z.&'-]*)?)\s+([A-Za-z]?\d[\w\-./ ]*)$/.exec(value.trim());
   return m?.[1] && m[2] ? { line: m[1], number: m[2].trim() } : { line: null, number: value.trim() };
+}
+
+/** An item holds at most this many tags (items/schemas.ts). */
+const MAX_TAGS = 50;
+
+/** "State cars; Display, N scale" → each tag once, trimmed. Commas, semicolons and line breaks separate. */
+export function splitTags(value: string | null): string[] {
+  if (!value) return [];
+  return value
+    .split(/[,;\n]/)
+    .map((t) => t.trim())
+    .filter((t) => t.length > 0);
 }
 
 /** Reads typical DCC wording ("Built-in w/sound", "DCC ready", "DC") into a DCC status. */
@@ -305,6 +319,20 @@ export function planImport(
     if (known) known.count++;
     else listValues.set(key, { field, raw, count: 1, value, how });
   };
+  // Each column's value-map keys by normalised text, for sameSpelling().
+  const spellings = new Map<ImportField, Map<string, string>>();
+  const sameSpelling = (field: ImportField, raw: string): string => {
+    let byNorm = spellings.get(field);
+    if (!byNorm) {
+      byNorm = new Map();
+      for (const k of Object.keys(ownedValues.get(field) ?? {})) {
+        const n = normalizeName(k);
+        if (n && !byNorm.has(n)) byNorm.set(n, k);
+      }
+      spellings.set(field, byNorm);
+    }
+    return byNorm.get(normalizeName(raw) ?? '') ?? raw;
+  };
   const guessed = new Map<string, ImportPlan['guessedReferences'][number]>();
   // Kinds whose cells are often descriptions with the type inside ("Kaolin Tank Car").
   const GUESSABLE: ReferenceKind[] = ['car_type'];
@@ -315,8 +343,11 @@ export function planImport(
     values: Record<string, string | null> | undefined,
     scope?: string | null,
   ): RefPick => {
-    if (values && raw in values) {
-      const v = values[raw];
+    // The preview offers one spelling of a new entry ("State cars"); what's chosen for it also
+    // covers the other spellings it stands for ("state cars", "State Cars": 2026-12-14).
+    const key = values && !(raw in values) ? sameSpelling(field, raw) : raw;
+    if (values && key in values) {
+      const v = values[key];
       if (v === null || v === undefined) return null;
       if (v !== 'new') return { id: v };
     } else {
@@ -328,8 +359,8 @@ export function planImport(
         return { id: guess.id };
       }
     }
-    const key = `${kind}:${normalizeName(raw)}`;
-    if (collecting && !newRefs.has(key)) newRefs.set(key, { kind, name: raw, raw, field });
+    const refKey = `${kind}:${normalizeName(raw)}`;
+    if (collecting && !newRefs.has(refKey)) newRefs.set(refKey, { kind, name: raw, raw, field });
     return { new: raw };
   };
 
@@ -414,6 +445,10 @@ export function planImport(
       productLine = split.line;
       catalog = split.number;
     }
+    // A Product line column wins over a line split off the product number (2026-12-14).
+    const lineText = asText(cell('productLine'));
+    if (lineText) productLine = lineText;
+    if (lineText && !makerText) warnings.push(T('import.productLineNoMaker', { line: lineText }));
     // Scale: the row's Scale column, else the import's default. New scales need a ratio and
     // gauge, so an unknown scale name is left empty with a warning instead of being added.
     let scaleId = mapping.defaults.scaleId ?? null;
@@ -437,7 +472,7 @@ export function planImport(
     let letteredMark: string | null = null;
     if (roadText) {
       const chosen = valuesOf('roadName');
-      if (chosen && roadText in chosen) {
+      if (chosen && (roadText in chosen || sameSpelling('roadName', roadText) in chosen)) {
         roadName = resolveRef('roadName', 'road_name', roadText, chosen);
       } else {
         // "First Union Rail (FURX)": try the whole text, the bare name, then the mark.
@@ -565,6 +600,21 @@ export function planImport(
         : null;
     const locationText = asText(cell('location'));
     const location = locationText ? resolveRef('location', 'location', locationText, valuesOf('location')) : null;
+    const tags: Exclude<RefPick, null>[] = [];
+    const tagIds = new Set<string>();
+    for (const raw of splitTags(asText(cell('tags')))) {
+      const tag = resolveRef('tags', 'tag', raw, valuesOf('tags'));
+      if (!tag) continue;
+      // The same tag twice ("Display, display") goes on once.
+      const key = 'id' in tag ? tag.id : `new:${normalizeName(tag.new)}`;
+      if (tagIds.has(key)) continue;
+      if (tags.length === MAX_TAGS) {
+        warnings.push(T('import.tooManyTags', { count: MAX_TAGS }));
+        break;
+      }
+      tagIds.add(key);
+      tags.push(tag);
+    }
 
     const makerKey = manufacturer
       ? 'id' in manufacturer
@@ -636,6 +686,7 @@ export function planImport(
       vendor,
       orderNumber: asText(cell('orderNumber')),
       notes: [asText(cell('notes')), measuredAxle].filter(Boolean).join('\n') || null,
+      tags,
       warnings,
     });
   }

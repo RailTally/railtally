@@ -265,6 +265,7 @@ export function applyImport(
         ...(r.location ? { locationId: pick('location', r.location, r.row) } : {}),
         ...(equipment && Object.keys(equipment).length ? { equipment } : {}),
         ...(r.category === 'locomotive' && r.dccStatus ? { locomotive: { dccStatus: r.dccStatus } } : {}),
+        ...(r.tags.length ? { tagIds: r.tags.map((tag) => pick('tag', tag, r.row) as string) } : {}),
       });
       itemByRow.set(r.row, item.id);
       record('item', item.id, r.row);
