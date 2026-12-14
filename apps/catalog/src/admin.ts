@@ -374,7 +374,10 @@ export function adminRoutes(opts: AdminOptions) {
     }
     const id = newId();
     writeFileSync(join(pendingDir, `${id}.bin`), bytes);
-    writeFileSync(join(pendingDir, `${id}.json`), JSON.stringify({ options, by: staff.id, at: Date.now() }));
+    writeFileSync(
+      join(pendingDir, `${id}.json`),
+      JSON.stringify({ options: plan.options, by: staff.id, at: Date.now() }),
+    );
     return c.html(page('Dry run', staff, dryRunPage(staff, id, plan, makerName)));
   });
 

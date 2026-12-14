@@ -385,13 +385,24 @@ describe('a list we put together (community upload, Ben 2026-12-14)', () => {
       source: ['manufacturer', 'community'],
       licence: ['CC-BY-4.0', 'CC0-1.0'],
     });
-    applyUpload(db, refs, fix);
+    // Only what the dry run showed: 20-010 changes in between, so Publish leaves it for a fresh
+    // dry run (Codex review of 10d8d6f).
+    applyUpload(db, refs, planUpload(db, refs, kato(), asMaker('RailTally')));
+    applyUpload(
+      db,
+      refs,
+      planUpload(db, refs, csv([head, ['track', '20-010', 'Straight Track S186 (new)', 'N']]), asMaker('RailTally')),
+    );
+    const republished = planUpload(db, refs, kato(), fix.options);
+    expect(republished.problems.map((p) => p.line)).toEqual([3]);
+    applyUpload(db, refs, republished);
     expect(sourceOf(db, '20-000')).toEqual({
       source: 'community',
       licence: 'CC0-1.0',
       credit: 'RailTally',
       revision: 2,
     });
+    expect(sourceOf(db, '20-010')).toMatchObject({ source: 'manufacturer', revision: 2 });
 
     // A manufacturer's own list (another credit) is left alone.
     const other = openCatalog(':memory:');
@@ -425,6 +436,121 @@ describe('a list we put together (community upload, Ben 2026-12-14)', () => {
     expect(result).toMatchObject({ created: 0, updated: 0, skipped: 2 });
     expect(sourceOf(db, '20-000')).toMatchObject({ source: 'manufacturer', licence: 'CC-BY-4.0', revision: 1 });
     expect(db.prepare('SELECT count(*) AS n FROM product_contents').get()).toEqual({ n: 0 });
+  });
+
+  it("a track pack can't name a kept manufacturer product that isn't track (Codex review of 10d8d6f)", () => {
+    const db = openCatalog(':memory:');
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        csv([head, ['accessory', '24-818', 'Terminal Unijoiner', 'N']]),
+        options({ manufacturerKey: 'mfr:kato', licence: 'CC-BY-4.0' }),
+      ),
+    );
+    const plan = planUpload(
+      db,
+      refs,
+      csv([
+        [...head, 'pieces_per_pack', 'contents'],
+        ['track', '20-000', 'Ours', 'N', '1', '24-818 x2'],
+        ['track', '24-818', 'Terminal Unijoiner', 'N', '1', ''],
+      ]),
+      options({ manufacturerKey: 'mfr:kato', source: 'community' }),
+    );
+    expect(plan.rows).toEqual([]);
+    expect(plan.problems.map((p) => [p.line, p.message])).toEqual([
+      [3, expect.stringContaining("which a community list doesn't replace")],
+      [2, "contents name a product that won't be track after this upload"],
+    ]);
+
+    // Published as an accessory after the dry run: Publish keeps the pack's contents out.
+    const later = openCatalog(':memory:');
+    const ours = planUpload(
+      later,
+      refs,
+      csv([
+        [...head, 'pieces_per_pack', 'contents'],
+        ['track', '20-000', 'Ours', 'N', '1', '24-818 x2'],
+        ['track', '24-818', 'Terminal Unijoiner', 'N', '1', ''],
+      ]),
+      options({ manufacturerKey: 'mfr:kato', source: 'community' }),
+    );
+    expect(ours.problems).toEqual([]);
+    applyUpload(
+      later,
+      refs,
+      planUpload(
+        later,
+        refs,
+        csv([head, ['accessory', '24-818', 'Terminal Unijoiner', 'N']]),
+        options({ manufacturerKey: 'mfr:kato', licence: 'CC-BY-4.0' }),
+      ),
+    );
+    applyUpload(later, refs, ours);
+    expect(sourceOf(later, '24-818')).toMatchObject({ source: 'manufacturer' });
+    expect(later.prepare('SELECT count(*) AS n FROM product_contents').get()).toEqual({ n: 0 });
+  });
+
+  it('relabels only rows the dry run kept (Codex review of 0b0f1d3)', () => {
+    const db = openCatalog(':memory:');
+    const asMaker = options({ manufacturerKey: 'mfr:kato', licence: 'CC-BY-4.0', credit: 'RailTally' });
+    applyUpload(db, refs, planUpload(db, refs, kato(), asMaker));
+    const plan = planUpload(
+      db,
+      refs,
+      csv([
+        [...head, 'pieces_per_pack', 'contents'],
+        ['track', '20-000', 'Straight Track S248', 'N', '1', 'S99 x2'],
+        ['track', '20-010', 'Straight Track S186', 'N', '4', ''],
+      ]),
+      options({ manufacturerKey: 'mfr:kato', source: 'community', credit: 'RailTally', relabel: true }),
+    );
+    expect(plan.problems.map((p) => p.line)).toEqual([2]);
+    const ids = (n: string) =>
+      (db.prepare('SELECT id FROM products WHERE catalog_number = ?').get(n) as { id: string }).id;
+    expect(Object.keys(plan.options.relabelOnly ?? {})).toEqual([ids('20-010')]);
+  });
+
+  it('a pack counts the categories left after Publish (Codex review of 0b0f1d3)', () => {
+    const db = openCatalog(':memory:');
+    // One number, two road numbers: the manufacturer's is track; ours is fixed from accessory.
+    const withRoad = ['category', 'catalog_number', 'name', 'scale', 'road_number'];
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        csv([withRoad, ['track', '24-818', 'Joiner', 'N', '1']]),
+        options({ manufacturerKey: 'mfr:kato', licence: 'CC-BY-4.0' }),
+      ),
+    );
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        csv([withRoad, ['accessory', '24-818', 'Joiner', 'N', '2']]),
+        options({ manufacturerKey: 'mfr:kato', source: 'community' }),
+      ),
+    );
+    const plan = planUpload(
+      db,
+      refs,
+      csv([
+        [...withRoad, 'pieces_per_pack', 'contents'],
+        ['track', '20-000', 'Ours', 'N', '', '1', '24-818 x2'],
+        ['track', '24-818', 'Joiner', 'N', '1', '1', ''],
+        ['track', '24-818', 'Joiner', 'N', '2', '1', ''],
+      ]),
+      options({ manufacturerKey: 'mfr:kato', source: 'community' }),
+    );
+    expect(plan.problems.map((p) => p.line)).toEqual([3]); // the manufacturer's row only
+    expect(plan.rows.map((r) => r.line)).toEqual([2, 4]);
   });
 
   it("a manufacturer's own list takes over a community product", () => {

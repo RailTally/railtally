@@ -76,6 +76,12 @@ export interface UploadOptions {
    */
   relabel?: boolean;
   /**
+   * Set by the dry run: the products (id → revision) it showed for relabelling. Publish relabels
+   * only those, unchanged since (Codex review of 10d8d6f); a product added or changed in between
+   * needs a fresh dry run.
+   */
+  relabelOnly?: Record<string, number>;
+  /**
    * The thank-you shown with every product from this upload, whatever the licence (Ben,
    * 2026-12-02). Empty = "Product data from <maker>" for a manufacturer's list, none for the
    * community's. For CC BY it is also the required credit.
@@ -207,6 +213,8 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
   const hasContents = columns.includes('contents');
   /** Each catalog number in the file → the categories its rows give (for contents checks). */
   const inFile = new Map<string, Set<string>>();
+  /** Products the dry run relabels, with the revision it saw. */
+  const relabelSeen: Record<string, number> = {};
   if (hasContents) {
     for (const cells of sheet.rows.slice(1)) {
       const norm = normalizeCatalogNumber(text(cells[columns.indexOf('catalog_number')] ?? null));
@@ -357,10 +365,11 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
     }
     if (!problems.length) {
       const held = findExisting(db, maker, fields.catalog_number_norm, fields.road_number_norm);
-      if (held && !mayReplace(held, options))
+      if (held && !mayReplace(held, options)) {
         problems.push(
           `already in the catalog from the manufacturer's own list (${held.credit ?? 'no credit line'}), which a community list doesn't replace`,
         );
+      } else if (held && relabels(held, options)) relabelSeen[held.id] = held.revision;
     }
 
     if (problems.length) {
@@ -380,8 +389,56 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
     if (Object.keys(changes).length) plan.changed.push({ ...entry, changes });
     else plan.unchanged.push(entry);
   });
+  // A track pack holds only track, as the catalog will be after Publish: the rows that survive,
+  // plus stored products they don't replace (a manufacturer's product this list may not replace
+  // stays as it is). Repeated until nothing more drops (Codex reviews of 10d8d6f, 0b0f1d3).
+  for (;;) {
+    const bad = plan.rows.filter(
+      (r) =>
+        r.fields.category === 'track' &&
+        (r.contents ?? []).some(
+          (c) => ![...categoriesAfter(db, maker, plan, c.catalogNorm)].every((x) => x === 'track'),
+        ),
+    );
+    if (bad.length === 0) break;
+    for (const r of bad)
+      plan.problems.push({ line: r.line, message: "contents name a product that won't be track after this upload" });
+    dropLines(plan, new Set(bad.map((r) => r.line)));
+  }
   dropRowsWithMissingContents(db, maker, plan);
+  // Publish relabels only what the dry run showed and kept (Codex review of 0b0f1d3).
+  if (options.source === 'community' && options.relabel) {
+    const shown = new Set([...plan.changed, ...plan.unchanged].map((e) => e.productId));
+    plan.options = {
+      ...plan.options,
+      relabelOnly:
+        options.relabelOnly ?? Object.fromEntries(Object.entries(relabelSeen).filter(([id]) => shown.has(id))),
+    };
+  }
   return plan;
+}
+
+/** A catalog number's categories once this plan is published (rows kept + stored ones they leave). */
+function categoriesAfter(db: CatalogDb, maker: string, plan: UploadPlan, norm: string): Set<string> {
+  const rows = plan.rows.filter((r) => r.fields.catalog_number_norm === norm);
+  const cats = new Set(rows.map((r) => r.fields.category));
+  const replaced = new Set(rows.map((r) => r.fields.road_number_norm));
+  const stored = db
+    .prepare(
+      "SELECT category, road_number_norm FROM products WHERE manufacturer_key = ? AND catalog_number_norm = ? AND status = 'published'",
+    )
+    .all(maker, norm) as { category: string; road_number_norm: string }[];
+  for (const p of stored) if (!replaced.has(p.road_number_norm)) cats.add(p.category);
+  return cats;
+}
+
+/** Takes rows out of every list of the plan (their problems are already listed). */
+function dropLines(plan: UploadPlan, lines: Set<number>): void {
+  if (lines.size === 0) return;
+  plan.rows = plan.rows.filter((r) => !lines.has(r.line));
+  plan.new = plan.new.filter((e) => !lines.has(e.line));
+  plan.changed = plan.changed.filter((e) => !lines.has(e.line));
+  plan.unchanged = plan.unchanged.filter((e) => !lines.has(e.line));
 }
 
 /**
@@ -423,12 +480,7 @@ function dropRowsWithMissingContents(db: CatalogDb, maker: string, plan: UploadP
       if (missing(own)) queue.push(own);
     }
   }
-  if (dropped.size === 0) return;
-  const lines = new Set([...dropped].map((r) => r.line));
-  plan.rows = plan.rows.filter((r) => !lines.has(r.line));
-  plan.new = plan.new.filter((e) => !lines.has(e.line));
-  plan.changed = plan.changed.filter((e) => !lines.has(e.line));
-  plan.unchanged = plan.unchanged.filter((e) => !lines.has(e.line));
+  dropLines(plan, new Set([...dropped].map((r) => r.line)));
 }
 
 interface ExistingRow extends Record<string, unknown> {
@@ -451,8 +503,13 @@ const snakeCase = (field: string) => field.replace(/[A-Z]/g, (c) => `_${c.toLowe
  */
 function mayReplace(held: ExistingRow, options: UploadOptions): boolean {
   if (options.source !== 'community' || held.source !== 'manufacturer') return true;
-  return options.relabel === true && !!options.credit && held.credit === options.credit;
+  if (!(options.relabel === true && !!options.credit && held.credit === options.credit)) return false;
+  return !options.relabelOnly || options.relabelOnly[held.id] === held.revision;
 }
+
+/** A manufacturer-labelled product this community upload relabels. */
+const relabels = (held: ExistingRow, options: UploadOptions) =>
+  options.source === 'community' && held.source === 'manufacturer';
 
 function findExisting(db: CatalogDb, maker: string, catalogNorm: string, roadNorm: string): ExistingRow | null {
   return (
@@ -729,6 +786,15 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
       // Every piece is found first: if one went away since the dry run, the stored contents stay.
       const children = row.contents.map((c) => findByCatalog(db, options.manufacturerKey, c.catalogNorm));
       if (children.some((c) => c === null)) continue;
+      // As written now: a piece kept from a manufacturer's list since the dry run may not be
+      // track, and a track pack keeps its stored contents then (Codex review of 0b0f1d3).
+      if (
+        f.category === 'track' &&
+        row.contents.some(
+          (c) => ![...storedCategories(db, options.manufacturerKey, c.catalogNorm)].every((x) => x === 'track'),
+        )
+      )
+        continue;
       const links = (list: { child: unknown; quantity: number }[]) =>
         list
           .map((l) => `${String(l.child)}\u0000${l.quantity}`)
