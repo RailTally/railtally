@@ -76,7 +76,7 @@ const FIELDS = {
   msrp: money.nullable(),
   piecesPerPack: z.number().int().min(1).max(10_000),
   isKit: z.boolean(),
-  /** A set's piece sold only in the set: no product number of its own (Ben, 2026-12-12). */
+  /** A set's piece sold only in the set: no product number of its own (the maintainer, 2026-12-12). */
   soldOnlyInSet: z.boolean(),
   attributes: z.record(z.string(), z.unknown()),
 };

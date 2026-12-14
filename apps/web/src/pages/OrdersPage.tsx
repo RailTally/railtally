@@ -1,7 +1,7 @@
 // Orders list (roadmap 2.1): every purchase, newest first (decided 2026-11-25), with the
 // balance still owed highlighted. A switch narrows it to orders that still owe money.
 // The Sales tab (2.7) lists sales with their cash in hand; sales start from "Sell".
-// Click a header to sort, like the item tables (Ben, 2026-12-09): up, down, then back to newest first.
+// Click a header to sort, like the item tables (the maintainer, 2026-12-09): up, down, then back to newest first.
 
 import {
   Anchor,

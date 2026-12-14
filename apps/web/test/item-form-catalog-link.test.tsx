@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // An item with no product yet (a draft from Claude or show mode) can be linked to a community
-// catalog product on its Edit page (Ben, 2026-12-13): the item takes that product, keeps its own
+// catalog product on its Edit page (the maintainer, 2026-12-13): the item takes that product, keeps its own
 // name, and only products of its category are offered (Codex review of 80d9398).
 
 import { fireEvent, screen, waitFor } from '@testing-library/react';

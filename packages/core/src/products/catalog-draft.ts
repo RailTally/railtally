@@ -1,4 +1,4 @@
-// The community catalog behind Claude's drafts (MCP, Ben 2026-12-13). When catalog lookups are
+// The community catalog behind Claude's drafts (MCP, the maintainer 2026-12-13). When catalog lookups are
 // on, a draft item Claude makes can lean on a catalog product: one Claude picked with
 // lookup_catalog, or the single one that matches the typed maker + catalog number. Nothing here
 // calls the network: the server asks the catalog and passes its answers in.

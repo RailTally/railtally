@@ -59,7 +59,7 @@ export function updateProduct(
   if (!(CATEGORIES as readonly string[]).includes(category)) problems.push('Pick a category.');
   const catalogNumber = input.catalogNumber.trim();
   const catalogNorm = normalizeCatalogNumber(catalogNumber);
-  // A set's piece sold only in the set has none of its own (Ben, 2026-12-12).
+  // A set's piece sold only in the set has none of its own (the maintainer, 2026-12-12).
   const inSetOnly = row.in_set_only === 1;
   if (inSetOnly && catalogNorm) problems.push('This piece is only sold in a set: it has no catalog number of its own.');
   if (!inSetOnly && !catalogNorm) problems.push('A catalog number is needed.');

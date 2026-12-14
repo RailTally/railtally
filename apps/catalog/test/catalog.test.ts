@@ -264,7 +264,7 @@ describe('manufacturer upload', () => {
 
   it('credits every manufacturer upload, CC0 too; the export keeps CC BY in its own folder and CREDITS.md', () => {
     const db = openCatalog(':memory:');
-    // No credit line given: the maker's name, whatever the licence (Ben, 2026-12-02).
+    // No credit line given: the maker's name, whatever the licence (the maintainer, 2026-12-02).
     const plain = planUpload(db, refs, csv([HEAD, ...ROWS.slice(0, 1)]), options({ licence: 'CC-BY-4.0' }));
     expect(plain.problems).toEqual([]);
     expect(plain.options.credit).toBe('Product data from Atlas');
@@ -321,7 +321,7 @@ describe('manufacturer upload', () => {
   });
 });
 
-describe('a list we put together (community upload, Ben 2026-12-14)', () => {
+describe('a list we put together (community upload, the maintainer 2026-12-14)', () => {
   const head = ['category', 'catalog_number', 'name', 'scale'];
   const kato = (name = 'Straight Track S248') =>
     csv([head, ['track', '20-000', name, 'N'], ['track', '20-010', 'Straight Track S186', 'N']]);
@@ -585,7 +585,7 @@ describe('a list we put together (community upload, Ben 2026-12-14)', () => {
   });
 });
 
-describe('a column left out of an upload keeps what each product has (Ben 2026-12-14)', () => {
+describe('a column left out of an upload keeps what each product has (the maintainer 2026-12-14)', () => {
   const full = [
     'category',
     'catalog_number',
@@ -1379,7 +1379,7 @@ describe('catalog pages', () => {
     expect(track.html).toContain('name="category" value="track"'); // kept for the next search
     expect((await page('/search?category=nonsense')).html).toContain('Type a catalog number'); // ignored
     expect((await page('/search?q=no+such+thing')).html).toContain('Nothing found');
-    // A maker's name among the words narrows to that maker (Ben, 2026-12-02).
+    // A maker's name among the words narrows to that maker (the maintainer, 2026-12-02).
     expect((await page('/search?q=atlas')).html).toContain('3 products');
     expect((await page('/search?q=Atlas+hopper')).html).toContain('2 products');
     expect((await page('/search?q=kato+hopper')).html).toContain('Nothing found'); // no Kato products

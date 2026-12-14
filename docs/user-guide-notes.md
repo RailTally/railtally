@@ -157,7 +157,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   environment variables"); `RAILTALLY_SESSION_DAYS` locks the days the same way. Locked out
   anyway: start the server with `RAILTALLY_AUTH_MODES=local` and use `reset-password`. Browser
   login only, never API tokens or Claude.
-- **Open without signing in (2026-12-10, Ben's choice):** the **Open without signing in** switch
+- **Open without signing in (2026-12-10, the maintainer's choice):** the **Open without signing in** switch
   and **Open as** (any account that isn't turned off) at the bottom of the same screen. Desktop
   app: on from setup unless **Ask for a password when RailTally opens** was ticked; works only in
   the app's own window (a per-start key), other browsers and programs on the computer still sign
@@ -374,7 +374,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   scene item that just needs power (crossing gate, lighting kit) → accessory; placed on the
   landscape, or a tool (even a scenery tool) → accessory. An installed loco decoder is a
   modification.
-- **Containers and trailers are rolling stock (Ben, 2026-12-09; not intuitive, so the guide
+- **Containers and trailers are rolling stock (the maintainer, 2026-12-09; not intuitive, so the guide
   says it plainly):** intermodal containers and piggyback highway trailers carry a road name,
   reporting mark and number and are collected by number, often in numbered packs. Only
   locomotives and rolling stock have those fields, so add them as rolling stock with the car

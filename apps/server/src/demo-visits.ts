@@ -1,4 +1,4 @@
-// Demo visit counts (Ben, 2026-12-08; docs/data-model.md §2 demo_visits): whether the public
+// Demo visit counts (the maintainer, 2026-12-08; docs/data-model.md §2 demo_visits): whether the public
 // demo is used, and roughly where from, without keeping anyone's address.
 //
 // At "Try the demo" the visitor's address is looked up in DB-IP's free "IP to City Lite" file

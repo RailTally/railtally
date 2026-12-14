@@ -604,7 +604,7 @@ export const SENDERS_PAGE = 50;
 export interface SenderQuery {
   /** The reference a blocked install quotes (RTK-…): that key, blocked or not. */
   reference?: string;
-  /** Every key, not only blocked ones (Ben, 2026-12-13: block someone with nothing waiting). */
+  /** Every key, not only blocked ones (the maintainer, 2026-12-13: block someone with nothing waiting). */
   all?: boolean;
   /** With `all`: names containing this, any case. */
   name?: string;

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Under the item and order lists: which rows are shown, and a remembered page size (Ben, 2026-12-12).
+// Under the item and order lists: which rows are shown, and a remembered page size (the maintainer, 2026-12-12).
 
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';

@@ -84,15 +84,15 @@ const problemsOf = (r: ReturnType<typeof submitBatch>) => (r.ok ? [] : r.problem
 describe('submit keys', () => {
   it('needs a display name and the CC0 agreement, and keeps only the hash', () => {
     const { db } = catalog();
-    expect(createSubmitterKey(db, { displayName: 'Ben' }).ok).toBe(false);
+    expect(createSubmitterKey(db, { displayName: 'Sam' }).ok).toBe(false);
     expect(createSubmitterKey(db, { displayName: '  ', agreeCc0: true }).ok).toBe(false);
-    const made = createSubmitterKey(db, { displayName: ' Ben\u0000 C ', agreeCc0: true });
+    const made = createSubmitterKey(db, { displayName: ' Sam\u0000 C ', agreeCc0: true });
     if (!made.ok) throw new Error('refused');
     expect(made.key).toMatch(/^rtk_/);
     const row = db.prepare('SELECT * FROM submitter_keys').get() as Record<string, unknown>;
-    expect(row.display_name).toBe('Ben C');
+    expect(row.display_name).toBe('Sam C');
     expect(JSON.stringify(row)).not.toContain(made.key);
-    expect(authenticateKey(db, `Bearer ${made.key}`)?.displayName).toBe('Ben C');
+    expect(authenticateKey(db, `Bearer ${made.key}`)?.displayName).toBe('Sam C');
     expect(authenticateKey(db, 'Bearer rtk_somethingelse_abcdefghijkl')).toBeNull();
     expect(authenticateKey(db, made.key)).toBeNull();
   });

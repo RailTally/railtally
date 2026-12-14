@@ -14,7 +14,7 @@ const KOFI_URL = 'https://ko-fi.com/railtally';
 const SOURCE_URL = 'https://github.com/RailTally/railtally';
 const LICENSE_URL = 'https://www.gnu.org/licenses/agpl-3.0.html';
 const BUG_URL = 'https://github.com/RailTally/railtally/issues/new?template=bug_report.yml';
-/** For people without a GitHub account (Ben, 2026-12-13). The Windows app opens only this address. */
+/** For people without a GitHub account (the maintainer, 2026-12-13). The Windows app opens only this address. */
 const REPORT_EMAIL = 'info@railtally.com';
 
 /** An email to RailTally with the questions and the setup details filled in; the person sends it. */

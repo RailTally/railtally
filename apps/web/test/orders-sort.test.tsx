@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Sortable order table (Ben, 2026-12-09): click a header to sort up, again for down, a third time
+// Sortable order table (the maintainer, 2026-12-09): click a header to sort up, again for down, a third time
 // for the default order (newest first, as the server sends them).
 
 import { fireEvent, screen, within } from '@testing-library/react';

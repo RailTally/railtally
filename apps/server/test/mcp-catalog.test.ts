@@ -1,4 +1,4 @@
-// The community catalog for Claude (MCP, Ben 2026-12-13): lookup_catalog, and drafts that lean on
+// The community catalog for Claude (MCP, the maintainer 2026-12-13): lookup_catalog, and drafts that lean on
 // the catalog while lookups are on. Claude never creates products: a catalog product already
 // copied is reused, otherwise the catalog only fills blanks and a note names it.
 

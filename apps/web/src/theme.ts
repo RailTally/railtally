@@ -63,7 +63,7 @@ export const theme = createTheme({
   primaryShade: { light: 7, dark: 4 },
   colors: { rtgreen, brass, dark },
   // 8px corners on buttons, inputs and badges, like railtally.com, the catalog and the guide
-  // (design audit FD-5, Ben 2026-12-12). Cards and panels already use radius="md".
+  // (design audit FD-5, the maintainer 2026-12-12). Cards and panels already use radius="md".
   defaultRadius: 'md',
   cursorType: 'pointer',
   fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',

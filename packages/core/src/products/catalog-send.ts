@@ -100,7 +100,7 @@ function ownProblems(db: Db, collectionId: string, p: ProductRow, piece: boolean
   }
   if (p.catalogSendState === 'submitted') add('waiting_for_review', msg('catalogSend.waitingForReview'));
   if (p.catalogSendState === 'approved') add('already_approved', msg('catalogSend.alreadyApproved'));
-  // A maker not on RailTally's list goes by name, suggested for the reviewer to add (Ben,
+  // A maker not on RailTally's list goes by name, suggested for the reviewer to add (the maintainer,
   // 2026-12-12: nobody can know every manufacturer from the start).
   if (!p.manufacturerId) add('no_manufacturer', msg('catalogSend.noManufacturer'));
   // A piece sold only in a set has no number of its own and goes only with its set (2026-12-12).
@@ -614,7 +614,7 @@ export function dismissCorrection(db: Db, ctx: Context, productId: string, field
 
 /**
  * "Show dismissed corrections" on a copy: every dismissal of the product is forgotten, so what
- * the person dismissed is offered again (Ben: dismissals can be undone).
+ * the person dismissed is offered again (the maintainer: dismissals can be undone).
  */
 export function showDismissedCorrections(db: Db, ctx: Context, productId: string): number {
   productRow(db, ctx.collectionId, productId);

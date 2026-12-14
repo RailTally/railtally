@@ -109,7 +109,7 @@ describe('what can be sent to the community catalog', () => {
     expect(codes(product({ catalogNumber: null }).id)).toEqual(['no_catalog_number']);
   });
 
-  it('sends a maker not on the list by name, for the reviewer to add (Ben, 2026-12-12)', () => {
+  it('sends a maker not on the list by name, for the reviewer to add (the maintainer, 2026-12-12)', () => {
     const { db, collectionId, product, backyard } = world();
     const homemade = product({ manufacturerId: backyard.id });
     expect(canSendToCatalog(db, collectionId, homemade.id).ok).toBe(true);
@@ -118,7 +118,7 @@ describe('what can be sent to the community catalog', () => {
     expect(item?.unlisted).toContainEqual({ field: 'manufacturerKey', text: 'Backyard Works' });
   });
 
-  it('a piece only sold in a set goes with its set, without a number (Ben, 2026-12-12)', () => {
+  it('a piece only sold in a set goes with its set, without a number (the maintainer, 2026-12-12)', () => {
     const { db, ctx, collectionId, product } = world();
     const coach = product({ name: 'Coach', catalogNumber: null, soldOnlyInSet: true, factoryRoadNumber: null });
     const plain = product({ name: 'Plain car', catalogNumber: null, factoryRoadNumber: null });

@@ -1,4 +1,4 @@
-// The RailTally mark, drawn by Ben in Inkscape (roadmap L3, 2026-12-01): four ties behind two
+// The RailTally mark, drawn by the maintainer in Inkscape (roadmap L3, 2026-12-01): four ties behind two
 // rails, crossed by the tally stroke. Same shapes as apps/web/public/favicon.svg. Colours come
 // from --rt-logo-* in theme.ts, so dark mode gets lighter greens.
 //

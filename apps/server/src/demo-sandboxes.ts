@@ -5,7 +5,7 @@
 // without use (judged by the session's last_seen_at, which on a demo install moves on every request) or
 // RAILTALLY_DEMO_MAX_HOURS after a visitor was given them, whichever comes first.
 //
-// Pool (Ben's ask 2026-12-03): filling a sandbox takes a few seconds, so the server keeps
+// Pool (the maintainer's ask 2026-12-03): filling a sandbox takes a few seconds, so the server keeps
 // RAILTALLY_DEMO_POOL of them filled and waiting (claimed_at null, no session). "Try the demo"
 // claims the oldest one, which starts its clock, and a replacement is made a little later, once
 // the visitor's first page has loaded (filling blocks the server while it runs). With the pool

@@ -1,4 +1,4 @@
-// Open without signing in (Settings → Sign-in, Ben 2026-12-10): the desktop app's window opens
+// Open without signing in (Settings → Sign-in, the maintainer 2026-12-10): the desktop app's window opens
 // as the chosen account; on a server, every browser that reaches it under its own address does.
 // A real sign-in still wins, and nobody can switch it off and lock themselves out.
 

@@ -204,7 +204,7 @@ function privateAddress(ip: string): boolean {
 /**
  * Whether a device may use the network ports: this computer itself, or any private address, so
  * home Wi-Fi, other home subnets and VPNs (WireGuard, Tailscale) work. Addresses from the public
- * internet (a router port forward) are refused (Codex adversarial review 2026-12-10; Ben chose
+ * internet (a router port forward) are refused (Codex adversarial review 2026-12-10; the maintainer chose
  * this middle ground the same day).
  */
 export function onHomeNetwork(remote: string | undefined): boolean {

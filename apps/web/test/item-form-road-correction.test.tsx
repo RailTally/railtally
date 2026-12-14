@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Correcting the catalog entry's road number on an item's Edit page (W20, Ben 2026-12-14): the
+// Correcting the catalog entry's road number on an item's Edit page (W20, the maintainer 2026-12-14): the
 // server carries the fix to the item and bumps its version, so the item's own changes saved
 // next must expect that version, or the save is refused as edited elsewhere.
 

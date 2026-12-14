@@ -63,7 +63,7 @@ export interface UploadOptions {
   licence: Licence;
   /**
    * Who made the list: the manufacturer (their own list, the default) or the community (a list
-   * the catalog's people put together from boxes and notes, Ben 2026-12-14). A community upload
+   * the catalog's people put together from boxes and notes, the maintainer 2026-12-14). A community upload
    * is CC0, like every community fact (docs/community-catalog.md §10), and never replaces a
    * manufacturer's product credited to someone else.
    */
@@ -82,7 +82,7 @@ export interface UploadOptions {
    */
   relabelOnly?: Record<string, number>;
   /**
-   * The thank-you shown with every product from this upload, whatever the licence (Ben,
+   * The thank-you shown with every product from this upload, whatever the licence (the maintainer,
    * 2026-12-02). Empty = "Product data from <maker>" for a manufacturer's list, none for the
    * community's. For CC BY it is also the required credit.
    */
@@ -106,7 +106,7 @@ interface ParsedRow {
     road_number: string | null;
     road_number_norm: string;
     // The rest are left out when the file has no such column: a product keeps what it has
-    // (Ben, 2026-12-14: nothing is deleted unless its column is there and empty).
+    // (the maintainer, 2026-12-14: nothing is deleted unless its column is there and empty).
     scale_key?: string | null;
     road_name_key?: string | null;
     reporting_mark?: string | null;
@@ -571,7 +571,7 @@ const snakeCase = (field: string) => field.replace(/[A-Z]/g, (c) => `_${c.toLowe
 /**
  * A community list never replaces a manufacturer's own data (or relicenses it as CC0). The one
  * exception is our own list uploaded before as the manufacturer's by mistake, relabelled on
- * purpose (`relabel`) with the same credit line (Ben, 2026-12-14: the Kato track went in as the
+ * purpose (`relabel`) with the same credit line (the maintainer, 2026-12-14: the Kato track went in as the
  * manufacturer's). Checked in the dry run and again inside Publish's transaction.
  */
 function mayReplace(held: ExistingRow, options: UploadOptions): boolean {

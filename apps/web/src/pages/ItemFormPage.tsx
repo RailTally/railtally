@@ -848,7 +848,7 @@ function ItemForm(props: {
                 onChange={(e) => setPf('catalogNumber', e.currentTarget.value)}
                 error={errors.catalogNumber}
               />
-              {/* A set's piece sold only in the set, such as its coaches (Ben, 2026-12-12). */}
+              {/* A set's piece sold only in the set, such as its coaches (the maintainer, 2026-12-12). */}
               <Checkbox
                 label={t('form.soldOnlyInSet')}
                 description={t('form.soldOnlyInSetHint')}

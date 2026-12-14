@@ -107,7 +107,7 @@ interface LocoRow {
 }
 
 /**
- * Locos that stay in sync with JMRI while JMRI still has them (Ben, 2026-11-30, L2 review D2):
+ * Locos that stay in sync with JMRI while JMRI still has them (the maintainer, 2026-11-30, L2 review D2):
  * owned and preordered ones, and ones that have left (sold, traded…) as long as their JMRI
  * entry is still in the roster. Only owned locos are ever added to JMRI, so a loco removed
  * from JMRI after it was sold doesn't come back.

@@ -5,11 +5,11 @@
 //
 // Rules checked here, whatever the install sends (so an older or changed install can't get
 // around them):
-// - every product, and every piece of a pack, has a manufacturer and a catalog number (Ben,
+// - every product, and every piece of a pack, has a manufacturer and a catalog number (the maintainer,
 //   2026-12-11: no queue of "boxcar" that can't be tied to a maker). The manufacturer is one from
 //   the built-in lists, or a new one the install names (`unlisted`): the reviewer picks it once
-//   the maintainer has added it (Ben, 2026-12-12). A set's piece sold only in the set
-//   (`inSetOnly`) has no number, and goes only with a pack in the same batch (Ben, 2026-12-12);
+//   the maintainer has added it (the maintainer, 2026-12-12). A set's piece sold only in the set
+//   (`inSetOnly`) has no number, and goes only with a pack in the same batch (the maintainer, 2026-12-12);
 // - list entries are seed keys; one the catalog doesn't know goes to `unlisted` for the
 //   maintainer (§4), never into a product field;
 // - a batch is all or nothing: one problem refuses it, with every problem listed, so the install
@@ -163,7 +163,7 @@ const FactsInput = z.object({
   paintScheme: optText(120),
   piecesPerPack: z.number().int().min(1).max(10_000).default(1),
   isKit: z.boolean().default(false),
-  /** A set's piece sold only in the set: no number of its own (Ben, 2026-12-12). */
+  /** A set's piece sold only in the set: no number of its own (the maintainer, 2026-12-12). */
   inSetOnly: z.boolean().default(false),
   attributes: z.record(z.string().max(60), z.unknown()).default({}),
   release: ReleaseInput.nullish().transform((v) => v ?? null),

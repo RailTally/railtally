@@ -55,7 +55,7 @@ export const products = sqliteTable(
     msrpCurrency: text(),
     piecesPerPack: integer().notNull().default(1),
     isKit: bool(),
-    /** A set's piece sold only in the set: it has no product number of its own (Ben, 2026-12-12). */
+    /** A set's piece sold only in the set: it has no product number of its own (the maintainer, 2026-12-12). */
     soldOnlyInSet: bool(),
     /** Factory specs; shape per category is defined in core. */
     attributes: json<JsonObject>()

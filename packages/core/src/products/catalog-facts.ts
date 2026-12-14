@@ -27,7 +27,7 @@ export interface CatalogFacts {
   trackSystemKey: string | null;
   piecesPerPack: number;
   isKit: boolean;
-  /** A set's piece sold only in the set: no number of its own (Ben, 2026-12-12). */
+  /** A set's piece sold only in the set: no number of its own (the maintainer, 2026-12-12). */
   inSetOnly: boolean;
   releaseLabel: string | null;
   release: { on: string; precision: string } | null;

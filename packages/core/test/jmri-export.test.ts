@@ -187,7 +187,7 @@ describe('export to JMRI', () => {
   });
 });
 
-describe('sold locos and JMRI (Ben, 2026-11-30, L2 review D2)', () => {
+describe('sold locos and JMRI (the maintainer, 2026-11-30, L2 review D2)', () => {
   it('keeps a sold loco in sync while JMRI has it, and never adds it back once JMRI drops it', () => {
     const { db, ctx, collectionId, loco, link } = world();
     const sold = loco('3052');

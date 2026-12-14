@@ -224,7 +224,7 @@ const INSTALL_DEFS = {
   /**
    * Open without signing in, as this account (user id; null = everyone signs in). Desktop app:
    * only in the app's own window. Other installs: every browser that reaches the server under its
-   * own address. A real sign-in still wins (data-model §13 2026-12-10, Ben's choice).
+   * own address. A real sign-in still wins (data-model §13 2026-12-10, the maintainer's choice).
    */
   'signin.open_as': {
     schema: z

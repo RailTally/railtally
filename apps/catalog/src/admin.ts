@@ -612,7 +612,7 @@ export function adminRoutes(opts: AdminOptions) {
     return c.redirect(`${to}${to.includes('?') ? '&' : '?'}msg=${blocked ? 'blocked' : 'unblocked'}`, 303);
   });
 
-  // Senders (maintainer only): blocked keys, every contributor (to block anyone, Ben 2026-12-13),
+  // Senders (maintainer only): blocked keys, every contributor (to block anyone, the maintainer 2026-12-13),
   // and finding one by the reference a blocked install quotes.
   app.get('/admin/senders', (c) => {
     const staff = c.get('staff');

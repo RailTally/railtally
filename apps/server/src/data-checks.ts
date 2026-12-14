@@ -1,4 +1,4 @@
-// Things that look odd in a collection's data (Ben, 2026-12-08): run by `npm run preview` on the
+// Things that look odd in a collection's data (the maintainer, 2026-12-08): run by `npm run preview` on the
 // copy of a real install before a release, so a release that leaves data in a strange state is
 // noticed before it ships. The 0.6.0 preview found preorders imported sheet by sheet on two
 // orders with one number only because someone looked at the Orders list; these checks look

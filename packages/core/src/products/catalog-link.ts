@@ -333,7 +333,7 @@ const isKeyField = (field: FactField): field is KeyField => (KEY_FIELDS as reado
 /**
  * An entry the person made up (a new maker, say) went to the catalog by name, and the catalog
  * published it under a list key the collection has no entry for: Apply gives the product's own
- * entry that key, so it is the listed one from now on (Ben, 2026-12-12). Never by itself on
+ * entry that key, so it is the listed one from now on (the maintainer, 2026-12-12). Never by itself on
  * approval (the reviewer may have picked another maker: Codex adversarial review of fa556a9):
  * the card names the entry first. Only while the entry has no key, still has the name that was
  * sent, and no other entry of the collection has the key.
@@ -637,7 +637,7 @@ export interface CatalogCandidate {
 /**
  * The products something in the collection uses: an item not in the trash, or a piece of a pack
  * that one uses. A product left behind when its items went (an earlier entry of the same set)
- * isn't on the bulk page: nobody could find where it came from (Ben, 2026-12-12).
+ * isn't on the bulk page: nobody could find where it came from (the maintainer, 2026-12-12).
  */
 function productsInUse(db: Db, collectionId: string): Set<string> {
   const used = new Set(
@@ -706,7 +706,7 @@ export function catalogCandidates(db: Db, collectionId: string, now = Date.now()
  * The install's submit key was forgotten because the catalog no longer knows it (it was reset or
  * restored from an older copy). What waited for review under it will never be answered, so every
  * collection's waiting products go back to not sent and can be sent again with the new key.
- * Never used for a blocked key: that one can't be forgotten (Ben, 2026-12-12).
+ * Never used for a blocked key: that one can't be forgotten (the maintainer, 2026-12-12).
  */
 export function forgetCatalogSubmissions(db: Db, actor: Context['actor'], now = Date.now()): number {
   return db.transaction((tx) => {

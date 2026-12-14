@@ -1,6 +1,6 @@
 // Installable app (roadmap 3.1, decided 2026-11-27): registers the service worker, keeps the
 // browser's install prompt so the account menu can offer "Install on this device", and moves to
-// a new version by itself when that can't lose anything (Ben, 2026-12-12): right after the page
+// a new version by itself when that can't lose anything (the maintainer, 2026-12-12): right after the page
 // opens, before anyone has typed or clicked, or on the next move to another page while no form
 // has unsaved changes. Otherwise it offers "New version available - Reload".
 

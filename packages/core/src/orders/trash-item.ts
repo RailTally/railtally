@@ -1,6 +1,6 @@
 /**
  * Trashing an item that's on a purchase order with other things: its line can come off the
- * order first, so the order and its other lines stay (Ben, 2026-12-11). The line goes through
+ * order first, so the order and its other lines stay (the maintainer, 2026-12-11). The line goes through
  * updateOrder (allocation is rewritten there, never here) in the same transaction as the trash.
  *
  * Decisions (data-model §13, 2026-12-11):

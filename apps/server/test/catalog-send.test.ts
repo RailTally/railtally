@@ -222,7 +222,7 @@ describe('sending from the item page', () => {
     const unknown = await w.send('POST', `${w.path}/send`, { sendId: 'send-00000003' });
     expect(unknown.status).toBe(409);
     expect((await body(unknown)).error).toBe('key_refused');
-    // A blocked install is told how to write in, with its reference (Ben, 2026-12-12).
+    // A blocked install is told how to write in, with its reference (the maintainer, 2026-12-12).
     w.answerSubmit(new KeyRefusedError('blocked', 'RTK-0000ABCD'));
     const blocked = await body(w.send('POST', `${w.path}/send`, { sendId: 'send-00000004' }));
     expect(blocked).toMatchObject({ error: 'key_blocked', reference: 'RTK-0000ABCD' });
@@ -467,7 +467,7 @@ describe('corrections and the bulk page (D4 S5)', () => {
       manufacturerId: w.product.manufacturerId,
       catalogNumber: '50005999',
     }).product;
-    // The bulk page lists only products an item uses (Ben, 2026-12-12).
+    // The bulk page lists only products an item uses (the maintainer, 2026-12-12).
     for (const p of [w.product, other]) createItem(w.db, ctx, { productId: p.id });
     const listed = await body(w.send('GET', '/catalog/products'));
     expect(listed.rows.map((r: { productId: string }) => r.productId).sort()).toEqual([w.product.id, other.id].sort());
@@ -504,7 +504,7 @@ describe('corrections and the bulk page (D4 S5)', () => {
   });
 });
 
-describe("the install's catalog key on Settings → Admin (Ben, 2026-12-12)", () => {
+describe("the install's catalog key on Settings → Admin (the maintainer, 2026-12-12)", () => {
   const adminCall = (w: Awaited<ReturnType<typeof world>>, method: string, path: string) =>
     w.app.request(path, {
       method,

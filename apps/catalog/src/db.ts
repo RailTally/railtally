@@ -307,7 +307,7 @@ export const MIGRATIONS: string[] = [
     revoked_at INTEGER
   );
   `,
-  // 6: a set's piece sold only in the set has no number of its own (Ben, 2026-12-12). It is
+  // 6: a set's piece sold only in the set has no number of its own (the maintainer, 2026-12-12). It is
   // flagged, its number stays empty, and the natural key leaves numberless products out (the
   // reviewer spots duplicates among them; nothing can look them up by number anyway).
   `

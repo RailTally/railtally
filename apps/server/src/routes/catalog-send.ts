@@ -418,7 +418,7 @@ export function catalogSendRoutes(getDb: () => Db | null, getClient: () => Catal
  *   GET  /api/admin/catalog-key          -> { displayName, state: none|ok|blocked|unknown|unreachable, reference }
  *   POST /api/admin/catalog-key/forget   -> only when the catalog says it doesn't know the key
  * A blocked key is never forgotten: the administrator writes to the maintainer quoting the
- * reference (Ben, 2026-12-12). The key itself never leaves the server.
+ * reference (the maintainer, 2026-12-12). The key itself never leaves the server.
  */
 export function catalogKeyRoutes(getDb: () => Db | null, getClient: () => CatalogClient) {
   const routes = new Hono<AuthEnv>();

@@ -6,7 +6,7 @@
 //    in its history like any edit and a later date counts as a push-back.
 //  - One open suggestion per item: a newer one replaces the older, which is kept and marked
 //    `replaced` in its history, never quietly dismissed (Codex adversarial review 2026-12-09,
-//    batch 7; Ben chose replace-with-history over refusing the newer one).
+//    batch 7; the maintainer chose replace-with-history over refusing the newer one).
 //  - Only preordered items take suggestions.
 
 import type { Db } from '@railtally/db';

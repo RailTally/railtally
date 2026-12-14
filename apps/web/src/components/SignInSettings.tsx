@@ -190,7 +190,7 @@ function SignInForm({ data }: { data: SignInData }) {
 }
 
 /**
- * Open without signing in (Ben, 2026-12-10): on the desktop app only in its own window; on a
+ * Open without signing in (the maintainer, 2026-12-10): on the desktop app only in its own window; on a
  * server, for everyone who can reach it, so it comes with a warning and the advice to keep a
  * password.
  */

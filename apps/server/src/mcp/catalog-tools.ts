@@ -1,4 +1,4 @@
-// The community catalog for Claude (MCP, Ben 2026-12-13): a lookup tool, and the catalog behind
+// The community catalog for Claude (MCP, the maintainer 2026-12-13): a lookup tool, and the catalog behind
 // the draft tools. Only while an administrator has catalog lookups turned on (install setting
 // `catalog.lookup`, the same switch as the web app's Find in the community catalog): then what
 // Claude looks up (catalog numbers, barcodes, words) goes to the catalog, nothing else.

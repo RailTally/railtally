@@ -875,7 +875,7 @@ function writeLines(
     if (replaced.size > 0) {
       // A deposit tied to a line belongs to that item: changing the line's item is refused until
       // the payment is moved (to another line or the whole order) or deleted, rather than quietly
-      // turning it into a whole-order payment spread over other items (Ben, 2026-12-08).
+      // turning it into a whole-order payment spread over other items (the maintainer, 2026-12-08).
       const paid = tx
         .select({ lineId: payments.orderLineId })
         .from(payments)

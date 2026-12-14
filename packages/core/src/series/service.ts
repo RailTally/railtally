@@ -1,4 +1,4 @@
-// Series checklists (roadmap 6.3, data-model §4 `series`, decided with Ben 2026-12-14).
+// Series checklists (roadmap 6.3, data-model §4 `series`, decided with the maintainer 2026-12-14).
 //
 //  - A series is a list entry (reference kind `series`: name, maker, hide, merge, trash).
 //  - Its entries are the places in the list: a number as printed ("14", "14A", "DC"), a label

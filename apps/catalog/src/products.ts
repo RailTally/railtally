@@ -55,7 +55,7 @@ export interface CatalogProduct {
   productLineKey: string | null;
   /** Empty for a set's piece sold only in the set (`inSetOnly`). */
   catalogNumber: string;
-  /** A piece sold only in a set: no number of its own (Ben, 2026-12-12). */
+  /** A piece sold only in a set: no number of its own (the maintainer, 2026-12-12). */
   inSetOnly: boolean;
   scaleKey: string | null;
   name: string;

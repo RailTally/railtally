@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// A set's piece sold only in the set has no product number of its own (Ben, 2026-12-12): the item
+// A set's piece sold only in the set has no product number of its own (the maintainer, 2026-12-12): the item
 // form's tick empties and locks the number and sends soldOnlyInSet.
 
 import { fireEvent, screen, waitFor } from '@testing-library/react';

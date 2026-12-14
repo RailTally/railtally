@@ -119,7 +119,7 @@ export function SettingsPage() {
   const demo = Boolean(useDemoSandbox());
   const tabs: { value: string; label: string; disabled?: boolean }[] = [
     // The tabs everyone has come first, in a fixed order; the ones that appear only when switched
-    // on or for administrators go after them, so turning one on never shifts the others (Ben,
+    // on or for administrators go after them, so turning one on never shifts the others (the maintainer,
     // 2026-12-12).
     { value: 'general', label: t('tabs.general') },
     { value: 'lists', label: t('tabs.lists') },

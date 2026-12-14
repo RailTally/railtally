@@ -1,5 +1,5 @@
 // Under a long list: "Showing 51–69 of 69", how many rows a page shows, and the page buttons.
-// The page size is remembered on this device for every list (Ben, 2026-12-12).
+// The page size is remembered on this device for every list (the maintainer, 2026-12-12).
 
 import { Group, Pagination, Select, Text } from '@mantine/core';
 import { useState } from 'react';

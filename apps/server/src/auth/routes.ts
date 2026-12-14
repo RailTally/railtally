@@ -526,7 +526,7 @@ export function createAuth(deps: AuthDeps) {
     let displayName = body.displayName;
     let email = body.email ?? null;
 
-    // Desktop app: opens without signing in unless they asked for a password (Ben, 2026-12-10).
+    // Desktop app: opens without signing in unless they asked for a password (the maintainer, 2026-12-10).
     const openWithoutSignIn = desktopWindow(c) && body.askPassword !== true;
     if (body.method === 'local') {
       const username = normalizeUsername(body.username ?? '');
@@ -644,7 +644,7 @@ export function createAuth(deps: AuthDeps) {
     if (!parsed.success) return c.json({ error: 'invalid_credentials' }, 401);
 
     const username = normalizeUsername(parsed.data.username) ?? parsed.data.username.toLowerCase();
-    // Counted per address only (L1 design; Ben, 2026-11-30, L2 review A8). A per-username count
+    // Counted per address only (L1 design; the maintainer, 2026-11-30, L2 review A8). A per-username count
     // would let a bot guessing "admin" from anywhere keep the real administrator locked out.
     const keys = [`login-ip:${clientIp(c)}`];
     if (limiter.isBlocked(...keys)) {
@@ -1167,7 +1167,7 @@ export function createAuth(deps: AuthDeps) {
     return c.body(null, 204);
   });
 
-  // Only administrators see everyone who has an account (Ben, 2026-11-30, L2 review A9).
+  // Only administrators see everyone who has an account (the maintainer, 2026-11-30, L2 review A9).
   // Collection owners who aren't administrators add people with invite links.
   routes.get('/api/accounts', requireInteractive, requireAdmin, (c) => {
     const db = deps.getDb();

@@ -477,7 +477,7 @@ describe('waiting for a list entry', () => {
   });
 });
 
-describe('suggested makers and pieces only sold in a set (Ben, 2026-12-12)', () => {
+describe('suggested makers and pieces only sold in a set (the maintainer, 2026-12-12)', () => {
   it('a suggested manufacturer waits until the reviewer picks a listed one', () => {
     const { db, key } = catalog();
     const r = send(db, key, [
@@ -926,7 +926,7 @@ describe('blocked installs and their reference', () => {
     expect(authenticateKey(db, `Bearer ${secret}`)?.blocked).toBe(false);
   });
 
-  it('lists every contributor, a page at a time, and blocks one with nothing waiting (Ben, 2026-12-13)', async () => {
+  it('lists every contributor, a page at a time, and blocks one with nothing waiting (the maintainer, 2026-12-13)', async () => {
     const { db, app, key, secret, maint, mod } = await setup();
     expect((await app.request('/admin/senders?show=all', { headers: { cookie: mod } })).status).toBe(403);
     // 55 more keys, newer than the test's own: two pages, newest first.

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Settings → Admin → Community catalog key (D4, Ben 2026-12-12): a blocked install is told to
+// Settings → Admin → Community catalog key (D4, the maintainer 2026-12-12): a blocked install is told to
 // write in with its reference and can't forget the key; a key the catalog no longer knows can be
 // forgotten after a confirmation.
 

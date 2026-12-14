@@ -1,4 +1,4 @@
-// Settings → Admin → Community catalog key (D4, Ben 2026-12-12): who this install sends to the
+// Settings → Admin → Community catalog key (D4, the maintainer 2026-12-12): who this install sends to the
 // community catalog as, and what the catalog says about its key. A blocked install is told how
 // to write in, quoting its reference; only a key the catalog no longer knows (it was reset or
 // restored) can be forgotten, so the next send gets a new one. The key itself never reaches the

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // A new version and open tabs (Codex review #38): a tab someone is using keeps what's on screen
 // (a half-filled form) and offers Reload; an untouched tab, or a move to another page with no
-// unsaved form, takes the new version by itself (Ben, 2026-12-12).
+// unsaved form, takes the new version by itself (the maintainer, 2026-12-12).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

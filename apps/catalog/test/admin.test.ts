@@ -120,7 +120,7 @@ describe('catalog admin interface', () => {
     expect(history).toContain('Test: emailed permission');
   });
 
-  it('upload: a list we put together publishes as community, CC0 (Ben 2026-12-14)', async () => {
+  it('upload: a list we put together publishes as community, CC0 (the maintainer 2026-12-14)', async () => {
     const { app, db, password } = await setup();
     const { cookie } = await signIn(app, password);
     const page = await (await app.request('/admin/upload', { headers: { cookie } })).text();

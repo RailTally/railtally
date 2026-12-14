@@ -43,7 +43,7 @@ const pdf = (c: string) => ({
 });
 
 describe('a line edited to a different item (#7)', () => {
-  it('refuses to change the item while the line has a payment (Ben, 2026-12-08)', () => {
+  it('refuses to change the item while the line has a payment (the maintainer, 2026-12-08)', () => {
     const { db, ctx } = setup();
     const a = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });
     const b = createItem(db, ctx, { category: 'locomotive', status: 'preordered' });

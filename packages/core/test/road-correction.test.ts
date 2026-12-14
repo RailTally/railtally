@@ -17,7 +17,7 @@ import { closeAll, setup } from './helpers.ts';
 
 afterEach(closeAll);
 
-// W20 (Ben, 2026-12-14): a corrected catalog road name/number/mark reaches the items that
+// W20 (the maintainer, 2026-12-14): a corrected catalog road name/number/mark reaches the items that
 // still show the old one, and leaves an item's own values alone.
 function world() {
   const s = setup();
