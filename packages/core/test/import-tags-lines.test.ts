@@ -189,3 +189,30 @@ describe('import review fixes (Codex 2026-12-14)', () => {
     expect(listItems(db, collectionId)).toHaveLength(2);
   });
 });
+
+describe('import review fixes, round 2 (Codex 2026-12-14)', () => {
+  it('two different too-long makers with one number stay two catalog entries; a too-long axle length is left empty', () => {
+    const { db, ctx, collectionId } = setup();
+    const a = `A${'x'.repeat(130)}`;
+    const b = `B${'x'.repeat(130)}`;
+    const rows = [
+      ['Maker', 'Number', 'Axle'],
+      [a, '100', `odd ${'y'.repeat(130)}`],
+      [b, '100', null],
+    ];
+    const mapping = {
+      headerRow: 1,
+      firstColumn: 'A',
+      lastColumn: 'C',
+      defaults: { category: 'rolling_stock', status: 'owned' },
+      columns: { A: { field: 'manufacturer' }, B: { field: 'catalogNumber' }, C: { field: 'axleLength' } },
+    };
+    const plan = planImport(db, collectionId, { name: 'S', rows }, mapping);
+    expect(plan.counts.newProducts).toBe(2);
+    expect(plan.rows[0]?.axleLength).toBeNull();
+    expect(plan.newReferences).toEqual([]);
+    applyImport(db, ctx, { sheet: { name: 'S', rows }, mapping, sourceKind: 'csv' });
+    const productIds = new Set(listItems(db, collectionId).map((i) => i.productId));
+    expect(productIds.size).toBe(2);
+  });
+});

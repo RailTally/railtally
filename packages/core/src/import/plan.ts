@@ -533,6 +533,7 @@ export function planImport(
             ? null
             : names.map((n) => resolveReference(db, collectionId, 'axle_length', n)).find(Boolean);
         if (found) axleLength = { id: found.id };
+        else if (!nameFits('axleLength', name)) axleLength = null;
         else {
           if (collecting)
             newRefs.set(`axle_length:${normalizeName(name)}`, {
@@ -644,7 +645,11 @@ export function planImport(
       ? 'id' in manufacturer
         ? manufacturer.id
         : `new:${normalizeName(manufacturer.new)}`
-      : '-';
+      : // A maker name too long for the lists is left empty, but still keeps its rows apart from
+        // another maker's with the same number (Codex review 2026-12-14).
+        makerText
+        ? `text:${normalizeName(makerText)}`
+        : '-';
     const catalogNorm = normalizeCatalogNumber(catalog);
     // One catalog entry per maker, catalog number, scale and category: the same number in two
     // scales, or for a loco and a car, is two products (Codex adversarial reviews 2026-12-09).

@@ -36,11 +36,11 @@ Preorder rows with the same seller and order number go on one order. If you alre
 
 ### Tags and product lines
 
-A **Tags** column puts tags on each item. One cell can hold several, separated by commas or semicolons (`State cars; Display`). New tags are listed with the other new entries in the preview. If you pick an existing tag for one spelling, it covers the other spellings of that text too, and the same goes for every list column. An item takes at most 50 tags.
+A **Tags** column puts tags on each item. One cell can hold several, separated by commas or semicolons (`State cars; Display`). New tags are listed with the other new entries in the preview. If you pick an existing tag for one spelling, it covers the other spellings of that text too, and the same goes for every list column. An item takes at most 50 tags. A tag, product line or other new list entry longer than 120 characters is left empty with a warning, and the rest of the row imports.
 
 This is the easy way to bring in a themed series that has no railroad behind it, like Micro-Trains' state cars or president cars: leave **Road name** empty, put the state or president in the name, and give the whole series one tag. You don't end up with 50 road names that aren't railroads.
 
-A **Product line** column (`Master`, `Rivet Counter`) sets the catalog entry's product line. It needs a **Manufacturer** column too. Tags and product lines are only set on new items: a catalog entry you already have keeps its line, and **Update existing items** doesn't change either.
+A **Product line** column (`Master`, `Rivet Counter`) sets the catalog entry's product line. It needs a **Manufacturer** column too. When several rows are the same new catalog entry, the first row that names a line decides; a different line on a later row gets a warning in the preview. Tags and product lines are only set on new items: a catalog entry you already have keeps its line, and **Update existing items** doesn't change either.
 
 ## Changing many items from a spreadsheet
 
