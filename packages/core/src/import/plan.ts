@@ -338,6 +338,8 @@ export function planImport(
   };
   // The row being planned's warnings, for resolveRef (set at the start of each row).
   let rowWarnings: string[] = [];
+  // Set when nameFits() refuses a name, so the caller can tell "too long" from "left empty on purpose".
+  let nameRefused = false;
   /**
    * A new list entry's name the list would refuse (longer than NAME_MAX once tidied) is left
    * empty with a warning, instead of failing the whole import at apply (Codex review 2026-12-14).
@@ -345,6 +347,7 @@ export function planImport(
   const nameFits = (field: ImportField, raw: string): boolean => {
     if ((cleanText(raw)?.length ?? 0) <= NAME_MAX) return true;
     rowWarnings.push(T('import.nameTooLong', { field: IMPORT_FIELDS[field].label, max: NAME_MAX }));
+    nameRefused = true;
     return false;
   };
   const guessed = new Map<string, ImportPlan['guessedReferences'][number]>();
@@ -450,9 +453,11 @@ export function planImport(
     const category = (enumOf('category') as Category | null) ?? mapping.defaults.category;
     const status = (enumOf('status') as PlannedRow['status'] | null) ?? mapping.defaults.status;
     const makerText = asText(cell('manufacturer'));
+    nameRefused = false;
     const manufacturer = makerText
       ? resolveRef('manufacturer', 'manufacturer', makerText, valuesOf('manufacturer'))
       : null;
+    const makerRefused = nameRefused;
 
     let catalog = asText(cell('catalogNumber'));
     let productLine: string | null = null;
@@ -647,7 +652,8 @@ export function planImport(
         : `new:${normalizeName(manufacturer.new)}`
       : // A maker name too long for the lists is left empty, but still keeps its rows apart from
         // another maker's with the same number (Codex review 2026-12-14).
-        makerText
+        // A maker left empty on purpose (Leave empty) groups like a blank one.
+        makerRefused && makerText
         ? `text:${normalizeName(makerText)}`
         : '-';
     const catalogNorm = normalizeCatalogNumber(catalog);

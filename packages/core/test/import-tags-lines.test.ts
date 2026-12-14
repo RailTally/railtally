@@ -215,4 +215,26 @@ describe('import review fixes, round 2 (Codex 2026-12-14)', () => {
     const productIds = new Set(listItems(db, collectionId).map((i) => i.productId));
     expect(productIds.size).toBe(2);
   });
+
+  it('a maker left empty on purpose groups like a blank one', () => {
+    const { db, collectionId } = setup();
+    const rows = [
+      ['Maker', 'Number'],
+      ['Unknown shop', '100'],
+      [null, '100'],
+    ];
+    const plan = planImport(
+      db,
+      collectionId,
+      { name: 'S', rows },
+      {
+        headerRow: 1,
+        firstColumn: 'A',
+        lastColumn: 'B',
+        defaults: { category: 'rolling_stock', status: 'owned' },
+        columns: { A: { field: 'manufacturer', values: { 'Unknown shop': null } }, B: { field: 'catalogNumber' } },
+      },
+    );
+    expect(plan.rows[0]?.productKey).toBe(plan.rows[1]?.productKey);
+  });
 });
