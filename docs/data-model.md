@@ -404,11 +404,106 @@ Suggested corrections the person dismissed on a product copied from the communit
 | `created_at`          | INTEGER         |                                                          |
 |                       |                 | Unique (`product_id`, `field`, `value`)                  |
 
-### `series` ★◆ and `series_entries` — **schema hook only, no UI until the community phase**
+### `series` ★◆, `series_entries` ★ and `series_entry_products` — **designed 2026-12-14 (Ben; §13), not built yet (roadmap 6.3). Today only the first two tables exist, in their old shape; no service, route or screen uses them.**
 
-`series`: `manufacturer_id`, `description`, `community_id`.
-`series_entries`: `id`, `collection_id`, `series_id`, `position`, `label` ("#14 Ohio"), `product_id` (FK null).
-"Own 56 of 58, 2 duplicates" is then a query joining entries → products → items.
+A **series** is a list a maker issued, in order: Micro-Trains' state cars (#1 Delaware … one per
+state, plus the territory cars and the locomotive), the president cars, a yearly Christmas car.
+The series is the _list_; what you own is never stored on it but worked out from your items, so
+it can't drift out of step. That gives the checklist: "own 48 of 50, missing #23 and #41, 2 extra
+Ohios; specials 3 of 6".
+
+**Decided (Ben, 2026-12-14):**
+
+- **Your own lists first, the community catalog when it's final.** A series is a list in your
+  collection, shaped like products (`community_id`) so sending one to the community catalog and
+  copying one from it can be added later without changing what's stored. A series and its
+  entries are catalog facts (no prices, owners or locations), so they may go there.
+- **Filling in:** **Series** and **Series #** import columns, and on the add-item form a tick box
+  **Part of a series?** that shows a series picker and a number field. Pasting a list of entries
+  on the series page adds the ones you don't own yet, so "missing" means something.
+- **A Series page** (under Collection) lists the series with their progress; each series shows
+  its entries as a grid coloured have / on order / wanted / missing, with extras and releases.
+  The item page says "#14 of State Cars" with a link; the items list can filter by series.
+- **Duplicates and reruns:** an entry counts once. More owned items for it are **extras**,
+  listed separately. A rerun (another product number for the same car) is another **release** of
+  the same entry, not a new entry.
+
+#### What it holds
+
+**`series`** ★◆ (as now): `name` ("State Cars"), `manufacturer_id` (null for a mixed-maker
+series), `description`, `community_id` (a series copied from the community catalog, later).
+Name unique per collection, like the other lists; merge, hide and trash work as for any list.
+
+**`series_entries`** ★ (changed: today it has no standard columns and one `product_id`):
+
+| Column        | Type          | Notes                                                                                                     |
+| ------------- | ------------- | --------------------------------------------------------------------------------------------------------- |
+| `series_id`   | FK → `series` |                                                                                                           |
+| `position`    | INTEGER       | Sort order. Separate from `number`, so "14A" or an unnumbered car can sit where it belongs                |
+| `number`      | TEXT null     | As printed: "14", "14A", "07" (text, like road numbers; leading zeros kept). Null for an unnumbered entry |
+| `number_norm` | TEXT null     |                                                                                                           |
+| `label`       | TEXT          | "Ohio", "Abraham Lincoln". Shown as "#14 Ohio"                                                            |
+| `kind`        | TEXT          | `regular` or `special` (proposed, see below). Default `regular`                                           |
+| `note`        | TEXT null     | Why it's special: "NCS members only", "Convention car"                                                    |
+|               |               | Unique (`series_id`, `number_norm`) where `number` is set and the entry isn't trashed                     |
+
+**`series_entry_products`** (new, replaces `series_entries.product_id`): `entry_id`,
+`product_id`, primary key on both. An entry can have **several catalog entries** (the first Ohio
+car and its rerun). A catalog entry normally belongs to one entry, but nothing forbids two (a car
+in both "State Cars" and a "Great Lakes" series).
+
+The link is on the **catalog entry**, not the item: every copy of that car is in the series, and
+the link can go to the community catalog with the product. The add-item tick box sets it on the
+item's catalog entry (making the entry when the number is new in the series).
+
+An entry with **no** catalog entry is allowed: that's how the checklist knows about cars you
+don't own yet. Typing "#23 Kansas" is enough; a catalog entry is linked when you buy one.
+
+#### Special runs (proposed 2026-12-14, Ben to confirm)
+
+Some cars belong to a series without being part of the main run: Micro-Trains' territory cars
+(DC, Guam, American Samoa…) are counted with the state cars but were sold only to N Scale
+Collector Society members; a convention or club car in a regular livery is similar. Proposal:
+
+- An entry has a **kind**: `regular` (the main run) or `special`, with a short **note** saying
+  why ("NCS members only").
+- Progress is counted **separately**: "50 of 50 · specials 3 of 6". A missing special never
+  makes a finished series look unfinished, and the specials are still listed, so you see which
+  ones you lack.
+- Specials sit in the grid in their place (by `position`), marked with a badge and the note, or
+  can be shown in their own row; the import takes a Series # like "DC" or "T1" as given.
+- A car that is only "kind of" related (a look-alike from another maker, a custom-painted car)
+  is not an entry: a tag covers it.
+
+#### Worked out, never stored (`/core`)
+
+For each entry, from the items whose product is linked to it (trashed items left out):
+
+- **Have:** at least one owned item. **On order:** a preordered item and none owned.
+  **Wanted:** a wishlist item and none owned or preordered. **Missing:** none of these.
+- **Extras:** owned items beyond the first ("2 extra Ohios"). Sold items count as gone.
+- **Releases:** which of the linked products you own ("original, not the rerun"), shown on the
+  entry, not counted as missing.
+- Series totals, regular and special apart: "48 of 50", missing list, extras list, total paid
+  (the items' cost, as Reports works it out).
+
+#### What building it touches
+
+- Migration: standard columns on `series_entries`, `number` + `number_norm`, `kind`, `note`,
+  the new `series_entry_products` table, drop `series_entries.product_id` (no rows anywhere,
+  never written). `kind` goes in `packages/shared/src/enums.ts`. `series` becomes a reference
+  kind in `reference/registry.ts`.
+- Merging two catalog entries moves their series links; `series_entry_products` joins
+  `item_tags` and `road_name_successions` as a table where the loser's duplicate rows may be
+  deleted (CLAUDE.md, reference merge).
+- Import: **Series** and **Series #** columns through plan/apply/undo, like tags. A row with a
+  Series # but no Series gets a warning. Update existing items could set them too, since they're
+  not lettering.
+- Add-item and Edit forms: the **Part of a series?** tick box with series and number.
+- Community catalog (later): series and entries as catalog facts, sent and copied like products.
+- Claude (MCP): a read tool for a series' progress ("which state cars am I missing?"); no
+  write tool to start with.
+- Guide page, notes and screenshots, as for every feature.
 
 ---
 
@@ -881,22 +976,22 @@ A query matches an item when every term matches the words (as a prefix) or the c
 
 ## 11. How a typical collection spreadsheet maps (importer test)
 
-| Spreadsheet                                                           | Lands in                                                                                                                             |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Locomotive / rolling stock rows                                       | `products` (manufacturer, line, catalog #, road, number) + `items` (status `owned`) + `item_equipment`/`item_locomotive`             |
-| Preorder rows or sheets                                               | Same, status `preordered`, `eta_on` + `eta_precision = month`                                                                        |
-| Product line mixed into the model number ("Master 40004747")          | `product_lines` = Master, `catalog_number_raw` = 40004747                                                                            |
-| Road name with mark in parentheses ("First Union Rail (FURX)")        | `road_names` name + `reporting_mark` = FURX                                                                                          |
-| Cost-plus-shipping formula columns                                    | Not imported as numbers: rebuilt from `orders` + allocation, then compared with the sheet's figure as an import check                |
-| Orders / invoices sheet                                               | `orders` + `order_lines`; deposits → `payments` (`deposit`)                                                                          |
-| A bulk lot of identical cars, plus parts bought later for all of them | Pack item with one child per car; the parts purchase = `parts` line → one `truck_swap` (etc.) modification per car in one `group_id` |
-| Multi-car packs and passenger sets                                    | Pack items with children carrying their own road numbers                                                                             |
-| Track sheet (in stock / on layout / for sale, pieces per pack)        | Lot items + opening `track_movements` (`reason = import`); `pieces_per_pack` on products                                             |
-| A hand-kept added/removed log                                         | Historical `track_movements`                                                                                                         |
-| Wheel / axle / resistor columns                                       | `item_equipment`                                                                                                                     |
-| Series checklists (e.g. a manufacturer's state-car series)            | Items now; `series` + `series_entries` once the community phase adds the UI                                                          |
-| $0 rows                                                               | `acquisition_type = gift`, `cost_status = gift` (the importer asks)                                                                  |
-| Purchases that appear only in an orders sheet (e.g. electronics)      | Prompted to create items so they're insured                                                                                          |
+| Spreadsheet                                                           | Lands in                                                                                                                                                    |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Locomotive / rolling stock rows                                       | `products` (manufacturer, line, catalog #, road, number) + `items` (status `owned`) + `item_equipment`/`item_locomotive`                                    |
+| Preorder rows or sheets                                               | Same, status `preordered`, `eta_on` + `eta_precision = month`                                                                                               |
+| Product line mixed into the model number ("Master 40004747")          | `product_lines` = Master, `catalog_number_raw` = 40004747                                                                                                   |
+| Road name with mark in parentheses ("First Union Rail (FURX)")        | `road_names` name + `reporting_mark` = FURX                                                                                                                 |
+| Cost-plus-shipping formula columns                                    | Not imported as numbers: rebuilt from `orders` + allocation, then compared with the sheet's figure as an import check                                       |
+| Orders / invoices sheet                                               | `orders` + `order_lines`; deposits → `payments` (`deposit`)                                                                                                 |
+| A bulk lot of identical cars, plus parts bought later for all of them | Pack item with one child per car; the parts purchase = `parts` line → one `truck_swap` (etc.) modification per car in one `group_id`                        |
+| Multi-car packs and passenger sets                                    | Pack items with children carrying their own road numbers                                                                                                    |
+| Track sheet (in stock / on layout / for sale, pieces per pack)        | Lot items + opening `track_movements` (`reason = import`); `pieces_per_pack` on products                                                                    |
+| A hand-kept added/removed log                                         | Historical `track_movements`                                                                                                                                |
+| Wheel / axle / resistor columns                                       | `item_equipment`                                                                                                                                            |
+| Series checklists (e.g. a manufacturer's state-car series)            | **Series** and **Series #** columns → `series` + `series_entries` (§4; designed 2026-12-14, not built yet; until then: name `State Car #14 – Ohio` + a tag) |
+| $0 rows                                                               | `acquisition_type = gift`, `cost_status = gift` (the importer asks)                                                                                         |
+| Purchases that appear only in an orders sheet (e.g. electronics)      | Prompted to create items so they're insured                                                                                                                 |
 
 ## 12. How JMRI maps
 
@@ -1107,3 +1202,4 @@ Checked read-only against JMRI 5.16 (JSON protocol 5.4.0) on the maintainer's la
 | 2026-12-13 | **Request ids for repeatable writes (W12, Codex review of ac40968).** No schema change. Creating an order, recording a sale and the track actions (Bought, sell, movements, open) take an `Idempotency-Key` header (a UUID the browser keeps per form until it saves). Core `onceByRequest` stores the key in `client_ops` with a hash of the request (method, path, body) and the first answer, in the same transaction as the write: a repeat gets that answer; the same key with other details is refused. An items file (Move or give away → As a file) is noted by the hash of its `package.json` when imported; importing the same file into the same collection again asks first (409 `already_imported`, then `again=true`), since it would add every item twice. Files made before this work too: the hash needs no id in the file.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | 2026-12-13 | **Claude and the community catalog (Ben).** No schema change. While the install setting `catalog.lookup` is on, MCP offers a read tool `lookup_catalog`, and `create_draft_items` / `create_draft_order` lines take an optional `catalogProductId`; without one, a row whose maker has a shared-list `global_key` and a catalog number is matched to the catalog, used only when exactly one product matches (or one with the typed road number). Claude still never creates products: core `planCatalogDraft` reuses the collection's copy of that catalog product (`products.community_id`) as the draft's product, or fills only the blank fields from the catalog and names the catalog product in the draft's notes; the person links it on the item's Edit page, where Find in the community catalog is now offered for any item without a product (`items.product_id` set through `updateItem`, same category). Catalog failures never stop the drafts. Sending to the catalog stays browser-only.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | 2026-12-14 | **Correcting a product's road identity reaches its items (W20, Ben).** No schema change. When a product's `factory_road_name_id`, `factory_road_number` or `factory_reporting_mark` changes, each item of that product (trashed ones too) whose `delivered_*` value still equals the old factory value gets the new one, and its `current_*` value too when that also still equals the old value and no live modification ever changed that field (an item renumbered or relettered keeps its own, even one renumbered back to the old number on purpose; one entered with its own delivered values is left alone). This is a correction of what was copied, not a change to the model, so it is not a modification: the rule that current road fields change only through modifications is about real changes. The item's first live modification of that `current_*` field recorded the copied value as its `before`: that one value is corrected as well, so removing the renumbering later puts back the corrected value, not the typo. Later modifications' values are deliberate and stay. Same transaction as the product update; each item's version goes up and its audit entry carries `fromProduct` (history: "Corrected from the catalog entry"). The product update returns `correctedItemIds` so an Edit page saving the item next expects the new version.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| 2026-12-14 | **Series checklists designed (Ben; roadmap 6.3, not built yet).** A series is your own list first, shaped to go to the community catalog when final. Entries get standard columns, `number` (text) + `number_norm`, `kind` (`regular`/`special`, proposed) and `note`; `series_entry_products` replaces `series_entries.product_id` so an entry can have several catalog entries (reruns). Progress is worked out from items, never stored: an entry counts once, extra owned items are extras, a rerun is another release of the same entry; specials are counted apart. Filled in by Series and Series # import columns, a Part of a series? tick box on the add-item form, and a pasted list on the Series page.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
