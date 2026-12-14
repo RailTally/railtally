@@ -386,7 +386,8 @@
     "alreadyInEntry": "That catalog entry is already {{entry}} in this series: one car can only fill one place.",
     "alreadyInTrashedEntry": "That catalog entry is already {{entry}} (in the trash) in this series: restore that entry or take the car off it first.",
     "mergeSameNumber": "Both series have entries with the same number ({{entries}}): renumber or remove one first.",
-    "mergeSameCar": "{{count}} catalog entries are in both series: take them off one of them first, so no car fills two places."
+    "mergeSameCar": "The same car is in both series ({{entries}}): take it off one of them first, so no car fills two places.",
+    "inTrash": "{{entry}} (in the trash)"
   },
   "reference": {
     "entryCannotMergedInto": "An entry cannot be merged into itself.",

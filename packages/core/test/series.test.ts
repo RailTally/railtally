@@ -58,6 +58,10 @@ describe('series entries', () => {
       'District of Columbia',
     ]);
     expect(() => createSeriesEntry(db, ctx, states.id, { number: '#14', label: 'Not Ohio' })).toThrow(/#14 Ohio/);
+    // A leading "#" is dropped from the number and still sorts by it.
+    const mass = createSeriesEntry(db, ctx, states.id, { number: '#9', label: 'Massachusetts' });
+    expect(mass.number).toBe('9');
+    expect(listSeriesEntries(db, collectionId, states.id).map((e) => e.number)).toEqual(['1', '9', '14', 'DC']);
   });
 
   it('can be edited, trashed and restored; restoring is refused while its number is taken', () => {
@@ -180,7 +184,7 @@ describe('merging two series', () => {
     const p = product('Utah');
     linkSeriesProduct(db, ctx, createSeriesEntry(db, ctx, states.id, { number: '45', label: 'Utah' }).id, p);
     linkSeriesProduct(db, ctx, createSeriesEntry(db, ctx, copy.id, { number: '46', label: 'Utah?' }).id, p);
-    expect(() => mergeReference(db, ctx, 'series', copy.id, states.id)).toThrow(/both series/);
+    expect(() => mergeReference(db, ctx, 'series', copy.id, states.id)).toThrow(/#45 Utah \/ #46 Utah\?/);
   });
 });
 
@@ -212,5 +216,21 @@ describe('deleting forever', () => {
     );
     deleteCollectionData(db, collectionId);
     expect(countCollectionRows(db, collectionId)).toBe(0);
+  });
+});
+
+describe('a failed audit write', () => {
+  it('leaves nothing behind: the change and its history entry commit together', () => {
+    const { db, ctx, collectionId, states, product } = world();
+    const ohio = createSeriesEntry(db, ctx, states.id, { number: '14', label: 'Ohio' });
+    const p = product('Ohio');
+    // An actor whose token doesn't exist: the audit row's foreign key refuses it.
+    const broken = { ...ctx, actor: { ...ctx.actor, kind: 'token' as const, tokenId: 'no-such-token' } };
+    expect(() => linkSeriesProduct(db, broken, ohio.id, p)).toThrow();
+    expect(listSeriesEntries(db, collectionId, states.id)[0]?.productIds).toEqual([]);
+    expect(() => createSeriesEntry(db, broken, states.id, { number: '45', label: 'Utah' })).toThrow();
+    expect(listSeriesEntries(db, collectionId, states.id)).toHaveLength(1);
+    linkSeriesProduct(db, ctx, ohio.id, p);
+    expect(listSeriesEntries(db, collectionId, states.id)[0]?.productIds).toEqual([p]);
   });
 });

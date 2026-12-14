@@ -17,7 +17,7 @@ import { z } from 'zod';
 import { diffFields, writeAudit } from '../audit.ts';
 import { type Context, checkVersion } from '../common.ts';
 import { CoreError } from '../errors.ts';
-import { msg } from '../messages.ts';
+import { msg, messageText as T } from '../messages.ts';
 import { normalizeCode } from '../normalize.ts';
 import { getReference } from '../reference/service.ts';
 import { parseInput, requiredText, text } from '../validation.ts';
@@ -43,6 +43,12 @@ export type SeriesEntryInput = z.input<typeof EntryInput>;
 
 const ENTRY_FIELDS = ['number', 'label', 'kind', 'note', 'position'];
 
+/** The number as printed, without a leading "#" ("#14" → "14"): entryName adds it back. */
+function cleanNumber(value: string | null | undefined): string | null {
+  const n = (value ?? '').replace(/^#\s*/, '').trim();
+  return n === '' ? null : n;
+}
+
 /** "#14" and "14" are the same place; "07" and "7" are not (leading zeros kept, like road numbers). */
 export const normalizeSeriesNumber = (value: string | null | undefined): string | null => normalizeCode(value);
 
@@ -50,6 +56,9 @@ export const normalizeSeriesNumber = (value: string | null | undefined): string 
 export function entryName(e: Pick<SeriesEntryRow, 'number' | 'label'>): string {
   return e.number ? `#${e.number} ${e.label}` : e.label;
 }
+
+/** A write and its audit entry commit together, or neither does (Codex review 2026-12-14). */
+const inTx = <T>(db: Db, fn: (t: Db) => T): T => db.transaction((tx) => fn(tx as unknown as Db));
 
 function liveSeries(db: Db, collectionId: string, seriesId: string) {
   const row = getReference(db, collectionId, 'series', seriesId);
@@ -97,9 +106,13 @@ function defaultPosition(db: Db, seriesId: string, number: string | null): numbe
 }
 
 export function createSeriesEntry(db: Db, ctx: Context, seriesId: string, input: unknown): SeriesEntryRow {
+  return inTx(db, (t) => createSeriesEntryTx(t, ctx, seriesId, input));
+}
+
+function createSeriesEntryTx(db: Db, ctx: Context, seriesId: string, input: unknown): SeriesEntryRow {
   const data = parseInput(EntryInput, input);
   liveSeries(db, ctx.collectionId, seriesId);
-  const number = data.number ?? null;
+  const number = cleanNumber(data.number);
   const numberNorm = normalizeSeriesNumber(number);
   const clash = numberTaken(db, seriesId, numberNorm);
   if (clash) throw new CoreError('name_taken', msg('series.numberTaken', { entry: entryName(clash) }));
@@ -130,6 +143,10 @@ export function createSeriesEntry(db: Db, ctx: Context, seriesId: string, input:
 }
 
 export function updateSeriesEntry(db: Db, ctx: Context, entryId: string, input: unknown): SeriesEntryRow {
+  return inTx(db, (t) => updateSeriesEntryTx(t, ctx, entryId, input));
+}
+
+function updateSeriesEntryTx(db: Db, ctx: Context, entryId: string, input: unknown): SeriesEntryRow {
   const patch = parseInput(EntryPatch, input);
   const before = getSeriesEntry(db, ctx.collectionId, entryId);
   if (before.deletedAt !== null) throw new CoreError('not_found', msg('series.entryNotFound'));
@@ -140,7 +157,7 @@ export function updateSeriesEntry(db: Db, ctx: Context, entryId: string, input: 
   if (patch.note !== undefined) values.note = patch.note ?? null;
   if (patch.position !== undefined) values.position = patch.position;
   if (patch.number !== undefined) {
-    values.number = patch.number ?? null;
+    values.number = cleanNumber(patch.number);
     values.numberNorm = normalizeSeriesNumber(values.number);
     const clash = numberTaken(db, before.seriesId, values.numberNorm, entryId);
     if (clash) throw new CoreError('name_taken', msg('series.numberTaken', { entry: entryName(clash) }));
@@ -164,6 +181,10 @@ export function updateSeriesEntry(db: Db, ctx: Context, entryId: string, input: 
 
 /** Moves an entry to the trash. Its links stay, so restoring it brings them back. */
 export function deleteSeriesEntry(db: Db, ctx: Context, entryId: string): void {
+  inTx(db, (t) => deleteSeriesEntryTx(t, ctx, entryId));
+}
+
+function deleteSeriesEntryTx(db: Db, ctx: Context, entryId: string): void {
   const before = getSeriesEntry(db, ctx.collectionId, entryId);
   if (before.deletedAt !== null) return;
   db.update(seriesEntries)
@@ -180,6 +201,10 @@ export function deleteSeriesEntry(db: Db, ctx: Context, entryId: string): void {
 }
 
 export function restoreSeriesEntry(db: Db, ctx: Context, entryId: string): SeriesEntryRow {
+  return inTx(db, (t) => restoreSeriesEntryTx(t, ctx, entryId));
+}
+
+function restoreSeriesEntryTx(db: Db, ctx: Context, entryId: string): SeriesEntryRow {
   const before = getSeriesEntry(db, ctx.collectionId, entryId);
   if (before.deletedAt === null) return before;
   liveSeries(db, ctx.collectionId, before.seriesId);
@@ -243,6 +268,10 @@ export function listSeriesEntries(db: Db, collectionId: string, seriesId: string
  * another entry of the same series (even one in the trash): refused, naming it.
  */
 export function linkSeriesProduct(db: Db, ctx: Context, entryId: string, productId: string): { linkId: string } {
+  return inTx(db, (t) => linkSeriesProductTx(t, ctx, entryId, productId));
+}
+
+function linkSeriesProductTx(db: Db, ctx: Context, entryId: string, productId: string): { linkId: string } {
   const entry = getSeriesEntry(db, ctx.collectionId, entryId);
   if (entry.deletedAt !== null) throw new CoreError('not_found', msg('series.entryNotFound'));
   liveSeries(db, ctx.collectionId, entry.seriesId);
@@ -280,6 +309,10 @@ export function linkSeriesProduct(db: Db, ctx: Context, entryId: string, product
 }
 
 export function unlinkSeriesProduct(db: Db, ctx: Context, entryId: string, productId: string): void {
+  inTx(db, (t) => unlinkSeriesProductTx(t, ctx, entryId, productId));
+}
+
+function unlinkSeriesProductTx(db: Db, ctx: Context, entryId: string, productId: string): void {
   getSeriesEntry(db, ctx.collectionId, entryId);
   const removed = db
     .delete(seriesEntryProducts)
@@ -443,16 +476,24 @@ export function assertSeriesMergeable(db: Db, loserId: string, winnerId: string)
   if (sameNumber.length) {
     throw new CoreError('merge_invalid', msg('series.mergeSameNumber', { entries: sameNumber.slice(0, 5).join(', ') }));
   }
-  const productsOf = (seriesId: string) =>
+  const linksOf = (seriesId: string) =>
     db
-      .select({ productId: seriesEntryProducts.productId })
+      .select({ productId: seriesEntryProducts.productId, entryId: seriesEntryProducts.entryId })
       .from(seriesEntryProducts)
       .where(eq(seriesEntryProducts.seriesId, seriesId))
-      .all()
-      .map((r) => r.productId);
-  const winnerProducts = new Set(productsOf(winnerId));
-  const shared = productsOf(loserId).filter((p) => winnerProducts.has(p));
+      .all();
+  const winnerByProduct = new Map(linksOf(winnerId).map((l) => [l.productId, l.entryId]));
+  const byId = new Map([...loser, ...winner].map((e) => [e.id, e]));
+  // "#45 Utah / #46 Utah? (in the trash)": both places, so the right link can be found.
+  const label = (entryId: string) => {
+    const e = byId.get(entryId);
+    if (!e) return '?';
+    return e.deletedAt === null ? entryName(e) : T('series.inTrash', { entry: entryName(e) });
+  };
+  const shared = linksOf(loserId)
+    .filter((l) => winnerByProduct.has(l.productId))
+    .map((l) => `${label(winnerByProduct.get(l.productId) as string)} / ${label(l.entryId)}`);
   if (shared.length) {
-    throw new CoreError('merge_invalid', msg('series.mergeSameCar', { count: shared.length }));
+    throw new CoreError('merge_invalid', msg('series.mergeSameCar', { entries: shared.slice(0, 5).join(', ') }));
   }
 }
