@@ -466,6 +466,103 @@ async function main() {
     await page.getByRole('tab', { name: 'Underweight cars' }).click();
     await shoot(page, 'reports');
 
+    // Series checklists: Micro-Trains' state cars, partly collected (the demo has no series).
+    {
+      type Ref = { id: string; name: string };
+      const col = `/collections/${cid}`;
+      const makers = await api<{ items: Ref[] }>(`${col}/reference/manufacturer?q=Micro-Trains`);
+      const mtl = makers.items.find((m) => m.name.startsWith('Micro-Trains'));
+      const states = await api<Ref>(`${col}/reference/series`, {
+        method: 'POST',
+        body: {
+          name: 'State Cars',
+          manufacturerId: mtl?.id,
+          description: "Micro-Trains' 40' boxcars, one per state in the order it joined the Union.",
+        },
+      });
+      await api(`${col}/series/${states.id}/entries/paste`, {
+        method: 'POST',
+        body: {
+          text: [
+            '1 Delaware',
+            '2 Pennsylvania',
+            '3 New Jersey',
+            '4 Georgia',
+            '5 Connecticut',
+            '6 Massachusetts',
+            '7 Maryland',
+            '8 South Carolina',
+            '9 New Hampshire',
+            '10 Virginia',
+            '11 New York',
+            '12 North Carolina',
+            '13 Rhode Island',
+            '14 Vermont',
+            '15 Kentucky',
+            '16 Tennessee',
+          ].join('\n'),
+        },
+      });
+      await api(`${col}/series/${states.id}/entries/paste`, {
+        method: 'POST',
+        body: { text: '#DC District of Columbia\n#PR Puerto Rico', kind: 'special', note: 'NSC members only' },
+      });
+      /** A catalog entry at `number`, with an item per status (owned ones paid $24.95). */
+      const car = async (number: string, name: string, catalogNumber: string, statuses: string[]) => {
+        const made = await api<{ product?: Ref } & Partial<Ref>>(`${col}/products`, {
+          method: 'POST',
+          body: { category: 'rolling_stock', name, manufacturerId: mtl?.id, catalogNumber },
+        });
+        const productId = made.product?.id ?? (made.id as string);
+        for (const status of statuses) {
+          await api(`${col}/items`, {
+            method: 'POST',
+            body: {
+              productId,
+              status,
+              ...(status === 'owned' ? { pricePaid: { amountMinor: 2495, currency: 'USD' } } : {}),
+            },
+          });
+        }
+        await api(`${col}/products/${productId}/series/${states.id}`, { method: 'PUT', body: { number } });
+      };
+      await car('1', "40' boxcar Delaware", '101 00 010', ['owned', 'owned']);
+      await car('1', "40' boxcar Delaware (rerun)", '101 00 011', ['owned']);
+      await car('2', "40' boxcar Pennsylvania", '101 00 020', ['owned']);
+      await car('3', "40' boxcar New Jersey", '101 00 030', ['owned']);
+      await car('4', "40' boxcar Georgia", '101 00 040', ['owned']);
+      await car('5', "40' boxcar Connecticut", '101 00 050', ['owned']);
+      await car('6', "40' boxcar Massachusetts", '101 00 060', ['owned']);
+      await car('8', "40' boxcar South Carolina", '101 00 080', ['owned']);
+      await car('10', "40' boxcar Virginia", '101 00 100', ['preordered']);
+      await car('11', "40' boxcar New York", '101 00 110', ['wishlist']);
+      await car('DC', "40' boxcar District of Columbia", '101 00 900', ['owned']);
+
+      await page.goto(c('/series'));
+      await page.getByText('State Cars').first().waitFor();
+      await shoot(page, 'series');
+
+      await page.goto(c(`/series/${states.id}`));
+      await page.getByRole('button', { name: /^#1 Delaware/ }).waitFor();
+      await shoot(page, 'series-page');
+
+      await page.getByRole('button', { name: /^#1 Delaware/ }).click();
+      await page.getByRole('dialog').waitFor();
+      await page.setViewportSize({ width: 1360, height: 1100 });
+      await shoot(page, 'series-place');
+      await page.keyboard.press('Escape');
+      await page.getByRole('dialog').waitFor({ state: 'detached' });
+
+      await page.getByRole('button', { name: 'Paste a list' }).click();
+      await page
+        .getByRole('textbox', { name: 'Places' })
+        .fill('16 Tennessee\n17 Ohio\n18 Louisiana\n19 Indiana\n20 Mississippi');
+      await page.getByText(/^Adds \d+ places?\./).waitFor();
+      await shoot(page, 'series-paste');
+      await page.keyboard.press('Escape');
+      await page.setViewportSize({ width: 1360, height: 860 });
+    }
+
     await page.goto(c('/settings?tab=admin'));
     await page.getByText('Automatic archives').first().scrollIntoViewIfNeeded();
     await page.evaluate(MASK_FOLDER);

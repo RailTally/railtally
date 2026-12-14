@@ -339,6 +339,65 @@ describe('MCP tools', () => {
     expect(await call('get_report', { report: 'wheelsets' })).toMatchObject({ groups: [] });
   });
 
+  it('get_series lists series with progress and shows one place by place', async () => {
+    const t = await world();
+    const { send } = t;
+    const mtl = await body(send('POST', '/reference/manufacturer', { name: 'Micro-Trains' }));
+    const states = await body(send('POST', '/reference/series', { name: 'State Cars', manufacturerId: mtl.id }));
+    await body(send('POST', '/reference/series', { name: 'Presidents' }));
+    await body(send('POST', '/reference/series', { name: 'Old list', hidden: true }));
+    await send('POST', `/series/${states.id}/entries/paste`, { text: '14 Ohio\n15 Louisiana\n16 Indiana' });
+    await send('POST', `/series/${states.id}/entries`, { number: 'DC', label: 'District', kind: 'special' });
+    const car = async (name: string, number: string, statuses: string[]) => {
+      const { product } = await body(
+        send('POST', '/products', { category: 'rolling_stock', name, catalogNumber: `025 00 ${number}` }),
+      );
+      for (const status of statuses) await body(send('POST', '/items', { productId: product.id, status }));
+      await body(send('PUT', `/products/${product.id}/series/${states.id}`, { number }));
+    };
+    await car('Ohio', '14', ['owned', 'owned', 'sold']);
+    await car('Louisiana', '15', ['preordered']);
+
+    const { call } = await connect(t, tokenFor(t));
+    const all = await call('get_series');
+    expect(all.series.map((s: { name: string }) => s.name)).toEqual(['Presidents', 'State Cars']);
+    expect(all.hiddenNotShown).toBe(1);
+    expect(all.series[1]).toMatchObject({
+      maker: 'Micro-Trains',
+      mainRun: { summary: '1 of 3', onOrder: 1, missing: 1, extras: 1 },
+      specials: { summary: '0 of 1' },
+    });
+    expect((await call('get_series', { includeHidden: true })).count).toBe(3);
+
+    const one = await call('get_series', { series: 'state cars' });
+    expect(one.name).toBe('State Cars');
+    expect(one.places.map((p: { place: string; state: string }) => [p.place, p.state])).toEqual([
+      ['#14 Ohio', 'have'],
+      ['#15 Louisiana', 'on_order'],
+      ['#16 Indiana', 'missing'],
+      ['#DC District', 'missing'],
+    ]);
+    expect(one.places[0]).toMatchObject({
+      owned: 2,
+      extras: 1,
+      catalogEntries: [{ name: 'Ohio', catalogNumber: '025 00 14', owned: 2 }],
+    });
+    expect(one.places[1].catalogEntries[0]).toMatchObject({ owned: 0, preordered: 1 });
+    expect(one.places[3].special).toBe(true);
+
+    const missing = await call('get_series', { series: states.id, state: ['missing'] });
+    expect(missing.places.map((p: { place: string }) => p.place)).toEqual(['#16 Indiana', '#DC District']);
+    expect(missing.placesShown).toBe('2 of 4 (state: missing)');
+
+    // Part of a name may match more than one: Claude is asked to pick.
+    await body(send('POST', '/reference/series', { name: 'State Cars (reruns)' }));
+    expect((await call('get_series', { series: 'state' })).matches).toHaveLength(2);
+    expect((await call('get_series', { series: 'State Cars' })).name).toBe('State Cars');
+    const none = await call('get_series', { series: 'Christmas' });
+    expect(none.isError).toBe(true);
+    expect(none.error).toMatch(/No series matches/);
+  });
+
   it('formats money by currency', () => {
     expect(formatMoney(123456, 'USD')).toBe('$1,234.56');
     expect(formatMoney(1500, 'JPY')).toBe('¥1,500');

@@ -6,6 +6,8 @@ A series is a maker's numbered list: Micro-Trains' state cars (#1 Delaware, #2 P
 
 Open **Series** in the menu. Each series shows how far along you are: **3 of 12** for the main run, with how many are on order, wanted, missing and how many extra copies you have.
 
+![The Series page: State Cars, 7 of 16 in the main run and 1 of 2 specials](/screenshots/series.webp){.shot}
+
 Open a series to see its places as a grid, each coloured by what you have:
 
 - **Have**: you own at least one copy.
@@ -13,12 +15,17 @@ Open a series to see its places as a grid, each coloured by what you have:
 - **Wanted**: a copy is on your wishlist.
 - **Missing**: none of these.
 
+![A series' places as a grid, coloured by have, on order, wanted and missing, with two specials](/screenshots/series-page.webp){.shot}
+
 Copies beyond the first are **extras** ("1 extra"). Sold, traded and lost cars, and cars in the trash, don't count. Above the grid, **Paid for the cars you own** adds up what the owned copies cost, as [What an item cost you](../money/orders#what-an-item-cost-you) works it out; a car whose cost isn't known is left out and counted under it. **Show the cars** opens your item list filtered to the series, and the **Series** filter on the item list does the same from there. **Not yet owned**, **Have** and **Extras** narrow the grid.
 
 ## Adding a series and its places
 
 - **New series** on the Series page, or Lists → Series. A series has a name, an optional manufacturer and a description; it can be renamed, hidden, merged and moved to the trash like other lists.
 - **Paste a list** adds many places at once, one per line: `14 Ohio`, `#15 Louisiana`, `16. Indiana`, `17–Mississippi`, or a number, a tab and the name (as copied from a spreadsheet). A line without a number adds an unnumbered place (the locomotive of a series, say). A number made only of letters needs a `#` in front or a tab after it: `#DC District of Columbia`. A hyphen inside a number stays part of it when a name follows: `14-A Ohio` is place 14-A, while `14-Ohio` is place 14. Places the series already has (the same number, or an unnumbered place with the same name) are left as they are, so you can paste the maker's whole list; the dialog says what it will add and what it leaves out before you add.
+
+![Paste a list: the preview says it adds four places and leaves out one the series already has](/screenshots/series-paste.webp){.shot}
+
 - **Add a place** in the ⋯ menu adds one.
 - **Part of a series?** on the [item form](./items#adding-an-item), when you add a car or edit one: pick the series and type its number there. A new number adds the place, named after the catalog entry.
 - The **Series** and **Series #** columns of a [spreadsheet import](../data/spreadsheets#series) add places and put your cars in them in one go.
@@ -26,6 +33,8 @@ Copies beyond the first are **extras** ("1 extra"). Sold, traded and lost cars, 
 ## A place and its cars
 
 Click a place to edit its number, name and kind, see the catalog entries in it and your copies of them, and add a car:
+
+![A place with two catalog entries, the first release and a rerun, and the three copies you own](/screenshots/series-place.webp){.shot}
 
 - **Add a car you have** searches your items by name or number and puts that car's catalog entry in the place. Every copy of that catalog entry counts toward the place, not just the one you picked.
 - A **rerun** (another product number for the same car) goes in the same place as another catalog entry. The place still counts once; each catalog entry shows how many of it you own.
@@ -49,3 +58,7 @@ New item and an item's **Edit** page have a **Part of a series?** tick box (not 
 - The form changes one series. If the catalog entry is in others too, the form lists them under **Also in**; change those on the Series page.
 - A car whose place is in the trash can't be moved by the form: restore the place, or take the car off it, first.
 - If the series place can't be set (that trashed place, say), the item is still saved and a message says why. Fix the place from the item's **Edit** page or the Series page; don't add the item again.
+
+## Asking Claude
+
+With [Claude connected](../assistants/), you can ask about your series: "how far along am I with the state cars?", "which state cars am I still missing?" or "make me a list of what to look for at the show". Claude sees the same counts as the Series page, place by place, including reruns and extra copies. It can only read series: adding places or putting cars in them is done here.
