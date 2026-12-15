@@ -38,11 +38,13 @@ import {
   IconPlus,
   IconTrash,
   IconUnlink,
+  IconWorldSearch,
 } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { FindSeriesModal } from '../components/FindSeriesModal.tsx';
 import { LoadError } from '../components/LoadError.tsx';
 import { Loading } from '../components/Loading.tsx';
 import { MergeModal, RefEntryModal } from '../components/RefEntryModal.tsx';
@@ -52,7 +54,7 @@ import { useCollections } from '../lib/auth.ts';
 import { STATUS_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
 import { usePageTitle } from '../lib/page-title.ts';
-import { type ItemSummary, type RefRow, useReferenceList } from '../lib/queries.ts';
+import { type ItemSummary, type RefRow, useReferenceList, useSettings } from '../lib/queries.ts';
 
 type EntryState = 'have' | 'on_order' | 'wanted' | 'missing';
 
@@ -158,6 +160,8 @@ export function SeriesListPage() {
   usePageTitle(t('title'));
   const canEdit = useCanEdit(collectionId);
   const [adding, setAdding] = useState(false);
+  const [finding, setFinding] = useState(false);
+  const settings = useSettings(collectionId);
   const makers = useReferenceList(collectionId, 'manufacturer', { hidden: true });
   const makerName = (id: string | null) => makers.data?.find((m) => m.id === id)?.name;
   const list = useQuery({
@@ -169,9 +173,16 @@ export function SeriesListPage() {
       <Group justify="space-between">
         <Title order={2}>{t('title')}</Title>
         {canEdit && (
-          <Button leftSection={<IconPlus size={16} />} onClick={() => setAdding(true)}>
-            {t('add')}
-          </Button>
+          <Group gap="xs">
+            {settings.data?.install.catalogLookup && (
+              <Button variant="default" leftSection={<IconWorldSearch size={16} />} onClick={() => setFinding(true)}>
+                {t('find.button')}
+              </Button>
+            )}
+            <Button leftSection={<IconPlus size={16} />} onClick={() => setAdding(true)}>
+              {t('add')}
+            </Button>
+          </Group>
         )}
       </Group>
       <Text c="dimmed" size="sm">
@@ -217,6 +228,7 @@ export function SeriesListPage() {
           </Card>
         ))}
       </SimpleGrid>
+      {finding && <FindSeriesModal collectionId={collectionId} onClose={() => setFinding(false)} />}
       {adding && (
         <RefEntryModal
           collectionId={collectionId}
@@ -352,7 +364,7 @@ export function SeriesDetailPage() {
         </SimpleGrid>
       </Paper>
 
-      <SeriesCatalogCard collectionId={collectionId} seriesId={seriesId} canEdit={canEdit} />
+      <SeriesCatalogCard collectionId={collectionId} seriesId={seriesId} seriesName={d.series.name} canEdit={canEdit} />
 
       {d.entries.length === 0 ? (
         <Alert color="gray" title={t('empty.title')}>

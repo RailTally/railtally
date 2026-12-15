@@ -712,7 +712,15 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   are never sent. The card then waits for review (**Check for an answer**), shows a rejection's
   note (**Send again**), or after approval offers **Apply** / **Keep mine** for each name,
   number, kind or note the reviewer changed.
-- **Since:** the release after 0.8.0 (roadmap 6.3 SR3; item form SR4; Claude SR5; sending SR6b).
+- **Copying (SR6c):** with lookups on, **Find in the community catalog** on the Series list
+  searches series by name; each result shows places, specials, how many of its cars you have,
+  and **Copy** (or **In your collection** / **Open yours**). A copy has every place; only cars
+  you have are put in them, the rest are Missing, and cars copied from the catalog later go in
+  by themselves. A series you typed yourself gets **Link to the catalog's copy** on its card:
+  matched by number (then name), missing places added, differences offered as Apply / Keep
+  mine. You can't merge a copied series into one of your own (the other way round is fine).
+- **Since:** the release after 0.8.0 (roadmap 6.3 SR3; item form SR4; Claude SR5; sending SR6b;
+  copying SR6c).
 - **Screenshots:** the Series page with one series (`series`); a series' grid with have, on
   order, wanted, missing, specials and extras (`series-page`); a place's dialog with a first
   release and a rerun (`series-place`); the Paste a list dialog with its preview (`series-paste`).

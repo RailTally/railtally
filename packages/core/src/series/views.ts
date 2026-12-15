@@ -29,6 +29,8 @@ export interface SeriesOverview {
   description: string | null;
   hidden: boolean;
   version: number;
+  /** Linked to the community catalog (copied from it, or sent and published). */
+  fromCatalog: boolean;
   regular: ProgressCount;
   special: ProgressCount;
 }
@@ -50,6 +52,7 @@ export function listSeriesOverview(db: Db, collectionId: string): SeriesOverview
         description: s.description,
         hidden: s.hidden,
         version: s.version,
+        fromCatalog: s.communityId !== null,
         regular: p.regular,
         special: p.special,
       };

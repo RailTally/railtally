@@ -19,6 +19,7 @@ import { CoreError } from '../errors.ts';
 import { msg } from '../messages.ts';
 import type { ReferenceKind } from '../reference/registry.ts';
 import { listReference } from '../reference/service.ts';
+import { placeInLinkedSeries } from '../series/copy.ts';
 import { parseInput } from '../validation.ts';
 import { factsFromCatalogProduct } from './catalog-facts.ts';
 import { addIdentifier, createProduct, getProduct, type ProductView, setProductContents } from './service.ts';
@@ -222,6 +223,8 @@ function copyOne(db: Db, ctx: Context, c: CatalogProduct): string {
       targetId: product.id,
       changes: { communityId: [null, c.id], source: ['local', 'community'] },
     });
+    // A series copied from the catalog that lists this car gets it in its place (SR6c).
+    placeInLinkedSeries(t, ctx, product.id, c.id);
     return product.id;
   }
 }

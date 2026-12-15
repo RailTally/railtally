@@ -1,7 +1,15 @@
 // Sending a series checklist to the community catalog from its Series page (SR6b,
 // docs/community-catalog.md §6.7).
 
-import { createProduct, createReference, createSeriesEntry, linkSeriesProduct } from '@railtally/core';
+import {
+  createProduct,
+  createReference,
+  createSeriesEntry,
+  linkSeriesProduct,
+  listSeriesEntries,
+  mergeReference,
+  useCatalogProduct,
+} from '@railtally/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CatalogClient, SeriesSubmitAnswer } from '../src/catalog-client.ts';
 import { body, ownerApp, runCleanups } from './helpers.ts';
@@ -14,6 +22,7 @@ function fakeCatalog() {
   const calls: { op: string; args: unknown[] }[] = [];
   let seriesAnswer: SeriesSubmitAnswer = { ok: true, id: 'ssub-1' };
   let statusAnswer: unknown[] = [];
+  const catalogSeries = new Map<string, unknown>();
   const never = async (): Promise<never> => {
     throw new Error('not used');
   };
@@ -32,6 +41,14 @@ function fakeCatalog() {
       calls.push({ op: 'submitSeries', args: [key, input] });
       return seriesAnswer;
     },
+    async searchSeries(input) {
+      calls.push({ op: 'searchSeries', args: [input] });
+      return [...catalogSeries.values()];
+    },
+    async getSeries(id) {
+      calls.push({ op: 'getSeries', args: [id] });
+      return catalogSeries.get(id) ?? null;
+    },
     async seriesStatus(key, ids) {
       calls.push({ op: 'seriesStatus', args: [key, ids] });
       return statusAnswer;
@@ -45,6 +62,9 @@ function fakeCatalog() {
     },
     answerStatus: (a: unknown[]) => {
       statusAnswer = a;
+    },
+    publish: (s: { id: string }) => {
+      catalogSeries.set(s.id, s);
     },
   };
 }
@@ -226,5 +246,160 @@ describe('sending a series', () => {
     const card = await body(w.send('POST', `${w.path}/check`));
     expect(card).toMatchObject({ state: 'rejected', reviewNote: 'Needs a source' });
     expect(card.preview.send).not.toBeNull();
+  });
+});
+
+const car = (id: string, name: string, catalogNumber: string) => ({
+  id,
+  revision: 1,
+  category: 'rolling_stock' as const,
+  manufacturerKey: 'mfr:test-atlas',
+  productLineKey: null,
+  catalogNumber,
+  scaleKey: null,
+  name,
+  roadNameKey: null,
+  roadNumber: null,
+  reportingMark: null,
+  carTypeKey: null,
+  prototypeModelKey: null,
+  trackSystemKey: null,
+  piecesPerPack: 1,
+  isKit: false,
+  releases: [],
+  identifiers: [],
+  contents: [],
+  licence: 'CC0-1.0' as const,
+  credit: null,
+});
+
+const presidents = {
+  id: 'cs-pres',
+  revision: 3,
+  status: 'published',
+  replacedBy: null,
+  manufacturerKey: 'mfr:test-atlas',
+  name: 'President cars',
+  description: 'One car per president.',
+  source: 'community',
+  licence: 'CC0-1.0',
+  credits: [],
+  entries: [
+    {
+      id: 'ce-1',
+      position: 1000,
+      number: '1',
+      label: 'Washington',
+      kind: 'regular',
+      note: null,
+      productIds: ['cp-wash'],
+    },
+    { id: 'ce-2', position: 2000, number: '2', label: 'Adams', kind: 'regular', note: null, productIds: ['cp-adams'] },
+    {
+      id: 'ce-3',
+      position: 3000,
+      number: null,
+      label: 'White House',
+      kind: 'special',
+      note: 'Members only',
+      productIds: [],
+    },
+  ],
+  removedEntryIds: [],
+};
+
+describe('copying a series from the catalog (SR6c)', () => {
+  it('finds it, copies its places, links the cars you have, and places a car copied later', async () => {
+    const w = await world();
+    useCatalogProduct(w.db, w.ctx, car('cp-wash', 'Washington car', '200 00 010'));
+    w.publish(presidents);
+
+    const short = await w.send('GET', '/series-catalog?q=p');
+    expect(short.status).toBe(400);
+    const found = await body(w.send('GET', '/series-catalog?q=president'));
+    expect(found.results).toEqual([
+      {
+        series: expect.objectContaining({ id: 'cs-pres', name: 'President cars', places: 3, specials: 1 }),
+        here: { copiedAs: null, sameNameAs: null, carsHere: 1 },
+      },
+    ]);
+
+    const copied = await w.send('POST', '/series-catalog/cs-pres/copy');
+    expect(copied.status).toBe(200);
+    const { seriesId } = await body(copied);
+    const detail = await body(w.send('GET', `/series/${seriesId}`));
+    expect(detail.series).toMatchObject({ name: 'President cars', origin: 'community', communityId: 'cs-pres' });
+    expect(detail.entries.map((e: { entry: { label: string }; state: string }) => [e.entry.label, e.state])).toEqual([
+      ['Washington', 'missing'],
+      ['Adams', 'missing'],
+      ['White House', 'missing'],
+    ]);
+    const entries = listSeriesEntries(w.db, w.collectionId, seriesId);
+    expect(entries.map((e) => [e.communityEntryId, e.productIds.length])).toEqual([
+      ['ce-1', 1],
+      ['ce-2', 0],
+      ['ce-3', 0],
+    ]);
+    expect(entries[2]).toMatchObject({ kind: 'special', note: 'Members only' });
+
+    // The car copied later goes into its place by itself.
+    const adams = useCatalogProduct(w.db, w.ctx, car('cp-adams', 'Adams car', '200 00 020'));
+    expect(listSeriesEntries(w.db, w.collectionId, seriesId)[1]?.productIds).toEqual([adams.id]);
+
+    // The card: linked, nothing to send.
+    const card = await body(w.send('GET', `/series/${seriesId}/catalog`));
+    expect(card).toMatchObject({ communityId: 'cs-pres', offers: [] });
+    expect(card.preview.send).toBeNull();
+
+    // Found again, it says you have it; copying twice is refused.
+    const again = await body(w.send('GET', '/series-catalog?q=president'));
+    expect(again.results[0].here).toMatchObject({ copiedAs: seriesId });
+    expect((await w.send('POST', '/series-catalog/cs-pres/copy')).status).toBe(409);
+    expect((await w.send('POST', '/series-catalog/cs-gone/copy')).status).toBe(404);
+  });
+
+  it('links a series you already have: matches by number, adds the rest, offers the differences', async () => {
+    const w = await world();
+    useCatalogProduct(w.db, w.ctx, car('cp-adams', 'Adams car', '200 00 020'));
+    const mine = createReference(w.db, w.ctx, 'series', { name: 'President cars' });
+    const one = createSeriesEntry(w.db, w.ctx, mine.id, { number: '1', label: 'George Washington' });
+    createSeriesEntry(w.db, w.ctx, mine.id, { number: '9', label: 'Harrison' });
+    w.publish(presidents);
+
+    const found = await body(w.send('GET', '/series-catalog?q=president'));
+    expect(found.results[0].here).toMatchObject({ copiedAs: null, sameNameAs: mine.id });
+    expect((await w.send('POST', '/series-catalog/cs-pres/copy')).status).toBe(409);
+
+    const linked = await w.send('POST', `/series/${mine.id}/catalog/link`, { catalogId: 'cs-pres' });
+    expect(linked.status).toBe(200);
+    const card = await body(linked);
+    expect(card).toMatchObject({ communityId: 'cs-pres' });
+    expect(card.offers).toEqual([
+      expect.objectContaining({ key: `${one.id}:label`, mine: 'George Washington', catalog: 'Washington' }),
+    ]);
+    const entries = listSeriesEntries(w.db, w.collectionId, mine.id);
+    expect(entries.map((e) => [e.number, e.label, e.communityEntryId, e.productIds.length])).toEqual(
+      expect.arrayContaining([
+        ['1', 'George Washington', 'ce-1', 0],
+        ['2', 'Adams', 'ce-2', 1],
+        ['9', 'Harrison', null, 0],
+        [null, 'White House', 'ce-3', 0],
+      ]),
+    );
+    const keep = await body(
+      w.send('POST', `/series/${mine.id}/catalog/offers`, { key: `${one.id}:label`, choice: 'keep' }),
+    );
+    expect(keep.offers).toEqual([]);
+    expect((await w.send('POST', `/series/${mine.id}/catalog/link`, { catalogId: 'cs-pres' })).status).toBe(400);
+  });
+
+  it("won't merge a copied series into one of your own", async () => {
+    const w = await world();
+    w.publish(presidents);
+    const { seriesId } = await body(w.send('POST', '/series-catalog/cs-pres/copy'));
+    const mine = createReference(w.db, w.ctx, 'series', { name: 'Presidents (mine)' });
+    expect(() => mergeReference(w.db, w.ctx, 'series', seriesId, mine.id)).toThrow(/came from the community catalog/);
+    // The other way round is fine: the copy keeps its link.
+    mergeReference(w.db, w.ctx, 'series', mine.id, seriesId);
   });
 });

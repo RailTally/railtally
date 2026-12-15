@@ -63,6 +63,12 @@ const notSending = {
   async seriesStatus() {
     return [];
   },
+  async searchSeries() {
+    return [];
+  },
+  async getSeries() {
+    return null;
+  },
 };
 
 function fakeCatalog(products: CatalogProduct[] = [base], opts: { fail?: boolean } = {}) {

@@ -87,6 +87,10 @@ export interface CatalogClient {
   status(key: string, ids: string[]): Promise<unknown[]>;
   /** Whether the catalog still takes this key. */
   keyStatus(key: string): Promise<KeyStatus>;
+  /** Published series by words in the name (and a maker key); each still to be checked by the caller. */
+  searchSeries(input: { q?: string; maker?: string }): Promise<unknown[]>;
+  /** One published series (following replacements); null when gone. */
+  getSeries(id: string): Promise<unknown | null>;
   /** One series with the install's key (docs/community-catalog.md §6.7). */
   submitSeries(key: string, body: unknown): Promise<SeriesSubmitAnswer>;
   /** The status of the key's own series submissions (each still to be checked by the caller). */
@@ -129,6 +133,7 @@ const SubmitProblems = z.object({
 const StatusAnswer = z.object({ submissions: z.array(z.unknown()).max(100) });
 
 const SearchAnswer = z.object({ products: z.array(z.unknown()).max(100) });
+const SeriesSearchAnswer = z.object({ series: z.array(z.unknown()).max(100) });
 
 export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch): CatalogClient {
   const base = baseUrl.replace(/\/$/, '');
@@ -270,6 +275,18 @@ export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch):
       });
       if (products.length === 0 && parsed.data.products.length > 0) throw new CatalogError('server.catalog.unreadable');
       return products;
+    },
+    async searchSeries(input) {
+      const params = new URLSearchParams();
+      if (input.q?.trim()) params.set('q', input.q.trim());
+      if (input.maker?.trim()) params.set('maker', input.maker.trim());
+      const parsed = SeriesSearchAnswer.safeParse(await call(`/api/v1/series?${params}`));
+      if (!parsed.success) throw new CatalogError('server.catalog.unreadable');
+      return parsed.data.series;
+    },
+    async getSeries(id) {
+      const body = await call(`/api/v1/series/${encodeURIComponent(id)}`);
+      return body ?? null;
     },
     async get(id) {
       const body = await call(`/api/v1/products/${encodeURIComponent(id)}`);

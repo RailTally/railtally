@@ -59,6 +59,15 @@ New item and an item's **Edit** page have a **Part of a series?** tick box (not 
 - A car whose place is in the trash can't be moved by the form: restore the place, or take the car off it, first.
 - If the series place can't be set (that trashed place, say), the item is still saved and a message says why. Fix the place from the item's **Edit** page or the Series page; don't add the item again.
 
+## Copying a series from the community catalog
+
+With the [community catalog](../lists/catalog) turned on, **Find in the community catalog** on the Series page searches the series other collectors have shared. Each result shows how many places it has and how many of its cars you already have. **Copy** adds the series with all its places:
+
+- Cars you have are put in their places. The others show as **Missing**: nothing is added to your catalog for cars you don't own.
+- When you later add one of those cars from the community catalog, it goes into its place by itself.
+- If you already typed the series in yourself, open it and use **Link to the catalog's copy** on its **Community catalog** card instead. Places are matched by number (or by name for unnumbered ones), the catalog's places you don't have are added, places only you have stay, and anything that differs is shown with **Apply** or **Keep mine**.
+- A copied series can't be merged into one of your own, so its link to the catalog isn't lost. Merge yours into the copy instead.
+
 ## Sharing a series in the community catalog
 
 If your administrator has turned on sending to the [community catalog](../lists/catalog), a series' page has a **Community catalog** card. **Send to the community catalog** shares the list itself, so other collectors can copy it instead of typing it in: the series' name, its maker and its places (numbers, names, special runs and their notes). A person reviews it before it's published.

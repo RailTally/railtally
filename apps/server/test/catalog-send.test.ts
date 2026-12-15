@@ -102,6 +102,12 @@ function fakeCatalog() {
       if (seriesAnswer instanceof Error) throw seriesAnswer;
       return seriesAnswer;
     },
+    async searchSeries() {
+      return [];
+    },
+    async getSeries() {
+      return null;
+    },
     async seriesStatus(key, ids) {
       calls.push({ op: 'seriesStatus', args: [key, ids] });
       return seriesStatusAnswer.filter((a) => ids.includes((a as { id: string }).id));

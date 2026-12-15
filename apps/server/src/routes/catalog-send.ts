@@ -22,9 +22,12 @@ import {
   buildCatalogSubmission,
   buildCorrection,
   CatalogProductInput,
+  CatalogSeriesInput,
   catalogCandidates,
   catalogCard,
   catalogLookupQuery,
+  catalogSeriesHere,
+  copyCatalogSeries,
   dismissCatalogSend,
   dismissCorrection,
   followReplacement,
@@ -32,6 +35,7 @@ import {
   forgetSeriesSubmissions,
   getInstallSetting,
   getProduct,
+  linkSeriesToCatalog,
   linkToLookupMatch,
   markSentToCatalog,
   markSeriesSent,
@@ -480,6 +484,83 @@ export function catalogSendRoutes(getDb: () => Db | null, getClient: () => Catal
       const answer = await getClient().submitSeries(submitter.key, { ...preview.send, sendId: input.sendId });
       if (!answer.ok) return refused(c, answer.problems);
       markSeriesSent(db, ctx(c), seriesId, preview, answer.id);
+      return c.json(seriesCard(c));
+    } catch (err) {
+      return failed(c, err);
+    }
+  });
+
+  // --- Copying a series (SR6c) ---------------------------------------------------------------------
+  //
+  //   GET  /api/collections/:cid/series-catalog?q=&maker=        -> { results: [{ series, here }] }
+  //   POST /api/collections/:cid/series-catalog/:catalogId/copy  -> { seriesId }
+  //   POST /api/collections/:cid/series/:sid/catalog/link        { catalogId } -> card
+
+  const FIND = '/api/collections/:collectionId/series-catalog';
+  /** The catalog's series, or the response to send instead. */
+  const fetchSeries = async (c: Context<CollectionEnv>, id: string) => {
+    const found = await getClient().getSeries(id.slice(0, 60));
+    if (found === null) return c.json({ error: 'not_found', ...say('server.catalog.seriesNotFound') }, 404);
+    const parsed = CatalogSeriesInput.safeParse(found);
+    if (!parsed.success) return c.json({ error: 'catalog_failed', ...say('server.catalog.unreadable') }, 502);
+    return parsed.data;
+  };
+
+  routes.get(FIND, read, async (c) => {
+    if (!lookupOn(c)) return lookupOff(c);
+    const q = (c.req.query('q') ?? '').trim().slice(0, 200);
+    const maker = (c.req.query('maker') ?? '').trim().slice(0, 120);
+    if (q.length < 2 && !maker)
+      return c.json({ error: 'validation_failed', ...say('server.catalog.seriesTypeSomething') }, 400);
+    try {
+      const found = await getClient().searchSeries({ q, maker });
+      // One series this build can't read is left out rather than failing the search.
+      const results = found.flatMap((x) => {
+        const one = CatalogSeriesInput.safeParse(x);
+        if (!one.success) return [];
+        const s = one.data;
+        return [
+          {
+            series: {
+              id: s.id,
+              name: s.name,
+              manufacturerKey: s.manufacturerKey,
+              description: s.description,
+              licence: s.licence,
+              credits: s.credits,
+              places: s.entries.length,
+              specials: s.entries.filter((e) => e.kind === 'special').length,
+            },
+            here: catalogSeriesHere(c.get('db'), c.get('collection').id, s),
+          },
+        ];
+      });
+      return c.json({ results });
+    } catch (err) {
+      return failed(c, err);
+    }
+  });
+
+  routes.post(`${FIND}/:catalogId/copy`, write, async (c) => {
+    if (!lookupOn(c)) return lookupOff(c);
+    try {
+      const found = await fetchSeries(c, c.req.param('catalogId') ?? '');
+      if (found instanceof Response) return found;
+      return c.json({ seriesId: copyCatalogSeries(c.get('db'), ctx(c), found) });
+    } catch (err) {
+      return failed(c, err);
+    }
+  });
+
+  routes.post(`${SERIES}/link`, write, async (c) => {
+    if (!lookupOn(c)) return lookupOff(c);
+    const input = (await c.req.json().catch(() => null)) as { catalogId?: unknown } | null;
+    if (typeof input?.catalogId !== 'string')
+      return c.json({ error: 'validation_failed', fields: { catalogId: ['required'] } }, 400);
+    try {
+      const found = await fetchSeries(c, input.catalogId);
+      if (found instanceof Response) return found;
+      linkSeriesToCatalog(c.get('db'), ctx(c), c.req.param('seriesId') ?? '', found);
       return c.json(seriesCard(c));
     } catch (err) {
       return failed(c, err);

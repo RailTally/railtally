@@ -465,6 +465,15 @@ export function seriesProgress(db: Db, collectionId: string, seriesId: string): 
  * composite key's ON UPDATE CASCADE carries their links along.
  */
 export function assertSeriesMergeable(db: Db, loserId: string, winnerId: string): void {
+  // A catalog link is never lost silently (SR6 design): the winner keeps its own.
+  const [loserRow, winnerRow] = [loserId, winnerId].map((id) =>
+    db.select({ name: series.name, communityId: series.communityId }).from(series).where(eq(series.id, id)).get(),
+  );
+  if (loserRow?.communityId && !winnerRow?.communityId)
+    throw new CoreError(
+      'merge_invalid',
+      msg('series.mergeCopiedIntoLocal', { loser: loserRow.name, winner: winnerRow?.name ?? '' }),
+    );
   const loser = db.select().from(seriesEntries).where(eq(seriesEntries.seriesId, loserId)).all();
   const winner = db.select().from(seriesEntries).where(eq(seriesEntries.seriesId, winnerId)).all();
   const liveWinnerNumbers = new Map(

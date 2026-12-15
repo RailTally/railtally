@@ -23,6 +23,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api, type CoreMessage, coreMessageText, inCollection } from '../lib/api.ts';
 import { Card } from './Facts.tsx';
+import { FindSeriesModal } from './FindSeriesModal.tsx';
 
 interface SendPlace {
   number: string | null;
@@ -62,10 +63,12 @@ const newSendId = () => `web-${crypto.randomUUID()}`;
 export function SeriesCatalogCard({
   collectionId,
   seriesId,
+  seriesName,
   canEdit,
 }: {
   collectionId: string;
   seriesId: string;
+  seriesName: string;
   canEdit: boolean;
 }) {
   const { t } = useTranslation('series');
@@ -75,6 +78,7 @@ export function SeriesCatalogCard({
   const card = useQuery({ queryKey, queryFn: () => api<SeriesCatalogView>(path) });
   const [busy, setBusy] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [linking, setLinking] = useState(false);
 
   // Opening the page asks once for the answer to what was sent. Never in the background.
   const asked = useRef(false);
@@ -93,7 +97,8 @@ export function SeriesCatalogCard({
 
   const c = card.data;
   if (!c) return null;
-  const show = c.offers.length > 0 || c.state !== 'none' || (c.submitOn && canEdit && !c.communityId);
+  const show =
+    c.offers.length > 0 || c.state !== 'none' || c.communityId !== null || (canEdit && (c.submitOn || c.lookupOn));
   if (!show) return null;
 
   const act = async (name: string, sub: string, body?: unknown) => {
@@ -131,10 +136,15 @@ export function SeriesCatalogCard({
         {checkButton}
       </Group>
     );
-  } else if (c.state === 'approved') {
+  } else if (c.communityId) {
     body = (
       <Stack gap="xs">
-        <Text size="sm">{t('catalog.published')}</Text>
+        <Text size="sm">{c.state === 'approved' ? t('catalog.published') : t('catalog.linked')}</Text>
+        {c.credit && (
+          <Text size="xs" c="dimmed">
+            {t('catalog.credit', { credit: c.credit })}
+          </Text>
+        )}
         {c.reviewNote && <Text size="sm">{t('catalog.reviewNote', { note: c.reviewNote })}</Text>}
         {c.offers.length > 0 && <Text size="sm">{t('catalog.offersIntro')}</Text>}
         {c.offers.map((o) => (
@@ -179,19 +189,26 @@ export function SeriesCatalogCard({
             {c.reviewNote ? t('catalog.rejectedNote', { note: c.reviewNote }) : t('catalog.rejected')}
           </Alert>
         )}
-        <Text size="sm">{t('catalog.intro')}</Text>
-        {c.preview.reasons.length > 0 && (
+        <Text size="sm">{c.submitOn ? t('catalog.intro') : t('catalog.introLink')}</Text>
+        {c.submitOn && c.preview.reasons.length > 0 && (
           <List size="sm">
             {c.preview.reasons.map((r) => (
               <List.Item key={r.key}>{coreMessageText(r)}</List.Item>
             ))}
           </List>
         )}
-        {canEdit && c.submitOn && (
-          <Group>
-            <Button size="xs" disabled={!c.preview.send} onClick={() => setSending(true)}>
-              {c.state === 'rejected' ? t('catalog.sendAgain') : t('catalog.send')}
-            </Button>
+        {canEdit && (c.submitOn || c.lookupOn) && (
+          <Group gap="xs">
+            {c.submitOn && (
+              <Button size="xs" disabled={!c.preview.send} onClick={() => setSending(true)}>
+                {c.state === 'rejected' ? t('catalog.sendAgain') : t('catalog.send')}
+              </Button>
+            )}
+            {c.lookupOn && (
+              <Button size="xs" variant="default" onClick={() => setLinking(true)}>
+                {t('catalog.linkButton')}
+              </Button>
+            )}
           </Group>
         )}
       </Stack>
@@ -214,6 +231,21 @@ export function SeriesCatalogCard({
       >
         {body}
       </Card>
+      {linking && (
+        <FindSeriesModal
+          collectionId={collectionId}
+          link={{
+            seriesId,
+            name: seriesName,
+            onLinked: (next) => {
+              queryClient.setQueryData(queryKey, next);
+              setLinking(false);
+              notifications.show({ color: 'green', message: t('catalog.linkedDone') });
+            },
+          }}
+          onClose={() => setLinking(false)}
+        />
+      )}
       {sending && (
         <SendSeriesModal
           path={path}

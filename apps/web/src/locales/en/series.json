@@ -121,7 +121,7 @@
     "reviewNote": "The reviewer said: {{note}}",
     "rejected": "The reviewer didn't publish this series. You can fix it and send it again.",
     "rejectedNote": "The reviewer didn't publish this series: {{note}}",
-    "offersIntro": "The reviewer changed these. Apply takes the catalog's version, Keep mine leaves yours.",
+    "offersIntro": "The catalog has these differently. Apply takes the catalog's version, Keep mine leaves yours.",
     "offerPlace": "{{place}}: {{field}}",
     "fields": {
       "name": "Name",
@@ -139,6 +139,32 @@
     "empty": "(empty)",
     "apply": "Apply",
     "keepMine": "Keep mine",
-    "failed": "That didn't work. Try again."
+    "failed": "That didn't work. Try again.",
+    "introLink": "If the community catalog has this series, link yours to it: places are matched by number, and the catalog's places you don't have are added.",
+    "linkButton": "Link to the catalog's copy",
+    "linked": "Linked to the community catalog. Cars you copy from the catalog later go into their places by themselves.",
+    "linkedDone": "Linked to the community catalog.",
+    "credit": "Data from {{credit}}"
+  },
+  "find": {
+    "button": "Find in the community catalog",
+    "title": "Find a series in the community catalog",
+    "linkTitle": "Link to the catalog's copy",
+    "intro": "Copy a series someone has already typed in. You get its places; your progress comes from your own items, and cars you don't have show as Missing until you add them.",
+    "linkIntro": "Pick the catalog's copy of this series. Places are matched by number (then by name for unnumbered ones), the catalog's places you don't have are added, and anything that differs is offered as Apply / Keep mine.",
+    "search": "Series name",
+    "none": "The community catalog has no series by that name yet.",
+    "places_one": "{{count}} place",
+    "places_other": "{{count}} places",
+    "specials_one": "{{count}} special",
+    "specials_other": "{{count}} specials",
+    "carsHere_one": "you have {{count}} of its cars",
+    "carsHere_other": "you have {{count}} of its cars",
+    "sameName": "You already have a series with this name.",
+    "openYours": "Open yours",
+    "youHaveIt": "In your collection",
+    "copy": "Copy",
+    "link": "Link",
+    "copied": "Copied from the community catalog."
   }
 }

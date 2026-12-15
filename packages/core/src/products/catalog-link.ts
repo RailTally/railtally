@@ -23,6 +23,7 @@ import { msg } from '../messages.ts';
 import { sqlTableName } from '../reference/foreign-keys.ts';
 import { kindDef, type ReferenceKind } from '../reference/registry.ts';
 import { listReference } from '../reference/service.ts';
+import { placeInLinkedSeries } from '../series/copy.ts';
 import { parseInput } from '../validation.ts';
 import { correctionsOffered } from './catalog-correct.ts';
 import {
@@ -157,6 +158,8 @@ function takeCatalogCopy(
     });
     const after = productRow(t, ctx.collectionId, productId);
     setSendState(t, ctx, after, approval ? 'approved' : 'none', now);
+    // Now a catalog car: a linked series that lists it gets it in its place (SR6c).
+    placeInLinkedSeries(t, ctx, productId, c.id);
   });
 }
 

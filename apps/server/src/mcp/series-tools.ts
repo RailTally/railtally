@@ -42,6 +42,7 @@ function overviewRow(s: SeriesOverview, makers: Map<string, string>) {
     name: s.name,
     maker: s.manufacturerId ? (makers.get(s.manufacturerId) ?? null) : null,
     hidden: s.hidden || undefined,
+    fromCatalog: s.fromCatalog || undefined,
     mainRun: progressRow(s.regular),
     specials: s.special.total > 0 ? progressRow(s.special) : undefined,
   };

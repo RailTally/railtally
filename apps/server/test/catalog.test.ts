@@ -55,6 +55,12 @@ const notSending = {
   async seriesStatus() {
     return [];
   },
+  async searchSeries() {
+    return [];
+  },
+  async getSeries() {
+    return null;
+  },
 };
 
 function fakeCatalog(opts: { fail?: boolean } = {}): CatalogClient & { searches: unknown[] } {
