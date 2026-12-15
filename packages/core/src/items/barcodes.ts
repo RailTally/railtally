@@ -8,16 +8,23 @@ import type { Db } from '@railtally/db';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { msg } from '../messages.ts';
-import { normalizeBarcode } from '../normalize.ts';
+import { isValidGtin, normalizeBarcode } from '../normalize.ts';
 import { addIdentifier, type Warning } from '../products/service.ts';
 import { getItem, type ItemView, updateItem } from './service.ts';
 
-/** UPC for 12 digits, JAN for 13 starting 45/49 (Japan), else EAN. */
-export function barcodeKind(code: string): 'upc' | 'ean' | 'jan' {
+/**
+ * UPC for 12 digits, JAN for 13 starting 45/49 (Japan), EAN for other 13 digits and for valid
+ * GTIN-8/14. Anything else is the maker's own code printed as a barcode (some Micro-Trains boxes
+ * carry their 10-digit item number), so it is kept as a manufacturer code: the catalog checks
+ * check digits on UPC/EAN/JAN only. 12- and 13-digit codes stay barcodes even with a wrong check
+ * digit, so a misread UPC is still flagged rather than filed away.
+ */
+export function barcodeKind(code: string): 'upc' | 'ean' | 'jan' | 'mfr_sku' {
   const digits = code.replace(/\D+/g, '');
   if (digits.length === 12) return 'upc';
-  if (digits.length === 13 && /^4[59]/.test(digits)) return 'jan';
-  return 'ean';
+  if (digits.length === 13) return /^4[59]/.test(digits) ? 'jan' : 'ean';
+  if (isValidGtin(digits)) return 'ean';
+  return 'mfr_sku';
 }
 
 /** Saves the item's box barcode on its product, then clears it from the item. */

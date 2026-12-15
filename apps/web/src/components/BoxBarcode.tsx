@@ -11,7 +11,8 @@ import { Trans, useTranslation } from 'react-i18next';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { BarcodeScanner } from './BarcodeScanner.tsx';
 
-const BARCODE_KINDS = new Set(['upc', 'ean', 'jan']);
+// mfr_sku: a maker's own number printed as a barcode (a 10-digit Micro-Trains code, say).
+const BARCODE_KINDS = new Set(['upc', 'ean', 'jan', 'mfr_sku']);
 
 export function BoxBarcode({
   collectionId,
@@ -68,7 +69,7 @@ export function BoxBarcode({
           <Group gap={6}>
             {codes.map((b) => (
               <Badge key={`${b.kind}-${b.value}`} variant="light" color="gray" tt="none">
-                {b.kind.toUpperCase()} {b.value}
+                {b.kind === 'mfr_sku' ? t('barcode.makerCode') : b.kind.toUpperCase()} {b.value}
               </Badge>
             ))}
           </Group>

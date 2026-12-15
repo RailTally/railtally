@@ -664,7 +664,8 @@
     "saved": "Barcode saved on the product.",
     "right": "This barcode is right",
     "notThis": "Not this item",
-    "scanTitle": "Scan the box"
+    "scanTitle": "Scan the box",
+    "makerCode": "Maker's code"
   },
   "quick": {
     "needName": "Give it a name, or a manufacturer and product number",

@@ -1347,7 +1347,11 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   like a live scan.
 - **Rules and limits:** A scan is a hint, not proof: boxes and jewel cases get swapped. A
   scanned barcode becomes part of the catalog entry only after "This barcode is right" on the
-  item page. The live camera needs HTTPS; the photo doesn't. Everything stays on your server
+  item page. A 12-digit code is saved as a UPC and a 13-digit one as an EAN or JAN. Any other
+  code (some Micro-Trains boxes carry their own 10-digit item number instead of a UPC, such as
+  0210038800) is saved as a **Maker's code**: it is shown that way in the Barcodes panel, a scan
+  still finds it, and it can go to the community catalog, which checks check digits only on
+  UPC/EAN/JAN (after 0.9.0). The live camera needs HTTPS; the photo doesn't. Everything stays on your server
   (no outside lookups).
 - **Since:** 0.4.0 (photo: 0.7.0)
 - **Screenshots:** the scanner window on a phone over http, with the camera message and the

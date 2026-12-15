@@ -6,6 +6,7 @@ import {
   confirmBoxBarcode,
   createItem,
   createReference,
+  findProductsByBarcode,
   getItem,
   getProduct,
   listItems,
@@ -204,5 +205,25 @@ describe('offline outbox ops', () => {
     expect(() => confirmBoxBarcode(w.db, w.ctx, loose.id)).toThrow(/product/);
     expect(barcodeKind('4901234567894')).toBe('jan');
     expect(barcodeKind('5012345678900')).toBe('ean');
+  });
+
+  it('keeps a code that is no UPC, EAN or JAN as a manufacturer code', () => {
+    expect(barcodeKind('0210038800')).toBe('mfr_sku'); // Micro-Trains item number, 10 digits
+    expect(barcodeKind('96385074')).toBe('ean'); // valid GTIN-8
+    expect(barcodeKind('12345670')).toBe('ean');
+    expect(barcodeKind('12345678')).toBe('mfr_sku'); // 8 digits, wrong check digit
+    expect(barcodeKind('002100385002')).toBe('upc'); // wrong check digit: still flagged as a UPC
+    const w = world();
+    const r = applyClientOp(w.db, w.ctx, {
+      clientOpId: newId(),
+      kind: 'quick_add',
+      data: { name: 'State car', maker: 'Kato', catalogNumber: '02100388', barcode: '0210038800' },
+    });
+    const item = getItem(w.db, w.collectionId, r.itemId as string);
+    confirmBoxBarcode(w.db, w.ctx, item.id);
+    expect(getProduct(w.db, w.collectionId, item.productId as string).identifiers).toEqual([
+      expect.objectContaining({ kind: 'mfr_sku', value: '0210038800' }),
+    ]);
+    expect(findProductsByBarcode(w.db, w.collectionId, '0210038800').map((p) => p.id)).toEqual([item.productId]);
   });
 });
