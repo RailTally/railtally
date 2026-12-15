@@ -2,9 +2,10 @@
 // Sale sheet dialog (Codex adversarial review of FS2): Copy never copies text made from an older
 // form, and the text is fetched afresh each time the dialog opens.
 
+import { onlineManager } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SaleSheetModal } from '../src/components/SaleSheetModal.tsx';
 import { renderApp } from './render.tsx';
 
@@ -53,6 +54,8 @@ function Toggle() {
   );
 }
 
+afterEach(() => onlineManager.setOnline(true));
+
 describe('sale sheet dialog', () => {
   it('turns Copy off while a change to the form is still on its way', async () => {
     stubText();
@@ -81,5 +84,17 @@ describe('sale sheet dialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'toggle', hidden: true }));
     fireEvent.click(screen.getByRole('button', { name: 'toggle', hidden: true }));
     await waitFor(() => expect(calls).toHaveLength(2));
+  });
+
+  it('keeps Copy off when the dialog reopens offline with an older answer', async () => {
+    stubText();
+    renderApp(<Toggle />, '/', 15_000);
+    const copy = await screen.findByRole('button', { name: 'Copy text' });
+    await waitFor(() => expect((copy as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: 'toggle', hidden: true }));
+    onlineManager.setOnline(false);
+    fireEvent.click(screen.getByRole('button', { name: 'toggle', hidden: true }));
+    const again = await screen.findByRole('button', { name: 'Copy text' });
+    await waitFor(() => expect((again as HTMLButtonElement).disabled).toBe(true));
   });
 });

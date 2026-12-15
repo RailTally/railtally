@@ -73,8 +73,9 @@ export function SaleSheetModal({
   });
 
   // Copy only the text made from what the form says now: not while a change is still waiting to
-  // be sent (a cleared contact line would otherwise be copied the old way) or being fetched.
-  const current = query(shown) === query(form) && text.isSuccess && !text.isFetching;
+  // be sent (a cleared contact line would otherwise be copied the old way), being fetched, or
+  // waiting for the network (offline, the last answer may list a sold item).
+  const current = query(shown) === query(form) && text.isSuccess && text.fetchStatus === 'idle';
 
   return (
     <Modal opened={opened} onClose={onClose} title={t('saleSheet.title')} size="lg">
