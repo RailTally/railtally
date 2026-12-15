@@ -348,6 +348,22 @@ export function planImport(
     }
     return byNorm.get(normalizeName(raw) ?? '') ?? raw;
   };
+  /**
+   * The value-map key a choice in the preview was made under for this cell: the same text, the
+   * same spelling, or a key standing for the same new entry once its name is worked out
+   * ("0.544" and "0.544 in", "First Union Rail (FURX)" and "First Union Rail"): the preview lists
+   * such cells as one entry (Antigravity review U2).
+   */
+  const chosenKey = (field: ImportField, raw: string, derive: (text: string) => string): string | undefined => {
+    const values = ownedValues.get(field);
+    if (!values) return undefined;
+    if (raw in values) return raw;
+    const spelled = sameSpelling(field, raw);
+    if (spelled in values) return spelled;
+    const wanted = normalizeName(derive(raw));
+    if (!wanted) return undefined;
+    return Object.keys(values).find((k) => normalizeName(derive(k)) === wanted);
+  };
   // The row being planned's warnings, for resolveRef (set at the start of each row).
   let rowWarnings: string[] = [];
   // Set when nameFits() refuses a name, so the caller can tell "too long" from "left empty on purpose".
@@ -357,6 +373,12 @@ export function planImport(
    * empty with a warning, instead of failing the whole import at apply (Codex review 2026-12-14).
    */
   const nameFits = (field: ImportField, raw: string): boolean => {
+    // Nothing a list can file it under ("-"): left empty, not a crash at apply (Antigravity U3).
+    if (!normalizeName(raw)) {
+      rowWarnings.push(T('import.nameNoLetters', { field: IMPORT_FIELDS[field].label, text: raw }));
+      nameRefused = true;
+      return false;
+    }
     if ((cleanText(raw)?.length ?? 0) <= NAME_MAX) return true;
     rowWarnings.push(T('import.nameTooLong', { field: IMPORT_FIELDS[field].label, max: NAME_MAX }));
     nameRefused = true;
@@ -480,8 +502,13 @@ export function planImport(
     }
     // A Product line column wins over a line split off the product number (2026-12-14).
     const lineText = asText(cell('productLine'));
-    if (lineText && !makerText) warnings.push(T('import.productLineNoMaker', { line: lineText }));
-    else if (lineText) productLine = lineText;
+    if (lineText) productLine = lineText;
+    // A line belongs to a maker: with none (left empty, refused, or none given) it can't be kept,
+    // whether from its column or split off the number (Antigravity review U1).
+    if (productLine && !manufacturer) {
+      warnings.push(T('import.productLineNoMaker', { line: productLine }));
+      productLine = null;
+    }
     // Scale: the row's Scale column, else the import's default. New scales need a ratio and
     // gauge, so an unknown scale name is left empty with a warning instead of being added.
     let scaleId = mapping.defaults.scaleId ?? null;
@@ -505,8 +532,9 @@ export function planImport(
     let letteredMark: string | null = null;
     if (roadText) {
       const chosen = valuesOf('roadName');
-      if (chosen && (roadText in chosen || sameSpelling('roadName', roadText) in chosen)) {
-        roadName = resolveRef('roadName', 'road_name', roadText, chosen);
+      const roadKey = chosenKey('roadName', roadText, (t) => splitReportingMark(t).name);
+      if (chosen && roadKey !== undefined) {
+        roadName = resolveRef('roadName', 'road_name', roadKey, chosen);
       } else {
         // "First Union Rail (FURX)": try the whole text, the bare name, then the mark.
         const { name, mark } = splitReportingMark(roadText);
@@ -539,7 +567,8 @@ export function planImport(
     let axleLength: RefPick = null;
     if (axleRaw !== null && category === 'rolling_stock') {
       const names = axleNames(axleRaw);
-      const mapped = valuesOf('axleLength')?.[String(axleRaw)];
+      const axleKey = chosenKey('axleLength', String(axleRaw), (t) => axleNames(t)[0] ?? t);
+      const mapped = axleKey === undefined ? undefined : valuesOf('axleLength')?.[axleKey];
       const name = names[0] ?? String(axleRaw);
       if (mapped === null) axleLength = null;
       else if (mapped !== undefined && mapped !== 'new') axleLength = { id: mapped };
@@ -643,16 +672,22 @@ export function planImport(
     if (seriesNumber && !seriesText) warnings.push(T('import.seriesNumberNoSeries', { number: seriesNumber }));
     const tags: Exclude<RefPick, null>[] = [];
     const tagIds = new Set<string>();
+    const tagTexts = new Set<string>();
     for (const raw of splitTags(asText(cell('tags')))) {
-      const tag = resolveRef('tags', 'tag', raw, valuesOf('tags'));
-      if (!tag) continue;
       // The same tag twice ("Display, display") goes on once.
-      const key = 'id' in tag ? tag.id : `new:${normalizeName(tag.new)}`;
-      if (tagIds.has(key)) continue;
+      const text = normalizeName(raw) ?? raw;
+      if (tagTexts.has(text)) continue;
+      // Checked before resolving, so a tag left off isn't listed as a new entry (Antigravity U4).
       if (tags.length === MAX_TAGS) {
         warnings.push(T('import.tooManyTags', { count: MAX_TAGS }));
         break;
       }
+      tagTexts.add(text);
+      const tag = resolveRef('tags', 'tag', raw, valuesOf('tags'));
+      if (!tag) continue;
+      // Two spellings of one existing tag (a name and its alias) go on once too.
+      const key = 'id' in tag ? tag.id : `new:${normalizeName(tag.new)}`;
+      if (tagIds.has(key)) continue;
       tagIds.add(key);
       tags.push(tag);
     }

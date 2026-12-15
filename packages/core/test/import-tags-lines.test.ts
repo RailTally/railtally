@@ -238,3 +238,118 @@ describe('import review fixes, round 2 (Codex 2026-12-14)', () => {
     expect(plan.rows[0]?.productKey).toBe(plan.rows[1]?.productKey);
   });
 });
+
+describe('import planning fixes (Antigravity 2026-12-15, U1-U4)', () => {
+  const columns = (extra: Record<string, unknown> = {}) => ({
+    headerRow: 1,
+    firstColumn: 'A',
+    lastColumn: 'D',
+    defaults: { category: 'rolling_stock', status: 'owned' },
+    columns: {
+      A: { field: 'manufacturer' },
+      B: { field: 'catalogNumber' },
+      C: { field: 'productLine' },
+      D: { field: 'tags' },
+      ...extra,
+    },
+  });
+
+  it('drops a product line whose maker is left empty or refused, with a warning (U1)', () => {
+    const { db, ctx, collectionId } = setup();
+    const rows = [
+      ['Maker', 'Number', 'Line', 'Tags'],
+      ['Unknown shop', '100', 'State Cars', null],
+      ['x'.repeat(130), '200', 'State Cars', null],
+    ];
+    const mapping = columns({ A: { field: 'manufacturer', values: { 'Unknown shop': null } } });
+    const plan = planImport(db, collectionId, { name: 'S', rows }, mapping);
+    expect(plan.rows.map((r) => r.productLine)).toEqual([null, null]);
+    for (const r of plan.rows) expect(r.warnings.join(' ')).toContain('State Cars');
+    // A line split off the number with no maker goes the same way.
+    const split = planImport(
+      db,
+      collectionId,
+      {
+        name: 'S',
+        rows: [
+          ['Maker', 'Number'],
+          [null, 'State Cars 100'],
+        ],
+      },
+      {
+        headerRow: 1,
+        firstColumn: 'A',
+        lastColumn: 'B',
+        splitProductLine: true,
+        defaults: { category: 'rolling_stock', status: 'owned' },
+        columns: { A: { field: 'manufacturer' }, B: { field: 'catalogNumber' } },
+      },
+    );
+    expect(split.rows[0]?.productLine ?? null).toBeNull();
+    applyImport(db, ctx, { sheet: { name: 'S', rows }, mapping, sourceKind: 'csv' });
+    expect(listItems(db, collectionId)).toHaveLength(2);
+  });
+
+  it('a preview choice covers "0.544" and "0.544 in", and a road name with and without its mark (U2)', () => {
+    const { db, collectionId } = setup();
+    const rows = [
+      ['Axle', 'Road'],
+      ['0.544', 'First Union Rail (FURX)'],
+      ['0.544 in', 'First Union Rail'],
+    ];
+    const plan = planImport(
+      db,
+      collectionId,
+      { name: 'S', rows },
+      {
+        headerRow: 1,
+        firstColumn: 'A',
+        lastColumn: 'B',
+        defaults: { category: 'rolling_stock', status: 'owned' },
+        columns: {
+          A: { field: 'axleLength', values: { '0.544': null } },
+          B: { field: 'roadName', values: { 'First Union Rail (FURX)': null } },
+        },
+      },
+    );
+    expect(plan.rows.map((r) => [r.axleLength, r.roadName])).toEqual([
+      [null, null],
+      [null, null],
+    ]);
+    expect(plan.newReferences).toEqual([]);
+  });
+
+  it('a list value with no letters or numbers is left empty, not a crash at apply (U3)', () => {
+    const { db, ctx, collectionId } = setup();
+    const rows = [
+      ['Maker', 'Number', 'Line', 'Tags'],
+      ['Zeta Models', '100', '-', 'State cars, -'],
+    ];
+    const plan = planImport(db, collectionId, { name: 'S', rows }, columns());
+    expect(plan.rows[0]?.productLine).toBeNull();
+    expect(plan.rows[0]?.tags).toEqual([{ new: 'State cars' }]);
+    expect(plan.rows[0]?.warnings.join(' ')).toContain('no letters or numbers');
+    applyImport(db, ctx, { sheet: { name: 'S', rows }, mapping: columns(), sourceKind: 'csv' });
+    expect(listItems(db, collectionId)).toHaveLength(1);
+  });
+
+  it('a tag past the limit isn’t listed as a new entry (U4)', () => {
+    const { db, collectionId } = setup();
+    const tags = Array.from({ length: 51 }, (_, i) => `Tag ${i + 1}`).join(', ');
+    const plan = planImport(
+      db,
+      collectionId,
+      {
+        name: 'S',
+        rows: [
+          ['Maker', 'Number', 'Line', 'Tags'],
+          ['Zeta Models', '100', null, tags],
+        ],
+      },
+      columns(),
+    );
+    expect(plan.rows[0]?.tags).toHaveLength(50);
+    expect(plan.newReferences.filter((r) => r.kind === 'tag')).toHaveLength(50);
+    expect(plan.newReferences.map((r) => r.name)).not.toContain('Tag 51');
+  });
+});

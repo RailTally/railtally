@@ -104,6 +104,7 @@
     "seriesAlreadyIn": "Series: this car is already {{entry}} in that series and stays there.",
     "seriesTwoPlaces": "Series: the same car is in another place on row {{row}}; only that one is used.",
     "nameTooLong": "{{field}}: a name longer than {{max}} characters can't be added to your lists, left empty.",
+    "nameNoLetters": "{{field}}: \"{{text}}\" has no letters or numbers, so it can't be added to your lists, left empty.",
     "productLineConflict": "Product line \"{{line}}\" differs from \"{{kept}}\" on row {{row}} for the same catalog entry: \"{{kept}}\" is used.",
     "update": {
       "notForCategory": "{{field}}: not used for a {{category}}, left alone.",

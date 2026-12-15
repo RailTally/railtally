@@ -1187,11 +1187,11 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   themed series with no railroad (Micro-Trains state cars, president cars): leave the road name
   empty and tag the series instead of adding a road name per car. A **Product line** column
   ("Master", "State Cars") sets the catalog entry's product line, and wins over a line split
-  off the product number ("Master 40004747"); it needs a Manufacturer, otherwise it's left
-  empty with a warning. Rows that are the same new catalog entry share one line: the first row
+  off the product number ("Master 40004747"); it needs a Manufacturer (one that's imported,
+  not left empty in the preview), otherwise it's left empty with a warning. Rows that are the same new catalog entry share one line: the first row
   that names one decides, and a different line on a later row gets a warning. A new tag, line
-  or other list entry longer than 120 characters is left empty with a warning (the rest of the
-  row imports). Both only for new items: a catalog entry you already have keeps its
+  or other list entry longer than 120 characters, or with no letters or numbers at all ("-"),
+  is left empty with a warning (the rest of the row imports). Both only for new items: a catalog entry you already have keeps its
   line, and **Update existing items** leaves tags and lines alone. Headers "Tags", "Labels",
   "Keywords" and "Product line", "Line" are guessed. Screenshots: none new.
 - **Series and Series # columns (since 0.9.0; roadmap 6.3 SR2):** a
