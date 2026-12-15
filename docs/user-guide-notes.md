@@ -1054,7 +1054,10 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   asking price say "Make an offer". Copy text needs a secure address (https or this computer);
   otherwise select the text box and copy by hand.
 - **Rules and limits:** Never shows cost, value, location, notes or who owns what. Photo is the
-  item's first picture that isn't a receipt or appraisal.
+  item's main photo (a picture tagged Photo; never one tagged Receipt, Appraisal, Manual or
+  Other, so a shipping label filed as Other stays off). Copy text waits until the text matches
+  the form (greyed out while a change is on its way), and the text is fetched again each time
+  the dialog opens. Bulk edit and Export CSV keep the list's Owner filter.
 - **Since:** 0.10.0.
 - **Screenshots:** the Sale sheet dialog (`sale-sheet`).
 

@@ -119,6 +119,13 @@ describe('item owner routes', () => {
       ['Caboose', 'Sam Rivera'],
     ]);
     expect((await body(send('GET', '/items?view=summary&ownerMemberId=collection'))).items).toHaveLength(1);
+    // Export CSV keeps the owner filter (Codex adversarial review of FS1): one member's list only.
+    const samCsv = await (await send('GET', `/export/items.csv?ownerMemberId=${sam.id}`)).text();
+    expect(samCsv).toContain('Caboose');
+    expect(samCsv).not.toContain('Boxcar');
+    const clubCsv = await (await send('GET', '/export/items.csv?ownerMemberId=collection')).text();
+    expect(clubCsv).toContain('Boxcar');
+    expect(clubCsv).not.toContain('Caboose');
     expect((await body(send('GET', '/owners'))).owners).toEqual([
       expect.objectContaining({ name: 'Sam Rivera', itemCount: 1 }),
     ]);

@@ -56,9 +56,13 @@ export function SaleSheetModal({
         ([, v]) => v,
       ),
     ).toString();
+  // Under the collection's key, so any change to the collection refreshes it, and always fetched
+  // afresh when the dialog opens: copied text must never advertise a sold item or an old price
+  // (Codex adversarial review of FS2).
   const text = useQuery({
-    queryKey: ['sale-sheet-text', collectionId, query(shown)],
+    queryKey: [collectionId, 'sale-sheet', 'text', query(shown)],
     enabled: opened,
+    staleTime: 0,
     queryFn: async () => {
       const res = await fetch(inCollection(collectionId, `/export/sale-sheet.txt?${query(shown)}`), {
         credentials: 'same-origin',
@@ -67,6 +71,10 @@ export function SaleSheetModal({
       return res.text();
     },
   });
+
+  // Copy only the text made from what the form says now: not while a change is still waiting to
+  // be sent (a cleared contact line would otherwise be copied the old way) or being fetched.
+  const current = query(shown) === query(form) && text.isSuccess && !text.isFetching;
 
   return (
     <Modal opened={opened} onClose={onClose} title={t('saleSheet.title')} size="lg">
@@ -123,7 +131,7 @@ export function SaleSheetModal({
                 <Button
                   variant="default"
                   onClick={copy}
-                  disabled={!text.data}
+                  disabled={!current || !text.data}
                   leftSection={copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
                 >
                   {copied ? t('saleSheet.copied') : t('saleSheet.copy')}

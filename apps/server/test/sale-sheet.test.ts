@@ -36,8 +36,9 @@ async function running() {
       headers: { cookie, origin, ...(payload === undefined ? {} : { 'content-type': 'application/json' }) },
       body: payload === undefined ? undefined : JSON.stringify(payload),
     });
-  const upload = async (targetId: string, file: File) => {
+  const upload = async (targetId: string, file: File, tag?: string) => {
     const form = new FormData();
+    if (tag) form.set('tag', tag);
     form.set('file', file);
     form.set('target', 'item');
     form.set('targetId', targetId);
@@ -100,5 +101,24 @@ describe('sale sheet', () => {
     expect(new TextDecoder('latin1').decode(bytes)).toContain('/Subtype /Image');
 
     expect((await t.call('GET', '/export/sale-sheet.txt?category=spaceship')).status).toBe(400);
+  });
+
+  it('puts only pictures tagged as photos on the sheet, never a receipt or other file', async () => {
+    const t = await running();
+    const car = await body(
+      t.call('POST', '/items', { category: 'rolling_stock', name: 'Tank car', status: 'owned', forSale: true }),
+    );
+    const picture = async (background: string) =>
+      new Uint8Array(
+        await sharp({ create: { width: 40, height: 30, channels: 3, background } })
+          .jpeg()
+          .toBuffer(),
+      );
+    // A shipping label filed as "other", a receipt and a manual page: none of them is a photo.
+    await t.upload(car.id, new File([await picture('#ffffff')], 'label.jpg'), 'other');
+    await t.upload(car.id, new File([await picture('#eeeeee')], 'receipt.jpg'), 'invoice');
+    await t.upload(car.id, new File([await picture('#dddddd')], 'manual.jpg'), 'manual');
+    const bytes = new Uint8Array(await (await t.call('GET', '/export/sale-sheet.pdf')).arrayBuffer());
+    expect(new TextDecoder('latin1').decode(bytes)).not.toContain('/Subtype /Image');
   });
 });

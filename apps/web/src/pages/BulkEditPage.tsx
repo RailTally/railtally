@@ -80,6 +80,9 @@ export function BulkEditPage() {
     ['locationId', 'location'],
     ['tagId', 'tag'],
     ['seriesId', 'series'],
+    // The owner filter of a club collection: without it, other members' items would be edited
+    // too (Codex adversarial review of FS1).
+    ['ownerMemberId', 'owner'],
     ['q', 'q'],
   ] as const) {
     const v = params.get(p);

@@ -52,9 +52,12 @@ afterEach(() => {
   notifications.clean();
 });
 
-/** A data router like the app's (`initialPath` is where it starts), so useBlocker works. */
-export function renderApp(ui: ReactNode, initialPath = '/') {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+/**
+ * A data router like the app's (`initialPath` is where it starts), so useBlocker works.
+ * `staleTime` gives queries the app's freshness window (main.tsx) for tests that depend on it.
+ */
+export function renderApp(ui: ReactNode, initialPath = '/', staleTime = 0) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime } } });
   return render(
     <MantineProvider theme={theme}>
       <Notifications />

@@ -85,7 +85,7 @@ When an item is sold, it drops off the list by itself: the sale clears its For s
 
 To show buyers what you have, press **Sale sheet** on the For sale tab. It uses the tab's filters, so you can make a sheet of just your N scale locomotives. Add a heading and a contact line if you like (they're remembered in this browser), pick Letter or A4, then:
 
-- **Download PDF** for a printable sheet with each item's photo, condition, sale note and asking price, and a total at the end.
+- **Download PDF** for a printable sheet with each item's main photo (only pictures tagged as photos, never receipts or other files), condition, sale note and asking price, and a total at the end.
 - **Copy text** for the same list as plain text, ready to paste into an email, forum post or club newsletter.
 
 Items without an asking price say "Make an offer". The sheet never shows what you paid, values, locations or your private notes.

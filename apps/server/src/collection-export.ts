@@ -62,6 +62,7 @@ export interface ItemFilters {
   tagId?: string;
   seriesId?: string;
   forSale?: boolean;
+  ownerMemberId?: string;
   q?: string;
 }
 

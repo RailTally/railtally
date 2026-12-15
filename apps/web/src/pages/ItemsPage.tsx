@@ -289,6 +289,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
                   location: params.get('location') ?? '',
                   tag: params.get('tag') ?? '',
                   series: params.get('series') ?? '',
+                  owner: params.get('owner') ?? '',
                   q: debounced,
                 }).filter(([, v]) => v),
               )}`}
@@ -316,6 +317,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
                 tagId: params.get('tag') ?? '',
                 seriesId: params.get('series') ?? '',
                 forSale: view?.forSale ? 'true' : '',
+                ownerMemberId: params.get('owner') ?? '',
                 q: debounced,
               }).filter(([, v]) => v),
             )}`}

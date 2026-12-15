@@ -100,8 +100,10 @@ export function saleSheet(db: Db, collectionId: string, input: unknown = {}): Sa
 
   const out: SaleSheetRow[] = summaries.map((s) => {
     const row = byId.get(s.id);
+    // Only a picture tagged as a photo (the main one first): a buyer must never see a receipt,
+    // shipping label or note someone filed as "other" (Codex adversarial review of FS2).
     const photo = listAttachments(db, collectionId, 'item', s.id).find(
-      (l) => l.attachment.mimeType.startsWith('image/') && l.tag !== 'invoice' && l.tag !== 'appraisal',
+      (l) => l.tag === 'photo' && l.attachment.mimeType.startsWith('image/'),
     );
     const road = s.roadName ? (s.reportingMark ? `${s.roadName} (${s.reportingMark})` : s.roadName) : null;
     return {

@@ -1,7 +1,7 @@
 // CSV exports (roadmap 1.30). Each list screen's "Export CSV" calls one of these with the
 // same filters it shows. Readable by any member (viewers included) and read-scope tokens.
 //
-//   GET /api/collections/:collectionId/export/items.csv            ?status=&category=&locationId=&tagId=&seriesId=&forSale=true&q=
+//   GET /api/collections/:collectionId/export/items.csv            ?status=&category=&locationId=&tagId=&seriesId=&forSale=true&ownerMemberId=&q=
 //   GET /api/collections/:collectionId/export/reference/:kind.csv
 //   GET /api/collections/:collectionId/export/orders.csv
 //   GET /api/collections/:collectionId/export/everything.zip           CSVs + photos + receipts (collection-export.ts)
@@ -62,6 +62,7 @@ export function exportRoutes(getDb: () => Db | null, getFiles: () => FileStore |
       tagId: c.req.query('tagId'),
       seriesId: c.req.query('seriesId'),
       forSale: c.req.query('forSale') === 'true' ? true : undefined,
+      ownerMemberId: c.req.query('ownerMemberId'),
       q: c.req.query('q'),
     };
     return send(c, 'items', itemsCsv(db, collectionId, opts));
