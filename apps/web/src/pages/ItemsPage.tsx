@@ -215,7 +215,8 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
     setSort(null);
   }, [viewKey]);
   /** Opening an item remembers this list, so the item's back link returns here. */
-  const openItem = () => rememberList({ path: location.pathname, search: location.search, page, sort });
+  // The page shown (clamped when the list got shorter), not the one asked for (P6).
+  const openItem = () => rememberList({ path: location.pathname, search: location.search, page: shownPage, sort });
 
   const set = (key: string, value: string | null) => {
     const next = new URLSearchParams(params);

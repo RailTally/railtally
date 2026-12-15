@@ -164,8 +164,21 @@ export function CatalogCard({
       return formatMoney(m.minor, m.currency);
     }
     if (field === 'category' && typeof value === 'string') return CATEGORY_LABELS[value as Category] ?? value;
-    if (field === 'release' && typeof value === 'object')
-      return (value as { on: string | null }).on ?? t('catalogCard.empty');
+    if (field === 'release' && typeof value === 'object') {
+      // As sent, a release also carries its label and list price (P4): "2025-06-01 · Run 3 · $32.95".
+      const r = value as {
+        on?: string | null;
+        label?: string | null;
+        msrpMinor?: number | null;
+        msrpCurrency?: string | null;
+      };
+      const parts = [
+        r.on,
+        r.label,
+        r.msrpMinor != null && r.msrpCurrency ? formatMoney(r.msrpMinor, r.msrpCurrency) : null,
+      ].filter(Boolean);
+      return parts.length > 0 ? parts.join(' · ') : t('catalogCard.empty');
+    }
     if (field === 'identifiers' && Array.isArray(value))
       return (
         value.map((x: { kind: string; value: string }) => `${x.kind} ${x.value}`).join(', ') || t('catalogCard.empty')
@@ -370,7 +383,7 @@ export function CatalogCard({
         {c.check && !c.check.ok && c.submitOn && !found && (
           <List size="sm">
             {c.check.problems.map((p) => (
-              <List.Item key={`${p.productId}:${p.code}`}>
+              <List.Item key={`${p.productId}:${p.code}:${coreMessageText(p.message)}`}>
                 {p.piece ? `${p.productName}: ${coreMessageText(p.message)}` : coreMessageText(p.message)}
               </List.Item>
             ))}
@@ -548,10 +561,13 @@ function SendModal({
                 // Only said when it applies: "Only sold in a set: Yes".
                 .filter(([k, v]) => !(k === 'inSetOnly' && v === false))
                 .filter(([k, v]) => !(k === 'attributes' && v && typeof v === 'object' && Object.keys(v).length === 0))
-                // A release date the product doesn't have goes as { on: null }: nothing to show.
-                .filter(
-                  ([k, v]) => !(k === 'release' && v && typeof v === 'object' && (v as { on: unknown }).on == null),
-                )
+                // A release with no date, label or list price: nothing to show. One with only a
+                // label or price still goes, so it's listed (P4).
+                .filter(([k, v]) => {
+                  if (k !== 'release' || !v || typeof v !== 'object') return true;
+                  const r = v as { on?: unknown; label?: unknown; msrpMinor?: unknown };
+                  return r.on != null || r.label != null || r.msrpMinor != null;
+                })
                 .map(([k, v]) => (
                   <Text size="sm" key={k}>
                     <Text span c="dimmed">

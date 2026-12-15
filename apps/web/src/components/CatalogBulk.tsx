@@ -243,7 +243,7 @@ export function CatalogBulk({ collectionId }: { collectionId: string }) {
                       )}
                       {g === 'cantSend' &&
                         r.check.problems.map((p) => (
-                          <Text size="xs" c="dimmed" key={`${p.productId}:${p.code}`}>
+                          <Text size="xs" c="dimmed" key={`${p.productId}:${p.code}:${coreMessageText(p.message)}`}>
                             {p.piece ? `${p.productName}: ${coreMessageText(p.message)}` : coreMessageText(p.message)}
                           </Text>
                         ))}

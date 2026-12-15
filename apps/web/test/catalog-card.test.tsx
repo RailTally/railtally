@@ -126,6 +126,17 @@ describe('the community catalog card', () => {
     expect(screen.queryByText(/Release date/)).toBeNull();
   });
 
+  it('lists a release with only a label and list price in What goes (Antigravity P4)', async () => {
+    const release = { on: null, precision: null, label: 'Run 3', msrpMinor: 3295, msrpCurrency: 'USD' };
+    const preview = { ...PREVIEW, items: [{ ref: 'p1', facts: { name: 'Covered hopper', release } }] };
+    const fetch = render(CARD, () => json(CARD));
+    fetch.mockImplementation((url: string) =>
+      url.endsWith('/catalog/preview') ? json(preview) : url.endsWith('/catalog') ? json(CARD) : json({ items: [] }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to the community catalog' }));
+    expect(await screen.findByText(/Run 3 · \$32\.95/)).toBeTruthy();
+  });
+
   it('offers a fact the catalog has differently, and sends Apply', async () => {
     const posts: { url: string; body: unknown }[] = [];
     render(
