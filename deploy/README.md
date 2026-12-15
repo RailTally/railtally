@@ -156,11 +156,22 @@ On the machine that keeps the copies (Linux with `rsync`, `restic` and `git`):
    ```sh
    docker compose stop catalog
    docker run --rm -v railtally-public_catalog-data:/data -v "$PWD":/r alpine \
-     sh -c 'set -e; d=/data/before-restore-$(date +%Y%m%d-%H%M%S); mkdir "$d"; cp /data/catalog.sqlite "$d"/; if [ -f /data/catalog.sqlite-wal ]; then cp /data/catalog.sqlite-wal "$d"/; fi; cp /r/<backup file> /data/catalog.sqlite.new; chown 1000:1000 /data/catalog.sqlite.new; rm -f /data/catalog.sqlite-wal /data/catalog.sqlite-shm; mv /data/catalog.sqlite.new /data/catalog.sqlite'
+     sh -c 'set -e; chown 1000:1000 /data; d=/data/before-restore-$(date +%Y%m%d-%H%M%S); mkdir "$d"; if [ -f /data/catalog.sqlite ]; then cp -a /data/catalog.sqlite "$d"/; fi; if [ -f /data/catalog.sqlite-wal ]; then cp -a /data/catalog.sqlite-wal "$d"/; fi; cp /r/<backup file> /data/catalog.sqlite.new; chown 1000:1000 /data/catalog.sqlite.new; rm -f /data/catalog.sqlite-wal /data/catalog.sqlite-shm; mv /data/catalog.sqlite.new /data/catalog.sqlite'
    docker compose start catalog
    ```
 
-   The old `-wal`/`-shm` files must go, or SQLite would replay stale changes onto the restored copy; `1000` is the `node` user the catalog runs as. The current database is kept in a new `before-restore-<date>-<time>` folder in the volume, with its `-wal`: recent changes can still be in that file even after the catalog stops (the 2026-12-14 restore test found 900 KB there and a 4 KB main file). `set -e` stops before anything is deleted if a copy fails (a full disk, say): the backup is copied in beside the live file first and only renamed into place at the end. Once the restored catalog checks out, delete the `before-restore-…` folder so old copies don't fill the disk. To go back, copy both files from that folder back under the catalog's names the same way. Check `/admin`, then delete the backup file from `deploy/`.
+   The old `-wal`/`-shm` files must go, or SQLite would replay stale changes onto the restored copy; `1000` is the `node` user the catalog runs as. The current database is kept in a new `before-restore-<date>-<time>` folder in the volume, with its `-wal`: recent changes can still be in that file even after the catalog stops (the 2026-12-14 restore test found 900 KB there and a 4 KB main file). `set -e` stops before anything is deleted if a copy fails (a full disk, say): the backup is copied in beside the live file first and only renamed into place at the end. `cp -a` keeps the saved files owned by the catalog's user, and on a new server with no database yet there is nothing to save, so that step is skipped (the volume is also handed to user 1000 in case it started empty). Once the restored catalog checks out, delete the `before-restore-…` folder so old copies don't fill the disk. Check `/admin`, then delete the backup file from `deploy/`.
+
+   To go back to the saved copy, with the folder's name in place of `<saved folder>`:
+
+   ```sh
+   docker compose stop catalog
+   docker run --rm -v railtally-public_catalog-data:/data alpine \
+     sh -c 'set -e; d=/data/<saved folder>; rm -f /data/catalog.sqlite-wal /data/catalog.sqlite-shm; cp -a "$d"/catalog.sqlite /data/catalog.sqlite.new; if [ -f "$d"/catalog.sqlite-wal ]; then cp -a "$d"/catalog.sqlite-wal /data/catalog.sqlite-wal; chown 1000:1000 /data/catalog.sqlite-wal; fi; chown 1000:1000 /data/catalog.sqlite.new; mv /data/catalog.sqlite.new /data/catalog.sqlite'
+   docker compose start catalog
+   ```
+
+   The saved `-wal` goes back with the database (it can hold the newest changes), and both files end up owned by user 1000, or the catalog couldn't write them.
 
    Tested 2026-12-14: the 03:08 UTC backup restored from the Backblaze B2 repository on the home machine (`restic restore <snapshot> --target /tmp/catalog-restore --include '*<backup file>'`, with the env file's settings and the B2 repository as `RESTIC_REPOSITORY`), checked with `PRAGMA integrity_check`, copied to the server (same SHA-256) and swapped in as above; the catalog started healthy on it.
 
