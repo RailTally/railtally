@@ -14,7 +14,7 @@
 // Every decision is in the audit log; its note goes back to the install.
 
 import { normalizeCatalogNumber, normalizeIdentifier, normalizeRoadNumber } from '@railtally/core/normalize';
-import { audit, type CatalogDb, newId, touchPacksHolding } from './db.ts';
+import { audit, type CatalogDb, newId, touchPacksHolding, trackPackProblems } from './db.ts';
 import { getProduct, getPublicProduct } from './products.ts';
 import type { References } from './references.ts';
 import { pendingSeriesCount } from './series.ts';
@@ -437,6 +437,8 @@ function planOne(
   // (Codex review of the line fix).
   if (checked.unlisted.length > 0 || (edits?.leaveOut ?? []).length > 0)
     for (const m of checkFacts(refs, { ...f }, []).problems) fail(m);
+  // A correction can't leave a track pack RailTally refuses (Antigravity review K6).
+  for (const m of trackPackProblems(db, current.id, f)) fail(m);
   const clash = naturalKeyTaken(db, f, current.id);
   if (clash) fail(`another product already has this catalog and road number (${clash})`);
   const changes: Partial<Record<UpdateField, unknown>> = {};
@@ -452,6 +454,9 @@ function checkContents(db: CatalogDb, plans: Plan[], members: SubmissionRow[], p
   for (const p of plans) {
     if (p.row.kind !== 'create') continue;
     const say = (m: string) => problems.push(`${label(p.row)}: ${m}`);
+    // As the reviewer left it: a track pack with contents is 1 piece per pack (K6).
+    if (p.facts.category === 'track' && p.facts.contents.length > 0 && p.facts.piecesPerPack !== 1)
+      say('a track pack with contents has 1 piece per pack (its pieces are in contents)');
     for (const c of p.facts.contents as Content[]) {
       if (c.submissionId) {
         const piece = plans.find((x) => x.row.id === c.submissionId);

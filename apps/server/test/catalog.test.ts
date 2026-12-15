@@ -284,4 +284,37 @@ describe('using a community pack (§13 2026-12-11, T7)', () => {
     expect(asked).toEqual([broken.id, piece.id]);
     expect(fixed.product.contents).toMatchObject([{ childName: 'Piece', quantity: 2 }]);
   });
+
+  it('answers a track pack RailTally can’t hold with a clean 400, copying nothing (K6)', async () => {
+    const track: CatalogProduct = { ...product, category: 'track', roadNameKey: null, roadNumber: null };
+    const piece = { ...track, id: '01a22ce3-0000-7000-8000-000000000401', catalogNumber: '20-000', name: 'Straight' };
+    const pack = {
+      ...track,
+      id: '01a22ce3-0000-7000-8000-0000000004ff',
+      catalogNumber: '20-091',
+      name: 'Variety',
+      piecesPerPack: 4,
+      contents: [{ productId: piece.id, catalogNumber: '20-000', name: 'Straight', quantity: 4 }],
+      pieces: [piece],
+    };
+    const catalog: CatalogClient = {
+      ...notSending,
+      async search() {
+        return [pack];
+      },
+      async get(id) {
+        return [pack, piece].find((p) => p.id === id) ?? null;
+      },
+    };
+    const t = await ownerApp({ catalog });
+    await t.app.request('/api/admin/settings', {
+      method: 'PUT',
+      headers: { ...ORIGIN, cookie: t.cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ catalogLookup: true }),
+    });
+    const res = await t.send('POST', '/catalog/use', { id: pack.id });
+    expect(res.status).toBe(400);
+    expect((await body(res)).error).toBe('validation_failed');
+    expect(t.db.select().from(schema.products).all()).toHaveLength(0);
+  });
 });

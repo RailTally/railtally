@@ -490,3 +490,36 @@ export function touchPacksHolding(db: CatalogDb, changed: string | string[], now
     }
   }
 }
+
+/**
+ * What would break RailTally's variety-pack rule if this product took this category and pack size:
+ * a track pack with contents is 1 piece per pack and holds only track, and a piece a live track
+ * pack holds stays track. RailTally refuses such a pack on copy (checkVarietyPack), so the
+ * catalog never publishes one (Antigravity review K6). Empty when nothing breaks.
+ */
+export function trackPackProblems(
+  db: CatalogDb,
+  productId: string,
+  after: { category: string; piecesPerPack: number },
+): string[] {
+  const problems: string[] = [];
+  const pieces = db
+    .prepare(
+      "SELECT k.category FROM product_contents c JOIN products k ON k.id = c.child_id WHERE c.parent_id = ? AND k.status <> 'withdrawn'",
+    )
+    .all(productId) as { category: string }[];
+  if (after.category === 'track' && pieces.length > 0) {
+    if (after.piecesPerPack !== 1)
+      problems.push('a track pack with contents has 1 piece per pack (its pieces are in contents)');
+    if (pieces.some((p) => p.category !== 'track')) problems.push('a track pack holds only track');
+  }
+  if (after.category !== 'track') {
+    const holder = db
+      .prepare(
+        "SELECT p.catalog_number AS number FROM product_contents c JOIN products p ON p.id = c.parent_id WHERE c.child_id = ? AND p.category = 'track' AND p.status <> 'withdrawn' LIMIT 1",
+      )
+      .get(productId) as { number: string } | undefined;
+    if (holder) problems.push(`track pack ${holder.number} holds it, so it stays track`);
+  }
+  return problems;
+}

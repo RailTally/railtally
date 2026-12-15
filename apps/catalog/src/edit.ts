@@ -4,7 +4,7 @@
 
 import { normalizeCatalogNumber, normalizeRoadNumber } from '@railtally/core/normalize';
 import { CATEGORIES } from '@railtally/shared';
-import { audit, type CatalogDb, touchPacksHolding } from './db.ts';
+import { audit, type CatalogDb, touchPacksHolding, trackPackProblems } from './db.ts';
 import type { References, RefKind } from './references.ts';
 import { relinkWithdrawnProduct } from './series.ts';
 import { TEXT_MAX } from './submissions.ts';
@@ -99,6 +99,9 @@ export function updateProduct(
     is_kit: input.isKit ? 1 : 0,
     discontinued: input.discontinued ? 1 : 0,
   };
+  if (!problems.length)
+    for (const m of trackPackProblems(db, id, { category, piecesPerPack: next.pieces_per_pack }))
+      problems.push(`${m[0]?.toUpperCase()}${m.slice(1)}.`);
   if (problems.length) return { ok: false, problems };
 
   const clash = !next.catalog_number_norm

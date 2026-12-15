@@ -8,7 +8,7 @@ import { createCatalogApp } from '../src/app.ts';
 import { backupCatalog } from '../src/backup.ts';
 import { BUNDLED_SEED_DIR } from '../src/config.ts';
 import { openCatalog } from '../src/db.ts';
-import { withdrawProduct } from '../src/edit.ts';
+import { type ProductEdit, updateProduct, withdrawProduct } from '../src/edit.ts';
 import { exportIsCurrent, writeExport } from '../src/export.ts';
 import { changesSince, findMakerInWords, getProduct, searchProducts } from '../src/products.ts';
 import { loadReferences } from '../src/references.ts';
@@ -1557,6 +1557,135 @@ describe('pack contents in an upload (§13 2026-12-11, T7)', () => {
     expect(pack?.contents.map((c) => c.catalogNumber)).toEqual(['20-000']);
     // The pack changed with it, so the change feed lists it (review of e8757bb).
     expect(pack?.revision).toBe(2);
+  });
+
+  it('refuses contents that lead back to the pack, in the file or through stored links (K5)', () => {
+    const db = openCatalog(':memory:');
+    const inFile = planUpload(
+      db,
+      refs,
+      csv([
+        C_HEAD,
+        ['track', '20-091', 'Variety A', 'N', '1', '20-092'],
+        ['track', '20-092', 'Variety B', 'N', '1', '20-091'],
+        ['track', '20-000', 'Straight 248 mm', 'N', '4', ''],
+      ]),
+      kato(),
+    );
+    expect(inFile.problems.filter((p) => /lead back/.test(p.message)).map((p) => p.line)).toEqual([2, 3]);
+    expect(inFile.rows.map((r) => r.fields.catalog_number)).toEqual(['20-000']);
+
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        csv([
+          C_HEAD,
+          ['track', '20-091', 'Variety A', 'N', '1', '20-092'],
+          ['track', '20-092', 'Variety B', 'N', '1', '20-000 x2'],
+          ['track', '20-000', 'Straight 248 mm', 'N', '4', ''],
+        ]),
+        kato(),
+      ),
+    );
+    // 20-091 stays as stored (holding 20-092), so 20-092 can't now hold 20-091.
+    const later = planUpload(db, refs, csv([C_HEAD, ['track', '20-092', 'Variety B', 'N', '1', '20-091']]), kato());
+    expect(later.problems.map((p) => p.message)).toEqual([
+      'contents lead back to this product (a pack can’t hold itself)',
+    ]);
+    expect(later.rows).toHaveLength(0);
+    // Giving 20-091 new contents in the same file breaks the old link: no loop.
+    const both = planUpload(
+      db,
+      refs,
+      csv([
+        C_HEAD,
+        ['track', '20-092', 'Variety B', 'N', '1', '20-091'],
+        ['track', '20-091', 'Variety A', 'N', '1', '20-000 x3'],
+      ]),
+      kato(),
+    );
+    expect(both.problems).toEqual([]);
+  });
+
+  it('never links a non-track product when the track row for that number is left out (K2)', () => {
+    const db = openCatalog(':memory:');
+    applyUpload(db, refs, planUpload(db, refs, csv([C_HEAD, ['locomotive', '20-000', 'A loco', 'N', '', '']]), kato()));
+    const plan = planUpload(
+      db,
+      refs,
+      csv([
+        C_HEAD,
+        ['track', '20-091', 'Variety', 'N', '1', '20-000 x4'],
+        ['track', '20-000', 'Bad row', 'N', 'four', ''],
+      ]),
+      kato(),
+    );
+    expect(plan.rows).toHaveLength(0);
+    applyUpload(db, refs, plan);
+    expect(searchProducts(db, { catalog: '20-091' })).toHaveLength(0);
+  });
+
+  it('keeps a stored track pack whole: admin edits and uploads can’t break it (K6)', () => {
+    const db = openCatalog(':memory:');
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        csv([
+          C_HEAD,
+          ['track', '20-091', 'Variety', 'N', '1', '20-000 x4'],
+          ['track', '20-000', 'Straight 248 mm', 'N', '4', ''],
+        ]),
+        kato(),
+      ),
+    );
+    const [pack] = searchProducts(db, { catalog: '20-091' });
+    const [piece] = searchProducts(db, { catalog: '20-000' });
+    const form = (p: typeof pack, extra: Partial<ProductEdit>): ProductEdit => ({
+      category: p?.category ?? '',
+      catalogNumber: p?.catalogNumber ?? '',
+      name: p?.name ?? '',
+      scale: 'N',
+      roadName: '',
+      roadNumber: '',
+      reportingMark: '',
+      paintScheme: '',
+      carType: '',
+      prototypeModel: '',
+      productLine: '',
+      trackSystem: '',
+      piecesPerPack: String(p?.piecesPerPack ?? 1),
+      isKit: false,
+      discontinued: false,
+      ...extra,
+    });
+    const packEdit = updateProduct(db, refs, pack?.id ?? '', form(pack, { piecesPerPack: '4' }), 'tester');
+    expect(packEdit.ok ? [] : packEdit.problems).toEqual([
+      'A track pack with contents has 1 piece per pack (its pieces are in contents).',
+    ]);
+    const pieceEdit = updateProduct(db, refs, piece?.id ?? '', form(piece, { category: 'locomotive' }), 'tester');
+    expect(pieceEdit.ok ? [] : pieceEdit.problems).toEqual(['Track pack 20-091 holds it, so it stays track.']);
+    // The same through an upload, unless the file gives the pack new contents.
+    const moved = planUpload(db, refs, csv([C_HEAD, ['locomotive', '20-000', 'Now a loco', 'N', '', '']]), kato());
+    expect(moved.problems.map((p) => p.message)).toEqual(['track pack 20-091 holds it, so it stays track']);
+    expect(moved.rows).toHaveLength(0);
+    const both = planUpload(
+      db,
+      refs,
+      csv([
+        C_HEAD,
+        ['locomotive', '20-000', 'Now a loco', 'N', '', ''],
+        ['track', '20-091', 'Variety', 'N', '1', '20-020 x4'],
+        ['track', '20-020', 'Straight 124 mm', 'N', '4', ''],
+      ]),
+      kato(),
+    );
+    expect(both.problems).toEqual([]);
   });
 
   it('a pack naming a row that has problems is left out too, keeping what it held', () => {

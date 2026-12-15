@@ -438,6 +438,8 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
     if (Object.keys(changes).length) plan.changed.push({ ...entry, changes });
     else plan.unchanged.push(entry);
   });
+  refuseContentLoops(db, maker, plan);
+  refusePiecesLeavingTrack(db, maker, plan);
   // A track pack holds only track, as the catalog will be after Publish: the rows that survive,
   // plus stored products they don't replace (a manufacturer's product this list may not replace
   // stays as it is). This and the missing-contents check repeat together until neither drops a
@@ -503,6 +505,77 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
     };
   }
   return plan;
+}
+
+/**
+ * A pack can't hold itself, however far down (A holds B, B holds A). The graph checked is the
+ * catalog as it will be after Publish: each row's contents, plus the stored links of products
+ * whose contents this file doesn't give. A row whose contents lead back to it is left out
+ * (Antigravity review K5).
+ */
+function refuseContentLoops(db: CatalogDb, maker: string, plan: UploadPlan): void {
+  const withContents = plan.rows.filter((r) => r.contents);
+  if (withContents.length === 0) return;
+  const given = new Set(withContents.map((r) => `${r.fields.catalog_number_norm}\u0000${r.fields.road_number_norm}`));
+  const links = new Map<string, Set<string>>();
+  const link = (from: string, to: string) => {
+    const set = links.get(from);
+    if (set) set.add(to);
+    else links.set(from, new Set([to]));
+  };
+  const stored = db
+    .prepare(
+      `SELECT p.catalog_number_norm AS parent, p.road_number_norm AS road, k.catalog_number_norm AS child
+         FROM product_contents c JOIN products p ON p.id = c.parent_id JOIN products k ON k.id = c.child_id
+        WHERE p.manufacturer_key = ? AND k.manufacturer_key = ? AND p.status <> 'withdrawn' AND k.catalog_number_norm <> ''`,
+    )
+    .all(maker, maker) as { parent: string; road: string; child: string }[];
+  for (const s of stored) if (!given.has(`${s.parent}\u0000${s.road}`)) link(s.parent, s.child);
+  for (const r of withContents) for (const c of r.contents ?? []) link(r.fields.catalog_number_norm, c.catalogNorm);
+  /** Whether `start` can be reached again from its own pieces. */
+  const loops = (start: string) => {
+    const seen = new Set<string>();
+    const stack = [...(links.get(start) ?? [])];
+    while (stack.length > 0) {
+      const at = stack.pop() as string;
+      if (at === start) return true;
+      if (seen.has(at)) continue;
+      seen.add(at);
+      stack.push(...(links.get(at) ?? []));
+    }
+    return false;
+  };
+  const bad = withContents.filter((r) => loops(r.fields.catalog_number_norm));
+  for (const r of bad)
+    plan.problems.push({ line: r.line, message: 'contents lead back to this product (a pack can’t hold itself)' });
+  dropLines(plan, new Set(bad.map((r) => r.line)));
+}
+
+/**
+ * A product a stored track pack holds stays track, unless this file gives that pack new
+ * contents (RailTally refuses a track pack holding anything else: Antigravity review K6).
+ */
+function refusePiecesLeavingTrack(db: CatalogDb, maker: string, plan: UploadPlan): void {
+  const given = new Set(
+    plan.rows.filter((r) => r.contents).map((r) => `${r.fields.catalog_number_norm}\u0000${r.fields.road_number_norm}`),
+  );
+  const holders = db.prepare(
+    `SELECT p.catalog_number AS number, p.catalog_number_norm AS norm, p.road_number_norm AS road
+       FROM product_contents c JOIN products p ON p.id = c.parent_id
+      WHERE c.child_id = ? AND p.category = 'track' AND p.status <> 'withdrawn'`,
+  );
+  const bad: { line: number; number: string }[] = [];
+  for (const r of plan.rows) {
+    if (r.fields.category === 'track') continue;
+    const held = findExisting(db, maker, r.fields.catalog_number_norm, r.fields.road_number_norm);
+    if (!held) continue;
+    const packs = holders.all(held.id) as { number: string; norm: string; road: string }[];
+    const keeps = packs.find((p) => !given.has(`${p.norm}\u0000${p.road}`));
+    if (keeps) bad.push({ line: r.line, number: keeps.number });
+  }
+  for (const b of bad)
+    plan.problems.push({ line: b.line, message: `track pack ${b.number} holds it, so it stays track` });
+  dropLines(plan, new Set(bad.map((b) => b.line)));
 }
 
 /** Takes rows out of every list of the plan (their problems are already listed). */

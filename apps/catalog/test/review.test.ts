@@ -1076,6 +1076,47 @@ describe('fixes from the Antigravity review of A4-A8', () => {
     expect(pendingCount(db).pending).toBe(1);
   });
 
+  it('a reviewer can’t make a track pack RailTally refuses, new or corrected (K6)', () => {
+    const { db, key } = catalog();
+    const track = (extra: Record<string, unknown>) =>
+      facts({ category: 'track', manufacturerKey: 'mfr:kato', roadNameKey: null, roadNumber: null, ...extra });
+    const r = send(db, key, [
+      { kind: 'create', ref: 'piece', facts: track({ catalogNumber: '20-000', name: 'Straight' }) },
+      {
+        kind: 'create',
+        ref: 'pack',
+        facts: track({ catalogNumber: '20-091', contents: [{ ref: 'piece', quantity: 4 }] }),
+      },
+    ]);
+    const batchId = r.ok ? r.batchId : '';
+    const [pack, piece] = [idOf(r, 'pack'), idOf(r, 'piece')];
+    const refused = approveGroups(
+      db,
+      refs,
+      batchId,
+      groupsOf(db, batchId),
+      who,
+      { [pack]: { values: { piecesPerPack: '4' } } },
+      '',
+    );
+    expect(refused.ok ? [] : refused.problems.join(' ')).toMatch(/1 piece per pack/);
+    expect(approveGroups(db, refs, batchId, groupsOf(db, batchId), who, {}, '').ok).toBe(true);
+    const pieceId = submissionStatus(db, key, [piece])[0]?.publishedId as string;
+    const packId = submissionStatus(db, key, [pack])[0]?.publishedId as string;
+    const c = send(db, key, [
+      { kind: 'update', ref: 'a', productId: pieceId, baseRevision: 1, changes: { category: 'locomotive' } },
+      { kind: 'update', ref: 'b', productId: packId, baseRevision: 1, changes: { piecesPerPack: 4 } },
+    ]);
+    const batch2 = c.ok ? c.batchId : '';
+    expect(groupsOf(db, batch2)).toHaveLength(2);
+    for (const g of groupsOf(db, batch2)) {
+      const done = approveGroups(db, refs, batch2, [g], who, {}, '');
+      expect(done.ok ? [] : done.problems.join(' ')).toMatch(/stays track|1 piece per pack/);
+    }
+    expect(getProduct(db, pieceId)?.category).toBe('track');
+    expect(getProduct(db, packId)?.piecesPerPack).toBe(1);
+  });
+
   it('a correction with an entry not in the lists keeps the product published (K9)', () => {
     const { db, key, hopper } = catalog();
     const r = send(db, key, [
