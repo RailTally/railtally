@@ -33,6 +33,9 @@ describe('the community catalog bulk page', () => {
     expect(groupOf(row(1, { state: 'dismissed' }))).toBe('dismissed');
     expect(groupOf(row(1, { check: { ok: false, problems: [] } }))).toBe('cantSend');
     expect(groupOf(row(1, { state: 'rejected', lookup: { productId: null } }))).toBe('turnedDown');
+    // A maker the catalog doesn't list yet: nothing to ask, so ready to send (Q4).
+    expect(groupOf(row(1, { canLookup: false }))).toBe('ready');
+    expect(groupOf(row(1, { canLookup: true }))).toBe('unchecked');
   });
 
   it('says why a product or a pack piece can’t be sent, in words (not undefined)', async () => {

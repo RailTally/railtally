@@ -34,6 +34,8 @@ export interface CatalogRow {
   state: 'none' | 'dismissed' | 'submitted' | 'approved' | 'rejected';
   reviewNote: string | null;
   lookup: { productId: string | null } | null;
+  /** False when the catalog can't be asked about it (a maker it doesn't list yet): never "checked". */
+  canLookup?: boolean;
   check: {
     ok: boolean;
     problems: { productId: string; code: string; productName: string; piece: boolean; message: CoreMessage }[];
@@ -57,7 +59,8 @@ export function groupOf(r: CatalogRow): CatalogGroup {
   if (r.lookup?.productId) return 'found';
   if (!r.check.ok) return 'cantSend';
   if (r.state === 'rejected') return 'turnedDown';
-  return r.lookup ? 'ready' : 'unchecked';
+  // Nothing to ask the catalog (its maker goes as a suggestion): ready to send as it is (Q4).
+  return r.lookup || r.canLookup === false ? 'ready' : 'unchecked';
 }
 
 const BATCH = 100;

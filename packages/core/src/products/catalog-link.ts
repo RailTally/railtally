@@ -706,6 +706,12 @@ export interface CatalogCandidate {
   reviewNote: string | null;
   /** The kept lookup answer, when fresh and asked with what the product would be asked today. */
   lookup: CatalogCard['lookup'];
+  /**
+   * Whether the catalog can be asked about it at all: a maker the catalog doesn't list yet (sent
+   * as a suggestion) or no product number can't be looked up, so it is never "checked"
+   * (Antigravity review Q4).
+   */
+  canLookup: boolean;
   check: SendCheck;
 }
 
@@ -772,6 +778,7 @@ export function catalogCandidates(db: Db, collectionId: string, now = Date.now()
       state: p.catalogSendState,
       reviewNote: p.catalogReviewNote,
       lookup: usableLookup(db, collectionId, p, now),
+      canLookup: catalogLookupQuery(db, collectionId, p.id) !== null,
       check: canSendToCatalog(db, collectionId, p.id),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));

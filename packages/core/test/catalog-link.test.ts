@@ -531,6 +531,13 @@ describe('the bulk page list (D4 S5)', () => {
       [a.id, true],
       [b.id, false],
     ]);
+    // A maker the catalog doesn't list yet can't be looked up, but can be sent (Q4).
+    const jackson = w.keyed('manufacturer', { name: 'Jackson Railcar' }, null);
+    const d = w.product({ name: 'D tank car', manufacturerId: jackson.id, catalogNumber: 'N601019' });
+    createItem(w.db, w.ctx, { productId: d.id });
+    const byId = new Map(catalogCandidates(w.db, w.collectionId).map((r) => [r.productId, r]));
+    expect(byId.get(a.id)?.canLookup).toBe(true);
+    expect(byId.get(d.id)).toMatchObject({ canLookup: false, check: { ok: true } });
   });
 
   it('leaves out products nothing uses, but keeps the pieces of a pack an item uses', () => {
