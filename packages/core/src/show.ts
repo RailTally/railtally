@@ -16,7 +16,7 @@ import type { Category, ItemStatus } from '@railtally/shared';
 import { and, eq, inArray } from 'drizzle-orm';
 import { listItemSummaries } from './items/summaries.ts';
 import { messageText } from './messages.ts';
-import { normalizeBarcode, normalizeCatalogNumber, normalizeName, normalizeRoadNumber } from './normalize.ts';
+import { barcodeScanKeys, normalizeCatalogNumber, normalizeName, normalizeRoadNumber } from './normalize.ts';
 import { listTrackLots } from './track/service.ts';
 
 export const SHOW_STATUSES = ['owned', 'preordered', 'wishlist'] as const satisfies readonly ItemStatus[];
@@ -50,7 +50,7 @@ export interface ShowItem {
   saleNote: string | null;
   /** Attachment id of the primary photo (thumbnail at /attachments/:id/file?thumb=1). */
   photoId: string | null;
-  /** UPC/EAN/JAN codes and maker's codes of its product, normalized (a maker's code by normalizeCode). */
+  /** UPC/EAN/JAN codes and maker's codes of its product, and barcodeScanKeys of its unconfirmed box code. */
   barcodes: string[];
 }
 
@@ -154,13 +154,13 @@ export function showSnapshot(db: Db, collectionId: string): ShowSnapshot {
         photoId: s.primaryPhotoId,
         barcodes: withBoxBarcode(
           s.productId ? (barcodes.get(s.productId) ?? []) : [],
-          normalizeBarcode(own.get(s.id)?.boxBarcode ?? null),
+          barcodeScanKeys(own.get(s.id)?.boxBarcode ?? null),
         ),
       };
     }),
   };
 }
 
-function withBoxBarcode(codes: string[], box: string | null): string[] {
-  return box && !codes.includes(box) ? [...codes, box] : codes;
+function withBoxBarcode(codes: string[], box: string[]): string[] {
+  return [...new Set([...codes, ...box])];
 }

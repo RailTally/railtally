@@ -118,6 +118,18 @@ export function normalizeBarcode(value: TextInput): string | null {
   return isValidGtin(digits) ? digits.padStart(14, '0') : digits;
 }
 
+/**
+ * Keys a scanned or typed box code is matched by: its barcode key (digits, GTIN-14 when valid)
+ * and its code key (as a maker's code, letters kept). A code with letters is only a maker's
+ * code, so it has no digits-only key: "AB-1234" must not match "1234". Show mode builds its
+ * offline copy and searches it with this same rule (Codex J1, J2).
+ */
+export function barcodeScanKeys(value: TextInput): string[] {
+  const text = toText(value);
+  const keys = [/\p{L}/u.test(text) ? null : normalizeBarcode(text), normalizeCode(text)];
+  return [...new Set(keys.filter((k): k is string => k !== null))];
+}
+
 /** Barcode kinds that get GTIN treatment; other identifier kinds are plain codes. */
 export const BARCODE_KINDS = ['upc', 'ean', 'jan'] as const;
 

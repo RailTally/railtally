@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  barcodeScanKeys,
   cleanText,
   isValidGtin,
   normalizeBarcode,
@@ -155,5 +156,15 @@ describe('every normalizer', () => {
         if (out !== null) expect(out).toMatch(/^[a-z0-9]+$/);
       }
     }
+  });
+});
+
+describe('barcodeScanKeys (Codex J1, J2)', () => {
+  it('gives a code with letters only its code key, and a numeric one both keys', () => {
+    expect(barcodeScanKeys('AB-1234')).toEqual(['ab1234']);
+    expect(barcodeScanKeys('1234')).toEqual(['1234']);
+    expect(barcodeScanKeys('012345678905')).toEqual(['00012345678905', '012345678905']);
+    expect(barcodeScanKeys('0210038800')).toEqual(['0210038800']);
+    expect(barcodeScanKeys('')).toEqual([]);
   });
 });

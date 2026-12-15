@@ -4,7 +4,7 @@
 // "176-8521" finds "1768521" and "NS 76430" finds road number 76430). Items whose catalog
 // number, road number or barcode equals a typed word count as exact and come first.
 
-import { normalizeBarcode, normalizeCode, normalizeName } from '@railtally/core/normalize';
+import { barcodeScanKeys, normalizeCode, normalizeName } from '@railtally/core/normalize';
 import type { ShowItem } from './offline.ts';
 
 export interface ShowResult {
@@ -103,12 +103,8 @@ export function wishlistItems(items: ShowItem[]): ShowItem[] {
  * 13-digit scan of the same box match), or this maker's code (a 10-digit Micro-Trains box code). Owned first. A hint only: cases get swapped.
  */
 export function scanShow(items: ShowItem[], code: string): ShowResult[] {
-  // A maker's code is kept by normalizeCode (letters too); a UPC/EAN/JAN by normalizeBarcode.
-  // A scan with letters is only a maker's code: the digits pulled out of it must not match an
-  // unrelated numeric code ("AB-1234" is not "1234", Codex J1).
-  const norms = [/\p{L}/u.test(code) ? null : normalizeBarcode(code), normalizeCode(code)].filter(
-    (n): n is string => n !== null,
-  );
+  // The same keys the offline copy was built with (core's barcodeScanKeys).
+  const norms = barcodeScanKeys(code);
   if (norms.length === 0) return [];
   return items
     .filter((i) => i.barcodes.some((b) => norms.includes(b)))

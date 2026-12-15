@@ -61,8 +61,20 @@ describe('show snapshot', () => {
     expect(snap.items[0]).toMatchObject({
       id: op.itemId,
       status: 'owned',
-      barcodes: [expect.stringMatching(/^0*12345678905$/)],
+      // Its barcode key and its code key (barcodeScanKeys), so a scan matches either way.
+      barcodes: ['00012345678905', '012345678905'],
     });
+  });
+
+  it('keeps the letters of an unconfirmed box code, so scanning it finds it (Codex J2)', () => {
+    const t = setup();
+    const op = applyClientOp(t.db, t.ctx, {
+      clientOpId: '01890000-0000-7000-8000-0000000000b2',
+      kind: 'quick_add',
+      data: { name: 'Caboose', barcode: 'AB-1234' },
+    });
+    const snap = showSnapshot(t.db, t.collectionId);
+    expect(snap.items.find((i) => i.id === op.itemId)?.barcodes).toEqual(['ab1234']);
   });
 
   it("keeps a box code confirmed as a maker's code, so a scan still finds it (Codex H1)", () => {

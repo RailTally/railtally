@@ -1,4 +1,4 @@
-import { normalizeCode, normalizeName } from '@railtally/core/normalize';
+import { barcodeScanKeys, normalizeCode, normalizeName } from '@railtally/core/normalize';
 import { describe, expect, it } from 'vitest';
 import type { ShowItem } from '../src/lib/offline.ts';
 import { ownedWarning, scanShow, searchShow, wishlistItems } from '../src/lib/show-search.ts';
@@ -106,5 +106,15 @@ describe('show mode search', () => {
     // Letters and digits: only the code with the same letters, not one with its digits (Codex J1).
     expect(scanShow(mtl, 'AB-1234').map((r) => r.item.id)).toEqual(['x']);
     expect(scanShow(mtl, '1234').map((r) => r.item.id)).toEqual(['y']);
+  });
+
+  it('finds an item by its unconfirmed box code with letters, keyed as the offline copy keys it (Codex J2)', () => {
+    const shelf = [
+      item({ id: 'b', name: 'Caboose', barcodes: barcodeScanKeys('AB-1234') }),
+      item({ id: 'n', name: 'Tank car', barcodes: barcodeScanKeys('1234') }),
+    ];
+    expect(scanShow(shelf, 'AB-1234').map((r) => r.item.id)).toEqual(['b']);
+    expect(scanShow(shelf, 'ab 1234').map((r) => r.item.id)).toEqual(['b']);
+    expect(scanShow(shelf, '1234').map((r) => r.item.id)).toEqual(['n']);
   });
 });
