@@ -10,6 +10,7 @@ import { createCatalogApp } from '../src/app.ts';
 import { createStaff } from '../src/auth.ts';
 import { BUNDLED_SEED_DIR } from '../src/config.ts';
 import { type CatalogDb, openCatalog } from '../src/db.ts';
+import { withdrawProduct } from '../src/edit.ts';
 import { getProduct, getPublicProduct } from '../src/products.ts';
 import { loadReferences } from '../src/references.ts';
 import {
@@ -1156,6 +1157,32 @@ describe('fixes from the Antigravity review of A4-A8', () => {
     expect(together.ok ? [] : together.problems.join(' ')).toMatch(/moves a piece out of track/);
     expect(getProduct(db, piece)?.category).toBe('track');
     expect(pendingCount(db).pending).toBe(2);
+  });
+
+  it('follows a piece replaced since it was sent when checking a correction approved with it (G1)', () => {
+    const { db, key } = catalog();
+    const track = (extra: Record<string, unknown>) =>
+      facts({ category: 'track', manufacturerKey: 'mfr:kato', roadNameKey: null, roadNumber: null, ...extra });
+    const first = send(db, key, [
+      { kind: 'create', ref: 'a', facts: track({ catalogNumber: '20-000' }) },
+      { kind: 'create', ref: 'b', facts: track({ catalogNumber: '20-001' }) },
+    ]);
+    const firstBatch = first.ok ? first.batchId : '';
+    expect(approveGroups(db, refs, firstBatch, groupsOf(db, firstBatch), who, {}, '').ok).toBe(true);
+    const [a, b] = submissionStatus(db, key, [idOf(first, 'a'), idOf(first, 'b')]).map((x) => x.publishedId as string);
+    const r = send(db, key, [
+      {
+        kind: 'create',
+        ref: 'pack',
+        facts: track({ catalogNumber: '20-091', contents: [{ productId: a, quantity: 4 }] }),
+      },
+      { kind: 'update', ref: 'c', productId: b, baseRevision: 1, changes: { category: 'accessory' } },
+    ]);
+    expect(withdrawProduct(db, a as string, b as string, 'duplicate', 'maint')).toEqual({ ok: true });
+    const batchId = r.ok ? r.batchId : '';
+    const together = approveGroups(db, refs, batchId, groupsOf(db, batchId), who, {}, '');
+    expect(together.ok ? [] : together.problems.join(' ')).toMatch(/moves a piece out of track/);
+    expect(getProduct(db, b as string)?.category).toBe('track');
   });
 
   it('a correction with an entry not in the lists keeps the product published (K9)', () => {

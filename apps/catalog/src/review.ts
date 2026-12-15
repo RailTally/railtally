@@ -495,7 +495,12 @@ function checkTrackPacksTogether(db: CatalogDb, plans: Plan[], problems: string[
     if (p.facts.category !== 'track') continue;
     const pieces =
       p.row.kind === 'create'
-        ? (p.facts.contents as Content[]).flatMap((c) => (c.productId ? [c.productId] : []))
+        ? // As the insert below links them: a piece withdrawn since is followed to its replacement
+          // (Codex review round 2, G1).
+          (p.facts.contents as Content[]).flatMap((c) => {
+            const piece = c.productId ? getPublicProduct(db, c.productId) : null;
+            return piece && piece !== 'withdrawn' ? [piece.id] : [];
+          })
         : (childrenOf.all(p.row.product_id) as { id: string }[]).map((c) => c.id);
     if (pieces.some((id) => corrected.has(id) && categoryOf(id) !== 'track'))
       problems.push(
