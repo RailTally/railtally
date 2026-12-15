@@ -167,6 +167,28 @@ describe('Apply with facts checked against each other (review C8)', () => {
   });
 });
 
+describe('a product number and "only sold in a set" (review Q3)', () => {
+  it('applying the catalog’s number makes a set-only piece one sold on its own', () => {
+    const { db, ctx, collectionId, product } = world();
+    const p = product({ catalogNumber: null, soldOnlyInSet: true });
+    linkToCatalogProduct(db, ctx, p.id, catalogHopper());
+    expect(catalogCard(db, collectionId, p.id).offers.map((o) => o.field)).toEqual(['catalogNumber', 'inSetOnly']);
+    answerCatalogOffer(db, ctx, p.id, 'catalogNumber', 'apply');
+    expect(getProduct(db, collectionId, p.id)).toMatchObject({ catalogNumberRaw: '50005840', soldOnlyInSet: false });
+    expect(catalogCard(db, collectionId, p.id).offers).toEqual([]);
+  });
+
+  it('applying "only in a set" takes the number away and answers its offer', () => {
+    const { db, ctx, collectionId, product } = world();
+    const p = product();
+    linkToCatalogProduct(db, ctx, p.id, catalogHopper({ catalogNumber: '', inSetOnly: true }));
+    expect(catalogCard(db, collectionId, p.id).offers.map((o) => o.field)).toEqual(['catalogNumber', 'inSetOnly']);
+    answerCatalogOffer(db, ctx, p.id, 'inSetOnly', 'apply');
+    expect(getProduct(db, collectionId, p.id)).toMatchObject({ catalogNumberRaw: null, soldOnlyInSet: true });
+    expect(catalogCard(db, collectionId, p.id).offers).toEqual([]);
+  });
+});
+
 describe('offers for a road made private after they were saved (Codex review F3)', () => {
   it('drops them when a private road is picked after linking, and Apply changes nothing', () => {
     const { db, ctx, collectionId, keyed, product } = world();

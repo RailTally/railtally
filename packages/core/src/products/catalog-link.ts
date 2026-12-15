@@ -430,6 +430,14 @@ function applyCatalogFact(
     Object.assign(patch, more);
     answered.push(partner);
   }
+  // A product number and "only sold in a set" exclude each other (review Q3): the catalog's
+  // number makes the piece one sold on its own, and the catalog's "only in a set" takes the
+  // number away, so the other offer is answered with it.
+  if (field === 'catalogNumber' && catalog.catalogNumber && p.soldOnlyInSet) {
+    patch.soldOnlyInSet = false;
+    if (!answered.includes('inSetOnly')) answered.push('inSetOnly');
+  }
+  if (field === 'inSetOnly' && catalog.inSetOnly && !answered.includes('catalogNumber')) answered.push('catalogNumber');
   updateProduct(db, ctx, p.id, { version: p.version, ...patch });
   return answered;
 }
