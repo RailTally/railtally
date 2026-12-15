@@ -7,6 +7,7 @@ import { CATEGORIES } from '@railtally/shared';
 import { audit, type CatalogDb, touchPacksHolding } from './db.ts';
 import type { References, RefKind } from './references.ts';
 import { relinkWithdrawnProduct } from './series.ts';
+import { TEXT_MAX } from './submissions.ts';
 import { searchText } from './upload.ts';
 
 /** The fields a form sends (all text; empty = none). */
@@ -66,7 +67,13 @@ export function updateProduct(
   if (!inSetOnly && !catalogNorm) problems.push('A catalog number is needed.');
   const name = input.name.trim();
   if (!name) problems.push('A name is needed.');
-  if (name.length > 200) problems.push('The name is too long (200 characters at most).');
+  if (name.length > TEXT_MAX.name) problems.push(`The name is too long (${TEXT_MAX.name} characters at most).`);
+  if (catalogNumber.length > TEXT_MAX.catalogNumber)
+    problems.push(`The catalog number is too long (${TEXT_MAX.catalogNumber} characters at most).`);
+  if (input.roadNumber.trim().length > TEXT_MAX.roadNumber)
+    problems.push(`The road number is too long (${TEXT_MAX.roadNumber} characters at most).`);
+  if (input.paintScheme.trim().length > TEXT_MAX.paintScheme)
+    problems.push(`The paint scheme is too long (${TEXT_MAX.paintScheme} characters at most).`);
   const pieces = Number(input.piecesPerPack.trim() || '1');
   if (!Number.isInteger(pieces) || pieces < 1) problems.push('Pieces per pack must be a whole number of 1 or more.');
   const roadNumber = input.roadNumber.trim() || null;

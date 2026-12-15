@@ -59,7 +59,7 @@ import {
   type UpdateData,
   waitingSeriesSubmission,
 } from './series.ts';
-import { type Facts, REF_FIELDS, type RefField } from './submissions.ts';
+import { type Facts, REF_FIELDS, type RefField, TEXT_MAX } from './submissions.ts';
 import {
   applyUpload,
   planUpload,
@@ -151,6 +151,12 @@ function page(
 }
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+
+/** The longest text RailTally accepts for a fact, as a maxlength attribute (Antigravity review K8). */
+const maxLength = (field: string) => {
+  const max = (TEXT_MAX as Record<string, number>)[field];
+  return max ? ` maxlength="${max}"` : '';
+};
 
 const csrfField = (staff: { csrf: string }) => `<input type="hidden" name="csrf" value="${h(staff.csrf)}">`;
 const date = (ms: number | null | undefined) => (ms ? new Date(ms).toISOString().slice(0, 16).replace('T', ' ') : '—');
@@ -993,7 +999,7 @@ function productPage(
     )
     .all(id) as { at: number; actor: string; action: string; detail: string }[];
   const field = (name: keyof ProductEdit, label: string, hint = '') =>
-    `<label>${h(label)}${hint ? ` <span class="hint">${h(hint)}</span>` : ''}<input type="text" name="${name}" value="${h(v[name])}"></label>`;
+    `<label>${h(label)}${hint ? ` <span class="hint">${h(hint)}</span>` : ''}<input type="text" name="${name}" value="${h(v[name])}"${maxLength(name)}></label>`;
   const releases = (
     JSON.parse(row.releases as string) as {
       label: string | null;
@@ -1192,7 +1198,7 @@ function submissionBlock(
   const input = (field: string, value: string) =>
     field === 'category'
       ? `<select name="e:${h(s.id)}:category">${CATEGORIES.map((cat) => `<option value="${cat}"${value === cat ? ' selected' : ''}>${h(cat.replace('_', ' '))}</option>`).join('')}</select>`
-      : `<input type="text" name="e:${h(s.id)}:${field}" value="${h(value)}">`;
+      : `<input type="text" name="e:${h(s.id)}:${field}" value="${h(value)}"${maxLength(field)}>`;
   const unlistedHint = (field: string) => {
     const t = wrote(field);
     if (t && field === 'manufacturerKey')

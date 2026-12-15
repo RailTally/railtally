@@ -292,9 +292,20 @@ export function approveGroups(
     checkContents(db, made, g.submissions, problems);
     plans.push(...made);
   }
-  // Two new products in this decision with the same natural key.
+  // Two products in this decision ending up with the same natural key: two new ones, or a
+  // correction moving a product onto a key that another new product or correction also takes.
+  // naturalKeyTaken only sees the database, so this would otherwise hit the unique index inside
+  // the transaction (Antigravity review K3).
   const keys = new Map<string, SubmissionRow>();
-  for (const p of plans.filter((x) => x.row.kind === 'create' && !x.facts.inSetOnly)) {
+  const movesKey = (x: Plan) =>
+    x.row.kind === 'create'
+      ? !x.facts.inSetOnly
+      : Boolean(
+          x.changes &&
+            normalizeCatalogNumber(x.facts.catalogNumber) &&
+            ['manufacturerKey', 'catalogNumber', 'roadNumber'].some((f) => f in (x.changes ?? {})),
+        );
+  for (const p of plans.filter(movesKey)) {
     const k = naturalKey(p.facts);
     const other = keys.get(k);
     if (other) problems.push(`${label(p.row)}: the same catalog and road number as ${label(other)}`);

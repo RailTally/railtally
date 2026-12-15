@@ -169,8 +169,14 @@ export function createCatalogApp(opts: AppOptions) {
     await next();
     // RailTally installs call this from their own servers, never from a browser, so there is no
     // Access-Control-Allow-Origin: other websites' pages can't use it (decided 2026-12-02).
-    // Answers to a submit key, and anything sent with POST, are never cached (§6.2).
-    const keyed = c.req.method !== 'GET' || c.req.path.startsWith('/api/v1/submissions');
+    // Answers to a submit key, and anything sent with POST, are never cached (§6.2). Any request
+    // carrying an Authorization header counts as keyed, so /submitter-keys/me can't be served from
+    // a shared cache to another install (Antigravity review K4).
+    const keyed =
+      c.req.method !== 'GET' ||
+      c.req.path.startsWith('/api/v1/submissions') ||
+      c.req.path.startsWith('/api/v1/submitter-keys') ||
+      c.req.header('authorization') !== undefined;
     c.header('Cache-Control', keyed ? 'no-store' : 'public, max-age=300');
     // Product answers depend on the categories the install says it knows (forClient), so a
     // shared cache must keep one copy per header value (Codex review).

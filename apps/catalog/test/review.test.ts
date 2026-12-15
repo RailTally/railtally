@@ -888,6 +888,8 @@ describe('blocked installs and their reference', () => {
       app.request('/api/v1/submitter-keys/me', { headers: { authorization: `Bearer ${bearer}` } });
     const ok = await me(secret);
     expect(ok.status).toBe(200);
+    // An answer about one key must never sit in a shared cache (Antigravity review K4).
+    expect(ok.headers.get('cache-control')).toBe('no-store');
     expect(await ok.json()).toEqual({ displayName: 'Tester', reference: keyReference(key) });
     expect((await me('rtk_unknownunknownunknownunknown')).status).toBe(401);
     setKeyBlocked(db, key, true, 'Spam', 'maint');
@@ -972,5 +974,123 @@ describe('blocked installs and their reference', () => {
       body: new URLSearchParams({ csrf: csrfOf(first), back: '/admin/senders?show=all&next=//evil.test' }),
     });
     expect(elsewhere.headers.get('location')).toBe('/admin/review?msg=unblocked');
+  });
+});
+
+describe('fixes from the Antigravity review of A4-A8', () => {
+  it('refuses two corrections moving onto the same new number in one decision (K3), with no 500', () => {
+    const { db, key, hopper } = catalog();
+    const other = send(db, key, [{ kind: 'create', ref: 'o', facts: facts({ catalogNumber: '50005841' }) }]);
+    const otherBatch = other.ok ? other.batchId : '';
+    expect(approveGroups(db, refs, otherBatch, groupsOf(db, otherBatch), who, {}, '').ok).toBe(true);
+    const second = submissionStatus(db, key, [idOf(other, 'o')])[0]?.publishedId as string;
+    const r = send(db, key, [
+      {
+        kind: 'update',
+        ref: 'a',
+        productId: hopper,
+        baseRevision: 1,
+        changes: { catalogNumber: 'X1', roadNumber: '7' },
+      },
+      {
+        kind: 'update',
+        ref: 'b',
+        productId: second,
+        baseRevision: 1,
+        changes: { catalogNumber: 'X1', roadNumber: '7' },
+      },
+    ]);
+    const batchId = r.ok ? r.batchId : '';
+    const done = approveGroups(db, refs, batchId, groupsOf(db, batchId), who, {}, '');
+    expect(done.ok ? [] : done.problems.join(' ')).toMatch(/same catalog and road number/);
+    expect(getProduct(db, hopper)?.catalogNumber).toBe('50005840');
+  });
+
+  it('refuses a new product and a correction taking the same number in one decision (K3)', () => {
+    const { db, key, hopper } = catalog();
+    const r = send(db, key, [
+      { kind: 'create', ref: 'n', facts: facts({ catalogNumber: 'Y1', roadNumber: '5' }) },
+      {
+        kind: 'update',
+        ref: 'c',
+        productId: hopper,
+        baseRevision: 1,
+        changes: { catalogNumber: 'Y1', roadNumber: '5' },
+      },
+    ]);
+    const batchId = r.ok ? r.batchId : '';
+    const done = approveGroups(db, refs, batchId, groupsOf(db, batchId), who, {}, '');
+    expect(done.ok).toBe(false);
+    expect(db.prepare("SELECT count(*) AS n FROM products WHERE source = 'community'").get()).toEqual({ n: 0 });
+  });
+
+  it('never keeps a product line of the old maker when the line is left out (K7)', () => {
+    const { db, key, hopper } = catalog();
+    db.prepare("UPDATE products SET product_line_key = 'line:atlas-master' WHERE id = ?").run(hopper);
+    const r = send(db, key, [
+      {
+        kind: 'update',
+        ref: 'c',
+        productId: hopper,
+        baseRevision: 1,
+        changes: { manufacturerKey: 'mfr:kato', productLineKey: null },
+      },
+    ]);
+    const batchId = r.ok ? r.batchId : '';
+    const sub = idOf(r, 'c');
+    const done = approveGroups(
+      db,
+      refs,
+      batchId,
+      groupsOf(db, batchId),
+      who,
+      { [sub]: { leaveOut: ['productLineKey'] } },
+      '',
+    );
+    expect(done.ok ? [] : done.problems.join(' ')).toMatch(/belongs to another manufacturer/);
+    expect(getProduct(db, hopper)?.manufacturerKey).toBe('mfr:atlas');
+  });
+
+  it('refuses a reviewer’s edit longer than RailTally accepts (K8)', () => {
+    const { db, key } = catalog();
+    const r = send(db, key, [{ kind: 'create', ref: 'n', facts: facts({ catalogNumber: 'Z1' }) }]);
+    const batchId = r.ok ? r.batchId : '';
+    const sub = idOf(r, 'n');
+    for (const [field, max] of [
+      ['name', 200],
+      ['catalogNumber', 80],
+      ['roadNumber', 40],
+      ['paintScheme', 120],
+    ] as const) {
+      const done = approveGroups(
+        db,
+        refs,
+        batchId,
+        groupsOf(db, batchId),
+        who,
+        { [sub]: { values: { [field]: 'x'.repeat(max + 1) } } },
+        '',
+      );
+      expect(done.ok ? [] : done.problems.join(' ')).toMatch(new RegExp(`${field} is too long`));
+    }
+    expect(pendingCount(db).pending).toBe(1);
+  });
+
+  it('a correction with an entry not in the lists keeps the product published (K9)', () => {
+    const { db, key, hopper } = catalog();
+    const r = send(db, key, [
+      {
+        kind: 'update',
+        ref: 'c',
+        productId: hopper,
+        baseRevision: 1,
+        changes: { roadNumber: '378212' },
+        unlisted: [{ field: 'carTypeKey', text: 'Funny hopper' }],
+      },
+    ]);
+    const batchId = r.ok ? r.batchId : '';
+    const done = approveGroups(db, refs, batchId, groupsOf(db, batchId), who, {}, '');
+    expect(done.ok ? [] : done.problems).toEqual([]);
+    expect(getPublicProduct(db, hopper)).toMatchObject({ status: 'published', roadNumber: '378212' });
   });
 });

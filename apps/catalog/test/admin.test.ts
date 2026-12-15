@@ -236,6 +236,12 @@ describe('catalog admin interface', () => {
     expect(clash.status).toBe(400);
     expect(await clash.text()).toContain('Another product already has this catalog and road number');
 
+    // Longer than RailTally accepts: refused, and the form says how long a field may be (K8).
+    expect(detail).toContain('name="roadNumber" value="378211" maxlength="40"');
+    const tooLong = await post(app, cookie, `/admin/products/${a?.id}`, { ...edit, roadNumber: '9'.repeat(41) });
+    expect(tooLong.status).toBe(400);
+    expect(await tooLong.text()).toContain('The road number is too long');
+
     expect(
       (
         await post(app, cookie, `/admin/products/${b?.id}/withdraw`, {

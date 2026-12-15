@@ -147,6 +147,13 @@ const ReleaseInput = z.object({
     .transform((v) => v ?? null),
 });
 
+/**
+ * Longest text RailTally accepts for these facts (its CatalogProductInput in core
+ * products/community.ts). A reviewer's or admin's edit past them would leave the install unable
+ * to read the answer, so the sender waits forever (Antigravity review K8).
+ */
+export const TEXT_MAX = { name: 200, catalogNumber: 80, roadNumber: 40, paintScheme: 120 } as const;
+
 const FactsInput = z.object({
   category: z.string().max(40),
   manufacturerKey: z.string().max(120),
@@ -316,6 +323,8 @@ export function checkFacts(
     if (id.kind !== 'mfr_sku' && !isValidGtin(id.value.replace(/\D/g, '')))
       problems.push(`${id.kind.toUpperCase()} "${id.value}" has a wrong check digit`);
   }
+  for (const [field, max] of Object.entries(TEXT_MAX) as [keyof typeof TEXT_MAX, number][])
+    if ((facts[field] ?? '').length > max) problems.push(`${field} is too long (${max} characters at most)`);
   if (JSON.stringify(facts.attributes).length > 4000) problems.push('attributes are too long');
   return { facts, unlisted, problems };
 }
