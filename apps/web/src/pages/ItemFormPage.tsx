@@ -613,7 +613,8 @@ function ItemForm(props: {
       return;
     }
     setErrors({});
-    const hasProductInfo = Boolean(p.manufacturerId || p.catalogNumber.trim());
+    // Ticking "No product number of its own" says what the product is, so it makes one too.
+    const hasProductInfo = Boolean(p.manufacturerId || p.catalogNumber.trim() || p.soldOnlyInSet);
     if (!item && !hasProductInfo && !p.productName.trim() && !f.name.trim()) {
       setErrors({ productName: t('form.needName') });
       return;
@@ -873,7 +874,12 @@ function ItemForm(props: {
                 label={t('form.soldOnlyInSet')}
                 description={t('form.soldOnlyInSetHint')}
                 checked={p.soldOnlyInSet}
-                onChange={(e) => setPf('soldOnlyInSet', e.currentTarget.checked)}
+                onChange={(e) => {
+                  const only = e.currentTarget.checked;
+                  // The number goes too, so matching, the catalog search and "has product info"
+                  // don't keep using a number the box no longer shows (Q5).
+                  setP((s) => ({ ...s, soldOnlyInSet: only, catalogNumber: only ? '' : s.catalogNumber }));
+                }}
               />
               {ref('scale', t('form.scale'), p.scaleId, (v) => setPf('scaleId', v))}
               {category === 'track' &&

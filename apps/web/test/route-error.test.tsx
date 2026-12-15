@@ -60,6 +60,9 @@ describe('RouteError', () => {
     renderFailing(new Error('boom'));
     expect(reload).not.toHaveBeenCalled();
     expect(screen.getByText('Try again')).toBeTruthy();
+    // A fault in the page isn't a network outage (Antigravity P3).
+    expect(screen.getByRole('alert').textContent).toContain('Something went wrong on this page');
+    expect(screen.getByRole('alert').textContent).not.toContain('Could not reach RailTally');
   });
 
   it('shows the error with Try again when the browser blocks storage', () => {

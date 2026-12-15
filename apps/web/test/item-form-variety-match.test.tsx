@@ -120,4 +120,31 @@ describe('Already in your catalog', () => {
     });
     expect(sent.some((r) => r.method === 'PUT')).toBe(false);
   });
+
+  it('ticking "No product number of its own" drops the number typed (Antigravity Q5)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url.includes('/settings'))
+          return json({
+            settings: {},
+            collection: { baseCurrency: 'USD', version: 1 },
+            install: { onlineLookup: false, catalogLookup: false, catalogSubmit: false, updateCheck: false },
+          });
+        return json({ items: [] });
+      }),
+    );
+    renderApp(
+      <Routes>
+        <Route path="/c/:collectionId/items/new" element={<ItemFormPage />} />
+      </Routes>,
+      '/c/c1/items/new',
+    );
+    const number = (await screen.findByLabelText(/^Product number/)) as HTMLInputElement;
+    fireEvent.change(number, { target: { value: '20-091' } });
+    const only = screen.getByRole('checkbox', { name: /No product number of its own/ });
+    fireEvent.click(only);
+    fireEvent.click(only);
+    expect(number.value).toBe('');
+  });
 });

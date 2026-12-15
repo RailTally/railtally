@@ -27,7 +27,8 @@
   "loadFailed": {
     "title": "This couldn't be loaded",
     "retry": "Try again",
-    "pageTitle": "Couldn't load"
+    "pageTitle": "Couldn't load",
+    "pageBroke": "Something went wrong on this page. Reloading may help; if it keeps happening, it's a bug in RailTally."
   },
   "notFound": {
     "title": "Not found",
