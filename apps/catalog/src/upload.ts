@@ -555,6 +555,8 @@ function refuseContentLoops(db: CatalogDb, maker: string, plan: UploadPlan): voi
   dropLines(plan, new Set(bad.map((r) => r.line)));
 }
 
+// A stored pack's contents for these checks: unlinked pieces (described by name) count, withdrawn
+// ones don't (Codex review of V4, H4).
 /** Why a pack inside a pack is refused (the maintainer, 2026-12-15; data-model §13). */
 export const NO_PACKS_IN_PACKS = 'a pack or set can’t hold another pack or set';
 
@@ -568,8 +570,8 @@ function refusePacksInPacks(db: CatalogDb, maker: string, plan: UploadPlan): voi
   const given = new Map<string, ParsedRow>();
   for (const r of plan.rows) if (r.contents) given.set(key(r.fields.catalog_number_norm, r.fields.road_number_norm), r);
   const stored = db.prepare(
-    `SELECT p.road_number_norm AS road, (SELECT count(*) FROM product_contents c JOIN products k ON k.id = c.child_id
-         WHERE c.parent_id = p.id AND k.status <> 'withdrawn') AS n
+    `SELECT p.road_number_norm AS road, (SELECT count(*) FROM product_contents c LEFT JOIN products k ON k.id = c.child_id
+         WHERE c.parent_id = p.id AND (c.child_id IS NULL OR k.status <> 'withdrawn')) AS n
        FROM products p WHERE p.manufacturer_key = ? AND p.catalog_number_norm = ? AND p.status <> 'withdrawn'`,
   );
   /** Whether a product with this catalog number will hold anything after Publish. */

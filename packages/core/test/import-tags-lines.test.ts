@@ -352,4 +352,23 @@ describe('import planning fixes (Antigravity 2026-12-15, U1-U4)', () => {
     expect(plan.newReferences.filter((r) => r.kind === 'tag')).toHaveLength(50);
     expect(plan.newReferences.map((r) => r.name)).not.toContain('Tag 51');
   });
+
+  it('a preview choice for one mark never overrides a road found by another mark (H2)', () => {
+    const { db, ctx, collectionId } = setup();
+    const bbb = createReference(db, ctx, 'road_name', { name: 'Big Bend Belt', reportingMark: 'BBB', kind: 'class1' });
+    const rows = [['Road'], ['Example Rail (AAA)'], ['Example Rail (BBB)']];
+    const plan = planImport(
+      db,
+      collectionId,
+      { name: 'S', rows },
+      {
+        headerRow: 1,
+        firstColumn: 'A',
+        lastColumn: 'A',
+        defaults: { category: 'rolling_stock', status: 'owned' },
+        columns: { A: { field: 'roadName', values: { 'Example Rail (AAA)': null } } },
+      },
+    );
+    expect(plan.rows.map((r) => r.roadName)).toEqual([null, { id: bbb.id }]);
+  });
 });

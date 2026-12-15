@@ -532,9 +532,13 @@ export function planImport(
     let letteredMark: string | null = null;
     if (roadText) {
       const chosen = valuesOf('roadName');
-      const roadKey = chosenKey('roadName', roadText, (t) => splitReportingMark(t).name);
-      if (chosen && roadKey !== undefined) {
-        roadName = resolveRef('roadName', 'road_name', roadKey, chosen);
+      // A choice made for this text (or another spelling of it) comes first. One made for the
+      // same name with another mark counts only once this text matches nothing in the lists, so
+      // it can't override a road found by its own mark (Codex review of U2, H2).
+      const spelled = chosen ? (roadText in chosen ? roadText : sameSpelling('roadName', roadText)) : undefined;
+      const sameName = () => chosenKey('roadName', roadText, (t) => splitReportingMark(t).name);
+      if (chosen && spelled !== undefined && spelled in chosen) {
+        roadName = resolveRef('roadName', 'road_name', spelled, chosen);
       } else {
         // "First Union Rail (FURX)": try the whole text, the bare name, then the mark.
         const { name, mark } = splitReportingMark(roadText);
@@ -548,6 +552,8 @@ export function planImport(
           if (byName && mark && mark.toUpperCase() !== String(found.reportingMark ?? '').toUpperCase()) {
             letteredMark = mark.toUpperCase();
           }
+        } else if (chosen && sameName() !== undefined) {
+          roadName = resolveRef('roadName', 'road_name', sameName() as string, chosen);
         } else if (!nameFits('roadName', name)) {
           roadName = null;
         } else {

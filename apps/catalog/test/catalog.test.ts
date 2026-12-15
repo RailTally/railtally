@@ -1718,6 +1718,17 @@ describe('pack contents in an upload (§13 2026-12-11, T7)', () => {
     expect(moved.problems).toEqual([]);
   });
 
+  it('a pack holding only unlinked pieces still can’t go inside another pack (H4)', () => {
+    const db = openCatalog(':memory:');
+    applyUpload(db, refs, planUpload(db, refs, csv([C_HEAD, ['track', '20-091', 'Variety', 'N', '1', '']]), kato()));
+    const [pack] = searchProducts(db, { catalog: '20-091' });
+    db.prepare(
+      "INSERT INTO product_contents (id, parent_id, child_id, name, quantity) VALUES ('unlinked', ?, NULL, 'Rerailer', 1)",
+    ).run(pack?.id);
+    const plan = planUpload(db, refs, csv([C_HEAD, ['track', '20-900', 'Big set', 'N', '1', '20-091']]), kato());
+    expect(plan.problems.map((p) => p.message)).toEqual([NO_PACKS_IN_PACKS]);
+  });
+
   it('a pack left out for a bad piece keeps its stored links, which the other checks see (F1)', () => {
     const db = openCatalog(':memory:');
     const stored = () =>
