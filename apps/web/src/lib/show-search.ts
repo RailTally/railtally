@@ -104,7 +104,11 @@ export function wishlistItems(items: ShowItem[]): ShowItem[] {
  */
 export function scanShow(items: ShowItem[], code: string): ShowResult[] {
   // A maker's code is kept by normalizeCode (letters too); a UPC/EAN/JAN by normalizeBarcode.
-  const norms = [normalizeBarcode(code), normalizeCode(code)].filter((n): n is string => n !== null);
+  // A scan with letters is only a maker's code: the digits pulled out of it must not match an
+  // unrelated numeric code ("AB-1234" is not "1234", Codex J1).
+  const norms = [/\p{L}/u.test(code) ? null : normalizeBarcode(code), normalizeCode(code)].filter(
+    (n): n is string => n !== null,
+  );
   if (norms.length === 0) return [];
   return items
     .filter((i) => i.barcodes.some((b) => norms.includes(b)))

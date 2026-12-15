@@ -100,8 +100,11 @@ describe('show mode search', () => {
     const mtl = [
       item({ id: 'm', name: 'State car', barcodes: ['0210038800'] }),
       item({ id: 'x', name: 'Caboose', barcodes: ['ab1234'] }),
+      item({ id: 'y', name: 'Tank car', barcodes: ['1234'] }),
     ];
     expect(scanShow(mtl, '0210038800').map((r) => r.item.id)).toEqual(['m']);
+    // Letters and digits: only the code with the same letters, not one with its digits (Codex J1).
     expect(scanShow(mtl, 'AB-1234').map((r) => r.item.id)).toEqual(['x']);
+    expect(scanShow(mtl, '1234').map((r) => r.item.id)).toEqual(['y']);
   });
 });
