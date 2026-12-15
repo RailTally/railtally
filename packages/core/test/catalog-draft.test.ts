@@ -104,3 +104,36 @@ describe('planCatalogDraft', () => {
     expect(getItem(w.db, w.collectionId, again.itemId as string).productId).toBe(copy.id);
   });
 });
+
+describe('Claude’s drafts and the collection’s own products (Antigravity review T1, T2)', () => {
+  it('a draft on the collection’s copy shows that product’s name, not the catalog’s', () => {
+    const w = world();
+    const copy = useCatalogProduct(w.db, w.ctx, hopper);
+    w.db.$client.prepare('update products set name = ? where id = ?').run('My 3-bay hopper', copy.id);
+    const made = createDraftItemFromText(w.db, w.ctx, {}, { source: 'mcp', header: 'By Claude.', catalog: hopper });
+    expect(getItem(w.db, w.collectionId, made.itemId as string)).toMatchObject({ productId: copy.id, name: null });
+    // A name Claude typed still goes on the item.
+    const named = createDraftItemFromText(
+      w.db,
+      w.ctx,
+      { name: 'Hopper from the show' },
+      { source: 'mcp', header: 'By Claude.', catalog: hopper },
+    );
+    expect(getItem(w.db, w.collectionId, named.itemId as string).name).toBe('Hopper from the show');
+  });
+
+  it('a typed category skips a catalog product of another kind, and the draft says so', () => {
+    const w = world();
+    expect(pickCatalogMatch('mfr:atlas', { catalogNumber: '50005840', category: 'locomotive' }, [hopper])).toBeNull();
+    const made = createDraftItemFromText(
+      w.db,
+      w.ctx,
+      { category: 'locomotive', maker: 'Atlas', catalogNumber: '50005840' },
+      { source: 'mcp', header: 'By Claude.', catalog: hopper },
+    );
+    const draft = getItem(w.db, w.collectionId, made.itemId as string);
+    expect(draft).toMatchObject({ category: 'locomotive', status: 'draft', productId: null });
+    expect(draft.notes).toContain('listed there as rolling stock');
+    expect(draft.notes).not.toContain('catalog id cat-1');
+  });
+});

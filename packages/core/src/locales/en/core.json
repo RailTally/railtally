@@ -18,7 +18,8 @@
     "boughtAtShow": "Bought at a show",
     "boughtAtShowQuick": "Bought at a show (quick add).",
     "catalogLinkLater": "In the community catalog: {{maker}} {{catalogNumber}}, {{name}} (catalog id {{id}}). To use the catalog's details, open the item's Edit page and choose Find in the community catalog before you approve it.",
-    "catalogCopyUsed": "Matched to the community catalog product already in your collection."
+    "catalogCopyUsed": "Matched to the community catalog product already in your collection.",
+    "catalogOtherCategory": "Not matched to the community catalog's {{name}}: it's listed there as {{category}}, not what this item was added as."
   },
   "collections": {
     "suchCollectionCopyLists": "No such collection to copy lists from."

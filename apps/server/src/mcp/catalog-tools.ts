@@ -114,6 +114,7 @@ export function registerCatalogTool(server: McpServer, db: Db, collectionId: str
 /** What a draft row may give for the catalog. */
 export interface DraftCatalogAsk {
   catalogProductId?: string | undefined;
+  category?: string | undefined;
   maker?: string | undefined;
   catalogNumber?: string | undefined;
   roadNumber?: string | undefined;
@@ -194,7 +195,11 @@ export async function catalogForDrafts(
       const k = keyOf[n];
       const found = k ? searches.get(`${k.makerKey}|${k.cat}`) : undefined;
       if (!k || !found) return;
-      products[n] = pickCatalogMatch(k.makerKey, { catalogNumber: k.catalogNumber, roadNumber: r.roadNumber }, found);
+      products[n] = pickCatalogMatch(
+        k.makerKey,
+        { catalogNumber: k.catalogNumber, roadNumber: r.roadNumber, category: r.category },
+        found,
+      );
       if (products[n]) how[n] = 'matched';
     });
   } catch (err) {

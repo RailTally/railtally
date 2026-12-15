@@ -50,12 +50,14 @@ export function makerKeyFor(db: Db, collectionId: string, maker: string | null |
  */
 export function pickCatalogMatch(
   makerKey: string,
-  typed: { catalogNumber: string; roadNumber?: string | null },
+  typed: { catalogNumber: string; roadNumber?: string | null; category?: string | null },
   found: readonly CatalogProduct[],
 ): CatalogProduct | null {
   const cat = normalizeCatalogNumber(typed.catalogNumber);
   if (!cat) return null;
   let hits = found.filter((p) => p.manufacturerKey === makerKey && normalizeCatalogNumber(p.catalogNumber) === cat);
+  // A typed category leaves out the catalog's other kinds of thing (Antigravity review T2).
+  if (typed.category) hits = hits.filter((p) => p.category === typed.category);
   const road = normalizeRoadNumber(typed.roadNumber);
   if (road) hits = hits.filter((p) => normalizeRoadNumber(p.roadNumber) === road);
   return hits.length === 1 ? (hits[0] ?? null) : null;
@@ -80,16 +82,18 @@ export function planCatalogDraft(
   const maker = collectionNameForKey(db, collectionId, 'manufacturer', product.manufacturerKey);
   const road = collectionNameForKey(db, collectionId, 'road_name', product.roadNameKey) ?? product.reportingMark;
   const blank = (v: string | null | undefined) => !v?.trim();
+  const productId = findCommunityProduct(db, collectionId, product.id);
   const fields: TypedDraftFields = {
     ...typed,
     category: typed.category ?? product.category,
-    name: blank(typed.name) ? product.name : typed.name,
+    // With the collection's copy, the item shows that product's name (the person's own, maybe
+    // changed): only a name Claude typed goes on the item (Antigravity review T1).
+    name: blank(typed.name) ? (productId ? null : product.name) : typed.name,
     maker: blank(typed.maker) ? maker : typed.maker,
     catalogNumber: blank(typed.catalogNumber) ? product.catalogNumber : typed.catalogNumber,
     roadName: blank(typed.roadName) ? road : typed.roadName,
     roadNumber: blank(typed.roadNumber) ? product.roadNumber : typed.roadNumber,
   };
-  const productId = findCommunityProduct(db, collectionId, product.id);
   return {
     productId,
     fields,

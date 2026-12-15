@@ -127,6 +127,15 @@ export function createDraftItemFromText(
   opts: { source: 'quick_add' | 'mcp'; header: string; extraNotes?: string[]; catalog?: CatalogProduct | null },
 ): Omit<ClientOpResult, 'replayed' | 'appliedAt'> {
   if (!opts.catalog) return quickAdd(db, ctx, d, opts.extraNotes ?? [], opts);
+  // A catalog product of another kind than the one typed can't be the draft's product, nor be
+  // linked later: the draft is made as typed, and says so (Antigravity review T2).
+  if (d.category && d.category !== opts.catalog.category) {
+    const skipped = messageText('clientOps.catalogOtherCategory', {
+      name: opts.catalog.name,
+      category: opts.catalog.category.replace('_', ' '),
+    });
+    return quickAdd(db, ctx, d, [skipped, ...(opts.extraNotes ?? [])], opts);
+  }
   const plan = planCatalogDraft(db, ctx.collectionId, d, opts.catalog);
   const link = plan.linkLater
     ? [messageText('clientOps.catalogLinkLater', plan.linkLater)]
