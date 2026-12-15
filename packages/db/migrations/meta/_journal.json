@@ -288,6 +288,13 @@
       "when": 1797301108857,
       "tag": "0040_item_sale_note",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1797349448357,
+      "tag": "0041_requeue_lot_search",
+      "breakpoints": true
     }
   ]
 }

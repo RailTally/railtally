@@ -182,6 +182,29 @@ describe('runMigrations', () => {
     expect(row('lot')).toEqual({ l: null, g: null, a: '2026-01-02', s: 0, p: 1500 });
     expect(row('unpriced')).toEqual({ l: null, g: null, a: null, s: 0, p: null });
     expect(row('unit')).toEqual({ l: 'l1', g: 9, a: '2026-01-02', s: 1, p: 1500 });
+    // 0031 queued the lot that lost its location; 0041 queues every lot (its cleared note, M1).
+    expect(sql.prepare('select item_id as i from search_pending order by item_id').all()).toEqual([
+      { i: 'lot' },
+      { i: 'unpriced' },
+    ]);
+  });
+
+  it('queues every counted track lot for search again (0041, Antigravity review M1)', () => {
+    const dir = tempDir();
+    const db = openTracked(join(dir, 'railtally.sqlite'));
+    migrateAllButNewest(db, '0041_requeue_lot_search');
+    const sql = db.$client;
+    sql
+      .prepare(
+        "insert into collections (id, name, base_currency, created_at, updated_at) values ('c1', 'Trains', 'USD', 0, 0)",
+      )
+      .run();
+    const item = sql.prepare(
+      "insert into items (id, collection_id, created_at, updated_at, category, status, status_changed_at, tracking_mode, custom_fields) values (?, 'c1', 0, 0, 'track', 'owned', 0, ?, '{}')",
+    );
+    item.run('lot', 'lot');
+    item.run('unit', 'unit');
+    runMigrations(db, { backupDir: join(dir, 'backups') });
     expect(sql.prepare('select item_id as i from search_pending').all()).toEqual([{ i: 'lot' }]);
   });
 
