@@ -126,4 +126,17 @@ describe('order form lines', () => {
     await waitFor(() => expect(document.title).not.toBe('RailTally'));
     expect(document.title).not.toMatch(/Edit order/);
   });
+
+  it('Save with a half-typed amount goes to that box (Antigravity P1)', async () => {
+    stubFetch(() => new Promise(() => undefined));
+    Element.prototype.scrollIntoView ??= () => undefined;
+    renderApp(<OrderFormPage />);
+    const shipping = (await screen.findByLabelText('Shipping')) as HTMLInputElement;
+    fireEvent.change(shipping, { target: { value: 'abc' } });
+    fireEvent.blur(shipping);
+    const save = screen.getByRole('button', { name: 'Add order' });
+    save.focus();
+    fireEvent.click(save);
+    await waitFor(() => expect(document.activeElement).toBe(shipping));
+  });
 });

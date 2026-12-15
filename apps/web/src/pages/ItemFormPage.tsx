@@ -607,7 +607,11 @@ function ItemForm(props: {
   };
 
   const save = async () => {
-    if (guard.blocked()) return;
+    // A box holding a value that isn't valid yet: go to it, as for any other error (P1).
+    if (guard.blocked()) {
+      firstError.jump();
+      return;
+    }
     setErrors({});
     const hasProductInfo = Boolean(p.manufacturerId || p.catalogNumber.trim());
     if (!item && !hasProductInfo && !p.productName.trim() && !f.name.trim()) {

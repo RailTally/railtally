@@ -676,7 +676,11 @@ export function OrderFormPage() {
 
   const save = async () => {
     if (reading) return; // the invoice being read would change the form after saving
-    if (guard.blocked()) return;
+    // A box holding a value that isn't valid yet: go to it, as for any other error (P1).
+    if (guard.blocked()) {
+      firstError.jump();
+      return;
+    }
     const errs: Record<string, string> = {};
     if (invoiceLines.length > 0) errs.invoiceLines = t('form.invoice.addLinesFirst');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(orderedOn)) errs.orderedOn = t('form.dateFormat');
