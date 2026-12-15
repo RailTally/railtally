@@ -259,6 +259,59 @@ describe('pieces per pack and variety packs (§13 2026-12-11)', () => {
     expect(keyOf(() => setProductContents(db, ctx, loco.id, [{ newPiece: { name: 'X' } }]))).toMatch(/track variety/);
   });
 
+  it('a new variety pack is saved with its contents, or not at all (Antigravity review W2)', () => {
+    const { db, ctx } = world();
+    const count = () => listProducts(db, ctx.collectionId, { category: 'track' }).length;
+    const before = count();
+    // Two new pieces that are the same piece (S29 and S-29): nothing is saved, not even the pack.
+    expect(
+      keyOf(() =>
+        createProduct(db, ctx, {
+          category: 'track',
+          name: 'Track assortment',
+          catalogNumber: '20-091',
+          contents: [
+            { newPiece: { name: '29mm straight', catalogNumber: 'S29' }, quantity: 2 },
+            { newPiece: { name: '29mm straight', catalogNumber: 'S-29' }, quantity: 2 },
+          ],
+        }),
+      ),
+    ).toMatch(/listed twice/);
+    // A piece typed as the pack itself, or a pack size other than 1: refused the same way.
+    expect(
+      keyOf(() =>
+        createProduct(db, ctx, {
+          category: 'track',
+          name: 'Track assortment',
+          catalogNumber: '20-091',
+          contents: [{ newPiece: { name: 'x', catalogNumber: '20-091' } }],
+        }),
+      ),
+    ).toMatch(/itself/);
+    expect(
+      fieldsOf(() =>
+        createProduct(db, ctx, {
+          category: 'track',
+          name: 'Track assortment',
+          piecesPerPack: 4,
+          contents: [{ newPiece: { name: 'S29' } }],
+        }),
+      ),
+    ).toEqual(['piecesPerPack']);
+    expect(count()).toBe(before);
+    // Fixed and saved again: one pack, one new piece.
+    const pack = createProduct(db, ctx, {
+      category: 'track',
+      name: 'Track assortment',
+      catalogNumber: '20-091',
+      contents: [{ newPiece: { name: '29mm straight', catalogNumber: 'S29' }, quantity: 4 }],
+    }).product;
+    expect(pack.contents.map((c) => [c.childName, c.quantity, c.childCategory])).toEqual([
+      ['29mm straight', 4, 'track'],
+    ]);
+    expect(count()).toBe(before + 2);
+  });
+
   it('a matched piece is checked like a picked one (review of f8c1a07)', () => {
     const { db, ctx } = world();
     const pack = createProduct(db, ctx, { category: 'track', name: '20-091', catalogNumber: '20-091' }).product;

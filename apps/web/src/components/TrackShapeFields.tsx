@@ -13,6 +13,7 @@ import {
   Text,
   TextInput,
 } from '@mantine/core';
+import { cleanText, normalizeCode } from '@railtally/core/normalize';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -90,7 +91,16 @@ export function trackShapeErrors(shape: TrackShape): Record<string, TrackShapeEr
         out[`contents.${r.key}.quantity`] = 'form.track.wholeNumber';
     }
     const picked = shape.contents.map((r) => r.productId).filter(Boolean);
-    if (new Set(picked).size !== picked.length) out.contents = 'form.track.listedTwice';
+    // New pieces are the same piece when their codes match as the server compares them (S29 and
+    // S-29), or, without a code, their names do.
+    const typed = shape.contents
+      .filter((r) => !r.productId && r.newName.trim())
+      .map((r) => {
+        const code = normalizeCode(r.newCatalogNumber);
+        return code ? `#${code}` : `=${cleanText(r.newName)}`;
+      });
+    if (new Set(picked).size !== picked.length || new Set(typed).size !== typed.length)
+      out.contents = 'form.track.listedTwice';
   }
   return out;
 }

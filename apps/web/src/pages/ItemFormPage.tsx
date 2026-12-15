@@ -510,13 +510,10 @@ function ItemForm(props: {
     const now = shape.contents.map((r) => [r.productId, r.quantity]);
     return JSON.stringify(was) !== JSON.stringify(now);
   };
-  // New pieces go with the list; the server makes them in the same step (Codex review of 20ec027).
-  const saveContents = async (productId: string, rows: TrackShape['contents']) => {
-    await api(inCollection(collectionId, `/products/${productId}/contents`), {
-      method: 'PUT',
-      body: contentsBody(rows),
-    });
-  };
+  // A new variety pack sends its contents with it: the server makes the pack, its new pieces
+  // and the list in one step, so a refused list leaves no pack behind to be made twice on the
+  // next save (Codex review of 20ec027; Antigravity review W2).
+  const newProductContents = () => (lot && shape.kind === 'variety' ? { contents: contentsBody(shape.contents) } : {});
 
   const itemBody = (only?: (k: keyof ItemFields) => boolean) => {
     const all: Record<string, unknown> = {
@@ -638,10 +635,9 @@ function ItemForm(props: {
           productId = (
             await api<{ product: ProductView }>(inCollection(collectionId, '/products'), {
               method: 'POST',
-              body: productBody(),
+              body: { ...productBody(), ...newProductContents() },
             })
           ).product.id;
-          if (lot && shape.kind === 'variety') await saveContents(productId, shape.contents);
         }
         const created = await api<ItemView>(inCollection(collectionId, '/items'), {
           method: 'POST',
@@ -715,10 +711,9 @@ function ItemForm(props: {
         productId = (
           await api<{ product: ProductView }>(inCollection(collectionId, '/products'), {
             method: 'POST',
-            body: { ...productBody(), category: item.category },
+            body: { ...productBody(), category: item.category, ...newProductContents() },
           })
         ).product.id;
-        if (lot && shape.kind === 'variety') await saveContents(productId, shape.contents);
       }
       const changedItem = itemBody((k) => !same(f[k], initialI[k]));
       // Linking: the item's own name moved to "your name" (pickProduct); cleared there, it goes.

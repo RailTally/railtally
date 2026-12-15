@@ -111,6 +111,12 @@ export const ContentsInput = z
   .max(200);
 
 export const CreateProduct = z.strictObject(FIELDS).partial().required({ category: true, name: true });
+/**
+ * A new product may bring what it holds, saved in the same transaction: a variety pack whose
+ * contents are refused isn't left behind half made, so fixing them and saving again doesn't
+ * make a second product (Antigravity review W2). Mirrors `contents` on update.
+ */
+const CreateProductWithContents = CreateProduct.extend({ contents: ContentsInput.optional() });
 const UpdateProduct = z
   /**
    * `contents` saves what a pack holds with the rest, checked and written together: a variety
@@ -300,10 +306,25 @@ export function findProductsByBarcode(db: Db, collectionId: string, value: strin
 // --- Writing ------------------------------------------------------------------------
 
 export function createProduct(db: Db, ctx: Context, input: unknown): { product: ProductView; warnings: Warning[] } {
-  const data = parseInput(CreateProduct, input);
+  const { contents, ...data } = parseInput(CreateProductWithContents, input);
   const attributes = checkAttributes(data.category, data.attributes);
   checkProductLinks(db, ctx, data, data.manufacturerId ?? null);
   checkOwnNumber(data.soldOnlyInSet ?? false, data.catalogNumber);
+  // Checked like setProductContents, before anything is written. The product has no id yet, so
+  // nothing can match it or hold it.
+  const resolved = contents
+    ? matchNewPieces(db, ctx, '', data.category, contents, {
+        name: data.name,
+        catalogNumber: data.catalogNumber ?? null,
+        manufacturerId: data.manufacturerId ?? null,
+        scaleId: data.scaleId ?? null,
+        trackSystemId: data.trackSystemId ?? null,
+      })
+    : undefined;
+  if (resolved) {
+    const childCategories = checkContents(db, ctx, data.category, '', resolved);
+    checkVarietyPack(data.category, data.piecesPerPack ?? 1, childCategories);
+  }
   const row = db.transaction((tx) => {
     const inserted = tx
       .insert(products)
@@ -325,6 +346,7 @@ export function createProduct(db: Db, ctx: Context, input: unknown): { product: 
       targetId: inserted.id,
       changes: { name: [null, inserted.name] },
     });
+    if (resolved && resolved.length > 0) writeContents(tx as unknown as Db, ctx, inserted.id, resolved);
     return inserted;
   });
   return { product: getProduct(db, ctx.collectionId, row.id), warnings: duplicateWarnings(db, row) };

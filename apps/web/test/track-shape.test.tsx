@@ -69,6 +69,22 @@ describe('how track is counted', () => {
       ],
     });
     expect(twice).toEqual({ contents: 'form.track.listedTwice', 'contents.c': 'form.track.pickOrName' });
+    // Two new pieces with the same code as the server compares them, or the same name without one.
+    const row = (key: string, newName: string, newCatalogNumber: string) => ({
+      key,
+      productId: null,
+      newName,
+      newCatalogNumber,
+      quantity: 1,
+    });
+    const shape = (...contents: ReturnType<typeof row>[]) => ({ kind: 'variety' as const, piecesPerPack: 1, contents });
+    expect(trackShapeErrors(shape(row('a', '29mm', 'S29'), row('b', '29mm straight', 'S-29')))).toEqual({
+      contents: 'form.track.listedTwice',
+    });
+    expect(trackShapeErrors(shape(row('a', 'S45 ', ''), row('b', ' S45', '')))).toEqual({
+      contents: 'form.track.listedTwice',
+    });
+    expect(trackShapeErrors(shape(row('a', 'S29', 'S29'), row('b', 'S29', 'S45')))).toEqual({});
   });
 
   it('a pack of pieces asks how many are in the box', () => {
