@@ -27,14 +27,14 @@ If you'd rather have your collection in a form that needs no RailTally at all, *
 
 - **items.csv:** every item, whatever its status (owned, preordered, wishlist, sold and the rest), but not the trash. It's the same file as **Items → Export CSV**, so you can also [import it](../data/spreadsheets) into RailTally again.
 - **orders.csv:** every purchase and sale, with its totals.
-- **order-lines.csv:** what each order lists, one row per line, with the RailTally ID of its item so you can match it to items.csv.
-- **photos/:** a folder per item with its photos, as they were added.
-- **receipts/:** invoices and appraisals, per item (`receipts/items/`) and per order (`receipts/orders/`), in the format they were added (usually PDF or a photo).
+- **order-lines.csv:** what each order lists, one row per line, with the RailTally ID of its item so you can match it to items.csv. Each line's cost is shown before refunds, then the refunds that came off it and what it cost after them.
+- **photos/:** a folder per item with its photos. These are the copies RailTally keeps, not your original files: when a photo is added, RailTally turns it upright, removes its hidden details (camera, date, GPS location), shrinks it to at most 3000 pixels on the long side and saves it as JPEG (PNG stays PNG). If the full-size originals matter to you, keep them as well.
+- **receipts/:** invoices and appraisals, per item (`receipts/items/`) and per order (`receipts/orders/`), PDFs exactly as they were added; photos of receipts as the copies RailTally keeps, like the photos above.
 - **other-files/:** manuals and other files kept on items.
 - **files.csv:** every file in the zip, what it belongs to and that item's or order's RailTally ID.
 - **README.txt:** what each file is.
 
-The CSV files open in Excel, LibreOffice or Google Sheets. Folder names end with part of the item's or order's RailTally ID, so two items with the same name never share a folder.
+The CSV files open in Excel, LibreOffice or Google Sheets. Folder names end with part of the item's or order's RailTally ID (the whole ID in the rare case that part matches another's), so two items with the same name never share a folder.
 
 Anyone in the collection can download it, viewers too. It's your full record: unlike sending to the community catalog, it includes what you paid, locations, serial numbers and notes, so keep it somewhere safe.
 

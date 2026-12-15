@@ -1250,14 +1250,17 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 
 - **What:** One zip of the whole collection that opens without RailTally: items.csv (same as
   Items → Export CSV, every status but not the trash; re-importable), orders.csv,
-  order-lines.csv (one row per line with the item's and order's RailTally IDs), photos/ (a
-  folder per item), receipts/items/ and receipts/orders/ (invoices and appraisals as added,
-  usually PDF or photo), other-files/ (manuals and other files on items), files.csv (index:
+  order-lines.csv (one row per line with the item's and order's RailTally IDs; cost before
+  refunds, refunds, cost after refunds), photos/ (a folder per item; RailTally's stored copies:
+  upright, metadata stripped, max 3000 px, JPEG or PNG, not the originals), receipts/items/ and
+  receipts/orders/ (invoices and appraisals; PDFs as added, photos as stored), other-files/ (manuals and other files on items), files.csv (index:
   path, missing, tag, item or order, name, RailTally ID, original name, caption), README.txt.
 - **Where:** Settings → General → Export everything (everyone in the collection, viewers too).
 - **Rules and limits:** Not a backup (no restore; leaves out history, values, series,
   modifications, lists). Includes prices paid, locations, serials and notes. Folder names end
-  with the last 8 characters of the RailTally ID. A file missing from disk is marked in
+  with the last 8 characters of the RailTally ID, or the whole ID when those clash with another
+  folder's (ignoring case). Everything listed is read in one go before the download starts, so
+  an edit during a slow download can't make the files disagree. A file missing from disk is marked in
   files.csv and counted in README.txt; the download still works. Streamed, ZIP64 past 4 GB.
 - **Guide:** Safety → Your data if RailTally stops (also says only the optional online parts
   depend on RailTally's own services: the community catalog, the release check, guide and demo).

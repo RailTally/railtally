@@ -1,6 +1,8 @@
 import { unzipSync } from 'fflate';
 import sharp from 'sharp';
 import { afterEach, describe, expect, it } from 'vitest';
+import { folderNames, writeEverythingZip } from '../src/collection-export.ts';
+import { FileStore } from '../src/files/store.ts';
 import { silentLogger } from '../src/logger.ts';
 import { startServer } from '../src/server.ts';
 import { body, cleanups, runCleanups, tempConfig } from './helpers.ts';
@@ -8,7 +10,8 @@ import { body, cleanups, runCleanups, tempConfig } from './helpers.ts';
 afterEach(runCleanups);
 
 async function running() {
-  const server = await startServer(tempConfig(), { log: silentLogger, seed: null });
+  const config = tempConfig();
+  const server = await startServer(config, { log: silentLogger, seed: null });
   cleanups.push(() => server.close());
   const res = await fetch(`${server.url}/api/setup`, {
     method: 'POST',
@@ -44,8 +47,16 @@ async function running() {
     if (tag) form.set('tag', tag);
     return body(fetch(`${server.url}${c}/attachments`, { method: 'POST', headers: { cookie, origin }, body: form }));
   };
-  return { call, upload };
+  return {
+    call,
+    upload,
+    db: server.db,
+    collectionId: collection.id as string,
+    files: new FileStore(config.attachmentsDir),
+  };
 }
+
+const csvRows = (csv: string) => csv.trim().split('\r\n');
 
 describe('export everything', () => {
   it('downloads one zip with the CSVs, photos, receipts, other files, an index and a README', async () => {
@@ -118,6 +129,88 @@ describe('export everything', () => {
     );
     expect(read('README.txt')).toContain('items.csv');
     expect(read('README.txt')).not.toContain('{{');
+  });
+
+  it('lists only what existed when the download started, even if an edit lands part-way', async () => {
+    const t = await running();
+    const loco = await body(t.call('POST', '/items', { category: 'locomotive', name: 'Geep', status: 'owned' }));
+    const jpeg = new Uint8Array(
+      await sharp({ create: { width: 20, height: 20, channels: 3, background: '#2e5e47' } })
+        .jpeg()
+        .toBuffer(),
+    );
+    await t.upload('item', loco.id, new File([jpeg], 'front.jpg'));
+    const db = t.db();
+    if (!db) throw new Error('no database');
+    const chunks: Uint8Array[] = [];
+    let edited = false;
+    await writeEverythingZip(
+      db,
+      t.collectionId,
+      t.files,
+      async (bytes) => {
+        chunks.push(bytes);
+        // A slow download: another member adds an item with a receipt after the first bytes.
+        if (!edited) {
+          edited = true;
+          const late = await body(
+            t.call('POST', '/items', { category: 'structure', name: 'Late shed', status: 'owned' }),
+          );
+          const pdf = new TextEncoder().encode('%PDF-1.4 late receipt');
+          await t.upload('item', late.id, new File([pdf], 'late.pdf', { type: 'application/pdf' }), 'invoice');
+        }
+      },
+      { today: '2026-12-15' },
+    );
+    expect(edited).toBe(true);
+    const all = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+    let at = 0;
+    for (const c of chunks) {
+      all.set(c, at);
+      at += c.length;
+    }
+    const zip = unzipSync(all);
+    const read = (name: string) => new TextDecoder().decode(zip[name]);
+    expect(read('items.csv')).not.toContain('Late shed');
+    expect(read('files.csv')).not.toContain('Late shed');
+    expect(Object.keys(zip).some((n) => n.includes('late'))).toBe(false);
+    expect(read('files.csv')).toContain(loco.id);
+  });
+
+  it('shows order-line costs before and after refunds', async () => {
+    const t = await running();
+    const car = await body(t.call('POST', '/items', { category: 'rolling_stock', name: 'Boxcar', status: 'owned' }));
+    const order = await body(
+      t.call('POST', '/orders', {
+        orderedOn: '2026-10-01',
+        currency: 'USD',
+        totalMinor: 10_000,
+        lines: [{ kind: 'item', itemId: car.id, unitPriceMinor: 10_000 }],
+      }),
+    );
+    await body(
+      t.call('POST', `/orders/${order.id}/payments`, { kind: 'payment', paidOn: '2026-10-01', amountMinor: 10_000 }),
+    );
+    await body(
+      t.call('POST', `/orders/${order.id}/payments`, { kind: 'refund', paidOn: '2026-10-09', amountMinor: 4000 }),
+    );
+    const res = await t.call('GET', '/export/everything.zip');
+    const zip = unzipSync(new Uint8Array(await res.arrayBuffer()));
+    const lines = csvRows(new TextDecoder().decode(zip['order-lines.csv']));
+    expect(lines[0]).toContain('before refunds",Refunds,Cost after refunds,Currency');
+    expect(lines[1]).toContain('100.00,40.00,60.00,USD');
+  });
+
+  it('never gives two records the same folder, even when the ends of their IDs match', () => {
+    const folder = folderNames();
+    const a = '0193a1b2-0000-7000-8000-0000deadbeef';
+    const b = '0193a1b2-1111-7000-8000-1111deadbeef';
+    expect(folder('Geep', a)).toBe('Geep (deadbeef)');
+    expect(folder('Geep', a)).toBe('Geep (deadbeef)');
+    // Same name, same last eight characters, different record: the whole ID.
+    expect(folder('GEEP', b)).toBe('GEEP (0193a1b21111700080001111deadbeef)');
+    expect(folder('Geep', b)).toBe('Geep (0193a1b21111700080001111deadbeef)');
+    expect(folder('Shed', b)).toBe('Shed (deadbeef)');
   });
 
   it('refuses a request without a sign-in', async () => {

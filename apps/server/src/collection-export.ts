@@ -5,8 +5,14 @@
 // kept on items and orders, a files.csv index and a README, so a collection can be read without
 // RailTally: spreadsheets and plain files. It is not a backup (archives are; they restore).
 //
-// The ZIP is streamed with the archive's ZipWriter (ZIP64 when needed): photos are kept as taken,
-// so a big collection can pass 4 GB, and only one file is in memory at a time.
+// The ZIP is streamed with the archive's ZipWriter (ZIP64 when needed): a big collection can pass
+// 4 GB, and only one file is in memory at a time. Photos are RailTally's stored copies (upright,
+// metadata removed, at most 3000 px, JPEG or PNG; see files/images.ts), not the files as taken.
+//
+// Everything the ZIP lists (the CSVs and which files go where) is read in one go before the first
+// byte is written (Codex adversarial review of 8c407f9): the database calls are synchronous, so no
+// edit can land between them, and the ZIP can't name a receipt of an item its items.csv lacks. A
+// file removed from disk while the download runs is counted as missing.
 
 import {
   getItem,
@@ -202,6 +208,8 @@ export function orderLinesCsv(db: Db, collectionId: string): string {
         money(l.unitPriceMinor, o.currency),
         money(l.lineTotalMinor, o.currency),
         money(l.costMinor, o.currency),
+        money(l.refundMinor, o.currency),
+        money(l.costMinor - l.refundMinor, o.currency),
         o.currency,
         l.itemId,
         o.id,
@@ -218,7 +226,9 @@ export function orderLinesCsv(db: Db, collectionId: string): string {
     'Quantity',
     'Unit price',
     'Line total',
-    'Cost with shipping, tax, fees and discount',
+    'Cost with shipping, tax, fees and discount, before refunds',
+    'Refunds',
+    'Cost after refunds',
     'Currency',
     'Item RailTally ID',
     'Order RailTally ID',
@@ -254,8 +264,28 @@ function fileName(l: LinkView, index: number): string {
   return `${String(index + 1).padStart(2, '0')} ${base}.${ext.toLowerCase()}`;
 }
 
-/** "GP38-2 Geep (0193a1b2)": a readable name plus the start of the RailTally ID, which is unique. */
-const folderName = (name: string, id: string) => `${safeName(name, 60)} (${id.replace(/-/g, '').slice(-8)})`;
+/**
+ * Folder names: "GP38-2 Geep (0193a1b2)", a readable name plus the end of the RailTally ID. Eight
+ * characters of an ID can repeat, so a name already given to another item or order (compared
+ * without case, as Windows and macOS do) gets the whole ID instead: two never share a folder.
+ */
+export function folderNames(): (name: string, id: string) => string {
+  const taken = new Map<string, string>();
+  return (name, id) => {
+    const hex = id.replace(/-/g, '');
+    for (const tail of [hex.slice(-8), hex]) {
+      const folder = `${safeName(name, 60)} (${tail})`;
+      const key = folder.toLowerCase();
+      const owner = taken.get(key);
+      if (owner === undefined || owner === id) {
+        taken.set(key, id);
+        return folder;
+      }
+    }
+    // Only reached if two different IDs have the same 32 characters, which can't happen.
+    throw new Error(`two records share the ID ${id}`);
+  };
+}
 
 /**
  * Writes the whole "Export everything" ZIP through `write` (which resolves when more may follow).
@@ -268,41 +298,59 @@ export async function writeEverythingZip(
   write: (bytes: Uint8Array) => Promise<void>,
   opts: { today: string; zip64Always?: boolean },
 ): Promise<{ missing: number }> {
-  const zip = new ZipWriter(write, opts.zip64Always);
-  const text = (s: string) => new TextEncoder().encode(s);
-  const index: CsvCell[][] = [];
-  let missing = 0;
-  const put = async (path: string, l: LinkView, belongsTo: 'item' | 'order', name: string, id: string) => {
-    const bytes = await files.read(l.attachment.sha256);
-    if (bytes) await zip.add(path, bytes, !l.attachment.mimeType.startsWith('image/'));
-    else missing++;
-    index.push([path, bytes ? null : 'missing', l.tag, belongsTo, name, id, l.attachment.originalFilename, l.caption]);
+  // Read everything first, with no await in between (see the top of this file).
+  const csvs = {
+    items: itemsCsv(db, collectionId),
+    orders: ordersCsv(db, collectionId),
+    orderLines: orderLinesCsv(db, collectionId),
   };
-
-  await zip.add('items.csv', text(itemsCsv(db, collectionId)), true);
-  await zip.add('orders.csv', text(ordersCsv(db, collectionId)), true);
-  await zip.add('order-lines.csv', text(orderLinesCsv(db, collectionId)), true);
-
+  const folderName = folderNames();
+  const planned: { path: string; link: LinkView; belongsTo: 'item' | 'order'; name: string; id: string }[] = [];
   const items = allPages((offset) => listItemSummaries(db, collectionId, { limit: PAGE, offset }));
   for (const s of items) {
     const name = s.displayName ?? s.productName ?? T('common.unnamedItem');
     const links = listAttachments(db, collectionId, 'item', s.id);
+    if (!links.length) continue;
+    const folder = folderName(name, s.id);
     const counts = new Map<string, number>();
     for (const l of links) {
       const shelf = itemShelf(l);
       const n = counts.get(shelf) ?? 0;
       counts.set(shelf, n + 1);
-      await put(`${shelf}/${folderName(name, s.id)}/${fileName(l, n)}`, l, 'item', name, s.id);
+      planned.push({ path: `${shelf}/${folder}/${fileName(l, n)}`, link: l, belongsTo: 'item', name, id: s.id });
     }
   }
   const sellers = sellerNames(db, collectionId);
   for (const o of allOrders(db, collectionId)) {
+    const links = listAttachments(db, collectionId, 'order', o.id);
+    if (!links.length) continue;
     const label =
       [o.orderedOn, o.retailerId ? sellers.get(o.retailerId) : null, o.orderNumber && `#${o.orderNumber}`]
         .filter(Boolean)
         .join(' ') || 'order';
-    for (const [i, l] of listAttachments(db, collectionId, 'order', o.id).entries())
-      await put(`receipts/orders/${folderName(label, o.id)}/${fileName(l, i)}`, l, 'order', label, o.id);
+    const folder = folderName(label, o.id);
+    for (const [i, l] of links.entries())
+      planned.push({
+        path: `receipts/orders/${folder}/${fileName(l, i)}`,
+        link: l,
+        belongsTo: 'order',
+        name: label,
+        id: o.id,
+      });
+  }
+
+  const zip = new ZipWriter(write, opts.zip64Always);
+  const text = (s: string) => new TextEncoder().encode(s);
+  const index: CsvCell[][] = [];
+  let missing = 0;
+  await zip.add('items.csv', text(csvs.items), true);
+  await zip.add('orders.csv', text(csvs.orders), true);
+  await zip.add('order-lines.csv', text(csvs.orderLines), true);
+  for (const { path, link: l, belongsTo, name, id } of planned) {
+    const bytes = await files.read(l.attachment.sha256);
+    if (bytes) await zip.add(path, bytes, !l.attachment.mimeType.startsWith('image/'));
+    else missing++;
+    index.push([path, bytes ? null : 'missing', l.tag, belongsTo, name, id, l.attachment.originalFilename, l.caption]);
   }
 
   await zip.add(
