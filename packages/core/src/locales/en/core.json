@@ -878,7 +878,23 @@
         "cost": "Cost",
         "value": "Value"
       },
-      "page": "Page {{page}} of {{pages}}"
+      "page": "Page {{page}} of {{pages}}",
+      "series": {
+        "title": "{{collection}}: series checklists",
+        "progress": "Have {{have}} of {{total}} · on order {{onOrder}} · wanted {{wanted}} · missing {{missing}}",
+        "specials": "Special runs",
+        "specialsProgress": "Have {{have}} of {{total}}",
+        "legendHave": "have",
+        "legendOnOrder": "on order",
+        "legendWanted": "wanted",
+        "legendMissing": "missing",
+        "mark": {
+          "on_order": "O",
+          "wanted": "W"
+        },
+        "empty": "No series to print.",
+        "noPlaces": "No places in this series yet."
+      }
     },
     "saleSheet": {
       "defaultTitle": "{{collection}}: for sale",

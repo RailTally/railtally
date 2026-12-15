@@ -9,7 +9,7 @@
 //
 // Same Helvetica rules as the insurance PDF (cleanText, pretty).
 
-import type { PrintColumn, PrintList, PrintListRow } from '@railtally/core';
+import type { PrintColumn, PrintList, PrintListRow, SeriesChecklists } from '@railtally/core';
 import { messageText as T } from '@railtally/core';
 import PDFDocument from 'pdfkit';
 import type { FileStore } from './files/store.ts';
@@ -386,6 +386,173 @@ async function tablePdf(o: PrintListPdfOptions): Promise<Buffer> {
       x += w;
     });
     doc.y = y + rowH;
+  }
+  footers(doc);
+  doc.end();
+  return done;
+}
+
+// --- Series checklists (PL2) ------------------------------------------------------------
+//
+// Each series as a grid of its places, for hunting a numbered series at a show: a filled box
+// for places you have, O on order, W wanted, an empty box to tick for missing ones. Special
+// runs get their own grid under the main run. Portrait, paper from the collection's units.
+
+function stateBox(
+  doc: Doc,
+  state: SeriesChecklists['series'][number]['places'][number]['state'],
+  x: number,
+  y: number,
+) {
+  const s = 7.5;
+  if (state === 'have') {
+    doc.rect(x, y, s, s).fillColor('#222').fill().fillColor('#000');
+    return;
+  }
+  doc.rect(x, y, s, s).lineWidth(0.6).strokeColor('#333').stroke();
+  if (state === 'on_order' || state === 'wanted')
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(5.5)
+      .fillColor('#000')
+      .text(T(`server.printList.series.mark.${state}`), x, y + 1.6, { width: s, align: 'center', lineBreak: false });
+}
+
+export async function seriesChecklistPdf(list: SeriesChecklists): Promise<Buffer> {
+  const title =
+    list.series.length === 1 && list.series[0]
+      ? list.series[0].name
+      : T('server.printList.series.title', { collection: list.collectionName });
+  const doc = new PDFDocument({
+    size: list.paper === 'a4' ? 'A4' : 'LETTER',
+    margins: { top: 32, bottom: 32, left: 30, right: 30 },
+    bufferPages: true,
+    info: { Title: cleanText(title), Creator: 'RailTally' },
+  });
+  const chunks: Buffer[] = [];
+  doc.on('data', (c: Buffer) => chunks.push(c));
+  const done = new Promise<Buffer>((resolve) => doc.on('end', () => resolve(Buffer.concat(chunks))));
+  const left = doc.page.margins.left;
+  const width = doc.page.width - left - doc.page.margins.right;
+  const bottom = () => doc.page.height - doc.page.margins.bottom;
+  const date = new Date(list.generatedAt).toISOString().slice(0, 10);
+
+  if (list.series.length !== 1) {
+    doc.font('Helvetica-Bold').fontSize(14).text(cleanText(title), left, doc.page.margins.top, { width });
+    doc.font('Helvetica').fontSize(8).fillColor('#666').text(date, { width }).fillColor('#000');
+    doc.moveDown(0.4);
+  }
+  // Legend: the four boxes with their words.
+  {
+    let x = left;
+    const y = doc.y + 2;
+    for (const st of ['have', 'on_order', 'wanted', 'missing'] as const) {
+      stateBox(doc, st, x, y);
+      const word = cleanText(
+        T(
+          `server.printList.series.${st === 'have' ? 'legendHave' : st === 'on_order' ? 'legendOnOrder' : st === 'wanted' ? 'legendWanted' : 'legendMissing'}`,
+        ),
+      );
+      doc
+        .font('Helvetica')
+        .fontSize(7.5)
+        .fillColor('#444')
+        .text(word, x + 11, y + 0.5, { lineBreak: false });
+      x += 11 + doc.widthOfString(word) + 14;
+    }
+    doc.fillColor('#000');
+    doc.y = y + 16;
+  }
+  if (list.series.length === 0) {
+    doc
+      .font('Helvetica')
+      .fontSize(10)
+      .text(cleanText(T('server.printList.series.empty')), left, doc.y, { width });
+  }
+
+  const cols = 4;
+  const cellW = width / cols;
+  const cellH = 13;
+  const grid = (places: SeriesChecklists['series'][number]['places']) => {
+    for (let i = 0; i < places.length; i += cols) {
+      if (doc.y + cellH > bottom()) {
+        doc.addPage();
+        doc.y = doc.page.margins.top;
+      }
+      const y = doc.y;
+      places.slice(i, i + cols).forEach((p, j) => {
+        const x = left + j * cellW;
+        stateBox(doc, p.state, x, y + 1);
+        doc
+          .font(p.state === 'missing' ? 'Helvetica-Bold' : 'Helvetica')
+          .fontSize(7.5)
+          .fillColor(p.state === 'have' ? '#555' : '#000')
+          .text(fit(doc, p.name, cellW - 16), x + 11, y + 1.5, { lineBreak: false });
+      });
+      doc.fillColor('#000');
+      doc.y = y + cellH;
+    }
+  };
+
+  for (const [n, s] of list.series.entries()) {
+    // A series starts on a new page unless its heading and a few rows fit.
+    if (n > 0) {
+      if (doc.y + 70 > bottom()) {
+        doc.addPage();
+        doc.y = doc.page.margins.top;
+      } else doc.y += 12;
+    }
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(n === 0 && list.series.length === 1 ? 14 : 12)
+      .fillColor('#000');
+    doc.text(cleanText(s.name), left, doc.y, { width });
+    const sub = [s.maker, list.series.length === 1 ? date : null].filter(Boolean).join(' · ');
+    if (sub) doc.font('Helvetica').fontSize(8).fillColor('#666').text(cleanText(sub), { width });
+    doc
+      .font('Helvetica')
+      .fontSize(8)
+      .fillColor('#333')
+      .text(
+        cleanText(
+          T('server.printList.series.progress', {
+            have: s.regular.have,
+            total: s.regular.total,
+            onOrder: s.regular.onOrder,
+            wanted: s.regular.wanted,
+            missing: s.regular.missing,
+          }),
+        ),
+        { width },
+      )
+      .fillColor('#000');
+    doc.y += 4;
+    if (s.places.length === 0 && s.specials.length === 0)
+      doc
+        .font('Helvetica-Oblique')
+        .fontSize(8)
+        .text(cleanText(T('server.printList.series.noPlaces')), left, doc.y);
+    grid(s.places);
+    if (s.specials.length > 0) {
+      if (doc.y + 40 > bottom()) {
+        doc.addPage();
+        doc.y = doc.page.margins.top;
+      }
+      doc.y += 5;
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(9)
+        .text(
+          cleanText(
+            `${T('server.printList.series.specials')} · ${T('server.printList.series.specialsProgress', { have: s.special.have, total: s.special.total })}`,
+          ),
+          left,
+          doc.y,
+          { width },
+        );
+      doc.y += 2;
+      grid(s.specials);
+    }
   }
   footers(doc);
   doc.end();

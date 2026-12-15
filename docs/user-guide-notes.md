@@ -681,6 +681,11 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   you have** (searches your items, links that car's catalog entry); **Move place to trash**.
   **Show the cars** opens All items filtered to the series. **Not yet owned / Have / Extras**
   narrow the grid.
+- **Print (PL2, since 0.10.0):** **Print** on a series' page, **Print checklists** on the Series
+  page (every series not hidden). PDF, portrait, paper from the collection's units (imperial =
+  Letter, metric = A4). Each series: name, maker, the progress line, then a 4-across grid of
+  places with a state box (filled = have, O = on order, W = wanted, empty = missing; missing names
+  in bold), special runs in their own grid. No dialog, no prices.
 - **Item form (SR4):** New item and Edit item have **Part of a series?** (not for lots): series
   (pick or add) + number as printed (empty = unnumbered place named like the catalog entry). A
   new number adds the place; a number the series has puts the car there. Changing the number

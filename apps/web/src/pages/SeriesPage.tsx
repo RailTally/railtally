@@ -36,6 +36,7 @@ import {
   IconList,
   IconPencil,
   IconPlus,
+  IconPrinter,
   IconTrash,
   IconUnlink,
   IconWorldSearch,
@@ -172,18 +173,28 @@ export function SeriesListPage() {
     <Stack gap="sm">
       <Group justify="space-between">
         <Title order={2}>{t('title')}</Title>
-        {canEdit && (
-          <Group gap="xs">
-            {settings.data?.install.catalogLookup && (
-              <Button variant="default" leftSection={<IconWorldSearch size={16} />} onClick={() => setFinding(true)}>
-                {t('find.button')}
-              </Button>
-            )}
+        <Group gap="xs">
+          {/* Every series not hidden, as checklists to take to a show (PL2). */}
+          <Button
+            variant="default"
+            leftSection={<IconPrinter size={16} />}
+            component="a"
+            href={inCollection(collectionId, '/export/series-checklists.pdf')}
+            download
+          >
+            {t('print.all')}
+          </Button>
+          {canEdit && settings.data?.install.catalogLookup && (
+            <Button variant="default" leftSection={<IconWorldSearch size={16} />} onClick={() => setFinding(true)}>
+              {t('find.button')}
+            </Button>
+          )}
+          {canEdit && (
             <Button leftSection={<IconPlus size={16} />} onClick={() => setAdding(true)}>
               {t('add')}
             </Button>
-          </Group>
-        )}
+          )}
+        </Group>
       </Group>
       <Text c="dimmed" size="sm">
         {t('intro')}
@@ -314,6 +325,15 @@ export function SeriesDetailPage() {
             to={`/c/${collectionId}/items?series=${seriesId}`}
           >
             {t('showItems')}
+          </Button>
+          <Button
+            variant="default"
+            leftSection={<IconPrinter size={16} />}
+            component="a"
+            href={inCollection(collectionId, `/export/series-checklists.pdf?seriesId=${seriesId}`)}
+            download
+          >
+            {t('print.one')}
           </Button>
           {canEdit && (
             <>

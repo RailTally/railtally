@@ -48,6 +48,10 @@ The item page shows the places its catalog entry fills, such as **#14 of State C
 
 Some cars belong with a series without being part of the main run: the territory cars that came with the state cars but were sold only to N Scale Collector Society members, or a convention car. Mark such a place as a **Special run**, with a note saying why ("NCS members only"). Specials are counted on their own line (**Specials 0 of 2**), so a missing special never makes a finished main run look unfinished, and they keep their place in the grid with a **Special** badge. When you paste a list, the **Special run** switch applies to every place in that paste.
 
+## Printing a checklist
+
+**Print** on a series' page makes a PDF of its places to take to a show: a filled box for places you have, **O** for on order, **W** for wanted, and an empty box to tick for the ones you're still hunting. Special runs get their own grid under the main run. **Print checklists** on the Series page prints every series that isn't hidden, one after another. The paper is Letter or A4, from your collection's units. For a printed list of the cars themselves, use **Print** on the [items list](./items#printing-the-list).
+
 ## From the item form
 
 New item and an item's **Edit** page have a **Part of a series?** tick box (not for a lot of identical items). Tick it, pick the series (or type a new one) and type the car's number as printed: `14`, `14A`, `DC`. Leave the number empty for a car without one; it gets an unnumbered place named like the catalog entry.

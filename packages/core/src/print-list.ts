@@ -18,6 +18,9 @@ import type { InsuranceFile } from './insurance.ts';
 import { listItems } from './items/service.ts';
 import { type ItemSummary, summarizeItems, withPricing } from './items/summaries.ts';
 import { msg } from './messages.ts';
+import { getReference } from './reference/service.ts';
+import { type EntryState, entryName, type ProgressCount, seriesProgress } from './series/service.ts';
+import { listSeriesOverview } from './series/views.ts';
 import { parseInput } from './validation.ts';
 
 /** Full-table columns, by the items list's column keys (the screen's order is kept). */
@@ -214,4 +217,80 @@ function withoutMoney(s: ItemSummary): ItemSummary {
     pricePaidCurrency: null,
     purchase: s.purchase ? { ...s.purchase, orderBalanceDueMinor: 0, itemBalanceDueMinor: 0, orderNumber: null } : null,
   };
+}
+
+// --- Series checklists (PL2) ------------------------------------------------------------
+
+export interface ChecklistPlace {
+  /** "#14 Ohio", or "Ohio" when unnumbered. */
+  name: string;
+  state: EntryState;
+  /** Why a special run is special ("NCS members only"). */
+  note: string | null;
+}
+
+export interface SeriesChecklist {
+  id: string;
+  name: string;
+  maker: string | null;
+  regular: ProgressCount;
+  special: ProgressCount;
+  places: ChecklistPlace[];
+  specials: ChecklistPlace[];
+}
+
+export interface SeriesChecklists {
+  collectionName: string;
+  generatedAt: number;
+  /** Letter for imperial collections, A4 for metric. */
+  paper: 'letter' | 'a4';
+  series: SeriesChecklist[];
+}
+
+/**
+ * One series, or every series not hidden, as checklists to take to a show: each place with its
+ * state (have, on order, wanted, missing), worked out from items as on the Series page.
+ */
+export function seriesChecklists(db: Db, collectionId: string, seriesId?: string | null): SeriesChecklists {
+  const collection = db.select().from(collections).where(eq(collections.id, collectionId)).get();
+  if (!collection) throw new CoreError('not_found', msg('insurance.suchCollection'));
+  const chosen = seriesId
+    ? [seriesId]
+    : listSeriesOverview(db, collectionId)
+        .filter((s) => !s.hidden)
+        .map((s) => s.id);
+  const out = chosen.map((id): SeriesChecklist => {
+    const p = seriesProgress(db, collectionId, id);
+    const row = getReference(db, collectionId, 'series', id);
+    const makerId = typeof row.manufacturerId === 'string' ? row.manufacturerId : null;
+    const maker = makerId ? referenceName(db, collectionId, makerId) : null;
+    const place = (e: (typeof p.entries)[number]): ChecklistPlace => ({
+      name: entryName(e.entry),
+      state: e.state,
+      note: e.entry.note,
+    });
+    return {
+      id,
+      name: row.name,
+      maker,
+      regular: p.regular,
+      special: p.special,
+      places: p.entries.filter((e) => e.entry.kind !== 'special').map(place),
+      specials: p.entries.filter((e) => e.entry.kind === 'special').map(place),
+    };
+  });
+  return {
+    collectionName: collection.name,
+    generatedAt: Date.now(),
+    paper: collection.units === 'metric' ? 'a4' : 'letter',
+    series: out,
+  };
+}
+
+function referenceName(db: Db, collectionId: string, refId: string): string | null {
+  try {
+    return getReference(db, collectionId, 'manufacturer', refId).name;
+  } catch {
+    return null;
+  }
 }

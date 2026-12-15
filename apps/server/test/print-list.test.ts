@@ -95,4 +95,23 @@ describe('printed lists', () => {
 
     expect((await t.post('/export/print-list.pdf', { layout: 'poster' })).status).toBe(400);
   }, 30_000);
+
+  it('prints series checklists, one series or all', async () => {
+    const t = await running();
+    const series = await body(t.post('/reference/series', { name: 'Presidential series' }));
+    const lines = Array.from({ length: 46 }, (_, i) => `${i + 1} President ${i + 1}`).join('\n');
+    await body(t.post(`/series/${series.id}/entries/paste`, { text: lines }));
+    await body(t.post(`/series/${series.id}/entries/paste`, { text: 'Convention car', kind: 'special' }));
+    await body(t.post('/reference/series', { name: 'State quarters' }));
+
+    const one = await t.call('GET', `/export/series-checklists.pdf?seriesId=${series.id}`);
+    expect(one.status).toBe(200);
+    expect(one.headers.get('content-disposition')).toMatch(/railtally-series-\d{4}-\d{2}-\d{2}\.pdf/);
+    expect(new TextDecoder().decode(new Uint8Array(await one.arrayBuffer()).slice(0, 5))).toBe('%PDF-');
+
+    const all = await t.call('GET', '/export/series-checklists.pdf');
+    expect(all.status).toBe(200);
+
+    expect((await t.call('GET', '/export/series-checklists.pdf?seriesId=01JUNKJUNKJUNKJUNKJUNKJUNK')).status).toBe(404);
+  });
 });

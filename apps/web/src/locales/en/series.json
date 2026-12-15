@@ -191,5 +191,9 @@
     "copy": "Copy",
     "link": "Link",
     "copied": "Copied from the community catalog."
+  },
+  "print": {
+    "all": "Print checklists",
+    "one": "Print"
   }
 }
