@@ -195,6 +195,12 @@ export function CatalogCard({
       // Linking or Apply changes the product itself.
       if (sub === 'link' || sub === 'offers' || sub === 'check')
         await queryClient.invalidateQueries({ queryKey: [collectionId, 'product', product.id] });
+      // Apply can carry a road correction to items still showing the old road (their fields,
+      // version and history change): refetch them, or Edit on the item hits a version conflict.
+      if (sub === 'offers') {
+        await queryClient.invalidateQueries({ queryKey: [collectionId, 'item'] });
+        await queryClient.invalidateQueries({ queryKey: [collectionId, 'items'] });
+      }
     } catch (err) {
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('catalogCard.failed') });
     } finally {

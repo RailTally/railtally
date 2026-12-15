@@ -438,6 +438,8 @@ function ItemForm(props: {
 
   // An item without a product: its own name, as typed before a catalog product was picked.
   const [ownName, setOwnName] = useState<string | null>(null);
+  // Its product fields as they were before the pick, so "Don't use it" puts them all back.
+  const [ownFields, setOwnFields] = useState<ProductFields | null>(null);
   // The product picked last, so a slow fetch of an earlier pick doesn't overwrite it.
   const picking = useRef<string | null>(null);
   const pickProduct = (prod: ProductView) => {
@@ -447,6 +449,7 @@ function ItemForm(props: {
     if (item && !item.productId) {
       const own = linked !== null && ownName !== null ? ownName : p.productName;
       setOwnName(own);
+      setOwnFields(linked !== null && ownFields !== null ? ownFields : p);
       setIf('name', own.trim() ? own : '');
     }
     setP(productFieldsFrom(prod, null, null));
@@ -471,10 +474,14 @@ function ItemForm(props: {
     picking.current = null;
     // An item without a product gets its own name back as its name.
     if (item && !item.productId && ownName !== null) {
-      setPf('productName', ownName);
+      // All the fields go back, not only the name: else saving makes a local product out of the
+      // dropped catalog entry (Antigravity T5).
+      const before = ownFields;
+      setP((s) => ({ ...(before ?? s), productName: ownName }));
       setIf('name', '');
       // Whatever is typed in Name from here is the item's own name for the next pick.
       setOwnName(null);
+      setOwnFields(null);
     }
   };
 

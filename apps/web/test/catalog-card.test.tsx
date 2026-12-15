@@ -47,9 +47,10 @@ const PREVIEW = {
   withheld: { p1: ['roadNameKey'] },
 };
 
-/** Stands in for the item page's own product query, so a test can see it refetch. */
+/** Stands in for the item page's own product and item queries, so a test can see them refetch. */
 function ProductQuery() {
   useQuery({ queryKey: ['c1', 'product', 'p1'], queryFn: () => fetch('/test/product').then((r) => r.json()) });
+  useQuery({ queryKey: ['c1', 'item', 'i1'], queryFn: () => fetch('/test/item').then((r) => r.json()) });
   return null;
 }
 
@@ -157,6 +158,22 @@ describe('the community catalog card', () => {
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]?.url).toMatch(/\/products\/p1\/catalog\/offers$/);
     expect(posts[0]?.body).toEqual({ field: 'name', choice: 'apply' });
+  });
+
+  it('refetches the item after Apply, which can carry a road correction to it (Antigravity T6)', async () => {
+    const fetch = render(
+      {
+        ...CARD,
+        source: 'community',
+        state: 'approved',
+        offers: [{ field: 'name', mine: 'Hopper', catalog: 'Covered hopper' }],
+      },
+      () => json({ ...CARD, source: 'community', state: 'approved', offers: [] }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: "Use the catalog's" }));
+    await waitFor(() =>
+      expect(fetch.mock.calls.filter(([u]) => String(u) === '/test/item').length).toBeGreaterThanOrEqual(2),
+    );
   });
 
   it('shows a price in its own currency’s decimals (yen has none)', async () => {

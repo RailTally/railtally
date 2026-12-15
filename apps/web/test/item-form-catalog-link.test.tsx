@@ -97,10 +97,14 @@ describe('Find in the community catalog on an item without a product', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Use this' }));
     // Don't use it, then pick again: the item's own name stays, not the dropped product's.
+    expect((screen.getByDisplayValue('50005840') as HTMLInputElement).value).toBe('50005840');
     fireEvent.click(await screen.findByRole('button', { name: /Don't use|Don’t use/ }));
     // Its own name is back in Name, and an edit there counts for the next pick.
     const name = screen.getAllByLabelText(/^Name/)[0] as HTMLInputElement;
     expect(name.value).toBe('Hopper');
+    // The dropped product's facts go too, or Save would make a local product of them (T5).
+    expect(screen.queryByDisplayValue('50005840')).toBeNull();
+    expect(screen.queryByDisplayValue('378211')).toBeNull();
     fireEvent.change(name, { target: { value: 'Grain hopper' } });
     fireEvent.click(await screen.findByRole('button', { name: 'Find in the community catalog' }));
     fireEvent.change(await screen.findByLabelText('Product number, barcode or words'), {
