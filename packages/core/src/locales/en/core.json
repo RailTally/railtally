@@ -32,6 +32,12 @@
   "insurance": {
     "suchCollection": "No such collection."
   },
+  "saleSheet": {
+    "box": "box {{condition}}",
+    "boxWithKind": "box {{condition}} ({{packaging}})",
+    "withPackaging": "{{packaging}}",
+    "makeOffer": "Make an offer"
+  },
   "purge": {
     "trash": "That is not in the trash.",
     "cantDelete": "Can't delete this forever: {{reason}}",
@@ -837,6 +843,15 @@
         "9": "C9 Factory new",
         "10": "C10 Mint"
       }
+    },
+    "saleSheet": {
+      "defaultTitle": "{{collection}}: for sale",
+      "count_one": "{{count}} item, {{date}}",
+      "count_other": "{{count}} items, {{date}}",
+      "empty": "Nothing matches: no item in this list is marked for sale.",
+      "total_one": "{{count}} item, asking {{amount}} in all",
+      "total_other": "{{count}} items, asking {{amount}} in all",
+      "page": "Page {{page}} of {{pages}}"
     },
     "insurance": {
       "kind": {

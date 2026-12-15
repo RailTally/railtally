@@ -171,7 +171,7 @@ export function insuranceCsv(ctx: ExportContext): string {
 
 // --- PDF ---------------------------------------------------------------------------------
 
-async function thumbnailJpeg(files: FileStore, f: InsuranceFile): Promise<Buffer | null> {
+export async function thumbnailJpeg(files: FileStore, f: InsuranceFile): Promise<Buffer | null> {
   try {
     const bytes = (f.hasThumbnail ? await files.read(f.sha256, true) : null) ?? (await files.read(f.sha256));
     if (!bytes) return null;

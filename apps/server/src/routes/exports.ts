@@ -4,6 +4,8 @@
 //   GET /api/collections/:collectionId/export/items.csv            ?status=&category=&locationId=&tagId=&seriesId=&forSale=true&q=
 //   GET /api/collections/:collectionId/export/reference/:kind.csv
 //   GET /api/collections/:collectionId/export/orders.csv
+//   GET /api/collections/:collectionId/export/sale-sheet.(pdf|txt)   ?category=&locationId=&tagId=&seriesId=&ownerMemberId=&q=
+//                                                                      &title=&contact=&paper=letter|a4
 //   GET /api/collections/:collectionId/export/insurance-summary         same query; counts + totals (JSON)
 //   GET /api/collections/:collectionId/export/insurance.(pdf|csv|zip)  ?values=replacement|actual_cash|both
 //                                                                      &preordered=1&category=&locationId=
@@ -20,6 +22,8 @@ import {
   listItems,
   listOrders,
   listReference,
+  saleSheet,
+  saleSheetText,
 } from '@railtally/core';
 import type { Db } from '@railtally/db';
 import { toCsv } from '@railtally/importers';
@@ -27,7 +31,8 @@ import { CATEGORIES, conditionLabel, ITEM_STATUSES, type ItemStatus } from '@rai
 import { type Context, Hono } from 'hono';
 import { type CollectionEnv, requireCollection } from '../access.ts';
 import type { FileStore } from '../files/store.ts';
-import { insuranceCsv, insurancePdf, insuranceZip } from '../insurance-export.ts';
+import { insuranceCsv, insurancePdf, insuranceZip, pretty } from '../insurance-export.ts';
+import { saleSheetPdf } from '../sale-sheet-export.ts';
 import { say } from '../say.ts';
 
 const BASE = '/api/collections/:collectionId/export';
@@ -280,6 +285,52 @@ export function exportRoutes(getDb: () => Db | null, getFiles: () => FileStore |
       if (format === 'pdf')
         return c.body(new Uint8Array(await insurancePdf(ctx)), 200, headers('application/pdf', 'pdf'));
       return c.body(await insuranceZip(ctx), 200, headers('application/zip', 'zip'));
+    });
+
+  // Sale sheet (FS2): the For sale tab's items with its filters, as a PDF or as text to paste.
+  // The title and contact line come with each request and are never stored.
+  for (const format of ['pdf', 'txt'] as const)
+    routes.get(`${BASE}/sale-sheet.${format}`, read, async (c) => {
+      const db = c.get('db');
+      const collectionId = c.get('collection').id;
+      const q = (k: string) => c.req.query(k) || undefined;
+      let sheet: ReturnType<typeof saleSheet>;
+      try {
+        sheet = saleSheet(db, collectionId, {
+          category: q('category'),
+          locationId: q('locationId'),
+          tagId: q('tagId'),
+          seriesId: q('seriesId'),
+          ownerMemberId: q('ownerMemberId'),
+          q: q('q'),
+        });
+      } catch (err) {
+        if (err instanceof CoreError) return c.json({ error: err.code, message: err.message }, 400);
+        throw err;
+      }
+      const title = (c.req.query('title') ?? '').slice(0, 120) || null;
+      const contact = (c.req.query('contact') ?? '').slice(0, 200) || null;
+      const scale = getSettings(db, collectionId)['display.condition_scale'];
+      const disposition = (ext: string) => `attachment; filename="railtally-for-sale-${today()}.${ext}"`;
+      if (format === 'txt') {
+        const text = saleSheetText(sheet, { scale, title, contact, money: pretty });
+        return c.body(text, 200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+      }
+      const files = getFiles();
+      if (!files) return c.json({ error: 'starting', ...say('server.exports.fileStorageAvailable') }, 503);
+      const pdf = await saleSheetPdf({
+        sheet,
+        files,
+        conditionScale: scale,
+        title,
+        contact,
+        paper: c.req.query('paper') === 'a4' ? 'a4' : 'letter',
+      });
+      return c.body(new Uint8Array(pdf), 200, {
+        'content-type': 'application/pdf',
+        'content-disposition': disposition('pdf'),
+        'cache-control': 'no-store',
+      });
     });
 
   return routes;

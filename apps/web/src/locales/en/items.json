@@ -98,7 +98,8 @@
     "claude": "Claude: {{label}}",
     "slips": "{{count}}×",
     "paid": "Paid",
-    "level": "Level {{level}}"
+    "level": "Level {{level}}",
+    "saleSheet": "Sale sheet"
   },
   "bulk": {
     "saveFailed": "Could not save that change.",
@@ -850,5 +851,22 @@
     "suggestTitle": "Suggest corrections to the community catalog",
     "suggestIntro": "These go to catalog.railtally.app for a person to review. Only the facts below go, with the revision you copied.",
     "agreeCc0Full": "I agree to give these facts to everyone under CC0 (public domain)."
+  },
+  "saleSheet": {
+    "title": "Sale sheet",
+    "intro": "Everything on the For sale tab with the filters you picked: a printable sheet with photos, condition, your sale notes and asking prices, or plain text to paste into a post.",
+    "heading": "Heading",
+    "headingPlaceholder": "For sale",
+    "contact": "Contact line",
+    "contactHint": "How buyers reach you, printed under the heading. Kept in this browser only.",
+    "paper": "Paper",
+    "letter": "Letter",
+    "a4": "A4",
+    "textLabel": "Text version",
+    "textHint": "Paste it into an email, a forum post or a club newsletter.",
+    "textError": "The text version didn't load. Try again in a moment.",
+    "copy": "Copy text",
+    "copied": "Copied",
+    "downloadPdf": "Download PDF"
   }
 }

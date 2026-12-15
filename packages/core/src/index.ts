@@ -20,6 +20,7 @@ export * from './products/index.ts';
 export * from './purge.ts';
 export * from './reference/index.ts';
 export * from './reports.ts';
+export * from './sale-sheet.ts';
 export * from './search.ts';
 export * from './seed/index.ts';
 export * from './series/index.ts';

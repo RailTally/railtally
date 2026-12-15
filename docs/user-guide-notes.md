@@ -1038,6 +1038,21 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 - **Since:** 0.10.0 (the tick and asking price on the item existed before, without a list).
 - **Screenshots:** items list on the For sale tab (`for-sale`).
 
+### Sale sheet
+
+- **What:** A sheet of everything for sale to hand out, post or email: a PDF with a photo,
+  condition, sale note and asking price per item, or the same as plain text to paste.
+- **Where:** Items list → For sale tab → Sale sheet.
+- **How:** Uses the tab's filters and search. Optional heading (default "<collection>: for
+  sale") and contact line, remembered in that browser only and never stored on the server.
+  Letter or A4. The PDF ends with a total of the asking prices per currency; items with no
+  asking price say "Make an offer". Copy text needs a secure address (https or this computer);
+  otherwise select the text box and copy by hand.
+- **Rules and limits:** Never shows cost, value, location, notes or who owns what. Photo is the
+  item's first picture that isn't a receipt or appraisal.
+- **Since:** 0.10.0.
+- **Screenshots:** none yet.
+
 ### Sales and gain or loss
 
 - **What:** Selling items: buyer or marketplace, price per item, shipping charged, fees,

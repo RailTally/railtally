@@ -28,6 +28,7 @@ import {
   IconChevronUp,
   IconDownload,
   IconPlus,
+  IconPrinter,
   IconSearch,
   IconSelector,
   IconTable,
@@ -40,6 +41,7 @@ import { useItemOwners } from '../components/ItemOwners.tsx';
 import { clampPage, ListPager, usePageSize } from '../components/ListPager.tsx';
 import { LoadError } from '../components/LoadError.tsx';
 import { ReceiveModal } from '../components/ReceiveModal.tsx';
+import { SaleSheetModal } from '../components/SaleSheetModal.tsx';
 import { SellModal } from '../components/SellModal.tsx';
 import { TransferModal } from '../components/TransferModal.tsx';
 import i18n from '../i18n/index.ts';
@@ -199,6 +201,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
   const canSelect = canReceive || canSell;
   const [selling, setSelling] = useState(false);
   const [transferring, setTransferring] = useState(false);
+  const [saleSheetOpen, setSaleSheetOpen] = useState(false);
   const settings = useSettings(collectionId);
   // Clear selection and sort when the tab changes (not on first render, which may be restoring them).
   const shownView = useRef(viewKey);
@@ -290,6 +293,11 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
               {t('list.bulkEdit')}
             </Button>
           )}
+          {viewKey === 'for_sale' && (
+            <Button variant="default" leftSection={<IconPrinter size={16} />} onClick={() => setSaleSheetOpen(true)}>
+              {t('list.saleSheet')}
+            </Button>
+          )}
           <Button
             variant="default"
             leftSection={<IconDownload size={16} />}
@@ -339,6 +347,24 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
           </Button.Group>
         </Group>
       </Group>
+
+      {viewKey === 'for_sale' && collectionId && (
+        <SaleSheetModal
+          opened={saleSheetOpen}
+          collectionId={collectionId}
+          onClose={() => setSaleSheetOpen(false)}
+          filters={Object.fromEntries(
+            Object.entries({
+              category: category ?? params.get('category') ?? '',
+              locationId: params.get('location') ?? '',
+              tagId: params.get('tag') ?? '',
+              seriesId: params.get('series') ?? '',
+              ownerMemberId: params.get('owner') ?? '',
+              q: debounced,
+            }).filter(([, v]) => v),
+          )}
+        />
+      )}
 
       <Tabs value={view?.value ?? 'owned'} onChange={(v) => set('view', v === 'owned' ? null : v)}>
         <Tabs.List>
