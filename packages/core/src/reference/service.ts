@@ -17,10 +17,12 @@ import { type Actor, diffFields, writeAudit } from '../audit.ts';
 import { CoreError } from '../errors.ts';
 import { msg } from '../messages.ts';
 import { normalizeName } from '../normalize.ts';
+import { trackOverridesOf } from '../products/product-facts.ts';
 import { reindexCollection } from '../search.ts';
 import { aliases as aliasesSchema, globalKey, parseInput, requiredText, text } from '../validation.ts';
 import { referencingColumns, sqlTableName } from './foreign-keys.ts';
 import { guessEntry } from './guess.ts';
+import { copiesPointingAt } from './merge.ts';
 import { type CommonTable, type KindDef, kindDef, type ReferenceKind } from './registry.ts';
 
 export interface RefContext {
@@ -485,36 +487,45 @@ export function updateReference(db: Db, ctx: RefContext, kind: ReferenceKind, id
   }
   ensureUniqueName(db, def, ctx.collectionId, nameNorm, scopeValue(def, merged), id);
 
-  const result = db.transaction((tx) => {
-    const t = common(def);
-    const after = tx
-      .update(def.table)
-      .set({
-        ...patch,
-        nameNorm,
-        version: before.version + 1,
-        userModified: before.origin !== 'user' ? true : before.userModified,
-      } as never)
-      .where(eq(t.id, id))
-      .returning()
-      .get() as RefRow;
-    const changes = diffFields(before, after, Object.keys(patch));
-    if (Object.keys(changes).length > 0) {
-      writeAudit(tx as unknown as Db, {
-        collectionId: ctx.collectionId,
-        actor: ctx.actor,
-        action: 'update',
-        targetType: sqlTableName(def.table),
-        targetId: id,
-        changes,
-      });
-    }
-    return { after, changes };
-  });
+  // A copy of a catalog product names this entry's key, or its name while it has none, and a
+  // road name's sharing decides what is sent: changing those keeps the copies' record of what
+  // differs from the catalog in step, as a merge does (review C9).
+  const copies = ENTRY_FACT_FIELDS.some((f) => f in patch) ? copiesPointingAt(db, ctx.collectionId, kind, id) : [];
+  const result = trackOverridesOf(db, ctx, copies, (d) =>
+    d.transaction((tx) => {
+      const t = common(def);
+      const after = tx
+        .update(def.table)
+        .set({
+          ...patch,
+          nameNorm,
+          version: before.version + 1,
+          userModified: before.origin !== 'user' ? true : before.userModified,
+        } as never)
+        .where(eq(t.id, id))
+        .returning()
+        .get() as RefRow;
+      const changes = diffFields(before, after, Object.keys(patch));
+      if (Object.keys(changes).length > 0) {
+        writeAudit(tx as unknown as Db, {
+          collectionId: ctx.collectionId,
+          actor: ctx.actor,
+          action: 'update',
+          targetType: sqlTableName(def.table),
+          targetId: id,
+          changes,
+        });
+      }
+      return { after, changes };
+    }),
+  );
   // Names, aliases, marks and the location tree appear in item search text.
   if (SEARCHED_FIELDS.some((f) => f in result.changes)) reindexCollection(db, ctx.collectionId);
   return result.after;
 }
+
+/** Entry fields a product copied from the catalog takes its facts from (productFacts). */
+const ENTRY_FACT_FIELDS = ['name', 'globalKey', 'shareWithCommunity'];
 
 /** Reference fields that appear in item search text: changing one needs a reindex. */
 export const SEARCHED_FIELDS = ['name', 'aliases', 'reportingMark', 'parentId'];

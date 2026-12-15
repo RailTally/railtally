@@ -109,6 +109,23 @@ describe('what can be sent to the community catalog', () => {
     expect(codes(product({ catalogNumber: null }).id)).toEqual(['no_catalog_number']);
   });
 
+  it('says up front what the catalog’s own limits would refuse (review C13)', () => {
+    const { db, ctx, collectionId, product } = world();
+    const codes = (id: string) => canSendToCatalog(db, collectionId, id).problems.map((p) => p.code);
+    expect(codes(product({ releaseLabel: 'R'.repeat(81) }).id)).toEqual(['release_label_too_long']);
+    const long = product({ name: 'Long code' });
+    addIdentifier(db, ctx, long.id, { kind: 'mfr_sku', value: 'X'.repeat(41) });
+    expect(codes(long.id)).toEqual(['identifier_too_long']);
+    const wrong = product({ name: 'Wrong digit' });
+    // A barcode typed before codes were checked, with a wrong check digit.
+    db.$client
+      .prepare(
+        "insert into product_identifiers (id, collection_id, product_id, kind, value, value_norm, created_at) values ('01a22ce3-0000-7000-8000-0000000000ff', ?, ?, 'upc', '036000291453', '036000291453', 0)",
+      )
+      .run(collectionId, wrong.id);
+    expect(codes(wrong.id)).toEqual(['bad_barcode']);
+  });
+
   it('sends a maker not on the list by name, for the reviewer to add (the maintainer, 2026-12-12)', () => {
     const { db, collectionId, product, backyard } = world();
     const homemade = product({ manufacturerId: backyard.id });
@@ -613,6 +630,12 @@ describe('after approval: sent / now / published', () => {
       expect.objectContaining({ field: 'name', outcome: 'both_changed' }),
     ]);
     expect(compareAfterApproval(sent, sent, published, ['name'])).toEqual([]);
+  });
+
+  it('an untouched release by quarter is in step with the year it went as (review C10)', () => {
+    const now = base({ release: { on: '2025-04-01', precision: 'quarter' } });
+    const sent = base({ release: { on: '2025-01-01', precision: 'year' } });
+    expect(compareAfterApproval(sent, now, sent)).toEqual([]);
   });
 
   it('reads the facts of a product the same way it reads them for sending', () => {

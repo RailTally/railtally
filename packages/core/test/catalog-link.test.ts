@@ -29,6 +29,7 @@ import {
   setProductContents,
   showDismissedCorrections,
   updateProduct,
+  updateReference,
   waitingSubmissions,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
@@ -142,6 +143,27 @@ describe('Link to the catalog’s copy', () => {
     linkToCatalogProduct(db, ctx, p.id, catalogHopper({ paintScheme: 'wet noodle' }));
     answerCatalogOffer(db, ctx, p.id, 'paintScheme', 'apply');
     expect(getProduct(db, collectionId, p.id).factoryPaintSchemeId).toBe(noodle.id);
+  });
+});
+
+describe('Apply with facts checked against each other (review C8)', () => {
+  it('applies a category with the waiting attributes, so neither gets stuck on the other', () => {
+    const { db, ctx, collectionId, product } = world();
+    const p = product({ attributes: { length_scale_ft: 50 } });
+    linkToCatalogProduct(
+      db,
+      ctx,
+      p.id,
+      catalogHopper({ category: 'locomotive', attributes: { factory_dcc: 'dcc_sound' } }),
+    );
+    expect(catalogCard(db, collectionId, p.id).offers.map((o) => o.field)).toEqual(['category', 'attributes']);
+    answerCatalogOffer(db, ctx, p.id, 'category', 'apply');
+    expect(getProduct(db, collectionId, p.id)).toMatchObject({
+      category: 'locomotive',
+      attributes: { factory_dcc: 'dcc_sound' },
+      localOverrides: [],
+    });
+    expect(catalogCard(db, collectionId, p.id).offers).toEqual([]);
   });
 });
 
@@ -355,6 +377,21 @@ describe('suggesting corrections (D4 S5)', () => {
     expect(correctionsOffered(w.db, w.collectionId, p.id)).toEqual([]);
   });
 
+  it('never offers clearing the road, mark or paint a private road keeps, even once marked as differing (review C11)', () => {
+    const w = world();
+    const noodle = w.keyed('paint_scheme', { name: 'Wet noodle' }, null);
+    const p = w.product({ factoryReportingMark: 'CN', factoryPaintSchemeId: noodle.id });
+    linkToCatalogProduct(w.db, w.ctx, p.id, catalogHopper({ reportingMark: 'CN', paintScheme: 'Wet noodle' }));
+    const cn = getReference(w.db, w.collectionId, 'road_name', w.cn.id);
+    updateReference(w.db, w.ctx, 'road_name', cn.id, { version: cn.version, shareWithCommunity: false });
+    expect(getProduct(w.db, w.collectionId, p.id).localOverrides).toEqual([
+      'paintScheme',
+      'reportingMark',
+      'roadNameKey',
+    ]);
+    expect(correctionsOffered(w.db, w.collectionId, p.id)).toEqual([]);
+  });
+
   it('waits while one is under review, links the approved revision, and offers a refused value only once changed', () => {
     const w = world();
     const p = copied(w);
@@ -514,6 +551,16 @@ describe('leftovers before S6 (2026-12-12)', () => {
     const mine = w.keyed('road_name', { name: 'CN (my spelling)', kind: 'class1' }, null);
     mergeReference(w.db, w.ctx, 'road_name', w.cn.id, mine.id);
     expect(getProduct(w.db, w.collectionId, p.id).localOverrides).toEqual(['roadNameKey']);
+  });
+
+  it('renaming a list entry keeps a copy’s record of what differs in step (review C9)', () => {
+    const w = world();
+    const noodle = w.keyed('paint_scheme', { name: 'Wet noodle' }, null);
+    const p = w.product({ factoryPaintSchemeId: noodle.id });
+    linkToCatalogProduct(w.db, w.ctx, p.id, catalogHopper({ paintScheme: 'Wet noodle' }));
+    expect(getProduct(w.db, w.collectionId, p.id).localOverrides).toEqual([]);
+    updateReference(w.db, w.ctx, 'paint_scheme', noodle.id, { version: noodle.version, name: 'Noodle (wet)' });
+    expect(getProduct(w.db, w.collectionId, p.id).localOverrides).toEqual(['paintScheme']);
   });
 
   it('a forgotten key puts every collection’s waiting products back to not sent', () => {

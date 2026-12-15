@@ -69,7 +69,7 @@ export function mergeReference(
 }
 
 /** Catalog copies in the collection whose own columns point at this entry. */
-function copiesPointingAt(db: Db, collectionId: string, kind: ReferenceKind, id: string): string[] {
+export function copiesPointingAt(db: Db, collectionId: string, kind: ReferenceKind, id: string): string[] {
   const def = kindDef(kind);
   const ids = new Set<string>();
   for (const ref of referencingColumns(def.table)) {

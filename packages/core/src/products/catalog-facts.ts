@@ -182,6 +182,16 @@ export interface ApprovalField {
 }
 
 /**
+ * The facts as the catalog will see them: it takes day, month or year, so a release by quarter
+ * goes as its year, dated January 1 (a year date is its first day, and the catalog copies it back
+ * into RailTally as it is). Snapshots keep this form, so a retry needs a change that is sent.
+ */
+export function asSent(facts: CatalogFacts): CatalogFacts {
+  if (facts.release?.precision !== 'quarter') return facts;
+  return { ...facts, release: { on: `${facts.release.on.slice(0, 4)}-01-01`, precision: 'year' } };
+}
+
+/**
  * Compares what was sent, what the product holds now and what the approval published (the
  * catalog's snapshot), field by field (§6.2 "After review"). `corrected` names the fields the
  * reviewer says they changed; a field published differently from what was sent counts as changed
@@ -194,10 +204,12 @@ export function compareAfterApproval(
   corrected: readonly string[] = [],
 ): ApprovalField[] {
   const out: ApprovalField[] = [];
+  // Compared as it would be sent: an untouched release by quarter went as its year (review C10).
+  const nowSent = asSent(now);
   for (const field of FACT_FIELDS) {
-    if (sameFact(now, published, field)) continue;
+    if (sameFact(nowSent, published, field)) continue;
     const reviewer = corrected.includes(field) || !sameFact(sent, published, field);
-    const local = !sameFact(now, sent, field);
+    const local = !sameFact(nowSent, sent, field);
     const outcome: ApprovalOutcome =
       reviewer && local ? 'both_changed' : reviewer ? 'reviewer_changed' : 'local_changed';
     out.push({

@@ -20,9 +20,10 @@ import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { type Message, msg } from '../messages.ts';
-import { normalizeCatalogNumber } from '../normalize.ts';
+import { isValidGtin, normalizeCatalogNumber } from '../normalize.ts';
 import { parseInput, text } from '../validation.ts';
 import {
+  asSent,
   type CatalogFacts,
   encodeFactValue,
   FACT_FIELDS,
@@ -55,7 +56,17 @@ export type SendProblemCode =
   | 'no_catalog_number'
   | 'only_in_a_set'
   | 'private_road_in_name'
-  | 'too_many_pieces';
+  | 'too_many_pieces'
+  | 'release_label_too_long'
+  | 'identifier_too_long'
+  | 'too_many_identifiers'
+  | 'bad_barcode';
+
+/**
+ * The catalog's own limits (apps/catalog/src/submissions.ts): one value past them refuses the
+ * whole batch, so they are said before sending (review C13).
+ */
+const CATALOG_LIMITS = { releaseLabel: 80, identifierValue: 40, identifiers: 20 } as const;
 
 export interface SendProblem {
   code: SendProblemCode;
@@ -109,7 +120,23 @@ function ownProblems(db: Db, collectionId: string, p: ProductRow, piece: boolean
   } else if (!normalizeCatalogNumber(p.catalogNumberRaw)) {
     add('no_catalog_number', msg(piece ? 'catalogSend.noCatalogNumberPiece' : 'catalogSend.noCatalogNumber'));
   }
-  const { privateRoad } = productFacts(db, collectionId, p);
+  const { facts, privateRoad } = productFacts(db, collectionId, p);
+  if (facts.releaseLabel && facts.releaseLabel.length > CATALOG_LIMITS.releaseLabel) {
+    add('release_label_too_long', msg('catalogSend.releaseLabelTooLong', { max: CATALOG_LIMITS.releaseLabel }));
+  }
+  if (facts.identifiers.length > CATALOG_LIMITS.identifiers) {
+    add('too_many_identifiers', msg('catalogSend.tooManyIdentifiers', { max: CATALOG_LIMITS.identifiers }));
+  }
+  for (const id of facts.identifiers) {
+    if (id.value.length > CATALOG_LIMITS.identifierValue) {
+      add(
+        'identifier_too_long',
+        msg('catalogSend.identifierTooLong', { value: id.value, max: CATALOG_LIMITS.identifierValue }),
+      );
+    } else if (id.kind !== 'mfr_sku' && !isValidGtin(id.value.replace(/\D/g, ''))) {
+      add('bad_barcode', msg('catalogSend.badBarcode', { value: id.value }));
+    }
+  }
   if (privateRoad) {
     const name = words(p.name);
     if (
@@ -145,16 +172,6 @@ export type SentProduct = CatalogFacts & { contents: { piece: string; quantity: 
  * of 9cd5dd1, from the S1 session).
  */
 export type SentRecord = SentProduct & { pieces?: Record<string, SentProduct> };
-
-/**
- * The facts as the catalog will see them: it takes day, month or year, so a release by quarter
- * goes as its year, dated January 1 (a year date is its first day, and the catalog copies it back
- * into RailTally as it is). Snapshots keep this form, so a retry needs a change that is sent.
- */
-function asSent(facts: CatalogFacts): CatalogFacts {
-  if (facts.release?.precision !== 'quarter') return facts;
-  return { ...facts, release: { on: `${facts.release.on.slice(0, 4)}-01-01`, precision: 'year' } };
-}
 
 type Cache = Map<string, SentProduct>;
 
@@ -567,11 +584,13 @@ export function suggestedCorrections(
   const p = productRow(db, collectionId, productId);
   if (p.source !== 'community' || p.deletedAt !== null || !p.communityFacts) return [];
   const catalog = p.communityFacts as unknown as CatalogFacts;
-  const { facts } = productFacts(db, collectionId, p);
+  const { facts, withheld } = productFacts(db, collectionId, p);
   const dismissed = opts.includeDismissed ? new Set<string>() : dismissedValues(db, productId);
   const out: SuggestedCorrection[] = [];
   for (const field of FACT_FIELDS) {
     if (!p.localOverrides.includes(field) || sameFact(facts, catalog, field)) continue;
+    // What a private road keeps here reads as empty: never offered as clearing it (review C11).
+    if (withheld.includes(field)) continue;
     const mine = factValue(facts, field);
     if ((field === 'manufacturerKey' || field === 'catalogNumber') && mine === null) continue;
     if (dismissed.has(`${field}\u0000${encodeFactValue(mine)}`)) continue;

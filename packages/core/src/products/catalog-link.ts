@@ -297,8 +297,8 @@ export function answerCatalogOffer(
     if (p.deletedAt !== null) throw new CoreError('validation_failed', msg('catalogLink.inTrash'));
     if (p.source !== 'community' || !offers.includes(field))
       throw new CoreError('validation_failed', msg('catalogLink.notOffered'));
-    if (choice === 'apply') applyCatalogFact(t, ctx, p, field, link);
-    const left = offers.filter((f) => f !== field);
+    const answered: string[] = choice === 'apply' ? applyCatalogFact(t, ctx, p, field, link) : [field];
+    const left = offers.filter((f) => !answered.includes(f));
     t.update(products)
       .set({ catalogOffers: left.length > 0 ? left : null })
       .where(eq(products.id, productId))
@@ -363,22 +363,32 @@ function entryToLink(
   return { id: entry.id, name: entry.name, version: entry.version, kind };
 }
 
-/** Writes the catalog's value of one fact into the product, through the normal product save. */
+/**
+ * Facts checked against each other on save: the attributes belong to a category, a product
+ * line and a track system to a maker. Applying one alone could fail on the other's old value,
+ * both ways round, so the waiting offers of its partners are applied with it (review C8).
+ */
+const PARTNERS: Partial<Record<FactField, Exclude<FactField, 'identifiers'>[]>> = {
+  category: ['attributes'],
+  attributes: ['category'],
+  manufacturerKey: ['productLineKey', 'trackSystemKey'],
+  productLineKey: ['manufacturerKey', 'trackSystemKey'],
+  trackSystemKey: ['manufacturerKey', 'productLineKey'],
+};
+
+/**
+ * Writes the catalog's value of one fact into the product, through the normal product save,
+ * with the waiting partner facts it is checked against. Returns the fields it answered.
+ */
 function applyCatalogFact(
   db: Db,
   ctx: Context,
   p: ProductRow,
   field: FactField,
   link?: { entryId: string; key: string },
-): void {
+): FactField[] {
   const catalog = p.communityFacts as CatalogFacts | null;
   if (!catalog) throw new CoreError('validation_failed', msg('catalogLink.notOffered'));
-  const value = catalog[field as keyof CatalogFacts];
-  const missing = (name: string) =>
-    new CoreError('validation_failed', msg('catalogLink.noListEntry', { name }), { field });
-  const entryId = (kind: ReferenceKind, match: (r: { globalKey: string | null; name: string }) => boolean) =>
-    listReference(db, ctx.collectionId, kind, { includeHidden: true }).find(match)?.id ?? null;
-
   if (field === 'identifiers') {
     // The catalog's barcodes the product doesn't have yet are added; none are taken away.
     const mine = productFacts(db, ctx.collectionId, p).facts.identifiers;
@@ -386,16 +396,55 @@ function applyCatalogFact(
       if (mine.some((m) => m.kind === ident.kind && m.value === ident.value)) continue;
       addIdentifier(db, ctx, p.id, { kind: ident.kind, value: ident.value });
     }
-    return;
+    return [field];
   }
-  let patch: Record<string, unknown>;
+  const patch = factPatch(db, ctx, p, catalog, field, link);
+  // The catalog's key went to the collection's own entry instead: nothing else to save.
+  if (!patch) return [field];
+  const answered: FactField[] = [field];
+  for (const partner of PARTNERS[field] ?? []) {
+    if (!(p.catalogOffers ?? []).includes(partner)) continue;
+    // A partner that would first need its own list entry linked stays waiting for its card.
+    const more = factPatch(db, ctx, p, catalog, partner, undefined, false);
+    if (!more) continue;
+    Object.assign(patch, more);
+    answered.push(partner);
+  }
+  updateProduct(db, ctx, p.id, { version: p.version, ...patch });
+  return answered;
+}
+
+/**
+ * The product change that gives one fact the catalog's value, or null when there is none to
+ * save: a key given to the collection's own entry (done here), or, with `linkEntry` false, a
+ * key that would need that.
+ */
+function factPatch(
+  db: Db,
+  ctx: Context,
+  p: ProductRow,
+  catalog: CatalogFacts,
+  field: Exclude<FactField, 'identifiers'>,
+  link?: { entryId: string; key: string },
+  linkEntry = true,
+): Record<string, unknown> | null {
+  const value = catalog[field as keyof CatalogFacts];
+  const missing = (name: string) =>
+    new CoreError('validation_failed', msg('catalogLink.noListEntry', { name }), { field });
+  const entryId = (kind: ReferenceKind, match: (r: { globalKey: string | null; name: string }) => boolean) =>
+    listReference(db, ctx.collectionId, kind, { includeHidden: true }).find(match)?.id ?? null;
+
   if (isKeyField(field)) {
     const [column, kind] = KEY_TARGETS[field];
     const key = value as string | null;
     const found = key ? entryId(kind, (r) => r.globalKey === key) : null;
     if (key && !found) {
       const own = entryToLink(db, ctx.collectionId, p, field);
-      if (!own) throw missing(key);
+      if (!own) {
+        if (!linkEntry) return null;
+        throw missing(key);
+      }
+      if (!linkEntry) return null;
       // Only the entry and key the card named (an answer that came in since changes them: Codex
       // review of the review fix).
       if (link?.entryId !== own.id || link.key !== key)
@@ -422,54 +471,48 @@ function applyCatalogFact(
         targetId: own.id,
         changes: { globalKey: [null, key] },
       });
-      return;
+      return null;
     }
-    patch = { [column]: found };
-  } else {
-    switch (field) {
-      case 'catalogNumber':
-      case 'name':
-      case 'category':
-      case 'piecesPerPack':
-      case 'isKit':
-      case 'releaseLabel':
-      case 'attributes':
-        patch = { [field]: value };
-        break;
-      case 'inSetOnly':
-        // The number goes with it: a piece only sold in a set has none of its own.
-        patch = value ? { soldOnlyInSet: true, catalogNumber: null } : { soldOnlyInSet: false };
-        break;
-      case 'roadNumber':
-        patch = { factoryRoadNumber: value };
-        break;
-      case 'reportingMark':
-        patch = { factoryReportingMark: value };
-        break;
-      case 'paintScheme': {
-        // The catalog keeps paint as text: the collection's entry of that name.
-        const name = value as string | null;
-        const found = name ? entryId('paint_scheme', (r) => r.name.toLowerCase() === name.toLowerCase()) : null;
-        if (name && !found) throw missing(name);
-        patch = { factoryPaintSchemeId: found };
-        break;
+    return { [column]: found };
+  }
+  switch (field) {
+    case 'catalogNumber':
+    case 'name':
+    case 'category':
+    case 'piecesPerPack':
+    case 'isKit':
+    case 'releaseLabel':
+    case 'attributes':
+      return { [field]: value };
+    case 'inSetOnly':
+      // The number goes with it: a piece only sold in a set has none of its own.
+      return value ? { soldOnlyInSet: true, catalogNumber: null } : { soldOnlyInSet: false };
+    case 'roadNumber':
+      return { factoryRoadNumber: value };
+    case 'reportingMark':
+      return { factoryReportingMark: value };
+    case 'paintScheme': {
+      // The catalog keeps paint as text: the collection's entry of that name.
+      const name = value as string | null;
+      const found = name ? entryId('paint_scheme', (r) => r.name.toLowerCase() === name.toLowerCase()) : null;
+      if (name && !found) {
+        if (!linkEntry) return null;
+        throw missing(name);
       }
-      case 'release':
-        patch = { release: value };
-        break;
-      case 'msrp': {
-        const m = value as CatalogFacts['msrp'];
-        patch = { msrp: m ? { amountMinor: m.minor, currency: m.currency } : null };
-        break;
-      }
-      default: {
-        // A new fact field stops the build here until "Apply" knows where it goes (TS-10).
-        const _exhaustive: never = field;
-        throw new CoreError('validation_failed', msg('catalogSend.notAFact'));
-      }
+      return { factoryPaintSchemeId: found };
+    }
+    case 'release':
+      return { release: value };
+    case 'msrp': {
+      const m = value as CatalogFacts['msrp'];
+      return { msrp: m ? { amountMinor: m.minor, currency: m.currency } : null };
+    }
+    default: {
+      // A new fact field stops the build here until "Apply" knows where it goes (TS-10).
+      const _exhaustive: never = field;
+      throw new CoreError('validation_failed', msg('catalogSend.notAFact'));
     }
   }
-  updateProduct(db, ctx, p.id, { version: p.version, ...patch });
 }
 
 // --- What the item page shows -------------------------------------------------------------
