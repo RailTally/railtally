@@ -530,7 +530,8 @@ function refuseContentLoops(db: CatalogDb, maker: string, plan: UploadPlan): voi
     .prepare(
       `SELECT p.catalog_number_norm AS parent, p.road_number_norm AS road, k.catalog_number_norm AS child
          FROM product_contents c JOIN products p ON p.id = c.parent_id JOIN products k ON k.id = c.child_id
-        WHERE p.manufacturer_key = ? AND k.manufacturer_key = ? AND p.status <> 'withdrawn' AND k.catalog_number_norm <> ''`,
+        WHERE p.manufacturer_key = ? AND k.manufacturer_key = ? AND p.status <> 'withdrawn' AND k.status <> 'withdrawn'
+          AND k.catalog_number_norm <> ''`,
     )
     .all(maker, maker) as { parent: string; road: string; child: string }[];
   for (const s of stored) if (!given.has(`${s.parent}\u0000${s.road}`)) link(s.parent, s.child);
@@ -567,7 +568,8 @@ function refusePacksInPacks(db: CatalogDb, maker: string, plan: UploadPlan): voi
   const given = new Map<string, ParsedRow>();
   for (const r of plan.rows) if (r.contents) given.set(key(r.fields.catalog_number_norm, r.fields.road_number_norm), r);
   const stored = db.prepare(
-    `SELECT p.road_number_norm AS road, (SELECT count(*) FROM product_contents c WHERE c.parent_id = p.id) AS n
+    `SELECT p.road_number_norm AS road, (SELECT count(*) FROM product_contents c JOIN products k ON k.id = c.child_id
+         WHERE c.parent_id = p.id AND k.status <> 'withdrawn') AS n
        FROM products p WHERE p.manufacturer_key = ? AND p.catalog_number_norm = ? AND p.status <> 'withdrawn'`,
   );
   /** Whether a product with this catalog number will hold anything after Publish. */
@@ -577,7 +579,7 @@ function refusePacksInPacks(db: CatalogDb, maker: string, plan: UploadPlan): voi
   const holders = db.prepare(
     `SELECT p.catalog_number_norm AS norm, p.road_number_norm AS road
        FROM product_contents c JOIN products p ON p.id = c.parent_id JOIN products k ON k.id = c.child_id
-      WHERE k.manufacturer_key = ? AND k.catalog_number_norm = ? AND p.status <> 'withdrawn'`,
+      WHERE k.manufacturer_key = ? AND k.catalog_number_norm = ? AND p.status <> 'withdrawn' AND k.status <> 'withdrawn'`,
   );
   const bad = plan.rows.filter((r) => {
     if (!r.contents?.length) return false;
@@ -838,7 +840,8 @@ function storedContentPieces(
 ): { norm: string | null; road: string | null; category: string | null }[] {
   return db
     .prepare(
-      'SELECT p.catalog_number_norm AS norm, p.road_number_norm AS road, p.category FROM product_contents c LEFT JOIN products p ON p.id = c.child_id WHERE c.parent_id = ?',
+      // A withdrawn piece is no longer shown through the pack, so it doesn't count (Antigravity V4).
+      "SELECT p.catalog_number_norm AS norm, p.road_number_norm AS road, p.category FROM product_contents c LEFT JOIN products p ON p.id = c.child_id WHERE c.parent_id = ? AND (c.child_id IS NULL OR p.status <> 'withdrawn')",
     )
     .all(productId) as { norm: string | null; road: string | null; category: string | null }[];
 }
@@ -872,12 +875,14 @@ function keptUnderOtherTerms(
   options: UploadOptions,
 ): { columns: string[]; terms: string } {
   const none = { columns: [], terms: '' };
-  if (relabels(existing, options)) return none;
+  // A relabel is our own data at product level; a release inside it can still carry other
+  // terms, so the release check below still runs (Antigravity review V3).
+  const relabel = relabels(existing, options);
   const credit = options.credit ?? null;
   const other = (licence: unknown, was: unknown) =>
     licence !== 'CC0-1.0' && (licence !== options.licence || (was ?? null) !== credit);
   const described = (licence: unknown, was: unknown) => `${String(licence)}${was ? `, credit "${String(was)}"` : ''}`;
-  if (other(existing.licence, existing.credit)) {
+  if (!relabel && other(existing.licence, existing.credit)) {
     const columns = OPTIONAL_FIELDS.filter(
       ([, key, empty]) => !(key in row.fields) && existing[key] !== empty && existing[key] !== undefined,
     ).map(([column]) => column);
@@ -901,6 +906,8 @@ function keptUnderOtherTerms(
     if (
       held &&
       other(held.licence, held.credit) &&
+      // A release of the list being relabelled (its own credit line) is ours too.
+      !(relabel && (held.credit ?? null) === credit) &&
       !sameRelease(held, patchedRelease(held, row.release, row.releaseColumns))
     ) {
       const columns: string[] = [];
@@ -931,14 +938,19 @@ function contentsWillApply(
   row: ParsedRow,
   byNorm: Map<string, ParsedRow[]>,
   queued: readonly string[] = [],
+  refused: ReadonlySet<string> = new Set(),
 ): boolean {
   if (!row.contents) return true;
   const maker = plan.options.manufacturerKey;
   return row.contents.every((c) => {
     const rows = (byNorm.get(c.catalogNorm) ?? []).filter((r) => {
+      // A piece row Publish refuses (already, or because of terms changed since the dry run)
+      // isn't written: its stored product counts instead (Antigravity review V1).
+      if (refused.has(`${r.fields.catalog_number_norm}\u0000${r.fields.road_number_norm}`)) return false;
       const held = findExisting(db, maker, r.fields.catalog_number_norm, r.fields.road_number_norm);
       if (!held) return !findWithdrawn(db, maker, r.fields.catalog_number_norm, r.fields.road_number_norm);
       if (!mayReplace(held, plan.options)) return false;
+      if (keptUnderOtherTerms(db, held, r, plan.options).columns.length) return false;
       // A product waiting for list entries goes public only if this row changes it and gives
       // every entry it waits for (Codex review of 1f3c6da).
       if (held.status !== 'needs_reference') return true;
@@ -1092,7 +1104,7 @@ export function applyUpload(db: CatalogDb, refs: References, plan: UploadPlan): 
           keptUnderOtherTerms(db, existing, row, options).columns.length ||
           (row.contents &&
             keepsContentsUnderOtherTerms(db, existing, row, options) &&
-            !contentsWillApply(db, plan, row, rowsByNorm(), waitingUpdated)))
+            !contentsWillApply(db, plan, row, rowsByNorm(), waitingUpdated, refusedSince)))
       ) {
         refusedSince.add(f.catalog_number_norm + '\u0000' + f.road_number_norm);
         continue;

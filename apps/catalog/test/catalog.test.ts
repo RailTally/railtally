@@ -366,6 +366,34 @@ describe('a list we put together (community upload, the maintainer 2026-12-14)',
     expect(sourceOf(blank, '20-000')).toMatchObject({ source: 'community', credit: null });
   });
 
+  it('a relabel keeps a release given under other terms unless the file has its columns (V3)', () => {
+    const db = openCatalog(':memory:');
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        kato(),
+        options({ manufacturerKey: 'mfr:kato', licence: 'CC-BY-4.0', credit: 'RailTally', source: 'manufacturer' }),
+      ),
+    );
+    db.prepare(
+      `UPDATE products SET releases = '[{"label":"R1","on":"2024-03-01","precision":"month","msrpMinor":2795,"msrpCurrency":"USD","licence":"CC-BY-4.0","credit":"Product data from Kato"}]' WHERE catalog_number = '20-000'`,
+    ).run();
+    const plan = planUpload(
+      db,
+      refs,
+      csv([
+        [...head, 'release_label', 'release_date'],
+        ['track', '20-000', 'Straight Track S248', 'N', 'R1', '2024-04-01'],
+        ['track', '20-010', 'Straight Track S186', 'N', '', ''],
+      ]),
+      options({ manufacturerKey: 'mfr:kato', source: 'community', credit: 'RailTally', relabel: true }),
+    );
+    expect(plan.problems.map((p) => [p.line, p.message])).toEqual([[2, expect.stringContaining('missing: msrp')]]);
+  });
+
   it("relabels the same people's own list, but never replaces a manufacturer's", () => {
     const db = openCatalog(':memory:');
     const asMaker = (credit: string | null) =>
@@ -1741,6 +1769,102 @@ describe('pack contents in an upload (§13 2026-12-11, T7)', () => {
     expect(recategorised.rows).toHaveLength(0);
     applyUpload(db, refs, recategorised);
     expect(searchProducts(db, { catalog: '20-000' })[0]?.category).toBe('track');
+  });
+
+  it('a pack whose piece row is refused at Publish is left out, not the whole upload (V1)', () => {
+    const db = openCatalog(':memory:');
+    const terms = (credit: string) => kato({ licence: 'CC-BY-4.0', credit });
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        csv([
+          C_HEAD,
+          ['track', '20-860', 'Track set', 'N', '1', '20-010 x4'],
+          ['track', '20-010', 'Straight 186 mm', 'N', '4', ''],
+          ['accessory', '24-818', 'Terminal Unijoiner', 'N', '1', ''],
+        ]),
+        terms('Kato'),
+      ),
+    );
+    const plan = planUpload(
+      db,
+      refs,
+      csv([
+        C_HEAD,
+        ['track', '20-860', 'Track set', 'N', '1', '24-818 x2'],
+        ['track', '24-818', 'Terminal Unijoiner', 'N', '1', ''],
+      ]),
+      terms('Kato 2'),
+    );
+    expect(plan.problems).toEqual([]);
+    // Between the dry run and Publish, 24-818 gains a fact this file has no column for, so its
+    // row is refused for other terms and it stays an accessory.
+    db.prepare("UPDATE products SET paint_scheme = 'Grey' WHERE catalog_number = '24-818'").run();
+    expect(() => applyUpload(db, refs, plan)).not.toThrow();
+    const [pack] = searchProducts(db, { catalog: '20-860' });
+    expect(pack?.contents.map((c) => c.catalogNumber)).toEqual(['20-010']);
+    expect(pack?.credit).toBe('Kato');
+  });
+
+  it('a piece a stored track pack holds stays track, in a file without contents (V2)', () => {
+    const db = openCatalog(':memory:');
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        csv([
+          C_HEAD,
+          ['track', '20-860', 'Track set', 'N', '1', '20-010 x4'],
+          ['track', '20-010', 'Straight 186 mm', 'N', '4', ''],
+        ]),
+        kato(),
+      ),
+    );
+    const plan = planUpload(
+      db,
+      refs,
+      csv([
+        ['category', 'catalog_number', 'name'],
+        ['rolling_stock', '20-010', 'Not track'],
+      ]),
+      kato(),
+    );
+    expect(plan.problems.map((p) => p.message)).toEqual(['track pack 20-860 holds it, so it stays track']);
+  });
+
+  it('a withdrawn piece no longer counts as a stored pack’s contents (V4)', () => {
+    const db = openCatalog(':memory:');
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        csv([
+          C_HEAD,
+          ['track', '20-860', 'Track set', 'N', '1', '20-010 x4'],
+          ['track', '20-010', 'Straight 186 mm', 'N', '4', ''],
+        ]),
+        kato(),
+      ),
+    );
+    const [piece] = searchProducts(db, { catalog: '20-010' });
+    expect(withdrawProduct(db, piece?.id ?? '', null, 'test', 'tester')).toEqual({ ok: true });
+    const plan = planUpload(
+      db,
+      refs,
+      csv([
+        ['category', 'catalog_number', 'name', 'pieces_per_pack'],
+        ['track', '20-860', 'Track set', '4'],
+      ]),
+      kato(),
+    );
+    expect(plan.problems).toEqual([]);
   });
 
   it('never links a non-track product when the track row for that number is left out (K2)', () => {
