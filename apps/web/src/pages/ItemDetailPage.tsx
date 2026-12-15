@@ -199,8 +199,9 @@ export function ItemDetailPage() {
   const mounts = useItemMounts(collectionId, itemId);
   const [mountPick, setMountPick] = useState<'cars' | 'loads' | null>(null);
 
-  // The item's own name, or its product's once that has loaded.
-  const named = item.data && (!item.data.productId || product.data);
+  // The item's own name, or its product's once that has loaded. A product that failed to load
+  // doesn't hold the title back: the page shows the item without it.
+  const named = item.data && (!item.data.productId || product.data || product.isError);
   usePageTitle(
     item.isError
       ? t('common:loadFailed.pageTitle')
@@ -950,7 +951,7 @@ function History({
 
 const GONE_STATUSES: readonly Status[] = ['sold', 'traded', 'given_away', 'lost', 'disposed'];
 
-function StatusDialog({
+export function StatusDialog({
   collectionId,
   item,
   onClose,
@@ -971,7 +972,24 @@ function StatusDialog({
   const [withLoads, setWithLoads] = useState(true);
   const mounts = useItemMounts(collectionId, item.id);
   const leaving = !GONE_STATUSES.includes(item.status) && to !== null && GONE_STATUSES.includes(to);
-  const riding = (mounts.data?.carrying ?? []).filter((m) => m.status === item.status);
+  // A set carries nothing itself: with its items going too, ask which loads ride on its cars
+  // (the same list the Sell dialog uses).
+  const setLoads = useQuery({
+    queryKey: [collectionId, 'loads-going-along', item.id],
+    queryFn: () =>
+      api<{ loads: { id: string }[] }>(inCollection(collectionId, '/items/loads-going-along'), {
+        method: 'POST',
+        body: { itemIds: [item.id] },
+      }),
+    enabled: item.role === 'pack' && item.status === 'owned',
+    staleTime: 0,
+  });
+  const riding =
+    item.role === 'pack'
+      ? cascade
+        ? (setLoads.data?.loads ?? [])
+        : []
+      : (mounts.data?.carrying ?? []).filter((m) => m.status === item.status);
   const [busy, setBusy] = useState(false);
   return (
     <Modal opened onClose={onClose} title={t('detail.status.title')}>

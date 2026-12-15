@@ -28,8 +28,10 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { ApiError, api } from '../lib/api.ts';
 import type { User } from '../lib/auth.ts';
+import { usePageTitle } from '../lib/page-title.ts';
 import { usePreferences, useSavePreferences } from '../lib/queries.ts';
 import { LogoMark } from './Logo.tsx';
+import { announceFirstPage } from './RouteAnnouncer.tsx';
 import { useSignOut } from './SignOut.tsx';
 
 interface AccountInfo {
@@ -120,6 +122,8 @@ export function PickPasswordPage({ user }: { user: User }) {
   const queryClient = useQueryClient();
   const info = useAccountInfo();
   const { signOut, confirm: signOutConfirm } = useSignOut();
+  usePageTitle(t('account.pickTitle'));
+  useEffect(() => announceFirstPage(), []);
   return (
     <Center mih="100vh" p="md">
       <Paper withBorder p="xl" w={380} radius="md">

@@ -99,6 +99,9 @@ export function TransferModal({
         { method: 'POST', body: { itemIds, mode: effectiveMode, withLoads } },
       ),
     enabled: opened && itemIds.length > 0,
+    // Always asked afresh when the dialog opens: after "close it and try again" the old answer
+    // (which loads ride along, what stops it) is exactly what changed.
+    staleTime: 0,
   });
   const problems = check.data?.problems ?? [];
   const loads = check.data?.loads ?? [];
@@ -140,8 +143,9 @@ export function TransferModal({
       });
       if (!res.ok) {
         refused = true;
-        const data = (await res.json().catch(() => ({}))) as { message?: string };
-        throw new Error(data.message ?? t('transfer.fileFailed'));
+        const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+        // Kept as an ApiError so a 409 (something changed since the check) can refresh the check.
+        throw new ApiError(res.status, data.error ?? 'failed', data.message ?? t('transfer.fileFailed'), {});
       }
       blob = await res.blob();
     } catch (err) {
@@ -172,12 +176,23 @@ export function TransferModal({
     await done(body.mode === 'give_away' ? t('transfer.savedGiven', { what }) : t('transfer.saved'));
   };
 
+  /**
+   * Something changed since the check (a load was moved, an item sold elsewhere): show what's
+   * true now, and drop a kept give-away whose load list is no longer right.
+   */
+  const changedSinceCheck = (err: unknown) => {
+    if (!(err instanceof ApiError) || err.status !== 409) return;
+    setUnanswered(null);
+    void check.refetch();
+  };
+
   const tryAgain = async () => {
     if (!unanswered) return;
     setBusy(true);
     try {
       await saveFile(unanswered.body, unanswered.id, unanswered.what);
     } catch (err) {
+      changedSinceCheck(err);
       notifications.show({ color: 'red', message: err instanceof Error ? err.message : t('common:failed') });
     } finally {
       setBusy(false);
@@ -217,6 +232,7 @@ export function TransferModal({
       setUnanswered(null);
       await saveFile(body, effectiveMode === 'give_away' ? uuidv7() : undefined, what);
     } catch (err) {
+      changedSinceCheck(err);
       notifications.show({
         color: 'red',
         message: err instanceof ApiError || err instanceof Error ? err.message : t('common:failed'),

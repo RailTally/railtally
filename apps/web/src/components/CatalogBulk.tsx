@@ -190,8 +190,11 @@ export function CatalogBulk({ collectionId }: { collectionId: string }) {
                   onClick={() =>
                     setPicked((s) => {
                       const next = new Set(s);
-                      const all = rows.every((r) => next.has(r.productId));
-                      for (const r of rows.slice(0, BATCH)) all ? next.delete(r.productId) : next.add(r.productId);
+                      // Ticks the first 100 (one send); a second click unticks the same 100,
+                      // even in a group of more than 100 rows.
+                      const first = rows.slice(0, BATCH);
+                      const all = first.every((r) => next.has(r.productId));
+                      for (const r of first) all ? next.delete(r.productId) : next.add(r.productId);
                       return next;
                     })
                   }

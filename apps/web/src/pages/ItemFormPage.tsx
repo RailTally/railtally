@@ -26,7 +26,7 @@ import {
 import { notifications } from '@mantine/notifications';
 import { IconWorldSearch } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { CarTypePicker } from '../components/CarTypePicker.tsx';
@@ -438,6 +438,8 @@ function ItemForm(props: {
 
   // An item without a product: its own name, as typed before a catalog product was picked.
   const [ownName, setOwnName] = useState<string | null>(null);
+  // The product picked last, so a slow fetch of an earlier pick doesn't overwrite it.
+  const picking = useRef<string | null>(null);
   const pickProduct = (prod: ProductView) => {
     setLinked(prod);
     // It moves to "your name" (clear it there to use the product's). Picking another while one
@@ -448,11 +450,25 @@ function ItemForm(props: {
       setIf('name', own.trim() ? own : '');
     }
     setP(productFieldsFrom(prod, null, null));
-    if (prod.category === 'track') setShape((s) => trackShapeOf(prod, s.kind === 'single' ? 'unit' : 'lot'));
+    picking.current = prod.id;
+    if (prod.category !== 'track') return;
+    setShape((s) => trackShapeOf(prod, s.kind === 'single' ? 'unit' : 'lot'));
+    // A product from a list (the "already in your catalog" match) comes without its contents: a
+    // variety pack would look like a plain pack of 1. Fetch the whole product for its shape.
+    if (prod.contents === undefined)
+      api<ProductView>(inCollection(collectionId, `/products/${prod.id}`))
+        .then((full) => {
+          if (picking.current !== prod.id) return; // another was picked meanwhile
+          setLinked(full);
+          setShape((s) => trackShapeOf(full, s.kind === 'single' ? 'unit' : 'lot'));
+        })
+        // The list's copy stays; Save checks the shape against the product anyway.
+        .catch(() => undefined);
   };
 
   const dropProduct = () => {
     setLinked(null);
+    picking.current = null;
     // An item without a product gets its own name back as its name.
     if (item && !item.productId && ownName !== null) {
       setPf('productName', ownName);

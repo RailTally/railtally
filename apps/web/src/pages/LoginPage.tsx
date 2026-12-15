@@ -18,10 +18,11 @@ import {
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DemoStartCard } from '../components/Demo.tsx';
 import { LogoMark } from '../components/Logo.tsx';
+import { announceFirstPage } from '../components/RouteAnnouncer.tsx';
 import { ApiError, api } from '../lib/api.ts';
 import type { AuthStatus } from '../lib/auth.ts';
 import { usePageTitle } from '../lib/page-title.ts';
@@ -30,6 +31,8 @@ export function LoginPage({ status, error }: { status: AuthStatus | null; error:
   const queryClient = useQueryClient();
   const { t } = useTranslation(['auth', 'common']);
   usePageTitle(t('login.title'));
+  // The app's first page after signing in is read out (the app doesn't reload in between).
+  useEffect(() => announceFirstPage(), []);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);

@@ -140,4 +140,23 @@ describe('the community catalog bulk page', () => {
     expect(posts[2]?.body.productIds).toEqual(['p1', 'p2']);
     expect(await screen.findByText('Waiting for review')).toBeTruthy();
   }, 30_000);
+
+  it('Tick all on a group of more than 100 ticks the first 100, and a second click unticks them', async () => {
+    const rows = Array.from({ length: 120 }, (_, n) => row(n, { lookup: { productId: null } }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        url.includes('/catalog/products')
+          ? json({ rows, lookupOn: true, submitOn: true, submitterName: 'Ada' })
+          : json({ items: [] }),
+      ),
+    );
+    renderApp(<CatalogBulk collectionId="c1" />);
+    const tick = await screen.findByRole('button', { name: 'Tick all' });
+    const ticked = () => screen.getAllByRole('checkbox').filter((c) => (c as HTMLInputElement).checked).length;
+    fireEvent.click(tick);
+    await waitFor(() => expect(ticked()).toBe(100));
+    fireEvent.click(tick);
+    await waitFor(() => expect(ticked()).toBe(0));
+  }, 30_000);
 });

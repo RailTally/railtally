@@ -131,7 +131,9 @@ export function CatalogCard({
     api<CatalogCardView>(`${path}/check`, { method: 'POST', body: {} })
       .then(async (next) => {
         queryClient.setQueryData([collectionId, 'product', product.id, 'catalog'], next);
-        if (next.source !== now.source)
+        // A new answer can change the product too: linking makes it community, and an approved
+        // correction moves it to the catalog's new revision. Refetch it, or Edit sends an old version.
+        if (next.source !== now.source || next.state !== now.state)
           await queryClient.invalidateQueries({ queryKey: [collectionId, 'product', product.id] });
       })
       // Quietly: the card still offers Check the catalog to try again.
@@ -144,7 +146,8 @@ export function CatalogCard({
     c.offers.length > 0 ||
     (c.source === 'local' && (c.lookupOn || c.state !== 'none')) ||
     (c.source === 'community' &&
-      ((c.submitOn && (c.corrections.length > 0 || c.dismissedCorrections > 0)) ||
+      ((c.submitOn && (c.corrections.length > 0 || (canEdit && c.dismissedCorrections > 0))) ||
+        (c.state === 'approved' && !!c.reviewNote) ||
         c.state === 'submitted' ||
         c.state === 'rejected'));
   if (!show || product.deletedAt) return null;

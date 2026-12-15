@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 import { Link, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { Toasts } from '../src/components/AppChrome.tsx';
-import { RouteAnnouncer } from '../src/components/RouteAnnouncer.tsx';
+import { announceFirstPage, RouteAnnouncer } from '../src/components/RouteAnnouncer.tsx';
 import { Shell } from '../src/components/Shell.tsx';
 import { usePageTitle } from '../src/lib/page-title.ts';
 import { TrackPage } from '../src/pages/TrackPage.tsx';
@@ -95,6 +95,24 @@ describe('page titles', () => {
     fireEvent.click(screen.getByText('go /c/two/items'));
     expect(status.textContent).toBe('');
     await waitFor(() => expect(status.textContent).toBe('All items · RailTally'));
+  });
+
+  it('reads out the first page after signing in, not the sign-in title left behind', async () => {
+    // The sign-in screen named the tab and asked for the next first page to be read out.
+    document.title = 'Sign in · RailTally';
+    announceFirstPage();
+    renderApp(
+      <>
+        <RouteAnnouncer />
+        <Routes>
+          <Route path="/" element={<SlowPage />} />
+        </Routes>
+      </>,
+    );
+    const status = screen.getByRole('status');
+    await new Promise((r) => setTimeout(r, 700));
+    expect(status.textContent).toBe('');
+    await waitFor(() => expect(status.textContent).toBe('Order #4502218 · RailTally'), { timeout: 3000 });
   });
 
   it('shows just RailTally while the page has no name yet', () => {

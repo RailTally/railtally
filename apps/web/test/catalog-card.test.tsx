@@ -2,6 +2,7 @@
 // The community catalog card on the item page (D4 S4): the first send asks for a name and CC0,
 // keeps one send id for retries, and says what goes; Apply / Keep mine sends the choice.
 
+import { useQuery } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { CatalogCard, type CatalogCardView } from '../src/components/CatalogCard.tsx';
@@ -46,7 +47,13 @@ const PREVIEW = {
   withheld: { p1: ['roadNameKey'] },
 };
 
-function render(card: CatalogCardView, onPost: (url: string, body: unknown) => Promise<Response>) {
+/** Stands in for the item page's own product query, so a test can see it refetch. */
+function ProductQuery() {
+  useQuery({ queryKey: ['c1', 'product', 'p1'], queryFn: () => fetch('/test/product').then((r) => r.json()) });
+  return null;
+}
+
+function render(card: CatalogCardView, onPost: (url: string, body: unknown) => Promise<Response>, canEdit = true) {
   const fetch = vi.fn((url: string, init?: RequestInit) => {
     if (init?.method === 'POST') return onPost(url, JSON.parse(String(init.body ?? '{}')));
     if (url.endsWith('/catalog')) return json(card);
@@ -55,13 +62,16 @@ function render(card: CatalogCardView, onPost: (url: string, body: unknown) => P
   });
   vi.stubGlobal('fetch', fetch);
   renderApp(
-    <CatalogCard
-      collectionId="c1"
-      item={item}
-      product={product}
-      canEdit
-      roadName={(id) => (id === 'r1' ? 'Canadian National' : null)}
-    />,
+    <>
+      <ProductQuery />
+      <CatalogCard
+        collectionId="c1"
+        item={item}
+        product={product}
+        canEdit={canEdit}
+        roadName={(id) => (id === 'r1' ? 'Canadian National' : null)}
+      />
+    </>,
   );
   return fetch;
 }
@@ -224,5 +234,33 @@ describe('the community catalog card', () => {
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]).toMatch(/\/catalog\/corrections\/show-again$/);
     expect(await screen.findByText('Yours: Hopper 3-bay')).toBeTruthy();
+  });
+
+  it('refetches the product when the check finds the correction approved (no stale version on Edit)', async () => {
+    const waiting: CatalogCardView = { ...CARD, source: 'community', communityId: 'cat-1', state: 'submitted' };
+    const fetch = render(waiting, () => json({ ...waiting, state: 'approved' }));
+    await waitFor(() => expect(fetch.mock.calls.some(([u]) => String(u).endsWith('/catalog/check'))).toBe(true));
+    await waitFor(() =>
+      expect(fetch.mock.calls.filter(([u]) => String(u) === '/test/product').length).toBeGreaterThanOrEqual(2),
+    );
+  });
+
+  it("shows the reviewer's note on an approved copy even with nothing else to show", async () => {
+    render(
+      { ...CARD, source: 'community', communityId: 'cat-1', state: 'approved', reviewNote: 'Fixed the name' },
+      () => json(CARD),
+    );
+    expect(await screen.findByText("The reviewer's note: Fixed the name")).toBeTruthy();
+  });
+
+  it('shows no empty card to a viewer when only dismissed corrections are left', async () => {
+    const fetch = render(
+      { ...CARD, source: 'community', communityId: 'cat-1', state: 'approved', dismissedCorrections: 2 },
+      () => json(CARD),
+      false,
+    );
+    await waitFor(() => expect(fetch.mock.calls.some(([u]) => String(u).endsWith('/catalog'))).toBe(true));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText('Community catalog')).toBeNull();
   });
 });

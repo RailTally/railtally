@@ -62,7 +62,7 @@ import { uuidv7 } from '../lib/uuid.ts';
 import { SetForm, type SetInitial } from './NewSetPage.tsx';
 import { itemLabel } from './OrderDetailPage.tsx';
 
-interface LineState {
+export interface LineState {
   /** Stable key for React; also the server id for existing lines. */
   key: string;
   id?: string;
@@ -85,6 +85,30 @@ export function trackLineFields(l: Pick<LineState, 'kind' | 'arrivesLoose'>, lot
   return l.kind === 'item' && lot && l.arrivesLoose !== undefined ? { arrivesLoose: l.arrivesLoose } : {};
 }
 
+/**
+ * The lines after an item was made from the order form. A blank item line (the starting one) is
+ * filled instead of adding another. Track already on the order comes back as the same shared lot,
+ * and an order can't list an item twice (orders.itemOrderTwice): its line gets the extra packs
+ * (and price) instead.
+ */
+export function withMadeItem(
+  lines: LineState[],
+  made: { key: string; itemId: string; quantity: number; totalMinor: number | null },
+): LineState[] {
+  const kept = lines.filter((l) => !(l.kind === 'item' && !l.itemId && l.totalMinor == null));
+  if (kept.some((l) => l.kind === 'item' && l.itemId === made.itemId))
+    return kept.map((l) =>
+      l.kind === 'item' && l.itemId === made.itemId
+        ? {
+            ...l,
+            quantity: l.quantity + made.quantity,
+            totalMinor: made.totalMinor == null ? l.totalMinor : (l.totalMinor ?? 0) + made.totalMinor,
+          }
+        : l,
+    );
+  return [...kept, { ...blank('item'), ...made }];
+}
+
 let keySeq = 0;
 const newKey = () => `new-${++keySeq}`;
 
@@ -103,7 +127,7 @@ const STATUSES: OrderStatus[] = ['complete', 'open', 'partially_received', 'canc
 
 export function OrderFormPage() {
   const { collectionId = '', orderId } = useParams();
-  const { t } = useTranslation('orders');
+  const { t } = useTranslation(['orders', 'common']);
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -225,7 +249,18 @@ export function OrderFormPage() {
   const cur = currency ?? base;
   const foreign = cur !== base;
   const isSale = existing.data?.direction === 'sale';
-  usePageTitle(isSale ? t('form.editSale') : editing ? t('form.editOrder') : t('form.newOrder'));
+  // Editing: no name until the order has loaded, so a sale isn't announced as "Edit order" first.
+  usePageTitle(
+    editing && existing.isError
+      ? t('common:loadFailed.pageTitle')
+      : editing && !existing.data
+        ? null
+        : isSale
+          ? t('form.editSale')
+          : editing
+            ? t('form.editOrder')
+            : t('form.newOrder'),
+  );
   const spendOn = settings.data?.settings['spend_tracking.enabled'] ?? false;
 
   // Fill the form once: from the order when editing, or with ?item= when starting from an item.
@@ -977,7 +1012,14 @@ export function OrderFormPage() {
                       data={itemOptions.filter((o) => o.value === l.itemId || !usedItems.has(o.value))}
                       value={l.itemId}
                       onChange={(v) =>
-                        setLine(l.key, { itemId: v, ...(l.totalMinor == null ? { totalMinor: priceOf(v) } : {}) })
+                        setLine(l.key, {
+                          itemId: v,
+                          ...(l.totalMinor == null ? { totalMinor: priceOf(v) } : {}),
+                          // Only counted track has a Packs box: a unit item is always one, or a
+                          // hidden old quantity would split its price. (arrivesLoose is only sent
+                          // for counted track, so it can stay.)
+                          ...(isLot(v) ? {} : { quantity: 1 }),
+                        })
                       }
                       error={errors[`line-${l.key}`]}
                       description={preorderNote(l.itemId)}
@@ -1298,18 +1340,10 @@ export function OrderFormPage() {
             // A lot that was already there holds track from before: Cancel never offers to trash it.
             if (created) setCreatedHere((ids) => [...ids, itemId]);
             if (depositMinor) setPendingDeposits((d) => ({ ...d, [itemId]: depositMinor }));
-            setLines((ls) => [
-              // A blank item line (the starting one) is filled instead of adding another.
-              ...ls.filter((l) => !(l.kind === 'item' && !l.itemId && l.totalMinor == null)),
-              {
-                ...blank('item'),
-                key: quickAddFor ?? newKey(),
-                itemId,
-                // Counted track: the line counts packs, as many as the invoice line says.
-                quantity: lot && fromInvoice ? fromInvoice.quantity : 1,
-                totalMinor: fromInvoice ? fromInvoice.priceMinor : null,
-              },
-            ]);
+            // Counted track: the line counts packs, as many as the invoice line says.
+            const quantity = lot && fromInvoice ? fromInvoice.quantity : 1;
+            const totalMinor = fromInvoice ? fromInvoice.priceMinor : null;
+            setLines((ls) => withMadeItem(ls, { key: quickAddFor ?? newKey(), itemId, quantity, totalMinor }));
             if (fromInvoice) setInvoiceLines((xs) => xs.filter((x) => x.key !== fromInvoice.key));
             setFromInvoice(null);
             setQuickAddFor(null);
