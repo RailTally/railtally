@@ -292,6 +292,7 @@ export function approveGroups(
     checkContents(db, made, g.submissions, problems);
     plans.push(...made);
   }
+  checkTrackPacksTogether(db, plans, problems);
   // Two products in this decision ending up with the same natural key: two new ones, or a
   // correction moving a product onto a key that another new product or correction also takes.
   // naturalKeyTaken only sees the database, so this would otherwise hit the unique index inside
@@ -471,6 +472,35 @@ function checkContents(db: CatalogDb, plans: Plan[], members: SubmissionRow[], p
         else if (p.facts.category === 'track' && piece.category !== 'track') say('a track pack holds only track');
       }
     }
+  }
+}
+
+/**
+ * The track-pack rules over the whole decision, with each corrected product's planned category
+ * in place of its stored one: a new track pack holding a product that a correction in the same
+ * decision moves out of track, or a corrected track pack whose piece is corrected out of track,
+ * would pass each check alone (Codex review of the part 1 fixes, F2).
+ */
+function checkTrackPacksTogether(db: CatalogDb, plans: Plan[], problems: string[]): void {
+  const corrected = new Map<string, Plan>();
+  for (const p of plans) if (p.row.kind === 'update' && p.row.product_id) corrected.set(p.row.product_id, p);
+  if (corrected.size === 0) return;
+  const storedCategory = db.prepare('SELECT category FROM products WHERE id = ?');
+  const categoryOf = (id: string) =>
+    corrected.get(id)?.facts.category ?? (storedCategory.get(id) as { category: string } | undefined)?.category ?? null;
+  const childrenOf = db.prepare(
+    "SELECT c.child_id AS id FROM product_contents c JOIN products k ON k.id = c.child_id WHERE c.parent_id = ? AND k.status <> 'withdrawn'",
+  );
+  for (const p of plans) {
+    if (p.facts.category !== 'track') continue;
+    const pieces =
+      p.row.kind === 'create'
+        ? (p.facts.contents as Content[]).flatMap((c) => (c.productId ? [c.productId] : []))
+        : (childrenOf.all(p.row.product_id) as { id: string }[]).map((c) => c.id);
+    if (pieces.some((id) => corrected.has(id) && categoryOf(id) !== 'track'))
+      problems.push(
+        `${label(p.row)}: a track pack holds only track, and a correction approved with it moves a piece out of track`,
+      );
   }
 }
 

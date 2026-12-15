@@ -1134,6 +1134,30 @@ describe('fixes from the Antigravity review of A4-A8', () => {
     expect(done.ok ? [] : done.problems.join(' ')).toMatch(/can't hold another pack or set/);
   });
 
+  it('refuses a new track pack and a correction moving its piece out of track, approved together (F2)', () => {
+    const { db, key } = catalog();
+    const track = (extra: Record<string, unknown>) =>
+      facts({ category: 'track', manufacturerKey: 'mfr:kato', roadNameKey: null, roadNumber: null, ...extra });
+    const first = send(db, key, [{ kind: 'create', ref: 'piece', facts: track({ catalogNumber: '20-000' }) }]);
+    const firstBatch = first.ok ? first.batchId : '';
+    expect(approveGroups(db, refs, firstBatch, groupsOf(db, firstBatch), who, {}, '').ok).toBe(true);
+    const piece = submissionStatus(db, key, [idOf(first, 'piece')])[0]?.publishedId as string;
+    const r = send(db, key, [
+      {
+        kind: 'create',
+        ref: 'pack',
+        facts: track({ catalogNumber: '20-091', contents: [{ productId: piece, quantity: 4 }] }),
+      },
+      { kind: 'update', ref: 'c', productId: piece, baseRevision: 1, changes: { category: 'accessory' } },
+    ]);
+    const batchId = r.ok ? r.batchId : '';
+    expect(groupsOf(db, batchId)).toHaveLength(2);
+    const together = approveGroups(db, refs, batchId, groupsOf(db, batchId), who, {}, '');
+    expect(together.ok ? [] : together.problems.join(' ')).toMatch(/moves a piece out of track/);
+    expect(getProduct(db, piece)?.category).toBe('track');
+    expect(pendingCount(db).pending).toBe(2);
+  });
+
   it('a correction with an entry not in the lists keeps the product published (K9)', () => {
     const { db, key, hopper } = catalog();
     const r = send(db, key, [

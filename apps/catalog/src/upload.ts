@@ -438,13 +438,12 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
     if (Object.keys(changes).length) plan.changed.push({ ...entry, changes });
     else plan.unchanged.push(entry);
   });
-  refuseContentLoops(db, maker, plan);
-  refusePacksInPacks(db, maker, plan);
-  refusePiecesLeavingTrack(db, maker, plan);
   // A track pack holds only track, as the catalog will be after Publish: the rows that survive,
   // plus stored products they don't replace (a manufacturer's product this list may not replace
-  // stays as it is). This and the missing-contents check repeat together until neither drops a
-  // row (Codex reviews of 10d8d6f, 0b0f1d3, 8c39b02).
+  // stays as it is). This, the missing-contents check and the checks between packs and their
+  // pieces (loops, packs inside packs, pieces of track packs) repeat together until none drops a
+  // row: a dropped pack keeps its stored links, which the others must see (Codex reviews of
+  // 10d8d6f, 0b0f1d3, 8c39b02, and of the part 1 fixes, F1).
   const storedVariants = new Map<string, { category: string; road_number_norm: string }[]>();
   const stored = (norm: string) => {
     let list = storedVariants.get(norm);
@@ -459,6 +458,10 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
     return list;
   };
   for (;;) {
+    const start = plan.rows.length;
+    refuseContentLoops(db, maker, plan);
+    refusePacksInPacks(db, maker, plan);
+    refusePiecesLeavingTrack(db, maker, plan);
     const byNorm = new Map<string, ParsedRow[]>();
     for (const r of plan.rows) {
       const list = byNorm.get(r.fields.catalog_number_norm);
@@ -492,9 +495,8 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
     for (const r of bad)
       plan.problems.push({ line: r.line, message: "contents name a product that won't be track after this upload" });
     dropLines(plan, new Set(bad.map((r) => r.line)));
-    const before = plan.rows.length;
     dropRowsWithMissingContents(db, maker, plan);
-    if (bad.length === 0 && plan.rows.length === before) break;
+    if (plan.rows.length === start) break;
   }
   // Publish relabels only what the dry run showed and kept (Codex review of 0b0f1d3).
   if (options.source === 'community' && options.relabel) {

@@ -1662,6 +1662,59 @@ describe('pack contents in an upload (§13 2026-12-11, T7)', () => {
     expect(moved.problems).toEqual([]);
   });
 
+  it('a pack left out for a bad piece keeps its stored links, which the other checks see (F1)', () => {
+    const db = openCatalog(':memory:');
+    const stored = () =>
+      applyUpload(
+        db,
+        refs,
+        planUpload(
+          db,
+          refs,
+          csv([
+            C_HEAD,
+            ['track', '20-091', 'Variety', 'N', '1', '20-000 x4'],
+            ['track', '20-000', 'Straight 248 mm', 'N', '4', ''],
+            ['track', '20-030', 'Joiner', 'N', '1', ''],
+          ]),
+          kato(),
+        ),
+      );
+    stored();
+    // 20-091 would hold the bad 20-020 instead, so it's left out and still holds 20-000.
+    const nested = planUpload(
+      db,
+      refs,
+      csv([
+        C_HEAD,
+        ['track', '20-091', 'Variety', 'N', '1', '20-020 x4'],
+        ['track', '20-020', 'Bad row', 'N', 'four', ''],
+        ['track', '20-000', 'Straight 248 mm', 'N', '1', '20-030'],
+      ]),
+      kato(),
+    );
+    expect(nested.problems.map((p) => p.message)).toContain(NO_PACKS_IN_PACKS);
+    expect(nested.rows).toHaveLength(0);
+    applyUpload(db, refs, nested);
+    expect(searchProducts(db, { catalog: '20-000' })[0]?.contents).toEqual([]);
+
+    const recategorised = planUpload(
+      db,
+      refs,
+      csv([
+        C_HEAD,
+        ['track', '20-091', 'Variety', 'N', '1', '20-020 x4'],
+        ['track', '20-020', 'Bad row', 'N', 'four', ''],
+        ['locomotive', '20-000', 'Now a loco', 'N', '', ''],
+      ]),
+      kato(),
+    );
+    expect(recategorised.problems.map((p) => p.message)).toContain('track pack 20-091 holds it, so it stays track');
+    expect(recategorised.rows).toHaveLength(0);
+    applyUpload(db, refs, recategorised);
+    expect(searchProducts(db, { catalog: '20-000' })[0]?.category).toBe('track');
+  });
+
   it('never links a non-track product when the track row for that number is left out (K2)', () => {
     const db = openCatalog(':memory:');
     applyUpload(db, refs, planUpload(db, refs, csv([C_HEAD, ['locomotive', '20-000', 'A loco', 'N', '', '']]), kato()));
