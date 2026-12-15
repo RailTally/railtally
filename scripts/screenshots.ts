@@ -3,7 +3,7 @@
 // guide shows, as WebP files in docs/guide/public/screenshots/.
 //
 //   npm run build            (once, so the server has the web app to serve)
-//   npx playwright install chromium   (once)
+//   npx playwright install chromium   (once; or set RAILTALLY_SHOTS_CHROMIUM to a Chromium binary)
 //   npm run screenshots
 //
 // Nothing here touches a real install: the server gets its own port and a fresh folder, which is
@@ -150,10 +150,13 @@ async function main() {
   });
   if (load.status !== 0) throw new Error(`load-demo failed: ${load.stderr}`);
 
-  const browser = await chromium.launch();
+  // RAILTALLY_SHOTS_CHROMIUM: a Chromium to use instead of Playwright's own download.
+  const executablePath = process.env.RAILTALLY_SHOTS_CHROMIUM || undefined;
+  const browser = await chromium.launch(executablePath ? { executablePath } : {});
   try {
     const desktop = await browser.newContext({
-      viewport: { width: 1360, height: 860 },
+      // Tall enough for the whole side menu, Settings included.
+      viewport: { width: 1360, height: 900 },
       deviceScaleFactor: 2,
       colorScheme: 'light',
     });
@@ -277,7 +280,7 @@ async function main() {
     );
     await page.goto(c('/items/new'));
     await page.getByRole('button', { name: 'Find in the community catalog' }).click();
-    await page.getByLabel('Catalog number, barcode or words').fill('bnsf covered hopper');
+    await page.getByLabel('Product number, barcode or words').fill('bnsf covered hopper');
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     await page.getByText('SAMPLE-3011').first().waitFor();
     await shoot(page, 'catalog-search');
@@ -352,7 +355,7 @@ async function main() {
           check: {
             ok: false,
             problems: [
-              { productName: blocked.name, piece: false, message: { message: 'Add the catalog number first.' } },
+              { productName: blocked.name, piece: false, message: { message: 'Add the product number first.' } },
             ],
           },
         });
@@ -384,7 +387,7 @@ async function main() {
     await page.getByText('Variety pack', { exact: true }).click();
     await page.getByLabel('Name', { exact: true }).fill('Unitrack short straight variety pack');
     await page.getByLabel('New piece name, row 1').fill('Unitrack straight 29 mm');
-    await page.getByLabel('New piece catalog number, row 1').fill('S29');
+    await page.getByLabel('New piece product number, row 1').fill('S29');
     await page.getByLabel('How many, row 1').fill('4');
     await shoot(page, 'track-form-variety');
 
