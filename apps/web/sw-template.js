@@ -69,8 +69,16 @@ self.addEventListener('message', (event) => {
     event.waitUntil(
       (async () => {
         // A worker on its way may reuse an older version's cache (a rollback to a build still
-        // kept): wait for it to take over first.
-        const updating = () => self.registration?.installing || self.registration?.waiting;
+        // kept): wait for it to take over first. Once it activates, installing and waiting are
+        // both empty and it is the registration's active worker: not this one, or still
+        // activating (Antigravity review of the automatic updates).
+        const updating = () => {
+          const reg = self.registration;
+          if (reg?.installing || reg?.waiting) return true;
+          const active = reg?.active;
+          if (!active) return false;
+          return active.state === 'activating' || (self.serviceWorker != null && active !== self.serviceWorker);
+        };
         if (updating()) return;
         const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
         if (windows.length > 1) return;

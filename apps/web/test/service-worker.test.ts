@@ -140,6 +140,36 @@ describe('service worker', () => {
     expect(sw.deleted).toEqual([]);
   });
 
+  it('keeps an older version a rollback is activating (no longer installing or waiting)', async () => {
+    for (const reg of [
+      { installing: null, waiting: null, active: { state: 'activating' } },
+      // Already active, but another worker than the one asked to clean.
+      { installing: null, waiting: null, active: { state: 'activated' } },
+    ]) {
+      const sw = load({
+        online: true,
+        cachedKeys: ['railtally-shell-v1', 'railtally-shell-v2'],
+        order: ['railtally-shell-v1', 'railtally-shell-v2'],
+      });
+      const self = sw.self as Record<string, unknown>;
+      self.serviceWorker = { state: 'activated' };
+      self.registration = reg;
+      await run(sw, 'message', clean());
+      expect(sw.deleted).toEqual([]);
+    }
+    // This worker itself is the active one: it cleans as before.
+    const sw = load({
+      online: true,
+      cachedKeys: ['railtally-shell-v1', 'railtally-shell-v2'],
+      order: ['railtally-shell-v1', 'railtally-shell-v2'],
+    });
+    const self = sw.self as Record<string, unknown>;
+    self.serviceWorker = { state: 'activated' };
+    self.registration = { installing: null, waiting: null, active: self.serviceWorker };
+    await run(sw, 'message', clean());
+    expect(sw.deleted).toEqual(['railtally-shell-v1']);
+  });
+
   it('opens pages from the network, and from the cached shell when offline', async () => {
     expect(await (await load({ online: true }).request('/c/1/items', 'navigate'))?.text()).toBe('from network');
     expect(await (await load({ online: false }).request('/c/1/items', 'navigate'))?.text()).toBe('<shell>');
