@@ -719,8 +719,14 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   by themselves. A series you typed yourself gets **Link to the catalog's copy** on its card:
   matched by number (then name), missing places added, differences offered as Apply / Keep
   mine. You can't merge a copied series into one of your own (the other way round is fine).
+- **Updates and corrections (SR6d):** a linked series' card has **Check for updates** (asks the
+  catalog only when pressed): what the catalog changed is offered as Apply / Keep mine (new
+  places, renamed or renumbered ones, places it took out; Apply on those moves yours to the
+  trash), and new cars you have go in by themselves. **Suggest these changes** lists what you
+  changed (names, numbers, notes, kinds, catalog cars added to a place, new places, trashed
+  places) to tick and send as one correction; **Don't suggest** hides one.
 - **Since:** the release after 0.8.0 (roadmap 6.3 SR3; item form SR4; Claude SR5; sending SR6b;
-  copying SR6c).
+  copying SR6c; updates SR6d).
 - **Screenshots:** the Series page with one series (`series`); a series' grid with have, on
   order, wanted, missing, specials and extras (`series-page`); a place's dialog with a first
   release and a rerun (`series-place`); the Paste a list dialog with its preview (`series-paste`).

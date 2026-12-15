@@ -406,6 +406,8 @@
     "catalogCopiedAlready": "You already have this series from the community catalog: {{name}}.",
     "catalogSameName": "You already have a series called {{name}}. Open it and use Link to the catalog's copy instead.",
     "catalogAlreadyLinked": "This series is already linked to the community catalog.",
+    "catalogNotLinked": "This series isn't linked to the community catalog.",
+    "catalogNothingPicked": "Tick the changes to suggest first.",
     "mergeCopiedIntoLocal": "{{loser}} came from the community catalog and {{winner}} didn't: merge them the other way round, so the catalog link isn't lost."
   },
   "reference": {
@@ -1004,6 +1006,7 @@
       "typeSomething": "Type a product number, scan a barcode or type at least 2 letters.",
       "notFound": "That product isn't in the community catalog any more.",
       "seriesNotFound": "That series isn't in the community catalog any more.",
+      "seriesNotLinked": "This series isn't linked to the community catalog.",
       "seriesTypeSomething": "Type part of the series' name.",
       "otherCategory": "That product is a different kind of thing than this item, so the item can't use it.",
       "unreachable": "The community catalog couldn't be reached. Check that this server can reach the internet, or try again later.",

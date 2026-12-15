@@ -11,7 +11,7 @@
 // per field as Apply / Keep mine, never applied quietly.
 
 import type { Db } from '@railtally/db';
-import { products, series, seriesEntries } from '@railtally/db/schema';
+import { products, series, seriesEntries, seriesEntryProducts } from '@railtally/db/schema';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { writeAudit } from '../audit.ts';
@@ -19,7 +19,15 @@ import type { Context } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { type Message, msg } from '../messages.ts';
 import { getReference, updateReference } from '../reference/service.ts';
-import { entryName, listSeriesEntries, updateSeriesEntry } from './service.ts';
+import {
+  createSeriesEntry,
+  deleteSeriesEntry,
+  entryName,
+  linkSeriesProduct,
+  listSeriesEntries,
+  normalizeSeriesNumber,
+  updateSeriesEntry,
+} from './service.ts';
 
 type SeriesRow = typeof series.$inferSelect;
 type SendState = SeriesRow['catalogSendState'];
@@ -149,6 +157,9 @@ function setSendState(
   });
 }
 
+/** For the other series modules (updates, corrections): the same rule, send state never bumps `version`. */
+export const setSeriesSendState = setSendState;
+
 /** After the catalog took the send: waiting for review, with a copy of what went. */
 export function markSeriesSent(
   db: Db,
@@ -217,8 +228,71 @@ export type SeriesStatus = z.infer<typeof SeriesStatusInput>;
 
 export type SeriesStatusOutcome = 'pending' | 'superseded' | 'rejected' | 'linked' | 'withdrawn' | 'ignored';
 
-const OFFER_FIELDS = ['number', 'label', 'kind', 'note'] as const;
+export const SERIES_OFFER_FIELDS = ['number', 'label', 'kind', 'note'] as const;
+const OFFER_FIELDS = SERIES_OFFER_FIELDS;
 type OfferField = (typeof OFFER_FIELDS)[number];
+type Published = z.infer<typeof PublishedSeriesInput>;
+
+/** What a series keeps of the catalog in `catalog_sent` (every field optional: older rows have less). */
+export interface SeriesCatalogRecord {
+  /** The catalog's series as last seen (after copy, link, approval or an update check). */
+  published?: Published;
+  /** What went in the last send, and the local places it was made from. */
+  send?: { kind: 'create' | 'update'; entries?: { position: number }[] } & Record<string, unknown>;
+  entryIds?: string[];
+  /** A correction's new places (local ids, in send order), matched after approval. */
+  newEntryIds?: string[];
+  /** Corrections the person chose not to suggest. */
+  dismissed?: string[];
+}
+export const seriesRecord = (row: { catalogSent: unknown }): SeriesCatalogRecord =>
+  (row.catalogSent as SeriesCatalogRecord | null) ?? {};
+
+/**
+ * A correction approved: the new snapshot is taken, the correction's new places are matched to
+ * the catalog's (by number, else name), and only what the catalog now has differently from both
+ * what you have and what it had before is offered (so a difference you kept isn't asked again).
+ */
+function takeCorrectionApproval(t: Db, ctx: Context, before: SeriesRow, status: SeriesStatus, now: number): void {
+  const published = status.published as Published;
+  const record = seriesRecord(before);
+  const old = record.published;
+  const oldIds = new Set(old?.entries.map((e) => e.id) ?? []);
+  const local = listSeriesEntries(t, ctx.collectionId, before.id).filter((e) => e.deletedAt === null);
+  const linked = new Set(local.map((e) => e.communityEntryId).filter(Boolean));
+  for (const id of record.newEntryIds ?? []) {
+    const e = local.find((x) => x.id === id);
+    if (!e || e.communityEntryId) continue;
+    const open = published.entries.filter((x) => !linked.has(x.id) && !oldIds.has(x.id));
+    const match =
+      open.find((x) => e.numberNorm && normalizeSeriesNumber(x.number) === e.numberNorm) ??
+      open.find((x) => !x.number && !e.numberNorm && x.label === e.label);
+    if (!match) continue;
+    t.update(seriesEntries).set({ communityEntryId: match.id }).where(eq(seriesEntries.id, e.id)).run();
+    e.communityEntryId = match.id;
+    linked.add(match.id);
+  }
+  const theirs = new Map(published.entries.map((x) => [x.id, x]));
+  const was = new Map(old?.entries.map((x) => [x.id, x]) ?? []);
+  const offers: string[] = [];
+  if (published.name !== before.name && published.name !== old?.name) offers.push('name');
+  for (const e of local) {
+    const p = e.communityEntryId ? theirs.get(e.communityEntryId) : undefined;
+    if (!p) continue;
+    const o = was.get(p.id);
+    for (const f of OFFER_FIELDS)
+      if ((e[f] ?? null) !== (p[f] ?? null) && (!o || (o[f] ?? null) !== (p[f] ?? null))) offers.push(`${e.id}:${f}`);
+  }
+  setSendState(t, ctx, before, 'approved', now, {
+    communityId: published.id,
+    communityRevision: published.revision,
+    communityLicence: published.licence,
+    communityCredit: published.credits[0] ?? before.communityCredit,
+    catalogReviewNote: status.reviewNote,
+    catalogSent: { published, dismissed: record.dismissed } as never,
+    catalogOffers: offers.length ? offers : null,
+  });
+}
 
 /**
  * Takes a review's answer into the series that was sent. Only a series still waiting for that
@@ -250,6 +324,10 @@ export function recordSeriesStatus(
     if (status.withdrawn || !published) {
       setSendState(t, ctx, before, 'none', now, { catalogSubmissionId: null, catalogReviewNote: status.reviewNote });
       return 'withdrawn';
+    }
+    if (seriesRecord(before).send?.kind === 'update') {
+      takeCorrectionApproval(t, ctx, before, status, now);
+      return 'linked';
     }
     const sent = before.catalogSent as { send?: SeriesSend; entryIds?: string[] } | null;
     const sentEntries = sent?.send?.entries ?? [];
@@ -284,7 +362,8 @@ export function recordSeriesStatus(
 export interface SeriesOffer {
   /** `name`, or `<entry id>:<field>`. */
   key: string;
-  field: 'name' | OfferField;
+  /** `add`: a place the catalog has and you don't; `remove`: a place the catalog took out. */
+  field: 'name' | OfferField | 'add' | 'remove';
   /** The place, as it reads now ("#14 Ohio"); null for the series' name. */
   place: string | null;
   mine: string | null;
@@ -300,6 +379,17 @@ export function seriesOffers(db: Db, collectionId: string, seriesId: string): Se
   const theirs = new Map(published.entries.map((e) => [e.id, e]));
   return s.catalogOffers.flatMap((key): SeriesOffer[] => {
     if (key === 'name') return [{ key, field: 'name', place: null, mine: s.name, catalog: published.name }];
+    if (key.startsWith('add:')) {
+      const t = theirs.get(key.slice(4));
+      const have = [...entries.values()].some((e) => e.deletedAt === null && e.communityEntryId === t?.id);
+      return t && !have ? [{ key, field: 'add', place: entryName(t), mine: null, catalog: entryName(t) }] : [];
+    }
+    if (key.startsWith('remove:')) {
+      const e = entries.get(key.slice(7));
+      return e && e.deletedAt === null
+        ? [{ key, field: 'remove', place: entryName(e), mine: entryName(e), catalog: null }]
+        : [];
+    }
     const [entryId, field] = key.split(':') as [string, OfferField];
     const e = entries.get(entryId);
     const t = e?.communityEntryId ? theirs.get(e.communityEntryId) : undefined;
@@ -318,6 +408,40 @@ export function answerSeriesOffer(db: Db, ctx: Context, seriesId: string, key: s
       if (offer.field === 'name') {
         const s = seriesRow(t, ctx.collectionId, seriesId);
         updateReference(t, { ...ctx }, 'series', seriesId, { name: offer.catalog, version: s.version });
+      } else if (offer.field === 'add') {
+        const s = seriesRow(t, ctx.collectionId, seriesId);
+        const p = seriesRecord(s).published?.entries.find((x) => x.id === key.slice(4));
+        if (!p) throw new CoreError('validation_failed', msg('series.catalogNoOffer'));
+        const entry = createSeriesEntry(t, ctx, seriesId, {
+          number: p.number,
+          label: p.label,
+          kind: p.kind,
+          note: p.note,
+        });
+        t.update(seriesEntries).set({ communityEntryId: p.id }).where(eq(seriesEntries.id, entry.id)).run();
+        const copies = p.productIds.length
+          ? t
+              .select({ id: products.id })
+              .from(products)
+              .where(
+                and(
+                  eq(products.collectionId, ctx.collectionId),
+                  inArray(products.communityId, p.productIds),
+                  isNull(products.deletedAt),
+                ),
+              )
+              .all()
+          : [];
+        for (const c of copies) {
+          const inSeries = t
+            .select({ id: seriesEntryProducts.id })
+            .from(seriesEntryProducts)
+            .where(and(eq(seriesEntryProducts.seriesId, seriesId), eq(seriesEntryProducts.productId, c.id)))
+            .get();
+          if (!inSeries) linkSeriesProduct(t, ctx, entry.id, c.id);
+        }
+      } else if (offer.field === 'remove') {
+        deleteSeriesEntry(t, ctx, key.slice(7));
       } else {
         const entryId = key.split(':')[0] as string;
         const e = t.select().from(seriesEntries).where(eq(seriesEntries.id, entryId)).get();
@@ -327,8 +451,26 @@ export function answerSeriesOffer(db: Db, ctx: Context, seriesId: string, key: s
     }
     const now = seriesRow(t, ctx.collectionId, seriesId);
     const left = (now.catalogOffers ?? []).filter((k) => k !== key);
+    // Keeping a place the catalog took out: it's yours now, and not suggested back as new.
+    const record = seriesRecord(now);
+    const kept = offer.field === 'remove' && choice === 'keep';
+    if (kept)
+      t.update(seriesEntries)
+        .set({ communityEntryId: null })
+        .where(eq(seriesEntries.id, key.slice(7)))
+        .run();
     t.update(series)
-      .set({ catalogOffers: left.length ? left : null })
+      .set({
+        catalogOffers: left.length ? left : null,
+        ...(kept
+          ? {
+              catalogSent: {
+                ...record,
+                dismissed: [...new Set([...(record.dismissed ?? []), `new:${key.slice(7)}`])],
+              } as never,
+            }
+          : {}),
+      })
       .where(eq(series.id, seriesId))
       .run();
   });

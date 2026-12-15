@@ -63,7 +63,7 @@ function fakeCatalog() {
     answerStatus: (a: unknown[]) => {
       statusAnswer = a;
     },
-    publish: (s: { id: string }) => {
+    publish: (s: { id: string; [key: string]: unknown }) => {
       catalogSeries.set(s.id, s);
     },
   };
@@ -401,5 +401,153 @@ describe('copying a series from the catalog (SR6c)', () => {
     expect(() => mergeReference(w.db, w.ctx, 'series', seriesId, mine.id)).toThrow(/came from the community catalog/);
     // The other way round is fine: the copy keeps its link.
     mergeReference(w.db, w.ctx, 'series', mine.id, seriesId);
+  });
+});
+
+describe('updates and corrections for a linked series (SR6d)', () => {
+  it('offers what the catalog changed, suggests what you changed, and takes the approval', async () => {
+    const w = await world();
+    useCatalogProduct(w.db, w.ctx, car('cp-wash', 'Washington car', '200 00 010'));
+    useCatalogProduct(w.db, w.ctx, car('cp-jeff', 'Jefferson car', '200 00 030'));
+    w.publish(presidents);
+    const { seriesId } = await body(w.send('POST', '/series-catalog/cs-pres/copy'));
+    const path = `/series/${seriesId}/catalog`;
+    const [wash, adams, house] = listSeriesEntries(w.db, w.collectionId, seriesId);
+    if (!wash || !adams || !house) throw new Error('places');
+
+    // Nothing new yet.
+    expect((await body(w.send('POST', `${path}/updates`))).update).toEqual({ outcome: 'current', offers: 0 });
+
+    // You rename Washington; the catalog adds a note to it, renames Adams, drops the White House
+    // and adds Jefferson.
+    await w.send('PATCH', `/series-entries/${wash.id}`, { label: 'George Washington', version: wash.version });
+    const [e1, e2] = presidents.entries;
+    if (!e1 || !e2) throw new Error('entries');
+    w.publish({
+      ...presidents,
+      revision: 4,
+      entries: [
+        { ...e1, note: 'First car' },
+        { ...e2, label: 'John Adams' },
+        {
+          id: 'ce-4',
+          position: 4000,
+          number: '3',
+          label: 'Jefferson',
+          kind: 'regular',
+          note: null,
+          productIds: ['cp-jeff'],
+        },
+      ],
+      removedEntryIds: ['ce-3'],
+    });
+    const updated = await body(w.send('POST', `${path}/updates`));
+    expect(updated.update).toEqual({ outcome: 'updated', offers: 4 });
+    expect(updated.offers.map((o: { key: string }) => o.key).sort()).toEqual(
+      [`${wash.id}:note`, `${adams.id}:label`, `remove:${house.id}`, 'add:ce-4'].sort(),
+    );
+    // Your rename isn't offered back (the catalog didn't change it); it's a correction.
+    expect(updated.corrections.map((c: { key: string }) => c.key)).toEqual([`${wash.id}:label`]);
+
+    await w.send('POST', `${path}/offers`, { key: 'add:ce-4', choice: 'apply' });
+    await w.send('POST', `${path}/offers`, { key: `${adams.id}:label`, choice: 'apply' });
+    await w.send('POST', `${path}/offers`, { key: `${wash.id}:note`, choice: 'apply' });
+    const kept = await body(w.send('POST', `${path}/offers`, { key: `remove:${house.id}`, choice: 'keep' }));
+    expect(kept.offers).toEqual([]);
+    const places = listSeriesEntries(w.db, w.collectionId, seriesId).filter((e) => e.deletedAt === null);
+    expect(places.map((e) => [e.number, e.label, e.productIds.length])).toEqual(
+      expect.arrayContaining([
+        ['2', 'John Adams', 0],
+        ['3', 'Jefferson', 1],
+      ]),
+    );
+
+    // A new place of yours, and a correction you'd rather not send.
+    const madison = createSeriesEntry(w.db, w.ctx, seriesId, { number: '4', label: 'Madison' });
+    const card = await body(w.send('GET', path));
+    expect(card.corrections.map((c: { key: string }) => c.key).sort()).toEqual(
+      [`${wash.id}:label`, `new:${madison.id}`].sort(),
+    );
+
+    const sent = await w.send('POST', `${path}/corrections`, {
+      keys: [`${wash.id}:label`, `new:${madison.id}`],
+      sendId: 'send-00000009',
+      sourceNote: 'Maker flyer',
+      displayName: 'Ada',
+      agreeCc0: true,
+    });
+    expect(sent.status).toBe(200);
+    expect(await body(sent)).toMatchObject({ state: 'submitted', corrections: [] });
+    const submitted = w.calls.filter((c) => c.op === 'submitSeries').pop()?.args[1];
+    expect(submitted).toMatchObject({
+      kind: 'update',
+      seriesId: 'cs-pres',
+      baseRevision: 4,
+      sendId: 'send-00000009',
+      remove: [],
+      entries: [
+        { number: '4', label: 'Madison', productIds: [] },
+        { entryId: 'ce-1', label: 'George Washington', note: 'First car', productIds: ['cp-wash'] },
+      ],
+    });
+
+    // Approved, with the reviewer's own change to Madison offered back.
+    w.answerStatus([
+      {
+        id: 'ssub-1',
+        status: 'approved',
+        reviewNote: null,
+        publishedId: 'cs-pres',
+        publishedRevision: 5,
+        published: {
+          ...presidents,
+          revision: 5,
+          entries: [
+            { ...e1, label: 'George Washington', note: 'First car' },
+            { ...e2, label: 'John Adams' },
+            {
+              id: 'ce-4',
+              position: 4000,
+              number: '3',
+              label: 'Jefferson',
+              kind: 'regular',
+              note: null,
+              productIds: ['cp-jeff'],
+            },
+            {
+              id: 'ce-5',
+              position: 5000,
+              number: '4',
+              label: 'James Madison',
+              kind: 'regular',
+              note: null,
+              productIds: [],
+            },
+          ],
+        },
+        corrected: { 'place:0': true },
+        withdrawn: false,
+      },
+    ]);
+    const done = await body(w.send('POST', `${path}/check`));
+    expect(done).toMatchObject({ state: 'approved', corrections: [] });
+    expect(done.offers).toEqual([expect.objectContaining({ key: `${madison.id}:label`, catalog: 'James Madison' })]);
+    expect(listSeriesEntries(w.db, w.collectionId, seriesId).find((e) => e.id === madison.id)?.communityEntryId).toBe(
+      'ce-5',
+    );
+  });
+
+  it("Don't suggest hides a correction until shown again", async () => {
+    const w = await world();
+    w.publish(presidents);
+    const { seriesId } = await body(w.send('POST', '/series-catalog/cs-pres/copy'));
+    const path = `/series/${seriesId}/catalog`;
+    const extra = createSeriesEntry(w.db, w.ctx, seriesId, { number: '40', label: 'Mine only' });
+    const hidden = await body(w.send('POST', `${path}/corrections/dismiss`, { key: `new:${extra.id}` }));
+    expect(hidden).toMatchObject({ corrections: [], dismissed: 1 });
+    const none = await w.send('POST', `${path}/corrections`, { keys: [`new:${extra.id}`], sendId: 'send-00000010' });
+    expect(none.status).toBe(400);
+    const back = await body(w.send('POST', `${path}/corrections/show-again`));
+    expect(back).toMatchObject({ dismissed: 0, corrections: [expect.objectContaining({ key: `new:${extra.id}` })] });
   });
 });

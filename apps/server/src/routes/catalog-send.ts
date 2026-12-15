@@ -19,8 +19,10 @@
 import {
   answerCatalogOffer,
   answerSeriesOffer,
+  applySeriesUpdate,
   buildCatalogSubmission,
   buildCorrection,
+  buildSeriesCorrection,
   CatalogProductInput,
   CatalogSeriesInput,
   catalogCandidates,
@@ -30,6 +32,7 @@ import {
   copyCatalogSeries,
   dismissCatalogSend,
   dismissCorrection,
+  dismissSeriesCorrection,
   followReplacement,
   forgetCatalogSubmissions,
   forgetSeriesSubmissions,
@@ -38,6 +41,7 @@ import {
   linkSeriesToCatalog,
   linkToLookupMatch,
   markSentToCatalog,
+  markSeriesCorrectionSent,
   markSeriesSent,
   recordLookupForVersion,
   recordSeriesStatus,
@@ -45,6 +49,7 @@ import {
   SeriesStatusInput,
   SubmissionStatusInput,
   seriesCatalogCard,
+  seriesCorrections,
   seriesSendPreview,
   setInstallSetting,
   showDismissedAgain,
@@ -433,6 +438,7 @@ export function catalogSendRoutes(getDb: () => Db | null, getClient: () => Catal
     const submitter = getInstallSetting(c.get('db'), 'catalog.submitter');
     return {
       ...seriesCatalogCard(c.get('db'), c.get('collection').id, c.req.param('seriesId') ?? ''),
+      ...seriesCorrections(c.get('db'), c.get('collection').id, c.req.param('seriesId') ?? ''),
       lookupOn: lookupOn(c),
       submitOn: submitOn(c),
       submitterName: submitter?.displayName ?? null,
@@ -565,6 +571,68 @@ export function catalogSendRoutes(getDb: () => Db | null, getClient: () => Catal
     } catch (err) {
       return failed(c, err);
     }
+  });
+
+  // --- Updates and corrections (SR6d) -------------------------------------------------------------
+  //
+  //   POST /api/collections/:cid/series/:sid/catalog/updates              -> card + { update }
+  //   POST /api/collections/:cid/series/:sid/catalog/corrections          { keys, sendId, sourceNote?, displayName?, agreeCc0? }
+  //   POST /api/collections/:cid/series/:sid/catalog/corrections/dismiss  { key }
+  //   POST /api/collections/:cid/series/:sid/catalog/corrections/show-again
+
+  routes.post(`${SERIES}/updates`, write, async (c) => {
+    if (!lookupOn(c)) return lookupOff(c);
+    const db = c.get('db');
+    const seriesId = c.req.param('seriesId') ?? '';
+    const communityId = seriesCatalogCard(db, c.get('collection').id, seriesId).communityId;
+    if (!communityId) return c.json({ error: 'validation_failed', ...say('server.catalog.seriesNotLinked') }, 409);
+    try {
+      const found = await fetchSeries(c, communityId);
+      if (found instanceof Response) return found;
+      const update = applySeriesUpdate(db, ctx(c), seriesId, found);
+      return c.json({ ...seriesCard(c), update });
+    } catch (err) {
+      return failed(c, err);
+    }
+  });
+
+  routes.post(`${SERIES}/corrections`, write, async (c) => {
+    const input = (await c.req.json().catch(() => null)) as (SendInput & { keys?: unknown }) | null;
+    const stop = mayNotSend(c, input);
+    if (stop || !input) return stop ?? c.json({ error: 'validation_failed' }, 400);
+    if (!Array.isArray(input.keys) || !input.keys.every((k) => typeof k === 'string') || input.keys.length > 1000)
+      return c.json({ error: 'validation_failed', fields: { keys: ['required'] } }, 400);
+    const db = c.get('db');
+    const seriesId = c.req.param('seriesId') ?? '';
+    const built = buildSeriesCorrection(db, c.get('collection').id, seriesId, input.keys as string[], noteOf(input));
+    try {
+      let submitter = getInstallSetting(db, 'catalog.submitter');
+      if (!submitter) {
+        const name = typeof input.displayName === 'string' ? input.displayName.trim() : '';
+        if (!name || name.length > 60 || input.agreeCc0 !== true)
+          return c.json({ error: 'needs_name', ...say('server.catalogSend.needsName') }, 400);
+        submitter = await firstKey(db, name);
+      }
+      const answer = await getClient().submitSeries(submitter.key, { ...built.send, sendId: input.sendId });
+      if (!answer.ok) return refused(c, answer.problems);
+      markSeriesCorrectionSent(db, ctx(c), seriesId, built, answer.id);
+      return c.json(seriesCard(c));
+    } catch (err) {
+      return failed(c, err);
+    }
+  });
+
+  routes.post(`${SERIES}/corrections/dismiss`, write, async (c) => {
+    const input = (await c.req.json().catch(() => null)) as { key?: unknown } | null;
+    if (typeof input?.key !== 'string' || input.key.length > 200)
+      return c.json({ error: 'validation_failed', fields: { key: ['required'] } }, 400);
+    dismissSeriesCorrection(c.get('db'), ctx(c), c.req.param('seriesId') ?? '', input.key);
+    return c.json(seriesCard(c));
+  });
+
+  routes.post(`${SERIES}/corrections/show-again`, write, (c) => {
+    dismissSeriesCorrection(c.get('db'), ctx(c), c.req.param('seriesId') ?? '', null);
+    return c.json(seriesCard(c));
   });
 
   routes.post(`${SERIES}/offers`, write, async (c) => {

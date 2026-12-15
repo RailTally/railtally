@@ -68,6 +68,12 @@ With the [community catalog](../lists/catalog) turned on, **Find in the communit
 - If you already typed the series in yourself, open it and use **Link to the catalog's copy** on its **Community catalog** card instead. Places are matched by number (or by name for unnumbered ones), the catalog's places you don't have are added, places only you have stay, and anything that differs is shown with **Apply** or **Keep mine**.
 - A copied series can't be merged into one of your own, so its link to the catalog isn't lost. Merge yours into the copy instead.
 
+### Keeping a copied series up to date
+
+- **Check for updates** on the series' **Community catalog** card asks the catalog for changes. New cars you already have go into their places by themselves. Anything else the catalog changed (a new place, a renamed or renumbered one, a place it took out) is shown with **Apply** or **Keep mine**. Applying a removal moves your place to the trash; the cars in it stay in your collection.
+- Only what the catalog changed is shown, so a name you chose to keep isn't asked about again.
+- If you fixed something yourself (a number, a name, a note, a new place, or a car from the catalog put in a place), the card lists it under **You changed these**. Tick what to share and press **Suggest these changes**; a person reviews it. **Don't suggest** hides one.
+
 ## Sharing a series in the community catalog
 
 If your administrator has turned on sending to the [community catalog](../lists/catalog), a series' page has a **Community catalog** card. **Send to the community catalog** shares the list itself, so other collectors can copy it instead of typing it in: the series' name, its maker and its places (numbers, names, special runs and their notes). A person reviews it before it's published.

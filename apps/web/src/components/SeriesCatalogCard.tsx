@@ -47,15 +47,27 @@ export interface SeriesCatalogView {
   };
   offers: {
     key: string;
-    field: 'name' | 'number' | 'label' | 'kind' | 'note';
+    field: 'name' | 'number' | 'label' | 'kind' | 'note' | 'add' | 'remove';
     place: string | null;
     mine: string | null;
     catalog: string | null;
   }[];
+  /** On a linked series: what you changed that could be suggested (SR6d). */
+  corrections: {
+    key: string;
+    kind: 'name' | 'number' | 'label' | 'kind' | 'note' | 'cars' | 'new' | 'remove';
+    place: string | null;
+    mine: string | null;
+    catalog: string | null;
+  }[];
+  /** Corrections hidden by Don't suggest. */
+  dismissed: number;
   lookupOn: boolean;
   submitOn: boolean;
   submitterName: string | null;
 }
+
+type Correction = SeriesCatalogView['corrections'][number];
 
 /** A send id: one per send, reused when the same send is tried again (the catalog answers it once). */
 const newSendId = () => `web-${crypto.randomUUID()}`;
@@ -79,6 +91,8 @@ export function SeriesCatalogCard({
   const [busy, setBusy] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [correcting, setCorrecting] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
 
   // Opening the page asks once for the answer to what was sent. Never in the background.
   const asked = useRef(false);
@@ -104,8 +118,18 @@ export function SeriesCatalogCard({
   const act = async (name: string, sub: string, body?: unknown) => {
     setBusy(name);
     try {
-      const next = await api<SeriesCatalogView>(`${path}/${sub}`, { method: 'POST', body: body ?? {} });
+      const next = await api<SeriesCatalogView & { update?: { outcome: string; offers: number } }>(`${path}/${sub}`, {
+        method: 'POST',
+        body: body ?? {},
+      });
       queryClient.setQueryData(queryKey, next);
+      if (next.update)
+        notifications.show({
+          message:
+            next.update.outcome === 'current'
+              ? t('catalog.upToDate')
+              : t('catalog.updated', { count: next.update.offers }),
+        });
       // An answer or Apply can change the series' names and numbers.
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'series'], exact: false });
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'reference', 'series'] });
@@ -122,9 +146,31 @@ export function SeriesCatalogCard({
     </Button>
   );
   const fieldName = (o: SeriesCatalogView['offers'][number]) =>
-    o.place
-      ? t('catalog.offerPlace', { place: o.place, field: t(`catalog.fields.${o.field}`) })
-      : t('catalog.fields.name');
+    o.field === 'add'
+      ? t('catalog.offerAdd', { place: o.place })
+      : o.field === 'remove'
+        ? t('catalog.offerRemove', { place: o.place })
+        : o.place
+          ? t('catalog.offerPlace', { place: o.place, field: t(`catalog.fields.${o.field}`) })
+          : t('catalog.fields.name');
+  const correctionText = (x: Correction) => {
+    if (x.kind === 'new') return t('catalog.correction.new', { place: x.place });
+    if (x.kind === 'remove') return t('catalog.correction.remove', { place: x.place });
+    if (x.kind === 'cars') return t('catalog.correction.cars', { place: x.place, count: Number(x.mine) });
+    const value = (v: string | null) =>
+      v === null || v === ''
+        ? t('catalog.empty')
+        : x.kind === 'kind'
+          ? t(`catalog.kinds.${v}`, { defaultValue: v })
+          : v;
+    return t('catalog.correction.field', {
+      what: x.place
+        ? t('catalog.offerPlace', { place: x.place, field: t(`catalog.fields.${x.kind}`) })
+        : t('catalog.fields.name'),
+      mine: value(x.mine),
+      catalog: value(x.catalog),
+    });
+  };
   const valueText = (o: SeriesCatalogView['offers'][number], v: string | null) =>
     v === null || v === '' ? t('catalog.empty') : o.field === 'kind' ? t(`catalog.kinds.${v}`, { defaultValue: v }) : v;
 
@@ -145,7 +191,22 @@ export function SeriesCatalogCard({
             {t('catalog.credit', { credit: c.credit })}
           </Text>
         )}
-        {c.reviewNote && <Text size="sm">{t('catalog.reviewNote', { note: c.reviewNote })}</Text>}
+        {c.state === 'rejected' ? (
+          <Alert color="orange" variant="light">
+            {c.reviewNote
+              ? t('catalog.correctionRejectedNote', { note: c.reviewNote })
+              : t('catalog.correctionRejected')}
+          </Alert>
+        ) : (
+          c.reviewNote && <Text size="sm">{t('catalog.reviewNote', { note: c.reviewNote })}</Text>
+        )}
+        {canEdit && c.lookupOn && (
+          <Group>
+            <Button size="xs" variant="default" loading={busy === 'updates'} onClick={() => act('updates', 'updates')}>
+              {t('catalog.checkUpdates')}
+            </Button>
+          </Group>
+        )}
         {c.offers.length > 0 && <Text size="sm">{t('catalog.offersIntro')}</Text>}
         {c.offers.map((o) => (
           <Group key={o.key} justify="space-between" wrap="nowrap" align="flex-start">
@@ -153,10 +214,14 @@ export function SeriesCatalogCard({
               <Text size="sm" fw={500}>
                 {fieldName(o)}
               </Text>
-              <Text size="sm">{t('catalog.theirs', { value: valueText(o, o.catalog) })}</Text>
-              <Text size="sm" c="dimmed">
-                {t('catalog.yours', { value: valueText(o, o.mine) })}
-              </Text>
+              {o.field !== 'add' && o.field !== 'remove' && (
+                <>
+                  <Text size="sm">{t('catalog.theirs', { value: valueText(o, o.catalog) })}</Text>
+                  <Text size="sm" c="dimmed">
+                    {t('catalog.yours', { value: valueText(o, o.mine) })}
+                  </Text>
+                </>
+              )}
             </div>
             {canEdit && (
               <Group gap="xs" wrap="nowrap">
@@ -179,6 +244,65 @@ export function SeriesCatalogCard({
             )}
           </Group>
         ))}
+        {c.submitOn && c.corrections.length > 0 && (
+          <>
+            <Text size="sm">{t('catalog.correctionsIntro')}</Text>
+            {c.corrections.map((x) => (
+              <Group key={x.key} justify="space-between" wrap="nowrap" align="flex-start">
+                {canEdit ? (
+                  <Checkbox
+                    size="sm"
+                    label={correctionText(x)}
+                    checked={picked.has(x.key)}
+                    onChange={(e) => {
+                      const on = e.currentTarget.checked;
+                      setPicked((p) => {
+                        const next = new Set(p);
+                        on ? next.add(x.key) : next.delete(x.key);
+                        return next;
+                      });
+                    }}
+                  />
+                ) : (
+                  <Text size="sm">{correctionText(x)}</Text>
+                )}
+                {canEdit && (
+                  <Button
+                    size="xs"
+                    variant="subtle"
+                    loading={busy === `dismiss:${x.key}`}
+                    onClick={() => act(`dismiss:${x.key}`, 'corrections/dismiss', { key: x.key })}
+                  >
+                    {t('catalog.dontSuggest')}
+                  </Button>
+                )}
+              </Group>
+            ))}
+            {canEdit && (
+              <Group>
+                <Button
+                  size="xs"
+                  disabled={!c.corrections.some((x) => picked.has(x.key))}
+                  onClick={() => setCorrecting(true)}
+                >
+                  {t('catalog.suggest')}
+                </Button>
+              </Group>
+            )}
+          </>
+        )}
+        {c.submitOn && canEdit && c.dismissed > 0 && (
+          <Group>
+            <Button
+              size="xs"
+              variant="subtle"
+              loading={busy === 'show-again'}
+              onClick={() => act('show-again', 'corrections/show-again')}
+            >
+              {t('catalog.showDismissed', { count: c.dismissed })}
+            </Button>
+          </Group>
+        )}
       </Stack>
     );
   } else {
@@ -246,6 +370,20 @@ export function SeriesCatalogCard({
           onClose={() => setLinking(false)}
         />
       )}
+      {correcting && (
+        <SendSeriesModal
+          path={path}
+          card={c}
+          keys={c.corrections.map((x) => x.key).filter((k) => picked.has(k))}
+          onClose={() => setCorrecting(false)}
+          onSent={(next) => {
+            queryClient.setQueryData(queryKey, next);
+            setCorrecting(false);
+            setPicked(new Set());
+            notifications.show({ color: 'green', message: t('catalog.sent') });
+          }}
+        />
+      )}
       {sending && (
         <SendSeriesModal
           path={path}
@@ -266,11 +404,14 @@ export function SeriesCatalogCard({
 function SendSeriesModal({
   path,
   card,
+  keys,
   onClose,
   onSent,
 }: {
   path: string;
   card: SeriesCatalogView;
+  /** Suggest these corrections instead of sending the series. */
+  keys?: string[];
   onClose: () => void;
   onSent: (card: SeriesCatalogView) => void;
 }) {
@@ -284,16 +425,17 @@ function SendSeriesModal({
   const [problems, setProblems] = useState<string[]>([]);
   const firstSend = !card.submitterName;
   const send = card.preview.send;
-  if (!send) return null;
-  const linked = send.entries.filter((e) => e.productIds.length > 0).length;
+  if (!send && !keys) return null;
+  const linked = send?.entries.filter((e) => e.productIds.length > 0).length ?? 0;
 
   const go = async () => {
     setBusy(true);
     setProblems([]);
     try {
-      const next = await api<SeriesCatalogView>(`${path}/send`, {
+      const next = await api<SeriesCatalogView>(`${path}/${keys ? 'corrections' : 'send'}`, {
         method: 'POST',
         body: {
+          ...(keys ? { keys } : {}),
           sendId,
           sourceNote: sourceNote.trim() || null,
           ...(firstSend ? { displayName: displayName.trim(), agreeCc0: agree } : {}),
@@ -316,14 +458,18 @@ function SendSeriesModal({
   };
 
   return (
-    <Modal opened onClose={onClose} title={t('catalog.sendTitle')} size="lg">
+    <Modal opened onClose={onClose} title={keys ? t('catalog.suggestTitle') : t('catalog.sendTitle')} size="lg">
       <Stack gap="sm">
-        <Text size="sm">{t('catalog.sendIntro')}</Text>
-        <Text size="sm" fw={500}>
-          {t('catalog.whatGoes', { name: send.name, count: send.entries.length })}
-        </Text>
-        <Text size="sm">{t('catalog.linkedCount', { count: linked, total: send.entries.length })}</Text>
-        {card.preview.unlinked.length > 0 && (
+        <Text size="sm">{keys ? t('catalog.suggestIntro', { count: keys.length }) : t('catalog.sendIntro')}</Text>
+        {send && !keys && (
+          <>
+            <Text size="sm" fw={500}>
+              {t('catalog.whatGoes', { name: send.name, count: send.entries.length })}
+            </Text>
+            <Text size="sm">{t('catalog.linkedCount', { count: linked, total: send.entries.length })}</Text>
+          </>
+        )}
+        {!keys && card.preview.unlinked.length > 0 && (
           <>
             <Text size="sm">{t('catalog.unlinkedIntro')}</Text>
             <List size="sm">
@@ -385,7 +531,7 @@ function SendSeriesModal({
             {t('common:cancel')}
           </Button>
           <Button onClick={go} loading={busy} disabled={firstSend && (!displayName.trim() || !agree)}>
-            {t('catalog.sendButton')}
+            {keys ? t('catalog.suggest') : t('catalog.sendButton')}
           </Button>
         </Group>
       </Stack>

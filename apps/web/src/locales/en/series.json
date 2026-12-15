@@ -144,7 +144,30 @@
     "linkButton": "Link to the catalog's copy",
     "linked": "Linked to the community catalog. Cars you copy from the catalog later go into their places by themselves.",
     "linkedDone": "Linked to the community catalog.",
-    "credit": "Data from {{credit}}"
+    "credit": "Data from {{credit}}",
+    "checkUpdates": "Check for updates",
+    "upToDate": "This series is up to date with the community catalog.",
+    "updated_one": "Updated from the community catalog: {{count}} change to choose.",
+    "updated_other": "Updated from the community catalog: {{count}} changes to choose.",
+    "offerAdd": "New place in the catalog: {{place}}",
+    "offerRemove": "The catalog took out {{place}}. Apply moves yours to the trash (its cars stay in your collection).",
+    "correctionsIntro": "You changed these. Tick the ones to suggest to the community catalog:",
+    "correction": {
+      "field": "{{what}}: “{{mine}}” (catalog: “{{catalog}}”)",
+      "new": "New place {{place}}",
+      "remove": "Take out {{place}} (it's in your trash)",
+      "cars_one": "{{place}}: {{count}} more car from the catalog",
+      "cars_other": "{{place}}: {{count}} more cars from the catalog"
+    },
+    "dontSuggest": "Don't suggest",
+    "suggest": "Suggest these changes",
+    "suggestTitle": "Suggest changes to the community catalog",
+    "suggestIntro_one": "{{count}} change goes to the community catalog. A person reviews it before it's published.",
+    "suggestIntro_other": "{{count}} changes go to the community catalog. A person reviews them before they're published.",
+    "showDismissed_one": "Show {{count}} hidden change",
+    "showDismissed_other": "Show {{count}} hidden changes",
+    "correctionRejected": "The reviewer didn't take your changes. You can change them and suggest them again.",
+    "correctionRejectedNote": "The reviewer didn't take your changes: {{note}}"
   },
   "find": {
     "button": "Find in the community catalog",
