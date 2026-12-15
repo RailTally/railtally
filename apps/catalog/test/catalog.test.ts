@@ -13,7 +13,7 @@ import { exportIsCurrent, writeExport } from '../src/export.ts';
 import { changesSince, findMakerInWords, getProduct, searchProducts } from '../src/products.ts';
 import { loadReferences } from '../src/references.ts';
 import { catalogStats } from '../src/stats.ts';
-import { applyUpload, planUpload, templateCsv, type UploadOptions } from '../src/upload.ts';
+import { applyUpload, NO_PACKS_IN_PACKS, planUpload, templateCsv, type UploadOptions } from '../src/upload.ts';
 
 const refs = loadReferences(BUNDLED_SEED_DIR);
 const dirs: string[] = [];
@@ -28,6 +28,17 @@ const temp = () => {
 
 // biome-ignore lint/suspicious/noExplicitAny: tests read arbitrary JSON answers
 const json = async (res: Response | Promise<Response>): Promise<any> => (await res).json();
+/** A link from one pack to another, as stored before packs inside packs were refused (K1). */
+function legacyNest(db: ReturnType<typeof openCatalog>, parent: string, child: string) {
+  const id = (n: string) =>
+    (db.prepare('SELECT id FROM products WHERE catalog_number = ?').get(n) as { id: string }).id;
+  db.prepare('INSERT INTO product_contents (id, parent_id, child_id, quantity) VALUES (?, ?, ?, 1)').run(
+    `legacy-${parent}-${child}`,
+    id(parent),
+    id(child),
+  );
+}
+
 const csv = (rows: string[][]) => new TextEncoder().encode(rows.map((r) => r.join(',')).join('\n'));
 const HEAD = [
   'category',
@@ -1575,6 +1586,8 @@ describe('pack contents in an upload (§13 2026-12-11, T7)', () => {
     expect(inFile.problems.filter((p) => /lead back/.test(p.message)).map((p) => p.line)).toEqual([2, 3]);
     expect(inFile.rows.map((r) => r.fields.catalog_number)).toEqual(['20-000']);
 
+    // A pack inside a pack stored before they were refused (K1): links the file doesn't replace
+    // still count.
     applyUpload(
       db,
       refs,
@@ -1583,20 +1596,21 @@ describe('pack contents in an upload (§13 2026-12-11, T7)', () => {
         refs,
         csv([
           C_HEAD,
-          ['track', '20-091', 'Variety A', 'N', '1', '20-092'],
+          ['track', '20-091', 'Variety A', 'N', '1', '20-000 x2'],
           ['track', '20-092', 'Variety B', 'N', '1', '20-000 x2'],
           ['track', '20-000', 'Straight 248 mm', 'N', '4', ''],
         ]),
         kato(),
       ),
     );
-    // 20-091 stays as stored (holding 20-092), so 20-092 can't now hold 20-091.
+    legacyNest(db, '20-091', '20-092');
     const later = planUpload(db, refs, csv([C_HEAD, ['track', '20-092', 'Variety B', 'N', '1', '20-091']]), kato());
-    expect(later.problems.map((p) => p.message)).toEqual([
+    expect(later.problems.map((p) => p.message)).toContain(
       'contents lead back to this product (a pack can’t hold itself)',
-    ]);
+    );
     expect(later.rows).toHaveLength(0);
-    // Giving 20-091 new contents in the same file breaks the old link: no loop.
+    // Giving 20-091 new contents in the same file breaks the old link: no loop (but still a pack
+    // inside a pack, refused for that).
     const both = planUpload(
       db,
       refs,
@@ -1607,7 +1621,45 @@ describe('pack contents in an upload (§13 2026-12-11, T7)', () => {
       ]),
       kato(),
     );
-    expect(both.problems).toEqual([]);
+    expect(both.problems.map((p) => p.message)).toEqual([NO_PACKS_IN_PACKS]);
+  });
+
+  it('refuses packs inside packs, in the file, against stored packs and from a stored holder (K1)', () => {
+    const db = openCatalog(':memory:');
+    const inFile = planUpload(
+      db,
+      refs,
+      csv([
+        C_HEAD,
+        ['track', '20-900', 'Big set', 'N', '1', '20-091 x1'],
+        ['track', '20-091', 'Variety set', 'N', '1', '20-000 x4'],
+        ['track', '20-000', 'Straight 248 mm', 'N', '4', ''],
+      ]),
+      kato(),
+    );
+    expect(inFile.problems).toEqual([{ line: 2, message: NO_PACKS_IN_PACKS }]);
+    applyUpload(db, refs, inFile);
+    expect(searchProducts(db, { catalog: '20-900' })).toHaveLength(0);
+    // A stored pack can't go inside a new one.
+    const onStored = planUpload(db, refs, csv([C_HEAD, ['track', '20-900', 'Big set', 'N', '1', '20-091']]), kato());
+    expect(onStored.problems.map((p) => p.message)).toEqual([NO_PACKS_IN_PACKS]);
+    // A piece a stored pack holds can't take contents of its own...
+    applyUpload(db, refs, planUpload(db, refs, csv([C_HEAD, ['track', '20-020', 'Straight', 'N', '4', '']]), kato()));
+    const pieceGrows = planUpload(db, refs, csv([C_HEAD, ['track', '20-000', 'Straight', 'N', '1', '20-020']]), kato());
+    expect(pieceGrows.problems.map((p) => p.message)).toEqual([NO_PACKS_IN_PACKS]);
+    // ...unless the same file takes it out of that pack.
+    const moved = planUpload(
+      db,
+      refs,
+      csv([
+        C_HEAD,
+        ['track', '20-091', 'Variety set', 'N', '1', '20-020 x4'],
+        ['accessory', '20-000', 'Straight', 'N', '1', '20-030'],
+        ['accessory', '20-030', 'Joiner', 'N', '1', ''],
+      ]),
+      kato(),
+    );
+    expect(moved.problems).toEqual([]);
   });
 
   it('never links a non-track product when the track row for that number is left out (K2)', () => {
@@ -1724,13 +1776,16 @@ describe('pack contents in an upload (§13 2026-12-11, T7)', () => {
         refs,
         csv([
           C_HEAD,
-          ['track', '20-900', 'Big set', 'N', '1', '20-091 x1'],
+          ['track', '20-900', 'Big set', 'N', '1', '20-020 x1'],
           ['track', '20-091', 'Variety set', 'N', '1', '20-000 x4'],
           ['track', '20-000', 'Straight 248 mm', 'N', '4', ''],
+          ['track', '20-020', 'Straight 124 mm', 'N', '4', ''],
         ]),
         kato(),
       ),
     );
+    // Stored before packs inside packs were refused (K1): such links can still be there.
+    legacyNest(db, '20-900', '20-091');
     const [piece] = searchProducts(db, { catalog: '20-000' });
     withdrawProduct(db, piece?.id ?? '', null, 'test', 'tester');
     expect(searchProducts(db, { catalog: '20-091' })[0]?.revision).toBe(2);

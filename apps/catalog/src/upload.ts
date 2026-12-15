@@ -439,6 +439,7 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
     else plan.unchanged.push(entry);
   });
   refuseContentLoops(db, maker, plan);
+  refusePacksInPacks(db, maker, plan);
   refusePiecesLeavingTrack(db, maker, plan);
   // A track pack holds only track, as the catalog will be after Publish: the rows that survive,
   // plus stored products they don't replace (a manufacturer's product this list may not replace
@@ -548,6 +549,43 @@ function refuseContentLoops(db: CatalogDb, maker: string, plan: UploadPlan): voi
   const bad = withContents.filter((r) => loops(r.fields.catalog_number_norm));
   for (const r of bad)
     plan.problems.push({ line: r.line, message: 'contents lead back to this product (a pack can’t hold itself)' });
+  dropLines(plan, new Set(bad.map((r) => r.line)));
+}
+
+/** Why a pack inside a pack is refused (the maintainer, 2026-12-15; data-model §13). */
+export const NO_PACKS_IN_PACKS = 'a pack or set can’t hold another pack or set';
+
+/**
+ * Packs inside packs aren't allowed (the maintainer, 2026-12-15, Antigravity review K1):
+ * RailTally copies only one level of contents. A row's pieces can't have contents of their own
+ * after Publish, and a row can't take contents while a stored pack it doesn't replace holds it.
+ */
+function refusePacksInPacks(db: CatalogDb, maker: string, plan: UploadPlan): void {
+  const key = (norm: string, road: string) => `${norm}\u0000${road}`;
+  const given = new Map<string, ParsedRow>();
+  for (const r of plan.rows) if (r.contents) given.set(key(r.fields.catalog_number_norm, r.fields.road_number_norm), r);
+  const stored = db.prepare(
+    `SELECT p.road_number_norm AS road, (SELECT count(*) FROM product_contents c WHERE c.parent_id = p.id) AS n
+       FROM products p WHERE p.manufacturer_key = ? AND p.catalog_number_norm = ? AND p.status <> 'withdrawn'`,
+  );
+  /** Whether a product with this catalog number will hold anything after Publish. */
+  const holdsAfter = (norm: string) =>
+    plan.rows.some((r) => r.fields.catalog_number_norm === norm && (r.contents?.length ?? 0) > 0) ||
+    (stored.all(maker, norm) as { road: string; n: number }[]).some((p) => p.n > 0 && !given.has(key(norm, p.road)));
+  const holders = db.prepare(
+    `SELECT p.catalog_number_norm AS norm, p.road_number_norm AS road
+       FROM product_contents c JOIN products p ON p.id = c.parent_id JOIN products k ON k.id = c.child_id
+      WHERE k.manufacturer_key = ? AND k.catalog_number_norm = ? AND p.status <> 'withdrawn'`,
+  );
+  const bad = plan.rows.filter((r) => {
+    if (!r.contents?.length) return false;
+    if (r.contents.some((c) => holdsAfter(c.catalogNorm))) return true;
+    // Held by a stored pack this file leaves as it is (one given new contents is checked above).
+    return (holders.all(maker, r.fields.catalog_number_norm) as { norm: string; road: string }[]).some(
+      (h) => !given.has(key(h.norm, h.road)),
+    );
+  });
+  for (const r of bad) plan.problems.push({ line: r.line, message: NO_PACKS_IN_PACKS });
   dropLines(plan, new Set(bad.map((r) => r.line)));
 }
 

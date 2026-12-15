@@ -244,6 +244,8 @@ describe('a batch from RailTally', () => {
       'pack: piece "nowhere" isn\'t a new product in this batch',
       "pack: piece nope isn't in the catalog",
       'piece: a catalog number is required',
+      "x: a pack or set can't hold another pack or set",
+      "y: a pack or set can't hold another pack or set",
       'x: packs hold each other',
     ]);
   });

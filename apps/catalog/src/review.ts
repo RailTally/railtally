@@ -461,10 +461,13 @@ function checkContents(db: CatalogDb, plans: Plan[], members: SubmissionRow[], p
       if (c.submissionId) {
         const piece = plans.find((x) => x.row.id === c.submissionId);
         if (!ids.has(c.submissionId) || !piece) say('a piece sent with it is no longer waiting with it');
+        else if (piece.facts.contents.length > 0) say("a pack or set can't hold another pack or set");
         else if (p.facts.category === 'track' && piece.facts.category !== 'track') say('a track pack holds only track');
       } else if (c.productId) {
         const piece = getPublicProduct(db, c.productId);
         if (!piece || piece === 'withdrawn') say(`piece ${c.productId} is no longer in the catalog`);
+        // A piece that became a pack since it was sent (K1: no packs inside packs).
+        else if (piece.contents.length > 0) say("a pack or set can't hold another pack or set");
         else if (p.facts.category === 'track' && piece.category !== 'track') say('a track pack holds only track');
       }
     }

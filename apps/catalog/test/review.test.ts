@@ -1117,6 +1117,23 @@ describe('fixes from the Antigravity review of A4-A8', () => {
     expect(getProduct(db, packId)?.piecesPerPack).toBe(1);
   });
 
+  it('refuses a pack whose piece became a pack while it waited (K1)', () => {
+    const { db, key, hopper } = catalog();
+    const r = send(db, key, [
+      { kind: 'create', ref: 'set', facts: facts({ catalogNumber: 'SET-1', contents: [{ productId: hopper }] }) },
+      { kind: 'create', ref: 'other', facts: facts({ catalogNumber: 'O-1' }) },
+    ]);
+    const batchId = r.ok ? r.batchId : '';
+    expect(approveGroups(db, refs, batchId, [groupsOf(db, batchId)[1] as string], who, {}, '').ok).toBe(true);
+    const other = submissionStatus(db, key, [idOf(r, 'other')])[0]?.publishedId as string;
+    db.prepare("INSERT INTO product_contents (id, parent_id, child_id, quantity) VALUES ('legacy', ?, ?, 1)").run(
+      hopper,
+      other,
+    );
+    const done = approveGroups(db, refs, batchId, groupsOf(db, batchId), who, {}, '');
+    expect(done.ok ? [] : done.problems.join(' ')).toMatch(/can't hold another pack or set/);
+  });
+
   it('a correction with an entry not in the lists keeps the product published (K9)', () => {
     const { db, key, hopper } = catalog();
     const r = send(db, key, [

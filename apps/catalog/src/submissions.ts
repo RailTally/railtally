@@ -489,6 +489,8 @@ export function submitBatch(
             say(`piece ${c.productId} isn't in the catalog`);
             continue;
           }
+          // Packs inside packs aren't allowed (the maintainer, 2026-12-15; Antigravity review K1).
+          if (piece.contents.length > 0) say("a pack or set can't hold another pack or set");
           category = piece.category;
           key = `p:${piece.id}`;
           contents.push({ productId: piece.id });
@@ -503,6 +505,7 @@ export function submitBatch(
             say("a pack can't hold itself");
             continue;
           }
+          if (other.facts.contents.length > 0) say("a pack or set can't hold another pack or set");
           category = other.facts.category;
           key = `r:${ref}`;
           holds.push(ref);
