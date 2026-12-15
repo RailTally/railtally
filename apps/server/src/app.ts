@@ -41,6 +41,7 @@ import { jmriOpsRoutes } from './routes/jmri-ops.ts';
 import { adminSettingsRoutes, lookupRoutes } from './routes/lookup.ts';
 import { networkRoutes } from './routes/network.ts';
 import { orderRoutes } from './routes/orders.ts';
+import { printListRoutes } from './routes/print-list.ts';
 import { productRoutes } from './routes/products.ts';
 import { referenceRoutes } from './routes/reference.ts';
 import { reportRoutes } from './routes/reports.ts';
@@ -313,6 +314,10 @@ export function createApp(deps: AppDeps) {
   app.route(
     '/',
     exportRoutes(deps.getDb ?? (() => null), () => deps.files ?? null),
+  );
+  app.route(
+    '/',
+    printListRoutes(deps.getDb ?? (() => null), () => deps.files ?? null),
   );
   app.route(
     '/',

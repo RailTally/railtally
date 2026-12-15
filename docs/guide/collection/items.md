@@ -33,6 +33,18 @@ It may seem odd, but add **intermodal containers** and **piggyback highway trail
   - "Reset column order" puts it back. Click a header to sort.
 - **Pages:** below the list, "Showing rows 1–50 of 69" says which rows you see; a set counts as one row. Pick 25, 50, 100 or 200 rows per page there. The choice is remembered on this device and used by the Orders list too.
 
+## Printing the list
+
+![The Print dialog](/screenshots/print-list.webp){.shot}
+
+**Print** above the list makes a PDF of what the list shows now: the tab, the category, your filters and your search.
+
+- **Pocket list:** small type, two columns to a page, one line per item, grouped under road names. Carry it to a show to check "do I have this one?". The last mark on each line is a tick for items you have, **P** for preordered, **W** for wanted, **D** for a draft and **X** for one that's gone. On the All tab, one sheet covers everything. In a club collection, the owner's initials come last.
+- **Full table:** landscape, with the columns you see on screen in the same order. Tick **Photos** to add each item's main photo.
+- **Order:** by road name and number (the default), by maker and product number, or as the list is sorted on screen.
+- **Include prices** adds what you paid and values (and on the wishlist the most you'll pay). It's off each time you open Print, so a list left on a show table doesn't show what you paid.
+- **Paper** is Letter or A4, starting from your collection's units. The layout, order and paper you pick are remembered on this device.
+
 ## Adding an item
 
 ![The item form](/screenshots/item-form.webp){.shot}

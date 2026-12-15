@@ -1051,7 +1051,25 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 - **Rules and limits:** Never shows cost, value, location, notes or who owns what. Photo is the
   item's first picture that isn't a receipt or appraisal.
 - **Since:** 0.10.0.
-- **Screenshots:** none yet.
+- **Screenshots:** the Sale sheet dialog (`sale-sheet`).
+
+### Printed lists
+
+- **What:** The items list as a PDF: a pocket list to carry to a show, or a full table.
+- **Where:** Items list (any tab or category) → Print.
+- **How:** Prints the tab, category, filters and search on screen. Pocket list: portrait, two
+  columns, one line per item (mark and number, maker and product number, name, a status mark:
+  tick = have, P preordered, W wanted, D draft, X gone; owner initials in club collections),
+  grouped by road name when ordered by road. Full table: landscape, the screen's columns in its
+  order, optional photos. Order: road name and number (default), maker and product number, or
+  as sorted on screen. Heading filled in from the tab and category, editable. Letter or A4
+  (default from the collection's units). Layout, order, photos and paper remembered on the device.
+- **Rules and limits:** Include prices is off each time the dialog opens. Without it no money is
+  printed at all (no price paid, values, asking prices, balances due or most-I'll-pay). With it,
+  Cost and Value columns join the full table and W marks show the most you'll pay. Made on the
+  server, so it is the same from the desktop app, a browser or a phone.
+- **Since:** 0.10.0.
+- **Screenshots:** the Print dialog (`print-list`).
 
 ### Sales and gain or loss
 

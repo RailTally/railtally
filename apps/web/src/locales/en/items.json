@@ -99,7 +99,8 @@
     "slips": "{{count}}×",
     "paid": "Paid",
     "level": "Level {{level}}",
-    "saleSheet": "Sale sheet"
+    "saleSheet": "Sale sheet",
+    "print": "Print"
   },
   "bulk": {
     "saveFailed": "Could not save that change.",
@@ -856,7 +857,7 @@
     "title": "Sale sheet",
     "intro": "Everything on the For sale tab with the filters you picked: a printable sheet with photos, condition, your sale notes and asking prices, or plain text to paste into a post.",
     "heading": "Heading",
-    "headingPlaceholder": "For sale",
+    "headingPlaceholder": "{{collection}}: for sale",
     "contact": "Contact line",
     "contactHint": "How buyers reach you, printed under the heading. Kept in this browser only.",
     "paper": "Paper",
@@ -868,5 +869,25 @@
     "copy": "Copy text",
     "copied": "Copied",
     "downloadPdf": "Download PDF"
+  },
+  "print": {
+    "title": "Print this list",
+    "intro": "Makes a PDF of the list as it is now: this tab, its filters and your search.",
+    "layout": "Layout",
+    "pocket": "Pocket list",
+    "table": "Full table",
+    "pocketHint": "Small type, two columns to a page, one line per item, grouped by road name. To carry to a show.",
+    "tableHint": "Landscape, with the columns you see on screen in the same order.",
+    "order": "Order",
+    "orderRoad": "Road name and number",
+    "orderMaker": "Maker and product number",
+    "orderScreen": "As sorted on screen",
+    "heading": "Heading",
+    "defaultTitle": "{{view}}: {{what}}",
+    "prices": "Include prices",
+    "pricesHint": "Adds what you paid and values, and on the wishlist the most you'll pay. Off each time, so a list left on a show table doesn't show them.",
+    "photos": "Photos",
+    "failed": "The PDF couldn't be made. Try again in a moment.",
+    "download": "Download PDF"
   }
 }

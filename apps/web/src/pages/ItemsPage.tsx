@@ -32,6 +32,7 @@ import {
   IconSearch,
   IconSelector,
   IconTable,
+  IconTag,
 } from '@tabler/icons-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -40,6 +41,7 @@ import { fileUrl } from '../components/Attachments.tsx';
 import { useItemOwners } from '../components/ItemOwners.tsx';
 import { clampPage, ListPager, usePageSize } from '../components/ListPager.tsx';
 import { LoadError } from '../components/LoadError.tsx';
+import { PrintListModal } from '../components/PrintListModal.tsx';
 import { ReceiveModal } from '../components/ReceiveModal.tsx';
 import { SaleSheetModal } from '../components/SaleSheetModal.tsx';
 import { SellModal } from '../components/SellModal.tsx';
@@ -202,6 +204,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
   const [selling, setSelling] = useState(false);
   const [transferring, setTransferring] = useState(false);
   const [saleSheetOpen, setSaleSheetOpen] = useState(false);
+  const [printOpen, setPrintOpen] = useState(false);
   const settings = useSettings(collectionId);
   // Clear selection and sort when the tab changes (not on first render, which may be restoring them).
   const shownView = useRef(viewKey);
@@ -293,8 +296,11 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
               {t('list.bulkEdit')}
             </Button>
           )}
+          <Button variant="default" leftSection={<IconPrinter size={16} />} onClick={() => setPrintOpen(true)}>
+            {t('list.print')}
+          </Button>
           {viewKey === 'for_sale' && (
-            <Button variant="default" leftSection={<IconPrinter size={16} />} onClick={() => setSaleSheetOpen(true)}>
+            <Button variant="default" leftSection={<IconTag size={16} />} onClick={() => setSaleSheetOpen(true)}>
               {t('list.saleSheet')}
             </Button>
           )}
@@ -348,10 +354,33 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
         </Group>
       </Group>
 
+      <PrintListModal
+        opened={printOpen}
+        collectionId={collectionId}
+        onClose={() => setPrintOpen(false)}
+        units={settings.data?.collection.units}
+        defaultTitle={t('print.defaultTitle', {
+          view: view?.label ?? '',
+          what: category ? CATEGORY_PLURALS[category] : t('list.allItems'),
+        })}
+        request={() => ({
+          statuses: view?.statuses ?? [],
+          forSale: view?.forSale || undefined,
+          category: category ?? params.get('category') ?? undefined,
+          locationId: params.get('location') ?? undefined,
+          tagId: params.get('tag') ?? undefined,
+          seriesId: params.get('series') ?? undefined,
+          ownerMemberId: params.get('owner') ?? undefined,
+          q: debounced || undefined,
+          ids: rows.map((i) => i.id),
+          columns: columns.map((c) => c.key),
+        })}
+      />
       {viewKey === 'for_sale' && collectionId && (
         <SaleSheetModal
           opened={saleSheetOpen}
           collectionId={collectionId}
+          collectionName={settings.data?.collection.name ?? ''}
           onClose={() => setSaleSheetOpen(false)}
           filters={Object.fromEntries(
             Object.entries({

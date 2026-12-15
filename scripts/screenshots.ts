@@ -191,6 +191,15 @@ async function main() {
 
     await page.goto(c('/items?view=for_sale'));
     await shoot(page, 'for-sale');
+    await page.getByRole('button', { name: 'Sale sheet', exact: true }).click();
+    await page.getByRole('dialog').getByLabel('Contact line').fill('Ask at table 12, or reply on the club forum');
+    await shoot(page, 'sale-sheet');
+    await page.keyboard.press('Escape');
+
+    await page.goto(c('/items'));
+    await page.getByRole('button', { name: 'Print', exact: true }).click();
+    await shoot(page, 'print-list');
+    await page.keyboard.press('Escape');
 
     type Summary = {
       id: string;

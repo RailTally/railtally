@@ -844,6 +844,42 @@
         "10": "C10 Mint"
       }
     },
+    "printList": {
+      "defaultTitle": "{{collection}}: items",
+      "count_one": "{{count}} item, {{date}}",
+      "count_other": "{{count}} items, {{date}}",
+      "empty": "Nothing matches: this list has no items.",
+      "noRoad": "No road name",
+      "legend": "Have · P preordered · W wanted · D draft · X gone",
+      "legendOwners": "Initials: who owns it",
+      "mark": {
+        "preordered": "P",
+        "wishlist": "W",
+        "draft": "D",
+        "gone": "X"
+      },
+      "photo": "Photo",
+      "col": {
+        "displayName": "Name",
+        "road": "Road and number",
+        "manufacturerName": "Maker",
+        "catalogNumber": "Product no.",
+        "scaleName": "Scale",
+        "locationName": "Location",
+        "ownerName": "Owner",
+        "status": "Status",
+        "eta": "Expected",
+        "slips": "Slips",
+        "retailer": "Retailer",
+        "due": "Due",
+        "maxPrice": "Most I'll pay",
+        "priority": "Priority",
+        "asking": "Asking",
+        "cost": "Cost",
+        "value": "Value"
+      },
+      "page": "Page {{page}} of {{pages}}"
+    },
     "saleSheet": {
       "defaultTitle": "{{collection}}: for sale",
       "count_one": "{{count}} item, {{date}}",

@@ -16,6 +16,7 @@ export * from './messages.ts';
 export * from './normalize.ts';
 export * from './orders/index.ts';
 export * from './preferences.ts';
+export * from './print-list.ts';
 export * from './products/index.ts';
 export * from './purge.ts';
 export * from './reference/index.ts';

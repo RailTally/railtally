@@ -81,6 +81,8 @@ When an item is sold, it drops off the list by itself: the sale clears its For s
 
 ### Sale sheet
 
+![The Sale sheet dialog](/screenshots/sale-sheet.webp){.shot}
+
 To show buyers what you have, press **Sale sheet** on the For sale tab. It uses the tab's filters, so you can make a sheet of just your N scale locomotives. Add a heading and a contact line if you like (they're remembered in this browser), pick Letter or A4, then:
 
 - **Download PDF** for a printable sheet with each item's photo, condition, sale note and asking price, and a total at the end.

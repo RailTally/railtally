@@ -29,11 +29,14 @@ function remembered(): { title: string; contact: string; paper: 'letter' | 'a4' 
 export function SaleSheetModal({
   opened,
   collectionId,
+  collectionName,
   filters,
   onClose,
 }: {
   opened: boolean;
   collectionId: string;
+  /** Shown in the heading's placeholder: the sheet's heading when left blank. */
+  collectionName: string;
   /** The For sale tab's filters, as export query parameters (category, locationId, tagId, ...). */
   filters: Record<string, string>;
   onClose: () => void;
@@ -73,7 +76,7 @@ export function SaleSheetModal({
         </Text>
         <TextInput
           label={t('saleSheet.heading')}
-          placeholder={t('saleSheet.headingPlaceholder')}
+          placeholder={t('saleSheet.headingPlaceholder', { collection: collectionName })}
           maxLength={120}
           value={form.title}
           onChange={(e) => update({ title: e.currentTarget.value })}

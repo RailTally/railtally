@@ -112,7 +112,11 @@ function names<T extends { id: string }>(rows: T[]): Map<string, T> {
 
 export function listItemSummaries(db: Db, collectionId: string, opts: ItemListOptions = {}): ItemSummary[] {
   const rows = summarizeItems(db, collectionId, listItems(db, collectionId, opts));
-  if (!opts.forSale) return rows;
+  return opts.forSale ? withPricing(db, collectionId, rows) : rows;
+}
+
+/** Fills each summary's `pricing`: its cost and latest value (For sale tab, printed lists with prices). */
+export function withPricing(db: Db, collectionId: string, rows: ItemSummary[]): ItemSummary[] {
   const values = currentValues(
     db,
     collectionId,
