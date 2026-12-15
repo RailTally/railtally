@@ -52,7 +52,7 @@ export const SETUP_PAGE = `<!doctype html>
 <p class="muted">${h('intro')}</p>
 
 <p id="loading">${h('loading')}</p>
-<div id="done" hidden class="box"><strong>${h('complete')}</strong> <span id="done-who"></span>
+<div id="done" hidden class="box"><strong id="done-title">${h('complete')}</strong> <span id="done-who"></span>
   <div><a class="button" id="open-app" href="/" hidden>${h('openApp')}</a></div></div>
 
 <form id="form" hidden>
@@ -140,6 +140,8 @@ export const SETUP_PAGE = `<!doctype html>
     // Still starting, or failed to start for good: /healthz says which (pre-beta review).
     const health = await fetch('/healthz').then((r) => r.json()).catch(() => null);
     $('done').hidden = false;
+    // Setup isn't complete while the server is starting or failed to (Antigravity review R4).
+    $('done-title').hidden = true;
     $('done-who').textContent = say(health && health.status === 'failed' ? 'startFailed' : 'starting');
     return;
   }
@@ -157,10 +159,12 @@ export const SETUP_PAGE = `<!doctype html>
     $('desktop-ask').hidden = false;
     const hint = () => {
       $('password-hint').textContent = form.elements.askPassword.checked ? say('passwordHintRequired') : say('passwordHintOptional');
-      // With no password the username isn't used yet (it's asked for when one is added).
-      $('username-hint').hidden = form.elements.askPassword.checked;
+      // With no password the username isn't used yet (it's asked for when one is added): a
+      // password typed needs one too (Antigravity review R5).
+      $('username-hint').hidden = form.elements.askPassword.checked || form.elements.password.value !== '';
     };
     form.elements.askPassword.addEventListener('change', hint);
+    form.elements.password.addEventListener('input', hint);
     hint();
   } else if (windowOpen) {
     const minutes = Math.max(1, Math.round((status.setup.windowEndsAt - Date.now()) / 60000));
@@ -240,6 +244,9 @@ export const SETUP_PAGE = `<!doctype html>
   form.elements.baseCurrency.value = currencyGuess;
   const langRegion = ((navigator.language || '').split(/[-_]/)[1] || '').toUpperCase();
   form.elements.units.value = ['US', 'LR', 'MM'].includes(langRegion) ? 'imperial' : 'metric';
+
+  // The demo never uses the community catalog: the server ignores these (Antigravity review R6).
+  if (status.demo && status.demo.enabled) $('catalog').hidden = true;
 
   // Sending needs lookups on (as in Settings → Admin): greyed out and unticked until then.
   const catalogBoxes = () => {
