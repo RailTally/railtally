@@ -6,6 +6,7 @@
 
 import {
   Anchor,
+  Checkbox,
   Group,
   NumberInput,
   ScrollArea,
@@ -30,6 +31,7 @@ import { ReferenceSelect } from '../components/ReferenceSelect.tsx';
 import { ApiError, api, apiAllPages, inCollection } from '../lib/api.ts';
 import { conditionOptions } from '../lib/condition.ts';
 import { CATEGORY_LABELS, STATUS_VIEWS } from '../lib/labels.ts';
+import { minorDigits } from '../lib/money.ts';
 import { usePageTitle } from '../lib/page-title.ts';
 import { type ItemSummary, useReferenceList, useSettings } from '../lib/queries.ts';
 
@@ -72,6 +74,7 @@ export function BulkEditPage() {
   const view = STATUS_VIEWS.find((v) => v.value === params.get('view')) ?? STATUS_VIEWS[0];
   const query = new URLSearchParams({ view: 'bulk' });
   if (view?.statuses.length) query.set('status', view.statuses.join(','));
+  if (view?.forSale) query.set('forSale', 'true');
   for (const [k, p] of [
     ['category', 'category'],
     ['locationId', 'location'],
@@ -125,6 +128,19 @@ export function BulkEditPage() {
                 version: updated.version,
                 ...('locationId' in body ? { locationId: body.locationId as string | null } : {}),
                 ...('conditionGrade' in body ? { conditionGrade: body.conditionGrade as number | null } : {}),
+                // Unticking For sale clears the asking price (core, FS1).
+                ...('forSale' in body
+                  ? {
+                      forSale: body.forSale as boolean,
+                      ...(body.forSale ? {} : { askingPriceMinor: null, askingCurrency: null, saleNote: null }),
+                    }
+                  : {}),
+                ...('askingPrice' in body
+                  ? (() => {
+                      const a = body.askingPrice as { amountMinor: number; currency: string } | null;
+                      return { askingPriceMinor: a?.amountMinor ?? null, askingCurrency: a?.currency ?? null };
+                    })()
+                  : {}),
                 equipment: body.equipment
                   ? ({ ...(r.equipment as object), ...(body.equipment as object) } as BulkRow['equipment'])
                   : r.equipment,
@@ -159,7 +175,10 @@ export function BulkEditPage() {
     axle: t('bulk.axle'),
     location: t('bulk.location'),
     condition: t('bulk.condition'),
+    forSale: t('bulk.forSale'),
+    asking: t('bulk.asking'),
   };
+  const base = settings.data?.collection.baseCurrency ?? 'USD';
   return (
     <Stack gap="sm" pb="xl">
       <Anchor component={Link} to={backTo} size="sm">
@@ -212,6 +231,8 @@ export function BulkEditPage() {
                 <Table.Th w={110}>{t('bulk.axle')}</Table.Th>
                 <Table.Th w={150}>{t('bulk.location')}</Table.Th>
                 <Table.Th w={130}>{t('bulk.condition')}</Table.Th>
+                <Table.Th w={70}>{t('bulk.forSale')}</Table.Th>
+                <Table.Th w={110}>{t('bulk.asking')}</Table.Th>
                 <Table.Th w={24} />
               </Table.Tr>
             </Table.Thead>
@@ -394,6 +415,41 @@ export function BulkEditPage() {
                         r.conditionGrade == null ? null : String(conditionPickerValue(r.conditionGrade, scale)),
                         (v) => save(r, { conditionGrade: v == null ? null : Number(v) }),
                       )}
+                    </Table.Td>
+                    <Table.Td>
+                      {/* Only owned, single items can be for sale; counted track uses the Track page (FS1). */}
+                      {r.status === 'owned' && r.trackingMode === 'unit' && (
+                        <Checkbox
+                          checked={r.forSale}
+                          onChange={(e) => save(r, { forSale: e.currentTarget.checked })}
+                          data-col="forSale"
+                          data-row={String(i)}
+                          aria-label={cellLabel('forSale')}
+                        />
+                      )}
+                    </Table.Td>
+                    <Table.Td>
+                      {r.forSale &&
+                        (() => {
+                          const currency = r.askingCurrency ?? base;
+                          const digits = minorDigits(currency);
+                          return (
+                            <NumberCell
+                              col="asking"
+                              row={i}
+                              label={cellLabel('asking')}
+                              shown={r.askingPriceMinor == null ? null : r.askingPriceMinor / 10 ** digits}
+                              decimals={digits}
+                              onSave={(n) => {
+                                if (n !== null && !(n >= 0)) return;
+                                save(r, {
+                                  askingPrice:
+                                    n === null ? null : { amountMinor: Math.round(n * 10 ** digits), currency },
+                                });
+                              }}
+                            />
+                          );
+                        })()}
                     </Table.Td>
                     <Table.Td>
                       {saved[r.id] && Date.now() - (saved[r.id] ?? 0) < 4000 && (

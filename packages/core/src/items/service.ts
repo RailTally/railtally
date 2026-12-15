@@ -204,9 +204,20 @@ function invalid(field: string, message: Message): CoreError {
  * date, condition or place, isn't put up for sale as a whole and is never preordered (its
  * orders bring the pieces).
  */
+/**
+ * The asking price and the sale note belong to an item that is for sale (FS1, decided 2026-12-14):
+ * once it isn't, both are cleared, so a later tick starts clean and nothing stale prints.
+ */
+function clearSaleFieldsUnlessForSale(fields: Record<string, unknown>, forSale: boolean): void {
+  if (forSale) return;
+  fields.askingPrice = null;
+  fields.saleNote = null;
+}
+
 function checkLotFields(input: Record<string, unknown>, status?: ItemStatus): void {
   const given: string[] = LOT_COPY_FIELDS.filter((f) => input[f] !== undefined && input[f] !== null);
   if (input.forSale === true) given.push('forSale');
+  if (typeof input.saleNote === 'string') given.push('saleNote');
   if (given.length > 0) {
     throw new CoreError('validation_failed', msg('items.lotIsOnlyThePiece'), {
       fields: Object.fromEntries(given.map((f) => [f, ['not on counted track']])),
@@ -399,6 +410,8 @@ export interface ItemListOptions {
   seriesId?: string;
   /** An item owner's id, or 'collection' for items with no owner (decided 2026-11-28). */
   ownerMemberId?: string;
+  /** Only items marked for sale (the items list's For sale tab, FS1). */
+  forSale?: boolean;
   /** Search text (words and codes); results come back best match first. */
   q?: string;
   limit?: number;
@@ -411,6 +424,7 @@ export function listItems(db: Db, collectionId: string, opts: ItemListOptions = 
   if (opts.category) where.push(eq(items.category, opts.category));
   if (opts.productId) where.push(eq(items.productId, opts.productId));
   if (opts.locationId) where.push(eq(items.locationId, opts.locationId));
+  if (opts.forSale) where.push(eq(items.forSale, true));
   if (opts.ownerMemberId) {
     where.push(
       opts.ownerMemberId === 'collection' ? isNull(items.ownerMemberId) : eq(items.ownerMemberId, opts.ownerMemberId),
@@ -571,6 +585,7 @@ export function createItem(
     currentPaintSchemeId:
       data.currentPaintSchemeId !== undefined ? data.currentPaintSchemeId : (product?.factoryPaintSchemeId ?? null),
   };
+  clearSaleFieldsUnlessForSale(fields, data.forSale === true);
   const allFields = { ...fields, ...delivered, ...current };
   checkItemLinks(db, ctx, null, allFields, details, tagIds);
   if (typeof fields.mountedOnItemId === 'string') {
@@ -667,6 +682,9 @@ export function updateItem(
     checkMount(db, ctx.collectionId, before, fields.mountedOnItemId);
   }
 
+  if (patch.forSale !== undefined || patch.askingPrice !== undefined || patch.saleNote !== undefined) {
+    clearSaleFieldsUnlessForSale(fields, patch.forSale ?? before.forSale);
+  }
   const columns = toColumns(fields);
   const now = Date.now();
   db.transaction((tx) => {

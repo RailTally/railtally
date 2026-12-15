@@ -114,6 +114,9 @@ export function loadDemoData(db: Db, ctx: Context, opts: { today?: string } = {}
         wishlistMaxPrice: d.wishMax ? USD(d.wishMax) : null,
         wishlistPriority: d.wishPriority ?? null,
         notes: d.notes ?? null,
+        ...(d.sale && status === 'owned'
+          ? { forSale: true, askingPrice: USD(d.sale.asking), saleNote: d.sale.note ?? null }
+          : {}),
         ...(d.loco
           ? {
               locomotive: {

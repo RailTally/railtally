@@ -1,6 +1,6 @@
 // Items over HTTP (roadmap 1.5).
 //
-//   GET    /api/collections/:collectionId/items            ?q=&status=owned,wishlist&category=&productId=&locationId=&tagId=&seriesId=&limit=&offset=
+//   GET    /api/collections/:collectionId/items            ?q=&status=owned,wishlist&category=&productId=&locationId=&tagId=&seriesId=&forSale=true&limit=&offset=
 //   POST   /api/collections/:collectionId/items            -> item (201). `write:draft` tokens create drafts only.
 //   GET    /api/collections/:collectionId/items/:id
 //   PATCH  /api/collections/:collectionId/items/:id        { version, ...fields }
@@ -119,6 +119,7 @@ export function itemRoutes(getDb: () => Db | null) {
       tagId: c.req.query('tagId'),
       seriesId: c.req.query('seriesId'),
       ownerMemberId: c.req.query('ownerMemberId'),
+      forSale: c.req.query('forSale') === 'true' ? true : undefined,
       q: c.req.query('q'),
       limit: num(c.req.query('limit')),
       offset: num(c.req.query('offset')),

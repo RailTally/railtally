@@ -1,7 +1,7 @@
 // CSV exports (roadmap 1.30). Each list screen's "Export CSV" calls one of these with the
 // same filters it shows. Readable by any member (viewers included) and read-scope tokens.
 //
-//   GET /api/collections/:collectionId/export/items.csv            ?status=&category=&locationId=&tagId=&seriesId=&q=
+//   GET /api/collections/:collectionId/export/items.csv            ?status=&category=&locationId=&tagId=&seriesId=&forSale=true&q=
 //   GET /api/collections/:collectionId/export/reference/:kind.csv
 //   GET /api/collections/:collectionId/export/orders.csv
 //   GET /api/collections/:collectionId/export/insurance-summary         same query; counts + totals (JSON)
@@ -79,6 +79,7 @@ export function exportRoutes(getDb: () => Db | null, getFiles: () => FileStore |
       locationId: c.req.query('locationId'),
       tagId: c.req.query('tagId'),
       seriesId: c.req.query('seriesId'),
+      forSale: c.req.query('forSale') === 'true' ? true : undefined,
       q: c.req.query('q'),
     };
     const scale = getSettings(db, collectionId)['display.condition_scale'];
@@ -116,6 +117,9 @@ export function exportRoutes(getDb: () => Db | null, getFiles: () => FileStore |
           cost.totalMinor == null ? null : cost.currency,
           cost.estimated ? 'yes' : null,
           s.forSale,
+          money(s.askingPriceMinor, s.askingCurrency),
+          s.askingPriceMinor == null ? null : s.askingCurrency,
+          s.saleNote,
           typeof eq.carTypeId === 'string' ? (carTypes.get(eq.carTypeId) ?? null) : null,
           typeof eq.couplerTypeId === 'string' ? (couplers.get(eq.couplerTypeId) ?? null) : null,
           (eq.weightG as number | null | undefined) ?? null,
@@ -145,6 +149,9 @@ export function exportRoutes(getDb: () => Db | null, getFiles: () => FileStore |
       'Currency',
       'Cost is estimate',
       'For sale',
+      'Asking price',
+      'Asking currency',
+      'Sale note',
       'Car type',
       'Couplers',
       'Weight (g)',

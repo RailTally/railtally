@@ -496,6 +496,7 @@ export function ItemDetailPage() {
               }
             />
           )}
+          {i.forSale && <Fact label={t('detail.saleNote')} value={i.saleNote} />}
         </Card>
         <Card title={t('detail.cost')}>
           {cost.data ? (

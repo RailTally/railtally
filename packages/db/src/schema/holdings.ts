@@ -95,6 +95,8 @@ export const items = sqliteTable(
     forSale: bool(),
     askingPriceMinor: integer(),
     askingCurrency: text(),
+    /** A short public line for a sale sheet; only while for sale (FS1, decided 2026-12-14). */
+    saleNote: text(),
     // Other
     notes: text(),
     customFields: json<JsonObject>()

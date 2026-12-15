@@ -23,7 +23,7 @@ It may seem odd, but add **intermodal containers** and **piggyback highway trail
 
 ![The items list](/screenshots/items.webp){.shot}
 
-**All items** has tabs for Owned, Preordered, Wishlist, Drafts, Sold or gone, and All; each category in the sidebar opens the same list for that category.
+**All items** has tabs for Owned, Preordered, Wishlist, For sale (see [Selling](../money/preorders#selling-the-for-sale-list)), Drafts, Sold or gone, and All; each category in the sidebar opens the same list for that category.
 
 - **Search** looks in names, makers, road names, reporting marks, road numbers (old ones too) and product numbers. Typing part of a number works: "8521" finds "176-8521".
 - **Filters** for location, tag and owner.

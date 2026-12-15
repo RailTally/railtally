@@ -104,6 +104,7 @@ interface ItemFields {
   estimatedCost: Money | null;
   forSale: boolean;
   askingPrice: Money | null;
+  saleNote: string;
   wishlistMaxPrice: Money | null;
   wishlistPriority: number | null;
   eta: FuzzyDate | null;
@@ -175,6 +176,7 @@ function itemFieldsFrom(i: ItemView | null, hasProduct: boolean): ItemFields {
     estimatedCost: money(i?.estimatedCostMinor ?? null, i?.estimatedCostCurrency ?? null),
     forSale: i?.forSale ?? false,
     askingPrice: money(i?.askingPriceMinor ?? null, i?.askingCurrency ?? null),
+    saleNote: i?.saleNote ?? '',
     wishlistMaxPrice: money(i?.wishlistMaxPriceMinor ?? null, i?.wishlistCurrency ?? null),
     wishlistPriority: i?.wishlistPriority ?? null,
     eta: fuzzy(i?.etaOn ?? null, i?.etaPrecision ?? null),
@@ -212,6 +214,7 @@ const LOT_HIDDEN = [
   'estimatedCost',
   'forSale',
   'askingPrice',
+  'saleNote',
 ] as const;
 
 const PREORDER_HIDDEN: (keyof ItemFields)[] = [
@@ -226,6 +229,7 @@ const PREORDER_HIDDEN: (keyof ItemFields)[] = [
   'serialNumber',
   'forSale',
   'askingPrice',
+  'saleNote',
   'conditionNote',
 ];
 
@@ -514,6 +518,7 @@ function ItemForm(props: {
       estimatedCost: f.costStatus === 'estimated' ? f.estimatedCost : null,
       forSale: f.forSale,
       askingPrice: f.forSale ? f.askingPrice : null,
+      saleNote: f.forSale ? blankToNull(f.saleNote) : null,
       wishlistMaxPrice: f.wishlistMaxPrice,
       wishlistPriority: f.wishlistPriority,
       eta: f.eta,
@@ -1160,6 +1165,18 @@ function ItemForm(props: {
               value={f.askingPrice}
               onChange={(v) => setIf('askingPrice', v)}
               maw={240}
+            />
+          )}
+          {/* Shown only while For sale is ticked, so it never clutters other items (maintainer, FS1). */}
+          {!preorder && !lot && f.forSale && (
+            <Textarea
+              label={t('form.saleNote')}
+              description={t('form.saleNoteHint')}
+              autosize
+              minRows={1}
+              maxLength={300}
+              value={f.saleNote}
+              onChange={(e) => setIf('saleNote', e.currentTarget.value)}
             />
           )}
           {!preorder && !lot && (

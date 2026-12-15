@@ -281,6 +281,13 @@
       "when": 1797293027775,
       "tag": "0039_series_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1797301108857,
+      "tag": "0040_item_sale_note",
+      "breakpoints": true
     }
   ]
 }

@@ -67,12 +67,27 @@ export const STATUS_COLORS: Record<Status, string> = {
 };
 
 /** The status tabs on the item list. */
-const VIEW_LABELS = labelMap('labels:statusView', ['owned', 'preordered', 'wishlist', 'draft', 'gone', 'all']);
-export const STATUS_VIEWS: { value: keyof typeof VIEW_LABELS; readonly label: string; statuses: Status[] }[] = (
+const VIEW_LABELS = labelMap('labels:statusView', [
+  'owned',
+  'preordered',
+  'wishlist',
+  'for_sale',
+  'draft',
+  'gone',
+  'all',
+]);
+export const STATUS_VIEWS: {
+  value: keyof typeof VIEW_LABELS;
+  readonly label: string;
+  statuses: Status[];
+  /** Only items marked for sale (FS1). */
+  forSale: boolean;
+}[] = (
   [
     { value: 'owned', statuses: ['owned'] },
     { value: 'preordered', statuses: ['preordered'] },
     { value: 'wishlist', statuses: ['wishlist'] },
+    { value: 'for_sale', statuses: ['owned'], forSale: true },
     { value: 'draft', statuses: ['draft'] },
     { value: 'gone', statuses: ['sold', 'traded', 'given_away', 'lost', 'disposed'] },
     { value: 'all', statuses: [] },
@@ -80,6 +95,7 @@ export const STATUS_VIEWS: { value: keyof typeof VIEW_LABELS; readonly label: st
 ).map((v) => ({
   value: v.value,
   statuses: [...v.statuses],
+  forSale: 'forSale' in v && v.forSale,
   get label() {
     return VIEW_LABELS[v.value];
   },

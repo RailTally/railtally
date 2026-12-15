@@ -41,6 +41,8 @@ export interface DemoItem {
   wishMax?: number;
   wishPriority?: number;
   notes?: string;
+  /** Up for sale (FS1): asking price and the sale note. */
+  sale?: { asking: number; note?: string };
   loco?: {
     dcc: 'dc_only' | 'dcc_ready' | 'dcc_installed' | 'dcc_sound';
     decoder?: string;
@@ -267,6 +269,7 @@ export const DEMO_ITEMS: DemoItem[] = [
     packaging: 'Jewel case',
     value: 14500,
     market: 12500,
+    sale: { asking: 13500, note: 'Like new in the jewel case.' },
     loco: { dcc: 'dcc_ready' },
   },
   {
@@ -285,6 +288,7 @@ export const DEMO_ITEMS: DemoItem[] = [
     location: 'Storage drawers',
     condition: 6,
     notes: 'DC only for now; a decoder is on the list.',
+    sale: { asking: 7500, note: 'Runs smoothly on DC, light wear on the handrails.' },
     loco: { dcc: 'dc_only' },
   },
   // --- Preorders ------------------------------------------------------------------------

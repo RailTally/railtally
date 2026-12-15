@@ -1845,7 +1845,8 @@ export function recordSale(db: Db, ctx: Context, input: unknown): OrderView {
         effectiveOn: data.orderedOn,
         cascade: true,
       });
-      if (moved.forSale) updateItem(t, ctx, itemId, { version: moved.version, forSale: false, askingPrice: null });
+      if (moved.forSale)
+        updateItem(t, ctx, itemId, { version: moved.version, forSale: false, askingPrice: null, saleNote: null });
     }
     return order.id;
   });

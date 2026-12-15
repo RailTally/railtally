@@ -64,6 +64,21 @@ Items you want, with a priority and the most you'll pay. Show mode lists them at
 
 Replacement, actual cash, market and appraisal values per item, kept as a history (the latest date counts). The Home dashboard and the [insurance report](../reports/#insurance-report) use them.
 
+## Selling: the For sale list
+
+Tick **For sale** on an owned item's Edit page to put it up for sale. Two more boxes appear while it's ticked:
+
+- **Asking price**, which Sell starts from.
+- **Sale note**: one short line for a buyer, such as "runs well, one coupler replaced". Keep anything private in Notes; the sale note is meant to be shown to buyers.
+
+Untick For sale and the asking price and sale note are cleared. Counted track is put up for sale on the [Track page](../collection/sets-and-track) instead.
+
+![The For sale tab](/screenshots/for-sale.webp){.shot}
+
+The items list has a **For sale** tab: every owned item that's for sale, with its **Asking** price beside what it **Cost** you and its latest **Value**, so you can price against them. Filters, search and your column order work as on the other tabs, and you can select items there and press **Sell**. To mark many items at once, open **Bulk edit** from any tab: it has **For sale** and **Asking price** columns.
+
+When an item is sold, it drops off the list by itself: the sale clears its For sale tick, asking price and sale note.
+
 ## Sales and gain or loss
 
 **Sell** on the item page, or select several items in the list. Record the buyer or marketplace, the price per item, shipping charged, fees and postage, or simply what reached your account. Each item gets its share of the money and a **gain or loss** (unknown when its cost is unknown). Sales are listed under **Orders → Sales**.

@@ -85,7 +85,7 @@ export interface CleanItem {
  * exchange rate is looked up on).
  */
 function asListing(input: CreateItemInput): CreateItemInput {
-  const out: CreateItemInput = { ...input, forSale: false };
+  const out: CreateItemInput = { ...input, forSale: false, askingPrice: null, saleNote: null };
   for (const f of LOT_COPY_FIELDS) {
     if (f === 'pricePaid' || (f === 'acquired' && input.pricePaid)) continue;
     out[f] = null;
@@ -127,6 +127,7 @@ export function cleanItemRow(row: Row, n: number): CleanItem {
       pricePaid: amount(row.pricePaidMinor, row.pricePaidCurrency),
       forSale: opt(row.forSale),
       askingPrice: amount(row.askingPriceMinor, row.askingCurrency),
+      saleNote: opt(row.saleNote),
       notes: opt(row.notes),
       customFields: opt(row.customFields),
       status: row.status,

@@ -81,6 +81,7 @@ export interface ItemView {
   forSale: boolean;
   askingPriceMinor: number | null;
   askingCurrency: string | null;
+  saleNote: string | null;
   notes: string | null;
   createdAt: number;
   updatedAt: number;

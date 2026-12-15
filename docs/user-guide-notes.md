@@ -1021,6 +1021,23 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   (the latest date counts). Used by the dashboard and the insurance report.
 - **Since:** 0.3.0
 
+### For sale list
+
+- **What:** Putting owned items up for sale: a For sale tick with an asking price and a sale
+  note (one short public line for a buyer), and a For sale tab listing them.
+- **Where:** Item Edit page (For sale; Asking price and Sale note show only while it's ticked);
+  Items list → For sale tab; Bulk edit (For sale and Asking price columns); Export CSV (For
+  sale, Asking price, Asking currency, Sale note).
+- **How:** The For sale tab shows owned items marked for sale with Asking, Cost (what it cost
+  you, base currency) and Value (latest value of any kind) columns, for pricing. Select items
+  there and Sell, as on the Owned tab; selling from any list starts at each item's asking price.
+- **Rules and limits:** Unticking For sale clears the asking price and sale note; so does
+  selling the item, which drops it off the list. Only owned single items: preorders can't be
+  for sale, and counted track uses the Track page's for-sale pieces. Cost and value show on
+  screen only. Sale note up to 300 characters.
+- **Since:** 0.10.0 (the tick and asking price on the item existed before, without a list).
+- **Screenshots:** items list on the For sale tab (`for-sale`).
+
 ### Sales and gain or loss
 
 - **What:** Selling items: buyer or marketplace, price per item, shipping charged, fees,
@@ -1176,8 +1193,8 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 
 ### Bulk edit table
 
-- **What:** Edit weights, lengths, car types, couplers, wheels, location and condition in a
-  table, for the current tab and filters.
+- **What:** Edit weights, lengths, car types, couplers, wheels, location, condition, For sale
+  and asking price in a table, for the current tab and filters (For sale since 0.10.0).
 - **Where:** Items list → Bulk edit.
 - **How:** Each cell saves when you leave it; Enter moves down the column. Weight in ounces or
   grams following the Units setting, with a switch.

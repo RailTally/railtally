@@ -152,6 +152,8 @@ const ITEM_FIELDS = {
   pricePaid: money.nullable(),
   forSale: z.boolean(),
   askingPrice: money.nullable(),
+  /** A short public line for a sale sheet; kept only while for sale (FS1). */
+  saleNote: text(300).nullable(),
   mountedOnItemId: id.nullable(),
   notes: text(10_000).nullable(),
   customFields,

@@ -28,6 +28,16 @@ export interface ItemSummary {
   locationName: string | null;
   conditionGrade: number | null;
   forSale: boolean;
+  askingPriceMinor: number | null;
+  askingCurrency: string | null;
+  saleNote: string | null;
+  /** For sale tab only: cost (base currency) and latest value. */
+  pricing: {
+    costMinor: number | null;
+    costCurrency: string;
+    valueMinor: number | null;
+    valueCurrency: string | null;
+  } | null;
   etaOn: string | null;
   etaPrecision: 'day' | 'month' | 'quarter' | 'year' | null;
   slipCount: number;
@@ -79,6 +89,8 @@ export interface ItemFilters {
   seriesId?: string;
   /** An item owner's id, or 'collection' for items with no owner. */
   ownerMemberId?: string;
+  /** Only items marked for sale (the For sale tab). */
+  forSale?: boolean;
   q?: string;
 }
 
@@ -90,6 +102,7 @@ export function useItemSummaries(collectionId: string, f: ItemFilters) {
   if (f.tagId) params.set('tagId', f.tagId);
   if (f.seriesId) params.set('seriesId', f.seriesId);
   if (f.ownerMemberId) params.set('ownerMemberId', f.ownerMemberId);
+  if (f.forSale) params.set('forSale', 'true');
   if (f.q?.trim()) params.set('q', f.q.trim());
   return useQuery({
     queryKey: [collectionId, 'items', 'summary', params.toString()],

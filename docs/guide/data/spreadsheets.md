@@ -60,8 +60,8 @@ Rows match only by RailTally ID, never by name, and blank cells change nothing. 
 
 ![The bulk edit table](/screenshots/bulk-edit.webp){.shot}
 
-**Items list → Bulk edit** shows the items in the current tab and filters as a table: weights, lengths, car types, couplers, wheels, location and condition. Each cell saves when you leave it; Enter moves down the column. Handy with a scale and a ruler next to you.
+**Items list → Bulk edit** shows the items in the current tab and filters as a table: weights, lengths, car types, couplers, wheels, location, condition, and whether an owned item is for sale with its asking price. Each cell saves when you leave it; Enter moves down the column. Handy with a scale and a ruler next to you.
 
 ## Exporting
 
-**Export CSV** on the items list gives every item in the current view. Cells that could run as formulas in Excel are made safe.
+**Export CSV** on the items list gives every item in the current view, including whether it's for sale, its asking price and sale note. Cells that could run as formulas in Excel are made safe.

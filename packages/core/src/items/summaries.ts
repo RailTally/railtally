@@ -17,11 +17,13 @@ import {
 } from '@railtally/db/schema';
 import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { primaryPhotos } from '../files/service.ts';
+import { itemCost } from '../orders/cost.ts';
 import { itemBalancesForOrders, listOrderSummaries } from '../orders/service.ts';
 import { type EtaTiming, etaTiming } from './eta.ts';
 import { type OpenEtaSuggestion, openEtaSuggestions } from './eta-suggestions.ts';
 import { slipCounts } from './preorders.ts';
 import { type ItemListOptions, type ItemRow, listItems } from './service.ts';
+import { currentValues } from './valuations.ts';
 
 export interface ItemSummary {
   id: string;
@@ -53,6 +55,15 @@ export interface ItemSummary {
   ownerName: string | null;
   conditionGrade: number | null;
   forSale: boolean;
+  /** For sale (FS1): the asking price and the public sale note, null when not for sale. */
+  askingPriceMinor: number | null;
+  askingCurrency: string | null;
+  saleNote: string | null;
+  /**
+   * The For sale tab only (`forSale` list option): what it cost you and its latest value, so
+   * you can price against them. Never printed on a sale sheet.
+   */
+  pricing: ItemPricing | null;
   /** Preorders: expected delivery and how often it was pushed back. */
   etaOn: string | null;
   etaPrecision: ItemRow['etaPrecision'];
@@ -86,12 +97,43 @@ export interface ItemSummary {
   updatedAt: number;
 }
 
+export interface ItemPricing {
+  /** The item's cost in the collection's base currency (null when not known). */
+  costMinor: number | null;
+  costCurrency: string;
+  /** The latest value of any kind, in its own currency. */
+  valueMinor: number | null;
+  valueCurrency: string | null;
+}
+
 function names<T extends { id: string }>(rows: T[]): Map<string, T> {
   return new Map(rows.map((r) => [r.id, r]));
 }
 
 export function listItemSummaries(db: Db, collectionId: string, opts: ItemListOptions = {}): ItemSummary[] {
-  return summarizeItems(db, collectionId, listItems(db, collectionId, opts));
+  const rows = summarizeItems(db, collectionId, listItems(db, collectionId, opts));
+  if (!opts.forSale) return rows;
+  const values = currentValues(
+    db,
+    collectionId,
+    rows.map((r) => r.id),
+  );
+  return rows.map((r) => {
+    const cost = itemCost(db, collectionId, r.id);
+    const latest = Object.values(values.get(r.id) ?? {}).sort((a, b) =>
+      a.asOfOn === b.asOfOn ? a.createdAt - b.createdAt : a.asOfOn < b.asOfOn ? -1 : 1,
+    );
+    const value = latest.at(-1);
+    return {
+      ...r,
+      pricing: {
+        costMinor: cost.totalMinor,
+        costCurrency: cost.currency,
+        valueMinor: value?.amountMinor ?? null,
+        valueCurrency: value?.currency ?? null,
+      },
+    };
+  });
 }
 
 /** Summaries for rows already read (in the same order). */
@@ -258,6 +300,10 @@ export function summarizeItems(db: Db, collectionId: string, rows: ItemRow[]): I
       ownerName: r.ownerMemberId ? (owners.get(r.ownerMemberId)?.name ?? null) : null,
       conditionGrade: r.conditionGrade,
       forSale: r.forSale,
+      askingPriceMinor: r.forSale ? r.askingPriceMinor : null,
+      askingCurrency: r.forSale ? r.askingCurrency : null,
+      saleNote: r.forSale ? r.saleNote : null,
+      pricing: null,
       etaOn: r.etaOn,
       etaPrecision: r.etaPrecision,
       slipCount: slips.get(r.id) ?? 0,

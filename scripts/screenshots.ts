@@ -189,6 +189,9 @@ async function main() {
     await page.goto(c('/items?view=preordered'));
     await shoot(page, 'preorders');
 
+    await page.goto(c('/items?view=for_sale'));
+    await shoot(page, 'for-sale');
+
     type Summary = {
       id: string;
       role: string;

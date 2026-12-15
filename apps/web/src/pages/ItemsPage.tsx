@@ -103,6 +103,9 @@ const RETAILER = column('retailer', 'retailer', (i) => i.purchase?.retailerName 
 const DUE = column('due', 'due', (i) => pad(i.purchase?.itemBalanceDueMinor, 0), 'right');
 const MAX_PRICE = column('maxPrice', 'maxPrice', (i) => pad(i.wishlistMaxPriceMinor, 999999999999), 'right');
 const PRIORITY = column('priority', 'priority', (i) => pad(i.wishlistPriority, 9));
+const ASKING = column('asking', 'asking', (i) => pad(i.askingPriceMinor, 999999999999), 'right');
+const COST = column('cost', 'cost', (i) => pad(i.pricing?.costMinor, 999999999999), 'right');
+const VALUE = column('value', 'value', (i) => pad(i.pricing?.valueMinor, 999999999999), 'right');
 
 function columnsFor(view: string, category?: Category, withOwner = false): Column[] {
   const NAME_COL = { ...NAME, label: nameLabel(category) };
@@ -115,6 +118,8 @@ function baseColumns(view: string): Column[] {
   // Road and number second: it's what tells two cars apart (decided 2026-11-27).
   if (view === 'preordered') return [NAME, ROAD, MAKER, CATALOG, EXPECTED, SLIPS, RETAILER, DUE];
   if (view === 'wishlist') return [NAME, ROAD, MAKER, CATALOG, SCALE, MAX_PRICE, PRIORITY];
+  // For sale (FS1): the asking price beside what it cost and its latest value, to price against.
+  if (view === 'for_sale') return [NAME, ROAD, MAKER, CATALOG, SCALE, ASKING, COST, VALUE];
   return [NAME, ROAD, MAKER, CATALOG, SCALE, LOCATION, STATUS];
 }
 
@@ -190,7 +195,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
   };
   const role = useCollections(true).data?.find((c) => c.id === collectionId)?.role;
   const canReceive = viewKey === 'preordered' && role !== 'viewer';
-  const canSell = viewKey === 'owned' && role !== 'viewer';
+  const canSell = (viewKey === 'owned' || viewKey === 'for_sale') && role !== 'viewer';
   const canSelect = canReceive || canSell;
   const [selling, setSelling] = useState(false);
   const [transferring, setTransferring] = useState(false);
@@ -227,6 +232,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
     tagId: params.get('tag') ?? undefined,
     seriesId: params.get('series') ?? undefined,
     ownerMemberId: params.get('owner') ?? undefined,
+    forSale: view?.forSale,
     q: debounced,
   });
   const locations = useReferenceList(collectionId, 'location');
@@ -295,6 +301,7 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
                 locationId: params.get('location') ?? '',
                 tagId: params.get('tag') ?? '',
                 seriesId: params.get('series') ?? '',
+                forSale: view?.forSale ? 'true' : '',
                 q: debounced,
               }).filter(([, v]) => v),
             )}`}
@@ -751,6 +758,12 @@ function cell(key: string, i: ItemSummary) {
           {i18n.t('items:list.paid')}
         </Text>
       );
+    case 'asking':
+      return i.askingPriceMinor != null ? formatMoney(i.askingPriceMinor, i.askingCurrency ?? 'USD') : null;
+    case 'cost':
+      return i.pricing?.costMinor != null ? formatMoney(i.pricing.costMinor, i.pricing.costCurrency) : null;
+    case 'value':
+      return i.pricing?.valueMinor != null ? formatMoney(i.pricing.valueMinor, i.pricing.valueCurrency ?? 'USD') : null;
     case 'maxPrice':
       return i.wishlistMaxPriceMinor != null ? formatMoney(i.wishlistMaxPriceMinor, i.wishlistCurrency ?? 'USD') : null;
     case 'priority':

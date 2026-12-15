@@ -86,6 +86,7 @@ const FIELDS = messageMap('history.field', [
   'estimatedCostMinor',
   'forSale',
   'askingPriceMinor',
+  'saleNote',
   'notes',
   'tagIds',
   'equipment.carTypeId',

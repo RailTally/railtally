@@ -1,0 +1,115 @@
+// The for-sale list (FS1): asking price and sale note live only while an item is for sale,
+// the items list can show just what's for sale, and its rows carry cost and value for pricing.
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  addValuation,
+  createItem,
+  createReference,
+  getItem,
+  listItemSummaries,
+  recordSale,
+  updateItem,
+} from '../src/index.ts';
+import { closeAll, setup } from './helpers.ts';
+
+afterEach(closeAll);
+
+const price = (amountMinor: number) => ({ amountMinor, currency: 'USD' });
+
+describe('for sale', () => {
+  it('keeps the asking price and sale note only while the item is for sale', () => {
+    const { db, ctx, collectionId } = setup();
+    const item = createItem(db, ctx, {
+      category: 'rolling_stock',
+      name: 'Hopper',
+      forSale: true,
+      askingPrice: price(3200),
+      saleNote: 'Runs well',
+    });
+    expect(item).toMatchObject({ forSale: true, askingPriceMinor: 3200, saleNote: 'Runs well' });
+
+    const off = updateItem(db, ctx, item.id, { version: item.version, forSale: false });
+    expect(off).toMatchObject({ forSale: false, askingPriceMinor: null, askingCurrency: null, saleNote: null });
+
+    // A note typed on an item that isn't for sale isn't kept.
+    const noted = updateItem(db, ctx, item.id, { version: off.version, saleNote: 'Stray' });
+    expect(noted.saleNote).toBeNull();
+
+    // Created without the tick: nothing to keep either.
+    const plain = createItem(db, ctx, { category: 'rolling_stock', askingPrice: price(100), saleNote: 'x' });
+    expect(plain).toMatchObject({ askingPriceMinor: null, saleNote: null });
+
+    // Editing other fields of an item for sale leaves its price and note alone.
+    const again = updateItem(db, ctx, item.id, {
+      version: noted.version,
+      forSale: true,
+      askingPrice: price(2500),
+      saleNote: 'Box worn',
+    });
+    const renamed = updateItem(db, ctx, item.id, { version: again.version, name: 'Covered hopper' });
+    expect(renamed).toMatchObject({ askingPriceMinor: 2500, saleNote: 'Box worn' });
+    expect(getItem(db, collectionId, item.id).saleNote).toBe('Box worn');
+  });
+
+  it('refuses a sale note on counted track', () => {
+    const { db, ctx } = setup();
+    expect(() =>
+      createItem(db, ctx, { category: 'track', name: 'Straight', trackingMode: 'lot', saleNote: 'Clean rails' }),
+    ).toThrow();
+  });
+
+  it('lists only items for sale, with cost and latest value for pricing', () => {
+    const { db, ctx, collectionId } = setup();
+    const selling = createItem(db, ctx, {
+      category: 'rolling_stock',
+      name: 'Boxcar',
+      costStatus: 'paid',
+      pricePaid: price(2000),
+      forSale: true,
+      askingPrice: price(3000),
+      saleNote: 'Mint in box',
+    });
+    createItem(db, ctx, { category: 'rolling_stock', name: 'Keeper' });
+    addValuation(db, ctx, selling.id, { kind: 'replacement', amountMinor: 3500, asOfOn: '2026-01-01' });
+    addValuation(db, ctx, selling.id, { kind: 'market', amountMinor: 2800, asOfOn: '2026-06-01' });
+
+    const rows = listItemSummaries(db, collectionId, { status: ['owned'], forSale: true });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: selling.id,
+      askingPriceMinor: 3000,
+      askingCurrency: 'USD',
+      saleNote: 'Mint in box',
+      pricing: { costMinor: 2000, costCurrency: 'USD', valueMinor: 2800, valueCurrency: 'USD' },
+    });
+
+    // Other tabs carry no pricing, and no asking price on items that aren't for sale.
+    const all = listItemSummaries(db, collectionId, { status: ['owned'] });
+    expect(all).toHaveLength(2);
+    expect(all.every((r) => r.pricing === null)).toBe(true);
+    expect(all.find((r) => r.displayName === 'Keeper')?.askingPriceMinor).toBeNull();
+  });
+
+  it('clears the tick, asking price and sale note when the item is sold', () => {
+    const { db, ctx, collectionId } = setup();
+    const buyer = createReference(db, ctx, 'retailer', { name: 'Club member', kind: 'private_party' });
+    const item = createItem(db, ctx, {
+      category: 'locomotive',
+      name: 'GP9',
+      forSale: true,
+      askingPrice: price(9000),
+      saleNote: 'DCC ready',
+    });
+    recordSale(db, ctx, {
+      retailerId: buyer.id,
+      orderedOn: '2026-12-01',
+      lines: [{ itemId: item.id, priceMinor: 8500 }],
+    });
+    expect(getItem(db, collectionId, item.id)).toMatchObject({
+      status: 'sold',
+      forSale: false,
+      askingPriceMinor: null,
+      saleNote: null,
+    });
+  });
+});

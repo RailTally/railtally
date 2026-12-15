@@ -535,6 +535,7 @@
       "estimatedCostMinor": "Estimated cost",
       "forSale": "For sale",
       "askingPriceMinor": "Asking price",
+      "saleNote": "Sale note",
       "notes": "Notes",
       "tagIds": "Tags",
       "equipment": {
