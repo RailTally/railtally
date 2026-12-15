@@ -67,7 +67,13 @@ export function SellModal({
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the chosen items change
   useEffect(() => {
     setPrices(Object.fromEntries(items.map((i) => [i.id, i.askingPriceMinor ?? null])));
+    // Other items are another sale: a new request id, never one already used (R1).
+    requestId.current = uuidv7();
   }, [itemKey]);
+  // Reopened, it's a new sale too (the dialog stays mounted while closed).
+  useEffect(() => {
+    if (opened) requestId.current = uuidv7();
+  }, [opened]);
 
   const itemsTotal = items.reduce((a, i) => a + (prices[i.id] ?? 0), 0);
   const feeBp = (retailers.data?.find((r) => r.id === retailerId)?.defaultFeeBp as number | null | undefined) ?? null;
@@ -111,6 +117,19 @@ export function SellModal({
       navigate(`/c/${collectionId}/orders/${sale.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('sell.saveFailed'));
+      // The first Save went through (its reply was lost) and something changed since: that id
+      // is used up. Show what's true now and open the sale that was recorded (R1, as the order
+      // form does).
+      if (err instanceof ApiError && err.details.alreadySaved === true) {
+        requestId.current = uuidv7();
+        await queryClient.invalidateQueries({ queryKey: [collectionId] });
+        const first = err.details.firstId;
+        if (typeof first === 'string') {
+          onClose();
+          navigate(`/c/${collectionId}/orders/${first}`);
+        }
+        return;
+      }
       // The loads changed: show the ones riding now before the seller saves again.
       if (err instanceof ApiError && err.status === 409) void riding.refetch();
     } finally {

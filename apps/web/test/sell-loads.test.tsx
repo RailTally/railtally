@@ -89,4 +89,38 @@ describe('the Sell dialog', () => {
     ];
     expect(JSON.parse(String(init.body)).loadIds).toEqual(['lumber']);
   });
+
+  it('after a lost reply, opens the sale that was recorded instead of reusing its id (Antigravity R1)', async () => {
+    const onClose = vi.fn();
+    const fetch = vi.fn((url: string) => {
+      if (url.includes('/items/loads-going-along')) return json({ loads: [] });
+      if (url.includes('/orders/sales'))
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              error: 'conflict',
+              message: 'This sale was already saved.',
+              alreadySaved: true,
+              firstId: 'o9',
+            }),
+            { status: 409, headers: { 'content-type': 'application/json' } },
+          ),
+        );
+      return json({ values: [], items: [], settings: {}, collection: { baseCurrency: 'USD' } });
+    });
+    vi.stubGlobal('fetch', fetch);
+    renderApp(
+      <SellModal
+        opened
+        collectionId="c1"
+        currency="USD"
+        items={[{ id: 'car', displayName: 'Centerbeam flat', askingPriceMinor: 5000 }]}
+        onClose={onClose}
+      />,
+    );
+    const record = (await screen.findByRole('button', { name: /Record/ })) as HTMLButtonElement;
+    await waitFor(() => expect(record.disabled).toBe(false));
+    fireEvent.click(record);
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
 });

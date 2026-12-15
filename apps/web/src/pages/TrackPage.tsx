@@ -203,7 +203,8 @@ export function TrackPage() {
         size="md"
         title={open?.name ?? t('title')}
       >
-        {open && <LotPanel collectionId={collectionId} lot={open} />}
+        {/* Keyed by lot: another lot is a new panel, with its own request id (R2). */}
+        {open && <LotPanel key={open.itemId} collectionId={collectionId} lot={open} />}
       </Drawer>
       <SingleTrack collectionId={collectionId} />
     </Stack>
@@ -341,6 +342,14 @@ function LotPanel({ collectionId, lot }: { collectionId: string; lot: LotSummary
       setFees(null);
     } catch (err) {
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('failed') });
+      // The first try went through (its reply was lost) and what was asked changed since: that
+      // id is used up. Show the counts as they are now and start a new action (R2).
+      if (err instanceof ApiError && err.details.alreadySaved === true) {
+        requestId.current = uuidv7();
+        await queryClient.invalidateQueries({ queryKey: [collectionId, 'track'] });
+        if (typeof err.details.firstId === 'string')
+          await queryClient.invalidateQueries({ queryKey: [collectionId, 'orders'] });
+      }
     } finally {
       setBusy(false);
     }
