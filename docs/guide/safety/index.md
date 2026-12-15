@@ -25,7 +25,7 @@ Restoring the item later doesn't put it back on the order; add it to the order a
 
 ## Backups
 
-An **archive** is one .zip with every collection and account on the install, plus every photo, receipt and other file they use (a stray file left in the attachments folder that nothing refers to stays out). Use it to move RailTally to another machine or to go back after a mistake.
+An **archive** is one .zip with every collection and account on the install, plus every photo, receipt and other file they use (a stray file left in the attachments folder that nothing refers to stays out). Use it to move RailTally to another machine or to go back after a mistake. For a copy that opens without RailTally (spreadsheets and plain files), see [Export everything](./your-data#export-everything).
 
 ![Backups](/screenshots/backups.webp){.shot}
 

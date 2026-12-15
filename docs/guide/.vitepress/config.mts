@@ -43,6 +43,8 @@ const DESCRIPTIONS: Record<string, string> = {
     'The trash, item history, backups, restoring and starting over, and how RailTally protects your data.',
   'safety/updates.md':
     'What RailTally copies before an update, how to go back to an older version, and what to do if it will not start.',
+  'safety/your-data.md':
+    'Your collection stays on your own install. What would still work if RailTally stopped, and how to export everything.',
   'settings.md': 'What each tab in RailTally Settings does, for everyone and for administrators.',
   'show/index.md':
     'Take RailTally to a train show: install it on your phone, work offline, scan barcodes and record quick purchases.',
@@ -159,6 +161,7 @@ export default defineConfig({
         items: [
           { text: 'Trash, backups and reset', link: '/safety/' },
           { text: 'Updating, going back and recovering', link: '/safety/updates' },
+          { text: 'Your data if RailTally stops', link: '/safety/your-data' },
         ],
       },
       {

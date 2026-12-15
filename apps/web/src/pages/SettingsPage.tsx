@@ -24,6 +24,7 @@ import {
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { CATEGORIES, REGIONS } from '@railtally/shared';
+import { IconDownload } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -501,6 +502,22 @@ function SettingsForm({
             onChange={(e) => setPref('spend_tracking.enabled', e.currentTarget.checked)}
             disabled={!canEdit}
           />
+        </Section>
+      )}
+      {tab === 'general' && (
+        // Export everything (decided 2026-12-15): ordinary files that open without RailTally.
+        <Section title={t('everything.title')} description={t('everything.hint')}>
+          <Group>
+            <Button
+              component="a"
+              href={inCollection(collectionId, '/export/everything.zip')}
+              download
+              variant="default"
+              leftSection={<IconDownload size={16} />}
+            >
+              {t('everything.download')}
+            </Button>
+          </Group>
         </Section>
       )}
       {tab === 'admin' && (

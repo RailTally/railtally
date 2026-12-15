@@ -603,5 +603,10 @@
       "cantSend": "Fix these on the product first.",
       "dismissed": "You chose not to send these."
     }
+  },
+  "everything": {
+    "title": "Export everything",
+    "hint": "One zip with every item, order and order line as spreadsheets (CSV), plus every photo, receipt and other file on them. The files open without RailTally. To move RailTally or restore it later, use a backup archive instead.",
+    "download": "Download everything (.zip)"
   }
 }

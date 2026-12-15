@@ -4,6 +4,7 @@
 //   GET /api/collections/:collectionId/export/items.csv            ?status=&category=&locationId=&tagId=&seriesId=&forSale=true&q=
 //   GET /api/collections/:collectionId/export/reference/:kind.csv
 //   GET /api/collections/:collectionId/export/orders.csv
+//   GET /api/collections/:collectionId/export/everything.zip           CSVs + photos + receipts (collection-export.ts)
 //   GET /api/collections/:collectionId/export/sale-sheet.(pdf|txt)   ?category=&locationId=&tagId=&seriesId=&ownerMemberId=&q=
 //                                                                      &title=&contact=&paper=letter|a4
 //   GET /api/collections/:collectionId/export/insurance-summary         same query; counts + totals (JSON)
@@ -12,24 +13,19 @@
 
 import {
   CoreError,
-  getItem,
   getSettings,
-  hasEquipmentDetails,
   insuranceReport,
   isReferenceKind,
-  itemCost,
-  listItemSummaries,
-  listItems,
-  listOrders,
   listReference,
   saleSheet,
   saleSheetText,
 } from '@railtally/core';
 import type { Db } from '@railtally/db';
 import { toCsv } from '@railtally/importers';
-import { CATEGORIES, conditionLabel, ITEM_STATUSES, type ItemStatus } from '@railtally/shared';
+import { CATEGORIES, ITEM_STATUSES, type ItemStatus } from '@railtally/shared';
 import { type Context, Hono } from 'hono';
 import { type CollectionEnv, requireCollection } from '../access.ts';
+import { itemsCsv, ordersCsv, writeEverythingZip } from '../collection-export.ts';
 import type { FileStore } from '../files/store.ts';
 import { insuranceCsv, insurancePdf, insuranceZip, pretty } from '../insurance-export.ts';
 import { saleSheetPdf } from '../sale-sheet-export.ts';
@@ -37,26 +33,7 @@ import { say } from '../say.ts';
 
 const BASE = '/api/collections/:collectionId/export';
 
-/** The list functions return at most this many rows at a time. */
-const PAGE = 1000;
-
-/** Every row, a page at a time: an export never stops at the first page (L2 review C1). */
-function allPages<T>(page: (offset: number) => T[]): T[] {
-  const out: T[] = [];
-  for (let offset = 0; ; offset += PAGE) {
-    const rows = page(offset);
-    out.push(...rows);
-    if (rows.length < PAGE) return out;
-  }
-}
-
 const today = () => new Date().toISOString().slice(0, 10);
-const money = (minor: number | null | undefined, currency: string | null | undefined) => {
-  if (minor == null || !currency) return null;
-  const digits =
-    new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
-  return (minor / 10 ** digits).toFixed(digits);
-};
 
 function send(c: Context<CollectionEnv>, name: string, csv: string) {
   return c.body(csv, 200, {
@@ -87,84 +64,7 @@ export function exportRoutes(getDb: () => Db | null, getFiles: () => FileStore |
       forSale: c.req.query('forSale') === 'true' ? true : undefined,
       q: c.req.query('q'),
     };
-    const scale = getSettings(db, collectionId)['display.condition_scale'];
-    const full = new Map(
-      allPages((offset) => listItems(db, collectionId, { ...opts, limit: PAGE, offset })).map((i) => [i.id, i]),
-    );
-    // Car details, so the export can be filled in and re-imported with "Update existing items".
-    const refNames = (kind: 'car_type' | 'coupler_type') =>
-      new Map(listReference(db, collectionId, kind, { includeHidden: true }).map((r) => [r.id, r.name]));
-    const carTypes = refNames('car_type');
-    const couplers = refNames('coupler_type');
-    const rows = allPages((offset) => listItemSummaries(db, collectionId, { ...opts, limit: PAGE, offset })).map(
-      (s) => {
-        const i = full.get(s.id);
-        const cost = itemCost(db, collectionId, s.id);
-        const eq = (hasEquipmentDetails(s.category) ? (getItem(db, collectionId, s.id).equipment ?? {}) : {}) as Record<
-          string,
-          unknown
-        >;
-        return [
-          s.displayName,
-          s.category,
-          s.status,
-          s.manufacturerName,
-          s.catalogNumber,
-          s.scaleName,
-          s.roadName,
-          s.reportingMark,
-          s.roadNumber,
-          s.locationName,
-          conditionLabel(s.conditionGrade, scale),
-          i?.serialNumber,
-          i?.acquiredOn,
-          money(cost.totalMinor, cost.currency),
-          cost.totalMinor == null ? null : cost.currency,
-          cost.estimated ? 'yes' : null,
-          s.forSale,
-          money(s.askingPriceMinor, s.askingCurrency),
-          s.askingPriceMinor == null ? null : s.askingCurrency,
-          s.saleNote,
-          typeof eq.carTypeId === 'string' ? (carTypes.get(eq.carTypeId) ?? null) : null,
-          typeof eq.couplerTypeId === 'string' ? (couplers.get(eq.couplerTypeId) ?? null) : null,
-          (eq.weightG as number | null | undefined) ?? null,
-          (eq.lengthScaleFt as number | null | undefined) ?? null,
-          i?.notes,
-          s.id,
-        ];
-      },
-    );
-    // Headers stay English on purpose: the import screen recognises them when this file is
-    // re-imported (packages/shared/src/import-fields.ts), whatever language the screen is in.
-    const header = [
-      'Name',
-      'Category',
-      'Status',
-      'Manufacturer',
-      'Catalog number',
-      'Scale',
-      'Road name',
-      'Reporting mark',
-      'Road number',
-      'Location',
-      'Condition',
-      'Serial number',
-      'Acquired',
-      'Cost',
-      'Currency',
-      'Cost is estimate',
-      'For sale',
-      'Asking price',
-      'Asking currency',
-      'Sale note',
-      'Car type',
-      'Couplers',
-      'Weight (g)',
-      'Length (scale ft)',
-      'Notes',
-      'RailTally ID',
-    ];
-    return send(c, 'items', toCsv(header, rows));
+    return send(c, 'items', itemsCsv(db, collectionId, opts));
   });
 
   routes.get(`${BASE}/reference/:file`, read, (c) => {
@@ -185,45 +85,28 @@ export function exportRoutes(getDb: () => Db | null, getFiles: () => FileStore |
     );
   });
 
-  routes.get(`${BASE}/orders.csv`, read, (c) => {
+  routes.get(`${BASE}/orders.csv`, read, (c) => send(c, 'orders', ordersCsv(c.get('db'), c.get('collection').id)));
+
+  // Export everything (decided 2026-12-15): items, orders and order lines as CSV, plus every
+  // photo, receipt and other file on items and orders, streamed as one ZIP.
+  routes.get(`${BASE}/everything.zip`, read, (c) => {
+    const files = getFiles();
+    if (!files) return c.json({ error: 'starting', ...say('server.exports.fileStorageAvailable') }, 503);
     const db = c.get('db');
     const collectionId = c.get('collection').id;
-    const sellers = new Map(
-      listReference(db, collectionId, 'retailer', { includeHidden: true }).map((r) => [r.id, r.name]),
+    const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+    const writer = writable.getWriter();
+    writeEverythingZip(db, collectionId, files, (bytes) => writer.write(bytes), { today: today() }).then(
+      () => writer.close(),
+      // A failure part-way cuts the download off, so the browser shows it as failed rather than
+      // saving a damaged zip as if it were whole.
+      (err: unknown) => writer.abort(err),
     );
-    const rows = allPages((offset) => listOrders(db, collectionId, { limit: PAGE, offset })).map((o) => [
-      o.orderedOn,
-      o.direction,
-      o.retailerId ? sellers.get(o.retailerId) : null,
-      o.orderNumber,
-      o.status,
-      money(o.subtotalMinor, o.currency),
-      money(o.shippingMinor, o.currency),
-      money(o.taxMinor, o.currency),
-      money(o.feesMinor, o.currency),
-      money(o.discountMinor, o.currency),
-      money(o.totalMinor, o.currency),
-      o.currency,
-      o.notes,
-      o.id,
-    ]);
-    const header = [
-      'Date',
-      'Purchase or sale',
-      'Seller or buyer',
-      'Order number',
-      'Status',
-      'Subtotal',
-      'Shipping',
-      'Tax',
-      'Fees',
-      'Discount',
-      'Total',
-      'Currency',
-      'Notes',
-      'RailTally ID',
-    ];
-    return send(c, 'orders', toCsv(header, rows));
+    return c.body(readable, 200, {
+      'content-type': 'application/zip',
+      'content-disposition': `attachment; filename="railtally-everything-${today()}.zip"`,
+      'cache-control': 'no-store',
+    });
   });
 
   // What the insurance export screen shows before downloading: counts and totals only.

@@ -104,7 +104,7 @@ export function cleanText(s: string | null | undefined): string {
 }
 
 /** A safe file or folder name inside the ZIP. */
-function safeName(s: string, max = 60): string {
+export function safeName(s: string, max = 60): string {
   const out = s
     .replace(/["“”‘’]/g, '')
     .normalize('NFKD')

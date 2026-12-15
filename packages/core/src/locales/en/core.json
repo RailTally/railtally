@@ -1079,6 +1079,18 @@
       "badSendId": "This send has no valid send id.",
       "seriesCantSend": "This series can't be sent yet: see what's missing.",
       "replaced": "The community catalog merged this product into another one. Your product now points there: check what differs, then suggest your correction again if it still applies."
+    },
+    "everythingReadme": {
+      "title": "Everything in this RailTally collection, exported {{date}}",
+      "intro": "These are ordinary files that open without RailTally: the CSV files open in Excel, LibreOffice or Google Sheets, and the photos and receipts are the files as they were added.",
+      "items": "items.csv: every item (owned, preordered, wishlist, sold and the rest; not the trash). It is the same file as Items → Export CSV, so it can be imported into RailTally again.",
+      "orders": "orders.csv: every purchase and sale, with its totals.",
+      "orderLines": "order-lines.csv: what each order lists, one row per line, with the item's RailTally ID so you can match it to items.csv.",
+      "files": "files.csv: every file in this zip, what it belongs to and the RailTally ID of that item or order.",
+      "photos": "photos/: one folder per item. receipts/: invoices and appraisals, per item and per order. other-files/: manuals and other files kept on items.",
+      "folders": "Folder names end with part of the item's or order's RailTally ID, so two items with the same name never share a folder.",
+      "missing": "Files RailTally has a record of but couldn't find on disk: {{count}} (listed in files.csv as missing).",
+      "backup": "This is not a backup: RailTally can't restore from it. For that, use Settings → Admin → Backups."
     }
   }
 }

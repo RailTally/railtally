@@ -583,6 +583,12 @@ async function main() {
     await page.evaluate(MASK_FOLDER);
     await shoot(page, 'backups');
 
+    // Settings → General → Export everything (the guide's "Your data if RailTally stops" page).
+    await page.goto(c('/settings?tab=general'));
+    await page.getByRole('heading', { name: 'Display and exports' }).waitFor();
+    await page.getByRole('link', { name: 'Download everything (.zip)' }).scrollIntoViewIfNeeded();
+    await shoot(page, 'export-everything');
+
     // Settings → Admin → Sign-in with made-up single sign-on details, saved but not tested.
     await api('/admin/sign-in', {
       method: 'PUT',

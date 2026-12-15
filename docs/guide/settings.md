@@ -18,6 +18,8 @@ Only the collection's owner can change these.
 | **Track spending that isn't for items** | Adds expense lines (paint, tools, club dues) to orders                                                                       |
 | **Categories**                          | Unticked categories leave the sidebar; their items stay under All items                                                      |
 
+Below the settings, anyone in the collection (viewers too) can **Export everything**: one zip with every item, order and order line as CSV, plus all photos, receipts and other files. See [Your data if RailTally stops](./safety/your-data#export-everything).
+
 ## Lists & scales
 
 | Setting                         | Does                                                                                                                       |
