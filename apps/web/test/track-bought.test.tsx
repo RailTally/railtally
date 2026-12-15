@@ -83,4 +83,36 @@ describe('Bought on the Track page', () => {
     expect(posts[0]?.url).toContain('/items/lot1/track/movements');
     expect(posts[0]?.body).toMatchObject({ to: { bucket: 'loose' }, pieces: 7, reason: 'purchase' });
   });
+
+  it('after a lost reply, the next try is a new request, not the used one (Antigravity R2)', async () => {
+    const keys: string[] = [];
+    const base = vi.mocked(globalThis.fetch).getMockImplementation() as
+      | ((url: string, init?: RequestInit) => Promise<Response>)
+      | undefined;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          keys.push(String((init.headers as Record<string, string>)['idempotency-key']));
+          if (keys.length === 1)
+            return new Response(
+              JSON.stringify({ error: 'conflict', message: 'That was already recorded.', alreadySaved: true }),
+              { status: 409, headers: { 'content-type': 'application/json' } },
+            );
+        }
+        return base?.(url, init);
+      }),
+    );
+    await openBought();
+    fireEvent.click(await screen.findByText('Loose pieces'));
+    fireEvent.change(screen.getByLabelText('Pieces'), { target: { value: '7' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Record' }));
+    expect(await screen.findByText('That was already recorded.')).toBeTruthy();
+    await waitFor(() =>
+      expect((screen.getByRole('button', { name: 'Record' }) as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Record' }));
+    await waitFor(() => expect(keys).toHaveLength(2));
+    expect(keys[1]).not.toBe(keys[0]);
+  });
 });
