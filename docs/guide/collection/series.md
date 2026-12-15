@@ -59,6 +59,16 @@ New item and an item's **Edit** page have a **Part of a series?** tick box (not 
 - A car whose place is in the trash can't be moved by the form: restore the place, or take the car off it, first.
 - If the series place can't be set (that trashed place, say), the item is still saved and a message says why. Fix the place from the item's **Edit** page or the Series page; don't add the item again.
 
+## Sharing a series in the community catalog
+
+If your administrator has turned on sending to the [community catalog](../lists/catalog), a series' page has a **Community catalog** card. **Send to the community catalog** shares the list itself, so other collectors can copy it instead of typing it in: the series' name, its maker and its places (numbers, names, special runs and their notes). A person reviews it before it's published.
+
+- The series needs a maker that's on the catalog's lists, and at least one place.
+- A place goes with its car only if that car came from the community catalog. Cars you added yourself stay behind (the dialog lists them): send them to the catalog first if you want them linked.
+- Your description, which cars you own, what you paid and your notes are never sent.
+- While it waits, **Check for an answer** asks for the reviewer's answer. If the reviewer didn't publish it, their note is shown and you can fix the series and **Send again**.
+- Once it's published, anything the reviewer changed (a name, a number, a note) is shown with **Apply** to take the catalog's version or **Keep mine** to leave yours.
+
 ## Asking Claude
 
 With [Claude connected](../assistants/), you can ask about your series: "how far along am I with the state cars?", "which state cars am I still missing?" or "make me a list of what to look for at the show". Claude sees the same counts as the Series page, place by place, including reruns and extra copies. It can only read series: adding places or putting cars in them is done here.

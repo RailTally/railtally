@@ -17,6 +17,7 @@ import {
   CatalogError,
   KeyRefusedError,
   type KeyStatus,
+  type SeriesSubmitAnswer,
   type SubmitAnswer,
 } from '../src/catalog-client.ts';
 import { allowed } from '../src/demo-sandboxes.ts';
@@ -59,6 +60,8 @@ function fakeCatalog() {
   let keyStatusGate: Promise<void> = Promise.resolve();
   let keyStatusAsked: (key: string) => void = () => {};
   let lookupGate: Promise<void> = Promise.resolve();
+  let seriesAnswer: SeriesSubmitAnswer | Error = { ok: true, id: 'ssub-1' };
+  let seriesStatusAnswer: unknown[] = [];
   const client: CatalogClient = {
     async search() {
       return [];
@@ -94,6 +97,15 @@ function fakeCatalog() {
       if (state instanceof Error) throw state;
       return state;
     },
+    async submitSeries(key, input) {
+      calls.push({ op: 'submitSeries', args: [key, input] });
+      if (seriesAnswer instanceof Error) throw seriesAnswer;
+      return seriesAnswer;
+    },
+    async seriesStatus(key, ids) {
+      calls.push({ op: 'seriesStatus', args: [key, ids] });
+      return seriesStatusAnswer.filter((a) => ids.includes((a as { id: string }).id));
+    },
   };
   return {
     client,
@@ -103,6 +115,12 @@ function fakeCatalog() {
     },
     answerStatus: (a: unknown[]) => {
       statusAnswer = a;
+    },
+    answerSeries: (a: SeriesSubmitAnswer | Error) => {
+      seriesAnswer = a;
+    },
+    answerSeriesStatus: (a: unknown[]) => {
+      seriesStatusAnswer = a;
     },
     answerKey: (a: KeyStatus | Error) => {
       keyState = a;

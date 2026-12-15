@@ -183,6 +183,24 @@ export const series = sqliteTable(
     manufacturerId: text().references(() => manufacturers.id),
     description: text(),
     communityId: text(),
+    // The community catalog (docs/community-catalog.md §6.7, SR6b): the revision copied or
+    // published, and its licence and credit line.
+    communityRevision: integer(),
+    communityLicence: text(),
+    communityCredit: text(),
+    // Sending to the community catalog, as for products.
+    catalogSendState: text({ enum: CATALOG_SEND_STATES }).notNull().default('none'),
+    catalogSendStateAt: integer(),
+    catalogSubmissionId: text(),
+    /** A copy of what was sent (core `SeriesSend`), to match places after approval. */
+    catalogSent: json<JsonObject>(),
+    /** The reviewer's note that came back. */
+    catalogReviewNote: text(),
+    /**
+     * What the reviewer changed before approving, waiting for Apply / Keep mine: `name`, or
+     * `<entry id>:<field>` for a place. Null = none.
+     */
+    catalogOffers: json<string[]>(),
   },
   (t) => [...autoChecks('series', t), ...referenceExtras('series', t)],
 );
@@ -204,6 +222,8 @@ export const seriesEntries = sqliteTable(
     kind: text({ enum: SERIES_ENTRY_KINDS }).notNull().default('regular'),
     /** Why it's special: "NCS members only". */
     note: text(),
+    /** The catalog's own id for this place, once the series is in the community catalog. */
+    communityEntryId: text(),
   },
   (t) => [
     ...autoChecks('series_entries', t),

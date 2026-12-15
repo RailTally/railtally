@@ -46,6 +46,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { LoadError } from '../components/LoadError.tsx';
 import { Loading } from '../components/Loading.tsx';
 import { MergeModal, RefEntryModal } from '../components/RefEntryModal.tsx';
+import { SeriesCatalogCard } from '../components/SeriesCatalogCard.tsx';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import { useCollections } from '../lib/auth.ts';
 import { STATUS_LABELS } from '../lib/labels.ts';
@@ -350,6 +351,8 @@ export function SeriesDetailPage() {
           </Stack>
         </SimpleGrid>
       </Paper>
+
+      <SeriesCatalogCard collectionId={collectionId} seriesId={seriesId} canEdit={canEdit} />
 
       {d.entries.length === 0 ? (
         <Alert color="gray" title={t('empty.title')}>

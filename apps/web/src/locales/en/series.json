@@ -96,5 +96,49 @@
     "add_other": "Add {{count}} places",
     "added_one": "Added {{count}} place",
     "added_other": "Added {{count}} places"
+  },
+  "catalog": {
+    "title": "Community catalog",
+    "intro": "Share this checklist on catalog.railtally.app, so others can copy it instead of typing it in. A person reviews it before it's published.",
+    "send": "Send to the community catalog",
+    "sendAgain": "Send again",
+    "sendTitle": "Send this series to the community catalog",
+    "sendIntro": "The series' name, maker and places go to catalog.railtally.app, an open list anyone can use, under CC0. A person reviews it before it's published.",
+    "whatGoes_one": "“{{name}}” with {{count}} place",
+    "whatGoes_other": "“{{name}}” with {{count}} places",
+    "linkedCount": "{{count}} of {{total}} places go with a car from the catalog. The others go as a place only.",
+    "unlinkedIntro": "These cars are your own (not from the catalog), so their places go without them. Send the cars to the catalog first if you want them linked:",
+    "neverSent": "Never sent: which cars you own, what you paid, the series' description or your notes.",
+    "sourceNoteHint": "For the reviewer, for example \"Maker's 1997 flyer\" or a link to the maker's list.",
+    "sendButton": "Send",
+    "sent": "Sent. A person will review it.",
+    "waiting": "Sent to the community catalog: waiting for a person to review it.",
+    "checkAnswer": "Check for an answer",
+    "badgeWaiting": "Waiting for review",
+    "badgeOffers_one": "{{count}} to choose",
+    "badgeOffers_other": "{{count}} to choose",
+    "published": "Published in the community catalog. Your places are linked to the catalog's.",
+    "reviewNote": "The reviewer said: {{note}}",
+    "rejected": "The reviewer didn't publish this series. You can fix it and send it again.",
+    "rejectedNote": "The reviewer didn't publish this series: {{note}}",
+    "offersIntro": "The reviewer changed these. Apply takes the catalog's version, Keep mine leaves yours.",
+    "offerPlace": "{{place}}: {{field}}",
+    "fields": {
+      "name": "Name",
+      "number": "Number",
+      "label": "Place name",
+      "kind": "Kind",
+      "note": "Note"
+    },
+    "kinds": {
+      "regular": "Main run",
+      "special": "Special"
+    },
+    "theirs": "Catalog: {{value}}",
+    "yours": "Yours: {{value}}",
+    "empty": "(empty)",
+    "apply": "Apply",
+    "keepMine": "Keep mine",
+    "failed": "That didn't work. Try again."
   }
 }

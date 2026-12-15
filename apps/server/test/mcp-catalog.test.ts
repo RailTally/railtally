@@ -57,6 +57,12 @@ const notSending = {
   async keyStatus(): Promise<never> {
     throw new CatalogError('server.catalog.failed', { status: 500 });
   },
+  async submitSeries(): Promise<never> {
+    throw new CatalogError('server.catalog.failed', { status: 500 });
+  },
+  async seriesStatus() {
+    return [];
+  },
 };
 
 function fakeCatalog(products: CatalogProduct[] = [base], opts: { fail?: boolean } = {}) {

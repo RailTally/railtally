@@ -1,0 +1,364 @@
+// Sending a series to the community catalog (roadmap 6.3 SR6b; docs/community-catalog.md §6.7).
+// What goes is the list only: the name, the maker's built-in key, and each place's number, name,
+// kind, note and position, with the catalog ids of the cars in it that are linked to the
+// catalog. Never what you own, prices, items, the description (it may be your own words or
+// copied maker text) or a catalog entry the collection made itself: such a place goes without
+// that car, and the send screen lists it so it can be sent as a product first.
+//
+// The rules for who may send (both install switches, a browser sign-in, an editor) are the
+// server's, as for products. After approval the series is linked to the catalog's (community id,
+// revision, licence) and each place to its catalog entry; whatever the reviewer changed is offered
+// per field as Apply / Keep mine, never applied quietly.
+
+import type { Db } from '@railtally/db';
+import { products, series, seriesEntries } from '@railtally/db/schema';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { z } from 'zod';
+import { writeAudit } from '../audit.ts';
+import type { Context } from '../common.ts';
+import { CoreError } from '../errors.ts';
+import { type Message, msg } from '../messages.ts';
+import { getReference, updateReference } from '../reference/service.ts';
+import { entryName, listSeriesEntries, updateSeriesEntry } from './service.ts';
+
+type SeriesRow = typeof series.$inferSelect;
+type SendState = SeriesRow['catalogSendState'];
+
+/** One place as it goes to the catalog. */
+export interface SeriesSendPlace {
+  number: string | null;
+  label: string;
+  kind: 'regular' | 'special';
+  note: string | null;
+  position: number;
+  productIds: string[];
+}
+
+/** A new series as it goes to the catalog (`POST /api/v1/series-submissions`, without `sendId`). */
+export interface SeriesSend {
+  kind: 'create';
+  manufacturerKey: string;
+  name: string;
+  entries: SeriesSendPlace[];
+  sourceNote: string | null;
+}
+
+/** A car in a place that stays behind: the catalog doesn't have it (it's the collection's own). */
+export interface UnlinkedCar {
+  place: string;
+  productId: string;
+  name: string;
+}
+
+export interface SeriesSendPreview {
+  send: SeriesSend | null;
+  /** The live places sent, in the order sent (to match the catalog's places after approval). */
+  entryIds: string[];
+  unlinked: UnlinkedCar[];
+  /** Why it can't be sent (empty when it can). */
+  reasons: Message[];
+}
+
+function seriesRow(db: Db, collectionId: string, seriesId: string): SeriesRow {
+  const row = getReference(db, collectionId, 'series', seriesId) as unknown as SeriesRow;
+  if (row.deletedAt !== null || row.mergedIntoId !== null) throw new CoreError('not_found', msg('series.seriesGone'));
+  return row;
+}
+
+/** What would go to the catalog for this series, and why it can't, if it can't. */
+export function seriesSendPreview(
+  db: Db,
+  collectionId: string,
+  seriesId: string,
+  sourceNote: string | null = null,
+): SeriesSendPreview {
+  const s = seriesRow(db, collectionId, seriesId);
+  const reasons: Message[] = [];
+  if (s.communityId && s.catalogSendState !== 'approved') reasons.push(msg('series.catalogFromCatalog'));
+  if (s.catalogSendState === 'submitted') reasons.push(msg('series.catalogWaiting'));
+  if (s.catalogSendState === 'approved') reasons.push(msg('series.catalogApproved'));
+  let makerKey: string | null = null;
+  if (!s.manufacturerId) reasons.push(msg('series.catalogNoMaker'));
+  else {
+    const maker = getReference(db, collectionId, 'manufacturer', s.manufacturerId);
+    makerKey = maker.globalKey;
+    if (!makerKey) reasons.push(msg('series.catalogMakerNotListed', { maker: maker.name }));
+  }
+  const entries = listSeriesEntries(db, collectionId, seriesId).filter((e) => e.deletedAt === null);
+  if (!entries.length) reasons.push(msg('series.catalogNoPlaces'));
+  const ids = [...new Set(entries.flatMap((e) => e.productIds))];
+  const byId = new Map(
+    ids.length
+      ? db
+          .select({ id: products.id, name: products.name, source: products.source, communityId: products.communityId })
+          .from(products)
+          .where(and(eq(products.collectionId, collectionId), inArray(products.id, ids), isNull(products.deletedAt)))
+          .all()
+          .map((p) => [p.id, p])
+      : [],
+  );
+  const unlinked: UnlinkedCar[] = [];
+  const places: SeriesSendPlace[] = entries.map((e) => {
+    const linked: string[] = [];
+    for (const id of e.productIds) {
+      const p = byId.get(id);
+      if (!p) continue;
+      if (p.source === 'community' && p.communityId) linked.push(p.communityId);
+      else unlinked.push({ place: entryName(e), productId: p.id, name: p.name });
+    }
+    return {
+      number: e.number,
+      label: e.label,
+      kind: e.kind,
+      note: e.note,
+      position: e.position,
+      productIds: [...new Set(linked)],
+    };
+  });
+  return {
+    send:
+      reasons.length || !makerKey
+        ? null
+        : { kind: 'create', manufacturerKey: makerKey, name: s.name, entries: places, sourceNote },
+    entryIds: entries.map((e) => e.id),
+    unlinked,
+    reasons,
+  };
+}
+
+/** Send state isn't the series' own facts: changing it doesn't bump its version. */
+function setSendState(
+  db: Db,
+  ctx: Context,
+  before: SeriesRow,
+  state: SendState,
+  now: number,
+  extra: Partial<typeof series.$inferInsert> = {},
+): void {
+  db.update(series)
+    .set({ catalogSendState: state, catalogSendStateAt: now, ...extra })
+    .where(eq(series.id, before.id))
+    .run();
+  writeAudit(db, {
+    collectionId: ctx.collectionId,
+    actor: ctx.actor,
+    action: 'update',
+    targetType: 'series',
+    targetId: before.id,
+    changes: { catalogSendState: [before.catalogSendState, state] },
+  });
+}
+
+/** After the catalog took the send: waiting for review, with a copy of what went. */
+export function markSeriesSent(
+  db: Db,
+  ctx: Context,
+  seriesId: string,
+  preview: SeriesSendPreview,
+  submissionId: string,
+  now = Date.now(),
+): void {
+  db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const before = seriesRow(t, ctx.collectionId, seriesId);
+    setSendState(t, ctx, before, 'submitted', now, {
+      catalogSubmissionId: submissionId,
+      catalogSent: { send: preview.send, entryIds: preview.entryIds } as never,
+      catalogReviewNote: null,
+      catalogOffers: null,
+    });
+  });
+}
+
+/** When the install's key is forgotten, waiting series sends can't be checked any more. */
+export function forgetSeriesSubmissions(db: Db, actor: Context['actor'], now = Date.now()): number {
+  return db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const waiting = t.select().from(series).where(eq(series.catalogSendState, 'submitted')).all();
+    for (const s of waiting)
+      setSendState(t, { collectionId: s.collectionId, actor }, s, 'none', now, {
+        catalogSubmissionId: null,
+        catalogReviewNote: null,
+      });
+    return waiting.length;
+  });
+}
+
+// --- The answer from review ---------------------------------------------------------------------
+
+const PublishedEntry = z.object({
+  id: z.string().min(1).max(60),
+  position: z.number().int(),
+  number: z.string().max(20).nullable(),
+  label: z.string().max(120),
+  kind: z.enum(['regular', 'special']),
+  note: z.string().max(200).nullable(),
+  productIds: z.array(z.string().max(60)).max(20),
+});
+export const PublishedSeriesInput = z.object({
+  id: z.string().min(1).max(60),
+  revision: z.number().int().positive(),
+  name: z.string().max(120),
+  licence: z.string().max(20),
+  credits: z.array(z.string().max(200)).max(10),
+  entries: z.array(PublishedEntry).max(500),
+});
+export const SeriesStatusInput = z.object({
+  id: z.string().min(1).max(60),
+  status: z.enum(['pending', 'approved', 'rejected', 'superseded']),
+  reviewNote: z.string().max(1000).nullable(),
+  publishedId: z.string().max(60).nullable(),
+  publishedRevision: z.number().int().positive().nullable(),
+  published: PublishedSeriesInput.nullable(),
+  corrected: z.record(z.string(), z.unknown()).nullable(),
+  withdrawn: z.boolean(),
+});
+export type SeriesStatus = z.infer<typeof SeriesStatusInput>;
+
+export type SeriesStatusOutcome = 'pending' | 'superseded' | 'rejected' | 'linked' | 'withdrawn' | 'ignored';
+
+const OFFER_FIELDS = ['number', 'label', 'kind', 'note'] as const;
+type OfferField = (typeof OFFER_FIELDS)[number];
+
+/**
+ * Takes a review's answer into the series that was sent. Only a series still waiting for that
+ * submission changes. Approved: the series and each place are linked to the catalog's (places
+ * are matched by the position they were sent with, which review never changes), and every name,
+ * number, kind or note the catalog has differently is offered as Apply / Keep mine.
+ */
+export function recordSeriesStatus(
+  db: Db,
+  ctx: Context,
+  seriesId: string,
+  status: SeriesStatus,
+  now = Date.now(),
+): SeriesStatusOutcome {
+  return db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    const before = seriesRow(t, ctx.collectionId, seriesId);
+    if (before.catalogSendState !== 'submitted' || before.catalogSubmissionId !== status.id) return 'ignored';
+    if (status.status === 'pending') return 'pending';
+    if (status.status === 'superseded') {
+      setSendState(t, ctx, before, 'none', now, { catalogSubmissionId: null });
+      return 'superseded';
+    }
+    if (status.status === 'rejected') {
+      setSendState(t, ctx, before, 'rejected', now, { catalogReviewNote: status.reviewNote });
+      return 'rejected';
+    }
+    const published = status.published;
+    if (status.withdrawn || !published) {
+      setSendState(t, ctx, before, 'none', now, { catalogSubmissionId: null, catalogReviewNote: status.reviewNote });
+      return 'withdrawn';
+    }
+    const sent = before.catalogSent as { send?: SeriesSend; entryIds?: string[] } | null;
+    const sentEntries = sent?.send?.entries ?? [];
+    const sentIds = sent?.entryIds ?? [];
+    const byPosition = new Map(published.entries.map((e) => [e.position, e]));
+    const offers: string[] = [];
+    if (published.name !== before.name) offers.push('name');
+    sentEntries.forEach((p, i) => {
+      const entryId = sentIds[i];
+      const theirs = byPosition.get(p.position);
+      if (!entryId || !theirs) return;
+      const mine = t.select().from(seriesEntries).where(eq(seriesEntries.id, entryId)).get();
+      if (!mine || mine.deletedAt !== null) return;
+      t.update(seriesEntries).set({ communityEntryId: theirs.id }).where(eq(seriesEntries.id, entryId)).run();
+      for (const f of OFFER_FIELDS) if ((mine[f] ?? null) !== (theirs[f] ?? null)) offers.push(`${entryId}:${f}`);
+    });
+    setSendState(t, ctx, before, 'approved', now, {
+      communityId: published.id,
+      communityRevision: published.revision,
+      communityLicence: published.licence,
+      communityCredit: published.credits[0] ?? null,
+      catalogReviewNote: status.reviewNote,
+      catalogSent: { ...(sent ?? {}), published } as never,
+      catalogOffers: offers.length ? offers : null,
+    });
+    return 'linked';
+  });
+}
+
+// --- Apply / Keep mine --------------------------------------------------------------------------
+
+export interface SeriesOffer {
+  /** `name`, or `<entry id>:<field>`. */
+  key: string;
+  field: 'name' | OfferField;
+  /** The place, as it reads now ("#14 Ohio"); null for the series' name. */
+  place: string | null;
+  mine: string | null;
+  catalog: string | null;
+}
+
+/** What waits for Apply / Keep mine on a series. */
+export function seriesOffers(db: Db, collectionId: string, seriesId: string): SeriesOffer[] {
+  const s = seriesRow(db, collectionId, seriesId);
+  const published = (s.catalogSent as { published?: z.infer<typeof PublishedSeriesInput> } | null)?.published;
+  if (!s.catalogOffers?.length || !published) return [];
+  const entries = new Map(listSeriesEntries(db, collectionId, seriesId).map((e) => [e.id, e]));
+  const theirs = new Map(published.entries.map((e) => [e.id, e]));
+  return s.catalogOffers.flatMap((key): SeriesOffer[] => {
+    if (key === 'name') return [{ key, field: 'name', place: null, mine: s.name, catalog: published.name }];
+    const [entryId, field] = key.split(':') as [string, OfferField];
+    const e = entries.get(entryId);
+    const t = e?.communityEntryId ? theirs.get(e.communityEntryId) : undefined;
+    if (!e || !t || !OFFER_FIELDS.includes(field)) return [];
+    return [{ key, field, place: entryName(e), mine: e[field] ?? null, catalog: t[field] ?? null }];
+  });
+}
+
+/** Apply takes the catalog's value; Keep mine leaves yours. Either way the offer goes. */
+export function answerSeriesOffer(db: Db, ctx: Context, seriesId: string, key: string, choice: 'apply' | 'keep'): void {
+  const offer = seriesOffers(db, ctx.collectionId, seriesId).find((o) => o.key === key);
+  if (!offer) throw new CoreError('validation_failed', msg('series.catalogNoOffer'));
+  db.transaction((tx) => {
+    const t = tx as unknown as Db;
+    if (choice === 'apply') {
+      if (offer.field === 'name') {
+        const s = seriesRow(t, ctx.collectionId, seriesId);
+        updateReference(t, { ...ctx }, 'series', seriesId, { name: offer.catalog, version: s.version });
+      } else {
+        const entryId = key.split(':')[0] as string;
+        const e = t.select().from(seriesEntries).where(eq(seriesEntries.id, entryId)).get();
+        if (!e) throw new CoreError('validation_failed', msg('series.catalogNoOffer'));
+        updateSeriesEntry(t, ctx, entryId, { [offer.field]: offer.catalog, version: e.version });
+      }
+    }
+    const now = seriesRow(t, ctx.collectionId, seriesId);
+    const left = (now.catalogOffers ?? []).filter((k) => k !== key);
+    t.update(series)
+      .set({ catalogOffers: left.length ? left : null })
+      .where(eq(series.id, seriesId))
+      .run();
+  });
+}
+
+// --- The series' catalog card -------------------------------------------------------------------
+
+export interface SeriesCatalogCard {
+  state: SendState;
+  stateAt: number | null;
+  reviewNote: string | null;
+  submissionId: string | null;
+  communityId: string | null;
+  licence: string | null;
+  credit: string | null;
+  preview: SeriesSendPreview;
+  offers: SeriesOffer[];
+}
+
+export function seriesCatalogCard(db: Db, collectionId: string, seriesId: string): SeriesCatalogCard {
+  const s = seriesRow(db, collectionId, seriesId);
+  return {
+    state: s.catalogSendState,
+    stateAt: s.catalogSendStateAt,
+    reviewNote: s.catalogReviewNote,
+    submissionId: s.catalogSendState === 'submitted' ? s.catalogSubmissionId : null,
+    communityId: s.communityId,
+    licence: s.communityLicence,
+    credit: s.communityCredit,
+    preview: seriesSendPreview(db, collectionId, seriesId),
+    offers: seriesOffers(db, collectionId, seriesId),
+  };
+}

@@ -87,7 +87,18 @@ export interface CatalogClient {
   status(key: string, ids: string[]): Promise<unknown[]>;
   /** Whether the catalog still takes this key. */
   keyStatus(key: string): Promise<KeyStatus>;
+  /** One series with the install's key (docs/community-catalog.md §6.7). */
+  submitSeries(key: string, body: unknown): Promise<SeriesSubmitAnswer>;
+  /** The status of the key's own series submissions (each still to be checked by the caller). */
+  seriesStatus(key: string, ids: string[]): Promise<unknown[]>;
 }
+
+export type SeriesSubmitAnswer = { ok: true; id: string } | { ok: false; problems: SendProblemAnswer[] };
+const SeriesSubmitOk = z.object({ id: z.string().min(1).max(60) });
+/** Series problems are about the whole send, so they carry no `ref`. */
+const SeriesProblems = z.object({
+  problems: z.array(z.object({ message: z.string().max(1000), replacedBy: z.string().max(60).optional() })).max(500),
+});
 
 const LookupAnswerInput = z.object({
   results: z
@@ -213,6 +224,27 @@ export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch):
       if (res.status === 401) return { state: 'unknown', reference: null };
       if (res.status === 403) return { state: 'blocked', reference: referenceIn(answer) };
       throw statusError(res.status);
+    },
+    async submitSeries(key, input) {
+      const { status, body } = await post('/api/v1/series-submissions', input, key);
+      if (status === 201) {
+        const parsed = SeriesSubmitOk.safeParse(body);
+        if (!parsed.success) throw unreadable();
+        return { ok: true, id: parsed.data.id };
+      }
+      if (status === 422) {
+        const parsed = SeriesProblems.safeParse(body);
+        if (!parsed.success) throw unreadable();
+        return { ok: false, problems: parsed.data.problems.map((p) => ({ ref: null, ...p })) };
+      }
+      throw statusError(status);
+    },
+    async seriesStatus(key, ids) {
+      const { status, body } = await post('/api/v1/series-submissions/status', { ids }, key);
+      if (status !== 200) throw statusError(status);
+      const parsed = StatusAnswer.safeParse(body);
+      if (!parsed.success) throw unreadable();
+      return parsed.data.submissions;
     },
     async status(key, ids) {
       const { status, body } = await post('/api/v1/submissions/status', { ids }, key);

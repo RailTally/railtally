@@ -704,7 +704,15 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   series place by place (state, extras, catalog entries with owned / preordered / wishlist
   counts, total paid), optionally only some states ("missing"). A name, part of one or an id
   picks the series; several matches are listed for Claude to choose. Hidden series only on ask.
-- **Since:** the release after 0.8.0 (roadmap 6.3 SR3; item form SR4; Claude SR5).
+- **Community catalog (SR6b):** with sending on (Settings → Admin), the Series page has a
+  **Community catalog** card. **Send to the community catalog** shares the series' name, maker
+  and places (numbers, names, kinds, notes) for review; places go with their cars only when the
+  car was copied from the catalog, and the dialog lists the cars that stay behind. Needs a maker
+  on the catalog's lists and at least one place. The description, owned cars, prices and notes
+  are never sent. The card then waits for review (**Check for an answer**), shows a rejection's
+  note (**Send again**), or after approval offers **Apply** / **Keep mine** for each name,
+  number, kind or note the reviewer changed.
+- **Since:** the release after 0.8.0 (roadmap 6.3 SR3; item form SR4; Claude SR5; sending SR6b).
 - **Screenshots:** the Series page with one series (`series`); a series' grid with have, on
   order, wanted, missing, specials and extras (`series-page`); a place's dialog with a first
   release and a rerun (`series-place`); the Paste a list dialog with its preview (`series-paste`).

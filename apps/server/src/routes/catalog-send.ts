@@ -18,6 +18,7 @@
 
 import {
   answerCatalogOffer,
+  answerSeriesOffer,
   buildCatalogSubmission,
   buildCorrection,
   CatalogProductInput,
@@ -28,13 +29,19 @@ import {
   dismissCorrection,
   followReplacement,
   forgetCatalogSubmissions,
+  forgetSeriesSubmissions,
   getInstallSetting,
   getProduct,
   linkToLookupMatch,
   markSentToCatalog,
+  markSeriesSent,
   recordLookupForVersion,
+  recordSeriesStatus,
   recordSubmissionStatus,
+  SeriesStatusInput,
   SubmissionStatusInput,
+  seriesCatalogCard,
+  seriesSendPreview,
   setInstallSetting,
   showDismissedAgain,
   showDismissedCorrections,
@@ -410,6 +417,83 @@ export function catalogSendRoutes(getDb: () => Db | null, getClient: () => Catal
     return c.json(card(c, id));
   });
 
+  // --- Series (docs/community-catalog.md §6.7, SR6b) -----------------------------------------
+  //
+  //   GET  /api/collections/:cid/series/:sid/catalog         -> card (state, what would go, offers)
+  //   POST /api/collections/:cid/series/:sid/catalog/check   -> card, after asking for a waiting answer
+  //   POST /api/collections/:cid/series/:sid/catalog/send    { sendId, sourceNote?, displayName?, agreeCc0? }
+  //   POST /api/collections/:cid/series/:sid/catalog/offers  { key, choice: apply | keep }
+
+  const SERIES = '/api/collections/:collectionId/series/:seriesId/catalog';
+  const seriesCard = (c: Context<CollectionEnv>) => {
+    const submitter = getInstallSetting(c.get('db'), 'catalog.submitter');
+    return {
+      ...seriesCatalogCard(c.get('db'), c.get('collection').id, c.req.param('seriesId') ?? ''),
+      lookupOn: lookupOn(c),
+      submitOn: submitOn(c),
+      submitterName: submitter?.displayName ?? null,
+    };
+  };
+
+  routes.get(SERIES, read, (c) => c.json(seriesCard(c)));
+
+  routes.post(`${SERIES}/check`, write, async (c) => {
+    if (!lookupOn(c)) return lookupOff(c);
+    const db = c.get('db');
+    const seriesId = c.req.param('seriesId') ?? '';
+    const card = seriesCatalogCard(db, c.get('collection').id, seriesId);
+    const key = getInstallSetting(db, 'catalog.submitter')?.key;
+    if (card.submissionId && key) {
+      try {
+        for (const answer of await getClient().seriesStatus(key, [card.submissionId])) {
+          // An answer RailTally can't read is left for the next check.
+          const parsed = SeriesStatusInput.safeParse(answer);
+          if (parsed.success) recordSeriesStatus(db, ctx(c), seriesId, parsed.data);
+        }
+      } catch (err) {
+        return failed(c, err);
+      }
+    }
+    return c.json(seriesCard(c));
+  });
+
+  routes.post(`${SERIES}/send`, write, async (c) => {
+    const input = (await c.req.json().catch(() => null)) as SendInput | null;
+    const stop = mayNotSend(c, input);
+    if (stop || !input) return stop ?? c.json({ error: 'validation_failed' }, 400);
+    const db = c.get('db');
+    const seriesId = c.req.param('seriesId') ?? '';
+    const preview = seriesSendPreview(db, c.get('collection').id, seriesId, noteOf(input));
+    if (!preview.send)
+      return c.json(
+        { error: 'validation_failed', ...say('server.catalogSend.seriesCantSend'), reasons: preview.reasons },
+        409,
+      );
+    try {
+      let submitter = getInstallSetting(db, 'catalog.submitter');
+      if (!submitter) {
+        const name = typeof input.displayName === 'string' ? input.displayName.trim() : '';
+        if (!name || name.length > 60 || input.agreeCc0 !== true)
+          return c.json({ error: 'needs_name', ...say('server.catalogSend.needsName') }, 400);
+        submitter = await firstKey(db, name);
+      }
+      const answer = await getClient().submitSeries(submitter.key, { ...preview.send, sendId: input.sendId });
+      if (!answer.ok) return refused(c, answer.problems);
+      markSeriesSent(db, ctx(c), seriesId, preview, answer.id);
+      return c.json(seriesCard(c));
+    } catch (err) {
+      return failed(c, err);
+    }
+  });
+
+  routes.post(`${SERIES}/offers`, write, async (c) => {
+    const input = (await c.req.json().catch(() => null)) as { key?: unknown; choice?: unknown } | null;
+    if (typeof input?.key !== 'string' || (input.choice !== 'apply' && input.choice !== 'keep'))
+      return c.json({ error: 'validation_failed', fields: { key: ['required'], choice: ['apply or keep'] } }, 400);
+    answerSeriesOffer(c.get('db'), ctx(c), c.req.param('seriesId') ?? '', input.key, input.choice);
+    return c.json(seriesCard(c));
+  });
+
   return routes;
 }
 
@@ -459,7 +543,7 @@ export function catalogKeyRoutes(getDb: () => Db | null, getClient: () => Catalo
     const waitingReset = db.transaction((tx) => {
       const t = tx as unknown as Db;
       if (getInstallSetting(t, 'catalog.submitter')?.key !== submitter.key) return null;
-      const n = forgetCatalogSubmissions(t, actor);
+      const n = forgetCatalogSubmissions(t, actor) + forgetSeriesSubmissions(t, actor);
       setInstallSetting(t, 'catalog.submitter', null);
       return n;
     });

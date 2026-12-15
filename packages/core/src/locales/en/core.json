@@ -395,7 +395,14 @@
     "alreadyInTrashedEntry": "That catalog entry is already {{entry}} (in the trash) in this series: restore that entry or take the car off it first.",
     "mergeSameNumber": "Both series have entries with the same number ({{entries}}): renumber or remove one first.",
     "mergeSameCar": "The same car is in both series ({{entries}}): take it off one of them first, so no car fills two places.",
-    "inTrash": "{{entry}} (in the trash)"
+    "inTrash": "{{entry}} (in the trash)",
+    "catalogFromCatalog": "This series came from the community catalog: changes to it are suggested, not sent as a new series.",
+    "catalogNoMaker": "Pick the series' manufacturer first: the community catalog only takes a series with one.",
+    "catalogMakerNotListed": "{{maker}} isn't in RailTally's built-in list of manufacturers, so the community catalog can't take this series yet.",
+    "catalogNoPlaces": "Add the series' places first.",
+    "catalogWaiting": "This series is waiting for review in the community catalog.",
+    "catalogApproved": "This series is in the community catalog.",
+    "catalogNoOffer": "There's nothing waiting to apply for that."
   },
   "reference": {
     "entryCannotMergedInto": "An entry cannot be merged into itself.",
@@ -1009,6 +1016,7 @@
       "adminsOnly": "Only an administrator can do this.",
       "refused": "The community catalog didn't take this send. Nothing was marked as sent.",
       "badSendId": "This send has no valid send id.",
+      "seriesCantSend": "This series can't be sent yet: see what's missing.",
       "replaced": "The community catalog merged this product into another one. Your product now points there: check what differs, then suggest your correction again if it still applies."
     }
   }
