@@ -449,6 +449,34 @@ describe('a list we put together (community upload, the maintainer 2026-12-14)',
     expect(db.prepare('SELECT count(*) AS n FROM product_contents').get()).toEqual({ n: 0 });
   });
 
+  it('a track pack naming a kept track product passes, though a refused row says otherwise (U5)', () => {
+    const db = openCatalog(':memory:');
+    applyUpload(
+      db,
+      refs,
+      planUpload(
+        db,
+        refs,
+        csv([head, ['track', '24-818', 'Terminal Unijoiner', 'N']]),
+        options({ manufacturerKey: 'mfr:kato', licence: 'CC-BY-4.0' }),
+      ),
+    );
+    const plan = planUpload(
+      db,
+      refs,
+      csv([
+        [...head, 'pieces_per_pack', 'contents'],
+        ['track', '20-000', 'Ours', 'N', '1', '24-818 x2'],
+        ['accessory', '24-818', 'Terminal Unijoiner', 'N', '1', ''],
+      ]),
+      options({ manufacturerKey: 'mfr:kato', source: 'community' }),
+    );
+    expect(plan.problems.map((p) => [p.line, p.message])).toEqual([
+      [3, expect.stringContaining("which a community list doesn't replace")],
+    ]);
+    expect(plan.rows.map((r) => r.fields.catalog_number)).toEqual(['20-000']);
+  });
+
   it("a track pack can't name a kept manufacturer product that isn't track (Codex review of 10d8d6f)", () => {
     const db = openCatalog(':memory:');
     applyUpload(
@@ -1513,7 +1541,7 @@ describe('pack contents in an upload (§13 2026-12-11, T7)', () => {
     const messages = plan.problems.map((p) => p.message).join(' | ');
     expect(messages).toMatch(/"20-999" isn't in this file or the catalog/);
     expect(messages).toMatch(/is the product itself/);
-    expect(messages).toMatch(/isn't track/);
+    expect(messages).toMatch(/won't be track/);
     expect(messages).toMatch(/1 piece per pack/);
   });
 

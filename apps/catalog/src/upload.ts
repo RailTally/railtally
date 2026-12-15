@@ -331,10 +331,10 @@ export function planUpload(db: CatalogDb, refs: References, bytes: Uint8Array, g
         }
         if (norm === catalogNorm) problems.push(`contents "${part}" is the product itself`);
         else if (contents.some((c) => c.catalogNorm === norm)) problems.push(`contents "${part}" is listed twice`);
+        // Whether a track pack's pieces are track is checked once, after the upload's rows are
+        // settled (isTrackAfter below): a row refused here mustn't count (Antigravity review U5).
         const cats = inFile.get(norm) ?? storedCategories(db, maker, norm);
         if (cats.size === 0) problems.push(`contents "${part}" isn't in this file or the catalog`);
-        else if (category === 'track' && ![...cats].every((c) => c === 'track'))
-          problems.push(`contents "${part}" isn't track (a track pack holds only track)`);
         contents.push({ catalogNorm: norm, quantity });
       }
       // A variety pack is counted in whole packs: 1 "piece" each, as in RailTally.
