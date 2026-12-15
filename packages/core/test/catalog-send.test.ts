@@ -632,6 +632,25 @@ describe('after approval: sent / now / published', () => {
     expect(compareAfterApproval(sent, sent, published, ['name'])).toEqual([]);
   });
 
+  it('after a correction, a fact changed here but not suggested stays the person’s (design review D3)', () => {
+    // What a correction keeps as sent: the catalog's facts as they were, with the corrected one.
+    const catalogThen = base();
+    const sent = base({ name: 'Covered hopper, 3-bay' });
+    // Also changed here, but not suggested: the road number.
+    const now = base({ name: 'Covered hopper, 3-bay', roadNumber: '378299' });
+    // Approved as suggested, nothing else changed in the catalog: only the person's own change
+    // differs, and it isn't the reviewer's, so it's never offered as Use the catalog's.
+    expect(compareAfterApproval(sent, now, sent, ['name']).map((f) => [f.field, f.outcome])).toEqual([
+      ['roadNumber', 'local_changed'],
+    ]);
+    // Someone else's correction changed the road number in the catalog meanwhile: both changed.
+    const published = base({ name: 'Covered hopper, 3-bay', roadNumber: '378213' });
+    expect(catalogThen.roadNumber).not.toBe(published.roadNumber);
+    expect(compareAfterApproval(sent, now, published, ['name']).map((f) => [f.field, f.outcome])).toEqual([
+      ['roadNumber', 'both_changed'],
+    ]);
+  });
+
   it('an untouched release by quarter is in step with the year it went as (review C10)', () => {
     const now = base({ release: { on: '2025-04-01', precision: 'quarter' } });
     const sent = base({ release: { on: '2025-01-01', precision: 'year' } });

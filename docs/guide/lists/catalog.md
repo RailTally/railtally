@@ -113,7 +113,8 @@ Found a mistake in a product you copied from the catalog? Fix it on the product 
 
 While a correction waits for review, the card offers nothing more.
 
-- **Don't suggest** hides one change. A later, different change shows again.
+- **Don't suggest** hides one change. A later, different change shows again. **Show N dismissed corrections** brings the hidden ones back.
+- When a correction is approved, the card shows the reviewer's note, if they left one. When it's turned down, the card says so, with the note.
 - Release, list price, barcodes and a pack's contents can't be corrected this way, and neither can a fact left blank because its road name is private.
 - [Modifications](../collection/modifications) never count: they're about your item, not the product.
 
@@ -124,7 +125,7 @@ While a correction waits for review, the card offers nothing more.
 **Settings → Community catalog** lists every product you entered yourself that the catalog hasn't approved and that one of your items uses (a set's pieces too), in groups: Not in the catalog, Not checked yet, Already in the catalog, Turned down, Waiting for review, Can't be sent yet and Dismissed.
 
 1. Press **Check the catalog**. It asks about up to 100 products at a time.
-2. Tick the products to send, or **Tick all** in a group.
+2. Tick the products to send, or **Tick all** in a group. In a group of more than 100 it ticks the first 100; press it again to untick them.
 3. Press **Send N selected**, then **Send** in the window. On your install's first send it asks for a name and the CC0 tick, as on the item page.
 
 You can send up to 100 products at a time, and up to 200 counting the new pieces their packs bring. A bigger send is refused before anything goes: send fewer.
