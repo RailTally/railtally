@@ -147,9 +147,37 @@ function loadRowsLeftBehind(db: Db, collectionId: string, itemIds: string[]): It
 
 /**
  * The loads that a status change of these items would take along: riding on them (or on the
- * items in these sets), not among them, and in `status` (the cars' status now), as
- * changeItemStatus moves them. The Sell dialog names them (§13 2026-12-11).
+ * items in these sets that move with their set), not among them, and in `status` (the cars'
+ * status now), as changeItemStatus moves them. A set's item moves with it only when it's in
+ * the set's status (a car sold on its own stays sold), so a load on such an item stays too.
+ * The Sell dialog names them (§13 2026-12-11).
  */
 export function loadsGoingAlong(db: Db, collectionId: string, itemIds: string[], status: string): MountSummary[] {
-  return loadsLeftBehind(db, collectionId, itemIds).filter((l) => l.status === status);
+  if (itemIds.length === 0) return [];
+  const tops = db
+    .select({ id: items.id, status: items.status })
+    .from(items)
+    .where(and(eq(items.collectionId, collectionId), inArray(items.id, itemIds)))
+    .all();
+  const statusOf = new Map(tops.map((r) => [r.id, r.status]));
+  const following = db
+    .select({ id: items.id, status: items.status, partOfItemId: items.partOfItemId })
+    .from(items)
+    .where(and(eq(items.collectionId, collectionId), inArray(items.partOfItemId, itemIds), isNull(items.deletedAt)))
+    .all()
+    .filter((r) => r.partOfItemId !== null && r.status === statusOf.get(r.partOfItemId))
+    .map((r) => r.id);
+  const hosts = [...new Set([...itemIds, ...following])];
+  const rows = db
+    .select()
+    .from(items)
+    .where(and(eq(items.collectionId, collectionId), inArray(items.mountedOnItemId, hosts), isNull(items.deletedAt)))
+    .all()
+    .filter(
+      (r) =>
+        r.status === status &&
+        !hosts.includes(r.id) &&
+        !(r.partOfItemId && (itemIds.includes(r.partOfItemId) || hosts.includes(r.partOfItemId))),
+    );
+  return summaries(db, collectionId, rows).sort(byName);
 }

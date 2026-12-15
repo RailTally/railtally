@@ -248,6 +248,21 @@ describe('giving away and moving', () => {
     expect(w.item(other.id)).toMatchObject({ status: 'owned', mountedOnItemId: null });
   });
 
+  it('a load given away with a set keeps riding on the set’s car (review C1)', () => {
+    const w = world();
+    const { pack, children } = createPack(w.db, w.ctx, {
+      name: 'Two flats',
+      category: 'rolling_stock',
+      children: [{ category: 'rolling_stock', name: 'Flat', quantity: 2 }],
+    });
+    const flat = children[0]?.id ?? '';
+    w.ride(w.load.id, flat);
+    // The set is listed before the load, as transferSelection does.
+    markGivenAway(w.db, w.ctx, [pack.id, w.load.id], 'Pat');
+    expect(w.item(flat).status).toBe('given_away');
+    expect(w.item(w.load.id)).toMatchObject({ status: 'given_away', mountedOnItemId: flat });
+  });
+
   it('a give-away whose loads changed since its snapshot is refused and changes nothing', () => {
     const w = world();
     const snap = loadSnapshot(w.db, w.collectionId, [w.car.id]);
@@ -303,6 +318,30 @@ describe('what the Sell dialog names', () => {
     w.ride(pipe.id, w.car.id);
     expect(loadsGoingAlong(w.db, w.collectionId, [w.car.id], 'owned').map((l) => l.id)).toEqual([w.load.id]);
     expect(loadsGoingAlong(w.db, w.collectionId, [w.car.id, w.load.id], 'owned')).toEqual([]);
+  });
+
+  it('leaves out a load on a set’s item that won’t move with the set (review C2)', () => {
+    const w = world();
+    const { pack, children } = createPack(w.db, w.ctx, {
+      name: 'Two flats',
+      category: 'rolling_stock',
+      status: 'preordered',
+      children: [
+        { category: 'rolling_stock', name: 'Flat A' },
+        { category: 'rolling_stock', name: 'Flat B' },
+      ],
+    });
+    const [a = '', b = ''] = children.map((c) => c.id);
+    // The set and Flat A have come in; Flat B is still on preorder.
+    w.status(pack.id, 'owned');
+    w.status(a, 'owned');
+    const other = createItem(w.db, w.ctx, { category: 'accessory', name: 'Second load' });
+    w.ride(w.load.id, a);
+    w.ride(other.id, b);
+    expect(loadsGoingAlong(w.db, w.collectionId, [pack.id], 'owned').map((l) => l.id)).toEqual([w.load.id]);
+    w.status(pack.id, 'sold', { cascade: true });
+    expect(w.item(w.load.id).status).toBe('sold');
+    expect(w.item(other.id).status).toBe('owned');
   });
 
   it('a sale refuses when the loads going along are not the ones the seller was shown', () => {

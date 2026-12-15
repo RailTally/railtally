@@ -658,6 +658,30 @@ export function syncOrderTrack(db: Db, ctx: Context, orderId: string, alsoLots: 
             have[0]?.toBucket === bucket &&
             have[0]?.occurredOn === order.orderedOn;
       if (same) continue;
+      const only = have.length === 1 ? have[0] : undefined;
+      if (only && want > 0) {
+        // Corrected in place, keeping its id and when it was recorded: a new entry would count
+        // as the latest one and block Undo on what was really recorded later (review C4).
+        const changes: Record<string, [unknown, unknown]> = {};
+        if (only.pieces !== want) changes.pieces = [only.pieces, want];
+        if (only.toBucket !== bucket) changes.toBucket = [only.toBucket, bucket];
+        if (only.toFlag !== 'none') changes.toFlag = [only.toFlag, 'none'];
+        if (only.occurredOn !== order.orderedOn) changes.occurredOn = [only.occurredOn, order.orderedOn];
+        db.update(trackMovements)
+          .set({ pieces: want, toBucket: bucket, toFlag: 'none', occurredOn: order.orderedOn })
+          .where(eq(trackMovements.id, only.id))
+          .run();
+        writeAudit(db, {
+          collectionId: ctx.collectionId,
+          actor: ctx.actor,
+          action: 'update',
+          targetType: 'track_movements',
+          targetId: only.id,
+          changes,
+        });
+        touched.add(lotId);
+        continue;
+      }
       takeBack(db, ctx, have);
       if (want > 0) {
         insertMovements(db, ctx, [

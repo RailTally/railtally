@@ -6,6 +6,7 @@ import {
   productContents,
   productIdentifiers,
 } from '@railtally/db/schema';
+import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CoreError } from '../src/errors.ts';
 import {
@@ -334,6 +335,13 @@ describe('rows in a file are checked like a normal create (Codex review 2026-12-
     expect(pkg.items[lotAt].movements).toHaveLength(2);
   });
 
+  it('refuses a preordered track lot from an older file (review C6)', () => {
+    const t = withClub();
+    const { pkg, lotAt } = fileOf(t);
+    pkg.items[lotAt].row.status = 'preordered';
+    expect(refusal(pkg)).toEqual({ key: 'transfer.badItemInFile', fields: { 'row.status': ['invalid'] } });
+  });
+
   it('refuses fractional or negative money and an amount without its currency', () => {
     const t = withClub();
     const { pkg, locoAt } = fileOf(t);
@@ -432,6 +440,29 @@ describe('rows in a file are checked like a normal create (Codex review 2026-12-
     pkg.products[box.id].piecesPerPack = 2;
     const other = setup();
     expect(applyTransferPackage(other.db, other.ctx, parseTransferPackage(pkg), () => null).itemIds).toHaveLength(1);
+  });
+
+  it('sends what counted track cost on every order, never adding two currencies (review C5)', () => {
+    const t = withClub();
+    const box = createProduct(t.db, t.ctx, { category: 'track', name: 'Box', piecesPerPack: 1 }).product;
+    const lot = createItem(t.db, t.ctx, { productId: box.id, trackingMode: 'lot', status: 'owned' });
+    const buy = (currency: string, unitPriceMinor: number, extra: Record<string, unknown> = {}) =>
+      createOrder(t.db, t.ctx, {
+        orderedOn: '2026-01-01',
+        currency,
+        status: 'complete',
+        ...extra,
+        lines: [{ kind: 'item', itemId: lot.id, quantity: 1, unitPriceMinor }],
+      });
+    const paid = () =>
+      buildTransferPackage(t.db, t.collectionId, [lot.id], { mode: 'copy', include: INCLUDE_ALL }).items[0]?.row;
+    buy('USD', 2000);
+    // A price typed before orders brought track counts too.
+    t.db.update(items).set({ pricePaidMinor: 1000, pricePaidCurrency: 'USD' }).where(eq(items.id, lot.id)).run();
+    expect(paid()).toMatchObject({ pricePaidMinor: 3000, pricePaidCurrency: 'USD' });
+    // A yen order: the base-currency total, never ¥ and $ added together.
+    buy('JPY', 1000, { fxRateToBase: 0.01 });
+    expect(paid()).toMatchObject({ pricePaidMinor: 4000, pricePaidCurrency: 'USD' });
   });
 
   it('keeps a catalog set in its saved order', () => {

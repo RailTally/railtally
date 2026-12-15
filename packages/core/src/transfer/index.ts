@@ -164,6 +164,35 @@ const DETAIL_COLUMNS = [
   'notes',
   'customFields',
 ] as const;
+/**
+ * A price that came from orders, as the item's own price (orders don't move). Counted track is
+ * bought on any number of orders, and may also have a price typed before them: all of it
+ * counts. One currency is summed as it is; mixed currencies travel as the base-currency total
+ * (never mixed in one row, rule 5; Antigravity review C5), or not at all when a rate is missing.
+ */
+function paidFromOrders(
+  db: Db,
+  collectionId: string,
+  itemId: string,
+  lot: boolean,
+): { amountMinor: number; currency: string } | null {
+  const cost = itemCost(db, collectionId, itemId);
+  const parts = cost.parts.filter((p) => p.source === 'purchase' || (lot && p.source === 'price_paid'));
+  if (!parts.some((p) => p.source === 'purchase')) return null;
+  const currencies = new Set(parts.map((p) => p.currency));
+  let total: number;
+  let currency: string;
+  if (currencies.size === 1) {
+    total = parts.reduce((a, p) => a + p.amountMinor, 0);
+    currency = parts[0]?.currency ?? cost.currency;
+  } else {
+    if (parts.some((p) => p.baseMinor === null)) return null;
+    total = parts.reduce((a, p) => a + (p.baseMinor ?? 0), 0);
+    currency = cost.currency;
+  }
+  return total > 0 ? { amountMinor: total, currency } : null;
+}
+
 /** Item columns that belong to "what you paid". */
 const PAID_COLUMNS = [
   'acquisitionType',
@@ -354,13 +383,11 @@ class PackageBuilder {
     const row = strip(raw);
     if (!inc.details) for (const k of DETAIL_COLUMNS) delete row[k];
     if (!inc.paid) for (const k of PAID_COLUMNS) delete row[k];
-    else if (row.pricePaidMinor == null) {
-      // A price that came from an order travels as the item's own price (orders don't move).
-      const purchase = itemCost(db, this.collectionId, id).parts.filter((p) => p.source === 'purchase');
-      const total = purchase.reduce((a, p) => a + (p.amountMinor ?? 0), 0);
-      if (purchase.length && total > 0) {
-        row.pricePaidMinor = total;
-        row.pricePaidCurrency = purchase[0]?.currency ?? null;
+    else if (row.pricePaidMinor == null || raw.trackingMode === 'lot') {
+      const paid = paidFromOrders(db, this.collectionId, id, raw.trackingMode === 'lot');
+      if (paid) {
+        row.pricePaidMinor = paid.amountMinor;
+        row.pricePaidCurrency = paid.currency;
         row.costStatus = 'paid';
       }
     }
@@ -1165,10 +1192,28 @@ export function markGivenAway(
       });
     }
     // Loads going too are given away first, so they keep riding on their car; a car then lets
-    // go of the loads that stay (§13 2026-12-11).
+    // go of the loads that stay (§13 2026-12-11). A car inside a set that goes counts as going:
+    // callers pass only top-level ids (Antigravity review C1).
+    const going = new Set([
+      ...itemIds,
+      ...(itemIds.length
+        ? t
+            .select({ id: items.id })
+            .from(items)
+            .where(
+              and(
+                eq(items.collectionId, ctx.collectionId),
+                inArray(items.partOfItemId, itemIds),
+                isNull(items.deletedAt),
+              ),
+            )
+            .all()
+            .map((r) => r.id)
+        : []),
+    ]);
     const ridesOnGiven = (id: string) => {
       const on = getItem(t, ctx.collectionId, id).mountedOnItemId;
-      return on !== null && itemIds.includes(on);
+      return on !== null && going.has(on);
     };
     const ordered = [...itemIds.filter(ridesOnGiven), ...itemIds.filter((id) => !ridesOnGiven(id))];
     for (const id of ordered) {

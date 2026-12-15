@@ -759,6 +759,8 @@ function checkLines(db: Db, ctx: Context, orderId: string | null, direction: str
         { [at('expenseCategoryId')]: 'expense_category' },
         { [at('expenseCategoryId')]: line.expenseCategoryId },
       );
+    // Only a lot line of a purchase arrives loose; expense and parts lines never do (review C7).
+    if (line.arrivesLoose && !line.itemId) throw invalid(at('arrivesLoose'), msg('orders.looseOnlyTrackBought'));
     if (line.itemId) {
       if (seen.has(line.itemId)) throw invalid(at('itemId'), msg('orders.itemOrderTwice'));
       seen.add(line.itemId);

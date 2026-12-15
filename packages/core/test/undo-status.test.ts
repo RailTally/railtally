@@ -1,3 +1,5 @@
+import { items } from '@railtally/db/schema';
+import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CoreError,
@@ -143,5 +145,25 @@ describe('undo a status change', () => {
     undoStatusChange(db, ctx, pack.id, { version: 2, eventId: change?.id });
     expect(getItem(db, ctx.collectionId, first.id).status).toBe('lost');
     expect(getItem(db, ctx.collectionId, second.id).status).toBe('preordered');
+  });
+});
+
+describe('counted track (review C6)', () => {
+  it('never goes back to preordered, even for a change made before that rule', () => {
+    ticking();
+    const { db, ctx, collectionId } = setup();
+    const lot = createItem(db, ctx, { category: 'track', name: 'Straights', trackingMode: 'lot' });
+    // A lot preordered before the rule (migration 0031 left those as they were).
+    db.update(items).set({ status: 'preordered' }).where(eq(items.id, lot.id)).run();
+    const owned = changeItemStatus(db, ctx, lot.id, {
+      to: 'owned',
+      version: getItem(db, collectionId, lot.id).version,
+    });
+    const ev = listItemEvents(db, collectionId, lot.id).find((e) => e.toStatus === 'owned');
+    expect(undoableStatusChange(db, collectionId, lot.id)).toBeNull();
+    expect(errorCode(() => undoStatusChange(db, ctx, lot.id, { version: owned.version, eventId: ev?.id }))).toBe(
+      'validation_failed',
+    );
+    expect(getItem(db, collectionId, lot.id).status).toBe('owned');
   });
 });

@@ -99,6 +99,29 @@ describe('counted track on purchase orders', () => {
     expect(sealed()).toBe(0);
   });
 
+  it('a corrected order keeps its entry, so Undo still works on later ones (review C4)', () => {
+    const { db, ctx, lot, order } = world();
+    const o = order('complete', 2);
+    const first = getTrackLot(db, ctx.collectionId, lot.id).movements[0];
+    openTrackPacks(db, ctx, lot.id, { occurredOn: '2024-09-20', packs: 1 });
+    const line = o.lines[0];
+    updateOrder(db, ctx, o.id, {
+      version: o.version,
+      orderedOn: '2024-09-12',
+      lines: [{ id: line?.id, kind: 'item', itemId: lot.id, quantity: 3, unitPriceMinor: 1000 }],
+    });
+    const purchase = getTrackLot(db, ctx.collectionId, lot.id).movements.find((m) => m.reason === 'purchase');
+    expect(purchase).toMatchObject({
+      id: first?.id,
+      createdAt: first?.createdAt,
+      pieces: 12,
+      occurredOn: '2024-09-12',
+    });
+    // The opened pack is still the latest entry.
+    const after = undoLastMovement(db, ctx, lot.id);
+    expect(after.movements).toHaveLength(1);
+  });
+
   it('may be bought on any number of orders', () => {
     const { sealed, order } = world();
     order('complete', 2);
@@ -271,6 +294,16 @@ describe('Bought on the Track page (§13 2026-12-11, T4)', () => {
           orderedOn: '2024-09-13',
           currency: 'USD',
           lines: [{ kind: 'item', itemId: unit.id, unitPriceMinor: 100, arrivesLoose: true }],
+        }),
+      ),
+    ).toMatch(/loose pieces/);
+    // ...and never on an expense line (review C7).
+    expect(
+      keyOf(() =>
+        createOrder(db, ctx, {
+          orderedOn: '2024-09-13',
+          currency: 'USD',
+          lines: [{ kind: 'expense', description: 'Shipping', unitPriceMinor: 500, arrivesLoose: true }],
         }),
       ),
     ).toMatch(/loose pieces/);

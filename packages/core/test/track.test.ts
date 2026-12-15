@@ -9,6 +9,7 @@ import {
   recordTrackMovement,
   setProductContents,
   undoLastMovement,
+  updateItem,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
@@ -194,5 +195,21 @@ describe('track lots', () => {
     expect(getTrackLot(used.db, used.ctx.collectionId, used.lot.id).balance).toEqual([
       { bucket: 'loose', flag: 'none', pieces: 4, packs: 1, extraPieces: 0 },
     ]);
+  });
+});
+
+describe('linking a lot to another catalog entry (review C3)', () => {
+  it('refuses a pack size that would split its sealed pieces, and takes one they divide into', () => {
+    const { db, ctx } = setup();
+    const lot = createItem(db, ctx, { category: 'track', name: 'Straights', trackingMode: 'lot' });
+    recordTrackMovement(db, ctx, lot.id, { occurredOn: day, to: { bucket: 'sealed' }, pieces: 2, reason: 'purchase' });
+    const four = createProduct(db, ctx, { category: 'track', name: 'Straight x4', piecesPerPack: 4 }).product;
+    const two = createProduct(db, ctx, { category: 'track', name: 'Straight x2', piecesPerPack: 2 }).product;
+    expect(errorCode(() => updateItem(db, ctx, lot.id, { version: lot.version, productId: four.id }))).toBe(
+      'validation_failed',
+    );
+    const linked = updateItem(db, ctx, lot.id, { version: lot.version, productId: two.id });
+    expect(linked.productId).toBe(two.id);
+    expect(getTrackLot(db, ctx.collectionId, lot.id).balance[0]).toMatchObject({ pieces: 2, packs: 1 });
   });
 });

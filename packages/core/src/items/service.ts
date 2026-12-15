@@ -34,7 +34,7 @@ import { type Context, checkReferenceLinks, checkVersion } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { type Message, messageText, msg } from '../messages.ts';
 import { normalizeRoadNumber } from '../normalize.ts';
-import { getProduct } from '../products/service.ts';
+import { applyOrderTrackFixes, checkLotPackSize, getProduct, type OrderTrackFix } from '../products/service.ts';
 import { reindexItems, searchItems } from '../search.ts';
 import { parseInput } from '../validation.ts';
 import {
@@ -677,6 +677,14 @@ export function updateItem(
       throw invalid('productId', msg('items.productIsOtherCategory', { category: product.category.replace('_', ' ') }));
     }
   }
+  // A lot linked to another catalog entry takes its pack size: its sealed and opened packs must
+  // stay whole, and what its orders brought is counted again in the new size (review C3).
+  let packSizeFixes: OrderTrackFix[] = [];
+  if (before.trackingMode === 'lot' && patch.productId !== undefined && patch.productId !== before.productId) {
+    const size = (id: string | null) => (id ? getProduct(db, ctx.collectionId, id).piecesPerPack : 1);
+    const next = size(patch.productId);
+    if (next !== size(before.productId)) packSizeFixes = checkLotPackSize(db, itemId, next);
+  }
   checkItemLinks(db, ctx, itemId, fields, details, tagIds);
   if (typeof fields.mountedOnItemId === 'string' && fields.mountedOnItemId !== before.mountedOnItemId) {
     checkMount(db, ctx.collectionId, before, fields.mountedOnItemId);
@@ -697,6 +705,7 @@ export function updateItem(
       .get();
     if (before.role !== 'pack') writeDetails(t, itemId, before.category, details, false);
     if (tagIds) writeTags(t, itemId, tagIds);
+    applyOrderTrackFixes(t, ctx, packSizeFixes);
 
     if ('etaOn' in columns && (updated.etaOn !== before.etaOn || updated.etaPrecision !== before.etaPrecision)) {
       t.insert(itemEvents)
@@ -925,6 +934,8 @@ function undoableEvent(db: Db, collectionId: string, itemId: string, ev: ItemEve
   if (!ev.fromStatus || ev.fromStatus === 'sold' || ev.fromStatus === 'draft') return false;
   const row = getItemRow(db, collectionId, itemId);
   if (row.deletedAt !== null || row.status !== ev.toStatus) return false;
+  // Counted track is never preordered (§13 2026-12-11), even when it was before that rule.
+  if (row.trackingMode === 'lot' && ev.fromStatus === 'preordered') return false;
   // A sale's own owned → sold step is undone by deleting or cancelling the sale.
   return !(ev.toStatus === 'sold' && ev.fromStatus === 'owned' && liveSaleFor(db, collectionId, row));
 }

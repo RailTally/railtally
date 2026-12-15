@@ -419,17 +419,7 @@ function saveProduct(
     if (resolved) writeContents(tx as unknown as Db, ctx, productId, resolved);
     // A corrected road name/number/mark reaches the items still showing the old one.
     correctedItemIds = carryRoadCorrection(tx as unknown as Db, ctx, before, updated);
-    for (const f of orderTrackFixes) {
-      tx.update(trackMovements).set({ pieces: f.to }).where(eq(trackMovements.id, f.id)).run();
-      writeAudit(tx as unknown as Db, {
-        collectionId: ctx.collectionId,
-        actor: ctx.actor,
-        action: 'update',
-        targetType: 'track_movements',
-        targetId: f.id,
-        changes: { pieces: [f.from, f.to] },
-      });
-    }
+    applyOrderTrackFixes(tx as unknown as Db, ctx, orderTrackFixes);
     const changes: Record<string, [unknown, unknown]> = {};
     for (const key of Object.keys(columns)) {
       const k = key as keyof ProductRow;
@@ -631,6 +621,34 @@ function descendants(db: Db, start: string): Set<string> {
  * flag (a pack moves whole from one of them; Codex review of fe176b8).
  */
 function checkPiecesPerPack(db: Db, productId: string, piecesPerPack: number): OrderTrackFix[] {
+  return packSizeFixes(db, eq(items.productId, productId), piecesPerPack);
+}
+
+/**
+ * The same check for one lot whose catalog entry changes (so its pack size does too): its
+ * sealed and opened pieces must divide into the new size (Antigravity review C3). Returns the
+ * order-brought purchases to correct; apply them with applyOrderTrackFixes.
+ */
+export function checkLotPackSize(db: Db, itemId: string, piecesPerPack: number): OrderTrackFix[] {
+  return packSizeFixes(db, eq(items.id, itemId), piecesPerPack);
+}
+
+/** Writes the corrected pieces of order-brought purchases (checkPiecesPerPack, checkLotPackSize). */
+export function applyOrderTrackFixes(db: Db, ctx: Context, fixes: OrderTrackFix[]): void {
+  for (const f of fixes) {
+    db.update(trackMovements).set({ pieces: f.to }).where(eq(trackMovements.id, f.id)).run();
+    writeAudit(db, {
+      collectionId: ctx.collectionId,
+      actor: ctx.actor,
+      action: 'update',
+      targetType: 'track_movements',
+      targetId: f.id,
+      changes: { pieces: [f.from, f.to] },
+    });
+  }
+}
+
+function packSizeFixes(db: Db, which: SQL, piecesPerPack: number): OrderTrackFix[] {
   const rows = db
     .select({
       id: trackMovements.id,
@@ -658,7 +676,7 @@ function checkPiecesPerPack(db: Db, productId: string, piecesPerPack: number): O
     )
     .where(
       and(
-        eq(items.productId, productId),
+        which,
         eq(items.trackingMode, 'lot'),
         or(
           inArray(trackMovements.toBucket, ['sealed', 'used_pack']),
@@ -693,7 +711,7 @@ function checkPiecesPerPack(db: Db, productId: string, piecesPerPack: number): O
   return fixes;
 }
 
-type OrderTrackFix = { id: string; itemId: string; from: number; to: number };
+export type OrderTrackFix = { id: string; itemId: string; from: number; to: number };
 
 /** A variety pack of track opens into each piece's own Track page row (§13 2026-12-11). */
 function checkVarietyPack(category: string, piecesPerPack: number, childCategories: string[]): void {

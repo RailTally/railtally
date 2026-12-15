@@ -139,6 +139,8 @@ export function cleanItemRow(row: Row, n: number): CleanItem {
   if (!input.status) bad(n, 'row.status');
   // Same rule as createItem (and the table's CHECK): only a draft has a draft source.
   if ((input.status === 'draft') !== (input.draftSource != null)) bad(n, 'row.draftSource');
+  // Same rule as createItem: counted track is never preordered (§13 2026-12-11), also in an older file.
+  if (input.trackingMode === 'lot' && input.status === 'preordered') bad(n, 'row.status');
   const extras = check(
     ItemExtras,
     {
