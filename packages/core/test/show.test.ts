@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   addIdentifier,
   applyClientOp,
+  confirmBoxBarcode,
   createDraftItemFromText,
   createItem,
   createProduct,
@@ -39,7 +40,8 @@ describe('show snapshot', () => {
       manufacturer: 'Kato',
       catalogNumber: '176-8521',
       roadNumber: '0071',
-      barcodes: [expect.stringMatching(/^0*12345678905$/)],
+      // A maker's code counts too: a box code that is no UPC is confirmed as one (Codex H1).
+      barcodes: [expect.stringMatching(/^0*12345678905$/), 'k1'],
     });
     expect(loco?.catalogNumberNorm).toBeTruthy();
     expect(snap.items.find((i) => i.name === 'Boxcar')).toMatchObject({ wishlistMaxPriceMinor: 2500 });
@@ -61,5 +63,21 @@ describe('show snapshot', () => {
       status: 'owned',
       barcodes: [expect.stringMatching(/^0*12345678905$/)],
     });
+  });
+
+  it("keeps a box code confirmed as a maker's code, so a scan still finds it (Codex H1)", () => {
+    const t = setup();
+    createReference(t.db, t.ctx, 'manufacturer', { name: 'Micro-Trains' });
+    const r = applyClientOp(t.db, t.ctx, {
+      clientOpId: '01890000-0000-7000-8000-0000000000a1',
+      kind: 'quick_add',
+      data: { name: 'State car', maker: 'Micro-Trains', catalogNumber: '02100388', barcode: '0210038800' },
+    });
+    const id = r.itemId as string;
+    const before = showSnapshot(t.db, t.collectionId).items.find((i) => i.id === id);
+    expect(before?.barcodes).toContain('0210038800');
+    confirmBoxBarcode(t.db, t.ctx, id);
+    const after = showSnapshot(t.db, t.collectionId).items.find((i) => i.id === id);
+    expect(after?.barcodes).toContain('0210038800');
   });
 });

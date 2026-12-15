@@ -100,13 +100,14 @@ export function wishlistItems(items: ShowItem[]): ShowItem[] {
 
 /**
  * Items whose product carries this barcode (UPC/EAN/JAN compared as GTIN-14, so a 12- and a
- * 13-digit scan of the same box match). Owned first. A hint only: cases get swapped.
+ * 13-digit scan of the same box match), or this maker's code (a 10-digit Micro-Trains box code). Owned first. A hint only: cases get swapped.
  */
 export function scanShow(items: ShowItem[], code: string): ShowResult[] {
-  const norm = normalizeBarcode(code);
-  if (!norm) return [];
+  // A maker's code is kept by normalizeCode (letters too); a UPC/EAN/JAN by normalizeBarcode.
+  const norms = [normalizeBarcode(code), normalizeCode(code)].filter((n): n is string => n !== null);
+  if (norms.length === 0) return [];
   return items
-    .filter((i) => i.barcodes.includes(norm))
+    .filter((i) => i.barcodes.some((b) => norms.includes(b)))
     .map((item) => ({ item, exact: true, exactModelAndNumber: false }))
     .sort(
       (a, b) => STATUS_ORDER[a.item.status] - STATUS_ORDER[b.item.status] || a.item.name.localeCompare(b.item.name),

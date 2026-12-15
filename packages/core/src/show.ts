@@ -50,7 +50,7 @@ export interface ShowItem {
   saleNote: string | null;
   /** Attachment id of the primary photo (thumbnail at /attachments/:id/file?thumb=1). */
   photoId: string | null;
-  /** UPC/EAN/JAN codes of its product, normalized. */
+  /** UPC/EAN/JAN codes and maker's codes of its product, normalized (a maker's code by normalizeCode). */
   barcodes: string[];
 }
 
@@ -62,7 +62,9 @@ export interface ShowSnapshot {
   items: ShowItem[];
 }
 
-const BARCODE_KINDS = ['upc', 'ean', 'jan'] as const;
+// mfr_sku too: a box code that is no UPC/EAN/JAN is confirmed as a maker's code (barcodeKind),
+// and must still be found by a scan at a show after that (Codex H1).
+const BARCODE_KINDS = ['upc', 'ean', 'jan', 'mfr_sku'] as const;
 
 export function showSnapshot(db: Db, collectionId: string): ShowSnapshot {
   const collection = db

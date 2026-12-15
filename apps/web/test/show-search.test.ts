@@ -95,4 +95,13 @@ describe('show mode search', () => {
     expect(scanShow(items, '0012345678905').map((r) => r.item.id)).toEqual(['d']);
     expect(scanShow(items, '999999999993')).toEqual([]);
   });
+
+  it("finds a box by a maker's code, digits or letters (Codex H1)", () => {
+    const mtl = [
+      item({ id: 'm', name: 'State car', barcodes: ['0210038800'] }),
+      item({ id: 'x', name: 'Caboose', barcodes: ['ab1234'] }),
+    ];
+    expect(scanShow(mtl, '0210038800').map((r) => r.item.id)).toEqual(['m']);
+    expect(scanShow(mtl, 'AB-1234').map((r) => r.item.id)).toEqual(['x']);
+  });
 });
