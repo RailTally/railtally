@@ -294,6 +294,26 @@ describe('after review', () => {
     expect(card.offers.map((o) => o.field)).toEqual(['name']);
   });
 
+  it('never offers the catalog’s road, mark or paint for a road name kept private (review D2)', () => {
+    const w = world();
+    const valley = w.keyed('road_name', { name: 'Valley Lines', kind: 'class1' }, null);
+    const v = getReference(w.db, w.collectionId, 'road_name', valley.id);
+    updateReference(w.db, w.ctx, 'road_name', valley.id, { version: v.version, shareWithCommunity: false });
+    const p = sent(w, { factoryRoadNameId: valley.id, factoryReportingMark: 'VL' });
+    // The reviewer filled in a road the sender left blank on purpose.
+    const published = catalogHopper({ reportingMark: 'CN' });
+    recordSubmissionStatus(
+      w.db,
+      w.ctx,
+      p.id,
+      answer({ publishedId: published.id, publishedRevision: 3, published, corrected: { roadNameKey: {} } }),
+    );
+    expect(getProduct(w.db, w.collectionId, p.id).factoryRoadNameId).toBe(valley.id);
+    const card = catalogCard(w.db, w.collectionId, p.id);
+    expect(card.offers.map((o) => o.field)).toEqual([]);
+    expect(card.corrections).toEqual([]);
+  });
+
   it('records a rejection with its note, and ignores an answer for another submission', () => {
     const w = world();
     const p = sent(w);
