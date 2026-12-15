@@ -26,6 +26,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { writeAudit } from '../audit.ts';
 import type { Context } from '../common.ts';
 import { normalizeRoadNumber } from '../normalize.ts';
+import { getReference } from '../reference/service.ts';
 
 type ProductRow = typeof products.$inferSelect;
 type ItemRow = typeof items.$inferSelect;
@@ -52,6 +53,19 @@ const FIELDS = [
 ] as const;
 
 const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? null) === (b ?? null);
+
+/**
+ * The road name a modification's recorded "before" stands for now: a merge since then moved it
+ * to another entry, as removeModification follows (Antigravity review T3).
+ */
+function lastOfMerges(db: Db, ctx: Context, value: unknown): string | null {
+  if (typeof value !== 'string') return (value as string | null) ?? null;
+  let ref = getReference(db, ctx.collectionId, 'road_name', value);
+  for (let hops = 0; ref.mergedIntoId !== null && hops < 20; hops++) {
+    ref = getReference(db, ctx.collectionId, 'road_name', ref.mergedIntoId);
+  }
+  return ref.id;
+}
 
 /**
  * Call inside the product's save transaction. Returns the ids of the items it changed: their
@@ -90,7 +104,16 @@ export function carryRoadCorrection(db: Db, ctx: Context, before: ProductRow, af
           set[f.current] = value;
           changes[f.current] = [item[f.current] ?? null, value];
         }
-      } else if (first.changes.some((c) => c.field === f.modField && same(c.before as string | null, old))) {
+      } else if (
+        first.changes.some(
+          (c) =>
+            c.field === f.modField &&
+            same(
+              f.modField === 'current_road_name_id' ? lastOfMerges(db, ctx, c.before) : (c.before as string | null),
+              old,
+            ),
+        )
+      ) {
         const fixes = modFixes.get(first.id) ?? new Map<string, string | null>();
         fixes.set(f.modField, value);
         modFixes.set(first.id, fixes);

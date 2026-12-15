@@ -9,6 +9,7 @@ import {
   getProduct,
   itemHistory,
   listModifications,
+  mergeReference,
   removeModification,
   searchItems,
   updateProduct,
@@ -143,6 +144,26 @@ describe('correcting a catalog entry road number', () => {
     expect(getItem(w.db, w.collectionId, trashed.id)).toMatchObject({
       deliveredRoadNameId: w.usn.id,
     });
+  });
+
+  it('fixes a relettering recorded before a road name merge (review T3)', () => {
+    const w = world();
+    const item = w.add();
+    const csx = createReference(w.db, w.ctx, 'road_name', { name: 'CSX', kind: 'fictional' });
+    const marines = createReference(w.db, w.ctx, 'road_name', { name: 'USMC (my spelling)', kind: 'fictional' });
+    addModification(w.db, w.ctx, [item.id], { kind: 'repaint', changes: { currentRoadNameId: csx.id } });
+    // The catalog entry's road is folded into another entry: the relettering still names the old one.
+    mergeReference(w.db, w.ctx, 'road_name', w.usmc.id, marines.id);
+    const product = getProduct(w.db, w.collectionId, w.product.id);
+    expect(product.factoryRoadNameId).toBe(marines.id);
+    updateProduct(w.db, w.ctx, w.product.id, { version: product.version, factoryRoadNameId: w.usn.id });
+    expect(getItem(w.db, w.collectionId, item.id)).toMatchObject({
+      deliveredRoadNameId: w.usn.id,
+      currentRoadNameId: csx.id,
+    });
+    const [mod] = listModifications(w.db, w.collectionId, item.id);
+    removeModification(w.db, w.ctx, mod?.id ?? '');
+    expect(getItem(w.db, w.collectionId, item.id).currentRoadNameId).toBe(w.usn.id);
   });
 
   it('touches no item when other catalog facts change', () => {
