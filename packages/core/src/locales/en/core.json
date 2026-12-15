@@ -390,6 +390,7 @@
     "otherCategory": "That product is a different kind of thing than this item, so the item can't use it.",
     "inTrash": "This product is in the trash.",
     "alreadyLinked": "This product is already linked to the community catalog.",
+    "privateRoad": "This product's road name is one you keep private, so the catalog's road, mark and paint aren't offered for it. Nothing was changed.",
     "notOffered": "That fact isn't waiting for a choice any more.",
     "offerChanged": "This changed since the page was opened. Look at it again, then choose.",
     "noListEntry": "Your lists have no entry for {{name}}, so the catalog's value can't be used. Add it, then try again.",

@@ -465,6 +465,34 @@ describe('rows in a file are checked like a normal create (Codex review 2026-12-
     expect(paid()).toMatchObject({ pricePaidMinor: 4000, pricePaidCurrency: 'USD' });
   });
 
+  it('sends the cost as unknown when a lot’s orders can’t be totalled (Codex review F4)', () => {
+    const t = withClub();
+    const box = createProduct(t.db, t.ctx, { category: 'track', name: 'Box', piecesPerPack: 1 }).product;
+    const lot = createItem(t.db, t.ctx, { productId: box.id, trackingMode: 'lot', status: 'owned' });
+    t.db.update(items).set({ pricePaidMinor: 1000, pricePaidCurrency: 'USD' }).where(eq(items.id, lot.id)).run();
+    // A yen order with no exchange rate anywhere.
+    createOrder(t.db, t.ctx, {
+      orderedOn: '2026-01-01',
+      currency: 'JPY',
+      status: 'complete',
+      lines: [{ kind: 'item', itemId: lot.id, quantity: 1, unitPriceMinor: 1000 }],
+    });
+    const pkg = buildTransferPackage(t.db, t.collectionId, [lot.id], { mode: 'copy', include: INCLUDE_ALL });
+    expect(pkg.items[0]?.row).toMatchObject({ pricePaidMinor: null, pricePaidCurrency: null, costStatus: 'unknown' });
+    // The receiver takes it.
+    const other = setup();
+    const result = applyTransferPackage(
+      other.db,
+      other.ctx,
+      parseTransferPackage(JSON.parse(JSON.stringify(pkg))),
+      () => null,
+    );
+    expect(getItem(other.db, other.collectionId, result.itemIds[0] as string)).toMatchObject({
+      pricePaidMinor: null,
+      costStatus: 'unknown',
+    });
+  });
+
   it('keeps a catalog set in its saved order', () => {
     const t = withClub();
     const { pkg, locoAt } = fileOf(t);

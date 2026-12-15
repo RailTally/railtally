@@ -168,14 +168,15 @@ const DETAIL_COLUMNS = [
  * A price that came from orders, as the item's own price (orders don't move). Counted track is
  * bought on any number of orders, and may also have a price typed before them: all of it
  * counts. One currency is summed as it is; mixed currencies travel as the base-currency total
- * (never mixed in one row, rule 5; Antigravity review C5), or not at all when a rate is missing.
+ * (never mixed in one row, rule 5; Antigravity review C5). `unknown` when a rate is missing, so
+ * they can't be totalled; null when no order bought it.
  */
 function paidFromOrders(
   db: Db,
   collectionId: string,
   itemId: string,
   lot: boolean,
-): { amountMinor: number; currency: string } | null {
+): { amountMinor: number; currency: string } | 'unknown' | null {
   const cost = itemCost(db, collectionId, itemId);
   const parts = cost.parts.filter((p) => p.source === 'purchase' || (lot && p.source === 'price_paid'));
   if (!parts.some((p) => p.source === 'purchase')) return null;
@@ -186,7 +187,7 @@ function paidFromOrders(
     total = parts.reduce((a, p) => a + p.amountMinor, 0);
     currency = parts[0]?.currency ?? cost.currency;
   } else {
-    if (parts.some((p) => p.baseMinor === null)) return null;
+    if (parts.some((p) => p.baseMinor === null)) return 'unknown';
     total = parts.reduce((a, p) => a + (p.baseMinor ?? 0), 0);
     currency = cost.currency;
   }
@@ -385,7 +386,13 @@ class PackageBuilder {
     if (!inc.paid) for (const k of PAID_COLUMNS) delete row[k];
     else if (row.pricePaidMinor == null || raw.trackingMode === 'lot') {
       const paid = paidFromOrders(db, this.collectionId, id, raw.trackingMode === 'lot');
-      if (paid) {
+      if (paid === 'unknown') {
+        // The orders can't be totalled (a rate is missing) and don't travel: a typed price
+        // alone would understate what was paid, so the cost goes as unknown (Codex review F4).
+        row.pricePaidMinor = null;
+        row.pricePaidCurrency = null;
+        row.costStatus = 'unknown';
+      } else if (paid) {
         row.pricePaidMinor = paid.amountMinor;
         row.pricePaidCurrency = paid.currency;
         row.costStatus = 'paid';

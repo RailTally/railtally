@@ -115,7 +115,7 @@ function takeCatalogCopy(
         : approval !== null || (replacing !== null && before.communityId === replacing);
     if (!allowed) throw new CoreError('validation_failed', msg('catalogLink.alreadyLinked'));
     const published = factsFromCatalogProduct(c);
-    const { facts: mine, withheld } = productFacts(t, ctx.collectionId, before);
+    const { facts: mine, keep: withheld } = privateRoadFields(t, ctx.collectionId, before);
     const differs = FACT_FIELDS.filter((f) => !sameFact(mine, published, f));
     // A private road's name, mark and paint read as empty here and were never sent: the catalog's
     // values are never offered for them (Apply would swap the private road out; review D2).
@@ -278,6 +278,16 @@ function childIds(db: Db, productId: string): string[] {
     .map((r) => r.id);
 }
 
+/**
+ * The facts never offered from the catalog while the product's road name is kept private: the
+ * road, and the mark and paint that go with it, whether or not the product has a value for them
+ * (review D2, Codex review F3).
+ */
+function privateRoadFields(db: Db, collectionId: string, p: ProductRow): { facts: CatalogFacts; keep: string[] } {
+  const { facts, privateRoad } = productFacts(db, collectionId, p);
+  return { facts, keep: privateRoad ? ['roadNameKey', 'reportingMark', 'paintScheme'] : [] };
+}
+
 // --- Apply / Keep mine -------------------------------------------------------------------
 
 /**
@@ -294,15 +304,19 @@ export function answerCatalogOffer(
   link?: { entryId: string; key: string },
 ): void {
   if (!isFactField(field)) throw new CoreError('validation_failed', msg('catalogSend.notAFact'));
-  db.transaction((tx) => {
+  const refusedPrivate = db.transaction((tx) => {
     const t = tx as unknown as Db;
     const p = productRow(t, ctx.collectionId, productId);
     const offers = p.catalogOffers ?? [];
     if (p.deletedAt !== null) throw new CoreError('validation_failed', msg('catalogLink.inTrash'));
     if (p.source !== 'community' || !offers.includes(field))
       throw new CoreError('validation_failed', msg('catalogLink.notOffered'));
-    const answered: string[] = choice === 'apply' ? applyCatalogFact(t, ctx, p, field, link) : [field];
-    const left = offers.filter((f) => !answered.includes(f));
+    // Worked out again now: the road may have been made private since the offer was saved
+    // (Codex review F3). Those offers are dropped, and Apply on one changes nothing.
+    const { keep: withheld } = privateRoadFields(t, ctx.collectionId, p);
+    const isPrivate = withheld.includes(field);
+    const answered: string[] = choice === 'apply' && !isPrivate ? applyCatalogFact(t, ctx, p, field, link) : [field];
+    const left = offers.filter((f) => !answered.includes(f) && !withheld.includes(f));
     t.update(products)
       .set({ catalogOffers: left.length > 0 ? left : null })
       .where(eq(products.id, productId))
@@ -315,7 +329,9 @@ export function answerCatalogOffer(
       targetId: productId,
       changes: { catalogOffers: [offers, left] },
     });
+    return choice === 'apply' && isPrivate;
   });
+  if (refusedPrivate) throw new CoreError('validation_failed', msg('catalogLink.privateRoad'), { field });
 }
 
 type KeyColumn =
@@ -568,9 +584,10 @@ export function catalogCard(db: Db, collectionId: string, productId: string, now
   const offers: CatalogOffer[] = [];
   const catalog = p.communityFacts as CatalogFacts | null;
   if (p.source === 'community' && catalog && p.catalogOffers?.length) {
-    const mine = productFacts(db, collectionId, p).facts;
+    const { facts: mine, keep: withheld } = privateRoadFields(db, collectionId, p);
     for (const field of p.catalogOffers) {
-      if (!isFactField(field)) continue;
+      // A road made private since the offer was saved: never offered (Codex review F3).
+      if (!isFactField(field) || withheld.includes(field)) continue;
       const own = entryToLink(db, collectionId, p, field);
       offers.push({
         field,

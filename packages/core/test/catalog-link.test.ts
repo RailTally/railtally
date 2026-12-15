@@ -167,6 +167,35 @@ describe('Apply with facts checked against each other (review C8)', () => {
   });
 });
 
+describe('offers for a road made private after they were saved (Codex review F3)', () => {
+  it('drops them when a private road is picked after linking, and Apply changes nothing', () => {
+    const { db, ctx, collectionId, keyed, product } = world();
+    const p = product({ factoryRoadNameId: null });
+    linkToCatalogProduct(db, ctx, p.id, catalogHopper());
+    expect(catalogCard(db, collectionId, p.id).offers.map((o) => o.field)).toEqual(['roadNameKey']);
+    const valley = keyed('road_name', { name: 'Valley Lines', kind: 'class1' }, null);
+    const v = getReference(db, collectionId, 'road_name', valley.id);
+    updateReference(db, ctx, 'road_name', valley.id, { version: v.version, shareWithCommunity: false });
+    const now = getProduct(db, collectionId, p.id);
+    updateProduct(db, ctx, p.id, { version: now.version, factoryRoadNameId: valley.id });
+    expect(catalogCard(db, collectionId, p.id).offers).toEqual([]);
+    expect(() => answerCatalogOffer(db, ctx, p.id, 'roadNameKey', 'apply')).toThrow(/keep private/);
+    expect(getProduct(db, collectionId, p.id).factoryRoadNameId).toBe(valley.id);
+  });
+
+  it('drops them when the road’s sharing is turned off after linking', () => {
+    const { db, ctx, collectionId, cn, product } = world();
+    const p = product();
+    linkToCatalogProduct(db, ctx, p.id, catalogHopper({ reportingMark: 'CN' }));
+    expect(catalogCard(db, collectionId, p.id).offers.map((o) => o.field)).toEqual(['reportingMark']);
+    const road = getReference(db, collectionId, 'road_name', cn.id);
+    updateReference(db, ctx, 'road_name', cn.id, { version: road.version, shareWithCommunity: false });
+    expect(catalogCard(db, collectionId, p.id).offers).toEqual([]);
+    expect(() => answerCatalogOffer(db, ctx, p.id, 'reportingMark', 'apply')).toThrow(/keep private/);
+    expect(getProduct(db, collectionId, p.id)).toMatchObject({ factoryReportingMark: null, catalogOffers: null });
+  });
+});
+
 describe('a lookup answer and Link, bound to the product as it was (Codex review of ed9de69)', () => {
   it('keeps an answer only for the version asked, and links only to the product it found', () => {
     const { db, ctx, collectionId, product } = world();
