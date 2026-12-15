@@ -251,6 +251,22 @@ describe('sending a series', () => {
     expect(links.get('14')).not.toBe(links.get('14A'));
   });
 
+  it('keeps positions within the catalog limit when places share the top one', async () => {
+    const w = await world();
+    createSeriesEntry(w.db, w.ctx, w.states.id, { number: '2000000', label: 'Far one' });
+    createSeriesEntry(w.db, w.ctx, w.states.id, { number: '2000000A', label: 'Far two' });
+    const card = await body(w.send('GET', w.path));
+    const positions = card.preview.send.entries.map((e: { position: number }) => e.position);
+    expect(new Set(positions).size).toBe(positions.length);
+    expect(Math.max(...positions)).toBeLessThanOrEqual(1_000_000);
+    expect(card.preview.send.entries.map((e: { number: string }) => e.number)).toEqual([
+      '14',
+      '20',
+      '2000000',
+      '2000000A',
+    ]);
+  });
+
   it("lists each place's note before sending, since it goes with the place", async () => {
     const w = await world();
     createSeriesEntry(w.db, w.ctx, w.states.id, { number: '99', label: 'Club car', kind: 'special', note: 'NCS only' });

@@ -30,6 +30,9 @@ import {
 } from './service.ts';
 
 type SeriesRow = typeof series.$inferSelect;
+
+/** The catalog's highest place position (and the collection's: series service caps it the same). */
+const MAX_POSITION = 1_000_000;
 type SendState = SeriesRow['catalogSendState'];
 
 /** One place as it goes to the catalog. */
@@ -108,10 +111,15 @@ export function seriesSendPreview(
   const unlinked: UnlinkedCar[] = [];
   // Approval matches places back by the position they were sent with, so each goes with its own:
   // places sharing one (14 and 14A both sort at 14) go one after the other, in the same order.
+  // Past the catalog's top position (1,000,000) they're numbered 1, 2, 3... instead, in order.
   let last = Number.NEGATIVE_INFINITY;
-  const places: SeriesSendPlace[] = entries.map((e) => {
-    const position = Math.max(e.position, last + 1);
-    last = position;
+  const unique = entries.map((e) => {
+    last = Math.max(e.position, last + 1);
+    return last;
+  });
+  const positions = last > MAX_POSITION ? entries.map((_, i) => i + 1) : unique;
+  const places: SeriesSendPlace[] = entries.map((e, i) => {
+    const position = positions[i] as number;
     const linked: string[] = [];
     for (const id of e.productIds) {
       const p = byId.get(id);
