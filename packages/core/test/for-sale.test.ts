@@ -8,6 +8,7 @@ import {
   getItem,
   listItemSummaries,
   recordSale,
+  showSnapshot,
   updateItem,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
@@ -107,6 +108,31 @@ describe('for sale', () => {
     });
     expect(getItem(db, collectionId, item.id)).toMatchObject({
       status: 'sold',
+      forSale: false,
+      askingPriceMinor: null,
+      saleNote: null,
+    });
+  });
+
+  it('puts the asking price and sale note in the show copy, only for items for sale', () => {
+    const { db, ctx, collectionId } = setup();
+    const selling = createItem(db, ctx, {
+      category: 'rolling_stock',
+      name: 'Boxcar',
+      status: 'owned',
+      forSale: true,
+      askingPrice: price(3000),
+      saleNote: 'Mint in box',
+    });
+    const kept = createItem(db, ctx, { category: 'rolling_stock', name: 'Keeper', status: 'owned' });
+    const snap = showSnapshot(db, collectionId);
+    expect(snap.items.find((i) => i.id === selling.id)).toMatchObject({
+      forSale: true,
+      askingPriceMinor: 3000,
+      askingCurrency: 'USD',
+      saleNote: 'Mint in box',
+    });
+    expect(snap.items.find((i) => i.id === kept.id)).toMatchObject({
       forSale: false,
       askingPriceMinor: null,
       saleNote: null,

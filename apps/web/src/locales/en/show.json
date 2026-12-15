@@ -84,7 +84,9 @@
     "boughtIt": "Bought it",
     "synced": "Synced: it's now a draft to check at home.",
     "markedBought": "Marked bought on this phone; it leaves your wishlist when it syncs.",
-    "partOfSet": "Part of a set"
+    "partOfSet": "Part of a set",
+    "asking": "For sale, asking <b>{{amount}}</b>",
+    "forSaleNoPrice": "For sale, no asking price"
   },
   "purchase": {
     "priceModeLabel": "How the price is given",

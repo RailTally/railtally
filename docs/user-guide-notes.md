@@ -1298,6 +1298,10 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 - **What:** Full-screen search built for standing at a table: big results and banners ("You
   already have this exact one" in red, "On preorder" in orange), plus the wishlist.
 - **Where:** Show tab on the phone, or the Home card.
+- **For sale (from 0.10.0):** an owned item marked For sale shows "For sale, asking $X" (or "no
+  asking price") and its sale note, so the phone tells you your own price at your sale table.
+  The offline copy carries asking prices and sale notes for these items only; refresh the copy
+  (Update now) after changing prices. A copy saved by an older version shows nothing extra.
 - **Since:** 0.4.0
 - **Screenshots:** show mode search with a banner.
 
@@ -1576,6 +1580,11 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   - **Privacy:** what Claude looks up, and the maker and product number of its drafts, go to
     the catalog through RailTally, as with a search typed in the app.
   - **Screenshots:** none new (the Edit page button looks like the New item one).
+- **For sale (from 0.10.0):** a read tool, `get_for_sale`: owned items marked For sale, as on
+  the sale sheet (name, maker, product number, scale, road and number, condition of model and
+  box, sale note, asking price or none), with the asking prices added up per currency; optional
+  category and search words. Never cost, values, location or notes. Claude can say what's for
+  sale and draft a sale post, but can't mark items for sale or change prices.
 - **How to connect:** `apps/server/README.md` → MCP (HTTP at `/mcp` with a token, or stdio for
   local installs). Per-client setup (Claude Code, Claude Desktop local and via mcp-remote,
   VS Code, Cursor, Gemini CLI) and troubleshooting are on the guide's assistants page. Web

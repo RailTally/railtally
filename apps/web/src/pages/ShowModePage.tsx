@@ -524,6 +524,27 @@ function ItemCard({
               {i.wishlistPriority ? t('mode.priority', { level: i.wishlistPriority }) : ''}
             </Text>
           )}
+          {i.status === 'owned' && i.forSale && (
+            <Stack gap={0}>
+              <Text size="sm">
+                {i.askingPriceMinor != null ? (
+                  <Trans
+                    t={t}
+                    i18nKey="mode.asking"
+                    values={{ amount: formatMoney(i.askingPriceMinor, i.askingCurrency ?? 'USD') }}
+                    components={{ b: <b /> }}
+                  />
+                ) : (
+                  t('mode.forSaleNoPrice')
+                )}
+              </Text>
+              {i.saleNote && (
+                <Text size="sm" fs="italic">
+                  {i.saleNote}
+                </Text>
+              )}
+            </Stack>
+          )}
           {i.status === 'preordered' && (
             <Text size="sm">
               {t('mode.expected', { date: i.etaOn ? fuzzyDateLabel(i.etaOn, i.etaPrecision) : t('mode.dateUnknown') })}

@@ -9,6 +9,7 @@ import {
   dashboard,
   duplicateRoadNumbers,
   etaLabel,
+  getSettings,
   type ItemSummary,
   isReferenceKind,
   itemCounts,
@@ -18,6 +19,8 @@ import {
   REFERENCE_KINDS,
   type ReferenceKind,
   type RefRow,
+  saleConditionText,
+  saleSheet,
   underweightCars,
   wheelsetPlanner,
 } from '@railtally/core';
@@ -41,6 +44,7 @@ export const MCP_TOOL_NAMES = [
   'list_reference',
   'get_report',
   'get_series',
+  'get_for_sale',
 ] as const;
 
 export interface McpScope {
@@ -315,6 +319,62 @@ export function createMcpServer({
   );
 
   registerSeriesTool(server, db, collectionId);
+
+  // What's for sale (FS3, approved 2026-12-14): the same rows as the sale sheet, so Claude can
+  // answer "what am I selling?" and draft a sale post. Only what a buyer may see: never what it
+  // cost, values, location or notes. Claude can't mark items for sale or change prices.
+  server.registerTool(
+    'get_for_sale',
+    {
+      title: 'Items for sale',
+      description:
+        'Owned items the user marked For sale, as on their sale sheet: item id, name, maker, catalog number, ' +
+        'scale, road and number, condition of the model and box, the public sale note and the asking price ' +
+        '(null = make an offer), plus the asking prices added up per currency. Use it to say what is for sale ' +
+        'or to draft a sale post. It never shows cost or values. Marking items for sale and setting prices ' +
+        'is done by the user in RailTally.',
+      inputSchema: {
+        category: z.enum(CATEGORIES).optional(),
+        query: z.string().max(200).optional().describe('Only items matching these words or numbers'),
+        limit: z.number().int().min(1).max(500).optional().describe('Default 200'),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ category, query, limit }) => {
+      const sheet = saleSheet(db, collectionId, { category, q: query || undefined });
+      const scale = getSettings(db, collectionId)['display.condition_scale'];
+      const shown = sheet.rows.slice(0, limit ?? 200);
+      return text({
+        count: sheet.rows.length,
+        shown: shown.length,
+        totals: sheet.totals.map((t) => ({
+          currency: t.currency,
+          items: t.items,
+          minor: t.totalMinor,
+          formatted: formatMoney(t.totalMinor, t.currency),
+        })),
+        items: shown.map((r) => ({
+          itemId: r.itemId,
+          name: r.description,
+          maker: r.manufacturer,
+          catalogNumber: r.catalogNumber,
+          scale: r.scale,
+          category: r.category,
+          road: r.road,
+          condition: saleConditionText(r, scale) || null,
+          saleNote: r.saleNote,
+          asking:
+            r.askingMinor != null && r.askingCurrency
+              ? {
+                  minor: r.askingMinor,
+                  currency: r.askingCurrency,
+                  formatted: formatMoney(r.askingMinor, r.askingCurrency),
+                }
+              : null,
+        })),
+      });
+    },
+  );
 
   // Listed only while lookups are on (each request makes its own server, so it follows the switch).
   if (catalog && catalogOn(db)) registerCatalogTool(server, db, collectionId, catalog);

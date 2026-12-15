@@ -18,6 +18,8 @@ On **Home**, the **Ready for a show?** card: **Prepare for show** keeps a copy o
 
 The **Show** tab on the phone (or **Open show mode** on the Home card) is a full-screen search built for standing at a table: big results, a red **You already have this exact one** or an orange **On preorder** banner, and your wishlist.
 
+If you have your own sale table, items you've marked **For sale** show **For sale, asking $75.00** and their sale note, so the phone tells you your price. Press **Update now** on the Home card after changing prices, so the copy on the phone has them.
+
 ## Quick purchases
 
 **Add purchase** records what you bought, even offline: one or more items (**Add another item**, **Same again**), the seller, the date and one photo for everything. Give a price per item, or one price for the lot, split by share. All fields are optional.

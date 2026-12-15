@@ -339,6 +339,36 @@ describe('MCP tools', () => {
     expect(await call('get_report', { report: 'wheelsets' })).toMatchObject({ groups: [] });
   });
 
+  it('get_for_sale lists what is for sale with asking prices, never cost', async () => {
+    const t = await world();
+    const { send } = t;
+    await body(
+      send('PATCH', `/items/${t.owned.id}`, {
+        version: t.owned.version,
+        conditionGrade: 9,
+        costStatus: 'paid',
+        pricePaid: { amountMinor: 2000, currency: 'USD' },
+        forSale: true,
+        askingPrice: { amountMinor: 3200, currency: 'USD' },
+        saleNote: 'Runs well',
+      }),
+    );
+    const { call } = await connect(t, tokenFor(t));
+    const r = await call('get_for_sale');
+    expect(r.count).toBe(1);
+    expect(r.totals).toEqual([{ currency: 'USD', items: 1, minor: 3200, formatted: '$32.00' }]);
+    expect(r.items[0]).toMatchObject({
+      itemId: t.owned.id,
+      name: 'Hopper',
+      maker: 'Atlas',
+      saleNote: 'Runs well',
+      asking: { minor: 3200, currency: 'USD', formatted: '$32.00' },
+    });
+    expect(r.items[0].condition).toBeTruthy();
+    expect(JSON.stringify(r)).not.toContain('2000');
+    expect((await call('get_for_sale', { category: 'locomotive' })).count).toBe(0);
+  });
+
   it('get_series lists series with progress and shows one place by place', async () => {
     const t = await world();
     const { send } = t;

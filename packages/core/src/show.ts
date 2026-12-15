@@ -7,7 +7,8 @@
 // left out, as on the insurance list. Purchases recorded at a show (quick-add drafts waiting for
 // approval at home) are in it too, counted as owned, and an item's own scanned box barcode joins
 // its product's codes as a search hint (pre-beta review 2026-12-10): never written to the
-// product, scans are hints.
+// product, scans are hints. Items for sale carry their asking price and public sale note (FS3,
+// approved 2026-12-14), so at your own show table the phone shows what you're asking.
 
 import type { Db } from '@railtally/db';
 import { collections, items as itemsTable, productIdentifiers } from '@railtally/db/schema';
@@ -42,6 +43,11 @@ export interface ShowItem {
   wishlistMaxPriceMinor: number | null;
   wishlistCurrency: string | null;
   wishlistPriority: number | null;
+  /** Owned items for sale (FS3): the asking price and the public sale note; null otherwise. */
+  forSale: boolean;
+  askingPriceMinor: number | null;
+  askingCurrency: string | null;
+  saleNote: string | null;
   /** Attachment id of the primary photo (thumbnail at /attachments/:id/file?thumb=1). */
   photoId: string | null;
   /** UPC/EAN/JAN codes of its product, normalized. */
@@ -139,6 +145,10 @@ export function showSnapshot(db: Db, collectionId: string): ShowSnapshot {
         wishlistMaxPriceMinor: s.wishlistMaxPriceMinor,
         wishlistCurrency: s.wishlistCurrency,
         wishlistPriority: s.wishlistPriority,
+        forSale: s.forSale && s.status === 'owned',
+        askingPriceMinor: s.forSale ? s.askingPriceMinor : null,
+        askingCurrency: s.forSale ? s.askingCurrency : null,
+        saleNote: s.forSale ? s.saleNote : null,
         photoId: s.primaryPhotoId,
         barcodes: withBoxBarcode(
           s.productId ? (barcodes.get(s.productId) ?? []) : [],

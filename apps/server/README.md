@@ -194,6 +194,7 @@ RailTally includes an MCP server, so an assistant such as Claude can answer ques
 | `list_reference`       | Any reference list (road names with reporting mark and kind, manufacturers, scales, car types...)                           |
 | `get_report`           | `duplicates`, `weights` (NMRA RP-20.1) or `wheelsets`                                                                       |
 | `get_series`           | Series checklists: every series with progress, or one place by place (have / on order / wanted / missing, reruns, extras)   |
+| `get_for_sale`         | Items marked For sale, as on the sale sheet: condition, sale note, asking price; totals per currency. Never cost or values  |
 
 Numbers in `check_owned` must match apart from spaces and punctuation; leading zeros count (`06510` is not `6510`).
 

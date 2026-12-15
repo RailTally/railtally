@@ -90,6 +90,8 @@ To show buyers what you have, press **Sale sheet** on the For sale tab. It uses 
 
 Items without an asking price say "Make an offer". The sheet never shows what you paid, values, locations or your private notes.
 
+At your own sale table, [show mode](../show/) shows each for-sale item's asking price and sale note, even offline. And if you use Claude with RailTally, it can list what's for sale and draft a post from it ([Claude](../assistants/#what-claude-can-and-can-t-do)): it sees what the sheet shows and nothing more.
+
 ## Sales and gain or loss
 
 **Sell** on the item page, or select several items in the list. Record the buyer or marketplace, the price per item, shipping charged, fees and postage, or simply what reached your account. Each item gets its share of the money and a **gain or loss** (unknown when its cost is unknown). Sales are listed under **Orders → Sales**.
