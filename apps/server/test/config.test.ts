@@ -79,6 +79,8 @@ describe('unsafeLocationReason', () => {
     expect(at('Z:\\RailTally', '\\\\nas\\trains\\RailTally')).toMatch(/network drive.*nas/);
     expect(at('C:\\RailTally', 'C:\\RailTally')).toBeNull();
     expect(at('C:\\RailTally', '\\\\?\\C:\\RailTally')).toBeNull(); // a long local path
+    // A junction or subst drive that leads into a sync folder (Antigravity review R7).
+    expect(at('R:\\RailTally', 'C:\\Users\\someone\\OneDrive\\RailTally')).toMatch(/OneDrive/);
     expect(win('C:\\Users\\someone\\SynologyDrive\\RailTally')).toMatch(/SynologyDrive/);
     expect(win('C:\\Users\\someone\\Box Sync\\RailTally')).toMatch(/Box Sync/);
     expect(win('C:\\Users\\someone\\OneDrive – Persönlich\\RailTally')).toMatch(/cloud-sync/);

@@ -45,7 +45,7 @@ export interface DemoInfo {
 export type StartResult = { user: AuthUser; collectionId: string } | { error: 'busy' | 'too_many' };
 
 /** Counts recent starts per visitor address, in memory (a restart forgets, which is fine). */
-class HourlyCounter {
+export class HourlyCounter {
   private hits = new Map<string, number[]>();
   private readonly limit: number;
   constructor(limit: number) {
@@ -69,6 +69,17 @@ class HourlyCounter {
       }
     }
     return true;
+  }
+  /**
+   * Forgets every address with no visit in the last hour, as the privacy page promises; the
+   * sweep calls it, so an address that never comes back isn't kept (Antigravity review R8).
+   */
+  prune(now: number): void {
+    for (const [k, t] of this.hits) if (t.every((x) => now - x >= HOUR)) this.hits.delete(k);
+  }
+  /** How many addresses are remembered (for tests). */
+  get size(): number {
+    return this.hits.size;
   }
 }
 
@@ -320,6 +331,7 @@ export function createDemo(opts: {
     },
 
     async sweep(db, now = Date.now()) {
+      counter.prune(now);
       const all = db.select().from(demoSandboxes).all();
       let removed = 0;
       for (const s of all) {

@@ -73,8 +73,12 @@ export function unsafeLocationReason({ path, platform, fsType, realPath }: Locat
   if (/^(\\\\|\/\/)/.test(path)) return 'it is a network share (UNC path)';
   if (realPath && UNC.test(realPath)) return `it is on a network drive (${realPath})`;
 
-  const cloud = path.split(/[\\/]+/).find((segment) => CLOUD_SYNC_FOLDER.test(segment));
-  if (cloud) return `it is inside a cloud-sync folder ("${cloud}")`;
+  // The path as typed, and where it really leads (a link, junction or subst drive into one;
+  // Antigravity review R7).
+  for (const where of realPath ? [path, realPath] : [path]) {
+    const cloud = where.split(/[\\/]+/).find((segment) => CLOUD_SYNC_FOLDER.test(segment));
+    if (cloud) return `it is inside a cloud-sync folder ("${cloud}")`;
+  }
 
   if (platform === 'linux' && fsType !== undefined) {
     const name = UNSAFE_FS_TYPES.get(fsType >>> 0);

@@ -7,7 +7,7 @@ import { eq, isNull } from 'drizzle-orm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ANONYMOUS_BODY_BYTES } from '../src/app.ts';
 import type { DemoConfig } from '../src/config.ts';
-import { allowed, createDemo, DEMO_MAX_FILES } from '../src/demo-sandboxes.ts';
+import { allowed, createDemo, DEMO_MAX_FILES, HourlyCounter } from '../src/demo-sandboxes.ts';
 import type { PlaceLookup } from '../src/demo-visits.ts';
 import { FileStore } from '../src/files/store.ts';
 import { silentLogger } from '../src/logger.ts';
@@ -355,5 +355,18 @@ describe('demo allow-list', () => {
     expect(allowed('POST', '/api/auth/logout', id)).toBe(true);
     expect(allowed('GET', '/mcp', id)).toBe(false);
     expect(allowed('GET', '/', id)).toBe(true);
+  });
+});
+
+describe('the per-address counter (Antigravity review R8)', () => {
+  it('forgets an address an hour after its last visit, even if it never comes back', () => {
+    const counter = new HourlyCounter(10);
+    const t0 = 1_800_000_000_000;
+    counter.allow('203.0.113.7', t0);
+    counter.allow('198.51.100.2', t0 + 30 * 60 * 1000);
+    counter.prune(t0 + 59 * 60 * 1000);
+    expect(counter.size).toBe(2);
+    counter.prune(t0 + 61 * 60 * 1000);
+    expect(counter.size).toBe(1);
   });
 });
