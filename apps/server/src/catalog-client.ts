@@ -137,7 +137,11 @@ const SeriesSearchAnswer = z.object({ series: z.array(z.unknown()).max(100) });
 
 export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch): CatalogClient {
   const base = baseUrl.replace(/\/$/, '');
-  const call = async (path: string) => {
+  /**
+   * A GET. `list`: a search, where 404 means an older catalog without it (notOffered), not
+   * "no such product" (Antigravity P8).
+   */
+  const call = async (path: string, opts: { list?: boolean } = {}) => {
     let res: Response;
     try {
       res = await fetchImpl(`${base}${path}`, {
@@ -153,7 +157,7 @@ export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch):
       throw new CatalogError('server.catalog.unreachable');
     }
     // 410: withdrawn with no replacement; the catalog no longer shows its facts.
-    if (res.status === 404 || res.status === 410) return null;
+    if (!opts.list && (res.status === 404 || res.status === 410)) return null;
     if (res.status === 429) throw new CatalogError('server.catalog.busy');
     if (!res.ok) throw statusError(res.status);
     return res.json().catch(() => {
@@ -265,7 +269,7 @@ export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch):
       if (input.q?.trim()) params.set('q', input.q.trim());
       if (input.category) params.set('category', input.category);
       params.set('limit', '25');
-      const parsed = SearchAnswer.safeParse(await call(`/api/v1/products?${params}`));
+      const parsed = SearchAnswer.safeParse(await call(`/api/v1/products?${params}`, { list: true }));
       if (!parsed.success) throw new CatalogError('server.catalog.unreadable');
       // One product this build can't read (a newer catalog field or value) is left out rather
       // than failing the whole search; only an answer with nothing readable is an error.
@@ -280,7 +284,7 @@ export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch):
       const params = new URLSearchParams();
       if (input.q?.trim()) params.set('q', input.q.trim());
       if (input.maker?.trim()) params.set('maker', input.maker.trim());
-      const parsed = SeriesSearchAnswer.safeParse(await call(`/api/v1/series?${params}`));
+      const parsed = SeriesSearchAnswer.safeParse(await call(`/api/v1/series?${params}`, { list: true }));
       if (!parsed.success) throw new CatalogError('server.catalog.unreadable');
       return parsed.data.series;
     },

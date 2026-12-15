@@ -201,6 +201,11 @@ describe('catalog client', () => {
     expect(notOffered).toBeInstanceOf(CatalogError);
     expect(notOffered.key).toBe('server.catalog.notOffered');
     expect(notOffered.message).toMatch(/can't do this yet/);
+    // Searches too: an older catalog without series search isn't "unreadable" (Antigravity P8).
+    for (const search of [() => older.searchSeries({ q: 'state' }), () => older.search({ q: 'x' })]) {
+      expect(((await search().catch((e) => e)) as CatalogError).key).toBe('server.catalog.notOffered');
+    }
+    expect(await older.getSeries('nope')).toBeNull();
     const broken = await catalogClient('https://catalog.example', fake({}, 500))
       .lookup([{ maker: 'atlas', catalog: '1', road: null }])
       .catch((e) => e);
