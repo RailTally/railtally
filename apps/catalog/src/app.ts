@@ -25,6 +25,14 @@ import {
   searchWithMakerWords,
 } from './products.ts';
 import type { References } from './references.ts';
+import {
+  getPublicSeries,
+  searchSeries,
+  seriesChangesSince,
+  seriesOfProduct,
+  seriesSubmissionStatus,
+  submitSeries,
+} from './series.ts';
 import { homePage, logo, messagePage, Names, productPage, searchPage } from './site.ts';
 import { type CatalogStats, catalogStats } from './stats.ts';
 import {
@@ -322,6 +330,67 @@ export function createCatalogApp(opts: AppOptions) {
     const key = keyOf(c);
     if (key instanceof Response) return key;
     const found = submissionStatus(opts.db(), key.id, [c.req.param('id').slice(0, 60)])[0];
+    if (!found) return c.json({ error: 'not_found', message: 'No such submission.' }, 404);
+    return c.json(found);
+  });
+
+  // --- Series checklists (roadmap 6.3 SR6; docs/community-catalog.md §6.7) ---------------
+
+  app.get('/api/v1/series', (c) => {
+    const q = (c.req.query('q') ?? '').slice(0, 200);
+    const maker = (c.req.query('maker') ?? '').slice(0, 120);
+    if (!q.trim() && !maker.trim())
+      return c.json({ error: 'validation_failed', message: 'Give search words or a maker.' }, 400);
+    return c.json({ series: searchSeries(opts.db(), { q, maker }) });
+  });
+
+  app.get('/api/v1/series/changes', (c) => {
+    const since = Number(c.req.query('since') ?? 0);
+    if (!Number.isFinite(since) || since < 0)
+      return c.json({ error: 'validation_failed', message: 'since must be an instant in milliseconds.' }, 400);
+    const after = c.req.query('after') ?? null;
+    if (after !== null && !/^[0-9a-f-]{36}$/i.test(after))
+      return c.json({ error: 'validation_failed', message: 'after must be a series id.' }, 400);
+    return c.json(seriesChangesSince(opts.db(), since, after));
+  });
+
+  app.get('/api/v1/series/:id', (c) => {
+    const found = getPublicSeries(opts.db(), c.req.param('id'));
+    if (found === 'withdrawn')
+      return c.json({ error: 'withdrawn', message: 'This series was withdrawn from the catalog.' }, 410);
+    if (!found) return c.json({ error: 'not_found', message: 'No such series.' }, 404);
+    return c.json(found);
+  });
+
+  app.get('/api/v1/products/:id/series', (c) => c.json({ series: seriesOfProduct(opts.db(), c.req.param('id')) }));
+
+  app.post('/api/v1/series-submissions', limitBody, async (c) => {
+    const key = keyOf(c);
+    if (key instanceof Response) return key;
+    if (!opts.refs) return c.json({ error: 'unavailable', message: 'The catalog has no built-in lists loaded.' }, 503);
+    if (!sendLimiter.allow(key.id)) {
+      c.header('Retry-After', '60');
+      return c.json({ error: 'rate_limited', message: 'Too many sends. Try again in a minute.' }, 429);
+    }
+    const result = submitSeries(opts.db(), opts.refs, key.id, await body(c));
+    if (!result.ok) return c.json({ error: 'validation_failed', problems: result.problems }, 422);
+    return c.json({ batchId: result.batchId, id: result.id, duplicateOf: result.duplicateOf }, 201);
+  });
+
+  app.post('/api/v1/series-submissions/status', limitBody, async (c) => {
+    const key = keyOf(c);
+    if (key instanceof Response) return key;
+    const input = (await body(c)) as { ids?: unknown } | undefined;
+    const ids = input?.ids;
+    if (!Array.isArray(ids) || ids.length > MAX_LOOKUP || !ids.every((id) => typeof id === 'string' && id.length <= 60))
+      return c.json({ error: 'validation_failed', message: `Send up to ${MAX_LOOKUP} submission ids.` }, 400);
+    return c.json({ submissions: seriesSubmissionStatus(opts.db(), key.id, ids as string[]) });
+  });
+
+  app.get('/api/v1/series-submissions/:id', (c) => {
+    const key = keyOf(c);
+    if (key instanceof Response) return key;
+    const found = seriesSubmissionStatus(opts.db(), key.id, [c.req.param('id').slice(0, 60)])[0];
     if (!found) return c.json({ error: 'not_found', message: 'No such submission.' }, 404);
     return c.json(found);
   });

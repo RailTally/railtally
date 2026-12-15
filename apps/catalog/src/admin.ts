@@ -45,6 +45,20 @@ import {
   setKeyBlocked,
   waitingEntries,
 } from './review.ts';
+import {
+  approveSeries,
+  type CatalogSeries,
+  type CreateData,
+  entryName,
+  getSeries,
+  type PlaceFacts,
+  rejectSeries,
+  type SeriesReviewEdits,
+  type SeriesSubmissionRow,
+  seriesQueue,
+  type UpdateData,
+  waitingSeriesSubmission,
+} from './series.ts';
 import { type Facts, REF_FIELDS, type RefField } from './submissions.ts';
 import {
   applyUpload,
@@ -521,8 +535,36 @@ export function adminRoutes(opts: AdminOptions) {
 
   // --- Review (§6.4) ---
   app.get('/admin/review', (c) =>
-    c.html(page('Review', c.get('staff'), queuePage(reviewQueue(db()), makerName), c.req.query('msg'))),
+    c.html(
+      page(
+        'Review',
+        c.get('staff'),
+        queuePage(reviewQueue(db()), makerName) + seriesQueueSection(seriesQueue(db()), makerName),
+        c.req.query('msg'),
+      ),
+    ),
   );
+
+  // A series is decided whole, on its own page (§6.7).
+  const seriesPage_ = (c: Context<Env>, id: string, problems: string[] | null, status = 200) => {
+    const row = waitingSeriesSubmission(db(), id);
+    if (!row) return c.redirect('/admin/review?msg=decided', 303);
+    return c.html(
+      page('Review', c.get('staff'), seriesReviewPage(db(), c.get('staff'), row, problems, makerName)),
+      status as 200,
+    );
+  };
+  app.get('/admin/review/series/:id', (c) => seriesPage_(c, c.req.param('id'), null));
+  app.post('/admin/review/series/:id', async (c) => {
+    const id = c.req.param('id');
+    const f = await c.req.parseBody();
+    const note = String(f.note ?? '');
+    const result =
+      f.decision === 'reject'
+        ? rejectSeries(db(), id, reviewer(c), note)
+        : approveSeries(db(), id, reviewer(c), seriesEditsFrom(f), note);
+    return result.ok ? c.redirect('/admin/review?msg=decided', 303) : seriesPage_(c, id, result.problems, 400);
+  });
 
   const reviewer = (c: Context<Env>) => ({ id: c.get('staff').id, username: c.get('staff').username });
   const batchPage_ = (c: Context<Env>, batchId: string, problems: string[] | null, status = 200) => {
@@ -1277,5 +1319,134 @@ function tokensSection(db: CatalogDb, staff: { csrf: string }, newToken?: string
   <form method="post" action="/admin/tokens">${csrfField(staff)}
     <label>Name <span class="hint">what uses it</span><input type="text" name="name" maxlength="60" required></label>
     <button class="secondary">Make a token</button>
+  </form>`;
+}
+
+// --- Series on the Review page (§6.7) -------------------------------------------------------
+
+function seriesQueueSection(rows: SeriesSubmissionRow[], makerName: (k: string) => string): string {
+  if (!rows.length) return '';
+  return `<h2>Series</h2><p class="muted">Oldest first. A series is approved or rejected whole.</p>
+  <table><thead><tr><th>Sent (UTC)</th><th>What</th><th class="num">Places</th></tr></thead><tbody>${rows
+    .map((r) => {
+      const d = JSON.parse(r.data) as CreateData | UpdateData;
+      const what =
+        r.kind === 'create'
+          ? `New: ${makerName(r.manufacturer_key)} “${(d as CreateData).name}”`
+          : `Changes to a series of ${makerName(r.manufacturer_key)}`;
+      const n =
+        r.kind === 'create'
+          ? (d as CreateData).entries.length
+          : (d as UpdateData).entries.length + (d as UpdateData).remove.length;
+      return `<tr><td><a href="/admin/review/series/${h(encodeURIComponent(r.id))}">${h(date(r.created_at))}</a></td>
+        <td>${h(what)}${r.duplicate_of ? ' <span class="muted">· probably already in the catalog</span>' : ''}</td><td class="num">${n}</td></tr>`;
+    })
+    .join('')}</tbody></table>`;
+}
+
+/** The reviewer's edits from the series form: `name`, `description`, `p:<i>:<field>`, `drop:<i>:<product>`. */
+export function seriesEditsFrom(f: Record<string, unknown>): SeriesReviewEdits {
+  const edits: SeriesReviewEdits = {};
+  if (typeof f.name === 'string') edits.name = f.name;
+  if (typeof f.description === 'string') edits.description = f.description;
+  if (typeof f.revision === 'string' && /^\d+$/.test(f.revision)) edits.revision = Number(f.revision);
+  const places: NonNullable<SeriesReviewEdits['places']> = {};
+  for (const [k, v] of Object.entries(f)) {
+    if (typeof v !== 'string') continue;
+    const field = /^p:(\d+):(number|label|kind|note)$/.exec(k);
+    if (field) {
+      const i = Number(field[1]);
+      places[i] = { ...places[i], [field[2] as string]: v };
+    }
+    const drop = /^drop:(\d+):(.+)$/.exec(k);
+    if (drop && v === 'on') {
+      const i = Number(drop[1]);
+      places[i] = { ...places[i], drop: [...(places[i]?.drop ?? []), drop[2] as string] };
+    }
+  }
+  edits.places = places;
+  return edits;
+}
+
+function seriesPlaceRows(db: CatalogDb, places: PlaceFacts[], current: CatalogSeries | null): string {
+  const was = new Map((current?.entries ?? []).map((e) => [e.id, e]));
+  return places
+    .map((p, i) => {
+      const before = p.entryId ? was.get(p.entryId) : undefined;
+      const status = !p.entryId
+        ? 'new'
+        : before
+          ? `was ${entryName(before)}${before.kind === 'special' ? ' (special)' : ''}`
+          : 'taken out meanwhile';
+      const products = p.productIds.length
+        ? p.productIds
+            .map((id) => {
+              const prod = getProduct(db, id);
+              return `<label class="hint" style="display:block"><input type="checkbox" name="drop:${i}:${h(id)}"> drop <a href="/admin/products/${h(id)}">${h(prod ? `${prod.catalogNumber} ${prod.name}` : id)}</a></label>`;
+            })
+            .join('')
+        : '<span class="muted">no products yet</span>';
+      return `<tr><td class="muted">${h(status)}</td>
+        <td><input type="text" name="p:${i}:number" value="${h(p.number)}" maxlength="20" style="max-width:6rem"></td>
+        <td><input type="text" name="p:${i}:label" value="${h(p.label)}" maxlength="120"></td>
+        <td><select name="p:${i}:kind"><option value="regular"${p.kind === 'regular' ? ' selected' : ''}>regular</option><option value="special"${p.kind === 'special' ? ' selected' : ''}>special</option></select>
+          <input type="text" name="p:${i}:note" value="${h(p.note)}" maxlength="200" placeholder="why special"></td>
+        <td>${products}</td></tr>`;
+    })
+    .join('');
+}
+
+function seriesReviewPage(
+  db: CatalogDb,
+  staff: Staff & { csrf: string },
+  row: SeriesSubmissionRow,
+  problems: string[] | null,
+  makerName: (k: string) => string,
+): string {
+  const action = `/admin/review/series/${h(encodeURIComponent(row.id))}`;
+  const from = db
+    .prepare('SELECT display_name, approved_count, rejected_count FROM submitter_keys WHERE id = ?')
+    .get(row.submitter_key_id) as { display_name: string; approved_count: number; rejected_count: number };
+  const head = (title: string) => `<p><a href="/admin/review">← Review</a></p>
+  <h1>${title}</h1>
+  <p>Sent ${h(date(row.created_at))} UTC by <strong>${h(from.display_name)}</strong> · ${from.approved_count} approved, ${from.rejected_count} rejected</p>
+  ${row.source_note ? `<p class="muted">Their source: ${h(row.source_note)}</p>` : ''}
+  ${problems ? `<div class="bad">${problems.map((x) => `<p>${h(x)}</p>`).join('')}<p>Nothing was decided.</p></div>` : ''}
+  ${row.duplicate_of ? `<p class="bad">Probably already in the catalog: ${h(getSeries(db, row.duplicate_of)?.name ?? row.duplicate_of)} (<code>${h(row.duplicate_of)}</code>). Reject it with a note, or rename it.</p>` : ''}`;
+  const tail = `<label>Note for the sender <span class="hint">required to reject; shown in their RailTally</span><textarea name="note" rows="2" maxlength="1000"></textarea></label>
+    <button name="decision" value="approve">Approve</button>
+    <button name="decision" value="reject" class="secondary">Reject</button>`;
+  const table = (rows: string) =>
+    `<table><thead><tr><th></th><th>Number</th><th>Name</th><th>Kind</th><th>Products in it</th></tr></thead><tbody>${rows}</tbody></table>`;
+  if (row.kind === 'create') {
+    const d = JSON.parse(row.data) as CreateData;
+    return `${head(`New series: ${h(makerName(d.manufacturerKey))} “${h(d.name)}”`)}
+    <p class="muted">Published as the community's (CC0). Change anything before approving and the sender is offered your changes. Products a place has none of are cars the catalog doesn't have yet.</p>
+    <form method="post" action="${action}">${csrfField(staff)}
+      <label>Name<input type="text" name="name" value="${h(d.name)}" maxlength="120"></label>
+      <label>Description <span class="hint">optional; the sender's own text is never sent</span><textarea name="description" rows="2" maxlength="1000"></textarea></label>
+      <h2>${d.entries.length} places</h2>${table(seriesPlaceRows(db, d.entries, null))}
+      ${tail}
+    </form>`;
+  }
+  const current = getSeries(db, row.series_id as string);
+  if (!current) return `${head('Changes to a series')}<p class="bad">The series is gone.</p>`;
+  const d = JSON.parse(row.data) as UpdateData;
+  const moved = row.base_revision !== null && row.base_revision !== current.revision;
+  const removed = d.remove
+    .map((id) => current.entries.find((e) => e.id === id))
+    .filter((e): e is NonNullable<typeof e> => !!e)
+    .map((e) => `<li>${h(entryName(e))}</li>`)
+    .join('');
+  return `${head(`Changes to ${h(makerName(current.manufacturerKey))} “${h(current.name)}”`)}
+  ${moved ? `<p class="bad">The series changed since they sent this (revision ${h(row.base_revision)} then, ${h(current.revision)} now).</p>` : ''}
+  <p class="muted">${h(current.licence)}${current.credits.length ? ` · ${h(current.credits.join(', '))}` : ''} · ${current.entries.length} places now. Only the places below change.</p>
+  <form method="post" action="${action}">${csrfField(staff)}
+    <input type="hidden" name="revision" value="${h(current.revision)}">
+    <label>Name${d.name ? ` <span class="hint">was “${h(d.name.from)}”</span>` : ''}<input type="text" name="name" value="${h(d.name?.to ?? current.name)}" maxlength="120"></label>
+    <label>Description<textarea name="description" rows="2" maxlength="1000">${h(current.description)}</textarea></label>
+    ${d.entries.length ? `<h2>Changed and new places</h2>${table(seriesPlaceRows(db, d.entries, current))}` : ''}
+    ${removed ? `<h2>Taken out</h2><ul>${removed}</ul>` : ''}
+    ${tail}
   </form>`;
 }

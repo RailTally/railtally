@@ -317,6 +317,82 @@ export const MIGRATIONS: string[] = [
     ON products (manufacturer_key, catalog_number_norm, road_number_norm)
     WHERE status <> 'withdrawn' AND catalog_number_norm <> '';
   `,
+  // 7: series checklists (roadmap 6.3 SR6, design approved 2026-12-14): a maker's
+  // numbered list, its places, and which catalog products fill each place. Never anyone's
+  // progress. Sent from RailTally one series at a time (`series_submissions`, sharing the send
+  // and key tables with products) and decided on the Review page.
+  `
+  CREATE TABLE series (
+    id TEXT PRIMARY KEY,
+    revision INTEGER NOT NULL DEFAULT 1,
+    status TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('published', 'withdrawn')),
+    replaced_by TEXT REFERENCES series(id),
+    manufacturer_key TEXT NOT NULL,
+    name TEXT NOT NULL,
+    name_norm TEXT NOT NULL,
+    description TEXT,
+    source TEXT NOT NULL CHECK (source IN ('manufacturer', 'community')),
+    licence TEXT NOT NULL DEFAULT 'CC0-1.0',
+    credit TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX series_natural_uq ON series (manufacturer_key, name_norm) WHERE status <> 'withdrawn';
+  CREATE INDEX series_updated_idx ON series (updated_at, id);
+
+  -- A place taken out is marked removed, never deleted, so installs that copied it can be told.
+  CREATE TABLE series_entries (
+    id TEXT PRIMARY KEY,
+    series_id TEXT NOT NULL REFERENCES series(id),
+    position INTEGER NOT NULL,
+    number TEXT,
+    number_norm TEXT,
+    label TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'regular' CHECK (kind IN ('regular', 'special')),
+    note TEXT,
+    removed_at INTEGER,
+    UNIQUE (id, series_id)
+  );
+  CREATE UNIQUE INDEX series_entries_number_uq ON series_entries (series_id, number_norm)
+    WHERE number_norm IS NOT NULL AND removed_at IS NULL;
+
+  -- A product fills one place per series (as in RailTally).
+  CREATE TABLE series_entry_products (
+    entry_id TEXT NOT NULL,
+    series_id TEXT NOT NULL,
+    product_id TEXT NOT NULL REFERENCES products(id),
+    FOREIGN KEY (entry_id, series_id) REFERENCES series_entries(id, series_id),
+    PRIMARY KEY (entry_id, product_id),
+    UNIQUE (series_id, product_id)
+  );
+  CREATE INDEX series_entry_products_product_idx ON series_entry_products (product_id);
+
+  CREATE TABLE series_submissions (
+    id TEXT PRIMARY KEY,
+    batch_id TEXT NOT NULL REFERENCES submission_batches(id),
+    kind TEXT NOT NULL CHECK (kind IN ('create', 'update')),
+    series_id TEXT REFERENCES series(id),
+    base_revision INTEGER,
+    manufacturer_key TEXT NOT NULL,
+    name_norm TEXT NOT NULL,
+    data TEXT NOT NULL CHECK (json_valid(data)),
+    source_note TEXT,
+    submitter_key_id TEXT NOT NULL REFERENCES submitter_keys(id),
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'superseded')),
+    reviewed_by TEXT REFERENCES accounts(id),
+    reviewed_at INTEGER,
+    review_note TEXT,
+    published_id TEXT REFERENCES series(id),
+    published_revision INTEGER,
+    published TEXT CHECK (published IS NULL OR json_valid(published)),
+    corrected TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(corrected)),
+    duplicate_of TEXT REFERENCES series(id),
+    created_at INTEGER NOT NULL,
+    CHECK ((kind = 'update') = (series_id IS NOT NULL))
+  );
+  CREATE INDEX series_submissions_status_idx ON series_submissions (status, created_at);
+  CREATE INDEX series_submissions_key_idx ON series_submissions (submitter_key_id, status);
+  `,
 ];
 
 /**

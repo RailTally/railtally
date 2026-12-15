@@ -17,6 +17,7 @@ import { normalizeCatalogNumber, normalizeIdentifier, normalizeRoadNumber } from
 import { audit, type CatalogDb, newId, touchPacksHolding } from './db.ts';
 import { getProduct, getPublicProduct } from './products.ts';
 import type { References } from './references.ts';
+import { pendingSeriesCount } from './series.ts';
 import {
   checkFacts,
   type Facts,
@@ -125,7 +126,9 @@ export function pendingCount(db: CatalogDb): { pending: number; oldestAt: number
   const row = db
     .prepare("SELECT count(*) AS n, min(created_at) AS oldest FROM submissions WHERE status = 'pending'")
     .get() as { n: number; oldest: number | null };
-  return { pending: row.n, oldestAt: row.oldest };
+  const series = pendingSeriesCount(db);
+  const oldest = [row.oldest, series.oldestAt].filter((x): x is number => x !== null);
+  return { pending: row.n + series.pending, oldestAt: oldest.length ? Math.min(...oldest) : null };
 }
 
 // --- Corrections a reviewer types ---------------------------------------------------------------

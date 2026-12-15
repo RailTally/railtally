@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { CatalogDb, Licence } from './db.ts';
 import { allPublished, type CatalogProduct } from './products.ts';
+import { allPublishedSeries, type CatalogSeries } from './series.ts';
 
 export const EXPORT_VERSION = 'v1';
 
@@ -31,6 +32,11 @@ export interface ExportManifest {
   withdrawn: number;
   files: { path: string; licence: Licence; scale: string | null; products: number; bytes: number; sha256: string }[];
   licences: { licence: Licence; url: string; products: number }[];
+  /**
+   * Series checklists (roadmap 6.3 SR6), one file per licence, apart from `files` so a reader of
+   * products never takes a series line for a product.
+   */
+  series: { path: string; licence: Licence; series: number; bytes: number; sha256: string }[];
 }
 
 /** Writes the export into `<root>/v1`; returns the manifest. */
@@ -39,6 +45,7 @@ export function writeExport(db: CatalogDb, root: string, now = new Date()): Expo
   const credits = { required: new Map<string, number>(), thanks: new Map<string, number>() };
   let total = 0;
   let withdrawn = 0;
+  const seriesLines = new Map<Licence, string[]>();
   const add = (licence: Licence, scale: string | null, line: string) => {
     const key = `${licence}|${scale ?? 'all'}`;
     const g = groups.get(key) ?? { licence, scale, lines: [] };
@@ -55,6 +62,11 @@ export function writeExport(db: CatalogDb, root: string, now = new Date()): Expo
       const list = p.licence === 'CC0-1.0' ? credits.thanks : credits.required;
       for (const c of p.credits) list.set(c, (list.get(c) ?? 0) + 1);
       total++;
+    }
+    for (const x of allPublishedSeries(db)) {
+      const lines = seriesLines.get(x.licence) ?? [];
+      lines.push(JSON.stringify(x satisfies CatalogSeries));
+      seriesLines.set(x.licence, lines);
     }
   })();
 
@@ -80,6 +92,21 @@ export function writeExport(db: CatalogDb, root: string, now = new Date()): Expo
     if (g.scale === null) perLicence.set(g.licence, g.lines.length);
   }
   files.sort((a, b) => a.path.localeCompare(b.path));
+  const series: ExportManifest['series'] = [];
+  for (const [licence, lines] of seriesLines) {
+    const folder = FOLDER[licence];
+    mkdirSync(join(staging, folder), { recursive: true });
+    const bytes = gzipSync(`${lines.join('\n')}\n`);
+    writeFileSync(join(staging, folder, 'series.jsonl.gz'), bytes);
+    series.push({
+      path: `${folder}/series.jsonl.gz`,
+      licence,
+      series: lines.length,
+      bytes: bytes.length,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+    });
+  }
+  series.sort((a, b) => a.path.localeCompare(b.path));
   const manifest: ExportManifest = {
     version: EXPORT_VERSION,
     generatedAt: now.toISOString(),
@@ -87,6 +114,7 @@ export function writeExport(db: CatalogDb, root: string, now = new Date()): Expo
     withdrawn,
     files,
     licences: [...perLicence].map(([licence, products]) => ({ licence, url: LICENCE_URL[licence], products })),
+    series,
   };
   writeFileSync(join(staging, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   writeFileSync(

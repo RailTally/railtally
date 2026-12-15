@@ -6,6 +6,7 @@ import { normalizeCatalogNumber, normalizeRoadNumber } from '@railtally/core/nor
 import { CATEGORIES } from '@railtally/shared';
 import { audit, type CatalogDb, touchPacksHolding } from './db.ts';
 import type { References, RefKind } from './references.ts';
+import { relinkWithdrawnProduct } from './series.ts';
 import { searchText } from './upload.ts';
 
 /** The fields a form sends (all text; empty = none). */
@@ -157,6 +158,7 @@ export function withdrawProduct(
       "UPDATE products SET status = 'withdrawn', replaced_by = ?, revision = ?, updated_at = ? WHERE id = ?",
     ).run(replacedBy, row.revision + 1, Date.now(), id);
     touchPacksHolding(db, id, Date.now());
+    relinkWithdrawnProduct(db, id, replacedBy, Date.now());
     audit(db, {
       actor,
       action: 'withdraw',
