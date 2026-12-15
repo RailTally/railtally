@@ -10,6 +10,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api } from '../lib/api.ts';
+import { useRefreshInstallSettings } from '../lib/queries.ts';
 
 interface KeyData {
   displayName: string | null;
@@ -22,6 +23,7 @@ const KEY = ['admin-catalog-key'];
 export function CatalogKeySection() {
   const { t } = useTranslation(['settings', 'common']);
   const queryClient = useQueryClient();
+  const refreshInstall = useRefreshInstallSettings();
   const q = useQuery({ queryKey: KEY, queryFn: () => api<KeyData>('/api/admin/catalog-key') });
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -37,6 +39,8 @@ export function CatalogKeySection() {
       });
       notifications.show({ color: 'green', message: t('catalogKey.forgotten', { count: done.waitingReset }) });
       await queryClient.invalidateQueries({ queryKey: KEY });
+      // Nothing has been sent under a key now: Settings' CC0 note changes (R3).
+      await refreshInstall();
     } catch (err) {
       notifications.show({ color: 'red', message: err instanceof ApiError ? err.message : t('common:unreachable') });
       await queryClient.invalidateQueries({ queryKey: KEY });

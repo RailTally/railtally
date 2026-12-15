@@ -221,3 +221,12 @@ export function refMatches(r: RefRow, search: string): boolean {
   const fields = [r.name, ...r.aliases, r.reportingMark, r.code];
   return fields.some((f) => typeof f === 'string' && f.toLowerCase().includes(needle));
 }
+
+/**
+ * Install-wide settings (such as whether anything was ever sent to the community catalog) are
+ * read with each collection's settings: refetch them all after a change (Antigravity R3).
+ */
+export function useRefreshInstallSettings(): () => Promise<void> {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ predicate: (q) => q.queryKey[1] === 'settings' });
+}

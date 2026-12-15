@@ -22,7 +22,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api, type CoreMessage, coreMessageText, inCollection } from '../lib/api.ts';
-import { useReferenceList } from '../lib/queries.ts';
+import { useReferenceList, useRefreshInstallSettings } from '../lib/queries.ts';
 
 export interface CatalogRow {
   productId: string;
@@ -298,6 +298,7 @@ function SendSelected({
   const { t } = useTranslation('settings');
   // Kept for this dialog: trying again after a failed or timed-out send reuses it.
   const [sendId] = useState(newSendId);
+  const refreshInstall = useRefreshInstallSettings();
   const [sourceNote, setSourceNote] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [agree, setAgree] = useState(false);
@@ -319,6 +320,7 @@ function SendSelected({
           },
         }),
       );
+      if (firstSend) await refreshInstall();
     } catch (err) {
       if (err instanceof ApiError && Array.isArray(err.details.problems)) {
         // The catalog's own reasons (English), or core's, as they came.

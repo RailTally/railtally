@@ -22,6 +22,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api, type CoreMessage, coreMessageText, inCollection } from '../lib/api.ts';
+import { useRefreshInstallSettings } from '../lib/queries.ts';
 import { Card } from './Facts.tsx';
 import { FindSeriesModal } from './FindSeriesModal.tsx';
 
@@ -429,6 +430,7 @@ function SendSeriesModal({
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   const firstSend = !card.submitterName;
+  const refreshInstall = useRefreshInstallSettings();
   const send = card.preview.send;
   if (!send && !keys) return null;
   const linked = send?.entries.filter((e) => e.productIds.length > 0).length ?? 0;
@@ -447,6 +449,7 @@ function SendSeriesModal({
           ...(firstSend ? { displayName: displayName.trim(), agreeCc0: agree } : {}),
         },
       });
+      if (firstSend) await refreshInstall();
       onSent(next);
     } catch (err) {
       if (err instanceof ApiError && Array.isArray(err.details.problems)) {

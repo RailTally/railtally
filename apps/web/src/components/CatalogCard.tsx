@@ -26,7 +26,7 @@ import { ApiError, api, type CoreMessage, coreMessageText, inCollection } from '
 import type { ItemView, ProductView } from '../lib/items.ts';
 import { CATEGORY_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
-import { useReferenceList } from '../lib/queries.ts';
+import { useReferenceList, useRefreshInstallSettings } from '../lib/queries.ts';
 import { Card } from './Facts.tsx';
 
 export interface CatalogCardView {
@@ -510,6 +510,7 @@ function SendModal({
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   const firstSend = !card.submitterName;
+  const refreshInstall = useRefreshInstallSettings();
 
   // The item as it arrived next to the product: what goes is the product, as sold.
   const deliveredDiffers =
@@ -528,6 +529,8 @@ function SendModal({
           ...(firstSend ? { displayName: displayName.trim(), agreeCc0: agree } : {}),
         },
       });
+      // The first send turns on "something was sent" for the install (Settings' CC0 note).
+      if (firstSend) await refreshInstall();
       onSent(next);
     } catch (err) {
       if (err instanceof ApiError && Array.isArray(err.details.problems)) {
@@ -700,6 +703,7 @@ function CorrectModal({
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   const firstSend = !card.submitterName;
+  const refreshInstall = useRefreshInstallSettings();
 
   const send = async () => {
     setBusy(true);
@@ -714,6 +718,7 @@ function CorrectModal({
           ...(firstSend ? { displayName: displayName.trim(), agreeCc0: agree } : {}),
         },
       });
+      if (firstSend) await refreshInstall();
       onDone(next, null);
     } catch (err) {
       // The catalog merged the product into another: the copy now points there.
