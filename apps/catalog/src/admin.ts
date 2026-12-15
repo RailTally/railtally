@@ -929,7 +929,7 @@ function productsPage(q: string, rows: ProductListRow[], refs: References, maker
       ? `<table><thead><tr><th>Manufacturer</th><th>Catalog no.</th><th>Name</th><th>Scale</th><th>Road</th><th>Status</th><th class="num">Rev.</th><th>Updated (UTC)</th></tr></thead><tbody>${rows
           .map(
             (r) =>
-              `<tr><td>${h(makerName(r.manufacturer_key))}</td><td><a href="/admin/products/${h(r.id)}">${h(r.catalog_number)}</a></td><td>${h(r.name)}</td><td>${h(refName(refs, 'scale', r.scale_key))}</td>
+              `<tr><td>${h(makerName(r.manufacturer_key))}</td><td><a href="/admin/products/${h(r.id)}">${r.catalog_number ? h(r.catalog_number) : '<span class="muted">only in a set</span>'}</a></td><td>${h(r.name)}</td><td>${h(refName(refs, 'scale', r.scale_key))}</td>
               <td>${h([refName(refs, 'road_name', r.road_name_key), r.road_number].filter(Boolean).join(' '))}</td><td>${h(r.status)}</td><td class="num">${r.revision}</td><td>${h(date(r.updated_at))}</td></tr>`,
           )
           .join(

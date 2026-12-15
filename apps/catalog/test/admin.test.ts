@@ -261,6 +261,26 @@ describe('catalog admin interface', () => {
     expect(all).not.toContain('378219');
   });
 
+  it('links a piece sold only in a set from the Products table, though it has no number (Q2)', async () => {
+    const { app, db, password } = await setup();
+    const { cookie } = await signIn(app, password);
+    const { csrf } = await pageWithCsrf(app, cookie, '/admin/upload');
+    const form = new FormData();
+    form.set('csrf', csrf);
+    form.set('file', new File([CSV], 'atlas.csv'));
+    form.set('maker', 'mfr:atlas');
+    form.set('licence', 'CC0-1.0');
+    form.set('permission', 'Test');
+    const dry = await (await app.request('/admin/upload', { method: 'POST', headers: { cookie }, body: form })).text();
+    await post(app, cookie, /action="(\/admin\/upload\/[^"]+\/publish)"/.exec(dry)?.[1] ?? '', { csrf });
+    const [a] = searchProducts(db, { catalog: '50005840' });
+    db.prepare("UPDATE products SET catalog_number = '', catalog_number_norm = '', in_set_only = 1 WHERE id = ?").run(
+      a?.id,
+    );
+    const list = await (await app.request('/admin/products', { headers: { cookie } })).text();
+    expect(list).toContain(`<a href="/admin/products/${a?.id}"><span class="muted">only in a set</span></a>`);
+  });
+
   it('changes a password (signing out other sessions), and the command line resets one', async () => {
     const { app, db, password } = await setup();
     const one = await signIn(app, password);

@@ -592,14 +592,17 @@ export function submitBatch(
       const catalogNorm = normalizeCatalogNumber(checked.facts.catalogNumber) ?? '';
       const roadNorm = normalizeRoadNumber(checked.facts.roadNumber) ?? '';
       const keyChanged = maker !== current.manufacturerKey || 'catalogNumber' in changes || 'roadNumber' in changes;
+      const updateId = newId();
       prepared.push({
         ref: item.ref,
-        id: newId(),
+        id: updateId,
         kind: 'update',
         productId: current.id,
         baseRevision: item.baseRevision,
         maker,
-        catalogNorm,
+        // A piece sold only in a set has no number; the column can't be empty, so it's stored as
+        // the create branch stores it (Antigravity review Q1). The duplicate check uses the raw norm.
+        catalogNorm: catalogNorm || `in-set:${updateId}`,
         roadNorm,
         data: { changes },
         unlisted: checked.unlisted,

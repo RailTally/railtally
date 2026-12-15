@@ -590,6 +590,16 @@ describe('suggested makers and pieces only sold in a set (the maintainer, 2026-1
       ['', true],
       ['', true],
     ]);
+
+    // A correction to such a piece is stored and approved (Antigravity review Q1: it failed the
+    // submissions table's non-empty number check), and two of them wait side by side.
+    const fix = send(db, key, [
+      { kind: 'update', ref: 'n1', productId: published[0], baseRevision: 1, changes: { name: 'Dining car' } },
+      { kind: 'update', ref: 'n2', productId: published[1], baseRevision: 1, changes: { name: 'Sleeper' } },
+    ]);
+    const fixBatch = fix.ok ? fix.batchId : '';
+    expect(approveGroups(db, refs, fixBatch, groupsOf(db, fixBatch), who, {}, '').ok).toBe(true);
+    expect(published.map((id) => getProduct(db, id)?.name)).toEqual(['Dining car', 'Sleeper']);
   });
 });
 
