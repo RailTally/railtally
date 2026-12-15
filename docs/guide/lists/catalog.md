@@ -132,7 +132,7 @@ You can send up to 100 products at a time, and up to 200 counting the new pieces
 
 **Show all dismissed again** brings back the products you chose not to send.
 
-**Can't be sent yet** says what to fix under each product, such as "Add the product number first" or a maker that isn't on RailTally's list. For a pack it names the piece. Fix it on the product and it moves to the other groups.
+**Can't be sent yet** says what to fix under each product, such as "Add the product number first" or "Pick the manufacturer first". A maker that isn't on RailTally's list doesn't stop it: it goes as a suggestion (see above). For a pack it names the piece. Fix it on the product and it moves to the other groups.
 
 If the catalog can't answer, the message says why: it can't be reached, it's busy, or it can't do this yet because it's waiting for an update. Try again later.
 

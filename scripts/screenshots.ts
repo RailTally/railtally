@@ -183,8 +183,13 @@ async function main() {
 
     await shoot(page, 'home');
 
+    // 25 rows a page, so the demo list is longer than a page and the pager shows below it
+    // (user-guide-notes "Lists and page width"); the whole page, so the pager is in the shot.
+    await page.evaluate(() => localStorage.setItem('railtally.pageSize', '25'));
     await page.goto(c('/items'));
-    await shoot(page, 'items');
+    await page.getByText(/Showing rows/).waitFor();
+    await shoot(page, 'items', { fullPage: true });
+    await page.evaluate(() => localStorage.removeItem('railtally.pageSize'));
 
     await page.goto(c('/items?view=preordered'));
     await shoot(page, 'preorders');
@@ -367,7 +372,14 @@ async function main() {
           check: {
             ok: false,
             problems: [
-              { productName: blocked.name, piece: false, message: { message: 'Add the product number first.' } },
+              // The shape core's canSendToCatalog gives (catalogSend.noCatalogNumber).
+              {
+                productId: blocked.productId,
+                code: 'no_catalog_number',
+                productName: blocked.name,
+                piece: false,
+                message: { key: 'catalogSend.noCatalogNumber', params: {}, text: 'Add the product number first.' },
+              },
             ],
           },
         });
