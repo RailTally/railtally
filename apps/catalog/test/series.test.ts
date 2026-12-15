@@ -340,6 +340,69 @@ describe('corrections to a series', () => {
     ).toEqual([`#3 New Jersey: product ${c.penn} is already in #2 Pennsylvania`]);
   });
 
+  it('refuses a correction based on an older revision, at sending and at approval', () => {
+    const c = catalog();
+    const { seriesId } = published(c);
+    const [, pa, nj] = getSeries(c.db, seriesId)?.entries ?? [];
+    // Two corrections from the same revision: the second would undo the first's car.
+    const label = idOf(
+      submitSeries(c.db, refs, c.key, {
+        kind: 'update',
+        sendId: sid(),
+        seriesId,
+        baseRevision: 1,
+        entries: [{ entryId: pa?.id, number: '2', label: 'Pennsylvania (PRR)', productIds: [c.penn] }],
+      }),
+    );
+    const other = createSubmitterKey(c.db, { displayName: 'Other', agreeCc0: true });
+    if (!other.ok) throw new Error(other.message);
+    const otherKey = authenticateKey(c.db, `Bearer ${other.key}`)?.id;
+    if (!otherKey) throw new Error('key');
+    const car = idOf(
+      submitSeries(c.db, refs, otherKey, {
+        kind: 'update',
+        sendId: sid(),
+        seriesId,
+        baseRevision: 1,
+        entries: [{ entryId: nj?.id, number: '3', label: 'New Jersey', productIds: [c.jersey] }],
+      }),
+    );
+    const first = approveSeries(c.db, car, who, { revision: 1 }, '');
+    if (!first.ok) throw new Error(first.problems.join('; '));
+    const second = approveSeries(c.db, label, who, { revision: 2 }, '');
+    expect(second.ok ? [] : second.problems).toEqual([
+      'The series changed since they sent this, and their places would undo those changes: reject it with a note so they check for updates and send it again.',
+    ]);
+    expect(
+      problemsOf(
+        submitSeries(c.db, refs, c.key, {
+          kind: 'update',
+          sendId: sid(),
+          seriesId,
+          baseRevision: 1,
+          entries: [{ entryId: pa?.id, number: '2', label: 'Pennsylvania (PRR)', productIds: [c.penn] }],
+        }),
+      ),
+    ).toEqual([
+      'the series changed in the catalog since you last checked: check for updates, then suggest your changes again',
+    ]);
+  });
+
+  it('refuses a new series with two places at one position', () => {
+    const c = catalog();
+    const r = submitSeries(c.db, refs, c.key, {
+      kind: 'create',
+      sendId: sid(),
+      manufacturerKey: 'mfr:micro-trains',
+      name: 'Doubles',
+      entries: [
+        { number: '14', label: 'Ohio', position: 14 },
+        { number: '14A', label: 'Ohio again', position: 14 },
+      ],
+    });
+    expect(problemsOf(r)).toEqual(['#14A Ohio again: the same position as another place']);
+  });
+
   it('refuses to approve when the series changed while the page was open', () => {
     const c = catalog();
     const { seriesId } = published(c);

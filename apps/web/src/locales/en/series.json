@@ -108,7 +108,8 @@
     "whatGoes_other": "“{{name}}” with {{count}} places",
     "linkedCount": "{{count}} of {{total}} places go with a car from the catalog. The others go as a place only.",
     "unlinkedIntro": "These cars are your own (not from the catalog), so their places go without them. Send the cars to the catalog first if you want them linked:",
-    "neverSent": "Never sent: which cars you own, what you paid, the series' description or your notes.",
+    "neverSent": "Never sent: which cars you own, what you paid, your items' notes or the series' description.",
+    "notesGo": "Each place's “why it's special” note goes with it and will be public:",
     "sourceNoteHint": "For the reviewer, for example \"Maker's 1997 flyer\" or a link to the maker's list.",
     "sendButton": "Send",
     "sent": "Sent. A person will review it.",
@@ -155,6 +156,7 @@
     "correction": {
       "field": "{{what}}: “{{mine}}” (catalog: “{{catalog}}”)",
       "new": "New place {{place}}",
+      "newWithNote": "New place {{place}}, with its note “{{note}}”",
       "remove": "Take out {{place}} (it's in your trash)",
       "cars_one": "{{place}}: {{count}} more car from the catalog",
       "cars_other": "{{place}}: {{count}} more cars from the catalog"

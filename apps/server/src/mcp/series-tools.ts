@@ -70,7 +70,8 @@ export function registerSeriesTool(server: McpServer, db: Db, collectionId: stri
         'apart). With `series` (a name, part of one, or an id), that series place by place: number, name, ' +
         'whether it is had, on order, wanted or missing, extra copies, and the catalog entries (reruns) in it ' +
         'with how many of each are owned. Sold, traded and lost cars and cars in the trash do not count. ' +
-        'Use `state` for just the missing (or other) places, e.g. a shopping list for a train show.',
+        'Use `state` for just the missing (or other) places, e.g. a shopping list for a train show. A long ' +
+        'list comes in pages of `limit` places: `page.nextOffset` is the `offset` for the next one.',
       inputSchema: {
         series: z.string().min(1).max(200).optional().describe('Series name, part of one, or id, e.g. "State cars"'),
         state: z
@@ -78,10 +79,17 @@ export function registerSeriesTool(server: McpServer, db: Db, collectionId: stri
           .optional()
           .describe('With series: only places in these states, e.g. ["missing", "wanted"]'),
         includeHidden: z.boolean().optional().describe('Without series: list hidden series too (default false)'),
+        offset: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe('With series: skip this many places (after the state filter), to read a long list in pages'),
+        limit: z.number().int().min(1).max(500).optional().describe('With series: places per page (default 200)'),
       },
       annotations: READ_ONLY,
     },
-    ({ series: query, state, includeHidden }) => {
+    ({ series: query, state, includeHidden, offset = 0, limit = 200 }) => {
       const all = listSeriesOverview(db, collectionId);
       const makers = new Map(listReference(db, collectionId, 'manufacturer').map((m) => [m.id, m.name]));
       if (!query) {
@@ -97,7 +105,8 @@ export function registerSeriesTool(server: McpServer, db: Db, collectionId: stri
         return {
           ...text({
             error: `No series matches "${query}".`,
-            series: all.map((s) => s.name),
+            series: all.slice(0, 50).map((s) => s.name),
+            moreSeries: all.length > 50 ? all.length - 50 : undefined,
           }),
           isError: true,
         };
@@ -105,7 +114,8 @@ export function registerSeriesTool(server: McpServer, db: Db, collectionId: stri
       if (found.length > 1) {
         return text({
           note: `${found.length} series match "${query}": ask again with the one meant (its name or id).`,
-          matches: found.map((s) => overviewRow(s, makers)),
+          matches: found.slice(0, 25).map((s) => overviewRow(s, makers)),
+          moreMatches: found.length > 25 ? found.length - 25 : undefined,
         });
       }
       const s = found[0] as SeriesOverview;
@@ -119,29 +129,28 @@ export function registerSeriesTool(server: McpServer, db: Db, collectionId: stri
         waiting.set(it.productId, c);
       }
       const wanted = state && state.length > 0 ? new Set<EntryState>(state) : null;
-      const places = d.entries
-        .filter((e) => !wanted || wanted.has(e.state))
-        .map((e) => ({
-          place: entryName(e.entry),
-          number: e.entry.number,
-          name: e.entry.label,
-          special: e.entry.kind === 'special' || undefined,
-          note: e.entry.note ?? undefined,
-          state: e.state,
-          owned: e.owned,
-          extras: e.extras || undefined,
-          catalogEntries: e.releases.map((r) => {
-            const p = products.get(r.productId);
-            const w = waiting.get(r.productId);
-            return {
-              name: p?.name ?? null,
-              catalogNumber: p?.catalogNumberRaw ?? null,
-              owned: r.owned,
-              preordered: w?.preordered || undefined,
-              wishlist: w?.wishlist || undefined,
-            };
-          }),
-        }));
+      const matching = d.entries.filter((e) => !wanted || wanted.has(e.state));
+      const places = matching.slice(offset, offset + limit).map((e) => ({
+        place: entryName(e.entry),
+        number: e.entry.number,
+        name: e.entry.label,
+        special: e.entry.kind === 'special' || undefined,
+        note: e.entry.note ?? undefined,
+        state: e.state,
+        owned: e.owned,
+        extras: e.extras || undefined,
+        catalogEntries: e.releases.map((r) => {
+          const p = products.get(r.productId);
+          const w = waiting.get(r.productId);
+          return {
+            name: p?.name ?? null,
+            catalogNumber: p?.catalogNumberRaw ?? null,
+            owned: r.owned,
+            preordered: w?.preordered || undefined,
+            wishlist: w?.wishlist || undefined,
+          };
+        }),
+      }));
       return text({
         ...overviewRow(s, makers),
         description: s.description ?? undefined,
@@ -151,7 +160,18 @@ export function registerSeriesTool(server: McpServer, db: Db, collectionId: stri
           formatted: formatMoney(d.paid.totalMinor, d.paid.currency),
           costUnknown: d.paid.unknown || undefined,
         },
-        placesShown: wanted ? `${places.length} of ${d.entries.length} (state: ${[...wanted].join(', ')})` : undefined,
+        placesShown: wanted
+          ? `${matching.length} of ${d.entries.length} (state: ${[...wanted].join(', ')})`
+          : undefined,
+        page:
+          offset > 0 || matching.length > offset + limit
+            ? {
+                offset,
+                shown: places.length,
+                of: matching.length,
+                nextOffset: matching.length > offset + limit ? offset + limit : undefined,
+              }
+            : undefined,
         places,
       });
     },

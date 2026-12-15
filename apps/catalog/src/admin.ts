@@ -1439,7 +1439,7 @@ function seriesReviewPage(
     .map((e) => `<li>${h(entryName(e))}</li>`)
     .join('');
   return `${head(`Changes to ${h(makerName(current.manufacturerKey))} “${h(current.name)}”`)}
-  ${moved ? `<p class="bad">The series changed since they sent this (revision ${h(row.base_revision)} then, ${h(current.revision)} now).</p>` : ''}
+  ${moved ? `<p class="bad">The series changed since they sent this (revision ${h(row.base_revision)} then, ${h(current.revision)} now). It can't be approved: their places would undo those changes. Reject it with a note so they check for updates and send it again.</p>` : ''}
   <p class="muted">${h(current.licence)}${current.credits.length ? ` · ${h(current.credits.join(', '))}` : ''} · ${current.entries.length} places now. Only the places below change.</p>
   <form method="post" action="${action}">${csrfField(staff)}
     <input type="hidden" name="revision" value="${h(current.revision)}">

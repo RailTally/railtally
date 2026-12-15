@@ -29,6 +29,8 @@ interface SendPlace {
   number: string | null;
   label: string;
   kind: 'regular' | 'special';
+  note: string | null;
+  position: number;
   productIds: string[];
 }
 
@@ -154,7 +156,10 @@ export function SeriesCatalogCard({
           ? t('catalog.offerPlace', { place: o.place, field: t(`catalog.fields.${o.field}`) })
           : t('catalog.fields.name');
   const correctionText = (x: Correction) => {
-    if (x.kind === 'new') return t('catalog.correction.new', { place: x.place });
+    if (x.kind === 'new')
+      return x.mine
+        ? t('catalog.correction.newWithNote', { place: x.place, note: x.mine })
+        : t('catalog.correction.new', { place: x.place });
     if (x.kind === 'remove') return t('catalog.correction.remove', { place: x.place });
     if (x.kind === 'cars') return t('catalog.correction.cars', { place: x.place, count: Number(x.mine) });
     const value = (v: string | null) =>
@@ -427,6 +432,7 @@ function SendSeriesModal({
   const send = card.preview.send;
   if (!send && !keys) return null;
   const linked = send?.entries.filter((e) => e.productIds.length > 0).length ?? 0;
+  const withNotes = send?.entries.filter((e) => e.note) ?? [];
 
   const go = async () => {
     setBusy(true);
@@ -467,6 +473,18 @@ function SendSeriesModal({
               {t('catalog.whatGoes', { name: send.name, count: send.entries.length })}
             </Text>
             <Text size="sm">{t('catalog.linkedCount', { count: linked, total: send.entries.length })}</Text>
+            {withNotes.length > 0 && (
+              <>
+                <Text size="sm">{t('catalog.notesGo')}</Text>
+                <List size="sm">
+                  {withNotes.map((e) => (
+                    <List.Item key={`${e.position}:${e.label}`}>
+                      {e.number ? `#${e.number} ${e.label}` : e.label}: {e.note}
+                    </List.Item>
+                  ))}
+                </List>
+              </>
+            )}
           </>
         )}
         {!keys && card.preview.unlinked.length > 0 && (

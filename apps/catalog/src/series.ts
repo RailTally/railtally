@@ -490,6 +490,12 @@ export function submitSeries(
     if (!refs.get('manufacturer', maker)) say('a manufacturer from the built-in lists is required');
     if (send.entries.some((e) => e.entryId)) say('a new series has no existing places');
     places = send.entries.map((e, i) => place(e, i + 1));
+    // The install links its places back by the position each was sent with: one place a position.
+    const positions = new Set<number>();
+    for (const p of places) {
+      if (positions.has(p.position)) say(`${entryName(p)}: the same position as another place`);
+      positions.add(p.position);
+    }
     data = { manufacturerKey: maker, name, entries: places };
   } else {
     kind = 'update';
@@ -507,6 +513,12 @@ export function submitSeries(
         ],
       };
     if (send.baseRevision > current.revision) say("the revision it was based on is newer than the catalog's");
+    // A correction sends each changed place whole, so one based on an older revision would undo
+    // what was published since (a car added, a number fixed). Never merged: sent again instead.
+    else if (send.baseRevision < current.revision)
+      say(
+        'the series changed in the catalog since you last checked: check for updates, then suggest your changes again',
+      );
     seriesId = current.id;
     baseRevision = send.baseRevision;
     maker = current.manufacturerKey;
@@ -771,6 +783,10 @@ export function approveSeries(
     if (current?.status !== 'published') return { ok: false, problems: ['That series was withdrawn.'] };
     if (edits.revision !== undefined && edits.revision !== current.revision)
       problems.push('The series changed while the page was open. Reload and check again.');
+    else if (row.base_revision !== null && row.base_revision !== current.revision)
+      problems.push(
+        'The series changed since they sent this, and their places would undo those changes: reject it with a note so they check for updates and send it again.',
+      );
     const d = JSON.parse(row.data) as UpdateData;
     const sentName = d.name?.to ?? current.name;
     name = edits.name !== undefined ? clean(edits.name) : sentName;

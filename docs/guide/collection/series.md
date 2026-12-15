@@ -73,6 +73,7 @@ With the [community catalog](../lists/catalog) turned on, **Find in the communit
 - **Check for updates** on the series' **Community catalog** card asks the catalog for changes. New cars you already have go into their places by themselves. Anything else the catalog changed (a new place, a renamed or renumbered one, a place it took out) is shown with **Apply** or **Keep mine**. Applying a removal moves your place to the trash; the cars in it stay in your collection.
 - Only what the catalog changed is shown, so a name you chose to keep isn't asked about again.
 - If you fixed something yourself (a number, a name, a note, a new place, or a car from the catalog put in a place), the card lists it under **You changed these**. Tick what to share and press **Suggest these changes**; a person reviews it. **Don't suggest** hides one.
+- If the catalog changed since you last checked, your suggestion is refused: press **Check for updates**, then suggest your changes again.
 
 ## Sharing a series in the community catalog
 
@@ -80,7 +81,7 @@ If your administrator has turned on sending to the [community catalog](../lists/
 
 - The series needs a maker that's on the catalog's lists, and at least one place.
 - A place goes with its car only if that car came from the community catalog. Cars you added yourself stay behind (the dialog lists them): send them to the catalog first if you want them linked.
-- Your description, which cars you own, what you paid and your notes are never sent.
+- A special run's "why it's special" note goes with its place and will be public: the dialog lists each one before you send. Your description, which cars you own, what you paid and your items' notes are never sent.
 - While it waits, **Check for an answer** asks for the reviewer's answer. If the reviewer didn't publish it, their note is shown and you can fix the series and **Send again**.
 - Once it's published, anything the reviewer changed (a name, a number, a note) is shown with **Apply** to take the catalog's version or **Keep mine** to leave yours.
 

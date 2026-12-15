@@ -105,7 +105,8 @@ export function seriesCorrections(
     if (!t) {
       // A place the catalog took out waits for Apply / Keep mine first.
       if (waiting.has(`remove:${e.id}`)) continue;
-      out.push({ key: `new:${e.id}`, kind: 'new', place: entryName(e), mine: entryName(e), catalog: null });
+      // `mine` is the place's note: it goes with the place, so the list shows it before sending.
+      out.push({ key: `new:${e.id}`, kind: 'new', place: entryName(e), mine: e.note ?? null, catalog: null });
       continue;
     }
     for (const f of SERIES_OFFER_FIELDS) {

@@ -704,12 +704,14 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   series place by place (state, extras, catalog entries with owned / preordered / wishlist
   counts, total paid), optionally only some states ("missing"). A name, part of one or an id
   picks the series; several matches are listed for Claude to choose. Hidden series only on ask.
+  A long series comes in pages (200 places by default, up to 500; `offset` reads the next).
 - **Community catalog (SR6b):** with sending on (Settings → Admin), the Series page has a
   **Community catalog** card. **Send to the community catalog** shares the series' name, maker
   and places (numbers, names, kinds, notes) for review; places go with their cars only when the
   car was copied from the catalog, and the dialog lists the cars that stay behind. Needs a maker
-  on the catalog's lists and at least one place. The description, owned cars, prices and notes
-  are never sent. The card then waits for review (**Check for an answer**), shows a rejection's
+  on the catalog's lists and at least one place. A place's "why it's special" note goes with it
+  (the dialog lists every one before sending, and so does a correction adding a place); the
+  description, owned cars, prices and items' notes are never sent. The card then waits for review (**Check for an answer**), shows a rejection's
   note (**Send again**), or after approval offers **Apply** / **Keep mine** for each name,
   number, kind or note the reviewer changed.
 - **Copying (SR6c):** with lookups on, **Find in the community catalog** on the Series list
@@ -724,7 +726,10 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   places, renamed or renumbered ones, places it took out; Apply on those moves yours to the
   trash), and new cars you have go in by themselves. **Suggest these changes** lists what you
   changed (names, numbers, notes, kinds, catalog cars added to a place, new places, trashed
-  places) to tick and send as one correction; **Don't suggest** hides one.
+  places) to tick and send as one correction; **Don't suggest** hides one. A correction must be
+  based on the catalog's latest revision: if the catalog changed since the last check, it's
+  refused (check for updates first), and a reviewer can't approve one the series has moved past.
+  Offers still waiting for Apply / Keep mine stay when a correction is approved.
 - **Since:** the release after 0.8.0 (roadmap 6.3 SR3; item form SR4; Claude SR5; sending SR6b;
   copying SR6c; updates SR6d).
 - **Screenshots:** the Series page with one series (`series`); a series' grid with have, on

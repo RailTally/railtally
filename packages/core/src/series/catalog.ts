@@ -106,7 +106,12 @@ export function seriesSendPreview(
       : [],
   );
   const unlinked: UnlinkedCar[] = [];
+  // Approval matches places back by the position they were sent with, so each goes with its own:
+  // places sharing one (14 and 14A both sort at 14) go one after the other, in the same order.
+  let last = Number.NEGATIVE_INFINITY;
   const places: SeriesSendPlace[] = entries.map((e) => {
+    const position = Math.max(e.position, last + 1);
+    last = position;
     const linked: string[] = [];
     for (const id of e.productIds) {
       const p = byId.get(id);
@@ -119,7 +124,7 @@ export function seriesSendPreview(
       label: e.label,
       kind: e.kind,
       note: e.note,
-      position: e.position,
+      position,
       productIds: [...new Set(linked)],
     };
   });
@@ -272,16 +277,34 @@ function takeCorrectionApproval(t: Db, ctx: Context, before: SeriesRow, status: 
     e.communityEntryId = match.id;
     linked.add(match.id);
   }
+  // Offers still waiting for Apply / Keep mine stay (as a check for updates keeps them), unless
+  // the approved revision now agrees with what the series has. A field change approved in your
+  // correction never comes back as an offer.
   const theirs = new Map(published.entries.map((x) => [x.id, x]));
   const was = new Map(old?.entries.map((x) => [x.id, x]) ?? []);
-  const offers: string[] = [];
-  if (published.name !== before.name && published.name !== old?.name) offers.push('name');
+  const localById = new Map(local.map((e) => [e.id, e]));
+  const offers: string[] = (before.catalogOffers ?? []).filter((key) => {
+    if (key === 'name') return published.name !== before.name;
+    if (key.startsWith('add:')) return theirs.has(key.slice(4));
+    if (key.startsWith('remove:')) {
+      const e = localById.get(key.slice(7));
+      return !!e && !(e.communityEntryId && theirs.has(e.communityEntryId));
+    }
+    const [entryId, field] = key.split(':') as [string, OfferField];
+    const e = localById.get(entryId);
+    const p = e?.communityEntryId ? theirs.get(e.communityEntryId) : undefined;
+    return !!e && !!p && OFFER_FIELDS.includes(field) && (e[field] ?? null) !== (p[field] ?? null);
+  });
+  const offer = (key: string) => {
+    if (!offers.includes(key)) offers.push(key);
+  };
+  if (published.name !== before.name && published.name !== old?.name) offer('name');
   for (const e of local) {
     const p = e.communityEntryId ? theirs.get(e.communityEntryId) : undefined;
     if (!p) continue;
     const o = was.get(p.id);
     for (const f of OFFER_FIELDS)
-      if ((e[f] ?? null) !== (p[f] ?? null) && (!o || (o[f] ?? null) !== (p[f] ?? null))) offers.push(`${e.id}:${f}`);
+      if ((e[f] ?? null) !== (p[f] ?? null) && (!o || (o[f] ?? null) !== (p[f] ?? null))) offer(`${e.id}:${f}`);
   }
   setSendState(t, ctx, before, 'approved', now, {
     communityId: published.id,
@@ -332,7 +355,10 @@ export function recordSeriesStatus(
     const sent = before.catalogSent as { send?: SeriesSend; entryIds?: string[] } | null;
     const sentEntries = sent?.send?.entries ?? [];
     const sentIds = sent?.entryIds ?? [];
-    const byPosition = new Map(published.entries.map((e) => [e.position, e]));
+    // A position the catalog has twice can't say which place is which: those stay unlinked.
+    const seen = new Map<number, number>();
+    for (const e of published.entries) seen.set(e.position, (seen.get(e.position) ?? 0) + 1);
+    const byPosition = new Map(published.entries.filter((e) => seen.get(e.position) === 1).map((e) => [e.position, e]));
     const offers: string[] = [];
     if (published.name !== before.name) offers.push('name');
     sentEntries.forEach((p, i) => {

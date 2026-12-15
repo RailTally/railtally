@@ -388,6 +388,16 @@ describe('MCP tools', () => {
     const missing = await call('get_series', { series: states.id, state: ['missing'] });
     expect(missing.places.map((p: { place: string }) => p.place)).toEqual(['#16 Indiana', '#DC District']);
     expect(missing.placesShown).toBe('2 of 4 (state: missing)');
+    expect(missing.page).toBeUndefined();
+
+    // A long list comes in pages, with no place left out or shown twice.
+    const first = await call('get_series', { series: states.id, limit: 3 });
+    expect(first.page).toEqual({ offset: 0, shown: 3, of: 4, nextOffset: 3 });
+    const rest = await call('get_series', { series: states.id, limit: 3, offset: first.page.nextOffset });
+    expect(rest.page).toEqual({ offset: 3, shown: 1, of: 4 });
+    expect([...first.places, ...rest.places].map((p: { place: string }) => p.place)).toEqual(
+      one.places.map((p: { place: string }) => p.place),
+    );
 
     // Part of a name may match more than one: Claude is asked to pick.
     await body(send('POST', '/reference/series', { name: 'State Cars (reruns)' }));

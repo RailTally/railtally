@@ -220,6 +220,46 @@ describe('sending a series', () => {
     expect(JSON.stringify(entries)).toContain('Maine (1997)');
   });
 
+  it('sends 14 and 14A at positions of their own, so each links to its own catalog place', async () => {
+    const w = await world();
+    const ohioA = createSeriesEntry(w.db, w.ctx, w.states.id, { number: '14A', label: 'Ohio (second run)' });
+    expect(ohioA.position).toBe(w.ohio.position);
+    await w.send('POST', `${w.path}/send`, { sendId: 'send-00000001', displayName: 'Ada', agreeCc0: true });
+    const sent = w.calls.find((c) => c.op === 'submitSeries')?.args[1] as {
+      entries: { number: string; position: number }[];
+    };
+    const positions = sent.entries.map((e) => e.position);
+    expect(new Set(positions).size).toBe(positions.length);
+    const answer = published(w);
+    answer.published.entries = sent.entries.map((e, i) => ({
+      id: `ce-${i + 1}`,
+      position: e.position,
+      number: e.number,
+      label: e.number === '14A' ? 'Ohio (second run)' : e.number === '14' ? 'Ohio' : 'Maine',
+      kind: 'regular',
+      note: null,
+      productIds: [],
+    }));
+    w.answerStatus([answer]);
+    await w.send('POST', `${w.path}/check`);
+    const links = new Map(
+      listSeriesEntries(w.db, w.collectionId, w.states.id).map((e) => [e.number, e.communityEntryId]),
+    );
+    const byNumber = new Map(sent.entries.map((e, i) => [e.number, `ce-${i + 1}`]));
+    expect(links.get('14')).toBe(byNumber.get('14'));
+    expect(links.get('14A')).toBe(byNumber.get('14A'));
+    expect(links.get('14')).not.toBe(links.get('14A'));
+  });
+
+  it("lists each place's note before sending, since it goes with the place", async () => {
+    const w = await world();
+    createSeriesEntry(w.db, w.ctx, w.states.id, { number: '99', label: 'Club car', kind: 'special', note: 'NCS only' });
+    const card = await body(w.send('GET', w.path));
+    expect(card.preview.send.entries).toEqual(
+      expect.arrayContaining([expect.objectContaining({ number: '99', note: 'NCS only' })]),
+    );
+  });
+
   it("passes on the catalog's refusal and marks nothing", async () => {
     const w = await world();
     w.answerSeries({ ok: false, problems: [{ ref: null, message: "#14 Ohio: product cp-ohio isn't in the catalog" }] });
@@ -535,6 +575,58 @@ describe('updates and corrections for a linked series (SR6d)', () => {
     expect(listSeriesEntries(w.db, w.collectionId, seriesId).find((e) => e.id === madison.id)?.communityEntryId).toBe(
       'ce-5',
     );
+  });
+
+  it('a correction approved keeps offers still waiting for Apply / Keep mine', async () => {
+    const w = await world();
+    w.publish(presidents);
+    const { seriesId } = await body(w.send('POST', '/series-catalog/cs-pres/copy'));
+    const path = `/series/${seriesId}/catalog`;
+    const [wash, adams] = listSeriesEntries(w.db, w.collectionId, seriesId);
+    if (!wash || !adams) throw new Error('places');
+    const [e1, e2, e3] = presidents.entries;
+    if (!e1 || !e2 || !e3) throw new Error('entries');
+    const jefferson = {
+      id: 'ce-4',
+      position: 4000,
+      number: '3',
+      label: 'Jefferson',
+      kind: 'regular',
+      note: null,
+      productIds: [],
+    };
+    // The catalog adds Jefferson and renames Adams; neither is answered yet.
+    w.publish({ ...presidents, revision: 4, entries: [e1, { ...e2, label: 'John Adams' }, e3, jefferson] });
+    const updated = await body(w.send('POST', `${path}/updates`));
+    expect(updated.offers.map((o: { key: string }) => o.key).sort()).toEqual(['add:ce-4', `${adams.id}:label`].sort());
+
+    // Meanwhile an unrelated correction goes and is approved.
+    await w.send('PATCH', `/series-entries/${wash.id}`, { label: 'George Washington', version: wash.version });
+    const sent = await w.send('POST', `${path}/corrections`, {
+      keys: [`${wash.id}:label`],
+      sendId: 'send-00000011',
+      displayName: 'Ada',
+      agreeCc0: true,
+    });
+    expect(sent.status).toBe(200);
+    w.answerStatus([
+      {
+        id: 'ssub-1',
+        status: 'approved',
+        reviewNote: null,
+        publishedId: 'cs-pres',
+        publishedRevision: 5,
+        published: {
+          ...presidents,
+          revision: 5,
+          entries: [{ ...e1, label: 'George Washington' }, { ...e2, label: 'John Adams' }, e3, jefferson],
+        },
+        corrected: null,
+        withdrawn: false,
+      },
+    ]);
+    const done = await body(w.send('POST', `${path}/check`));
+    expect(done.offers.map((o: { key: string }) => o.key).sort()).toEqual(['add:ce-4', `${adams.id}:label`].sort());
   });
 
   it("Don't suggest hides a correction until shown again", async () => {
