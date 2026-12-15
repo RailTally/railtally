@@ -93,6 +93,9 @@ type Leaf<T, P extends string = ''> = {
  */
 export function isReportEmail(url: string): boolean {
   try {
+    // The raw text goes to the system mail app: no fragment and no tabs or line breaks, which a
+    // mail app may read in its own way (Antigravity review T7).
+    if (url.includes('#') || /[\t\r\n]/.test(url)) return false;
     const u = new URL(url);
     if (u.protocol !== 'mailto:' || decodeURIComponent(u.pathname).toLowerCase() !== 'info@railtally.com') return false;
     // Only a subject and a body: no other recipients slipped in through the query.

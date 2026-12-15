@@ -168,6 +168,8 @@ describe('lookup_catalog', () => {
     ]);
     // Filtered by maker: a maker the catalog doesn't know keeps everything and says so.
     expect((await call('lookup_catalog', { catalogNumber: '50005840', maker: 'Atlas' })).products).toHaveLength(1);
+    // The maker goes with the search, so other makers can't fill the results first (review T4).
+    expect(searches[1]).toMatchObject({ catalog: '50005840', maker: 'mfr:atlas' });
     const unknown = await call('lookup_catalog', { catalogNumber: '50005840', maker: 'Nobody' });
     expect(unknown.note).toMatch(/weren't filtered/);
     expect((await call('lookup_catalog', {})).isError).toBe(true);
@@ -231,6 +233,7 @@ describe('drafts lean on the catalog', () => {
       ],
     });
     expect(searches).toHaveLength(1); // one search for the same maker + number
+    expect(searches[0]).toEqual({ catalog: '50005840', maker: 'mfr:atlas' });
     expect(r.created[0].communityCatalog).toBeUndefined();
     expect(r.created[1].communityCatalog).toMatchObject({ catalogProductId: second.id });
     expect(r.created[2].communityCatalog).toBeUndefined();

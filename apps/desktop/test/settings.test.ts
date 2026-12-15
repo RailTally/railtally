@@ -123,5 +123,8 @@ describe('isReportEmail', () => {
     expect(isReportEmail('mailto:info@railtally.com?subject=Hi&BCC=someone@example.com')).toBe(false);
     expect(isReportEmail('file:///C:/Windows/notepad.exe')).toBe(false);
     expect(isReportEmail('not a url')).toBe(false);
+    // A fragment or a line break could carry another recipient past the checks (review T7).
+    expect(isReportEmail('mailto:info@railtally.com#?cc=someone@example.com')).toBe(false);
+    expect(isReportEmail('mailto:info@railtally.com?subject=Hi%0A&body=x\ncc=someone@example.com')).toBe(false);
   });
 });

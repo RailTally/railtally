@@ -89,10 +89,12 @@ export function registerCatalogTool(server: McpServer, db: Db, collectionId: str
         return fail('Give a catalog number, a barcode or some words to look for.');
       }
       try {
-        let found = await catalog.search({ catalog: catalogNumber, barcode, q: words });
+        // The maker goes with the search, so other makers can't fill the results first (T4);
+        // the results are still checked here.
+        const key = maker?.trim() ? makerKeyFor(db, collectionId, maker) : null;
+        let found = await catalog.search({ catalog: catalogNumber, barcode, q: words, maker: key ?? undefined });
         let note: string | undefined;
         if (maker?.trim()) {
-          const key = makerKeyFor(db, collectionId, maker);
           if (key) found = found.filter((p) => p.manufacturerKey === key);
           else note = `"${maker}" isn't a maker the catalog knows in your list, so results weren't filtered by maker.`;
         }
@@ -178,7 +180,9 @@ export async function catalogForDrafts(
     }
     for (let i = 0; i < asks.length; i += 4) {
       const batch = asks.slice(i, i + 4);
-      const got = await Promise.all(batch.map(([, catalogNumber]) => catalog.search({ catalog: catalogNumber })));
+      const got = await Promise.all(
+        batch.map(([key, catalogNumber]) => catalog.search({ catalog: catalogNumber, maker: key.split('|')[0] })),
+      );
       for (const [n, [key]] of batch.entries()) searches.set(key, got[n] ?? []);
     }
     rows.forEach((r, n) => {

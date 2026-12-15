@@ -72,6 +72,8 @@ export interface CatalogSearch {
   q?: string | undefined;
   /** Only this category (a catalog before 2026-12-13 ignores it). */
   category?: string | undefined;
+  /** Only this maker's key, filtered before the catalog's limit (Antigravity review T4). */
+  maker?: string | undefined;
 }
 
 export interface CatalogClient {
@@ -268,6 +270,7 @@ export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch):
       if (input.barcode?.trim()) params.set('barcode', input.barcode.trim());
       if (input.q?.trim()) params.set('q', input.q.trim());
       if (input.category) params.set('category', input.category);
+      if (input.maker) params.set('maker', input.maker);
       params.set('limit', '25');
       const parsed = SearchAnswer.safeParse(await call(`/api/v1/products?${params}`, { list: true }));
       if (!parsed.success) throw new CatalogError('server.catalog.unreadable');
