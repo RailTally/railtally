@@ -46,7 +46,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 ### Desktop app (Windows)
 
 - **What:** RailTally as a program on your computer, without Docker: the same app as the server version, in its own window. Collections, sign-in, backups and everything else work the same.
-- **Where:** `RailTally-Setup-<version>.exe` on each GitHub release (railtally.com and the guide's Install page link to the latest): for this Windows user, the install folder can be changed, Start menu and desktop shortcuts, the RailTally logo as its icon. Not code-signed yet, so Windows may say "Windows protected your PC" (More info → Run anyway); a Microsoft Store listing is planned. Updating: run the new installer over the old one. x64 only (no Arm build). From the release after 0.8.0, each release's notes give the installer's SHA-256 and a `.sha256` file sits beside it (`Get-FileHash` in PowerShell to compare). Uninstalling (Settings → Apps) removes the program and never the collection's folder. From the release after 0.8.0: the window's menu (Alt) has **Help → Open the log folder** (after a note that the log can show the folder path and a setup token) and **Help → Open the collection's folder**; `server.log` is cut at 5 MB into `server.log.old`; if the server stops while the app runs, the app says so and quits on any page (it used to only when showing RailTally itself).
+- **Where:** `RailTally-Setup-<version>.exe` on each GitHub release (railtally.com and the guide's Install page link to the latest): for this Windows user, the install folder can be changed, Start menu and desktop shortcuts, the RailTally logo as its icon. Not code-signed yet, so Windows may say "Windows protected your PC" (More info → Run anyway); a Microsoft Store listing is planned. Updating: run the new installer over the old one. x64 only (no Arm build). From 0.9.0, each release's notes give the installer's SHA-256 and a `.sha256` file sits beside it (`Get-FileHash` in PowerShell to compare). Uninstalling (Settings → Apps) removes the program and never the collection's folder. From 0.9.0: the window's menu (Alt) has **Help → Open the log folder** (after a note that the log can show the folder path and a setup token) and **Help → Open the collection's folder**; `server.log` is cut at 5 MB into `server.log.old`; if the server stops while the app runs, the app says so and quits on any page (it used to only when showing RailTally itself).
 - **How:** the first start asks where to keep your collection: **Documents\RailTally** is suggested (or RailTally in your user folder when Documents is synced by OneDrive), or **Choose another folder…**. Then the usual first-run setup appears in the window, without the setup token, however long it takes. The password is optional: unless **Ask for a password when RailTally opens** is ticked, the app opens straight to your collection from then on (Settings → Admin → Sign-in → Open without signing in; add a password later in Settings → Account).
 - **Rules and limits:** the folder must be on this computer: Dropbox, OneDrive, Google Drive, iCloud and network folders are refused, because a synced database can get damaged (copy archives there instead). By default only this computer can reach it; turn on "Serve to my network" (next entry) to let phones and other computers on your network in. Setup without the token works only in the app's own window: another browser or program on the computer that finds RailTally's port always needs the token (no 30-minute window), from `logs\server.log` in the app's settings folder (%APPDATA%\RailTally), and web pages can't reach it through a made-up address. One copy runs at a time; starting it again brings the window forward. Photos, PDFs and receipts open in another app window; other links that open a new tab (release notes, the guide) open in your web browser. If the server can't start, the app says why, names its log file, and offers to choose another folder. The account menu has no **Install on this device** there: it's already an installed program.
 - **Since:** 0.7.0 (the first release with the installer attached).
@@ -71,8 +71,8 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   trusted header from a reverse proxy), then name the collection and pick its currency and
   units. When it says Setup is complete, **Open RailTally** goes to the collection. The page guesses the currency from your time zone (pounds in the UK, euros in the
   euro countries, yen in Japan...) and the units from your browser language (imperial in the
-  US, metric elsewhere); both are easy to change, then and later in Settings. From the release
-  after 0.8.0, a **Community catalog (optional)** box at the end offers the same two switches as
+  US, metric elsewhere); both are easy to change, then and later in Settings. From 0.9.0, a
+  **Community catalog (optional)** box at the end offers the same two switches as
   Settings → Admin → Online lookups: **Look up products in the community catalog** and, indented
   under it and greyed out until that one is ticked, **Let members send products to the community
   catalog**. Both start unticked. Ticking them only turns the switches on: nothing is sent, and
@@ -83,7 +83,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   that it needed no token for 30 minutes after a start, which let whoever reached a fresh NAS or
   cloud install first claim it. `RAILTALLY_SETUP_WINDOW_MINUTES` brings that window back for
   trusted networks. The Windows app's own window needs no token.
-  From the release after 0.8.0: the Windows app takes an empty username when no password is set
+  From 0.9.0: the Windows app takes an empty username when no password is set
   (the account is named "Owner" unless you give a name); the page says when RailTally failed to
   start instead of "still starting"; the Docker hints say to use your container's name if it
   isn't `railtally`; the data folder check also refuses mapped network drives (Z: and the like)
@@ -411,7 +411,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   back to preordered with Undo (since 0.6.1). Status changes go through Change status (with a
   date and note). Search with filters (category, location, tag...) looks through every match,
   not just the first 500 (since 0.6.1).
-- **Correcting the catalog entry's road name, number or mark (since the release after 0.8.0,
+- **Correcting the catalog entry's road name, number or mark (since 0.9.0,
   W20):** the "What is it?" part of the Edit page is the catalog entry, shared by every item
   that uses it. Fixing its road name, road number or reporting mark (say the road number was
   typed as the product number) now carries the fix to those items: "As delivered" changes when
@@ -730,7 +730,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   based on the catalog's latest revision: if the catalog changed since the last check, it's
   refused (check for updates first), and a reviewer can't approve one the series has moved past.
   Offers still waiting for Apply / Keep mine stay when a correction is approved.
-- **Since:** the release after 0.8.0 (roadmap 6.3 SR3; item form SR4; Claude SR5; sending SR6b;
+- **Since:** 0.9.0 (roadmap 6.3 SR3; item form SR4; Claude SR5; sending SR6b;
   copying SR6c; updates SR6d).
 - **Screenshots:** the Series page with one series (`series`); a series' grid with have, on
   order, wanted, missing, specials and extras (`series-page`); a place's dialog with a first
@@ -829,7 +829,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   deposit, as Midwest Model Railroad does) keeps the full prices, puts only the coupon in
   Discount, and records the amount charged as a deposit ("Don't record it" undoes that). Nothing
   is saved until **Add order**; the PDF is then attached under Receipts and invoices.
-  From the release after 0.8.0, an order in a currency without decimals (Japanese yen) reads the
+  From 0.9.0, an order in a currency without decimals (Japanese yen) reads the
   invoice's whole amounts ("¥4,180", "4,180 JPY", "4180円"; one alone counts only with a
   currency sign or the order's own currency code, so quantities and part numbers like "KAT 1234"
   aren't taken for money; the currency is the order's when the PDF has been read); before, a yen invoice filled no
@@ -906,7 +906,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   under "What did it cost you in USD?"; item costs use the card amount. Pick a currency
   yourself and the shop no longer changes it. Editing an existing order never switches it.
   Since: 0.5.0.
-- **Repeats (from the release after 0.8.0):** a new order, a sale (Sell) and the track actions
+- **Repeats (from 0.9.0):** a new order, a sale (Sell) and the track actions
   (Bought, sell, install/remove, open) send a request id kept until they save; pressing the
   button again after a lost reply gets the first answer instead of a second record. Changed
   details under the same id are refused ("already saved the first time"); the new-order form
@@ -1075,7 +1075,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   you've used since (an item you put on your own order or sold, a catalog entry your own items
   use, an imported preorder order you added your own items to); the undo dialog lists what will
   stay and why before you confirm. "Clear undone imports" tidies the history.
-- **Rules and limits:** from the release after 0.8.0, a value the item or order would refuse
+- **Rules and limits:** from 0.9.0, a value the item or order would refuse
   (negative cost or deposit, wheel diameter outside 10–60 in, capacity, weight or length out of
   range) is left empty with a warning in the preview instead of failing the import at the end;
   text in CDATA sections and sheets listed with `../` paths are read.
@@ -1119,7 +1119,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   number in HO and N, say) and the row has no scale, none is picked: a new entry is made and the
   row's warning says so; map a Scale column or set the scale to choose. Within one sheet, the
   same number in two scales makes two entries.
-- **Tags and Product line columns (since the release after 0.8.0):** a **Tags** column puts
+- **Tags and Product line columns (since 0.9.0):** a **Tags** column puts
   tags on each item: several in one cell separated by commas, semicolons or line breaks ("State
   cars; Display"), each tag once however it's spelled, at most 50 per item (a warning says the
   rest were left off). New tags are listed with the other new entries; picking an existing tag
@@ -1134,7 +1134,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   row imports). Both only for new items: a catalog entry you already have keeps its
   line, and **Update existing items** leaves tags and lines alone. Headers "Tags", "Labels",
   "Keywords" and "Product line", "Line" are guessed. Screenshots: none new.
-- **Series and Series # columns (since the release after 0.8.0; roadmap 6.3 SR2):** a
+- **Series and Series # columns (since 0.9.0; roadmap 6.3 SR2):** a
   **Series** column ("State Cars") puts the row's catalog entry in that series, and **Series #**
   ("14", "#14", "DC") gives its place. A missing series is made (listed with the other new
   entries); a missing place is made and named after the row's Name. Rows with the same Series #
@@ -1238,7 +1238,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 - **Rules and limits:** Purchases are sent only while the person who added them is signed in
   (since 0.5.1), so a shared phone or tablet never sends one person's purchases under another's
   account. Signing out with purchases not sent yet asks first, then deletes them from the device.
-  From the release after 0.8.0: synced purchases stay in the show search until the offline copy
+  From 0.9.0: synced purchases stay in the show search until the offline copy
   has their items, also after Clear synced (they used to drop out until the next refresh); a
   refreshed copy lists show purchases still waiting for approval, as owned; a purchase from a
   scanned barcode counts when scanning (a second copy warns), without adding it to the product;
@@ -1469,13 +1469,13 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   but never add one: otherwise the maker and catalog number go in the draft's notes, and you
   pick or add the catalog entry when you review it (since 0.6.0;
   before, a new catalog entry was made straight away).
-  From the release after 0.8.0 a draft order makes at most 500 items (the quantities added up):
+  From 0.9.0 a draft order makes at most 500 items (the quantities added up):
   Claude is told to split a bigger one.
   A draft order leaves draft only through Approve or Discard on its page: its Edit form shows
   the status locked as Draft, and no token can approve or discard one by editing or deleting
   it (since 0.6.1; before, changing the status in Edit made the order
   live while its items stayed drafts).
-- **Community catalog (from the release after 0.8.0):** only while an administrator has
+- **Community catalog (from 0.9.0):** only while an administrator has
   community catalog lookups on (the same switch as Find in the community catalog).
   - **Lookup:** a read tool, `lookup_catalog`, searches the catalog by product number,
     barcode or words (optionally one maker). It returns maker, name, road name and number,
@@ -1580,7 +1580,7 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   it up to date and checks it) and refuses an archive that wouldn't open; if the restored
   database still won't open, the previous one is put back and nothing changes. An uploaded
   archive may be at most 20 GB, counted as it arrives (since 0.6.0).
-  From the release after 0.8.0: under the schedule, when the newest archive was made (orange
+  From 0.9.0: under the schedule, when the newest archive was made (orange
   "No archive yet" when there's none); a scheduled archive that fails leaves a red notice at the
   top (when, and the reason, up to 500 characters) until a scheduled one works again
   (`archive.last_failure`, install setting); a new guide page, Safety → Updating, going back and
@@ -1686,7 +1686,7 @@ release after 0.7.1). Keep this list in sync as settings are added.
 - **How:** pick a result and the form uses it like an existing product (Don't use it undoes that). The product is copied into your collection; picking it again later reuses that copy. Names come out as your lists call them. A set or pack brings its contents: each piece the catalog has is copied too (or its copy reused); in a track pack, a piece the catalog lists only by name becomes a new piece (counted-track redesign, T7).
 - **Rules and limits:** only what you type is sent, through your RailTally server; the catalog doesn't learn who asked. Products from a manufacturer's own data show a credit line under the item's title, whatever the licence ("From the community catalog · Product data from …"); data from several uploads shows every credit it needs (since 0.6.1). Nothing in your collection changes later unless you ask (catalog update checks come later).
 - **With lookups on (since 0.8.0):** the item page of a product you made yourself gets a **Community catalog** card that says whether the catalog has it, and **Link to the catalog's copy** when it does (see the next entry). Opening that page (as someone who can edit) can ask the catalog by itself, sending the product's maker, catalog number and road number, so "only what you type" holds for the add-item search, not for this check. Sending products needs a second switch.
-- **On the Edit page (from the release after 0.8.0):** an item with no catalog entry yet (a draft from Claude or show mode) shows **Find in the community catalog** on its Edit page too; picking a product makes the item use it. Only products of the item's kind are listed (its kind can't change). The item's own name moves to **Your name**; clear it there to show the product's name. **Don't use it** gives the item its own name back; a name changed after that is the one the next pick moves to **Your name**. Claude can look the catalog up and match its drafts to it (section 8, MCP).
+- **On the Edit page (from 0.9.0):** an item with no catalog entry yet (a draft from Claude or show mode) shows **Find in the community catalog** on its Edit page too; picking a product makes the item use it. Only products of the item's kind are listed (its kind can't change). The item's own name moves to **Your name**; clear it there to show the product's name. **Don't use it** gives the item its own name back; a name changed after that is the one the next pick moves to **Your name**. Claude can look the catalog up and match its drafts to it (section 8, MCP).
 - **Since:** 0.5.0.
 - **Screenshots:** the Admin switch; the catalog search window with results; the item page with the credit line.
 
@@ -1694,8 +1694,8 @@ release after 0.7.1). Keep this list in sync as settings are added.
 
 - **What:** send products you entered yourself to the community catalog (catalog.railtally.app), so other collectors can find them; suggest corrections to products you copied from it. A person (the catalog's maintainer) reviews every send before anything is published. This is now the main way the catalog grows: no manufacturer has sent a catalog yet.
 - **Where:**
-  - Turning it on: **Settings → Admin → Online lookups → Let members send products to the community catalog** (indented under **Look up products in the community catalog**, greyed out until that one is on). Off by default; an administrator turns it on for the whole install, or ticks both on the first-run setup page (from the release after 0.8.0).
-  - Turning it off (from the release after 0.8.0): on an install that has sent before, unticking either switch shows a note under them until you save: new sends stop, but what was already sent stays in the catalog (it was given under CC0, which can't be taken back), and anything still waiting for review may still be published. The install keeps its key, so turning sending back on carries on under the same name.
+  - Turning it on: **Settings → Admin → Online lookups → Let members send products to the community catalog** (indented under **Look up products in the community catalog**, greyed out until that one is on). Off by default; an administrator turns it on for the whole install, or ticks both on the first-run setup page (from 0.9.0).
+  - Turning it off (from 0.9.0): on an install that has sent before, unticking either switch shows a note under them until you save: new sends stop, but what was already sent stays in the catalog (it was given under CC0, which can't be taken back), and anything still waiting for review may still be published. The install keeps its key, so turning sending back on carries on under the same name.
   - One product at a time: the **Community catalog** card on the item page (sets and packs too; not on drafts).
   - Many at once: **Settings → Community catalog**, a tab that appears once both switches are on, for members who can edit.
   - The install's key: **Settings → Admin → Community catalog key**, for administrators, once something has been sent.
@@ -1731,7 +1731,7 @@ release after 0.7.1). Keep this list in sync as settings are added.
 
 ### Checking for new releases
 
-- **What:** the server asks GitHub once a day for the latest RailTally release; administrators see "0.7.1 is available" under the version in the sidebar (and in More on a phone), linking to the release notes. Its tooltip says whether it's a bug-fix release (a `:0.7` image gets it at the next pull) or a new feature release (change the image tag; from the release after 0.8.0 both say a `:latest` image gets it at the next pull, and the install commands on railtally.com, the README and the guide use `:latest` with `--pull=always`, so a cached older image isn't reused; the guide's docker run update steps say to leave `--pull=always` out when starting the new container after `docker pull`); in the Windows app (from the release after 0.8.0) it says to download and run the new installer instead.
+- **What:** the server asks GitHub once a day for the latest RailTally release; administrators see "0.7.1 is available" under the version in the sidebar (and in More on a phone), linking to the release notes. Its tooltip says whether it's a bug-fix release (a `:0.7` image gets it at the next pull) or a new feature release (change the image tag; from 0.9.0 both say a `:latest` image gets it at the next pull, and the install commands on railtally.com, the README and the guide use `:latest` with `--pull=always`, so a cached older image isn't reused; the guide's docker run update steps say to leave `--pull=always` out when starting the new container after `docker pull`); in the Windows app (from 0.9.0) it says to download and run the new installer instead.
 - **Where:** Settings → Admin → Online lookups → **Check for new RailTally releases** (off by default).
 - **How:** turn it on and save; the first check runs right away, then daily (a failed check is retried after six hours). The answer is remembered, so the notice survives restarts.
 - **Rules and limits:** sends nothing about the install (no version, id or account); GitHub only sees the server's address. Only plain x.y.z releases count (no pre-releases or drafts); only links to RailTally's own GitHub release pages are shown. Administrators only (signed in with a browser; API tokens can't read it). Never updates anything by itself. The demo install never checks. Needs the server to reach api.github.com.
@@ -1749,7 +1749,7 @@ release after 0.7.1). Keep this list in sync as settings are added.
 
 ### About and supporting RailTally
 
-- **What:** Settings → **About** shows the version, the licence (AGPL 3.0) with a link to the source code, a link to the third-party licences (`/third-party-notices.txt`, written by the web build from the packages its bundle uses; since 0.7.0, which also puts `THIRD-PARTY-NOTICES.txt` and `LICENSE.txt` in the Windows app's install folder and `LICENSE` plus `THIRD-PARTY-NOTICES.txt` for the server's packages in the Docker image's `/app`; the web notices open offline too once cached), the Wikidata credit, a **Report a problem** box (from the release after 0.8.0: **Open a bug report** opens GitHub's bug form; **Email info@railtally.com** opens the person's email program with a new message to info@railtally.com, subject "RailTally problem report", three questions and the same details in the body (a `mailto:` link: nothing is sent until they press Send; the Windows app hands only mailto links to info@railtally.com, with nothing but a subject and body, to Windows and still blocks every other non-web link; if Windows can't open an email program it says so and points to webmail plus the details box; the About text says the same for browsers, which give no sign when no email program is set up); **Details for a bug report** (a read-only box, selectable by hand) and **Copy details for a bug report** (only on a secure address, where browsers allow copying) give version, Windows app or server, browser user agent, screen size, installed app or not, and language: never collection, account or address data), and a **Support RailTally** box with a Ko-fi button. A GitHub Sponsors button is planned (the text and the code comment wait for the organization's Sponsors profile to be approved); until it exists, the guide mentions only Ko-fi.
+- **What:** Settings → **About** shows the version, the licence (AGPL 3.0) with a link to the source code, a link to the third-party licences (`/third-party-notices.txt`, written by the web build from the packages its bundle uses; since 0.7.0, which also puts `THIRD-PARTY-NOTICES.txt` and `LICENSE.txt` in the Windows app's install folder and `LICENSE` plus `THIRD-PARTY-NOTICES.txt` for the server's packages in the Docker image's `/app`; the web notices open offline too once cached), the Wikidata credit, a **Report a problem** box (from 0.9.0: **Open a bug report** opens GitHub's bug form; **Email info@railtally.com** opens the person's email program with a new message to info@railtally.com, subject "RailTally problem report", three questions and the same details in the body (a `mailto:` link: nothing is sent until they press Send; the Windows app hands only mailto links to info@railtally.com, with nothing but a subject and body, to Windows and still blocks every other non-web link; if Windows can't open an email program it says so and points to webmail plus the details box; the About text says the same for browsers, which give no sign when no email program is set up); **Details for a bug report** (a read-only box, selectable by hand) and **Copy details for a bug report** (only on a secure address, where browsers allow copying) give version, Windows app or server, browser user agent, screen size, installed app or not, and language: never collection, account or address data), and a **Support RailTally** box with a Ko-fi button. A GitHub Sponsors button is planned (the text and the code comment wait for the organization's Sponsors profile to be approved); until it exists, the guide mentions only Ko-fi.
 - **Rules and limits:** the button opens the donation page in a new tab; nothing is sent anywhere until someone clicks. No pop-ups or reminders elsewhere in the app, and nothing changes whether or not someone donates.
 - **Since:** 0.5.0.
 - **Screenshots:** the About tab (retake for the email button).
