@@ -73,6 +73,8 @@ describe("An item's page when settings can't be read", () => {
     ok = false;
     await act(async () => {
       await queryClient.refetchQueries({ queryKey: ['c1', 'settings'] });
+      // TanStack tells React on a timer: let that run before looking (Codex Z5).
+      await new Promise((r) => setTimeout(r, 20));
     });
     expect(queryClient.getQueryState(['c1', 'settings'])?.status).toBe('error');
     expect(screen.queryByText('Settings are broken')).toBeNull();
