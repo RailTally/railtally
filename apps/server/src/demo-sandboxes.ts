@@ -424,6 +424,9 @@ export function allowed(method: string, path: string, collectionId: string): boo
   // The community catalog is a real public service: a demo visitor never sends, links or asks.
   if (/^products\/[^/]+\/catalog\/(send|check|link|correct)$/.test(rest)) return false;
   if (/^catalog\/products\/(check|send)$/.test(rest)) return false;
+  // Series too: sending, checking, linking, updates, corrections and copying all reach the catalog.
+  if (/^series\/[^/]+\/catalog\/(send|check|link|updates|corrections)$/.test(rest)) return false;
+  if (/^series-catalog\/[^/]+\/copy$/.test(rest)) return false;
   // Every route that stores an uploaded file counts against DEMO_MAX_FILES.
   if (method === 'POST' && DEMO_UPLOAD_ROUTES.has(rest)) return 'files';
   return true;

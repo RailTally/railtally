@@ -1258,7 +1258,8 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
 - **What:** One zip of the whole collection that opens without RailTally: items.csv (same as
   Items → Export CSV, every status but not the trash; re-importable), orders.csv,
   order-lines.csv (one row per line with the item's and order's RailTally IDs; cost before
-  refunds, refunds, cost after refunds), photos/ (a folder per item; RailTally's stored copies:
+  refunds, refunds, cost after refunds; on a sale the cost columns are empty and Sale proceeds
+  after fees and refunds is filled instead), photos/ (a folder per item; RailTally's stored copies:
   upright, metadata stripped, max 3000 px, JPEG or PNG, not the originals), receipts/items/ and
   receipts/orders/ (invoices and appraisals; PDFs as added, photos as stored), other-files/ (manuals and other files on items), files.csv (index:
   path, missing, tag, item or order, name, RailTally ID, original name, caption), README.txt.

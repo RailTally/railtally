@@ -73,7 +73,13 @@ export function registerSeriesTool(server: McpServer, db: Db, collectionId: stri
         'Use `state` for just the missing (or other) places, e.g. a shopping list for a train show. A long ' +
         'list comes in pages of `limit` places: `page.nextOffset` is the `offset` for the next one.',
       inputSchema: {
-        series: z.string().min(1).max(200).optional().describe('Series name, part of one, or id, e.g. "State cars"'),
+        series: z
+          .string()
+          .trim()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe('Series name, part of one, or id, e.g. "State cars"'),
         state: z
           .array(z.enum(STATES))
           .optional()
@@ -91,7 +97,10 @@ export function registerSeriesTool(server: McpServer, db: Db, collectionId: stri
     },
     ({ series: query, state, includeHidden, offset = 0, limit = 200 }) => {
       const all = listSeriesOverview(db, collectionId);
-      const makers = new Map(listReference(db, collectionId, 'manufacturer').map((m) => [m.id, m.name]));
+      // A hidden maker still names its series.
+      const makers = new Map(
+        listReference(db, collectionId, 'manufacturer', { includeHidden: true }).map((m) => [m.id, m.name]),
+      );
       if (!query) {
         const shown = all.filter((s) => includeHidden || !s.hidden);
         return text({
@@ -102,11 +111,12 @@ export function registerSeriesTool(server: McpServer, db: Db, collectionId: stri
       }
       const found = findSeries(all, query);
       if (found.length === 0) {
+        const listed = all.filter((s) => includeHidden || !s.hidden);
         return {
           ...text({
             error: `No series matches "${query}".`,
-            series: all.slice(0, 50).map((s) => s.name),
-            moreSeries: all.length > 50 ? all.length - 50 : undefined,
+            series: listed.slice(0, 50).map((s) => s.name),
+            moreSeries: listed.length > 50 ? listed.length - 50 : undefined,
           }),
           isError: true,
         };

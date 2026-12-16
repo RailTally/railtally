@@ -97,11 +97,9 @@ export function exportRoutes(getDb: () => Db | null, getFiles: () => FileStore |
     const collectionId = c.get('collection').id;
     const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
     const writer = writable.getWriter();
-    writeEverythingZip(db, collectionId, files, (bytes) => writer.write(bytes), { today: today() }).then(
-      () => writer.close(),
-      // A failure part-way cuts the download off, so the browser shows it as failed rather than
-      // saving a damaged zip as if it were whole.
-      (err: unknown) => writer.abort(err),
+    void endStream(
+      writeEverythingZip(db, collectionId, files, (bytes) => writer.write(bytes), { today: today() }),
+      writer,
     );
     return c.body(readable, 200, {
       'content-type': 'application/zip',
@@ -218,4 +216,23 @@ export function exportRoutes(getDb: () => Db | null, getFiles: () => FileStore |
     });
 
   return routes;
+}
+
+/**
+ * Ends a streamed download when its work does. A failure part-way cuts the download off, so the
+ * browser shows it as failed rather than saving a damaged zip as if it were whole. A download the
+ * browser cancelled (even just as the work finished) makes close and abort fail too: that is
+ * ignored, since nobody is left to tell, and an unhandled rejection would stop the server.
+ */
+export async function endStream(
+  work: Promise<unknown>,
+  writer: WritableStreamDefaultWriter<Uint8Array>,
+): Promise<void> {
+  try {
+    await work;
+  } catch (err) {
+    await writer.abort(err).catch(() => undefined);
+    return;
+  }
+  await writer.close().catch(() => undefined);
 }

@@ -16,6 +16,7 @@ import {
 } from '@railtally/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CatalogClient, SeriesSubmitAnswer } from '../src/catalog-client.ts';
+import { allowed } from '../src/demo-sandboxes.ts';
 import { body, ownerApp, runCleanups } from './helpers.ts';
 
 afterEach(runCleanups);
@@ -793,5 +794,16 @@ describe('linked series: review fixes (Antigravity X1-X5)', () => {
     expect(listSeriesEntries(w.db, w.collectionId, seriesId).find((e) => e.id === madison.id)?.communityEntryId).toBe(
       'ce-5',
     );
+  });
+});
+
+describe('demo visitors (Antigravity X15)', () => {
+  it('never reach the catalog from a series', () => {
+    for (const op of ['send', 'check', 'link', 'updates', 'corrections'])
+      expect([op, allowed('POST', `/api/collections/c1/series/s1/catalog/${op}`, 'c1')]).toEqual([op, false]);
+    expect(allowed('POST', '/api/collections/c1/series-catalog/cs-1/copy', 'c1')).toBe(false);
+    // Answering an offer or hiding a correction stays on the demo server.
+    expect(allowed('POST', '/api/collections/c1/series/s1/catalog/offers', 'c1')).toBe(true);
+    expect(allowed('POST', '/api/collections/c1/series/s1/catalog/corrections/dismiss', 'c1')).toBe(true);
   });
 });

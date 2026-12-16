@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { folderNames, writeEverythingZip } from '../src/collection-export.ts';
 import { FileStore } from '../src/files/store.ts';
 import { silentLogger } from '../src/logger.ts';
+import { endStream } from '../src/routes/exports.ts';
 import { startServer } from '../src/server.ts';
 import { body, cleanups, runCleanups, tempConfig } from './helpers.ts';
 
@@ -197,8 +198,27 @@ describe('export everything', () => {
     const res = await t.call('GET', '/export/everything.zip');
     const zip = unzipSync(new Uint8Array(await res.arrayBuffer()));
     const lines = csvRows(new TextDecoder().decode(zip['order-lines.csv']));
-    expect(lines[0]).toContain('before refunds",Refunds,Cost after refunds,Currency');
-    expect(lines[1]).toContain('100.00,40.00,60.00,USD');
+    expect(lines[0]).toContain(
+      'before refunds",Refunds,Cost after refunds,Sale proceeds after fees and refunds,Currency',
+    );
+    expect(lines[1]).toContain('100.00,40.00,60.00,,USD');
+  });
+
+  it("leaves a sale line's cost columns empty and gives its proceeds instead", async () => {
+    const t = await running();
+    const car = await body(t.call('POST', '/items', { category: 'rolling_stock', name: 'Boxcar', status: 'owned' }));
+    await body(
+      t.call('POST', '/orders/sales', {
+        orderedOn: '2026-11-01',
+        lines: [{ itemId: car.id, priceMinor: 5000 }],
+        feesMinor: 500,
+      }),
+    );
+    const res = await t.call('GET', '/export/everything.zip');
+    const zip = unzipSync(new Uint8Array(await res.arrayBuffer()));
+    const lines = csvRows(new TextDecoder().decode(zip['order-lines.csv']));
+    // Unit price, line total, no cost, no refunds, no cost after refunds, proceeds after the fee.
+    expect(lines[1]).toContain('50.00,50.00,,0.00,,45.00,USD');
   });
 
   it('never gives two records the same folder, even when the ends of their IDs match', () => {
@@ -218,5 +238,27 @@ describe('export everything', () => {
     cleanups.push(() => server.close());
     const res = await fetch(`${server.url}/api/collections/00000000-0000-7000-8000-000000000000/export/everything.zip`);
     expect([401, 403, 503]).toContain(res.status);
+  });
+});
+
+describe('a cancelled download (Antigravity X14)', () => {
+  it('ends quietly however the stream ends, so nothing rejects unhandled', async () => {
+    for (const work of [Promise.resolve(), Promise.reject(new Error('disk'))]) {
+      const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+      const writer = writable.getWriter();
+      await readable.cancel();
+      await expect(endStream(work, writer)).resolves.toBeUndefined();
+    }
+  });
+
+  it('leaves the server running when the browser stops reading part-way', async () => {
+    const t = await running();
+    await body(t.call('POST', '/items', { category: 'rolling_stock', name: 'Boxcar', status: 'owned' }));
+    const res = await t.call('GET', '/export/everything.zip');
+    const reader = res.body?.getReader();
+    await reader?.read();
+    await reader?.cancel();
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await t.call('GET', '/items')).status).toBe(200);
   });
 });

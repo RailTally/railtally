@@ -1108,7 +1108,7 @@
       "intro": "These are ordinary files that open without RailTally: the CSV files open in Excel, LibreOffice or Google Sheets, PDFs are as they were added. Photos are the copies RailTally keeps: turned upright, without hidden details such as GPS location, at most 3000 pixels on the long side, and saved as JPEG (PNG stays PNG).",
       "items": "items.csv: every item (owned, preordered, wishlist, sold and the rest; not the trash). It is the same file as Items → Export CSV, so it can be imported into RailTally again.",
       "orders": "orders.csv: every purchase and sale, with its totals.",
-      "orderLines": "order-lines.csv: what each order lists, one row per line, with the item's RailTally ID so you can match it to items.csv. Each line's cost is shown before refunds, then its refunds and its cost after them.",
+      "orderLines": "order-lines.csv: what each order lists, one row per line, with the item's RailTally ID so you can match it to items.csv. On a purchase, each line's cost is shown before refunds, then its refunds and its cost after them; on a sale, the cost columns are empty and Sale proceeds says what the line brought in after fees and refunds.",
       "files": "files.csv: every file in this zip, what it belongs to and the RailTally ID of that item or order.",
       "photos": "photos/: one folder per item. receipts/: invoices and appraisals, per item and per order. other-files/: manuals and other files kept on items.",
       "folders": "Folder names end with part of the item's or order's RailTally ID (the whole ID if that part matches another's), so two items with the same name never share a folder.",

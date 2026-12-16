@@ -436,6 +436,15 @@ describe('MCP tools', () => {
     const none = await call('get_series', { series: 'Christmas' });
     expect(none.isError).toBe(true);
     expect(none.error).toMatch(/No series matches/);
+    // The list it offers leaves hidden series out, unless asked for them.
+    expect(none.series).not.toContain('Old list');
+    expect((await call('get_series', { series: 'Christmas', includeHidden: true })).series).toContain('Old list');
+
+    // A hidden maker still names its series, and spaces around the name don't matter.
+    await send('PATCH', `/reference/manufacturer/${mtl.id}`, { hidden: true, version: mtl.version });
+    const again = await call('get_series', { series: '  State Cars  ' });
+    expect(again.name).toBe('State Cars');
+    expect(again.maker).toBe('Micro-Trains');
   });
 
   it('formats money by currency', () => {

@@ -196,6 +196,9 @@ export function orderLinesCsv(db: Db, collectionId: string): string {
   const rows: CsvCell[][] = [];
   for (const o of allOrders(db, collectionId)) {
     const order = getOrder(db, collectionId, o.id);
+    // A sale's lines have no purchase cost (its "cost" would mix in the selling fees): their
+    // cost columns stay empty and Proceeds says what each line brought in, after refunds.
+    const sale = o.direction === 'sale';
     for (const l of order.lines)
       rows.push([
         o.orderedOn,
@@ -208,9 +211,10 @@ export function orderLinesCsv(db: Db, collectionId: string): string {
         l.quantity,
         money(l.unitPriceMinor, o.currency),
         money(l.lineTotalMinor, o.currency),
-        money(l.costMinor, o.currency),
+        sale ? null : money(l.costMinor, o.currency),
         money(l.refundMinor, o.currency),
-        money(l.costMinor - l.refundMinor, o.currency),
+        sale ? null : money(l.costMinor - l.refundMinor, o.currency),
+        sale ? money(l.proceedsMinor ?? 0, o.currency) : null,
         o.currency,
         l.itemId,
         o.id,
@@ -230,6 +234,7 @@ export function orderLinesCsv(db: Db, collectionId: string): string {
     'Cost with shipping, tax, fees and discount, before refunds',
     'Refunds',
     'Cost after refunds',
+    'Sale proceeds after fees and refunds',
     'Currency',
     'Item RailTally ID',
     'Order RailTally ID',
