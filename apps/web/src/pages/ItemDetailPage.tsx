@@ -210,7 +210,9 @@ export function ItemDetailPage() {
         : null,
   );
   if (item.isError) return <LoadError error={item.error} retry={() => item.refetch()} />;
-  if (settings.isError) return <LoadError error={settings.error} retry={() => settings.refetch()} />;
+  // Only when there's nothing to show: a failed background refresh keeps the page and any open
+  // dialog as they are (Codex Z4).
+  if (settings.isError && !settings.data) return <LoadError error={settings.error} retry={() => settings.refetch()} />;
   if (!item.data || !settings.data) return <Loading />;
   const i = item.data;
   const p = product.data;

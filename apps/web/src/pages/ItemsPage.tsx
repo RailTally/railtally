@@ -507,7 +507,9 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
       )}
 
       {items.isError && <LoadError error={items.error} retry={() => items.refetch()} />}
-      {settings.isError && canSell && <LoadError error={settings.error} retry={() => settings.refetch()} />}
+      {settings.isError && !settings.data && canSell && (
+        <LoadError error={settings.error} retry={() => settings.refetch()} />
+      )}
 
       {items.data && rows.length === 0 ? (
         <EmptyState filtered={filtered} view={viewKey} />

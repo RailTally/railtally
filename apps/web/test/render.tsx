@@ -58,7 +58,7 @@ afterEach(() => {
  */
 export function renderApp(ui: ReactNode, initialPath = '/', staleTime = 0) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime } } });
-  return render(
+  const view = render(
     <MantineProvider theme={theme}>
       <Notifications />
       <QueryClientProvider client={queryClient}>
@@ -66,4 +66,5 @@ export function renderApp(ui: ReactNode, initialPath = '/', staleTime = 0) {
       </QueryClientProvider>
     </MantineProvider>,
   );
+  return Object.assign(view, { queryClient });
 }
