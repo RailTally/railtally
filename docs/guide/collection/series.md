@@ -21,7 +21,7 @@ Copies beyond the first are **extras** ("1 extra"). Sold, traded and lost cars, 
 
 ## Adding a series and its places
 
-- **New series** on the Series page, or Lists → Series. A series has a name, an optional manufacturer and a description; it can be renamed, hidden, merged and moved to the trash like other lists.
+- **New series** on the Series page, or Lists → Series. A series has a name, an optional manufacturer and a description; the manufacturer can be set, changed or cleared later from Lists → Series. A series can be renamed, hidden, merged and moved to the trash like other lists.
 - **Paste a list** adds many places at once, one per line: `14 Ohio`, `#15 Louisiana`, `16. Indiana`, `17–Mississippi`, or a number, a tab and the name (as copied from a spreadsheet). A line without a number adds an unnumbered place (the locomotive of a series, say). A number made only of letters needs a `#` in front or a tab after it: `#DC District of Columbia`. A hyphen inside a number stays part of it when a name follows: `14-A Ohio` is place 14-A, while `14-Ohio` is place 14. Places the series already has (the same number, or an unnumbered place with the same name) are left as they are, so you can paste the maker's whole list; the dialog says what it will add and what it leaves out before you add.
 
 ![Paste a list: the preview says it adds four places and leaves out one the series already has](/screenshots/series-paste.webp){.shot}
@@ -60,6 +60,7 @@ New item and an item's **Edit** page have a **Part of a series?** tick box (not 
 - A number the series doesn't have yet adds the place. A number it has puts the car there, next to any rerun already in it.
 - Changing the number moves the car to the new place; the old place stays, as missing or with its other cars. Unticking takes the car out of the series the same way.
 - The form changes one series. If the catalog entry is in others too, the form lists them under **Also in**; change those on the Series page.
+- Picking a catalog entry you already have on the form (**Use this**, or from the community catalog) fills the box in with the place that entry already has, so you can see it before you change anything.
 - A car whose place is in the trash can't be moved by the form: restore the place, or take the car off it, first.
 - If the series place can't be set (that trashed place, say), the item is still saved and a message says why. Fix the place from the item's **Edit** page or the Series page; don't add the item again.
 

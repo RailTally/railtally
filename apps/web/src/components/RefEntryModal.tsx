@@ -265,7 +265,10 @@ export function RefEntryModal({
                   value={typeof v === 'string' ? v : null}
                   onChange={(s) => set(f.key, s)}
                   searchable
-                  disabled={Boolean(entry)}
+                  // A product line keeps its maker (lines aren't moved); a series' maker can be
+                  // set, changed or cleared at any time.
+                  disabled={kind === 'product_line' && Boolean(entry)}
+                  clearable={kind !== 'product_line'}
                   error={errors[f.key]}
                 />
               );

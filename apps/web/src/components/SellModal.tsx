@@ -29,7 +29,12 @@ export function SellModal({
   collectionId: string;
   /** The collection's base currency (sales are entered in it). */
   currency: string;
-  items: { id: string; displayName: string | null; askingPriceMinor?: number | null }[];
+  items: {
+    id: string;
+    displayName: string | null;
+    askingPriceMinor?: number | null;
+    askingCurrency?: string | null;
+  }[];
   onClose: () => void;
 }) {
   const { t } = useTranslation(['items', 'common']);
@@ -66,7 +71,16 @@ export function SellModal({
   const loads = riding.data?.loads ?? [];
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the chosen items change
   useEffect(() => {
-    setPrices(Object.fromEntries(items.map((i) => [i.id, i.askingPriceMinor ?? null])));
+    // A sale is entered in the collection's currency: an asking price in another one (¥5,000)
+    // isn't a starting price here, so that item starts empty.
+    setPrices(
+      Object.fromEntries(
+        items.map((i) => [
+          i.id,
+          !i.askingCurrency || i.askingCurrency === currency ? (i.askingPriceMinor ?? null) : null,
+        ]),
+      ),
+    );
     // Other items are another sale: a new request id, never one already used (R1).
     requestId.current = uuidv7();
   }, [itemKey]);

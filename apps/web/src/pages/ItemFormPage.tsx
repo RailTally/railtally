@@ -326,17 +326,61 @@ function ItemForm(props: {
   const [d, setD] = useState(initialD);
   const [linked, setLinked] = useState<ProductView | null>(product);
   // Part of a series? The form edits one place; a car in several series shows the others.
+  // Whether the places could be read is decided once, as the form opens: places that load later
+  // (a refetch) never turn the section on half-way, unticked, as if the car were in none.
+  const [placesLoaded] = useState(props.places !== null);
   const firstPlace = props.places?.[0];
   const initialSeries: SeriesChoice = {
     on: Boolean(firstPlace),
     seriesId: firstPlace?.seriesId ?? null,
     number: firstPlace?.number ?? '',
   };
-  const [sc, setSc] = useState<SeriesChoice>(initialSeries);
+  const [sc, setScState] = useState<SeriesChoice>(initialSeries);
   // What the form opened with: a later refetch of the places must not change what counts as
   // "the user changed the series" (an untouched box never writes).
   const [seriesBaseline] = useState<SeriesChoice>(initialSeries);
-  const otherPlaces = props.places?.slice(1) ?? [];
+  // The places shown under the box: the first is the one the form edits, unless the user had
+  // already chosen a series when an entry was picked (then every place of it is listed).
+  const [shown, setShown] = useState({ places: props.places ?? [], editsFirst: true });
+  /** The user changed the series controls: a catalog entry picked later doesn't overwrite them. */
+  const seriesTouched = useRef(false);
+  const setSc = (next: (s: SeriesChoice) => SeriesChoice) => {
+    seriesTouched.current = true;
+    setScState(next);
+  };
+  // A catalog entry picked on the form (New item, or an item without one) may already fill
+  // places: they're shown, and the first one is filled in while the user hasn't touched the
+  // series, so ticking another place is a visible move, never a silent one (Antigravity X18).
+  const [pickedPlaces, setPickedPlaces] = useState<{ productId: string; baseline: SeriesChoice } | null>(null);
+  const pickedId = linked && linked.id !== product?.id ? linked.id : null;
+  const picked = useQuery({
+    queryKey: [collectionId, 'reference', 'series', 'of-product', pickedId],
+    queryFn: async () =>
+      (await api<{ series: SeriesPlace[] }>(inCollection(collectionId, `/products/${pickedId}/series`))).series ?? [],
+    enabled: placesLoaded && pickedId !== null,
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when another entry's places arrive
+  useEffect(() => {
+    if (!pickedId) {
+      // Dropped: back to what the form opened with, unless the user changed it.
+      setPickedPlaces(null);
+      setShown({ places: props.places ?? [], editsFirst: true });
+      if (!seriesTouched.current) setScState(seriesBaseline);
+      return;
+    }
+    if (!picked.data) return;
+    const first = picked.data[0];
+    const theirs: SeriesChoice = { on: Boolean(first), seriesId: first?.seriesId ?? null, number: first?.number ?? '' };
+    setShown({ places: picked.data, editsFirst: !seriesTouched.current });
+    if (seriesTouched.current) {
+      // The user's choice stands and only adds a place; the entry's places stay as they are.
+      setPickedPlaces({ productId: pickedId, baseline: { on: false, seriesId: null, number: '' } });
+    } else {
+      setScState(theirs);
+      setPickedPlaces({ productId: pickedId, baseline: theirs });
+    }
+  }, [pickedId, picked.data]);
+  const otherPlaces = placesLoaded ? shown.places.slice(shown.editsFirst ? 1 : 0) : [];
   const purchase = props.purchase;
   const priceCurrency = purchase?.currency ?? item?.pricePaidCurrency ?? currency;
   const initialPrice: Money | null = purchase
@@ -576,15 +620,20 @@ function ItemForm(props: {
    * pressing Save again would add the item a second time.
    */
   const saveSeries = async (productId: string | null, before: string | null) => {
-    if (!productId || props.places === null || lot) return;
-    const was = productId === before ? seriesBaseline : { on: false, seriesId: null, number: '' };
+    if (!productId || !placesLoaded || lot) return;
+    // Where the catalog entry was before this save: as the form opened, or as the picked entry's
+    // places were read (only when they were shown on the form).
+    const was =
+      productId === before
+        ? seriesBaseline
+        : pickedPlaces?.productId === productId
+          ? pickedPlaces.baseline
+          : { on: false, seriesId: null, number: '' };
     const want = wantsSeries && sc.seriesId ? sc.seriesId : null;
     const wasId = was.on ? was.seriesId : null;
     const untouched =
-      sc.on === seriesBaseline.on &&
-      sc.seriesId === seriesBaseline.seriesId &&
-      seriesNumber(sc.number) === seriesNumber(seriesBaseline.number);
-    if (untouched && productId === before) return;
+      sc.on === was.on && sc.seriesId === was.seriesId && seriesNumber(sc.number) === seriesNumber(was.number);
+    if (untouched) return;
     let stage: 'new' | 'old' = 'new';
     try {
       if (want && (want !== wasId || seriesNumber(sc.number) !== seriesNumber(was.number))) {
@@ -929,7 +978,7 @@ function ItemForm(props: {
               )}
             </SimpleGrid>
           </fieldset>
-          {!lot && props.places !== null && (
+          {!lot && placesLoaded && (
             <Stack gap="xs">
               <Checkbox
                 label={t('form.partOfSeries')}

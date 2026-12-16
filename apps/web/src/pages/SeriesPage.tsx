@@ -521,6 +521,9 @@ function PasteModal({
         body: body(true),
       }),
     enabled: debounced.trim() !== '',
+    // Always asked afresh: the series changes as places are added (here or anywhere else).
+    staleTime: 0,
+    gcTime: 0,
   });
   const add = async () => {
     setBusy(true);
@@ -530,6 +533,7 @@ function PasteModal({
         body: body(false),
       });
       await queryClient.invalidateQueries({ queryKey: [collectionId, 'reference', 'series'] });
+      await queryClient.invalidateQueries({ queryKey: [collectionId, 'series-paste', seriesId] });
       notifications.show({ message: t('paste.added', { count: done.added.length }) });
       onClose();
     } catch (err) {
@@ -538,7 +542,7 @@ function PasteModal({
       setBusy(false);
     }
   };
-  const p = debounced.trim() ? preview.data : undefined;
+  const p = debounced.trim() && !preview.isError ? preview.data : undefined;
   return (
     <Modal opened onClose={onClose} title={t('paste.title')} size="lg">
       <Stack gap="sm">
@@ -567,6 +571,11 @@ function PasteModal({
             maxLength={200}
             onChange={(e) => setNote(e.currentTarget.value)}
           />
+        )}
+        {debounced.trim() && preview.isError && (
+          <Alert color="red" title={t('paste.previewFailed')}>
+            {preview.error instanceof ApiError ? preview.error.message : t('failed')}
+          </Alert>
         )}
         {p && (
           <Stack gap={4} aria-live="polite">

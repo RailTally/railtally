@@ -244,7 +244,10 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
   });
   const locations = useReferenceList(collectionId, 'location');
   const tags = useReferenceList(collectionId, 'tag');
-  const seriesList = useReferenceList(collectionId, 'series');
+  // Hidden series too: "Show the cars" from a hidden series must name it in the filter, so it
+  // can be seen and cleared. Only the chosen one is offered among the hidden.
+  const allSeries = useReferenceList(collectionId, 'series', { hidden: true });
+  const seriesOptions = (allSeries.data ?? []).filter((s) => !s.hidden || s.id === params.get('series'));
 
   const rows = useMemo(() => {
     let list = items.data ?? [];
@@ -463,10 +466,10 @@ export function ItemsPage({ category }: { category?: Category } = {}) {
           w={150}
           aria-label={t('list.tag')}
         />
-        {((seriesList.data ?? []).length > 0 || params.get('series')) && (
+        {(seriesOptions.length > 0 || params.get('series')) && (
           <Select
             placeholder={t('list.anySeries')}
-            data={(seriesList.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
+            data={seriesOptions.map((s) => ({ value: s.id, label: s.name }))}
             value={params.get('series')}
             onChange={(v) => set('series', v)}
             clearable

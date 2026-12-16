@@ -95,7 +95,8 @@
     "add_one": "Add {{count}} place",
     "add_other": "Add {{count}} places",
     "added_one": "Added {{count}} place",
-    "added_other": "Added {{count}} places"
+    "added_other": "Added {{count}} places",
+    "previewFailed": "Couldn't check this list"
   },
   "catalog": {
     "title": "Community catalog",

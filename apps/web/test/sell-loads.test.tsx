@@ -123,4 +123,22 @@ describe('the Sell dialog', () => {
     fireEvent.click(record);
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
+
+  it('starts each item at its asking price only when that is in the collection currency', async () => {
+    stub([]);
+    renderApp(
+      <SellModal
+        opened
+        collectionId="c1"
+        currency="USD"
+        items={[
+          { id: 'a', displayName: 'Boxcar', askingPriceMinor: 3200, askingCurrency: 'USD' },
+          { id: 'b', displayName: 'Kato set', askingPriceMinor: 5000, askingCurrency: 'JPY' },
+        ]}
+        onClose={() => undefined}
+      />,
+    );
+    const prices = (await screen.findAllByLabelText('Sale price')) as HTMLInputElement[];
+    expect(prices.map((p) => p.value)).toEqual(['32.00', '']);
+  });
 });

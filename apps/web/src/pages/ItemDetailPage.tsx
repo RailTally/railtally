@@ -722,7 +722,14 @@ export function ItemDetailPage() {
         opened={dialog === 'sell'}
         collectionId={collectionId}
         currency={settings.data.collection.baseCurrency}
-        items={[{ id: i.id, displayName: title, askingPriceMinor: i.forSale ? i.askingPriceMinor : null }]}
+        items={[
+          {
+            id: i.id,
+            displayName: title,
+            askingPriceMinor: i.forSale ? i.askingPriceMinor : null,
+            askingCurrency: i.askingCurrency,
+          },
+        ]}
         onClose={() => setDialog(null)}
       />
       <ReceiveModal

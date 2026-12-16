@@ -68,7 +68,7 @@ Replacement, actual cash, market and appraisal values per item, kept as a histor
 
 Tick **For sale** on an owned item's Edit page to put it up for sale. Two more boxes appear while it's ticked:
 
-- **Asking price**, which Sell starts from.
+- **Asking price**, which Sell starts from (when it's in your collection's currency; a price asked in another currency leaves Sell's price empty for you to fill in).
 - **Sale note**: one short line for a buyer, such as "runs well, one coupler replaced". Keep anything private in Notes; the sale note is meant to be shown to buyers.
 
 Untick For sale and the asking price and sale note are cleared. Counted track is put up for sale on the [Track page](../collection/sets-and-track) instead.

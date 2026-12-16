@@ -672,8 +672,10 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   time (data-model §4 `series`).
 - **Where:** **Series** in the menu (after Orders); a series' own page; Lists → Series; the item
   page ("#14 of State Cars", linked); the item list's **Series** filter (shown once a series
-  exists; also passed to Bulk edit and Export CSV).
-- **How:** New series (name, manufacturer, description; rename, hide, merge, trash as a list).
+  exists; also passed to Bulk edit and Export CSV; a hidden series opened from its Show the
+  cars is named there too, so the filter can be cleared).
+- **How:** New series (name, manufacturer, description; rename, hide, merge, trash as a list;
+  the manufacturer can be set, changed or cleared later).
   On a series: **Paste a list** (one place per line: `14 Ohio`, `#15 Louisiana`, `16. Indiana`,
   number-tab-name, `17–Mississippi`; a hyphen inside the number stays when a name follows (`14-A Ohio` = 14-A, `14-Ohio` = 14); no number = unnumbered place; a letters-only number needs `#` or a tab:
   `#DC District of Columbia`; preview of what's added and what's left out before adding; a
@@ -696,7 +698,10 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   whose place is in the trash can't be moved from the form (restore it or unlink first).
   A refused place never undoes the item's save: the item is kept and a message says the
   series place wasn't set (or, on a move between series, that the old one is still there).
-  Nothing is written for series unless the user changed them, and never for lots.
+  Nothing is written for series unless the user changed them, and never for lots. Picking a
+  catalog entry on the form ("Use this", or the community catalog) shows the places that entry
+  already fills, so saving leaves them alone and changing the number is a visible move. If the
+  places couldn't be read when the form opened, the tick box stays hidden until it's opened again.
 - **Rules and limits:** a place is Have (an owned copy), On order (preordered, none owned),
   Wanted (wishlist only) or Missing. Copies beyond the first are extras. Sold/traded/lost and
   trashed items don't count. Specials are counted on their own line and never make the main run
@@ -1037,7 +1042,8 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   sale, Asking price, Asking currency, Sale note).
 - **How:** The For sale tab shows owned items marked for sale with Asking, Cost (what it cost
   you, base currency) and Value (latest value of any kind) columns, for pricing. Select items
-  there and Sell, as on the Owned tab; selling from any list starts at each item's asking price.
+  there and Sell, as on the Owned tab; selling from any list starts at each item's asking price
+  (only when it's in the collection's currency; otherwise that price starts empty).
 - **Rules and limits:** Unticking For sale clears the asking price and sale note; so does
   selling the item or any other change away from owned (traded, given away, lost), which drops
   it off the list; undoing that change or bringing the item back to owned doesn't bring the old

@@ -2,7 +2,8 @@
 // "Part of a series?" on an item's Edit page (roadmap 6.3 SR4): the form starts from the place
 // the catalog entry fills, sends only what changed, and unticking takes the car out.
 
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ItemFormPage } from '../src/pages/ItemFormPage.tsx';
@@ -49,8 +50,12 @@ const PLACES = [
   { seriesId: 's2', seriesName: 'Ohio Cars', entryId: 'e3', number: '3', label: 'Ohio' },
 ];
 
-function serve(placesStatus = 200, opts: { putStatus?: number; item?: Record<string, unknown> } = {}) {
+function serve(
+  placesStatus = 200,
+  opts: { putStatus?: number; item?: Record<string, unknown>; placesLater?: boolean } = {},
+) {
   const calls: { method: string; url: string; body: unknown }[] = [];
+  let placesAsked = 0;
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string, init?: RequestInit) => {
@@ -69,8 +74,12 @@ function serve(placesStatus = 200, opts: { putStatus?: number; item?: Record<str
         if (url.includes('/products/p1')) return json({ product: { ...PRODUCT, version: 3 }, warnings: [] });
         return json({ ...ITEM, version: 4 });
       }
-      if (url.endsWith('/products/p1/series'))
-        return placesStatus === 200 ? json({ series: PLACES }) : json({ error: 'boom' }, placesStatus);
+      if (url.endsWith('/products/p1/series')) {
+        placesAsked++;
+        // placesLater: the first read fails, a later one works.
+        const ok = placesStatus === 200 || (opts.placesLater && placesAsked > 1);
+        return ok ? json({ series: PLACES }) : json({ error: 'boom' }, placesStatus);
+      }
       if (url.endsWith('/items/i1')) return json({ ...ITEM, ...opts.item });
       if (url.endsWith('/products/p1')) return json(PRODUCT);
       if (url.endsWith('/items/i1/purchase')) return json({ purchase: null });
@@ -162,5 +171,26 @@ describe('Part of a series? on the Edit page', () => {
     await waitFor(() => expect(calls.length).toBeGreaterThan(0));
     await new Promise((r) => setTimeout(r, 50));
     expect(seriesCalls(calls)).toEqual([]);
+  });
+
+  it('keeps the tick box away when the places load only after the form opened (X19)', async () => {
+    const calls = serve(500, { placesLater: true });
+    open();
+    const road = await screen.findByLabelText('Road number (as made)');
+    // The window regains focus: the failed read is tried again, and works this time.
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await waitFor(() => expect(screen.queryByText(/Also in/)).toBeNull());
+    await new Promise((r) => setTimeout(r, 100));
+    expect(screen.queryByLabelText(/Part of a series\?/)).toBeNull();
+    expect(screen.queryByText(/Also in/)).toBeNull();
+    fireEvent.change(road, { target: { value: '701' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect(calls.length).toBeGreaterThan(0));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(seriesCalls(calls)).toEqual([]);
+    focusManager.setFocused(undefined);
   });
 });

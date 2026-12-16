@@ -131,3 +131,60 @@ describe('series page', () => {
     expect(patches[0]).toMatchObject({ label: 'Ohio (mine)', version: 1 });
   });
 });
+
+describe('Paste a list (Antigravity X21)', () => {
+  const answer = (data: unknown, status = 200) =>
+    Promise.resolve(new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } }));
+  function serve(previewFails = false) {
+    let added = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (url.endsWith('/series/s1')) return answer(DETAIL);
+        if (url.endsWith('/series/s1/entries/paste')) {
+          const body = JSON.parse(String(init?.body));
+          if (previewFails && body.dryRun)
+            return answer({ error: 'validation_failed', message: 'The list is longer than 500 lines.' }, 400);
+          if (!body.dryRun) {
+            added = true;
+            return answer({ added: ['#16 Indiana'], skipped: [], problems: [] });
+          }
+          return answer(
+            added
+              ? { added: [], skipped: [{ line: 1, text: '#16 Indiana', entry: '#16 Indiana' }], problems: [] }
+              : { added: ['#16 Indiana'], skipped: [], problems: [] },
+          );
+        }
+        return new Promise(() => undefined);
+      }),
+    );
+    renderApp(
+      <Routes>
+        <Route path="/c/:collectionId/series/:seriesId" element={<SeriesDetailPage />} />
+      </Routes>,
+      '/c/c1/series/s1',
+      // The app's own freshness window: a cached preview must not outlive an Add.
+      15_000,
+    );
+  }
+
+  it('checks the list again after adding, so pasting it twice adds nothing', async () => {
+    serve();
+    fireEvent.click(await screen.findByRole('button', { name: 'Paste a list' }));
+    fireEvent.change(screen.getByLabelText('Places'), { target: { value: '16 Indiana' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Add 1 place' }));
+    await waitFor(() => expect(screen.queryByLabelText('Places')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Paste a list' }));
+    fireEvent.change(screen.getByLabelText('Places'), { target: { value: '16 Indiana' } });
+    expect(await screen.findByText('Adds 0 places.')).toBeTruthy();
+    expect(screen.getByText(/already in the series as #16 Indiana/)).toBeTruthy();
+  });
+
+  it('says when the list could not be checked', async () => {
+    serve(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Paste a list' }));
+    fireEvent.change(screen.getByLabelText('Places'), { target: { value: '16 Indiana' } });
+    expect(await screen.findByText("Couldn't check this list")).toBeTruthy();
+    expect(screen.getByText('The list is longer than 500 lines.')).toBeTruthy();
+  });
+});
