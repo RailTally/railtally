@@ -1,9 +1,10 @@
-import type { CatalogProduct } from '@railtally/core';
+import { applySeed, type CatalogProduct, type SeedSet } from '@railtally/core';
 import { schema } from '@railtally/db';
 import { CATEGORIES } from '@railtally/shared';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type CatalogClient, CatalogError, catalogClient } from '../src/catalog-client.ts';
+import { loadSeedSet } from '../src/seed.ts';
 import { body, ownerApp, runCleanups } from './helpers.ts';
 
 afterEach(runCleanups);
@@ -53,6 +54,9 @@ const notSending = {
     throw new CatalogError('server.catalog.failed', { status: 500 });
   },
   async seriesStatus() {
+    return [];
+  },
+  async barcodePrefixes() {
     return [];
   },
   async searchSeries() {
@@ -161,6 +165,98 @@ describe('community catalog lookups', () => {
     const res = await t.send('GET', '/catalog/search?q=hopper');
     expect(res.status).toBe(502);
     expect((await body(res)).message).toMatch(/couldn't be reached/);
+  });
+});
+
+describe('barcode prefix guesses (the maintainer, 2026-12-16)', () => {
+  const RULES = [
+    {
+      prefix: '0022899',
+      length: 13,
+      manufacturerKey: 'mfr:bachmann',
+      scaleKeys: [],
+      numberStart: 7,
+      numberLength: 5,
+      numberFormat: null,
+    },
+    {
+      prefix: '0',
+      length: 10,
+      manufacturerKey: 'mfr:micro-trains',
+      scaleKeys: ['scale:n'],
+      numberStart: 0,
+      numberLength: 8,
+      numberFormat: '### ## ###',
+    },
+    // A maker this collection doesn't have is left out.
+    {
+      prefix: '0999999',
+      length: 13,
+      manufacturerKey: 'mfr:nobody',
+      scaleKeys: [],
+      numberStart: null,
+      numberLength: null,
+      numberFormat: null,
+    },
+  ];
+  const withRules = (opts: { fail?: boolean } = {}) => {
+    let asked = 0;
+    const catalog: CatalogClient = {
+      ...fakeCatalog(),
+      async barcodePrefixes() {
+        asked++;
+        if (opts.fail) throw new CatalogError('server.catalog.unreachable');
+        return RULES;
+      },
+    };
+    return { catalog, asked: () => asked };
+  };
+  const turnOn = (t: Awaited<ReturnType<typeof ownerApp>>) =>
+    t.app.request('/api/admin/settings', {
+      method: 'PUT',
+      headers: { ...ORIGIN, cookie: t.cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ catalogLookup: true }),
+    });
+
+  it('suggests the maker and number, asking the catalog for the rules once a week', async () => {
+    const { catalog, asked } = withRules();
+    const t = await ownerApp({ catalog });
+    applySeed(t.db, t.collectionId, loadSeedSet() as SeedSet, undefined, { regions: ['north_america'] });
+    expect((await t.send('GET', '/catalog/barcode-guess?code=022899136059')).status).toBe(409);
+    expect(asked()).toBe(0);
+    await turnOn(t);
+    const found = await body(t.send('GET', '/catalog/barcode-guess?code=022899136059'));
+    expect(found.guess).toMatchObject({ manufacturerName: 'Bachmann', productNumber: '13605', scaleId: null });
+    const mtl = await body(t.send('GET', '/catalog/barcode-guess?code=0210038800'));
+    expect(mtl.guess).toMatchObject({
+      manufacturerName: 'Micro-Trains Line',
+      scaleName: 'N',
+      productNumber: '021 00 388',
+    });
+    expect((await body(t.send('GET', '/catalog/barcode-guess?code=0999999000017'))).guess).toBeNull();
+    expect((await body(t.send('GET', '/catalog/barcode-guess?code=012345678905'))).guess).toBeNull();
+    expect(asked()).toBe(1);
+    expect((await t.send('GET', '/catalog/barcode-guess')).status).toBe(400);
+
+    // Show mode's offline copy carries them too.
+    const snap = await body(t.send('GET', '/show-snapshot'));
+    expect(snap.barcodePrefixes.map((r: { manufacturerName: string }) => r.manufacturerName)).toEqual([
+      'Bachmann',
+      'Micro-Trains Line',
+    ]);
+    expect(asked()).toBe(1);
+  });
+
+  it('keeps working without the catalog, and waits an hour before asking again', async () => {
+    const { catalog, asked } = withRules({ fail: true });
+    const t = await ownerApp({ catalog });
+    await turnOn(t);
+    const res = await t.send('GET', '/catalog/barcode-guess?code=022899136059');
+    expect(res.status).toBe(200);
+    expect((await body(res)).guess).toBeNull();
+    await t.send('GET', '/catalog/barcode-guess?code=022899136059');
+    expect(asked()).toBe(1);
+    expect((await body(t.send('GET', '/show-snapshot'))).barcodePrefixes).toEqual([]);
   });
 });
 

@@ -29,7 +29,7 @@ const RULES: BarcodePrefixRule[] = [
 
 describe('guessFromBarcode', () => {
   it('names the maker and takes the product number after the prefix (Bachmann, Athearn)', () => {
-    expect(guessFromBarcode('022899136059', RULES)).toEqual({
+    expect(guessFromBarcode('022899136059', RULES)).toMatchObject({
       digits: '0022899136059',
       prefix: '0022899',
       manufacturerKey: 'mfr:bachmann',

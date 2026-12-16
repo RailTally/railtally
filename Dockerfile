@@ -53,10 +53,12 @@ COPY apps/desktop/package.json apps/desktop/
 RUN npm ci --ignore-scripts
 COPY packages/shared packages/shared
 # The browser uses only these browser-safe core files: normalize.ts (show mode's search),
-# units.ts (metric/imperial), amount.ts (reading typed amounts) and invoice/ (reading an
+# units.ts (metric/imperial), amount.ts (reading typed amounts), barcode-guess.ts (a maker
+# guessed from a scan, offline too) and invoice/ (reading an
 # invoice PDF into the order form), plus core's message files
 # (locales). Any new @railtally/core/<file> import in apps/web needs a line here.
 COPY packages/core/src/amount.ts packages/core/src/amount.ts
+COPY packages/core/src/barcode-guess.ts packages/core/src/barcode-guess.ts
 COPY packages/core/src/invoice packages/core/src/invoice
 COPY packages/core/src/normalize.ts packages/core/src/normalize.ts
 COPY packages/core/src/units.ts packages/core/src/units.ts

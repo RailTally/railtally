@@ -5,12 +5,16 @@
 //        -> { items: [catalog product + names in this collection + localProductId] }
 //   POST /api/collections/:collectionId/catalog/use  { id, category? }  -> { product }  (copied, or the copy it has)
 //   (`category` on both: only that category, for an item's Edit page; refused before copying)
+//   GET  /api/collections/:collectionId/catalog/barcode-guess?code=
+//        -> { guess: maker (and scale, product number) suggested by the code's prefix, or null }
 
 import {
   type CatalogProduct,
   CatalogProductInput,
+  collectionPrefixRules,
   findCommunityProduct,
   getInstallSetting,
+  guessForCollection,
   listReference,
   type ReferenceKind,
   useCatalogProduct,
@@ -19,6 +23,7 @@ import type { Db } from '@railtally/db';
 import { CATEGORIES } from '@railtally/shared';
 import { type Context, Hono } from 'hono';
 import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
+import { barcodePrefixRules } from '../barcode-prefixes.ts';
 import { type CatalogClient, CatalogError } from '../catalog-client.ts';
 import { say } from '../say.ts';
 
@@ -89,6 +94,29 @@ export function catalogRoutes(getDb: () => Db | null, getClient: () => CatalogCl
     } catch (err) {
       return failed(c, err);
     }
+  });
+
+  // A scan nobody knows (the maintainer, 2026-12-16): the maker its company prefix names, from the
+  // catalog's prefix rules (kept a week, docs/community-catalog.md §7.3). Only the rules are fetched;
+  // the code itself never leaves the install. A suggestion only: nothing is saved.
+  routes.get(`${BASE}/catalog/barcode-guess`, read, async (c) => {
+    const stop = off(c);
+    if (stop) return stop;
+    const code = (c.req.query('code') ?? '').slice(0, 40);
+    if (!code.trim()) return c.json({ error: 'validation_failed', fields: { code: ['required'] } }, 400);
+    const db = c.get('db');
+    const rules = collectionPrefixRules(db, c.get('collection').id, await barcodePrefixRules(db, getClient()));
+    const guess = guessForCollection(code, rules);
+    return c.json({
+      guess: guess && {
+        prefix: guess.prefix,
+        manufacturerId: guess.manufacturerId,
+        manufacturerName: guess.manufacturerName,
+        scaleId: guess.scaleId,
+        scaleName: guess.scaleName,
+        productNumber: guess.productNumber,
+      },
+    });
   });
 
   routes.post(`${BASE}/catalog/use`, write, async (c) => {

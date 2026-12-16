@@ -13,6 +13,7 @@
 
 import i18n from '../i18n/index.ts';
 import { api, DEFAULT_TIMEOUT_MS, inCollection, LONG_TIMEOUT_MS, timeoutSignal } from './api.ts';
+import type { CollectionPrefixRule } from './barcode-guess.ts';
 import type { Category } from './queries.ts';
 
 export interface ShowItem {
@@ -53,6 +54,8 @@ export interface ShowSnapshot {
   currency: string;
   generatedAt: number;
   items: ShowItem[];
+  /** Barcode prefix rules (2026-12-16); missing from copies made before then. */
+  barcodePrefixes?: CollectionPrefixRule[];
 }
 
 export interface OfflineCopy {

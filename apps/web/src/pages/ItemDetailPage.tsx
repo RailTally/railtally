@@ -39,7 +39,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Attachments } from '../components/Attachments.tsx';
 import { BoxBarcode } from '../components/BoxBarcode.tsx';
 import { CatalogCard } from '../components/CatalogCard.tsx';
@@ -114,6 +114,9 @@ export function ItemDetailPage() {
   const { collectionId = '', itemId = '' } = useParams();
   const { t } = useTranslation(['items', 'common']);
   const navigate = useNavigate();
+  const routeLocation = useLocation();
+  // Added from a box scan with "Send to the community catalog" on (ItemFormPage).
+  const offerSend = (routeLocation.state as { offerSend?: boolean } | null)?.offerSend === true;
   const queryClient = useQueryClient();
   const settings = useSettings(collectionId);
   const units = useUnits(collectionId);
@@ -610,6 +613,8 @@ export function ItemDetailPage() {
           product={p}
           canEdit={role !== 'viewer' && !i.deletedAt}
           roadName={road}
+          offerSend={offerSend}
+          onOfferShown={() => navigate(routeLocation.pathname, { replace: true, state: null })}
         />
       )}
 

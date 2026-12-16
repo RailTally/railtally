@@ -97,12 +97,21 @@ export function CatalogCard({
   product,
   canEdit,
   roadName,
+  offerSend = false,
+  onOfferShown,
 }: {
   collectionId: string;
   item: ItemView;
   product: ProductView;
   canEdit: boolean;
   roadName: (id: string | null | undefined) => string | null;
+  /**
+   * Just added from a box scan with "Send to the community catalog" on (2026-12-16): open the
+   * Send dialog by itself once the catalog has said it doesn't have the product. It still shows
+   * exactly what goes, and closing it sends nothing.
+   */
+  offerSend?: boolean;
+  onOfferShown?: () => void;
 }) {
   const { t } = useTranslation(['items', 'common']);
   const queryClient = useQueryClient();
@@ -139,6 +148,17 @@ export function CatalogCard({
       // Quietly: the card still offers Check the catalog to try again.
       .catch(() => undefined);
   }, [card.data, canEdit, path, product.deletedAt, product.id, collectionId, queryClient]);
+
+  // The Send dialog opens by itself once, when asked to and the product can go.
+  const offered = useRef(false);
+  useEffect(() => {
+    const now = card.data;
+    if (!offerSend || offered.current || !now || !canEdit) return;
+    if (now.source !== 'local' || now.state !== 'none' || !now.submitOn || !now.lookup) return;
+    offered.current = true;
+    onOfferShown?.();
+    if (!now.lookup.productId && now.check?.ok) setSending(true);
+  }, [offerSend, card.data, canEdit, onOfferShown]);
 
   const c = card.data;
   if (!c) return null;

@@ -14,9 +14,11 @@ import type { Db } from '@railtally/db';
 import { collections, items as itemsTable, productIdentifiers } from '@railtally/db/schema';
 import type { Category, ItemStatus } from '@railtally/shared';
 import { and, eq, inArray } from 'drizzle-orm';
+import type { BarcodePrefixRule } from './barcode-guess.ts';
 import { listItemSummaries } from './items/summaries.ts';
 import { messageText } from './messages.ts';
 import { barcodeScanKeys, normalizeCatalogNumber, normalizeName, normalizeRoadNumber } from './normalize.ts';
+import { type CollectionPrefixRule, collectionPrefixRules } from './prefix-rules.ts';
 import { listTrackLots } from './track/service.ts';
 
 export const SHOW_STATUSES = ['owned', 'preordered', 'wishlist'] as const satisfies readonly ItemStatus[];
@@ -60,13 +62,23 @@ export interface ShowSnapshot {
   currency: string;
   generatedAt: number;
   items: ShowItem[];
+  /**
+   * The community catalog's barcode prefix rules as this collection sees them (prefix-rules.ts),
+   * so a scan nobody knows can still suggest a maker at a show with no signal. Empty while
+   * community catalog lookups are off.
+   */
+  barcodePrefixes: CollectionPrefixRule[];
 }
 
 // mfr_sku too: a box code that is no UPC/EAN/JAN is confirmed as a maker's code (barcodeKind),
 // and must still be found by a scan at a show after that (Codex H1).
 const BARCODE_KINDS = ['upc', 'ean', 'jan', 'mfr_sku'] as const;
 
-export function showSnapshot(db: Db, collectionId: string): ShowSnapshot {
+export function showSnapshot(
+  db: Db,
+  collectionId: string,
+  prefixRules: readonly BarcodePrefixRule[] = [],
+): ShowSnapshot {
   const collection = db
     .select({ name: collections.name, currency: collections.baseCurrency })
     .from(collections)
@@ -123,6 +135,7 @@ export function showSnapshot(db: Db, collectionId: string): ShowSnapshot {
     collectionName: collection?.name ?? '',
     currency: collection?.currency ?? 'USD',
     generatedAt: Date.now(),
+    barcodePrefixes: collectionPrefixRules(db, collectionId, prefixRules),
     items: kept.map((s) => {
       const name = s.displayName ?? s.productName ?? messageText('common.unnamedItem');
       // The four sale fields go together, and only for an owned item (FS3).

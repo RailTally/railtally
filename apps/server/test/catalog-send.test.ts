@@ -108,6 +108,9 @@ function fakeCatalog() {
     async getSeries() {
       return null;
     },
+    async barcodePrefixes() {
+      return [];
+    },
     async seriesStatus(key, ids) {
       calls.push({ op: 'seriesStatus', args: [key, ids] });
       return seriesStatusAnswer.filter((a) => ids.includes((a as { id: string }).id));

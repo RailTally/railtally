@@ -97,6 +97,8 @@ export interface CatalogClient {
   submitSeries(key: string, body: unknown): Promise<SeriesSubmitAnswer>;
   /** The status of the key's own series submissions (each still to be checked by the caller). */
   seriesStatus(key: string, ids: string[]): Promise<unknown[]>;
+  /** The barcode prefix rules (each still to be checked by the caller); null from a catalog without them. */
+  barcodePrefixes(): Promise<unknown[] | null>;
 }
 
 export type SeriesSubmitAnswer = { ok: true; id: string } | { ok: false; problems: SendProblemAnswer[] };
@@ -136,6 +138,7 @@ const StatusAnswer = z.object({ submissions: z.array(z.unknown()).max(100) });
 
 const SearchAnswer = z.object({ products: z.array(z.unknown()).max(100) });
 const SeriesSearchAnswer = z.object({ series: z.array(z.unknown()).max(100) });
+const PrefixesAnswer = z.object({ prefixes: z.array(z.unknown()).max(5000) });
 
 export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch): CatalogClient {
   const base = baseUrl.replace(/\/$/, '');
@@ -192,6 +195,14 @@ export function catalogClient(baseUrl: string, fetchImpl: typeof fetch = fetch):
     return { status: res.status, body: answer };
   };
   return {
+    async barcodePrefixes() {
+      // 404: a catalog from before 2026-12-16.
+      const body = await call('/api/v1/barcode-prefixes');
+      if (body === null) return null;
+      const parsed = PrefixesAnswer.safeParse(body);
+      if (!parsed.success) throw unreadable();
+      return parsed.data.prefixes;
+    },
     async lookup(items) {
       const { status, body } = await post('/api/v1/lookup', { items });
       if (status !== 200) throw statusError(status);

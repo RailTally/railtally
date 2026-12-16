@@ -54,7 +54,12 @@ function ProductQuery() {
   return null;
 }
 
-function render(card: CatalogCardView, onPost: (url: string, body: unknown) => Promise<Response>, canEdit = true) {
+function render(
+  card: CatalogCardView,
+  onPost: (url: string, body: unknown) => Promise<Response>,
+  canEdit = true,
+  offerSend = false,
+) {
   const fetch = vi.fn((url: string, init?: RequestInit) => {
     if (init?.method === 'POST') return onPost(url, JSON.parse(String(init.body ?? '{}')));
     if (url.endsWith('/catalog')) return json(card);
@@ -71,11 +76,25 @@ function render(card: CatalogCardView, onPost: (url: string, body: unknown) => P
         product={product}
         canEdit={canEdit}
         roadName={(id) => (id === 'r1' ? 'Canadian National' : null)}
+        offerSend={offerSend}
       />
     </>,
   );
   return fetch;
 }
+
+describe('the card after adding from a box scan (2026-12-16)', () => {
+  it('opens the Send dialog by itself once the catalog says it lacks the product', async () => {
+    render(CARD, () => json(CARD), true, true);
+    expect(await screen.findByRole('button', { name: 'Send' })).toBeTruthy();
+  });
+
+  it('does not open it when the catalog already has the product', async () => {
+    render({ ...CARD, lookup: { productId: 'cat-1', revision: 1, similar: [] } }, () => json(CARD), true, true);
+    await screen.findByRole('button', { name: /Link/ });
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+  });
+});
 
 describe('the community catalog card', () => {
   it('first send asks for a name and CC0, shows what goes, and keeps the send id on a retry', async () => {

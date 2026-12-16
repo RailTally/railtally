@@ -5,7 +5,7 @@
 
 import { Alert, Badge, Button, Group, Modal, Paper, Stack, Text, TextInput } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api, inCollection } from '../lib/api.ts';
 import type { ProductView } from '../lib/items.ts';
@@ -28,11 +28,14 @@ export function CatalogSearch({
   collectionId,
   initial,
   category,
+  searchNow = false,
   onClose,
   onPick,
 }: {
   collectionId: string;
   initial: string;
+  /** Search for `initial` as soon as it opens (a scanned box, 2026-12-16). */
+  searchNow?: boolean;
   /** Only products of this category (an item's Edit page: its category can't change). */
   category?: string | undefined;
   onClose: () => void;
@@ -71,6 +74,10 @@ export function CatalogSearch({
       setBusy(false);
     }
   };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as it opens
+  useEffect(() => {
+    if (searchNow) void search();
+  }, []);
 
   const use = async (hit: CatalogHit) => {
     setUsing(hit.id);

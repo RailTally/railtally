@@ -1,5 +1,6 @@
 export * from './amount.ts';
 export * from './audit.ts';
+export * from './barcode-guess.ts';
 export * from './client-ops.ts';
 export * from './collection-delete.ts';
 export * from './collections.ts';
@@ -16,6 +17,7 @@ export * from './messages.ts';
 export * from './normalize.ts';
 export * from './orders/index.ts';
 export * from './preferences.ts';
+export * from './prefix-rules.ts';
 export * from './print-list.ts';
 export * from './products/index.ts';
 export * from './purge.ts';

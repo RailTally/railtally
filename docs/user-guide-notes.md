@@ -1361,11 +1361,33 @@ catalog's own Review and Senders pages aren't: only the maintainer uses them.
   code (some Micro-Trains boxes carry their own 10-digit item number instead of a UPC, such as
   0210038800) is saved as a **Maker's code**: it is shown that way in the Barcodes panel, a scan
   still finds it, and it can go to the community catalog, which checks check digits only on
-  UPC/EAN/JAN (since 0.9.1). The live camera needs HTTPS; the photo doesn't. Everything stays on your server
-  (no outside lookups).
-- **Since:** 0.4.0 (photo: 0.7.0)
+  UPC/EAN/JAN (since 0.9.1). The live camera needs HTTPS; the photo doesn't. The camera also
+  reads Code 128, Code 39 and ITF barcodes, which some makers print their own item number in
+  (since 0.9.2). With the community catalog off, everything stays on your server (no outside lookups).
+- **A box nobody knows (0.9.2):** with the community catalog turned on, a scan that matches
+  nothing in your collection is looked up in the catalog (show mode with signal, and **Scan a
+  box** on a new item). If the catalog doesn't have it either, the barcode's company prefix often
+  still names the maker, and for some makers (Bachmann, Athearn) the digits after it are the
+  product number: RailTally fills those into empty fields and says they were guessed, to check
+  against the box. The list of prefixes lives in the community catalog and is kept up to date
+  there; RailTally fetches it at most once a week, only while the community catalog is on, and
+  keeps a copy so show mode can guess offline. Only the list is fetched: the code you scanned
+  never leaves your server for a guess. A maker the guess names must be in your Manufacturers list.
+- **Scan a box on a new item (0.9.2):** the new item form has **Scan a box** next to **Find in
+  the community catalog**. The scanned code is saved on the item as its box barcode (to confirm on
+  the item page, as any scan). If the catalog has the barcode, its search opens with the results;
+  otherwise the guess fills the maker, scale (when the maker makes only one) and product number.
+  **Don't keep this barcode** drops it.
+- **Send to the community catalog after saving (0.9.2):** shown under the scanned code, ticked
+  by default, when an administrator has turned on both community catalog switches and the item
+  makes a new product of your own. Saving then confirms the scanned code as the product's barcode
+  (you're holding the box) and opens the item page with the Send dialog, which shows exactly what
+  goes; nothing is sent until you press **Send**, and closing it sends nothing. It doesn't open
+  when the catalog already has the product (the card offers **Link** instead), when the product
+  can't be sent yet (the card says why), or for drafts.
+- **Since:** 0.4.0 (photo: 0.7.0; catalog lookups, prefix guesses and Scan a box: 0.9.2)
 - **Screenshots:** the scanner window on a phone over http, with the camera message and the
-  Take a photo button.
+  Take a photo button; the new item form (Scan a box button).
 
 ---
 

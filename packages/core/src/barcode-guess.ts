@@ -81,8 +81,11 @@ function productNumber(digits: string, rule: BarcodePrefixRule): string | null {
  * The best guess for a scanned or typed code: the longest matching prefix among the rules for
  * its length. Null when no rule matches (or a UPC/EAN's check digit is wrong).
  */
-export function guessFromBarcode(code: string, rules: readonly BarcodePrefixRule[]): BarcodeGuess | null {
-  let best: { rule: BarcodePrefixRule; digits: string } | null = null;
+export function guessFromBarcode<R extends BarcodePrefixRule>(
+  code: string,
+  rules: readonly R[],
+): (BarcodeGuess & { rule: R }) | null {
+  let best: { rule: R; digits: string } | null = null;
   for (const rule of rules) {
     const digits = codeDigits(code, rule.length);
     if (!digits || !digits.startsWith(rule.prefix)) continue;
@@ -96,6 +99,7 @@ export function guessFromBarcode(code: string, rules: readonly BarcodePrefixRule
     manufacturerKey: rule.manufacturerKey,
     scaleKey: rule.scaleKeys.length === 1 ? (rule.scaleKeys[0] as string) : null,
     productNumber: productNumber(digits, rule),
+    rule,
   };
 }
 

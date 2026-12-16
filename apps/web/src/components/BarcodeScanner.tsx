@@ -17,8 +17,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '../i18n/index.ts';
 
-const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
-const ZXING_FORMATS = ['EAN-13', 'EAN-8', 'UPC-A', 'UPC-E'] as const;
+// Retail barcodes, plus the Code 128, Code 39 and ITF symbols some makers print their own item
+// number in (10-digit Micro-Trains boxes, 2026-12-16).
+const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'];
+const ZXING_FORMATS = ['EAN-13', 'EAN-8', 'UPC-A', 'UPC-E', 'Code 128', 'Code 39', 'ITF'] as const;
 
 interface DetectorLike {
   detect(source: CanvasImageSource): Promise<{ rawValue: string }[]>;
@@ -167,7 +169,8 @@ export function BarcodeScanner({
     if (done.current) return;
     done.current = true;
     navigator.vibrate?.(60);
-    detected.current(code);
+    // A box barcode is kept as at most 40 characters.
+    detected.current(code.trim().slice(0, 40));
   });
 
   useEffect(() => {

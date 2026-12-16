@@ -55,6 +55,9 @@ function fakeCatalog() {
       calls.push({ op: 'getSeries', args: [id] });
       return catalogSeries.get(id) ?? null;
     },
+    async barcodePrefixes() {
+      return [];
+    },
     async seriesStatus(key, ids) {
       calls.push({ op: 'seriesStatus', args: [key, ids] });
       return statusAnswer;

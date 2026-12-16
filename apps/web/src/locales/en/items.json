@@ -463,7 +463,13 @@
     "seriesPlacesReading": "Reading which series this catalog entry is already in…",
     "seriesPlacesWait": "Still reading which series this catalog entry is already in. Try again in a moment.",
     "seriesPlacesFailed": "Couldn't read which series this catalog entry is already in, so its series place can't be changed yet. Try again below.",
-    "seriesOldNotRemoved": "The item and its new series place are saved, but it couldn't be taken out of the old series. Take it off there on the Series page."
+    "seriesOldNotRemoved": "The item and its new series place are saved, but it couldn't be taken out of the old series. Take it off there on the Series page.",
+    "scanBox": "Scan a box",
+    "boxScanned": "Box barcode {{code}} will be saved on this item, waiting for you to confirm it.",
+    "fromPrefix": "Maker and product number were guessed from the barcode. Check them against the box.",
+    "contribute": "Send this product to the community catalog after saving",
+    "contributeHint": "After saving, the item page shows exactly what would be sent. Nothing goes until you press Send.",
+    "forgetScan": "Don't keep this barcode"
   },
   "carType": {
     "label": "Car type",

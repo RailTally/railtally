@@ -39,4 +39,11 @@ Scan a box's barcode with the camera, take a photo of it, or type the digits, to
 - A scan is a hint, not proof: boxes get swapped. A barcode becomes part of the product only after you press **This barcode is right** on the item page.
 - A 12-digit code is saved as a UPC and a 13-digit one as an EAN or JAN. Any other code, such as the 10-digit item number some Micro-Trains boxes carry instead of a UPC, is saved as a **Maker's code**. A scan still finds it, and it can be sent to the community catalog.
 - The live camera needs HTTPS. Where it isn't available (a Docker install opened on a plain `http://` address, or camera permission turned down), press **Take a photo of the barcode** (it's there with the live camera too): the phone opens its camera app and RailTally reads the barcode from the photo. **Choose a picture** reads one already on the phone or computer. Hold the barcode straight, flat, sharp and well lit. The photo is read on the phone and isn't uploaded or kept.
-- Everything stays on your server; no outside lookups.
+- The camera reads UPC and EAN barcodes, and also Code 128, Code 39 and ITF, which some makers print their own item number in.
+- With the community catalog turned off, everything stays on your server; no outside lookups.
+
+### A box nobody knows
+
+With the [community catalog](../lists/catalog) turned on, a scan that isn't in your collection is looked up in the catalog too (when the phone has signal). Results show under **In the community catalog**; **Add this one** starts a purchase with its details.
+
+If the catalog doesn't know the barcode either, its first digits (the company prefix) often still say who made it, and for some makers the digits after them are the product number. **Add purchase with this barcode** then fills the maker and product number and says they were guessed: check them against the box. This works offline too, from a list RailTally keeps with your offline copy. The list of prefixes comes from the community catalog, at most once a week; the code you scanned isn't sent anywhere for a guess.

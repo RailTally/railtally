@@ -19,10 +19,12 @@ import {
 import type { Db } from '@railtally/db';
 import { Hono } from 'hono';
 import { type CollectionEnv, requireCollection } from '../access.ts';
+import { barcodePrefixRules } from '../barcode-prefixes.ts';
+import type { CatalogClient } from '../catalog-client.ts';
 
 const BASE = '/api/collections/:collectionId';
 
-export function reportRoutes(getDb: () => Db | null) {
+export function reportRoutes(getDb: () => Db | null, getClient?: () => CatalogClient) {
   const routes = new Hono<CollectionEnv>();
   const read = requireCollection(getDb, 'read');
   routes.get(`${BASE}/dashboard`, read, (c) => c.json(dashboard(c.get('db'), c.get('collection').id)));
@@ -32,6 +34,13 @@ export function reportRoutes(getDb: () => Db | null) {
   routes.get(`${BASE}/reports/weights`, read, (c) => c.json(underweightCars(c.get('db'), c.get('collection').id)));
   routes.get(`${BASE}/reports/wheelsets`, read, (c) => c.json(wheelsetPlanner(c.get('db'), c.get('collection').id)));
   routes.get(`${BASE}/reports/spending`, read, (c) => c.json(spendingReport(c.get('db'), c.get('collection').id)));
-  routes.get(`${BASE}/show-snapshot`, read, (c) => c.json(showSnapshot(c.get('db'), c.get('collection').id)));
+  // With the catalog's barcode prefix rules while lookups are on, so a scan at a show can still
+  // suggest a maker offline (fetched only if the install's copy is over a week old).
+  routes.get(`${BASE}/show-snapshot`, read, async (c) => {
+    const db = c.get('db');
+    const client = getClient?.();
+    const rules = client ? await barcodePrefixRules(db, client) : [];
+    return c.json(showSnapshot(db, c.get('collection').id, rules));
+  });
   return routes;
 }

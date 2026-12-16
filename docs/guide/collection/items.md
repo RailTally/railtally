@@ -58,6 +58,8 @@ It may seem odd, but add **intermodal containers** and **piggyback highway trail
 - Dates you only roughly know (acquired, expected) can be **known to** an exact day, a month, a quarter ("Q2 2027") or a year.
 - **Part of a series?** puts the car at its number in a numbered series, such as Micro-Trains' state cars. See [Series checklists](./series#from-the-item-form).
 - With the [community catalog](../lists/catalog) turned on, **Find in the community catalog** fills the product details from a product number, barcode or search.
+- **Scan a box** reads the box's barcode and keeps it on the new item, to confirm on the item page. With the community catalog on, the catalog's product for that barcode is offered; if the catalog doesn't have it, the maker and product number the barcode suggests are filled in for you to check.
+- When an administrator lets you send to the community catalog, **Send this product to the community catalog after saving** (ticked) shows under a scanned box. After saving, the item page shows exactly what would be sent; nothing goes until you press **Send**.
 
 ## The item page
 

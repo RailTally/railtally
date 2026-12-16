@@ -24,11 +24,12 @@ import {
   Title,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { IconWorldSearch } from '@tabler/icons-react';
+import { IconBarcode, IconWorldSearch } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { BarcodeScanner } from '../components/BarcodeScanner.tsx';
 import { CarTypePicker } from '../components/CarTypePicker.tsx';
 import { CatalogSearch } from '../components/CatalogSearch.tsx';
 import { OwnerSelect, useItemOwners } from '../components/ItemOwners.tsx';
@@ -138,6 +139,13 @@ const money = (minor: number | null, currency: string | null): Money | null =>
 const fuzzy = (on: string | null, precision: FuzzyDate['precision'] | null): FuzzyDate | null =>
   on && precision ? { on, precision } : null;
 const blankToNull = (s: string) => (s.trim() === '' ? null : s.trim());
+
+/** GET …/catalog/barcode-guess: a maker (and scale, number) a code's prefix suggests. */
+interface BarcodeGuessAnswer {
+  manufacturerId: string;
+  scaleId: string | null;
+  productNumber: string | null;
+}
 
 function productFieldsFrom(p: ProductView | null, item: ItemView | null, defaultScale: string | null): ProductFields {
   return {
@@ -307,6 +315,14 @@ function ItemForm(props: {
   const guard = useInputGuard();
   const settings = useSettings(collectionId);
   const [catalogOpen, setCatalogOpen] = useState(false);
+  // A new item started from a box scan (2026-12-16): the code waits on the item as its box barcode
+  // (a hint, CLAUDE.md 3.5); the catalog is searched for it, and failing that its prefix suggests
+  // a maker. `contribute`: send the new product to the community catalog after saving.
+  const [scanning, setScanning] = useState(false);
+  const [boxBarcode, setBoxBarcode] = useState<string | null>(null);
+  const [catalogSearchFor, setCatalogSearchFor] = useState<string | null>(null);
+  const [guessed, setGuessed] = useState(false);
+  const [contribute, setContribute] = useState(true);
   const units = useUnits(collectionId);
   const { t } = useTranslation(['items', 'common']);
   const owners = useItemOwners(collectionId);
@@ -676,6 +692,41 @@ function ItemForm(props: {
     }
   };
 
+  const lookupOn = !!settings.data?.install.catalogLookup;
+  /** A box scanned on a new item: the catalog's product for it, or else a maker its prefix suggests. */
+  const scanned = async (code: string) => {
+    setScanning(false);
+    setBoxBarcode(code);
+    setGuessed(false);
+    if (!lookupOn) return;
+    const q = encodeURIComponent(code);
+    try {
+      const found = await api<{ items: unknown[] }>(inCollection(collectionId, `/catalog/search?barcode=${q}`));
+      if (found.items.length > 0) {
+        setCatalogSearchFor(code);
+        setCatalogOpen(true);
+        return;
+      }
+      const { guess } = await api<{ guess: BarcodeGuessAnswer | null }>(
+        inCollection(collectionId, `/catalog/barcode-guess?code=${q}`),
+      );
+      if (!guess) return;
+      // Only empty fields (and the collection's default scale, which nobody picked).
+      setP((s) => ({
+        ...s,
+        manufacturerId: s.manufacturerId ?? guess.manufacturerId,
+        scaleId: guess.scaleId && (!s.scaleId || s.scaleId === props.defaultScale) ? guess.scaleId : s.scaleId,
+        catalogNumber: s.catalogNumber.trim() ? s.catalogNumber : (guess.productNumber ?? ''),
+      }));
+      setGuessed(true);
+    } catch {
+      // The catalog didn't answer: the scan is still kept as the box barcode.
+    }
+  };
+  // Sending needs both catalog switches (an administrator's), a product this item makes, and the
+  // scanned code to send with it.
+  const canContribute = !item && !!boxBarcode && lookupOn && !!settings.data?.install.catalogSubmit && !linked;
+
   const save = async () => {
     // A box holding a value that isn't valid yet: go to it, as for any other error (P1).
     if (guard.blocked()) {
@@ -726,6 +777,7 @@ function ItemForm(props: {
             ...(productId ? { productId } : { category, name: blankToNull(f.name) ?? blankToNull(p.productName) }),
             status: lot ? 'owned' : f.status,
             trackingMode,
+            ...(boxBarcode ? { boxBarcode } : {}),
             ...detailBody(false),
           },
         });
@@ -741,8 +793,16 @@ function ItemForm(props: {
           unsaved.allowLeave();
           navigate(`/c/${collectionId}/track`);
         } else {
+          // "Send to the community catalog": the scan becomes the new product's barcode (you're
+          // holding the box), then the item page opens the Send dialog, which shows what goes.
+          const offerSend = canContribute && contribute && !!productId && !linked && created.status !== 'draft';
+          if (offerSend) {
+            await api(inCollection(collectionId, `/items/${created.id}/confirm-box-barcode`), { method: 'POST' }).catch(
+              () => undefined,
+            );
+          }
           unsaved.allowLeave();
-          navigate(`${itemsPath}/${created.id}`);
+          navigate(`${itemsPath}/${created.id}`, offerSend ? { state: { offerSend: true } } : undefined);
         }
         return;
       }
@@ -869,22 +929,72 @@ function ItemForm(props: {
               </Stack>
             </Alert>
           )}
-          {canPickProduct && !linked && settings.data?.install.catalogLookup && (
-            <Group justify="flex-end">
-              <Button
-                size="xs"
-                variant="light"
-                leftSection={<IconWorldSearch size={14} />}
-                onClick={() => setCatalogOpen(true)}
-              >
-                {t('catalog.find')}
-              </Button>
+          {canPickProduct && !linked && (!item || settings.data?.install.catalogLookup) && (
+            <Group justify="flex-end" gap="xs">
+              {!item && (
+                <Button
+                  size="xs"
+                  variant="light"
+                  leftSection={<IconBarcode size={14} />}
+                  onClick={() => setScanning(true)}
+                >
+                  {t('form.scanBox')}
+                </Button>
+              )}
+              {settings.data?.install.catalogLookup && (
+                <Button
+                  size="xs"
+                  variant="light"
+                  leftSection={<IconWorldSearch size={14} />}
+                  onClick={() => {
+                    setCatalogSearchFor(null);
+                    setCatalogOpen(true);
+                  }}
+                >
+                  {t('catalog.find')}
+                </Button>
+              )}
             </Group>
           )}
+          {!item && boxBarcode && (
+            <Alert color="brass" variant="light" icon={<IconBarcode size={18} />}>
+              <Stack gap={6}>
+                <Text size="sm">{t('form.boxScanned', { code: boxBarcode })}</Text>
+                {guessed && <Text size="sm">{t('form.fromPrefix')}</Text>}
+                {canContribute && (
+                  <Checkbox
+                    label={t('form.contribute')}
+                    description={t('form.contributeHint')}
+                    checked={contribute}
+                    onChange={(e) => setContribute(e.currentTarget.checked)}
+                  />
+                )}
+                <Group>
+                  <Button
+                    size="xs"
+                    variant="subtle"
+                    onClick={() => {
+                      setBoxBarcode(null);
+                      setGuessed(false);
+                    }}
+                  >
+                    {t('form.forgetScan')}
+                  </Button>
+                </Group>
+              </Stack>
+            </Alert>
+          )}
+          <BarcodeScanner
+            opened={scanning}
+            title={t('form.scanBox')}
+            onClose={() => setScanning(false)}
+            onDetected={(code) => void scanned(code)}
+          />
           {catalogOpen && (
             <CatalogSearch
               collectionId={collectionId}
-              initial={p.catalogNumber}
+              initial={catalogSearchFor ?? p.catalogNumber}
+              searchNow={catalogSearchFor !== null}
               category={item ? item.category : undefined}
               onClose={() => setCatalogOpen(false)}
               onPick={pickProduct}

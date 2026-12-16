@@ -45,15 +45,28 @@ import {
   QuickAddModal,
   useOutbox,
 } from '../components/ShowPurchases.tsx';
+import { api, inCollection } from '../lib/api.ts';
 import { useAuthStatus } from '../lib/auth.ts';
+import { type CollectionPrefixRule, guessBarcode } from '../lib/barcode-guess.ts';
 import { fuzzyDateLabel } from '../lib/items.ts';
 import { CATEGORY_LABELS, STATUS_LABELS } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
 import { fetchShowSnapshot, getOfflinePhoto, pruneCleared, type ShowItem } from '../lib/offline.ts';
 import { usePageTitle } from '../lib/page-title.ts';
+import { type Category, useSettings } from '../lib/queries.ts';
 import { ownedWarning, type ShowResult, scanShow, searchShow, wishlistItems } from '../lib/show-search.ts';
 
 type Section = 'search' | 'wishlist' | 'bought';
+
+/** A community catalog product for a scanned barcode, as the purchase form takes it. */
+type CatalogFill = { name: string; maker: string; catalogNumber: string; category: Category };
+interface CatalogBarcodeHit {
+  id: string;
+  name: string;
+  catalogNumber: string | null;
+  manufacturerName: string | null;
+  category: Category;
+}
 
 export function ShowModePage() {
   const { collectionId = '' } = useParams();
@@ -75,6 +88,7 @@ export function ShowModePage() {
   const [scanning, setScanning] = useState(false);
   const [scanned, setScanned] = useState<string | null>(null);
   const [addBarcode, setAddBarcode] = useState<string | null>(null);
+  const [addFill, setAddFill] = useState<CatalogFill | null>(null);
   const [buying, setBuying] = useState<ShowItem | null>(null);
   // Purchases typed today count in search too, so buying a second one warns.
   const inCopy = useMemo(
@@ -233,8 +247,10 @@ export function ShowModePage() {
                 results={scanShow(items, scanned)}
                 collectionId={collectionId}
                 withPhotos={withPhotos}
-                onAdd={() => {
+                prefixRules={snapshot.barcodePrefixes}
+                onAdd={(fill) => {
                   setAddBarcode(scanned);
+                  setAddFill(fill ?? null);
                   setAdding(true);
                 }}
               />
@@ -272,9 +288,12 @@ export function ShowModePage() {
         currency={currency}
         items={snapshot?.items ?? []}
         initialBarcode={addBarcode}
+        initialFill={addFill}
+        prefixRules={snapshot?.barcodePrefixes}
         onClose={() => {
           setAdding(false);
           setAddBarcode(null);
+          setAddFill(null);
         }}
       />
       <BarcodeScanner
@@ -299,16 +318,35 @@ function ScanResult({
   results,
   collectionId,
   withPhotos,
+  prefixRules,
   onAdd,
 }: {
   code: string;
   results: ShowResult[];
   collectionId: string;
   withPhotos: boolean;
-  onAdd: () => void;
+  prefixRules: CollectionPrefixRule[] | undefined;
+  onAdd: (fill?: CatalogFill) => void;
 }) {
   const { t } = useTranslation('show');
   const warning = ownedWarning(results);
+  const { online } = useNetwork();
+  const settings = useSettings(collectionId);
+  // Not in the collection: ask the community catalog too, when it's on and there's signal
+  // (docs/community-catalog.md §7.3). A catalog that doesn't answer just shows nothing.
+  const catalog = useQuery({
+    queryKey: [collectionId, 'catalog-barcode', code],
+    queryFn: () =>
+      api<{ items: CatalogBarcodeHit[] }>(
+        inCollection(collectionId, `/catalog/search?barcode=${encodeURIComponent(code)}`),
+      ),
+    enabled: results.length === 0 && online && !!settings.data?.install.catalogLookup,
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  const hits = (catalog.data?.items ?? []).slice(0, 3);
+  // Nobody has this code: the maker its prefix suggests (from the offline copy's rules).
+  const guess = hits.length === 0 ? guessBarcode(code, prefixRules) : null;
   return (
     <>
       <Text size="sm" c="dimmed">
@@ -322,7 +360,44 @@ function ScanResult({
           <Text size="sm" mb="sm">
             {t('mode.noBarcodeMatch')}
           </Text>
-          <Button leftSection={<IconPlus size={16} />} onClick={onAdd}>
+          {hits.length > 0 && (
+            <Stack gap={6} mb="sm">
+              <Text size="sm" fw={600}>
+                {t('mode.inCatalog')}
+              </Text>
+              {hits.map((h) => (
+                <Group key={h.id} justify="space-between" wrap="nowrap" gap="xs">
+                  <Text size="sm">
+                    {[h.name, h.manufacturerName, h.catalogNumber && t('mode.catalog', { number: h.catalogNumber })]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </Text>
+                  <Button
+                    size="xs"
+                    variant="light"
+                    onClick={() =>
+                      onAdd({
+                        name: h.name,
+                        maker: h.manufacturerName ?? '',
+                        catalogNumber: h.catalogNumber ?? '',
+                        category: h.category,
+                      })
+                    }
+                  >
+                    {t('mode.addThisOne')}
+                  </Button>
+                </Group>
+              ))}
+            </Stack>
+          )}
+          {guess && (
+            <Text size="sm" mb="sm">
+              {guess.productNumber
+                ? t('mode.guessWithNumber', { maker: guess.manufacturerName, number: guess.productNumber })
+                : t('mode.guess', { maker: guess.manufacturerName })}
+            </Text>
+          )}
+          <Button leftSection={<IconPlus size={16} />} onClick={() => onAdd()}>
             {t('mode.addWithBarcode')}
           </Button>
         </Paper>

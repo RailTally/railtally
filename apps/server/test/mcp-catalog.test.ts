@@ -63,6 +63,9 @@ const notSending = {
   async seriesStatus() {
     return [];
   },
+  async barcodePrefixes() {
+    return [];
+  },
   async searchSeries() {
     return [];
   },

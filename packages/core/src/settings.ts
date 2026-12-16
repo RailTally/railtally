@@ -217,6 +217,22 @@ const INSTALL_DEFS = {
     default: null as { key: string; displayName: string } | null,
   },
   /**
+   * The community catalog's barcode prefix rules (the maintainer, 2026-12-16; barcode-guess.ts),
+   * as last fetched: refreshed when a scan or Show mode needs them and the copy is over a week old,
+   * only while `catalog.lookup` is on. `failedAt`: the last refresh that failed, so a catalog that
+   * is down isn't asked again for an hour. Written by the server, not by people.
+   */
+  'catalog.barcode_prefixes': {
+    schema: z
+      .strictObject({
+        fetchedAt: z.number().int().nonnegative(),
+        failedAt: z.number().int().nonnegative().nullable(),
+        rules: z.array(z.unknown()).max(5000),
+      })
+      .nullable(),
+    default: null as { fetchedAt: number; failedAt: number | null; rules: unknown[] } | null,
+  },
+  /**
    * Check GitHub once a day for a newer RailTally release (5.8b). Only reveals that an install
    * exists at this address, but still off until an admin opts in. Never updates anything.
    */

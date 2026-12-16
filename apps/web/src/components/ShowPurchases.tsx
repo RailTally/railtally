@@ -36,6 +36,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import i18n from '../i18n/index.ts';
 import { useAuthStatus } from '../lib/auth.ts';
+import { type CollectionPrefixRule, guessBarcode } from '../lib/barcode-guess.ts';
 import { todayLocal } from '../lib/dates.ts';
 import { categoryOptions } from '../lib/labels.ts';
 import { formatMoney } from '../lib/money.ts';
@@ -102,6 +103,8 @@ interface PurchaseRow {
   barcode: string;
   /** Name/maker/catalog were filled from a known box barcode (to check). */
   fromBox: boolean;
+  /** Maker/catalog were guessed from the barcode's prefix (to check). */
+  guessed: boolean;
 }
 
 const shareFor = (c: Category) => (c === 'locomotive' ? 3 : 1);
@@ -118,6 +121,7 @@ const blankRow = (category: Category = 'rolling_stock'): PurchaseRow => ({
   share: shareFor(category),
   barcode: '',
   fromBox: false,
+  guessed: false,
 });
 
 /**
@@ -143,6 +147,8 @@ export function QuickAddModal({
   onClose,
   items = [],
   initialBarcode = null,
+  initialFill = null,
+  prefixRules,
 }: {
   opened: boolean;
   collectionId: string;
@@ -152,6 +158,10 @@ export function QuickAddModal({
   items?: ShowItem[];
   /** Opened from an unknown scan: the first row starts with this barcode. */
   initialBarcode?: string | null;
+  /** Opened from the community catalog's product for that barcode: its facts, to check. */
+  initialFill?: { name: string; maker: string; catalogNumber: string; category: Category } | null;
+  /** Barcode prefix rules from the offline copy, to suggest a maker for a code nobody knows. */
+  prefixRules?: CollectionPrefixRule[] | undefined;
 }) {
   const { t } = useTranslation('show');
   const guard = useInputGuard();
@@ -159,16 +169,41 @@ export function QuickAddModal({
   const queryClient = useQueryClient();
   const [rows, setRows] = useState<PurchaseRow[]>(() => [blankRow()]);
   const [scanFor, setScanFor] = useState<number | null>(null);
+  /** What a code's prefix suggests for a row: fills only the empty maker and product number. */
+  const withGuess = (r: PurchaseRow, code: string): PurchaseRow => {
+    const guess = guessBarcode(code, prefixRules);
+    if (!guess || (r.maker && r.catalogNumber)) return { ...r, barcode: code };
+    return {
+      ...r,
+      barcode: code,
+      maker: r.maker || guess.manufacturerName,
+      catalogNumber: r.catalogNumber || (guess.productNumber ?? ''),
+      guessed: true,
+    };
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the modal opens with a scan, not as the rules or row change
   useEffect(() => {
-    if (opened && initialBarcode) setRows([{ ...blankRow(), barcode: initialBarcode }]);
-  }, [opened, initialBarcode]);
+    if (!opened || !initialBarcode) return;
+    if (initialFill)
+      setRows([
+        {
+          ...blankRow(initialFill.category),
+          barcode: initialBarcode,
+          name: initialFill.name,
+          maker: initialFill.maker,
+          catalogNumber: initialFill.catalogNumber,
+          fromBox: true,
+        },
+      ]);
+    else setRows([withGuess(blankRow(), initialBarcode)]);
+  }, [opened, initialBarcode, initialFill]);
   /** Sets a row's barcode; a known one fills empty fields from what that box should hold. */
   const setBarcode = (key: number, code: string) => {
     const known = scanShow(items, code)[0]?.item;
     setRows((rs) =>
       rs.map((r) => {
         if (r.key !== key) return r;
-        if (!known) return { ...r, barcode: code };
+        if (!known) return withGuess(r, code);
         return {
           ...r,
           barcode: code,
@@ -193,7 +228,7 @@ export function QuickAddModal({
   const update = (key: number, patch: Partial<PurchaseRow>) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const sameAgain = (r: PurchaseRow) => {
-    const copy = { ...r, key: rowKey++, roadNumber: '', barcode: '', fromBox: false };
+    const copy = { ...r, key: rowKey++, roadNumber: '', barcode: '', fromBox: false, guessed: false };
     setRows((rs) => {
       const i = rs.findIndex((x) => x.key === r.key);
       return [...rs.slice(0, i + 1), copy, ...rs.slice(i + 1)];
@@ -357,13 +392,13 @@ export function QuickAddModal({
                     aria-label={t('purchase.maker')}
                     placeholder={t('purchase.maker')}
                     value={r.maker}
-                    onChange={(e) => update(r.key, { maker: e.currentTarget.value })}
+                    onChange={(e) => update(r.key, { maker: e.currentTarget.value, guessed: false })}
                   />
                   <TextInput
                     aria-label={t('purchase.catalogLabel')}
                     placeholder={t('purchase.catalogPlaceholder')}
                     value={r.catalogNumber}
-                    onChange={(e) => update(r.key, { catalogNumber: e.currentTarget.value })}
+                    onChange={(e) => update(r.key, { catalogNumber: e.currentTarget.value, guessed: false })}
                   />
                 </Group>
                 <Group grow align="flex-start" gap="xs">
@@ -387,7 +422,7 @@ export function QuickAddModal({
                   placeholder={t('purchase.barcode')}
                   inputMode="numeric"
                   value={r.barcode}
-                  onChange={(e) => update(r.key, { barcode: e.currentTarget.value, fromBox: false })}
+                  onChange={(e) => update(r.key, { barcode: e.currentTarget.value, fromBox: false, guessed: false })}
                   onBlur={(e) => e.currentTarget.value.trim() && setBarcode(r.key, e.currentTarget.value.trim())}
                   rightSection={
                     <ActionIcon
@@ -402,6 +437,11 @@ export function QuickAddModal({
                 {r.fromBox && (
                   <Text size="xs" c="brass">
                     {t('purchase.fromBox')}
+                  </Text>
+                )}
+                {r.guessed && !r.fromBox && (
+                  <Text size="xs" c="brass">
+                    {t('purchase.fromPrefix')}
                   </Text>
                 )}
                 {priceMode === 'each' && (

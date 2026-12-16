@@ -258,7 +258,10 @@ export function createApp(deps: AppDeps) {
     '/',
     historyRoutes(deps.getDb ?? (() => null), () => deps.files ?? null),
   );
-  app.route('/', reportRoutes(deps.getDb ?? (() => null)));
+  app.route(
+    '/',
+    reportRoutes(deps.getDb ?? (() => null), () => catalog),
+  );
   app.route('/', trackRoutes(deps.getDb ?? (() => null)));
   app.route('/', orderRoutes(deps.getDb ?? (() => null)));
   app.route('/', clientOpRoutes(deps.getDb ?? (() => null)));
