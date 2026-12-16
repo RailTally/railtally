@@ -241,7 +241,7 @@ async function pocketPdf(list: PrintList): Promise<Buffer> {
   for (const r of list.rows) {
     if (grouped && r.group !== group) {
       group = r.group;
-      nextSlot(lineH * 2.4);
+      nextSlot(roadHeadingSpace(y > pageTop, lineH));
       if (y > pageTop) y += 3;
       const x = left + col * (colW + gap);
       doc
@@ -557,4 +557,13 @@ export async function seriesChecklistPdf(list: SeriesChecklists): Promise<Buffer
   footers(doc);
   doc.end();
   return done;
+}
+
+/**
+ * The room a road name's heading needs with its first row under it (the gap above it when it
+ * isn't first in the column, the heading line and the rule, then one row), so a heading is
+ * never left alone at the bottom of a column (Antigravity X24).
+ */
+export function roadHeadingSpace(belowOther: boolean, lineH: number): number {
+  return (belowOther ? 3 : 0) + lineH + 1 + lineH;
 }

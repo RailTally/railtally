@@ -431,21 +431,38 @@ Ohios; specials 3 of 6".
 #### What it holds
 
 **`series`** ★◆ (as now): `name` ("State Cars"), `manufacturer_id` (null for a mixed-maker
-series), `description`, `community_id` (a series copied from the community catalog, later).
-Name unique per collection, like the other lists; merge, hide and trash work as for any list.
+series), `description`, `community_id` (the community catalog's series it was copied from, linked
+to or published as). Name unique per collection, like the other lists; merge, hide and trash work
+as for any list.
+
+The community catalog (SR6, migration 0039; docs/community-catalog.md §6.7), as on `products`:
+
+- `community_revision` (INTEGER null), `community_licence`, `community_credit` (TEXT null): the
+  catalog revision last taken (copied, linked, approved or updated), its licence and credit line.
+- `catalog_send_state` (`none`, `dismissed`, `submitted`, `approved`, `rejected`; default `none`) and
+  `catalog_send_state_at` (epoch ms): where a send stands.
+- `catalog_submission_id` (TEXT null): the submission waiting for review.
+- `catalog_sent` (JSON null): what went in the last send and the local places it was made from,
+  the catalog's series as last seen (`published`, the snapshot updates and corrections compare
+  with), a correction's new places (`newEntryIds`) and corrections hidden with Don't suggest
+  (`dismissed`).
+- `catalog_review_note` (TEXT null): the reviewer's note that came back.
+- `catalog_offers` (JSON null): what waits for Apply / Keep mine: `name`, `<entry id>:<field>`,
+  `add:<catalog place id>` or `remove:<entry id>`.
 
 **`series_entries`** ★ (changed: today it has no standard columns and one `product_id`):
 
-| Column        | Type          | Notes                                                                                                     |
-| ------------- | ------------- | --------------------------------------------------------------------------------------------------------- |
-| `series_id`   | FK → `series` |                                                                                                           |
-| `position`    | INTEGER       | Sort order. Separate from `number`, so "14A" or an unnumbered car can sit where it belongs                |
-| `number`      | TEXT null     | As printed: "14", "14A", "07" (text, like road numbers; leading zeros kept). Null for an unnumbered entry |
-| `number_norm` | TEXT null     |                                                                                                           |
-| `label`       | TEXT          | "Ohio", "Abraham Lincoln". Shown as "#14 Ohio"                                                            |
-| `kind`        | TEXT          | `regular` or `special` (see Special runs below). Default `regular`                                        |
-| `note`        | TEXT null     | Why it's special: "NCS members only", "Convention car"                                                    |
-|               |               | Unique (`series_id`, `number_norm`) where `number` is set and the entry isn't trashed                     |
+| Column               | Type          | Notes                                                                                                     |
+| -------------------- | ------------- | --------------------------------------------------------------------------------------------------------- |
+| `series_id`          | FK → `series` |                                                                                                           |
+| `position`           | INTEGER       | Sort order. Separate from `number`, so "14A" or an unnumbered car can sit where it belongs                |
+| `number`             | TEXT null     | As printed: "14", "14A", "07" (text, like road numbers; leading zeros kept). Null for an unnumbered entry |
+| `number_norm`        | TEXT null     |                                                                                                           |
+| `label`              | TEXT          | "Ohio", "Abraham Lincoln". Shown as "#14 Ohio"                                                            |
+| `kind`               | TEXT          | `regular` or `special` (see Special runs below). Default `regular`                                        |
+| `note`               | TEXT null     | Why it's special: "NCS members only", "Convention car"                                                    |
+| `community_entry_id` | TEXT null     | The community catalog's place this one is linked to (SR6, migration 0039); null for a place of your own   |
+|                      |               | Unique (`series_id`, `number_norm`) where `number` is set and the entry isn't trashed                     |
 
 **`series_entry_products`** (new, replaces `series_entries.product_id`):
 

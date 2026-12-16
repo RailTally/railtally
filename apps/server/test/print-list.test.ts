@@ -2,6 +2,7 @@
 import sharp from 'sharp';
 import { afterEach, describe, expect, it } from 'vitest';
 import { silentLogger } from '../src/logger.ts';
+import { roadHeadingSpace } from '../src/print-list-export.ts';
 import { startServer } from '../src/server.ts';
 import { body, cleanups, runCleanups, tempConfig } from './helpers.ts';
 
@@ -113,5 +114,14 @@ describe('printed lists', () => {
     expect(all.status).toBe(200);
 
     expect((await t.call('GET', '/export/series-checklists.pdf?seriesId=01JUNKJUNKJUNKJUNKJUNKJUNK')).status).toBe(404);
+  });
+});
+
+describe('pocket list layout', () => {
+  it("keeps room for a road heading's gap, line, rule and first row together (X24)", () => {
+    const lineH = 9.5;
+    // Gap 3 + heading line and rule (lineH + 1) + one row (lineH): 23 pt, more than the 22.8 kept before.
+    expect(roadHeadingSpace(true, lineH)).toBe(23);
+    expect(roadHeadingSpace(false, lineH)).toBe(20);
   });
 });
