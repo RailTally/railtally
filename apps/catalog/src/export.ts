@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { CatalogDb, Licence } from './db.ts';
+import { publicPrefixes } from './prefixes.ts';
 import { allPublished, type CatalogProduct } from './products.ts';
 import { allPublishedSeries, type CatalogSeries } from './series.ts';
 
@@ -37,6 +38,8 @@ export interface ExportManifest {
    * products never takes a series line for a product.
    */
   series: { path: string; licence: Licence; series: number; bytes: number; sha256: string }[];
+  /** Barcode prefixes (the maintainer, 2026-12-16): the rules installs read, as one CC0 JSON file. */
+  barcodePrefixes: { path: string; rules: number; bytes: number; sha256: string };
 }
 
 /** Writes the export into `<root>/v1`; returns the manifest. */
@@ -46,6 +49,7 @@ export function writeExport(db: CatalogDb, root: string, now = new Date()): Expo
   let total = 0;
   let withdrawn = 0;
   const seriesLines = new Map<Licence, string[]>();
+  let prefixes: ReturnType<typeof publicPrefixes> = [];
   const add = (licence: Licence, scale: string | null, line: string) => {
     const key = `${licence}|${scale ?? 'all'}`;
     const g = groups.get(key) ?? { licence, scale, lines: [] };
@@ -68,6 +72,7 @@ export function writeExport(db: CatalogDb, root: string, now = new Date()): Expo
       lines.push(JSON.stringify(x satisfies CatalogSeries));
       seriesLines.set(x.licence, lines);
     }
+    prefixes = publicPrefixes(db);
   })();
 
   const target = join(root, EXPORT_VERSION);
@@ -107,6 +112,8 @@ export function writeExport(db: CatalogDb, root: string, now = new Date()): Expo
     });
   }
   series.sort((a, b) => a.path.localeCompare(b.path));
+  const prefixBytes = Buffer.from(`${JSON.stringify({ prefixes }, null, 2)}\n`);
+  writeFileSync(join(staging, 'barcode-prefixes.json'), prefixBytes);
   const manifest: ExportManifest = {
     version: EXPORT_VERSION,
     generatedAt: now.toISOString(),
@@ -115,6 +122,12 @@ export function writeExport(db: CatalogDb, root: string, now = new Date()): Expo
     files,
     licences: [...perLicence].map(([licence, products]) => ({ licence, url: LICENCE_URL[licence], products })),
     series,
+    barcodePrefixes: {
+      path: 'barcode-prefixes.json',
+      rules: prefixes.length,
+      bytes: prefixBytes.length,
+      sha256: createHash('sha256').update(prefixBytes).digest('hex'),
+    },
   };
   writeFileSync(join(staging, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   writeFileSync(

@@ -25,6 +25,7 @@ import { backupCatalog } from './backup.ts';
 import { audit, type CatalogDb, LICENCES, type Licence, newId } from './db.ts';
 import { type ProductEdit, updateProduct, withdrawProduct } from './edit.ts';
 import { EXPORT_VERSION, writeExport } from './export.ts';
+import { deletePrefix, getPrefix, listPrefixes, type PrefixInput, type PrefixRow, savePrefix } from './prefixes.ts';
 import { getProduct, licenceOf, type Release } from './products.ts';
 import type { References, RefKind } from './references.ts';
 import {
@@ -113,6 +114,8 @@ const MESSAGES: Record<string, string> = {
   unblocked: 'Key unblocked.',
   tokenRevoked: 'Token revoked.',
   publishedWaiting: 'Product published.',
+  prefixSaved: 'Barcode prefix saved. Installs get it the next time they refresh their copy (within a week).',
+  prefixDeleted: 'Barcode prefix deleted.',
 };
 
 function page(
@@ -122,7 +125,7 @@ function page(
   message?: string | null,
 ): string {
   const nav = staff
-    ? `<nav><a href="/admin">Dashboard</a><a href="/admin/review">Review${staff.waiting ? ` (${staff.waiting})` : ''}</a>${staff.role === 'maintainer' ? '<a href="/admin/upload">Upload</a><a href="/admin/uploads">Uploads</a><a href="/admin/senders">Senders</a>' : ''}<a href="/admin/products">Products</a><a href="/admin/password">Account</a>
+    ? `<nav><a href="/admin">Dashboard</a><a href="/admin/review">Review${staff.waiting ? ` (${staff.waiting})` : ''}</a>${staff.role === 'maintainer' ? '<a href="/admin/upload">Upload</a><a href="/admin/uploads">Uploads</a><a href="/admin/senders">Senders</a><a href="/admin/prefixes">Barcode prefixes</a>' : ''}<a href="/admin/products">Products</a><a href="/admin/password">Account</a>
        <form method="post" action="/admin/logout" class="inline"><input type="hidden" name="csrf" value="${h(staff.csrf)}"><button class="link">Sign out (${h(staff.username)})</button></form></nav>`
     : '';
   const note =
@@ -270,6 +273,8 @@ export function adminRoutes(opts: AdminOptions) {
     path.startsWith('/admin/tokens') ||
     path === '/admin/senders' ||
     path.startsWith('/admin/senders/') ||
+    path === '/admin/prefixes' ||
+    path.startsWith('/admin/prefixes/') ||
     // Any id, even one holding an encoded "/" (the path here is decoded).
     (path.startsWith('/admin/products/') && (path.endsWith('/withdraw') || path.endsWith('/publish')));
   app.use('/admin/*', async (c, next) => {
@@ -726,6 +731,73 @@ export function adminRoutes(opts: AdminOptions) {
     }
     return c.redirect(`/admin/products/${encodeURIComponent(id)}?msg=publishedWaiting`, 303);
   });
+
+  // --- Barcode prefixes (maintainer only, above; the maintainer 2026-12-16) ---
+  const prefixesPage_ = (
+    c: Context<Env>,
+    editing: PrefixRow | null,
+    values: Record<string, string> | null,
+    problems: string[],
+    status: 200 | 400 = 200,
+  ) =>
+    c.html(
+      page(
+        'Barcode prefixes',
+        c.get('staff'),
+        prefixesPage(c.get('staff'), opts.refs, listPrefixes(db()), editing, values, problems, makerName),
+        c.req.query('msg'),
+      ),
+      status,
+    );
+  app.get('/admin/prefixes', (c) => prefixesPage_(c, null, null, []));
+  app.get('/admin/prefixes/:id', (c) => {
+    const row = getPrefix(db(), c.req.param('id'));
+    return row ? prefixesPage_(c, row, null, []) : c.notFound();
+  });
+  const savePrefixForm = async (c: Context<Env>, id: string | null) => {
+    const f = await c.req.parseBody({ all: true });
+    const values: Record<string, string> = {};
+    for (const k of [
+      'prefix',
+      'length',
+      'manufacturerKey',
+      'numberStart',
+      'numberLength',
+      'numberFormat',
+      'checkedWith',
+      'note',
+    ])
+      values[k] = String(f[k] ?? '').trim();
+    const scales = ([] as unknown[])
+      .concat(f.scaleKeys ?? [])
+      .map(String)
+      .filter(Boolean);
+    values.scaleKeys = scales.join(',');
+    const int = (v: string) => (v === '' ? null : /^\d+$/.test(v) ? Number(v) : Number.NaN);
+    const input: PrefixInput = {
+      prefix: values.prefix as string,
+      length: int(values.length as string) ?? Number.NaN,
+      manufacturerKey: values.manufacturerKey as string,
+      scaleKeys: scales,
+      numberStart: int(values.numberStart as string),
+      numberLength: int(values.numberLength as string),
+      numberFormat: values.numberFormat || null,
+      checkedWith: (values.checkedWith as string).replace(/[\s-]+/g, ''),
+      note: values.note || null,
+    };
+    const editing = id ? getPrefix(db(), id) : null;
+    if (id && !editing) return c.notFound();
+    const result = savePrefix(db(), opts.refs, id, input, c.get('staff').username);
+    if (!result.ok) return prefixesPage_(c, editing, values, result.problems, 400);
+    return c.redirect('/admin/prefixes?msg=prefixSaved', 303);
+  };
+  app.post('/admin/prefixes', (c) => savePrefixForm(c, null));
+  app.post('/admin/prefixes/:id/delete', (c) =>
+    deletePrefix(db(), c.req.param('id'), c.get('staff').username)
+      ? c.redirect('/admin/prefixes?msg=prefixDeleted', 303)
+      : c.notFound(),
+  );
+  app.post('/admin/prefixes/:id', (c) => savePrefixForm(c, c.req.param('id')));
 
   // --- Tokens for programs (maintainer only, above): Home Assistant's pending:read ---
   app.post('/admin/tokens', async (c) => {
@@ -1455,4 +1527,73 @@ function seriesReviewPage(
     ${removed ? `<h2>Taken out</h2><ul>${removed}</ul>` : ''}
     ${tail}
   </form>`;
+}
+
+/** The Barcode prefixes page: every rule, and a form to add one or change the one being edited. */
+function prefixesPage(
+  staff: { csrf: string },
+  refs: References,
+  rows: PrefixRow[],
+  editing: PrefixRow | null,
+  typed: Record<string, string> | null,
+  problems: string[],
+  makerName: (key: string) => string,
+): string {
+  const v = (k: string, fallback: unknown) => h(typed ? (typed[k] ?? '') : (fallback ?? ''));
+  const chosenScales = new Set(typed ? (typed.scaleKeys ?? '').split(',') : (editing?.scaleKeys ?? []));
+  const maker = typed ? typed.manufacturerKey : editing?.manufacturerKey;
+  const number = (r: PrefixRow) =>
+    r.numberStart === null
+      ? '—'
+      : `digits ${r.numberStart + 1}–${r.numberStart + (r.numberLength ?? 0)}${r.numberFormat ? ` as ${h(r.numberFormat)}` : ''}`;
+  const table = rows.length
+    ? `<table><thead><tr><th>Prefix</th><th>Code length</th><th>Manufacturer</th><th>Scales</th><th>Product number</th><th>Proved by</th><th>Updated</th><th></th></tr></thead><tbody>
+      ${rows
+        .map(
+          (
+            r,
+          ) => `<tr><td><code>${h(r.prefix)}</code></td><td>${r.length === 13 ? '13 (UPC/EAN)' : r.length}</td><td>${h(makerName(r.manufacturerKey))}</td>
+          <td>${h(r.scaleKeys.map((k) => refs.get('scale', k)?.name ?? k).join(', ') || '—')}</td><td>${number(r)}</td>
+          <td><code>${h(r.checkedWith)}</code>${r.note ? `<br><span class="muted">${h(r.note)}</span>` : ''}</td>
+          <td>${h(date(r.updatedAt))}<br><span class="muted">${h(r.updatedBy)}</span></td>
+          <td><a href="/admin/prefixes/${h(encodeURIComponent(r.id))}">Edit</a></td></tr>`,
+        )
+        .join('')}</tbody></table>`
+    : '<p>No prefixes yet.</p>';
+  const action = editing ? `/admin/prefixes/${h(encodeURIComponent(editing.id))}` : '/admin/prefixes';
+  const makers = refs
+    .list('manufacturer')
+    .map((m) => `<option value="${h(m.key)}"${m.key === maker ? ' selected' : ''}>${h(m.name)}</option>`)
+    .join('');
+  const scales = refs
+    .list('scale')
+    .map(
+      (s) =>
+        `<label class="hint" style="display:inline-block;margin-right:1rem"><input type="checkbox" name="scaleKeys" value="${h(s.key)}"${chosenScales.has(s.key) ? ' checked' : ''}> ${h(s.name)}</label>`,
+    )
+    .join('');
+  return `<h1>Barcode prefixes</h1>
+    <p class="muted">When a box barcode matches nothing in a collection or in this catalog, RailTally uses these rules to suggest the maker, and the product number when it is in the code. Installs read the list at most once a week, so a change reaches them within a week. Add a rule only with a real barcode from a box or a trusted listing that proves it.</p>
+    ${table}
+    <h2>${editing ? `Change ${h(editing.prefix)}` : 'Add a prefix'}</h2>
+    ${problems.length ? `<div class="bad"><ul>${problems.map((p) => `<li>${h(p)}</li>`).join('')}</ul></div>` : ''}
+    <form method="post" action="${action}">${csrfField(staff)}
+      <div class="grid">
+        <div><label>Prefix <span class="hint">(digits; for UPC write it with a leading 0, so UPC 022899… is 0022899)</span></label><input type="text" name="prefix" value="${v('prefix', editing?.prefix)}" maxlength="19" required></div>
+        <div><label>Code length <span class="hint">(13 for UPC, EAN and JAN; 10 for a maker's own 10-digit code)</span></label><input type="number" name="length" min="4" max="20" value="${v('length', editing?.length ?? 13)}" required></div>
+        <div><label>Manufacturer</label><select name="manufacturerKey" required><option value="">Pick one</option>${makers}</select></div>
+      </div>
+      <label>Scales <span class="hint">(only one ticked fills the scale; more just record what the maker sells)</span></label><div>${scales}</div>
+      <div class="grid">
+        <div><label>Product number starts at <span class="hint">(position, counting the first digit as 0; blank if the number isn't in the code)</span></label><input type="number" name="numberStart" min="0" max="19" value="${v('numberStart', editing?.numberStart)}"></div>
+        <div><label>Product number length</label><input type="number" name="numberLength" min="1" max="19" value="${v('numberLength', editing?.numberLength)}"></div>
+        <div><label>Number format <span class="hint">(optional: # for each digit, e.g. ### ## ###)</span></label><input type="text" name="numberFormat" maxlength="40" value="${v('numberFormat', editing?.numberFormat)}"></div>
+      </div>
+      <div class="grid">
+        <div><label>Proving barcode <span class="hint">(a real one this rule must match)</span></label><input type="text" name="checkedWith" maxlength="20" value="${v('checkedWith', editing?.checkedWith)}" required></div>
+        <div><label>Note <span class="hint">(where it came from; not sent to installs)</span></label><input type="text" name="note" maxlength="500" value="${v('note', editing?.note)}"></div>
+      </div>
+      <button>${editing ? 'Save' : 'Add'}</button>${editing ? ' <a href="/admin/prefixes">Cancel</a>' : ''}
+    </form>
+    ${editing ? `<form method="post" action="/admin/prefixes/${h(encodeURIComponent(editing.id))}/delete">${csrfField(staff)}<button class="secondary">Delete this prefix</button></form>` : ''}`;
 }

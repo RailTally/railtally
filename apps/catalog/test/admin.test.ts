@@ -7,6 +7,7 @@ import { createCatalogApp } from '../src/app.ts';
 import { createStaff, resetStaffPassword, SignInLimiter } from '../src/auth.ts';
 import { BUNDLED_SEED_DIR, loadCatalogConfig } from '../src/config.ts';
 import { openCatalog } from '../src/db.ts';
+import { writeExport } from '../src/export.ts';
 import { getProduct, searchProducts } from '../src/products.ts';
 import { proxyMatcher, visitorAddress } from '../src/proxies.ts';
 import { loadReferences } from '../src/references.ts';
@@ -354,8 +355,85 @@ describe('roles (Codex review #42)', () => {
       '/admin/products/x/withdraw',
       '/admin/products/a%2Fb/withdraw',
       '/admin/upload/x/publish',
+      '/admin/prefixes',
+      '/admin/prefixes/x/delete',
     ])
       expect((await post(app, cookie, path, { csrf })).status).toBe(403);
+    expect((await app.request('/admin/prefixes', { headers: { cookie } })).status).toBe(403);
+  });
+});
+
+describe('barcode prefixes (the maintainer, 2026-12-16)', () => {
+  it('starts with the checked prefixes and serves them to installs with an ETag', async () => {
+    const { app } = await setup();
+    const res = await app.request('/api/v1/barcode-prefixes');
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { prefixes: { prefix: string; manufacturerKey: string }[] };
+    expect(body.prefixes.map((p) => p.prefix)).toEqual(['0022899', '0695140', '0724771', '0797534', '4949727']);
+    // Rules only: no proving codes, notes or staff names go out.
+    expect(JSON.stringify(body)).not.toContain('checkedWith');
+    expect(JSON.stringify(body)).not.toContain('maintainer');
+    const etag = res.headers.get('etag') ?? '';
+    expect(etag).not.toBe('');
+    const again = await app.request('/api/v1/barcode-prefixes', { headers: { 'if-none-match': etag } });
+    expect(again.status).toBe(304);
+  });
+
+  it('puts the rules in the nightly export', async () => {
+    const { db, dataDir } = await setup();
+    const manifest = writeExport(db, join(dataDir, 'exports'));
+    expect(manifest.barcodePrefixes.rules).toBe(5);
+    const file = JSON.parse(readFileSync(join(dataDir, 'exports', 'v1', 'barcode-prefixes.json'), 'utf8')) as {
+      prefixes: unknown[];
+    };
+    expect(file.prefixes).toHaveLength(5);
+  });
+
+  it('adds, changes and deletes a prefix only with a barcode that proves it', async () => {
+    const { app, password } = await setup();
+    const { cookie } = await signIn(app, password);
+    const { html, csrf } = await pageWithCsrf(app, cookie, '/admin/prefixes');
+    expect(html).toContain('0022899');
+    const fields = {
+      csrf,
+      prefix: '0',
+      length: '10',
+      manufacturerKey: 'mfr:micro-trains',
+      scaleKeys: 'scale:n',
+      numberStart: '0',
+      numberLength: '8',
+      numberFormat: '### ## ###',
+      checkedWith: '0210038801',
+      note: 'box on the shelf',
+    };
+    // The proving code's number is fine, but a typo in the format is refused with a reason.
+    const bad = await post(app, cookie, '/admin/prefixes', { ...fields, numberFormat: '###' });
+    expect(bad.status).toBe(400);
+    expect(await bad.text()).toContain('one # for each digit');
+    const notProved = await post(app, cookie, '/admin/prefixes', {
+      ...fields,
+      length: '13',
+      checkedWith: '022899136058',
+    });
+    expect(notProved.status).toBe(400);
+    expect((await post(app, cookie, '/admin/prefixes', fields)).status).toBe(303);
+    const list = (await (await app.request('/api/v1/barcode-prefixes')).json()) as {
+      prefixes: { prefix: string; length: number; numberFormat: string | null }[];
+    };
+    expect(list.prefixes.find((p) => p.length === 10)).toMatchObject({ prefix: '0', numberFormat: '### ## ###' });
+    // The same prefix and length twice is refused.
+    expect((await post(app, cookie, '/admin/prefixes', fields)).status).toBe(400);
+
+    const page = await (await app.request('/admin/prefixes', { headers: { cookie } })).text();
+    const id = /href="\/admin\/prefixes\/([0-9a-f-]+)">Edit<\/a><\/td><\/tr>/.exec(
+      page.split('0210038801')[1] ?? '',
+    )?.[1];
+    expect(id).toBeTruthy();
+    expect((await post(app, cookie, `/admin/prefixes/${id}`, { ...fields, note: 'changed' })).status).toBe(303);
+    expect(await (await app.request('/admin/prefixes', { headers: { cookie } })).text()).toContain('changed');
+    expect((await post(app, cookie, `/admin/prefixes/${id}/delete`, { csrf })).status).toBe(303);
+    const after = (await (await app.request('/api/v1/barcode-prefixes')).json()) as { prefixes: unknown[] };
+    expect(after.prefixes).toHaveLength(5);
   });
 });
 

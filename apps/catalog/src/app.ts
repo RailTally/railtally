@@ -16,6 +16,7 @@ import { z } from 'zod';
 import { type AdminOptions, adminRoutes } from './admin.ts';
 import type { CatalogDb } from './db.ts';
 import { EXPORT_VERSION, exportIsCurrent } from './export.ts';
+import { prefixesEtag, publicPrefixes } from './prefixes.ts';
 import {
   type CatalogProduct,
   changesSince,
@@ -261,6 +262,16 @@ export function createCatalogApp(opts: AppOptions) {
     if (after !== null && !/^[0-9a-f-]{36}$/i.test(after))
       return c.json({ error: 'validation_failed', message: 'after must be a product id.' }, 400);
     return c.json(changesSince(opts.db(), since, after));
+  });
+
+  // Barcode prefixes (§7.1, the maintainer 2026-12-16): the whole list, small, with an ETag so an
+  // install that already has it gets a 304. Nothing about the asking install is kept.
+  app.get('/api/v1/barcode-prefixes', (c) => {
+    const rules = publicPrefixes(opts.db());
+    const etag = prefixesEtag(rules);
+    c.header('ETag', etag);
+    if (c.req.header('if-none-match') === etag) return c.body(null, 304);
+    return c.json({ prefixes: rules });
   });
 
   // --- Sending from RailTally (docs/community-catalog.md §6.2, §7.1) -----------------------

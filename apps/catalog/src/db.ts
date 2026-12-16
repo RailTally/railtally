@@ -393,6 +393,34 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX series_submissions_status_idx ON series_submissions (status, created_at);
   CREATE INDEX series_submissions_key_idx ON series_submissions (submitter_key_id, status);
   `,
+  // 8: barcode prefixes (the maintainer, 2026-12-16; docs/community-catalog.md §5, §7.1). Guesses
+  // the maker (and sometimes the product number) of a box nobody has sent yet. Edited by the
+  // maintainer on /admin/prefixes; installs read the list through GET /api/v1/barcode-prefixes.
+  // Each row keeps one real barcode that proves it. Starts with the prefixes checked against
+  // retailer listings on 2026-12-16.
+  `
+  CREATE TABLE barcode_prefixes (
+    id TEXT PRIMARY KEY,
+    prefix TEXT NOT NULL CHECK (prefix GLOB '[0-9]*' AND prefix NOT GLOB '*[^0-9]*'),
+    length INTEGER NOT NULL CHECK (length BETWEEN 4 AND 20),
+    manufacturer_key TEXT NOT NULL,
+    scale_keys TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(scale_keys)),
+    number_start INTEGER,
+    number_length INTEGER,
+    number_format TEXT,
+    checked_with TEXT NOT NULL,
+    note TEXT,
+    updated_by TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE (length, prefix)
+  );
+  INSERT INTO barcode_prefixes VALUES
+    ('0193f0a0-0000-7000-8000-000000000001', '0022899', 13, 'mfr:bachmann', '[]', 7, 5, NULL, '022899136059', 'Bachmann 13605 (retailer listing)', 'maintainer', 1797379200000),
+    ('0193f0a0-0000-7000-8000-000000000002', '0797534', 13, 'mfr:athearn', '["scale:ho","scale:n"]', 7, 5, NULL, '797534144323', 'Athearn ATH14432 (retailer listing)', 'maintainer', 1797379200000),
+    ('0193f0a0-0000-7000-8000-000000000003', '0695140', 13, 'mfr:micro-trains', '[]', NULL, NULL, NULL, '695140032396', 'Micro-Trains 130 00 060 (retailer listing); the number is not in the code', 'maintainer', 1797379200000),
+    ('0193f0a0-0000-7000-8000-000000000004', '4949727', 13, 'mfr:kato', '["scale:n","scale:ho"]', NULL, NULL, NULL, '4949727678535', 'Kato USA 106-102 (retailer listing); the number is not in the code', 'maintainer', 1797379200000),
+    ('0193f0a0-0000-7000-8000-000000000005', '0724771', 13, 'mfr:woodland-scenics', '[]', NULL, NULL, NULL, '724771000419', 'Woodland Scenics Fine Turf (retailer listing)', 'maintainer', 1797379200000);
+  `,
 ];
 
 /**
