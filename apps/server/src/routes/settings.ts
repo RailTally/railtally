@@ -12,7 +12,11 @@ import { actorFor, type CollectionEnv, requireCollection } from '../access.ts';
 const BASE = '/api/collections/:collectionId';
 
 /** onRegionsChanged: called after "My regions" changes, so the server can load a newly added region. */
-export function settingsRoutes(getDb: () => Db | null, onRegionsChanged?: (db: Db, collectionId: string) => void) {
+export function settingsRoutes(
+  getDb: () => Db | null,
+  onRegionsChanged?: (db: Db, collectionId: string) => void,
+  opts: { demo?: boolean } = {},
+) {
   const routes = new Hono<CollectionEnv>();
   const read = requireCollection(getDb, 'read');
   const write = requireCollection(getDb, 'write');
@@ -29,7 +33,8 @@ export function settingsRoutes(getDb: () => Db | null, onRegionsChanged?: (db: D
         onlineLookup: getInstallSetting(c.get('db'), 'lookup.online'),
         catalogLookup: getInstallSetting(c.get('db'), 'catalog.lookup'),
         // As stored: sending also needs catalogLookup on (docs/community-catalog.md §6.2).
-        catalogSubmit: getInstallSetting(c.get('db'), 'catalog.submit'),
+        // A demo install never sends to the catalog, so its screens never offer to.
+        catalogSubmit: !opts.demo && getInstallSetting(c.get('db'), 'catalog.submit'),
         // Whether this install has a submit key (made on its first send): only yes or no, never the key.
         catalogSent: getInstallSetting(c.get('db'), 'catalog.submitter') !== null,
         updateCheck: getInstallSetting(c.get('db'), 'update.check'),

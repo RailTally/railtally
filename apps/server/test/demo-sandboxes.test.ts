@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { countCollectionRows } from '@railtally/core';
+import { countCollectionRows, setInstallSetting } from '@railtally/core';
 import { demoSandboxes, demoVisits, sessions, users } from '@railtally/db/schema';
 import { eq, isNull } from 'drizzle-orm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -319,6 +319,22 @@ describe('demo sandboxes', { timeout: 120_000 }, () => {
     expect(status.setupRequired).toBe(true);
     expect(status.setup.windowOpen).toBe(false);
     expect(status.demo.enabled).toBe(true);
+  });
+
+  it('never offers a visitor sending to the community catalog, even with the switch on', async () => {
+    const { app, db, start } = demoApp();
+    setInstallSetting(db, 'catalog.lookup', true);
+    setInstallSetting(db, 'catalog.submit', true);
+    const res = await start();
+    const cookie = cookieHeader(cookiesFrom(res));
+    const id = collectionOf(res);
+    const settings = await body(app.request(`/api/collections/${id}/settings`, { headers: { cookie } }));
+    expect(settings.install).toMatchObject({ catalogLookup: true, catalogSubmit: false });
+    const series = await body(
+      app.request(`/api/collections/${id}/reference/series`, json({ name: 'Visitor series' }, { ...ORIGIN, cookie })),
+    );
+    const card = await body(app.request(`/api/collections/${id}/series/${series.id}/catalog`, { headers: { cookie } }));
+    expect(card.submitOn).toBe(false);
   });
 
   it('is off on a normal install', async () => {

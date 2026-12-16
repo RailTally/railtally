@@ -262,7 +262,7 @@ export function createApp(deps: AppDeps) {
   app.route('/', trackRoutes(deps.getDb ?? (() => null)));
   app.route('/', orderRoutes(deps.getDb ?? (() => null)));
   app.route('/', clientOpRoutes(deps.getDb ?? (() => null)));
-  app.route('/', settingsRoutes(deps.getDb ?? (() => null), deps.onRegionsChanged));
+  app.route('/', settingsRoutes(deps.getDb ?? (() => null), deps.onRegionsChanged, { demo: Boolean(deps.demo) }));
   const wikidata = deps.wikidata ?? createWikidataClient(version);
   app.route(
     '/',
@@ -274,7 +274,7 @@ export function createApp(deps: AppDeps) {
   );
   app.route(
     '/',
-    catalogSendRoutes(deps.getDb ?? (() => null), () => catalog),
+    catalogSendRoutes(deps.getDb ?? (() => null), () => catalog, { demo: Boolean(deps.demo) }),
   );
   app.route(
     '/',

@@ -71,7 +71,11 @@ const SEND_ID = /^[A-Za-z0-9_-]{8,80}$/;
 /** The catalog's limit on ids per status request (§7.1). */
 const STATUS_BATCH = 100;
 
-export function catalogSendRoutes(getDb: () => Db | null, getClient: () => CatalogClient) {
+export function catalogSendRoutes(
+  getDb: () => Db | null,
+  getClient: () => CatalogClient,
+  opts: { demo?: boolean } = {},
+) {
   const routes = new Hono<CollectionEnv>();
   // One key per install: two first sends at once share one request for it, so neither's
   // submissions end up under a key that was then replaced (Codex review of ed9de69).
@@ -100,7 +104,9 @@ export function catalogSendRoutes(getDb: () => Db | null, getClient: () => Catal
     return id;
   };
   const lookupOn = (c: Context<CollectionEnv>) => getInstallSetting(c.get('db'), 'catalog.lookup');
-  const submitOn = (c: Context<CollectionEnv>) => lookupOn(c) && getInstallSetting(c.get('db'), 'catalog.submit');
+  // A demo install never sends, whatever its switch says: the cards offer no Send button.
+  const submitOn = (c: Context<CollectionEnv>) =>
+    !opts.demo && lookupOn(c) && getInstallSetting(c.get('db'), 'catalog.submit');
   const lookupOff = (c: Context<CollectionEnv>) =>
     c.json({ error: 'catalog_off', ...say('server.catalog.turnedOff') }, 409);
   const failed = (c: Context<CollectionEnv>, err: unknown) => {
