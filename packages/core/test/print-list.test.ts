@@ -1,6 +1,6 @@
 // Printed lists (PL1): rows in road order by default, no money unless prices are ticked.
 import { afterEach, describe, expect, it } from 'vitest';
-import { createItem, createReference, initials, printList } from '../src/index.ts';
+import { createItem, createPack, createReference, initials, printList } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
 
 afterEach(closeAll);
@@ -54,6 +54,29 @@ describe('printed lists', () => {
     const { db, collectionId, a, b, c, d } = collection();
     const list = printList(db, collectionId, { order: 'screen', statuses: ['owned'], ids: [d.id, a.id, c.id] });
     expect(list.rows.map((r) => r.itemId)).toEqual([d.id, a.id, c.id, b.id]);
+  });
+
+  it('prints a preordered set as one row on the Preordered tab, and its pieces elsewhere', () => {
+    const { db, ctx, collectionId } = collection();
+    const { pack, children } = createPack(db, ctx, {
+      category: 'rolling_stock',
+      name: 'Coal set',
+      status: 'preordered',
+      children: [
+        { category: 'rolling_stock', name: 'Hopper A' },
+        { category: 'rolling_stock', name: 'Hopper B' },
+      ],
+    });
+    const solo = createItem(db, ctx, { category: 'rolling_stock', name: 'Tank', status: 'preordered' });
+    const preordered = printList(db, collectionId, {
+      order: 'screen',
+      statuses: ['preordered'],
+      ids: [solo.id, pack.id],
+    });
+    expect(preordered.rows.map((r) => r.itemId)).toEqual([solo.id, pack.id]);
+    const all = printList(db, collectionId, { statuses: ['preordered', 'owned'] }).rows.map((r) => r.itemId);
+    expect(all).not.toContain(pack.id);
+    expect(all).toEqual(expect.arrayContaining(children.map((c) => c.id)));
   });
 
   it('leaves out every amount of money unless prices are ticked', () => {

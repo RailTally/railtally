@@ -1841,14 +1841,13 @@ export function recordSale(db: Db, ctx: Context, input: unknown): OrderView {
     );
     for (const itemId of ids) {
       const current = t.select({ version: items.version }).from(items).where(eq(items.id, itemId)).get();
-      const moved = changeItemStatus(t, ctx, itemId, {
+      // Sold takes the item (and the set's pieces and loads that go with it) off the for-sale list.
+      changeItemStatus(t, ctx, itemId, {
         to: 'sold',
         version: current?.version,
         effectiveOn: data.orderedOn,
         cascade: true,
       });
-      if (moved.forSale)
-        updateItem(t, ctx, itemId, { version: moved.version, forSale: false, askingPrice: null, saleNote: null });
     }
     return order.id;
   });

@@ -131,12 +131,13 @@ export function printList(db: Db, collectionId: string, input: unknown = {}): Pr
     found.push(...got);
     if (got.length < 1000) break;
   }
-  // As on screen: a preorder set is one row (its pieces are on the set's page).
-  let summaries = summarizeItems(db, collectionId, found).filter((s) => s.role !== 'pack');
+  // As on screen: a preorder set is one row (its pieces are on the set's page); elsewhere the
+  // pieces are listed and the set itself isn't.
+  let summaries = summarizeItems(db, collectionId, found);
   if (opts.statuses.length === 1 && opts.statuses[0] === 'preordered') {
     const listed = new Set(summaries.map((s) => s.id));
     summaries = summaries.filter((s) => !(s.partOfItemId && listed.has(s.partOfItemId)));
-  }
+  } else summaries = summaries.filter((s) => s.role !== 'pack');
   if (opts.prices) summaries = withPricing(db, collectionId, summaries);
   else summaries = summaries.map(withoutMoney);
 

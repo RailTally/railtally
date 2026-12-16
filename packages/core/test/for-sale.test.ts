@@ -3,12 +3,16 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   addValuation,
+  changeItemStatus,
   createItem,
+  createPack,
   createReference,
   getItem,
   listItemSummaries,
   recordSale,
   showSnapshot,
+  undoableStatusChange,
+  undoStatusChange,
   updateItem,
 } from '../src/index.ts';
 import { closeAll, setup } from './helpers.ts';
@@ -107,6 +111,51 @@ describe('for sale', () => {
       lines: [{ itemId: item.id, priceMinor: 8500 }],
     });
     expect(getItem(db, collectionId, item.id)).toMatchObject({
+      status: 'sold',
+      forSale: false,
+      askingPriceMinor: null,
+      saleNote: null,
+    });
+  });
+
+  it('an item leaving owned drops its price for good: undo and a return to owned bring none back', () => {
+    const { db, ctx, collectionId } = setup();
+    const item = createItem(db, ctx, {
+      category: 'rolling_stock',
+      name: 'Tank car',
+      forSale: true,
+      askingPrice: price(2500),
+      saleNote: 'Weathered',
+    });
+    const traded = changeItemStatus(db, ctx, item.id, { to: 'traded', version: item.version });
+    expect(traded).toMatchObject({ forSale: false, askingPriceMinor: null, askingCurrency: null, saleNote: null });
+    const event = undoableStatusChange(db, collectionId, item.id);
+    const back = undoStatusChange(db, ctx, item.id, { eventId: event?.id, version: traded.version });
+    expect(back).toMatchObject({ status: 'owned', forSale: false, askingPriceMinor: null, saleNote: null });
+    expect(listItemSummaries(db, collectionId, { forSale: true })).toEqual([]);
+  });
+
+  it("selling a set clears its pieces' asking prices too", () => {
+    const { db, ctx, collectionId } = setup();
+    const buyer = createReference(db, ctx, 'retailer', { name: 'Club member', kind: 'private_party' });
+    const { pack, children } = createPack(db, ctx, {
+      category: 'rolling_stock',
+      name: 'Coal set',
+      status: 'owned',
+      children: [
+        { category: 'rolling_stock', name: 'Hopper A' },
+        { category: 'rolling_stock', name: 'Hopper B' },
+      ],
+    });
+    const piece = children[0];
+    if (!piece) throw new Error('piece');
+    updateItem(db, ctx, piece.id, { version: piece.version, forSale: true, askingPrice: price(1500), saleNote: 'x' });
+    recordSale(db, ctx, {
+      retailerId: buyer.id,
+      orderedOn: '2026-12-01',
+      lines: [{ itemId: pack.id, priceMinor: 5000 }],
+    });
+    expect(getItem(db, collectionId, piece.id)).toMatchObject({
       status: 'sold',
       forSale: false,
       askingPriceMinor: null,

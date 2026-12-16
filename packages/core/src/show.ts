@@ -125,6 +125,8 @@ export function showSnapshot(db: Db, collectionId: string): ShowSnapshot {
     generatedAt: Date.now(),
     items: kept.map((s) => {
       const name = s.displayName ?? s.productName ?? messageText('common.unnamedItem');
+      // The four sale fields go together, and only for an owned item (FS3).
+      const forSale = s.forSale && s.status === 'owned';
       return {
         id: s.id,
         // A show purchase waiting for approval at home is bought: it counts as owned.
@@ -147,10 +149,10 @@ export function showSnapshot(db: Db, collectionId: string): ShowSnapshot {
         wishlistMaxPriceMinor: s.wishlistMaxPriceMinor,
         wishlistCurrency: s.wishlistCurrency,
         wishlistPriority: s.wishlistPriority,
-        forSale: s.forSale && s.status === 'owned',
-        askingPriceMinor: s.forSale ? s.askingPriceMinor : null,
-        askingCurrency: s.forSale ? s.askingCurrency : null,
-        saleNote: s.forSale ? s.saleNote : null,
+        forSale,
+        askingPriceMinor: forSale ? s.askingPriceMinor : null,
+        askingCurrency: forSale ? s.askingCurrency : null,
+        saleNote: forSale ? s.saleNote : null,
         photoId: s.primaryPhotoId,
         barcodes: withBoxBarcode(
           s.productId ? (barcodes.get(s.productId) ?? []) : [],

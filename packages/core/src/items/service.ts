@@ -29,7 +29,7 @@ import {
 } from '@railtally/db/schema';
 import { type CATEGORIES, GONE_STATUSES, type ItemStatus } from '@railtally/shared';
 import { and, asc, desc, eq, inArray, isNull, ne, or, type SQL } from 'drizzle-orm';
-import { writeAudit } from '../audit.ts';
+import { diffFields, writeAudit } from '../audit.ts';
 import { type Context, checkReferenceLinks, checkVersion } from '../common.ts';
 import { CoreError } from '../errors.ts';
 import { type Message, messageText, msg } from '../messages.ts';
@@ -754,6 +754,21 @@ export function updateItem(
 }
 
 /**
+ * Only an owned item is for sale (FS1, data-model §4): an item leaving owned (sold, given
+ * away, back to preordered) drops its for-sale tick, asking price and sale note, so an undo or a
+ * return to owned never brings an old price back. The columns to set and the audit changes.
+ */
+function saleFieldsOff(
+  row: ItemRow,
+  to: ItemStatus,
+): { set: Partial<ItemRow>; changes: Record<string, [unknown, unknown]> } {
+  if (to === 'owned' || (!row.forSale && row.askingPriceMinor === null && row.saleNote === null))
+    return { set: {}, changes: {} };
+  const set = { forSale: false, askingPriceMinor: null, askingCurrency: null, saleNote: null };
+  return { set, changes: diffFields(row, set, Object.keys(set)) };
+}
+
+/**
  * Moves an item to a new status. With `cascade`, pack children that were in the same
  * status move too (selling a 3-pack sells the three cars).
  */
@@ -800,8 +815,10 @@ export function changeItemStatus(db: Db, ctx: Context, itemId: string, input: un
     const t = tx as unknown as Db;
     for (const load of unlink) unlinkLoad(t, ctx, load, now);
     for (const row of [before, ...children, ...loads]) {
+      const sale = saleFieldsOff(row, data.to);
       t.update(items)
         .set({
+          ...sale.set,
           status: data.to,
           statusChangedAt: now,
           draftSource: data.to === 'draft' ? (row.draftSource ?? data.draftSource ?? null) : null,
@@ -829,7 +846,7 @@ export function changeItemStatus(db: Db, ctx: Context, itemId: string, input: un
         action: 'update',
         targetType: 'items',
         targetId: row.id,
-        changes: { status: [row.status, data.to] },
+        changes: { status: [row.status, data.to], ...sale.changes },
       });
     }
     // A set becoming owned sends its track (what hasn't gone yet) to the Track page.
@@ -1036,8 +1053,16 @@ export function undoStatusChange(db: Db, ctx: Context, itemId: string, input: un
   db.transaction((tx) => {
     const t = tx as unknown as Db;
     for (const { row, to } of steps) {
+      const sale = saleFieldsOff(row, to);
       t.update(items)
-        .set({ status: to, statusChangedAt: now, draftSource: null, version: row.version + 1, updatedAt: now })
+        .set({
+          ...sale.set,
+          status: to,
+          statusChangedAt: now,
+          draftSource: null,
+          version: row.version + 1,
+          updatedAt: now,
+        })
         .where(eq(items.id, row.id))
         .run();
       t.insert(itemEvents)
@@ -1059,7 +1084,7 @@ export function undoStatusChange(db: Db, ctx: Context, itemId: string, input: un
         action: 'update',
         targetType: 'items',
         targetId: row.id,
-        changes: { status: [row.status, to] },
+        changes: { status: [row.status, to], ...sale.changes },
       });
       // Keep the Track page in step with a set (mirrors changeItemStatus).
       if (row.role === 'pack' && row.status === 'owned') takeBackSetTrack(t, ctx, row.id, localDay(now), reason);
