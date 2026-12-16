@@ -3,13 +3,18 @@
 // already fills show, so saving leaves them alone and a change is a visible move.
 
 import { focusManager } from '@tanstack/react-query';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, configure, fireEvent, screen, waitFor } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ItemFormPage } from '../src/pages/ItemFormPage.tsx';
 import { renderApp } from './render.tsx';
 
 Element.prototype.scrollIntoView ??= () => undefined;
+
+// The whole form renders several times per test: under a full `npm run check` these waits have
+// run past the 1 s and 5 s defaults while passing alone in a few seconds.
+configure({ asyncUtilTimeout: 10_000 });
+vi.setConfig({ testTimeout: 30_000 });
 
 const json = (data: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } }));
