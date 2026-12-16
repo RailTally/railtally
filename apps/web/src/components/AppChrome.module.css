@@ -1,0 +1,6 @@
+/* Phones: toasts sit below the notch or status bar. Mantine draws a container for every
+   position, not only the one asked for, so only the top ones get this. Giving a bottom one a
+   top as well stretches it over the whole screen and it swallows every tap (iOS bug, 0.9.0). */
+.phoneToasts[data-position^="top"] {
+  top: calc(env(safe-area-inset-top) + var(--mantine-spacing-md));
+}

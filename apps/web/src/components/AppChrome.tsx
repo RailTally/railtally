@@ -5,6 +5,7 @@ import { useMediaQuery } from '@mantine/hooks';
 import { Notifications } from '@mantine/notifications';
 import { useEffect } from 'react';
 import { themeColors } from '../theme.ts';
+import classes from './AppChrome.module.css';
 
 /**
  * Toasts: bottom right on wide screens; on phones at the top, so they never cover the tab bar
@@ -15,10 +16,7 @@ export function Toasts() {
   return wide ? (
     <Notifications position="bottom-right" />
   ) : (
-    <Notifications
-      position="top-center"
-      styles={{ root: { top: 'calc(env(safe-area-inset-top) + var(--mantine-spacing-md))' } }}
-    />
+    <Notifications position="top-center" classNames={{ root: classes.phoneToasts }} />
   );
 }
 
